@@ -326,15 +326,16 @@ type observedFaults struct {
 
 type beneath struct{ FaultStore }
 
-func observed(store *memFaults, sink FaultSink) observedFaults {
-	return observedFaults{ObserveFaults(store, sink, newStubSurfaces()), beneath{store}}
+func observed(t *testing.T, store *memFaults, sink FaultSink) observedFaults {
+	t.Helper()
+	return observedFaults{observeFaults(t, store, sink, newStubSurfaces()), beneath{store}}
 }
 
 func TestTheFooterLineClearsWhenItsFaultClosesOnItsEdge(t *testing.T) {
 	// Arrange
 	store := newMemFaults()
 	sink := &recordingSink{}
-	faults := observed(store, sink)
+	faults := observed(t, store, sink)
 	ws := ids.WorkspaceID("ws-1")
 	id, err := faults.OpenFault(context.Background(), viewstate.Fault{Workspace: &ws, Kind: KindBounceUnknown, OpenedAt: fixedNow})
 	if err != nil {
@@ -354,7 +355,7 @@ func TestTheFooterLineStandsOnAnEdgeThatIsNotItsOwn(t *testing.T) {
 	// Arrange
 	store := newMemFaults()
 	sink := &recordingSink{}
-	faults := observed(store, sink)
+	faults := observed(t, store, sink)
 	ws := ids.WorkspaceID("ws-1")
 	if _, err := faults.OpenFault(context.Background(), viewstate.Fault{Workspace: &ws, Kind: KindBounceUnknown, OpenedAt: fixedNow}); err != nil {
 		t.Fatalf("OpenFault: %v", err)

@@ -3,12 +3,14 @@ package health
 import (
 	"context"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
 	"zettel/daemon/internal/state/viewstate"
 	zettelv1 "zettel/proto/zettel/v1"
 
+	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 )
 
@@ -269,12 +271,47 @@ func (s *recordingSink) FaultClosed(ws ids.WorkspaceID, id ids.FaultID) {
 	}{ws, id})
 }
 
+// observeFaults is ObserveFaults with every part given.
+func observeFaults(t *testing.T, db FaultRecorder, sink FaultSink, log dlog.Surfaces) *FaultObserver {
+	t.Helper()
+	observer, err := ObserveFaults(db, sink, log)
+	if err != nil {
+		t.Fatalf("ObserveFaults: %v", err)
+	}
+	return observer
+}
+
+func TestObserveFaultsRefusesAMissingPart(t *testing.T) {
+	tests := []struct {
+		name string
+		db   FaultRecorder
+		sink FaultSink
+		log  dlog.Surfaces
+		want string
+	}{
+		{name: "no recorder", sink: &recordingSink{}, log: newStubSurfaces(), want: "recorder false, sink true, log true"},
+		{name: "no sink", db: &stubDB{}, log: newStubSurfaces(), want: "recorder true, sink false, log true"},
+		{name: "no log", db: &stubDB{}, sink: &recordingSink{}, want: "recorder true, sink true, log false"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			observer, err := ObserveFaults(tt.db, tt.sink, tt.log)
+
+			// Assert
+			if observer != nil || err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("ObserveFaults = %v, %v; want a refusal saying %q", observer, err, tt.want)
+			}
+		})
+	}
+}
+
 func TestObserveFaultsTellsTheSinkWhereAnOpenedFaultLands(t *testing.T) {
 	// Arrange
 	ws := ids.WorkspaceID("ws-1")
 	db := &stubDB{openedID: "fault-1"}
 	sink := &recordingSink{}
-	observed := ObserveFaults(db, sink, newStubSurfaces())
+	observed := observeFaults(t, db, sink, newStubSurfaces())
 
 	fault := viewstate.Fault{
 		Workspace: &ws, Kind: KindResumeFailed, OpenedAt: fixedNow,
@@ -305,7 +342,7 @@ func TestObserveFaultsDeliversADaemonScopedFaultWithNoWorkspace(t *testing.T) {
 	// Arrange
 	db := &stubDB{openedID: "fault-2"}
 	sink := &recordingSink{}
-	observed := ObserveFaults(db, sink, newStubSurfaces())
+	observed := observeFaults(t, db, sink, newStubSurfaces())
 
 	// Act
 	if _, err := observed.OpenFault(context.Background(), viewstate.Fault{
@@ -328,7 +365,7 @@ func TestObserveFaultsWithholdsTheKindThatDrawsNothing(t *testing.T) {
 	ws := ids.WorkspaceID("ws-1")
 	db := &stubDB{openedID: "fault-3"}
 	sink := &recordingSink{}
-	observed := ObserveFaults(db, sink, newStubSurfaces())
+	observed := observeFaults(t, db, sink, newStubSurfaces())
 
 	// Act
 	if _, err := observed.OpenFault(context.Background(), viewstate.Fault{
@@ -348,7 +385,7 @@ func TestObserveFaultsRetractsAFaultItOpened(t *testing.T) {
 	ws := ids.WorkspaceID("ws-1")
 	db := &stubDB{openedID: "fault-4"}
 	sink := &recordingSink{}
-	observed := ObserveFaults(db, sink, newStubSurfaces())
+	observed := observeFaults(t, db, sink, newStubSurfaces())
 	if _, err := observed.OpenFault(context.Background(), viewstate.Fault{
 		Workspace: &ws, Kind: KindLinkSevered, OpenedAt: fixedNow,
 	}); err != nil {
@@ -371,7 +408,7 @@ func TestObserveFaultsSaysNothingAboutAFaultThisProcessNeverOpened(t *testing.T)
 	db := &stubDB{}
 	sink := &recordingSink{}
 	log := newStubSurfaces()
-	observed := ObserveFaults(db, sink, log)
+	observed := observeFaults(t, db, sink, log)
 
 	// Act
 	if err := observed.CloseFault(context.Background(), "from-a-previous-daemon", fixedNow); err != nil {
@@ -398,7 +435,7 @@ func TestObserveFaultsSaysNothingWhenTheWriteFailed(t *testing.T) {
 	ws := ids.WorkspaceID("ws-1")
 	db := &stubDB{openErr: errStub}
 	sink := &recordingSink{}
-	observed := ObserveFaults(db, sink, newStubSurfaces())
+	observed := observeFaults(t, db, sink, newStubSurfaces())
 
 	// Act
 	_, err := observed.OpenFault(context.Background(), viewstate.Fault{Workspace: &ws, Kind: KindShimDied})
@@ -448,7 +485,7 @@ func TestObserveFaultsHandsTheSinkAFailedDeploysLoudLine(t *testing.T) {
 	// Arrange
 	db := &stubDB{openedID: "fault-9"}
 	sink := &recordingSink{}
-	observed := ObserveFaults(db, sink, newStubSurfaces())
+	observed := observeFaults(t, db, sink, newStubSurfaces())
 
 	// Act
 	if _, err := observed.OpenFault(context.Background(), viewstate.Fault{

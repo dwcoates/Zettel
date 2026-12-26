@@ -2,6 +2,7 @@ package health
 
 import (
 	"context"
+	"fmt"
 	"sync"
 	"time"
 
@@ -324,9 +325,13 @@ type FaultObserver struct {
 
 // ObserveFaults answers the writes that open and close a fault, each made
 // through DB and then reported to the sink. The composition puts them in front
-// of the whole state client's own (wsm.Beneath).
-func ObserveFaults(db FaultRecorder, sink FaultSink, log dlog.Surfaces) *FaultObserver {
-	return &FaultObserver{db: db, sink: sink, log: log, opened: map[ids.FaultID]ids.WorkspaceID{}}
+// of the whole state client's own (wsm.Beneath). A missing part is refused: an
+// observer without one would record faults no surface shows.
+func ObserveFaults(db FaultRecorder, sink FaultSink, log dlog.Surfaces) (*FaultObserver, error) {
+	if db == nil || sink == nil || log == nil {
+		return nil, fmt.Errorf("health: observe the faults: the recorder, the sink and the log are all required (given: recorder %t, sink %t, log %t)", db != nil, sink != nil, log != nil)
+	}
+	return &FaultObserver{db: db, sink: sink, log: log, opened: map[ids.FaultID]ids.WorkspaceID{}}, nil
 }
 
 // OpenFault records the fault and tells the sink where it lands.

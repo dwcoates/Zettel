@@ -45,8 +45,12 @@ type faultsObserved struct {
 	wsm.Beneath
 }
 
-func observeFaults(db wsm.DB, sink health.FaultSink, log dlog.Surfaces) wsm.DB {
-	return faultsObserved{health.ObserveFaults(db, sink, log), wsm.Beneath{DB: db}}
+func observeFaults(db wsm.DB, sink health.FaultSink, log dlog.Surfaces) (wsm.DB, error) {
+	observer, err := health.ObserveFaults(db, sink, log)
+	if err != nil {
+		return nil, err
+	}
+	return faultsObserved{observer, wsm.Beneath{DB: db}}, nil
 }
 
 // faultSinks tells every sink of each fault, in order: the one fault hook

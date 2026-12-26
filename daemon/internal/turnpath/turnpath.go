@@ -224,6 +224,13 @@ func New(deps Deps) (*Path, error) {
 	// must never wait on the roster's render (sidebar combine.go).
 	topbarResolver.BindContextFill(sidebarResolver.Posting().SetContextFill)
 	faultSurfaces := newFaultSurfaces(footerResolver, sidebarResolver, deps.LoudFaults)
+	// THE NETWORK'S STATE HANGS OFF THE SAME DOOR: a shim's network fault
+	// opening and closing is what says the network is down and restored
+	// (netstate), beside the daemon's own evidence.
+	faultsReported, err := observeFaults(deps.State, faultSinks{faultSurfaces, deps.Network}, deps.Log)
+	if err != nil {
+		return nil, fmt.Errorf("zettel: observe the faults: %w", err)
+	}
 	status := Status{
 		Footer: footerResolver, Topbar: topbarResolver, Sidebar: sidebarResolver,
 		// ONE BRING-UP, ONE CALL, BOTH SURFACES. The roster draws a bring-up as
@@ -235,10 +242,7 @@ func New(deps Deps) (*Path, error) {
 		// draws no fault for the stood-down link, and the roster, which projects
 		// the footer, keeps the session live.
 		Replacing: onBothStatusSurfaces(footerResolver.SetReplacing, sidebarResolver.SetReplacing),
-		// THE NETWORK'S STATE HANGS OFF THE SAME DOOR: a shim's network fault
-		// opening and closing is what says the network is down and restored
-		// (netstate), beside the daemon's own evidence.
-		State: observeFaults(deps.State, faultSinks{faultSurfaces, deps.Network}, deps.Log),
+		State:     faultsReported,
 	}
 
 	// ---- the feed ----
