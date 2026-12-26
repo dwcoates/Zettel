@@ -12,18 +12,21 @@ import (
 	"testing"
 )
 
-// stagedBuildFile is what bin/build-frontend.sh stages and this package asks
-// for, reads and installs. bin/test-build-frontend.sh holds the script to it.
+// stagedBuildFile is what the checkout's build scripts stage and this package
+// asks for, reads and installs. bin/test-build-frontend.sh and
+// bin/test-wifi-helper.sh hold the scripts to it.
 const stagedBuildFile = "../../../proto/vocab/staged-build.json"
 
 type stagedBuild struct {
-	Comment            []string         `json:"_comment"`
-	Artifacts          []stagedArtifact `json:"artifacts"`
-	StampKinds         []string         `json:"stamp_kinds"`
-	OutcomeLine        string           `json:"outcome_line"`
-	Unstaged           []string         `json:"unstaged_targets"`
-	WebappEntry        string           `json:"webapp_entry"`
-	LauncherExecutable string           `json:"launcher_executable"`
+	Comment              []string         `json:"_comment"`
+	Artifacts            []stagedArtifact `json:"artifacts"`
+	StampKinds           []string         `json:"stamp_kinds"`
+	OutcomeLine          string           `json:"outcome_line"`
+	Unstaged             []string         `json:"unstaged_targets"`
+	WebappEntry          string           `json:"webapp_entry"`
+	LauncherExecutable   string           `json:"launcher_executable"`
+	WifiHelperCommand    string           `json:"wifi_helper_command"`
+	WifiHelperSourceHash string           `json:"wifi_helper_source_hash"`
 }
 
 type stagedArtifact struct {
@@ -176,6 +179,48 @@ func TestTheDeployReadsTheVocabularysOutcomeLine(t *testing.T) {
 	}
 }
 
+func TestTheDeployRunsTheVocabularysWifiHelperBuild(t *testing.T) {
+	// Arrange
+	v := readStagedBuild(t)
+	b, _, _ := newScriptBuilder(t, nil)
+	b.WifiInstalled = "/home/zettel-home/ZettelWifi.app"
+	values := strings.NewReplacer("{out}", Staged{Dir: "/staging/1"}.WifiApp(), "{installed}", b.WifiInstalled)
+	want := []string{"bash"}
+	for i, word := range strings.Fields(v.WifiHelperCommand) {
+		if i == 0 {
+			word = filepath.Join(b.ModuleRoot, word)
+		}
+		want = append(want, values.Replace(word))
+	}
+
+	// Act
+	steps := b.steps("/staging/1")
+
+	// Assert
+	i := slices.IndexFunc(steps, func(s buildStep) bool { return s.name == "wifi" })
+	if i < 0 {
+		t.Fatalf("the deploy builds no Wi-Fi helper: %v", steps)
+	}
+	if got := steps[i].argv; !slices.Equal(got, want) {
+		t.Fatalf("the deploy builds the Wi-Fi helper with %q; %s states %q", got, stagedBuildFile, want)
+	}
+}
+
+func TestTheDeployReadsTheVocabularysWifiHelperSourceHash(t *testing.T) {
+	// Arrange
+	v := readStagedBuild(t)
+	app := t.TempDir()
+	writeFile(t, filepath.Join(app, v.WifiHelperSourceHash), "abc123\n")
+
+	// Act
+	got, err := wifiSourceHash(app)
+
+	// Assert
+	if err != nil || got != "abc123" {
+		t.Fatalf("wifiSourceHash = %q, %v; want the hash %s says the helper's build writes at %q", got, err, stagedBuildFile, v.WifiHelperSourceHash)
+	}
+}
+
 // everPromised is every fact proto/vocab/staged-build.json has ever stated
 // that a serving daemon has compiled in. A LINE IS ONLY EVER ADDED HERE.
 //
@@ -209,6 +254,8 @@ var everPromised = []string{
 	"outcome line [build-frontend] outcome target={name} source_tree={source_tree} outcome={outcome}",
 	`webapp entry src="/assets/index-{hash}.js"`,
 	"launcher executable Contents/MacOS/Zettel",
+	"wifi helper command wifi-helper/build.sh {out} --reuse {installed}",
+	"wifi helper source hash Contents/Resources/source-sha256",
 }
 
 // promises are the vocabulary's facts, as everPromised records them.
@@ -223,7 +270,8 @@ func (v stagedBuild) promises() []string {
 	for _, kind := range v.StampKinds {
 		out = append(out, "stamp "+kind)
 	}
-	return append(out, "outcome line "+v.OutcomeLine, "webapp entry "+v.WebappEntry, "launcher executable "+v.LauncherExecutable)
+	return append(out, "outcome line "+v.OutcomeLine, "webapp entry "+v.WebappEntry, "launcher executable "+v.LauncherExecutable,
+		"wifi helper command "+v.WifiHelperCommand, "wifi helper source hash "+v.WifiHelperSourceHash)
 }
 
 func TestTheStagedBuildOnlyGrows(t *testing.T) {

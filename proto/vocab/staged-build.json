@@ -1,13 +1,16 @@
 {
   "_comment": [
     "WHAT bin/build-frontend.sh STAGES AND THE DAEMON'S DEPLOY INSTALLS, held to one answer in the shell and in Go.",
-    "The script writes each target under `--out DIR`; the daemon (daemon/internal/deploy) asks for the same targets, reads each at the same path and installs it.",
+    "wifi-helper/build.sh, which the deploy runs too, is held here the same way (wifi_helper_command, wifi_helper_source_hash).",
+    "bin/build-frontend.sh writes each target under `--out DIR`; the daemon (daemon/internal/deploy) asks for the same targets, reads each at the same path and installs it.",
     "IN A DEPLOY THE OLDER DAEMON RUNS THE NEWER SCRIPT: the running daemon was built from the revision before, and reads what the checkout's script stages now. So a fact here may be added but never removed or changed.",
     "A target the daemon no longer asks for is marked \"retired\": true and stays listed, and the script goes on staging it.",
     "artifacts: target is the script's argument; name is what the outcome line and the readiness report call it; path is its place under DIR (the webapp's is a directory, the launcher's a bundle); stamp is the prefix each stamp kind is appended to. The launcher is built on macOS alone.",
     "unstaged_targets: the targets the deploy also runs, first, which generate into the checkout and stage nothing.",
     "outcome_line, webapp_entry: a {field} stands for a value. webapp_entry is the reference in the webapp's index.html its build is named by. launcher_executable is the file inside the bundle the launcher's build is named by.",
-    "Asserted by daemon/internal/deploy and daemon/internal/buildid (Go), bin/test-build-frontend.sh, bin/test-build-launcher.sh and bin/test-readiness-report.sh (shell)."
+    "wifi_helper_command: how the deploy runs the Wi-Fi helper's own build, from the checkout's root: {out} is the app to write and {installed} the app in use, which a build of the same sources copies. WHERE {out} IS is the daemon's alone to say, so no path is listed for it. The script ignores an argument it does not know: with --reuse renamed it builds and signs the app again, and signing can ask for the keychain's password. An {out} read from another place leaves the deploy no app.",
+    "wifi_helper_source_hash: the file inside that app holding the hash of the sources it was built from, which the daemon and bin/requirements.sh compare. A renamed one fails the deploy that lands the rename, since the daemon finds no hash in the app it was handed.",
+    "Asserted by daemon/internal/deploy and daemon/internal/buildid (Go), bin/test-build-frontend.sh, bin/test-build-launcher.sh, bin/test-readiness-report.sh, bin/test-wifi-helper.sh and bin/test-requirements.sh (shell)."
   ],
   "artifacts": [
     {"target": "shim", "name": "shim", "path": "agent-shim/claude/shim/dist/main.js", "stamp": "agent-shim/claude/shim/dist/."},
@@ -32,5 +35,7 @@
   "stamp_kinds": ["built-sha", "source-tree"],
   "outcome_line": "[build-frontend] outcome target={name} source_tree={source_tree} outcome={outcome}",
   "webapp_entry": "src=\"/assets/index-{hash}.js\"",
-  "launcher_executable": "Contents/MacOS/Zettel"
+  "launcher_executable": "Contents/MacOS/Zettel",
+  "wifi_helper_command": "wifi-helper/build.sh {out} --reuse {installed}",
+  "wifi_helper_source_hash": "Contents/Resources/source-sha256"
 }
