@@ -84,7 +84,7 @@ func startWatcherService(t testing.TB, d *Daemon, home string, answers GitHubAns
 	}
 	ghDir := filepath.Join(home, "watcher-bin")
 	ScriptedGitHub(t, ghDir, answers)
-	startServiceOnSocket(t, serviceOnSocket{
+	running := startServiceOnSocket(t, serviceOnSocket{
 		label:     "the Watcher",
 		binary:    WatcherServiceBinary(t),
 		socket:    WatcherSocketFor(d.StateDir),
@@ -92,4 +92,9 @@ func startWatcherService(t testing.TB, d *Daemon, home string, answers GitHubAns
 		env:       watcherEnv(d, home, ghDir),
 		stopBound: watcherServiceStopBound,
 	}, func() {})
+	// A WAIT ON THE DAEMON ENDS AT THE WATCHER'S OWN FAULT, a record its test
+	// did not declare or its exit, rather than at the wait's bound (fault.go).
+	// The test's cleanup unlatches both before it stops the Watcher.
+	d.records.followService(t, latchedService{label: "the Watcher", pid: running.pid, runLog: d.WatcherRunLogPath()})
+	d.FailOnUnaskedExit("the Watcher", running.exited, func() bool { return false }, running.end)
 }

@@ -86,6 +86,63 @@ func TestTheRecordLatchEndsItsContextWithTheRecord(t *testing.T) {
 	}
 }
 
+func TestTheRecordLatchEndsAtAFollowedServicesRecord(t *testing.T) {
+	const watcherPID = viewPID + 1
+	cases := []struct {
+		name string
+		// writer is the pid the service's record carries.
+		writer   int
+		declared bool
+		want     string
+	}{
+		{name: "one it did not declare", writer: watcherPID, want: "the Watcher wrote WARN watcher.boom"},
+		{name: "one it declared", writer: watcherPID, declared: true, want: "the daemon wrote WARN daemon.boom"},
+		{name: "one of a process that is not the service", writer: watcherPID + 1, want: "the daemon wrote WARN daemon.boom"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			d := newOwnerForViews(t, t)
+			if tc.declared {
+				d.ExpectWarnings("watcher.boom")
+			}
+			d.records.followService(t, latchedService{label: "the Watcher", pid: watcherPID, runLog: d.WatcherRunLogPath()})
+			record := warnFor("", "watcher.boom")
+			record.PID = tc.writer
+			appendRecordsTo(t, d.WatcherRunLogPath(), record)
+			latch := d.watchRecords(t, context.Background())
+
+			// Act: the daemon's own fault comes last, so a latch that passed the
+			// service's record over ends at this one.
+			if tc.want == "the daemon wrote WARN daemon.boom" {
+				appendRecords(t, d, warnFor("", "daemon.boom"))
+			}
+
+			// Assert
+			if why := awaitLatched(t, latch); !strings.Contains(why, tc.want) {
+				t.Fatalf("the latch ended with %q, want %q", why, tc.want)
+			}
+		})
+	}
+}
+
+func TestAServiceStartedAfterTheRecordLatchIsRefused(t *testing.T) {
+	// Arrange
+	d := newOwnerForViews(t, t)
+	d.watchRecords(t, context.Background())
+	tb := NewRecordingTB(t, "TestX")
+
+	// Act
+	completed := Within(func() {
+		d.records.followService(tb, latchedService{label: "the Watcher", pid: viewPID + 1, runLog: d.WatcherRunLogPath()})
+	})
+
+	// Assert
+	if completed || !strings.Contains(tb.Failures(), "the Watcher was started after the daemon's record latch") {
+		t.Fatalf("completed=%v failures=%q, want the late service refused", completed, tb.Failures())
+	}
+}
+
 // A daemon's latch is taken before the daemon is started, so a record can be
 // read while its process is still unknown.
 func TestTheRecordLatchJudgesWhatItReadOnceTheProcessIsKnown(t *testing.T) {
@@ -258,7 +315,7 @@ func TestAWarningWrittenAsItsFileIsFollowedIsRead(t *testing.T) {
 			if tc.before != nil {
 				tc.before(t, runLog)
 			}
-			r := &warningsReading{logs: logs, runLog: runLog, cursors: map[string]*logCursor{}, follow: func([]string) error { return nil }}
+			r := &warningsReading{logs: logs, runLogs: []string{runLog}, cursors: map[string]*logCursor{}, follow: func([]string) error { return nil }}
 			change := kernelevent.Change{Paths: []string{logs}, Names: true}
 			if _, err := r.next(t, change); err != nil {
 				t.Fatal(err)
@@ -284,7 +341,7 @@ func TestWarningsFilesAreTheRunLogsAndEveryDaemonSinks(t *testing.T) {
 	}
 
 	// Act
-	got, err := warningsFiles(logs, filepath.Join(logs, "daemon.run.log"))
+	got, err := warningsFiles(logs, []string{filepath.Join(logs, "daemon.run.log")})
 
 	// Assert
 	want := []string{filepath.Join(logs, "daemon.run.warn.log"), filepath.Join(logs, "zettel-a-daemon-1.warn.log"), filepath.Join(logs, "zettel-b-daemon-2.warn.log")}

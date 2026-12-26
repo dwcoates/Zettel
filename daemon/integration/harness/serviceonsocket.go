@@ -38,7 +38,7 @@ type serviceOnSocket struct {
 // SOCKET AND HANDS IT OVER, so a daemon's first connect queues in the
 // socket's backlog until the service accepts: there is no readiness to wait
 // for.
-func startServiceOnSocket(t testing.TB, s serviceOnSocket, onStop func()) {
+func startServiceOnSocket(t testing.TB, s serviceOnSocket, onStop func()) *runningService {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(s.socket), 0o755); err != nil {
 		t.Fatalf("harness: mkdir %s's socket directory: %v", s.label, err)
@@ -68,8 +68,11 @@ func startServiceOnSocket(t testing.TB, s serviceOnSocket, onStop func()) {
 	// every daemon over it by design, so it is the TEST's process, never a
 	// stray of the daemon's tree: the test stops it at its end, below.
 	SpareFromStrayReaping(t, cmd.Process.Pid)
-	exited := make(chan error, 1)
-	go func() { exited <- cmd.Wait() }()
+	running := &runningService{pid: cmd.Process.Pid, exited: make(chan struct{})}
+	go func() {
+		running.exitErr = cmd.Wait()
+		close(running.exited)
+	}()
 	t.Cleanup(func() {
 		onStop()
 		// THE SERVICE'S DESCENDANTS ARE AWAITED WITH IT. They are spared
@@ -91,10 +94,10 @@ func startServiceOnSocket(t testing.TB, s serviceOnSocket, onStop func()) {
 		wait, cancel := grantedclock.WithBound(context.Background(), s.stopBound)
 		defer cancel()
 		select {
-		case <-exited:
+		case <-running.exited:
 		case <-wait.Done():
 			_ = cmd.Process.Kill()
-			<-exited
+			<-running.exited
 			t.Errorf("harness: %s did not exit within %s granted of SIGTERM; killed: %v", s.label, s.stopBound, grantedclock.Explain(wait))
 		}
 		for _, pid := range descendants {
@@ -103,6 +106,23 @@ func startServiceOnSocket(t testing.TB, s serviceOnSocket, onStop func()) {
 			}
 		}
 	})
+	return running
+}
+
+// runningService is a service startServiceOnSocket started.
+type runningService struct {
+	pid int
+	// exited closes once the process has ended, exitErr then being how.
+	exited  chan struct{}
+	exitErr error
+}
+
+// end says how the service ended. It is read once exited has closed.
+func (r *runningService) end() string {
+	if r.exitErr != nil {
+		return r.exitErr.Error()
+	}
+	return "exit status 0"
 }
 
 // serviceOnSocketEnv is a service's environment: HOST (the test process's

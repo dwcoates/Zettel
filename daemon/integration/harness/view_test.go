@@ -59,7 +59,9 @@ func appendRecordsTo(t *testing.T, path string, records ...LogRecord) {
 		if warningLevels[r.Level] {
 			file = logging.WarningsPath(path)
 		}
-		r.PID = viewPID
+		if r.PID == 0 {
+			r.PID = viewPID
+		}
 		if r.Timestamp == "" {
 			r.Timestamp = time.Now().UTC().Format(time.RFC3339Nano)
 		}

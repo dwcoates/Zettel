@@ -29,6 +29,9 @@ type recordLatch struct {
 	// pid is the daemon's, 0 until it is started (setPID): no record can be
 	// judged before.
 	pid int
+	// services are the services of the daemon's own whose records fail its
+	// test as the daemon's do (followService).
+	services []latchedService
 	// warnings are every WARN or ERROR record read, in reading order; each
 	// sweeper judges them from where it last did.
 	warnings []LogRecord
@@ -39,6 +42,37 @@ type recordLatch struct {
 	stopped chan struct{}
 	// failed is why the reading ended on its own; nil while it goes on.
 	failed error
+}
+
+// latchedService is one service whose run log the latch reads beside the
+// daemon's logs.
+type latchedService struct {
+	// label names the service in a fault ("the Watcher").
+	label  string
+	pid    int
+	runLog string
+}
+
+// followService has the latch close on what S writes too. It is taken before
+// the reading starts, since the reading follows the files it started with.
+func (l *recordLatch) followService(t testing.TB, s latchedService) {
+	t.Helper()
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.stop != nil {
+		t.Fatalf("harness: %s was started after the daemon's record latch, which would miss its faults", s.label)
+	}
+	l.services = append(l.services, s)
+}
+
+// writers names every process whose records are judged, by its pid. The caller
+// holds l.mu.
+func (l *recordLatch) writers() map[int]string {
+	out := map[int]string{l.pid: "the daemon"}
+	for _, s := range l.services {
+		out[s.pid] = s.label
+	}
+	return out
 }
 
 // latchedSweeper is one Daemon's record latch.
@@ -91,11 +125,15 @@ func (l *recordLatch) add(s *latchedSweeper) {
 	stopped := make(chan struct{})
 	l.stop, l.stopped, l.warnings, l.failed = stop, stopped, nil, nil
 	d := s.d
+	runLogs := []string{d.RunLogPath()}
+	for _, service := range l.services {
+		runLogs = append(runLogs, service.runLog)
+	}
 	// The reads are the first sweeper's, which outlives the others: the
 	// process's owner.
 	go func() {
 		defer close(stopped)
-		if err := l.follow(ctx, s.t, d.StateDir, d.RunLogPath()); ctx.Err() == nil {
+		if err := l.follow(ctx, s.t, d.StateDir, runLogs); ctx.Err() == nil {
 			l.fail(stopped, err)
 		}
 	}()
@@ -118,7 +156,7 @@ func (l *recordLatch) remove(s *latchedSweeper) {
 
 // follow reads the warnings files under STATEDIR as they are written, until
 // ctx ends or a read or the watch fails.
-func (l *recordLatch) follow(ctx context.Context, t testing.TB, stateDir, runLog string) error {
+func (l *recordLatch) follow(ctx context.Context, t testing.TB, stateDir string, runLogs []string) error {
 	logs := filepath.Join(stateDir, "logs")
 	// The state root is followed for the making of its logs directory.
 	dirs := []string{stateDir, logs}
@@ -127,7 +165,7 @@ func (l *recordLatch) follow(ctx context.Context, t testing.TB, stateDir, runLog
 		return fmt.Errorf("harness: watch the daemon's logs for faults: %w", err)
 	}
 	defer f.Close()
-	reading := &warningsReading{logs: logs, runLog: runLog, cursors: map[string]*logCursor{}, follow: func(files []string) error {
+	reading := &warningsReading{logs: logs, runLogs: runLogs, cursors: map[string]*logCursor{}, follow: func(files []string) error {
 		return f.Follow(slices.Concat(dirs, files)...)
 	}}
 	change := kernelevent.Change{Paths: dirs}
@@ -145,7 +183,8 @@ func (l *recordLatch) follow(ctx context.Context, t testing.TB, stateDir, runLog
 
 // warningsReading reads one daemon's warnings files, each record once.
 type warningsReading struct {
-	logs, runLog string
+	logs    string
+	runLogs []string
 	// follow makes the warnings files what is followed beside their
 	// directories.
 	follow  func(files []string) error
@@ -160,7 +199,7 @@ type warningsReading struct {
 func (r *warningsReading) next(t testing.TB, change kernelevent.Change) ([]LogRecord, error) {
 	written := change.Paths
 	if change.Has(r.logs) {
-		files, err := warningsFiles(r.logs, r.runLog)
+		files, err := warningsFiles(r.logs, r.runLogs)
 		if err != nil {
 			return nil, fmt.Errorf("harness: list the daemon's logs for faults: %w", err)
 		}
@@ -188,14 +227,18 @@ func (r *warningsReading) next(t testing.TB, change kernelevent.Change) ([]LogRe
 	return out, nil
 }
 
-// warningsFiles answers the run log's warnings file, whether or not it is
+// warningsFiles answers each run log's warnings file, whether or not it is
 // there yet, and every per-workspace daemon sink's in LOGS.
-func warningsFiles(logs, runLog string) ([]string, error) {
+func warningsFiles(logs string, runLogs []string) ([]string, error) {
 	targets, err := filepath.Glob(filepath.Join(logs, logging.WarningsPath("zettel-*-daemon-*.log")))
 	if err != nil {
 		return nil, err
 	}
-	return append([]string{logging.WarningsPath(runLog)}, targets...), nil
+	files := make([]string, 0, len(runLogs)+len(targets))
+	for _, runLog := range runLogs {
+		files = append(files, logging.WarningsPath(runLog))
+	}
+	return append(files, targets...), nil
 }
 
 // saw takes records just read and judges them.
@@ -216,10 +259,11 @@ func (l *recordLatch) judge() {
 	if l.pid == 0 {
 		return
 	}
+	writers := l.writers()
 	for _, s := range l.sweepers {
 		fresh := l.warnings[s.judged:]
 		s.judged = len(l.warnings)
-		if cause := s.d.recordFault(l.pid, fresh); cause != nil {
+		if cause := s.d.recordFault(writers, fresh); cause != nil {
 			s.fault(cause)
 		}
 	}
@@ -252,15 +296,16 @@ func (s *latchedSweeper) fault(cause error) {
 	s.close(cause)
 }
 
-// recordFault answers the first of RECORDS, the process PID's among them,
-// that fails d's sweep.
-func (d *Daemon) recordFault(pid int, records []LogRecord) error {
+// recordFault answers the first of RECORDS written by one of WRITERS, the
+// processes judged by pid, that fails d's sweep.
+func (d *Daemon) recordFault(writers map[int]string, records []LogRecord) error {
 	for _, r := range records {
-		if r.PID != pid || !warningLevels[strings.ToLower(r.Level)] {
+		writer, judged := writers[r.PID]
+		if !judged || !warningLevels[strings.ToLower(r.Level)] {
 			continue
 		}
 		if d.failsSweep(r) {
-			return fmt.Errorf("the daemon wrote %s %s: %s%s, which no ExpectWarnings declared", strings.ToUpper(r.Level), r.Operation, r.Message, contextSuffix(r))
+			return fmt.Errorf("%s wrote %s %s: %s%s, which no ExpectWarnings declared", writer, strings.ToUpper(r.Level), r.Operation, r.Message, contextSuffix(r))
 		}
 	}
 	return nil

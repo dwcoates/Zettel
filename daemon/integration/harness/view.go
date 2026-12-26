@@ -395,7 +395,7 @@ func (d *Daemon) expects(r LogRecord) bool {
 // (zettel/logging warnings.go): the run log's and each workspace sink's.
 func (d *Daemon) warningRecords() []LogRecord {
 	d.t.Helper()
-	files, err := warningsFiles(filepath.Join(d.StateDir, "logs"), d.RunLogPath())
+	files, err := warningsFiles(filepath.Join(d.StateDir, "logs"), []string{d.RunLogPath()})
 	if err != nil {
 		d.t.Fatalf("harness: list the daemon's warnings files: %v", err)
 	}
