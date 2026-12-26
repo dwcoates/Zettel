@@ -6,7 +6,6 @@
 package integration
 
 import (
-	"context"
 	"os"
 	"testing"
 	"zettel/protohelpers/rosterwalk"
@@ -39,30 +38,6 @@ type fixture struct {
 	// oldestHeld is the order of the oldest row the fixture's pages served it
 	// (feedPage), so an older page is asked for above it, as a client asks.
 	oldestHeld *frontendv1.FeedRowOrder
-}
-
-// expectSessionKillRecords declares the WARN and ERROR trail that ENDING A LIVE
-// SESSION ON PURPOSE leaves on the workspace's own log sink: the shim's death,
-// the severed link, the two standing streams that end without the session
-// ending, and — when the shim is hung or already gone — the forced KillSession
-// that never answers.
-//
-// It exists because five tests kill a live session as their ARRANGEMENT, and
-// each of them declared a different subset of the same trail while the sweep
-// read the workspace sink through a symlink and saw none of it. One statement
-// of the trail is what keeps those five from drifting apart again.
-func expectSessionKillRecords(d *harness.Daemon) {
-	d.ExpectWarnings(
-		"daemon.shimclient.exit", "daemon.shimclient.kill_session",
-		"daemon.sessionwatcher.link_fault", "daemon.sessionwatcher.watch_session",
-		"daemon.sessionwatcher.watch_agent", "daemon.workspace.kill",
-		// The adopted-death witness: the monitor can see the stream break
-		// before the exit is decoded, so it says "shim link broke; redialing"
-		// and then "redial stopped" the moment the death is evidence. Whether
-		// it gets there first is a scheduling matter, so the pair is declared
-		// rather than raced on.
-		"daemon.shimclient.redial", "daemon.sessionwatcher.reopen",
-	)
 }
 
 // newDaemon starts a daemon with no workspace.
@@ -184,36 +159,6 @@ func (f *fixture) openFeed(feed *frontendv1.FeedId) (*frontendv1.FeedPage, *zett
 		f.t.Fatalf("OpenFeed = %v, want a success", resp.Msg)
 	}
 	return success.GetPage(), success.GetWatch()
-}
-
-// openFeedUntil opens a feed (open) until its page satisfies pred, and
-// answers that page and its token. A fake shim push is fire-and-forget:
-// nothing tells a test when the daemon has finished routing a frame. Every
-// change to a feed's rows is published on its tail, so the page is opened
-// again on each row the tail (client's WatchFeed of the first open's token)
-// delivers, never on a timer.
-func openFeedUntil(t *testing.T, d *harness.Daemon, client feedWatcher, open func() (*frontendv1.FeedPage, *zettelv1.FeedWatchToken), what string, pred func(*frontendv1.FeedPage) bool) (*frontendv1.FeedPage, *zettelv1.FeedWatchToken) {
-	t.Helper()
-	page, token := open()
-	if pred(page) {
-		return page, token
-	}
-	changes := d.WatchFeedOn(client, token)
-	defer changes.Close()
-	wait, cancelWait := d.WaitCtx()
-	defer cancelWait()
-	for {
-		harness.AwaitNext(t, wait, changes, "a feed change toward a page carrying "+what)
-		page, token = open()
-		if pred(page) {
-			return page, token
-		}
-	}
-}
-
-// feedWatcher is the one call openFeedUntil makes of a client.
-type feedWatcher interface {
-	WatchFeed(context.Context, *connect.Request[zettelv1.WatchFeedRequest]) (*connect.ServerStreamForClient[zettelv1.WatchFeedResponse], error)
 }
 
 // awaitRowInFeed answers a row of a feed that satisfies the predicate, looking
@@ -363,11 +308,6 @@ const mainAgent = "main"
 // startedAt builds an activity start stamp.
 func startedAt(ms int64) *conversationv1.AgentActivityStartedAt {
 	return &conversationv1.AgentActivityStartedAt{AtMs: ms}
-}
-
-// settledAt builds an activity settle stamp.
-func settledAt(ms int64) *conversationv1.AgentActivitySettledAt {
-	return &conversationv1.AgentActivitySettledAt{AtMs: ms}
 }
 
 // activityID builds an activity identity.
@@ -616,54 +556,4 @@ func pushDetachedShell(shim *harness.ShimControl, work, command string) {
 // spaceKey answers the repository a repository's space header names.
 func spaceKey(space *frontendv1.RosterOpenRow) *workspacev1.RepositoryRef {
 	return space.GetSpace().GetRepository().GetKey().GetRepository()
-}
-
-// movedSubagent announces that an in-turn SPAWN's work left for the
-// background. The handle IS the spawning call's own id, so one identity
-// addresses the run, the unit it moved out of, and the book it writes.
-func movedSubagent(unit string) *conversationv1.AgentDetachedWork {
-	return &conversationv1.AgentDetachedWork{
-		Work: &conversationv1.DetachedWorkId{Value: unit},
-		// The spawn's own id IS its created agent (the minting rule).
-		Kind: subagentKind(unit),
-		Origin: &conversationv1.AgentDetachedWork_Detached{Detached: &conversationv1.DetachedWorkDetached{
-			DetachedFromId: activityID(unit),
-			Cause:          &conversationv1.DetachedWorkDetached_Requested{Requested: &conversationv1.DetachedCauseRequested{}},
-		}},
-	}
-}
-
-// restarted stops a fixture's daemon, writes the shim profile its successor's
-// bring-up spawns the shim under — the book it resumes is the profile's own
-// ResumeHistory — and boots the successor on the same state and account
-// roots, answering the successor's fixture with the workspace announced and
-// both client hops held. A fixture restarted is restartable again. EXPECT are
-// the warnings the successor writes as it boots (harness.Opts.ExpectWarnings).
-func restarted(f *fixture, profile harness.ShimProfile, expect ...string) *fixture {
-	t := f.t
-	t.Helper()
-	expectSessionKillRecords(f.d)
-	shutdownNow(t, f.d)
-
-	// WRITTEN BEFORE THE SUCCESSOR STARTS: its boot spawns the shim that reads
-	// it, and the store holds the book before any shim of it is up.
-	f.d.WriteShimProfile(f.ws.GetDir(), profile)
-	f.d.KeepResumedBook(f.ws.GetId(), profile)
-	opts := f.d.SuccessorOpts()
-	opts.ExpectWarnings = expect
-	d2 := harness.StartDaemon(t, opts)
-	// THE SUCCESSOR RUNS ON ITS PREDECESSOR'S ACCOUNT ROOT — the flag above
-	// overrides the one the harness minted for it — so its fixture names that
-	// root, and a further restart hands the same one on. Naming the minted one
-	// sent the next successor to a root holding no transcript, and it came up
-	// on a FRESH conversation instead of resuming this one.
-	d2.DefaultConfigDir = f.d.DefaultConfigDir
-	f2 := &fixture{d: d2, repo: f.repo, ws: f.ws, t: t}
-	again := harness.Register(t, d2, f.ws.GetDir())
-	if again.GetId() != f.ws.GetId() {
-		t.Fatalf("RegisterWorkspace after the restart = %q, want the same workspace %q", again.GetId(), f.ws.GetId())
-	}
-	f2.host = d2.WatchHost(f.ws)
-	f2.web = d2.WatchWeb(f.ws)
-	return f2
 }

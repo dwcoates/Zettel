@@ -770,32 +770,6 @@ func (d *Daemon) WorkspaceLogRecords() []LogRecord {
 	return out
 }
 
-// AwaitWorkspaceLogRecordInState waits for one of this daemon's per-workspace
-// records, read from the state root's targets. It is what a test whose
-// workspace directory is GONE — a merged one — waits on.
-func (d *Daemon) AwaitWorkspaceLogRecordInState(what string, pred func(LogRecord) bool) LogRecord {
-	d.t.Helper()
-	wait, cancelWait := d.waitCtx()
-	defer cancelWait()
-	var found LogRecord
-	check := func() bool {
-		for _, r := range d.WorkspaceLogRecords() {
-			if pred(r) {
-				found = r
-				return true
-			}
-		}
-		return false
-	}
-	targets := func() []string {
-		return followFiles(append([]string{filepath.Join(d.StateDir, "logs", ".")}, d.WorkspaceLogTargets()...)...)()
-	}
-	if !awaitChange(d.t, wait, check, targets) {
-		d.t.Fatalf("waiting for %s in this daemon's workspace log targets: %v", what, grantedclock.Explain(wait))
-	}
-	return found
-}
-
 // ShimLoggedRequest recovers the LAST request the fake shim recorded for a verb
 // from its durable log sink, and reports whether one was found.
 //

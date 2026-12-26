@@ -146,18 +146,3 @@ func TestDuringAHandoverOnlyTheServingDaemonIngestsAHeldPrompt(t *testing.T) {
 		t.Fatalf("the incumbent's exit code = %d, want an orderly 0", code)
 	}
 }
-
-// shutdownNow stands the daemon down the way a bounce does: every session
-// forced down, then the exit.
-func shutdownNow(t *testing.T, d *harness.Daemon) {
-	t.Helper()
-	resp, err := d.Client().UpdateShutdownSchedule(d.Ctx(), connect.NewRequest(&zettelv1.UpdateShutdownScheduleRequest{
-		Action: &zettelv1.UpdateShutdownScheduleRequest_Now{Now: &zettelv1.UpdateShutdownScheduleNow{
-			Reason: drainReasonOperator("emacs"),
-		}},
-	}))
-	if err != nil || resp.Msg.GetSuccess() == nil {
-		t.Fatalf("UpdateShutdownSchedule{now} = (%v, %v), want a success", resp, err)
-	}
-	d.AwaitExit()
-}

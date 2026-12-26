@@ -9,10 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"connectrpc.com/connect"
-
 	workspacev1 "zettel/proto/workspace/v1"
-	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/integration/grantedclock"
 	"zettel/daemon/integration/harness"
@@ -58,22 +55,6 @@ func shortTimeout(t *testing.T, parent context.Context, d time.Duration) context
 	ctx, cancel := grantedclock.WithBound(parent, d)
 	t.Cleanup(cancel)
 	return ctx
-}
-
-// remoteControlOff turns the fixture workspace's remote control off. A
-// repository's main worktree defaults to on, and a gate in remote control
-// keeps a shim holding its bridge rather than standing it down
-// (workspace/parkedbridge.go), and so does every stand-down (drain's one gate,
-// park), so a test of a stand-down with no bridge says so.
-func (f *fixture) remoteControlOff() {
-	f.t.Helper()
-	resp, err := f.d.Client().UpdateRemoteControlMode(f.d.Ctx(), connect.NewRequest(&zettelv1.UpdateRemoteControlModeRequest{
-		Workspace: f.ws,
-		Action:    &zettelv1.UpdateRemoteControlModeRequest_Off{Off: &zettelv1.UpdateRemoteControlModeOff{}},
-	}))
-	if err != nil || resp.Msg.GetSuccess() == nil || resp.Msg.GetSuccess().GetOn() {
-		f.t.Fatalf("UpdateRemoteControlMode(off) = (%v, %v), want a success leaving it off", resp, err)
-	}
 }
 
 // requireNoStrays fails, naming WHY, when any live process still names D's
