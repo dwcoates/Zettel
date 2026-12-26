@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"zettel/daemon/internal/mergerecord"
 	"zettel/daemon/internal/state/sessionstate"
 )
 
@@ -306,6 +307,24 @@ var corpusMergeRows = []corpusStep{
 		_, err = db.DropMergeProgress(ctx, lease)
 		return err
 	}},
+	{"a merge record, live and ended", func(ctx context.Context, db DB, c *corpus) error {
+		ws, err := c.named(ctx, db, "mergerows-dropped")
+		if err != nil {
+			return err
+		}
+		record := string(NewLeaseID())
+		member := &mergerecord.Member{Workspace: string(ws.ID), Dir: ws.Dir, Name: ws.Name, QueuedMS: 1}
+		for _, event := range []mergerecord.Event{
+			{Seq: 1, AtMS: 1, Member: member},
+			{Seq: 2, AtMS: 1, Step: mergerecord.StepWaiting},
+			{Seq: 3, AtMS: 2, End: mergerecord.ResultAbandoned},
+		} {
+			if err := db.AppendMergeRecordEvent(ctx, record, event); err != nil {
+				return err
+			}
+		}
+		return db.AppendMergeRecordEvent(ctx, c.key+"-mergerows-live-record", mergerecord.Event{Seq: 1, AtMS: 1, Member: member})
+	}},
 	{"a ledger no merge names, swept as abandoned", func(ctx context.Context, db DB, c *corpus) error {
 		ws, err := c.named(ctx, db, "mergerows-dropped")
 		if err != nil {
@@ -548,6 +567,18 @@ var readMergeRows = []readStep{
 		_, _, err := db.MergeProgressOf(ctx, ws.ID)
 		return err
 	})},
+	{"LiveMergeRecords and MergeRecordHistory", func(ctx context.Context, db DB, _ *probeScope) error {
+		records, err := db.LiveMergeRecords(ctx)
+		if err != nil {
+			return err
+		}
+		for _, record := range records {
+			if _, err := db.MergeRecordHistory(ctx, record); err != nil {
+				return fmt.Errorf("merge record %s: %w", record, err)
+			}
+		}
+		return nil
+	}},
 	{"HeldMergeRounds", func(ctx context.Context, db DB, _ *probeScope) error {
 		_, err := db.HeldMergeRounds(ctx)
 		return err

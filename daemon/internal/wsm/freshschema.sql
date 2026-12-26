@@ -1789,3 +1789,12 @@ CREATE TRIGGER merge_queue_batching_move_registry_revision_delete AFTER DELETE O
 BEGIN
   UPDATE registry_revision SET revision = revision + 1 WHERE id = 1;
 END;
+
+-- table merge_record_events
+CREATE TABLE merge_record_events (
+  record_id TEXT NOT NULL,
+  seq       INTEGER NOT NULL,
+  ended     INTEGER NOT NULL,
+  event     TEXT NOT NULL,
+  PRIMARY KEY (record_id, seq)
+);

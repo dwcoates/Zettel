@@ -259,6 +259,7 @@ var schemaDDL = strings.Join([]string{
 	registryRevisionDDL,
 	footerPanelDDL,
 	queueBatchingRevisionDDL,
+	mergeRecordEventsDDL,
 }, "")
 
 // originalTablesDDL is the tables the first layouts declared, with the columns

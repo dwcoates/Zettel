@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"zettel/daemon/internal/mergerecord"
 	"zettel/daemon/internal/state/displaystate"
 	frontendv1 "zettel/proto/frontend/v1"
 	testrunv1 "zettel/proto/testrun/v1"
@@ -61,6 +62,9 @@ type State interface {
 	RecordTabInterval(ctx context.Context, lease ids.LeaseID, interval sessionstate.TabInterval) error
 	MergeLedger(ctx context.Context, id ids.WorkspaceID) ([]mergestate.MergeLedgerEntry, error)
 	MergeLedgerWorkspace(ctx context.Context, lease ids.LeaseID) (ids.WorkspaceID, error)
+	AppendMergeRecordEvent(ctx context.Context, id string, event mergerecord.Event) error
+	MergeRecordHistory(ctx context.Context, id string) (mergerecord.History, error)
+	LiveMergeRecords(ctx context.Context) ([]string, error)
 	PutMergeProgress(ctx context.Context, p mergestate.MergeProgress) error
 	MergeProgressOf(ctx context.Context, id ids.WorkspaceID) (mergestate.MergeProgress, bool, error)
 	SweepOrphanedMergeState(ctx context.Context, at time.Time) (mergestate.OrphanedMergeState, error)
