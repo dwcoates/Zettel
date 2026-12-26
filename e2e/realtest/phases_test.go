@@ -131,6 +131,29 @@ func TestPhasesReadTheDaemonSpawnPath(t *testing.T) {
 	}
 }
 
+func TestPhasesReadTheEarlyDaemonsPath(t *testing.T) {
+	// Arrange: one already answering when Emacs asks is recorded as early and
+	// then as adopted, and it is still the one started beside this Emacs.
+	src, snap, spawned := phaseFixture(t,
+		elisp("2026-09-10T12:00:02.000000-04:00", "info", `elisp.daemon.early-adopted address="127.0.0.1:1234" pid=77`, ""),
+		elisp("2026-09-10T12:00:02.100000-04:00", "info", `elisp.daemon.adopted address="127.0.0.1:1234" health=healthy`, ""))
+
+	// Act.
+	phases, err := ReadPhases([]Source{src}, snap, spawned)
+	if err != nil {
+		t.Fatalf("read the phases: %v", err)
+	}
+
+	// Assert.
+	if phases.DaemonPath != "early" {
+		t.Errorf("the daemon path reads %q, want \"early\"", phases.DaemonPath)
+	}
+	got, ok := measurementFor(phases.Measure(), PhaseDaemonSpawned, GlobalWorkspace)
+	if !ok || got.Elapsed != 2*time.Second {
+		t.Errorf("%s measured %+v, want 2s", PhaseDaemonSpawned, got)
+	}
+}
+
 func TestPhasesDoNotCreditAnUnhealthyAdoptionToTheDaemonSpawnedPhase(t *testing.T) {
 	// Arrange: `elisp.daemon.adopted-unhealthy` is the OPPOSITE of the phase a
 	// word-boundary match would credit it to.

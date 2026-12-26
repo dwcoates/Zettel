@@ -61,8 +61,10 @@ const (
 	PhaseModuleLoaded PhaseName = "module-loaded"
 	// PhaseDaemonSpawned is spawn to the daemon process existing:
 	// `elisp.daemon.started` for one this launch spawned, or
-	// `elisp.daemon.adopted` for one that was already answering. Which of
-	// the two happened is reported, because the two paths are different work
+	// `elisp.daemon.adopted` for one that was already answering, or
+	// `elisp.daemon.early-adopted` for the one bin/zettel-emacs started beside
+	// this Emacs, which is found once it has published its address. Which of
+	// them happened is reported, because the paths are different work
 	// and comparing their times would be comparing different things.
 	//
 	// IT IS NOT THE DAEMON BEING USABLE. Realtest 1 run 1 recorded
@@ -196,7 +198,7 @@ type marker struct {
 // those are the OPPOSITE of the phase they would be credited to.
 var markers = []marker{
 	{name: PhaseModuleLoaded, re: regexp.MustCompile(`^elisp\.daemon\.ensure-scheduled(\s|$)`)},
-	{name: PhaseDaemonSpawned, re: regexp.MustCompile(`^elisp\.daemon\.(started|adopted)(\s|$)`)},
+	{name: PhaseDaemonSpawned, re: regexp.MustCompile(`^elisp\.daemon\.(started|adopted|early-adopted)(\s|$)`)},
 	{name: PhaseLinkUp, re: regexp.MustCompile(`^elisp\.(link\.(up|reconnected)|host\.link-up)(\s|$)`)},
 	{name: PhaseRosterSubscribed, re: regexp.MustCompile(`^elisp\.roster\.subscribed(\s|$)`)},
 	{name: PhaseFirstRoster, re: regexp.MustCompile(`^elisp\.roster\.reconcile:`)},
@@ -247,8 +249,9 @@ type Phases struct {
 	FirstRecord time.Time
 	// Observations is every recognized marker, in log order.
 	Observations []Observation
-	// DaemonPath is "adopted" or "spawned", read off whichever
-	// PhaseDaemonSpawned marker fired. Empty when neither did.
+	// DaemonPath is "adopted", "spawned" or "early" (started beside this
+	// Emacs), read off whichever PhaseDaemonSpawned marker fired first. Empty
+	// when none did.
 	DaemonPath string
 }
 
@@ -375,6 +378,8 @@ func readPhaseRecords(phases *Phases, path string, offset int64, spawnedAt time.
 					phases.DaemonPath = "adopted"
 				case strings.HasPrefix(rec.Message, "elisp.daemon.started"):
 					phases.DaemonPath = "spawned"
+				case strings.HasPrefix(rec.Message, "elisp.daemon.early-adopted"):
+					phases.DaemonPath = "early"
 				}
 			}
 			value := 0
