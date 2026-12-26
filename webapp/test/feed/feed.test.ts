@@ -127,6 +127,15 @@ function scriptFeedBox(scroll: HTMLElement): void {
   scroll.getBoundingClientRect = domRect(0, 300);
 }
 
+/**
+ * The wheel a reader turns to scroll BOX to TOP: it carries the direction of
+ * that movement, as every real wheel does. Only movement in an input's own
+ * direction is the reader's (`ReaderGesture`).
+ */
+function wheelToward(box: HTMLElement, top: number): void {
+  box.dispatchEvent(new WheelEvent("wheel", { deltaY: top - box.scrollTop }));
+}
+
 describe("mountFeed: opening the root feed", () => {
   it("opens the ROOT feed, which is the absence of an address", async () => {
     const { h } = mount();
@@ -916,7 +925,7 @@ describe("mountFeed: a row growing above a scrolled-away reader", () => {
       top: (): number => top,
       /** The reader wheels to Y. */
       readerAt: (y: number): void => {
-        scroll.dispatchEvent(new Event("wheel"));
+        wheelToward(scroll, y);
         top = y;
         layOut();
         scroll.dispatchEvent(new Event("scroll"));
@@ -2107,7 +2116,7 @@ describe("mountFeed: returning to the tail closes every expanded entry", () => {
       scrollBox: scroll,
     });
     await settle();
-    scroll.dispatchEvent(new Event("wheel"));
+    wheelToward(scroll, 100);
     scroll.scrollTop = 100;
     scroll.dispatchEvent(new Event("scroll"));
     const row = (id: string): HTMLElement =>
@@ -2117,7 +2126,7 @@ describe("mountFeed: returning to the tail closes every expanded entry", () => {
     /** The reader wheels back down until the last row shows. */
     const backToTail = (): void => {
       row("r1").getBoundingClientRect = domRect(250, 50);
-      scroll.dispatchEvent(new Event("wheel"));
+      wheelToward(scroll, 1700);
       scroll.scrollTop = 1700;
       scroll.dispatchEvent(new Event("scroll"));
     };
@@ -2129,7 +2138,7 @@ describe("mountFeed: returning to the tail closes every expanded entry", () => {
     const t = await awayFromTail();
     t.card().click();
     // Act
-    t.scroll.dispatchEvent(new Event("wheel"));
+    wheelToward(t.scroll, 50);
     t.scroll.scrollTop = 50;
     t.scroll.dispatchEvent(new Event("scroll"));
     // Assert
@@ -2911,7 +2920,11 @@ describe("mountFeed: a card toggle re-measures the titles it owns", () => {
 describe("mountFeed: the reader's click never moves the feed", () => {
   /** The reader wheeled away from the tail, so no follow stands. */
   function readerAwayFromTail(scroll: HTMLElement): void {
-    scroll.dispatchEvent(new Event("wheel"));
+    // The box was scripted after the mount: the standing follow parks it at its
+    // tail on the first scroll, so the reader then leaves it going up.
+    scroll.dispatchEvent(new Event("scroll"));
+    wheelToward(scroll, 100);
+    scroll.scrollTop = 100;
     scroll.dispatchEvent(new Event("scroll"));
   }
 
@@ -3210,7 +3223,7 @@ describe("mountFeed: the latest-visible latch", () => {
       scrollBox: scroll,
     });
     await settle();
-    scroll.dispatchEvent(new Event("wheel"));
+    wheelToward(scroll, 100);
     scroll.scrollTop = 100;
     scroll.dispatchEvent(new Event("scroll"));
     const place = (el: Element | null, at: number): void => {
@@ -3238,7 +3251,7 @@ describe("mountFeed: the latest-visible latch", () => {
     // Arrange
     const m = await mounted(0);
     m.place(m.host.querySelector('[data-feed-row="r1"]'), 250);
-    m.scroll.dispatchEvent(new Event("wheel"));
+    wheelToward(m.scroll, 1700);
     m.scroll.scrollTop = 1700;
     m.scroll.dispatchEvent(new Event("scroll"));
     // Act
@@ -3281,7 +3294,7 @@ describe("mountFeed: the latest-visible latch", () => {
     const m = await mounted(1);
     m.place(m.host.querySelector('[data-feed-row="r1"]'), -200);
     m.place(m.tray.querySelector('[data-held-turn="t0"]'), 150);
-    m.scroll.dispatchEvent(new Event("wheel"));
+    wheelToward(m.scroll, 1700);
     m.scroll.scrollTop = 1700;
     m.scroll.dispatchEvent(new Event("scroll"));
     // Act
@@ -3335,7 +3348,7 @@ describe("mountFeed: a click on the feed background ends the selection", () => {
       scrollBox: scroll,
     });
     await settle();
-    scroll.dispatchEvent(new Event("wheel"));
+    wheelToward(scroll, 100);
     geometry.top = 100;
     scroll.dispatchEvent(new Event("scroll"));
     channel.push(pushSelection({ response: "r1" }));
