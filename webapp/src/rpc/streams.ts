@@ -72,6 +72,7 @@ import { pageEnded } from "../page-teardown.js";
 import { PlannedReopen } from "./planned-reopen.js";
 import { errorCause } from "../error-cause.js";
 import { pageWork } from "../work-ledger.js";
+import type { PushShape } from "../stream-cost.js";
 
 const log = createLogger("webapp.rpc.streams");
 
@@ -136,9 +137,9 @@ export interface StreamContext {
   noteLinkRestored?: () => void;
   /**
    * Record that one frame of STREAM took MS of main-thread work to handle
-   * (stream-cost.ts). Optional for the same reason.
+   * (stream-cost.ts); SHAPE says what the frame was. Optional for the same reason.
    */
-  noteStreamCost?: (stream: string, ms: number) => void;
+  noteStreamCost?: (stream: string, ms: number, shape?: () => PushShape) => void;
   /**
    * Record that one frame of STREAM arrived and was never drawn, a newer state
    * of the same thing having replaced it while it waited (stream-cost.ts).
@@ -165,6 +166,11 @@ export interface WatchStreamOptions<Res extends Message> {
   open: (client: ZettelClient, signal: AbortSignal) => AsyncIterable<Res>;
   /** Draw the push. A MalformedView thrown here skips the frame. */
   onPush: (res: Res) => void;
+  /**
+   * What a push was, for the record of its stream's slowest one
+   * (stream-cost.ts). Omitted for a stream whose pushes are all of one kind.
+   */
+  describe?: (res: Res) => PushShape;
   /**
    * Recognize the stream's PLANNED ENDING frame (`DaemonStreamEnding`, the
    * `ending` arm the host, daemon and roster streams carry): the daemon is
@@ -469,7 +475,8 @@ export function watchStream<Res extends Message>(
             undrawn = { error: err };
             break;
           }
-          ctx.noteStreamCost?.(opts.name, performance.now() - began);
+          const { describe } = opts;
+          ctx.noteStreamCost?.(opts.name, performance.now() - began, describe && (() => describe(response)));
         }
         end = cancelled
           ? { kind: "cancelled" }

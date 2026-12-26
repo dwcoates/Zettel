@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** What one waiting feed push may take the place of. See src/feed/feed-delivery.ts. */
-import { clone, create, type MessageInitShape } from "@bufbuild/protobuf";
+import { clone, create, toBinary, type MessageInitShape } from "@bufbuild/protobuf";
 import { createRouterTransport } from "@connectrpc/connect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -16,7 +16,7 @@ import { WatchPageResponseSchema, type WatchPageResponse } from "../../../proto/
 import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
 import { createTicker } from "../../src/clock.js";
 import { pageDrawPace } from "../../src/draw-pace.js";
-import { feedDelivery, relateFeedPushes } from "../../src/feed/feed-delivery.js";
+import { describeFeedPush, feedDelivery, relateFeedPushes } from "../../src/feed/feed-delivery.js";
 import { mountFeed } from "../../src/feed/feed.js";
 import { createRowRenderers } from "../../src/feed/row-renderers.js";
 import { tearDownPage } from "../../src/page-teardown.js";
@@ -43,6 +43,7 @@ import {
   responseRow,
   scrollHost,
   separationRow,
+  thinkingRow,
   toolCallRow,
   turnEndedRow,
   userPromptRow,
@@ -402,5 +403,25 @@ describe("feedDelivery", () => {
 
   it("draws on the page's own pace", () => {
     expect(feedDelivery({}).pace).toBe(pageDrawPace());
+  });
+});
+
+describe("describeFeedPush", () => {
+  it.each<[string, WatchFeedResponse, string]>([
+    ["an answer", push(responseRow("r1")), "activity.response"],
+    ["a thought, which the wire carries as a response", push(thinkingRow("k1")), "activity.thinking"],
+    ["a tool call", push(toolCallRow("c1", "running")), "activity.simpleToolCall"],
+    ["an activity of no kind", push(rowOf("a1", { case: "activity", value: {} })), "activity.unset"],
+    ["a row that is no activity", push(userPromptRow("p1", "hello")), "userPrompt"],
+    ["a row of no kind", push(rowOf("n1", { case: undefined })), "unset"],
+    ["a frame carrying no row", pushScale(1), "feedTextScale"],
+    ["a frame carrying nothing", create(WatchFeedResponseSchema, {}), "none"],
+  ])("names %s by its kind", (_what, frame, kind) => {
+    expect(describeFeedPush(frame).kind).toBe(kind);
+  });
+
+  it("says how large the push was on the wire, and none of its text", () => {
+    const frame = push(responseRow("r1", "a word nobody may read"));
+    expect(describeFeedPush(frame)).toEqual({ kind: "activity.response", bytes: toBinary(WatchFeedResponseSchema, frame).byteLength });
   });
 });

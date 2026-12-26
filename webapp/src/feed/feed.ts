@@ -98,7 +98,7 @@ import {
 } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import type { AppContext } from "../rpc/context.js";
 import type { ZettelClient } from "../rpc/client.js";
-import { FEED_STREAM, feedDelivery } from "./feed-delivery.js";
+import { FEED_STREAM, describeFeedPush, feedDelivery } from "./feed-delivery.js";
 import { buildOpenFeedRequest, buildWatchFeedRequest } from "./requests.js";
 import { mountBubble, type SharedFeed, type WireFold } from "./bubble.js";
 import { isMergeBubble } from "./merge-bubble.js";
@@ -508,6 +508,7 @@ export function mountFeed(
     watch?.cancel();
     watch = watchStream<WatchFeedResponse>(ctx, {
       name: FEED_STREAM,
+      describe: describeFeedPush,
       schema: WatchFeedResponseSchema,
       open: (client, signal) => openAndTail(client, signal),
       // A TAIL THAT ENDED leaves the daemon out of reach until the next open

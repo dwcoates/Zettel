@@ -229,21 +229,22 @@ describe("onQuiesced after the page has already gone quiet", () => {
 describe("noteStreamCost", () => {
   it("records a frame's cost in the page's meter", () => {
     // Arrange
-    const recorded: Array<[string, number]> = [];
+    const recorded: unknown[] = [];
+    const shape = () => ({ kind: "status", bytes: 7 });
     const c = testAppContext({
       client: client(),
       workspace: create(WorkspaceRefSchema, { id: "ws-1", dir: "/w" }),
       ticker: createTicker(1000),
       failures: SINK,
       composerEnabled: false,
-      costs: { record: (stream, ms) => recorded.push([stream, ms]), superseded: () => {}, flush: () => {}, dispose: () => {} },
+      costs: { record: (...cost) => recorded.push(cost), superseded: () => {}, flush: () => {}, dispose: () => {} },
     });
 
     // Act
-    c.noteStreamCost("WatchFooter", 3);
+    c.noteStreamCost("WatchFooter", 3, shape);
 
     // Assert
-    expect(recorded).toEqual([["WatchFooter", 3]]);
+    expect(recorded).toEqual([["WatchFooter", 3, shape]]);
   });
 
   it("records nothing for a page given no meter", () => {
