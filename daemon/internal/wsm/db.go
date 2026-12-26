@@ -1055,8 +1055,8 @@ type DB interface {
 	// RecordLogSiteDeploy records a deploy beginning at the instant NOW
 	// answers inside its transaction, and answers it.
 	RecordLogSiteDeploy(ctx context.Context, now func() time.Time) (time.Time, error)
-	// PruneLogSiteDeploys drops every deploy older than the KEEP most recent,
-	// and its tally rows.
+	// PruneLogSiteDeploys drops the tally rows of every deploy older than the
+	// KEEP most recent, save those an undecided production check reads.
 	PruneLogSiteDeploys(ctx context.Context, keep int) (int64, error)
 	// LogSiteCursor answers where a log file's tally cursor stands.
 	LogSiteCursor(ctx context.Context, file string) (int64, bool, error)
@@ -1068,8 +1068,9 @@ type DB interface {
 	// LogSiteRows answers the kept rows whose buckets start in [FROM, TO) at
 	// LEVELS.
 	LogSiteRows(ctx context.Context, from, to time.Time, levels []string) ([]LogSiteRow, error)
-	// OldestLogSiteHour answers the oldest kept row's hour.
-	OldestLogSiteHour(ctx context.Context) (time.Time, bool, error)
+	// LogSitesKeptFrom answers the instant from which every row at LEVELS is
+	// kept, with KEEP deploys kept whole.
+	LogSitesKeptFrom(ctx context.Context, keep int, levels []string) (time.Time, bool, error)
 	// CheckedThrough answers where a repository's deploy checks have read
 	// its logs up to.
 	CheckedThrough(ctx context.Context, repo RepoKey) (time.Time, bool, error)

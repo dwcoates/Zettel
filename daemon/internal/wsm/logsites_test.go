@@ -3,6 +3,7 @@ package wsm
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"reflect"
 	"testing"
 	"time"
@@ -399,68 +400,152 @@ func TestPruneLogSiteDeploysKeepsTheMostRecent(t *testing.T) {
 	}
 }
 
-func TestPruneLogSiteDeploysKeepsWhatAnUndecidedSpanNeeds(t *testing.T) {
-	a, b, c, d := logSiteHour, logSiteHour.Add(time.Hour), logSiteHour.Add(2*time.Hour), logSiteHour.Add(3*time.Hour)
-	spanSince := a.Add(30 * time.Minute)
-	at := func(t time.Time) time.Time { return sqlrows.FromNanos(sqlrows.Nanos(t)) }
+// recordSpan records a production span of REPO from SINCE to UNTIL, decided or
+// still owed.
+func recordSpan(t *testing.T, s *store, repo string, since, until time.Time, decided bool) {
+	t.Helper()
+	var decidedAt any
+	decision := ""
+	if decided {
+		decidedAt, decision = sqlrows.Nanos(until), string(ProductionNothingToDo)
+	}
+	err := s.write(context.Background(), "test.production_span", dlog.Context{}, func(ctx context.Context, tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO production_checks (repo_key, span_since, span_until, deploy_at, decided_at, decision) VALUES (?, ?, ?, ?, ?, ?)`,
+			repo, sqlrows.Nanos(since), sqlrows.Nanos(until), sqlrows.Nanos(until), decidedAt, decision)
+		return err
+	})
+	if err != nil {
+		t.Fatalf("recording the span: %v", err)
+	}
+}
+
+// hourlyDeploys records N deploys an hour apart from logSiteHour, each firing
+// one site at every level, after an info record before them all, and answers
+// their starts.
+func hourlyDeploys(t *testing.T, s *store, n int) []time.Time {
+	t.Helper()
+	ctx := context.Background()
+	tally(t, s, LogSiteChunk{File: "f", From: 0, To: 1, Counts: []LogSiteCount{logSiteCount(sqlrows.FromNanos(0), "aaaaaaaaaaaa", "info", logSiteHour.Add(-time.Minute), "m")}})
+	var out []time.Time
+	for i := range n {
+		at := sqlrows.FromNanos(sqlrows.Nanos(logSiteHour.Add(time.Duration(i) * time.Hour)))
+		if _, err := s.RecordLogSiteDeploy(ctx, fixedNow(at)); err != nil {
+			t.Fatalf("RecordLogSiteDeploy: %v", err)
+		}
+		var counts []LogSiteCount
+		for _, level := range LogSiteLevels {
+			counts = append(counts, logSiteCount(at, "bbbbbbbbbbbb", level, at, "m"))
+		}
+		tally(t, s, LogSiteChunk{File: fmt.Sprintf("f%d", i), From: 0, To: 1, Counts: counts})
+		out = append(out, at)
+	}
+	return out
+}
+
+func TestPruneLogSiteDeploysKeepsWhatAnUndecidedCheckReadsAndNoMore(t *testing.T) {
+	type span struct {
+		repo         string
+		since, until int
+		decided      bool
+	}
 	tests := []struct {
-		name string
-		// span is whether a production span from spanSince is recorded, and
-		// decided whether it is decided.
-		span        bool
-		decided     bool
-		wantDeploys []time.Time
-		wantRemoved int64
+		name  string
+		spans []span
+		// wantFrom is the oldest of the six deploys kept, and wantBelow and
+		// wantUp how many of them keep rows below the checks' level and from
+		// it up.
+		wantFrom, wantBelow, wantUp int
 	}{
-		{name: "an undecided span keeps the deploy running at its start and every later one", span: true,
-			wantDeploys: []time.Time{at(a), at(b), at(c), at(d)}, wantRemoved: 1},
-		{name: "a decided span keeps nothing past the kept deploys", span: true, decided: true,
-			wantDeploys: []time.Time{at(b), at(c), at(d)}, wantRemoved: 2},
-		{name: "no span prunes to the kept deploys",
-			wantDeploys: []time.Time{at(b), at(c), at(d)}, wantRemoved: 2},
+		{name: "no span keeps the kept deploys", wantFrom: 3, wantBelow: 3, wantUp: 3},
+		{name: "a decided span keeps nothing past them", spans: []span{{repo: "r", since: 1, until: 2, decided: true}}, wantFrom: 3, wantBelow: 3, wantUp: 3},
+		{name: "an undecided span keeps its own warnings and errors", spans: []span{{repo: "r", since: 2, until: 3}}, wantFrom: 2, wantBelow: 3, wantUp: 4},
+		{name: "and those of the decided span it is compared with", spans: []span{{repo: "r", since: 1, until: 2, decided: true}, {repo: "r", since: 2, until: 3}},
+			wantFrom: 1, wantBelow: 3, wantUp: 5},
+		{name: "but not those of the span before that", spans: []span{{repo: "r", since: 0, until: 1, decided: true}, {repo: "r", since: 1, until: 2, decided: true}, {repo: "r", since: 2, until: 3}},
+			wantFrom: 1, wantBelow: 3, wantUp: 5},
+		{name: "another repository's span is no span before", spans: []span{{repo: "other", since: 0, until: 1, decided: true}, {repo: "r", since: 2, until: 3}},
+			wantFrom: 2, wantBelow: 3, wantUp: 4},
+		{name: "the oldest of every repository's spans decides", spans: []span{{repo: "other", since: 1, until: 2}, {repo: "r", since: 2, until: 3}},
+			wantFrom: 1, wantBelow: 3, wantUp: 5},
+		{name: "a span among the kept deploys keeps nothing past them", spans: []span{{repo: "r", since: 4, until: 5}}, wantFrom: 3, wantBelow: 3, wantUp: 3},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			ctx := context.Background()
 			s, _ := testStore(t)
-			tally(t, s, LogSiteChunk{File: "f0", From: 0, To: 1, Counts: []LogSiteCount{logSiteCount(sqlrows.FromNanos(0), "aaaaaaaaaaaa", "info", a.Add(-time.Minute), "m")}})
-			for i, at := range []time.Time{a, b, c, d} {
-				if _, err := s.RecordLogSiteDeploy(ctx, fixedNow(at)); err != nil {
-					t.Fatalf("RecordLogSiteDeploy: %v", err)
-				}
-				tally(t, s, LogSiteChunk{File: "f" + string(rune('1'+i)), From: 0, To: 1, Counts: []LogSiteCount{logSiteCount(at, "bbbbbbbbbbbb", "info", at, "m")}})
+			deploys := hourlyDeploys(t, s, 6)
+			for _, sp := range tt.spans {
+				recordSpan(t, s, sp.repo, deploys[sp.since], deploys[sp.until], sp.decided)
 			}
-			if tt.span {
-				var decidedAt any
-				decision := ""
-				if tt.decided {
-					decidedAt, decision = sqlrows.Nanos(d), string(ProductionNothingToDo)
-				}
-				err := s.write(ctx, "test.production_span", dlog.Context{}, func(ctx context.Context, tx *sql.Tx) error {
-					_, err := tx.ExecContext(ctx, `INSERT INTO production_checks (repo_key, span_since, span_until, deploy_at, decided_at, decision) VALUES ('repo', ?, ?, ?, ?, ?)`,
-						sqlrows.Nanos(spanSince), sqlrows.Nanos(b), sqlrows.Nanos(b), decidedAt, decision)
-					return err
-				})
-				if err != nil {
-					t.Fatalf("recording the span: %v", err)
-				}
-			}
+			before := len(allLogSiteRows(t, s))
 
 			// Act
 			removed, err := s.PruneLogSiteDeploys(ctx, 3)
 
 			// Assert
-			deploys, _ := s.LogSiteDeploys(ctx)
-			if err != nil || removed != tt.wantRemoved || !reflect.DeepEqual(deploys, tt.wantDeploys) {
-				t.Fatalf("PruneLogSiteDeploys = (%d, %v), deploys %v; want %d removed, deploys %v", removed, err, deploys, tt.wantRemoved, tt.wantDeploys)
+			if err != nil {
+				t.Fatalf("PruneLogSiteDeploys: %v", err)
 			}
-			for _, r := range allLogSiteRows(t, s) {
-				if r.Deploy.Before(deploys[0]) {
+			if kept, _ := s.LogSiteDeploys(ctx); !reflect.DeepEqual(kept, deploys[tt.wantFrom:]) {
+				t.Fatalf("deploys = %v, want %v", kept, deploys[tt.wantFrom:])
+			}
+			rows, got := allLogSiteRows(t, s), map[string]int{}
+			for _, r := range rows {
+				if r.Deploy.Before(deploys[tt.wantFrom]) {
 					t.Fatalf("row %+v outlived its deploy", r)
 				}
+				got[r.Level]++
+			}
+			want := map[string]int{"debug": tt.wantBelow, "info": tt.wantBelow, "warn": tt.wantUp, "error": tt.wantUp}
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("rows by level = %v, want %v", got, want)
+			}
+			if removed != int64(before-len(rows)) {
+				t.Fatalf("removed %d, want the %d rows that went", removed, before-len(rows))
 			}
 		})
+	}
+}
+
+func TestPruneLogSiteDeploysOfASpanOlderThanEveryDeployStillPrunesWhatNoCheckReads(t *testing.T) {
+	// Arrange: the deploys before the span's were pruned by an earlier build.
+	ctx := context.Background()
+	s, _ := testStore(t)
+	deploys := hourlyDeploys(t, s, 5)
+	if _, err := s.PruneLogSiteDeploys(ctx, 4); err != nil {
+		t.Fatalf("PruneLogSiteDeploys: %v", err)
+	}
+	recordSpan(t, s, "r", deploys[0].Add(-time.Hour), deploys[0], false)
+
+	// Act
+	_, err := s.PruneLogSiteDeploys(ctx, 3)
+
+	// Assert
+	got := map[string]int{}
+	for _, r := range allLogSiteRows(t, s) {
+		got[r.Level]++
+	}
+	want := map[string]int{"debug": 3, "info": 3, "warn": 4, "error": 4}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("PruneLogSiteDeploys = %v, rows by level %v; want %v", err, got, want)
+	}
+}
+
+func TestPruneLogSiteDeploysKeepsTheInstantZeroDeployWholeOrNotAtAll(t *testing.T) {
+	// Arrange: the check's span began before the first deploy seen.
+	ctx := context.Background()
+	s, _ := testStore(t)
+	deploys := hourlyDeploys(t, s, 4)
+	recordSpan(t, s, "r", deploys[0].Add(-30*time.Minute), deploys[0], false)
+
+	// Act
+	_, err := s.PruneLogSiteDeploys(ctx, 3)
+
+	// Assert
+	rows := allLogSiteRows(t, s)
+	if err != nil || rows[0].Deploy != sqlrows.FromNanos(0) || rows[0].Level != "info" {
+		t.Fatalf("PruneLogSiteDeploys = %v, first row %+v; want the instant-0 deploy's info row kept", err, rows[0])
 	}
 }
 
@@ -567,31 +652,90 @@ func TestLogSiteRowsRefusesAReadNamingNoLevel(t *testing.T) {
 	}
 }
 
-func TestOldestLogSiteHourAnswersTheEarliestKeptRow(t *testing.T) {
+func TestLogSitesKeptFromAnswersHowFarBackEachLevelReads(t *testing.T) {
+	checks := []string{"warn", "error"}
+	quiet := func(t *testing.T, s *store) {
+		if _, err := s.RecordLogSiteDeploy(context.Background(), fixedNow(logSiteHour.Add(10*time.Minute))); err != nil {
+			t.Fatalf("RecordLogSiteDeploy: %v", err)
+		}
+		recordDeploysAfter(t, s, 2)
+		if _, err := s.PruneLogSiteDeploys(context.Background(), 3); err != nil {
+			t.Fatalf("PruneLogSiteDeploys: %v", err)
+		}
+	}
+	heldFarBack := func(t *testing.T, s *store) {
+		deploys := hourlyDeploys(t, s, 6)
+		recordSpan(t, s, "r", deploys[1], deploys[2], false)
+		if _, err := s.PruneLogSiteDeploys(context.Background(), 3); err != nil {
+			t.Fatalf("PruneLogSiteDeploys: %v", err)
+		}
+	}
 	tests := []struct {
 		name      string
-		counts    []LogSiteCount
+		arrange   func(t *testing.T, s *store)
+		levels    []string
 		wantFound bool
-		wantHour  time.Time
+		want      time.Time
 	}{
-		{name: "no row is no hour"},
-		{name: "the earliest row's hour", counts: []LogSiteCount{
-			logSiteCount(sqlrows.FromNanos(0), "aaaaaaaaaaaa", "info", logSiteHour.Add(90*time.Minute), "m"),
-			logSiteCount(sqlrows.FromNanos(0), "bbbbbbbbbbbb", "info", logSiteHour.Add(10*time.Minute), "m"),
-		}, wantFound: true, wantHour: logSiteHour},
+		{name: "a tally with no deploy and no row answers none", arrange: func(*testing.T, *store) {}, levels: LogSiteLevels},
+		{name: "before any deploy, the earliest row's hour", arrange: func(t *testing.T, s *store) {
+			tally(t, s, LogSiteChunk{File: "f", From: 0, To: 1, Counts: []LogSiteCount{
+				logSiteCount(sqlrows.FromNanos(0), "aaaaaaaaaaaa", "info", logSiteHour.Add(90*time.Minute), "m"),
+				logSiteCount(sqlrows.FromNanos(0), "bbbbbbbbbbbb", "info", logSiteHour.Add(10*time.Minute), "m"),
+			}})
+		}, levels: LogSiteLevels, wantFound: true, want: logSiteHour},
+		{name: "a deploy that fired nothing is kept all the same", arrange: quiet, levels: checks, wantFound: true, want: logSiteHour.Add(10 * time.Minute)},
+		{name: "the checks' levels read back to what a check holds", arrange: heldFarBack, levels: checks, wantFound: true, want: logSiteHour.Add(time.Hour)},
+		{name: "every level reads back only to the deploys kept whole", arrange: heldFarBack, levels: LogSiteLevels, wantFound: true, want: logSiteHour.Add(3 * time.Hour)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			s, _ := testStore(t)
-			tally(t, s, LogSiteChunk{File: "f", From: 0, To: 1, Counts: tt.counts})
+			tt.arrange(t, s)
 
 			// Act
-			hour, found, err := s.OldestLogSiteHour(context.Background())
+			from, found, err := s.LogSitesKeptFrom(context.Background(), 3, tt.levels)
 
 			// Assert
-			if err != nil || found != tt.wantFound || (found && !hour.Equal(tt.wantHour)) {
-				t.Fatalf("OldestLogSiteHour = (%v, %v, %v), want (%v, %v)", hour, found, err, tt.wantHour, tt.wantFound)
+			if err != nil || found != tt.wantFound || (found && !from.Equal(tt.want)) {
+				t.Fatalf("LogSitesKeptFrom = (%v, %v, %v), want (%v, %v)", from, found, err, tt.want, tt.wantFound)
+			}
+		})
+	}
+}
+
+// recordDeploysAfter records N deploys an hour apart, from the hour after
+// logSiteHour, that fire nothing.
+func recordDeploysAfter(t *testing.T, s *store, n int) {
+	t.Helper()
+	for i := range n {
+		if _, err := s.RecordLogSiteDeploy(context.Background(), fixedNow(logSiteHour.Add(time.Duration(i+1)*time.Hour))); err != nil {
+			t.Fatalf("RecordLogSiteDeploy: %v", err)
+		}
+	}
+}
+
+func TestLogSitesKeptFromRefusesAReadNamingNoDeployOrNoLevel(t *testing.T) {
+	tests := []struct {
+		name   string
+		keep   int
+		levels []string
+	}{
+		{name: "no deploy kept", keep: 0, levels: LogSiteLevels},
+		{name: "no level", keep: 3},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			s, log := testStore(t)
+
+			// Act
+			_, _, err := s.LogSitesKeptFrom(context.Background(), tt.keep, tt.levels)
+
+			// Assert
+			if err == nil || !recordedError(log, "daemon.wsm.log_sites_kept_from") {
+				t.Fatalf("LogSitesKeptFrom = %v, records %+v; want it refused at ERROR", err, log.Records())
 			}
 		})
 	}

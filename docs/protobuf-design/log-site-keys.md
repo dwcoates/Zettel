@@ -82,9 +82,10 @@ AGENT API section, and two fields on an existing message), the conventions
   production checks read their spans exactly; a request's edges are
   milliseconds and still widen to their hours, leaving out a row whose
   records all lie outside the window.
-- WHY A COMPLETENESS ARM: the store keeps the rows of its most recent deploys
-  (at least three), so a window older than that is read only from where the
-  rows begin, and says so (`partial`); one wholly older is the
+- WHY A COMPLETENESS ARM: the store keeps the rows of its three most recent
+  deploys, and older warning and error rows only while an undecided production
+  check reads them, so a window older than what is kept at the levels it asks
+  for is read only from where those rows begin, and says so (`partial`); one wholly older is the
   `unrecorded_window` error, distinct from a window in which nothing fired
   (a success with no sites).
 - WHY ONE ENTRY PER SITE AND LEVEL: a site's key names a call, and a helper
@@ -112,5 +113,6 @@ AGENT API section, and two fields on an existing message), the conventions
 - An old webapp page or sidecar's records are refused for one rollout.
 - The daemon checks a forwarded key's form only.
 - A time window is answered at hour granularity and says which hours.
-- The store keeps at least three deploys of rows; older windows answer
-  partial or unrecorded.
+- The store keeps three deploys of rows, and older warning and error rows
+  while an undecided production check reads them; older windows answer partial
+  or unrecorded.

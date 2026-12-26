@@ -1,11 +1,24 @@
 package deploystate
 
 import (
+	"slices"
 	"time"
 )
 
 // LogSiteLevels are the levels a tally row is kept at, lowest first.
 var LogSiteLevels = []string{"debug", "info", "warn", "error"}
+
+// LogSiteCheckLevel is the lowest level a check reads the tally at: every
+// window the merge queue and the production checks read names it, and an open
+// production check keeps the rows from it up, however old
+// (wsm.DB.PruneLogSiteDeploys). THE TWO ARE ONE CONSTANT, so no check can read
+// a level its rows were pruned at.
+const LogSiteCheckLevel = "warn"
+
+// LogSiteLevelsBelowChecks are the levels no check reads, lowest first.
+func LogSiteLevelsBelowChecks() []string {
+	return LogSiteLevels[:slices.Index(LogSiteLevels, LogSiteCheckLevel)]
+}
 
 // LogSiteCount is what one chunk adds to one (deploy, site, level, hour) row.
 type LogSiteCount struct {

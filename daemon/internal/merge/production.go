@@ -220,6 +220,22 @@ func (o *orchestrator) productionPass(ctx context.Context) {
 		if check == nil {
 			continue
 		}
+		// A DISABLED LEAD IS TOLD NOTHING: it accepts no prompt and runs no
+		// session, so its spans wait, each still due, until it is enabled, whose
+		// edge runs this pass again (leadEnabled). Telling it anyway failed
+		// once a pass at ERROR (2026-12-26: 79 times in nine hours).
+		disabled, err := o.leadIsDisabled(ctx, productionRole, q)
+		if err != nil {
+			if o.deployCheckFailedUnder(ctx, opProduction, fields, logsite.Msg("could not read whether the repository lead is disabled; its span stays due"), err) {
+				return
+			}
+			continue
+		}
+		if disabled {
+			o.deps.Log.Global().Info(opProduction, "the repository lead is disabled; its production checks wait until it is enabled",
+				withField(fields, "span_until", check.Until.UTC().Format(time.RFC3339Nano)))
+			continue
+		}
 		round, leave, entered := o.enterDeployCheck()
 		if !entered {
 			o.deps.Log.Global().Info(opProduction, deployCheckNotRun, fields)
@@ -331,7 +347,7 @@ func (o *orchestrator) productionRound(ctx context.Context, q checkedQueue, c de
 			o.deps.Log.Global().Info(opProduction, "the production check was decided before its lead was told; this round ends", fields)
 			return
 		case failed == turnSubmitFailed:
-			o.deployCheckFailedUnder(ctx, opProduction, fields, logsite.Msg("the repository lead's brief could not be submitted; the next pass submits it under the turn recorded"), err)
+			o.productionTurnFailed(ctx, q, fields, logsite.Msg("the repository lead's brief could not be submitted; the next pass submits it under the turn recorded"), err)
 			return
 		}
 		if !lead.briefed {
@@ -356,7 +372,7 @@ func (o *orchestrator) productionRound(ctx context.Context, q checkedQueue, c de
 		var ended bool
 		closed, ended, err = o.reattachProductionTurn(ctx, q, ws, c, told, fields)
 		if err != nil {
-			o.deployCheckFailedUnder(ctx, opProduction, fields, logsite.Msg("the repository lead's reattached turn could not be awaited; the span stays due"), err)
+			o.productionTurnFailed(ctx, q, fields, logsite.Msg("the repository lead's reattached turn could not be awaited; the span stays due"), err)
 			return
 		}
 		if !ended {
@@ -365,6 +381,22 @@ func (o *orchestrator) productionRound(ctx context.Context, q checkedQueue, c de
 		}
 	}
 	o.productionTurnEnded(ctx, q, ws, c, closed, fields)
+}
+
+// productionTurnFailed records that Q's lead could not be told of a span, for
+// MESSAGE's reason: at INFO when the lead was disabled under the round, which
+// refuses every turn of it and leaves the span due as MESSAGE says, and at
+// ERROR otherwise.
+func (o *orchestrator) productionTurnFailed(ctx context.Context, q checkedQueue, fields dlog.Context, message logsite.Message, err error) {
+	disabled, readErr := o.leadIsDisabled(ctx, productionRole, q)
+	if readErr != nil {
+		o.deployCheckFailedUnder(ctx, opProduction, fields, logsite.Msg("could not read whether the repository lead is disabled; its failure is recorded as an enabled lead's"), readErr)
+	}
+	if !disabled {
+		o.deployCheckFailedUnder(ctx, opProduction, fields, message, err)
+		return
+	}
+	o.deps.Log.Global().Info(opProduction, "the repository lead was disabled before it was told of the span; the span waits until it is enabled", withField(fields, "cause", err.Error()))
 }
 
 // productionTurnEnded settles span TOLD once the turn the lead was told
@@ -447,7 +479,7 @@ func (o *orchestrator) resumeProduction(ctx context.Context, q checkedQueue, ws 
 		o.deps.Log.Global().Info(opProduction, "the production check was decided before its undecided lead was resumed; this round ends", fields)
 		return
 	case failed == turnSubmitFailed:
-		o.deployCheckFailedUnder(ctx, opProduction, fields, logsite.Msg("the undecided repository lead's resuming brief could not be submitted; the next pass submits it"), err)
+		o.productionTurnFailed(ctx, q, fields, logsite.Msg("the undecided repository lead's resuming brief could not be submitted; the next pass submits it"), err)
 		return
 	}
 	o.deps.Log.Global().Warn(opProduction, "the repository lead's turn ended deciding nothing about the span; it is resumed once to decide it", fields)
@@ -652,7 +684,7 @@ type RefiredSite struct {
 // (ProductionSites.Unrecorded), recorded at WARN: failing it would leave it
 // due forever, and every span after it waiting.
 func (o *orchestrator) productionSites(ctx context.Context, q checkedQueue, c deploystate.ProductionCheck) (ProductionSites, error) {
-	span, err := o.deps.LogSites.Window(ctx, c.Since, c.Until, "warn")
+	span, err := o.deps.LogSites.Window(ctx, c.Since, c.Until, deploystate.LogSiteCheckLevel)
 	if unrecorded := (*logsites.UnrecordedWindowError)(nil); errors.As(err, &unrecorded) {
 		o.deps.Log.Global().Warn(opProduction, "the span's log sites were pruned before its lead read them; it is told to read the span from the raw logs", dlog.Context{
 			"repo":        string(q.key),
@@ -672,7 +704,7 @@ func (o *orchestrator) productionSites(ctx context.Context, q checkedQueue, c de
 		return ProductionSites{}, fmt.Errorf("merge: read the span before: %w", err)
 	}
 	if found {
-		answer, err := o.deps.LogSites.Window(ctx, prev.Since, prev.Until, "warn")
+		answer, err := o.deps.LogSites.Window(ctx, prev.Since, prev.Until, deploystate.LogSiteCheckLevel)
 		var unrecorded *logsites.UnrecordedWindowError
 		switch {
 		case errors.As(err, &unrecorded):

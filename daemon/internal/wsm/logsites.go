@@ -6,11 +6,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/sqlrows"
+	"zettel/daemon/internal/state/deploystate"
 )
 
 // THE LOG SITES THAT FIRED, PER DEPLOY (logging-contract.md "Log sites",
@@ -226,13 +228,22 @@ func (s *store) RecordLogSiteDeploy(ctx context.Context, now func() time.Time) (
 	return at, err
 }
 
-// PruneLogSiteDeploys drops every deploy older than the KEEP most recent, and
-// every tally row credited to one, answering how many rows went. ROWS AN
-// UNDECIDED PRODUCTION SPAN NEEDS ARE NEVER PRUNED: spans wait on their
-// lead one at a time and can be older than KEEP deploys, so the cutoff
-// is the start of the deploy that was running at the oldest undecided span's
-// start (across every repository) when that is older than KEEP deploys. A
-// span older than every deploy kept prunes nothing.
+// PruneLogSiteDeploys drops every tally row credited to a deploy older than
+// the KEEP most recent, answering how many rows went, save what an undecided
+// production check still reads.
+//
+// AN UNDECIDED CHECK KEEPS WHAT IT READS AND NO MORE. It reads its own span
+// and, to tell what is new, the span before it (merge.productionSites), both
+// at LogSiteCheckLevel and up. Checks wait on their lead one at a time and can
+// be older than KEEP deploys, so those levels' rows are kept from the deploy
+// running when the span before the oldest undecided check began, in every
+// repository; the deploys and marks a window's edges are found by are kept with
+// them. The levels below are dropped past KEEP all the same: they are nearly
+// every row (2026-12-26: 74,581 of 74,823, 32 MB, kept by checks waiting on a
+// disabled lead).
+//
+// The instant-0 deploy's rows go whole or stay whole, so its oldest row says
+// how far back it reads (LogSitesKeptFrom).
 func (s *store) PruneLogSiteDeploys(ctx context.Context, keep int) (int64, error) {
 	const op = "daemon.wsm.prune_log_site_deploys"
 	fields := dlog.Context{"keep": keep}
@@ -243,45 +254,84 @@ func (s *store) PruneLogSiteDeploys(ctx context.Context, keep int) (int64, error
 	}
 	var removed int64
 	err := s.write(ctx, op, fields, func(ctx context.Context, tx *sql.Tx) error {
-		var cutoff sql.NullInt64
-		err := tx.QueryRowContext(ctx,
-			`SELECT started_at FROM log_site_deploys ORDER BY started_at DESC LIMIT 1 OFFSET ?`, keep-1).Scan(&cutoff)
-		if errors.Is(err, sql.ErrNoRows) {
-			removed = 0
-			return nil
+		removed = 0
+		whole, ok, err := oldestWholeLogSiteDeploy(ctx, tx, keep)
+		if err != nil || !ok {
+			return err
 		}
+		checks, err := oldestLogSiteDeployACheckReads(ctx, tx, whole)
 		if err != nil {
 			return err
 		}
-		var oldestSpan sql.NullInt64
-		if err := tx.QueryRowContext(ctx, `SELECT MIN(span_since) FROM production_checks WHERE decided_at IS NULL`).Scan(&oldestSpan); err != nil {
-			return err
-		}
-		if oldestSpan.Valid {
-			var spanDeploy sql.NullInt64
-			if err := tx.QueryRowContext(ctx, `SELECT MAX(started_at) FROM log_site_deploys WHERE started_at <= ?`, oldestSpan.Int64).Scan(&spanDeploy); err != nil {
+		below, named := inList(deploystate.LogSiteLevelsBelowChecks())
+		for _, drop := range []struct {
+			query string
+			args  []any
+		}{
+			{`DELETE FROM log_site_tally WHERE deploy_at < ?`, []any{checks}},
+			{`DELETE FROM log_site_tally WHERE deploy_at > 0 AND deploy_at < ? AND level IN ` + below, append([]any{whole}, named...)},
+		} {
+			res, err := tx.ExecContext(ctx, drop.query, drop.args...)
+			if err != nil {
 				return err
 			}
-			if !spanDeploy.Valid {
-				removed = 0
-				return nil
+			n, err := res.RowsAffected()
+			if err != nil {
+				return err
 			}
-			cutoff.Int64 = min(cutoff.Int64, spanDeploy.Int64)
+			removed += n
 		}
-		res, err := tx.ExecContext(ctx, `DELETE FROM log_site_tally WHERE deploy_at < ?`, cutoff.Int64)
-		if err != nil {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM log_site_marks WHERE at < ?`, checks); err != nil {
 			return err
 		}
-		if removed, err = res.RowsAffected(); err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM log_site_marks WHERE at < ?`, cutoff.Int64); err != nil {
-			return err
-		}
-		_, err = tx.ExecContext(ctx, `DELETE FROM log_site_deploys WHERE started_at < ?`, cutoff.Int64)
+		_, err = tx.ExecContext(ctx, `DELETE FROM log_site_deploys WHERE started_at < ?`, checks)
 		return err
 	})
 	return removed, err
+}
+
+// logSiteQuerier is what the tally's one-row reads run on: a transaction or
+// the connection a read holds.
+type logSiteQuerier interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}
+
+// oldestWholeLogSiteDeploy answers the start of the KEEP-th most recent
+// deploy, the oldest whose rows are kept at every level, and false while no
+// more than KEEP-1 deploys are kept, when every row is.
+func oldestWholeLogSiteDeploy(ctx context.Context, q logSiteQuerier, keep int) (int64, bool, error) {
+	var at int64
+	err := q.QueryRowContext(ctx, `SELECT started_at FROM log_site_deploys ORDER BY started_at DESC LIMIT 1 OFFSET ?`, keep-1).Scan(&at)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, false, nil
+	}
+	return at, err == nil, err
+}
+
+// oldestLogSiteDeployACheckReads answers the start of the deploy that was
+// running when the span before the oldest undecided production check began, or
+// WHOLE when no check reads further back than it. A span older than every deploy
+// kept answers the oldest deploy kept.
+func oldestLogSiteDeployACheckReads(ctx context.Context, tx *sql.Tx, whole int64) (int64, error) {
+	var since sql.NullInt64
+	// The span before is the one productionSites compares against
+	// (PreviousProductionSpan).
+	if err := tx.QueryRowContext(ctx, `
+SELECT MIN(COALESCE((
+  SELECT prior.span_since FROM production_checks AS prior
+  WHERE prior.repo_key = owed.repo_key AND prior.span_until < owed.span_until
+  ORDER BY prior.span_until DESC LIMIT 1), owed.span_since))
+FROM production_checks AS owed WHERE owed.decided_at IS NULL`).Scan(&since); err != nil {
+		return 0, err
+	}
+	if !since.Valid || since.Int64 >= whole {
+		return whole, nil
+	}
+	var deploy int64
+	err := tx.QueryRowContext(ctx, `
+SELECT COALESCE(MAX(started_at), (SELECT MIN(started_at) FROM log_site_deploys))
+FROM log_site_deploys WHERE started_at <= ?`, since.Int64).Scan(&deploy)
+	return deploy, err
 }
 
 // LogSiteCursor answers where FILE's cursor stands, and whether it has one.
@@ -433,20 +483,55 @@ ORDER BY site, level, hour, deploy_at`, args...)
 	return out, err
 }
 
-// OldestLogSiteHour answers the bucket start of the oldest kept row, and
-// whether any row is kept.
-func (s *store) OldestLogSiteHour(ctx context.Context) (time.Time, bool, error) {
-	const op = "daemon.wsm.oldest_log_site_hour"
+// LogSitesKeptFrom answers the instant from which every row at each level in
+// LEVELS is kept, when PruneLogSiteDeploys keeps KEEP deploys, and false for a
+// tally that recorded no deploy and no row. The levels no check reads are kept
+// from the KEEP-th most recent deploy; the others from the oldest deploy kept,
+// which an undecided check may hold far back. A DEPLOY WITH NO ROW AT ALL IS
+// STILL KEPT: nothing fired in it, so a quiet span is answered as quiet and never
+// as pruned.
+func (s *store) LogSitesKeptFrom(ctx context.Context, keep int, levels []string) (time.Time, bool, error) {
+	const op = "daemon.wsm.log_sites_kept_from"
+	fields := dlog.Context{"keep": keep, "levels": strings.Join(levels, ",")}
+	if keep < 1 || len(levels) == 0 {
+		err := fmt.Errorf("wsm: a read of what the log site tally keeps names %d deploys and %d levels", keep, len(levels))
+		s.log.Error(op, "refused a read of what the tally keeps that names no deploy or no level", withError(fields, err))
+		return time.Time{}, false, err
+	}
+	whole := slices.ContainsFunc(levels, func(l string) bool { return slices.Contains(deploystate.LogSiteLevelsBelowChecks(), l) })
 	var (
 		at    time.Time
 		found bool
 	)
-	err := s.read(ctx, op, dlog.Context{}, func(ctx context.Context) error {
-		var hour sql.NullInt64
-		if err := s.q(ctx).QueryRowContext(ctx, `SELECT MIN(hour) FROM log_site_tally`).Scan(&hour); err != nil {
+	err := s.read(ctx, op, fields, func(ctx context.Context) error {
+		q := s.q(ctx)
+		var from int64
+		if err := q.QueryRowContext(ctx, `SELECT MIN(started_at) FROM log_site_deploys`).Scan(&from); err != nil {
 			return err
 		}
-		at, found = sqlrows.FromNanos(hour.Int64), hour.Valid
+		if whole {
+			deploy, ok, err := oldestWholeLogSiteDeploy(ctx, q, keep)
+			if err != nil {
+				return err
+			}
+			if ok {
+				from = deploy
+			}
+		}
+		var hour sql.NullInt64
+		if err := q.QueryRowContext(ctx, `SELECT MIN(hour) FROM log_site_tally WHERE deploy_at >= ?`, from).Scan(&hour); err != nil {
+			return err
+		}
+		switch {
+		// The instant-0 deploy has no start of its own: its oldest row is all
+		// that says how far back it reads.
+		case from == 0:
+			at, found = sqlrows.FromNanos(hour.Int64), hour.Valid
+		case hour.Valid:
+			at, found = sqlrows.FromNanos(min(hour.Int64, from)), true
+		default:
+			at, found = sqlrows.FromNanos(from), true
+		}
 		return nil
 	})
 	return at, found, err

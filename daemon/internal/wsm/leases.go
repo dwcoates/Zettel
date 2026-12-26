@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"time"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/lastdaemon"
@@ -41,6 +40,9 @@ func scanLease(row interface{ Scan(...any) error }) (Lease, error) {
 // leaseColumns is the one select list every lease read shares.
 const leaseColumns = `id, workspace_id, holder, policy, acquired_at`
 
+// opAcquireLease is the operation every lease is acquired under.
+const opAcquireLease = "daemon.wsm.acquire_lease"
+
 // AcquireLease takes the workspace's occupancy lease for holder under policy.
 // It REFUSES when the lease is already held, carrying the current holder: the
 // caller says who is in the way instead of retrying blindly. The read of the
@@ -57,7 +59,7 @@ func (s *store) AcquireLease(ctx context.Context, id WorkspaceID, holder LeaseHo
 // QUEUED, which is before any occupancy is taken. Minting at acquisition would
 // mean the queued bubble and the admitted one had different addresses.
 func (s *store) AcquireLeaseAs(ctx context.Context, id WorkspaceID, lease LeaseID, holder LeaseHolder, policy LeasePolicy) (Lease, error) {
-	const op = "daemon.wsm.acquire_lease"
+	const op = opAcquireLease
 	if lease == "" {
 		err := fmt.Errorf("wsm: a lease acquisition needs an identity")
 		s.log.Error(op, "refused a lease acquisition with no identity",
@@ -74,42 +76,9 @@ func (s *store) AcquireLeaseAs(ctx context.Context, id WorkspaceID, lease LeaseI
 	// afterwards, the row stood for an instant as a lease of no known owner, and
 	// a release of what another daemon left (ReleaseStrandedHold,
 	// ReleaseForeignLease) could take one of this daemon's own.
-	reserved := s.reserve(Lease{ID: lease, Workspace: id, Holder: holder, Policy: policy})
-	var out Lease
-	err := s.write(ctx, op, fields, func(ctx context.Context, tx *sql.Tx) error {
-		// A WORKSPACE FORGOTTEN MEANWHILE IS ANSWERED, NOT FAILED: the store
-		// says in the same transaction that the workspace is gone
-		// (ErrNotFound), where the insert below would fail its foreign key, so
-		// a caller racing the forget (a shim bounce, 2026-11-20 e2e
-		// QueryEofEndsTheTurnAsQueryDied) states the end at its own level.
-		// A FINISHED WORKSPACE IS NEVER OCCUPIED BY A HOLDER THAT STARTS OR
-		// ENDS ITS SESSION (ErrFinished): a relaunch that read the record
-		// open and takes its hold after the finish wrote the record is
-		// refused here, in the one transaction that decides it, rather than
-		// starting a session for a worktree the finish removed; a second
-		// finish has nothing to end. A stand-down's or the drain's hold is
-		// still taken: a closed workspace whose shim is still up is stood
-		// down under one (drain.sweep), and a merge's hold outlives the
-		// workspace it lands.
-		if holder.OccupiesOpenOnly() {
-			if err := requireOpenWorkspaceRow(ctx, tx, id); err != nil {
-				return err
-			}
-		} else if err := requireWorkspaceRow(ctx, tx, id); err != nil {
-			return err
-		}
-		current, err := scanLease(tx.QueryRowContext(ctx, `SELECT `+leaseColumns+` FROM leases WHERE workspace_id = ?`, id))
-		switch {
-		case err == nil:
-			return &LeaseHeldError{Workspace: id, Lease: current.ID, Holder: current.Holder, Policy: current.Policy}
-		case !errors.Is(err, sql.ErrNoRows):
-			return err
-		}
-		out = Lease{ID: lease, Workspace: id, Holder: holder, Policy: policy, AcquiredAt: time.Now().UTC()}
-		_, err = tx.ExecContext(ctx, `INSERT INTO leases (`+leaseColumns+`) VALUES (?, ?, ?, ?, ?)`,
-			out.ID, out.Workspace, int(out.Holder), int(out.Policy), sqlrows.Nanos(out.AcquiredAt))
-		return err
-	})
+	want := Lease{ID: lease, Workspace: id, Holder: holder, Policy: policy}
+	reserved := s.reserve(want)
+	out, err := s.acquireInLine(ctx, op, want, fields)
 	if err != nil {
 		if reserved {
 			s.disown(lease)

@@ -545,6 +545,11 @@ answer a window of time from those rows, not from the logs
 - A count of repeated records adds its `repeats` to its site, in the bucket and
   deploy of its `last_repeat`, and nothing for itself ("Repeated records").
 - The store keeps the rows of the three most recent deploys.
+  - Warning and error rows are kept longer while a production check that is
+    still undecided reads them: from the deploy that was running when the span
+    before the oldest undecided one began.
+  - A window older than the three deploys is therefore answered whole when it
+    asks for warnings and errors alone, and partially when it asks for more.
 
 ## Repeated records
 

@@ -119,6 +119,7 @@ func (o *orchestrator) workspaceEnabled(ctx context.Context, ws ids.WorkspaceID)
 	o.coldMu.Lock()
 	delete(o.coldFailed, ws)
 	o.coldMu.Unlock()
+	o.leadEnabled(ctx, ws)
 	repo, ok := o.coldGateQueue(ctx, ws, "enabled")
 	if !ok {
 		return

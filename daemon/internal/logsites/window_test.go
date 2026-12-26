@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/wsm"
 	"zettel/logging/logsite"
 )
 
@@ -287,5 +289,54 @@ func TestWindowFailsWhenItsPassFails(t *testing.T) {
 	// Assert
 	if err == nil {
 		t.Fatal("Window answered over a pass that failed, want its failure")
+	}
+}
+
+func TestWindowOfDeploysAnOpenCheckHoldsReadsOnlyTheChecksLevels(t *testing.T) {
+	tests := []struct {
+		name        string
+		minimum     string
+		wantRefused bool
+		wantSites   int
+	}{
+		{name: "a warning window is answered whole", minimum: "warn", wantSites: 2},
+		{name: "a window of every level says the rest was pruned", wantRefused: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: six deploys an hour apart, the second's span undecided.
+			ctx := context.Background()
+			f := newFixture(t)
+			db := f.store.Store.(wsm.DB)
+			repo := mergestate.RepoKey(t.TempDir())
+			for i := range 6 {
+				at := t0.Add(time.Duration(i) * time.Hour)
+				if _, err := f.store.RecordLogSiteDeploy(ctx, func() time.Time { return at }); err != nil {
+					t.Fatalf("RecordLogSiteDeploy: %v", err)
+				}
+				f.write(t, "daemon.run.log",
+					keyed(at.Add(time.Minute), "info", "pkg.A", "said {what}", "said 1")+
+						keyed(at.Add(2*time.Minute), "error", "pkg.B", "failed {what}", "failed 1")+
+						keyed(at.Add(3*time.Minute), "warn", "pkg.C", "slow {what}", "slow 1"))
+				if i == 2 {
+					if _, _, err := db.OweProductionCheck(ctx, repo, at, ""); err != nil {
+						t.Fatalf("OweProductionCheck: %v", err)
+					}
+				}
+			}
+			f.now = t0.Add(6 * time.Hour)
+
+			// Act
+			answer, err := f.t.Window(ctx, t0.Add(time.Hour), t0.Add(2*time.Hour), tt.minimum)
+
+			// Assert
+			var unrecorded *UnrecordedWindowError
+			if refused := errors.As(err, &unrecorded); refused != tt.wantRefused || (err != nil && !refused) {
+				t.Fatalf("Window = %v, want refused %v", err, tt.wantRefused)
+			}
+			if len(answer.Sites) != tt.wantSites || answer.Partial {
+				t.Fatalf("sites = %v, partial %v; want %d, whole", keysOf(answer.Sites), answer.Partial, tt.wantSites)
+			}
+		})
 	}
 }

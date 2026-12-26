@@ -110,7 +110,7 @@ func (o *orchestrator) productionRunBrief(ctx context.Context, q checkedQueue, a
 // told with no sites and the loss declared, recorded at WARN.
 func (o *orchestrator) productionRunSites(ctx context.Context, q checkedQueue, at time.Time, fields dlog.Context) (ProductionSites, error) {
 	baseline := "nothing: an on-demand run lists every site the tally keeps"
-	window, err := o.deps.LogSites.Window(ctx, time.Time{}, at, "warn")
+	window, err := o.deps.LogSites.Window(ctx, time.Time{}, at, deploystate.LogSiteCheckLevel)
 	if unrecorded := (*logsites.UnrecordedWindowError)(nil); errors.As(err, &unrecorded) {
 		o.deps.Log.Global().Warn(opRunProduction, "the log-site tally keeps no row before the run; it is told to read the raw logs", withField(fields, "oldest_kept", unrecorded.Oldest.UTC().Format(time.RFC3339Nano)))
 		return ProductionSites{Baseline: baseline, Unrecorded: true, OldestKept: unrecorded.Oldest, From: unrecorded.Oldest}, nil

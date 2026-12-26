@@ -216,6 +216,9 @@ type store struct {
 	// connections find it so.
 	watcherAbsent sync.Once
 
+	// leaseLine is the lease acquisitions waiting for a transaction
+	// (leaseline.go).
+	leaseLine leaseLine
 	// leaseMu guards owned.
 	leaseMu sync.Mutex
 	// owned is every lease THIS HANDLE acquired and has not released. One
@@ -882,6 +885,17 @@ func (s *store) writeEnded(err error, op string, failed logsite.Message, fields 
 	ctxend.Log(err, s.log, dlog.LevelInfo, op, logsite.Msg(writeCancelledMessage), failed, fields)
 }
 
+// refuseInsideOperation refuses a write asked for under a context whose
+// operation holds the connection the write would wait for.
+func (s *store) refuseInsideOperation(ctx context.Context, op string, fields dlog.Context) error {
+	if !holdsConn(ctx) {
+		return nil
+	}
+	err := errors.New("wsm: a write was asked for inside an operation that holds the connection")
+	s.log.Error(op, "refused a write inside another operation", withError(fields, err))
+	return err
+}
+
 // write runs fn inside one immediate transaction and logs the operation
 // exactly once: DEBUG when it commits, ERROR when it refuses or fails.
 // EVERY write in this package goes through it, so no mutation can escape the
@@ -904,9 +918,7 @@ func (s *store) write(ctx context.Context, op string, fields dlog.Context, fn fu
 	// pass holds nothing a readOnWriter needs (inTurn). A write inside an operation that
 	// holds the connection would wait for its turn behind one waiting for that
 	// connection, for good, so there is none, and one is refused.
-	if holdsConn(ctx) {
-		err := errors.New("wsm: a write was asked for inside an operation that holds the connection")
-		s.log.Error(op, "refused a write inside another operation", withError(fields, err))
+	if err := s.refuseInsideOperation(ctx, op, fields); err != nil {
 		return err
 	}
 	// THE CONNECTION IS TAKEN NEXT, and the wait for both and its hold
