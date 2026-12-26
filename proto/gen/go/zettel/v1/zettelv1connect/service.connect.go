@@ -461,6 +461,8 @@ const (
 	// ZettelUnsubscribeWorkspaceProcedure is the fully-qualified name of the Zettel's
 	// UnsubscribeWorkspace RPC.
 	ZettelUnsubscribeWorkspaceProcedure = "/zettel.v1.Zettel/UnsubscribeWorkspace"
+	// ZettelPromptWorkspacesProcedure is the fully-qualified name of the Zettel's PromptWorkspaces RPC.
+	ZettelPromptWorkspacesProcedure = "/zettel.v1.Zettel/PromptWorkspaces"
 	// ZettelGatherWorkspacesProcedure is the fully-qualified name of the Zettel's GatherWorkspaces RPC.
 	ZettelGatherWorkspacesProcedure = "/zettel.v1.Zettel/GatherWorkspaces"
 	// ZettelGetGatherStatusProcedure is the fully-qualified name of the Zettel's GetGatherStatus RPC.
@@ -722,6 +724,7 @@ var (
 	zettelLocateWorkspaceMethodDescriptor                    = zettelServiceDescriptor.Methods().ByName("LocateWorkspace")
 	zettelSubscribeWorkspaceMethodDescriptor                 = zettelServiceDescriptor.Methods().ByName("SubscribeWorkspace")
 	zettelUnsubscribeWorkspaceMethodDescriptor               = zettelServiceDescriptor.Methods().ByName("UnsubscribeWorkspace")
+	zettelPromptWorkspacesMethodDescriptor                   = zettelServiceDescriptor.Methods().ByName("PromptWorkspaces")
 	zettelGatherWorkspacesMethodDescriptor                   = zettelServiceDescriptor.Methods().ByName("GatherWorkspaces")
 	zettelGetGatherStatusMethodDescriptor                    = zettelServiceDescriptor.Methods().ByName("GetGatherStatus")
 	zettelSubscribeMergeQueueMethodDescriptor                = zettelServiceDescriptor.Methods().ByName("SubscribeMergeQueue")
@@ -1326,6 +1329,9 @@ type ZettelClient interface {
 	SubscribeWorkspace(context.Context, *connect.Request[v1.SubscribeWorkspaceRequest]) (*connect.Response[v1.SubscribeWorkspaceResponse], error)
 	// End a workspace subscription. See endpoint_unsubscribe_workspace.proto.
 	UnsubscribeWorkspace(context.Context, *connect.Request[v1.UnsubscribeWorkspaceRequest]) (*connect.Response[v1.UnsubscribeWorkspaceResponse], error)
+	// Send several workspaces one prompt from one workspace's agent, drawn as
+	// one sent row in its feed. See endpoint_prompt_workspaces.proto.
+	PromptWorkspaces(context.Context, *connect.Request[v1.PromptWorkspacesRequest]) (*connect.Response[v1.PromptWorkspacesResponse], error)
 	// Ask many workspaces the same question on one workspace's behalf, and
 	// bring their answers back to it as ONE update, then each later answer as
 	// its own. See endpoint_gather_workspaces.proto and gather.proto.
@@ -2475,6 +2481,12 @@ func NewZettelClient(httpClient connect.HTTPClient, baseURL string, opts ...conn
 			connect.WithSchema(zettelUnsubscribeWorkspaceMethodDescriptor),
 			connect.WithClientOptions(opts...),
 		),
+		promptWorkspaces: carry.NewClient[v1.PromptWorkspacesRequest, v1.PromptWorkspacesResponse](
+			httpClient,
+			baseURL+ZettelPromptWorkspacesProcedure,
+			connect.WithSchema(zettelPromptWorkspacesMethodDescriptor),
+			connect.WithClientOptions(opts...),
+		),
 		gatherWorkspaces: carry.NewClient[v1.GatherWorkspacesRequest, v1.GatherWorkspacesResponse](
 			httpClient,
 			baseURL+ZettelGatherWorkspacesProcedure,
@@ -2858,6 +2870,7 @@ type zettelClient struct {
 	locateWorkspace                    *carry.Client[v1.LocateWorkspaceRequest, v1.LocateWorkspaceResponse]
 	subscribeWorkspace                 *carry.Client[v1.SubscribeWorkspaceRequest, v1.SubscribeWorkspaceResponse]
 	unsubscribeWorkspace               *carry.Client[v1.UnsubscribeWorkspaceRequest, v1.UnsubscribeWorkspaceResponse]
+	promptWorkspaces                   *carry.Client[v1.PromptWorkspacesRequest, v1.PromptWorkspacesResponse]
 	gatherWorkspaces                   *carry.Client[v1.GatherWorkspacesRequest, v1.GatherWorkspacesResponse]
 	getGatherStatus                    *carry.Client[v1.GetGatherStatusRequest, v1.GetGatherStatusResponse]
 	subscribeMergeQueue                *carry.Client[v1.SubscribeMergeQueueRequest, v1.SubscribeMergeQueueResponse]
@@ -3729,6 +3742,11 @@ func (c *zettelClient) UnsubscribeWorkspace(ctx context.Context, req *connect.Re
 	return c.unsubscribeWorkspace.CallUnary(ctx, req)
 }
 
+// PromptWorkspaces calls zettel.v1.Zettel.PromptWorkspaces.
+func (c *zettelClient) PromptWorkspaces(ctx context.Context, req *connect.Request[v1.PromptWorkspacesRequest]) (*connect.Response[v1.PromptWorkspacesResponse], error) {
+	return c.promptWorkspaces.CallUnary(ctx, req)
+}
+
 // GatherWorkspaces calls zettel.v1.Zettel.GatherWorkspaces.
 func (c *zettelClient) GatherWorkspaces(ctx context.Context, req *connect.Request[v1.GatherWorkspacesRequest]) (*connect.Response[v1.GatherWorkspacesResponse], error) {
 	return c.gatherWorkspaces.CallUnary(ctx, req)
@@ -4467,6 +4485,9 @@ type ZettelHandler interface {
 	SubscribeWorkspace(context.Context, *connect.Request[v1.SubscribeWorkspaceRequest]) (*connect.Response[v1.SubscribeWorkspaceResponse], error)
 	// End a workspace subscription. See endpoint_unsubscribe_workspace.proto.
 	UnsubscribeWorkspace(context.Context, *connect.Request[v1.UnsubscribeWorkspaceRequest]) (*connect.Response[v1.UnsubscribeWorkspaceResponse], error)
+	// Send several workspaces one prompt from one workspace's agent, drawn as
+	// one sent row in its feed. See endpoint_prompt_workspaces.proto.
+	PromptWorkspaces(context.Context, *connect.Request[v1.PromptWorkspacesRequest]) (*connect.Response[v1.PromptWorkspacesResponse], error)
 	// Ask many workspaces the same question on one workspace's behalf, and
 	// bring their answers back to it as ONE update, then each later answer as
 	// its own. See endpoint_gather_workspaces.proto and gather.proto.
@@ -5612,6 +5633,12 @@ func NewZettelHandler(svc ZettelHandler, opts ...connect.HandlerOption) (string,
 		connect.WithSchema(zettelUnsubscribeWorkspaceMethodDescriptor),
 		connect.WithHandlerOptions(opts...),
 	)
+	zettelPromptWorkspacesHandler := connect.NewUnaryHandler(
+		ZettelPromptWorkspacesProcedure,
+		svc.PromptWorkspaces,
+		connect.WithSchema(zettelPromptWorkspacesMethodDescriptor),
+		connect.WithHandlerOptions(opts...),
+	)
 	zettelGatherWorkspacesHandler := connect.NewUnaryHandler(
 		ZettelGatherWorkspacesProcedure,
 		svc.GatherWorkspaces,
@@ -6159,6 +6186,8 @@ func NewZettelHandler(svc ZettelHandler, opts ...connect.HandlerOption) (string,
 			zettelSubscribeWorkspaceHandler.ServeHTTP(w, r)
 		case ZettelUnsubscribeWorkspaceProcedure:
 			zettelUnsubscribeWorkspaceHandler.ServeHTTP(w, r)
+		case ZettelPromptWorkspacesProcedure:
+			zettelPromptWorkspacesHandler.ServeHTTP(w, r)
 		case ZettelGatherWorkspacesProcedure:
 			zettelGatherWorkspacesHandler.ServeHTTP(w, r)
 		case ZettelGetGatherStatusProcedure:
@@ -6902,6 +6931,10 @@ func (UnimplementedZettelHandler) SubscribeWorkspace(context.Context, *connect.R
 
 func (UnimplementedZettelHandler) UnsubscribeWorkspace(context.Context, *connect.Request[v1.UnsubscribeWorkspaceRequest]) (*connect.Response[v1.UnsubscribeWorkspaceResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("zettel.v1.Zettel.UnsubscribeWorkspace is not implemented"))
+}
+
+func (UnimplementedZettelHandler) PromptWorkspaces(context.Context, *connect.Request[v1.PromptWorkspacesRequest]) (*connect.Response[v1.PromptWorkspacesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("zettel.v1.Zettel.PromptWorkspaces is not implemented"))
 }
 
 func (UnimplementedZettelHandler) GatherWorkspaces(context.Context, *connect.Request[v1.GatherWorkspacesRequest]) (*connect.Response[v1.GatherWorkspacesResponse], error) {

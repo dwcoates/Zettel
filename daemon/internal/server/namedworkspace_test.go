@@ -135,9 +135,9 @@ const (
 	readFromRegistry = "its record is read from the registry"
 	// arrangedHere is a place in the sidebar's order (arrangesSidebar).
 	arrangedHere = "the sidebar is arranged on the daemon that draws it"
-	// carriedPerWorkspace is OpenTabs, which carries each open to the daemon
-	// serving its workspace.
-	carriedPerWorkspace = "each open is carried to its serving daemon"
+	// carriedPerWorkspace is a call over many workspaces (OpenTabs,
+	// PromptWorkspaces), which carries each one's part to the daemon serving it.
+	carriedPerWorkspace = "each workspace's part is carried to its serving daemon"
 	// toANamedDaemon is a call that names the daemon it goes to.
 	toANamedDaemon = "the call names its daemon"
 	// heldHere is a call the accepting daemon answers whatever serves the
@@ -182,6 +182,7 @@ var unroutedWorkspaces = map[string]string{
 	"SwapWorkspaces.workspace":                          arrangedHere,
 
 	"OpenTabs.workspaces.workspace": carriedPerWorkspace,
+	"PromptWorkspaces.recipients":   carriedPerWorkspace,
 
 	"AcceptHandedWorkspace.workspace":    heldHere,
 	"AwaitIdle.workspaces":               heldHere,
@@ -213,6 +214,7 @@ var unroutedWorkspaces = map[string]string{
 	"LocateWorkspace.named.repository_of":                                               readFromRegistry,
 	"PassColdGate.requester.workspace":                                                  readFromRegistry,
 	"PostToSlackThread.poster":                                                          readFromRegistry,
+	"PromptWorkspaces.sender":                                                           readFromRegistry,
 	"ReadSlackThread.reader":                                                            readFromRegistry,
 	"RecordDirectLanding.caller":                                                        readFromRegistry,
 	"ReportDesktopBannerClicked.click.workspace":                                        readFromRegistry,

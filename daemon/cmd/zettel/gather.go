@@ -26,7 +26,7 @@ func workspaceGather(c *cliCall, args []string) int {
 	if !ok {
 		return exitFailure
 	}
-	names := gatherTargetNames(*workspaces)
+	names := commaNames(*workspaces)
 	if len(rest) != 0 || len(names) == 0 || strings.TrimSpace(*prompt) == "" {
 		return c.usageFailed("the command names its targets with -workspaces and its prompt with -prompt, and nothing positional")
 	}
@@ -65,10 +65,10 @@ func workspaceGather(c *cliCall, args []string) int {
 	return code
 }
 
-// gatherTargetNames splits -workspaces into its names, dropping blanks.
-func gatherTargetNames(flag string) []string {
+// commaNames splits LIST, comma-separated workspace names, dropping blanks.
+func commaNames(list string) []string {
 	var out []string
-	for _, name := range strings.Split(flag, ",") {
+	for _, name := range strings.Split(list, ",") {
 		if name = strings.TrimSpace(name); name != "" {
 			out = append(out, name)
 		}

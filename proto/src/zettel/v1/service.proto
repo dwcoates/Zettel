@@ -169,6 +169,7 @@ import "zettel/v1/endpoint_show_chat_node.proto";
 import "zettel/v1/endpoint_show_sidebar_app.proto";
 import "zettel/v1/endpoint_submit_prompt.proto";
 import "zettel/v1/endpoint_gather_workspaces.proto";
+import "zettel/v1/endpoint_prompt_workspaces.proto";
 import "zettel/v1/endpoint_get_gather_status.proto";
 import "zettel/v1/endpoint_subscribe_merge_queue.proto";
 import "zettel/v1/endpoint_subscribe_workspace.proto";
@@ -984,6 +985,9 @@ service Zettel {
   rpc SubscribeWorkspace(SubscribeWorkspaceRequest) returns (SubscribeWorkspaceResponse);
   // End a workspace subscription. See endpoint_unsubscribe_workspace.proto.
   rpc UnsubscribeWorkspace(UnsubscribeWorkspaceRequest) returns (UnsubscribeWorkspaceResponse);
+  // Send several workspaces one prompt from one workspace's agent, drawn as
+  // one sent row in its feed. See endpoint_prompt_workspaces.proto.
+  rpc PromptWorkspaces(PromptWorkspacesRequest) returns (PromptWorkspacesResponse);
   // Ask many workspaces the same question on one workspace's behalf, and
   // bring their answers back to it as ONE update, then each later answer as
   // its own. See endpoint_gather_workspaces.proto and gather.proto.

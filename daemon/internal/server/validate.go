@@ -221,6 +221,9 @@ func validateSubmitPromptRequest(req *zettelv1.SubmitPromptRequest) *connect.Err
 			return err
 		}
 	}
+	if req.GetBatched() && req.SentBy == nil {
+		return invalid("batched", "only an agent-sent prompt is one of a send to several workspaces")
+	}
 	if req.Feed != nil {
 		if err := validateFeedID("feed", req.GetFeed()); err != nil {
 			return err
@@ -1814,6 +1817,36 @@ func validateSubscribeWorkspaceRequest(req *zettelv1.SubscribeWorkspaceRequest) 
 		if _, declared := zettelv1.WorkspaceNoticeEvent_name[int32(e)]; !declared {
 			return invalid("events", fmt.Sprintf("event %d is not declared", e))
 		}
+	}
+	return nil
+}
+
+// validatePromptWorkspacesRequest is PromptWorkspacesRequest's base function.
+func validatePromptWorkspacesRequest(req *zettelv1.PromptWorkspacesRequest) *connect.Error {
+	if err := validateWorkspaceRef("sender", req.GetSender()); err != nil {
+		return err
+	}
+	if len(req.GetRecipients()) == 0 {
+		return invalid("recipients", "a prompt names at least one recipient")
+	}
+	seen := map[string]bool{}
+	for _, to := range req.GetRecipients() {
+		if err := validateWorkspaceRef("recipients", to); err != nil {
+			return err
+		}
+		if to.GetId() == req.GetSender().GetId() {
+			return invalid("recipients", "a workspace never prompts itself")
+		}
+		if seen[to.GetId()] {
+			return invalid("recipients", fmt.Sprintf("workspace %s is named twice", to.GetId()))
+		}
+		seen[to.GetId()] = true
+	}
+	if err := validateUserSaid("said", req.GetSaid()); err != nil {
+		return err
+	}
+	if req.GetIdempotencyKey() == "" {
+		return invalid("idempotency_key", "an idempotency key is required")
 	}
 	return nil
 }

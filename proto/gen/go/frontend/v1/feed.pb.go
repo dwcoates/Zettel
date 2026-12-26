@@ -18227,7 +18227,9 @@ func (x *FeedAgentPromptRefusalReason) GetText() string {
 type FeedAgentPromptAddress struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The other end's name, resolved by the daemon. Only a name: never a socket
-	// path, and never an arrow.
+	// path, and never an arrow. UNSET exactly when the prompt went out to several
+	// workspaces at once (FeedAgentPromptAddressSent.workspaces), which carries
+	// each one's name itself.
 	Name *FeedAgentPromptAddressName `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	// WHICH WAY THE PROMPT WENT. THE ARM IS THE DIRECTION, and with it which
 	// kinds of other end are possible.
@@ -18381,6 +18383,7 @@ type FeedAgentPromptAddressSent struct {
 	//	*FeedAgentPromptAddressSent_Agent
 	//	*FeedAgentPromptAddressSent_PeerSession
 	//	*FeedAgentPromptAddressSent_Unclassified
+	//	*FeedAgentPromptAddressSent_Workspaces
 	Recipient     isFeedAgentPromptAddressSent_Recipient `protobuf_oneof:"recipient"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -18450,6 +18453,15 @@ func (x *FeedAgentPromptAddressSent) GetUnclassified() *FeedAgentPromptAddressUn
 	return nil
 }
 
+func (x *FeedAgentPromptAddressSent) GetWorkspaces() *FeedAgentPromptAddressWorkspaces {
+	if x != nil {
+		if x, ok := x.Recipient.(*FeedAgentPromptAddressSent_Workspaces); ok {
+			return x.Workspaces
+		}
+	}
+	return nil
+}
+
 type isFeedAgentPromptAddressSent_Recipient interface {
 	isFeedAgentPromptAddressSent_Recipient()
 }
@@ -18472,11 +18484,168 @@ type FeedAgentPromptAddressSent_Unclassified struct {
 	Unclassified *FeedAgentPromptAddressUnclassified `protobuf:"bytes,3,opt,name=unclassified,proto3,oneof"`
 }
 
+type FeedAgentPromptAddressSent_Workspaces struct {
+	// SEVERAL Zettel workspaces, one send to all of them: their names, comma
+	// separated, then the right arrow. See FeedAgentPromptAddressWorkspaces.
+	Workspaces *FeedAgentPromptAddressWorkspaces `protobuf:"bytes,4,opt,name=workspaces,proto3,oneof"`
+}
+
 func (*FeedAgentPromptAddressSent_Agent) isFeedAgentPromptAddressSent_Recipient() {}
 
 func (*FeedAgentPromptAddressSent_PeerSession) isFeedAgentPromptAddressSent_Recipient() {}
 
 func (*FeedAgentPromptAddressSent_Unclassified) isFeedAgentPromptAddressSent_Recipient() {}
+
+func (*FeedAgentPromptAddressSent_Workspaces) isFeedAgentPromptAddressSent_Recipient() {}
+
+// One prompt sent to several Zettel workspaces at once
+// (zettel.v1.PromptWorkspaces, zettel.v1.GatherWorkspaces). The row redraws in
+// place, naming one more, as the daemon puts the prompt to each.
+type FeedAgentPromptAddressWorkspaces struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Every workspace the prompt was put to, in the order the sender named them.
+	// Never fewer than two: a send to one is `peer_session`.
+	Recipients    []*FeedAgentPromptAddressWorkspacesRecipient `protobuf:"bytes,1,rep,name=recipients,proto3" json:"recipients,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FeedAgentPromptAddressWorkspaces) Reset() {
+	*x = FeedAgentPromptAddressWorkspaces{}
+	mi := &file_frontend_v1_feed_proto_msgTypes[290]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FeedAgentPromptAddressWorkspaces) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FeedAgentPromptAddressWorkspaces) ProtoMessage() {}
+
+func (x *FeedAgentPromptAddressWorkspaces) ProtoReflect() protoreflect.Message {
+	mi := &file_frontend_v1_feed_proto_msgTypes[290]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FeedAgentPromptAddressWorkspaces.ProtoReflect.Descriptor instead.
+func (*FeedAgentPromptAddressWorkspaces) Descriptor() ([]byte, []int) {
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{290}
+}
+
+func (x *FeedAgentPromptAddressWorkspaces) GetRecipients() []*FeedAgentPromptAddressWorkspacesRecipient {
+	if x != nil {
+		return x.Recipients
+	}
+	return nil
+}
+
+// One workspace a prompt to several was put to.
+type FeedAgentPromptAddressWorkspacesRecipient struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Its workspace name, the one the sidebar draws.
+	Name *FeedAgentPromptAddressName `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// How the send FARED at this workspace, as FeedAgentPrompt.delivery states a
+	// send to one; that field is unset on a prompt to several. UNSET when the
+	// prompt was delivered at once.
+	//
+	// Types that are valid to be assigned to Delivery:
+	//
+	//	*FeedAgentPromptAddressWorkspacesRecipient_QueuedToLive
+	//	*FeedAgentPromptAddressWorkspacesRecipient_Refused
+	Delivery      isFeedAgentPromptAddressWorkspacesRecipient_Delivery `protobuf_oneof:"delivery"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FeedAgentPromptAddressWorkspacesRecipient) Reset() {
+	*x = FeedAgentPromptAddressWorkspacesRecipient{}
+	mi := &file_frontend_v1_feed_proto_msgTypes[291]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FeedAgentPromptAddressWorkspacesRecipient) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FeedAgentPromptAddressWorkspacesRecipient) ProtoMessage() {}
+
+func (x *FeedAgentPromptAddressWorkspacesRecipient) ProtoReflect() protoreflect.Message {
+	mi := &file_frontend_v1_feed_proto_msgTypes[291]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FeedAgentPromptAddressWorkspacesRecipient.ProtoReflect.Descriptor instead.
+func (*FeedAgentPromptAddressWorkspacesRecipient) Descriptor() ([]byte, []int) {
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{291}
+}
+
+func (x *FeedAgentPromptAddressWorkspacesRecipient) GetName() *FeedAgentPromptAddressName {
+	if x != nil {
+		return x.Name
+	}
+	return nil
+}
+
+func (x *FeedAgentPromptAddressWorkspacesRecipient) GetDelivery() isFeedAgentPromptAddressWorkspacesRecipient_Delivery {
+	if x != nil {
+		return x.Delivery
+	}
+	return nil
+}
+
+func (x *FeedAgentPromptAddressWorkspacesRecipient) GetQueuedToLive() *FeedAgentPromptQueuedToLive {
+	if x != nil {
+		if x, ok := x.Delivery.(*FeedAgentPromptAddressWorkspacesRecipient_QueuedToLive); ok {
+			return x.QueuedToLive
+		}
+	}
+	return nil
+}
+
+func (x *FeedAgentPromptAddressWorkspacesRecipient) GetRefused() *FeedAgentPromptRefused {
+	if x != nil {
+		if x, ok := x.Delivery.(*FeedAgentPromptAddressWorkspacesRecipient_Refused); ok {
+			return x.Refused
+		}
+	}
+	return nil
+}
+
+type isFeedAgentPromptAddressWorkspacesRecipient_Delivery interface {
+	isFeedAgentPromptAddressWorkspacesRecipient_Delivery()
+}
+
+type FeedAgentPromptAddressWorkspacesRecipient_QueuedToLive struct {
+	// It was held behind the workspace's running work.
+	QueuedToLive *FeedAgentPromptQueuedToLive `protobuf:"bytes,2,opt,name=queued_to_live,json=queuedToLive,proto3,oneof"`
+}
+
+type FeedAgentPromptAddressWorkspacesRecipient_Refused struct {
+	// The workspace refused it.
+	Refused *FeedAgentPromptRefused `protobuf:"bytes,3,opt,name=refused,proto3,oneof"`
+}
+
+func (*FeedAgentPromptAddressWorkspacesRecipient_QueuedToLive) isFeedAgentPromptAddressWorkspacesRecipient_Delivery() {
+}
+
+func (*FeedAgentPromptAddressWorkspacesRecipient_Refused) isFeedAgentPromptAddressWorkspacesRecipient_Delivery() {
+}
 
 // The prompt came in. Drawn as a left arrow, then the name.
 type FeedAgentPromptAddressReceived struct {
@@ -18494,7 +18663,7 @@ type FeedAgentPromptAddressReceived struct {
 
 func (x *FeedAgentPromptAddressReceived) Reset() {
 	*x = FeedAgentPromptAddressReceived{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[290]
+	mi := &file_frontend_v1_feed_proto_msgTypes[292]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18506,7 +18675,7 @@ func (x *FeedAgentPromptAddressReceived) String() string {
 func (*FeedAgentPromptAddressReceived) ProtoMessage() {}
 
 func (x *FeedAgentPromptAddressReceived) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[290]
+	mi := &file_frontend_v1_feed_proto_msgTypes[292]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18519,7 +18688,7 @@ func (x *FeedAgentPromptAddressReceived) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedAgentPromptAddressReceived.ProtoReflect.Descriptor instead.
 func (*FeedAgentPromptAddressReceived) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{290}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{292}
 }
 
 func (x *FeedAgentPromptAddressReceived) GetSender() isFeedAgentPromptAddressReceived_Sender {
@@ -18582,7 +18751,7 @@ type FeedAgentPromptAddressWorkspace struct {
 
 func (x *FeedAgentPromptAddressWorkspace) Reset() {
 	*x = FeedAgentPromptAddressWorkspace{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[291]
+	mi := &file_frontend_v1_feed_proto_msgTypes[293]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18594,7 +18763,7 @@ func (x *FeedAgentPromptAddressWorkspace) String() string {
 func (*FeedAgentPromptAddressWorkspace) ProtoMessage() {}
 
 func (x *FeedAgentPromptAddressWorkspace) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[291]
+	mi := &file_frontend_v1_feed_proto_msgTypes[293]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18607,7 +18776,7 @@ func (x *FeedAgentPromptAddressWorkspace) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedAgentPromptAddressWorkspace.ProtoReflect.Descriptor instead.
 func (*FeedAgentPromptAddressWorkspace) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{291}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{293}
 }
 
 func (x *FeedAgentPromptAddressWorkspace) GetIdentity() isFeedAgentPromptAddressWorkspace_Identity {
@@ -18665,7 +18834,7 @@ type FeedAgentPromptAddressWorkspaceNamed struct {
 
 func (x *FeedAgentPromptAddressWorkspaceNamed) Reset() {
 	*x = FeedAgentPromptAddressWorkspaceNamed{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[292]
+	mi := &file_frontend_v1_feed_proto_msgTypes[294]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18677,7 +18846,7 @@ func (x *FeedAgentPromptAddressWorkspaceNamed) String() string {
 func (*FeedAgentPromptAddressWorkspaceNamed) ProtoMessage() {}
 
 func (x *FeedAgentPromptAddressWorkspaceNamed) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[292]
+	mi := &file_frontend_v1_feed_proto_msgTypes[294]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18690,7 +18859,7 @@ func (x *FeedAgentPromptAddressWorkspaceNamed) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use FeedAgentPromptAddressWorkspaceNamed.ProtoReflect.Descriptor instead.
 func (*FeedAgentPromptAddressWorkspaceNamed) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{292}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{294}
 }
 
 // A workspace the daemon cannot name.
@@ -18702,7 +18871,7 @@ type FeedAgentPromptAddressWorkspaceUnnamed struct {
 
 func (x *FeedAgentPromptAddressWorkspaceUnnamed) Reset() {
 	*x = FeedAgentPromptAddressWorkspaceUnnamed{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[293]
+	mi := &file_frontend_v1_feed_proto_msgTypes[295]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18714,7 +18883,7 @@ func (x *FeedAgentPromptAddressWorkspaceUnnamed) String() string {
 func (*FeedAgentPromptAddressWorkspaceUnnamed) ProtoMessage() {}
 
 func (x *FeedAgentPromptAddressWorkspaceUnnamed) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[293]
+	mi := &file_frontend_v1_feed_proto_msgTypes[295]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18727,7 +18896,7 @@ func (x *FeedAgentPromptAddressWorkspaceUnnamed) ProtoReflect() protoreflect.Mes
 
 // Deprecated: Use FeedAgentPromptAddressWorkspaceUnnamed.ProtoReflect.Descriptor instead.
 func (*FeedAgentPromptAddressWorkspaceUnnamed) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{293}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{295}
 }
 
 // An agent of this session at the other end: WHAT `name` IS.
@@ -18748,7 +18917,7 @@ type FeedAgentPromptAddressAgent struct {
 
 func (x *FeedAgentPromptAddressAgent) Reset() {
 	*x = FeedAgentPromptAddressAgent{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[294]
+	mi := &file_frontend_v1_feed_proto_msgTypes[296]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18760,7 +18929,7 @@ func (x *FeedAgentPromptAddressAgent) String() string {
 func (*FeedAgentPromptAddressAgent) ProtoMessage() {}
 
 func (x *FeedAgentPromptAddressAgent) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[294]
+	mi := &file_frontend_v1_feed_proto_msgTypes[296]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18773,7 +18942,7 @@ func (x *FeedAgentPromptAddressAgent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedAgentPromptAddressAgent.ProtoReflect.Descriptor instead.
 func (*FeedAgentPromptAddressAgent) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{294}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{296}
 }
 
 func (x *FeedAgentPromptAddressAgent) GetIdentity() isFeedAgentPromptAddressAgent_Identity {
@@ -18845,7 +19014,7 @@ type FeedAgentPromptAddressAgentMain struct {
 
 func (x *FeedAgentPromptAddressAgentMain) Reset() {
 	*x = FeedAgentPromptAddressAgentMain{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[295]
+	mi := &file_frontend_v1_feed_proto_msgTypes[297]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18857,7 +19026,7 @@ func (x *FeedAgentPromptAddressAgentMain) String() string {
 func (*FeedAgentPromptAddressAgentMain) ProtoMessage() {}
 
 func (x *FeedAgentPromptAddressAgentMain) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[295]
+	mi := &file_frontend_v1_feed_proto_msgTypes[297]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18870,7 +19039,7 @@ func (x *FeedAgentPromptAddressAgentMain) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedAgentPromptAddressAgentMain.ProtoReflect.Descriptor instead.
 func (*FeedAgentPromptAddressAgentMain) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{295}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{297}
 }
 
 // A subagent named by its requested name.
@@ -18882,7 +19051,7 @@ type FeedAgentPromptAddressAgentNamed struct {
 
 func (x *FeedAgentPromptAddressAgentNamed) Reset() {
 	*x = FeedAgentPromptAddressAgentNamed{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[296]
+	mi := &file_frontend_v1_feed_proto_msgTypes[298]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18894,7 +19063,7 @@ func (x *FeedAgentPromptAddressAgentNamed) String() string {
 func (*FeedAgentPromptAddressAgentNamed) ProtoMessage() {}
 
 func (x *FeedAgentPromptAddressAgentNamed) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[296]
+	mi := &file_frontend_v1_feed_proto_msgTypes[298]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18907,7 +19076,7 @@ func (x *FeedAgentPromptAddressAgentNamed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedAgentPromptAddressAgentNamed.ProtoReflect.Descriptor instead.
 func (*FeedAgentPromptAddressAgentNamed) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{296}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{298}
 }
 
 // A subagent with no name, named by its identifier.
@@ -18919,7 +19088,7 @@ type FeedAgentPromptAddressAgentIdentified struct {
 
 func (x *FeedAgentPromptAddressAgentIdentified) Reset() {
 	*x = FeedAgentPromptAddressAgentIdentified{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[297]
+	mi := &file_frontend_v1_feed_proto_msgTypes[299]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18931,7 +19100,7 @@ func (x *FeedAgentPromptAddressAgentIdentified) String() string {
 func (*FeedAgentPromptAddressAgentIdentified) ProtoMessage() {}
 
 func (x *FeedAgentPromptAddressAgentIdentified) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[297]
+	mi := &file_frontend_v1_feed_proto_msgTypes[299]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18944,7 +19113,7 @@ func (x *FeedAgentPromptAddressAgentIdentified) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use FeedAgentPromptAddressAgentIdentified.ProtoReflect.Descriptor instead.
 func (*FeedAgentPromptAddressAgentIdentified) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{297}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{299}
 }
 
 // The send reached another Claude session.
@@ -18963,7 +19132,7 @@ type FeedAgentPromptAddressPeerSession struct {
 
 func (x *FeedAgentPromptAddressPeerSession) Reset() {
 	*x = FeedAgentPromptAddressPeerSession{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[298]
+	mi := &file_frontend_v1_feed_proto_msgTypes[300]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18975,7 +19144,7 @@ func (x *FeedAgentPromptAddressPeerSession) String() string {
 func (*FeedAgentPromptAddressPeerSession) ProtoMessage() {}
 
 func (x *FeedAgentPromptAddressPeerSession) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[298]
+	mi := &file_frontend_v1_feed_proto_msgTypes[300]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18988,7 +19157,7 @@ func (x *FeedAgentPromptAddressPeerSession) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use FeedAgentPromptAddressPeerSession.ProtoReflect.Descriptor instead.
 func (*FeedAgentPromptAddressPeerSession) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{298}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{300}
 }
 
 func (x *FeedAgentPromptAddressPeerSession) GetRecipient() isFeedAgentPromptAddressPeerSession_Recipient {
@@ -19048,7 +19217,7 @@ type FeedAgentPromptAddressPeerSessionWorkspace struct {
 
 func (x *FeedAgentPromptAddressPeerSessionWorkspace) Reset() {
 	*x = FeedAgentPromptAddressPeerSessionWorkspace{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[299]
+	mi := &file_frontend_v1_feed_proto_msgTypes[301]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19060,7 +19229,7 @@ func (x *FeedAgentPromptAddressPeerSessionWorkspace) String() string {
 func (*FeedAgentPromptAddressPeerSessionWorkspace) ProtoMessage() {}
 
 func (x *FeedAgentPromptAddressPeerSessionWorkspace) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[299]
+	mi := &file_frontend_v1_feed_proto_msgTypes[301]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19073,7 +19242,7 @@ func (x *FeedAgentPromptAddressPeerSessionWorkspace) ProtoReflect() protoreflect
 
 // Deprecated: Use FeedAgentPromptAddressPeerSessionWorkspace.ProtoReflect.Descriptor instead.
 func (*FeedAgentPromptAddressPeerSessionWorkspace) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{299}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{301}
 }
 
 // No Zettel workspace is known to hold the message.
@@ -19085,7 +19254,7 @@ type FeedAgentPromptAddressPeerSessionUnresolved struct {
 
 func (x *FeedAgentPromptAddressPeerSessionUnresolved) Reset() {
 	*x = FeedAgentPromptAddressPeerSessionUnresolved{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[300]
+	mi := &file_frontend_v1_feed_proto_msgTypes[302]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19097,7 +19266,7 @@ func (x *FeedAgentPromptAddressPeerSessionUnresolved) String() string {
 func (*FeedAgentPromptAddressPeerSessionUnresolved) ProtoMessage() {}
 
 func (x *FeedAgentPromptAddressPeerSessionUnresolved) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[300]
+	mi := &file_frontend_v1_feed_proto_msgTypes[302]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19110,7 +19279,7 @@ func (x *FeedAgentPromptAddressPeerSessionUnresolved) ProtoReflect() protoreflec
 
 // Deprecated: Use FeedAgentPromptAddressPeerSessionUnresolved.ProtoReflect.Descriptor instead.
 func (*FeedAgentPromptAddressPeerSessionUnresolved) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{300}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{302}
 }
 
 // A send that has not said which kind of agent it reached.
@@ -19122,7 +19291,7 @@ type FeedAgentPromptAddressUnclassified struct {
 
 func (x *FeedAgentPromptAddressUnclassified) Reset() {
 	*x = FeedAgentPromptAddressUnclassified{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[301]
+	mi := &file_frontend_v1_feed_proto_msgTypes[303]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19134,7 +19303,7 @@ func (x *FeedAgentPromptAddressUnclassified) String() string {
 func (*FeedAgentPromptAddressUnclassified) ProtoMessage() {}
 
 func (x *FeedAgentPromptAddressUnclassified) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[301]
+	mi := &file_frontend_v1_feed_proto_msgTypes[303]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19147,7 +19316,7 @@ func (x *FeedAgentPromptAddressUnclassified) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use FeedAgentPromptAddressUnclassified.ProtoReflect.Descriptor instead.
 func (*FeedAgentPromptAddressUnclassified) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{301}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{303}
 }
 
 // The body element.
@@ -19161,7 +19330,7 @@ type FeedAgentPromptBody struct {
 
 func (x *FeedAgentPromptBody) Reset() {
 	*x = FeedAgentPromptBody{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[302]
+	mi := &file_frontend_v1_feed_proto_msgTypes[304]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19173,7 +19342,7 @@ func (x *FeedAgentPromptBody) String() string {
 func (*FeedAgentPromptBody) ProtoMessage() {}
 
 func (x *FeedAgentPromptBody) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[302]
+	mi := &file_frontend_v1_feed_proto_msgTypes[304]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19186,7 +19355,7 @@ func (x *FeedAgentPromptBody) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedAgentPromptBody.ProtoReflect.Descriptor instead.
 func (*FeedAgentPromptBody) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{302}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{304}
 }
 
 func (x *FeedAgentPromptBody) GetBlocks() []*FeedAgentPromptBlock {
@@ -19212,7 +19381,7 @@ type FeedAgentPromptBlock struct {
 
 func (x *FeedAgentPromptBlock) Reset() {
 	*x = FeedAgentPromptBlock{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[303]
+	mi := &file_frontend_v1_feed_proto_msgTypes[305]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19224,7 +19393,7 @@ func (x *FeedAgentPromptBlock) String() string {
 func (*FeedAgentPromptBlock) ProtoMessage() {}
 
 func (x *FeedAgentPromptBlock) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[303]
+	mi := &file_frontend_v1_feed_proto_msgTypes[305]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19237,7 +19406,7 @@ func (x *FeedAgentPromptBlock) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedAgentPromptBlock.ProtoReflect.Descriptor instead.
 func (*FeedAgentPromptBlock) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{303}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{305}
 }
 
 func (x *FeedAgentPromptBlock) GetBlock() isFeedAgentPromptBlock_Block {
@@ -19327,7 +19496,7 @@ type FeedColdGate struct {
 
 func (x *FeedColdGate) Reset() {
 	*x = FeedColdGate{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[304]
+	mi := &file_frontend_v1_feed_proto_msgTypes[306]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19339,7 +19508,7 @@ func (x *FeedColdGate) String() string {
 func (*FeedColdGate) ProtoMessage() {}
 
 func (x *FeedColdGate) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[304]
+	mi := &file_frontend_v1_feed_proto_msgTypes[306]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19352,7 +19521,7 @@ func (x *FeedColdGate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedColdGate.ProtoReflect.Descriptor instead.
 func (*FeedColdGate) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{304}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{306}
 }
 
 func (x *FeedColdGate) GetState() isFeedColdGate_State {
@@ -19425,7 +19594,7 @@ type FeedColdGateStanding struct {
 
 func (x *FeedColdGateStanding) Reset() {
 	*x = FeedColdGateStanding{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[305]
+	mi := &file_frontend_v1_feed_proto_msgTypes[307]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19437,7 +19606,7 @@ func (x *FeedColdGateStanding) String() string {
 func (*FeedColdGateStanding) ProtoMessage() {}
 
 func (x *FeedColdGateStanding) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[305]
+	mi := &file_frontend_v1_feed_proto_msgTypes[307]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19450,7 +19619,7 @@ func (x *FeedColdGateStanding) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedColdGateStanding.ProtoReflect.Descriptor instead.
 func (*FeedColdGateStanding) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{305}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{307}
 }
 
 func (x *FeedColdGateStanding) GetContextTokens() *FeedColdGateContextTokens {
@@ -19498,7 +19667,7 @@ type FeedColdGateContextTokens struct {
 
 func (x *FeedColdGateContextTokens) Reset() {
 	*x = FeedColdGateContextTokens{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[306]
+	mi := &file_frontend_v1_feed_proto_msgTypes[308]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19510,7 +19679,7 @@ func (x *FeedColdGateContextTokens) String() string {
 func (*FeedColdGateContextTokens) ProtoMessage() {}
 
 func (x *FeedColdGateContextTokens) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[306]
+	mi := &file_frontend_v1_feed_proto_msgTypes[308]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19523,7 +19692,7 @@ func (x *FeedColdGateContextTokens) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedColdGateContextTokens.ProtoReflect.Descriptor instead.
 func (*FeedColdGateContextTokens) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{306}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{308}
 }
 
 func (x *FeedColdGateContextTokens) GetTokens() int64 {
@@ -19551,7 +19720,7 @@ type FeedColdGateLastRequest struct {
 
 func (x *FeedColdGateLastRequest) Reset() {
 	*x = FeedColdGateLastRequest{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[307]
+	mi := &file_frontend_v1_feed_proto_msgTypes[309]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19563,7 +19732,7 @@ func (x *FeedColdGateLastRequest) String() string {
 func (*FeedColdGateLastRequest) ProtoMessage() {}
 
 func (x *FeedColdGateLastRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[307]
+	mi := &file_frontend_v1_feed_proto_msgTypes[309]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19576,7 +19745,7 @@ func (x *FeedColdGateLastRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedColdGateLastRequest.ProtoReflect.Descriptor instead.
 func (*FeedColdGateLastRequest) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{307}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{309}
 }
 
 func (x *FeedColdGateLastRequest) GetAtMs() int64 {
@@ -19597,7 +19766,7 @@ type FeedColdGateModel struct {
 
 func (x *FeedColdGateModel) Reset() {
 	*x = FeedColdGateModel{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[308]
+	mi := &file_frontend_v1_feed_proto_msgTypes[310]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19609,7 +19778,7 @@ func (x *FeedColdGateModel) String() string {
 func (*FeedColdGateModel) ProtoMessage() {}
 
 func (x *FeedColdGateModel) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[308]
+	mi := &file_frontend_v1_feed_proto_msgTypes[310]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19622,7 +19791,7 @@ func (x *FeedColdGateModel) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedColdGateModel.ProtoReflect.Descriptor instead.
 func (*FeedColdGateModel) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{308}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{310}
 }
 
 func (x *FeedColdGateModel) GetModel() *v1.AgentModel {
@@ -19646,7 +19815,7 @@ type FeedColdGateCompactMenu struct {
 
 func (x *FeedColdGateCompactMenu) Reset() {
 	*x = FeedColdGateCompactMenu{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[309]
+	mi := &file_frontend_v1_feed_proto_msgTypes[311]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19658,7 +19827,7 @@ func (x *FeedColdGateCompactMenu) String() string {
 func (*FeedColdGateCompactMenu) ProtoMessage() {}
 
 func (x *FeedColdGateCompactMenu) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[309]
+	mi := &file_frontend_v1_feed_proto_msgTypes[311]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19671,7 +19840,7 @@ func (x *FeedColdGateCompactMenu) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedColdGateCompactMenu.ProtoReflect.Descriptor instead.
 func (*FeedColdGateCompactMenu) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{309}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{311}
 }
 
 func (x *FeedColdGateCompactMenu) GetModels() []*FeedColdGateModelOption {
@@ -19699,7 +19868,7 @@ type FeedColdGateModelOption struct {
 
 func (x *FeedColdGateModelOption) Reset() {
 	*x = FeedColdGateModelOption{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[310]
+	mi := &file_frontend_v1_feed_proto_msgTypes[312]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19711,7 +19880,7 @@ func (x *FeedColdGateModelOption) String() string {
 func (*FeedColdGateModelOption) ProtoMessage() {}
 
 func (x *FeedColdGateModelOption) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[310]
+	mi := &file_frontend_v1_feed_proto_msgTypes[312]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19724,7 +19893,7 @@ func (x *FeedColdGateModelOption) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedColdGateModelOption.ProtoReflect.Descriptor instead.
 func (*FeedColdGateModelOption) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{310}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{312}
 }
 
 func (x *FeedColdGateModelOption) GetModel() *v1.AgentModel {
@@ -19753,7 +19922,7 @@ type FeedColdGateResolved struct {
 
 func (x *FeedColdGateResolved) Reset() {
 	*x = FeedColdGateResolved{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[311]
+	mi := &file_frontend_v1_feed_proto_msgTypes[313]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19765,7 +19934,7 @@ func (x *FeedColdGateResolved) String() string {
 func (*FeedColdGateResolved) ProtoMessage() {}
 
 func (x *FeedColdGateResolved) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[311]
+	mi := &file_frontend_v1_feed_proto_msgTypes[313]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19778,7 +19947,7 @@ func (x *FeedColdGateResolved) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedColdGateResolved.ProtoReflect.Descriptor instead.
 func (*FeedColdGateResolved) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{311}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{313}
 }
 
 func (x *FeedColdGateResolved) GetAtMs() int64 {
@@ -19853,7 +20022,7 @@ type FeedColdGateResolvedPay struct {
 
 func (x *FeedColdGateResolvedPay) Reset() {
 	*x = FeedColdGateResolvedPay{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[312]
+	mi := &file_frontend_v1_feed_proto_msgTypes[314]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19865,7 +20034,7 @@ func (x *FeedColdGateResolvedPay) String() string {
 func (*FeedColdGateResolvedPay) ProtoMessage() {}
 
 func (x *FeedColdGateResolvedPay) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[312]
+	mi := &file_frontend_v1_feed_proto_msgTypes[314]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19878,7 +20047,7 @@ func (x *FeedColdGateResolvedPay) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedColdGateResolvedPay.ProtoReflect.Descriptor instead.
 func (*FeedColdGateResolvedPay) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{312}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{314}
 }
 
 // Cleared the context.
@@ -19890,7 +20059,7 @@ type FeedColdGateResolvedClear struct {
 
 func (x *FeedColdGateResolvedClear) Reset() {
 	*x = FeedColdGateResolvedClear{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[313]
+	mi := &file_frontend_v1_feed_proto_msgTypes[315]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19902,7 +20071,7 @@ func (x *FeedColdGateResolvedClear) String() string {
 func (*FeedColdGateResolvedClear) ProtoMessage() {}
 
 func (x *FeedColdGateResolvedClear) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[313]
+	mi := &file_frontend_v1_feed_proto_msgTypes[315]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19915,7 +20084,7 @@ func (x *FeedColdGateResolvedClear) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedColdGateResolvedClear.ProtoReflect.Descriptor instead.
 func (*FeedColdGateResolvedClear) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{313}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{315}
 }
 
 // Compacted first.
@@ -19931,7 +20100,7 @@ type FeedColdGateResolvedCompact struct {
 
 func (x *FeedColdGateResolvedCompact) Reset() {
 	*x = FeedColdGateResolvedCompact{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[314]
+	mi := &file_frontend_v1_feed_proto_msgTypes[316]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19943,7 +20112,7 @@ func (x *FeedColdGateResolvedCompact) String() string {
 func (*FeedColdGateResolvedCompact) ProtoMessage() {}
 
 func (x *FeedColdGateResolvedCompact) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[314]
+	mi := &file_frontend_v1_feed_proto_msgTypes[316]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19956,7 +20125,7 @@ func (x *FeedColdGateResolvedCompact) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedColdGateResolvedCompact.ProtoReflect.Descriptor instead.
 func (*FeedColdGateResolvedCompact) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{314}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{316}
 }
 
 func (x *FeedColdGateResolvedCompact) GetModel() *FeedColdGateModel {
@@ -20016,7 +20185,7 @@ type FeedSessionSeparation struct {
 
 func (x *FeedSessionSeparation) Reset() {
 	*x = FeedSessionSeparation{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[315]
+	mi := &file_frontend_v1_feed_proto_msgTypes[317]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20028,7 +20197,7 @@ func (x *FeedSessionSeparation) String() string {
 func (*FeedSessionSeparation) ProtoMessage() {}
 
 func (x *FeedSessionSeparation) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[315]
+	mi := &file_frontend_v1_feed_proto_msgTypes[317]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20041,7 +20210,7 @@ func (x *FeedSessionSeparation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedSessionSeparation.ProtoReflect.Descriptor instead.
 func (*FeedSessionSeparation) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{315}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{317}
 }
 
 func (x *FeedSessionSeparation) GetLabel() *FeedSessionSeparationLabel {
@@ -20180,7 +20349,7 @@ type FeedSessionSeparationLabel struct {
 
 func (x *FeedSessionSeparationLabel) Reset() {
 	*x = FeedSessionSeparationLabel{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[316]
+	mi := &file_frontend_v1_feed_proto_msgTypes[318]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20192,7 +20361,7 @@ func (x *FeedSessionSeparationLabel) String() string {
 func (*FeedSessionSeparationLabel) ProtoMessage() {}
 
 func (x *FeedSessionSeparationLabel) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[316]
+	mi := &file_frontend_v1_feed_proto_msgTypes[318]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20205,7 +20374,7 @@ func (x *FeedSessionSeparationLabel) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedSessionSeparationLabel.ProtoReflect.Descriptor instead.
 func (*FeedSessionSeparationLabel) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{316}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{318}
 }
 
 func (x *FeedSessionSeparationLabel) GetText() string {
@@ -20230,7 +20399,7 @@ type FeedContextCutTokens struct {
 
 func (x *FeedContextCutTokens) Reset() {
 	*x = FeedContextCutTokens{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[317]
+	mi := &file_frontend_v1_feed_proto_msgTypes[319]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20242,7 +20411,7 @@ func (x *FeedContextCutTokens) String() string {
 func (*FeedContextCutTokens) ProtoMessage() {}
 
 func (x *FeedContextCutTokens) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[317]
+	mi := &file_frontend_v1_feed_proto_msgTypes[319]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20255,7 +20424,7 @@ func (x *FeedContextCutTokens) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedContextCutTokens.ProtoReflect.Descriptor instead.
 func (*FeedContextCutTokens) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{317}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{319}
 }
 
 func (x *FeedContextCutTokens) GetBeforeText() string {
@@ -20291,7 +20460,7 @@ type FeedContextForked struct {
 
 func (x *FeedContextForked) Reset() {
 	*x = FeedContextForked{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[318]
+	mi := &file_frontend_v1_feed_proto_msgTypes[320]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20303,7 +20472,7 @@ func (x *FeedContextForked) String() string {
 func (*FeedContextForked) ProtoMessage() {}
 
 func (x *FeedContextForked) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[318]
+	mi := &file_frontend_v1_feed_proto_msgTypes[320]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20316,7 +20485,7 @@ func (x *FeedContextForked) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedContextForked.ProtoReflect.Descriptor instead.
 func (*FeedContextForked) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{318}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{320}
 }
 
 func (x *FeedContextForked) GetSource() *FeedContextForkedSource {
@@ -20339,7 +20508,7 @@ type FeedContextForkedSource struct {
 
 func (x *FeedContextForkedSource) Reset() {
 	*x = FeedContextForkedSource{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[319]
+	mi := &file_frontend_v1_feed_proto_msgTypes[321]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20351,7 +20520,7 @@ func (x *FeedContextForkedSource) String() string {
 func (*FeedContextForkedSource) ProtoMessage() {}
 
 func (x *FeedContextForkedSource) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[319]
+	mi := &file_frontend_v1_feed_proto_msgTypes[321]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20364,7 +20533,7 @@ func (x *FeedContextForkedSource) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedContextForkedSource.ProtoReflect.Descriptor instead.
 func (*FeedContextForkedSource) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{319}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{321}
 }
 
 func (x *FeedContextForkedSource) GetWorkspace() *v11.WorkspaceRef {
@@ -20391,7 +20560,7 @@ type FeedContextCutCleared struct {
 
 func (x *FeedContextCutCleared) Reset() {
 	*x = FeedContextCutCleared{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[320]
+	mi := &file_frontend_v1_feed_proto_msgTypes[322]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20403,7 +20572,7 @@ func (x *FeedContextCutCleared) String() string {
 func (*FeedContextCutCleared) ProtoMessage() {}
 
 func (x *FeedContextCutCleared) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[320]
+	mi := &file_frontend_v1_feed_proto_msgTypes[322]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20416,7 +20585,7 @@ func (x *FeedContextCutCleared) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedContextCutCleared.ProtoReflect.Descriptor instead.
 func (*FeedContextCutCleared) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{320}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{322}
 }
 
 // The history was COMPRESSED: what came before was replaced by the agent's
@@ -20435,7 +20604,7 @@ type FeedContextCutCompacted struct {
 
 func (x *FeedContextCutCompacted) Reset() {
 	*x = FeedContextCutCompacted{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[321]
+	mi := &file_frontend_v1_feed_proto_msgTypes[323]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20447,7 +20616,7 @@ func (x *FeedContextCutCompacted) String() string {
 func (*FeedContextCutCompacted) ProtoMessage() {}
 
 func (x *FeedContextCutCompacted) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[321]
+	mi := &file_frontend_v1_feed_proto_msgTypes[323]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20460,7 +20629,7 @@ func (x *FeedContextCutCompacted) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedContextCutCompacted.ProtoReflect.Descriptor instead.
 func (*FeedContextCutCompacted) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{321}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{323}
 }
 
 func (x *FeedContextCutCompacted) GetSummary() *FeedContextCutSummary {
@@ -20487,7 +20656,7 @@ type FeedContextCutColdRead struct {
 
 func (x *FeedContextCutColdRead) Reset() {
 	*x = FeedContextCutColdRead{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[322]
+	mi := &file_frontend_v1_feed_proto_msgTypes[324]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20499,7 +20668,7 @@ func (x *FeedContextCutColdRead) String() string {
 func (*FeedContextCutColdRead) ProtoMessage() {}
 
 func (x *FeedContextCutColdRead) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[322]
+	mi := &file_frontend_v1_feed_proto_msgTypes[324]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20512,7 +20681,7 @@ func (x *FeedContextCutColdRead) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedContextCutColdRead.ProtoReflect.Descriptor instead.
 func (*FeedContextCutColdRead) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{322}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{324}
 }
 
 func (x *FeedContextCutColdRead) GetEvidence() *FailureCompactionColdRead {
@@ -20533,7 +20702,7 @@ type FeedContextCutSummary struct {
 
 func (x *FeedContextCutSummary) Reset() {
 	*x = FeedContextCutSummary{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[323]
+	mi := &file_frontend_v1_feed_proto_msgTypes[325]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20545,7 +20714,7 @@ func (x *FeedContextCutSummary) String() string {
 func (*FeedContextCutSummary) ProtoMessage() {}
 
 func (x *FeedContextCutSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[323]
+	mi := &file_frontend_v1_feed_proto_msgTypes[325]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20558,7 +20727,7 @@ func (x *FeedContextCutSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedContextCutSummary.ProtoReflect.Descriptor instead.
 func (*FeedContextCutSummary) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{323}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{325}
 }
 
 func (x *FeedContextCutSummary) GetProse() *ParsedProse {
@@ -20583,7 +20752,7 @@ type FeedWorktreeEntered struct {
 
 func (x *FeedWorktreeEntered) Reset() {
 	*x = FeedWorktreeEntered{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[324]
+	mi := &file_frontend_v1_feed_proto_msgTypes[326]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20595,7 +20764,7 @@ func (x *FeedWorktreeEntered) String() string {
 func (*FeedWorktreeEntered) ProtoMessage() {}
 
 func (x *FeedWorktreeEntered) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[324]
+	mi := &file_frontend_v1_feed_proto_msgTypes[326]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20608,7 +20777,7 @@ func (x *FeedWorktreeEntered) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedWorktreeEntered.ProtoReflect.Descriptor instead.
 func (*FeedWorktreeEntered) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{324}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{326}
 }
 
 func (x *FeedWorktreeEntered) GetPath() *FeedWorktreePath {
@@ -20643,7 +20812,7 @@ type FeedWorktreeLeft struct {
 
 func (x *FeedWorktreeLeft) Reset() {
 	*x = FeedWorktreeLeft{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[325]
+	mi := &file_frontend_v1_feed_proto_msgTypes[327]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20655,7 +20824,7 @@ func (x *FeedWorktreeLeft) String() string {
 func (*FeedWorktreeLeft) ProtoMessage() {}
 
 func (x *FeedWorktreeLeft) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[325]
+	mi := &file_frontend_v1_feed_proto_msgTypes[327]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20668,7 +20837,7 @@ func (x *FeedWorktreeLeft) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedWorktreeLeft.ProtoReflect.Descriptor instead.
 func (*FeedWorktreeLeft) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{325}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{327}
 }
 
 func (x *FeedWorktreeLeft) GetOutcome() isFeedWorktreeLeft_Outcome {
@@ -20723,7 +20892,7 @@ type FeedWorktreeKept struct {
 
 func (x *FeedWorktreeKept) Reset() {
 	*x = FeedWorktreeKept{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[326]
+	mi := &file_frontend_v1_feed_proto_msgTypes[328]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20735,7 +20904,7 @@ func (x *FeedWorktreeKept) String() string {
 func (*FeedWorktreeKept) ProtoMessage() {}
 
 func (x *FeedWorktreeKept) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[326]
+	mi := &file_frontend_v1_feed_proto_msgTypes[328]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20748,7 +20917,7 @@ func (x *FeedWorktreeKept) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedWorktreeKept.ProtoReflect.Descriptor instead.
 func (*FeedWorktreeKept) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{326}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{328}
 }
 
 func (x *FeedWorktreeKept) GetPath() *FeedWorktreePath {
@@ -20771,7 +20940,7 @@ type FeedWorktreeRemoved struct {
 
 func (x *FeedWorktreeRemoved) Reset() {
 	*x = FeedWorktreeRemoved{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[327]
+	mi := &file_frontend_v1_feed_proto_msgTypes[329]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20783,7 +20952,7 @@ func (x *FeedWorktreeRemoved) String() string {
 func (*FeedWorktreeRemoved) ProtoMessage() {}
 
 func (x *FeedWorktreeRemoved) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[327]
+	mi := &file_frontend_v1_feed_proto_msgTypes[329]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20796,7 +20965,7 @@ func (x *FeedWorktreeRemoved) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedWorktreeRemoved.ProtoReflect.Descriptor instead.
 func (*FeedWorktreeRemoved) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{327}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{329}
 }
 
 func (x *FeedWorktreeRemoved) GetDiscarded() *FeedWorktreeDiscarded {
@@ -20817,7 +20986,7 @@ type FeedWorktreeDiscarded struct {
 
 func (x *FeedWorktreeDiscarded) Reset() {
 	*x = FeedWorktreeDiscarded{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[328]
+	mi := &file_frontend_v1_feed_proto_msgTypes[330]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20829,7 +20998,7 @@ func (x *FeedWorktreeDiscarded) String() string {
 func (*FeedWorktreeDiscarded) ProtoMessage() {}
 
 func (x *FeedWorktreeDiscarded) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[328]
+	mi := &file_frontend_v1_feed_proto_msgTypes[330]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20842,7 +21011,7 @@ func (x *FeedWorktreeDiscarded) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedWorktreeDiscarded.ProtoReflect.Descriptor instead.
 func (*FeedWorktreeDiscarded) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{328}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{330}
 }
 
 func (x *FeedWorktreeDiscarded) GetText() string {
@@ -20862,7 +21031,7 @@ type FeedWorktreePath struct {
 
 func (x *FeedWorktreePath) Reset() {
 	*x = FeedWorktreePath{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[329]
+	mi := &file_frontend_v1_feed_proto_msgTypes[331]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20874,7 +21043,7 @@ func (x *FeedWorktreePath) String() string {
 func (*FeedWorktreePath) ProtoMessage() {}
 
 func (x *FeedWorktreePath) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[329]
+	mi := &file_frontend_v1_feed_proto_msgTypes[331]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20887,7 +21056,7 @@ func (x *FeedWorktreePath) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedWorktreePath.ProtoReflect.Descriptor instead.
 func (*FeedWorktreePath) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{329}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{331}
 }
 
 func (x *FeedWorktreePath) GetText() string {
@@ -20908,7 +21077,7 @@ type FeedWorktreeBranch struct {
 
 func (x *FeedWorktreeBranch) Reset() {
 	*x = FeedWorktreeBranch{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[330]
+	mi := &file_frontend_v1_feed_proto_msgTypes[332]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20920,7 +21089,7 @@ func (x *FeedWorktreeBranch) String() string {
 func (*FeedWorktreeBranch) ProtoMessage() {}
 
 func (x *FeedWorktreeBranch) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[330]
+	mi := &file_frontend_v1_feed_proto_msgTypes[332]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20933,7 +21102,7 @@ func (x *FeedWorktreeBranch) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedWorktreeBranch.ProtoReflect.Descriptor instead.
 func (*FeedWorktreeBranch) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{330}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{332}
 }
 
 func (x *FeedWorktreeBranch) GetText() string {
@@ -20982,7 +21151,7 @@ type FeedChild struct {
 
 func (x *FeedChild) Reset() {
 	*x = FeedChild{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[331]
+	mi := &file_frontend_v1_feed_proto_msgTypes[333]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20994,7 +21163,7 @@ func (x *FeedChild) String() string {
 func (*FeedChild) ProtoMessage() {}
 
 func (x *FeedChild) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[331]
+	mi := &file_frontend_v1_feed_proto_msgTypes[333]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21007,7 +21176,7 @@ func (x *FeedChild) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedChild.ProtoReflect.Descriptor instead.
 func (*FeedChild) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{331}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{333}
 }
 
 func (x *FeedChild) GetHead() *FeedChildHead {
@@ -21049,7 +21218,7 @@ type FeedChildHead struct {
 
 func (x *FeedChildHead) Reset() {
 	*x = FeedChildHead{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[332]
+	mi := &file_frontend_v1_feed_proto_msgTypes[334]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21061,7 +21230,7 @@ func (x *FeedChildHead) String() string {
 func (*FeedChildHead) ProtoMessage() {}
 
 func (x *FeedChildHead) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[332]
+	mi := &file_frontend_v1_feed_proto_msgTypes[334]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21074,7 +21243,7 @@ func (x *FeedChildHead) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedChildHead.ProtoReflect.Descriptor instead.
 func (*FeedChildHead) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{332}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{334}
 }
 
 func (x *FeedChildHead) GetMark() *FeedChildMark {
@@ -21146,7 +21315,7 @@ type FeedChildMark struct {
 
 func (x *FeedChildMark) Reset() {
 	*x = FeedChildMark{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[333]
+	mi := &file_frontend_v1_feed_proto_msgTypes[335]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21158,7 +21327,7 @@ func (x *FeedChildMark) String() string {
 func (*FeedChildMark) ProtoMessage() {}
 
 func (x *FeedChildMark) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[333]
+	mi := &file_frontend_v1_feed_proto_msgTypes[335]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21171,7 +21340,7 @@ func (x *FeedChildMark) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedChildMark.ProtoReflect.Descriptor instead.
 func (*FeedChildMark) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{333}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{335}
 }
 
 func (x *FeedChildMark) GetArm() *FeedChildMarkArm {
@@ -21213,7 +21382,7 @@ type FeedChildMarkArm struct {
 
 func (x *FeedChildMarkArm) Reset() {
 	*x = FeedChildMarkArm{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[334]
+	mi := &file_frontend_v1_feed_proto_msgTypes[336]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21225,7 +21394,7 @@ func (x *FeedChildMarkArm) String() string {
 func (*FeedChildMarkArm) ProtoMessage() {}
 
 func (x *FeedChildMarkArm) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[334]
+	mi := &file_frontend_v1_feed_proto_msgTypes[336]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21238,7 +21407,7 @@ func (x *FeedChildMarkArm) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedChildMarkArm.ProtoReflect.Descriptor instead.
 func (*FeedChildMarkArm) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{334}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{336}
 }
 
 func (x *FeedChildMarkArm) GetName() string {
@@ -21257,7 +21426,7 @@ type FeedChildMarkOneShot struct {
 
 func (x *FeedChildMarkOneShot) Reset() {
 	*x = FeedChildMarkOneShot{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[335]
+	mi := &file_frontend_v1_feed_proto_msgTypes[337]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21269,7 +21438,7 @@ func (x *FeedChildMarkOneShot) String() string {
 func (*FeedChildMarkOneShot) ProtoMessage() {}
 
 func (x *FeedChildMarkOneShot) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[335]
+	mi := &file_frontend_v1_feed_proto_msgTypes[337]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21282,7 +21451,7 @@ func (x *FeedChildMarkOneShot) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedChildMarkOneShot.ProtoReflect.Descriptor instead.
 func (*FeedChildMarkOneShot) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{335}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{337}
 }
 
 // The merge-turn marker. EMPTY: presence is the fact.
@@ -21294,7 +21463,7 @@ type FeedChildMarkMergeTurn struct {
 
 func (x *FeedChildMarkMergeTurn) Reset() {
 	*x = FeedChildMarkMergeTurn{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[336]
+	mi := &file_frontend_v1_feed_proto_msgTypes[338]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21306,7 +21475,7 @@ func (x *FeedChildMarkMergeTurn) String() string {
 func (*FeedChildMarkMergeTurn) ProtoMessage() {}
 
 func (x *FeedChildMarkMergeTurn) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[336]
+	mi := &file_frontend_v1_feed_proto_msgTypes[338]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21319,7 +21488,7 @@ func (x *FeedChildMarkMergeTurn) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedChildMarkMergeTurn.ProtoReflect.Descriptor instead.
 func (*FeedChildMarkMergeTurn) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{336}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{338}
 }
 
 // The paused-merge marker. EMPTY: presence is the fact.
@@ -21331,7 +21500,7 @@ type FeedChildMarkMergePaused struct {
 
 func (x *FeedChildMarkMergePaused) Reset() {
 	*x = FeedChildMarkMergePaused{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[337]
+	mi := &file_frontend_v1_feed_proto_msgTypes[339]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21343,7 +21512,7 @@ func (x *FeedChildMarkMergePaused) String() string {
 func (*FeedChildMarkMergePaused) ProtoMessage() {}
 
 func (x *FeedChildMarkMergePaused) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[337]
+	mi := &file_frontend_v1_feed_proto_msgTypes[339]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21356,7 +21525,7 @@ func (x *FeedChildMarkMergePaused) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedChildMarkMergePaused.ProtoReflect.Descriptor instead.
 func (*FeedChildMarkMergePaused) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{337}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{339}
 }
 
 // The child's name, drawn verbatim in the canonical purple.
@@ -21375,7 +21544,7 @@ type FeedChildName struct {
 
 func (x *FeedChildName) Reset() {
 	*x = FeedChildName{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[338]
+	mi := &file_frontend_v1_feed_proto_msgTypes[340]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21387,7 +21556,7 @@ func (x *FeedChildName) String() string {
 func (*FeedChildName) ProtoMessage() {}
 
 func (x *FeedChildName) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[338]
+	mi := &file_frontend_v1_feed_proto_msgTypes[340]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21400,7 +21569,7 @@ func (x *FeedChildName) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedChildName.ProtoReflect.Descriptor instead.
 func (*FeedChildName) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{338}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{340}
 }
 
 func (x *FeedChildName) GetText() string {
@@ -21430,7 +21599,7 @@ type FeedChildNameSelect struct {
 
 func (x *FeedChildNameSelect) Reset() {
 	*x = FeedChildNameSelect{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[339]
+	mi := &file_frontend_v1_feed_proto_msgTypes[341]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21442,7 +21611,7 @@ func (x *FeedChildNameSelect) String() string {
 func (*FeedChildNameSelect) ProtoMessage() {}
 
 func (x *FeedChildNameSelect) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[339]
+	mi := &file_frontend_v1_feed_proto_msgTypes[341]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21455,7 +21624,7 @@ func (x *FeedChildNameSelect) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedChildNameSelect.ProtoReflect.Descriptor instead.
 func (*FeedChildNameSelect) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{339}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{341}
 }
 
 func (x *FeedChildNameSelect) GetTarget() *v11.WorkspaceRef {
@@ -21485,7 +21654,7 @@ type FeedChildTarget struct {
 
 func (x *FeedChildTarget) Reset() {
 	*x = FeedChildTarget{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[340]
+	mi := &file_frontend_v1_feed_proto_msgTypes[342]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21497,7 +21666,7 @@ func (x *FeedChildTarget) String() string {
 func (*FeedChildTarget) ProtoMessage() {}
 
 func (x *FeedChildTarget) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[340]
+	mi := &file_frontend_v1_feed_proto_msgTypes[342]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21510,7 +21679,7 @@ func (x *FeedChildTarget) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedChildTarget.ProtoReflect.Descriptor instead.
 func (*FeedChildTarget) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{340}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{342}
 }
 
 func (x *FeedChildTarget) GetText() string {
@@ -21540,7 +21709,7 @@ type FeedChildTargetPullRequest struct {
 
 func (x *FeedChildTargetPullRequest) Reset() {
 	*x = FeedChildTargetPullRequest{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[341]
+	mi := &file_frontend_v1_feed_proto_msgTypes[343]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21552,7 +21721,7 @@ func (x *FeedChildTargetPullRequest) String() string {
 func (*FeedChildTargetPullRequest) ProtoMessage() {}
 
 func (x *FeedChildTargetPullRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[341]
+	mi := &file_frontend_v1_feed_proto_msgTypes[343]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21565,7 +21734,7 @@ func (x *FeedChildTargetPullRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedChildTargetPullRequest.ProtoReflect.Descriptor instead.
 func (*FeedChildTargetPullRequest) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{341}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{343}
 }
 
 func (x *FeedChildTargetPullRequest) GetUrl() string {
@@ -21597,7 +21766,7 @@ type FeedChildStanding struct {
 
 func (x *FeedChildStanding) Reset() {
 	*x = FeedChildStanding{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[342]
+	mi := &file_frontend_v1_feed_proto_msgTypes[344]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21609,7 +21778,7 @@ func (x *FeedChildStanding) String() string {
 func (*FeedChildStanding) ProtoMessage() {}
 
 func (x *FeedChildStanding) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[342]
+	mi := &file_frontend_v1_feed_proto_msgTypes[344]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21622,7 +21791,7 @@ func (x *FeedChildStanding) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedChildStanding.ProtoReflect.Descriptor instead.
 func (*FeedChildStanding) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{342}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{344}
 }
 
 func (x *FeedChildStanding) GetStanding() isFeedChildStanding_Standing {
@@ -21728,7 +21897,7 @@ type FeedChildStandingOpen struct {
 
 func (x *FeedChildStandingOpen) Reset() {
 	*x = FeedChildStandingOpen{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[343]
+	mi := &file_frontend_v1_feed_proto_msgTypes[345]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21740,7 +21909,7 @@ func (x *FeedChildStandingOpen) String() string {
 func (*FeedChildStandingOpen) ProtoMessage() {}
 
 func (x *FeedChildStandingOpen) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[343]
+	mi := &file_frontend_v1_feed_proto_msgTypes[345]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21753,7 +21922,7 @@ func (x *FeedChildStandingOpen) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedChildStandingOpen.ProtoReflect.Descriptor instead.
 func (*FeedChildStandingOpen) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{343}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{345}
 }
 
 // The child's merge is in flight. THE ARM IS WHERE IT STANDS in its queue,
@@ -21772,7 +21941,7 @@ type FeedChildStandingMerging struct {
 
 func (x *FeedChildStandingMerging) Reset() {
 	*x = FeedChildStandingMerging{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[344]
+	mi := &file_frontend_v1_feed_proto_msgTypes[346]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21784,7 +21953,7 @@ func (x *FeedChildStandingMerging) String() string {
 func (*FeedChildStandingMerging) ProtoMessage() {}
 
 func (x *FeedChildStandingMerging) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[344]
+	mi := &file_frontend_v1_feed_proto_msgTypes[346]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21797,7 +21966,7 @@ func (x *FeedChildStandingMerging) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedChildStandingMerging.ProtoReflect.Descriptor instead.
 func (*FeedChildStandingMerging) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{344}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{346}
 }
 
 func (x *FeedChildStandingMerging) GetStage() isFeedChildStandingMerging_Stage {
@@ -21852,7 +22021,7 @@ type FeedChildStandingMergingWaiting struct {
 
 func (x *FeedChildStandingMergingWaiting) Reset() {
 	*x = FeedChildStandingMergingWaiting{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[345]
+	mi := &file_frontend_v1_feed_proto_msgTypes[347]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21864,7 +22033,7 @@ func (x *FeedChildStandingMergingWaiting) String() string {
 func (*FeedChildStandingMergingWaiting) ProtoMessage() {}
 
 func (x *FeedChildStandingMergingWaiting) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[345]
+	mi := &file_frontend_v1_feed_proto_msgTypes[347]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21877,7 +22046,7 @@ func (x *FeedChildStandingMergingWaiting) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedChildStandingMergingWaiting.ProtoReflect.Descriptor instead.
 func (*FeedChildStandingMergingWaiting) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{345}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{347}
 }
 
 // Being merged. Badge word "merging".
@@ -21889,7 +22058,7 @@ type FeedChildStandingMergingMerging struct {
 
 func (x *FeedChildStandingMergingMerging) Reset() {
 	*x = FeedChildStandingMergingMerging{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[346]
+	mi := &file_frontend_v1_feed_proto_msgTypes[348]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21901,7 +22070,7 @@ func (x *FeedChildStandingMergingMerging) String() string {
 func (*FeedChildStandingMergingMerging) ProtoMessage() {}
 
 func (x *FeedChildStandingMergingMerging) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[346]
+	mi := &file_frontend_v1_feed_proto_msgTypes[348]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21914,7 +22083,7 @@ func (x *FeedChildStandingMergingMerging) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedChildStandingMergingMerging.ProtoReflect.Descriptor instead.
 func (*FeedChildStandingMergingMerging) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{346}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{348}
 }
 
 // The child landed. Badge word "merged", in green.
@@ -21930,7 +22099,7 @@ type FeedChildStandingMerged struct {
 
 func (x *FeedChildStandingMerged) Reset() {
 	*x = FeedChildStandingMerged{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[347]
+	mi := &file_frontend_v1_feed_proto_msgTypes[349]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21942,7 +22111,7 @@ func (x *FeedChildStandingMerged) String() string {
 func (*FeedChildStandingMerged) ProtoMessage() {}
 
 func (x *FeedChildStandingMerged) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[347]
+	mi := &file_frontend_v1_feed_proto_msgTypes[349]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21955,7 +22124,7 @@ func (x *FeedChildStandingMerged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedChildStandingMerged.ProtoReflect.Descriptor instead.
 func (*FeedChildStandingMerged) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{347}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{349}
 }
 
 func (x *FeedChildStandingMerged) GetVersion() *FeedChildVersion {
@@ -21974,7 +22143,7 @@ type FeedChildStandingFinished struct {
 
 func (x *FeedChildStandingFinished) Reset() {
 	*x = FeedChildStandingFinished{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[348]
+	mi := &file_frontend_v1_feed_proto_msgTypes[350]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21986,7 +22155,7 @@ func (x *FeedChildStandingFinished) String() string {
 func (*FeedChildStandingFinished) ProtoMessage() {}
 
 func (x *FeedChildStandingFinished) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[348]
+	mi := &file_frontend_v1_feed_proto_msgTypes[350]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21999,7 +22168,7 @@ func (x *FeedChildStandingFinished) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedChildStandingFinished.ProtoReflect.Descriptor instead.
 func (*FeedChildStandingFinished) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{348}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{350}
 }
 
 // The child's workspace was removed. Badge word "removed".
@@ -22013,7 +22182,7 @@ type FeedChildStandingRemoved struct {
 
 func (x *FeedChildStandingRemoved) Reset() {
 	*x = FeedChildStandingRemoved{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[349]
+	mi := &file_frontend_v1_feed_proto_msgTypes[351]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22025,7 +22194,7 @@ func (x *FeedChildStandingRemoved) String() string {
 func (*FeedChildStandingRemoved) ProtoMessage() {}
 
 func (x *FeedChildStandingRemoved) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[349]
+	mi := &file_frontend_v1_feed_proto_msgTypes[351]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22038,7 +22207,7 @@ func (x *FeedChildStandingRemoved) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedChildStandingRemoved.ProtoReflect.Descriptor instead.
 func (*FeedChildStandingRemoved) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{349}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{351}
 }
 
 func (x *FeedChildStandingRemoved) GetRemovedAtMs() int64 {
@@ -22067,7 +22236,7 @@ type FeedChildVersion struct {
 
 func (x *FeedChildVersion) Reset() {
 	*x = FeedChildVersion{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[350]
+	mi := &file_frontend_v1_feed_proto_msgTypes[352]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22079,7 +22248,7 @@ func (x *FeedChildVersion) String() string {
 func (*FeedChildVersion) ProtoMessage() {}
 
 func (x *FeedChildVersion) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[350]
+	mi := &file_frontend_v1_feed_proto_msgTypes[352]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22092,7 +22261,7 @@ func (x *FeedChildVersion) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedChildVersion.ProtoReflect.Descriptor instead.
 func (*FeedChildVersion) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{350}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{352}
 }
 
 func (x *FeedChildVersion) GetLeading() *FeedChildVersionLeading {
@@ -22126,7 +22295,7 @@ type FeedChildVersionLeading struct {
 
 func (x *FeedChildVersionLeading) Reset() {
 	*x = FeedChildVersionLeading{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[351]
+	mi := &file_frontend_v1_feed_proto_msgTypes[353]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22138,7 +22307,7 @@ func (x *FeedChildVersionLeading) String() string {
 func (*FeedChildVersionLeading) ProtoMessage() {}
 
 func (x *FeedChildVersionLeading) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[351]
+	mi := &file_frontend_v1_feed_proto_msgTypes[353]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22151,7 +22320,7 @@ func (x *FeedChildVersionLeading) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedChildVersionLeading.ProtoReflect.Descriptor instead.
 func (*FeedChildVersionLeading) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{351}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{353}
 }
 
 func (x *FeedChildVersionLeading) GetText() string {
@@ -22171,7 +22340,7 @@ type FeedChildVersionIncremented struct {
 
 func (x *FeedChildVersionIncremented) Reset() {
 	*x = FeedChildVersionIncremented{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[352]
+	mi := &file_frontend_v1_feed_proto_msgTypes[354]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22183,7 +22352,7 @@ func (x *FeedChildVersionIncremented) String() string {
 func (*FeedChildVersionIncremented) ProtoMessage() {}
 
 func (x *FeedChildVersionIncremented) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[352]
+	mi := &file_frontend_v1_feed_proto_msgTypes[354]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22196,7 +22365,7 @@ func (x *FeedChildVersionIncremented) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedChildVersionIncremented.ProtoReflect.Descriptor instead.
 func (*FeedChildVersionIncremented) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{352}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{354}
 }
 
 func (x *FeedChildVersionIncremented) GetText() string {
@@ -22216,7 +22385,7 @@ type FeedChildVersionTrailing struct {
 
 func (x *FeedChildVersionTrailing) Reset() {
 	*x = FeedChildVersionTrailing{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[353]
+	mi := &file_frontend_v1_feed_proto_msgTypes[355]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22228,7 +22397,7 @@ func (x *FeedChildVersionTrailing) String() string {
 func (*FeedChildVersionTrailing) ProtoMessage() {}
 
 func (x *FeedChildVersionTrailing) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[353]
+	mi := &file_frontend_v1_feed_proto_msgTypes[355]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22241,7 +22410,7 @@ func (x *FeedChildVersionTrailing) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedChildVersionTrailing.ProtoReflect.Descriptor instead.
 func (*FeedChildVersionTrailing) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{353}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{355}
 }
 
 func (x *FeedChildVersionTrailing) GetText() string {
@@ -22268,7 +22437,7 @@ type FeedChildRuntime struct {
 
 func (x *FeedChildRuntime) Reset() {
 	*x = FeedChildRuntime{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[354]
+	mi := &file_frontend_v1_feed_proto_msgTypes[356]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22280,7 +22449,7 @@ func (x *FeedChildRuntime) String() string {
 func (*FeedChildRuntime) ProtoMessage() {}
 
 func (x *FeedChildRuntime) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[354]
+	mi := &file_frontend_v1_feed_proto_msgTypes[356]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22293,7 +22462,7 @@ func (x *FeedChildRuntime) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedChildRuntime.ProtoReflect.Descriptor instead.
 func (*FeedChildRuntime) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{354}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{356}
 }
 
 func (x *FeedChildRuntime) GetStartedAtMs() int64 {
@@ -22326,7 +22495,7 @@ type FeedChildSummary struct {
 
 func (x *FeedChildSummary) Reset() {
 	*x = FeedChildSummary{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[355]
+	mi := &file_frontend_v1_feed_proto_msgTypes[357]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22338,7 +22507,7 @@ func (x *FeedChildSummary) String() string {
 func (*FeedChildSummary) ProtoMessage() {}
 
 func (x *FeedChildSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[355]
+	mi := &file_frontend_v1_feed_proto_msgTypes[357]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22351,7 +22520,7 @@ func (x *FeedChildSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedChildSummary.ProtoReflect.Descriptor instead.
 func (*FeedChildSummary) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{355}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{357}
 }
 
 func (x *FeedChildSummary) GetShortSummary() *FeedChildShortSummary {
@@ -22379,7 +22548,7 @@ type FeedChildShortSummary struct {
 
 func (x *FeedChildShortSummary) Reset() {
 	*x = FeedChildShortSummary{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[356]
+	mi := &file_frontend_v1_feed_proto_msgTypes[358]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22391,7 +22560,7 @@ func (x *FeedChildShortSummary) String() string {
 func (*FeedChildShortSummary) ProtoMessage() {}
 
 func (x *FeedChildShortSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[356]
+	mi := &file_frontend_v1_feed_proto_msgTypes[358]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22404,7 +22573,7 @@ func (x *FeedChildShortSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedChildShortSummary.ProtoReflect.Descriptor instead.
 func (*FeedChildShortSummary) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{356}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{358}
 }
 
 func (x *FeedChildShortSummary) GetText() string {
@@ -22427,7 +22596,7 @@ type FeedChildLongSummary struct {
 
 func (x *FeedChildLongSummary) Reset() {
 	*x = FeedChildLongSummary{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[357]
+	mi := &file_frontend_v1_feed_proto_msgTypes[359]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22439,7 +22608,7 @@ func (x *FeedChildLongSummary) String() string {
 func (*FeedChildLongSummary) ProtoMessage() {}
 
 func (x *FeedChildLongSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[357]
+	mi := &file_frontend_v1_feed_proto_msgTypes[359]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22452,7 +22621,7 @@ func (x *FeedChildLongSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedChildLongSummary.ProtoReflect.Descriptor instead.
 func (*FeedChildLongSummary) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{357}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{359}
 }
 
 func (x *FeedChildLongSummary) GetMarkdown() string {
@@ -22519,7 +22688,7 @@ type FeedMerge struct {
 
 func (x *FeedMerge) Reset() {
 	*x = FeedMerge{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[358]
+	mi := &file_frontend_v1_feed_proto_msgTypes[360]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22531,7 +22700,7 @@ func (x *FeedMerge) String() string {
 func (*FeedMerge) ProtoMessage() {}
 
 func (x *FeedMerge) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[358]
+	mi := &file_frontend_v1_feed_proto_msgTypes[360]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22544,7 +22713,7 @@ func (x *FeedMerge) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMerge.ProtoReflect.Descriptor instead.
 func (*FeedMerge) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{358}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{360}
 }
 
 func (x *FeedMerge) GetHead() *FeedMergeHead {
@@ -22629,7 +22798,7 @@ type FeedMergeQueueOffer struct {
 
 func (x *FeedMergeQueueOffer) Reset() {
 	*x = FeedMergeQueueOffer{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[359]
+	mi := &file_frontend_v1_feed_proto_msgTypes[361]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22641,7 +22810,7 @@ func (x *FeedMergeQueueOffer) String() string {
 func (*FeedMergeQueueOffer) ProtoMessage() {}
 
 func (x *FeedMergeQueueOffer) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[359]
+	mi := &file_frontend_v1_feed_proto_msgTypes[361]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22654,7 +22823,7 @@ func (x *FeedMergeQueueOffer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeQueueOffer.ProtoReflect.Descriptor instead.
 func (*FeedMergeQueueOffer) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{359}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{361}
 }
 
 func (x *FeedMergeQueueOffer) GetHeadline() *FeedMergeQueueOfferHeadline {
@@ -22674,7 +22843,7 @@ type FeedMergeQueueOfferHeadline struct {
 
 func (x *FeedMergeQueueOfferHeadline) Reset() {
 	*x = FeedMergeQueueOfferHeadline{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[360]
+	mi := &file_frontend_v1_feed_proto_msgTypes[362]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22686,7 +22855,7 @@ func (x *FeedMergeQueueOfferHeadline) String() string {
 func (*FeedMergeQueueOfferHeadline) ProtoMessage() {}
 
 func (x *FeedMergeQueueOfferHeadline) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[360]
+	mi := &file_frontend_v1_feed_proto_msgTypes[362]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22699,7 +22868,7 @@ func (x *FeedMergeQueueOfferHeadline) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeQueueOfferHeadline.ProtoReflect.Descriptor instead.
 func (*FeedMergeQueueOfferHeadline) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{360}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{362}
 }
 
 func (x *FeedMergeQueueOfferHeadline) GetText() string {
@@ -22735,7 +22904,7 @@ type FeedMergeHead struct {
 
 func (x *FeedMergeHead) Reset() {
 	*x = FeedMergeHead{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[361]
+	mi := &file_frontend_v1_feed_proto_msgTypes[363]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22747,7 +22916,7 @@ func (x *FeedMergeHead) String() string {
 func (*FeedMergeHead) ProtoMessage() {}
 
 func (x *FeedMergeHead) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[361]
+	mi := &file_frontend_v1_feed_proto_msgTypes[363]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22760,7 +22929,7 @@ func (x *FeedMergeHead) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeHead.ProtoReflect.Descriptor instead.
 func (*FeedMergeHead) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{361}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{363}
 }
 
 func (x *FeedMergeHead) GetGlyph() *FeedMergeGlyph {
@@ -22819,7 +22988,7 @@ type FeedMergeSharedBubble struct {
 
 func (x *FeedMergeSharedBubble) Reset() {
 	*x = FeedMergeSharedBubble{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[362]
+	mi := &file_frontend_v1_feed_proto_msgTypes[364]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22831,7 +23000,7 @@ func (x *FeedMergeSharedBubble) String() string {
 func (*FeedMergeSharedBubble) ProtoMessage() {}
 
 func (x *FeedMergeSharedBubble) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[362]
+	mi := &file_frontend_v1_feed_proto_msgTypes[364]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22844,7 +23013,7 @@ func (x *FeedMergeSharedBubble) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeSharedBubble.ProtoReflect.Descriptor instead.
 func (*FeedMergeSharedBubble) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{362}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{364}
 }
 
 func (x *FeedMergeSharedBubble) GetWorkspace() *v11.WorkspaceRef {
@@ -22882,7 +23051,7 @@ type FeedMergeVersion struct {
 
 func (x *FeedMergeVersion) Reset() {
 	*x = FeedMergeVersion{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[363]
+	mi := &file_frontend_v1_feed_proto_msgTypes[365]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22894,7 +23063,7 @@ func (x *FeedMergeVersion) String() string {
 func (*FeedMergeVersion) ProtoMessage() {}
 
 func (x *FeedMergeVersion) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[363]
+	mi := &file_frontend_v1_feed_proto_msgTypes[365]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22907,7 +23076,7 @@ func (x *FeedMergeVersion) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeVersion.ProtoReflect.Descriptor instead.
 func (*FeedMergeVersion) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{363}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{365}
 }
 
 func (x *FeedMergeVersion) GetLeading() *FeedMergeVersionLeading {
@@ -22941,7 +23110,7 @@ type FeedMergeVersionLeading struct {
 
 func (x *FeedMergeVersionLeading) Reset() {
 	*x = FeedMergeVersionLeading{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[364]
+	mi := &file_frontend_v1_feed_proto_msgTypes[366]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22953,7 +23122,7 @@ func (x *FeedMergeVersionLeading) String() string {
 func (*FeedMergeVersionLeading) ProtoMessage() {}
 
 func (x *FeedMergeVersionLeading) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[364]
+	mi := &file_frontend_v1_feed_proto_msgTypes[366]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22966,7 +23135,7 @@ func (x *FeedMergeVersionLeading) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeVersionLeading.ProtoReflect.Descriptor instead.
 func (*FeedMergeVersionLeading) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{364}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{366}
 }
 
 func (x *FeedMergeVersionLeading) GetText() string {
@@ -22986,7 +23155,7 @@ type FeedMergeVersionIncremented struct {
 
 func (x *FeedMergeVersionIncremented) Reset() {
 	*x = FeedMergeVersionIncremented{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[365]
+	mi := &file_frontend_v1_feed_proto_msgTypes[367]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22998,7 +23167,7 @@ func (x *FeedMergeVersionIncremented) String() string {
 func (*FeedMergeVersionIncremented) ProtoMessage() {}
 
 func (x *FeedMergeVersionIncremented) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[365]
+	mi := &file_frontend_v1_feed_proto_msgTypes[367]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23011,7 +23180,7 @@ func (x *FeedMergeVersionIncremented) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeVersionIncremented.ProtoReflect.Descriptor instead.
 func (*FeedMergeVersionIncremented) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{365}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{367}
 }
 
 func (x *FeedMergeVersionIncremented) GetText() string {
@@ -23031,7 +23200,7 @@ type FeedMergeVersionTrailing struct {
 
 func (x *FeedMergeVersionTrailing) Reset() {
 	*x = FeedMergeVersionTrailing{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[366]
+	mi := &file_frontend_v1_feed_proto_msgTypes[368]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23043,7 +23212,7 @@ func (x *FeedMergeVersionTrailing) String() string {
 func (*FeedMergeVersionTrailing) ProtoMessage() {}
 
 func (x *FeedMergeVersionTrailing) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[366]
+	mi := &file_frontend_v1_feed_proto_msgTypes[368]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23056,7 +23225,7 @@ func (x *FeedMergeVersionTrailing) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeVersionTrailing.ProtoReflect.Descriptor instead.
 func (*FeedMergeVersionTrailing) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{366}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{368}
 }
 
 func (x *FeedMergeVersionTrailing) GetText() string {
@@ -23076,7 +23245,7 @@ type FeedMergeGlyph struct {
 
 func (x *FeedMergeGlyph) Reset() {
 	*x = FeedMergeGlyph{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[367]
+	mi := &file_frontend_v1_feed_proto_msgTypes[369]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23088,7 +23257,7 @@ func (x *FeedMergeGlyph) String() string {
 func (*FeedMergeGlyph) ProtoMessage() {}
 
 func (x *FeedMergeGlyph) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[367]
+	mi := &file_frontend_v1_feed_proto_msgTypes[369]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23101,7 +23270,7 @@ func (x *FeedMergeGlyph) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeGlyph.ProtoReflect.Descriptor instead.
 func (*FeedMergeGlyph) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{367}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{369}
 }
 
 func (x *FeedMergeGlyph) GetIcon() string {
@@ -23127,7 +23296,7 @@ type FeedMergeBranchLine struct {
 
 func (x *FeedMergeBranchLine) Reset() {
 	*x = FeedMergeBranchLine{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[368]
+	mi := &file_frontend_v1_feed_proto_msgTypes[370]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23139,7 +23308,7 @@ func (x *FeedMergeBranchLine) String() string {
 func (*FeedMergeBranchLine) ProtoMessage() {}
 
 func (x *FeedMergeBranchLine) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[368]
+	mi := &file_frontend_v1_feed_proto_msgTypes[370]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23152,7 +23321,7 @@ func (x *FeedMergeBranchLine) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeBranchLine.ProtoReflect.Descriptor instead.
 func (*FeedMergeBranchLine) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{368}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{370}
 }
 
 func (x *FeedMergeBranchLine) GetSource() *FeedMergeBranchLineSource {
@@ -23180,7 +23349,7 @@ type FeedMergeBranchLineSource struct {
 
 func (x *FeedMergeBranchLineSource) Reset() {
 	*x = FeedMergeBranchLineSource{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[369]
+	mi := &file_frontend_v1_feed_proto_msgTypes[371]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23192,7 +23361,7 @@ func (x *FeedMergeBranchLineSource) String() string {
 func (*FeedMergeBranchLineSource) ProtoMessage() {}
 
 func (x *FeedMergeBranchLineSource) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[369]
+	mi := &file_frontend_v1_feed_proto_msgTypes[371]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23205,7 +23374,7 @@ func (x *FeedMergeBranchLineSource) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeBranchLineSource.ProtoReflect.Descriptor instead.
 func (*FeedMergeBranchLineSource) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{369}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{371}
 }
 
 func (x *FeedMergeBranchLineSource) GetText() string {
@@ -23237,7 +23406,7 @@ type FeedMergeBranchLineTarget struct {
 
 func (x *FeedMergeBranchLineTarget) Reset() {
 	*x = FeedMergeBranchLineTarget{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[370]
+	mi := &file_frontend_v1_feed_proto_msgTypes[372]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23249,7 +23418,7 @@ func (x *FeedMergeBranchLineTarget) String() string {
 func (*FeedMergeBranchLineTarget) ProtoMessage() {}
 
 func (x *FeedMergeBranchLineTarget) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[370]
+	mi := &file_frontend_v1_feed_proto_msgTypes[372]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23262,7 +23431,7 @@ func (x *FeedMergeBranchLineTarget) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeBranchLineTarget.ProtoReflect.Descriptor instead.
 func (*FeedMergeBranchLineTarget) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{370}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{372}
 }
 
 func (x *FeedMergeBranchLineTarget) GetText() string {
@@ -23292,7 +23461,7 @@ type FeedMergeBranchLineTargetPullRequest struct {
 
 func (x *FeedMergeBranchLineTargetPullRequest) Reset() {
 	*x = FeedMergeBranchLineTargetPullRequest{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[371]
+	mi := &file_frontend_v1_feed_proto_msgTypes[373]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23304,7 +23473,7 @@ func (x *FeedMergeBranchLineTargetPullRequest) String() string {
 func (*FeedMergeBranchLineTargetPullRequest) ProtoMessage() {}
 
 func (x *FeedMergeBranchLineTargetPullRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[371]
+	mi := &file_frontend_v1_feed_proto_msgTypes[373]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23317,7 +23486,7 @@ func (x *FeedMergeBranchLineTargetPullRequest) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use FeedMergeBranchLineTargetPullRequest.ProtoReflect.Descriptor instead.
 func (*FeedMergeBranchLineTargetPullRequest) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{371}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{373}
 }
 
 func (x *FeedMergeBranchLineTargetPullRequest) GetUrl() string {
@@ -23338,7 +23507,7 @@ type FeedFixGateLabel struct {
 
 func (x *FeedFixGateLabel) Reset() {
 	*x = FeedFixGateLabel{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[372]
+	mi := &file_frontend_v1_feed_proto_msgTypes[374]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23350,7 +23519,7 @@ func (x *FeedFixGateLabel) String() string {
 func (*FeedFixGateLabel) ProtoMessage() {}
 
 func (x *FeedFixGateLabel) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[372]
+	mi := &file_frontend_v1_feed_proto_msgTypes[374]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23363,7 +23532,7 @@ func (x *FeedFixGateLabel) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedFixGateLabel.ProtoReflect.Descriptor instead.
 func (*FeedFixGateLabel) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{372}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{374}
 }
 
 func (x *FeedFixGateLabel) GetText() string {
@@ -23387,7 +23556,7 @@ type FeedMergeRuntime struct {
 
 func (x *FeedMergeRuntime) Reset() {
 	*x = FeedMergeRuntime{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[373]
+	mi := &file_frontend_v1_feed_proto_msgTypes[375]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23399,7 +23568,7 @@ func (x *FeedMergeRuntime) String() string {
 func (*FeedMergeRuntime) ProtoMessage() {}
 
 func (x *FeedMergeRuntime) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[373]
+	mi := &file_frontend_v1_feed_proto_msgTypes[375]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23412,7 +23581,7 @@ func (x *FeedMergeRuntime) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeRuntime.ProtoReflect.Descriptor instead.
 func (*FeedMergeRuntime) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{373}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{375}
 }
 
 func (x *FeedMergeRuntime) GetStartedAtMs() int64 {
@@ -23450,7 +23619,7 @@ type FeedMergeUpdate struct {
 
 func (x *FeedMergeUpdate) Reset() {
 	*x = FeedMergeUpdate{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[374]
+	mi := &file_frontend_v1_feed_proto_msgTypes[376]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23462,7 +23631,7 @@ func (x *FeedMergeUpdate) String() string {
 func (*FeedMergeUpdate) ProtoMessage() {}
 
 func (x *FeedMergeUpdate) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[374]
+	mi := &file_frontend_v1_feed_proto_msgTypes[376]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23475,7 +23644,7 @@ func (x *FeedMergeUpdate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeUpdate.ProtoReflect.Descriptor instead.
 func (*FeedMergeUpdate) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{374}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{376}
 }
 
 func (x *FeedMergeUpdate) GetStage() isFeedMergeUpdate_Stage {
@@ -23535,7 +23704,7 @@ type FeedMergeUpdatePaused struct {
 
 func (x *FeedMergeUpdatePaused) Reset() {
 	*x = FeedMergeUpdatePaused{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[375]
+	mi := &file_frontend_v1_feed_proto_msgTypes[377]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23547,7 +23716,7 @@ func (x *FeedMergeUpdatePaused) String() string {
 func (*FeedMergeUpdatePaused) ProtoMessage() {}
 
 func (x *FeedMergeUpdatePaused) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[375]
+	mi := &file_frontend_v1_feed_proto_msgTypes[377]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23560,7 +23729,7 @@ func (x *FeedMergeUpdatePaused) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeUpdatePaused.ProtoReflect.Descriptor instead.
 func (*FeedMergeUpdatePaused) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{375}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{377}
 }
 
 // The merge waits in the queue for the merges ahead of it.
@@ -23572,7 +23741,7 @@ type FeedMergeUpdateWaiting struct {
 
 func (x *FeedMergeUpdateWaiting) Reset() {
 	*x = FeedMergeUpdateWaiting{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[376]
+	mi := &file_frontend_v1_feed_proto_msgTypes[378]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23584,7 +23753,7 @@ func (x *FeedMergeUpdateWaiting) String() string {
 func (*FeedMergeUpdateWaiting) ProtoMessage() {}
 
 func (x *FeedMergeUpdateWaiting) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[376]
+	mi := &file_frontend_v1_feed_proto_msgTypes[378]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23597,7 +23766,7 @@ func (x *FeedMergeUpdateWaiting) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeUpdateWaiting.ProtoReflect.Descriptor instead.
 func (*FeedMergeUpdateWaiting) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{376}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{378}
 }
 
 // The merge is being worked on: admitted off the queue, or resolving its
@@ -23610,7 +23779,7 @@ type FeedMergeUpdateMerging struct {
 
 func (x *FeedMergeUpdateMerging) Reset() {
 	*x = FeedMergeUpdateMerging{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[377]
+	mi := &file_frontend_v1_feed_proto_msgTypes[379]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23622,7 +23791,7 @@ func (x *FeedMergeUpdateMerging) String() string {
 func (*FeedMergeUpdateMerging) ProtoMessage() {}
 
 func (x *FeedMergeUpdateMerging) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[377]
+	mi := &file_frontend_v1_feed_proto_msgTypes[379]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23635,7 +23804,7 @@ func (x *FeedMergeUpdateMerging) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeUpdateMerging.ProtoReflect.Descriptor instead.
 func (*FeedMergeUpdateMerging) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{377}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{379}
 }
 
 // It landed: when, and the commit it produced. `ended_at_ms` lives on the
@@ -23655,7 +23824,7 @@ type FeedMergeSuccess struct {
 
 func (x *FeedMergeSuccess) Reset() {
 	*x = FeedMergeSuccess{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[378]
+	mi := &file_frontend_v1_feed_proto_msgTypes[380]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23667,7 +23836,7 @@ func (x *FeedMergeSuccess) String() string {
 func (*FeedMergeSuccess) ProtoMessage() {}
 
 func (x *FeedMergeSuccess) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[378]
+	mi := &file_frontend_v1_feed_proto_msgTypes[380]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23680,7 +23849,7 @@ func (x *FeedMergeSuccess) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeSuccess.ProtoReflect.Descriptor instead.
 func (*FeedMergeSuccess) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{378}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{380}
 }
 
 func (x *FeedMergeSuccess) GetEndedAtMs() int64 {
@@ -23717,7 +23886,7 @@ type FeedMergeLandedOn struct {
 
 func (x *FeedMergeLandedOn) Reset() {
 	*x = FeedMergeLandedOn{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[379]
+	mi := &file_frontend_v1_feed_proto_msgTypes[381]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23729,7 +23898,7 @@ func (x *FeedMergeLandedOn) String() string {
 func (*FeedMergeLandedOn) ProtoMessage() {}
 
 func (x *FeedMergeLandedOn) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[379]
+	mi := &file_frontend_v1_feed_proto_msgTypes[381]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23742,7 +23911,7 @@ func (x *FeedMergeLandedOn) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeLandedOn.ProtoReflect.Descriptor instead.
 func (*FeedMergeLandedOn) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{379}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{381}
 }
 
 func (x *FeedMergeLandedOn) GetRepositoryDir() string {
@@ -23774,7 +23943,7 @@ type FeedMergeError struct {
 
 func (x *FeedMergeError) Reset() {
 	*x = FeedMergeError{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[380]
+	mi := &file_frontend_v1_feed_proto_msgTypes[382]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23786,7 +23955,7 @@ func (x *FeedMergeError) String() string {
 func (*FeedMergeError) ProtoMessage() {}
 
 func (x *FeedMergeError) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[380]
+	mi := &file_frontend_v1_feed_proto_msgTypes[382]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23799,7 +23968,7 @@ func (x *FeedMergeError) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeError.ProtoReflect.Descriptor instead.
 func (*FeedMergeError) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{380}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{382}
 }
 
 func (x *FeedMergeError) GetEndedAtMs() int64 {
@@ -23860,7 +24029,7 @@ type FeedMergeFailed struct {
 
 func (x *FeedMergeFailed) Reset() {
 	*x = FeedMergeFailed{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[381]
+	mi := &file_frontend_v1_feed_proto_msgTypes[383]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23872,7 +24041,7 @@ func (x *FeedMergeFailed) String() string {
 func (*FeedMergeFailed) ProtoMessage() {}
 
 func (x *FeedMergeFailed) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[381]
+	mi := &file_frontend_v1_feed_proto_msgTypes[383]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23885,7 +24054,7 @@ func (x *FeedMergeFailed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeFailed.ProtoReflect.Descriptor instead.
 func (*FeedMergeFailed) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{381}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{383}
 }
 
 func (x *FeedMergeFailed) GetSummary() string {
@@ -23908,7 +24077,7 @@ type FeedMergeAbandoned struct {
 
 func (x *FeedMergeAbandoned) Reset() {
 	*x = FeedMergeAbandoned{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[382]
+	mi := &file_frontend_v1_feed_proto_msgTypes[384]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23920,7 +24089,7 @@ func (x *FeedMergeAbandoned) String() string {
 func (*FeedMergeAbandoned) ProtoMessage() {}
 
 func (x *FeedMergeAbandoned) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[382]
+	mi := &file_frontend_v1_feed_proto_msgTypes[384]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23933,7 +24102,7 @@ func (x *FeedMergeAbandoned) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeAbandoned.ProtoReflect.Descriptor instead.
 func (*FeedMergeAbandoned) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{382}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{384}
 }
 
 func (x *FeedMergeAbandoned) GetSummary() string {
@@ -23965,7 +24134,7 @@ type FeedContextCutCompactionFailed struct {
 
 func (x *FeedContextCutCompactionFailed) Reset() {
 	*x = FeedContextCutCompactionFailed{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[383]
+	mi := &file_frontend_v1_feed_proto_msgTypes[385]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23977,7 +24146,7 @@ func (x *FeedContextCutCompactionFailed) String() string {
 func (*FeedContextCutCompactionFailed) ProtoMessage() {}
 
 func (x *FeedContextCutCompactionFailed) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[383]
+	mi := &file_frontend_v1_feed_proto_msgTypes[385]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23990,7 +24159,7 @@ func (x *FeedContextCutCompactionFailed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedContextCutCompactionFailed.ProtoReflect.Descriptor instead.
 func (*FeedContextCutCompactionFailed) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{383}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{385}
 }
 
 func (x *FeedContextCutCompactionFailed) GetError() string {
@@ -24042,7 +24211,7 @@ type FeedMergeFold struct {
 
 func (x *FeedMergeFold) Reset() {
 	*x = FeedMergeFold{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[384]
+	mi := &file_frontend_v1_feed_proto_msgTypes[386]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24054,7 +24223,7 @@ func (x *FeedMergeFold) String() string {
 func (*FeedMergeFold) ProtoMessage() {}
 
 func (x *FeedMergeFold) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[384]
+	mi := &file_frontend_v1_feed_proto_msgTypes[386]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24067,7 +24236,7 @@ func (x *FeedMergeFold) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeFold.ProtoReflect.Descriptor instead.
 func (*FeedMergeFold) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{384}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{386}
 }
 
 func (x *FeedMergeFold) GetFolded() bool {
@@ -24131,7 +24300,7 @@ type FeedMergeFoldByDaemon struct {
 
 func (x *FeedMergeFoldByDaemon) Reset() {
 	*x = FeedMergeFoldByDaemon{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[385]
+	mi := &file_frontend_v1_feed_proto_msgTypes[387]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24143,7 +24312,7 @@ func (x *FeedMergeFoldByDaemon) String() string {
 func (*FeedMergeFoldByDaemon) ProtoMessage() {}
 
 func (x *FeedMergeFoldByDaemon) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[385]
+	mi := &file_frontend_v1_feed_proto_msgTypes[387]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24156,7 +24325,7 @@ func (x *FeedMergeFoldByDaemon) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeFoldByDaemon.ProtoReflect.Descriptor instead.
 func (*FeedMergeFoldByDaemon) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{385}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{387}
 }
 
 // `FeedMergeFold.folded` is the reader's own fold, recorded on the durable row.
@@ -24168,7 +24337,7 @@ type FeedMergeFoldByReader struct {
 
 func (x *FeedMergeFoldByReader) Reset() {
 	*x = FeedMergeFoldByReader{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[386]
+	mi := &file_frontend_v1_feed_proto_msgTypes[388]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24180,7 +24349,7 @@ func (x *FeedMergeFoldByReader) String() string {
 func (*FeedMergeFoldByReader) ProtoMessage() {}
 
 func (x *FeedMergeFoldByReader) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[386]
+	mi := &file_frontend_v1_feed_proto_msgTypes[388]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24193,7 +24362,7 @@ func (x *FeedMergeFoldByReader) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeFoldByReader.ProtoReflect.Descriptor instead.
 func (*FeedMergeFoldByReader) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{386}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{388}
 }
 
 // THE TAB FAMILY — one row per drawn tab of a merge bubble's sub-feed, at
@@ -24295,7 +24464,7 @@ type FeedMergeTab struct {
 
 func (x *FeedMergeTab) Reset() {
 	*x = FeedMergeTab{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[387]
+	mi := &file_frontend_v1_feed_proto_msgTypes[389]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24307,7 +24476,7 @@ func (x *FeedMergeTab) String() string {
 func (*FeedMergeTab) ProtoMessage() {}
 
 func (x *FeedMergeTab) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[387]
+	mi := &file_frontend_v1_feed_proto_msgTypes[389]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24320,7 +24489,7 @@ func (x *FeedMergeTab) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeTab.ProtoReflect.Descriptor instead.
 func (*FeedMergeTab) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{387}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{389}
 }
 
 func (x *FeedMergeTab) GetLabel() *FeedMergeTabLabel {
@@ -24564,7 +24733,7 @@ type FeedMergeTabLabel struct {
 
 func (x *FeedMergeTabLabel) Reset() {
 	*x = FeedMergeTabLabel{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[388]
+	mi := &file_frontend_v1_feed_proto_msgTypes[390]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24576,7 +24745,7 @@ func (x *FeedMergeTabLabel) String() string {
 func (*FeedMergeTabLabel) ProtoMessage() {}
 
 func (x *FeedMergeTabLabel) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[388]
+	mi := &file_frontend_v1_feed_proto_msgTypes[390]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24589,7 +24758,7 @@ func (x *FeedMergeTabLabel) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeTabLabel.ProtoReflect.Descriptor instead.
 func (*FeedMergeTabLabel) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{388}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{390}
 }
 
 func (x *FeedMergeTabLabel) GetWords() isFeedMergeTabLabel_Words {
@@ -24660,7 +24829,7 @@ type FeedMergeTabLive struct {
 
 func (x *FeedMergeTabLive) Reset() {
 	*x = FeedMergeTabLive{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[389]
+	mi := &file_frontend_v1_feed_proto_msgTypes[391]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24672,7 +24841,7 @@ func (x *FeedMergeTabLive) String() string {
 func (*FeedMergeTabLive) ProtoMessage() {}
 
 func (x *FeedMergeTabLive) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[389]
+	mi := &file_frontend_v1_feed_proto_msgTypes[391]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24685,7 +24854,7 @@ func (x *FeedMergeTabLive) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeTabLive.ProtoReflect.Descriptor instead.
 func (*FeedMergeTabLive) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{389}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{391}
 }
 
 func (x *FeedMergeTabLive) GetStartedAtMs() int64 {
@@ -24714,7 +24883,7 @@ type FeedMergeTabSettled struct {
 
 func (x *FeedMergeTabSettled) Reset() {
 	*x = FeedMergeTabSettled{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[390]
+	mi := &file_frontend_v1_feed_proto_msgTypes[392]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24726,7 +24895,7 @@ func (x *FeedMergeTabSettled) String() string {
 func (*FeedMergeTabSettled) ProtoMessage() {}
 
 func (x *FeedMergeTabSettled) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[390]
+	mi := &file_frontend_v1_feed_proto_msgTypes[392]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24739,7 +24908,7 @@ func (x *FeedMergeTabSettled) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeTabSettled.ProtoReflect.Descriptor instead.
 func (*FeedMergeTabSettled) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{390}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{392}
 }
 
 func (x *FeedMergeTabSettled) GetEndedAtMs() int64 {
@@ -24812,7 +24981,7 @@ type FeedMergeTabHeld struct {
 
 func (x *FeedMergeTabHeld) Reset() {
 	*x = FeedMergeTabHeld{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[391]
+	mi := &file_frontend_v1_feed_proto_msgTypes[393]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24824,7 +24993,7 @@ func (x *FeedMergeTabHeld) String() string {
 func (*FeedMergeTabHeld) ProtoMessage() {}
 
 func (x *FeedMergeTabHeld) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[391]
+	mi := &file_frontend_v1_feed_proto_msgTypes[393]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24837,7 +25006,7 @@ func (x *FeedMergeTabHeld) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeTabHeld.ProtoReflect.Descriptor instead.
 func (*FeedMergeTabHeld) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{391}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{393}
 }
 
 func (x *FeedMergeTabHeld) GetStartedAtMs() int64 {
@@ -24862,7 +25031,7 @@ type FeedMergeTabSucceeded struct {
 
 func (x *FeedMergeTabSucceeded) Reset() {
 	*x = FeedMergeTabSucceeded{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[392]
+	mi := &file_frontend_v1_feed_proto_msgTypes[394]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24874,7 +25043,7 @@ func (x *FeedMergeTabSucceeded) String() string {
 func (*FeedMergeTabSucceeded) ProtoMessage() {}
 
 func (x *FeedMergeTabSucceeded) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[392]
+	mi := &file_frontend_v1_feed_proto_msgTypes[394]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24887,7 +25056,7 @@ func (x *FeedMergeTabSucceeded) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeTabSucceeded.ProtoReflect.Descriptor instead.
 func (*FeedMergeTabSucceeded) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{392}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{394}
 }
 
 // An agentic tab's work is running and held on the user: its agent has a
@@ -24906,7 +25075,7 @@ type FeedMergeTabWaitingOnUser struct {
 
 func (x *FeedMergeTabWaitingOnUser) Reset() {
 	*x = FeedMergeTabWaitingOnUser{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[393]
+	mi := &file_frontend_v1_feed_proto_msgTypes[395]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24918,7 +25087,7 @@ func (x *FeedMergeTabWaitingOnUser) String() string {
 func (*FeedMergeTabWaitingOnUser) ProtoMessage() {}
 
 func (x *FeedMergeTabWaitingOnUser) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[393]
+	mi := &file_frontend_v1_feed_proto_msgTypes[395]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24931,7 +25100,7 @@ func (x *FeedMergeTabWaitingOnUser) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeTabWaitingOnUser.ProtoReflect.Descriptor instead.
 func (*FeedMergeTabWaitingOnUser) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{393}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{395}
 }
 
 func (x *FeedMergeTabWaitingOnUser) GetStartedAtMs() int64 {
@@ -24952,7 +25121,7 @@ type FeedMergeTabFailed struct {
 
 func (x *FeedMergeTabFailed) Reset() {
 	*x = FeedMergeTabFailed{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[394]
+	mi := &file_frontend_v1_feed_proto_msgTypes[396]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24964,7 +25133,7 @@ func (x *FeedMergeTabFailed) String() string {
 func (*FeedMergeTabFailed) ProtoMessage() {}
 
 func (x *FeedMergeTabFailed) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[394]
+	mi := &file_frontend_v1_feed_proto_msgTypes[396]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24977,7 +25146,7 @@ func (x *FeedMergeTabFailed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeTabFailed.ProtoReflect.Descriptor instead.
 func (*FeedMergeTabFailed) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{394}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{396}
 }
 
 func (x *FeedMergeTabFailed) GetSummary() string {
@@ -25005,7 +25174,7 @@ type FeedMergeTabQueue struct {
 
 func (x *FeedMergeTabQueue) Reset() {
 	*x = FeedMergeTabQueue{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[395]
+	mi := &file_frontend_v1_feed_proto_msgTypes[397]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25017,7 +25186,7 @@ func (x *FeedMergeTabQueue) String() string {
 func (*FeedMergeTabQueue) ProtoMessage() {}
 
 func (x *FeedMergeTabQueue) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[395]
+	mi := &file_frontend_v1_feed_proto_msgTypes[397]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25030,7 +25199,7 @@ func (x *FeedMergeTabQueue) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeTabQueue.ProtoReflect.Descriptor instead.
 func (*FeedMergeTabQueue) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{395}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{397}
 }
 
 func (x *FeedMergeTabQueue) GetState() isFeedMergeTabQueue_State {
@@ -25130,7 +25299,7 @@ type FeedMergeTabRebasing struct {
 
 func (x *FeedMergeTabRebasing) Reset() {
 	*x = FeedMergeTabRebasing{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[396]
+	mi := &file_frontend_v1_feed_proto_msgTypes[398]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25142,7 +25311,7 @@ func (x *FeedMergeTabRebasing) String() string {
 func (*FeedMergeTabRebasing) ProtoMessage() {}
 
 func (x *FeedMergeTabRebasing) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[396]
+	mi := &file_frontend_v1_feed_proto_msgTypes[398]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25155,7 +25324,7 @@ func (x *FeedMergeTabRebasing) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeTabRebasing.ProtoReflect.Descriptor instead.
 func (*FeedMergeTabRebasing) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{396}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{398}
 }
 
 func (x *FeedMergeTabRebasing) GetState() isFeedMergeTabRebasing_State {
@@ -25263,7 +25432,7 @@ type FeedMergeRebaseProgress struct {
 
 func (x *FeedMergeRebaseProgress) Reset() {
 	*x = FeedMergeRebaseProgress{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[397]
+	mi := &file_frontend_v1_feed_proto_msgTypes[399]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25275,7 +25444,7 @@ func (x *FeedMergeRebaseProgress) String() string {
 func (*FeedMergeRebaseProgress) ProtoMessage() {}
 
 func (x *FeedMergeRebaseProgress) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[397]
+	mi := &file_frontend_v1_feed_proto_msgTypes[399]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25288,7 +25457,7 @@ func (x *FeedMergeRebaseProgress) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeRebaseProgress.ProtoReflect.Descriptor instead.
 func (*FeedMergeRebaseProgress) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{397}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{399}
 }
 
 func (x *FeedMergeRebaseProgress) GetReplayed() uint32 {
@@ -25320,7 +25489,7 @@ type FeedMergeRebaseLine struct {
 
 func (x *FeedMergeRebaseLine) Reset() {
 	*x = FeedMergeRebaseLine{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[398]
+	mi := &file_frontend_v1_feed_proto_msgTypes[400]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25332,7 +25501,7 @@ func (x *FeedMergeRebaseLine) String() string {
 func (*FeedMergeRebaseLine) ProtoMessage() {}
 
 func (x *FeedMergeRebaseLine) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[398]
+	mi := &file_frontend_v1_feed_proto_msgTypes[400]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25345,7 +25514,7 @@ func (x *FeedMergeRebaseLine) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeRebaseLine.ProtoReflect.Descriptor instead.
 func (*FeedMergeRebaseLine) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{398}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{400}
 }
 
 func (x *FeedMergeRebaseLine) GetLine() isFeedMergeRebaseLine_Line {
@@ -25419,7 +25588,7 @@ type FeedMergeRebaseReplaying struct {
 
 func (x *FeedMergeRebaseReplaying) Reset() {
 	*x = FeedMergeRebaseReplaying{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[399]
+	mi := &file_frontend_v1_feed_proto_msgTypes[401]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25431,7 +25600,7 @@ func (x *FeedMergeRebaseReplaying) String() string {
 func (*FeedMergeRebaseReplaying) ProtoMessage() {}
 
 func (x *FeedMergeRebaseReplaying) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[399]
+	mi := &file_frontend_v1_feed_proto_msgTypes[401]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25444,7 +25613,7 @@ func (x *FeedMergeRebaseReplaying) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeRebaseReplaying.ProtoReflect.Descriptor instead.
 func (*FeedMergeRebaseReplaying) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{399}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{401}
 }
 
 func (x *FeedMergeRebaseReplaying) GetCommits() uint32 {
@@ -25501,7 +25670,7 @@ type FeedMergeRebaseTarget struct {
 
 func (x *FeedMergeRebaseTarget) Reset() {
 	*x = FeedMergeRebaseTarget{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[400]
+	mi := &file_frontend_v1_feed_proto_msgTypes[402]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25513,7 +25682,7 @@ func (x *FeedMergeRebaseTarget) String() string {
 func (*FeedMergeRebaseTarget) ProtoMessage() {}
 
 func (x *FeedMergeRebaseTarget) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[400]
+	mi := &file_frontend_v1_feed_proto_msgTypes[402]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25526,7 +25695,7 @@ func (x *FeedMergeRebaseTarget) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeRebaseTarget.ProtoReflect.Descriptor instead.
 func (*FeedMergeRebaseTarget) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{400}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{402}
 }
 
 func (x *FeedMergeRebaseTarget) GetBranch() string {
@@ -25581,7 +25750,7 @@ type FeedMergeTabRebaseCommit struct {
 
 func (x *FeedMergeTabRebaseCommit) Reset() {
 	*x = FeedMergeTabRebaseCommit{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[401]
+	mi := &file_frontend_v1_feed_proto_msgTypes[403]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25593,7 +25762,7 @@ func (x *FeedMergeTabRebaseCommit) String() string {
 func (*FeedMergeTabRebaseCommit) ProtoMessage() {}
 
 func (x *FeedMergeTabRebaseCommit) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[401]
+	mi := &file_frontend_v1_feed_proto_msgTypes[403]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25606,7 +25775,7 @@ func (x *FeedMergeTabRebaseCommit) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeTabRebaseCommit.ProtoReflect.Descriptor instead.
 func (*FeedMergeTabRebaseCommit) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{401}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{403}
 }
 
 func (x *FeedMergeTabRebaseCommit) GetState() isFeedMergeTabRebaseCommit_State {
@@ -25719,7 +25888,7 @@ type FeedMergeRebaseCommitPending struct {
 
 func (x *FeedMergeRebaseCommitPending) Reset() {
 	*x = FeedMergeRebaseCommitPending{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[402]
+	mi := &file_frontend_v1_feed_proto_msgTypes[404]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25731,7 +25900,7 @@ func (x *FeedMergeRebaseCommitPending) String() string {
 func (*FeedMergeRebaseCommitPending) ProtoMessage() {}
 
 func (x *FeedMergeRebaseCommitPending) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[402]
+	mi := &file_frontend_v1_feed_proto_msgTypes[404]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25744,7 +25913,7 @@ func (x *FeedMergeRebaseCommitPending) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeRebaseCommitPending.ProtoReflect.Descriptor instead.
 func (*FeedMergeRebaseCommitPending) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{402}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{404}
 }
 
 // The branch commit a subtab replays, as its label draws it.
@@ -25760,7 +25929,7 @@ type FeedMergeRebaseCommitIdentity struct {
 
 func (x *FeedMergeRebaseCommitIdentity) Reset() {
 	*x = FeedMergeRebaseCommitIdentity{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[403]
+	mi := &file_frontend_v1_feed_proto_msgTypes[405]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25772,7 +25941,7 @@ func (x *FeedMergeRebaseCommitIdentity) String() string {
 func (*FeedMergeRebaseCommitIdentity) ProtoMessage() {}
 
 func (x *FeedMergeRebaseCommitIdentity) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[403]
+	mi := &file_frontend_v1_feed_proto_msgTypes[405]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25785,7 +25954,7 @@ func (x *FeedMergeRebaseCommitIdentity) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeRebaseCommitIdentity.ProtoReflect.Descriptor instead.
 func (*FeedMergeRebaseCommitIdentity) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{403}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{405}
 }
 
 func (x *FeedMergeRebaseCommitIdentity) GetShortSha() string {
@@ -25824,7 +25993,7 @@ type FeedMergeTabResolvingConflicts struct {
 
 func (x *FeedMergeTabResolvingConflicts) Reset() {
 	*x = FeedMergeTabResolvingConflicts{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[404]
+	mi := &file_frontend_v1_feed_proto_msgTypes[406]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25836,7 +26005,7 @@ func (x *FeedMergeTabResolvingConflicts) String() string {
 func (*FeedMergeTabResolvingConflicts) ProtoMessage() {}
 
 func (x *FeedMergeTabResolvingConflicts) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[404]
+	mi := &file_frontend_v1_feed_proto_msgTypes[406]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25849,7 +26018,7 @@ func (x *FeedMergeTabResolvingConflicts) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeTabResolvingConflicts.ProtoReflect.Descriptor instead.
 func (*FeedMergeTabResolvingConflicts) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{404}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{406}
 }
 
 func (x *FeedMergeTabResolvingConflicts) GetState() isFeedMergeTabResolvingConflicts_State {
@@ -25953,7 +26122,7 @@ type FeedMergeTabConflictResolution struct {
 
 func (x *FeedMergeTabConflictResolution) Reset() {
 	*x = FeedMergeTabConflictResolution{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[405]
+	mi := &file_frontend_v1_feed_proto_msgTypes[407]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25965,7 +26134,7 @@ func (x *FeedMergeTabConflictResolution) String() string {
 func (*FeedMergeTabConflictResolution) ProtoMessage() {}
 
 func (x *FeedMergeTabConflictResolution) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[405]
+	mi := &file_frontend_v1_feed_proto_msgTypes[407]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25978,7 +26147,7 @@ func (x *FeedMergeTabConflictResolution) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeTabConflictResolution.ProtoReflect.Descriptor instead.
 func (*FeedMergeTabConflictResolution) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{405}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{407}
 }
 
 func (x *FeedMergeTabConflictResolution) GetState() isFeedMergeTabConflictResolution_State {
@@ -26078,7 +26247,7 @@ type FeedMergeConflictFile struct {
 
 func (x *FeedMergeConflictFile) Reset() {
 	*x = FeedMergeConflictFile{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[406]
+	mi := &file_frontend_v1_feed_proto_msgTypes[408]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26090,7 +26259,7 @@ func (x *FeedMergeConflictFile) String() string {
 func (*FeedMergeConflictFile) ProtoMessage() {}
 
 func (x *FeedMergeConflictFile) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[406]
+	mi := &file_frontend_v1_feed_proto_msgTypes[408]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26103,7 +26272,7 @@ func (x *FeedMergeConflictFile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeConflictFile.ProtoReflect.Descriptor instead.
 func (*FeedMergeConflictFile) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{406}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{408}
 }
 
 func (x *FeedMergeConflictFile) GetPath() string {
@@ -26136,7 +26305,7 @@ type FeedMergeTabTests struct {
 
 func (x *FeedMergeTabTests) Reset() {
 	*x = FeedMergeTabTests{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[407]
+	mi := &file_frontend_v1_feed_proto_msgTypes[409]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26148,7 +26317,7 @@ func (x *FeedMergeTabTests) String() string {
 func (*FeedMergeTabTests) ProtoMessage() {}
 
 func (x *FeedMergeTabTests) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[407]
+	mi := &file_frontend_v1_feed_proto_msgTypes[409]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26161,7 +26330,7 @@ func (x *FeedMergeTabTests) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeTabTests.ProtoReflect.Descriptor instead.
 func (*FeedMergeTabTests) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{407}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{409}
 }
 
 func (x *FeedMergeTabTests) GetState() isFeedMergeTabTests_State {
@@ -26268,7 +26437,7 @@ type FeedMergeTabTestsRun struct {
 
 func (x *FeedMergeTabTestsRun) Reset() {
 	*x = FeedMergeTabTestsRun{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[408]
+	mi := &file_frontend_v1_feed_proto_msgTypes[410]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26280,7 +26449,7 @@ func (x *FeedMergeTabTestsRun) String() string {
 func (*FeedMergeTabTestsRun) ProtoMessage() {}
 
 func (x *FeedMergeTabTestsRun) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[408]
+	mi := &file_frontend_v1_feed_proto_msgTypes[410]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26293,7 +26462,7 @@ func (x *FeedMergeTabTestsRun) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeTabTestsRun.ProtoReflect.Descriptor instead.
 func (*FeedMergeTabTestsRun) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{408}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{410}
 }
 
 func (x *FeedMergeTabTestsRun) GetState() isFeedMergeTabTestsRun_State {
@@ -26383,7 +26552,7 @@ type FeedMergeTestsRunOutput struct {
 
 func (x *FeedMergeTestsRunOutput) Reset() {
 	*x = FeedMergeTestsRunOutput{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[409]
+	mi := &file_frontend_v1_feed_proto_msgTypes[411]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26395,7 +26564,7 @@ func (x *FeedMergeTestsRunOutput) String() string {
 func (*FeedMergeTestsRunOutput) ProtoMessage() {}
 
 func (x *FeedMergeTestsRunOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[409]
+	mi := &file_frontend_v1_feed_proto_msgTypes[411]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26408,7 +26577,7 @@ func (x *FeedMergeTestsRunOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeTestsRunOutput.ProtoReflect.Descriptor instead.
 func (*FeedMergeTestsRunOutput) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{409}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{411}
 }
 
 func (x *FeedMergeTestsRunOutput) GetSuites() []*FeedMergeTestSuite {
@@ -26469,7 +26638,7 @@ type FeedLanding struct {
 
 func (x *FeedLanding) Reset() {
 	*x = FeedLanding{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[410]
+	mi := &file_frontend_v1_feed_proto_msgTypes[412]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26481,7 +26650,7 @@ func (x *FeedLanding) String() string {
 func (*FeedLanding) ProtoMessage() {}
 
 func (x *FeedLanding) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[410]
+	mi := &file_frontend_v1_feed_proto_msgTypes[412]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26494,7 +26663,7 @@ func (x *FeedLanding) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedLanding.ProtoReflect.Descriptor instead.
 func (*FeedLanding) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{410}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{412}
 }
 
 func (x *FeedLanding) GetHead() *FeedLandingHead {
@@ -26571,7 +26740,7 @@ type FeedLandingHead struct {
 
 func (x *FeedLandingHead) Reset() {
 	*x = FeedLandingHead{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[411]
+	mi := &file_frontend_v1_feed_proto_msgTypes[413]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26583,7 +26752,7 @@ func (x *FeedLandingHead) String() string {
 func (*FeedLandingHead) ProtoMessage() {}
 
 func (x *FeedLandingHead) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[411]
+	mi := &file_frontend_v1_feed_proto_msgTypes[413]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26596,7 +26765,7 @@ func (x *FeedLandingHead) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedLandingHead.ProtoReflect.Descriptor instead.
 func (*FeedLandingHead) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{411}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{413}
 }
 
 func (x *FeedLandingHead) GetLabel() *FeedLandingLabel {
@@ -26624,7 +26793,7 @@ type FeedLandingLabel struct {
 
 func (x *FeedLandingLabel) Reset() {
 	*x = FeedLandingLabel{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[412]
+	mi := &file_frontend_v1_feed_proto_msgTypes[414]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26636,7 +26805,7 @@ func (x *FeedLandingLabel) String() string {
 func (*FeedLandingLabel) ProtoMessage() {}
 
 func (x *FeedLandingLabel) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[412]
+	mi := &file_frontend_v1_feed_proto_msgTypes[414]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26649,7 +26818,7 @@ func (x *FeedLandingLabel) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedLandingLabel.ProtoReflect.Descriptor instead.
 func (*FeedLandingLabel) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{412}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{414}
 }
 
 func (x *FeedLandingLabel) GetText() string {
@@ -26671,7 +26840,7 @@ type FeedLandingBadge struct {
 
 func (x *FeedLandingBadge) Reset() {
 	*x = FeedLandingBadge{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[413]
+	mi := &file_frontend_v1_feed_proto_msgTypes[415]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26683,7 +26852,7 @@ func (x *FeedLandingBadge) String() string {
 func (*FeedLandingBadge) ProtoMessage() {}
 
 func (x *FeedLandingBadge) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[413]
+	mi := &file_frontend_v1_feed_proto_msgTypes[415]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26696,7 +26865,7 @@ func (x *FeedLandingBadge) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedLandingBadge.ProtoReflect.Descriptor instead.
 func (*FeedLandingBadge) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{413}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{415}
 }
 
 func (x *FeedLandingBadge) GetText() string {
@@ -26726,7 +26895,7 @@ type FeedLandingTab struct {
 
 func (x *FeedLandingTab) Reset() {
 	*x = FeedLandingTab{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[414]
+	mi := &file_frontend_v1_feed_proto_msgTypes[416]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26738,7 +26907,7 @@ func (x *FeedLandingTab) String() string {
 func (*FeedLandingTab) ProtoMessage() {}
 
 func (x *FeedLandingTab) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[414]
+	mi := &file_frontend_v1_feed_proto_msgTypes[416]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26751,7 +26920,7 @@ func (x *FeedLandingTab) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedLandingTab.ProtoReflect.Descriptor instead.
 func (*FeedLandingTab) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{414}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{416}
 }
 
 func (x *FeedLandingTab) GetId() *FeedLandingTabId {
@@ -26815,7 +26984,7 @@ type FeedLandingTabId struct {
 
 func (x *FeedLandingTabId) Reset() {
 	*x = FeedLandingTabId{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[415]
+	mi := &file_frontend_v1_feed_proto_msgTypes[417]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26827,7 +26996,7 @@ func (x *FeedLandingTabId) String() string {
 func (*FeedLandingTabId) ProtoMessage() {}
 
 func (x *FeedLandingTabId) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[415]
+	mi := &file_frontend_v1_feed_proto_msgTypes[417]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26840,7 +27009,7 @@ func (x *FeedLandingTabId) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedLandingTabId.ProtoReflect.Descriptor instead.
 func (*FeedLandingTabId) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{415}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{417}
 }
 
 func (x *FeedLandingTabId) GetValue() string {
@@ -26872,7 +27041,7 @@ type FeedFixGate struct {
 
 func (x *FeedFixGate) Reset() {
 	*x = FeedFixGate{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[416]
+	mi := &file_frontend_v1_feed_proto_msgTypes[418]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26884,7 +27053,7 @@ func (x *FeedFixGate) String() string {
 func (*FeedFixGate) ProtoMessage() {}
 
 func (x *FeedFixGate) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[416]
+	mi := &file_frontend_v1_feed_proto_msgTypes[418]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26897,7 +27066,7 @@ func (x *FeedFixGate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedFixGate.ProtoReflect.Descriptor instead.
 func (*FeedFixGate) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{416}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{418}
 }
 
 func (x *FeedFixGate) GetHead() *FeedFixGateHead {
@@ -26974,7 +27143,7 @@ type FeedFixGateHead struct {
 
 func (x *FeedFixGateHead) Reset() {
 	*x = FeedFixGateHead{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[417]
+	mi := &file_frontend_v1_feed_proto_msgTypes[419]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26986,7 +27155,7 @@ func (x *FeedFixGateHead) String() string {
 func (*FeedFixGateHead) ProtoMessage() {}
 
 func (x *FeedFixGateHead) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[417]
+	mi := &file_frontend_v1_feed_proto_msgTypes[419]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26999,7 +27168,7 @@ func (x *FeedFixGateHead) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedFixGateHead.ProtoReflect.Descriptor instead.
 func (*FeedFixGateHead) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{417}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{419}
 }
 
 func (x *FeedFixGateHead) GetLabel() *FeedFixGateLabel {
@@ -27074,7 +27243,7 @@ type FeedHotReload struct {
 
 func (x *FeedHotReload) Reset() {
 	*x = FeedHotReload{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[418]
+	mi := &file_frontend_v1_feed_proto_msgTypes[420]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27086,7 +27255,7 @@ func (x *FeedHotReload) String() string {
 func (*FeedHotReload) ProtoMessage() {}
 
 func (x *FeedHotReload) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[418]
+	mi := &file_frontend_v1_feed_proto_msgTypes[420]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27099,7 +27268,7 @@ func (x *FeedHotReload) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedHotReload.ProtoReflect.Descriptor instead.
 func (*FeedHotReload) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{418}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{420}
 }
 
 func (x *FeedHotReload) GetHead() *FeedHotReloadHead {
@@ -27179,7 +27348,7 @@ type FeedHotReloadHead struct {
 
 func (x *FeedHotReloadHead) Reset() {
 	*x = FeedHotReloadHead{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[419]
+	mi := &file_frontend_v1_feed_proto_msgTypes[421]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27191,7 +27360,7 @@ func (x *FeedHotReloadHead) String() string {
 func (*FeedHotReloadHead) ProtoMessage() {}
 
 func (x *FeedHotReloadHead) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[419]
+	mi := &file_frontend_v1_feed_proto_msgTypes[421]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27204,7 +27373,7 @@ func (x *FeedHotReloadHead) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedHotReloadHead.ProtoReflect.Descriptor instead.
 func (*FeedHotReloadHead) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{419}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{421}
 }
 
 func (x *FeedHotReloadHead) GetLabel() *FeedHotReloadLabel {
@@ -27225,7 +27394,7 @@ type FeedHotReloadLabel struct {
 
 func (x *FeedHotReloadLabel) Reset() {
 	*x = FeedHotReloadLabel{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[420]
+	mi := &file_frontend_v1_feed_proto_msgTypes[422]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27237,7 +27406,7 @@ func (x *FeedHotReloadLabel) String() string {
 func (*FeedHotReloadLabel) ProtoMessage() {}
 
 func (x *FeedHotReloadLabel) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[420]
+	mi := &file_frontend_v1_feed_proto_msgTypes[422]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27250,7 +27419,7 @@ func (x *FeedHotReloadLabel) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedHotReloadLabel.ProtoReflect.Descriptor instead.
 func (*FeedHotReloadLabel) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{420}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{422}
 }
 
 func (x *FeedHotReloadLabel) GetText() string {
@@ -27291,7 +27460,7 @@ type FeedHotReloadService struct {
 
 func (x *FeedHotReloadService) Reset() {
 	*x = FeedHotReloadService{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[421]
+	mi := &file_frontend_v1_feed_proto_msgTypes[423]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27303,7 +27472,7 @@ func (x *FeedHotReloadService) String() string {
 func (*FeedHotReloadService) ProtoMessage() {}
 
 func (x *FeedHotReloadService) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[421]
+	mi := &file_frontend_v1_feed_proto_msgTypes[423]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27316,7 +27485,7 @@ func (x *FeedHotReloadService) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedHotReloadService.ProtoReflect.Descriptor instead.
 func (*FeedHotReloadService) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{421}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{423}
 }
 
 func (x *FeedHotReloadService) GetName() *FeedHotReloadServiceName {
@@ -27378,7 +27547,7 @@ type FeedHotReloadServiceName struct {
 
 func (x *FeedHotReloadServiceName) Reset() {
 	*x = FeedHotReloadServiceName{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[422]
+	mi := &file_frontend_v1_feed_proto_msgTypes[424]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27390,7 +27559,7 @@ func (x *FeedHotReloadServiceName) String() string {
 func (*FeedHotReloadServiceName) ProtoMessage() {}
 
 func (x *FeedHotReloadServiceName) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[422]
+	mi := &file_frontend_v1_feed_proto_msgTypes[424]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27403,7 +27572,7 @@ func (x *FeedHotReloadServiceName) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedHotReloadServiceName.ProtoReflect.Descriptor instead.
 func (*FeedHotReloadServiceName) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{422}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{424}
 }
 
 func (x *FeedHotReloadServiceName) GetText() string {
@@ -27423,7 +27592,7 @@ type FeedHotReloadServiceSummary struct {
 
 func (x *FeedHotReloadServiceSummary) Reset() {
 	*x = FeedHotReloadServiceSummary{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[423]
+	mi := &file_frontend_v1_feed_proto_msgTypes[425]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27435,7 +27604,7 @@ func (x *FeedHotReloadServiceSummary) String() string {
 func (*FeedHotReloadServiceSummary) ProtoMessage() {}
 
 func (x *FeedHotReloadServiceSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[423]
+	mi := &file_frontend_v1_feed_proto_msgTypes[425]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27448,7 +27617,7 @@ func (x *FeedHotReloadServiceSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedHotReloadServiceSummary.ProtoReflect.Descriptor instead.
 func (*FeedHotReloadServiceSummary) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{423}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{425}
 }
 
 func (x *FeedHotReloadServiceSummary) GetText() string {
@@ -27468,7 +27637,7 @@ type FeedHotReloadServiceAbout struct {
 
 func (x *FeedHotReloadServiceAbout) Reset() {
 	*x = FeedHotReloadServiceAbout{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[424]
+	mi := &file_frontend_v1_feed_proto_msgTypes[426]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27480,7 +27649,7 @@ func (x *FeedHotReloadServiceAbout) String() string {
 func (*FeedHotReloadServiceAbout) ProtoMessage() {}
 
 func (x *FeedHotReloadServiceAbout) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[424]
+	mi := &file_frontend_v1_feed_proto_msgTypes[426]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27493,7 +27662,7 @@ func (x *FeedHotReloadServiceAbout) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedHotReloadServiceAbout.ProtoReflect.Descriptor instead.
 func (*FeedHotReloadServiceAbout) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{424}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{426}
 }
 
 func (x *FeedHotReloadServiceAbout) GetText() string {
@@ -27517,7 +27686,7 @@ type FeedHotReloadBuilds struct {
 
 func (x *FeedHotReloadBuilds) Reset() {
 	*x = FeedHotReloadBuilds{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[425]
+	mi := &file_frontend_v1_feed_proto_msgTypes[427]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27529,7 +27698,7 @@ func (x *FeedHotReloadBuilds) String() string {
 func (*FeedHotReloadBuilds) ProtoMessage() {}
 
 func (x *FeedHotReloadBuilds) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[425]
+	mi := &file_frontend_v1_feed_proto_msgTypes[427]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27542,7 +27711,7 @@ func (x *FeedHotReloadBuilds) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedHotReloadBuilds.ProtoReflect.Descriptor instead.
 func (*FeedHotReloadBuilds) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{425}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{427}
 }
 
 func (x *FeedHotReloadBuilds) GetPrevious() *FeedHotReloadBuildPrevious {
@@ -27570,7 +27739,7 @@ type FeedHotReloadBuildPrevious struct {
 
 func (x *FeedHotReloadBuildPrevious) Reset() {
 	*x = FeedHotReloadBuildPrevious{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[426]
+	mi := &file_frontend_v1_feed_proto_msgTypes[428]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27582,7 +27751,7 @@ func (x *FeedHotReloadBuildPrevious) String() string {
 func (*FeedHotReloadBuildPrevious) ProtoMessage() {}
 
 func (x *FeedHotReloadBuildPrevious) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[426]
+	mi := &file_frontend_v1_feed_proto_msgTypes[428]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27595,7 +27764,7 @@ func (x *FeedHotReloadBuildPrevious) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedHotReloadBuildPrevious.ProtoReflect.Descriptor instead.
 func (*FeedHotReloadBuildPrevious) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{426}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{428}
 }
 
 func (x *FeedHotReloadBuildPrevious) GetShortHash() string {
@@ -27616,7 +27785,7 @@ type FeedHotReloadBuildFresh struct {
 
 func (x *FeedHotReloadBuildFresh) Reset() {
 	*x = FeedHotReloadBuildFresh{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[427]
+	mi := &file_frontend_v1_feed_proto_msgTypes[429]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27628,7 +27797,7 @@ func (x *FeedHotReloadBuildFresh) String() string {
 func (*FeedHotReloadBuildFresh) ProtoMessage() {}
 
 func (x *FeedHotReloadBuildFresh) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[427]
+	mi := &file_frontend_v1_feed_proto_msgTypes[429]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27641,7 +27810,7 @@ func (x *FeedHotReloadBuildFresh) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedHotReloadBuildFresh.ProtoReflect.Descriptor instead.
 func (*FeedHotReloadBuildFresh) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{427}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{429}
 }
 
 func (x *FeedHotReloadBuildFresh) GetShortHash() string {
@@ -27665,7 +27834,7 @@ type FeedHotReloadStep struct {
 
 func (x *FeedHotReloadStep) Reset() {
 	*x = FeedHotReloadStep{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[428]
+	mi := &file_frontend_v1_feed_proto_msgTypes[430]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27677,7 +27846,7 @@ func (x *FeedHotReloadStep) String() string {
 func (*FeedHotReloadStep) ProtoMessage() {}
 
 func (x *FeedHotReloadStep) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[428]
+	mi := &file_frontend_v1_feed_proto_msgTypes[430]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27690,7 +27859,7 @@ func (x *FeedHotReloadStep) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedHotReloadStep.ProtoReflect.Descriptor instead.
 func (*FeedHotReloadStep) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{428}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{430}
 }
 
 func (x *FeedHotReloadStep) GetName() *FeedHotReloadStepName {
@@ -27717,7 +27886,7 @@ type FeedHotReloadStepName struct {
 
 func (x *FeedHotReloadStepName) Reset() {
 	*x = FeedHotReloadStepName{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[429]
+	mi := &file_frontend_v1_feed_proto_msgTypes[431]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27729,7 +27898,7 @@ func (x *FeedHotReloadStepName) String() string {
 func (*FeedHotReloadStepName) ProtoMessage() {}
 
 func (x *FeedHotReloadStepName) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[429]
+	mi := &file_frontend_v1_feed_proto_msgTypes[431]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27742,7 +27911,7 @@ func (x *FeedHotReloadStepName) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedHotReloadStepName.ProtoReflect.Descriptor instead.
 func (*FeedHotReloadStepName) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{429}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{431}
 }
 
 func (x *FeedHotReloadStepName) GetText() string {
@@ -27766,7 +27935,7 @@ type FeedHotReloadInstance struct {
 
 func (x *FeedHotReloadInstance) Reset() {
 	*x = FeedHotReloadInstance{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[430]
+	mi := &file_frontend_v1_feed_proto_msgTypes[432]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27778,7 +27947,7 @@ func (x *FeedHotReloadInstance) String() string {
 func (*FeedHotReloadInstance) ProtoMessage() {}
 
 func (x *FeedHotReloadInstance) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[430]
+	mi := &file_frontend_v1_feed_proto_msgTypes[432]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27791,7 +27960,7 @@ func (x *FeedHotReloadInstance) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedHotReloadInstance.ProtoReflect.Descriptor instead.
 func (*FeedHotReloadInstance) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{430}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{432}
 }
 
 func (x *FeedHotReloadInstance) GetName() *FeedHotReloadInstanceName {
@@ -27818,7 +27987,7 @@ type FeedHotReloadInstanceName struct {
 
 func (x *FeedHotReloadInstanceName) Reset() {
 	*x = FeedHotReloadInstanceName{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[431]
+	mi := &file_frontend_v1_feed_proto_msgTypes[433]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27830,7 +27999,7 @@ func (x *FeedHotReloadInstanceName) String() string {
 func (*FeedHotReloadInstanceName) ProtoMessage() {}
 
 func (x *FeedHotReloadInstanceName) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[431]
+	mi := &file_frontend_v1_feed_proto_msgTypes[433]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27843,7 +28012,7 @@ func (x *FeedHotReloadInstanceName) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedHotReloadInstanceName.ProtoReflect.Descriptor instead.
 func (*FeedHotReloadInstanceName) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{431}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{433}
 }
 
 func (x *FeedHotReloadInstanceName) GetText() string {
@@ -27874,7 +28043,7 @@ type FeedHotReloadState struct {
 
 func (x *FeedHotReloadState) Reset() {
 	*x = FeedHotReloadState{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[432]
+	mi := &file_frontend_v1_feed_proto_msgTypes[434]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27886,7 +28055,7 @@ func (x *FeedHotReloadState) String() string {
 func (*FeedHotReloadState) ProtoMessage() {}
 
 func (x *FeedHotReloadState) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[432]
+	mi := &file_frontend_v1_feed_proto_msgTypes[434]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27899,7 +28068,7 @@ func (x *FeedHotReloadState) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedHotReloadState.ProtoReflect.Descriptor instead.
 func (*FeedHotReloadState) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{432}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{434}
 }
 
 func (x *FeedHotReloadState) GetState() isFeedHotReloadState_State {
@@ -28039,7 +28208,7 @@ type FeedHotReloadWords struct {
 
 func (x *FeedHotReloadWords) Reset() {
 	*x = FeedHotReloadWords{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[433]
+	mi := &file_frontend_v1_feed_proto_msgTypes[435]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28051,7 +28220,7 @@ func (x *FeedHotReloadWords) String() string {
 func (*FeedHotReloadWords) ProtoMessage() {}
 
 func (x *FeedHotReloadWords) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[433]
+	mi := &file_frontend_v1_feed_proto_msgTypes[435]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28064,7 +28233,7 @@ func (x *FeedHotReloadWords) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedHotReloadWords.ProtoReflect.Descriptor instead.
 func (*FeedHotReloadWords) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{433}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{435}
 }
 
 func (x *FeedHotReloadWords) GetText() string {
@@ -28084,7 +28253,7 @@ type FeedHotReloadScheduled struct {
 
 func (x *FeedHotReloadScheduled) Reset() {
 	*x = FeedHotReloadScheduled{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[434]
+	mi := &file_frontend_v1_feed_proto_msgTypes[436]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28096,7 +28265,7 @@ func (x *FeedHotReloadScheduled) String() string {
 func (*FeedHotReloadScheduled) ProtoMessage() {}
 
 func (x *FeedHotReloadScheduled) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[434]
+	mi := &file_frontend_v1_feed_proto_msgTypes[436]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28109,7 +28278,7 @@ func (x *FeedHotReloadScheduled) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedHotReloadScheduled.ProtoReflect.Descriptor instead.
 func (*FeedHotReloadScheduled) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{434}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{436}
 }
 
 func (x *FeedHotReloadScheduled) GetWords() *FeedHotReloadWords {
@@ -28131,7 +28300,7 @@ type FeedHotReloadRunning struct {
 
 func (x *FeedHotReloadRunning) Reset() {
 	*x = FeedHotReloadRunning{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[435]
+	mi := &file_frontend_v1_feed_proto_msgTypes[437]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28143,7 +28312,7 @@ func (x *FeedHotReloadRunning) String() string {
 func (*FeedHotReloadRunning) ProtoMessage() {}
 
 func (x *FeedHotReloadRunning) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[435]
+	mi := &file_frontend_v1_feed_proto_msgTypes[437]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28156,7 +28325,7 @@ func (x *FeedHotReloadRunning) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedHotReloadRunning.ProtoReflect.Descriptor instead.
 func (*FeedHotReloadRunning) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{435}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{437}
 }
 
 func (x *FeedHotReloadRunning) GetWords() *FeedHotReloadWords {
@@ -28185,7 +28354,7 @@ type FeedHotReloadWaiting struct {
 
 func (x *FeedHotReloadWaiting) Reset() {
 	*x = FeedHotReloadWaiting{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[436]
+	mi := &file_frontend_v1_feed_proto_msgTypes[438]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28197,7 +28366,7 @@ func (x *FeedHotReloadWaiting) String() string {
 func (*FeedHotReloadWaiting) ProtoMessage() {}
 
 func (x *FeedHotReloadWaiting) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[436]
+	mi := &file_frontend_v1_feed_proto_msgTypes[438]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28210,7 +28379,7 @@ func (x *FeedHotReloadWaiting) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedHotReloadWaiting.ProtoReflect.Descriptor instead.
 func (*FeedHotReloadWaiting) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{436}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{438}
 }
 
 func (x *FeedHotReloadWaiting) GetWords() *FeedHotReloadWords {
@@ -28240,7 +28409,7 @@ type FeedHotReloadDone struct {
 
 func (x *FeedHotReloadDone) Reset() {
 	*x = FeedHotReloadDone{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[437]
+	mi := &file_frontend_v1_feed_proto_msgTypes[439]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28252,7 +28421,7 @@ func (x *FeedHotReloadDone) String() string {
 func (*FeedHotReloadDone) ProtoMessage() {}
 
 func (x *FeedHotReloadDone) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[437]
+	mi := &file_frontend_v1_feed_proto_msgTypes[439]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28265,7 +28434,7 @@ func (x *FeedHotReloadDone) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedHotReloadDone.ProtoReflect.Descriptor instead.
 func (*FeedHotReloadDone) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{437}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{439}
 }
 
 func (x *FeedHotReloadDone) GetWords() *FeedHotReloadWords {
@@ -28299,7 +28468,7 @@ type FeedHotReloadUnchanged struct {
 
 func (x *FeedHotReloadUnchanged) Reset() {
 	*x = FeedHotReloadUnchanged{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[438]
+	mi := &file_frontend_v1_feed_proto_msgTypes[440]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28311,7 +28480,7 @@ func (x *FeedHotReloadUnchanged) String() string {
 func (*FeedHotReloadUnchanged) ProtoMessage() {}
 
 func (x *FeedHotReloadUnchanged) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[438]
+	mi := &file_frontend_v1_feed_proto_msgTypes[440]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28324,7 +28493,7 @@ func (x *FeedHotReloadUnchanged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedHotReloadUnchanged.ProtoReflect.Descriptor instead.
 func (*FeedHotReloadUnchanged) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{438}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{440}
 }
 
 func (x *FeedHotReloadUnchanged) GetWords() *FeedHotReloadWords {
@@ -28348,7 +28517,7 @@ type FeedHotReloadFailed struct {
 
 func (x *FeedHotReloadFailed) Reset() {
 	*x = FeedHotReloadFailed{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[439]
+	mi := &file_frontend_v1_feed_proto_msgTypes[441]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28360,7 +28529,7 @@ func (x *FeedHotReloadFailed) String() string {
 func (*FeedHotReloadFailed) ProtoMessage() {}
 
 func (x *FeedHotReloadFailed) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[439]
+	mi := &file_frontend_v1_feed_proto_msgTypes[441]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28373,7 +28542,7 @@ func (x *FeedHotReloadFailed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedHotReloadFailed.ProtoReflect.Descriptor instead.
 func (*FeedHotReloadFailed) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{439}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{441}
 }
 
 func (x *FeedHotReloadFailed) GetWords() *FeedHotReloadWords {
@@ -28409,7 +28578,7 @@ type FeedHotReloadSkipped struct {
 
 func (x *FeedHotReloadSkipped) Reset() {
 	*x = FeedHotReloadSkipped{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[440]
+	mi := &file_frontend_v1_feed_proto_msgTypes[442]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28421,7 +28590,7 @@ func (x *FeedHotReloadSkipped) String() string {
 func (*FeedHotReloadSkipped) ProtoMessage() {}
 
 func (x *FeedHotReloadSkipped) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[440]
+	mi := &file_frontend_v1_feed_proto_msgTypes[442]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28434,7 +28603,7 @@ func (x *FeedHotReloadSkipped) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedHotReloadSkipped.ProtoReflect.Descriptor instead.
 func (*FeedHotReloadSkipped) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{440}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{442}
 }
 
 func (x *FeedHotReloadSkipped) GetWords() *FeedHotReloadWords {
@@ -28476,7 +28645,7 @@ type FeedMergeTestsRunSeatWait struct {
 
 func (x *FeedMergeTestsRunSeatWait) Reset() {
 	*x = FeedMergeTestsRunSeatWait{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[441]
+	mi := &file_frontend_v1_feed_proto_msgTypes[443]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28488,7 +28657,7 @@ func (x *FeedMergeTestsRunSeatWait) String() string {
 func (*FeedMergeTestsRunSeatWait) ProtoMessage() {}
 
 func (x *FeedMergeTestsRunSeatWait) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[441]
+	mi := &file_frontend_v1_feed_proto_msgTypes[443]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28501,7 +28670,7 @@ func (x *FeedMergeTestsRunSeatWait) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeTestsRunSeatWait.ProtoReflect.Descriptor instead.
 func (*FeedMergeTestsRunSeatWait) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{441}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{443}
 }
 
 func (x *FeedMergeTestsRunSeatWait) GetStartedAtMs() int64 {
@@ -28591,7 +28760,7 @@ type FeedMergeTestsRunSeatWaitCeiling struct {
 
 func (x *FeedMergeTestsRunSeatWaitCeiling) Reset() {
 	*x = FeedMergeTestsRunSeatWaitCeiling{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[442]
+	mi := &file_frontend_v1_feed_proto_msgTypes[444]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28603,7 +28772,7 @@ func (x *FeedMergeTestsRunSeatWaitCeiling) String() string {
 func (*FeedMergeTestsRunSeatWaitCeiling) ProtoMessage() {}
 
 func (x *FeedMergeTestsRunSeatWaitCeiling) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[442]
+	mi := &file_frontend_v1_feed_proto_msgTypes[444]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28616,7 +28785,7 @@ func (x *FeedMergeTestsRunSeatWaitCeiling) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeTestsRunSeatWaitCeiling.ProtoReflect.Descriptor instead.
 func (*FeedMergeTestsRunSeatWaitCeiling) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{442}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{444}
 }
 
 func (x *FeedMergeTestsRunSeatWaitCeiling) GetCeilingMib() uint64 {
@@ -28641,7 +28810,7 @@ type FeedMergeTestsRunSeatWaitMemory struct {
 
 func (x *FeedMergeTestsRunSeatWaitMemory) Reset() {
 	*x = FeedMergeTestsRunSeatWaitMemory{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[443]
+	mi := &file_frontend_v1_feed_proto_msgTypes[445]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28653,7 +28822,7 @@ func (x *FeedMergeTestsRunSeatWaitMemory) String() string {
 func (*FeedMergeTestsRunSeatWaitMemory) ProtoMessage() {}
 
 func (x *FeedMergeTestsRunSeatWaitMemory) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[443]
+	mi := &file_frontend_v1_feed_proto_msgTypes[445]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28666,7 +28835,7 @@ func (x *FeedMergeTestsRunSeatWaitMemory) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeTestsRunSeatWaitMemory.ProtoReflect.Descriptor instead.
 func (*FeedMergeTestsRunSeatWaitMemory) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{443}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{445}
 }
 
 func (x *FeedMergeTestsRunSeatWaitMemory) GetAvailableMib() uint64 {
@@ -28693,7 +28862,7 @@ type FeedMergeTestsRunSeatWaitOutranked struct {
 
 func (x *FeedMergeTestsRunSeatWaitOutranked) Reset() {
 	*x = FeedMergeTestsRunSeatWaitOutranked{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[444]
+	mi := &file_frontend_v1_feed_proto_msgTypes[446]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28705,7 +28874,7 @@ func (x *FeedMergeTestsRunSeatWaitOutranked) String() string {
 func (*FeedMergeTestsRunSeatWaitOutranked) ProtoMessage() {}
 
 func (x *FeedMergeTestsRunSeatWaitOutranked) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[444]
+	mi := &file_frontend_v1_feed_proto_msgTypes[446]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28718,7 +28887,7 @@ func (x *FeedMergeTestsRunSeatWaitOutranked) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use FeedMergeTestsRunSeatWaitOutranked.ProtoReflect.Descriptor instead.
 func (*FeedMergeTestsRunSeatWaitOutranked) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{444}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{446}
 }
 
 // One run holding a RAM disk seat, as the waiting run names it.
@@ -28738,7 +28907,7 @@ type FeedMergeTestsRunSeatHolder struct {
 
 func (x *FeedMergeTestsRunSeatHolder) Reset() {
 	*x = FeedMergeTestsRunSeatHolder{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[445]
+	mi := &file_frontend_v1_feed_proto_msgTypes[447]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28750,7 +28919,7 @@ func (x *FeedMergeTestsRunSeatHolder) String() string {
 func (*FeedMergeTestsRunSeatHolder) ProtoMessage() {}
 
 func (x *FeedMergeTestsRunSeatHolder) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[445]
+	mi := &file_frontend_v1_feed_proto_msgTypes[447]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28763,7 +28932,7 @@ func (x *FeedMergeTestsRunSeatHolder) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeTestsRunSeatHolder.ProtoReflect.Descriptor instead.
 func (*FeedMergeTestsRunSeatHolder) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{445}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{447}
 }
 
 func (x *FeedMergeTestsRunSeatHolder) GetHolder() isFeedMergeTestsRunSeatHolder_Holder {
@@ -28821,7 +28990,7 @@ type FeedMergeTestsRunSeatHolderWorkspace struct {
 
 func (x *FeedMergeTestsRunSeatHolderWorkspace) Reset() {
 	*x = FeedMergeTestsRunSeatHolderWorkspace{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[446]
+	mi := &file_frontend_v1_feed_proto_msgTypes[448]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28833,7 +29002,7 @@ func (x *FeedMergeTestsRunSeatHolderWorkspace) String() string {
 func (*FeedMergeTestsRunSeatHolderWorkspace) ProtoMessage() {}
 
 func (x *FeedMergeTestsRunSeatHolderWorkspace) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[446]
+	mi := &file_frontend_v1_feed_proto_msgTypes[448]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28846,7 +29015,7 @@ func (x *FeedMergeTestsRunSeatHolderWorkspace) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use FeedMergeTestsRunSeatHolderWorkspace.ProtoReflect.Descriptor instead.
 func (*FeedMergeTestsRunSeatHolderWorkspace) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{446}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{448}
 }
 
 func (x *FeedMergeTestsRunSeatHolderWorkspace) GetWorkspaceName() string {
@@ -28867,7 +29036,7 @@ type FeedMergeTestsRunSeatHolderOutside struct {
 
 func (x *FeedMergeTestsRunSeatHolderOutside) Reset() {
 	*x = FeedMergeTestsRunSeatHolderOutside{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[447]
+	mi := &file_frontend_v1_feed_proto_msgTypes[449]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28879,7 +29048,7 @@ func (x *FeedMergeTestsRunSeatHolderOutside) String() string {
 func (*FeedMergeTestsRunSeatHolderOutside) ProtoMessage() {}
 
 func (x *FeedMergeTestsRunSeatHolderOutside) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[447]
+	mi := &file_frontend_v1_feed_proto_msgTypes[449]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28892,7 +29061,7 @@ func (x *FeedMergeTestsRunSeatHolderOutside) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use FeedMergeTestsRunSeatHolderOutside.ProtoReflect.Descriptor instead.
 func (*FeedMergeTestsRunSeatHolderOutside) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{447}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{449}
 }
 
 func (x *FeedMergeTestsRunSeatHolderOutside) GetPid() uint32 {
@@ -28924,7 +29093,7 @@ type FeedMergeTabFixingTests struct {
 
 func (x *FeedMergeTabFixingTests) Reset() {
 	*x = FeedMergeTabFixingTests{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[448]
+	mi := &file_frontend_v1_feed_proto_msgTypes[450]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28936,7 +29105,7 @@ func (x *FeedMergeTabFixingTests) String() string {
 func (*FeedMergeTabFixingTests) ProtoMessage() {}
 
 func (x *FeedMergeTabFixingTests) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[448]
+	mi := &file_frontend_v1_feed_proto_msgTypes[450]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28949,7 +29118,7 @@ func (x *FeedMergeTabFixingTests) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeTabFixingTests.ProtoReflect.Descriptor instead.
 func (*FeedMergeTabFixingTests) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{448}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{450}
 }
 
 func (x *FeedMergeTabFixingTests) GetState() isFeedMergeTabFixingTests_State {
@@ -29054,7 +29223,7 @@ type FeedMergeTabTestsRunFixing struct {
 
 func (x *FeedMergeTabTestsRunFixing) Reset() {
 	*x = FeedMergeTabTestsRunFixing{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[449]
+	mi := &file_frontend_v1_feed_proto_msgTypes[451]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29066,7 +29235,7 @@ func (x *FeedMergeTabTestsRunFixing) String() string {
 func (*FeedMergeTabTestsRunFixing) ProtoMessage() {}
 
 func (x *FeedMergeTabTestsRunFixing) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[449]
+	mi := &file_frontend_v1_feed_proto_msgTypes[451]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29079,7 +29248,7 @@ func (x *FeedMergeTabTestsRunFixing) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeTabTestsRunFixing.ProtoReflect.Descriptor instead.
 func (*FeedMergeTabTestsRunFixing) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{449}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{451}
 }
 
 func (x *FeedMergeTabTestsRunFixing) GetState() isFeedMergeTabTestsRunFixing_State {
@@ -29180,7 +29349,7 @@ type FeedMergeTestLog struct {
 
 func (x *FeedMergeTestLog) Reset() {
 	*x = FeedMergeTestLog{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[450]
+	mi := &file_frontend_v1_feed_proto_msgTypes[452]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29192,7 +29361,7 @@ func (x *FeedMergeTestLog) String() string {
 func (*FeedMergeTestLog) ProtoMessage() {}
 
 func (x *FeedMergeTestLog) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[450]
+	mi := &file_frontend_v1_feed_proto_msgTypes[452]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29205,7 +29374,7 @@ func (x *FeedMergeTestLog) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeTestLog.ProtoReflect.Descriptor instead.
 func (*FeedMergeTestLog) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{450}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{452}
 }
 
 func (x *FeedMergeTestLog) GetToken() *FeedMergeTestLogToken {
@@ -29235,7 +29404,7 @@ type FeedMergeTestLogToken struct {
 
 func (x *FeedMergeTestLogToken) Reset() {
 	*x = FeedMergeTestLogToken{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[451]
+	mi := &file_frontend_v1_feed_proto_msgTypes[453]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29247,7 +29416,7 @@ func (x *FeedMergeTestLogToken) String() string {
 func (*FeedMergeTestLogToken) ProtoMessage() {}
 
 func (x *FeedMergeTestLogToken) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[451]
+	mi := &file_frontend_v1_feed_proto_msgTypes[453]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29260,7 +29429,7 @@ func (x *FeedMergeTestLogToken) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeTestLogToken.ProtoReflect.Descriptor instead.
 func (*FeedMergeTestLogToken) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{451}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{453}
 }
 
 func (x *FeedMergeTestLogToken) GetValue() string {
@@ -29281,7 +29450,7 @@ type FeedMergeTestLogLabel struct {
 
 func (x *FeedMergeTestLogLabel) Reset() {
 	*x = FeedMergeTestLogLabel{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[452]
+	mi := &file_frontend_v1_feed_proto_msgTypes[454]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29293,7 +29462,7 @@ func (x *FeedMergeTestLogLabel) String() string {
 func (*FeedMergeTestLogLabel) ProtoMessage() {}
 
 func (x *FeedMergeTestLogLabel) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[452]
+	mi := &file_frontend_v1_feed_proto_msgTypes[454]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29306,7 +29475,7 @@ func (x *FeedMergeTestLogLabel) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeTestLogLabel.ProtoReflect.Descriptor instead.
 func (*FeedMergeTestLogLabel) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{452}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{454}
 }
 
 func (x *FeedMergeTestLogLabel) GetText() string {
@@ -29358,7 +29527,7 @@ type FeedMergeTestSuite struct {
 
 func (x *FeedMergeTestSuite) Reset() {
 	*x = FeedMergeTestSuite{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[453]
+	mi := &file_frontend_v1_feed_proto_msgTypes[455]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29370,7 +29539,7 @@ func (x *FeedMergeTestSuite) String() string {
 func (*FeedMergeTestSuite) ProtoMessage() {}
 
 func (x *FeedMergeTestSuite) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[453]
+	mi := &file_frontend_v1_feed_proto_msgTypes[455]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29383,7 +29552,7 @@ func (x *FeedMergeTestSuite) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeTestSuite.ProtoReflect.Descriptor instead.
 func (*FeedMergeTestSuite) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{453}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{455}
 }
 
 func (x *FeedMergeTestSuite) GetName() string {
@@ -29531,7 +29700,7 @@ type FeedMergeTestSuiteOutputStored struct {
 
 func (x *FeedMergeTestSuiteOutputStored) Reset() {
 	*x = FeedMergeTestSuiteOutputStored{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[454]
+	mi := &file_frontend_v1_feed_proto_msgTypes[456]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29543,7 +29712,7 @@ func (x *FeedMergeTestSuiteOutputStored) String() string {
 func (*FeedMergeTestSuiteOutputStored) ProtoMessage() {}
 
 func (x *FeedMergeTestSuiteOutputStored) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[454]
+	mi := &file_frontend_v1_feed_proto_msgTypes[456]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29556,7 +29725,7 @@ func (x *FeedMergeTestSuiteOutputStored) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeTestSuiteOutputStored.ProtoReflect.Descriptor instead.
 func (*FeedMergeTestSuiteOutputStored) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{454}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{456}
 }
 
 // The painted output of one settled run of a merge's suites, whole: what
@@ -29576,7 +29745,7 @@ type FeedMergeTestsRunPaintedOutput struct {
 
 func (x *FeedMergeTestsRunPaintedOutput) Reset() {
 	*x = FeedMergeTestsRunPaintedOutput{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[455]
+	mi := &file_frontend_v1_feed_proto_msgTypes[457]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29588,7 +29757,7 @@ func (x *FeedMergeTestsRunPaintedOutput) String() string {
 func (*FeedMergeTestsRunPaintedOutput) ProtoMessage() {}
 
 func (x *FeedMergeTestsRunPaintedOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[455]
+	mi := &file_frontend_v1_feed_proto_msgTypes[457]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29601,7 +29770,7 @@ func (x *FeedMergeTestsRunPaintedOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeTestsRunPaintedOutput.ProtoReflect.Descriptor instead.
 func (*FeedMergeTestsRunPaintedOutput) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{455}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{457}
 }
 
 func (x *FeedMergeTestsRunPaintedOutput) GetSuites() []*FeedMergeTestSuitePaintedOutput {
@@ -29628,7 +29797,7 @@ type FeedMergeTestSuitePaintedOutput struct {
 
 func (x *FeedMergeTestSuitePaintedOutput) Reset() {
 	*x = FeedMergeTestSuitePaintedOutput{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[456]
+	mi := &file_frontend_v1_feed_proto_msgTypes[458]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29640,7 +29809,7 @@ func (x *FeedMergeTestSuitePaintedOutput) String() string {
 func (*FeedMergeTestSuitePaintedOutput) ProtoMessage() {}
 
 func (x *FeedMergeTestSuitePaintedOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[456]
+	mi := &file_frontend_v1_feed_proto_msgTypes[458]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29653,7 +29822,7 @@ func (x *FeedMergeTestSuitePaintedOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeTestSuitePaintedOutput.ProtoReflect.Descriptor instead.
 func (*FeedMergeTestSuitePaintedOutput) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{456}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{458}
 }
 
 func (x *FeedMergeTestSuitePaintedOutput) GetSuiteName() string {
@@ -29689,7 +29858,7 @@ type FeedMergeTestCounts struct {
 
 func (x *FeedMergeTestCounts) Reset() {
 	*x = FeedMergeTestCounts{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[457]
+	mi := &file_frontend_v1_feed_proto_msgTypes[459]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29701,7 +29870,7 @@ func (x *FeedMergeTestCounts) String() string {
 func (*FeedMergeTestCounts) ProtoMessage() {}
 
 func (x *FeedMergeTestCounts) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[457]
+	mi := &file_frontend_v1_feed_proto_msgTypes[459]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29714,7 +29883,7 @@ func (x *FeedMergeTestCounts) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeTestCounts.ProtoReflect.Descriptor instead.
 func (*FeedMergeTestCounts) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{457}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{459}
 }
 
 func (x *FeedMergeTestCounts) GetPassed() uint32 {
@@ -29754,7 +29923,7 @@ type FeedMergeTestSuiteRunning struct {
 
 func (x *FeedMergeTestSuiteRunning) Reset() {
 	*x = FeedMergeTestSuiteRunning{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[458]
+	mi := &file_frontend_v1_feed_proto_msgTypes[460]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29766,7 +29935,7 @@ func (x *FeedMergeTestSuiteRunning) String() string {
 func (*FeedMergeTestSuiteRunning) ProtoMessage() {}
 
 func (x *FeedMergeTestSuiteRunning) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[458]
+	mi := &file_frontend_v1_feed_proto_msgTypes[460]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29779,7 +29948,7 @@ func (x *FeedMergeTestSuiteRunning) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeTestSuiteRunning.ProtoReflect.Descriptor instead.
 func (*FeedMergeTestSuiteRunning) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{458}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{460}
 }
 
 func (x *FeedMergeTestSuiteRunning) GetSoFar() isFeedMergeTestSuiteRunning_SoFar {
@@ -29850,7 +30019,7 @@ type FeedMergeTestSuiteRunningUnreported struct {
 
 func (x *FeedMergeTestSuiteRunningUnreported) Reset() {
 	*x = FeedMergeTestSuiteRunningUnreported{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[459]
+	mi := &file_frontend_v1_feed_proto_msgTypes[461]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29862,7 +30031,7 @@ func (x *FeedMergeTestSuiteRunningUnreported) String() string {
 func (*FeedMergeTestSuiteRunningUnreported) ProtoMessage() {}
 
 func (x *FeedMergeTestSuiteRunningUnreported) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[459]
+	mi := &file_frontend_v1_feed_proto_msgTypes[461]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29875,7 +30044,7 @@ func (x *FeedMergeTestSuiteRunningUnreported) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use FeedMergeTestSuiteRunningUnreported.ProtoReflect.Descriptor instead.
 func (*FeedMergeTestSuiteRunningUnreported) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{459}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{461}
 }
 
 // Every verdict so far is a pass.
@@ -29887,7 +30056,7 @@ type FeedMergeTestSuiteRunningPassing struct {
 
 func (x *FeedMergeTestSuiteRunningPassing) Reset() {
 	*x = FeedMergeTestSuiteRunningPassing{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[460]
+	mi := &file_frontend_v1_feed_proto_msgTypes[462]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29899,7 +30068,7 @@ func (x *FeedMergeTestSuiteRunningPassing) String() string {
 func (*FeedMergeTestSuiteRunningPassing) ProtoMessage() {}
 
 func (x *FeedMergeTestSuiteRunningPassing) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[460]
+	mi := &file_frontend_v1_feed_proto_msgTypes[462]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29912,7 +30081,7 @@ func (x *FeedMergeTestSuiteRunningPassing) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeTestSuiteRunningPassing.ProtoReflect.Descriptor instead.
 func (*FeedMergeTestSuiteRunningPassing) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{460}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{462}
 }
 
 // At least one verdict is a failure.
@@ -29924,7 +30093,7 @@ type FeedMergeTestSuiteRunningFailing struct {
 
 func (x *FeedMergeTestSuiteRunningFailing) Reset() {
 	*x = FeedMergeTestSuiteRunningFailing{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[461]
+	mi := &file_frontend_v1_feed_proto_msgTypes[463]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29936,7 +30105,7 @@ func (x *FeedMergeTestSuiteRunningFailing) String() string {
 func (*FeedMergeTestSuiteRunningFailing) ProtoMessage() {}
 
 func (x *FeedMergeTestSuiteRunningFailing) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[461]
+	mi := &file_frontend_v1_feed_proto_msgTypes[463]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29949,7 +30118,7 @@ func (x *FeedMergeTestSuiteRunningFailing) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeTestSuiteRunningFailing.ProtoReflect.Descriptor instead.
 func (*FeedMergeTestSuiteRunningFailing) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{461}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{463}
 }
 
 type FeedMergeTestSuitePassed struct {
@@ -29960,7 +30129,7 @@ type FeedMergeTestSuitePassed struct {
 
 func (x *FeedMergeTestSuitePassed) Reset() {
 	*x = FeedMergeTestSuitePassed{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[462]
+	mi := &file_frontend_v1_feed_proto_msgTypes[464]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29972,7 +30141,7 @@ func (x *FeedMergeTestSuitePassed) String() string {
 func (*FeedMergeTestSuitePassed) ProtoMessage() {}
 
 func (x *FeedMergeTestSuitePassed) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[462]
+	mi := &file_frontend_v1_feed_proto_msgTypes[464]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29985,7 +30154,7 @@ func (x *FeedMergeTestSuitePassed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeTestSuitePassed.ProtoReflect.Descriptor instead.
 func (*FeedMergeTestSuitePassed) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{462}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{464}
 }
 
 type FeedMergeTestSuiteFailed struct {
@@ -29996,7 +30165,7 @@ type FeedMergeTestSuiteFailed struct {
 
 func (x *FeedMergeTestSuiteFailed) Reset() {
 	*x = FeedMergeTestSuiteFailed{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[463]
+	mi := &file_frontend_v1_feed_proto_msgTypes[465]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -30008,7 +30177,7 @@ func (x *FeedMergeTestSuiteFailed) String() string {
 func (*FeedMergeTestSuiteFailed) ProtoMessage() {}
 
 func (x *FeedMergeTestSuiteFailed) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[463]
+	mi := &file_frontend_v1_feed_proto_msgTypes[465]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -30021,7 +30190,7 @@ func (x *FeedMergeTestSuiteFailed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeTestSuiteFailed.ProtoReflect.Descriptor instead.
 func (*FeedMergeTestSuiteFailed) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{463}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{465}
 }
 
 // A suite the gate selected that the runner has not started: EVERY SUITE A
@@ -30040,7 +30209,7 @@ type FeedMergeTestSuiteWaiting struct {
 
 func (x *FeedMergeTestSuiteWaiting) Reset() {
 	*x = FeedMergeTestSuiteWaiting{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[464]
+	mi := &file_frontend_v1_feed_proto_msgTypes[466]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -30052,7 +30221,7 @@ func (x *FeedMergeTestSuiteWaiting) String() string {
 func (*FeedMergeTestSuiteWaiting) ProtoMessage() {}
 
 func (x *FeedMergeTestSuiteWaiting) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[464]
+	mi := &file_frontend_v1_feed_proto_msgTypes[466]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -30065,7 +30234,7 @@ func (x *FeedMergeTestSuiteWaiting) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeTestSuiteWaiting.ProtoReflect.Descriptor instead.
 func (*FeedMergeTestSuiteWaiting) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{464}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{466}
 }
 
 // A selected suite of an ENDED run that never started. A settled run holds
@@ -30079,7 +30248,7 @@ type FeedMergeTestSuiteNotRun struct {
 
 func (x *FeedMergeTestSuiteNotRun) Reset() {
 	*x = FeedMergeTestSuiteNotRun{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[465]
+	mi := &file_frontend_v1_feed_proto_msgTypes[467]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -30091,7 +30260,7 @@ func (x *FeedMergeTestSuiteNotRun) String() string {
 func (*FeedMergeTestSuiteNotRun) ProtoMessage() {}
 
 func (x *FeedMergeTestSuiteNotRun) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[465]
+	mi := &file_frontend_v1_feed_proto_msgTypes[467]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -30104,7 +30273,7 @@ func (x *FeedMergeTestSuiteNotRun) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeTestSuiteNotRun.ProtoReflect.Descriptor instead.
 func (*FeedMergeTestSuiteNotRun) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{465}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{467}
 }
 
 // A suite this gate did not run because every one of its units' inputs is
@@ -30123,7 +30292,7 @@ type FeedMergeTestSuiteReused struct {
 
 func (x *FeedMergeTestSuiteReused) Reset() {
 	*x = FeedMergeTestSuiteReused{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[466]
+	mi := &file_frontend_v1_feed_proto_msgTypes[468]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -30135,7 +30304,7 @@ func (x *FeedMergeTestSuiteReused) String() string {
 func (*FeedMergeTestSuiteReused) ProtoMessage() {}
 
 func (x *FeedMergeTestSuiteReused) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[466]
+	mi := &file_frontend_v1_feed_proto_msgTypes[468]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -30148,7 +30317,7 @@ func (x *FeedMergeTestSuiteReused) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeTestSuiteReused.ProtoReflect.Descriptor instead.
 func (*FeedMergeTestSuiteReused) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{466}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{468}
 }
 
 func (x *FeedMergeTestSuiteReused) GetSource() *FeedMergeTestSuiteReusedSource {
@@ -30170,7 +30339,7 @@ type FeedMergeTestSuiteReusedSource struct {
 
 func (x *FeedMergeTestSuiteReusedSource) Reset() {
 	*x = FeedMergeTestSuiteReusedSource{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[467]
+	mi := &file_frontend_v1_feed_proto_msgTypes[469]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -30182,7 +30351,7 @@ func (x *FeedMergeTestSuiteReusedSource) String() string {
 func (*FeedMergeTestSuiteReusedSource) ProtoMessage() {}
 
 func (x *FeedMergeTestSuiteReusedSource) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[467]
+	mi := &file_frontend_v1_feed_proto_msgTypes[469]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -30195,7 +30364,7 @@ func (x *FeedMergeTestSuiteReusedSource) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeTestSuiteReusedSource.ProtoReflect.Descriptor instead.
 func (*FeedMergeTestSuiteReusedSource) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{467}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{469}
 }
 
 func (x *FeedMergeTestSuiteReusedSource) GetText() string {
@@ -30216,7 +30385,7 @@ type FeedMergeTestSpan struct {
 
 func (x *FeedMergeTestSpan) Reset() {
 	*x = FeedMergeTestSpan{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[468]
+	mi := &file_frontend_v1_feed_proto_msgTypes[470]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -30228,7 +30397,7 @@ func (x *FeedMergeTestSpan) String() string {
 func (*FeedMergeTestSpan) ProtoMessage() {}
 
 func (x *FeedMergeTestSpan) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[468]
+	mi := &file_frontend_v1_feed_proto_msgTypes[470]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -30241,7 +30410,7 @@ func (x *FeedMergeTestSpan) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeTestSpan.ProtoReflect.Descriptor instead.
 func (*FeedMergeTestSpan) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{468}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{470}
 }
 
 func (x *FeedMergeTestSpan) GetText() string {
@@ -30272,7 +30441,7 @@ type FeedMergeFixAttempt struct {
 
 func (x *FeedMergeFixAttempt) Reset() {
 	*x = FeedMergeFixAttempt{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[469]
+	mi := &file_frontend_v1_feed_proto_msgTypes[471]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -30284,7 +30453,7 @@ func (x *FeedMergeFixAttempt) String() string {
 func (*FeedMergeFixAttempt) ProtoMessage() {}
 
 func (x *FeedMergeFixAttempt) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[469]
+	mi := &file_frontend_v1_feed_proto_msgTypes[471]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -30297,7 +30466,7 @@ func (x *FeedMergeFixAttempt) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeFixAttempt.ProtoReflect.Descriptor instead.
 func (*FeedMergeFixAttempt) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{469}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{471}
 }
 
 func (x *FeedMergeFixAttempt) GetAttempt() uint32 {
@@ -30334,7 +30503,7 @@ type FeedMergeTabCommitting struct {
 
 func (x *FeedMergeTabCommitting) Reset() {
 	*x = FeedMergeTabCommitting{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[470]
+	mi := &file_frontend_v1_feed_proto_msgTypes[472]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -30346,7 +30515,7 @@ func (x *FeedMergeTabCommitting) String() string {
 func (*FeedMergeTabCommitting) ProtoMessage() {}
 
 func (x *FeedMergeTabCommitting) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[470]
+	mi := &file_frontend_v1_feed_proto_msgTypes[472]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -30359,7 +30528,7 @@ func (x *FeedMergeTabCommitting) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeTabCommitting.ProtoReflect.Descriptor instead.
 func (*FeedMergeTabCommitting) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{470}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{472}
 }
 
 func (x *FeedMergeTabCommitting) GetState() isFeedMergeTabCommitting_State {
@@ -30437,7 +30606,7 @@ type FeedMergeCommitSubject struct {
 
 func (x *FeedMergeCommitSubject) Reset() {
 	*x = FeedMergeCommitSubject{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[471]
+	mi := &file_frontend_v1_feed_proto_msgTypes[473]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -30449,7 +30618,7 @@ func (x *FeedMergeCommitSubject) String() string {
 func (*FeedMergeCommitSubject) ProtoMessage() {}
 
 func (x *FeedMergeCommitSubject) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[471]
+	mi := &file_frontend_v1_feed_proto_msgTypes[473]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -30462,7 +30631,7 @@ func (x *FeedMergeCommitSubject) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeCommitSubject.ProtoReflect.Descriptor instead.
 func (*FeedMergeCommitSubject) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{471}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{473}
 }
 
 func (x *FeedMergeCommitSubject) GetText() string {
@@ -30493,7 +30662,7 @@ type FeedMergeTabUpdatingMain struct {
 
 func (x *FeedMergeTabUpdatingMain) Reset() {
 	*x = FeedMergeTabUpdatingMain{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[472]
+	mi := &file_frontend_v1_feed_proto_msgTypes[474]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -30505,7 +30674,7 @@ func (x *FeedMergeTabUpdatingMain) String() string {
 func (*FeedMergeTabUpdatingMain) ProtoMessage() {}
 
 func (x *FeedMergeTabUpdatingMain) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[472]
+	mi := &file_frontend_v1_feed_proto_msgTypes[474]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -30518,7 +30687,7 @@ func (x *FeedMergeTabUpdatingMain) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeTabUpdatingMain.ProtoReflect.Descriptor instead.
 func (*FeedMergeTabUpdatingMain) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{472}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{474}
 }
 
 func (x *FeedMergeTabUpdatingMain) GetState() isFeedMergeTabUpdatingMain_State {
@@ -30600,7 +30769,7 @@ type FeedMergeUpdatingMainStep struct {
 
 func (x *FeedMergeUpdatingMainStep) Reset() {
 	*x = FeedMergeUpdatingMainStep{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[473]
+	mi := &file_frontend_v1_feed_proto_msgTypes[475]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -30612,7 +30781,7 @@ func (x *FeedMergeUpdatingMainStep) String() string {
 func (*FeedMergeUpdatingMainStep) ProtoMessage() {}
 
 func (x *FeedMergeUpdatingMainStep) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[473]
+	mi := &file_frontend_v1_feed_proto_msgTypes[475]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -30625,7 +30794,7 @@ func (x *FeedMergeUpdatingMainStep) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeUpdatingMainStep.ProtoReflect.Descriptor instead.
 func (*FeedMergeUpdatingMainStep) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{473}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{475}
 }
 
 func (x *FeedMergeUpdatingMainStep) GetStep() isFeedMergeUpdatingMainStep_Step {
@@ -30680,7 +30849,7 @@ type FeedMergeUpdatingMainFetching struct {
 
 func (x *FeedMergeUpdatingMainFetching) Reset() {
 	*x = FeedMergeUpdatingMainFetching{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[474]
+	mi := &file_frontend_v1_feed_proto_msgTypes[476]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -30692,7 +30861,7 @@ func (x *FeedMergeUpdatingMainFetching) String() string {
 func (*FeedMergeUpdatingMainFetching) ProtoMessage() {}
 
 func (x *FeedMergeUpdatingMainFetching) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[474]
+	mi := &file_frontend_v1_feed_proto_msgTypes[476]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -30705,7 +30874,7 @@ func (x *FeedMergeUpdatingMainFetching) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeUpdatingMainFetching.ProtoReflect.Descriptor instead.
 func (*FeedMergeUpdatingMainFetching) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{474}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{476}
 }
 
 // Fast-forwarding to a commit.
@@ -30719,7 +30888,7 @@ type FeedMergeUpdatingMainFastForwarding struct {
 
 func (x *FeedMergeUpdatingMainFastForwarding) Reset() {
 	*x = FeedMergeUpdatingMainFastForwarding{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[475]
+	mi := &file_frontend_v1_feed_proto_msgTypes[477]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -30731,7 +30900,7 @@ func (x *FeedMergeUpdatingMainFastForwarding) String() string {
 func (*FeedMergeUpdatingMainFastForwarding) ProtoMessage() {}
 
 func (x *FeedMergeUpdatingMainFastForwarding) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[475]
+	mi := &file_frontend_v1_feed_proto_msgTypes[477]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -30744,7 +30913,7 @@ func (x *FeedMergeUpdatingMainFastForwarding) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use FeedMergeUpdatingMainFastForwarding.ProtoReflect.Descriptor instead.
 func (*FeedMergeUpdatingMainFastForwarding) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{475}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{477}
 }
 
 func (x *FeedMergeUpdatingMainFastForwarding) GetCommit() string {
@@ -30774,7 +30943,7 @@ type FeedMergeTabHookPrompt struct {
 
 func (x *FeedMergeTabHookPrompt) Reset() {
 	*x = FeedMergeTabHookPrompt{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[476]
+	mi := &file_frontend_v1_feed_proto_msgTypes[478]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -30786,7 +30955,7 @@ func (x *FeedMergeTabHookPrompt) String() string {
 func (*FeedMergeTabHookPrompt) ProtoMessage() {}
 
 func (x *FeedMergeTabHookPrompt) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[476]
+	mi := &file_frontend_v1_feed_proto_msgTypes[478]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -30799,7 +30968,7 @@ func (x *FeedMergeTabHookPrompt) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeTabHookPrompt.ProtoReflect.Descriptor instead.
 func (*FeedMergeTabHookPrompt) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{476}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{478}
 }
 
 func (x *FeedMergeTabHookPrompt) GetState() isFeedMergeTabHookPrompt_State {
@@ -30888,7 +31057,7 @@ type FeedMergeTabHookScript struct {
 
 func (x *FeedMergeTabHookScript) Reset() {
 	*x = FeedMergeTabHookScript{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[477]
+	mi := &file_frontend_v1_feed_proto_msgTypes[479]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -30900,7 +31069,7 @@ func (x *FeedMergeTabHookScript) String() string {
 func (*FeedMergeTabHookScript) ProtoMessage() {}
 
 func (x *FeedMergeTabHookScript) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[477]
+	mi := &file_frontend_v1_feed_proto_msgTypes[479]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -30913,7 +31082,7 @@ func (x *FeedMergeTabHookScript) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeTabHookScript.ProtoReflect.Descriptor instead.
 func (*FeedMergeTabHookScript) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{477}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{479}
 }
 
 func (x *FeedMergeTabHookScript) GetState() isFeedMergeTabHookScript_State {
@@ -31013,7 +31182,7 @@ type FeedMergeHookScriptPath struct {
 
 func (x *FeedMergeHookScriptPath) Reset() {
 	*x = FeedMergeHookScriptPath{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[478]
+	mi := &file_frontend_v1_feed_proto_msgTypes[480]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -31025,7 +31194,7 @@ func (x *FeedMergeHookScriptPath) String() string {
 func (*FeedMergeHookScriptPath) ProtoMessage() {}
 
 func (x *FeedMergeHookScriptPath) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[478]
+	mi := &file_frontend_v1_feed_proto_msgTypes[480]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -31038,7 +31207,7 @@ func (x *FeedMergeHookScriptPath) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeHookScriptPath.ProtoReflect.Descriptor instead.
 func (*FeedMergeHookScriptPath) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{478}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{480}
 }
 
 func (x *FeedMergeHookScriptPath) GetText() string {
@@ -31059,7 +31228,7 @@ type FeedMergeHookScriptLog struct {
 
 func (x *FeedMergeHookScriptLog) Reset() {
 	*x = FeedMergeHookScriptLog{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[479]
+	mi := &file_frontend_v1_feed_proto_msgTypes[481]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -31071,7 +31240,7 @@ func (x *FeedMergeHookScriptLog) String() string {
 func (*FeedMergeHookScriptLog) ProtoMessage() {}
 
 func (x *FeedMergeHookScriptLog) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[479]
+	mi := &file_frontend_v1_feed_proto_msgTypes[481]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -31084,7 +31253,7 @@ func (x *FeedMergeHookScriptLog) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeHookScriptLog.ProtoReflect.Descriptor instead.
 func (*FeedMergeHookScriptLog) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{479}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{481}
 }
 
 func (x *FeedMergeHookScriptLog) GetPath() string {
@@ -31104,7 +31273,7 @@ type FeedMergeHookScriptLine struct {
 
 func (x *FeedMergeHookScriptLine) Reset() {
 	*x = FeedMergeHookScriptLine{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[480]
+	mi := &file_frontend_v1_feed_proto_msgTypes[482]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -31116,7 +31285,7 @@ func (x *FeedMergeHookScriptLine) String() string {
 func (*FeedMergeHookScriptLine) ProtoMessage() {}
 
 func (x *FeedMergeHookScriptLine) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[480]
+	mi := &file_frontend_v1_feed_proto_msgTypes[482]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -31129,7 +31298,7 @@ func (x *FeedMergeHookScriptLine) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeHookScriptLine.ProtoReflect.Descriptor instead.
 func (*FeedMergeHookScriptLine) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{480}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{482}
 }
 
 func (x *FeedMergeHookScriptLine) GetText() string {
@@ -31153,7 +31322,7 @@ type FeedMergeHookScriptExit struct {
 
 func (x *FeedMergeHookScriptExit) Reset() {
 	*x = FeedMergeHookScriptExit{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[481]
+	mi := &file_frontend_v1_feed_proto_msgTypes[483]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -31165,7 +31334,7 @@ func (x *FeedMergeHookScriptExit) String() string {
 func (*FeedMergeHookScriptExit) ProtoMessage() {}
 
 func (x *FeedMergeHookScriptExit) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[481]
+	mi := &file_frontend_v1_feed_proto_msgTypes[483]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -31178,7 +31347,7 @@ func (x *FeedMergeHookScriptExit) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeHookScriptExit.ProtoReflect.Descriptor instead.
 func (*FeedMergeHookScriptExit) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{481}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{483}
 }
 
 func (x *FeedMergeHookScriptExit) GetHow() isFeedMergeHookScriptExit_How {
@@ -31235,7 +31404,7 @@ type FeedMergeHookScriptExited struct {
 
 func (x *FeedMergeHookScriptExited) Reset() {
 	*x = FeedMergeHookScriptExited{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[482]
+	mi := &file_frontend_v1_feed_proto_msgTypes[484]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -31247,7 +31416,7 @@ func (x *FeedMergeHookScriptExited) String() string {
 func (*FeedMergeHookScriptExited) ProtoMessage() {}
 
 func (x *FeedMergeHookScriptExited) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[482]
+	mi := &file_frontend_v1_feed_proto_msgTypes[484]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -31260,7 +31429,7 @@ func (x *FeedMergeHookScriptExited) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeHookScriptExited.ProtoReflect.Descriptor instead.
 func (*FeedMergeHookScriptExited) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{482}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{484}
 }
 
 func (x *FeedMergeHookScriptExited) GetStatus() int32 {
@@ -31281,7 +31450,7 @@ type FeedMergeHookScriptTimedOut struct {
 
 func (x *FeedMergeHookScriptTimedOut) Reset() {
 	*x = FeedMergeHookScriptTimedOut{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[483]
+	mi := &file_frontend_v1_feed_proto_msgTypes[485]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -31293,7 +31462,7 @@ func (x *FeedMergeHookScriptTimedOut) String() string {
 func (*FeedMergeHookScriptTimedOut) ProtoMessage() {}
 
 func (x *FeedMergeHookScriptTimedOut) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[483]
+	mi := &file_frontend_v1_feed_proto_msgTypes[485]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -31306,7 +31475,7 @@ func (x *FeedMergeHookScriptTimedOut) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeHookScriptTimedOut.ProtoReflect.Descriptor instead.
 func (*FeedMergeHookScriptTimedOut) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{483}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{485}
 }
 
 func (x *FeedMergeHookScriptTimedOut) GetTimeoutSeconds() uint32 {
@@ -31340,7 +31509,7 @@ type FeedMergeQueue struct {
 
 func (x *FeedMergeQueue) Reset() {
 	*x = FeedMergeQueue{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[484]
+	mi := &file_frontend_v1_feed_proto_msgTypes[486]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -31352,7 +31521,7 @@ func (x *FeedMergeQueue) String() string {
 func (*FeedMergeQueue) ProtoMessage() {}
 
 func (x *FeedMergeQueue) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[484]
+	mi := &file_frontend_v1_feed_proto_msgTypes[486]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -31365,7 +31534,7 @@ func (x *FeedMergeQueue) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeQueue.ProtoReflect.Descriptor instead.
 func (*FeedMergeQueue) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{484}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{486}
 }
 
 func (x *FeedMergeQueue) GetAhead() []*FeedMergeQueueEntry {
@@ -31405,7 +31574,7 @@ type FeedMergeQueuePaused struct {
 
 func (x *FeedMergeQueuePaused) Reset() {
 	*x = FeedMergeQueuePaused{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[485]
+	mi := &file_frontend_v1_feed_proto_msgTypes[487]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -31417,7 +31586,7 @@ func (x *FeedMergeQueuePaused) String() string {
 func (*FeedMergeQueuePaused) ProtoMessage() {}
 
 func (x *FeedMergeQueuePaused) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[485]
+	mi := &file_frontend_v1_feed_proto_msgTypes[487]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -31430,7 +31599,7 @@ func (x *FeedMergeQueuePaused) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeQueuePaused.ProtoReflect.Descriptor instead.
 func (*FeedMergeQueuePaused) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{485}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{487}
 }
 
 type FeedMergeQueueEntry struct {
@@ -31453,7 +31622,7 @@ type FeedMergeQueueEntry struct {
 
 func (x *FeedMergeQueueEntry) Reset() {
 	*x = FeedMergeQueueEntry{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[486]
+	mi := &file_frontend_v1_feed_proto_msgTypes[488]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -31465,7 +31634,7 @@ func (x *FeedMergeQueueEntry) String() string {
 func (*FeedMergeQueueEntry) ProtoMessage() {}
 
 func (x *FeedMergeQueueEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[486]
+	mi := &file_frontend_v1_feed_proto_msgTypes[488]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -31478,7 +31647,7 @@ func (x *FeedMergeQueueEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeQueueEntry.ProtoReflect.Descriptor instead.
 func (*FeedMergeQueueEntry) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{486}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{488}
 }
 
 func (x *FeedMergeQueueEntry) GetWorkspace() *FeedMergeQueueWorkspace {
@@ -31559,7 +31728,7 @@ type FeedMergeQueueTarget struct {
 
 func (x *FeedMergeQueueTarget) Reset() {
 	*x = FeedMergeQueueTarget{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[487]
+	mi := &file_frontend_v1_feed_proto_msgTypes[489]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -31571,7 +31740,7 @@ func (x *FeedMergeQueueTarget) String() string {
 func (*FeedMergeQueueTarget) ProtoMessage() {}
 
 func (x *FeedMergeQueueTarget) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[487]
+	mi := &file_frontend_v1_feed_proto_msgTypes[489]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -31584,7 +31753,7 @@ func (x *FeedMergeQueueTarget) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeQueueTarget.ProtoReflect.Descriptor instead.
 func (*FeedMergeQueueTarget) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{487}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{489}
 }
 
 func (x *FeedMergeQueueTarget) GetText() string {
@@ -31611,7 +31780,7 @@ type FeedMergeQueueWorkspace struct {
 
 func (x *FeedMergeQueueWorkspace) Reset() {
 	*x = FeedMergeQueueWorkspace{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[488]
+	mi := &file_frontend_v1_feed_proto_msgTypes[490]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -31623,7 +31792,7 @@ func (x *FeedMergeQueueWorkspace) String() string {
 func (*FeedMergeQueueWorkspace) ProtoMessage() {}
 
 func (x *FeedMergeQueueWorkspace) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[488]
+	mi := &file_frontend_v1_feed_proto_msgTypes[490]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -31636,7 +31805,7 @@ func (x *FeedMergeQueueWorkspace) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeQueueWorkspace.ProtoReflect.Descriptor instead.
 func (*FeedMergeQueueWorkspace) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{488}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{490}
 }
 
 func (x *FeedMergeQueueWorkspace) GetRef() *v11.WorkspaceRef {
@@ -31656,7 +31825,7 @@ type FeedMergeQueueLabel struct {
 
 func (x *FeedMergeQueueLabel) Reset() {
 	*x = FeedMergeQueueLabel{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[489]
+	mi := &file_frontend_v1_feed_proto_msgTypes[491]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -31668,7 +31837,7 @@ func (x *FeedMergeQueueLabel) String() string {
 func (*FeedMergeQueueLabel) ProtoMessage() {}
 
 func (x *FeedMergeQueueLabel) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[489]
+	mi := &file_frontend_v1_feed_proto_msgTypes[491]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -31681,7 +31850,7 @@ func (x *FeedMergeQueueLabel) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeQueueLabel.ProtoReflect.Descriptor instead.
 func (*FeedMergeQueueLabel) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{489}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{491}
 }
 
 func (x *FeedMergeQueueLabel) GetText() string {
@@ -31707,7 +31876,7 @@ type FeedMergeQueueMerging struct {
 
 func (x *FeedMergeQueueMerging) Reset() {
 	*x = FeedMergeQueueMerging{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[490]
+	mi := &file_frontend_v1_feed_proto_msgTypes[492]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -31719,7 +31888,7 @@ func (x *FeedMergeQueueMerging) String() string {
 func (*FeedMergeQueueMerging) ProtoMessage() {}
 
 func (x *FeedMergeQueueMerging) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[490]
+	mi := &file_frontend_v1_feed_proto_msgTypes[492]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -31732,7 +31901,7 @@ func (x *FeedMergeQueueMerging) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeQueueMerging.ProtoReflect.Descriptor instead.
 func (*FeedMergeQueueMerging) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{490}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{492}
 }
 
 func (x *FeedMergeQueueMerging) GetActiveTab() *FeedMergeTabLabel {
@@ -31761,7 +31930,7 @@ type FeedMergeQueueWaiting struct {
 
 func (x *FeedMergeQueueWaiting) Reset() {
 	*x = FeedMergeQueueWaiting{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[491]
+	mi := &file_frontend_v1_feed_proto_msgTypes[493]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -31773,7 +31942,7 @@ func (x *FeedMergeQueueWaiting) String() string {
 func (*FeedMergeQueueWaiting) ProtoMessage() {}
 
 func (x *FeedMergeQueueWaiting) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[491]
+	mi := &file_frontend_v1_feed_proto_msgTypes[493]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -31786,7 +31955,7 @@ func (x *FeedMergeQueueWaiting) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedMergeQueueWaiting.ProtoReflect.Descriptor instead.
 func (*FeedMergeQueueWaiting) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{491}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{493}
 }
 
 func (x *FeedMergeQueueWaiting) GetStageEnteredAtMs() int64 {
@@ -31817,7 +31986,7 @@ type FeedResponseQuestion struct {
 
 func (x *FeedResponseQuestion) Reset() {
 	*x = FeedResponseQuestion{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[492]
+	mi := &file_frontend_v1_feed_proto_msgTypes[494]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -31829,7 +31998,7 @@ func (x *FeedResponseQuestion) String() string {
 func (*FeedResponseQuestion) ProtoMessage() {}
 
 func (x *FeedResponseQuestion) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[492]
+	mi := &file_frontend_v1_feed_proto_msgTypes[494]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -31842,7 +32011,7 @@ func (x *FeedResponseQuestion) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedResponseQuestion.ProtoReflect.Descriptor instead.
 func (*FeedResponseQuestion) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{492}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{494}
 }
 
 func (x *FeedResponseQuestion) GetState() isFeedResponseQuestion_State {
@@ -31898,7 +32067,7 @@ type FeedResponseQuestionNone struct {
 
 func (x *FeedResponseQuestionNone) Reset() {
 	*x = FeedResponseQuestionNone{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[493]
+	mi := &file_frontend_v1_feed_proto_msgTypes[495]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -31910,7 +32079,7 @@ func (x *FeedResponseQuestionNone) String() string {
 func (*FeedResponseQuestionNone) ProtoMessage() {}
 
 func (x *FeedResponseQuestionNone) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[493]
+	mi := &file_frontend_v1_feed_proto_msgTypes[495]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -31923,7 +32092,7 @@ func (x *FeedResponseQuestionNone) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedResponseQuestionNone.ProtoReflect.Descriptor instead.
 func (*FeedResponseQuestionNone) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{493}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{495}
 }
 
 // A question about this card stands.
@@ -31938,7 +32107,7 @@ type FeedResponseQuestionAsking struct {
 
 func (x *FeedResponseQuestionAsking) Reset() {
 	*x = FeedResponseQuestionAsking{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[494]
+	mi := &file_frontend_v1_feed_proto_msgTypes[496]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -31950,7 +32119,7 @@ func (x *FeedResponseQuestionAsking) String() string {
 func (*FeedResponseQuestionAsking) ProtoMessage() {}
 
 func (x *FeedResponseQuestionAsking) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[494]
+	mi := &file_frontend_v1_feed_proto_msgTypes[496]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -31963,7 +32132,7 @@ func (x *FeedResponseQuestionAsking) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedResponseQuestionAsking.ProtoReflect.Descriptor instead.
 func (*FeedResponseQuestionAsking) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{494}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{496}
 }
 
 func (x *FeedResponseQuestionAsking) GetRow() *FeedId {
@@ -32000,7 +32169,7 @@ type FeedResponseHighlight struct {
 
 func (x *FeedResponseHighlight) Reset() {
 	*x = FeedResponseHighlight{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[495]
+	mi := &file_frontend_v1_feed_proto_msgTypes[497]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -32012,7 +32181,7 @@ func (x *FeedResponseHighlight) String() string {
 func (*FeedResponseHighlight) ProtoMessage() {}
 
 func (x *FeedResponseHighlight) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[495]
+	mi := &file_frontend_v1_feed_proto_msgTypes[497]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -32025,7 +32194,7 @@ func (x *FeedResponseHighlight) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedResponseHighlight.ProtoReflect.Descriptor instead.
 func (*FeedResponseHighlight) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{495}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{497}
 }
 
 func (x *FeedResponseHighlight) GetState() isFeedResponseHighlight_State {
@@ -32097,7 +32266,7 @@ type FeedResponseHighlightNone struct {
 
 func (x *FeedResponseHighlightNone) Reset() {
 	*x = FeedResponseHighlightNone{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[496]
+	mi := &file_frontend_v1_feed_proto_msgTypes[498]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -32109,7 +32278,7 @@ func (x *FeedResponseHighlightNone) String() string {
 func (*FeedResponseHighlightNone) ProtoMessage() {}
 
 func (x *FeedResponseHighlightNone) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[496]
+	mi := &file_frontend_v1_feed_proto_msgTypes[498]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -32122,7 +32291,7 @@ func (x *FeedResponseHighlightNone) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedResponseHighlightNone.ProtoReflect.Descriptor instead.
 func (*FeedResponseHighlightNone) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{496}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{498}
 }
 
 // Words highlighted in one final response.
@@ -32138,7 +32307,7 @@ type FeedResponseHighlightWords struct {
 
 func (x *FeedResponseHighlightWords) Reset() {
 	*x = FeedResponseHighlightWords{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[497]
+	mi := &file_frontend_v1_feed_proto_msgTypes[499]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -32150,7 +32319,7 @@ func (x *FeedResponseHighlightWords) String() string {
 func (*FeedResponseHighlightWords) ProtoMessage() {}
 
 func (x *FeedResponseHighlightWords) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[497]
+	mi := &file_frontend_v1_feed_proto_msgTypes[499]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -32163,7 +32332,7 @@ func (x *FeedResponseHighlightWords) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedResponseHighlightWords.ProtoReflect.Descriptor instead.
 func (*FeedResponseHighlightWords) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{497}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{499}
 }
 
 func (x *FeedResponseHighlightWords) GetRow() *FeedId {
@@ -32206,7 +32375,7 @@ type FeedComposerEntry struct {
 
 func (x *FeedComposerEntry) Reset() {
 	*x = FeedComposerEntry{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[498]
+	mi := &file_frontend_v1_feed_proto_msgTypes[500]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -32218,7 +32387,7 @@ func (x *FeedComposerEntry) String() string {
 func (*FeedComposerEntry) ProtoMessage() {}
 
 func (x *FeedComposerEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[498]
+	mi := &file_frontend_v1_feed_proto_msgTypes[500]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -32231,7 +32400,7 @@ func (x *FeedComposerEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedComposerEntry.ProtoReflect.Descriptor instead.
 func (*FeedComposerEntry) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{498}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{500}
 }
 
 func (x *FeedComposerEntry) GetAt() isFeedComposerEntry_At {
@@ -32292,7 +32461,7 @@ type FeedComposerEntryNone struct {
 
 func (x *FeedComposerEntryNone) Reset() {
 	*x = FeedComposerEntryNone{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[499]
+	mi := &file_frontend_v1_feed_proto_msgTypes[501]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -32304,7 +32473,7 @@ func (x *FeedComposerEntryNone) String() string {
 func (*FeedComposerEntryNone) ProtoMessage() {}
 
 func (x *FeedComposerEntryNone) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[499]
+	mi := &file_frontend_v1_feed_proto_msgTypes[501]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -32317,7 +32486,7 @@ func (x *FeedComposerEntryNone) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedComposerEntryNone.ProtoReflect.Descriptor instead.
 func (*FeedComposerEntryNone) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{499}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{501}
 }
 
 // The node point's entry answers.
@@ -32334,7 +32503,7 @@ type FeedComposerEntryNode struct {
 
 func (x *FeedComposerEntryNode) Reset() {
 	*x = FeedComposerEntryNode{}
-	mi := &file_frontend_v1_feed_proto_msgTypes[500]
+	mi := &file_frontend_v1_feed_proto_msgTypes[502]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -32346,7 +32515,7 @@ func (x *FeedComposerEntryNode) String() string {
 func (*FeedComposerEntryNode) ProtoMessage() {}
 
 func (x *FeedComposerEntryNode) ProtoReflect() protoreflect.Message {
-	mi := &file_frontend_v1_feed_proto_msgTypes[500]
+	mi := &file_frontend_v1_feed_proto_msgTypes[502]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -32359,7 +32528,7 @@ func (x *FeedComposerEntryNode) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeedComposerEntryNode.ProtoReflect.Descriptor instead.
 func (*FeedComposerEntryNode) Descriptor() ([]byte, []int) {
-	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{500}
+	return file_frontend_v1_feed_proto_rawDescGZIP(), []int{502}
 }
 
 func (x *FeedComposerEntryNode) GetRow() *FeedId {
@@ -33355,12 +33524,25 @@ const file_frontend_v1_feed_proto_rawDesc = "" +
 	"\breceived\x18\x04 \x01(\v2+.frontend.v1.FeedAgentPromptAddressReceivedH\x00R\breceivedB\v\n" +
 	"\tdirectionJ\x04\b\x01\x10\x02R\x04text\"0\n" +
 	"\x1aFeedAgentPromptAddressName\x12\x12\n" +
-	"\x04text\x18\x01 \x01(\tR\x04text\"\x97\x02\n" +
+	"\x04text\x18\x01 \x01(\tR\x04text\"\xe8\x02\n" +
 	"\x1aFeedAgentPromptAddressSent\x12@\n" +
 	"\x05agent\x18\x01 \x01(\v2(.frontend.v1.FeedAgentPromptAddressAgentH\x00R\x05agent\x12S\n" +
 	"\fpeer_session\x18\x02 \x01(\v2..frontend.v1.FeedAgentPromptAddressPeerSessionH\x00R\vpeerSession\x12U\n" +
-	"\funclassified\x18\x03 \x01(\v2/.frontend.v1.FeedAgentPromptAddressUnclassifiedH\x00R\funclassifiedB\v\n" +
-	"\trecipient\"\xba\x01\n" +
+	"\funclassified\x18\x03 \x01(\v2/.frontend.v1.FeedAgentPromptAddressUnclassifiedH\x00R\funclassified\x12O\n" +
+	"\n" +
+	"workspaces\x18\x04 \x01(\v2-.frontend.v1.FeedAgentPromptAddressWorkspacesH\x00R\n" +
+	"workspacesB\v\n" +
+	"\trecipient\"z\n" +
+	" FeedAgentPromptAddressWorkspaces\x12V\n" +
+	"\n" +
+	"recipients\x18\x01 \x03(\v26.frontend.v1.FeedAgentPromptAddressWorkspacesRecipientR\n" +
+	"recipients\"\x87\x02\n" +
+	")FeedAgentPromptAddressWorkspacesRecipient\x12;\n" +
+	"\x04name\x18\x01 \x01(\v2'.frontend.v1.FeedAgentPromptAddressNameR\x04name\x12P\n" +
+	"\x0equeued_to_live\x18\x02 \x01(\v2(.frontend.v1.FeedAgentPromptQueuedToLiveH\x00R\fqueuedToLive\x12?\n" +
+	"\arefused\x18\x03 \x01(\v2#.frontend.v1.FeedAgentPromptRefusedH\x00R\arefusedB\n" +
+	"\n" +
+	"\bdelivery\"\xba\x01\n" +
 	"\x1eFeedAgentPromptAddressReceived\x12@\n" +
 	"\x05agent\x18\x01 \x01(\v2(.frontend.v1.FeedAgentPromptAddressAgentH\x00R\x05agent\x12L\n" +
 	"\tworkspace\x18\x02 \x01(\v2,.frontend.v1.FeedAgentPromptAddressWorkspaceH\x00R\tworkspaceB\b\n" +
@@ -34106,7 +34288,7 @@ func file_frontend_v1_feed_proto_rawDescGZIP() []byte {
 	return file_frontend_v1_feed_proto_rawDescData
 }
 
-var file_frontend_v1_feed_proto_msgTypes = make([]protoimpl.MessageInfo, 501)
+var file_frontend_v1_feed_proto_msgTypes = make([]protoimpl.MessageInfo, 503)
 var file_frontend_v1_feed_proto_goTypes = []any{
 	(*FeedId)(nil),                                      // 0: frontend.v1.FeedId
 	(*FeedSelection)(nil),                               // 1: frontend.v1.FeedSelection
@@ -34398,236 +34580,238 @@ var file_frontend_v1_feed_proto_goTypes = []any{
 	(*FeedAgentPromptAddress)(nil),                      // 287: frontend.v1.FeedAgentPromptAddress
 	(*FeedAgentPromptAddressName)(nil),                  // 288: frontend.v1.FeedAgentPromptAddressName
 	(*FeedAgentPromptAddressSent)(nil),                  // 289: frontend.v1.FeedAgentPromptAddressSent
-	(*FeedAgentPromptAddressReceived)(nil),              // 290: frontend.v1.FeedAgentPromptAddressReceived
-	(*FeedAgentPromptAddressWorkspace)(nil),             // 291: frontend.v1.FeedAgentPromptAddressWorkspace
-	(*FeedAgentPromptAddressWorkspaceNamed)(nil),        // 292: frontend.v1.FeedAgentPromptAddressWorkspaceNamed
-	(*FeedAgentPromptAddressWorkspaceUnnamed)(nil),      // 293: frontend.v1.FeedAgentPromptAddressWorkspaceUnnamed
-	(*FeedAgentPromptAddressAgent)(nil),                 // 294: frontend.v1.FeedAgentPromptAddressAgent
-	(*FeedAgentPromptAddressAgentMain)(nil),             // 295: frontend.v1.FeedAgentPromptAddressAgentMain
-	(*FeedAgentPromptAddressAgentNamed)(nil),            // 296: frontend.v1.FeedAgentPromptAddressAgentNamed
-	(*FeedAgentPromptAddressAgentIdentified)(nil),       // 297: frontend.v1.FeedAgentPromptAddressAgentIdentified
-	(*FeedAgentPromptAddressPeerSession)(nil),           // 298: frontend.v1.FeedAgentPromptAddressPeerSession
-	(*FeedAgentPromptAddressPeerSessionWorkspace)(nil),  // 299: frontend.v1.FeedAgentPromptAddressPeerSessionWorkspace
-	(*FeedAgentPromptAddressPeerSessionUnresolved)(nil), // 300: frontend.v1.FeedAgentPromptAddressPeerSessionUnresolved
-	(*FeedAgentPromptAddressUnclassified)(nil),          // 301: frontend.v1.FeedAgentPromptAddressUnclassified
-	(*FeedAgentPromptBody)(nil),                         // 302: frontend.v1.FeedAgentPromptBody
-	(*FeedAgentPromptBlock)(nil),                        // 303: frontend.v1.FeedAgentPromptBlock
-	(*FeedColdGate)(nil),                                // 304: frontend.v1.FeedColdGate
-	(*FeedColdGateStanding)(nil),                        // 305: frontend.v1.FeedColdGateStanding
-	(*FeedColdGateContextTokens)(nil),                   // 306: frontend.v1.FeedColdGateContextTokens
-	(*FeedColdGateLastRequest)(nil),                     // 307: frontend.v1.FeedColdGateLastRequest
-	(*FeedColdGateModel)(nil),                           // 308: frontend.v1.FeedColdGateModel
-	(*FeedColdGateCompactMenu)(nil),                     // 309: frontend.v1.FeedColdGateCompactMenu
-	(*FeedColdGateModelOption)(nil),                     // 310: frontend.v1.FeedColdGateModelOption
-	(*FeedColdGateResolved)(nil),                        // 311: frontend.v1.FeedColdGateResolved
-	(*FeedColdGateResolvedPay)(nil),                     // 312: frontend.v1.FeedColdGateResolvedPay
-	(*FeedColdGateResolvedClear)(nil),                   // 313: frontend.v1.FeedColdGateResolvedClear
-	(*FeedColdGateResolvedCompact)(nil),                 // 314: frontend.v1.FeedColdGateResolvedCompact
-	(*FeedSessionSeparation)(nil),                       // 315: frontend.v1.FeedSessionSeparation
-	(*FeedSessionSeparationLabel)(nil),                  // 316: frontend.v1.FeedSessionSeparationLabel
-	(*FeedContextCutTokens)(nil),                        // 317: frontend.v1.FeedContextCutTokens
-	(*FeedContextForked)(nil),                           // 318: frontend.v1.FeedContextForked
-	(*FeedContextForkedSource)(nil),                     // 319: frontend.v1.FeedContextForkedSource
-	(*FeedContextCutCleared)(nil),                       // 320: frontend.v1.FeedContextCutCleared
-	(*FeedContextCutCompacted)(nil),                     // 321: frontend.v1.FeedContextCutCompacted
-	(*FeedContextCutColdRead)(nil),                      // 322: frontend.v1.FeedContextCutColdRead
-	(*FeedContextCutSummary)(nil),                       // 323: frontend.v1.FeedContextCutSummary
-	(*FeedWorktreeEntered)(nil),                         // 324: frontend.v1.FeedWorktreeEntered
-	(*FeedWorktreeLeft)(nil),                            // 325: frontend.v1.FeedWorktreeLeft
-	(*FeedWorktreeKept)(nil),                            // 326: frontend.v1.FeedWorktreeKept
-	(*FeedWorktreeRemoved)(nil),                         // 327: frontend.v1.FeedWorktreeRemoved
-	(*FeedWorktreeDiscarded)(nil),                       // 328: frontend.v1.FeedWorktreeDiscarded
-	(*FeedWorktreePath)(nil),                            // 329: frontend.v1.FeedWorktreePath
-	(*FeedWorktreeBranch)(nil),                          // 330: frontend.v1.FeedWorktreeBranch
-	(*FeedChild)(nil),                                   // 331: frontend.v1.FeedChild
-	(*FeedChildHead)(nil),                               // 332: frontend.v1.FeedChildHead
-	(*FeedChildMark)(nil),                               // 333: frontend.v1.FeedChildMark
-	(*FeedChildMarkArm)(nil),                            // 334: frontend.v1.FeedChildMarkArm
-	(*FeedChildMarkOneShot)(nil),                        // 335: frontend.v1.FeedChildMarkOneShot
-	(*FeedChildMarkMergeTurn)(nil),                      // 336: frontend.v1.FeedChildMarkMergeTurn
-	(*FeedChildMarkMergePaused)(nil),                    // 337: frontend.v1.FeedChildMarkMergePaused
-	(*FeedChildName)(nil),                               // 338: frontend.v1.FeedChildName
-	(*FeedChildNameSelect)(nil),                         // 339: frontend.v1.FeedChildNameSelect
-	(*FeedChildTarget)(nil),                             // 340: frontend.v1.FeedChildTarget
-	(*FeedChildTargetPullRequest)(nil),                  // 341: frontend.v1.FeedChildTargetPullRequest
-	(*FeedChildStanding)(nil),                           // 342: frontend.v1.FeedChildStanding
-	(*FeedChildStandingOpen)(nil),                       // 343: frontend.v1.FeedChildStandingOpen
-	(*FeedChildStandingMerging)(nil),                    // 344: frontend.v1.FeedChildStandingMerging
-	(*FeedChildStandingMergingWaiting)(nil),             // 345: frontend.v1.FeedChildStandingMergingWaiting
-	(*FeedChildStandingMergingMerging)(nil),             // 346: frontend.v1.FeedChildStandingMergingMerging
-	(*FeedChildStandingMerged)(nil),                     // 347: frontend.v1.FeedChildStandingMerged
-	(*FeedChildStandingFinished)(nil),                   // 348: frontend.v1.FeedChildStandingFinished
-	(*FeedChildStandingRemoved)(nil),                    // 349: frontend.v1.FeedChildStandingRemoved
-	(*FeedChildVersion)(nil),                            // 350: frontend.v1.FeedChildVersion
-	(*FeedChildVersionLeading)(nil),                     // 351: frontend.v1.FeedChildVersionLeading
-	(*FeedChildVersionIncremented)(nil),                 // 352: frontend.v1.FeedChildVersionIncremented
-	(*FeedChildVersionTrailing)(nil),                    // 353: frontend.v1.FeedChildVersionTrailing
-	(*FeedChildRuntime)(nil),                            // 354: frontend.v1.FeedChildRuntime
-	(*FeedChildSummary)(nil),                            // 355: frontend.v1.FeedChildSummary
-	(*FeedChildShortSummary)(nil),                       // 356: frontend.v1.FeedChildShortSummary
-	(*FeedChildLongSummary)(nil),                        // 357: frontend.v1.FeedChildLongSummary
-	(*FeedMerge)(nil),                                   // 358: frontend.v1.FeedMerge
-	(*FeedMergeQueueOffer)(nil),                         // 359: frontend.v1.FeedMergeQueueOffer
-	(*FeedMergeQueueOfferHeadline)(nil),                 // 360: frontend.v1.FeedMergeQueueOfferHeadline
-	(*FeedMergeHead)(nil),                               // 361: frontend.v1.FeedMergeHead
-	(*FeedMergeSharedBubble)(nil),                       // 362: frontend.v1.FeedMergeSharedBubble
-	(*FeedMergeVersion)(nil),                            // 363: frontend.v1.FeedMergeVersion
-	(*FeedMergeVersionLeading)(nil),                     // 364: frontend.v1.FeedMergeVersionLeading
-	(*FeedMergeVersionIncremented)(nil),                 // 365: frontend.v1.FeedMergeVersionIncremented
-	(*FeedMergeVersionTrailing)(nil),                    // 366: frontend.v1.FeedMergeVersionTrailing
-	(*FeedMergeGlyph)(nil),                              // 367: frontend.v1.FeedMergeGlyph
-	(*FeedMergeBranchLine)(nil),                         // 368: frontend.v1.FeedMergeBranchLine
-	(*FeedMergeBranchLineSource)(nil),                   // 369: frontend.v1.FeedMergeBranchLineSource
-	(*FeedMergeBranchLineTarget)(nil),                   // 370: frontend.v1.FeedMergeBranchLineTarget
-	(*FeedMergeBranchLineTargetPullRequest)(nil),        // 371: frontend.v1.FeedMergeBranchLineTargetPullRequest
-	(*FeedFixGateLabel)(nil),                            // 372: frontend.v1.FeedFixGateLabel
-	(*FeedMergeRuntime)(nil),                            // 373: frontend.v1.FeedMergeRuntime
-	(*FeedMergeUpdate)(nil),                             // 374: frontend.v1.FeedMergeUpdate
-	(*FeedMergeUpdatePaused)(nil),                       // 375: frontend.v1.FeedMergeUpdatePaused
-	(*FeedMergeUpdateWaiting)(nil),                      // 376: frontend.v1.FeedMergeUpdateWaiting
-	(*FeedMergeUpdateMerging)(nil),                      // 377: frontend.v1.FeedMergeUpdateMerging
-	(*FeedMergeSuccess)(nil),                            // 378: frontend.v1.FeedMergeSuccess
-	(*FeedMergeLandedOn)(nil),                           // 379: frontend.v1.FeedMergeLandedOn
-	(*FeedMergeError)(nil),                              // 380: frontend.v1.FeedMergeError
-	(*FeedMergeFailed)(nil),                             // 381: frontend.v1.FeedMergeFailed
-	(*FeedMergeAbandoned)(nil),                          // 382: frontend.v1.FeedMergeAbandoned
-	(*FeedContextCutCompactionFailed)(nil),              // 383: frontend.v1.FeedContextCutCompactionFailed
-	(*FeedMergeFold)(nil),                               // 384: frontend.v1.FeedMergeFold
-	(*FeedMergeFoldByDaemon)(nil),                       // 385: frontend.v1.FeedMergeFoldByDaemon
-	(*FeedMergeFoldByReader)(nil),                       // 386: frontend.v1.FeedMergeFoldByReader
-	(*FeedMergeTab)(nil),                                // 387: frontend.v1.FeedMergeTab
-	(*FeedMergeTabLabel)(nil),                           // 388: frontend.v1.FeedMergeTabLabel
-	(*FeedMergeTabLive)(nil),                            // 389: frontend.v1.FeedMergeTabLive
-	(*FeedMergeTabSettled)(nil),                         // 390: frontend.v1.FeedMergeTabSettled
-	(*FeedMergeTabHeld)(nil),                            // 391: frontend.v1.FeedMergeTabHeld
-	(*FeedMergeTabSucceeded)(nil),                       // 392: frontend.v1.FeedMergeTabSucceeded
-	(*FeedMergeTabWaitingOnUser)(nil),                   // 393: frontend.v1.FeedMergeTabWaitingOnUser
-	(*FeedMergeTabFailed)(nil),                          // 394: frontend.v1.FeedMergeTabFailed
-	(*FeedMergeTabQueue)(nil),                           // 395: frontend.v1.FeedMergeTabQueue
-	(*FeedMergeTabRebasing)(nil),                        // 396: frontend.v1.FeedMergeTabRebasing
-	(*FeedMergeRebaseProgress)(nil),                     // 397: frontend.v1.FeedMergeRebaseProgress
-	(*FeedMergeRebaseLine)(nil),                         // 398: frontend.v1.FeedMergeRebaseLine
-	(*FeedMergeRebaseReplaying)(nil),                    // 399: frontend.v1.FeedMergeRebaseReplaying
-	(*FeedMergeRebaseTarget)(nil),                       // 400: frontend.v1.FeedMergeRebaseTarget
-	(*FeedMergeTabRebaseCommit)(nil),                    // 401: frontend.v1.FeedMergeTabRebaseCommit
-	(*FeedMergeRebaseCommitPending)(nil),                // 402: frontend.v1.FeedMergeRebaseCommitPending
-	(*FeedMergeRebaseCommitIdentity)(nil),               // 403: frontend.v1.FeedMergeRebaseCommitIdentity
-	(*FeedMergeTabResolvingConflicts)(nil),              // 404: frontend.v1.FeedMergeTabResolvingConflicts
-	(*FeedMergeTabConflictResolution)(nil),              // 405: frontend.v1.FeedMergeTabConflictResolution
-	(*FeedMergeConflictFile)(nil),                       // 406: frontend.v1.FeedMergeConflictFile
-	(*FeedMergeTabTests)(nil),                           // 407: frontend.v1.FeedMergeTabTests
-	(*FeedMergeTabTestsRun)(nil),                        // 408: frontend.v1.FeedMergeTabTestsRun
-	(*FeedMergeTestsRunOutput)(nil),                     // 409: frontend.v1.FeedMergeTestsRunOutput
-	(*FeedLanding)(nil),                                 // 410: frontend.v1.FeedLanding
-	(*FeedLandingHead)(nil),                             // 411: frontend.v1.FeedLandingHead
-	(*FeedLandingLabel)(nil),                            // 412: frontend.v1.FeedLandingLabel
-	(*FeedLandingBadge)(nil),                            // 413: frontend.v1.FeedLandingBadge
-	(*FeedLandingTab)(nil),                              // 414: frontend.v1.FeedLandingTab
-	(*FeedLandingTabId)(nil),                            // 415: frontend.v1.FeedLandingTabId
-	(*FeedFixGate)(nil),                                 // 416: frontend.v1.FeedFixGate
-	(*FeedFixGateHead)(nil),                             // 417: frontend.v1.FeedFixGateHead
-	(*FeedHotReload)(nil),                               // 418: frontend.v1.FeedHotReload
-	(*FeedHotReloadHead)(nil),                           // 419: frontend.v1.FeedHotReloadHead
-	(*FeedHotReloadLabel)(nil),                          // 420: frontend.v1.FeedHotReloadLabel
-	(*FeedHotReloadService)(nil),                        // 421: frontend.v1.FeedHotReloadService
-	(*FeedHotReloadServiceName)(nil),                    // 422: frontend.v1.FeedHotReloadServiceName
-	(*FeedHotReloadServiceSummary)(nil),                 // 423: frontend.v1.FeedHotReloadServiceSummary
-	(*FeedHotReloadServiceAbout)(nil),                   // 424: frontend.v1.FeedHotReloadServiceAbout
-	(*FeedHotReloadBuilds)(nil),                         // 425: frontend.v1.FeedHotReloadBuilds
-	(*FeedHotReloadBuildPrevious)(nil),                  // 426: frontend.v1.FeedHotReloadBuildPrevious
-	(*FeedHotReloadBuildFresh)(nil),                     // 427: frontend.v1.FeedHotReloadBuildFresh
-	(*FeedHotReloadStep)(nil),                           // 428: frontend.v1.FeedHotReloadStep
-	(*FeedHotReloadStepName)(nil),                       // 429: frontend.v1.FeedHotReloadStepName
-	(*FeedHotReloadInstance)(nil),                       // 430: frontend.v1.FeedHotReloadInstance
-	(*FeedHotReloadInstanceName)(nil),                   // 431: frontend.v1.FeedHotReloadInstanceName
-	(*FeedHotReloadState)(nil),                          // 432: frontend.v1.FeedHotReloadState
-	(*FeedHotReloadWords)(nil),                          // 433: frontend.v1.FeedHotReloadWords
-	(*FeedHotReloadScheduled)(nil),                      // 434: frontend.v1.FeedHotReloadScheduled
-	(*FeedHotReloadRunning)(nil),                        // 435: frontend.v1.FeedHotReloadRunning
-	(*FeedHotReloadWaiting)(nil),                        // 436: frontend.v1.FeedHotReloadWaiting
-	(*FeedHotReloadDone)(nil),                           // 437: frontend.v1.FeedHotReloadDone
-	(*FeedHotReloadUnchanged)(nil),                      // 438: frontend.v1.FeedHotReloadUnchanged
-	(*FeedHotReloadFailed)(nil),                         // 439: frontend.v1.FeedHotReloadFailed
-	(*FeedHotReloadSkipped)(nil),                        // 440: frontend.v1.FeedHotReloadSkipped
-	(*FeedMergeTestsRunSeatWait)(nil),                   // 441: frontend.v1.FeedMergeTestsRunSeatWait
-	(*FeedMergeTestsRunSeatWaitCeiling)(nil),            // 442: frontend.v1.FeedMergeTestsRunSeatWaitCeiling
-	(*FeedMergeTestsRunSeatWaitMemory)(nil),             // 443: frontend.v1.FeedMergeTestsRunSeatWaitMemory
-	(*FeedMergeTestsRunSeatWaitOutranked)(nil),          // 444: frontend.v1.FeedMergeTestsRunSeatWaitOutranked
-	(*FeedMergeTestsRunSeatHolder)(nil),                 // 445: frontend.v1.FeedMergeTestsRunSeatHolder
-	(*FeedMergeTestsRunSeatHolderWorkspace)(nil),        // 446: frontend.v1.FeedMergeTestsRunSeatHolderWorkspace
-	(*FeedMergeTestsRunSeatHolderOutside)(nil),          // 447: frontend.v1.FeedMergeTestsRunSeatHolderOutside
-	(*FeedMergeTabFixingTests)(nil),                     // 448: frontend.v1.FeedMergeTabFixingTests
-	(*FeedMergeTabTestsRunFixing)(nil),                  // 449: frontend.v1.FeedMergeTabTestsRunFixing
-	(*FeedMergeTestLog)(nil),                            // 450: frontend.v1.FeedMergeTestLog
-	(*FeedMergeTestLogToken)(nil),                       // 451: frontend.v1.FeedMergeTestLogToken
-	(*FeedMergeTestLogLabel)(nil),                       // 452: frontend.v1.FeedMergeTestLogLabel
-	(*FeedMergeTestSuite)(nil),                          // 453: frontend.v1.FeedMergeTestSuite
-	(*FeedMergeTestSuiteOutputStored)(nil),              // 454: frontend.v1.FeedMergeTestSuiteOutputStored
-	(*FeedMergeTestsRunPaintedOutput)(nil),              // 455: frontend.v1.FeedMergeTestsRunPaintedOutput
-	(*FeedMergeTestSuitePaintedOutput)(nil),             // 456: frontend.v1.FeedMergeTestSuitePaintedOutput
-	(*FeedMergeTestCounts)(nil),                         // 457: frontend.v1.FeedMergeTestCounts
-	(*FeedMergeTestSuiteRunning)(nil),                   // 458: frontend.v1.FeedMergeTestSuiteRunning
-	(*FeedMergeTestSuiteRunningUnreported)(nil),         // 459: frontend.v1.FeedMergeTestSuiteRunningUnreported
-	(*FeedMergeTestSuiteRunningPassing)(nil),            // 460: frontend.v1.FeedMergeTestSuiteRunningPassing
-	(*FeedMergeTestSuiteRunningFailing)(nil),            // 461: frontend.v1.FeedMergeTestSuiteRunningFailing
-	(*FeedMergeTestSuitePassed)(nil),                    // 462: frontend.v1.FeedMergeTestSuitePassed
-	(*FeedMergeTestSuiteFailed)(nil),                    // 463: frontend.v1.FeedMergeTestSuiteFailed
-	(*FeedMergeTestSuiteWaiting)(nil),                   // 464: frontend.v1.FeedMergeTestSuiteWaiting
-	(*FeedMergeTestSuiteNotRun)(nil),                    // 465: frontend.v1.FeedMergeTestSuiteNotRun
-	(*FeedMergeTestSuiteReused)(nil),                    // 466: frontend.v1.FeedMergeTestSuiteReused
-	(*FeedMergeTestSuiteReusedSource)(nil),              // 467: frontend.v1.FeedMergeTestSuiteReusedSource
-	(*FeedMergeTestSpan)(nil),                           // 468: frontend.v1.FeedMergeTestSpan
-	(*FeedMergeFixAttempt)(nil),                         // 469: frontend.v1.FeedMergeFixAttempt
-	(*FeedMergeTabCommitting)(nil),                      // 470: frontend.v1.FeedMergeTabCommitting
-	(*FeedMergeCommitSubject)(nil),                      // 471: frontend.v1.FeedMergeCommitSubject
-	(*FeedMergeTabUpdatingMain)(nil),                    // 472: frontend.v1.FeedMergeTabUpdatingMain
-	(*FeedMergeUpdatingMainStep)(nil),                   // 473: frontend.v1.FeedMergeUpdatingMainStep
-	(*FeedMergeUpdatingMainFetching)(nil),               // 474: frontend.v1.FeedMergeUpdatingMainFetching
-	(*FeedMergeUpdatingMainFastForwarding)(nil),         // 475: frontend.v1.FeedMergeUpdatingMainFastForwarding
-	(*FeedMergeTabHookPrompt)(nil),                      // 476: frontend.v1.FeedMergeTabHookPrompt
-	(*FeedMergeTabHookScript)(nil),                      // 477: frontend.v1.FeedMergeTabHookScript
-	(*FeedMergeHookScriptPath)(nil),                     // 478: frontend.v1.FeedMergeHookScriptPath
-	(*FeedMergeHookScriptLog)(nil),                      // 479: frontend.v1.FeedMergeHookScriptLog
-	(*FeedMergeHookScriptLine)(nil),                     // 480: frontend.v1.FeedMergeHookScriptLine
-	(*FeedMergeHookScriptExit)(nil),                     // 481: frontend.v1.FeedMergeHookScriptExit
-	(*FeedMergeHookScriptExited)(nil),                   // 482: frontend.v1.FeedMergeHookScriptExited
-	(*FeedMergeHookScriptTimedOut)(nil),                 // 483: frontend.v1.FeedMergeHookScriptTimedOut
-	(*FeedMergeQueue)(nil),                              // 484: frontend.v1.FeedMergeQueue
-	(*FeedMergeQueuePaused)(nil),                        // 485: frontend.v1.FeedMergeQueuePaused
-	(*FeedMergeQueueEntry)(nil),                         // 486: frontend.v1.FeedMergeQueueEntry
-	(*FeedMergeQueueTarget)(nil),                        // 487: frontend.v1.FeedMergeQueueTarget
-	(*FeedMergeQueueWorkspace)(nil),                     // 488: frontend.v1.FeedMergeQueueWorkspace
-	(*FeedMergeQueueLabel)(nil),                         // 489: frontend.v1.FeedMergeQueueLabel
-	(*FeedMergeQueueMerging)(nil),                       // 490: frontend.v1.FeedMergeQueueMerging
-	(*FeedMergeQueueWaiting)(nil),                       // 491: frontend.v1.FeedMergeQueueWaiting
-	(*FeedResponseQuestion)(nil),                        // 492: frontend.v1.FeedResponseQuestion
-	(*FeedResponseQuestionNone)(nil),                    // 493: frontend.v1.FeedResponseQuestionNone
-	(*FeedResponseQuestionAsking)(nil),                  // 494: frontend.v1.FeedResponseQuestionAsking
-	(*FeedResponseHighlight)(nil),                       // 495: frontend.v1.FeedResponseHighlight
-	(*FeedResponseHighlightNone)(nil),                   // 496: frontend.v1.FeedResponseHighlightNone
-	(*FeedResponseHighlightWords)(nil),                  // 497: frontend.v1.FeedResponseHighlightWords
-	(*FeedComposerEntry)(nil),                           // 498: frontend.v1.FeedComposerEntry
-	(*FeedComposerEntryNone)(nil),                       // 499: frontend.v1.FeedComposerEntryNone
-	(*FeedComposerEntryNode)(nil),                       // 500: frontend.v1.FeedComposerEntryNode
-	(*v1.TurnId)(nil),                                   // 501: conversation.v1.TurnId
-	(*TokenHeat)(nil),                                   // 502: frontend.v1.TokenHeat
-	(*ParsedProse)(nil),                                 // 503: frontend.v1.ParsedProse
-	(*StatusPanelView)(nil),                             // 504: frontend.v1.StatusPanelView
-	(*TodosPanelView)(nil),                              // 505: frontend.v1.TodosPanelView
-	(*McpPanelView)(nil),                                // 506: frontend.v1.McpPanelView
-	(*ContextPanelView)(nil),                            // 507: frontend.v1.ContextPanelView
-	(*FailureHistoryReplayTruncated)(nil),               // 508: frontend.v1.FailureHistoryReplayTruncated
-	(*FeedChessBoard)(nil),                              // 509: frontend.v1.FeedChessBoard
-	(*v1.AgentResponseSynthesizedNotice)(nil),           // 510: conversation.v1.AgentResponseSynthesizedNotice
-	(*FailureVendorMaxTurns)(nil),                       // 511: frontend.v1.FailureVendorMaxTurns
-	(*FailureVendorMaxBudget)(nil),                      // 512: frontend.v1.FailureVendorMaxBudget
-	(*FailureVendorExecutionError)(nil),                 // 513: frontend.v1.FailureVendorExecutionError
-	(*FailureVendorTurnFailed)(nil),                     // 514: frontend.v1.FailureVendorTurnFailed
-	(*v1.UserSaid)(nil),                                 // 515: conversation.v1.UserSaid
-	(*v1.AgentModel)(nil),                               // 516: conversation.v1.AgentModel
-	(v1.SessionCompactScope)(0),                         // 517: conversation.v1.SessionCompactScope
-	(*v11.WorkspaceRef)(nil),                            // 518: workspace.v1.WorkspaceRef
-	(*FailureCompactionColdRead)(nil),                   // 519: frontend.v1.FailureCompactionColdRead
+	(*FeedAgentPromptAddressWorkspaces)(nil),            // 290: frontend.v1.FeedAgentPromptAddressWorkspaces
+	(*FeedAgentPromptAddressWorkspacesRecipient)(nil),   // 291: frontend.v1.FeedAgentPromptAddressWorkspacesRecipient
+	(*FeedAgentPromptAddressReceived)(nil),              // 292: frontend.v1.FeedAgentPromptAddressReceived
+	(*FeedAgentPromptAddressWorkspace)(nil),             // 293: frontend.v1.FeedAgentPromptAddressWorkspace
+	(*FeedAgentPromptAddressWorkspaceNamed)(nil),        // 294: frontend.v1.FeedAgentPromptAddressWorkspaceNamed
+	(*FeedAgentPromptAddressWorkspaceUnnamed)(nil),      // 295: frontend.v1.FeedAgentPromptAddressWorkspaceUnnamed
+	(*FeedAgentPromptAddressAgent)(nil),                 // 296: frontend.v1.FeedAgentPromptAddressAgent
+	(*FeedAgentPromptAddressAgentMain)(nil),             // 297: frontend.v1.FeedAgentPromptAddressAgentMain
+	(*FeedAgentPromptAddressAgentNamed)(nil),            // 298: frontend.v1.FeedAgentPromptAddressAgentNamed
+	(*FeedAgentPromptAddressAgentIdentified)(nil),       // 299: frontend.v1.FeedAgentPromptAddressAgentIdentified
+	(*FeedAgentPromptAddressPeerSession)(nil),           // 300: frontend.v1.FeedAgentPromptAddressPeerSession
+	(*FeedAgentPromptAddressPeerSessionWorkspace)(nil),  // 301: frontend.v1.FeedAgentPromptAddressPeerSessionWorkspace
+	(*FeedAgentPromptAddressPeerSessionUnresolved)(nil), // 302: frontend.v1.FeedAgentPromptAddressPeerSessionUnresolved
+	(*FeedAgentPromptAddressUnclassified)(nil),          // 303: frontend.v1.FeedAgentPromptAddressUnclassified
+	(*FeedAgentPromptBody)(nil),                         // 304: frontend.v1.FeedAgentPromptBody
+	(*FeedAgentPromptBlock)(nil),                        // 305: frontend.v1.FeedAgentPromptBlock
+	(*FeedColdGate)(nil),                                // 306: frontend.v1.FeedColdGate
+	(*FeedColdGateStanding)(nil),                        // 307: frontend.v1.FeedColdGateStanding
+	(*FeedColdGateContextTokens)(nil),                   // 308: frontend.v1.FeedColdGateContextTokens
+	(*FeedColdGateLastRequest)(nil),                     // 309: frontend.v1.FeedColdGateLastRequest
+	(*FeedColdGateModel)(nil),                           // 310: frontend.v1.FeedColdGateModel
+	(*FeedColdGateCompactMenu)(nil),                     // 311: frontend.v1.FeedColdGateCompactMenu
+	(*FeedColdGateModelOption)(nil),                     // 312: frontend.v1.FeedColdGateModelOption
+	(*FeedColdGateResolved)(nil),                        // 313: frontend.v1.FeedColdGateResolved
+	(*FeedColdGateResolvedPay)(nil),                     // 314: frontend.v1.FeedColdGateResolvedPay
+	(*FeedColdGateResolvedClear)(nil),                   // 315: frontend.v1.FeedColdGateResolvedClear
+	(*FeedColdGateResolvedCompact)(nil),                 // 316: frontend.v1.FeedColdGateResolvedCompact
+	(*FeedSessionSeparation)(nil),                       // 317: frontend.v1.FeedSessionSeparation
+	(*FeedSessionSeparationLabel)(nil),                  // 318: frontend.v1.FeedSessionSeparationLabel
+	(*FeedContextCutTokens)(nil),                        // 319: frontend.v1.FeedContextCutTokens
+	(*FeedContextForked)(nil),                           // 320: frontend.v1.FeedContextForked
+	(*FeedContextForkedSource)(nil),                     // 321: frontend.v1.FeedContextForkedSource
+	(*FeedContextCutCleared)(nil),                       // 322: frontend.v1.FeedContextCutCleared
+	(*FeedContextCutCompacted)(nil),                     // 323: frontend.v1.FeedContextCutCompacted
+	(*FeedContextCutColdRead)(nil),                      // 324: frontend.v1.FeedContextCutColdRead
+	(*FeedContextCutSummary)(nil),                       // 325: frontend.v1.FeedContextCutSummary
+	(*FeedWorktreeEntered)(nil),                         // 326: frontend.v1.FeedWorktreeEntered
+	(*FeedWorktreeLeft)(nil),                            // 327: frontend.v1.FeedWorktreeLeft
+	(*FeedWorktreeKept)(nil),                            // 328: frontend.v1.FeedWorktreeKept
+	(*FeedWorktreeRemoved)(nil),                         // 329: frontend.v1.FeedWorktreeRemoved
+	(*FeedWorktreeDiscarded)(nil),                       // 330: frontend.v1.FeedWorktreeDiscarded
+	(*FeedWorktreePath)(nil),                            // 331: frontend.v1.FeedWorktreePath
+	(*FeedWorktreeBranch)(nil),                          // 332: frontend.v1.FeedWorktreeBranch
+	(*FeedChild)(nil),                                   // 333: frontend.v1.FeedChild
+	(*FeedChildHead)(nil),                               // 334: frontend.v1.FeedChildHead
+	(*FeedChildMark)(nil),                               // 335: frontend.v1.FeedChildMark
+	(*FeedChildMarkArm)(nil),                            // 336: frontend.v1.FeedChildMarkArm
+	(*FeedChildMarkOneShot)(nil),                        // 337: frontend.v1.FeedChildMarkOneShot
+	(*FeedChildMarkMergeTurn)(nil),                      // 338: frontend.v1.FeedChildMarkMergeTurn
+	(*FeedChildMarkMergePaused)(nil),                    // 339: frontend.v1.FeedChildMarkMergePaused
+	(*FeedChildName)(nil),                               // 340: frontend.v1.FeedChildName
+	(*FeedChildNameSelect)(nil),                         // 341: frontend.v1.FeedChildNameSelect
+	(*FeedChildTarget)(nil),                             // 342: frontend.v1.FeedChildTarget
+	(*FeedChildTargetPullRequest)(nil),                  // 343: frontend.v1.FeedChildTargetPullRequest
+	(*FeedChildStanding)(nil),                           // 344: frontend.v1.FeedChildStanding
+	(*FeedChildStandingOpen)(nil),                       // 345: frontend.v1.FeedChildStandingOpen
+	(*FeedChildStandingMerging)(nil),                    // 346: frontend.v1.FeedChildStandingMerging
+	(*FeedChildStandingMergingWaiting)(nil),             // 347: frontend.v1.FeedChildStandingMergingWaiting
+	(*FeedChildStandingMergingMerging)(nil),             // 348: frontend.v1.FeedChildStandingMergingMerging
+	(*FeedChildStandingMerged)(nil),                     // 349: frontend.v1.FeedChildStandingMerged
+	(*FeedChildStandingFinished)(nil),                   // 350: frontend.v1.FeedChildStandingFinished
+	(*FeedChildStandingRemoved)(nil),                    // 351: frontend.v1.FeedChildStandingRemoved
+	(*FeedChildVersion)(nil),                            // 352: frontend.v1.FeedChildVersion
+	(*FeedChildVersionLeading)(nil),                     // 353: frontend.v1.FeedChildVersionLeading
+	(*FeedChildVersionIncremented)(nil),                 // 354: frontend.v1.FeedChildVersionIncremented
+	(*FeedChildVersionTrailing)(nil),                    // 355: frontend.v1.FeedChildVersionTrailing
+	(*FeedChildRuntime)(nil),                            // 356: frontend.v1.FeedChildRuntime
+	(*FeedChildSummary)(nil),                            // 357: frontend.v1.FeedChildSummary
+	(*FeedChildShortSummary)(nil),                       // 358: frontend.v1.FeedChildShortSummary
+	(*FeedChildLongSummary)(nil),                        // 359: frontend.v1.FeedChildLongSummary
+	(*FeedMerge)(nil),                                   // 360: frontend.v1.FeedMerge
+	(*FeedMergeQueueOffer)(nil),                         // 361: frontend.v1.FeedMergeQueueOffer
+	(*FeedMergeQueueOfferHeadline)(nil),                 // 362: frontend.v1.FeedMergeQueueOfferHeadline
+	(*FeedMergeHead)(nil),                               // 363: frontend.v1.FeedMergeHead
+	(*FeedMergeSharedBubble)(nil),                       // 364: frontend.v1.FeedMergeSharedBubble
+	(*FeedMergeVersion)(nil),                            // 365: frontend.v1.FeedMergeVersion
+	(*FeedMergeVersionLeading)(nil),                     // 366: frontend.v1.FeedMergeVersionLeading
+	(*FeedMergeVersionIncremented)(nil),                 // 367: frontend.v1.FeedMergeVersionIncremented
+	(*FeedMergeVersionTrailing)(nil),                    // 368: frontend.v1.FeedMergeVersionTrailing
+	(*FeedMergeGlyph)(nil),                              // 369: frontend.v1.FeedMergeGlyph
+	(*FeedMergeBranchLine)(nil),                         // 370: frontend.v1.FeedMergeBranchLine
+	(*FeedMergeBranchLineSource)(nil),                   // 371: frontend.v1.FeedMergeBranchLineSource
+	(*FeedMergeBranchLineTarget)(nil),                   // 372: frontend.v1.FeedMergeBranchLineTarget
+	(*FeedMergeBranchLineTargetPullRequest)(nil),        // 373: frontend.v1.FeedMergeBranchLineTargetPullRequest
+	(*FeedFixGateLabel)(nil),                            // 374: frontend.v1.FeedFixGateLabel
+	(*FeedMergeRuntime)(nil),                            // 375: frontend.v1.FeedMergeRuntime
+	(*FeedMergeUpdate)(nil),                             // 376: frontend.v1.FeedMergeUpdate
+	(*FeedMergeUpdatePaused)(nil),                       // 377: frontend.v1.FeedMergeUpdatePaused
+	(*FeedMergeUpdateWaiting)(nil),                      // 378: frontend.v1.FeedMergeUpdateWaiting
+	(*FeedMergeUpdateMerging)(nil),                      // 379: frontend.v1.FeedMergeUpdateMerging
+	(*FeedMergeSuccess)(nil),                            // 380: frontend.v1.FeedMergeSuccess
+	(*FeedMergeLandedOn)(nil),                           // 381: frontend.v1.FeedMergeLandedOn
+	(*FeedMergeError)(nil),                              // 382: frontend.v1.FeedMergeError
+	(*FeedMergeFailed)(nil),                             // 383: frontend.v1.FeedMergeFailed
+	(*FeedMergeAbandoned)(nil),                          // 384: frontend.v1.FeedMergeAbandoned
+	(*FeedContextCutCompactionFailed)(nil),              // 385: frontend.v1.FeedContextCutCompactionFailed
+	(*FeedMergeFold)(nil),                               // 386: frontend.v1.FeedMergeFold
+	(*FeedMergeFoldByDaemon)(nil),                       // 387: frontend.v1.FeedMergeFoldByDaemon
+	(*FeedMergeFoldByReader)(nil),                       // 388: frontend.v1.FeedMergeFoldByReader
+	(*FeedMergeTab)(nil),                                // 389: frontend.v1.FeedMergeTab
+	(*FeedMergeTabLabel)(nil),                           // 390: frontend.v1.FeedMergeTabLabel
+	(*FeedMergeTabLive)(nil),                            // 391: frontend.v1.FeedMergeTabLive
+	(*FeedMergeTabSettled)(nil),                         // 392: frontend.v1.FeedMergeTabSettled
+	(*FeedMergeTabHeld)(nil),                            // 393: frontend.v1.FeedMergeTabHeld
+	(*FeedMergeTabSucceeded)(nil),                       // 394: frontend.v1.FeedMergeTabSucceeded
+	(*FeedMergeTabWaitingOnUser)(nil),                   // 395: frontend.v1.FeedMergeTabWaitingOnUser
+	(*FeedMergeTabFailed)(nil),                          // 396: frontend.v1.FeedMergeTabFailed
+	(*FeedMergeTabQueue)(nil),                           // 397: frontend.v1.FeedMergeTabQueue
+	(*FeedMergeTabRebasing)(nil),                        // 398: frontend.v1.FeedMergeTabRebasing
+	(*FeedMergeRebaseProgress)(nil),                     // 399: frontend.v1.FeedMergeRebaseProgress
+	(*FeedMergeRebaseLine)(nil),                         // 400: frontend.v1.FeedMergeRebaseLine
+	(*FeedMergeRebaseReplaying)(nil),                    // 401: frontend.v1.FeedMergeRebaseReplaying
+	(*FeedMergeRebaseTarget)(nil),                       // 402: frontend.v1.FeedMergeRebaseTarget
+	(*FeedMergeTabRebaseCommit)(nil),                    // 403: frontend.v1.FeedMergeTabRebaseCommit
+	(*FeedMergeRebaseCommitPending)(nil),                // 404: frontend.v1.FeedMergeRebaseCommitPending
+	(*FeedMergeRebaseCommitIdentity)(nil),               // 405: frontend.v1.FeedMergeRebaseCommitIdentity
+	(*FeedMergeTabResolvingConflicts)(nil),              // 406: frontend.v1.FeedMergeTabResolvingConflicts
+	(*FeedMergeTabConflictResolution)(nil),              // 407: frontend.v1.FeedMergeTabConflictResolution
+	(*FeedMergeConflictFile)(nil),                       // 408: frontend.v1.FeedMergeConflictFile
+	(*FeedMergeTabTests)(nil),                           // 409: frontend.v1.FeedMergeTabTests
+	(*FeedMergeTabTestsRun)(nil),                        // 410: frontend.v1.FeedMergeTabTestsRun
+	(*FeedMergeTestsRunOutput)(nil),                     // 411: frontend.v1.FeedMergeTestsRunOutput
+	(*FeedLanding)(nil),                                 // 412: frontend.v1.FeedLanding
+	(*FeedLandingHead)(nil),                             // 413: frontend.v1.FeedLandingHead
+	(*FeedLandingLabel)(nil),                            // 414: frontend.v1.FeedLandingLabel
+	(*FeedLandingBadge)(nil),                            // 415: frontend.v1.FeedLandingBadge
+	(*FeedLandingTab)(nil),                              // 416: frontend.v1.FeedLandingTab
+	(*FeedLandingTabId)(nil),                            // 417: frontend.v1.FeedLandingTabId
+	(*FeedFixGate)(nil),                                 // 418: frontend.v1.FeedFixGate
+	(*FeedFixGateHead)(nil),                             // 419: frontend.v1.FeedFixGateHead
+	(*FeedHotReload)(nil),                               // 420: frontend.v1.FeedHotReload
+	(*FeedHotReloadHead)(nil),                           // 421: frontend.v1.FeedHotReloadHead
+	(*FeedHotReloadLabel)(nil),                          // 422: frontend.v1.FeedHotReloadLabel
+	(*FeedHotReloadService)(nil),                        // 423: frontend.v1.FeedHotReloadService
+	(*FeedHotReloadServiceName)(nil),                    // 424: frontend.v1.FeedHotReloadServiceName
+	(*FeedHotReloadServiceSummary)(nil),                 // 425: frontend.v1.FeedHotReloadServiceSummary
+	(*FeedHotReloadServiceAbout)(nil),                   // 426: frontend.v1.FeedHotReloadServiceAbout
+	(*FeedHotReloadBuilds)(nil),                         // 427: frontend.v1.FeedHotReloadBuilds
+	(*FeedHotReloadBuildPrevious)(nil),                  // 428: frontend.v1.FeedHotReloadBuildPrevious
+	(*FeedHotReloadBuildFresh)(nil),                     // 429: frontend.v1.FeedHotReloadBuildFresh
+	(*FeedHotReloadStep)(nil),                           // 430: frontend.v1.FeedHotReloadStep
+	(*FeedHotReloadStepName)(nil),                       // 431: frontend.v1.FeedHotReloadStepName
+	(*FeedHotReloadInstance)(nil),                       // 432: frontend.v1.FeedHotReloadInstance
+	(*FeedHotReloadInstanceName)(nil),                   // 433: frontend.v1.FeedHotReloadInstanceName
+	(*FeedHotReloadState)(nil),                          // 434: frontend.v1.FeedHotReloadState
+	(*FeedHotReloadWords)(nil),                          // 435: frontend.v1.FeedHotReloadWords
+	(*FeedHotReloadScheduled)(nil),                      // 436: frontend.v1.FeedHotReloadScheduled
+	(*FeedHotReloadRunning)(nil),                        // 437: frontend.v1.FeedHotReloadRunning
+	(*FeedHotReloadWaiting)(nil),                        // 438: frontend.v1.FeedHotReloadWaiting
+	(*FeedHotReloadDone)(nil),                           // 439: frontend.v1.FeedHotReloadDone
+	(*FeedHotReloadUnchanged)(nil),                      // 440: frontend.v1.FeedHotReloadUnchanged
+	(*FeedHotReloadFailed)(nil),                         // 441: frontend.v1.FeedHotReloadFailed
+	(*FeedHotReloadSkipped)(nil),                        // 442: frontend.v1.FeedHotReloadSkipped
+	(*FeedMergeTestsRunSeatWait)(nil),                   // 443: frontend.v1.FeedMergeTestsRunSeatWait
+	(*FeedMergeTestsRunSeatWaitCeiling)(nil),            // 444: frontend.v1.FeedMergeTestsRunSeatWaitCeiling
+	(*FeedMergeTestsRunSeatWaitMemory)(nil),             // 445: frontend.v1.FeedMergeTestsRunSeatWaitMemory
+	(*FeedMergeTestsRunSeatWaitOutranked)(nil),          // 446: frontend.v1.FeedMergeTestsRunSeatWaitOutranked
+	(*FeedMergeTestsRunSeatHolder)(nil),                 // 447: frontend.v1.FeedMergeTestsRunSeatHolder
+	(*FeedMergeTestsRunSeatHolderWorkspace)(nil),        // 448: frontend.v1.FeedMergeTestsRunSeatHolderWorkspace
+	(*FeedMergeTestsRunSeatHolderOutside)(nil),          // 449: frontend.v1.FeedMergeTestsRunSeatHolderOutside
+	(*FeedMergeTabFixingTests)(nil),                     // 450: frontend.v1.FeedMergeTabFixingTests
+	(*FeedMergeTabTestsRunFixing)(nil),                  // 451: frontend.v1.FeedMergeTabTestsRunFixing
+	(*FeedMergeTestLog)(nil),                            // 452: frontend.v1.FeedMergeTestLog
+	(*FeedMergeTestLogToken)(nil),                       // 453: frontend.v1.FeedMergeTestLogToken
+	(*FeedMergeTestLogLabel)(nil),                       // 454: frontend.v1.FeedMergeTestLogLabel
+	(*FeedMergeTestSuite)(nil),                          // 455: frontend.v1.FeedMergeTestSuite
+	(*FeedMergeTestSuiteOutputStored)(nil),              // 456: frontend.v1.FeedMergeTestSuiteOutputStored
+	(*FeedMergeTestsRunPaintedOutput)(nil),              // 457: frontend.v1.FeedMergeTestsRunPaintedOutput
+	(*FeedMergeTestSuitePaintedOutput)(nil),             // 458: frontend.v1.FeedMergeTestSuitePaintedOutput
+	(*FeedMergeTestCounts)(nil),                         // 459: frontend.v1.FeedMergeTestCounts
+	(*FeedMergeTestSuiteRunning)(nil),                   // 460: frontend.v1.FeedMergeTestSuiteRunning
+	(*FeedMergeTestSuiteRunningUnreported)(nil),         // 461: frontend.v1.FeedMergeTestSuiteRunningUnreported
+	(*FeedMergeTestSuiteRunningPassing)(nil),            // 462: frontend.v1.FeedMergeTestSuiteRunningPassing
+	(*FeedMergeTestSuiteRunningFailing)(nil),            // 463: frontend.v1.FeedMergeTestSuiteRunningFailing
+	(*FeedMergeTestSuitePassed)(nil),                    // 464: frontend.v1.FeedMergeTestSuitePassed
+	(*FeedMergeTestSuiteFailed)(nil),                    // 465: frontend.v1.FeedMergeTestSuiteFailed
+	(*FeedMergeTestSuiteWaiting)(nil),                   // 466: frontend.v1.FeedMergeTestSuiteWaiting
+	(*FeedMergeTestSuiteNotRun)(nil),                    // 467: frontend.v1.FeedMergeTestSuiteNotRun
+	(*FeedMergeTestSuiteReused)(nil),                    // 468: frontend.v1.FeedMergeTestSuiteReused
+	(*FeedMergeTestSuiteReusedSource)(nil),              // 469: frontend.v1.FeedMergeTestSuiteReusedSource
+	(*FeedMergeTestSpan)(nil),                           // 470: frontend.v1.FeedMergeTestSpan
+	(*FeedMergeFixAttempt)(nil),                         // 471: frontend.v1.FeedMergeFixAttempt
+	(*FeedMergeTabCommitting)(nil),                      // 472: frontend.v1.FeedMergeTabCommitting
+	(*FeedMergeCommitSubject)(nil),                      // 473: frontend.v1.FeedMergeCommitSubject
+	(*FeedMergeTabUpdatingMain)(nil),                    // 474: frontend.v1.FeedMergeTabUpdatingMain
+	(*FeedMergeUpdatingMainStep)(nil),                   // 475: frontend.v1.FeedMergeUpdatingMainStep
+	(*FeedMergeUpdatingMainFetching)(nil),               // 476: frontend.v1.FeedMergeUpdatingMainFetching
+	(*FeedMergeUpdatingMainFastForwarding)(nil),         // 477: frontend.v1.FeedMergeUpdatingMainFastForwarding
+	(*FeedMergeTabHookPrompt)(nil),                      // 478: frontend.v1.FeedMergeTabHookPrompt
+	(*FeedMergeTabHookScript)(nil),                      // 479: frontend.v1.FeedMergeTabHookScript
+	(*FeedMergeHookScriptPath)(nil),                     // 480: frontend.v1.FeedMergeHookScriptPath
+	(*FeedMergeHookScriptLog)(nil),                      // 481: frontend.v1.FeedMergeHookScriptLog
+	(*FeedMergeHookScriptLine)(nil),                     // 482: frontend.v1.FeedMergeHookScriptLine
+	(*FeedMergeHookScriptExit)(nil),                     // 483: frontend.v1.FeedMergeHookScriptExit
+	(*FeedMergeHookScriptExited)(nil),                   // 484: frontend.v1.FeedMergeHookScriptExited
+	(*FeedMergeHookScriptTimedOut)(nil),                 // 485: frontend.v1.FeedMergeHookScriptTimedOut
+	(*FeedMergeQueue)(nil),                              // 486: frontend.v1.FeedMergeQueue
+	(*FeedMergeQueuePaused)(nil),                        // 487: frontend.v1.FeedMergeQueuePaused
+	(*FeedMergeQueueEntry)(nil),                         // 488: frontend.v1.FeedMergeQueueEntry
+	(*FeedMergeQueueTarget)(nil),                        // 489: frontend.v1.FeedMergeQueueTarget
+	(*FeedMergeQueueWorkspace)(nil),                     // 490: frontend.v1.FeedMergeQueueWorkspace
+	(*FeedMergeQueueLabel)(nil),                         // 491: frontend.v1.FeedMergeQueueLabel
+	(*FeedMergeQueueMerging)(nil),                       // 492: frontend.v1.FeedMergeQueueMerging
+	(*FeedMergeQueueWaiting)(nil),                       // 493: frontend.v1.FeedMergeQueueWaiting
+	(*FeedResponseQuestion)(nil),                        // 494: frontend.v1.FeedResponseQuestion
+	(*FeedResponseQuestionNone)(nil),                    // 495: frontend.v1.FeedResponseQuestionNone
+	(*FeedResponseQuestionAsking)(nil),                  // 496: frontend.v1.FeedResponseQuestionAsking
+	(*FeedResponseHighlight)(nil),                       // 497: frontend.v1.FeedResponseHighlight
+	(*FeedResponseHighlightNone)(nil),                   // 498: frontend.v1.FeedResponseHighlightNone
+	(*FeedResponseHighlightWords)(nil),                  // 499: frontend.v1.FeedResponseHighlightWords
+	(*FeedComposerEntry)(nil),                           // 500: frontend.v1.FeedComposerEntry
+	(*FeedComposerEntryNone)(nil),                       // 501: frontend.v1.FeedComposerEntryNone
+	(*FeedComposerEntryNode)(nil),                       // 502: frontend.v1.FeedComposerEntryNode
+	(*v1.TurnId)(nil),                                   // 503: conversation.v1.TurnId
+	(*TokenHeat)(nil),                                   // 504: frontend.v1.TokenHeat
+	(*ParsedProse)(nil),                                 // 505: frontend.v1.ParsedProse
+	(*StatusPanelView)(nil),                             // 506: frontend.v1.StatusPanelView
+	(*TodosPanelView)(nil),                              // 507: frontend.v1.TodosPanelView
+	(*McpPanelView)(nil),                                // 508: frontend.v1.McpPanelView
+	(*ContextPanelView)(nil),                            // 509: frontend.v1.ContextPanelView
+	(*FailureHistoryReplayTruncated)(nil),               // 510: frontend.v1.FailureHistoryReplayTruncated
+	(*FeedChessBoard)(nil),                              // 511: frontend.v1.FeedChessBoard
+	(*v1.AgentResponseSynthesizedNotice)(nil),           // 512: conversation.v1.AgentResponseSynthesizedNotice
+	(*FailureVendorMaxTurns)(nil),                       // 513: frontend.v1.FailureVendorMaxTurns
+	(*FailureVendorMaxBudget)(nil),                      // 514: frontend.v1.FailureVendorMaxBudget
+	(*FailureVendorExecutionError)(nil),                 // 515: frontend.v1.FailureVendorExecutionError
+	(*FailureVendorTurnFailed)(nil),                     // 516: frontend.v1.FailureVendorTurnFailed
+	(*v1.UserSaid)(nil),                                 // 517: conversation.v1.UserSaid
+	(*v1.AgentModel)(nil),                               // 518: conversation.v1.AgentModel
+	(v1.SessionCompactScope)(0),                         // 519: conversation.v1.SessionCompactScope
+	(*v11.WorkspaceRef)(nil),                            // 520: workspace.v1.WorkspaceRef
+	(*FailureCompactionColdRead)(nil),                   // 521: frontend.v1.FailureCompactionColdRead
 }
 var file_frontend_v1_feed_proto_depIdxs = []int32{
 	2,   // 0: frontend.v1.FeedSelection.none:type_name -> frontend.v1.FeedSelectionNone
@@ -34649,7 +34833,7 @@ var file_frontend_v1_feed_proto_depIdxs = []int32{
 	6,   // 16: frontend.v1.FeedSelectionBubble.viewport:type_name -> frontend.v1.FeedSelectionRowViewport
 	0,   // 17: frontend.v1.FeedRow.id:type_name -> frontend.v1.FeedId
 	47,  // 18: frontend.v1.FeedRow.parent:type_name -> frontend.v1.FeedRowParent
-	501, // 19: frontend.v1.FeedRow.turn:type_name -> conversation.v1.TurnId
+	503, // 19: frontend.v1.FeedRow.turn:type_name -> conversation.v1.TurnId
 	23,  // 20: frontend.v1.FeedRow.order:type_name -> frontend.v1.FeedRowOrder
 	270, // 21: frontend.v1.FeedRow.user_prompt:type_name -> frontend.v1.FeedUserPrompt
 	282, // 22: frontend.v1.FeedRow.agent_prompt:type_name -> frontend.v1.FeedAgentPrompt
@@ -34659,9 +34843,9 @@ var file_frontend_v1_feed_proto_depIdxs = []int32{
 	201, // 26: frontend.v1.FeedRow.detached_shell:type_name -> frontend.v1.FeedDetachedShell
 	240, // 27: frontend.v1.FeedRow.permission:type_name -> frontend.v1.FeedPermission
 	254, // 28: frontend.v1.FeedRow.question:type_name -> frontend.v1.FeedQuestion
-	315, // 29: frontend.v1.FeedRow.separation:type_name -> frontend.v1.FeedSessionSeparation
-	304, // 30: frontend.v1.FeedRow.cold_gate:type_name -> frontend.v1.FeedColdGate
-	387, // 31: frontend.v1.FeedRow.merge_tab:type_name -> frontend.v1.FeedMergeTab
+	317, // 29: frontend.v1.FeedRow.separation:type_name -> frontend.v1.FeedSessionSeparation
+	306, // 30: frontend.v1.FeedRow.cold_gate:type_name -> frontend.v1.FeedColdGate
+	389, // 31: frontend.v1.FeedRow.merge_tab:type_name -> frontend.v1.FeedMergeTab
 	39,  // 32: frontend.v1.FeedRow.command_panel:type_name -> frontend.v1.FeedCommandPanel
 	40,  // 33: frontend.v1.FeedRow.command_refused:type_name -> frontend.v1.FeedCommandRefused
 	222, // 34: frontend.v1.FeedRow.shell_head:type_name -> frontend.v1.FeedShell
@@ -34670,18 +34854,18 @@ var file_frontend_v1_feed_proto_depIdxs = []int32{
 	25,  // 37: frontend.v1.FeedRow.peer_message:type_name -> frontend.v1.FeedPeerMessage
 	35,  // 38: frontend.v1.FeedRow.subagent_handback:type_name -> frontend.v1.FeedSubagentHandbackBadge
 	37,  // 39: frontend.v1.FeedRow.merge_handback:type_name -> frontend.v1.FeedMergeHandbackBadge
-	331, // 40: frontend.v1.FeedRow.child:type_name -> frontend.v1.FeedChild
+	333, // 40: frontend.v1.FeedRow.child:type_name -> frontend.v1.FeedChild
 	44,  // 41: frontend.v1.FeedRow.workspace_disabled:type_name -> frontend.v1.FeedWorkspaceDisabled
 	46,  // 42: frontend.v1.FeedRow.selectable:type_name -> frontend.v1.FeedRowSelectable
 	17,  // 43: frontend.v1.FeedRow.hover:type_name -> frontend.v1.FeedHoverStamp
 	16,  // 44: frontend.v1.FeedRow.revision:type_name -> frontend.v1.FeedRowRevision
 	18,  // 45: frontend.v1.FeedHoverStamp.label:type_name -> frontend.v1.FeedHoverStampLabel
 	19,  // 46: frontend.v1.FeedHoverStamp.tokens:type_name -> frontend.v1.FeedHoverStampTokens
-	502, // 47: frontend.v1.FeedHoverStampTokens.heat:type_name -> frontend.v1.TokenHeat
+	504, // 47: frontend.v1.FeedHoverStampTokens.heat:type_name -> frontend.v1.TokenHeat
 	22,  // 48: frontend.v1.FeedRowRemoved.rolled_back:type_name -> frontend.v1.FeedRowRolledBack
 	24,  // 49: frontend.v1.FeedRowOrder.pinned:type_name -> frontend.v1.FeedRowOrderPinned
 	26,  // 50: frontend.v1.FeedPeerMessage.from:type_name -> frontend.v1.FeedPeerMessageFrom
-	503, // 51: frontend.v1.FeedPeerMessage.prose:type_name -> frontend.v1.ParsedProse
+	505, // 51: frontend.v1.FeedPeerMessage.prose:type_name -> frontend.v1.ParsedProse
 	31,  // 52: frontend.v1.FeedPeerMessageFrom.name:type_name -> frontend.v1.FeedPeerMessageFromName
 	32,  // 53: frontend.v1.FeedPeerMessageFrom.workspace:type_name -> frontend.v1.FeedPeerMessageFromWorkspace
 	33,  // 54: frontend.v1.FeedPeerMessageFrom.unresolved:type_name -> frontend.v1.FeedPeerMessageFromUnresolved
@@ -34692,10 +34876,10 @@ var file_frontend_v1_feed_proto_depIdxs = []int32{
 	30,  // 59: frontend.v1.FeedPeerMessageFromAgent.unresolved:type_name -> frontend.v1.FeedPeerMessageFromAgentUnresolved
 	36,  // 60: frontend.v1.FeedSubagentHandbackBadge.label:type_name -> frontend.v1.FeedSubagentHandbackBadgeLabel
 	38,  // 61: frontend.v1.FeedMergeHandbackBadge.label:type_name -> frontend.v1.FeedMergeHandbackBadgeLabel
-	504, // 62: frontend.v1.FeedCommandPanel.status:type_name -> frontend.v1.StatusPanelView
-	505, // 63: frontend.v1.FeedCommandPanel.todos:type_name -> frontend.v1.TodosPanelView
-	506, // 64: frontend.v1.FeedCommandPanel.mcp:type_name -> frontend.v1.McpPanelView
-	507, // 65: frontend.v1.FeedCommandPanel.context:type_name -> frontend.v1.ContextPanelView
+	506, // 62: frontend.v1.FeedCommandPanel.status:type_name -> frontend.v1.StatusPanelView
+	507, // 63: frontend.v1.FeedCommandPanel.todos:type_name -> frontend.v1.TodosPanelView
+	508, // 64: frontend.v1.FeedCommandPanel.mcp:type_name -> frontend.v1.McpPanelView
+	509, // 65: frontend.v1.FeedCommandPanel.context:type_name -> frontend.v1.ContextPanelView
 	41,  // 66: frontend.v1.FeedCommandRefused.command:type_name -> frontend.v1.FeedCommandRefusedCommand
 	42,  // 67: frontend.v1.FeedCommandRefused.reason:type_name -> frontend.v1.FeedCommandRefusedReason
 	43,  // 68: frontend.v1.FeedCommandRefused.add_support:type_name -> frontend.v1.FeedCommandAddSupportOffer
@@ -34709,33 +34893,33 @@ var file_frontend_v1_feed_proto_depIdxs = []int32{
 	54,  // 76: frontend.v1.FeedPageSuccess.breadcrumbs:type_name -> frontend.v1.FeedBreadcrumbs
 	0,   // 77: frontend.v1.FeedPageSuccess.removed:type_name -> frontend.v1.FeedId
 	51,  // 78: frontend.v1.FeedPageError.headline:type_name -> frontend.v1.FeedPageErrorHeadline
-	508, // 79: frontend.v1.FeedPageError.history_replay_truncated:type_name -> frontend.v1.FailureHistoryReplayTruncated
+	510, // 79: frontend.v1.FeedPageError.history_replay_truncated:type_name -> frontend.v1.FailureHistoryReplayTruncated
 	55,  // 80: frontend.v1.FeedBreadcrumbs.crumbs:type_name -> frontend.v1.FeedBreadcrumb
 	0,   // 81: frontend.v1.FeedBreadcrumb.target:type_name -> frontend.v1.FeedId
 	87,  // 82: frontend.v1.FeedTurnActivity.response:type_name -> frontend.v1.FeedResponse
 	99,  // 83: frontend.v1.FeedTurnActivity.simple_tool_call:type_name -> frontend.v1.FeedSimpleToolCall
 	133, // 84: frontend.v1.FeedTurnActivity.skill:type_name -> frontend.v1.FeedSkill
-	358, // 85: frontend.v1.FeedTurnActivity.merge:type_name -> frontend.v1.FeedMerge
+	360, // 85: frontend.v1.FeedTurnActivity.merge:type_name -> frontend.v1.FeedMerge
 	202, // 86: frontend.v1.FeedTurnActivity.subagent:type_name -> frontend.v1.FeedSubagent
 	141, // 87: frontend.v1.FeedTurnActivity.hook:type_name -> frontend.v1.FeedHook
 	81,  // 88: frontend.v1.FeedTurnActivity.artifact:type_name -> frontend.v1.FeedArtifact
 	63,  // 89: frontend.v1.FeedTurnActivity.plan:type_name -> frontend.v1.FeedPlan
 	69,  // 90: frontend.v1.FeedTurnActivity.findings:type_name -> frontend.v1.FeedFindings
 	57,  // 91: frontend.v1.FeedTurnActivity.subagent_result:type_name -> frontend.v1.FeedSubagentResult
-	509, // 92: frontend.v1.FeedTurnActivity.chess_board:type_name -> frontend.v1.FeedChessBoard
-	410, // 93: frontend.v1.FeedTurnActivity.landing:type_name -> frontend.v1.FeedLanding
+	511, // 92: frontend.v1.FeedTurnActivity.chess_board:type_name -> frontend.v1.FeedChessBoard
+	412, // 93: frontend.v1.FeedTurnActivity.landing:type_name -> frontend.v1.FeedLanding
 	58,  // 94: frontend.v1.FeedSubagentResult.report:type_name -> frontend.v1.FeedSubagentResultReport
 	59,  // 95: frontend.v1.FeedSubagentResult.delivering:type_name -> frontend.v1.FeedSubagentResultDelivering
 	60,  // 96: frontend.v1.FeedSubagentResult.delivered:type_name -> frontend.v1.FeedSubagentResultDelivered
 	61,  // 97: frontend.v1.FeedSubagentResult.undelivered:type_name -> frontend.v1.FeedSubagentResultUndelivered
-	503, // 98: frontend.v1.FeedSubagentResultReport.prose:type_name -> frontend.v1.ParsedProse
+	505, // 98: frontend.v1.FeedSubagentResultReport.prose:type_name -> frontend.v1.ParsedProse
 	62,  // 99: frontend.v1.FeedSubagentResultUndelivered.reason:type_name -> frontend.v1.FeedSubagentResultUndeliveredReason
 	64,  // 100: frontend.v1.FeedPlan.planning:type_name -> frontend.v1.FeedPlanPlanning
 	65,  // 101: frontend.v1.FeedPlan.planned:type_name -> frontend.v1.FeedPlanPlanned
 	68,  // 102: frontend.v1.FeedPlan.failed:type_name -> frontend.v1.FeedPlanFailed
 	66,  // 103: frontend.v1.FeedPlanPlanned.prose:type_name -> frontend.v1.FeedPlanProse
 	67,  // 104: frontend.v1.FeedPlanPlanned.edit:type_name -> frontend.v1.FeedPlanEditTarget
-	503, // 105: frontend.v1.FeedPlanProse.prose:type_name -> frontend.v1.ParsedProse
+	505, // 105: frontend.v1.FeedPlanProse.prose:type_name -> frontend.v1.ParsedProse
 	176, // 106: frontend.v1.FeedPlanFailed.marker:type_name -> frontend.v1.FeedOutcomeMarker
 	70,  // 107: frontend.v1.FeedFindings.heading:type_name -> frontend.v1.FeedFindingsHeading
 	71,  // 108: frontend.v1.FeedFindings.rows:type_name -> frontend.v1.FeedFindingsRow
@@ -34764,7 +34948,7 @@ var file_frontend_v1_feed_proto_depIdxs = []int32{
 	90,  // 131: frontend.v1.FeedResponseRevision.failed:type_name -> frontend.v1.FeedResponseRevisionFailed
 	0,   // 132: frontend.v1.FeedResponseAnswer.prompt:type_name -> frontend.v1.FeedId
 	176, // 133: frontend.v1.FeedResponseNotice.marker:type_name -> frontend.v1.FeedOutcomeMarker
-	510, // 134: frontend.v1.FeedResponseNotice.synthesized:type_name -> conversation.v1.AgentResponseSynthesizedNotice
+	512, // 134: frontend.v1.FeedResponseNotice.synthesized:type_name -> conversation.v1.AgentResponseSynthesizedNotice
 	192, // 135: frontend.v1.FeedResponseNotice.sign_in:type_name -> frontend.v1.FeedOutcomeSignIn
 	97,  // 136: frontend.v1.FeedResponseUpdate.prose:type_name -> frontend.v1.FeedResponseProse
 	95,  // 137: frontend.v1.FeedResponseUpdate.reveal_pace:type_name -> frontend.v1.FeedResponseRevealPace
@@ -34772,8 +34956,8 @@ var file_frontend_v1_feed_proto_depIdxs = []int32{
 	95,  // 139: frontend.v1.FeedResponseSuccess.reveal_pace:type_name -> frontend.v1.FeedResponseRevealPace
 	97,  // 140: frontend.v1.FeedResponseError.prose:type_name -> frontend.v1.FeedResponseProse
 	192, // 141: frontend.v1.FeedResponseError.sign_in:type_name -> frontend.v1.FeedOutcomeSignIn
-	503, // 142: frontend.v1.FeedResponseProse.prose:type_name -> frontend.v1.ParsedProse
-	502, // 143: frontend.v1.FeedResponseUsageStamp.heat:type_name -> frontend.v1.TokenHeat
+	505, // 142: frontend.v1.FeedResponseProse.prose:type_name -> frontend.v1.ParsedProse
+	504, // 143: frontend.v1.FeedResponseUsageStamp.heat:type_name -> frontend.v1.TokenHeat
 	105, // 144: frontend.v1.FeedSimpleToolCall.name:type_name -> frontend.v1.FeedToolCallName
 	106, // 145: frontend.v1.FeedSimpleToolCall.input:type_name -> frontend.v1.FeedToolCallInput
 	112, // 146: frontend.v1.FeedSimpleToolCall.running:type_name -> frontend.v1.FeedToolCallRunning
@@ -34849,10 +35033,10 @@ var file_frontend_v1_feed_proto_depIdxs = []int32{
 	153, // 216: frontend.v1.FeedTurnEndedErrored.model_not_found:type_name -> frontend.v1.FeedTurnErrorModelNotFound
 	154, // 217: frontend.v1.FeedTurnEndedErrored.oauth_org_not_allowed:type_name -> frontend.v1.FeedTurnErrorOauthOrgNotAllowed
 	155, // 218: frontend.v1.FeedTurnEndedErrored.max_output_tokens:type_name -> frontend.v1.FeedTurnErrorMaxOutputTokens
-	511, // 219: frontend.v1.FeedTurnEndedErrored.max_turns:type_name -> frontend.v1.FailureVendorMaxTurns
-	512, // 220: frontend.v1.FeedTurnEndedErrored.max_budget:type_name -> frontend.v1.FailureVendorMaxBudget
-	513, // 221: frontend.v1.FeedTurnEndedErrored.execution_error:type_name -> frontend.v1.FailureVendorExecutionError
-	514, // 222: frontend.v1.FeedTurnEndedErrored.turn_failed:type_name -> frontend.v1.FailureVendorTurnFailed
+	513, // 219: frontend.v1.FeedTurnEndedErrored.max_turns:type_name -> frontend.v1.FailureVendorMaxTurns
+	514, // 220: frontend.v1.FeedTurnEndedErrored.max_budget:type_name -> frontend.v1.FailureVendorMaxBudget
+	515, // 221: frontend.v1.FeedTurnEndedErrored.execution_error:type_name -> frontend.v1.FailureVendorExecutionError
+	516, // 222: frontend.v1.FeedTurnEndedErrored.turn_failed:type_name -> frontend.v1.FailureVendorTurnFailed
 	151, // 223: frontend.v1.FeedTurnEndedErrored.stop_hook_prevented:type_name -> frontend.v1.FeedTurnErrorStopHookPrevented
 	150, // 224: frontend.v1.FeedTurnEndedErrored.agent_process_died:type_name -> frontend.v1.FeedTurnErrorAgentProcessDied
 	166, // 225: frontend.v1.FeedTurnEndedErrored.unreachable:type_name -> frontend.v1.FeedTurnErrorUnreachable
@@ -34883,7 +35067,7 @@ var file_frontend_v1_feed_proto_depIdxs = []int32{
 	194, // 250: frontend.v1.FeedOutcomeZettelFaultExpansion.what_died:type_name -> frontend.v1.FeedOutcomeWhatDied
 	199, // 251: frontend.v1.FeedOutcomeZettelFaultExpansion.restarted:type_name -> frontend.v1.FeedOutcomeRestarted
 	193, // 252: frontend.v1.FeedOutcomeZettelFaultExpansion.resend:type_name -> frontend.v1.FeedOutcomeResend
-	515, // 253: frontend.v1.FeedOutcomeResend.said:type_name -> conversation.v1.UserSaid
+	517, // 253: frontend.v1.FeedOutcomeResend.said:type_name -> conversation.v1.UserSaid
 	195, // 254: frontend.v1.FeedOutcomeWhatDied.query:type_name -> frontend.v1.FeedOutcomeQueryDied
 	196, // 255: frontend.v1.FeedOutcomeWhatDied.process:type_name -> frontend.v1.FeedOutcomeProcessDied
 	197, // 256: frontend.v1.FeedOutcomeQueryDied.line:type_name -> frontend.v1.FeedOutcomeDeathLine
@@ -34974,308 +35158,313 @@ var file_frontend_v1_feed_proto_depIdxs = []int32{
 	279, // 341: frontend.v1.FeedUserPromptBlock.image:type_name -> frontend.v1.FeedImageBlock
 	280, // 342: frontend.v1.FeedUserPromptBlock.unsupported:type_name -> frontend.v1.FeedUnsupportedBlock
 	281, // 343: frontend.v1.FeedUserPromptBlock.quote:type_name -> frontend.v1.FeedQuoteBlock
-	503, // 344: frontend.v1.FeedTextBlock.prose:type_name -> frontend.v1.ParsedProse
+	505, // 344: frontend.v1.FeedTextBlock.prose:type_name -> frontend.v1.ParsedProse
 	0,   // 345: frontend.v1.FeedQuoteBlock.quoted_row:type_name -> frontend.v1.FeedId
 	287, // 346: frontend.v1.FeedAgentPrompt.address:type_name -> frontend.v1.FeedAgentPromptAddress
-	302, // 347: frontend.v1.FeedAgentPrompt.body:type_name -> frontend.v1.FeedAgentPromptBody
+	304, // 347: frontend.v1.FeedAgentPrompt.body:type_name -> frontend.v1.FeedAgentPromptBody
 	283, // 348: frontend.v1.FeedAgentPrompt.queued_to_live:type_name -> frontend.v1.FeedAgentPromptQueuedToLive
 	284, // 349: frontend.v1.FeedAgentPrompt.resumed_recipient:type_name -> frontend.v1.FeedAgentPromptResumedRecipient
 	285, // 350: frontend.v1.FeedAgentPrompt.refused:type_name -> frontend.v1.FeedAgentPromptRefused
 	286, // 351: frontend.v1.FeedAgentPromptRefused.reason:type_name -> frontend.v1.FeedAgentPromptRefusalReason
 	288, // 352: frontend.v1.FeedAgentPromptAddress.name:type_name -> frontend.v1.FeedAgentPromptAddressName
 	289, // 353: frontend.v1.FeedAgentPromptAddress.sent:type_name -> frontend.v1.FeedAgentPromptAddressSent
-	290, // 354: frontend.v1.FeedAgentPromptAddress.received:type_name -> frontend.v1.FeedAgentPromptAddressReceived
-	294, // 355: frontend.v1.FeedAgentPromptAddressSent.agent:type_name -> frontend.v1.FeedAgentPromptAddressAgent
-	298, // 356: frontend.v1.FeedAgentPromptAddressSent.peer_session:type_name -> frontend.v1.FeedAgentPromptAddressPeerSession
-	301, // 357: frontend.v1.FeedAgentPromptAddressSent.unclassified:type_name -> frontend.v1.FeedAgentPromptAddressUnclassified
-	294, // 358: frontend.v1.FeedAgentPromptAddressReceived.agent:type_name -> frontend.v1.FeedAgentPromptAddressAgent
-	291, // 359: frontend.v1.FeedAgentPromptAddressReceived.workspace:type_name -> frontend.v1.FeedAgentPromptAddressWorkspace
-	292, // 360: frontend.v1.FeedAgentPromptAddressWorkspace.named:type_name -> frontend.v1.FeedAgentPromptAddressWorkspaceNamed
-	293, // 361: frontend.v1.FeedAgentPromptAddressWorkspace.unnamed:type_name -> frontend.v1.FeedAgentPromptAddressWorkspaceUnnamed
-	295, // 362: frontend.v1.FeedAgentPromptAddressAgent.main_agent:type_name -> frontend.v1.FeedAgentPromptAddressAgentMain
-	296, // 363: frontend.v1.FeedAgentPromptAddressAgent.named:type_name -> frontend.v1.FeedAgentPromptAddressAgentNamed
-	297, // 364: frontend.v1.FeedAgentPromptAddressAgent.identified:type_name -> frontend.v1.FeedAgentPromptAddressAgentIdentified
-	299, // 365: frontend.v1.FeedAgentPromptAddressPeerSession.workspace:type_name -> frontend.v1.FeedAgentPromptAddressPeerSessionWorkspace
-	300, // 366: frontend.v1.FeedAgentPromptAddressPeerSession.unresolved:type_name -> frontend.v1.FeedAgentPromptAddressPeerSessionUnresolved
-	303, // 367: frontend.v1.FeedAgentPromptBody.blocks:type_name -> frontend.v1.FeedAgentPromptBlock
-	278, // 368: frontend.v1.FeedAgentPromptBlock.text:type_name -> frontend.v1.FeedTextBlock
-	279, // 369: frontend.v1.FeedAgentPromptBlock.image:type_name -> frontend.v1.FeedImageBlock
-	280, // 370: frontend.v1.FeedAgentPromptBlock.unsupported:type_name -> frontend.v1.FeedUnsupportedBlock
-	281, // 371: frontend.v1.FeedAgentPromptBlock.quote:type_name -> frontend.v1.FeedQuoteBlock
-	305, // 372: frontend.v1.FeedColdGate.standing:type_name -> frontend.v1.FeedColdGateStanding
-	311, // 373: frontend.v1.FeedColdGate.resolved:type_name -> frontend.v1.FeedColdGateResolved
-	306, // 374: frontend.v1.FeedColdGateStanding.context_tokens:type_name -> frontend.v1.FeedColdGateContextTokens
-	307, // 375: frontend.v1.FeedColdGateStanding.last_request:type_name -> frontend.v1.FeedColdGateLastRequest
-	308, // 376: frontend.v1.FeedColdGateStanding.model:type_name -> frontend.v1.FeedColdGateModel
-	309, // 377: frontend.v1.FeedColdGateStanding.compact:type_name -> frontend.v1.FeedColdGateCompactMenu
-	516, // 378: frontend.v1.FeedColdGateModel.model:type_name -> conversation.v1.AgentModel
-	310, // 379: frontend.v1.FeedColdGateCompactMenu.models:type_name -> frontend.v1.FeedColdGateModelOption
-	517, // 380: frontend.v1.FeedColdGateCompactMenu.scopes:type_name -> conversation.v1.SessionCompactScope
-	516, // 381: frontend.v1.FeedColdGateModelOption.model:type_name -> conversation.v1.AgentModel
-	312, // 382: frontend.v1.FeedColdGateResolved.pay:type_name -> frontend.v1.FeedColdGateResolvedPay
-	313, // 383: frontend.v1.FeedColdGateResolved.clear:type_name -> frontend.v1.FeedColdGateResolvedClear
-	314, // 384: frontend.v1.FeedColdGateResolved.compact:type_name -> frontend.v1.FeedColdGateResolvedCompact
-	308, // 385: frontend.v1.FeedColdGateResolvedCompact.model:type_name -> frontend.v1.FeedColdGateModel
-	517, // 386: frontend.v1.FeedColdGateResolvedCompact.scope:type_name -> conversation.v1.SessionCompactScope
-	316, // 387: frontend.v1.FeedSessionSeparation.label:type_name -> frontend.v1.FeedSessionSeparationLabel
-	320, // 388: frontend.v1.FeedSessionSeparation.cleared:type_name -> frontend.v1.FeedContextCutCleared
-	321, // 389: frontend.v1.FeedSessionSeparation.compacted:type_name -> frontend.v1.FeedContextCutCompacted
-	324, // 390: frontend.v1.FeedSessionSeparation.worktree_entered:type_name -> frontend.v1.FeedWorktreeEntered
-	325, // 391: frontend.v1.FeedSessionSeparation.worktree_left:type_name -> frontend.v1.FeedWorktreeLeft
-	383, // 392: frontend.v1.FeedSessionSeparation.compaction_failed:type_name -> frontend.v1.FeedContextCutCompactionFailed
-	318, // 393: frontend.v1.FeedSessionSeparation.forked:type_name -> frontend.v1.FeedContextForked
-	317, // 394: frontend.v1.FeedSessionSeparation.tokens:type_name -> frontend.v1.FeedContextCutTokens
-	319, // 395: frontend.v1.FeedContextForked.source:type_name -> frontend.v1.FeedContextForkedSource
-	518, // 396: frontend.v1.FeedContextForkedSource.workspace:type_name -> workspace.v1.WorkspaceRef
-	323, // 397: frontend.v1.FeedContextCutCompacted.summary:type_name -> frontend.v1.FeedContextCutSummary
-	322, // 398: frontend.v1.FeedContextCutCompacted.cold_read:type_name -> frontend.v1.FeedContextCutColdRead
-	519, // 399: frontend.v1.FeedContextCutColdRead.evidence:type_name -> frontend.v1.FailureCompactionColdRead
-	503, // 400: frontend.v1.FeedContextCutSummary.prose:type_name -> frontend.v1.ParsedProse
-	329, // 401: frontend.v1.FeedWorktreeEntered.path:type_name -> frontend.v1.FeedWorktreePath
-	330, // 402: frontend.v1.FeedWorktreeEntered.branch:type_name -> frontend.v1.FeedWorktreeBranch
-	326, // 403: frontend.v1.FeedWorktreeLeft.kept:type_name -> frontend.v1.FeedWorktreeKept
-	327, // 404: frontend.v1.FeedWorktreeLeft.removed:type_name -> frontend.v1.FeedWorktreeRemoved
-	329, // 405: frontend.v1.FeedWorktreeKept.path:type_name -> frontend.v1.FeedWorktreePath
-	328, // 406: frontend.v1.FeedWorktreeRemoved.discarded:type_name -> frontend.v1.FeedWorktreeDiscarded
-	332, // 407: frontend.v1.FeedChild.head:type_name -> frontend.v1.FeedChildHead
-	355, // 408: frontend.v1.FeedChild.summary:type_name -> frontend.v1.FeedChildSummary
-	333, // 409: frontend.v1.FeedChildHead.mark:type_name -> frontend.v1.FeedChildMark
-	338, // 410: frontend.v1.FeedChildHead.name:type_name -> frontend.v1.FeedChildName
-	340, // 411: frontend.v1.FeedChildHead.target:type_name -> frontend.v1.FeedChildTarget
-	342, // 412: frontend.v1.FeedChildHead.standing:type_name -> frontend.v1.FeedChildStanding
-	354, // 413: frontend.v1.FeedChildHead.runtime:type_name -> frontend.v1.FeedChildRuntime
-	334, // 414: frontend.v1.FeedChildMark.arm:type_name -> frontend.v1.FeedChildMarkArm
-	335, // 415: frontend.v1.FeedChildMark.one_shot:type_name -> frontend.v1.FeedChildMarkOneShot
-	336, // 416: frontend.v1.FeedChildMark.merge_turn:type_name -> frontend.v1.FeedChildMarkMergeTurn
-	337, // 417: frontend.v1.FeedChildMark.merge_paused:type_name -> frontend.v1.FeedChildMarkMergePaused
-	339, // 418: frontend.v1.FeedChildName.select:type_name -> frontend.v1.FeedChildNameSelect
-	518, // 419: frontend.v1.FeedChildNameSelect.target:type_name -> workspace.v1.WorkspaceRef
-	341, // 420: frontend.v1.FeedChildTarget.pull_request:type_name -> frontend.v1.FeedChildTargetPullRequest
-	343, // 421: frontend.v1.FeedChildStanding.open:type_name -> frontend.v1.FeedChildStandingOpen
-	344, // 422: frontend.v1.FeedChildStanding.merging:type_name -> frontend.v1.FeedChildStandingMerging
-	347, // 423: frontend.v1.FeedChildStanding.merged:type_name -> frontend.v1.FeedChildStandingMerged
-	348, // 424: frontend.v1.FeedChildStanding.finished:type_name -> frontend.v1.FeedChildStandingFinished
-	349, // 425: frontend.v1.FeedChildStanding.removed:type_name -> frontend.v1.FeedChildStandingRemoved
-	345, // 426: frontend.v1.FeedChildStandingMerging.waiting:type_name -> frontend.v1.FeedChildStandingMergingWaiting
-	346, // 427: frontend.v1.FeedChildStandingMerging.merging:type_name -> frontend.v1.FeedChildStandingMergingMerging
-	350, // 428: frontend.v1.FeedChildStandingMerged.version:type_name -> frontend.v1.FeedChildVersion
-	351, // 429: frontend.v1.FeedChildVersion.leading:type_name -> frontend.v1.FeedChildVersionLeading
-	352, // 430: frontend.v1.FeedChildVersion.incremented:type_name -> frontend.v1.FeedChildVersionIncremented
-	353, // 431: frontend.v1.FeedChildVersion.trailing:type_name -> frontend.v1.FeedChildVersionTrailing
-	356, // 432: frontend.v1.FeedChildSummary.short_summary:type_name -> frontend.v1.FeedChildShortSummary
-	357, // 433: frontend.v1.FeedChildSummary.long_summary:type_name -> frontend.v1.FeedChildLongSummary
-	361, // 434: frontend.v1.FeedMerge.head:type_name -> frontend.v1.FeedMergeHead
-	374, // 435: frontend.v1.FeedMerge.update:type_name -> frontend.v1.FeedMergeUpdate
-	378, // 436: frontend.v1.FeedMerge.success:type_name -> frontend.v1.FeedMergeSuccess
-	380, // 437: frontend.v1.FeedMerge.error:type_name -> frontend.v1.FeedMergeError
-	359, // 438: frontend.v1.FeedMerge.queue_offer:type_name -> frontend.v1.FeedMergeQueueOffer
-	360, // 439: frontend.v1.FeedMergeQueueOffer.headline:type_name -> frontend.v1.FeedMergeQueueOfferHeadline
-	367, // 440: frontend.v1.FeedMergeHead.glyph:type_name -> frontend.v1.FeedMergeGlyph
-	373, // 441: frontend.v1.FeedMergeHead.runtime:type_name -> frontend.v1.FeedMergeRuntime
-	384, // 442: frontend.v1.FeedMergeHead.fold:type_name -> frontend.v1.FeedMergeFold
-	363, // 443: frontend.v1.FeedMergeHead.version:type_name -> frontend.v1.FeedMergeVersion
-	368, // 444: frontend.v1.FeedMergeHead.branch_line:type_name -> frontend.v1.FeedMergeBranchLine
-	362, // 445: frontend.v1.FeedMergeHead.shared_bubble:type_name -> frontend.v1.FeedMergeSharedBubble
-	518, // 446: frontend.v1.FeedMergeSharedBubble.workspace:type_name -> workspace.v1.WorkspaceRef
-	0,   // 447: frontend.v1.FeedMergeSharedBubble.feed:type_name -> frontend.v1.FeedId
-	364, // 448: frontend.v1.FeedMergeVersion.leading:type_name -> frontend.v1.FeedMergeVersionLeading
-	365, // 449: frontend.v1.FeedMergeVersion.incremented:type_name -> frontend.v1.FeedMergeVersionIncremented
-	366, // 450: frontend.v1.FeedMergeVersion.trailing:type_name -> frontend.v1.FeedMergeVersionTrailing
-	369, // 451: frontend.v1.FeedMergeBranchLine.source:type_name -> frontend.v1.FeedMergeBranchLineSource
-	370, // 452: frontend.v1.FeedMergeBranchLine.target:type_name -> frontend.v1.FeedMergeBranchLineTarget
-	371, // 453: frontend.v1.FeedMergeBranchLineTarget.pull_request:type_name -> frontend.v1.FeedMergeBranchLineTargetPullRequest
-	376, // 454: frontend.v1.FeedMergeUpdate.waiting:type_name -> frontend.v1.FeedMergeUpdateWaiting
-	377, // 455: frontend.v1.FeedMergeUpdate.merging:type_name -> frontend.v1.FeedMergeUpdateMerging
-	375, // 456: frontend.v1.FeedMergeUpdate.paused:type_name -> frontend.v1.FeedMergeUpdatePaused
-	379, // 457: frontend.v1.FeedMergeSuccess.landed_on:type_name -> frontend.v1.FeedMergeLandedOn
-	381, // 458: frontend.v1.FeedMergeError.failed:type_name -> frontend.v1.FeedMergeFailed
-	382, // 459: frontend.v1.FeedMergeError.abandoned:type_name -> frontend.v1.FeedMergeAbandoned
-	176, // 460: frontend.v1.FeedContextCutCompactionFailed.marker:type_name -> frontend.v1.FeedOutcomeMarker
-	385, // 461: frontend.v1.FeedMergeFold.daemon:type_name -> frontend.v1.FeedMergeFoldByDaemon
-	386, // 462: frontend.v1.FeedMergeFold.reader:type_name -> frontend.v1.FeedMergeFoldByReader
-	388, // 463: frontend.v1.FeedMergeTab.label:type_name -> frontend.v1.FeedMergeTabLabel
-	395, // 464: frontend.v1.FeedMergeTab.queue:type_name -> frontend.v1.FeedMergeTabQueue
-	396, // 465: frontend.v1.FeedMergeTab.rebasing:type_name -> frontend.v1.FeedMergeTabRebasing
-	401, // 466: frontend.v1.FeedMergeTab.rebase_commit:type_name -> frontend.v1.FeedMergeTabRebaseCommit
-	407, // 467: frontend.v1.FeedMergeTab.tests:type_name -> frontend.v1.FeedMergeTabTests
-	408, // 468: frontend.v1.FeedMergeTab.tests_run:type_name -> frontend.v1.FeedMergeTabTestsRun
-	449, // 469: frontend.v1.FeedMergeTab.tests_run_fixing:type_name -> frontend.v1.FeedMergeTabTestsRunFixing
-	404, // 470: frontend.v1.FeedMergeTab.resolving_conflicts:type_name -> frontend.v1.FeedMergeTabResolvingConflicts
-	405, // 471: frontend.v1.FeedMergeTab.conflict_resolution:type_name -> frontend.v1.FeedMergeTabConflictResolution
-	448, // 472: frontend.v1.FeedMergeTab.fixing_tests:type_name -> frontend.v1.FeedMergeTabFixingTests
-	470, // 473: frontend.v1.FeedMergeTab.committing:type_name -> frontend.v1.FeedMergeTabCommitting
-	472, // 474: frontend.v1.FeedMergeTab.updating_main:type_name -> frontend.v1.FeedMergeTabUpdatingMain
-	476, // 475: frontend.v1.FeedMergeTab.hook_prompt:type_name -> frontend.v1.FeedMergeTabHookPrompt
-	477, // 476: frontend.v1.FeedMergeTab.hook_script:type_name -> frontend.v1.FeedMergeTabHookScript
-	403, // 477: frontend.v1.FeedMergeTabLabel.commit:type_name -> frontend.v1.FeedMergeRebaseCommitIdentity
-	392, // 478: frontend.v1.FeedMergeTabSettled.succeeded:type_name -> frontend.v1.FeedMergeTabSucceeded
-	394, // 479: frontend.v1.FeedMergeTabSettled.failed:type_name -> frontend.v1.FeedMergeTabFailed
-	389, // 480: frontend.v1.FeedMergeTabQueue.live:type_name -> frontend.v1.FeedMergeTabLive
-	390, // 481: frontend.v1.FeedMergeTabQueue.settled:type_name -> frontend.v1.FeedMergeTabSettled
-	391, // 482: frontend.v1.FeedMergeTabQueue.on_hold:type_name -> frontend.v1.FeedMergeTabHeld
-	484, // 483: frontend.v1.FeedMergeTabQueue.queue:type_name -> frontend.v1.FeedMergeQueue
-	389, // 484: frontend.v1.FeedMergeTabRebasing.live:type_name -> frontend.v1.FeedMergeTabLive
-	390, // 485: frontend.v1.FeedMergeTabRebasing.settled:type_name -> frontend.v1.FeedMergeTabSettled
-	393, // 486: frontend.v1.FeedMergeTabRebasing.waiting_on_user:type_name -> frontend.v1.FeedMergeTabWaitingOnUser
-	391, // 487: frontend.v1.FeedMergeTabRebasing.on_hold:type_name -> frontend.v1.FeedMergeTabHeld
-	397, // 488: frontend.v1.FeedMergeTabRebasing.progress:type_name -> frontend.v1.FeedMergeRebaseProgress
-	398, // 489: frontend.v1.FeedMergeTabRebasing.lines:type_name -> frontend.v1.FeedMergeRebaseLine
-	399, // 490: frontend.v1.FeedMergeRebaseLine.replaying:type_name -> frontend.v1.FeedMergeRebaseReplaying
-	400, // 491: frontend.v1.FeedMergeRebaseReplaying.target:type_name -> frontend.v1.FeedMergeRebaseTarget
-	518, // 492: frontend.v1.FeedMergeRebaseTarget.workspace:type_name -> workspace.v1.WorkspaceRef
-	402, // 493: frontend.v1.FeedMergeTabRebaseCommit.pending:type_name -> frontend.v1.FeedMergeRebaseCommitPending
-	389, // 494: frontend.v1.FeedMergeTabRebaseCommit.live:type_name -> frontend.v1.FeedMergeTabLive
-	393, // 495: frontend.v1.FeedMergeTabRebaseCommit.waiting_on_user:type_name -> frontend.v1.FeedMergeTabWaitingOnUser
-	390, // 496: frontend.v1.FeedMergeTabRebaseCommit.settled:type_name -> frontend.v1.FeedMergeTabSettled
-	391, // 497: frontend.v1.FeedMergeTabRebaseCommit.on_hold:type_name -> frontend.v1.FeedMergeTabHeld
-	398, // 498: frontend.v1.FeedMergeTabRebaseCommit.lines:type_name -> frontend.v1.FeedMergeRebaseLine
-	389, // 499: frontend.v1.FeedMergeTabResolvingConflicts.live:type_name -> frontend.v1.FeedMergeTabLive
-	390, // 500: frontend.v1.FeedMergeTabResolvingConflicts.settled:type_name -> frontend.v1.FeedMergeTabSettled
-	393, // 501: frontend.v1.FeedMergeTabResolvingConflicts.waiting_on_user:type_name -> frontend.v1.FeedMergeTabWaitingOnUser
-	391, // 502: frontend.v1.FeedMergeTabResolvingConflicts.on_hold:type_name -> frontend.v1.FeedMergeTabHeld
-	389, // 503: frontend.v1.FeedMergeTabConflictResolution.live:type_name -> frontend.v1.FeedMergeTabLive
-	393, // 504: frontend.v1.FeedMergeTabConflictResolution.waiting_on_user:type_name -> frontend.v1.FeedMergeTabWaitingOnUser
-	390, // 505: frontend.v1.FeedMergeTabConflictResolution.settled:type_name -> frontend.v1.FeedMergeTabSettled
-	391, // 506: frontend.v1.FeedMergeTabConflictResolution.on_hold:type_name -> frontend.v1.FeedMergeTabHeld
-	406, // 507: frontend.v1.FeedMergeTabConflictResolution.files:type_name -> frontend.v1.FeedMergeConflictFile
-	389, // 508: frontend.v1.FeedMergeTabTests.live:type_name -> frontend.v1.FeedMergeTabLive
-	390, // 509: frontend.v1.FeedMergeTabTests.settled:type_name -> frontend.v1.FeedMergeTabSettled
-	393, // 510: frontend.v1.FeedMergeTabTests.waiting_on_user:type_name -> frontend.v1.FeedMergeTabWaitingOnUser
-	391, // 511: frontend.v1.FeedMergeTabTests.on_hold:type_name -> frontend.v1.FeedMergeTabHeld
-	389, // 512: frontend.v1.FeedMergeTabTestsRun.live:type_name -> frontend.v1.FeedMergeTabLive
-	390, // 513: frontend.v1.FeedMergeTabTestsRun.settled:type_name -> frontend.v1.FeedMergeTabSettled
-	391, // 514: frontend.v1.FeedMergeTabTestsRun.on_hold:type_name -> frontend.v1.FeedMergeTabHeld
-	409, // 515: frontend.v1.FeedMergeTabTestsRun.output:type_name -> frontend.v1.FeedMergeTestsRunOutput
-	453, // 516: frontend.v1.FeedMergeTestsRunOutput.suites:type_name -> frontend.v1.FeedMergeTestSuite
-	450, // 517: frontend.v1.FeedMergeTestsRunOutput.log:type_name -> frontend.v1.FeedMergeTestLog
-	441, // 518: frontend.v1.FeedMergeTestsRunOutput.seat_wait:type_name -> frontend.v1.FeedMergeTestsRunSeatWait
-	411, // 519: frontend.v1.FeedLanding.head:type_name -> frontend.v1.FeedLandingHead
-	389, // 520: frontend.v1.FeedLanding.live:type_name -> frontend.v1.FeedMergeTabLive
-	390, // 521: frontend.v1.FeedLanding.settled:type_name -> frontend.v1.FeedMergeTabSettled
-	414, // 522: frontend.v1.FeedLanding.tabs:type_name -> frontend.v1.FeedLandingTab
-	412, // 523: frontend.v1.FeedLandingHead.label:type_name -> frontend.v1.FeedLandingLabel
-	413, // 524: frontend.v1.FeedLandingHead.badge:type_name -> frontend.v1.FeedLandingBadge
-	415, // 525: frontend.v1.FeedLandingTab.id:type_name -> frontend.v1.FeedLandingTabId
-	416, // 526: frontend.v1.FeedLandingTab.testing:type_name -> frontend.v1.FeedFixGate
-	418, // 527: frontend.v1.FeedLandingTab.reloading:type_name -> frontend.v1.FeedHotReload
-	417, // 528: frontend.v1.FeedFixGate.head:type_name -> frontend.v1.FeedFixGateHead
-	389, // 529: frontend.v1.FeedFixGate.live:type_name -> frontend.v1.FeedMergeTabLive
-	390, // 530: frontend.v1.FeedFixGate.settled:type_name -> frontend.v1.FeedMergeTabSettled
-	409, // 531: frontend.v1.FeedFixGate.output:type_name -> frontend.v1.FeedMergeTestsRunOutput
-	372, // 532: frontend.v1.FeedFixGateHead.label:type_name -> frontend.v1.FeedFixGateLabel
-	419, // 533: frontend.v1.FeedHotReload.head:type_name -> frontend.v1.FeedHotReloadHead
-	389, // 534: frontend.v1.FeedHotReload.live:type_name -> frontend.v1.FeedMergeTabLive
-	390, // 535: frontend.v1.FeedHotReload.settled:type_name -> frontend.v1.FeedMergeTabSettled
-	428, // 536: frontend.v1.FeedHotReload.steps:type_name -> frontend.v1.FeedHotReloadStep
-	421, // 537: frontend.v1.FeedHotReload.services:type_name -> frontend.v1.FeedHotReloadService
-	420, // 538: frontend.v1.FeedHotReloadHead.label:type_name -> frontend.v1.FeedHotReloadLabel
-	422, // 539: frontend.v1.FeedHotReloadService.name:type_name -> frontend.v1.FeedHotReloadServiceName
-	432, // 540: frontend.v1.FeedHotReloadService.state:type_name -> frontend.v1.FeedHotReloadState
-	423, // 541: frontend.v1.FeedHotReloadService.summary:type_name -> frontend.v1.FeedHotReloadServiceSummary
-	424, // 542: frontend.v1.FeedHotReloadService.about:type_name -> frontend.v1.FeedHotReloadServiceAbout
-	425, // 543: frontend.v1.FeedHotReloadService.builds:type_name -> frontend.v1.FeedHotReloadBuilds
-	428, // 544: frontend.v1.FeedHotReloadService.steps:type_name -> frontend.v1.FeedHotReloadStep
-	430, // 545: frontend.v1.FeedHotReloadService.instances:type_name -> frontend.v1.FeedHotReloadInstance
-	426, // 546: frontend.v1.FeedHotReloadBuilds.previous:type_name -> frontend.v1.FeedHotReloadBuildPrevious
-	427, // 547: frontend.v1.FeedHotReloadBuilds.fresh:type_name -> frontend.v1.FeedHotReloadBuildFresh
-	429, // 548: frontend.v1.FeedHotReloadStep.name:type_name -> frontend.v1.FeedHotReloadStepName
-	432, // 549: frontend.v1.FeedHotReloadStep.state:type_name -> frontend.v1.FeedHotReloadState
-	431, // 550: frontend.v1.FeedHotReloadInstance.name:type_name -> frontend.v1.FeedHotReloadInstanceName
-	432, // 551: frontend.v1.FeedHotReloadInstance.state:type_name -> frontend.v1.FeedHotReloadState
-	434, // 552: frontend.v1.FeedHotReloadState.scheduled:type_name -> frontend.v1.FeedHotReloadScheduled
-	435, // 553: frontend.v1.FeedHotReloadState.running:type_name -> frontend.v1.FeedHotReloadRunning
-	436, // 554: frontend.v1.FeedHotReloadState.waiting:type_name -> frontend.v1.FeedHotReloadWaiting
-	437, // 555: frontend.v1.FeedHotReloadState.done:type_name -> frontend.v1.FeedHotReloadDone
-	438, // 556: frontend.v1.FeedHotReloadState.unchanged:type_name -> frontend.v1.FeedHotReloadUnchanged
-	439, // 557: frontend.v1.FeedHotReloadState.failed:type_name -> frontend.v1.FeedHotReloadFailed
-	440, // 558: frontend.v1.FeedHotReloadState.skipped:type_name -> frontend.v1.FeedHotReloadSkipped
-	433, // 559: frontend.v1.FeedHotReloadScheduled.words:type_name -> frontend.v1.FeedHotReloadWords
-	433, // 560: frontend.v1.FeedHotReloadRunning.words:type_name -> frontend.v1.FeedHotReloadWords
-	433, // 561: frontend.v1.FeedHotReloadWaiting.words:type_name -> frontend.v1.FeedHotReloadWords
-	433, // 562: frontend.v1.FeedHotReloadDone.words:type_name -> frontend.v1.FeedHotReloadWords
-	433, // 563: frontend.v1.FeedHotReloadUnchanged.words:type_name -> frontend.v1.FeedHotReloadWords
-	433, // 564: frontend.v1.FeedHotReloadFailed.words:type_name -> frontend.v1.FeedHotReloadWords
-	433, // 565: frontend.v1.FeedHotReloadSkipped.words:type_name -> frontend.v1.FeedHotReloadWords
-	442, // 566: frontend.v1.FeedMergeTestsRunSeatWait.ceiling:type_name -> frontend.v1.FeedMergeTestsRunSeatWaitCeiling
-	443, // 567: frontend.v1.FeedMergeTestsRunSeatWait.memory:type_name -> frontend.v1.FeedMergeTestsRunSeatWaitMemory
-	444, // 568: frontend.v1.FeedMergeTestsRunSeatWait.outranked:type_name -> frontend.v1.FeedMergeTestsRunSeatWaitOutranked
-	445, // 569: frontend.v1.FeedMergeTestsRunSeatWait.holders:type_name -> frontend.v1.FeedMergeTestsRunSeatHolder
-	446, // 570: frontend.v1.FeedMergeTestsRunSeatHolder.workspace:type_name -> frontend.v1.FeedMergeTestsRunSeatHolderWorkspace
-	447, // 571: frontend.v1.FeedMergeTestsRunSeatHolder.outside:type_name -> frontend.v1.FeedMergeTestsRunSeatHolderOutside
-	389, // 572: frontend.v1.FeedMergeTabFixingTests.live:type_name -> frontend.v1.FeedMergeTabLive
-	390, // 573: frontend.v1.FeedMergeTabFixingTests.settled:type_name -> frontend.v1.FeedMergeTabSettled
-	393, // 574: frontend.v1.FeedMergeTabFixingTests.waiting_on_user:type_name -> frontend.v1.FeedMergeTabWaitingOnUser
-	391, // 575: frontend.v1.FeedMergeTabFixingTests.on_hold:type_name -> frontend.v1.FeedMergeTabHeld
-	389, // 576: frontend.v1.FeedMergeTabTestsRunFixing.live:type_name -> frontend.v1.FeedMergeTabLive
-	390, // 577: frontend.v1.FeedMergeTabTestsRunFixing.settled:type_name -> frontend.v1.FeedMergeTabSettled
-	393, // 578: frontend.v1.FeedMergeTabTestsRunFixing.waiting_on_user:type_name -> frontend.v1.FeedMergeTabWaitingOnUser
-	391, // 579: frontend.v1.FeedMergeTabTestsRunFixing.on_hold:type_name -> frontend.v1.FeedMergeTabHeld
-	469, // 580: frontend.v1.FeedMergeTabTestsRunFixing.attempt:type_name -> frontend.v1.FeedMergeFixAttempt
-	451, // 581: frontend.v1.FeedMergeTestLog.token:type_name -> frontend.v1.FeedMergeTestLogToken
-	452, // 582: frontend.v1.FeedMergeTestLog.label:type_name -> frontend.v1.FeedMergeTestLogLabel
-	458, // 583: frontend.v1.FeedMergeTestSuite.running:type_name -> frontend.v1.FeedMergeTestSuiteRunning
-	462, // 584: frontend.v1.FeedMergeTestSuite.passed:type_name -> frontend.v1.FeedMergeTestSuitePassed
-	463, // 585: frontend.v1.FeedMergeTestSuite.failed:type_name -> frontend.v1.FeedMergeTestSuiteFailed
-	466, // 586: frontend.v1.FeedMergeTestSuite.reused:type_name -> frontend.v1.FeedMergeTestSuiteReused
-	464, // 587: frontend.v1.FeedMergeTestSuite.waiting:type_name -> frontend.v1.FeedMergeTestSuiteWaiting
-	465, // 588: frontend.v1.FeedMergeTestSuite.not_run:type_name -> frontend.v1.FeedMergeTestSuiteNotRun
-	468, // 589: frontend.v1.FeedMergeTestSuite.output:type_name -> frontend.v1.FeedMergeTestSpan
-	457, // 590: frontend.v1.FeedMergeTestSuite.counts:type_name -> frontend.v1.FeedMergeTestCounts
-	454, // 591: frontend.v1.FeedMergeTestSuite.output_stored:type_name -> frontend.v1.FeedMergeTestSuiteOutputStored
-	456, // 592: frontend.v1.FeedMergeTestsRunPaintedOutput.suites:type_name -> frontend.v1.FeedMergeTestSuitePaintedOutput
-	468, // 593: frontend.v1.FeedMergeTestSuitePaintedOutput.spans:type_name -> frontend.v1.FeedMergeTestSpan
-	459, // 594: frontend.v1.FeedMergeTestSuiteRunning.unreported:type_name -> frontend.v1.FeedMergeTestSuiteRunningUnreported
-	460, // 595: frontend.v1.FeedMergeTestSuiteRunning.passing:type_name -> frontend.v1.FeedMergeTestSuiteRunningPassing
-	461, // 596: frontend.v1.FeedMergeTestSuiteRunning.failing:type_name -> frontend.v1.FeedMergeTestSuiteRunningFailing
-	467, // 597: frontend.v1.FeedMergeTestSuiteReused.source:type_name -> frontend.v1.FeedMergeTestSuiteReusedSource
-	389, // 598: frontend.v1.FeedMergeTabCommitting.live:type_name -> frontend.v1.FeedMergeTabLive
-	390, // 599: frontend.v1.FeedMergeTabCommitting.settled:type_name -> frontend.v1.FeedMergeTabSettled
-	391, // 600: frontend.v1.FeedMergeTabCommitting.on_hold:type_name -> frontend.v1.FeedMergeTabHeld
-	471, // 601: frontend.v1.FeedMergeTabCommitting.subject:type_name -> frontend.v1.FeedMergeCommitSubject
-	389, // 602: frontend.v1.FeedMergeTabUpdatingMain.live:type_name -> frontend.v1.FeedMergeTabLive
-	390, // 603: frontend.v1.FeedMergeTabUpdatingMain.settled:type_name -> frontend.v1.FeedMergeTabSettled
-	391, // 604: frontend.v1.FeedMergeTabUpdatingMain.on_hold:type_name -> frontend.v1.FeedMergeTabHeld
-	473, // 605: frontend.v1.FeedMergeTabUpdatingMain.step:type_name -> frontend.v1.FeedMergeUpdatingMainStep
-	474, // 606: frontend.v1.FeedMergeUpdatingMainStep.fetching:type_name -> frontend.v1.FeedMergeUpdatingMainFetching
-	475, // 607: frontend.v1.FeedMergeUpdatingMainStep.fast_forwarding:type_name -> frontend.v1.FeedMergeUpdatingMainFastForwarding
-	389, // 608: frontend.v1.FeedMergeTabHookPrompt.live:type_name -> frontend.v1.FeedMergeTabLive
-	390, // 609: frontend.v1.FeedMergeTabHookPrompt.settled:type_name -> frontend.v1.FeedMergeTabSettled
-	391, // 610: frontend.v1.FeedMergeTabHookPrompt.on_hold:type_name -> frontend.v1.FeedMergeTabHeld
-	389, // 611: frontend.v1.FeedMergeTabHookScript.live:type_name -> frontend.v1.FeedMergeTabLive
-	390, // 612: frontend.v1.FeedMergeTabHookScript.settled:type_name -> frontend.v1.FeedMergeTabSettled
-	391, // 613: frontend.v1.FeedMergeTabHookScript.on_hold:type_name -> frontend.v1.FeedMergeTabHeld
-	478, // 614: frontend.v1.FeedMergeTabHookScript.path:type_name -> frontend.v1.FeedMergeHookScriptPath
-	479, // 615: frontend.v1.FeedMergeTabHookScript.log:type_name -> frontend.v1.FeedMergeHookScriptLog
-	480, // 616: frontend.v1.FeedMergeTabHookScript.tail:type_name -> frontend.v1.FeedMergeHookScriptLine
-	481, // 617: frontend.v1.FeedMergeTabHookScript.exit:type_name -> frontend.v1.FeedMergeHookScriptExit
-	482, // 618: frontend.v1.FeedMergeHookScriptExit.exited:type_name -> frontend.v1.FeedMergeHookScriptExited
-	483, // 619: frontend.v1.FeedMergeHookScriptExit.timed_out:type_name -> frontend.v1.FeedMergeHookScriptTimedOut
-	486, // 620: frontend.v1.FeedMergeQueue.ahead:type_name -> frontend.v1.FeedMergeQueueEntry
-	486, // 621: frontend.v1.FeedMergeQueue.current:type_name -> frontend.v1.FeedMergeQueueEntry
-	486, // 622: frontend.v1.FeedMergeQueue.behind:type_name -> frontend.v1.FeedMergeQueueEntry
-	485, // 623: frontend.v1.FeedMergeQueue.paused:type_name -> frontend.v1.FeedMergeQueuePaused
-	488, // 624: frontend.v1.FeedMergeQueueEntry.workspace:type_name -> frontend.v1.FeedMergeQueueWorkspace
-	489, // 625: frontend.v1.FeedMergeQueueEntry.label:type_name -> frontend.v1.FeedMergeQueueLabel
-	490, // 626: frontend.v1.FeedMergeQueueEntry.merging:type_name -> frontend.v1.FeedMergeQueueMerging
-	491, // 627: frontend.v1.FeedMergeQueueEntry.waiting:type_name -> frontend.v1.FeedMergeQueueWaiting
-	487, // 628: frontend.v1.FeedMergeQueueEntry.target:type_name -> frontend.v1.FeedMergeQueueTarget
-	518, // 629: frontend.v1.FeedMergeQueueWorkspace.ref:type_name -> workspace.v1.WorkspaceRef
-	388, // 630: frontend.v1.FeedMergeQueueMerging.active_tab:type_name -> frontend.v1.FeedMergeTabLabel
-	493, // 631: frontend.v1.FeedResponseQuestion.none:type_name -> frontend.v1.FeedResponseQuestionNone
-	494, // 632: frontend.v1.FeedResponseQuestion.asking:type_name -> frontend.v1.FeedResponseQuestionAsking
-	0,   // 633: frontend.v1.FeedResponseQuestionAsking.row:type_name -> frontend.v1.FeedId
-	496, // 634: frontend.v1.FeedResponseHighlight.none:type_name -> frontend.v1.FeedResponseHighlightNone
-	497, // 635: frontend.v1.FeedResponseHighlight.held:type_name -> frontend.v1.FeedResponseHighlightWords
-	497, // 636: frontend.v1.FeedResponseHighlight.taken:type_name -> frontend.v1.FeedResponseHighlightWords
-	0,   // 637: frontend.v1.FeedResponseHighlightWords.row:type_name -> frontend.v1.FeedId
-	499, // 638: frontend.v1.FeedComposerEntry.none:type_name -> frontend.v1.FeedComposerEntryNone
-	500, // 639: frontend.v1.FeedComposerEntry.node:type_name -> frontend.v1.FeedComposerEntryNode
-	0,   // 640: frontend.v1.FeedComposerEntryNode.row:type_name -> frontend.v1.FeedId
-	641, // [641:641] is the sub-list for method output_type
-	641, // [641:641] is the sub-list for method input_type
-	641, // [641:641] is the sub-list for extension type_name
-	641, // [641:641] is the sub-list for extension extendee
-	0,   // [0:641] is the sub-list for field type_name
+	292, // 354: frontend.v1.FeedAgentPromptAddress.received:type_name -> frontend.v1.FeedAgentPromptAddressReceived
+	296, // 355: frontend.v1.FeedAgentPromptAddressSent.agent:type_name -> frontend.v1.FeedAgentPromptAddressAgent
+	300, // 356: frontend.v1.FeedAgentPromptAddressSent.peer_session:type_name -> frontend.v1.FeedAgentPromptAddressPeerSession
+	303, // 357: frontend.v1.FeedAgentPromptAddressSent.unclassified:type_name -> frontend.v1.FeedAgentPromptAddressUnclassified
+	290, // 358: frontend.v1.FeedAgentPromptAddressSent.workspaces:type_name -> frontend.v1.FeedAgentPromptAddressWorkspaces
+	291, // 359: frontend.v1.FeedAgentPromptAddressWorkspaces.recipients:type_name -> frontend.v1.FeedAgentPromptAddressWorkspacesRecipient
+	288, // 360: frontend.v1.FeedAgentPromptAddressWorkspacesRecipient.name:type_name -> frontend.v1.FeedAgentPromptAddressName
+	283, // 361: frontend.v1.FeedAgentPromptAddressWorkspacesRecipient.queued_to_live:type_name -> frontend.v1.FeedAgentPromptQueuedToLive
+	285, // 362: frontend.v1.FeedAgentPromptAddressWorkspacesRecipient.refused:type_name -> frontend.v1.FeedAgentPromptRefused
+	296, // 363: frontend.v1.FeedAgentPromptAddressReceived.agent:type_name -> frontend.v1.FeedAgentPromptAddressAgent
+	293, // 364: frontend.v1.FeedAgentPromptAddressReceived.workspace:type_name -> frontend.v1.FeedAgentPromptAddressWorkspace
+	294, // 365: frontend.v1.FeedAgentPromptAddressWorkspace.named:type_name -> frontend.v1.FeedAgentPromptAddressWorkspaceNamed
+	295, // 366: frontend.v1.FeedAgentPromptAddressWorkspace.unnamed:type_name -> frontend.v1.FeedAgentPromptAddressWorkspaceUnnamed
+	297, // 367: frontend.v1.FeedAgentPromptAddressAgent.main_agent:type_name -> frontend.v1.FeedAgentPromptAddressAgentMain
+	298, // 368: frontend.v1.FeedAgentPromptAddressAgent.named:type_name -> frontend.v1.FeedAgentPromptAddressAgentNamed
+	299, // 369: frontend.v1.FeedAgentPromptAddressAgent.identified:type_name -> frontend.v1.FeedAgentPromptAddressAgentIdentified
+	301, // 370: frontend.v1.FeedAgentPromptAddressPeerSession.workspace:type_name -> frontend.v1.FeedAgentPromptAddressPeerSessionWorkspace
+	302, // 371: frontend.v1.FeedAgentPromptAddressPeerSession.unresolved:type_name -> frontend.v1.FeedAgentPromptAddressPeerSessionUnresolved
+	305, // 372: frontend.v1.FeedAgentPromptBody.blocks:type_name -> frontend.v1.FeedAgentPromptBlock
+	278, // 373: frontend.v1.FeedAgentPromptBlock.text:type_name -> frontend.v1.FeedTextBlock
+	279, // 374: frontend.v1.FeedAgentPromptBlock.image:type_name -> frontend.v1.FeedImageBlock
+	280, // 375: frontend.v1.FeedAgentPromptBlock.unsupported:type_name -> frontend.v1.FeedUnsupportedBlock
+	281, // 376: frontend.v1.FeedAgentPromptBlock.quote:type_name -> frontend.v1.FeedQuoteBlock
+	307, // 377: frontend.v1.FeedColdGate.standing:type_name -> frontend.v1.FeedColdGateStanding
+	313, // 378: frontend.v1.FeedColdGate.resolved:type_name -> frontend.v1.FeedColdGateResolved
+	308, // 379: frontend.v1.FeedColdGateStanding.context_tokens:type_name -> frontend.v1.FeedColdGateContextTokens
+	309, // 380: frontend.v1.FeedColdGateStanding.last_request:type_name -> frontend.v1.FeedColdGateLastRequest
+	310, // 381: frontend.v1.FeedColdGateStanding.model:type_name -> frontend.v1.FeedColdGateModel
+	311, // 382: frontend.v1.FeedColdGateStanding.compact:type_name -> frontend.v1.FeedColdGateCompactMenu
+	518, // 383: frontend.v1.FeedColdGateModel.model:type_name -> conversation.v1.AgentModel
+	312, // 384: frontend.v1.FeedColdGateCompactMenu.models:type_name -> frontend.v1.FeedColdGateModelOption
+	519, // 385: frontend.v1.FeedColdGateCompactMenu.scopes:type_name -> conversation.v1.SessionCompactScope
+	518, // 386: frontend.v1.FeedColdGateModelOption.model:type_name -> conversation.v1.AgentModel
+	314, // 387: frontend.v1.FeedColdGateResolved.pay:type_name -> frontend.v1.FeedColdGateResolvedPay
+	315, // 388: frontend.v1.FeedColdGateResolved.clear:type_name -> frontend.v1.FeedColdGateResolvedClear
+	316, // 389: frontend.v1.FeedColdGateResolved.compact:type_name -> frontend.v1.FeedColdGateResolvedCompact
+	310, // 390: frontend.v1.FeedColdGateResolvedCompact.model:type_name -> frontend.v1.FeedColdGateModel
+	519, // 391: frontend.v1.FeedColdGateResolvedCompact.scope:type_name -> conversation.v1.SessionCompactScope
+	318, // 392: frontend.v1.FeedSessionSeparation.label:type_name -> frontend.v1.FeedSessionSeparationLabel
+	322, // 393: frontend.v1.FeedSessionSeparation.cleared:type_name -> frontend.v1.FeedContextCutCleared
+	323, // 394: frontend.v1.FeedSessionSeparation.compacted:type_name -> frontend.v1.FeedContextCutCompacted
+	326, // 395: frontend.v1.FeedSessionSeparation.worktree_entered:type_name -> frontend.v1.FeedWorktreeEntered
+	327, // 396: frontend.v1.FeedSessionSeparation.worktree_left:type_name -> frontend.v1.FeedWorktreeLeft
+	385, // 397: frontend.v1.FeedSessionSeparation.compaction_failed:type_name -> frontend.v1.FeedContextCutCompactionFailed
+	320, // 398: frontend.v1.FeedSessionSeparation.forked:type_name -> frontend.v1.FeedContextForked
+	319, // 399: frontend.v1.FeedSessionSeparation.tokens:type_name -> frontend.v1.FeedContextCutTokens
+	321, // 400: frontend.v1.FeedContextForked.source:type_name -> frontend.v1.FeedContextForkedSource
+	520, // 401: frontend.v1.FeedContextForkedSource.workspace:type_name -> workspace.v1.WorkspaceRef
+	325, // 402: frontend.v1.FeedContextCutCompacted.summary:type_name -> frontend.v1.FeedContextCutSummary
+	324, // 403: frontend.v1.FeedContextCutCompacted.cold_read:type_name -> frontend.v1.FeedContextCutColdRead
+	521, // 404: frontend.v1.FeedContextCutColdRead.evidence:type_name -> frontend.v1.FailureCompactionColdRead
+	505, // 405: frontend.v1.FeedContextCutSummary.prose:type_name -> frontend.v1.ParsedProse
+	331, // 406: frontend.v1.FeedWorktreeEntered.path:type_name -> frontend.v1.FeedWorktreePath
+	332, // 407: frontend.v1.FeedWorktreeEntered.branch:type_name -> frontend.v1.FeedWorktreeBranch
+	328, // 408: frontend.v1.FeedWorktreeLeft.kept:type_name -> frontend.v1.FeedWorktreeKept
+	329, // 409: frontend.v1.FeedWorktreeLeft.removed:type_name -> frontend.v1.FeedWorktreeRemoved
+	331, // 410: frontend.v1.FeedWorktreeKept.path:type_name -> frontend.v1.FeedWorktreePath
+	330, // 411: frontend.v1.FeedWorktreeRemoved.discarded:type_name -> frontend.v1.FeedWorktreeDiscarded
+	334, // 412: frontend.v1.FeedChild.head:type_name -> frontend.v1.FeedChildHead
+	357, // 413: frontend.v1.FeedChild.summary:type_name -> frontend.v1.FeedChildSummary
+	335, // 414: frontend.v1.FeedChildHead.mark:type_name -> frontend.v1.FeedChildMark
+	340, // 415: frontend.v1.FeedChildHead.name:type_name -> frontend.v1.FeedChildName
+	342, // 416: frontend.v1.FeedChildHead.target:type_name -> frontend.v1.FeedChildTarget
+	344, // 417: frontend.v1.FeedChildHead.standing:type_name -> frontend.v1.FeedChildStanding
+	356, // 418: frontend.v1.FeedChildHead.runtime:type_name -> frontend.v1.FeedChildRuntime
+	336, // 419: frontend.v1.FeedChildMark.arm:type_name -> frontend.v1.FeedChildMarkArm
+	337, // 420: frontend.v1.FeedChildMark.one_shot:type_name -> frontend.v1.FeedChildMarkOneShot
+	338, // 421: frontend.v1.FeedChildMark.merge_turn:type_name -> frontend.v1.FeedChildMarkMergeTurn
+	339, // 422: frontend.v1.FeedChildMark.merge_paused:type_name -> frontend.v1.FeedChildMarkMergePaused
+	341, // 423: frontend.v1.FeedChildName.select:type_name -> frontend.v1.FeedChildNameSelect
+	520, // 424: frontend.v1.FeedChildNameSelect.target:type_name -> workspace.v1.WorkspaceRef
+	343, // 425: frontend.v1.FeedChildTarget.pull_request:type_name -> frontend.v1.FeedChildTargetPullRequest
+	345, // 426: frontend.v1.FeedChildStanding.open:type_name -> frontend.v1.FeedChildStandingOpen
+	346, // 427: frontend.v1.FeedChildStanding.merging:type_name -> frontend.v1.FeedChildStandingMerging
+	349, // 428: frontend.v1.FeedChildStanding.merged:type_name -> frontend.v1.FeedChildStandingMerged
+	350, // 429: frontend.v1.FeedChildStanding.finished:type_name -> frontend.v1.FeedChildStandingFinished
+	351, // 430: frontend.v1.FeedChildStanding.removed:type_name -> frontend.v1.FeedChildStandingRemoved
+	347, // 431: frontend.v1.FeedChildStandingMerging.waiting:type_name -> frontend.v1.FeedChildStandingMergingWaiting
+	348, // 432: frontend.v1.FeedChildStandingMerging.merging:type_name -> frontend.v1.FeedChildStandingMergingMerging
+	352, // 433: frontend.v1.FeedChildStandingMerged.version:type_name -> frontend.v1.FeedChildVersion
+	353, // 434: frontend.v1.FeedChildVersion.leading:type_name -> frontend.v1.FeedChildVersionLeading
+	354, // 435: frontend.v1.FeedChildVersion.incremented:type_name -> frontend.v1.FeedChildVersionIncremented
+	355, // 436: frontend.v1.FeedChildVersion.trailing:type_name -> frontend.v1.FeedChildVersionTrailing
+	358, // 437: frontend.v1.FeedChildSummary.short_summary:type_name -> frontend.v1.FeedChildShortSummary
+	359, // 438: frontend.v1.FeedChildSummary.long_summary:type_name -> frontend.v1.FeedChildLongSummary
+	363, // 439: frontend.v1.FeedMerge.head:type_name -> frontend.v1.FeedMergeHead
+	376, // 440: frontend.v1.FeedMerge.update:type_name -> frontend.v1.FeedMergeUpdate
+	380, // 441: frontend.v1.FeedMerge.success:type_name -> frontend.v1.FeedMergeSuccess
+	382, // 442: frontend.v1.FeedMerge.error:type_name -> frontend.v1.FeedMergeError
+	361, // 443: frontend.v1.FeedMerge.queue_offer:type_name -> frontend.v1.FeedMergeQueueOffer
+	362, // 444: frontend.v1.FeedMergeQueueOffer.headline:type_name -> frontend.v1.FeedMergeQueueOfferHeadline
+	369, // 445: frontend.v1.FeedMergeHead.glyph:type_name -> frontend.v1.FeedMergeGlyph
+	375, // 446: frontend.v1.FeedMergeHead.runtime:type_name -> frontend.v1.FeedMergeRuntime
+	386, // 447: frontend.v1.FeedMergeHead.fold:type_name -> frontend.v1.FeedMergeFold
+	365, // 448: frontend.v1.FeedMergeHead.version:type_name -> frontend.v1.FeedMergeVersion
+	370, // 449: frontend.v1.FeedMergeHead.branch_line:type_name -> frontend.v1.FeedMergeBranchLine
+	364, // 450: frontend.v1.FeedMergeHead.shared_bubble:type_name -> frontend.v1.FeedMergeSharedBubble
+	520, // 451: frontend.v1.FeedMergeSharedBubble.workspace:type_name -> workspace.v1.WorkspaceRef
+	0,   // 452: frontend.v1.FeedMergeSharedBubble.feed:type_name -> frontend.v1.FeedId
+	366, // 453: frontend.v1.FeedMergeVersion.leading:type_name -> frontend.v1.FeedMergeVersionLeading
+	367, // 454: frontend.v1.FeedMergeVersion.incremented:type_name -> frontend.v1.FeedMergeVersionIncremented
+	368, // 455: frontend.v1.FeedMergeVersion.trailing:type_name -> frontend.v1.FeedMergeVersionTrailing
+	371, // 456: frontend.v1.FeedMergeBranchLine.source:type_name -> frontend.v1.FeedMergeBranchLineSource
+	372, // 457: frontend.v1.FeedMergeBranchLine.target:type_name -> frontend.v1.FeedMergeBranchLineTarget
+	373, // 458: frontend.v1.FeedMergeBranchLineTarget.pull_request:type_name -> frontend.v1.FeedMergeBranchLineTargetPullRequest
+	378, // 459: frontend.v1.FeedMergeUpdate.waiting:type_name -> frontend.v1.FeedMergeUpdateWaiting
+	379, // 460: frontend.v1.FeedMergeUpdate.merging:type_name -> frontend.v1.FeedMergeUpdateMerging
+	377, // 461: frontend.v1.FeedMergeUpdate.paused:type_name -> frontend.v1.FeedMergeUpdatePaused
+	381, // 462: frontend.v1.FeedMergeSuccess.landed_on:type_name -> frontend.v1.FeedMergeLandedOn
+	383, // 463: frontend.v1.FeedMergeError.failed:type_name -> frontend.v1.FeedMergeFailed
+	384, // 464: frontend.v1.FeedMergeError.abandoned:type_name -> frontend.v1.FeedMergeAbandoned
+	176, // 465: frontend.v1.FeedContextCutCompactionFailed.marker:type_name -> frontend.v1.FeedOutcomeMarker
+	387, // 466: frontend.v1.FeedMergeFold.daemon:type_name -> frontend.v1.FeedMergeFoldByDaemon
+	388, // 467: frontend.v1.FeedMergeFold.reader:type_name -> frontend.v1.FeedMergeFoldByReader
+	390, // 468: frontend.v1.FeedMergeTab.label:type_name -> frontend.v1.FeedMergeTabLabel
+	397, // 469: frontend.v1.FeedMergeTab.queue:type_name -> frontend.v1.FeedMergeTabQueue
+	398, // 470: frontend.v1.FeedMergeTab.rebasing:type_name -> frontend.v1.FeedMergeTabRebasing
+	403, // 471: frontend.v1.FeedMergeTab.rebase_commit:type_name -> frontend.v1.FeedMergeTabRebaseCommit
+	409, // 472: frontend.v1.FeedMergeTab.tests:type_name -> frontend.v1.FeedMergeTabTests
+	410, // 473: frontend.v1.FeedMergeTab.tests_run:type_name -> frontend.v1.FeedMergeTabTestsRun
+	451, // 474: frontend.v1.FeedMergeTab.tests_run_fixing:type_name -> frontend.v1.FeedMergeTabTestsRunFixing
+	406, // 475: frontend.v1.FeedMergeTab.resolving_conflicts:type_name -> frontend.v1.FeedMergeTabResolvingConflicts
+	407, // 476: frontend.v1.FeedMergeTab.conflict_resolution:type_name -> frontend.v1.FeedMergeTabConflictResolution
+	450, // 477: frontend.v1.FeedMergeTab.fixing_tests:type_name -> frontend.v1.FeedMergeTabFixingTests
+	472, // 478: frontend.v1.FeedMergeTab.committing:type_name -> frontend.v1.FeedMergeTabCommitting
+	474, // 479: frontend.v1.FeedMergeTab.updating_main:type_name -> frontend.v1.FeedMergeTabUpdatingMain
+	478, // 480: frontend.v1.FeedMergeTab.hook_prompt:type_name -> frontend.v1.FeedMergeTabHookPrompt
+	479, // 481: frontend.v1.FeedMergeTab.hook_script:type_name -> frontend.v1.FeedMergeTabHookScript
+	405, // 482: frontend.v1.FeedMergeTabLabel.commit:type_name -> frontend.v1.FeedMergeRebaseCommitIdentity
+	394, // 483: frontend.v1.FeedMergeTabSettled.succeeded:type_name -> frontend.v1.FeedMergeTabSucceeded
+	396, // 484: frontend.v1.FeedMergeTabSettled.failed:type_name -> frontend.v1.FeedMergeTabFailed
+	391, // 485: frontend.v1.FeedMergeTabQueue.live:type_name -> frontend.v1.FeedMergeTabLive
+	392, // 486: frontend.v1.FeedMergeTabQueue.settled:type_name -> frontend.v1.FeedMergeTabSettled
+	393, // 487: frontend.v1.FeedMergeTabQueue.on_hold:type_name -> frontend.v1.FeedMergeTabHeld
+	486, // 488: frontend.v1.FeedMergeTabQueue.queue:type_name -> frontend.v1.FeedMergeQueue
+	391, // 489: frontend.v1.FeedMergeTabRebasing.live:type_name -> frontend.v1.FeedMergeTabLive
+	392, // 490: frontend.v1.FeedMergeTabRebasing.settled:type_name -> frontend.v1.FeedMergeTabSettled
+	395, // 491: frontend.v1.FeedMergeTabRebasing.waiting_on_user:type_name -> frontend.v1.FeedMergeTabWaitingOnUser
+	393, // 492: frontend.v1.FeedMergeTabRebasing.on_hold:type_name -> frontend.v1.FeedMergeTabHeld
+	399, // 493: frontend.v1.FeedMergeTabRebasing.progress:type_name -> frontend.v1.FeedMergeRebaseProgress
+	400, // 494: frontend.v1.FeedMergeTabRebasing.lines:type_name -> frontend.v1.FeedMergeRebaseLine
+	401, // 495: frontend.v1.FeedMergeRebaseLine.replaying:type_name -> frontend.v1.FeedMergeRebaseReplaying
+	402, // 496: frontend.v1.FeedMergeRebaseReplaying.target:type_name -> frontend.v1.FeedMergeRebaseTarget
+	520, // 497: frontend.v1.FeedMergeRebaseTarget.workspace:type_name -> workspace.v1.WorkspaceRef
+	404, // 498: frontend.v1.FeedMergeTabRebaseCommit.pending:type_name -> frontend.v1.FeedMergeRebaseCommitPending
+	391, // 499: frontend.v1.FeedMergeTabRebaseCommit.live:type_name -> frontend.v1.FeedMergeTabLive
+	395, // 500: frontend.v1.FeedMergeTabRebaseCommit.waiting_on_user:type_name -> frontend.v1.FeedMergeTabWaitingOnUser
+	392, // 501: frontend.v1.FeedMergeTabRebaseCommit.settled:type_name -> frontend.v1.FeedMergeTabSettled
+	393, // 502: frontend.v1.FeedMergeTabRebaseCommit.on_hold:type_name -> frontend.v1.FeedMergeTabHeld
+	400, // 503: frontend.v1.FeedMergeTabRebaseCommit.lines:type_name -> frontend.v1.FeedMergeRebaseLine
+	391, // 504: frontend.v1.FeedMergeTabResolvingConflicts.live:type_name -> frontend.v1.FeedMergeTabLive
+	392, // 505: frontend.v1.FeedMergeTabResolvingConflicts.settled:type_name -> frontend.v1.FeedMergeTabSettled
+	395, // 506: frontend.v1.FeedMergeTabResolvingConflicts.waiting_on_user:type_name -> frontend.v1.FeedMergeTabWaitingOnUser
+	393, // 507: frontend.v1.FeedMergeTabResolvingConflicts.on_hold:type_name -> frontend.v1.FeedMergeTabHeld
+	391, // 508: frontend.v1.FeedMergeTabConflictResolution.live:type_name -> frontend.v1.FeedMergeTabLive
+	395, // 509: frontend.v1.FeedMergeTabConflictResolution.waiting_on_user:type_name -> frontend.v1.FeedMergeTabWaitingOnUser
+	392, // 510: frontend.v1.FeedMergeTabConflictResolution.settled:type_name -> frontend.v1.FeedMergeTabSettled
+	393, // 511: frontend.v1.FeedMergeTabConflictResolution.on_hold:type_name -> frontend.v1.FeedMergeTabHeld
+	408, // 512: frontend.v1.FeedMergeTabConflictResolution.files:type_name -> frontend.v1.FeedMergeConflictFile
+	391, // 513: frontend.v1.FeedMergeTabTests.live:type_name -> frontend.v1.FeedMergeTabLive
+	392, // 514: frontend.v1.FeedMergeTabTests.settled:type_name -> frontend.v1.FeedMergeTabSettled
+	395, // 515: frontend.v1.FeedMergeTabTests.waiting_on_user:type_name -> frontend.v1.FeedMergeTabWaitingOnUser
+	393, // 516: frontend.v1.FeedMergeTabTests.on_hold:type_name -> frontend.v1.FeedMergeTabHeld
+	391, // 517: frontend.v1.FeedMergeTabTestsRun.live:type_name -> frontend.v1.FeedMergeTabLive
+	392, // 518: frontend.v1.FeedMergeTabTestsRun.settled:type_name -> frontend.v1.FeedMergeTabSettled
+	393, // 519: frontend.v1.FeedMergeTabTestsRun.on_hold:type_name -> frontend.v1.FeedMergeTabHeld
+	411, // 520: frontend.v1.FeedMergeTabTestsRun.output:type_name -> frontend.v1.FeedMergeTestsRunOutput
+	455, // 521: frontend.v1.FeedMergeTestsRunOutput.suites:type_name -> frontend.v1.FeedMergeTestSuite
+	452, // 522: frontend.v1.FeedMergeTestsRunOutput.log:type_name -> frontend.v1.FeedMergeTestLog
+	443, // 523: frontend.v1.FeedMergeTestsRunOutput.seat_wait:type_name -> frontend.v1.FeedMergeTestsRunSeatWait
+	413, // 524: frontend.v1.FeedLanding.head:type_name -> frontend.v1.FeedLandingHead
+	391, // 525: frontend.v1.FeedLanding.live:type_name -> frontend.v1.FeedMergeTabLive
+	392, // 526: frontend.v1.FeedLanding.settled:type_name -> frontend.v1.FeedMergeTabSettled
+	416, // 527: frontend.v1.FeedLanding.tabs:type_name -> frontend.v1.FeedLandingTab
+	414, // 528: frontend.v1.FeedLandingHead.label:type_name -> frontend.v1.FeedLandingLabel
+	415, // 529: frontend.v1.FeedLandingHead.badge:type_name -> frontend.v1.FeedLandingBadge
+	417, // 530: frontend.v1.FeedLandingTab.id:type_name -> frontend.v1.FeedLandingTabId
+	418, // 531: frontend.v1.FeedLandingTab.testing:type_name -> frontend.v1.FeedFixGate
+	420, // 532: frontend.v1.FeedLandingTab.reloading:type_name -> frontend.v1.FeedHotReload
+	419, // 533: frontend.v1.FeedFixGate.head:type_name -> frontend.v1.FeedFixGateHead
+	391, // 534: frontend.v1.FeedFixGate.live:type_name -> frontend.v1.FeedMergeTabLive
+	392, // 535: frontend.v1.FeedFixGate.settled:type_name -> frontend.v1.FeedMergeTabSettled
+	411, // 536: frontend.v1.FeedFixGate.output:type_name -> frontend.v1.FeedMergeTestsRunOutput
+	374, // 537: frontend.v1.FeedFixGateHead.label:type_name -> frontend.v1.FeedFixGateLabel
+	421, // 538: frontend.v1.FeedHotReload.head:type_name -> frontend.v1.FeedHotReloadHead
+	391, // 539: frontend.v1.FeedHotReload.live:type_name -> frontend.v1.FeedMergeTabLive
+	392, // 540: frontend.v1.FeedHotReload.settled:type_name -> frontend.v1.FeedMergeTabSettled
+	430, // 541: frontend.v1.FeedHotReload.steps:type_name -> frontend.v1.FeedHotReloadStep
+	423, // 542: frontend.v1.FeedHotReload.services:type_name -> frontend.v1.FeedHotReloadService
+	422, // 543: frontend.v1.FeedHotReloadHead.label:type_name -> frontend.v1.FeedHotReloadLabel
+	424, // 544: frontend.v1.FeedHotReloadService.name:type_name -> frontend.v1.FeedHotReloadServiceName
+	434, // 545: frontend.v1.FeedHotReloadService.state:type_name -> frontend.v1.FeedHotReloadState
+	425, // 546: frontend.v1.FeedHotReloadService.summary:type_name -> frontend.v1.FeedHotReloadServiceSummary
+	426, // 547: frontend.v1.FeedHotReloadService.about:type_name -> frontend.v1.FeedHotReloadServiceAbout
+	427, // 548: frontend.v1.FeedHotReloadService.builds:type_name -> frontend.v1.FeedHotReloadBuilds
+	430, // 549: frontend.v1.FeedHotReloadService.steps:type_name -> frontend.v1.FeedHotReloadStep
+	432, // 550: frontend.v1.FeedHotReloadService.instances:type_name -> frontend.v1.FeedHotReloadInstance
+	428, // 551: frontend.v1.FeedHotReloadBuilds.previous:type_name -> frontend.v1.FeedHotReloadBuildPrevious
+	429, // 552: frontend.v1.FeedHotReloadBuilds.fresh:type_name -> frontend.v1.FeedHotReloadBuildFresh
+	431, // 553: frontend.v1.FeedHotReloadStep.name:type_name -> frontend.v1.FeedHotReloadStepName
+	434, // 554: frontend.v1.FeedHotReloadStep.state:type_name -> frontend.v1.FeedHotReloadState
+	433, // 555: frontend.v1.FeedHotReloadInstance.name:type_name -> frontend.v1.FeedHotReloadInstanceName
+	434, // 556: frontend.v1.FeedHotReloadInstance.state:type_name -> frontend.v1.FeedHotReloadState
+	436, // 557: frontend.v1.FeedHotReloadState.scheduled:type_name -> frontend.v1.FeedHotReloadScheduled
+	437, // 558: frontend.v1.FeedHotReloadState.running:type_name -> frontend.v1.FeedHotReloadRunning
+	438, // 559: frontend.v1.FeedHotReloadState.waiting:type_name -> frontend.v1.FeedHotReloadWaiting
+	439, // 560: frontend.v1.FeedHotReloadState.done:type_name -> frontend.v1.FeedHotReloadDone
+	440, // 561: frontend.v1.FeedHotReloadState.unchanged:type_name -> frontend.v1.FeedHotReloadUnchanged
+	441, // 562: frontend.v1.FeedHotReloadState.failed:type_name -> frontend.v1.FeedHotReloadFailed
+	442, // 563: frontend.v1.FeedHotReloadState.skipped:type_name -> frontend.v1.FeedHotReloadSkipped
+	435, // 564: frontend.v1.FeedHotReloadScheduled.words:type_name -> frontend.v1.FeedHotReloadWords
+	435, // 565: frontend.v1.FeedHotReloadRunning.words:type_name -> frontend.v1.FeedHotReloadWords
+	435, // 566: frontend.v1.FeedHotReloadWaiting.words:type_name -> frontend.v1.FeedHotReloadWords
+	435, // 567: frontend.v1.FeedHotReloadDone.words:type_name -> frontend.v1.FeedHotReloadWords
+	435, // 568: frontend.v1.FeedHotReloadUnchanged.words:type_name -> frontend.v1.FeedHotReloadWords
+	435, // 569: frontend.v1.FeedHotReloadFailed.words:type_name -> frontend.v1.FeedHotReloadWords
+	435, // 570: frontend.v1.FeedHotReloadSkipped.words:type_name -> frontend.v1.FeedHotReloadWords
+	444, // 571: frontend.v1.FeedMergeTestsRunSeatWait.ceiling:type_name -> frontend.v1.FeedMergeTestsRunSeatWaitCeiling
+	445, // 572: frontend.v1.FeedMergeTestsRunSeatWait.memory:type_name -> frontend.v1.FeedMergeTestsRunSeatWaitMemory
+	446, // 573: frontend.v1.FeedMergeTestsRunSeatWait.outranked:type_name -> frontend.v1.FeedMergeTestsRunSeatWaitOutranked
+	447, // 574: frontend.v1.FeedMergeTestsRunSeatWait.holders:type_name -> frontend.v1.FeedMergeTestsRunSeatHolder
+	448, // 575: frontend.v1.FeedMergeTestsRunSeatHolder.workspace:type_name -> frontend.v1.FeedMergeTestsRunSeatHolderWorkspace
+	449, // 576: frontend.v1.FeedMergeTestsRunSeatHolder.outside:type_name -> frontend.v1.FeedMergeTestsRunSeatHolderOutside
+	391, // 577: frontend.v1.FeedMergeTabFixingTests.live:type_name -> frontend.v1.FeedMergeTabLive
+	392, // 578: frontend.v1.FeedMergeTabFixingTests.settled:type_name -> frontend.v1.FeedMergeTabSettled
+	395, // 579: frontend.v1.FeedMergeTabFixingTests.waiting_on_user:type_name -> frontend.v1.FeedMergeTabWaitingOnUser
+	393, // 580: frontend.v1.FeedMergeTabFixingTests.on_hold:type_name -> frontend.v1.FeedMergeTabHeld
+	391, // 581: frontend.v1.FeedMergeTabTestsRunFixing.live:type_name -> frontend.v1.FeedMergeTabLive
+	392, // 582: frontend.v1.FeedMergeTabTestsRunFixing.settled:type_name -> frontend.v1.FeedMergeTabSettled
+	395, // 583: frontend.v1.FeedMergeTabTestsRunFixing.waiting_on_user:type_name -> frontend.v1.FeedMergeTabWaitingOnUser
+	393, // 584: frontend.v1.FeedMergeTabTestsRunFixing.on_hold:type_name -> frontend.v1.FeedMergeTabHeld
+	471, // 585: frontend.v1.FeedMergeTabTestsRunFixing.attempt:type_name -> frontend.v1.FeedMergeFixAttempt
+	453, // 586: frontend.v1.FeedMergeTestLog.token:type_name -> frontend.v1.FeedMergeTestLogToken
+	454, // 587: frontend.v1.FeedMergeTestLog.label:type_name -> frontend.v1.FeedMergeTestLogLabel
+	460, // 588: frontend.v1.FeedMergeTestSuite.running:type_name -> frontend.v1.FeedMergeTestSuiteRunning
+	464, // 589: frontend.v1.FeedMergeTestSuite.passed:type_name -> frontend.v1.FeedMergeTestSuitePassed
+	465, // 590: frontend.v1.FeedMergeTestSuite.failed:type_name -> frontend.v1.FeedMergeTestSuiteFailed
+	468, // 591: frontend.v1.FeedMergeTestSuite.reused:type_name -> frontend.v1.FeedMergeTestSuiteReused
+	466, // 592: frontend.v1.FeedMergeTestSuite.waiting:type_name -> frontend.v1.FeedMergeTestSuiteWaiting
+	467, // 593: frontend.v1.FeedMergeTestSuite.not_run:type_name -> frontend.v1.FeedMergeTestSuiteNotRun
+	470, // 594: frontend.v1.FeedMergeTestSuite.output:type_name -> frontend.v1.FeedMergeTestSpan
+	459, // 595: frontend.v1.FeedMergeTestSuite.counts:type_name -> frontend.v1.FeedMergeTestCounts
+	456, // 596: frontend.v1.FeedMergeTestSuite.output_stored:type_name -> frontend.v1.FeedMergeTestSuiteOutputStored
+	458, // 597: frontend.v1.FeedMergeTestsRunPaintedOutput.suites:type_name -> frontend.v1.FeedMergeTestSuitePaintedOutput
+	470, // 598: frontend.v1.FeedMergeTestSuitePaintedOutput.spans:type_name -> frontend.v1.FeedMergeTestSpan
+	461, // 599: frontend.v1.FeedMergeTestSuiteRunning.unreported:type_name -> frontend.v1.FeedMergeTestSuiteRunningUnreported
+	462, // 600: frontend.v1.FeedMergeTestSuiteRunning.passing:type_name -> frontend.v1.FeedMergeTestSuiteRunningPassing
+	463, // 601: frontend.v1.FeedMergeTestSuiteRunning.failing:type_name -> frontend.v1.FeedMergeTestSuiteRunningFailing
+	469, // 602: frontend.v1.FeedMergeTestSuiteReused.source:type_name -> frontend.v1.FeedMergeTestSuiteReusedSource
+	391, // 603: frontend.v1.FeedMergeTabCommitting.live:type_name -> frontend.v1.FeedMergeTabLive
+	392, // 604: frontend.v1.FeedMergeTabCommitting.settled:type_name -> frontend.v1.FeedMergeTabSettled
+	393, // 605: frontend.v1.FeedMergeTabCommitting.on_hold:type_name -> frontend.v1.FeedMergeTabHeld
+	473, // 606: frontend.v1.FeedMergeTabCommitting.subject:type_name -> frontend.v1.FeedMergeCommitSubject
+	391, // 607: frontend.v1.FeedMergeTabUpdatingMain.live:type_name -> frontend.v1.FeedMergeTabLive
+	392, // 608: frontend.v1.FeedMergeTabUpdatingMain.settled:type_name -> frontend.v1.FeedMergeTabSettled
+	393, // 609: frontend.v1.FeedMergeTabUpdatingMain.on_hold:type_name -> frontend.v1.FeedMergeTabHeld
+	475, // 610: frontend.v1.FeedMergeTabUpdatingMain.step:type_name -> frontend.v1.FeedMergeUpdatingMainStep
+	476, // 611: frontend.v1.FeedMergeUpdatingMainStep.fetching:type_name -> frontend.v1.FeedMergeUpdatingMainFetching
+	477, // 612: frontend.v1.FeedMergeUpdatingMainStep.fast_forwarding:type_name -> frontend.v1.FeedMergeUpdatingMainFastForwarding
+	391, // 613: frontend.v1.FeedMergeTabHookPrompt.live:type_name -> frontend.v1.FeedMergeTabLive
+	392, // 614: frontend.v1.FeedMergeTabHookPrompt.settled:type_name -> frontend.v1.FeedMergeTabSettled
+	393, // 615: frontend.v1.FeedMergeTabHookPrompt.on_hold:type_name -> frontend.v1.FeedMergeTabHeld
+	391, // 616: frontend.v1.FeedMergeTabHookScript.live:type_name -> frontend.v1.FeedMergeTabLive
+	392, // 617: frontend.v1.FeedMergeTabHookScript.settled:type_name -> frontend.v1.FeedMergeTabSettled
+	393, // 618: frontend.v1.FeedMergeTabHookScript.on_hold:type_name -> frontend.v1.FeedMergeTabHeld
+	480, // 619: frontend.v1.FeedMergeTabHookScript.path:type_name -> frontend.v1.FeedMergeHookScriptPath
+	481, // 620: frontend.v1.FeedMergeTabHookScript.log:type_name -> frontend.v1.FeedMergeHookScriptLog
+	482, // 621: frontend.v1.FeedMergeTabHookScript.tail:type_name -> frontend.v1.FeedMergeHookScriptLine
+	483, // 622: frontend.v1.FeedMergeTabHookScript.exit:type_name -> frontend.v1.FeedMergeHookScriptExit
+	484, // 623: frontend.v1.FeedMergeHookScriptExit.exited:type_name -> frontend.v1.FeedMergeHookScriptExited
+	485, // 624: frontend.v1.FeedMergeHookScriptExit.timed_out:type_name -> frontend.v1.FeedMergeHookScriptTimedOut
+	488, // 625: frontend.v1.FeedMergeQueue.ahead:type_name -> frontend.v1.FeedMergeQueueEntry
+	488, // 626: frontend.v1.FeedMergeQueue.current:type_name -> frontend.v1.FeedMergeQueueEntry
+	488, // 627: frontend.v1.FeedMergeQueue.behind:type_name -> frontend.v1.FeedMergeQueueEntry
+	487, // 628: frontend.v1.FeedMergeQueue.paused:type_name -> frontend.v1.FeedMergeQueuePaused
+	490, // 629: frontend.v1.FeedMergeQueueEntry.workspace:type_name -> frontend.v1.FeedMergeQueueWorkspace
+	491, // 630: frontend.v1.FeedMergeQueueEntry.label:type_name -> frontend.v1.FeedMergeQueueLabel
+	492, // 631: frontend.v1.FeedMergeQueueEntry.merging:type_name -> frontend.v1.FeedMergeQueueMerging
+	493, // 632: frontend.v1.FeedMergeQueueEntry.waiting:type_name -> frontend.v1.FeedMergeQueueWaiting
+	489, // 633: frontend.v1.FeedMergeQueueEntry.target:type_name -> frontend.v1.FeedMergeQueueTarget
+	520, // 634: frontend.v1.FeedMergeQueueWorkspace.ref:type_name -> workspace.v1.WorkspaceRef
+	390, // 635: frontend.v1.FeedMergeQueueMerging.active_tab:type_name -> frontend.v1.FeedMergeTabLabel
+	495, // 636: frontend.v1.FeedResponseQuestion.none:type_name -> frontend.v1.FeedResponseQuestionNone
+	496, // 637: frontend.v1.FeedResponseQuestion.asking:type_name -> frontend.v1.FeedResponseQuestionAsking
+	0,   // 638: frontend.v1.FeedResponseQuestionAsking.row:type_name -> frontend.v1.FeedId
+	498, // 639: frontend.v1.FeedResponseHighlight.none:type_name -> frontend.v1.FeedResponseHighlightNone
+	499, // 640: frontend.v1.FeedResponseHighlight.held:type_name -> frontend.v1.FeedResponseHighlightWords
+	499, // 641: frontend.v1.FeedResponseHighlight.taken:type_name -> frontend.v1.FeedResponseHighlightWords
+	0,   // 642: frontend.v1.FeedResponseHighlightWords.row:type_name -> frontend.v1.FeedId
+	501, // 643: frontend.v1.FeedComposerEntry.none:type_name -> frontend.v1.FeedComposerEntryNone
+	502, // 644: frontend.v1.FeedComposerEntry.node:type_name -> frontend.v1.FeedComposerEntryNode
+	0,   // 645: frontend.v1.FeedComposerEntryNode.row:type_name -> frontend.v1.FeedId
+	646, // [646:646] is the sub-list for method output_type
+	646, // [646:646] is the sub-list for method input_type
+	646, // [646:646] is the sub-list for extension type_name
+	646, // [646:646] is the sub-list for extension extendee
+	0,   // [0:646] is the sub-list for field type_name
 }
 
 func init() { file_frontend_v1_feed_proto_init() }
@@ -35605,41 +35794,46 @@ func file_frontend_v1_feed_proto_init() {
 		(*FeedAgentPromptAddressSent_Agent)(nil),
 		(*FeedAgentPromptAddressSent_PeerSession)(nil),
 		(*FeedAgentPromptAddressSent_Unclassified)(nil),
+		(*FeedAgentPromptAddressSent_Workspaces)(nil),
 	}
-	file_frontend_v1_feed_proto_msgTypes[290].OneofWrappers = []any{
+	file_frontend_v1_feed_proto_msgTypes[291].OneofWrappers = []any{
+		(*FeedAgentPromptAddressWorkspacesRecipient_QueuedToLive)(nil),
+		(*FeedAgentPromptAddressWorkspacesRecipient_Refused)(nil),
+	}
+	file_frontend_v1_feed_proto_msgTypes[292].OneofWrappers = []any{
 		(*FeedAgentPromptAddressReceived_Agent)(nil),
 		(*FeedAgentPromptAddressReceived_Workspace)(nil),
 	}
-	file_frontend_v1_feed_proto_msgTypes[291].OneofWrappers = []any{
+	file_frontend_v1_feed_proto_msgTypes[293].OneofWrappers = []any{
 		(*FeedAgentPromptAddressWorkspace_Named)(nil),
 		(*FeedAgentPromptAddressWorkspace_Unnamed)(nil),
 	}
-	file_frontend_v1_feed_proto_msgTypes[294].OneofWrappers = []any{
+	file_frontend_v1_feed_proto_msgTypes[296].OneofWrappers = []any{
 		(*FeedAgentPromptAddressAgent_MainAgent)(nil),
 		(*FeedAgentPromptAddressAgent_Named)(nil),
 		(*FeedAgentPromptAddressAgent_Identified)(nil),
 	}
-	file_frontend_v1_feed_proto_msgTypes[298].OneofWrappers = []any{
+	file_frontend_v1_feed_proto_msgTypes[300].OneofWrappers = []any{
 		(*FeedAgentPromptAddressPeerSession_Workspace)(nil),
 		(*FeedAgentPromptAddressPeerSession_Unresolved)(nil),
 	}
-	file_frontend_v1_feed_proto_msgTypes[303].OneofWrappers = []any{
+	file_frontend_v1_feed_proto_msgTypes[305].OneofWrappers = []any{
 		(*FeedAgentPromptBlock_Text)(nil),
 		(*FeedAgentPromptBlock_Image)(nil),
 		(*FeedAgentPromptBlock_Unsupported)(nil),
 		(*FeedAgentPromptBlock_Quote)(nil),
 	}
-	file_frontend_v1_feed_proto_msgTypes[304].OneofWrappers = []any{
+	file_frontend_v1_feed_proto_msgTypes[306].OneofWrappers = []any{
 		(*FeedColdGate_Standing)(nil),
 		(*FeedColdGate_Resolved)(nil),
 	}
-	file_frontend_v1_feed_proto_msgTypes[305].OneofWrappers = []any{}
-	file_frontend_v1_feed_proto_msgTypes[311].OneofWrappers = []any{
+	file_frontend_v1_feed_proto_msgTypes[307].OneofWrappers = []any{}
+	file_frontend_v1_feed_proto_msgTypes[313].OneofWrappers = []any{
 		(*FeedColdGateResolved_Pay)(nil),
 		(*FeedColdGateResolved_Clear)(nil),
 		(*FeedColdGateResolved_Compact)(nil),
 	}
-	file_frontend_v1_feed_proto_msgTypes[315].OneofWrappers = []any{
+	file_frontend_v1_feed_proto_msgTypes[317].OneofWrappers = []any{
 		(*FeedSessionSeparation_Cleared)(nil),
 		(*FeedSessionSeparation_Compacted)(nil),
 		(*FeedSessionSeparation_WorktreeEntered)(nil),
@@ -35647,57 +35841,57 @@ func file_frontend_v1_feed_proto_init() {
 		(*FeedSessionSeparation_CompactionFailed)(nil),
 		(*FeedSessionSeparation_Forked)(nil),
 	}
-	file_frontend_v1_feed_proto_msgTypes[318].OneofWrappers = []any{}
-	file_frontend_v1_feed_proto_msgTypes[321].OneofWrappers = []any{}
-	file_frontend_v1_feed_proto_msgTypes[324].OneofWrappers = []any{}
-	file_frontend_v1_feed_proto_msgTypes[325].OneofWrappers = []any{
+	file_frontend_v1_feed_proto_msgTypes[320].OneofWrappers = []any{}
+	file_frontend_v1_feed_proto_msgTypes[323].OneofWrappers = []any{}
+	file_frontend_v1_feed_proto_msgTypes[326].OneofWrappers = []any{}
+	file_frontend_v1_feed_proto_msgTypes[327].OneofWrappers = []any{
 		(*FeedWorktreeLeft_Kept)(nil),
 		(*FeedWorktreeLeft_Removed)(nil),
 	}
-	file_frontend_v1_feed_proto_msgTypes[327].OneofWrappers = []any{}
-	file_frontend_v1_feed_proto_msgTypes[331].OneofWrappers = []any{}
-	file_frontend_v1_feed_proto_msgTypes[332].OneofWrappers = []any{}
+	file_frontend_v1_feed_proto_msgTypes[329].OneofWrappers = []any{}
 	file_frontend_v1_feed_proto_msgTypes[333].OneofWrappers = []any{}
-	file_frontend_v1_feed_proto_msgTypes[338].OneofWrappers = []any{}
+	file_frontend_v1_feed_proto_msgTypes[334].OneofWrappers = []any{}
+	file_frontend_v1_feed_proto_msgTypes[335].OneofWrappers = []any{}
 	file_frontend_v1_feed_proto_msgTypes[340].OneofWrappers = []any{}
-	file_frontend_v1_feed_proto_msgTypes[342].OneofWrappers = []any{
+	file_frontend_v1_feed_proto_msgTypes[342].OneofWrappers = []any{}
+	file_frontend_v1_feed_proto_msgTypes[344].OneofWrappers = []any{
 		(*FeedChildStanding_Open)(nil),
 		(*FeedChildStanding_Merging)(nil),
 		(*FeedChildStanding_Merged)(nil),
 		(*FeedChildStanding_Finished)(nil),
 		(*FeedChildStanding_Removed)(nil),
 	}
-	file_frontend_v1_feed_proto_msgTypes[344].OneofWrappers = []any{
+	file_frontend_v1_feed_proto_msgTypes[346].OneofWrappers = []any{
 		(*FeedChildStandingMerging_Waiting)(nil),
 		(*FeedChildStandingMerging_Merging)(nil),
 	}
-	file_frontend_v1_feed_proto_msgTypes[347].OneofWrappers = []any{}
-	file_frontend_v1_feed_proto_msgTypes[350].OneofWrappers = []any{}
-	file_frontend_v1_feed_proto_msgTypes[354].OneofWrappers = []any{}
-	file_frontend_v1_feed_proto_msgTypes[355].OneofWrappers = []any{}
-	file_frontend_v1_feed_proto_msgTypes[358].OneofWrappers = []any{
+	file_frontend_v1_feed_proto_msgTypes[349].OneofWrappers = []any{}
+	file_frontend_v1_feed_proto_msgTypes[352].OneofWrappers = []any{}
+	file_frontend_v1_feed_proto_msgTypes[356].OneofWrappers = []any{}
+	file_frontend_v1_feed_proto_msgTypes[357].OneofWrappers = []any{}
+	file_frontend_v1_feed_proto_msgTypes[360].OneofWrappers = []any{
 		(*FeedMerge_Update)(nil),
 		(*FeedMerge_Success)(nil),
 		(*FeedMerge_Error)(nil),
 	}
-	file_frontend_v1_feed_proto_msgTypes[361].OneofWrappers = []any{}
 	file_frontend_v1_feed_proto_msgTypes[363].OneofWrappers = []any{}
-	file_frontend_v1_feed_proto_msgTypes[368].OneofWrappers = []any{}
+	file_frontend_v1_feed_proto_msgTypes[365].OneofWrappers = []any{}
 	file_frontend_v1_feed_proto_msgTypes[370].OneofWrappers = []any{}
-	file_frontend_v1_feed_proto_msgTypes[374].OneofWrappers = []any{
+	file_frontend_v1_feed_proto_msgTypes[372].OneofWrappers = []any{}
+	file_frontend_v1_feed_proto_msgTypes[376].OneofWrappers = []any{
 		(*FeedMergeUpdate_Waiting)(nil),
 		(*FeedMergeUpdate_Merging)(nil),
 	}
-	file_frontend_v1_feed_proto_msgTypes[378].OneofWrappers = []any{}
-	file_frontend_v1_feed_proto_msgTypes[380].OneofWrappers = []any{
+	file_frontend_v1_feed_proto_msgTypes[380].OneofWrappers = []any{}
+	file_frontend_v1_feed_proto_msgTypes[382].OneofWrappers = []any{
 		(*FeedMergeError_Failed)(nil),
 		(*FeedMergeError_Abandoned)(nil),
 	}
-	file_frontend_v1_feed_proto_msgTypes[384].OneofWrappers = []any{
+	file_frontend_v1_feed_proto_msgTypes[386].OneofWrappers = []any{
 		(*FeedMergeFold_Daemon)(nil),
 		(*FeedMergeFold_Reader)(nil),
 	}
-	file_frontend_v1_feed_proto_msgTypes[387].OneofWrappers = []any{
+	file_frontend_v1_feed_proto_msgTypes[389].OneofWrappers = []any{
 		(*FeedMergeTab_Queue)(nil),
 		(*FeedMergeTab_Rebasing)(nil),
 		(*FeedMergeTab_RebaseCommit)(nil),
@@ -35712,80 +35906,80 @@ func file_frontend_v1_feed_proto_init() {
 		(*FeedMergeTab_HookPrompt)(nil),
 		(*FeedMergeTab_HookScript)(nil),
 	}
-	file_frontend_v1_feed_proto_msgTypes[388].OneofWrappers = []any{
+	file_frontend_v1_feed_proto_msgTypes[390].OneofWrappers = []any{
 		(*FeedMergeTabLabel_Text)(nil),
 		(*FeedMergeTabLabel_Commit)(nil),
 	}
-	file_frontend_v1_feed_proto_msgTypes[390].OneofWrappers = []any{
+	file_frontend_v1_feed_proto_msgTypes[392].OneofWrappers = []any{
 		(*FeedMergeTabSettled_Succeeded)(nil),
 		(*FeedMergeTabSettled_Failed)(nil),
 	}
-	file_frontend_v1_feed_proto_msgTypes[395].OneofWrappers = []any{
+	file_frontend_v1_feed_proto_msgTypes[397].OneofWrappers = []any{
 		(*FeedMergeTabQueue_Live)(nil),
 		(*FeedMergeTabQueue_Settled)(nil),
 		(*FeedMergeTabQueue_OnHold)(nil),
 	}
-	file_frontend_v1_feed_proto_msgTypes[396].OneofWrappers = []any{
+	file_frontend_v1_feed_proto_msgTypes[398].OneofWrappers = []any{
 		(*FeedMergeTabRebasing_Live)(nil),
 		(*FeedMergeTabRebasing_Settled)(nil),
 		(*FeedMergeTabRebasing_WaitingOnUser)(nil),
 		(*FeedMergeTabRebasing_OnHold)(nil),
 	}
-	file_frontend_v1_feed_proto_msgTypes[398].OneofWrappers = []any{
+	file_frontend_v1_feed_proto_msgTypes[400].OneofWrappers = []any{
 		(*FeedMergeRebaseLine_Text)(nil),
 		(*FeedMergeRebaseLine_Replaying)(nil),
 	}
-	file_frontend_v1_feed_proto_msgTypes[400].OneofWrappers = []any{}
-	file_frontend_v1_feed_proto_msgTypes[401].OneofWrappers = []any{
+	file_frontend_v1_feed_proto_msgTypes[402].OneofWrappers = []any{}
+	file_frontend_v1_feed_proto_msgTypes[403].OneofWrappers = []any{
 		(*FeedMergeTabRebaseCommit_Pending)(nil),
 		(*FeedMergeTabRebaseCommit_Live)(nil),
 		(*FeedMergeTabRebaseCommit_WaitingOnUser)(nil),
 		(*FeedMergeTabRebaseCommit_Settled)(nil),
 		(*FeedMergeTabRebaseCommit_OnHold)(nil),
 	}
-	file_frontend_v1_feed_proto_msgTypes[404].OneofWrappers = []any{
+	file_frontend_v1_feed_proto_msgTypes[406].OneofWrappers = []any{
 		(*FeedMergeTabResolvingConflicts_Live)(nil),
 		(*FeedMergeTabResolvingConflicts_Settled)(nil),
 		(*FeedMergeTabResolvingConflicts_WaitingOnUser)(nil),
 		(*FeedMergeTabResolvingConflicts_OnHold)(nil),
 	}
-	file_frontend_v1_feed_proto_msgTypes[405].OneofWrappers = []any{
+	file_frontend_v1_feed_proto_msgTypes[407].OneofWrappers = []any{
 		(*FeedMergeTabConflictResolution_Live)(nil),
 		(*FeedMergeTabConflictResolution_WaitingOnUser)(nil),
 		(*FeedMergeTabConflictResolution_Settled)(nil),
 		(*FeedMergeTabConflictResolution_OnHold)(nil),
 	}
-	file_frontend_v1_feed_proto_msgTypes[407].OneofWrappers = []any{
+	file_frontend_v1_feed_proto_msgTypes[409].OneofWrappers = []any{
 		(*FeedMergeTabTests_Live)(nil),
 		(*FeedMergeTabTests_Settled)(nil),
 		(*FeedMergeTabTests_WaitingOnUser)(nil),
 		(*FeedMergeTabTests_OnHold)(nil),
 	}
-	file_frontend_v1_feed_proto_msgTypes[408].OneofWrappers = []any{
+	file_frontend_v1_feed_proto_msgTypes[410].OneofWrappers = []any{
 		(*FeedMergeTabTestsRun_Live)(nil),
 		(*FeedMergeTabTestsRun_Settled)(nil),
 		(*FeedMergeTabTestsRun_OnHold)(nil),
 	}
-	file_frontend_v1_feed_proto_msgTypes[409].OneofWrappers = []any{}
-	file_frontend_v1_feed_proto_msgTypes[410].OneofWrappers = []any{
+	file_frontend_v1_feed_proto_msgTypes[411].OneofWrappers = []any{}
+	file_frontend_v1_feed_proto_msgTypes[412].OneofWrappers = []any{
 		(*FeedLanding_Live)(nil),
 		(*FeedLanding_Settled)(nil),
 	}
-	file_frontend_v1_feed_proto_msgTypes[414].OneofWrappers = []any{
+	file_frontend_v1_feed_proto_msgTypes[416].OneofWrappers = []any{
 		(*FeedLandingTab_Testing)(nil),
 		(*FeedLandingTab_Reloading)(nil),
 	}
-	file_frontend_v1_feed_proto_msgTypes[416].OneofWrappers = []any{
+	file_frontend_v1_feed_proto_msgTypes[418].OneofWrappers = []any{
 		(*FeedFixGate_Live)(nil),
 		(*FeedFixGate_Settled)(nil),
 	}
-	file_frontend_v1_feed_proto_msgTypes[418].OneofWrappers = []any{
+	file_frontend_v1_feed_proto_msgTypes[420].OneofWrappers = []any{
 		(*FeedHotReload_Live)(nil),
 		(*FeedHotReload_Settled)(nil),
 	}
-	file_frontend_v1_feed_proto_msgTypes[421].OneofWrappers = []any{}
-	file_frontend_v1_feed_proto_msgTypes[425].OneofWrappers = []any{}
-	file_frontend_v1_feed_proto_msgTypes[432].OneofWrappers = []any{
+	file_frontend_v1_feed_proto_msgTypes[423].OneofWrappers = []any{}
+	file_frontend_v1_feed_proto_msgTypes[427].OneofWrappers = []any{}
+	file_frontend_v1_feed_proto_msgTypes[434].OneofWrappers = []any{
 		(*FeedHotReloadState_Scheduled)(nil),
 		(*FeedHotReloadState_Running)(nil),
 		(*FeedHotReloadState_Waiting)(nil),
@@ -35794,28 +35988,28 @@ func file_frontend_v1_feed_proto_init() {
 		(*FeedHotReloadState_Failed)(nil),
 		(*FeedHotReloadState_Skipped)(nil),
 	}
-	file_frontend_v1_feed_proto_msgTypes[441].OneofWrappers = []any{
+	file_frontend_v1_feed_proto_msgTypes[443].OneofWrappers = []any{
 		(*FeedMergeTestsRunSeatWait_Ceiling)(nil),
 		(*FeedMergeTestsRunSeatWait_Memory)(nil),
 		(*FeedMergeTestsRunSeatWait_Outranked)(nil),
 	}
-	file_frontend_v1_feed_proto_msgTypes[445].OneofWrappers = []any{
+	file_frontend_v1_feed_proto_msgTypes[447].OneofWrappers = []any{
 		(*FeedMergeTestsRunSeatHolder_Workspace)(nil),
 		(*FeedMergeTestsRunSeatHolder_Outside)(nil),
 	}
-	file_frontend_v1_feed_proto_msgTypes[448].OneofWrappers = []any{
+	file_frontend_v1_feed_proto_msgTypes[450].OneofWrappers = []any{
 		(*FeedMergeTabFixingTests_Live)(nil),
 		(*FeedMergeTabFixingTests_Settled)(nil),
 		(*FeedMergeTabFixingTests_WaitingOnUser)(nil),
 		(*FeedMergeTabFixingTests_OnHold)(nil),
 	}
-	file_frontend_v1_feed_proto_msgTypes[449].OneofWrappers = []any{
+	file_frontend_v1_feed_proto_msgTypes[451].OneofWrappers = []any{
 		(*FeedMergeTabTestsRunFixing_Live)(nil),
 		(*FeedMergeTabTestsRunFixing_Settled)(nil),
 		(*FeedMergeTabTestsRunFixing_WaitingOnUser)(nil),
 		(*FeedMergeTabTestsRunFixing_OnHold)(nil),
 	}
-	file_frontend_v1_feed_proto_msgTypes[453].OneofWrappers = []any{
+	file_frontend_v1_feed_proto_msgTypes[455].OneofWrappers = []any{
 		(*FeedMergeTestSuite_Running)(nil),
 		(*FeedMergeTestSuite_Passed)(nil),
 		(*FeedMergeTestSuite_Failed)(nil),
@@ -35823,54 +36017,54 @@ func file_frontend_v1_feed_proto_init() {
 		(*FeedMergeTestSuite_Waiting)(nil),
 		(*FeedMergeTestSuite_NotRun)(nil),
 	}
-	file_frontend_v1_feed_proto_msgTypes[458].OneofWrappers = []any{
+	file_frontend_v1_feed_proto_msgTypes[460].OneofWrappers = []any{
 		(*FeedMergeTestSuiteRunning_Unreported)(nil),
 		(*FeedMergeTestSuiteRunning_Passing)(nil),
 		(*FeedMergeTestSuiteRunning_Failing)(nil),
 	}
-	file_frontend_v1_feed_proto_msgTypes[470].OneofWrappers = []any{
+	file_frontend_v1_feed_proto_msgTypes[472].OneofWrappers = []any{
 		(*FeedMergeTabCommitting_Live)(nil),
 		(*FeedMergeTabCommitting_Settled)(nil),
 		(*FeedMergeTabCommitting_OnHold)(nil),
 	}
-	file_frontend_v1_feed_proto_msgTypes[472].OneofWrappers = []any{
+	file_frontend_v1_feed_proto_msgTypes[474].OneofWrappers = []any{
 		(*FeedMergeTabUpdatingMain_Live)(nil),
 		(*FeedMergeTabUpdatingMain_Settled)(nil),
 		(*FeedMergeTabUpdatingMain_OnHold)(nil),
 	}
-	file_frontend_v1_feed_proto_msgTypes[473].OneofWrappers = []any{
+	file_frontend_v1_feed_proto_msgTypes[475].OneofWrappers = []any{
 		(*FeedMergeUpdatingMainStep_Fetching)(nil),
 		(*FeedMergeUpdatingMainStep_FastForwarding)(nil),
 	}
-	file_frontend_v1_feed_proto_msgTypes[476].OneofWrappers = []any{
+	file_frontend_v1_feed_proto_msgTypes[478].OneofWrappers = []any{
 		(*FeedMergeTabHookPrompt_Live)(nil),
 		(*FeedMergeTabHookPrompt_Settled)(nil),
 		(*FeedMergeTabHookPrompt_OnHold)(nil),
 	}
-	file_frontend_v1_feed_proto_msgTypes[477].OneofWrappers = []any{
+	file_frontend_v1_feed_proto_msgTypes[479].OneofWrappers = []any{
 		(*FeedMergeTabHookScript_Live)(nil),
 		(*FeedMergeTabHookScript_Settled)(nil),
 		(*FeedMergeTabHookScript_OnHold)(nil),
 	}
-	file_frontend_v1_feed_proto_msgTypes[481].OneofWrappers = []any{
+	file_frontend_v1_feed_proto_msgTypes[483].OneofWrappers = []any{
 		(*FeedMergeHookScriptExit_Exited)(nil),
 		(*FeedMergeHookScriptExit_TimedOut)(nil),
 	}
-	file_frontend_v1_feed_proto_msgTypes[484].OneofWrappers = []any{}
-	file_frontend_v1_feed_proto_msgTypes[486].OneofWrappers = []any{
+	file_frontend_v1_feed_proto_msgTypes[486].OneofWrappers = []any{}
+	file_frontend_v1_feed_proto_msgTypes[488].OneofWrappers = []any{
 		(*FeedMergeQueueEntry_Merging)(nil),
 		(*FeedMergeQueueEntry_Waiting)(nil),
 	}
-	file_frontend_v1_feed_proto_msgTypes[492].OneofWrappers = []any{
+	file_frontend_v1_feed_proto_msgTypes[494].OneofWrappers = []any{
 		(*FeedResponseQuestion_None)(nil),
 		(*FeedResponseQuestion_Asking)(nil),
 	}
-	file_frontend_v1_feed_proto_msgTypes[495].OneofWrappers = []any{
+	file_frontend_v1_feed_proto_msgTypes[497].OneofWrappers = []any{
 		(*FeedResponseHighlight_None)(nil),
 		(*FeedResponseHighlight_Held)(nil),
 		(*FeedResponseHighlight_Taken)(nil),
 	}
-	file_frontend_v1_feed_proto_msgTypes[498].OneofWrappers = []any{
+	file_frontend_v1_feed_proto_msgTypes[500].OneofWrappers = []any{
 		(*FeedComposerEntry_None)(nil),
 		(*FeedComposerEntry_Node)(nil),
 	}
@@ -35880,7 +36074,7 @@ func file_frontend_v1_feed_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_frontend_v1_feed_proto_rawDesc), len(file_frontend_v1_feed_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   501,
+			NumMessages:   503,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -810,11 +810,17 @@ func TestRegisterWorkspacesMintsEachDirAsRegisterWorkspaceWould(t *testing.T) {
 	}
 }
 
-func TestTheGatherVerbsAreServedAsUnaries(t *testing.T) {
+func TestTheVerbsPromptingManyWorkspacesAreServedAsUnaries(t *testing.T) {
 	tests := []struct {
 		name string
 		call func(zettelv1connectClient) error
 	}{
+		{"PromptWorkspaces", func(c zettelv1connectClient) error {
+			_, err := c.PromptWorkspaces(context.Background(), connect.NewRequest(&zettelv1.PromptWorkspacesRequest{
+				Sender: &workspacev1.WorkspaceRef{Id: "ws-1", Dir: "/tmp/ws-1"}, Recipients: []*workspacev1.WorkspaceRef{{Id: "ws-2", Dir: "/tmp/ws-2"}},
+				Said: &conversationv1.UserSaid{Content: &conversationv1.UserContent{}}, IdempotencyKey: "prompt-1"}))
+			return err
+		}},
 		{"GatherWorkspaces", func(c zettelv1connectClient) error {
 			_, err := c.GatherWorkspaces(context.Background(), connect.NewRequest(&zettelv1.GatherWorkspacesRequest{
 				Caller: &workspacev1.WorkspaceRef{Id: "ws-1", Dir: "/tmp/ws-1"}, TargetNames: []string{"peer"},

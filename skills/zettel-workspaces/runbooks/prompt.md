@@ -22,6 +22,20 @@
   name, and this workspace's feed shows it sent, with WS's name then a right
   arrow, and whether it was held or refused. A prompt that begins with a slash command is refused: an agent never
   clears another workspace's conversation.
+- **One prompt for several workspaces is ONE command**, `workspace prompt
+  A,B,C TEXT`, never a command per workspace. This workspace's feed shows it as
+  one bubble headed by every name, comma-separated, then a right arrow.
+  - Every name is resolved first: one that names no workspace sends the prompt
+    to nobody.
+  - Each workspace takes or refuses the prompt on its own, under the refusals
+    below, the fan-out cap included. The answer's `success.recipients[]` holds
+    each one's `turn`, `refused` or `failed`, and stderr says a sentence for
+    each that did not take it.
+  - It succeeds when at least one took it and exits 6 when every one refused.
+    When the daemon failed to submit to one, it exits as a failed command does;
+    send again to that one alone.
+  - `-slack-forward` takes one workspace only.
+  - When you need their answers back, use `gather.md` instead.
 - `workspace prompt -slack-forward URL WS TEXT` hands WS a Slack message with
   the prompt (the Slack emoji-ack intake forwarding a reaction). The daemon
   stores the thread among WS's links as a reference, "Forwarded Slack

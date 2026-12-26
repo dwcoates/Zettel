@@ -1,6 +1,7 @@
 package feed
 
 import (
+	"strings"
 	"testing"
 
 	conversationv1 "zettel/proto/conversation/v1"
@@ -63,6 +64,12 @@ func addressLine(address *frontendv1.FeedAgentPromptAddress) string {
 			return "unresolved " + name + " →"
 		case *frontendv1.FeedAgentPromptAddressSent_Unclassified:
 			return "unclassified " + name + " →"
+		case *frontendv1.FeedAgentPromptAddressSent_Workspaces:
+			var names []string
+			for _, to := range recipient.Workspaces.GetRecipients() {
+				names = append(names, to.GetName().GetText())
+			}
+			return "workspaces " + strings.Join(names, ", ") + " →"
 		default:
 			return "sent with no recipient arm"
 		}

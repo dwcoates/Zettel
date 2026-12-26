@@ -2260,6 +2260,13 @@ refused every prompt (`elisp.input.gate-refused gate=:restarting`) for hours.
   A prompt an rpc sends on an agent's behalf to a workspace of its own (a
   gather's, a card question's) goes through `server.submitAgentSent`, which
   forwards it as a client's call is.
+- **One send is one sent row, however many workspaces it goes to.** A prompt to
+  several workspaces (`PromptWorkspaces`, `GatherWorkspaces`) goes through one
+  `server.batchedSend`: each submission is marked
+  `zettel.v1.SubmitPromptRequest.batched`, so `SubmitPrompt` draws no row for
+  it, and the send redraws its one row (`feed.SentPrompt`, keyed by the send's
+  own idempotency key) as each recipient's outcome is known. A new rpc that
+  prompts several workspaces uses it, never a loop over `SubmitPrompt`.
 - **Every live daemon knows the editor** (since 2026-12-23,
   `docs/investigations/2026-12-23-editor-across-a-handover.md`). The daemon
   holding Emacs's own `WatchDaemon` stream stands the editor on every other

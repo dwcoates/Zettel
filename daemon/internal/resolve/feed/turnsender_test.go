@@ -152,12 +152,57 @@ func sentRowID(sender ids.WorkspaceID, key string) string {
 	return testEncode(feedid.Ref{WS: sender, Feed: rootFeed(), Row: feedid.RowKey{Kind: feedid.KindPrompt, ID: key, Sub: "sent"}}).GetValue()
 }
 
+// sentToOne is a send to one workspace, parser-fix, that fared as FATE.
+func sentToOne(fate SentFate) []SentTo { return []SentTo{{Name: "parser-fix", Fate: fate}} }
+
+func TestASendToSeveralWorkspacesIsOneRowNamingEachWithHowItFared(t *testing.T) {
+	// Arrange: the first workspace took the prompt already.
+	h := newHarness(t)
+	why := "the workspace refused the prompt (cold_gate)"
+	h.resolver.SentPrompt(testWorkspace, "k-1", SaidText("status?"), sentToOne(SentFate{}))
+
+	// Act
+	h.resolver.SentPrompt(testWorkspace, "k-1", SaidText("status?"), append(sentToOne(SentFate{}),
+		SentTo{Name: "docs", Fate: SentFate{Queued: true}}, SentTo{Name: "review-bot", Fate: SentFate{Refused: &why}}))
+
+	// Assert
+	row := h.only(rootFeed())
+	if row.GetId().GetValue() != sentRowID(testWorkspace, "k-1") {
+		t.Fatalf("row = %v, want the send's one row redrawn", row)
+	}
+	prompt := row.GetAgentPrompt()
+	if got := addressLine(prompt.GetAddress()); got != "workspaces parser-fix, docs, review-bot →" {
+		t.Fatalf("address = %q, want every workspace, then a right arrow", got)
+	}
+	if prompt.GetAddress().GetName() != nil || prompt.GetDelivery() != nil {
+		t.Fatalf("prompt = %v, want the names and fates on the recipients alone", prompt)
+	}
+	to := prompt.GetAddress().GetSent().GetWorkspaces().GetRecipients()
+	if to[0].GetDelivery() != nil || to[1].GetQueuedToLive() == nil || to[2].GetRefused().GetReason().GetText() != why {
+		t.Fatalf("recipients = %v, want each with how it fared", to)
+	}
+}
+
+func TestASentPromptToNobodyPanics(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	defer func() {
+		// Assert
+		if recover() == nil {
+			t.Fatal("a send to nobody was drawn")
+		}
+	}()
+
+	// Act
+	h.resolver.SentPrompt(testWorkspace, "k-1", SaidText("hello"), nil)
+}
+
 func TestASentPromptIsDrawnInTheSendersFeedHeadedByTheRecipient(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 
 	// Act
-	h.resolver.SentPrompt(testWorkspace, "parser-fix", "k-1", SaidText("please review the parser"), SentFate{})
+	h.resolver.SentPrompt(testWorkspace, "k-1", SaidText("please review the parser"), sentToOne(SentFate{}))
 
 	// Assert
 	row := h.only(rootFeed())
@@ -195,7 +240,7 @@ func TestASentPromptStatesHowItFared(t *testing.T) {
 			h := newHarness(t)
 
 			// Act
-			h.resolver.SentPrompt(testWorkspace, "parser-fix", "k-1", SaidText("hello"), tt.fate)
+			h.resolver.SentPrompt(testWorkspace, "k-1", SaidText("hello"), sentToOne(tt.fate))
 
 			// Assert
 			if prompt := h.only(rootFeed()).GetAgentPrompt(); !tt.check(prompt) {
@@ -211,7 +256,7 @@ func TestASentPromptIsRecordedDurably(t *testing.T) {
 	r, _ := daemonOver(t, store)
 
 	// Act
-	r.SentPrompt(testWorkspace, "parser-fix", "k-1", SaidText("hello"), SentFate{})
+	r.SentPrompt(testWorkspace, "k-1", SaidText("hello"), sentToOne(SentFate{}))
 
 	// Assert
 	if _, ok := store.recorded(testWorkspace, sentRowID(testWorkspace, "k-1")); !ok {

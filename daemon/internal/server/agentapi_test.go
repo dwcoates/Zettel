@@ -796,11 +796,11 @@ func TestSubmitPromptDrawsTheSendersRowWithHowTheSendFared(t *testing.T) {
 				t.Fatalf("SubmitPrompt: %v", err)
 			}
 			rows := h.Feed.sentRows()
-			if len(rows) != 1 || rows[0].sender != senderWorkspaceID || rows[0].recipient != "test" || rows[0].key != "k-1" {
+			if len(rows) != 1 || rows[0].sender != senderWorkspaceID || len(rows[0].to) != 1 || rows[0].to[0].Name != "test" || rows[0].key != "k-1" {
 				t.Fatalf("sent rows = %+v, want one in the sender's feed naming the recipient", rows)
 			}
-			if rows[0].fate.Queued != tt.wantQueued || !strings.Contains(refusedWhy(rows[0].fate), tt.wantRefused) || (tt.wantRefused == "") != (rows[0].fate.Refused == nil) {
-				t.Fatalf("fate = %+v, want queued %v and refused %q", rows[0].fate, tt.wantQueued, tt.wantRefused)
+			if rows[0].to[0].Fate.Queued != tt.wantQueued || !strings.Contains(refusedWhy(rows[0].to[0].Fate), tt.wantRefused) || (tt.wantRefused == "") != (rows[0].to[0].Fate.Refused == nil) {
+				t.Fatalf("fate = %+v, want queued %v and refused %q", rows[0].to[0].Fate, tt.wantQueued, tt.wantRefused)
 			}
 		})
 	}

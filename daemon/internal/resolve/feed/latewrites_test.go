@@ -145,16 +145,16 @@ func TestALateDurableRowIsRecordedAsTheServedWorkspacesIs(t *testing.T) {
 		{"a sent prompt, linked as the workspace's text is",
 			func(r *resolver) {
 				r.SetPullTarget(testWorkspace, &pullrefs.Target{Owner: "acme", Repo: "webapp"})
-				r.SentPrompt(testWorkspace, "parser-fix", "k-1", SaidText("see "+gns613URL), SentFate{})
+				r.SentPrompt(testWorkspace, "k-1", SaidText("see "+gns613URL), sentToOne(SentFate{}))
 			},
 			func(r *resolver) {
-				r.SentPrompt(testWorkspace, "parser-fix", "k-2", SaidText("#613 and #7, after https://github.com/acme/api/pull/9"), SentFate{Queued: true})
+				r.SentPrompt(testWorkspace, "k-2", SaidText("#613 and #7, after https://github.com/acme/api/pull/9"), sentToOne(SentFate{Queued: true}))
 			}},
 		{"a sent prompt after the pull request target moved",
 			func(*resolver) {},
 			func(r *resolver) {
 				r.SetPullTarget(testWorkspace, &pullrefs.Target{Owner: "acme", Repo: "moved"})
-				r.SentPrompt(testWorkspace, "parser-fix", "k-1", SaidText("#7"), SentFate{})
+				r.SentPrompt(testWorkspace, "k-1", SaidText("#7"), sentToOne(SentFate{}))
 			}},
 	}
 	for _, tt := range tests {

@@ -38,7 +38,7 @@ BEFORE running its verb for the first time in a session.
 | creating a workspace: cut from an existing branch, a one-shot's landing effects, rescuing a leftover branch | `create-landing-effects` |
 | creating a workspace: a member of a space (quiet) or a child of a workspace (told) | `create-placement` |
 | this workspace's work belongs to another repository or touches several | `reorganize` |
-| sending a prompt to another workspace, or receiving one | `prompt` |
+| sending a prompt to another workspace, or to several at once, or receiving one | `prompt` |
 | a desktop notification on a workspace's behalf | `notify` |
 | opening a link the user must visit, in their browser | `open-link` |
 | reading one workspace's status, or listing the sidebar's workspaces | `status-list` |

@@ -38,6 +38,16 @@ export function receivedFromWorkspace(name: string): FeedAgentPromptAddress {
   });
 }
 
+/** One send to every Zettel workspace of NAMES at once. */
+export function sentToWorkspaces(...names: string[]): FeedAgentPromptAddress {
+  return create(FeedAgentPromptAddressSchema, {
+    direction: {
+      case: "sent",
+      value: { recipient: { case: "workspaces", value: { recipients: names.map((text) => ({ name: { text } })) } } },
+    },
+  });
+}
+
 /** A send that reached the Zettel workspace NAME, in another session. */
 export function sentToWorkspace(name: string): FeedAgentPromptAddress {
   return create(FeedAgentPromptAddressSchema, {
