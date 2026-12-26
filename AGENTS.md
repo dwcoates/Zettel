@@ -2029,7 +2029,8 @@ Owner rulings, 2026-12-25. Off unless turned on, per repository
 (`zettel merge-queue batching on|off`). Code: `daemon/internal/merge/batching.go`
 (the mode), `batchround.go` (choosing), `batchwalk.go` (which merge runs next),
 `batchplace.go` (what a merge does differently in a batch),
-`batchmediator.go` (the workspace that repairs a batch),
+`batchmediator.go` (the workspace that repairs a batch), `batchbubble.go` (the
+bubble a batch's merges share),
 `daemon/internal/wsm/queuebatching.go` (what is recorded).
 
 - **A BATCH IS ORDINARY MERGES, RUN BY THE ORDINARY MACHINERY.** Each is rebased
@@ -2074,6 +2075,12 @@ Owner rulings, 2026-12-25. Off unless turned on, per repository
   beneath it. Only that row carries a purple word, and only while the queue is at
   work on the batch (rebasing, testing, landing); in repair or waiting it is grey,
   as its merges' words always are.
+- **A BATCH HAS ONE MERGE BUBBLE**, its mediator's (owner ruling, 2026-12-25): each
+  of its merges opens that one in place of its own
+  (`frontend.v1.FeedMergeHead.shared_bubble`), so all read the same. Every tab a
+  merge's run draws and every repair's turn go there; a merge's own bubble keeps
+  its queue tab and how it ended. Code: `batchbubble.go`; the page's side is
+  `sharedFeed` in `webapp/src/feed/bubble.ts`.
 - **DRAWING A WORKSPACE IN A BATCH NEVER CHANGES ITS PARENT.** Where it is drawn is
   read from the queue, so one that leaves the queue is back with its family at
   once. An evicted one is drawn there too, marked evicted.
