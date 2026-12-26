@@ -2,7 +2,12 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,6 +19,8 @@ import (
 	"zettel/daemon/internal/wsedges"
 	"zettel/daemon/internal/wsm"
 	"zettel/daemon/internal/wsm/wsmtest"
+	"zettel/logging/metrics"
+	zettelv1 "zettel/proto/zettel/v1"
 )
 
 // toldWrites records what each observer's sink was told, in order.
@@ -137,15 +144,23 @@ func TestAWriteThroughAnObservedClientTellsItsSinkAndReachesTheStore(t *testing.
 	}
 }
 
-// A FORGET THROUGH THE OBSERVED CLIENT IS THE METRICS' OWN, which makes it in
-// the state database.
-func TestAForgetThroughTheObservedClientReachesTheStore(t *testing.T) {
+// A FORGET THROUGH THE OBSERVED CLIENT IS THE METRICS' OWN: it is made in the
+// state database, and it takes the workspace's series with it.
+func TestAForgetThroughTheObservedClientReachesTheStoreAndTheMetrics(t *testing.T) {
 	// Arrange
 	ctx := context.Background()
 	db := wsmtest.OpenMemory(t)
 	ws := registerLinked(t, db)
-	var offSurface *runtimemetrics.Surface
-	observed := observeForgets(db, offSurface)
+	root := t.TempDir()
+	surface := openOwnershipSurface(t, root)
+	if err := surface.Advertise(); err != nil {
+		t.Fatalf("Advertise: %v", err)
+	}
+	surface.ObserveLatency(ws, runtimemetrics.ReportedKinds[zettelv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_PAGE_BOOT], 0.2)
+	if series := scrapeTarget(t, root); !strings.Contains(series, string(ws)) {
+		t.Fatalf("the workspace has no series before it is forgotten:\n%s", series)
+	}
+	observed := observeForgets(db, surface)
 	if err := db.MarkFinished(ctx, ws, workspacestate.Finish{At: time.UnixMilli(1), By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeAbandoned}); err != nil {
 		t.Fatalf("MarkFinished: %v", err)
 	}
@@ -160,6 +175,34 @@ func TestAForgetThroughTheObservedClientReachesTheStore(t *testing.T) {
 	if _, err := db.Workspace(ctx, ws); err == nil {
 		t.Fatal("the workspace is still on record, want it forgotten")
 	}
+	if series := scrapeTarget(t, root); strings.Contains(series, string(ws)) {
+		t.Fatalf("the forgotten workspace keeps its series:\n%s", series)
+	}
+}
+
+// scrapeTarget reads the metrics of the daemon advertised under ROOT.
+func scrapeTarget(t *testing.T, root string) string {
+	t.Helper()
+	raw, err := os.ReadFile(metrics.TargetPath(root, metrics.ProgramDaemon))
+	if err != nil {
+		t.Fatalf("read the metrics target: %v", err)
+	}
+	var targets []struct {
+		Targets []string `json:"targets"`
+	}
+	if err := json.Unmarshal(raw, &targets); err != nil || len(targets) != 1 || len(targets[0].Targets) != 1 {
+		t.Fatalf("metrics target = %s (%v), want one address", raw, err)
+	}
+	resp, err := http.Get("http://" + targets[0].Targets[0] + metrics.Path)
+	if err != nil {
+		t.Fatalf("scrape: %v", err)
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("scrape = %d (%v):\n%s", resp.StatusCode, err, body)
+	}
+	return string(body)
 }
 
 // registerLinked registers a workspace on a linked worktree of /repo: a
