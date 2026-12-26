@@ -35,23 +35,13 @@ import (
 // a row that is not receded, and the gate the user had to answer lived in a
 // workspace with no tab (workspace 3e2d9cadc6794e13, 2026-09-20T16:43:26).
 //
-// A DELETED SESSION IS NOT RESURRECTED. The store refuses the retirement of a
-// deleted record, and that refusal is an ordinary outcome here rather than a
-// failure: the workspace was forgotten, its cause of death is final, and the
-// live client is not evidence against it. Every other failure is the store's,
-// and it is recorded and returned.
+// A store failure is recorded and returned.
 func retireTerminalRecord(ctx context.Context, log dlog.Logger, db wsm.DB, operation string, ws ids.WorkspaceID) error {
-	err := db.ClearSessionTerminal(ctx, ws)
-	switch {
-	case err == nil:
-		return nil
-	case errors.Is(err, sessionstate.ErrSessionDeleted):
-		log.Info(operation, "the session record is deleted, so its terminal stands", nil)
-		return nil
-	default:
+	if err := db.ClearSessionTerminal(ctx, ws); err != nil {
 		log.Error(operation, "could not retire the session's terminal record", dlog.Context{"cause": err.Error()})
 		return fmt.Errorf("retire the terminal session record for %q: %w", ws, err)
 	}
+	return nil
 }
 
 // THE ENDED-SHIM INVARIANT: A SESSION RECORD WITH A CONVERSATION AND NO
@@ -81,22 +71,22 @@ func retireTerminalRecord(ctx context.Context, log dlog.Logger, db wsm.DB, opera
 
 // shimEndTerminal answers the terminal an ordered stop for REASON records, and
 // false for a stop whose session runs on past it.
-func shimEndTerminal(reason shimlife.StandDownReason) (kind string, record bool) {
+func shimEndTerminal(reason shimlife.StandDownReason) (kind sessionstate.TerminalKind, record bool) {
 	switch reason {
 	case shimlife.StandDownShutdown, shimlife.StandDownHandover:
 		return "", false
 	case shimlife.StandDownKill:
-		return "killed", true
+		return sessionstate.TerminalKilled, true
 	default:
 		return sessionstate.TerminalParked, true
 	}
 }
 
 // recordShimEnded records that WS's shim ended, as KIND with DETAIL at AT. A
-// workspace with no session row has no session to end, and a deleted one
-// keeps its final cause; both are ordinary outcomes. Every other failure is
+// workspace with no session row has no session to end, which is an ordinary
+// outcome. Every other failure is
 // the store's, recorded at ERROR and returned.
-func recordShimEnded(ctx context.Context, log dlog.Logger, db wsm.DB, operation string, ws ids.WorkspaceID, kind, detail string, at time.Time) error {
+func recordShimEnded(ctx context.Context, log dlog.Logger, db wsm.DB, operation string, ws ids.WorkspaceID, kind sessionstate.TerminalKind, detail string, at time.Time) error {
 	fields := dlog.Context{"terminal": kind, "terminal_detail": detail}
 	// A PARK IS RECORDED ONLY THROUGH ParkSession, which accepts only a
 	// workspace of the ordinary lifecycle.
@@ -119,9 +109,6 @@ func recordShimEnded(ctx context.Context, log dlog.Logger, db wsm.DB, operation 
 		return nil
 	case errors.Is(err, state.ErrNotFound):
 		log.Debug(operation, "the workspace has no session record, so there is no end to record", fields)
-		return nil
-	case errors.Is(err, sessionstate.ErrSessionDeleted):
-		log.Info(operation, "the session record is deleted, so its terminal stands", fields)
 		return nil
 	default:
 		log.Error(operation, "could not record the end of the workspace's shim", dlog.WithCause(fields, err))

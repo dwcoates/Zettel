@@ -184,9 +184,6 @@ const (
 	// holds no finished turn: a fork carries only finished turns, so it would
 	// carry nothing (ErrForkNothingFinished).
 	ArmForkSourceHasNoFinishedTurn = "fork_source_has_no_finished_turn"
-	// ArmSessionDeleted is a bring-up of a session whose record is terminal by
-	// deletion: a deleted session refuses resurrection.
-	ArmSessionDeleted = "session_deleted"
 	// ArmConversationOwned is a StartSession the shim refused because ANOTHER
 	// shim holds this workspace's conversation: it took the workspace kernel
 	// lock first, and two vendor processes on one conversation is what that

@@ -115,7 +115,7 @@ func (v *verbs) endSession(ctx context.Context, log dlog.Logger, ws ids.Workspac
 		return promptstate.OrphanReport{}, fmt.Errorf("kill %q: close orphans: %w", ws, err)
 	}
 	if err := v.deps.DB.SetSessionTerminal(ctx, ws, sessionstate.SessionTerminal{
-		Kind:   "killed",
+		Kind:   sessionstate.TerminalKilled,
 		Detail: detail,
 		At:     at,
 	}); err != nil {

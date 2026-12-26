@@ -2645,14 +2645,6 @@ carries."
                     (zettel-workspace-test-wire-verbs--parse "{\"notYetAdopted\":{}}"))
                    '(:cause (:arm :not-yet-adopted :value (:address nil)))))))
 
-(ert-deftest zettel-workspace-test-wire-verbs-open-error-session-deleted-arm ()
-  "OpenWorkspaceError's `session_deleted' arm decodes with everything it
-carries."
-  (zettel-workspace-test-wire-verbs--with-common
-    (should (equal (zettel-workspace-wire-decode-open-workspace-error
-                    (zettel-workspace-test-wire-verbs--parse "{\"sessionDeleted\":{}}"))
-                   '(:cause (:arm :session-deleted :value nil))))))
-
 (ert-deftest zettel-workspace-test-wire-verbs-open-error-transcript-missing-arm ()
   "OpenWorkspaceError's `transcript_missing' arm decodes with everything it
 carries."
@@ -2764,7 +2756,7 @@ is being purged."
   (should (equal (sort (zettel-workspace-test--generated-oneof-arms
                         "zettel/v1/endpoint_open_workspace.pb.go" "OpenWorkspaceError")
                        #'string<)
-                 (sort (list "unknownWorkspace" "workspaceRefMismatch" "transferringAway" "notYetAdopted" "sessionDeleted" "transcriptMissing" "spawnFailed" "vendorStartFailed" "lockHolderUnavailable" "worktreeUnrestorable" "notMerged" "briefMissing" "parentNotOpen" "purging")
+                 (sort (list "unknownWorkspace" "workspaceRefMismatch" "transferringAway" "notYetAdopted" "transcriptMissing" "spawnFailed" "vendorStartFailed" "lockHolderUnavailable" "worktreeUnrestorable" "notMerged" "briefMissing" "parentNotOpen" "purging")
                        #'string<))))
 
 (ert-deftest zettel-workspace-test-wire-verbs-kill-error-unknown-workspace-arm ()
@@ -3001,14 +2993,6 @@ carries."
                     (zettel-workspace-test-wire-verbs--parse "{\"noLayoutFacts\":{}}"))
                    '(:cause (:arm :no-layout-facts :value nil))))))
 
-(ert-deftest zettel-workspace-test-wire-verbs-finish-error-session-deleted-arm ()
-  "FinishWorkspaceError's `session_deleted' arm decodes with everything it
-carries."
-  (zettel-workspace-test-wire-verbs--with-common
-    (should (equal (zettel-workspace-wire-decode-finish-workspace-error
-                    (zettel-workspace-test-wire-verbs--parse "{\"sessionDeleted\":{}}"))
-                   '(:cause (:arm :session-deleted :value nil))))))
-
 (ert-deftest zettel-workspace-test-wire-verbs-finish-error-already-queued-arm ()
   "FinishWorkspaceError's `already_queued' arm decodes with everything it
 carries."
@@ -3169,7 +3153,7 @@ at."
   (should (equal (sort (zettel-workspace-test--generated-oneof-arms
                         "zettel/v1/endpoint_finish_workspace.pb.go" "FinishWorkspaceError")
                        #'string<)
-                 (sort (list "unknownWorkspace" "workspaceRefMismatch" "transferringAway" "notYetAdopted" "noLayoutFacts" "sessionDeleted" "alreadyQueued" "alreadyDeploying" "versionIncrementRequired" "versionIncrementUnexpected" "requesterMayNotLand" "noBranchCheckedOut" "hasOpenChildren" "noDeployConfig" "deployConfigInvalid" "placementBehindNotInLine" "mergeOffQueue" "placementConflictsWithStored" "blocked" "repositoryLead" "uncommittedChanges" "parentNotOpen")
+                 (sort (list "unknownWorkspace" "workspaceRefMismatch" "transferringAway" "notYetAdopted" "noLayoutFacts" "alreadyQueued" "alreadyDeploying" "versionIncrementRequired" "versionIncrementUnexpected" "requesterMayNotLand" "noBranchCheckedOut" "hasOpenChildren" "noDeployConfig" "deployConfigInvalid" "placementBehindNotInLine" "mergeOffQueue" "placementConflictsWithStored" "blocked" "repositoryLead" "uncommittedChanges" "parentNotOpen")
                        #'string<))))
 
 (ert-deftest zettel-workspace-test-wire-verbs-finish-error-placement-conflicts-with-stored-arm ()

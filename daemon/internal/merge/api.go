@@ -138,7 +138,7 @@ type Orchestrator interface {
 	// under way, until the answered release is called.
 	HoldCheckout(ctx context.Context, dir string) (release func(), err error)
 	// Enqueue records a merge request. It REFUSES pre-state: no layout facts
-	// recorded at creation, a deleted session, a source workspace or branch
+	// recorded at creation, a source workspace or branch
 	// that is not there, or a workspace already requested, queued or merging.
 	// The request is DURABLE from here, and it is put in line -- and reported
 	// to any client -- only once the turn that asked for it has ended (a

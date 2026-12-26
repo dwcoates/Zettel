@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-func sessionWithTerminal(kind string) Session {
+func sessionWithTerminal(kind TerminalKind) Session {
 	if kind == "" {
 		return Session{}
 	}
@@ -16,13 +16,12 @@ func sessionWithTerminal(kind string) Session {
 func TestSessionParked(t *testing.T) {
 	tests := []struct {
 		name     string
-		terminal string
+		terminal TerminalKind
 		want     bool
 	}{
 		{name: "a live session", terminal: "", want: false},
 		{name: "a parked session", terminal: TerminalParked, want: true},
-		{name: "a deleted session", terminal: "deleted", want: false},
-		{name: "a session whose shim died", terminal: "shim_died", want: false},
+		{name: "a killed session", terminal: TerminalKilled, want: false},
 		{name: "a retired hibernated kind is not read as a park", terminal: "hibernated", want: false},
 		{name: "a retired keep-alive cycle kind is not read as a park", terminal: "keepalive_cycle", want: false},
 	}

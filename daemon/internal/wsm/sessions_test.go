@@ -66,7 +66,7 @@ func TestSetSessionTerminalPersistsTheCause(t *testing.T) {
 	if err := s.PutSession(context.Background(), Session{Workspace: ws.ID, HostSessionID: "host-1", StartedAt: instant}); err != nil {
 		t.Fatalf("PutSession: %v", err)
 	}
-	terminal := SessionTerminal{Kind: "shim_died", Detail: "exit status 1", At: instant}
+	terminal := SessionTerminal{Kind: TerminalKilled, Detail: "KillWorkspace", At: instant}
 
 	// Act
 	if err := s.SetSessionTerminal(context.Background(), ws.ID, terminal); err != nil {
@@ -78,7 +78,7 @@ func TestSetSessionTerminalPersistsTheCause(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Session: %v", err)
 	}
-	if got.Terminal == nil || got.Terminal.Kind != "shim_died" || got.Terminal.Detail != "exit status 1" || !got.Terminal.At.Equal(instant) {
+	if got.Terminal == nil || got.Terminal.Kind != TerminalKilled || got.Terminal.Detail != "KillWorkspace" || !got.Terminal.At.Equal(instant) {
 		t.Fatalf("terminal = %+v, want %+v", got.Terminal, terminal)
 	}
 }
@@ -94,49 +94,6 @@ func TestSetSessionTerminalRefusesAnUnknownSession(t *testing.T) {
 	// Assert
 	if !errors.Is(err, ErrNotFound) {
 		t.Fatalf("SetSessionTerminal = %v, want ErrNotFound", err)
-	}
-}
-
-func TestPutSessionRefusesResurrectionOfADeletedSession(t *testing.T) {
-	// Arrange
-	s, log := testStore(t)
-	ws := testWorkspace(t, s)
-	if err := s.PutSession(context.Background(), Session{Workspace: ws.ID, HostSessionID: "host-1", StartedAt: instant}); err != nil {
-		t.Fatalf("PutSession: %v", err)
-	}
-	if err := s.SetSessionTerminal(context.Background(), ws.ID, SessionTerminal{Kind: "deleted", At: instant}); err != nil {
-		t.Fatalf("SetSessionTerminal: %v", err)
-	}
-
-	// Act
-	err := s.PutSession(context.Background(), Session{Workspace: ws.ID, HostSessionID: "host-2", VendorSessionID: "second", StartedAt: instant})
-
-	// Assert
-	if !errors.Is(err, ErrSessionDeleted) {
-		t.Fatalf("PutSession = %v, want ErrSessionDeleted", err)
-	}
-	if !loggedOperation(log, "daemon.wsm.put_session", "error") {
-		t.Fatalf("the refusal was not logged at error: %v", log.Records())
-	}
-}
-
-func TestSetSessionTerminalRefusesReterminatingADeletedSession(t *testing.T) {
-	// Arrange
-	s, _ := testStore(t)
-	ws := testWorkspace(t, s)
-	if err := s.PutSession(context.Background(), Session{Workspace: ws.ID, HostSessionID: "host-1", StartedAt: instant}); err != nil {
-		t.Fatalf("PutSession: %v", err)
-	}
-	if err := s.SetSessionTerminal(context.Background(), ws.ID, SessionTerminal{Kind: "deleted", At: instant}); err != nil {
-		t.Fatalf("SetSessionTerminal: %v", err)
-	}
-
-	// Act
-	err := s.SetSessionTerminal(context.Background(), ws.ID, SessionTerminal{Kind: "killed", At: instant})
-
-	// Assert
-	if !errors.Is(err, ErrSessionDeleted) {
-		t.Fatalf("SetSessionTerminal = %v, want ErrSessionDeleted", err)
 	}
 }
 
@@ -180,50 +137,6 @@ func TestClearSessionTerminalAcceptsAWorkspaceWithNoSession(t *testing.T) {
 	// Assert
 	if err != nil {
 		t.Fatalf("ClearSessionTerminal = %v, want the absent record accepted", err)
-	}
-}
-
-func TestClearSessionTerminalRefusesToResurrectADeletedSession(t *testing.T) {
-	// Arrange
-	s, _ := testStore(t)
-	ws := testWorkspace(t, s)
-	if err := s.PutSession(context.Background(), Session{Workspace: ws.ID, HostSessionID: "host-1", StartedAt: instant}); err != nil {
-		t.Fatalf("PutSession: %v", err)
-	}
-	if err := s.SetSessionTerminal(context.Background(), ws.ID, SessionTerminal{Kind: "deleted", At: instant}); err != nil {
-		t.Fatalf("SetSessionTerminal: %v", err)
-	}
-
-	// Act
-	err := s.ClearSessionTerminal(context.Background(), ws.ID)
-
-	// Assert
-	if !errors.Is(err, ErrSessionDeleted) {
-		t.Fatalf("ClearSessionTerminal = %v, want ErrSessionDeleted", err)
-	}
-}
-
-func TestClearSessionTerminalKeepsADeletedSessionsCause(t *testing.T) {
-	// Arrange
-	s, _ := testStore(t)
-	ws := testWorkspace(t, s)
-	if err := s.PutSession(context.Background(), Session{Workspace: ws.ID, HostSessionID: "host-1", StartedAt: instant}); err != nil {
-		t.Fatalf("PutSession: %v", err)
-	}
-	if err := s.SetSessionTerminal(context.Background(), ws.ID, SessionTerminal{Kind: "deleted", Detail: "forget", At: instant}); err != nil {
-		t.Fatalf("SetSessionTerminal: %v", err)
-	}
-
-	// Act
-	_ = s.ClearSessionTerminal(context.Background(), ws.ID)
-
-	// Assert
-	got, _, err := s.Session(context.Background(), ws.ID)
-	if err != nil {
-		t.Fatalf("Session: %v", err)
-	}
-	if got.Terminal == nil || got.Terminal.Kind != "deleted" {
-		t.Fatalf("terminal = %+v after a refused retirement, want the deletion kept", got.Terminal)
 	}
 }
 
@@ -1007,24 +920,6 @@ func TestParkSessionRefusesAnUnknownWorkspace(t *testing.T) {
 	}
 }
 
-func TestParkSessionRefusesAParkOverADeletedSession(t *testing.T) {
-	// Arrange
-	s, _ := testStore(t)
-	ws := testLinkedWorktree(t, s)
-	putLiveSession(t, s, ws)
-	if err := s.SetSessionTerminal(context.Background(), ws.ID, SessionTerminal{Kind: "deleted", At: instant}); err != nil {
-		t.Fatalf("SetSessionTerminal: %v", err)
-	}
-
-	// Act
-	err := s.ParkSession(context.Background(), ws.ID, "idle", instant)
-
-	// Assert
-	if !errors.Is(err, ErrSessionDeleted) {
-		t.Fatalf("ParkSession = %v, want ErrSessionDeleted", err)
-	}
-}
-
 func TestSetSessionTerminalRefusesAParkAndLogsIt(t *testing.T) {
 	// Arrange
 	s, log := testStore(t)
@@ -1105,5 +1000,108 @@ func TestPutSessionRefusesAParkedRecord(t *testing.T) {
 	// Assert
 	if !errors.Is(err, ErrParkOutsideParkSession) {
 		t.Fatalf("PutSession = %v, want ErrParkOutsideParkSession", err)
+	}
+}
+
+// unknownKinds are terminal kinds outside the closed set, the retired
+// "deleted" among them.
+var unknownKinds = []struct {
+	name string
+	kind TerminalKind
+}{
+	{name: "the retired deleted kind", kind: "deleted"},
+	{name: "a kind no build declares", kind: "shim_died"},
+	{name: "an empty kind", kind: ""},
+}
+
+func TestSetSessionTerminalRefusesAKindOutsideTheSet(t *testing.T) {
+	for _, tt := range unknownKinds {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			s, log := testStore(t)
+			ws := testWorkspace(t, s)
+			putLiveSession(t, s, ws)
+
+			// Act
+			err := s.SetSessionTerminal(context.Background(), ws.ID, SessionTerminal{Kind: tt.kind, At: instant})
+
+			// Assert
+			if !errors.Is(err, ErrUnknownTerminalKind) {
+				t.Fatalf("SetSessionTerminal = %v, want ErrUnknownTerminalKind", err)
+			}
+			if !loggedOperation(log, "daemon.wsm.set_session_terminal", "error") {
+				t.Fatalf("the refusal was not logged at error: %v", log.Records())
+			}
+			got, _, err := s.Session(context.Background(), ws.ID)
+			if err != nil || got.Terminal != nil {
+				t.Fatalf("Session = %+v, %v; want no terminal written", got.Terminal, err)
+			}
+		})
+	}
+}
+
+func TestPutSessionRefusesAKindOutsideTheSet(t *testing.T) {
+	for _, tt := range unknownKinds {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			s, log := testStore(t)
+			ws := testWorkspace(t, s)
+
+			// Act
+			err := s.PutSession(context.Background(), Session{Workspace: ws.ID, HostSessionID: "host-1", StartedAt: instant,
+				Terminal: &SessionTerminal{Kind: tt.kind, At: instant}})
+
+			// Assert
+			if !errors.Is(err, ErrUnknownTerminalKind) {
+				t.Fatalf("PutSession = %v, want ErrUnknownTerminalKind", err)
+			}
+			if !loggedOperation(log, "daemon.wsm.put_session", "error") {
+				t.Fatalf("the refusal was not logged at error: %v", log.Records())
+			}
+			if _, found, err := s.Session(context.Background(), ws.ID); err != nil || found {
+				t.Fatalf("Session found = %t, %v; want no row written", found, err)
+			}
+		})
+	}
+}
+
+func TestAStoredKindOutsideTheSetFailsItsReads(t *testing.T) {
+	reads := []struct {
+		name string
+		read func(*store, WorkspaceID) error
+	}{
+		{name: "one session", read: func(s *store, id WorkspaceID) error {
+			_, _, err := s.Session(context.Background(), id)
+			return err
+		}},
+		{name: "every session", read: func(s *store, _ WorkspaceID) error {
+			_, err := s.Sessions(context.Background())
+			return err
+		}},
+		{name: "the standing", read: func(s *store, id WorkspaceID) error {
+			_, err := s.Standing(context.Background(), id)
+			return err
+		}},
+	}
+	for _, tt := range reads {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			s, log := testStore(t)
+			ws := testWorkspace(t, s)
+			putLiveSession(t, s, ws)
+			corrupt(t, s, `UPDATE sessions SET terminal_kind = 'deleted', terminal_detail = '', terminal_at = 1 WHERE workspace_id = ?`, ws.ID)
+
+			// Act
+			err := tt.read(s, ws.ID)
+
+			// Assert
+			var decode *DecodeError
+			if !errors.As(err, &decode) || decode.Field != "terminal_kind" || !errors.Is(err, ErrUnknownTerminalKind) {
+				t.Fatalf("read = %v, want a terminal_kind DecodeError of ErrUnknownTerminalKind", err)
+			}
+			if len(dlog.FilterRecords(log.Records(), dlog.RecordQuery{Level: "error"})) == 0 {
+				t.Fatalf("the failed read was not logged at error: %v", log.Records())
+			}
+		})
 	}
 }

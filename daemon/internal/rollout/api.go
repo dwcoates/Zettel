@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/sessionapi"
+	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
@@ -975,7 +976,7 @@ type ShimFleet interface {
 	// KIND with DETAIL, unless the fleet holds a session for it, the check
 	// and the write one step under the lock that orders every terminal write
 	// against the fleet's map (workspace.Fleet.terminalMu).
-	RecordEndedUnlessHeld(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, kind, detail string) error
+	RecordEndedUnlessHeld(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, kind sessionstate.TerminalKind, detail string) error
 	// Prelaunch brings up a NEW shim for the workspace on a fresh socket,
 	// INERT BY CONSTRUCTION: connected but with no session started, so it
 	// coexists with the old one indefinitely.

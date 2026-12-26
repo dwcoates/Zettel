@@ -389,11 +389,11 @@ var corpusSessionsAndTurns = []corpusStep{
 	{"a session killed and one revived", func(ctx context.Context, db DB, c *corpus) error {
 		now := time.Now().UTC()
 		for _, one := range []struct {
-			name, kind string
-			revive     bool
+			name   string
+			revive bool
 		}{
-			{stKilled, "killed", false},
-			{stRevived, "killed", true},
+			{stKilled, false},
+			{stRevived, true},
 		} {
 			ws, err := c.named(ctx, db, one.name)
 			if err != nil {
@@ -402,7 +402,7 @@ var corpusSessionsAndTurns = []corpusStep{
 			if err := db.PutSession(ctx, Session{Workspace: ws.ID, HostSessionID: "host-" + c.key + "-" + one.name, VendorSessionID: stVendor(c, one.name), StartedAt: now}); err != nil {
 				return err
 			}
-			if err := db.SetSessionTerminal(ctx, ws.ID, SessionTerminal{Kind: one.kind, Detail: "the corpus ended it", At: now}); err != nil {
+			if err := db.SetSessionTerminal(ctx, ws.ID, SessionTerminal{Kind: TerminalKilled, Detail: "the corpus ended it", At: now}); err != nil {
 				return err
 			}
 			if !one.revive {

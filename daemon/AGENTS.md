@@ -3695,11 +3695,12 @@ holding a live client, through ONE helper — `workspace.retireTerminalRecord`
 
 The store write is `wsm.DB.ClearSessionTerminal`, stated as a POSTCONDITION —
 the workspace carries no terminal afterwards — so a workspace with no session
-row at all is not a refusal. **A DELETED session is never resurrected**: the
-store refuses with `ErrSessionDeleted`, and the helper treats that refusal as an
-outcome (recorded at INFO) rather than a failure, because a live client is not
-evidence against a deletion. Every other store failure is recorded at ERROR and
-returned, and it fails the bring-up or the open.
+row at all is not a refusal. A store failure is recorded at ERROR and returned,
+and it fails the bring-up or the open.
+
+The terminal kinds are a closed set (`sessionstate.TerminalKind`: `killed` and
+`parked`). The store refuses to write a kind outside it and fails loudly on
+reading one.
 
 `sidebar.recedes` is UNCHANGED: a genuinely killed session still recedes. The
 fix is that the record became accurate.

@@ -30,8 +30,6 @@ var finishRefusalCases = []refusalCase{
 		want: "the daemon is restarting and has not taken ws over yet; finish it again once the restart finishes"},
 	{name: "no_layout_facts", err: &zettelv1.FinishWorkspaceError{Cause: &zettelv1.FinishWorkspaceError_NoLayoutFacts{NoLayoutFacts: &zettelv1.FinishWorkspaceNoLayoutFacts{}}},
 		want: "ws records no merge geometry, so nothing says where it lands; record it by restating where the workspace lands: `zettel workspace set ws -lands-into main` (or `-lands-into WS`), then finish it again"},
-	{name: "session_deleted", err: &zettelv1.FinishWorkspaceError{Cause: &zettelv1.FinishWorkspaceError_SessionDeleted{SessionDeleted: &zettelv1.FinishWorkspaceSessionDeleted{}}},
-		want: "ws's session has been deleted"},
 	{name: "already_queued", err: &zettelv1.FinishWorkspaceError{Cause: &zettelv1.FinishWorkspaceError_AlreadyQueued{AlreadyQueued: &zettelv1.FinishWorkspaceAlreadyQueued{}}},
 		want: "ws's deploy is already waiting in the queue"},
 	{name: "already_deploying", err: &zettelv1.FinishWorkspaceError{Cause: &zettelv1.FinishWorkspaceError_AlreadyDeploying{AlreadyDeploying: &zettelv1.FinishWorkspaceAlreadyDeploying{}}},

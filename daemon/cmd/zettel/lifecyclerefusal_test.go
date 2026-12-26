@@ -28,7 +28,6 @@ var lifecycleRefusals = func() []describedRefusal {
 	return []describedRefusal{
 		{name: "open", empty: open, oneof: "cause",
 			cases: append(append(sharedWorkspaceCases(open, "open it again", theFourWorkspaceArms...),
-				refusalCase{name: "session_deleted", err: armed(open, "session_deleted", nil), want: "ws's session has been deleted and cannot be reopened"},
 				refusalCase{name: "transcript_missing", err: armed(open, "transcript_missing", &zettelv1.OpenWorkspaceTranscriptMissing{VendorSessionId: "v1", SearchedPaths: []string{"/a", "/b"}}),
 					want: "ws's vendor transcript v1 is nowhere on disk (searched /a, /b)"},
 				refusalCase{name: "spawn_failed", err: armedWith(open, "spawn_failed", map[string]any{"detail": "exec"}), want: "spawning ws's shim failed (exec)"},

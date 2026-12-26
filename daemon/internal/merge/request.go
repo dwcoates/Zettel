@@ -162,16 +162,6 @@ func (o *orchestrator) Enqueue(ctx context.Context, req Request) error {
 		logRefusal(log, op, besideOffQueue, fields, refusal)
 		return refusal
 	}
-	session, found, err := o.deps.DB.Session(ctx, ws)
-	if err != nil {
-		log.Error(op, "could not read the requesting workspace's session", withField(fields, "error", err.Error()))
-		return err
-	}
-	if found && session.Terminal != nil && session.Terminal.Kind == "deleted" {
-		err := refuse(ArmSessionDeleted, ws, "the session was deleted, so the merge's prompts and repairs can never run")
-		logRefusal(log, op, logsite.Msg("refused a merge for a deleted session"), fields, err)
-		return err
-	}
 	repo, err := o.repoKeyFor(ctx, record.Dir)
 	if err != nil {
 		log.Error(op, "could not resolve the requesting workspace's repository", withField(fields, "error", err.Error()))

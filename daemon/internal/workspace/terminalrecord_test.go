@@ -40,45 +40,6 @@ func TestRetireTerminalRecordClearsTheCause(t *testing.T) {
 	}
 }
 
-func TestRetireTerminalRecordAcceptsADeletedSession(t *testing.T) {
-	// Arrange: a deleted session is not resurrected, and refusing to
-	// resurrect it is an outcome rather than a failure — the live client is
-	// not evidence against the deletion.
-	db, log, _ := retireFixture(t)
-	db.sessions["w1"] = sessionstate.Session{Workspace: "w1", HostSessionID: "host-1"}
-	if err := db.SetSessionTerminal(context.Background(), "w1", sessionstate.SessionTerminal{Kind: "deleted", At: fixedNow}); err != nil {
-		t.Fatalf("SetSessionTerminal: %v", err)
-	}
-
-	// Act.
-	err := retireTerminalRecord(context.Background(), log, db, opBringUp, "w1")
-
-	// Assert.
-	if err != nil {
-		t.Fatalf("retireTerminalRecord = %v, want the deletion accepted", err)
-	}
-}
-
-func TestRetireTerminalRecordKeepsADeletedSessionsCause(t *testing.T) {
-	// Arrange.
-	db, log, _ := retireFixture(t)
-	db.sessions["w1"] = sessionstate.Session{Workspace: "w1", HostSessionID: "host-1"}
-	if err := db.SetSessionTerminal(context.Background(), "w1", sessionstate.SessionTerminal{Kind: "deleted", At: fixedNow}); err != nil {
-		t.Fatalf("SetSessionTerminal: %v", err)
-	}
-
-	// Act.
-	if err := retireTerminalRecord(context.Background(), log, db, opBringUp, "w1"); err != nil {
-		t.Fatalf("retireTerminalRecord: %v", err)
-	}
-
-	// Assert.
-	terminal := db.sessions["w1"].Terminal
-	if terminal == nil || terminal.Kind != "deleted" {
-		t.Fatalf("terminal = %+v, want the deletion kept", terminal)
-	}
-}
-
 func TestRetireTerminalRecordSurfacesAStoreFailure(t *testing.T) {
 	// Arrange.
 	db, log, _ := retireFixture(t)
@@ -117,7 +78,7 @@ func TestRetireTerminalRecordRecordsAStoreFailureAtError(t *testing.T) {
 func TestShimEndTerminalNamesWhatEachStopRecords(t *testing.T) {
 	cases := []struct {
 		reason shimlife.StandDownReason
-		kind   string
+		kind   sessionstate.TerminalKind
 		record bool
 	}{
 		{shimlife.StandDownShutdown, "", false},
@@ -172,7 +133,6 @@ func TestRecordShimEndedAcceptsAnOrdinaryAbsence(t *testing.T) {
 		err  error
 	}{
 		{name: "no session record", err: fmt.Errorf("session: %w", state.ErrNotFound)},
-		{name: "a deleted session", err: fmt.Errorf("session: %w", sessionstate.ErrSessionDeleted)},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

@@ -180,27 +180,6 @@ func TestAKilledSessionIsRehydratable(t *testing.T) {
 	}
 }
 
-// TestADeletedSessionIsNotRehydratable pins the one death that refuses
-// resurrection.
-func TestADeletedSessionIsNotRehydratable(t *testing.T) {
-	// Arrange.
-	h := newHarness(t)
-	h.DB.sessions = map[ids.WorkspaceID]sessionstate.Session{testWorkspaceID: {
-		Workspace:       testWorkspaceID,
-		VendorSessionID: "vendor-1",
-		Terminal:        &sessionstate.SessionTerminal{Kind: "deleted"},
-	}}
-	h.Facts.facts[testWorkspaceID] = liveFacts()
-
-	// Act.
-	view := composeHost(t, h)
-
-	// Assert.
-	if view.GetExisting().GetTerminal().GetRehydratable() {
-		t.Fatal("rehydratable = true for a deleted session, want false")
-	}
-}
-
 // ---- withholding rather than inventing ------------------------------------
 
 // TestASessionWithNoFactsWithholdsTheView pins the rule that matters most:
@@ -1647,5 +1626,25 @@ func TestAMissingRecordUnderAnotherHostReadStaysAnError(t *testing.T) {
 	}
 	if info := log.at("INFO"); len(info) != 0 {
 		t.Fatalf("INFO records = %v, want none", info)
+	}
+}
+
+// TestAKilledSessionWithNoConversationIsNotRehydratable pins that a death that
+// named no vendor conversation leaves nothing to bring back.
+func TestAKilledSessionWithNoConversationIsNotRehydratable(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	h.DB.sessions = map[ids.WorkspaceID]sessionstate.Session{testWorkspaceID: {
+		Workspace: testWorkspaceID,
+		Terminal:  &sessionstate.SessionTerminal{Kind: sessionstate.TerminalKilled},
+	}}
+	h.Facts.facts[testWorkspaceID] = liveFacts()
+
+	// Act.
+	view := composeHost(t, h)
+
+	// Assert.
+	if view.GetExisting().GetTerminal().GetRehydratable() {
+		t.Fatal("rehydratable = true for a session with no conversation, want false")
 	}
 }

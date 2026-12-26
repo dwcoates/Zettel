@@ -29,13 +29,13 @@ func TestRefusedReportsTheArm(t *testing.T) {
 // the way out: the arm must survive it.
 func TestRefusedSeesThroughAWrappedError(t *testing.T) {
 	// Arrange: a wrapped refusal.
-	err := fmt.Errorf("enqueueing: %w", refuse(ArmSessionDeleted, theWorkspace, "it was deleted"))
+	err := fmt.Errorf("enqueueing: %w", refuse(ArmAlreadyMerging, theWorkspace, "it is merging"))
 
 	// Act.
 	refusal, refused := Refused(err)
 
 	// Assert.
-	if !refused || refusal.Arm != ArmSessionDeleted {
+	if !refused || refusal.Arm != ArmAlreadyMerging {
 		t.Fatalf("Refused answered (%q, %v) for a wrapped refusal", refusal.Arm, refused)
 	}
 }

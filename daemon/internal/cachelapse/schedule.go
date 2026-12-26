@@ -213,7 +213,7 @@ func (k *Keeper) beatPlanFor(ctx context.Context, log dlog.Logger, ws ids.Worksp
 		return none(noBeatNoSession, "it has no session")
 	}
 	if session.Terminal != nil && !session.Parked() {
-		return none(noBeatNoSession, "its session is not live: "+session.Terminal.Kind)
+		return none(noBeatNoSession, "its session is not live: "+string(session.Terminal.Kind))
 	}
 	// A CLOSED WORKSPACE'S PARKED SESSION OWES NO KEEP-ALIVE: a closed
 	// workspace is never started again until the open verb reopens it

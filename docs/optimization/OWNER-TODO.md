@@ -183,21 +183,6 @@ updated for a while.
     reading the code of the work named.
 - Waits on the answer: the Lisp function inside each stall
 - Goes ahead without it: everything else in `EDITOR.md`
-## May the session ending "deleted" be removed?
-
-- Raised by: tier moves, `test-tier-moves`, 2026-12-23
-- What it is: a stored session can be marked as ended by deletion, and four parts
-  of the daemon refuse to bring such a session back. Nothing in the daemon writes
-  that mark. No code that writes it was found by search.
-- Options:
-  - Remove the mark and its four refusals (recommended). They guard against a
-    state the program cannot reach, and tests are kept only to exercise them.
-    A database holding an old row with the mark must first be ruled out, or the
-    row turned into the "killed" ending by a migration.
-  - Keep it as it is.
-- Waits on the answer: the removal, because it takes away error handling.
-- Goes ahead without it: every tier move. The refusals keep their unit tests.
-
 ## Should rolling a prompt back say that it ends background work?
 
 - Raised by: tier moves, `prompt-tests-to-units`, 2026-12-26

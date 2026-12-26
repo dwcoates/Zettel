@@ -922,7 +922,6 @@ type FinishWorkspaceError struct {
 	//	*FinishWorkspaceError_TransferringAway
 	//	*FinishWorkspaceError_NotYetAdopted
 	//	*FinishWorkspaceError_NoLayoutFacts
-	//	*FinishWorkspaceError_SessionDeleted
 	//	*FinishWorkspaceError_AlreadyQueued
 	//	*FinishWorkspaceError_AlreadyDeploying
 	//	*FinishWorkspaceError_VersionIncrementRequired
@@ -1021,15 +1020,6 @@ func (x *FinishWorkspaceError) GetNoLayoutFacts() *FinishWorkspaceNoLayoutFacts 
 	if x != nil {
 		if x, ok := x.Cause.(*FinishWorkspaceError_NoLayoutFacts); ok {
 			return x.NoLayoutFacts
-		}
-	}
-	return nil
-}
-
-func (x *FinishWorkspaceError) GetSessionDeleted() *FinishWorkspaceSessionDeleted {
-	if x != nil {
-		if x, ok := x.Cause.(*FinishWorkspaceError_SessionDeleted); ok {
-			return x.SessionDeleted
 		}
 	}
 	return nil
@@ -1210,11 +1200,6 @@ type FinishWorkspaceError_NoLayoutFacts struct {
 	NoLayoutFacts *FinishWorkspaceNoLayoutFacts `protobuf:"bytes,5,opt,name=no_layout_facts,json=noLayoutFacts,proto3,oneof"`
 }
 
-type FinishWorkspaceError_SessionDeleted struct {
-	// The workspace's session has been deleted.
-	SessionDeleted *FinishWorkspaceSessionDeleted `protobuf:"bytes,6,opt,name=session_deleted,json=sessionDeleted,proto3,oneof"`
-}
-
 type FinishWorkspaceError_AlreadyQueued struct {
 	// This workspace's deploy is already in the queue.
 	AlreadyQueued *FinishWorkspaceAlreadyQueued `protobuf:"bytes,7,opt,name=already_queued,json=alreadyQueued,proto3,oneof"`
@@ -1332,8 +1317,6 @@ func (*FinishWorkspaceError_TransferringAway) isFinishWorkspaceError_Cause() {}
 func (*FinishWorkspaceError_NotYetAdopted) isFinishWorkspaceError_Cause() {}
 
 func (*FinishWorkspaceError_NoLayoutFacts) isFinishWorkspaceError_Cause() {}
-
-func (*FinishWorkspaceError_SessionDeleted) isFinishWorkspaceError_Cause() {}
 
 func (*FinishWorkspaceError_AlreadyQueued) isFinishWorkspaceError_Cause() {}
 
@@ -1696,43 +1679,6 @@ func (*FinishWorkspaceNoLayoutFacts) Descriptor() ([]byte, []int) {
 	return file_zettel_v1_endpoint_finish_workspace_proto_rawDescGZIP(), []int{18}
 }
 
-// The workspace's session is deleted. Empty.
-type FinishWorkspaceSessionDeleted struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *FinishWorkspaceSessionDeleted) Reset() {
-	*x = FinishWorkspaceSessionDeleted{}
-	mi := &file_zettel_v1_endpoint_finish_workspace_proto_msgTypes[19]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *FinishWorkspaceSessionDeleted) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*FinishWorkspaceSessionDeleted) ProtoMessage() {}
-
-func (x *FinishWorkspaceSessionDeleted) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_finish_workspace_proto_msgTypes[19]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use FinishWorkspaceSessionDeleted.ProtoReflect.Descriptor instead.
-func (*FinishWorkspaceSessionDeleted) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_finish_workspace_proto_rawDescGZIP(), []int{19}
-}
-
 // A deploy of this workspace is already waiting in the queue. Empty.
 type FinishWorkspaceAlreadyQueued struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -1742,7 +1688,7 @@ type FinishWorkspaceAlreadyQueued struct {
 
 func (x *FinishWorkspaceAlreadyQueued) Reset() {
 	*x = FinishWorkspaceAlreadyQueued{}
-	mi := &file_zettel_v1_endpoint_finish_workspace_proto_msgTypes[20]
+	mi := &file_zettel_v1_endpoint_finish_workspace_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1754,7 +1700,7 @@ func (x *FinishWorkspaceAlreadyQueued) String() string {
 func (*FinishWorkspaceAlreadyQueued) ProtoMessage() {}
 
 func (x *FinishWorkspaceAlreadyQueued) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_finish_workspace_proto_msgTypes[20]
+	mi := &file_zettel_v1_endpoint_finish_workspace_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1767,7 +1713,7 @@ func (x *FinishWorkspaceAlreadyQueued) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FinishWorkspaceAlreadyQueued.ProtoReflect.Descriptor instead.
 func (*FinishWorkspaceAlreadyQueued) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_finish_workspace_proto_rawDescGZIP(), []int{20}
+	return file_zettel_v1_endpoint_finish_workspace_proto_rawDescGZIP(), []int{19}
 }
 
 // A deploy of this workspace is already running. Empty.
@@ -1779,7 +1725,7 @@ type FinishWorkspaceAlreadyDeploying struct {
 
 func (x *FinishWorkspaceAlreadyDeploying) Reset() {
 	*x = FinishWorkspaceAlreadyDeploying{}
-	mi := &file_zettel_v1_endpoint_finish_workspace_proto_msgTypes[21]
+	mi := &file_zettel_v1_endpoint_finish_workspace_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1791,7 +1737,7 @@ func (x *FinishWorkspaceAlreadyDeploying) String() string {
 func (*FinishWorkspaceAlreadyDeploying) ProtoMessage() {}
 
 func (x *FinishWorkspaceAlreadyDeploying) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_finish_workspace_proto_msgTypes[21]
+	mi := &file_zettel_v1_endpoint_finish_workspace_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1804,7 +1750,7 @@ func (x *FinishWorkspaceAlreadyDeploying) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FinishWorkspaceAlreadyDeploying.ProtoReflect.Descriptor instead.
 func (*FinishWorkspaceAlreadyDeploying) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_finish_workspace_proto_rawDescGZIP(), []int{21}
+	return file_zettel_v1_endpoint_finish_workspace_proto_rawDescGZIP(), []int{20}
 }
 
 // The requester may not finish this workspace. Empty: the request's own refs
@@ -1817,7 +1763,7 @@ type FinishWorkspaceRequesterMayNotLand struct {
 
 func (x *FinishWorkspaceRequesterMayNotLand) Reset() {
 	*x = FinishWorkspaceRequesterMayNotLand{}
-	mi := &file_zettel_v1_endpoint_finish_workspace_proto_msgTypes[22]
+	mi := &file_zettel_v1_endpoint_finish_workspace_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1829,7 +1775,7 @@ func (x *FinishWorkspaceRequesterMayNotLand) String() string {
 func (*FinishWorkspaceRequesterMayNotLand) ProtoMessage() {}
 
 func (x *FinishWorkspaceRequesterMayNotLand) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_finish_workspace_proto_msgTypes[22]
+	mi := &file_zettel_v1_endpoint_finish_workspace_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1842,7 +1788,7 @@ func (x *FinishWorkspaceRequesterMayNotLand) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use FinishWorkspaceRequesterMayNotLand.ProtoReflect.Descriptor instead.
 func (*FinishWorkspaceRequesterMayNotLand) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_finish_workspace_proto_rawDescGZIP(), []int{22}
+	return file_zettel_v1_endpoint_finish_workspace_proto_rawDescGZIP(), []int{21}
 }
 
 // The workspace's merge stands off its queue.
@@ -1856,7 +1802,7 @@ type FinishWorkspaceMergeOffQueue struct {
 
 func (x *FinishWorkspaceMergeOffQueue) Reset() {
 	*x = FinishWorkspaceMergeOffQueue{}
-	mi := &file_zettel_v1_endpoint_finish_workspace_proto_msgTypes[23]
+	mi := &file_zettel_v1_endpoint_finish_workspace_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1868,7 +1814,7 @@ func (x *FinishWorkspaceMergeOffQueue) String() string {
 func (*FinishWorkspaceMergeOffQueue) ProtoMessage() {}
 
 func (x *FinishWorkspaceMergeOffQueue) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_finish_workspace_proto_msgTypes[23]
+	mi := &file_zettel_v1_endpoint_finish_workspace_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1881,7 +1827,7 @@ func (x *FinishWorkspaceMergeOffQueue) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FinishWorkspaceMergeOffQueue.ProtoReflect.Descriptor instead.
 func (*FinishWorkspaceMergeOffQueue) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_finish_workspace_proto_rawDescGZIP(), []int{23}
+	return file_zettel_v1_endpoint_finish_workspace_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *FinishWorkspaceMergeOffQueue) GetCause() *MergeQueueStatusOffQueueCause {
@@ -1902,7 +1848,7 @@ type FinishWorkspaceNoBranchCheckedOut struct {
 
 func (x *FinishWorkspaceNoBranchCheckedOut) Reset() {
 	*x = FinishWorkspaceNoBranchCheckedOut{}
-	mi := &file_zettel_v1_endpoint_finish_workspace_proto_msgTypes[24]
+	mi := &file_zettel_v1_endpoint_finish_workspace_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1914,7 +1860,7 @@ func (x *FinishWorkspaceNoBranchCheckedOut) String() string {
 func (*FinishWorkspaceNoBranchCheckedOut) ProtoMessage() {}
 
 func (x *FinishWorkspaceNoBranchCheckedOut) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_finish_workspace_proto_msgTypes[24]
+	mi := &file_zettel_v1_endpoint_finish_workspace_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1927,7 +1873,7 @@ func (x *FinishWorkspaceNoBranchCheckedOut) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use FinishWorkspaceNoBranchCheckedOut.ProtoReflect.Descriptor instead.
 func (*FinishWorkspaceNoBranchCheckedOut) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_finish_workspace_proto_rawDescGZIP(), []int{24}
+	return file_zettel_v1_endpoint_finish_workspace_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *FinishWorkspaceNoBranchCheckedOut) GetDir() string {
@@ -1980,14 +1926,13 @@ const file_zettel_v1_endpoint_finish_workspace_proto_rawDesc = "" +
 	"\x1eFinishWorkspaceSuccessFinished\",\n" +
 	"*FinishWorkspaceSuccessFinishesWhenTurnEnds\"U\n" +
 	"\x1cFinishWorkspaceSuccessStands\x125\n" +
-	"\x05waits\x18\x01 \x01(\v2\x1f.zettel.v1.WorkspaceFinishWaitsR\x05waits\"\xe3\x10\n" +
+	"\x05waits\x18\x01 \x01(\v2\x1f.zettel.v1.WorkspaceFinishWaitsR\x05waits\"\xa5\x10\n" +
 	"\x14FinishWorkspaceError\x12Y\n" +
 	"\x11unknown_workspace\x18\x01 \x01(\v2*.zettel.v1.FinishWorkspaceUnknownWorkspaceH\x00R\x10unknownWorkspace\x12f\n" +
 	"\x16workspace_ref_mismatch\x18\x02 \x01(\v2..zettel.v1.FinishWorkspaceWorkspaceRefMismatchH\x00R\x14workspaceRefMismatch\x12Y\n" +
 	"\x11transferring_away\x18\x03 \x01(\v2*.zettel.v1.FinishWorkspaceTransferringAwayH\x00R\x10transferringAway\x12Q\n" +
 	"\x0fnot_yet_adopted\x18\x04 \x01(\v2'.zettel.v1.FinishWorkspaceNotYetAdoptedH\x00R\rnotYetAdopted\x12Q\n" +
-	"\x0fno_layout_facts\x18\x05 \x01(\v2'.zettel.v1.FinishWorkspaceNoLayoutFactsH\x00R\rnoLayoutFacts\x12S\n" +
-	"\x0fsession_deleted\x18\x06 \x01(\v2(.zettel.v1.FinishWorkspaceSessionDeletedH\x00R\x0esessionDeleted\x12P\n" +
+	"\x0fno_layout_facts\x18\x05 \x01(\v2'.zettel.v1.FinishWorkspaceNoLayoutFactsH\x00R\rnoLayoutFacts\x12P\n" +
 	"\x0ealready_queued\x18\a \x01(\v2'.zettel.v1.FinishWorkspaceAlreadyQueuedH\x00R\ralreadyQueued\x12Y\n" +
 	"\x11already_deploying\x18\b \x01(\v2*.zettel.v1.FinishWorkspaceAlreadyDeployingH\x00R\x10alreadyDeploying\x12q\n" +
 	"\x1aversion_increment_required\x18\t \x01(\v21.zettel.v1.MergeWorkspaceVersionIncrementRequiredH\x00R\x18versionIncrementRequired\x12w\n" +
@@ -2005,7 +1950,7 @@ const file_zettel_v1_endpoint_finish_workspace_proto_rawDesc = "" +
 	"\x0frepository_lead\x18\x16 \x01(\v2#.zettel.v1.WorkspaceLeadsRepositoryH\x00R\x0erepositoryLead\x12_\n" +
 	"\x13uncommitted_changes\x18\x17 \x01(\v2,.zettel.v1.FinishWorkspaceUncommittedChangesH\x00R\x12uncommittedChanges\x12K\n" +
 	"\x0fparent_not_open\x18\x19 \x01(\v2!.zettel.v1.WorkspaceParentNotOpenH\x00R\rparentNotOpenB\a\n" +
-	"\x05causeJ\x04\b\f\x10\rJ\x04\b\x14\x10\x15J\x04\b\x18\x10\x19R\vowner_landsR\x12rule_checks_failedR\x17worktree_removal_failed\"M\n" +
+	"\x05causeJ\x04\b\x06\x10\aJ\x04\b\f\x10\rJ\x04\b\x14\x10\x15J\x04\b\x18\x10\x19R\x0fsession_deletedR\vowner_landsR\x12rule_checks_failedR\x17worktree_removal_failed\"M\n" +
 	"!FinishWorkspaceUncommittedChanges\x12\x10\n" +
 	"\x03dir\x18\x01 \x01(\tR\x03dir\x12\x16\n" +
 	"\x06detail\x18\x02 \x01(\tR\x06detail\"\xa3\x01\n" +
@@ -2021,8 +1966,7 @@ const file_zettel_v1_endpoint_finish_workspace_proto_rawDesc = "" +
 	"\aaddress\x18\x01 \x01(\tH\x00R\aaddress\x88\x01\x01B\n" +
 	"\n" +
 	"\b_address\"\x1e\n" +
-	"\x1cFinishWorkspaceNoLayoutFacts\"\x1f\n" +
-	"\x1dFinishWorkspaceSessionDeleted\"\x1e\n" +
+	"\x1cFinishWorkspaceNoLayoutFacts\"\x1e\n" +
 	"\x1cFinishWorkspaceAlreadyQueued\"!\n" +
 	"\x1fFinishWorkspaceAlreadyDeploying\"$\n" +
 	"\"FinishWorkspaceRequesterMayNotLand\"^\n" +
@@ -2043,7 +1987,7 @@ func file_zettel_v1_endpoint_finish_workspace_proto_rawDescGZIP() []byte {
 	return file_zettel_v1_endpoint_finish_workspace_proto_rawDescData
 }
 
-var file_zettel_v1_endpoint_finish_workspace_proto_msgTypes = make([]protoimpl.MessageInfo, 25)
+var file_zettel_v1_endpoint_finish_workspace_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
 var file_zettel_v1_endpoint_finish_workspace_proto_goTypes = []any{
 	(*FinishWorkspaceRequest)(nil),                      // 0: zettel.v1.FinishWorkspaceRequest
 	(*FinishWorkspaceLand)(nil),                         // 1: zettel.v1.FinishWorkspaceLand
@@ -2064,36 +2008,35 @@ var file_zettel_v1_endpoint_finish_workspace_proto_goTypes = []any{
 	(*FinishWorkspaceTransferringAway)(nil),             // 16: zettel.v1.FinishWorkspaceTransferringAway
 	(*FinishWorkspaceNotYetAdopted)(nil),                // 17: zettel.v1.FinishWorkspaceNotYetAdopted
 	(*FinishWorkspaceNoLayoutFacts)(nil),                // 18: zettel.v1.FinishWorkspaceNoLayoutFacts
-	(*FinishWorkspaceSessionDeleted)(nil),               // 19: zettel.v1.FinishWorkspaceSessionDeleted
-	(*FinishWorkspaceAlreadyQueued)(nil),                // 20: zettel.v1.FinishWorkspaceAlreadyQueued
-	(*FinishWorkspaceAlreadyDeploying)(nil),             // 21: zettel.v1.FinishWorkspaceAlreadyDeploying
-	(*FinishWorkspaceRequesterMayNotLand)(nil),          // 22: zettel.v1.FinishWorkspaceRequesterMayNotLand
-	(*FinishWorkspaceMergeOffQueue)(nil),                // 23: zettel.v1.FinishWorkspaceMergeOffQueue
-	(*FinishWorkspaceNoBranchCheckedOut)(nil),           // 24: zettel.v1.FinishWorkspaceNoBranchCheckedOut
-	(*v1.WorkspaceRef)(nil),                             // 25: workspace.v1.WorkspaceRef
-	(*WorkspaceRequester)(nil),                          // 26: zettel.v1.WorkspaceRequester
-	(*MergeWorkspaceVersionIncrement)(nil),              // 27: zettel.v1.MergeWorkspaceVersionIncrement
-	(*MergeQueuePlacement)(nil),                         // 28: zettel.v1.MergeQueuePlacement
-	(*WorkspaceFinishWaits)(nil),                        // 29: zettel.v1.WorkspaceFinishWaits
-	(*MergeWorkspaceVersionIncrementRequired)(nil),      // 30: zettel.v1.MergeWorkspaceVersionIncrementRequired
-	(*MergeWorkspaceVersionIncrementUnexpected)(nil),    // 31: zettel.v1.MergeWorkspaceVersionIncrementUnexpected
-	(*WorkspaceHasOpenChildren)(nil),                    // 32: zettel.v1.WorkspaceHasOpenChildren
-	(*LifecycleConfigMissing)(nil),                      // 33: zettel.v1.LifecycleConfigMissing
-	(*LifecycleConfigInvalid)(nil),                      // 34: zettel.v1.LifecycleConfigInvalid
-	(*MergeQueuePlacementBehindNotInLine)(nil),          // 35: zettel.v1.MergeQueuePlacementBehindNotInLine
-	(*WorkspaceFinishBlocked)(nil),                      // 36: zettel.v1.WorkspaceFinishBlocked
-	(*WorkspaceLeadsRepository)(nil),                    // 37: zettel.v1.WorkspaceLeadsRepository
-	(*WorkspaceParentNotOpen)(nil),                      // 38: zettel.v1.WorkspaceParentNotOpen
-	(*MergeQueueStatusOffQueueCause)(nil),               // 39: zettel.v1.MergeQueueStatusOffQueueCause
+	(*FinishWorkspaceAlreadyQueued)(nil),                // 19: zettel.v1.FinishWorkspaceAlreadyQueued
+	(*FinishWorkspaceAlreadyDeploying)(nil),             // 20: zettel.v1.FinishWorkspaceAlreadyDeploying
+	(*FinishWorkspaceRequesterMayNotLand)(nil),          // 21: zettel.v1.FinishWorkspaceRequesterMayNotLand
+	(*FinishWorkspaceMergeOffQueue)(nil),                // 22: zettel.v1.FinishWorkspaceMergeOffQueue
+	(*FinishWorkspaceNoBranchCheckedOut)(nil),           // 23: zettel.v1.FinishWorkspaceNoBranchCheckedOut
+	(*v1.WorkspaceRef)(nil),                             // 24: workspace.v1.WorkspaceRef
+	(*WorkspaceRequester)(nil),                          // 25: zettel.v1.WorkspaceRequester
+	(*MergeWorkspaceVersionIncrement)(nil),              // 26: zettel.v1.MergeWorkspaceVersionIncrement
+	(*MergeQueuePlacement)(nil),                         // 27: zettel.v1.MergeQueuePlacement
+	(*WorkspaceFinishWaits)(nil),                        // 28: zettel.v1.WorkspaceFinishWaits
+	(*MergeWorkspaceVersionIncrementRequired)(nil),      // 29: zettel.v1.MergeWorkspaceVersionIncrementRequired
+	(*MergeWorkspaceVersionIncrementUnexpected)(nil),    // 30: zettel.v1.MergeWorkspaceVersionIncrementUnexpected
+	(*WorkspaceHasOpenChildren)(nil),                    // 31: zettel.v1.WorkspaceHasOpenChildren
+	(*LifecycleConfigMissing)(nil),                      // 32: zettel.v1.LifecycleConfigMissing
+	(*LifecycleConfigInvalid)(nil),                      // 33: zettel.v1.LifecycleConfigInvalid
+	(*MergeQueuePlacementBehindNotInLine)(nil),          // 34: zettel.v1.MergeQueuePlacementBehindNotInLine
+	(*WorkspaceFinishBlocked)(nil),                      // 35: zettel.v1.WorkspaceFinishBlocked
+	(*WorkspaceLeadsRepository)(nil),                    // 36: zettel.v1.WorkspaceLeadsRepository
+	(*WorkspaceParentNotOpen)(nil),                      // 37: zettel.v1.WorkspaceParentNotOpen
+	(*MergeQueueStatusOffQueueCause)(nil),               // 38: zettel.v1.MergeQueueStatusOffQueueCause
 }
 var file_zettel_v1_endpoint_finish_workspace_proto_depIdxs = []int32{
-	25, // 0: zettel.v1.FinishWorkspaceRequest.workspace:type_name -> workspace.v1.WorkspaceRef
-	26, // 1: zettel.v1.FinishWorkspaceRequest.requester:type_name -> zettel.v1.WorkspaceRequester
+	24, // 0: zettel.v1.FinishWorkspaceRequest.workspace:type_name -> workspace.v1.WorkspaceRef
+	25, // 1: zettel.v1.FinishWorkspaceRequest.requester:type_name -> zettel.v1.WorkspaceRequester
 	1,  // 2: zettel.v1.FinishWorkspaceRequest.land:type_name -> zettel.v1.FinishWorkspaceLand
 	2,  // 3: zettel.v1.FinishWorkspaceRequest.delivered:type_name -> zettel.v1.FinishWorkspaceDelivered
 	3,  // 4: zettel.v1.FinishWorkspaceRequest.abandoned:type_name -> zettel.v1.FinishWorkspaceAbandoned
-	27, // 5: zettel.v1.FinishWorkspaceLand.version_increment:type_name -> zettel.v1.MergeWorkspaceVersionIncrement
-	28, // 6: zettel.v1.FinishWorkspaceLand.placement:type_name -> zettel.v1.MergeQueuePlacement
+	26, // 5: zettel.v1.FinishWorkspaceLand.version_increment:type_name -> zettel.v1.MergeWorkspaceVersionIncrement
+	27, // 6: zettel.v1.FinishWorkspaceLand.placement:type_name -> zettel.v1.MergeQueuePlacement
 	5,  // 7: zettel.v1.FinishWorkspaceResponse.success:type_name -> zettel.v1.FinishWorkspaceSuccess
 	11, // 8: zettel.v1.FinishWorkspaceResponse.error:type_name -> zettel.v1.FinishWorkspaceError
 	6,  // 9: zettel.v1.FinishWorkspaceSuccess.queued:type_name -> zettel.v1.FinishWorkspaceSuccessQueued
@@ -2101,37 +2044,36 @@ var file_zettel_v1_endpoint_finish_workspace_proto_depIdxs = []int32{
 	8,  // 11: zettel.v1.FinishWorkspaceSuccess.finished:type_name -> zettel.v1.FinishWorkspaceSuccessFinished
 	9,  // 12: zettel.v1.FinishWorkspaceSuccess.finishes_when_turn_ends:type_name -> zettel.v1.FinishWorkspaceSuccessFinishesWhenTurnEnds
 	10, // 13: zettel.v1.FinishWorkspaceSuccess.stands:type_name -> zettel.v1.FinishWorkspaceSuccessStands
-	29, // 14: zettel.v1.FinishWorkspaceSuccessStands.waits:type_name -> zettel.v1.WorkspaceFinishWaits
+	28, // 14: zettel.v1.FinishWorkspaceSuccessStands.waits:type_name -> zettel.v1.WorkspaceFinishWaits
 	14, // 15: zettel.v1.FinishWorkspaceError.unknown_workspace:type_name -> zettel.v1.FinishWorkspaceUnknownWorkspace
 	15, // 16: zettel.v1.FinishWorkspaceError.workspace_ref_mismatch:type_name -> zettel.v1.FinishWorkspaceWorkspaceRefMismatch
 	16, // 17: zettel.v1.FinishWorkspaceError.transferring_away:type_name -> zettel.v1.FinishWorkspaceTransferringAway
 	17, // 18: zettel.v1.FinishWorkspaceError.not_yet_adopted:type_name -> zettel.v1.FinishWorkspaceNotYetAdopted
 	18, // 19: zettel.v1.FinishWorkspaceError.no_layout_facts:type_name -> zettel.v1.FinishWorkspaceNoLayoutFacts
-	19, // 20: zettel.v1.FinishWorkspaceError.session_deleted:type_name -> zettel.v1.FinishWorkspaceSessionDeleted
-	20, // 21: zettel.v1.FinishWorkspaceError.already_queued:type_name -> zettel.v1.FinishWorkspaceAlreadyQueued
-	21, // 22: zettel.v1.FinishWorkspaceError.already_deploying:type_name -> zettel.v1.FinishWorkspaceAlreadyDeploying
-	30, // 23: zettel.v1.FinishWorkspaceError.version_increment_required:type_name -> zettel.v1.MergeWorkspaceVersionIncrementRequired
-	31, // 24: zettel.v1.FinishWorkspaceError.version_increment_unexpected:type_name -> zettel.v1.MergeWorkspaceVersionIncrementUnexpected
-	32, // 25: zettel.v1.FinishWorkspaceError.has_open_children:type_name -> zettel.v1.WorkspaceHasOpenChildren
-	22, // 26: zettel.v1.FinishWorkspaceError.requester_may_not_land:type_name -> zettel.v1.FinishWorkspaceRequesterMayNotLand
-	24, // 27: zettel.v1.FinishWorkspaceError.no_branch_checked_out:type_name -> zettel.v1.FinishWorkspaceNoBranchCheckedOut
-	33, // 28: zettel.v1.FinishWorkspaceError.no_deploy_config:type_name -> zettel.v1.LifecycleConfigMissing
-	34, // 29: zettel.v1.FinishWorkspaceError.deploy_config_invalid:type_name -> zettel.v1.LifecycleConfigInvalid
-	35, // 30: zettel.v1.FinishWorkspaceError.placement_behind_not_in_line:type_name -> zettel.v1.MergeQueuePlacementBehindNotInLine
-	23, // 31: zettel.v1.FinishWorkspaceError.merge_off_queue:type_name -> zettel.v1.FinishWorkspaceMergeOffQueue
-	13, // 32: zettel.v1.FinishWorkspaceError.placement_conflicts_with_stored:type_name -> zettel.v1.FinishWorkspacePlacementConflictsWithStored
-	36, // 33: zettel.v1.FinishWorkspaceError.blocked:type_name -> zettel.v1.WorkspaceFinishBlocked
-	37, // 34: zettel.v1.FinishWorkspaceError.repository_lead:type_name -> zettel.v1.WorkspaceLeadsRepository
-	12, // 35: zettel.v1.FinishWorkspaceError.uncommitted_changes:type_name -> zettel.v1.FinishWorkspaceUncommittedChanges
-	38, // 36: zettel.v1.FinishWorkspaceError.parent_not_open:type_name -> zettel.v1.WorkspaceParentNotOpen
-	28, // 37: zettel.v1.FinishWorkspacePlacementConflictsWithStored.stored:type_name -> zettel.v1.MergeQueuePlacement
-	28, // 38: zettel.v1.FinishWorkspacePlacementConflictsWithStored.requested:type_name -> zettel.v1.MergeQueuePlacement
-	39, // 39: zettel.v1.FinishWorkspaceMergeOffQueue.cause:type_name -> zettel.v1.MergeQueueStatusOffQueueCause
-	40, // [40:40] is the sub-list for method output_type
-	40, // [40:40] is the sub-list for method input_type
-	40, // [40:40] is the sub-list for extension type_name
-	40, // [40:40] is the sub-list for extension extendee
-	0,  // [0:40] is the sub-list for field type_name
+	19, // 20: zettel.v1.FinishWorkspaceError.already_queued:type_name -> zettel.v1.FinishWorkspaceAlreadyQueued
+	20, // 21: zettel.v1.FinishWorkspaceError.already_deploying:type_name -> zettel.v1.FinishWorkspaceAlreadyDeploying
+	29, // 22: zettel.v1.FinishWorkspaceError.version_increment_required:type_name -> zettel.v1.MergeWorkspaceVersionIncrementRequired
+	30, // 23: zettel.v1.FinishWorkspaceError.version_increment_unexpected:type_name -> zettel.v1.MergeWorkspaceVersionIncrementUnexpected
+	31, // 24: zettel.v1.FinishWorkspaceError.has_open_children:type_name -> zettel.v1.WorkspaceHasOpenChildren
+	21, // 25: zettel.v1.FinishWorkspaceError.requester_may_not_land:type_name -> zettel.v1.FinishWorkspaceRequesterMayNotLand
+	23, // 26: zettel.v1.FinishWorkspaceError.no_branch_checked_out:type_name -> zettel.v1.FinishWorkspaceNoBranchCheckedOut
+	32, // 27: zettel.v1.FinishWorkspaceError.no_deploy_config:type_name -> zettel.v1.LifecycleConfigMissing
+	33, // 28: zettel.v1.FinishWorkspaceError.deploy_config_invalid:type_name -> zettel.v1.LifecycleConfigInvalid
+	34, // 29: zettel.v1.FinishWorkspaceError.placement_behind_not_in_line:type_name -> zettel.v1.MergeQueuePlacementBehindNotInLine
+	22, // 30: zettel.v1.FinishWorkspaceError.merge_off_queue:type_name -> zettel.v1.FinishWorkspaceMergeOffQueue
+	13, // 31: zettel.v1.FinishWorkspaceError.placement_conflicts_with_stored:type_name -> zettel.v1.FinishWorkspacePlacementConflictsWithStored
+	35, // 32: zettel.v1.FinishWorkspaceError.blocked:type_name -> zettel.v1.WorkspaceFinishBlocked
+	36, // 33: zettel.v1.FinishWorkspaceError.repository_lead:type_name -> zettel.v1.WorkspaceLeadsRepository
+	12, // 34: zettel.v1.FinishWorkspaceError.uncommitted_changes:type_name -> zettel.v1.FinishWorkspaceUncommittedChanges
+	37, // 35: zettel.v1.FinishWorkspaceError.parent_not_open:type_name -> zettel.v1.WorkspaceParentNotOpen
+	27, // 36: zettel.v1.FinishWorkspacePlacementConflictsWithStored.stored:type_name -> zettel.v1.MergeQueuePlacement
+	27, // 37: zettel.v1.FinishWorkspacePlacementConflictsWithStored.requested:type_name -> zettel.v1.MergeQueuePlacement
+	38, // 38: zettel.v1.FinishWorkspaceMergeOffQueue.cause:type_name -> zettel.v1.MergeQueueStatusOffQueueCause
+	39, // [39:39] is the sub-list for method output_type
+	39, // [39:39] is the sub-list for method input_type
+	39, // [39:39] is the sub-list for extension type_name
+	39, // [39:39] is the sub-list for extension extendee
+	0,  // [0:39] is the sub-list for field type_name
 }
 
 func init() { file_zettel_v1_endpoint_finish_workspace_proto_init() }
@@ -2168,7 +2110,6 @@ func file_zettel_v1_endpoint_finish_workspace_proto_init() {
 		(*FinishWorkspaceError_TransferringAway)(nil),
 		(*FinishWorkspaceError_NotYetAdopted)(nil),
 		(*FinishWorkspaceError_NoLayoutFacts)(nil),
-		(*FinishWorkspaceError_SessionDeleted)(nil),
 		(*FinishWorkspaceError_AlreadyQueued)(nil),
 		(*FinishWorkspaceError_AlreadyDeploying)(nil),
 		(*FinishWorkspaceError_VersionIncrementRequired)(nil),
@@ -2193,7 +2134,7 @@ func file_zettel_v1_endpoint_finish_workspace_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_zettel_v1_endpoint_finish_workspace_proto_rawDesc), len(file_zettel_v1_endpoint_finish_workspace_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   25,
+			NumMessages:   24,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

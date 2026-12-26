@@ -390,9 +390,8 @@ func (s *server) hostExisting(
 	if hasSession && session.Terminal != nil && !session.Parked() {
 		out.Standing = &zettelv1.HostSessionExisting_Terminal{
 			Terminal: &zettelv1.HostSessionTerminal{
-				// A DELETED session refuses resurrection; every other death
-				// leaves the vendor conversation resumable.
-				Rehydratable: session.Terminal.Kind != terminalDeleted && session.VendorSessionID != "",
+				// A death leaves a named vendor conversation resumable.
+				Rehydratable: session.VendorSessionID != "",
 			},
 		}
 		return out, true
@@ -405,9 +404,6 @@ func (s *server) hostExisting(
 	out.Standing = &zettelv1.HostSessionExisting_Live{Live: live}
 	return out, true
 }
-
-// terminalDeleted is wsm's spelling of the one death that refuses resurrection.
-const terminalDeleted = "deleted"
 
 // hostLive composes the `live` arm.
 func (s *server) hostLive(

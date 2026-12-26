@@ -19,7 +19,7 @@ func forgePark(t *testing.T, s *store, ws Workspace) {
 	}
 }
 
-func parkedKind(t *testing.T, s *store, ws Workspace) string {
+func parkedKind(t *testing.T, s *store, ws Workspace) TerminalKind {
 	t.Helper()
 	got, _, err := s.Session(context.Background(), ws.ID)
 	if err != nil {
@@ -36,7 +36,7 @@ func TestTheLayout227RepairRetiresAParkOnlyWhereRemoteControlIsOn(t *testing.T) 
 		name    string
 		arrange func(*testing.T, *store) Workspace
 		mode    *bool
-		want    string
+		want    TerminalKind
 	}{
 		{name: "a main worktree on by default is retired", arrange: testWorkspace, want: ""},
 		{name: "a main worktree recorded off keeps its park", arrange: testWorkspace, mode: boolPtr(false), want: TerminalParked},
@@ -106,7 +106,7 @@ func TestRetireParksInRemoteControlRetiresAParkOnlyWhereRemoteControlIsOn(t *tes
 		name        string
 		arrange     func(*testing.T, *store) Workspace
 		mode        *bool
-		wantKind    string
+		wantKind    TerminalKind
 		wantRetired bool
 	}{
 		{name: "a main worktree on by default is retired", arrange: testWorkspace, wantKind: "", wantRetired: true},
@@ -154,7 +154,7 @@ func TestRetireParkInRemoteControlRetiresOnlyAParkInRemoteControl(t *testing.T) 
 		mode        bool
 		terminal    func(*testing.T, *store, Workspace)
 		wantRetired bool
-		wantKind    string
+		wantKind    TerminalKind
 	}{
 		{name: "a park with remote control on is retired", mode: true, terminal: forgePark, wantRetired: true, wantKind: ""},
 		{name: "a park with remote control off is kept", mode: false, terminal: forgePark, wantKind: TerminalParked},

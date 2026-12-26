@@ -12,7 +12,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/promptstate"
-	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
 )
 
@@ -242,11 +241,6 @@ func TestARequestIsRefusedWhenItsSourceCannotBeMerged(t *testing.T) {
 			h.git.branches[h.sourceD] = ""
 			h.git.mu.Unlock()
 		}, source: ownBranch, arm: ArmNoBranchCheckedOut},
-		{name: "a deleted session", arrange: func(h *harness) {
-			h.db.mu.Lock()
-			h.db.sessions[theWorkspace] = sessionstate.Session{Workspace: theWorkspace, Terminal: &sessionstate.SessionTerminal{Kind: "deleted"}}
-			h.db.mu.Unlock()
-		}, source: ownBranch, arm: ArmSessionDeleted},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

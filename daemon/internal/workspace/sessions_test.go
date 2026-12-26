@@ -3029,13 +3029,13 @@ func TestStartStampsNothingBeforeTheIdentityIsDecided(t *testing.T) {
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
 	f.db.sessions[ws.ID] = sessionstate.Session{
-		Workspace: ws.ID, VendorSessionID: "vendor-1",
-		Terminal: &sessionstate.SessionTerminal{Kind: "deleted", Detail: "/clear"},
+		Workspace: ws.ID,
 	}
+	f.db.pendingForkErr = errors.New("the store is unreadable")
 
 	// Act.
 	if err := f.fleet.Start(context.Background(), ws.ID); err == nil {
-		t.Fatal("Start() = nil error, want the deleted session refused")
+		t.Fatal("Start() = nil error, want the failed fork read")
 	}
 
 	// Assert.
@@ -3050,7 +3050,7 @@ func TestStartStampsNothingBeforeTheIdentityIsDecided(t *testing.T) {
 func TestStartResumesAStoodDownSessionsConversation(t *testing.T) {
 	tests := []struct {
 		name     string
-		terminal string
+		terminal sessionstate.TerminalKind
 	}{
 		{name: "a parked session", terminal: sessionstate.TerminalParked},
 		{name: "a killed session", terminal: "killed"},
@@ -3073,28 +3073,6 @@ func TestStartResumesAStoodDownSessionsConversation(t *testing.T) {
 				t.Fatalf("StartSession = %v, want a resume of vendor-1", f.client.requests[0])
 			}
 		})
-	}
-}
-
-// TestStartRefusesADeletedSessionBeforeAnySpawn pins that a session the
-// record says was deleted is refused naming the deletion and its detail, and
-// that nothing is spawned to be refused by.
-func TestStartRefusesADeletedSessionBeforeAnySpawn(t *testing.T) {
-	// Arrange.
-	f := newFleetFixture(t)
-	ws := f.workspace("w1")
-	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1",
-		Terminal: &sessionstate.SessionTerminal{Kind: "deleted", Detail: "forget"}}
-
-	// Act.
-	err := f.fleet.Start(context.Background(), ws.ID)
-
-	// Assert.
-	if err == nil || !strings.Contains(err.Error(), "deleted") || !strings.Contains(err.Error(), "forget") {
-		t.Fatalf("Start() = %v, want the deletion and its detail named", err)
-	}
-	if f.supervisor.spawnAttempts != 0 || len(f.supervisor.spawns) != 0 {
-		t.Fatalf("spawn attempts = %d, spawns = %d; want none", f.supervisor.spawnAttempts, len(f.supervisor.spawns))
 	}
 }
 
@@ -3863,7 +3841,7 @@ func TestFleetWorkspacesAnswersTheHeldSessions(t *testing.T) {
 
 // killedRecord arranges a workspace whose session record reads killed, the
 // shape a KillWorkspace leaves behind and nothing ever retired.
-func killedRecord(t *testing.T, f *fleetFixture, ws workspacestate.Workspace, kind string) {
+func killedRecord(t *testing.T, f *fleetFixture, ws workspacestate.Workspace, kind sessionstate.TerminalKind) {
 	t.Helper()
 	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, HostSessionID: "host-1", VendorSessionID: "vendor-1"}
 	if err := f.db.SetSessionTerminal(context.Background(), ws.ID, sessionstate.SessionTerminal{
@@ -6213,7 +6191,7 @@ func TestAStopRecordsTheShimsEndOnTheSessionRecord(t *testing.T) {
 		name    string
 		reason  shimlife.StandDownReason
 		killErr error
-		kind    string
+		kind    sessionstate.TerminalKind
 	}{
 		{name: "a park", reason: shimlife.StandDownKeepaliveCycle, kind: sessionstate.TerminalParked},
 		{name: "a kill", reason: shimlife.StandDownKill, kind: "killed"},
@@ -6824,5 +6802,31 @@ func TestASessionThatStartedAsItsCallerLeftIsRecorded(t *testing.T) {
 	}
 	if f.db.putSessionCtxErr != nil {
 		t.Fatalf("PutSession saw %v, want a write the caller cannot cut", f.db.putSessionCtxErr)
+	}
+}
+
+// TestStartSurfacesAClassifierFailureBeforeAnySpawn pins that a bring-up whose
+// classifier cannot read the store fails with that error, as no refusal, and
+// spawns nothing.
+func TestStartSurfacesAClassifierFailureBeforeAnySpawn(t *testing.T) {
+	// Arrange.
+	f := newFleetFixture(t)
+	ws := f.workspace("w1")
+	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID}
+	failure := errors.New("the store is unreadable")
+	f.db.pendingForkErr = failure
+
+	// Act.
+	err := f.fleet.Start(context.Background(), ws.ID)
+
+	// Assert.
+	if !errors.Is(err, failure) {
+		t.Fatalf("Start() = %v, want the store failure", err)
+	}
+	if refusal, refused := AsRefusal(err); refused {
+		t.Fatalf("Start() refused with arm %q, want an ordinary error", refusal.Arm)
+	}
+	if f.supervisor.spawnAttempts != 0 || len(f.supervisor.spawns) != 0 {
+		t.Fatalf("spawn attempts = %d, spawns = %d; want none", f.supervisor.spawnAttempts, len(f.supervisor.spawns))
 	}
 }

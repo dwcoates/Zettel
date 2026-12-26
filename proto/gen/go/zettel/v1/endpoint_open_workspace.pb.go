@@ -271,7 +271,6 @@ type OpenWorkspaceError struct {
 	//	*OpenWorkspaceError_WorkspaceRefMismatch
 	//	*OpenWorkspaceError_TransferringAway
 	//	*OpenWorkspaceError_NotYetAdopted
-	//	*OpenWorkspaceError_SessionDeleted
 	//	*OpenWorkspaceError_TranscriptMissing
 	//	*OpenWorkspaceError_SpawnFailed
 	//	*OpenWorkspaceError_VendorStartFailed
@@ -354,15 +353,6 @@ func (x *OpenWorkspaceError) GetNotYetAdopted() *OpenWorkspaceNotYetAdopted {
 	if x != nil {
 		if x, ok := x.Cause.(*OpenWorkspaceError_NotYetAdopted); ok {
 			return x.NotYetAdopted
-		}
-	}
-	return nil
-}
-
-func (x *OpenWorkspaceError) GetSessionDeleted() *OpenWorkspaceSessionDeleted {
-	if x != nil {
-		if x, ok := x.Cause.(*OpenWorkspaceError_SessionDeleted); ok {
-			return x.SessionDeleted
 		}
 	}
 	return nil
@@ -473,11 +463,6 @@ type OpenWorkspaceError_NotYetAdopted struct {
 	NotYetAdopted *OpenWorkspaceNotYetAdopted `protobuf:"bytes,4,opt,name=not_yet_adopted,json=notYetAdopted,proto3,oneof"`
 }
 
-type OpenWorkspaceError_SessionDeleted struct {
-	// The workspace's session has been deleted and cannot be reopened.
-	SessionDeleted *OpenWorkspaceSessionDeleted `protobuf:"bytes,5,opt,name=session_deleted,json=sessionDeleted,proto3,oneof"`
-}
-
 type OpenWorkspaceError_TranscriptMissing struct {
 	// The vendor transcript to resume from is nowhere on disk.
 	TranscriptMissing *OpenWorkspaceTranscriptMissing `protobuf:"bytes,6,opt,name=transcript_missing,json=transcriptMissing,proto3,oneof"`
@@ -551,8 +536,6 @@ func (*OpenWorkspaceError_WorkspaceRefMismatch) isOpenWorkspaceError_Cause() {}
 func (*OpenWorkspaceError_TransferringAway) isOpenWorkspaceError_Cause() {}
 
 func (*OpenWorkspaceError_NotYetAdopted) isOpenWorkspaceError_Cause() {}
-
-func (*OpenWorkspaceError_SessionDeleted) isOpenWorkspaceError_Cause() {}
 
 func (*OpenWorkspaceError_TranscriptMissing) isOpenWorkspaceError_Cause() {}
 
@@ -1025,42 +1008,6 @@ func (x *OpenWorkspaceNotYetAdopted) GetAddress() string {
 	return ""
 }
 
-type OpenWorkspaceSessionDeleted struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *OpenWorkspaceSessionDeleted) Reset() {
-	*x = OpenWorkspaceSessionDeleted{}
-	mi := &file_zettel_v1_endpoint_open_workspace_proto_msgTypes[15]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *OpenWorkspaceSessionDeleted) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*OpenWorkspaceSessionDeleted) ProtoMessage() {}
-
-func (x *OpenWorkspaceSessionDeleted) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_open_workspace_proto_msgTypes[15]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use OpenWorkspaceSessionDeleted.ProtoReflect.Descriptor instead.
-func (*OpenWorkspaceSessionDeleted) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_open_workspace_proto_rawDescGZIP(), []int{15}
-}
-
 type OpenWorkspaceTranscriptMissing struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The vendor session whose transcript is missing.
@@ -1073,7 +1020,7 @@ type OpenWorkspaceTranscriptMissing struct {
 
 func (x *OpenWorkspaceTranscriptMissing) Reset() {
 	*x = OpenWorkspaceTranscriptMissing{}
-	mi := &file_zettel_v1_endpoint_open_workspace_proto_msgTypes[16]
+	mi := &file_zettel_v1_endpoint_open_workspace_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1085,7 +1032,7 @@ func (x *OpenWorkspaceTranscriptMissing) String() string {
 func (*OpenWorkspaceTranscriptMissing) ProtoMessage() {}
 
 func (x *OpenWorkspaceTranscriptMissing) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_open_workspace_proto_msgTypes[16]
+	mi := &file_zettel_v1_endpoint_open_workspace_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1098,7 +1045,7 @@ func (x *OpenWorkspaceTranscriptMissing) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenWorkspaceTranscriptMissing.ProtoReflect.Descriptor instead.
 func (*OpenWorkspaceTranscriptMissing) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_open_workspace_proto_rawDescGZIP(), []int{16}
+	return file_zettel_v1_endpoint_open_workspace_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *OpenWorkspaceTranscriptMissing) GetVendorSessionId() string {
@@ -1125,7 +1072,7 @@ type OpenWorkspaceSpawnFailed struct {
 
 func (x *OpenWorkspaceSpawnFailed) Reset() {
 	*x = OpenWorkspaceSpawnFailed{}
-	mi := &file_zettel_v1_endpoint_open_workspace_proto_msgTypes[17]
+	mi := &file_zettel_v1_endpoint_open_workspace_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1137,7 +1084,7 @@ func (x *OpenWorkspaceSpawnFailed) String() string {
 func (*OpenWorkspaceSpawnFailed) ProtoMessage() {}
 
 func (x *OpenWorkspaceSpawnFailed) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_open_workspace_proto_msgTypes[17]
+	mi := &file_zettel_v1_endpoint_open_workspace_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1150,7 +1097,7 @@ func (x *OpenWorkspaceSpawnFailed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenWorkspaceSpawnFailed.ProtoReflect.Descriptor instead.
 func (*OpenWorkspaceSpawnFailed) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_open_workspace_proto_rawDescGZIP(), []int{17}
+	return file_zettel_v1_endpoint_open_workspace_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *OpenWorkspaceSpawnFailed) GetDetail() string {
@@ -1175,13 +1122,12 @@ const file_zettel_v1_endpoint_open_workspace_proto_rawDesc = "" +
 	"\asuccess\x18\x01 \x01(\v2\x1f.zettel.v1.OpenWorkspaceSuccessH\x00R\asuccess\x125\n" +
 	"\x05error\x18\x02 \x01(\v2\x1d.zettel.v1.OpenWorkspaceErrorH\x00R\x05errorB\b\n" +
 	"\x06result\"\x16\n" +
-	"\x14OpenWorkspaceSuccess\"\xc5\t\n" +
+	"\x14OpenWorkspaceSuccess\"\x89\t\n" +
 	"\x12OpenWorkspaceError\x12W\n" +
 	"\x11unknown_workspace\x18\x01 \x01(\v2(.zettel.v1.OpenWorkspaceUnknownWorkspaceH\x00R\x10unknownWorkspace\x12d\n" +
 	"\x16workspace_ref_mismatch\x18\x02 \x01(\v2,.zettel.v1.OpenWorkspaceWorkspaceRefMismatchH\x00R\x14workspaceRefMismatch\x12W\n" +
 	"\x11transferring_away\x18\x03 \x01(\v2(.zettel.v1.OpenWorkspaceTransferringAwayH\x00R\x10transferringAway\x12O\n" +
-	"\x0fnot_yet_adopted\x18\x04 \x01(\v2%.zettel.v1.OpenWorkspaceNotYetAdoptedH\x00R\rnotYetAdopted\x12Q\n" +
-	"\x0fsession_deleted\x18\x05 \x01(\v2&.zettel.v1.OpenWorkspaceSessionDeletedH\x00R\x0esessionDeleted\x12Z\n" +
+	"\x0fnot_yet_adopted\x18\x04 \x01(\v2%.zettel.v1.OpenWorkspaceNotYetAdoptedH\x00R\rnotYetAdopted\x12Z\n" +
 	"\x12transcript_missing\x18\x06 \x01(\v2).zettel.v1.OpenWorkspaceTranscriptMissingH\x00R\x11transcriptMissing\x12H\n" +
 	"\fspawn_failed\x18\a \x01(\v2#.zettel.v1.OpenWorkspaceSpawnFailedH\x00R\vspawnFailed\x12[\n" +
 	"\x13vendor_start_failed\x18\b \x01(\v2).zettel.v1.OpenWorkspaceVendorStartFailedH\x00R\x11vendorStartFailed\x12g\n" +
@@ -1193,7 +1139,7 @@ const file_zettel_v1_endpoint_open_workspace_proto_rawDesc = "" +
 	"\rbrief_missing\x18\f \x01(\v2$.zettel.v1.OpenWorkspaceBriefMissingH\x00R\fbriefMissing\x12K\n" +
 	"\x0fparent_not_open\x18\r \x01(\v2!.zettel.v1.WorkspaceParentNotOpenH\x00R\rparentNotOpen\x12;\n" +
 	"\apurging\x18\x0e \x01(\v2\x1f.zettel.v1.OpenWorkspacePurgingH\x00R\apurgingB\a\n" +
-	"\x05cause\"\x16\n" +
+	"\x05causeJ\x04\b\x05\x10\x06R\x0fsession_deleted\"\x16\n" +
 	"\x14OpenWorkspacePurging\"\x18\n" +
 	"\x16OpenWorkspaceNotMerged\"3\n" +
 	"\x19OpenWorkspaceBriefMissing\x12\x16\n" +
@@ -1214,8 +1160,7 @@ const file_zettel_v1_endpoint_open_workspace_proto_rawDesc = "" +
 	"\x1aOpenWorkspaceNotYetAdopted\x12\x1d\n" +
 	"\aaddress\x18\x01 \x01(\tH\x00R\aaddress\x88\x01\x01B\n" +
 	"\n" +
-	"\b_address\"\x1d\n" +
-	"\x1bOpenWorkspaceSessionDeleted\"s\n" +
+	"\b_address\"s\n" +
 	"\x1eOpenWorkspaceTranscriptMissing\x12*\n" +
 	"\x11vendor_session_id\x18\x01 \x01(\tR\x0fvendorSessionId\x12%\n" +
 	"\x0esearched_paths\x18\x02 \x03(\tR\rsearchedPaths\"2\n" +
@@ -1234,7 +1179,7 @@ func file_zettel_v1_endpoint_open_workspace_proto_rawDescGZIP() []byte {
 	return file_zettel_v1_endpoint_open_workspace_proto_rawDescData
 }
 
-var file_zettel_v1_endpoint_open_workspace_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
+var file_zettel_v1_endpoint_open_workspace_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
 var file_zettel_v1_endpoint_open_workspace_proto_goTypes = []any{
 	(*OpenWorkspaceRequest)(nil),               // 0: zettel.v1.OpenWorkspaceRequest
 	(*OpenWorkspaceRevertMerge)(nil),           // 1: zettel.v1.OpenWorkspaceRevertMerge
@@ -1251,15 +1196,14 @@ var file_zettel_v1_endpoint_open_workspace_proto_goTypes = []any{
 	(*OpenWorkspaceWorkspaceRefMismatch)(nil),  // 12: zettel.v1.OpenWorkspaceWorkspaceRefMismatch
 	(*OpenWorkspaceTransferringAway)(nil),      // 13: zettel.v1.OpenWorkspaceTransferringAway
 	(*OpenWorkspaceNotYetAdopted)(nil),         // 14: zettel.v1.OpenWorkspaceNotYetAdopted
-	(*OpenWorkspaceSessionDeleted)(nil),        // 15: zettel.v1.OpenWorkspaceSessionDeleted
-	(*OpenWorkspaceTranscriptMissing)(nil),     // 16: zettel.v1.OpenWorkspaceTranscriptMissing
-	(*OpenWorkspaceSpawnFailed)(nil),           // 17: zettel.v1.OpenWorkspaceSpawnFailed
-	(*v1.WorkspaceRef)(nil),                    // 18: workspace.v1.WorkspaceRef
-	(*WorkspaceParentNotOpen)(nil),             // 19: zettel.v1.WorkspaceParentNotOpen
-	(*v11.LockHolderFailure)(nil),              // 20: conversation.v1.LockHolderFailure
+	(*OpenWorkspaceTranscriptMissing)(nil),     // 15: zettel.v1.OpenWorkspaceTranscriptMissing
+	(*OpenWorkspaceSpawnFailed)(nil),           // 16: zettel.v1.OpenWorkspaceSpawnFailed
+	(*v1.WorkspaceRef)(nil),                    // 17: workspace.v1.WorkspaceRef
+	(*WorkspaceParentNotOpen)(nil),             // 18: zettel.v1.WorkspaceParentNotOpen
+	(*v11.LockHolderFailure)(nil),              // 19: conversation.v1.LockHolderFailure
 }
 var file_zettel_v1_endpoint_open_workspace_proto_depIdxs = []int32{
-	18, // 0: zettel.v1.OpenWorkspaceRequest.workspace:type_name -> workspace.v1.WorkspaceRef
+	17, // 0: zettel.v1.OpenWorkspaceRequest.workspace:type_name -> workspace.v1.WorkspaceRef
 	1,  // 1: zettel.v1.OpenWorkspaceRequest.revert_merge:type_name -> zettel.v1.OpenWorkspaceRevertMerge
 	3,  // 2: zettel.v1.OpenWorkspaceResponse.success:type_name -> zettel.v1.OpenWorkspaceSuccess
 	4,  // 3: zettel.v1.OpenWorkspaceResponse.error:type_name -> zettel.v1.OpenWorkspaceError
@@ -1267,22 +1211,21 @@ var file_zettel_v1_endpoint_open_workspace_proto_depIdxs = []int32{
 	12, // 5: zettel.v1.OpenWorkspaceError.workspace_ref_mismatch:type_name -> zettel.v1.OpenWorkspaceWorkspaceRefMismatch
 	13, // 6: zettel.v1.OpenWorkspaceError.transferring_away:type_name -> zettel.v1.OpenWorkspaceTransferringAway
 	14, // 7: zettel.v1.OpenWorkspaceError.not_yet_adopted:type_name -> zettel.v1.OpenWorkspaceNotYetAdopted
-	15, // 8: zettel.v1.OpenWorkspaceError.session_deleted:type_name -> zettel.v1.OpenWorkspaceSessionDeleted
-	16, // 9: zettel.v1.OpenWorkspaceError.transcript_missing:type_name -> zettel.v1.OpenWorkspaceTranscriptMissing
-	17, // 10: zettel.v1.OpenWorkspaceError.spawn_failed:type_name -> zettel.v1.OpenWorkspaceSpawnFailed
-	10, // 11: zettel.v1.OpenWorkspaceError.vendor_start_failed:type_name -> zettel.v1.OpenWorkspaceVendorStartFailed
-	9,  // 12: zettel.v1.OpenWorkspaceError.lock_holder_unavailable:type_name -> zettel.v1.OpenWorkspaceLockHolderUnavailable
-	8,  // 13: zettel.v1.OpenWorkspaceError.worktree_unrestorable:type_name -> zettel.v1.OpenWorkspaceWorktreeUnrestorable
-	6,  // 14: zettel.v1.OpenWorkspaceError.not_merged:type_name -> zettel.v1.OpenWorkspaceNotMerged
-	7,  // 15: zettel.v1.OpenWorkspaceError.brief_missing:type_name -> zettel.v1.OpenWorkspaceBriefMissing
-	19, // 16: zettel.v1.OpenWorkspaceError.parent_not_open:type_name -> zettel.v1.WorkspaceParentNotOpen
-	5,  // 17: zettel.v1.OpenWorkspaceError.purging:type_name -> zettel.v1.OpenWorkspacePurging
-	20, // 18: zettel.v1.OpenWorkspaceLockHolderUnavailable.failure:type_name -> conversation.v1.LockHolderFailure
-	19, // [19:19] is the sub-list for method output_type
-	19, // [19:19] is the sub-list for method input_type
-	19, // [19:19] is the sub-list for extension type_name
-	19, // [19:19] is the sub-list for extension extendee
-	0,  // [0:19] is the sub-list for field type_name
+	15, // 8: zettel.v1.OpenWorkspaceError.transcript_missing:type_name -> zettel.v1.OpenWorkspaceTranscriptMissing
+	16, // 9: zettel.v1.OpenWorkspaceError.spawn_failed:type_name -> zettel.v1.OpenWorkspaceSpawnFailed
+	10, // 10: zettel.v1.OpenWorkspaceError.vendor_start_failed:type_name -> zettel.v1.OpenWorkspaceVendorStartFailed
+	9,  // 11: zettel.v1.OpenWorkspaceError.lock_holder_unavailable:type_name -> zettel.v1.OpenWorkspaceLockHolderUnavailable
+	8,  // 12: zettel.v1.OpenWorkspaceError.worktree_unrestorable:type_name -> zettel.v1.OpenWorkspaceWorktreeUnrestorable
+	6,  // 13: zettel.v1.OpenWorkspaceError.not_merged:type_name -> zettel.v1.OpenWorkspaceNotMerged
+	7,  // 14: zettel.v1.OpenWorkspaceError.brief_missing:type_name -> zettel.v1.OpenWorkspaceBriefMissing
+	18, // 15: zettel.v1.OpenWorkspaceError.parent_not_open:type_name -> zettel.v1.WorkspaceParentNotOpen
+	5,  // 16: zettel.v1.OpenWorkspaceError.purging:type_name -> zettel.v1.OpenWorkspacePurging
+	19, // 17: zettel.v1.OpenWorkspaceLockHolderUnavailable.failure:type_name -> conversation.v1.LockHolderFailure
+	18, // [18:18] is the sub-list for method output_type
+	18, // [18:18] is the sub-list for method input_type
+	18, // [18:18] is the sub-list for extension type_name
+	18, // [18:18] is the sub-list for extension extendee
+	0,  // [0:18] is the sub-list for field type_name
 }
 
 func init() { file_zettel_v1_endpoint_open_workspace_proto_init() }
@@ -1301,7 +1244,6 @@ func file_zettel_v1_endpoint_open_workspace_proto_init() {
 		(*OpenWorkspaceError_WorkspaceRefMismatch)(nil),
 		(*OpenWorkspaceError_TransferringAway)(nil),
 		(*OpenWorkspaceError_NotYetAdopted)(nil),
-		(*OpenWorkspaceError_SessionDeleted)(nil),
 		(*OpenWorkspaceError_TranscriptMissing)(nil),
 		(*OpenWorkspaceError_SpawnFailed)(nil),
 		(*OpenWorkspaceError_VendorStartFailed)(nil),
@@ -1319,7 +1261,7 @@ func file_zettel_v1_endpoint_open_workspace_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_zettel_v1_endpoint_open_workspace_proto_rawDesc), len(file_zettel_v1_endpoint_open_workspace_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   18,
+			NumMessages:   17,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

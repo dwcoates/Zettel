@@ -1020,23 +1020,6 @@ func TestOpenRepublishesARosterRowThatDoesNotRecede(t *testing.T) {
 	}
 }
 
-func TestOpenDoesNotResurrectADeletedSession(t *testing.T) {
-	// Arrange: a deleted session's cause of death is final; the open leaves it
-	// standing rather than reconciling it away.
-	f := openWithAKilledRecord(t, sessionstate.SessionTerminal{Kind: "deleted", Detail: "forget"})
-
-	// Act.
-	if err := f.verbs.Open(context.Background(), "w1", nil); err != nil {
-		t.Fatalf("Open: %v", err)
-	}
-
-	// Assert.
-	terminal := f.db.sessions["w1"].Terminal
-	if terminal == nil || terminal.Kind != "deleted" {
-		t.Fatalf("terminal = %+v after the open, want the deletion kept", terminal)
-	}
-}
-
 func TestOpenSurfacesAFailedTerminalRetirement(t *testing.T) {
 	// Arrange.
 	f := openWithAKilledRecord(t, sessionstate.SessionTerminal{Kind: "killed", Detail: "KillWorkspace"})

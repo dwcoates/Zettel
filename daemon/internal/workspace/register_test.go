@@ -627,7 +627,7 @@ func TestRegisterStartsNoShim(t *testing.T) {
 	}{
 		{name: "a recorded conversation with no terminal"},
 		{name: "a parked session", terminal: &sessionstate.SessionTerminal{Kind: sessionstate.TerminalParked, Detail: "idle past the cutoff"}},
-		{name: "a deleted session", terminal: &sessionstate.SessionTerminal{Kind: "deleted", Detail: "NukeWorkspace"}},
+		{name: "a killed session", terminal: &sessionstate.SessionTerminal{Kind: sessionstate.TerminalKilled, Detail: "KillWorkspace"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
