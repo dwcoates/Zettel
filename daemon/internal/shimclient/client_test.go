@@ -826,7 +826,7 @@ func TestGracefulKillLeavesAHealthyShimUnescalated(t *testing.T) {
 
 // TestGracefulKillEscalatesInsideTheCallersStandBound asserts the nesting the
 // stand bound promises: a shim that ignores SIGTERM is SIGKILLed and REPORTED
-// as stopped, on a caller holding drain.DefaultStandBound's own budget for the
+// as stopped, on a caller holding DefaultStandBound's own budget for the
 // process stop — GracefulKillBound. The two used to be the same 5s, so the
 // caller gave up at the exact instant the escalation fired and read a shim it
 // was still stopping as leaked.

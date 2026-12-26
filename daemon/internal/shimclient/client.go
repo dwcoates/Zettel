@@ -84,7 +84,7 @@ const EscalationBound = 250 * time.Millisecond
 // grace, then the SIGKILL and the reap after it. A caller whose own bound is
 // smaller than this CANNOT observe the escalation -- it gives up at the exact
 // moment the shim would have been SIGKILLed and reports a shim this daemon is
-// still stopping as leaked. `drain.DefaultStandBound` is derived from it for
+// still stopping as leaked. `DefaultStandBound` is derived from it for
 // that reason.
 const GracefulKillBound = DefaultKillGrace + EscalationBound
 
