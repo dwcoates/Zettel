@@ -14,7 +14,6 @@ import (
 
 	"zettel/testrun/internal/confine"
 	"zettel/testrun/internal/confine/confinetest"
-	"zettel/testrun/internal/suites"
 	"zettel/testrun/roster"
 )
 
@@ -412,7 +411,7 @@ func TestGitsOwnFilesMoveNoKeyOfTheWholeCheckout(t *testing.T) {
 
 func TestATrackedFileBesideAnIgnoredOneStillMovesTheKey(t *testing.T) {
 	// Arrange
-	root := confinetest.WriteTree(t, map[string]string{"prompts/p.md": "brief", "prompts/session/emacs.log": "one session"})
+	root := confinetest.WriteTree(t, map[string]string{"prompts/p.txt": "brief", "prompts/session/emacs.log": "one session"})
 	set := confine.NewInputSet()
 	if err := set.AddTree("prompts"); err != nil {
 		t.Fatal(err)
@@ -424,7 +423,7 @@ func TestATrackedFileBesideAnIgnoredOneStillMovesTheKey(t *testing.T) {
 	}
 
 	// Act
-	write(t, root, "prompts/p.md", "a new brief")
+	write(t, root, "prompts/p.txt", "a new brief")
 	after, err := ComputeKeyCached(root, set, Facts{}, KeyEnv{Ignored: ignored})
 
 	// Assert
@@ -459,6 +458,7 @@ func TestFailsItsSuiteAlone(t *testing.T) {
 		{name: "an input the checkout lacks", err: &MissingInputError{Path: "p", Err: cause}, want: true},
 		{name: "a host fact that cannot be read", err: &HostFactError{Suite: "s", Fact: "f", Err: cause}, want: true},
 		{name: "generated code that cannot be read", err: &UnreadableBindingError{Path: "p", Err: cause}, want: true},
+		{name: "Markdown declared where there is none", err: &NoMarkdownError{Dir: "d"}, want: true},
 		{name: "one of them wrapped", err: fmt.Errorf("reuse: key s@u: %w", &MissingInputError{Path: "p", Err: cause}), want: true},
 		{name: "the runner's own failure", err: cause},
 		{name: "no error", err: nil},
@@ -476,37 +476,47 @@ func TestFailsItsSuiteAlone(t *testing.T) {
 	}
 }
 
-// A file a unit is refused moves its key by what the unit may still see of it:
+// A document a unit is refused moves its key by what the unit may still see of it:
 // its name in a listing, and whether it is executable.
-func TestAnUnreadFileMovesTheKeyByItsNameAndItsExecutableBit(t *testing.T) {
+func TestADocumentMovesTheKeyByItsContentsOnlyWhereItIsRead(t *testing.T) {
+	nothing := func(*confine.InputSet) error { return nil }
 	tests := []struct {
 		name  string
+		place func(*confine.InputSet) error
 		path  string
 		exec  bool
 		moves bool
 	}{
-		{"its contents", "prompts/p.md", false, false},
-		{"its executable bit", "prompts/p.md", true, true},
-		{"one added", "prompts/new.md", false, true},
-		{"another file's contents", "prompts/run.sh", false, true},
-		{"one placed in a flat directory", "pkg/notes.md", false, true},
+		{"a subtree's", nothing, "docs/p.md", false, false},
+		{"a flat directory's", nothing, "pkg/notes.md", false, false},
+		{"its executable bit", nothing, "docs/p.md", true, true},
+		{"a flat directory's executable bit", nothing, "pkg/notes.md", true, true},
+		{"one added to a subtree", nothing, "docs/new.md", false, true},
+		{"one added to a flat directory", nothing, "pkg/new.md", false, true},
+		{"another file's contents", nothing, "docs/run.sh", false, true},
+		{"one placed by its path in a subtree", func(s *confine.InputSet) error { return s.AddFile("docs/p.md") }, "docs/p.md", false, true},
+		{"one placed by its path in a flat directory", func(s *confine.InputSet) error { return s.AddFile("pkg/notes.md") }, "pkg/notes.md", false, true},
+		{"one placed as text", func(s *confine.InputSet) error { return s.AddText("docs/p.md") }, "docs/p.md", false, true},
+		{"one beneath Markdown read as data", func(s *confine.InputSet) error { return s.AddMarkdown("docs") }, "docs/p.md", false, true},
+		{"one beside Markdown read as data", func(s *confine.InputSet) error { return s.AddMarkdown("docs/deep") }, "docs/p.md", false, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			root := confinetest.WriteTree(t, confinetest.BaseFiles)
-			write(t, root, "prompts/run.sh", "echo")
-			write(t, root, "pkg/notes.md", "notes")
-			set := confinetest.BaseSet(t)
-			if err := set.AddUnread(".md"); err != nil {
-				t.Fatal(err)
+			root := confinetest.WriteTree(t, map[string]string{"docs/p.md": "prose", "docs/deep/q.md": "prose", "docs/run.sh": "echo", "pkg/a.go": "package pkg", "pkg/notes.md": "notes"})
+			set := confine.NewInputSet()
+			for _, err := range []error{set.AddTree("docs"), set.AddFlatDir("pkg"), tt.place(set)} {
+				if err != nil {
+					t.Fatal(err)
+				}
 			}
 			before := mustKey(t, root, set, Facts{})
 
 			// Act
-			write(t, root, tt.path, "edited")
 			if tt.exec {
 				chmod(t, root, tt.path, 0o755)
+			} else {
+				write(t, root, tt.path, "edited")
 			}
 			after := mustKey(t, root, set, Facts{})
 
@@ -514,75 +524,96 @@ func TestAnUnreadFileMovesTheKeyByItsNameAndItsExecutableBit(t *testing.T) {
 			if moved := before.Digest != after.Digest; moved != tt.moves {
 				t.Fatalf("moved = %v, want %v: %v", moved, tt.moves, after.Manifest.Changed(before.Manifest))
 			}
+			if _, held := after.Manifest[tt.path]; held != set.Contains(tt.path) {
+				t.Fatalf("the key holds the contents of %s = %v, and the unit may read it = %v", tt.path, held, set.Contains(tt.path))
+			}
 		})
 	}
 }
 
-// Units of one run share the parts of their keys, and one that reads a subtree
-// whole must not take the part of one that leaves files of it unread.
-func TestAPhasesCacheKeepsAnUnreadSubtreeApart(t *testing.T) {
-	// Arrange
-	root := confinetest.WriteTree(t, confinetest.BaseFiles)
-	whole, partly := confinetest.BaseSet(t), confinetest.BaseSet(t)
-	if err := partly.AddUnread(".md"); err != nil {
-		t.Fatal(err)
-	}
-	cache := NewHashCache()
-	key := func(set *confine.InputSet) Manifest {
-		k, err := ComputeKeyCached(root, set, Facts{}, KeyEnv{Cache: cache})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return k.Manifest
-	}
-
-	// Act
-	first, second := key(partly), key(whole)
-
-	// Assert
-	if first["prompts/p.md"] == second["prompts/p.md"] {
-		t.Errorf("both units' keys hold %q for prompts/p.md, which one of them may not read", first["prompts/p.md"])
-	}
-}
-
-func TestWhatASuiteLeavesUnreadIsPartOfItsUnitsKey(t *testing.T) {
-	// Arrange
-	with, without := roster.Suite{Name: "s", Reuse: &roster.Reuse{Unread: []string{".md"}}}, roster.Suite{Name: "s", Reuse: &roster.Reuse{}}
-
-	// Act
-	a, b := unitDesc(with, "", suites.Invocation{}), unitDesc(without, "", suites.Invocation{})
-
-	// Assert
-	if a == b || !strings.Contains(a, `unread=[".md"]`) {
-		t.Fatalf("the units are %q and %q, want the first to name what it leaves unread", a, b)
-	}
-}
-
-func TestADeclaredUnreadSuffixReachesTheSuitesSet(t *testing.T) {
+// Units of one run share the parts of their keys, and one that reads a directory's
+// Markdown must not take the part of one that leaves it unread, nor the reverse.
+func TestAPhasesCacheKeepsMarkdownReadAsDataApart(t *testing.T) {
 	tests := []struct {
-		name, suffix, wantErr string
+		name, doc string
+		place     func(*confine.InputSet) error
+		read      string
 	}{
-		{"a suffix", ".md", ""},
-		{"no suffix", "md", "no file name suffix"},
+		{"in a subtree", "docs/p.md", func(s *confine.InputSet) error { return s.AddTree("docs") }, "docs"},
+		{"in a part of a subtree", "docs/deep/p.md", func(s *confine.InputSet) error { return s.AddTree("docs") }, "docs/deep"},
+		{"in a flat directory", "docs/p.md", func(s *confine.InputSet) error { return s.AddFlatDir("docs") }, "docs"},
+	}
+	for _, tt := range tests {
+		for _, first := range []string{"prose", "data"} {
+			t.Run(tt.name+", "+first+" keyed first", func(t *testing.T) {
+				// Arrange
+				root := confinetest.WriteTree(t, map[string]string{tt.doc: "words"})
+				prose, data := confine.NewInputSet(), confine.NewInputSet()
+				for _, err := range []error{tt.place(prose), tt.place(data), data.AddMarkdown(tt.read)} {
+					if err != nil {
+						t.Fatal(err)
+					}
+				}
+				sets := map[string]*confine.InputSet{"prose": prose, "data": data}
+				order := []string{"prose", "data"}
+				if first == "data" {
+					order = []string{"data", "prose"}
+				}
+				cache, keys := NewHashCache(), map[string]Manifest{}
+
+				// Act
+				for _, name := range order {
+					k, err := ComputeKeyCached(root, sets[name], Facts{}, KeyEnv{Cache: cache})
+					if err != nil {
+						t.Fatal(err)
+					}
+					keys[name] = k.Manifest
+				}
+
+				// Assert
+				if _, held := keys["prose"][tt.doc]; held {
+					t.Error("the key of the unit that may not read the document holds its contents")
+				}
+				if _, held := keys["data"][tt.doc]; !held {
+					t.Error("the key of the unit that reads the document lacks its contents")
+				}
+			})
+		}
+	}
+}
+
+func TestDeclaredMarkdownReachesTheUnitsItIsDeclaredFor(t *testing.T) {
+	tests := []struct {
+		name     string
+		markdown map[string][]string
+		want     []string
+		wantErr  string
+	}{
+		{"every unit's", map[string][]string{"": {"docs/"}}, []string{"docs"}, ""},
+		{"its own", map[string][]string{"u": {"docs/deep/"}}, []string{"docs/deep"}, ""},
+		{"another unit's", map[string][]string{"v": {"docs/"}}, nil, ""},
+		{"a directory without Markdown", map[string][]string{"": {"code/"}}, nil, "the Markdown of code/ is read as data, and it holds none"},
+		{"a directory whose Markdown git ignores", map[string][]string{"u": {"made/"}}, nil, "the Markdown of made/ is read as data, and it holds none"},
+		{"a directory that is not there", map[string][]string{"": {"gone/"}}, nil, "input gone is declared, but the checkout does not hold it"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			f := newFixture(t)
-			set := confine.NewInputSet()
+			root := confinetest.WriteTree(t, map[string]string{"docs/deep/p.md": "prose", "code/run.sh": "echo", "made/out.md": "built"})
+			s := roster.Suite{Name: "s", Kind: roster.GoModule, Reuse: &roster.Reuse{Markdown: tt.markdown}}
 
 			// Act
-			err := addDeclared(f.d, set, roster.Script, &roster.Reuse{Unread: []string{tt.suffix}})
+			set, err := declaredSet(Deps{Repo: root, Ignored: Ignored{"made/"}}, s, "u")
 
 			// Assert
 			if tt.wantErr != "" {
-				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
-					t.Fatalf("err = %v, want %q", err, tt.wantErr)
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) || !FailsItsSuiteAlone(err) {
+					t.Fatalf("err = %v, want %q, failing its suite alone", err, tt.wantErr)
 				}
 				return
 			}
-			if err != nil || !slices.Equal(set.Unread(), []string{tt.suffix}) {
-				t.Fatalf("unread = %q, %v; want %q", set.Unread(), err, tt.suffix)
+			if err != nil || !slices.Equal(set.Markdown(), tt.want) {
+				t.Fatalf("Markdown = %q, %v; want %q", set.Markdown(), err, tt.want)
 			}
 		})
 	}

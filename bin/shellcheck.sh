@@ -48,7 +48,7 @@ is_script() {
     case "$1" in
         *.sh) return 0 ;;
         # Documentation, whatever directory it is in: the suite may not read it
-        # (the roster's Unread).
+        # (testrun's roster.Reuse.Markdown).
         *.md) return 1 ;;
     esac
     case "$1" in

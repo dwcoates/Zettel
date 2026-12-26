@@ -1,7 +1,9 @@
 package confine_test
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -369,39 +371,35 @@ func TestIsConfigBundle(t *testing.T) {
 	}
 }
 
-func TestASubtreesUnreadFilesAreNamedAndNeverOpened(t *testing.T) {
-	const refused = "Operation not permitted"
+func TestADocumentIsNamedAndOpenedOnlyWhereSomethingSaysSo(t *testing.T) {
+	const (
+		refused = "Operation not permitted"
+		open    = "open(my $f, '<', $ARGV[0]) ? 'read' : $!"
+	)
 	tests := []struct{ name, script, path, want string }{
-		{"an unread file", "open(my $f, '<', $ARGV[0]) ? 'read' : $!", "prompts/p.md", refused},
-		{"an unread file deeper in the subtree", "open(my $f, '<', $ARGV[0]) ? 'read' : $!", "prompts/deep/q.md", refused},
-		{"its name in a listing", "opendir(D, $ARGV[0]) ? join(' ', sort grep { /p/ } readdir D) : $!", "prompts", "deep p.md"},
-		{"another file of the subtree", "open(my $f, '<', $ARGV[0]) ? 'read' : $!", "prompts/run.sh", "read"},
-		{"a file that only holds the suffix", "open(my $f, '<', $ARGV[0]) ? 'read' : $!", "prompts/p.md.sh", "read"},
-		{"a directory named with the suffix", "opendir(my $d, $ARGV[0]) ? 'listed' : $!", "prompts/dir.md", "listed"},
-		{"a generated subtree's file", "open(my $f, '<', $ARGV[0]) ? 'read' : $!", "prompts/cache/c.md", "read"},
-		{"a file outside every subtree", "open(my $f, '<', $ARGV[0]) ? 'read' : $!", "pkg/notes.md", "read"},
+		{"a subtree's document", open, "docs/p.md", refused},
+		{"a document deeper in the subtree", open, "docs/deep/q.md", refused},
+		{"a flat directory's document", open, "pkg/notes.md", refused},
+		{"its name in a listing", "opendir(D, $ARGV[0]) ? join(' ', sort grep { /p/ } readdir D) : $!", "docs", "deep p.md p.md.sh"},
+		{"what it is", "-f $ARGV[0] ? 'a file' : $!", "docs/p.md", "a file"},
+		{"another file of the subtree", open, "docs/run.sh", "read"},
+		{"a file that only holds the suffix", open, "docs/p.md.sh", "read"},
+		{"a directory named with the suffix", "opendir(my $d, $ARGV[0]) ? 'listed' : $!", "docs/dir.md", "listed"},
+		{"a generated subtree's document", open, "docs/cache/c.md", "read"},
+		{"a subtree's document placed by its path", open, "docs/named.md", "read"},
+		{"a subtree's document placed as text", open, "docs/text.md", "read"},
+		{"a flat directory's document placed by its path", open, "pkg/named.md", "read"},
+		{"a document whose Markdown is data", open, "docs/data/deep/d.md", "read"},
+		{"a flat directory's document whose Markdown is data", open, "flat/f.md", "read"},
+		{"a document no directory holds, though the Markdown over it is data", open, "flat/sub/s.md", refused},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			root := confinetest.WriteTree(t, confinetest.BaseFiles)
-			for _, p := range []string{"prompts/deep/q.md", "prompts/run.sh", "prompts/dir.md/x.sh", "prompts/cache/c.md", "pkg/notes.md"} {
-				write(t, root, p, "x")
-			}
-			if tt.path == "prompts/p.md.sh" {
-				write(t, root, tt.path, "x")
-			}
-			set := confinetest.BaseSet(t)
-			if err := set.AddUnread(".md"); err != nil {
-				t.Fatal(err)
-			}
-			profile, err := confine.Profile(root, []string{root}, set)
-			if err != nil {
-				t.Fatal(err)
-			}
+			root, profile := documentsCheckout(t)
 
 			// Act
-			out, err := exec.Command(confine.SandboxExec, "-p", profile, "/usr/bin/perl", "-e", "print("+tt.script+")", filepath.Join(root, tt.path)).CombinedOutput()
+			out, err := exec.Command(confine.SandboxExec, "-p", profile, "/usr/bin/perl", "-e", "print(do {"+tt.script+"})", filepath.Join(root, tt.path)).CombinedOutput()
 
 			// Assert
 			if err != nil || string(out) != tt.want {
@@ -411,17 +409,90 @@ func TestASubtreesUnreadFilesAreNamedAndNeverOpened(t *testing.T) {
 	}
 }
 
-func TestASubtreeWithAQuoteInItsPathCannotLeaveFilesUnread(t *testing.T) {
-	// Arrange
+// documentsCheckout is a checkout of documents, each placed another way, and the
+// profile of a set that places them.
+func documentsCheckout(t *testing.T) (root, profile string) {
+	t.Helper()
+	files := map[string]string{}
+	for _, p := range []string{"docs/p.md", "docs/deep/q.md", "docs/run.sh", "docs/p.md.sh", "docs/dir.md/x.sh", "docs/cache/c.md", "docs/named.md",
+		"docs/text.md", "docs/data/deep/d.md", "pkg/notes.md", "pkg/named.md", "flat/f.md", "flat/sub/s.md"} {
+		files[p] = "x"
+	}
+	root = confinetest.WriteTree(t, files)
 	set := confine.NewInputSet()
-	for _, err := range []error{set.AddTree(`we"ird`), set.AddUnread(".md")} {
+	for _, err := range []error{set.AddTree("docs"), set.AddGenerated("docs/cache"), set.AddFlatDir("pkg"), set.AddFlatDir("flat"),
+		set.AddFile("docs/named.md"), set.AddText("docs/text.md"), set.AddFile("pkg/named.md"), set.AddMarkdown("docs/data"), set.AddMarkdown("flat")} {
 		if err != nil {
 			t.Fatal(err)
 		}
 	}
+	profile, err := confine.Profile(root, []string{root}, set)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return root, profile
+}
 
+// cloneCall is clonefileat(2), which perl has no name for, of its first argument to
+// its second.
+const cloneCall = "syscall(462, -2, $ARGV[0], -2, $ARGV[1], 0) == 0 or print $!"
+
+// A clone of a directory would hand over every file in it unread.
+func TestNoCopyOfADocumentLeavesTheCheckout(t *testing.T) {
+	tests := []struct {
+		name string
+		argv []string
+		// copied is where the copy of the document would be, out what the
+		// command may still make.
+		copied, out string
+	}{
+		{"a clone of its directory", []string{"/usr/bin/perl", "-e", cloneCall, "docs", "OUT/all"}, "all/p.md", ""},
+		{"a clone of the checkout", []string{"/usr/bin/perl", "-e", cloneCall, ".", "OUT/all"}, "all/docs/p.md", ""},
+		{"a clone of the document", []string{"/usr/bin/perl", "-e", cloneCall, "docs/p.md", "OUT/p.md"}, "p.md", ""},
+		{"a hard link to it", []string{"/bin/ln", "docs/p.md", "OUT/p.md"}, "p.md", ""},
+		{"a copy of its directory, file by file", []string{"/bin/cp", "-cR", "docs", "OUT/all"}, "all/p.md", "all/run.sh"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: beside the checkout, so on its own volume.
+			root, profile := documentsCheckout(t)
+			into, err := os.MkdirTemp(filepath.Dir(root), "copies")
+			if err != nil {
+				t.Fatal(err)
+			}
+			argv := []string{"-p", profile}
+			for _, a := range tt.argv {
+				switch {
+				case strings.HasPrefix(a, "OUT/"):
+					a = filepath.Join(into, strings.TrimPrefix(a, "OUT/"))
+				case a == "." || strings.HasPrefix(a, "docs"):
+					a = filepath.Join(root, a)
+				}
+				argv = append(argv, a)
+			}
+
+			// Act
+			said, _ := exec.Command(confine.SandboxExec, argv...).CombinedOutput()
+
+			// Assert
+			if !strings.Contains(string(said), "Operation not permitted") {
+				t.Errorf("the copy said %q, want it refused", said)
+			}
+			if _, err := os.Lstat(filepath.Join(into, tt.copied)); !errors.Is(err, fs.ErrNotExist) {
+				t.Errorf("the document's copy stands at %s (%v)", tt.copied, err)
+			}
+			if tt.out != "" {
+				if _, err := os.Lstat(filepath.Join(into, tt.out)); err != nil {
+					t.Errorf("the copy lacks %s, which may be read: %v", tt.out, err)
+				}
+			}
+		})
+	}
+}
+
+func TestACheckoutWithAQuoteInItsPathCannotKeepItsDocumentsUnread(t *testing.T) {
 	// Act
-	_, err := confine.Profile("/r", []string{"/r"}, set)
+	_, err := confine.Profile(`/we"ird`, []string{`/we"ird`}, confine.NewInputSet())
 
 	// Assert
 	if err == nil || !strings.Contains(err.Error(), "double quote") {

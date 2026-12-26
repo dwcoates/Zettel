@@ -300,15 +300,15 @@ func TestAFailedReadIsNotCached(t *testing.T) {
 // after its lstat and its directory's listing succeeded and were kept.
 func TestAnUnreadableFileInATreeFailsTheKeyAndIsNotCached(t *testing.T) {
 	// Arrange
-	root := confinetest.WriteTree(t, map[string]string{"prompts/p.md": "brief"})
+	root := confinetest.WriteTree(t, map[string]string{"prompts/p.txt": "brief"})
 	set := setOf(t, nil, nil, nil, []string{"prompts"}, nil)
 	env := KeyEnv{Cache: NewHashCache()}
-	chmod(t, root, "prompts/p.md", 0o000)
+	chmod(t, root, "prompts/p.txt", 0o000)
 	_, err := ComputeKeyCached(root, set, Facts{}, env)
-	if !errors.Is(err, fs.ErrPermission) || !strings.Contains(err.Error(), "prompts/p.md") {
-		t.Fatalf("err = %v, want the refused read of prompts/p.md", err)
+	if !errors.Is(err, fs.ErrPermission) || !strings.Contains(err.Error(), "prompts/p.txt") {
+		t.Fatalf("err = %v, want the refused read of prompts/p.txt", err)
 	}
-	chmod(t, root, "prompts/p.md", 0o644)
+	chmod(t, root, "prompts/p.txt", 0o644)
 
 	// Act
 	_, err = ComputeKeyCached(root, set, Facts{}, env)
@@ -324,14 +324,14 @@ func TestAnUnreadableFileInATreeFailsTheKeyAndIsNotCached(t *testing.T) {
 // by the next phase's.
 func TestACacheAnswersFromItsPhasesFirstRead(t *testing.T) {
 	// Arrange
-	root := confinetest.WriteTree(t, map[string]string{"prompts/p.md": "brief"})
+	root := confinetest.WriteTree(t, map[string]string{"prompts/p.txt": "brief"})
 	set := setOf(t, nil, nil, nil, []string{"prompts"}, nil)
 	phase := KeyEnv{Cache: NewHashCache()}
 	before, err := ComputeKeyCached(root, set, Facts{}, phase)
 	if err != nil {
 		t.Fatal(err)
 	}
-	write(t, root, "prompts/p.md", "edited")
+	write(t, root, "prompts/p.txt", "edited")
 
 	// Act
 	same, err := ComputeKeyCached(root, set, Facts{}, phase)

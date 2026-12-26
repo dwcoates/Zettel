@@ -71,7 +71,11 @@ func addScriptGraph(d Deps, set *confine.InputSet, script string, inputs, dirs [
 					return nil
 				}
 			}
-			byName[e.Name()] = append(byName[e.Name()], fileRel)
+			// A document is no script: one named in a script's text is read only
+			// by a suite that declares it.
+			if !confine.IsDocument(fileRel) {
+				byName[e.Name()] = append(byName[e.Name()], fileRel)
+			}
 			return nil
 		})
 		if err != nil {

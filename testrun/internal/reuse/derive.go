@@ -75,6 +75,9 @@ func Derive(d Deps, s roster.Suite, u suites.Units, whole bool) (SuiteUnits, err
 		if err := checkDeclaredUnits(s, su.Units); err != nil {
 			return SuiteUnits{}, err
 		}
+		if err := checkMarkdownRead(d, s, su.Units); err != nil {
+			return SuiteUnits{}, err
+		}
 	}
 	if s.Reuse.SourcesOnly {
 		for _, unit := range su.Units {
@@ -127,7 +130,9 @@ func checkDeclaredUnits(s roster.Suite, units []Unit) error {
 		}
 	}
 	var stale []string
-	for _, m := range []map[string]bool{keysOf(s.Reuse.Units), keysOf(s.Reuse.Never)} {
+	markdown := keysOf(s.Reuse.Markdown)
+	delete(markdown, "") // every unit
+	for _, m := range []map[string]bool{keysOf(s.Reuse.Units), keysOf(s.Reuse.Never), markdown} {
 		for name := range m {
 			if !have[name] {
 				stale = append(stale, name)
@@ -139,6 +144,40 @@ func checkDeclaredUnits(s roster.Suite, units []Unit) error {
 		return fmt.Errorf("reuse: %s's Reuse names %s, which is no unit of the suite (testrun/roster)", s.Name, strings.Join(stale, ", "))
 	}
 	return nil
+}
+
+// checkMarkdownRead refuses a directory of Reuse.Markdown that no directory of
+// the units it is declared for holds: it lets nothing be read.
+func checkMarkdownRead(d Deps, s roster.Suite, units []Unit) error {
+	for _, name := range sortedKeys(s.Reuse.Markdown) {
+		var sets []*confine.InputSet
+		for _, u := range units {
+			if u.Set != nil && (name == "" || name == u.Name) {
+				sets = append(sets, u.Set)
+			}
+			if own := u.MemberSets[name]; own != nil {
+				sets = append(sets, own)
+			}
+		}
+		for _, p := range s.Reuse.Markdown[name] {
+			rel, _, err := RepoPath(d, p)
+			if err != nil {
+				return err
+			}
+			if !slices.ContainsFunc(sets, func(set *confine.InputSet) bool { return set.ReadsMarkdownOf(rel) }) {
+				return fmt.Errorf("reuse: %s declares that %s reads the Markdown of %s, which none of its directories holds (testrun/roster)", s.Name, unitsNamed(name), p)
+			}
+		}
+	}
+	return nil
+}
+
+// unitsNamed says which units a declaration under name is for.
+func unitsNamed(name string) string {
+	if name == "" {
+		return "every unit of it"
+	}
+	return "its unit " + name
 }
 
 func keysOf[V any](m map[string]V) map[string]bool {
@@ -253,20 +292,16 @@ func (k unitKeyer) unit(set *confine.InputSet, name string, ids []string) (strin
 // unitDesc is a unit's key beside its files: its own name, how it runs, and
 // what of its suite's roster entry the runner acts on without it showing in
 // either: the subtrees the unit may read unhashed (Generated), whether it is
-// refused what git ignores (SourcesOnly), what of its subtrees it is refused
-// (Unread), and what its host facts ask (hostFactsDesc).
+// refused what git ignores (SourcesOnly), and what its host facts ask
+// (hostFactsDesc).
 //
 // THE REST OF THE ENTRY IS LEFT OUT, since each field shows in the unit's
 // files (what it declares) or in its command lines (its widths, its build
 // tags, its programs), or decides only how a run plans it. An entry held
 // whole reran every unit of the suite for one unit's declaration.
 func unitDesc(s roster.Suite, name string, inv suites.Invocation) string {
-	desc := fmt.Sprintf("suite=%q unit=%q generated=%q sources_only=%t runs=%q",
+	return fmt.Sprintf("suite=%q unit=%q generated=%q sources_only=%t runs=%q",
 		s.Name, name, s.Reuse.Generated, s.Reuse.SourcesOnly, inv.Specs) + hostFactsDesc(s, name)
-	if len(s.Reuse.Unread) > 0 {
-		desc += fmt.Sprintf(" unread=%q", s.Reuse.Unread)
-	}
-	return desc
 }
 
 // placeGo places a Go listing in a set: AddGoPackages, or AddGoCompiled for a
@@ -280,7 +315,7 @@ func declaredSet(d Deps, s roster.Suite, name string) (*confine.InputSet, error)
 	if err := addDeclared(d, set, s.Kind, s.Reuse); err != nil {
 		return nil, fmt.Errorf("reuse: %s: %w", s.Name, err)
 	}
-	if err := addInputs(d, set, s.Kind, s.Reuse.Units[name]); err != nil {
+	if err := addUnitDeclared(d, set, s, name); err != nil {
 		return nil, fmt.Errorf("reuse: %s's unit %s: %w", s.Name, name, err)
 	}
 	return set, nil
@@ -579,7 +614,7 @@ func addProgramGraphs(d Deps, set *confine.InputSet, s roster.Suite, names []str
 func memberBase(d Deps, s roster.Suite, member string, common *confine.InputSet) (*confine.InputSet, error) {
 	own := confine.NewInputSet()
 	own.AddAll(common)
-	if err := addInputs(d, own, s.Kind, s.Reuse.Units[member]); err != nil {
+	if err := addUnitDeclared(d, own, s, member); err != nil {
 		return nil, fmt.Errorf("reuse: %s's file %s: %w", s.Name, member, err)
 	}
 	return own, nil

@@ -105,7 +105,7 @@ func planned(d Deps, s roster.Suite, u suites.Units) (suites.Units, error) {
 }
 
 var harnessSuite = roster.Suite{Name: "harness", Kind: roster.Script, Path: "bin/test-x.sh", Reuse: &roster.Reuse{Inputs: []string{"bin/lib-x.sh"}}}
-var lockSuite = roster.Suite{Name: "lock", Kind: roster.GoModule, Path: "lock", Reuse: &roster.Reuse{Units: map[string][]string{".": {"prompts/"}}}}
+var lockSuite = roster.Suite{Name: "lock", Kind: roster.GoModule, Path: "lock", Reuse: &roster.Reuse{Units: map[string][]string{".": {"prompts/"}}, Markdown: map[string][]string{".": {"prompts/"}}}}
 
 // harnessUnits is a script suite's built units: its one script.
 func harnessUnits() suites.Units {
@@ -1395,13 +1395,13 @@ func TestADeclaredDirectoryWithoutItsSlashIsItsListingAlone(t *testing.T) {
 // program, and declared inputs of each kind.
 var e2eSuite = roster.Suite{Name: "e2e", Kind: roster.E2E, Path: "e2e", VetTags: []string{"perf"},
 	Programs: map[string][]string{".": {"learn"}},
-	Reuse:    &roster.Reuse{Inputs: []string{"e2e/", "web/src/", "web/package-lock.json", "prompts/"}, Generated: []string{"web/node_modules/"}}}
+	Reuse:    &roster.Reuse{Inputs: []string{"e2e/", "web/src/", "web/package-lock.json", "prompts/"}, Markdown: map[string][]string{"": {"prompts/"}}, Generated: []string{"web/node_modules/"}}}
 
 func e2eFixture(t *testing.T) fixture {
 	t.Helper()
 	f := newFixture(t)
 	for p, body := range map[string]string{
-		"e2e/go.mod": "module e2e", "e2e/a_test.go": "package e2e", "learn/go.mod": "module learn", "learn/main.go": "package main",
+		"e2e/go.mod": "module e2e", "e2e/a_test.go": "package e2e", "e2e/AGENTS.md": "prose", "learn/go.mod": "module learn", "learn/main.go": "package main",
 		"web/src/a.ts": "a", "web/package-lock.json": "{}", "web/node_modules/dep/i.js": "x", "web/node_modules/.package-lock.json": "{}", "web/dist/app.js": "built",
 	} {
 		write(t, f.d.Repo, p, body)
@@ -1421,6 +1421,7 @@ func TestAnE2ESuiteRerunsOnlyForAChangeToWhatItDeclares(t *testing.T) {
 		{name: "ignored build output", edit: "web/dist/app.js", reused: true},
 		{name: "an ignored file among its sources", edit: "e2e/out.log", reused: true},
 		{name: "an installed dependency", edit: "web/node_modules/dep/i.js", reused: true},
+		{name: "prose beside its sources", edit: "e2e/AGENTS.md", reused: true},
 		{name: "an e2e source", edit: "e2e/a_test.go"},
 		{name: "a webapp source", edit: "web/src/a.ts"},
 		{name: "a lockfile", edit: "web/package-lock.json"},

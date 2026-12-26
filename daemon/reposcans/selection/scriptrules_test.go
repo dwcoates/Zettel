@@ -112,6 +112,10 @@ func TestNoScriptDoesALibrarysWorkItself(t *testing.T) {
 			if err != nil || !e.Type().IsRegular() {
 				return err
 			}
+			// A document is no script, and the run refuses its contents.
+			if filepath.Ext(path) == ".md" {
+				return nil
+			}
 			src, err := os.ReadFile(path)
 			if err != nil {
 				return err

@@ -22,7 +22,7 @@ import (
 
 // KeyVersion is part of every key. Changing what a key covers, or how it is
 // spelled, bumps it, so no record made under the old meaning is ever reused.
-const KeyVersion = "reuse-key-v6"
+const KeyVersion = "reuse-key-v7"
 
 // Facts are the non-file inputs of a suite: everything besides the checkout
 // that decides what its tests observe.
@@ -109,7 +109,7 @@ func fullManifest(repo string, set *confine.InputSet, facts Facts, env KeyEnv) (
 	if facts.BindingBytes {
 		env.Bindings = nil
 	}
-	h := hasher{repo: repo, generated: set.Generated(), unread: set.Unread(), ignored: env.Ignored, bindings: env.Bindings, m: m, cache: env.Cache, use: newBindingUse()}
+	h := hasher{repo: repo, set: set, generated: set.Generated(), markdown: set.Markdown(), ignored: env.Ignored, bindings: env.Bindings, m: m, cache: env.Cache, use: newBindingUse()}
 	for _, p := range set.Files() {
 		if err := h.place(placedFile, p, hasher.file); err != nil {
 			return nil, err
@@ -206,11 +206,14 @@ func (m Manifest) Changed(earlier Manifest) []string {
 }
 
 type hasher struct {
-	repo      string
+	repo string
+	// set is the input set keyed. A cached part may read of it only what its
+	// partKey names.
+	set       *confine.InputSet
 	generated []string
-	// unread are the file name suffixes whose files a subtree's walk names and
-	// does not read (confine.InputSet.AddUnread).
-	unread []string
+	// markdown are the subtrees whose documents are read as data
+	// (confine.InputSet.AddMarkdown).
+	markdown []string
 	// ignored is what git ignores in the checkout, which a walk or a listing
 	// never reads (Ignored).
 	ignored Ignored
@@ -301,9 +304,9 @@ func (e *MissingInputError) suiteDefect() {}
 
 // FailsItsSuiteAlone reports whether err, met while a suite was decided, is a
 // defect of what that suite declares or reads (MissingInputError,
-// HostFactError, UnreadableBindingError). Such a suite fails as one that will
-// not build does, and the rest of the run goes on; any other error is the
-// runner's own, and stops the run.
+// NoMarkdownError, HostFactError, UnreadableBindingError). Such a suite fails as
+// one that will not build does, and the rest of the run goes on; any other error
+// is the runner's own, and stops the run.
 func FailsItsSuiteAlone(err error) bool {
 	var defect interface{ suiteDefect() }
 	return errors.As(err, &defect)
@@ -353,6 +356,20 @@ func (h hasher) entry(p string, info fs.FileInfo) error {
 	}
 	return nil
 }
+
+// beneath hashes what a placed directory holds at p. A document it leaves unread
+// is keyed by its executable bit, under a name of its own: one placed by its path
+// too is keyed by its contents beside it.
+func (h hasher) beneath(p string, info fs.FileInfo) error {
+	if info.Mode().IsRegular() && h.set.LeavesUnread(p) {
+		h.m[p+unreadMark] = fmt.Sprintf("unread %o", info.Mode().Perm()&0o111)
+		return nil
+	}
+	return h.entry(p, info)
+}
+
+// unreadMark ends the manifest entry of a document whose contents no key holds.
+const unreadMark = " (unread)"
 
 // bytes hashes the regular file p by its contents.
 func (h hasher) bytes(p string, info fs.FileInfo) error {
@@ -490,7 +507,7 @@ func (h hasher) flat(p string) error {
 		if err != nil {
 			return fmt.Errorf("reuse: stat %s/%s: %w", p, e.Name(), err)
 		}
-		if err := h.entry(p+"/"+e.Name(), info); err != nil {
+		if err := h.beneath(p+"/"+e.Name(), info); err != nil {
 			return err
 		}
 	}
@@ -537,11 +554,7 @@ func (h hasher) walk(p string) error {
 		if err != nil {
 			return fmt.Errorf("reuse: stat %s: %w", rel, err)
 		}
-		if info.Mode().IsRegular() && slices.ContainsFunc(h.unread, func(suffix string) bool { return strings.HasSuffix(rel, suffix) }) {
-			h.m[rel] = fmt.Sprintf("unread %o", info.Mode().Perm()&0o111)
-			continue
-		}
-		if err := h.entry(rel, info); err != nil {
+		if err := h.beneath(rel, info); err != nil {
 			return err
 		}
 	}

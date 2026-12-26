@@ -23,7 +23,7 @@ func TestALandingRerunsOnlyTheRepoScansItCanAffect(t *testing.T) {
 	if !ok || suite.Reuse == nil {
 		t.Fatal("the roster has no repo-scans suite declaring its inputs")
 	}
-	files := map[string]string{"docs/x.md": "prose", "webapp/style.css": "a {}"}
+	files := map[string]string{"docs/x.md": "prose", "learn/AGENTS.md": "prose", "webapp/style.css": "a {}"}
 	for _, inputs := range suite.Reuse.Units {
 		for _, p := range inputs {
 			if p == "./" {
@@ -35,11 +35,19 @@ func TestALandingRerunsOnlyTheRepoScansItCanAffect(t *testing.T) {
 			files[p] = "before"
 		}
 	}
+	for _, dirs := range suite.Reuse.Markdown {
+		for _, dir := range dirs {
+			files[strings.TrimPrefix(dir+"probe.md", "./")] = "before"
+		}
+	}
 	tests := []struct {
 		name, change string
 		want         []string
 	}{
 		{name: "prose no scan names", change: "docs/x.md", want: []string{".", "checkoutscans"}},
+		{name: "prose beside code a scan reads", change: "daemon/AGENTS.md", want: []string{".", "agreements", "checkoutscans"}},
+		{name: "prose beside a Go system's code", change: "learn/AGENTS.md", want: []string{".", "checkoutscans"}},
+		{name: "a brief's Markdown", change: "prompts/probe.md", want: []string{".", "checkoutscans", "daemonrules"}},
 		{name: "a webapp file outside its sources", change: "webapp/style.css", want: []string{".", "checkoutscans"}},
 		{name: "a webapp source", change: "webapp/src/probe.txt", want: []string{".", "checkoutscans", "selection"}},
 		{name: "a file of the daemon", change: "daemon/probe.txt", want: []string{".", "checkoutscans", "daemonrules", "goscans", "internal/sourcescan"}},
@@ -57,9 +65,9 @@ func TestALandingRerunsOnlyTheRepoScansItCanAffect(t *testing.T) {
 			repo := confinetest.WriteTree(t, files)
 			keys := func() map[string]Key {
 				out := map[string]Key{}
-				for name, inputs := range suite.Reuse.Units {
+				for name := range suite.Reuse.Units {
 					set := confine.NewInputSet()
-					if err := addInputs(Deps{Repo: repo}, set, suite.Kind, inputs); err != nil {
+					if err := addUnitDeclared(Deps{Repo: repo}, set, suite, name); err != nil {
 						t.Fatal(err)
 					}
 					out[name] = mustKey(t, repo, set, Facts{})

@@ -268,6 +268,14 @@ type Suite struct {
 // Paths are spelled as Suite.Path is: relative to the module root, or to the
 // repository root when they start with "/". A path ending in "/" is a whole
 // subtree; any other path is one file.
+//
+// A MARKDOWN DOCUMENT IS PROSE UNLESS IT IS SAID TO BE READ. In every directory
+// a unit reads, declared or derived, a ".md" file is keyed by its name and its
+// executable bit alone and the unit's profile refuses its contents, so editing
+// documentation reruns no test. A unit reads one, and is keyed by its contents,
+// when a path here names that very file, when its code embeds or imports it, or
+// when Markdown names a directory over it. A test that holds a document to the
+// code declares that document under its own unit.
 type Reuse struct {
 	// Inputs are the files and subtrees EVERY unit of the suite reads as data:
 	// for a script or e2e suite, everything it reads beyond its script.
@@ -284,14 +292,17 @@ type Reuse struct {
 	// none is, a unit may see so, which its profile refuses of any other
 	// undeclared path. A file added there later moves every unit's key.
 	Lookups []string
-	// Unread are file name suffixes (".md") whose files the subtrees of Inputs
-	// hold and no unit reads. Their names and executable bits are keyed; their
-	// contents are not, and the unit's profile refuses them. It cannot refuse
-	// their size and times without failing a walk that looks at each file's
-	// kind, and neither is keyed: a suite declares this only when it looks at
-	// no more than names and kinds. Only a Script suite, or a SourceCheck over
-	// its Sources, declares it (Check).
-	Unread []string
+	// Markdown are the directories, each ending in "/", whose documents a unit
+	// reads as data, by unit name; "" is every unit of the suite. It adds no
+	// input: it says of the directories a unit already reads that the Markdown in
+	// them is no prose. An entry that holds none is refused, and one that no
+	// directory of its units holds (reuse.Derive).
+	//
+	// WHAT REMAINS UNKEYED of a document no declaration names is its size and its
+	// times. The profile cannot refuse them without failing every walk that looks
+	// at each entry's kind. No test reads either (2026-12-26); one that comes to
+	// declares the document.
+	Markdown map[string][]string
 	// Units are what one unit reads beyond Inputs and its derived graph, by
 	// unit name: the prompts, the vocabulary, the goldens, a tree a source
 	// scan walks.
@@ -613,7 +624,10 @@ var Suites = []Suite{
 			// The mocked git's link is tested on a main package that only the
 			// build's overlay holds, and go looks for its directory on disk
 			// (integration/harness, TestTheTestLinksReachTheirSeams).
-			Lookups: []string{"daemon/seamprobe"}}},
+			Lookups: []string{"daemon/seamprobe"},
+			// The briefs are what the daemon says, and a test holds each skill's
+			// text to the commands the CLI has.
+			Markdown: map[string][]string{"": {"prompts/"}, "cmd/zettel": {"skills/"}}}},
 	{Name: "sidecar", Kind: GoModule, Path: "agent-shim/claude/shim-sidecar", TestParallel: map[string]Parallel{"integration": {Tests: 8, Slots: 2}},
 		Programs: map[string][]string{"integration": {"shim-claude-sidecar"}},
 		Reuse: &Reuse{Units: map[string][]string{
@@ -720,7 +734,10 @@ var Suites = []Suite{
 			"checkoutscans": {{Name: "the user's personal values",
 				Command: []string{"node", "bin/check-personal-values.mjs", "--host-digest"},
 				Env:     []string{"CAPTURE_PERSONAL_NAMES", "CAPTURE_PERSONAL_EMAILS"}}},
-		}, BindingBytes: []string{"checkoutscans"}}},
+		}, BindingBytes: []string{"checkoutscans"},
+			// The two that read every file of the checkout, and the rules over the
+			// briefs and the workspaces skill's runbooks.
+			Markdown: map[string][]string{".": {"./"}, "checkoutscans": {"./"}, "daemonrules": {"prompts/"}, "agreements": {"skills/zettel-workspaces/"}}}},
 	// BATCHED LARGER THAN THE DEFAULT. Nearly every gate starts every one of its
 	// batches, since a change to a module many files import touches a file of
 	// each, and a process whose files' tests took 52ms still cost 2.9 CPU-seconds
@@ -871,8 +888,7 @@ var Suites = []Suite{
 	// daemon/reposcans holds to the script).
 	{Name: "shellcheck", Kind: SourceCheck, Path: "bin/shellcheck.sh", Harness: true, Rules: true,
 		Sources: &Sources{Dirs: ShellcheckRoots, Language: Shell},
-		// Documentation is no script (bin/shellcheck.sh, is_script).
-		Reuse: &Reuse{Unread: []string{".md"}}},
+		Reuse:   &Reuse{}},
 	// The density report over every system's logging calls, which fails when a
 	// system that must log makes no call. Its cases, on fixtures, are
 	// logging-density-harness, which reads none of these sources.
@@ -907,8 +923,9 @@ var Suites = []Suite{
 			"scans": {"e2e/", "testdata/scenario-goldens/", "agent-shim/claude/shim/src/fake/",
 				"agent-shim/claude/shim/AGENTS.md", "webapp/test/webapp-layer/",
 				"daemon/cmd/zettel/", "daemon/integration/", "daemon/internal/",
-				"agent-shim/claude/shim-sidecar/internal/", "agent-shim/claude/shim/test/"},
-		}}},
+				"agent-shim/claude/shim-sidecar/internal/", "agent-shim/claude/shim/test/",
+				"e2e/SCENARIO-MATRIX.md"},
+		}, Markdown: map[string][]string{"stack": {"prompts/"}}}},
 	{Name: "e2e", Kind: E2E, Path: "e2e", TestParallel: map[string]Parallel{".": {Tests: 8, Slots: 2}}, VetTags: []string{"perf"},
 		Programs: map[string][]string{".": {"zettel", "fakeshim", "git", "shim-store", "shim-claude-sidecar", "shim-lock", "learn", "zettel-tests", "zettel-wifi", "zettel-login", "zettel-chessboard", "zettel-newsdigest", "zettel-resources"}},
 		// THE WHOLE SUITE IS ONE REUSE UNIT, keyed on the build graphs of the
@@ -923,7 +940,9 @@ var Suites = []Suite{
 			Imports: []string{"agent-shim/claude/shim/build.mjs", "webapp/vite.config.ts", "webapp/vitest.webapp-layer.config.ts",
 				"webapp/test/webapp-layer/", "webapp/test/setup-shared-integration.ts"}, Generated: []string{
 				"agent-shim/claude/shim/node_modules/", "webapp/node_modules/", "webapp/.vite-cache/",
-			}}},
+			},
+			// The briefs a booted daemon reads.
+			Markdown: map[string][]string{"": {"prompts/"}}}},
 }
 
 // ShellcheckRoots are the directories the shellcheck suite's script walks for
@@ -964,7 +983,7 @@ var manifestInputs = []string{
 	"agent-shim/shim-store/requirements.json", "agent-shim/claude/shim-sidecar/requirements.json",
 	"learn/requirements.json", "testservice/requirements.json", "webapp/requirements.json", "e2e/requirements.json",
 	"lisp/requirements.json", "metrics/requirements.json", "launcher/requirements.json",
-	"docs/USER-GUIDE.md", ".githooks/", "skills/", "emacs/packages.json", "doom/app/zettel/packages.el",
+	"docs/USER-GUIDE.md", ".githooks/", "skills/", "skills/zettel-install/SKILL.md", "emacs/packages.json", "doom/app/zettel/packages.el",
 }
 
 // fakeGitScripts are the script directories a harness built on
@@ -1116,6 +1135,8 @@ var shimUnitInputs = func() map[string][]string {
 		"test/fake/golden-conformance.test.ts"} {
 		out[f] = []string{captures}
 	}
+	// It holds the captures to the manifest that lists them.
+	out["test/convert/goldens/fixtures.test.ts"] = append(out["test/convert/goldens/fixtures.test.ts"], captures+"MANIFEST.md")
 	// The engine's tests that read one recorded vendor stream each.
 	out["test/engine/subagent-output.test.ts"] = []string{captures + "subagent-sync-nested-activity/"}
 	out["test/engine/vendor-spend.test.ts"] = []string{captures + "write-created-and-updated/stream.jsonl"}
@@ -1376,9 +1397,7 @@ func Check(suites []Suite) error {
 		if s.Reuse.SourcesOnly && s.Kind != GoModule {
 			errs = append(errs, fmt.Errorf("roster: %s declares SourcesOnly, but only a Go suite's tests are told what git ignores", s.Name))
 		}
-		if len(s.Reuse.Unread) > 0 && s.Kind != Script && s.Kind != SourceCheck {
-			errs = append(errs, fmt.Errorf("roster: %s declares Unread, which only a Script suite's one unit or a source check's sources are held to", s.Name))
-		}
+		errs = append(errs, checkMarkdown(s)...)
 		var both []string
 		for unit, why := range s.Reuse.Never {
 			if strings.TrimSpace(why) == "" {
@@ -1394,6 +1413,53 @@ func Check(suites []Suite) error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// checkMarkdown refuses a Markdown declaration no unit is held to as declared: one
+// for a unit the suite has not or never reuses, one that names no directory, a path
+// that is no "/"-ended directory, and one named twice for the same units.
+func checkMarkdown(s Suite) []error {
+	var errs []error
+	refuse := func(format string, args ...any) {
+		errs = append(errs, fmt.Errorf("roster: "+s.Name+" "+format, args...))
+	}
+	units := make([]string, 0, len(s.Reuse.Markdown))
+	for unit := range s.Reuse.Markdown {
+		units = append(units, unit)
+	}
+	sort.Strings(units)
+	for _, unit := range units {
+		if unit != "" && s.oneUnit() {
+			refuse("declares the Markdown of the unit %q, but it is one unit, named \"\"", unit)
+		}
+		if _, ok := s.Reuse.Never[unit]; ok {
+			refuse("declares the Markdown of its unit %q, which is never reused", unit)
+		}
+		if len(s.Reuse.Markdown[unit]) == 0 {
+			refuse("declares Markdown of its unit %q without a directory", unit)
+		}
+		seen := map[string]bool{}
+		if unit != "" {
+			for _, dir := range s.Reuse.Markdown[""] {
+				seen[dir] = true
+			}
+		}
+		for _, dir := range s.Reuse.Markdown[unit] {
+			switch {
+			case !strings.HasSuffix(dir, "/"):
+				refuse("declares the Markdown of %q, which is no directory (end it with \"/\", or name one document among its inputs)", dir)
+			case seen[dir]:
+				refuse("declares the Markdown of %q for its unit %q twice", dir, unit)
+			}
+			seen[dir] = true
+		}
+	}
+	return errs
+}
+
+// oneUnit reports whether the suite is one reuse unit, named "".
+func (s Suite) oneUnit() bool {
+	return s.Kind == Script || s.Kind == SplitScript || s.Kind == E2E
 }
 
 // checkHostFacts refuses host facts and BindingBytes no key would hold as
@@ -1413,9 +1479,8 @@ func checkHostFacts(s Suite) []error {
 		}
 		return errs
 	}
-	oneUnit := s.Kind != GoModule
 	for _, unit := range s.Reuse.BindingBytes {
-		if unit != "" && oneUnit {
+		if unit != "" && s.oneUnit() {
 			refuse("declares that the unit %q reads the bindings' bytes, but it is one unit, named \"\"", unit)
 		}
 		if _, ok := s.Reuse.Never[unit]; ok {
@@ -1428,7 +1493,7 @@ func checkHostFacts(s Suite) []error {
 	}
 	sort.Strings(units)
 	for _, unit := range units {
-		if unit != "" && oneUnit {
+		if unit != "" && s.oneUnit() {
 			refuse("declares host facts of the unit %q, but it is one unit, named \"\"", unit)
 		}
 		if _, ok := s.Reuse.Never[unit]; ok {

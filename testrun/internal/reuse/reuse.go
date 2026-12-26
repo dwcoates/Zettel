@@ -21,6 +21,8 @@ package reuse
 import (
 	"errors"
 	"fmt"
+	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -238,8 +240,10 @@ func SuiteInputs(d Deps, s roster.Suite) (*confine.InputSet, error) {
 	if err := addDeclaredImports(d, set, s.Reuse.Imports); err != nil {
 		return nil, fmt.Errorf("reuse: %s's imports: %w", s.Name, err)
 	}
-	for _, unit := range sortedKeys(s.Reuse.Units) {
-		if err := addInputs(d, set, s.Kind, s.Reuse.Units[unit]); err != nil {
+	named := keysOf(s.Reuse.Units)
+	maps.Copy(named, keysOf(s.Reuse.Markdown))
+	for _, unit := range sortedKeys(named) {
+		if err := addUnitDeclared(d, set, s, unit); err != nil {
 			return nil, fmt.Errorf("reuse: %s's unit %s: %w", s.Name, unit, err)
 		}
 	}
@@ -315,7 +319,7 @@ func RepoPath(d Deps, p string) (string, bool, error) {
 
 // addDeclared places what r declares every unit of a suite of kind reads: its
 // Inputs, hashed, its Generated subtrees, readable, its Lookups, wherever a file
-// is there, and what of its subtrees goes Unread.
+// is there, and the Markdown that is data to every unit.
 func addDeclared(d Deps, set *confine.InputSet, kind roster.Kind, r *roster.Reuse) error {
 	if err := addInputs(d, set, kind, r.Inputs); err != nil {
 		return err
@@ -332,10 +336,8 @@ func addDeclared(d Deps, set *confine.InputSet, kind roster.Kind, r *roster.Reus
 			return err
 		}
 	}
-	for _, suffix := range r.Unread {
-		if err := set.AddUnread(suffix); err != nil {
-			return err
-		}
+	if err := addMarkdown(d, set, r.Markdown[""]); err != nil {
+		return err
 	}
 	graph := NewImportGraph(d.Repo)
 	for _, p := range r.Lookups {
@@ -351,6 +353,73 @@ func addDeclared(d Deps, set *confine.InputSet, kind roster.Kind, r *roster.Reus
 		}
 	}
 	return nil
+}
+
+// addUnitDeclared places what s declares its unit named name reads beyond what
+// every unit does (addDeclared).
+func addUnitDeclared(d Deps, set *confine.InputSet, s roster.Suite, name string) error {
+	if err := addInputs(d, set, s.Kind, s.Reuse.Units[name]); err != nil {
+		return err
+	}
+	return addMarkdown(d, set, s.Reuse.Markdown[name])
+}
+
+// addMarkdown places directories whose Markdown is data (roster.Reuse.Markdown),
+// each of which must hold some.
+func addMarkdown(d Deps, set *confine.InputSet, dirs []string) error {
+	for _, p := range dirs {
+		rel, _, err := RepoPath(d, p)
+		if err != nil {
+			return err
+		}
+		if err := holdsMarkdown(d, rel); err != nil {
+			return err
+		}
+		if err := set.AddMarkdown(rel); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// NoMarkdownError is a directory of Reuse.Markdown that holds no document. Like a
+// missing input it is a defect of the checkout, and fails its suite alone.
+type NoMarkdownError struct {
+	// Dir is the repository-relative directory.
+	Dir string
+}
+
+func (e *NoMarkdownError) Error() string {
+	return fmt.Sprintf("reuse: the roster declares that the Markdown of %s/ is read as data, and it holds none (Reuse.Markdown)", e.Dir)
+}
+
+func (e *NoMarkdownError) suiteDefect() {}
+
+// holdsMarkdown refuses the repository-relative directory dir when no document
+// lies in it, but for what git ignores.
+func holdsMarkdown(d Deps, dir string) error {
+	found := false
+	err := filepath.WalkDir(filepath.Join(d.Repo, filepath.FromSlash(dir)), func(abs string, e fs.DirEntry, err error) error {
+		if err != nil {
+			return placedErr("look for the Markdown of", dir, err)
+		}
+		rel, err := filepath.Rel(d.Repo, abs)
+		if err != nil {
+			return err
+		}
+		switch rel = filepath.ToSlash(rel); {
+		case d.Ignored.Has(rel) && e.IsDir():
+			return fs.SkipDir
+		case !d.Ignored.Has(rel) && e.Type().IsRegular() && confine.IsDocument(rel):
+			found = true
+			return fs.SkipAll
+		}
+		return nil
+	})
+	if err == nil && !found {
+		return &NoMarkdownError{Dir: dir}
+	}
+	return err
 }
 
 // addInputs places the input paths a suite of kind declares. A module resolver

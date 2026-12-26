@@ -20,7 +20,7 @@ import (
 func keyedSubject(t *testing.T, f fixture) (*confine.InputSet, Facts) {
 	t.Helper()
 	set := confine.NewInputSet()
-	if err := set.AddTree("prompts"); err != nil {
+	if err := errors.Join(set.AddTree("prompts"), set.AddMarkdown("prompts")); err != nil {
 		t.Fatal(err)
 	}
 	return set, Facts{Suite: "subject", Toolchain: map[string]string{"go": "go1.24"}}
