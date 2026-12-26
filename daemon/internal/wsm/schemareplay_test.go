@@ -255,6 +255,7 @@ var schemaDDL = strings.Join([]string{
 	mergeQueueDroppedCommitsDDL,
 	remediationSentBackDDL,
 	remediationLandingStartDDL,
+	gatePassSpentDDL,
 }, "")
 
 // originalTablesDDL is the tables the first layouts declared, with the columns

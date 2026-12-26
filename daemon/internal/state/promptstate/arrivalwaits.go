@@ -96,6 +96,10 @@ type ArrivalWait struct {
 	Reason ArrivalWaitReason
 	// Why is the reason in words, for the record.
 	Why string
+	// GatePassSpent is that a pass of the cold gate made for the prompt began
+	// its compaction and failed. PutArrivalWait never writes it (wsm's
+	// SpendGatePasses).
+	GatePassSpent bool
 }
 
 // ErrNotDeliveredOnArrival is a wait recorded for a prompt whose origin is

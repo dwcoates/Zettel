@@ -10,6 +10,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"sync/atomic"
 	"time"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 
@@ -874,13 +875,10 @@ type Verbs interface {
 	// gate: answered compact by the default summarizer (Haiku, all the
 	// context), the one answer an agent may give (answers.go).
 	PassColdGate(ctx context.Context, ws ids.WorkspaceID) error
-	// PassColdGateForPrompts is PassColdGate made by the prompt queue for the
-	// agents' prompts waiting at WS's gate, answering once the re-open has
-	// settled: whether the session came up, or the failure (answers.go).
-	PassColdGateForPrompts(ctx context.Context, ws ids.WorkspaceID) (bool, error)
-	// TellColdGatePassFailed tells SENDER's agent the pass of WS's cold gate
-	// its prompt started failed with CAUSE (answers.go).
-	TellColdGatePassFailed(ctx context.Context, sender, ws ids.WorkspaceID, cause error)
+	// GatePasser passes a cold gate for the agents' prompts waiting at it:
+	// PassColdGate made by the prompt queue, once this daemon has adopted the
+	// workspace (gatepass.go).
+	promptqueue.GatePasser
 	// SetModel switches the session's model through the QUEUE's session-act
 	// path, so it cannot overtake a queued prompt.
 	SetModel(ctx context.Context, ws ids.WorkspaceID, model string) error
@@ -1392,6 +1390,12 @@ type ColdResume struct {
 	// drawing them. The verb owns the surface; the fleet owns the stream.
 	// Nil is legal and means nobody is watching.
 	OnPhase func(*conversationv1.SessionCompactionProgress)
+	// CompactionBegan is set on the shim's word that the compaction the
+	// `compact` remediation is ran: a phase it relayed, or the ask's answer
+	// (compactionRan). A re-open that fails with it unset compacted nothing (no
+	// shim came up, the shim refused the ask). Nil is legal and means nobody
+	// asks.
+	CompactionBegan *atomic.Bool
 }
 
 // FreenessFunc answers what is running in one workspace. The bool is false

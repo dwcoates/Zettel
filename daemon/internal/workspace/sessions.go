@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/text/language"
@@ -1136,6 +1137,8 @@ type source struct {
 	// again. It is nil on every path but Fleet.ResumeCold: a bring-up names no
 	// remediation, which is exactly what makes the shim state the cost.
 	ColdRemediation *conversationv1.SessionColdRemediation
+	// CompactionBegan is ColdResume.CompactionBegan, nil on every other path.
+	CompactionBegan *atomic.Bool
 	// Rebind marks the resume that follows a BindWorkspaceSession: the
 	// workspace was just pointed at a DIFFERENT conversation, so the shim
 	// adopts that conversation's identity as the workspace's book instead of
@@ -2178,11 +2181,12 @@ func (f *Fleet) resumeThrough(ctx context.Context, log dlog.Logger, ws ids.Works
 	if err := f.recordColdAnswer(ctx, log, ws, resume); err != nil {
 		return err
 	}
-	stopPhases := f.relayCompactionPhases(ctx, log, ws, session.client, resume.OnPhase)
+	stopPhases := f.relayCompactionPhases(ctx, log, ws, session.client, resume.phaseSink())
 	runCtx, finishRun := f.beginVendorStart(ctx, ws)
 	started, err := f.startSession(runCtx, log, ws, session.client, source{
 		VendorSessionID: resume.VendorSessionID,
 		ColdRemediation: resume.Remediation,
+		CompactionBegan: resume.CompactionBegan,
 	}.withRecord(record), previous, configDir, f.timing(ws, restarttiming.SessionColdAnswer))
 	finishRun()
 	stopPhases()
@@ -3271,6 +3275,9 @@ func (f *Fleet) askToStartSession(ctx context.Context, log dlog.Logger, ws ids.W
 	// is bounded by the vendor opening alone.
 	summarizing := f.now()
 	summary, err := f.summarizeBeforeStart(ctx, log, ws, client, req, carried)
+	if src.CompactionBegan != nil && req.GetResume().GetColdRemediation().GetCompact() != nil && compactionRan(err) {
+		src.CompactionBegan.Store(true)
+	}
 	if asksForSummary(req, carried) {
 		attempt.summarized(summarizing, err)
 	}

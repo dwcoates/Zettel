@@ -751,6 +751,12 @@ func (q *queue) OnLeaseChanged(ws ids.WorkspaceID) {
 		log.Error(opLeaseChange, "could not read the occupancy lease", dlog.Context{"cause": err.Error()})
 		return
 	}
+	// A LEASE ENDING OVER A STANDING GATE DRIVES THE AGENTS' PROMPTS AT IT: a
+	// move that failed gives the workspace back with its gate as it stood, so
+	// nothing raises it again for a prompt whose pass the move refused.
+	if !held && q.standsAtColdGate(ws) {
+		defer q.driveArrivalsLocked(ctx, d, arrivalGateRaised, log)
+	}
 	var want *leaseHold
 	if held && lease.Policy == wsm.PolicyHold {
 		kind, scheduleID, err := q.holdForLease(ctx, lease, log)

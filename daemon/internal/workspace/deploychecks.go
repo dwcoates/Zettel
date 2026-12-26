@@ -338,24 +338,16 @@ func (v *verbs) AnswerDeployCheckColdGate(ctx context.Context, ws wsm.WorkspaceI
 		return err
 	}
 	log := v.deps.Log.WorkspaceOrCentral(record.Dir).With(dlog.Context{dlog.KeyWorkspaceID: string(ws)})
-	first, err := v.deps.Ownership.Standing(ctx, ws)
+	served, waited, err := v.awaitServed(ctx, ws)
 	if err != nil {
-		return fmt.Errorf("answer the deploy check %s's cold gate: read its serving standing: %w", ws, err)
+		return fmt.Errorf("answer the deploy check %s's cold gate: %w", ws, err)
 	}
-	reached, err := v.deps.Ownership.AwaitAdopted(ctx, ws)
-	if err != nil {
-		return fmt.Errorf("answer the deploy check %s's cold gate: await its adoption: %w", ws, err)
-	}
-	switch reached {
-	case StandingOwned:
-		if first == StandingNotYetAdopted {
-			log.Info(opDeployChecks, "the gate was raised before this daemon adopted the deploy check; its answer waited for the adoption", nil)
-		}
-	case StandingTransferringAway:
+	if !served {
 		log.Info(opDeployChecks, "the deploy check was handed to a successor daemon; its gate's answer is left to the daemon that serves the workspace", dlog.Context{"standing": "transferring_away"})
 		return nil
-	default:
-		return fmt.Errorf("answer the deploy check %s's cold gate: the adoption wait ended at the standing %d", ws, reached)
+	}
+	if waited {
+		log.Info(opDeployChecks, "the gate was raised before this daemon adopted the deploy check; its answer waited for the adoption", nil)
 	}
 	_, err = v.answerColdGateByCompaction(ctx, "AnswerDeployCheckColdGate", ws,
 		logsite.Msg("a cold gate stands on the standing deploy check; it is answered by a compaction at once"), nil)
@@ -391,26 +383,43 @@ func (v *verbs) CompactRequeuedMergeColdGate(ctx context.Context, ws wsm.Workspa
 // standing again. The wait adds no deadline of its own (the re-open's steps
 // are each bounded); CTX ending stops only the wait.
 func (v *verbs) compactColdGateUntilSettled(ctx context.Context, verb string, ws wsm.WorkspaceID, why logsite.Message) (bool, error) {
+	outcome, answered, err := v.compactColdGate(ctx, verb, ws, why)
+	if err != nil || !answered {
+		return false, err
+	}
+	switch outcome.Outcome {
+	case GateAnswerResumed:
+		return true, nil
+	case GateAnswerAbandoned:
+		return false, nil
+	case GateAnswerFailed:
+		return false, outcome.Err
+	}
+	panic(undeclaredGateOutcome(outcome))
+}
+
+// compactColdGate is compactColdGateUntilSettled answering how the re-open
+// settled, and whether a gate stood to answer. An error is an answer refused
+// before its re-open started, or CTX ending the wait for it.
+func (v *verbs) compactColdGate(ctx context.Context, verb string, ws wsm.WorkspaceID, why logsite.Message) (ColdGateAnswerSettled, bool, error) {
 	settled := make(chan ColdGateAnswerSettled, 1)
 	answered, err := v.answerColdGateByCompaction(ctx, verb, ws, why,
 		func(outcome ColdGateAnswerSettled) { settled <- outcome })
 	if err != nil || !answered {
-		return false, err
+		return ColdGateAnswerSettled{}, false, err
 	}
 	select {
 	case outcome := <-settled:
-		switch outcome.Outcome {
-		case GateAnswerResumed:
-			return true, nil
-		case GateAnswerAbandoned:
-			return false, nil
-		case GateAnswerFailed:
-			return false, outcome.Err
-		}
-		panic(fmt.Sprintf("workspace: a cold gate's re-open settled with the undeclared outcome %q", outcome.Outcome))
+		return outcome, true, nil
 	case <-ctx.Done():
-		return false, fmt.Errorf("compact the cold gate on %s (%s): the wait for its re-open ended: %w", ws, verb, context.Cause(ctx))
+		return ColdGateAnswerSettled{}, false, fmt.Errorf("compact the cold gate on %s (%s): the wait for its re-open ended: %w", ws, verb, context.Cause(ctx))
 	}
+}
+
+// undeclaredGateOutcome words the violation of a re-open settling with an
+// outcome no caller knows.
+func undeclaredGateOutcome(outcome ColdGateAnswerSettled) string {
+	return fmt.Sprintf("workspace: a cold gate's re-open settled with the undeclared outcome %q", outcome.Outcome)
 }
 
 // answerColdGateByCompaction answers the cold gate standing on WS, for VERB,

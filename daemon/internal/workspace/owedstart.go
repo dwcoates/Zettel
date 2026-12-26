@@ -104,6 +104,23 @@ func defaultSummarizerAnswer() *zettelv1.AnswerColdGateCompact {
 	return &zettelv1.AnswerColdGateCompact{Model: summarizer.GetModel(), Scope: summarizer.GetScope()}
 }
 
+// compactionRan reports whether a compaction asked for before a start ran, by
+// what the ask came to, ERR: it was written, or its summarizer failed or
+// outran its bound. A conversation the shim found no transcript of, and a call
+// that never answered, say nothing ran; the phases the shim relayed say so when
+// one did (ColdResume.phaseSink).
+func compactionRan(err error) bool {
+	if err == nil {
+		return true
+	}
+	var refusal *Refusal
+	if errors.As(err, &refusal) && refusal.Arm == ArmUnknownSession {
+		return false
+	}
+	_, failed := compactionFailure(err)
+	return failed
+}
+
 // compactionFailure answers the shim's account when ERR is a start that
 // failed on the compaction or summary it was preceded by
 // (summarizeBeforeStart).

@@ -4179,6 +4179,8 @@ type fakeSessions struct {
 	// is the refusal it answers with instead.
 	resumes   []ColdResume
 	resumeErr error
+	// resumeCompacts makes a re-open ask for its compaction before it answers.
+	resumeCompacts bool
 	// forkProbeErr is what ProbeForkPoint answers for every parent, and
 	// forkProbed the parents it was asked about, in order.
 	forkProbeErr error
@@ -4434,6 +4436,9 @@ func (s *fakeSessions) ResumeCold(_ context.Context, ws ids.WorkspaceID, resume 
 	// lets a test read the footer exactly as the shim would first be dialed.
 	if s.observeResume != nil {
 		s.observeResume()
+	}
+	if s.resumeCompacts && resume.CompactionBegan != nil {
+		resume.CompactionBegan.Store(true)
 	}
 	if s.resumeErr != nil {
 		return s.resumeErr

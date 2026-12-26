@@ -286,25 +286,25 @@ type gatePasser struct {
 	log dlog.Logger
 }
 
-// PassColdGateForPrompts implements promptqueue.GatePasser.
-func (g gatePasser) PassColdGateForPrompts(ctx context.Context, ws ids.WorkspaceID) (bool, error) {
+// AwaitServedGate implements promptqueue.GatePasser.
+func (g gatePasser) AwaitServedGate(ctx context.Context, ws ids.WorkspaceID) (promptqueue.ServedGate, bool, error) {
 	verbs, err := g.f.bound("a cold gate was passed for an agent's prompt")
 	if err != nil {
-		return false, err
+		return nil, false, err
 	}
-	return verbs.PassColdGateForPrompts(ctx, ws)
+	return verbs.AwaitServedGate(ctx, ws)
 }
 
 // TellColdGatePassFailed implements promptqueue.GatePasser.
-func (g gatePasser) TellColdGatePassFailed(ctx context.Context, sender, ws ids.WorkspaceID, cause error) {
+func (g gatePasser) TellColdGatePassFailed(ctx context.Context, sender, ws ids.WorkspaceID, pass promptqueue.GatePass) {
 	verbs, err := g.f.bound("a sender was told its prompt's cold gate pass failed")
 	if err != nil {
 		g.log.Error("daemon.promptqueue.gate_pass", "the sender of a prompt whose cold gate pass failed could not be told", dlog.Context{
-			"sender": string(sender), dlog.KeyWorkspaceID: string(ws), "pass_cause": cause.Error(), "cause": err.Error(),
+			"sender": string(sender), dlog.KeyWorkspaceID: string(ws), "pass": pass.End.String(), "pass_cause": pass.Err.Error(), "cause": err.Error(),
 		})
 		return
 	}
-	verbs.TellColdGatePassFailed(ctx, sender, ws, cause)
+	verbs.TellColdGatePassFailed(ctx, sender, ws, pass)
 }
 
 // compactRequeuedMergeColdGate answers the gate standing on a workspace whose

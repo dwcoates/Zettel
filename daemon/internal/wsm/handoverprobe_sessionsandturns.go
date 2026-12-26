@@ -257,6 +257,9 @@ var corpusSessionsAndTurns = []corpusStep{
 		if err := db.PutArrivalWait(ctx, again); err != nil {
 			return err
 		}
+		if err := db.SpendGatePasses(ctx, []TurnID{again.Turn}); err != nil {
+			return err
+		}
 		_, err = db.DeleteArrivalWait(ctx, stTurn(c, "wait-delivered"))
 		return err
 	}},

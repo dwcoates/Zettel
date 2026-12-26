@@ -79,6 +79,8 @@ type fakeDB struct {
 	classificationErr error
 	// retireErr fails RetireVerdictsJudgedAgainst.
 	retireErr error
+	// spendErr fails SpendGatePasses.
+	spendErr error
 	// sentNowErr fails SetHeldPromptSentNow.
 	sentNowErr error
 	order      []ids.TurnID
@@ -2396,6 +2398,25 @@ func (d *fakeDB) arrivalWaits(t *testing.T) []wsm.ArrivalWait {
 	return waits
 }
 
+// SpendGatePasses marks the pass spent on each turn's wait and hold, as the
+// real store does.
+func (d *fakeDB) SpendGatePasses(_ context.Context, turns []ids.TurnID) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.spendErr != nil {
+		return d.spendErr
+	}
+	for _, turn := range turns {
+		if w, ok := d.waits[turn]; ok {
+			w.GatePassSpent = true
+		}
+		if h, ok := d.held[turn]; ok {
+			h.GatePassSpent = true
+		}
+	}
+	return nil
+}
+
 // bounceEndRecorder records each bounce end the queue reports, and signals the
 // first one unread, so a test awaits the report rather than polling for it.
 type bounceEndRecorder struct {
@@ -2446,37 +2467,58 @@ func (r *bounceEndRecorder) reported() []bounceEnd {
 }
 
 // fakeGatePass is the cold gate's pass (Deps.GatePass). Every pass is
-// counted; its outcome is run's, which answers that no gate stood when the
-// test scripts none. A test that must act while a pass runs scripts run to
-// block on a channel it closes.
+// counted; its end is run's, which finds no gate standing when the test
+// scripts none. A test that must act while a pass runs scripts run to block on
+// a channel it closes. await, when set, is the wait for the adoption; unset,
+// this daemon serves every workspace.
 type fakeGatePass struct {
 	mu     sync.Mutex
 	passes []ids.WorkspaceID
 	told   []toldPassFailed
-	run    func(ws ids.WorkspaceID) (bool, error)
+	run    func(ws ids.WorkspaceID) GatePass
+	await  func(ctx context.Context, ws ids.WorkspaceID) (bool, error)
 }
 
 // toldPassFailed is one TellColdGatePassFailed call.
 type toldPassFailed struct {
 	sender, ws ids.WorkspaceID
+	end        GatePassEnd
 	cause      string
 }
 
-func (f *fakeGatePass) PassColdGateForPrompts(_ context.Context, ws ids.WorkspaceID) (bool, error) {
+func (f *fakeGatePass) AwaitServedGate(ctx context.Context, ws ids.WorkspaceID) (ServedGate, bool, error) {
 	f.mu.Lock()
-	f.passes = append(f.passes, ws)
-	run := f.run
+	await := f.await
 	f.mu.Unlock()
-	if run == nil {
-		return false, nil
+	if await != nil {
+		if served, err := await(ctx, ws); err != nil || !served {
+			return nil, false, err
+		}
 	}
-	return run(ws)
+	return fakeServedGate{f: f, ws: ws}, true, nil
 }
 
-func (f *fakeGatePass) TellColdGatePassFailed(_ context.Context, sender, ws ids.WorkspaceID, cause error) {
+// fakeServedGate is the gate of a workspace a fakeGatePass serves.
+type fakeServedGate struct {
+	f  *fakeGatePass
+	ws ids.WorkspaceID
+}
+
+func (g fakeServedGate) Pass(context.Context) GatePass {
+	g.f.mu.Lock()
+	g.f.passes = append(g.f.passes, g.ws)
+	run := g.f.run
+	g.f.mu.Unlock()
+	if run == nil {
+		return GatePass{End: GatePassNone}
+	}
+	return run(g.ws)
+}
+
+func (f *fakeGatePass) TellColdGatePassFailed(_ context.Context, sender, ws ids.WorkspaceID, pass GatePass) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.told = append(f.told, toldPassFailed{sender: sender, ws: ws, cause: cause.Error()})
+	f.told = append(f.told, toldPassFailed{sender: sender, ws: ws, end: pass.End, cause: pass.Err.Error()})
 }
 
 // passed answers the workspaces a pass was asked for, in order.

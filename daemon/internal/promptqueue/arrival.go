@@ -282,7 +282,7 @@ func (q *queue) dropArrivalWait(ctx context.Context, sub Submission, why string,
 func waitedSubmission(w wsm.ArrivalWait) Submission {
 	return Submission{
 		WS: w.Workspace, Turn: w.Turn, Said: w.Said, Origin: promptorigin.Named(w.Origin), SentBy: w.SentBy,
-		Delivery: wsm.DeliveryOrdinary, fromWait: true,
+		Delivery: wsm.DeliveryOrdinary, fromWait: true, gatePassSpent: w.GatePassSpent,
 	}
 }
 
@@ -352,7 +352,8 @@ const (
 	arrivalBoot
 	// arrivalGateRaised: the session a wait on the session waited for parked
 	// at its cold gate instead (a revival's, or a failed answer's gate stood
-	// again), so that wait now waits at the gate, which its answer settles.
+	// again), so that wait now waits at the gate, which its answer settles. An
+	// agent's prompt already waiting at the gate is driven too (drives).
 	arrivalGateRaised
 )
 
@@ -397,6 +398,17 @@ func (e arrivalEdge) ends(reason wsm.ArrivalWaitReason) bool {
 	panic(fmt.Sprintf("promptqueue: undeclared arrival edge %d", int(e)))
 }
 
+// drives reports whether the edge drives wait W: it ends W's reason, or the
+// cold gate was raised over an agent's prompt that waits at it. That prompt
+// may still owe the gate its pass, which the daemon it met the gate under
+// never made (gatepass.go), and a handover raises the gate on the daemon that
+// makes it. A lease ending over a standing gate is that edge too
+// (OnLeaseChanged).
+func (e arrivalEdge) drives(w wsm.ArrivalWait) bool {
+	return e.ends(w.Reason) ||
+		(e == arrivalGateRaised && w.Reason == wsm.WaitColdGate && passesColdGate(promptorigin.Named(w.Origin)))
+}
+
 // driveArrivalsLocked delivers, oldest first, every arrival wait of the
 // workspace that EDGE ends, or records the wait each decision then names. The
 // caller holds the delivery lock (d).
@@ -412,7 +424,7 @@ func (q *queue) driveArrivalsLocked(ctx context.Context, d *delivery, edge arriv
 	}
 	var ended []wsm.ArrivalWait
 	for _, w := range waits {
-		if edge.ends(w.Reason) {
+		if edge.drives(w) {
 			ended = append(ended, w)
 		}
 	}

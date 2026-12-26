@@ -103,9 +103,11 @@ type wsState struct {
 	// q.mu; raised under drain, in the step that records the prompt waiting.
 	gatePass bool
 	// gatePassTurns are the agents' prompts that started or joined a pass of
-	// the gate, each of which passes the gate at most once: a pass that
-	// failed stands the gate again, and the prompt then waits for the user's
-	// answer rather than starting another. Guarded by q.mu.
+	// the gate under this daemon: a pass that failed stands the gate again,
+	// and the prompt then waits for the user's answer rather than starting
+	// another. A pass that neither failed nor came up forgets them. What no
+	// later daemon may pass again is on the prompt's row
+	// (wsm.SpendGatePasses). Guarded by q.mu.
 	gatePassTurns map[ids.TurnID]struct{}
 	// gatePassJoined are the turns that joined the running pass, in order: a
 	// pass that ends with neither a session nor a failure starts another for
