@@ -63,13 +63,30 @@ func (s *store) writeServed(ctx context.Context, op string, fields dlog.Context,
 	return errors.Join(refusals...)
 }
 
+// workspaceWriter runs WRITE on one workspace in a transaction of its own.
+type workspaceWriter func(ctx context.Context, op string, fields dlog.Context, id WorkspaceID, write func(ctx context.Context, tx *sql.Tx, id WorkspaceID) error) error
+
+// byAnyDaemon is the workspaceWriter of a fact any daemon may write, whichever
+// serves the workspace.
+func (s *store) byAnyDaemon(ctx context.Context, op string, fields dlog.Context, id WorkspaceID, write func(ctx context.Context, tx *sql.Tx, id WorkspaceID) error) error {
+	return s.write(ctx, op, fields, func(ctx context.Context, tx *sql.Tx) error { return write(ctx, tx, id) })
+}
+
+// byServing is the workspaceWriter of a fact DAEMON may write only while no
+// other daemon serves the workspace (writeServed).
+func (s *store) byServing(daemon InstanceID) workspaceWriter {
+	return func(ctx context.Context, op string, fields dlog.Context, id WorkspaceID, write func(ctx context.Context, tx *sql.Tx, id WorkspaceID) error) error {
+		return s.writeServed(ctx, op, fields, daemon, []WorkspaceID{id}, write)
+	}
+}
+
 // setServedFact is writeServed for one fact of one workspace, refusing a write
 // that names no daemon.
 func (s *store) setServedFact(ctx context.Context, op string, fields dlog.Context, daemon InstanceID, id WorkspaceID, write func(ctx context.Context, tx *sql.Tx, id WorkspaceID) error) error {
 	if err := s.requireInstance(op, fields, daemon, logsite.Msg("refused a write of what a roster derived with no instance")); err != nil {
 		return err
 	}
-	return s.writeServed(ctx, op, fields, daemon, []WorkspaceID{id}, write)
+	return s.byServing(daemon)(ctx, op, fields, id, write)
 }
 
 // servingHolder reads the instance the serving row of ID names, empty when no

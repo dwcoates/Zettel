@@ -89,9 +89,10 @@ func bumpLastActivity(ctx context.Context, tx *sql.Tx, id WorkspaceID, at time.T
 // writeAdvancedInstant is the one write of a workspace instant that only moves
 // forward and names a workspace that must exist: COLUMN advanced to AT
 // (advanceInstant), and an id that matched no row refused as ErrNotFound
-// (requireOneRow).
-func (s *store) writeAdvancedInstant(ctx context.Context, op string, fields dlog.Context, column string, id WorkspaceID, at time.Time) error {
-	return s.write(ctx, op, fields, func(ctx context.Context, tx *sql.Tx) error {
+// (requireOneRow). BY says whose write it is: any daemon's (byAnyDaemon), or the
+// one that serves the workspace alone (byServing).
+func (s *store) writeAdvancedInstant(ctx context.Context, op string, fields dlog.Context, by workspaceWriter, column string, id WorkspaceID, at time.Time) error {
+	return by(ctx, op, fields, id, func(ctx context.Context, tx *sql.Tx, id WorkspaceID) error {
 		res, err := advanceInstant(ctx, tx, column, id, at)
 		if err != nil {
 			return err

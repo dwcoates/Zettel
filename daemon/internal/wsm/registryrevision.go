@@ -57,11 +57,11 @@ func registryTriggersDDL(tables ...string) string {
 	var ddl strings.Builder
 	for _, table := range tables {
 		for _, event := range []string{"INSERT", "UPDATE", "DELETE"} {
-			fmt.Fprintf(&ddl, `CREATE TRIGGER %s AFTER %s ON %s
+			ddl.WriteString(`CREATE TRIGGER ` + registryTriggerName(table, event) + ` AFTER ` + event + ` ON ` + table + `
 BEGIN
   UPDATE registry_revision SET revision = revision + 1 WHERE id = 1;
 END;
-`, registryTriggerName(table, event), event, table)
+`)
 		}
 	}
 	return ddl.String()

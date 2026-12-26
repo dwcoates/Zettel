@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"errors"
+	"maps"
+	"slices"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
@@ -51,5 +53,51 @@ func rosterWrite[V any](
 		}
 		log.Log(dlog.LevelError, op, message, ctx)
 		return err
+	}
+}
+
+// rosterWriteTogether is the shape of a roster sink that keeps the changes of
+// many workspaces durable IN ONE TRANSACTION, through WRITE: a daemon that takes
+// a whole roster up hands over every workspace's at once, and one write of each
+// held the state database's writing connection once per workspace. It answers
+// each workspace whose write failed with why. A change alone is ONE's to write
+// (rosterWrite).
+//
+// A WORKSPACE FORGOTTEN BEFORE THE WRITE RAN UNDOES ALL OF IT
+// (wsm.ErrNotFound), and says nothing of the others, so each change is then
+// written by itself, through ONE. Any other failure is the store's, for all of
+// them, and is recorded once at ERROR under OP with MESSAGE. A workspace another
+// daemon serves keeps that daemon's fact, the others written.
+func rosterWriteTogether[V any](
+	log dlog.Logger,
+	op string,
+	message logsite.Message,
+	write func(ctx context.Context, changes map[ids.WorkspaceID]V) error,
+	one func(ws ids.WorkspaceID, v V) error,
+) func(changes map[ids.WorkspaceID]V) map[ids.WorkspaceID]error {
+	return func(changes map[ids.WorkspaceID]V) map[ids.WorkspaceID]error {
+		failed := make(map[ids.WorkspaceID]error)
+		if len(changes) > 1 {
+			err := write(context.Background(), changes)
+			var elsewhere *wsm.ServingError
+			if err == nil || errors.As(err, &elsewhere) {
+				return nil
+			}
+			if !errors.Is(err, wsm.ErrNotFound) {
+				log.Log(dlog.LevelError, op, message, dlog.Context{
+					"workspaces": slices.Sorted(maps.Keys(changes)), "cause": err.Error(),
+				})
+				for ws := range changes {
+					failed[ws] = err
+				}
+				return failed
+			}
+		}
+		for ws, v := range changes {
+			if err := one(ws, v); err != nil {
+				failed[ws] = err
+			}
+		}
+		return failed
 	}
 }
