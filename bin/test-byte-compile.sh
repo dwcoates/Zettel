@@ -487,7 +487,7 @@ test_what_a_killed_run_or_a_bad_disk_left_is_never_read() {
   with_loader "$module" clean
   run_kept "$module"
   # Half of one entry, an empty one, and what a write that never ended leaves.
-  file="$(find "$module/kept" -type f | sort | head -n 1)"
+  file="$(find "$module/kept" -type f | sort | sed -n 1p)"
   head -c 200 "$file" >"$module/half"; cp "$module/half" "$file"; cp "$module/half" "$file.writing-abc"
   file="$(find "$module/kept" -type f | sort | tail -n 1)"; : >"$file"
   run_kept "$module"
