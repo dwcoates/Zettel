@@ -13,17 +13,17 @@ with its own.
 | `app-open-timing`, queued 2026-12-25 | `perf-startup-and-services`, `sweeps-keep-their-day` |
 | `name-from-ready-process`, queued 2026-12-25 | `short-chats-skip-summary` |
 | `store-fewer-checkpoints`, queued 2026-12-25 | `store-ledger-numbers`, and these documents |
-| `unanswered-keep-alives` | nothing |
+| `unanswered-keep-alives`, queued 2026-12-25 | nothing |
 | `exit-finishes-landing` | nothing |
+| `last-daemon-proof` | nothing |
 
 ## Free to start, in this order
 
 An agent may prompt three workspaces an hour that are not its own children.
 
-1. `last-daemon-proof`. Expect conflicts in about ten files.
-2. `refused-prompt-keeps-retry`: second read and tests owed.
-3. `held-prompt-references`: tests owed.
-4. `handover-edges`: 17 uncommitted files in its worktree, two reviews, no test run.
+1. `refused-prompt-keeps-retry`: second read and tests owed.
+2. `held-prompt-references`: tests owed.
+3. `handover-edges`: 17 uncommitted files in its worktree, two reviews, no test run.
 
 ## Waiting for a merge
 
