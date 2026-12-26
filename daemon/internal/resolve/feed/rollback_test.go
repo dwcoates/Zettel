@@ -172,6 +172,111 @@ func TestRollbackTargetIsThePromptsTurnAndEveryLaterOne(t *testing.T) {
 	}
 }
 
+// openUndrawnTurn opens TURN by a prompt of ORIGIN, which the feed draws no
+// row for, at PLACE (nil for an entry that states none).
+func openUndrawnTurn(h *harness, turn string, origin conversationv1.PromptOrigin, place *conversationv1.ConversationPlace) {
+	h.t.Helper()
+	h.resolver.OnPrompt(testWorkspace, mainAgent(), &conversationv1.AgentPrompt{
+		Id: &conversationv1.TurnId{Value: turn}, Agent: mainAgent(), Origin: origin,
+		Said: &conversationv1.UserSaid{Content: &conversationv1.UserContent{}},
+	}, place)
+}
+
+func TestRollbackTargetNamesALaterTurnWhosePromptIsDrawnOnNoRow(t *testing.T) {
+	const vendorStarted = conversationv1.PromptOrigin_PROMPT_ORIGIN_VENDOR_STARTED
+	tests := []struct {
+		name   string
+		origin conversationv1.PromptOrigin
+		place  *conversationv1.ConversationPlace
+		target string
+		want   []ids.TurnID
+	}{
+		{"a retry of the prompt's failed turn", vendorStarted, placeAt(1_250), "t3", []ids.TurnID{"t3", "undrawn"}},
+		{"a turn between two later prompts", vendorStarted, placeAt(1_150), "t2", []ids.TurnID{"t2", "undrawn", "t3"}},
+		{"a turn before the prompt, which stays", vendorStarted, placeAt(1_150), "t3", []ids.TurnID{"t3"}},
+		{"a turn whose entry states no place", vendorStarted, nil, "t3", []ids.TurnID{"t3", "undrawn"}},
+		{"the daemon's resumption after a restart", conversationv1.PromptOrigin_PROMPT_ORIGIN_RESUME_AFTER_RESTART, placeAt(1_250), "t3", []ids.TurnID{"t3", "undrawn"}},
+		{"the daemon's continue after a model change", conversationv1.PromptOrigin_PROMPT_ORIGIN_MODEL_CHANGE_CONTINUE, placeAt(1_250), "t3", []ids.TurnID{"t3", "undrawn"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			threeTurns(h)
+			openUndrawnTurn(h, "undrawn", tt.origin, tt.place)
+
+			// Act
+			target, ok := h.resolver.RollbackTarget(testWorkspace, promptRowID(tt.target))
+
+			// Assert
+			if !ok || !slices.Equal(target.Turns, tt.want) {
+				t.Fatalf("RollbackTarget(%s) = %v, %t, want turns %v", tt.target, target.Turns, ok, tt.want)
+			}
+			drawn := slices.DeleteFunc(slices.Clone(tt.want), func(turn ids.TurnID) bool { return turn == "undrawn" })
+			if target.Prompts != len(drawn) {
+				t.Fatalf("prompts = %d, want the %d drawn ones", target.Prompts, len(drawn))
+			}
+		})
+	}
+}
+
+func TestRollbackTargetNamesEveryRetryOfAFailedTurnInOrder(t *testing.T) {
+	// Arrange: three retries, the last two at one place.
+	h := newHarness(t)
+	threeTurns(h)
+	for _, retry := range []struct {
+		turn string
+		atMs int64
+	}{{"retry-c", 1_300}, {"retry-b", 1_300}, {"retry-a", 1_400}} {
+		openUndrawnTurn(h, retry.turn, conversationv1.PromptOrigin_PROMPT_ORIGIN_VENDOR_STARTED, placeAt(retry.atMs))
+	}
+
+	// Act
+	target, _ := h.resolver.RollbackTarget(testWorkspace, promptRowID("t3"))
+
+	// Assert
+	if want := []ids.TurnID{"t3", "retry-b", "retry-c", "retry-a"}; !slices.Equal(target.Turns, want) {
+		t.Fatalf("turns = %v, want %v", target.Turns, want)
+	}
+}
+
+func TestRollbackTargetKeepsTheStatedPlaceOfAnUndrawnTurn(t *testing.T) {
+	// Arrange: the turn opened with no place, then its stored entry stated one
+	// before t3.
+	h := newHarness(t)
+	threeTurns(h)
+	openUndrawnTurn(h, "undrawn", conversationv1.PromptOrigin_PROMPT_ORIGIN_VENDOR_STARTED, nil)
+	openUndrawnTurn(h, "undrawn", conversationv1.PromptOrigin_PROMPT_ORIGIN_VENDOR_STARTED, placeAt(1_150))
+
+	// Act
+	target, _ := h.resolver.RollbackTarget(testWorkspace, promptRowID("t3"))
+
+	// Assert
+	if !slices.Equal(target.Turns, []ids.TurnID{"t3"}) {
+		t.Fatalf("turns = %v, want only t3", target.Turns)
+	}
+}
+
+func TestARolledBackUndrawnTurnIsNamedByNoLaterRollback(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	threeTurns(h)
+	openUndrawnTurn(h, "undrawn", conversationv1.PromptOrigin_PROMPT_ORIGIN_VENDOR_STARTED, placeAt(1_250))
+	if err := h.resolver.RollBackTurns(testWorkspace, []ids.TurnID{"t3", "undrawn"}); err != nil {
+		t.Fatalf("RollBackTurns: %v", err)
+	}
+	// Its entry is served again, as a history page does.
+	openUndrawnTurn(h, "undrawn", conversationv1.PromptOrigin_PROMPT_ORIGIN_VENDOR_STARTED, placeAt(1_250))
+
+	// Act
+	target, _ := h.resolver.RollbackTarget(testWorkspace, promptRowID("t2"))
+
+	// Assert
+	if !slices.Equal(target.Turns, []ids.TurnID{"t2"}) {
+		t.Fatalf("turns = %v, want only t2", target.Turns)
+	}
+}
+
 func TestRollbackTargetRefusesARowThatIsNoReachablePrompt(t *testing.T) {
 	// Arrange
 	h := newHarness(t)

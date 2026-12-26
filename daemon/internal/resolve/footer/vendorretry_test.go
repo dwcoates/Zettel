@@ -41,6 +41,16 @@ func vendorRetryAwaitingNetwork(attempt uint32, status string) *conversationv1.S
 	}}
 }
 
+// vendorRetryOwed is the shim stating its ATTEMPT-th retry is made as soon as
+// the main agent is free, retrying a failure worded STATUS.
+func vendorRetryOwed(attempt uint32, status string) *conversationv1.SessionUpdate {
+	return &conversationv1.SessionUpdate{Update: &conversationv1.SessionUpdate_VendorErrorRetry{
+		VendorErrorRetry: &conversationv1.SessionVendorErrorRetry{
+			Stated: &conversationv1.SessionVendorErrorRetry_Owed{Owed: &conversationv1.SessionVendorErrorRetryOwed{Attempt: attempt, Status: status}},
+		},
+	}}
+}
+
 // vendorRetryUnscheduled is the shim stating that no retry is due.
 func vendorRetryUnscheduled() *conversationv1.SessionUpdate {
 	return &conversationv1.SessionUpdate{Update: &conversationv1.SessionUpdate_VendorErrorRetry{
@@ -243,6 +253,22 @@ func TestAnUnscheduledStatementTakesTheCountdownDown(t *testing.T) {
 	// Assert: the failed turn's own sentence stands again.
 	if retryLine(t, h) != nil || vendorLine(h, t) == nil {
 		t.Fatalf("activity = %+v, want the failed turn's own line back", lineNow(t, h))
+	}
+}
+
+func TestARetryOwedOnceTheMainAgentIsFreeDrawsNoRetryLine(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	connected(h)
+	overloadFailedTurn(h)
+	h.r.OnSessionUpdate(testWS, vendorRetryScheduled(1, instant.Add(30*time.Second), "Overloaded"))
+
+	// Act
+	h.r.OnSessionUpdate(testWS, vendorRetryOwed(1, "Overloaded"))
+
+	// Assert: no fault stands behind it, so there is nothing to count down to.
+	if line := retryLine(t, h); line != nil {
+		t.Fatalf("retry line = %+v, want none", line)
 	}
 }
 

@@ -592,10 +592,11 @@ message SessionSkillsChanged {
 message SessionVendorErrorRetry {
   // THE RETRY PENDING, by how it will be made. The arms are mutually
   // exclusive because a chain has at most one retry pending, and it is
-  // either waiting for an instant, waiting for the network, or being made.
+  // either waiting for an instant, waiting for the network, waiting for the
+  // main agent to be free, or being made.
   // UNSET when no retry is pending: no failed turn is being retried, the
-  // latest retry is running as a turn, or the vendor has answered another turn
-  // since the failure, and the retry waits only for the main agent to be free.
+  // latest retry is running as a turn, or a prompt submitted in the retry's
+  // place has yet to be taken or refused by the vendor.
   // `abandoned` is the one arm that also states no retry is pending, and names
   // the failed turn whose retry was never made.
   oneof stated {
@@ -624,6 +625,18 @@ message SessionVendorErrorRetry {
     // the next one replaces it, and is restated on every WatchSession open like
     // every other statement of this level.
     SessionVendorErrorRetryAbandoned abandoned = 4;
+    // The retry still owed though nothing it waited for stands any more: the
+    // vendor has answered another turn since the failure, which voids the
+    // instant or the network fault the retry waited for, and the shim makes the
+    // retry as soon as the main agent is free. It is stated for as long as
+    // the retry is owed that way, its delivery included, until the retry opens
+    // its turn, waits for something else, or its chain ends. No fault stands
+    // behind it, so a consumer draws nothing for it. A consumer that outlives
+    // the shim owes the failed turn's resumption for it as it does for
+    // `scheduled`: the debt is stated nowhere else. A reader that does not know
+    // this arm reads `stated` as unset, which draws the same and loses the
+    // debt with the shim.
+    SessionVendorErrorRetryOwed owed = 5;
   }
 }
 
@@ -659,6 +672,15 @@ message SessionVendorErrorRetryScheduled {
   int64 next_attempt_at_ms = 2;
   // The failure being retried, in the vendor's own words.
   string status = 3;
+}
+
+// A retry owed as soon as the main agent is free. It carries no instant: what
+// it waits for is the end of whatever holds the main agent.
+message SessionVendorErrorRetryOwed {
+  // Which retry of the chain this is, 1 for the first after the failure.
+  uint32 attempt = 1;
+  // The failure being retried, in the vendor's own words.
+  string status = 2;
 }
 
 // A retry waiting for the network to return. It carries no instant: the

@@ -376,3 +376,16 @@ proves but says nothing of a statement that holds no fault.
   - Leave the selection as it is.
 - Waits on the answer: that one rule.
 - Goes ahead without it: the landing, whose own gate runs the harness.
+
+## Should a prompt queued before a turn failed also stand in for its retry?
+
+- Raised by: prompt path, `refused-prompt-keeps-retry`, 2026-12-26
+- Today: a prompt sent after a turn failed takes the place of the retry. One already
+  waiting in the queue when the turn failed also runs, and the retry of the failed turn
+  is still made after it.
+- Options: (recommended) leave it, because the person wrote that prompt expecting the
+  turn before it to finish, so the failed turn's work is still wanted; or let any prompt
+  that runs after the failure take the retry's place, which is one rule for both cases
+  but leaves the failed turn's work undone unless the prompt asks for it.
+- Waits on the answer: this behavior only.
+- Goes ahead without it: everything else about retries.

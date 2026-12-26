@@ -1385,6 +1385,16 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    */
   let rollingBack = false;
   /**
+   * THE ROLLBACK'S HOLD ON THE QUERY, from the moment nothing else replaces it
+   * ({@link queryReplaced}) until the rollback is over ({@link rollbackOver});
+   * undefined while none holds it. Every other replacement checks
+   * {@link rollingBack} before it starts, but for one the vendor starts: its
+   * refusal of a rewind, which it may send at any time. The reopening after it
+   * waits here ({@link recoverFromRewindRefusal}), so the query has one owner
+   * throughout.
+   */
+  let rollbackHolds: Settleable<void> | undefined;
+  /**
    * The shim's own prompts being delivered ({@link deliverShimPrompt}), each
    * until it was pushed or came to nothing. A delivery may be replacing the
    * query to settle a keep-alive's rewind, so a rollback waits for it before
@@ -1392,11 +1402,12 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    */
   const shimDeliveries = new Set<Promise<void>>();
   /**
-   * The query replacements no turn's submission makes, each until it settled:
-   * the manual keep-alive reset, and the reopening after a refused rewind. With
-   * {@link shimDeliveries} they are what a `StartTurn` waits out
-   * ({@link queryReplaced}). Each spans its WHOLE operation, so a rewind that
-   * failed and the plain resume after it are one. None rejects.
+   * The query replacements no `StartTurn` and no shim prompt makes, each until
+   * it settled: the manual keep-alive reset, the reopening after a refused
+   * rewind, and a keep-alive beat's submission, which rewinds past the beat
+   * before it. With {@link shimDeliveries} they are what a `StartTurn` and a
+   * rollback wait out ({@link queryReplaced}). Each spans its WHOLE operation,
+   * so a rewind that failed and the plain resume after it are one. None rejects.
    */
   const queryReopenings = new Set<Promise<void>>();
   /**
@@ -1612,7 +1623,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
         readonly clientUuid: string;
         /** The peer declaration the send carried, which a re-delivery carries too. */
         readonly peer: PeerDeclaration | undefined;
-        /** Set when the prompt was never sent after all, so a refusal re-delivers nothing. */
+        /** Set when the prompt was never sent after all, or its turn left the slot, so a refusal re-delivers nothing. */
         readonly withdrawn?: true;
       }
     | undefined;
@@ -4270,6 +4281,11 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    * keep-alive cadence beats again once neither slot holds a turn.
    */
   function releaseTurn(turn: OpenTurn): void {
+    // A PROMPT WHOSE TURN LEFT ITS SLOT IS NEVER DELIVERED AGAIN, should the
+    // vendor refuse the rewind it rode in on: a kill or a rollback stopped it.
+    // Read before the ledger forgets the send.
+    const unanswered = sends.openSendOf(turn.id.value);
+    if (unanswered !== undefined) withdrawRewoundPrompt(unanswered.uuid);
     if (open === turn) {
       setOpen(undefined);
       sends.forget(turn.id.value, "its turn left the slot");
@@ -5842,7 +5858,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     return heldUntilSettled(queryReopenings, recoverFromRewindRefusal(words));
   }
 
-  /** The prompt the watched rewind was performed for, sent under CLIENT_UUID, is not sent after all. */
+  /** The prompt the watched rewind was performed for, sent under CLIENT_UUID, is not sent after all, or its turn is over. */
   function withdrawRewoundPrompt(clientUuid: string): void {
     if (rewindWatch?.clientUuid === clientUuid) rewindWatch = { ...rewindWatch, withdrawn: true };
   }
@@ -5857,11 +5873,30 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    * Answers whether the refusal was TAKEN. It is taken too when no query could
    * be reopened: the death is already stated, with the open turn's terminal, or
    * the stand-down ends the turn, so the refusal must not end either again.
+   *
+   * A ROLLBACK HOLDING THE QUERY GOES FIRST ({@link rollbackHolds}): reopening
+   * under it would bind a second query beside the one it restarts, and
+   * re-deliver a prompt it is dropping. Once it restarted the vendor the refused
+   * query is gone, and the refusal with it. One that ended without a restart
+   * leaves the refused query bound, and it is reopened then, with its prompt
+   * unless the rollback stopped that prompt's turn.
    */
   async function recoverFromRewindRefusal(words: string): Promise<boolean> {
-    const watch = rewindWatch;
+    let watch = rewindWatch;
     if (watch === undefined) return false;
     if (!refusalNamesAnchor(words, watch.anchorUuid)) return false;
+    if (rollbackHolds !== undefined) {
+      const refused = query;
+      const waiting = { resume_session_at: watch.anchorUuid, anchor_turn_id: watch.anchorTurnId };
+      LOGGER.info(waiting, "the vendor refused the keep-alive rewind's anchor while a rollback holds the query; the query is reopened only should the rollback leave it bound");
+      await rollbackHolds.promise;
+      if (query !== refused) {
+        LOGGER.info(waiting, "the rollback replaced the query whose rewind was refused; nothing is reopened and nothing is re-delivered");
+        return true;
+      }
+      // A KEEP-ALIVE THE ROLLBACK LET GO took its watch with it.
+      watch = rewindWatch ?? { ...watch, withdrawn: true };
+    }
     const current = identity;
     if (current === undefined) return false;
     rewindWatch = undefined;
@@ -5871,7 +5906,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     if (watch.withdrawn === true) {
       LOGGER.info(
         { resume_session_at: watch.anchorUuid, anchor_turn_id: watch.anchorTurnId },
-        "the refused rewind's prompt was withdrawn before it was sent; nothing is re-delivered",
+        "the refused rewind's prompt was withdrawn, or its turn was stopped; nothing is re-delivered",
       );
       return true;
     }
@@ -5917,12 +5952,14 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    * NOTHING IS RETRIED. A cut the vendor refuses leaves the conversation whole:
    * the session is resumed plainly and the refusal answered.
    *
-   * A PROMPT OF THE SHIM'S OWN AND A ROLLBACK ARE NEVER BOTH UNDER WAY. One
-   * being delivered may be replacing the query already, to settle a
-   * keep-alive's rewind, so the rollback stands first and then waits for that
-   * delivery: a prompt not yet pushed finds the rollback standing and is not
-   * sent, and one already pushed runs as a turn the rollback stops. A delivery
-   * that comes while the rollback stands is answered busy.
+   * THE QUERY HAS ONE OWNER. A prompt of the shim's own being delivered, a
+   * keep-alive beat being submitted, a manual keep-alive reset or the reopening
+   * after a refused rewind may be replacing the query already, so the rollback
+   * stands first and then waits for each ({@link queryReplaced}): a shim prompt
+   * not yet pushed finds the rollback standing and is not sent, one already
+   * pushed runs as a turn the rollback stops, and a beat pushed is let go. None
+   * starts while the rollback stands, and a rewind the vendor refuses meanwhile
+   * waits for the rollback ({@link rollbackHolds}).
    */
   async function rollBackSession(request: shimv1.RollBackSessionRequest): Promise<shimv1.RollBackSessionResponse> {
     const context = {
@@ -5940,7 +5977,14 @@ export function createEngine(deps: EngineDeps): SessionEngine {
         LOGGER.info({ ...context, deliveries: shimDeliveries.size }, "the rollback waits for the shim's own prompt being delivered; one not yet pushed is not sent");
         await Promise.all(shimDeliveries);
       }
-      // READ ONCE NO DELIVERY IS REPLACING THE QUERY, which stands unbound meanwhile.
+      // LOOPED ON THE SESSION'S OWN ANSWER, read in the same step as the hold
+      // is taken: a replacement that began as another settled is waited out too.
+      for (let replaced = queryReplaced(); replaced !== undefined; replaced = queryReplaced()) {
+        LOGGER.info({ ...context, reopenings: queryReopenings.size }, "the rollback waits for the vendor query being replaced; it acts on the query that replacement binds");
+        await replaced;
+      }
+      rollbackHolds = settleable();
+      // READ ONCE NOTHING IS REPLACING THE QUERY, which stands unbound meanwhile.
       const current = identity;
       if (!started || current === undefined || query === undefined) {
         LOGGER.info({ ...context, outcome: "no_session" }, "refused RollBackSession: no session is open");
@@ -5953,8 +5997,16 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     } finally {
       // A CUT THAT WAS MADE KEEPS THE ROLLBACK STANDING until its restart
       // settles (`settleRestart`); any other ending ends it here.
-      if (!restarting) rollingBack = false;
+      if (!restarting) rollbackOver();
     }
+  }
+
+  /** The rollback is over, its restart included: the query is anyone's again. */
+  function rollbackOver(): void {
+    rollingBack = false;
+    const held = rollbackHolds;
+    rollbackHolds = undefined;
+    held?.resolve();
   }
 
   /**
@@ -6205,7 +6257,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       LOGGER.error({ ...cut, outcome: "failed", detail }, "the rollback's restart could not settle the session");
       outcome = { case: "failed", value: create(conversationv1.SessionRollbackFailedSchema, { detail }) };
     } finally {
-      rollingBack = false;
+      rollbackOver();
     }
     const settled = create(conversationv1.SessionRollbackSettledSchema, {
       droppedTurns: droppedTurns.map((value) => create(conversationv1.TurnIdSchema, { value })),
@@ -6523,9 +6575,9 @@ export function createEngine(deps: EngineDeps): SessionEngine {
   }
 
   /**
-   * The promise a `StartTurn` waits on while the query is being replaced with no
-   * turn holding the send slot; absence when none is (engine/turn.ts
-   * `waitOutReplacement`).
+   * The promise a `StartTurn` waits on while the query is being replaced by
+   * nothing of its own; absence when none is (engine/turn.ts
+   * `waitOutReplacement`). A rollback waits on it too ({@link rollBackSession}).
    *
    * A SHIM PROMPT'S WHOLE DELIVERY IS WAITED OUT, not only its rewind: it finds
    * the start in flight, withdraws, and leaves the rewind's watch to carry the
@@ -8929,7 +8981,8 @@ export function createEngine(deps: EngineDeps): SessionEngine {
         conversationv1.PromptOrigin.UNSPECIFIED,
       );
       deps.persistence.write([promptEntry(prompt, identity.agentId, true)]);
-      await submit(said, beat);
+      // HELD AS A REPLACEMENT OF THE QUERY, which its rewind makes it.
+      await heldUntilSettled(queryReopenings, submit(said, beat));
       LOGGER.debug(
         { turn: turn.value, outcome: "keepalive_submitted" },
         "submitted one of the shim's own keep-alive prompts; nothing of its turn is stored or served",

@@ -168,15 +168,16 @@ Two things are left to read there:
     At work in `handover-edges`. An Opus review added three: replacements lost when the
     carry fails after the seal, a session left without a watcher when its close fails, and
     perhaps merges taken back while the daemon exits.
-13. Retries, the edges left, not started, all read from the code by
-    `refused-prompt-keeps-retry` on 2026-12-24: a rollback past a turn whose retry was
-    already made looks refused; a keep-alive's rollback can overlap the user's; a retry
-    that is owed but not stated is lost when the shim dies within about five seconds
-    (needs a new statement in the contract); a retry can go out into a network fault that
-    opened again, which costs one turn; a prompt queued before the failure runs, and the
-    retry is still made after it, which may be meant; and a reaped session's cleanup can
-    delete a cold gate an answer has taken. Three more are fixed by `stale-retry-status`,
-    which is in the queue.
+13. Retries, the edges left, read from the code by `refused-prompt-keeps-retry` on 2026-12-24.
+    Five are fixed on 2026-12-26, each shown first by a unit test that failed: a rollback
+    past a turn whose retry was already made was refused; a keep-alive's rollback could
+    overlap the user's; a retry owed but not stated was lost with its shim (the contract's
+    new `owed` arm, `docs/protobuf-design/2026-12-26-owed-retry-statement.md`); a retry
+    could go out into a network fault that opened again; and a reaped session's cleanup
+    could delete a cold gate an answer had taken.
+    The sixth, a prompt queued before the failure runs and the retry is still made after
+    it, may be meant: it waits for the owner (`OWNER-TODO.md`). Three more were
+    `stale-retry-status`'s.
 14. Known and accepted in `registry-follow-revision`: across the one deploy that brings it,
     a followed link's view asked of an older daemon is lost and recorded; and a link
     followed just as its workspace moves can draw the row as viewed over a draft.

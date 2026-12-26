@@ -1804,8 +1804,17 @@ network resume uses.
 - **The schedule is stated on the session stream**
   (`SessionUpdate.vendor_error_retry`, a replayed level in
   `src/engine/pushes.ts`): the retry made next, its instant and the failure
-  it retries, or none while no retry is due (the chain ended, a prompt being
-  submitted holds it, or its latest retry runs as a turn).
+  it retries; the retry owed as soon as the main agent is free (`owed`, no
+  instant); or none while no retry is due (the chain ended, a prompt being
+  submitted holds it, or its latest retry runs as a turn). A RETRY STILL TO BE
+  MADE IS ALWAYS STATED unless a prompt being submitted holds it: the chain
+  lives in this process alone, and the daemon resumes the failed turn after a
+  dead shim only when the last statement named a retry.
+- **No retry is sent into a standing network fault** (2026-12-26). One that
+  comes due while the fault stands waits for it to resolve, and the delivery
+  asks once more in the same step that submits the prompt, so a fault that
+  opens while the delivery waits withholds it. The user's own ask is sent all
+  the same.
 - **`RetryVendorErrorNow` makes the pending retry at once** (RET in an empty
   composer). It answers `retried`, `nothing_scheduled`, `busy` (the main agent
   was busy; asked again shortly) or `ended` (the chain could not deliver and
@@ -1839,15 +1848,19 @@ network resume uses.
   failed rollback, and one that keeps the failed turn, leaves a retry that
   still waits. A turn running is interrupted by the rollback before the vendor
   judges the cut, which ends the chain either way when that turn is the retry,
-  or one the vendor answered since the failure. A rollback
-  and a retry's delivery are never under way together: `rollBackSession` waits
-  for a shim prompt being delivered (`shimDeliveries`), which is then not sent.
+  or one the vendor answered since the failure.
+- **One owner replaces the query at a time.** `rollBackSession` waits for a
+  shim prompt being delivered (`shimDeliveries`), which is then not sent, and
+  for every other replacement under way (a keep-alive beat's rewind, the manual
+  keep-alive's reset, the reopening after a refused rewind), then takes a hold (`rollbackHolds`) that ends when the rollback does. A
+  recovery that would reopen the query, such as a keep-alive's refused rewind,
+  waits for that hold and does nothing once the rollback has replaced the query.
 - **An answer in another turn withdraws the schedule, never the work**
   (2026-12-23). A turn the vendor started itself, or the shim's network
   resume, submits no prompt, so it does not end the chain. Its first answer to
   the main agent (`answersMainAgent`) voids whatever the retry waited for, so
-  none is stated, and the retry is made as soon as the main agent is free,
-  asked for every five seconds. A turn that then fails retryably is the
+  the schedule is replaced by `owed`, which nothing draws, and the retry is made
+  as soon as the main agent is free, asked for every five seconds. A turn that then fails retryably is the
   chain's next failure; one that is stopped or fails otherwise ends the chain,
   and states the abandonment, since the promised retry was never made.
 - **Every transition is one record** under `shim.engine.vendor_error_retry`.

@@ -140,7 +140,10 @@ type wsState struct {
 	// promptSaid is each delivered prompt as said, by the turn it opened, so a
 	// rollback can hand it back to the composer (rollback.go).
 	promptSaid map[ids.TurnID]*conversationv1.UserSaid
-	id         ids.WorkspaceID
+	// undrawnTurns is where each turn whose prompt is drawn on no row opened,
+	// as an order key, so a rollback past it names it (rollback.go).
+	undrawnTurns map[ids.TurnID]string
+	id           ids.WorkspaceID
 
 	// feeds are the workspace's feeds, keyed by the encoded feed address.
 	feeds map[string]*feedState
@@ -902,6 +905,7 @@ func newWSState(ws ids.WorkspaceID, born time.Time) *wsState {
 		signInTurns:          map[ids.TurnID]bool{},
 		reconnected:          map[ids.TurnID]bool{},
 		promptSaid:           map[ids.TurnID]*conversationv1.UserSaid{},
+		undrawnTurns:         map[ids.TurnID]string{},
 		turnAddresses:        map[ids.TurnID]*sessionwatcher.OutputAddress{},
 		turnSenders:          map[ids.TurnID]ids.WorkspaceID{},
 		outlivedReported:     map[ids.TurnID]bool{},

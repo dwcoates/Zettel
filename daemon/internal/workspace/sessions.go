@@ -4264,13 +4264,21 @@ func (f *Fleet) retireReaped(ws ids.WorkspaceID) {
 	delete(f.sessions, ws)
 	f.movedLocked()
 	gate, gated := f.coldGates[ws]
-	delete(f.coldGates, ws)
-	delete(f.lastCold, ws)
+	// A GATE WHOSE ANSWER IS IN FLIGHT IS THE ANSWER'S TO SETTLE, as Install
+	// leaves it: the answer spawns its own shim, or finds its shim dead and
+	// stands the gate again from its cold facts. Dropped here, a start that
+	// came during the answer found nothing live and spawned a second session
+	// beside the answer's, and the answer then found no gate to re-open.
+	answering := gated && gate.answering
+	if !answering {
+		delete(f.coldGates, ws)
+		delete(f.lastCold, ws)
+	}
 	f.noteReapLocked(ws, session.client)
 	f.mu.Unlock()
 	f.logTransition(ws, "session_live", true, false,
-		dlog.Context{"reason": "shim_reaped", "shim_pid": session.client.PID()})
-	if gated {
+		dlog.Context{"reason": "shim_reaped", "shim_pid": session.client.PID(), "gate_answer_in_flight": answering})
+	if gated && !answering {
 		f.retireGateViews(ws, gate, "shim_reaped")
 	}
 

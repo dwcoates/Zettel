@@ -60,8 +60,10 @@ export type RollBackSessionRequest = Message<"shim.v1.RollBackSessionRequest"> &
 
   /**
    * Every turn the caller drew from `to_before` onward, oldest first,
-   * `to_before` included. The shim refuses the cut when the vendor
-   * transcript after the cut point holds a prompt of any other turn: the
+   * `to_before` included. A turn whose prompt is drawn nowhere counts too, such
+   * as Zettel's retry of a failed turn or a turn the vendor started: its prompt
+   * stands in the transcript like any other. The shim refuses the cut when the
+   * vendor transcript after the cut point holds a prompt of any other turn: the
    * caller would be dropping a prompt it never saw.
    *
    * @generated from field: repeated conversation.v1.TurnId dropped_turns = 2;

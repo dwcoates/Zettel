@@ -818,8 +818,9 @@ type Watcher interface {
 	TurnOpened() <-chan struct{}
 	// RetryOwed reports that the shim's latest statement of its vendor-error
 	// retry (conversation.v1.SessionVendorErrorRetry) is a retry still to be
-	// made: scheduled at an instant, or waiting for the network. A retry
-	// being made, or none, owes nothing the session's own turns do not carry.
+	// made: scheduled at an instant, waiting for the network, or owed as soon
+	// as the main agent is free. A retry being made, or none, owes nothing the
+	// session's own turns do not carry.
 	// It stays readable after the shim departs, which is when it is asked.
 	RetryOwed() bool
 	// Free reports freeness: no turn in flight, an empty live-work set, an

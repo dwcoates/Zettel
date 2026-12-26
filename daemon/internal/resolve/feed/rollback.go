@@ -1,8 +1,10 @@
 package feed
 
 import (
+	"cmp"
 	"context"
 	"slices"
+	"strings"
 	"time"
 
 	"zettel/logging/logsite"
@@ -38,9 +40,12 @@ const (
 
 // RollbackTarget is what a rollback to just before one prompt drops.
 type RollbackTarget struct {
-	// Turns is the prompt's turn and every later turn a rollback can reach,
-	// oldest first.
+	// Turns is the prompt's turn and every turn that opened after it, oldest
+	// first: the later prompts a rollback can reach, and the turns whose
+	// prompts are drawn on no row (noteUndrawnTurn).
 	Turns []ids.TurnID
+	// Prompts is how many of Turns a reader sees a prompt row of.
+	Prompts int
 	// Said is the prompt as the user said it.
 	Said *conversationv1.UserSaid
 }
@@ -60,19 +65,80 @@ func (r *resolver) RollbackTarget(ws ids.WorkspaceID, row *frontendv1.FeedId) (R
 		if prompt.row.GetValue() != row.GetValue() {
 			continue
 		}
-		target := RollbackTarget{Said: s.promptSaid[prompt.turn]}
-		for _, later := range prompts[i:] {
-			target.Turns = append(target.Turns, later.turn)
-		}
-		return target, true
+		return RollbackTarget{
+			Turns:   r.turnsFrom(s, prompts[i:]),
+			Prompts: len(prompts) - i,
+			Said:    s.promptSaid[prompt.turn],
+		}, true
 	}
 	return RollbackTarget{}, false
+}
+
+// noteUndrawnTurn records where TURN opened, for a turn whose prompt is drawn
+// on no row: one the vendor or the shim started (a vendor-error retry among
+// them), or the daemon's own instruction (PromptRowHidden).
+//
+// A ROLLBACK MUST NAME IT ALL THE SAME (shim.v1.RollBackSessionRequest
+// .dropped_turns). The vendor's transcript holds such a prompt, and the shim
+// refuses a cut that drops one the caller did not name, so a rollback past a
+// failed turn that was retried was refused; and its rows go with the cut.
+//
+// The place is the prompt entry's own, as a row's would be, or, for an entry
+// that states none, just after the root feed's newest row. A stated place
+// replaces one that was not.
+func (r *resolver) noteUndrawnTurn(s *wsState, turn ids.TurnID) {
+	if turn == "" || s.rolledBack[turn] || s.plane == planeInherited {
+		return
+	}
+	class := orderClass(s.plane)
+	if place := s.entryPlace; place.GetAtMs() > 0 {
+		s.undrawnTurns[turn] = entryBase(class, place)
+		return
+	}
+	if _, known := s.undrawnTurns[turn]; !known {
+		s.undrawnTurns[turn] = r.predecessor(s, r.feed(s, feedid.Feed{Root: true}), class)
+	}
+}
+
+// turnsFrom answers the turns a rollback to just before the first of PROMPTS
+// drops, oldest first: PROMPTS' own, and every undrawn turn that opened at or
+// after the first one's row.
+func (r *resolver) turnsFrom(s *wsState, prompts []rollbackPrompt) []ids.TurnID {
+	type opened struct {
+		turn ids.TurnID
+		key  string
+	}
+	byKey := func(a, b opened) int { return strings.Compare(a.key, b.key) }
+	var turns, undrawn []opened
+	for _, prompt := range prompts {
+		turns = append(turns, opened{prompt.turn, prompt.key})
+	}
+	for turn, key := range s.undrawnTurns {
+		if key >= prompts[0].key {
+			undrawn = append(undrawn, opened{turn, key})
+		}
+	}
+	// ONE FEED ANSWERS ONE LIST: undrawn turns at one place go by their id.
+	slices.SortFunc(undrawn, func(a, b opened) int {
+		return cmp.Or(byKey(a, b), strings.Compare(string(a.turn), string(b.turn)))
+	})
+	// STABLE, so a prompt stands before an undrawn turn keyed at its own row:
+	// the prompt rolled back to is always the first turn dropped.
+	turns = append(turns, undrawn...)
+	slices.SortStableFunc(turns, byKey)
+	out := make([]ids.TurnID, 0, len(turns))
+	for _, each := range turns {
+		out = append(out, each.turn)
+	}
+	return out
 }
 
 // rollbackPrompt is one prompt a rollback can reach.
 type rollbackPrompt struct {
 	row  *frontendv1.FeedId
 	turn ids.TurnID
+	// key is the row's order key (order.go).
+	key string
 }
 
 // rollbackPrompts answers the prompts a rollback can reach, oldest first: the
@@ -99,7 +165,7 @@ func (r *resolver) rollbackPrompts(s *wsState) []rollbackPrompt {
 			id != r.rowID(s.id, root, feedid.RowKey{Kind: feedid.KindPrompt, ID: string(turn)}).GetValue() {
 			continue
 		}
-		out = append(out, rollbackPrompt{row: row.GetId(), turn: turn})
+		out = append(out, rollbackPrompt{row: row.GetId(), turn: turn, key: f.rank[id].key})
 	}
 	return out
 }
@@ -266,6 +332,7 @@ func (r *resolver) rollBackTurnsLocked(s *wsState, ws ids.WorkspaceID, turns []i
 		s.rolledBack[turn] = true
 		delete(s.rollingBack, turn)
 		delete(s.promptSaid, turn)
+		delete(s.undrawnTurns, turn)
 	}
 	// The rows withheld while the rollback ran belong to turns now gone.
 	s.withheld = slices.DeleteFunc(s.withheld, func(w withheldRow) bool { return s.rolledBack[w.turn] })
