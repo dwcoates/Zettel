@@ -2,7 +2,9 @@ package merge
 
 import (
 	"context"
+	"errors"
 	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -317,6 +319,147 @@ func TestABatchsMergeConcludingAfterItsDeployEndedIsNotToldAtItsLanding(t *testi
 	}
 }
 
+func TestALandingIsStillToTellUntilItsLastEdgeIsReported(t *testing.T) {
+	landedAt := deployStarted.Add(-time.Minute)
+	inLineNow := func(h *harness) {
+		h.db.queues[scopedKey(h)] = []mergestate.MergeQueueEntry{{Workspace: theWorkspace, State: mergestate.MergeAdmitted, Position: 1}}
+	}
+	recorded := func(t *testing.T, h *harness) {
+		t.Helper()
+		recordLandings(t, h, map[ids.WorkspaceID]time.Time{theWorkspace: landedAt})
+	}
+	judged := func(t *testing.T, h *harness) {
+		t.Helper()
+		if err := h.o.NoteDeployEnding(context.Background(), deployStarted, deploystate.DeployFinished); err != nil {
+			t.Fatal(err)
+		}
+	}
+	batched := func(t *testing.T, h *harness) {
+		t.Helper()
+		if _, err := h.db.UpdateQueueBatching(context.Background(), scopedKey(h), h.clock(), func(m *mergestate.QueueBatching) error {
+			m.Landed = []mergestate.QueueBatch{{LandedHead: "made-1", LandedAt: landedAt, Members: []mergestate.BatchMember{{Workspace: theWorkspace}}}}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tests := []struct {
+		name    string
+		checked bool
+		arrange func(t *testing.T, h *harness)
+		want    bool
+	}{
+		{name: "it merges nothing", checked: true},
+		{name: "its merge is in line where deploys are checked", checked: true, arrange: func(_ *testing.T, h *harness) { inLineNow(h) }, want: true},
+		{name: "its merge is in line where none are", arrange: func(_ *testing.T, h *harness) { inLineNow(h) }, want: true},
+		{name: "its merge has left its line where none are"},
+		{name: "its merge stands aside for repair, which is no landing", checked: true, arrange: func(_ *testing.T, h *harness) {
+			h.db.queues[scopedKey(h)] = []mergestate.MergeQueueEntry{{Workspace: theWorkspace, State: mergestate.MergeRemediating, Position: 1}}
+		}},
+		{name: "its landing awaits its deploy's end", checked: true, arrange: recorded, want: true},
+		{name: "its deploy has ended", checked: true, arrange: func(t *testing.T, h *harness) { recorded(t, h); judged(t, h) }},
+		{name: "its batch's deploy has ended, though the batch names it still", checked: true, arrange: func(t *testing.T, h *harness) {
+			batched(t, h)
+			recorded(t, h)
+			judged(t, h)
+		}},
+		{name: "its batch's deploy has ended before it left its line", checked: true, arrange: func(t *testing.T, h *harness) {
+			batched(t, h)
+			recorded(t, h)
+			judged(t, h)
+			inLineNow(h)
+		}},
+		{name: "its batch landed and its deploy has not ended", checked: true, arrange: func(t *testing.T, h *harness) {
+			batched(t, h)
+			recorded(t, h)
+			inLineNow(h)
+		}, want: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			if tt.checked {
+				checksDeploys(h)
+				owe(t, h)
+			}
+			if tt.arrange != nil {
+				tt.arrange(t, h)
+			}
+
+			// Act
+			got, err := h.o.LandingStillToTell(context.Background(), theWorkspace)
+
+			// Assert
+			if err != nil || got != tt.want {
+				t.Fatalf("LandingStillToTell = (%v, %v), want %v", got, err, tt.want)
+			}
+		})
+	}
+}
+
+func TestWhetherALandingIsStillToTellThatCannotBeReadIsAnError(t *testing.T) {
+	tests := []struct {
+		name   string
+		ws     ids.WorkspaceID
+		breaks func(h *harness)
+	}{
+		{name: "the queues", ws: theWorkspace, breaks: func(h *harness) { h.db.allQueuesErr = errors.New("disk gone") }},
+		{name: "the workspace", ws: "ws-none", breaks: func(*harness) {}},
+		{name: "the batch of a merge in line", ws: theWorkspace, breaks: func(h *harness) {
+			h.db.queues[scopedKey(h)] = []mergestate.MergeQueueEntry{{Workspace: theWorkspace, State: mergestate.MergeAdmitted, Position: 1}}
+			h.db.batchingErr = errors.New("disk gone")
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := checked(t)
+			tt.breaks(h)
+
+			// Act
+			still, err := h.o.LandingStillToTell(context.Background(), tt.ws)
+
+			// Assert
+			if err == nil || still {
+				t.Fatalf("LandingStillToTell = (%v, %v), want a failure", still, err)
+			}
+		})
+	}
+}
+
+func TestADeploysEndIsToldBeforeItsLandingReadsAsTold(t *testing.T) {
+	// Arrange: as the deploy's end is told, a reader asks after the landing.
+	h := checked(t)
+	owe(t, h)
+	recordLandings(t, h, map[ids.WorkspaceID]time.Time{theWorkspace: deployStarted.Add(-time.Minute)})
+	read := make(chan bool)
+	asked := &askedMidJudgment{ask: func(told *atomic.Bool) {
+		still, err := h.o.LandingStillToTell(context.Background(), theWorkspace)
+		read <- err == nil && !still && told.Load()
+	}}
+	h.o.deps.Judgments = asked
+
+	// Act
+	err := h.o.NoteDeployEnding(context.Background(), deployStarted, deploystate.DeployFinished)
+
+	// Assert
+	if ok := <-read; err != nil || !ok {
+		t.Fatalf("NoteDeployEnding = %v, and the landing read as told only after its deploy's end was = %v; want so", err, ok)
+	}
+}
+
+// askedMidJudgment starts ask as a deploy's end reaches it, then counts it told.
+type askedMidJudgment struct {
+	ask  func(told *atomic.Bool)
+	told atomic.Bool
+}
+
+func (a *askedMidJudgment) DeployJudged(DeployJudgment) {
+	go a.ask(&a.told)
+	a.told.Store(true)
+}
+
 func TestWhetherALandingAwaitsJudgmentInAnUnregisteredRepositoryIsAnError(t *testing.T) {
 	// Arrange: the workspace's repository is not among the registered ones, so no
 	// deploy's end can tell its landing.
@@ -326,10 +469,11 @@ func TestWhetherALandingAwaitsJudgmentInAnUnregisteredRepositoryIsAnError(t *tes
 	h.db.workspaces[theWorkspace] = record
 
 	// Act
-	_, err := h.o.LandingAwaitsJudgment(context.Background(), theWorkspace)
+	_, awaitsErr := h.o.LandingAwaitsJudgment(context.Background(), theWorkspace)
+	still, stillErr := h.o.LandingStillToTell(context.Background(), theWorkspace)
 
 	// Assert
-	if err == nil {
-		t.Fatal("LandingAwaitsJudgment answered for a workspace of no registered repository")
+	if awaitsErr == nil || stillErr != nil || still {
+		t.Fatalf("awaits: %v; still to tell = %v (%v); want a refusal, and nothing still to come", awaitsErr, still, stillErr)
 	}
 }

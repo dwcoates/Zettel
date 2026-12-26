@@ -96,6 +96,11 @@ type Orchestrator interface {
 	// main branch is told by its deploy's end: the repository checks its
 	// deploys, and the landing is recorded (landingjudgment.go).
 	LandingAwaitsJudgment(ctx context.Context, ws ids.WorkspaceID) (bool, error)
+	// LandingStillToTell reports whether an edge of WS's landing is still to
+	// come: its merge has not left its line, or its deploy has not ended. FALSE
+	// means every edge of it is already reported, so whoever then finds none
+	// waiting has been told all of it (landingjudgment.go).
+	LandingStillToTell(ctx context.Context, ws ids.WorkspaceID) (bool, error)
 	// Landings answers the scoped repository's landings in [since, until],
 	// the queue's apart from every other (landings.go).
 	Landings(ctx context.Context, scope RepositoryScope, since, until time.Time) (LandingsWindow, error)

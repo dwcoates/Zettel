@@ -69,6 +69,7 @@ func (o *orchestrator) deployEnded(ctx context.Context, repo mergestate.RepoKey,
 func (o *orchestrator) judgeLandings(ctx context.Context, repo mergestate.RepoKey, m deploystate.DeployCheck, outcome string) {
 	deployed := deployedOutcome(outcome)
 	fields := dlog.Context{"repo": string(repo), "outcome": outcome, "owed_at": m.OwedAt.UTC().Format(time.RFC3339Nano)}
+	defer o.events.telling.Telling()()
 	landings, err := o.deps.DB.TakeUnjudgedMergeLandings(ctx, repo, m.OwedAt, o.deps.Now())
 	if err != nil {
 		o.deps.Log.Global().Error(opJudgment, "could not take the landings the deploy carried; their parents are not told how it ended, and the next deploy covers them", dlog.WithCause(fields, err))
@@ -115,6 +116,45 @@ func (o *orchestrator) LandingAwaitsJudgment(ctx context.Context, ws ids.Workspa
 		o.deps.Log.Global().Info(opJudgment, "a landing awaits its deploy's end", dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 	}
 	return awaits, nil
+}
+
+// LandingStillToTell implements Orchestrator.
+//
+// THE LINE IS READ BEFORE THE LANDINGS: a merge records its landing and only then
+// leaves its line, so one found out of line has its landing recorded if it ever
+// will. The other order could miss both.
+func (o *orchestrator) LandingStillToTell(ctx context.Context, ws ids.WorkspaceID) (bool, error) {
+	q, err := o.queueJudging(ctx, ws)
+	if err != nil {
+		return false, err
+	}
+	queues, err := o.deps.DB.AllMergeQueues(ctx)
+	if err != nil {
+		return false, fmt.Errorf("merge: reading the queues to find whether %s's landing is still to be told: %w", ws, err)
+	}
+	merging := false
+	for _, stored := range queues {
+		merging = merging || slices.ContainsFunc(inLine(stored), func(e mergestate.MergeQueueEntry) bool { return e.Workspace == ws })
+	}
+	still := merging
+	if q.checked {
+		unjudged, err := o.deps.DB.UnjudgedLandingOf(ctx, q.key, ws)
+		if err != nil {
+			return false, err
+		}
+		if merging && !unjudged {
+			// A BATCH'S MERGE LEAVES ITS LINE AFTER ITS LANDING, possibly past its
+			// deploy's end, which told it already (landedInBatch).
+			told, err := o.landedInBatch(ctx, q.key, ws)
+			if err != nil {
+				return false, err
+			}
+			still = !told
+		}
+		still = still || unjudged
+	}
+	o.events.telling.Settle()
+	return still, nil
 }
 
 // judgingQueue is the queue of a workspace's repository: whether the repository is
