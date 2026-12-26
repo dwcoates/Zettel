@@ -1,7 +1,7 @@
 // Command testrun runs the Zettel test suites spread across the host's
 // cores. bin/test-all.sh is its entry point; see that script and AGENTS.md.
 //
-//	testrun run --module DIR [--suites a,b] [--no-reuse] [--record --record-out PATH]
+//	testrun run --module DIR [--suites a,b [--first a]] [--no-reuse] [--record --record-out PATH]
 //	testrun plan --module DIR [--suites a,b] [--no-reuse] [--json]
 //	testrun confine --profile P --keep A,B -- argv... (a keyed unit's launcher; see internal/reuse)
 //	testrun warden --runner PID --since UNIX (started by the runner; see internal/life)
@@ -537,6 +537,14 @@ func runIn(ctx context.Context, log *run.Log, args cli.Args, self, histPath, roo
 	if err := os.Setenv(cores.NestedEnv, strconv.Itoa(os.Getpid())); err != nil {
 		return aborted("mark the run's units as holding core seats (%s): %v", cores.NestedEnv, err)
 	}
+	// BEFORE THE CORES IN FORCE ARE READ: an npm install can take over a minute,
+	// and the first phase is planned on what is in force as its planning starts.
+	var phases *cli.Phases
+	if len(args.First) > 0 {
+		if phases, err = readyPhases(ctx, args, time.Now, log); err != nil {
+			return aborted("%v", err)
+		}
+	}
 	// THE HOST'S CORES, held before planning: the planning's `go list` holds
 	// its own as a unit does (reuse.HeldGoList), so a cut run, whose cores are
 	// refused (cores.Host.Cut), stops planning at its next listing.
@@ -570,12 +578,6 @@ func runIn(ctx context.Context, log *run.Log, args cli.Args, self, histPath, roo
 	capacity := func() (sched.Capacity, error) {
 		f, err := host.InForce()
 		return f.Capacity(plan.Seats), err
-	}
-	var phases *cli.Phases
-	if len(args.First) > 0 {
-		if phases, err = readyPhases(ctx, args, log); err != nil {
-			return aborted("%v", err)
-		}
 	}
 	// The run's one set of host answers.
 	reuseDeps, err := reuse.HostDeps(args.Module, self, work, planningHost, log)

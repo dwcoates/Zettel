@@ -10,6 +10,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"zettel/testrun/internal/cli"
 	"zettel/testrun/internal/run"
@@ -37,7 +38,7 @@ func TestARunCutWhileItMakesTheCheckoutReadyGoesNoFurther(t *testing.T) {
 	defer cancel(nil)
 	ended := make(chan error, 1)
 	go func() {
-		_, err := readyPhases(ctx, cli.Args{Module: repo, Selected: []string{"webapp"}}, &run.Log{Out: &out, Err: &out})
+		_, err := readyPhases(ctx, cli.Args{Module: repo, Selected: []string{"webapp"}}, time.Now, &run.Log{Out: &out, Err: &out})
 		ended <- err
 	}()
 	if _, err := os.ReadFile(fifo); err != nil {
@@ -57,6 +58,35 @@ func TestARunCutWhileItMakesTheCheckoutReadyGoesNoFurther(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(repo, "webapp", ".vite-cache")); !os.IsNotExist(err) {
 		t.Fatalf("a cut run went on to make the package's caches: %v", err)
+	}
+}
+
+func TestTheTimeTheCheckoutIsMadeReadyInCountsFromItsStart(t *testing.T) {
+	// Arrange: a git that lists one file, and a clock that moves at each read.
+	repo, bin := t.TempDir(), t.TempDir()
+	if err := os.WriteFile(filepath.Join(repo, "a.go"), []byte("package a"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte("#!/bin/sh\nprintf 'a.go\\0'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	began := time.Unix(100, 0)
+	now := began.Add(-time.Second)
+	clock := func() time.Time { now = now.Add(time.Second); return now }
+
+	// Act
+	phases, err := readyPhases(context.Background(), cli.Args{Module: repo, Selected: []string{"store"}}, clock, &run.Log{Out: io.Discard, Err: io.Discard})
+
+	// Assert
+	if err != nil || !phases.Began.Equal(began) {
+		t.Fatalf("readyPhases() = %+v, %v; want it to have begun at %v", phases, err, began)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "a.go"), []byte("package changed"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if after, err := phases.Now(); err != nil || len(phases.Before.Changed(after)) != 1 {
+		t.Fatalf("the state after a change = %v, %v; want the one file git lists changed", phases.Before.Changed(after), err)
 	}
 }
 

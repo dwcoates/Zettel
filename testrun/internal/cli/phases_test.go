@@ -157,7 +157,7 @@ func newPhased(t *testing.T, exits map[string]int) phased {
 		return Layer{Reuse: r, IgnoredList: filepath.Join(work, "ignored.json")}
 	}
 	p.deps.Phases = &Phases{
-		Before: before, Now: take, Planning: planning, Stop: stop,
+		Began: h.deps.Clock.Now(), Before: before, Now: take, Planning: planning, Stop: stop,
 		Layer:    func(work string) Layer { return layer(p.reuse, work) },
 		Afresh:   func(work string) (Layer, error) { return layer(p.fresh, work), nil },
 		Capacity: func() (sched.Capacity, error) { return h.deps.Plan, nil },
@@ -671,6 +671,9 @@ func TestEachPhaseSaysItsOwnUseOfTheCores(t *testing.T) {
 		if !planning.From.Before(planning.To) || planning.To != tests.From || !tests.From.Before(tests.To) || tests.To != recording.From || !recording.From.Before(recording.To) || whole != (cores.Span{From: planning.From, To: recording.To}) {
 			t.Errorf("the %s phase's spans = %v, want its planning, tests and recording one after another", name, spans)
 		}
+	}
+	if !first[0].From.Equal(p.deps.Phases.Began) {
+		t.Errorf("the first phase's planning began at %v, want from when the checkout was made ready, %v", first[0].From, p.deps.Phases.Began)
 	}
 	if rest[0].From.Before(first[0].From) || !rest[0].From.Before(first[1].To) || rest[1].From.Before(first[1].To) {
 		t.Errorf("the second phase planned over %v and ran over %v, the first ran over %v; want it planned beside the first's units and run after them", rest[0], rest[1], first[1])

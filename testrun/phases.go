@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"zettel/testrun/internal/cli"
 	"zettel/testrun/internal/reuse"
@@ -13,10 +14,10 @@ import (
 
 // readyPhases readies the checkout for a run of ARGS's two phases, takes its
 // state, and answers what of cli.Phases tells whether it changed since. It is
-// called before anything of the planning reads the checkout. Once CTX is done it
-// stops, and answers what cut it.
-func readyPhases(ctx context.Context, args cli.Args, log *run.Log) (*cli.Phases, error) {
-	selected := args.Suites()
+// called before anything of the planning reads the checkout, and says by CLOCK
+// when it began. Once CTX is done it stops, and answers what cut it.
+func readyPhases(ctx context.Context, args cli.Args, clock func() time.Time, log *run.Log) (*cli.Phases, error) {
+	began, selected := clock(), args.Suites()
 	if err := suites.Ready(ctx, args.Module, selected); err != nil && ctx.Err() == nil {
 		log.Infof("the checkout could not be made ready for planning beside running units; planning meets the cause again, where it fails its own suite: %v", err)
 	}
@@ -37,5 +38,5 @@ func readyPhases(ctx context.Context, args cli.Args, log *run.Log) (*cli.Phases,
 	if err != nil {
 		return nil, fmt.Errorf("read the checkout's state before planning: %w", err)
 	}
-	return &cli.Phases{Before: before, Now: now}, nil
+	return &cli.Phases{Began: began, Before: before, Now: now}, nil
 }

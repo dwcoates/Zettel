@@ -194,6 +194,9 @@ func Run(ctx context.Context, d Deps, a Args) int {
 		ev = events.New(io.Discard, log)
 	}
 	planning := d.Clock.Now()
+	if d.Phases != nil {
+		planning = d.Phases.Began
+	}
 	var req *testrunv1.TestRunRequest
 	var selected []roster.Suite
 	abort := func(format string, args ...any) int {

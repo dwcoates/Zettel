@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"zettel/testrun/gatephases"
 	"zettel/testrun/internal/history"
@@ -44,6 +45,9 @@ import (
 
 // Phases is what a two-phase run needs beside a plain run's Deps.
 type Phases struct {
+	// Began is when the run began to make its checkout ready for planning, which
+	// the first phase's planning is counted from.
+	Began time.Time
 	// Before is the state of the checkout before the run read any of it.
 	Before treestate.State
 	// Now takes the checkout's state again.
