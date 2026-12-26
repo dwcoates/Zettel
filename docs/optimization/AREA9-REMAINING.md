@@ -38,10 +38,17 @@ with its own.
 | `store-file-rewrite` | the deploy of `store-fewer-checkpoints` |
 | `store-live-fragments` | that deploy, and `store-outage-feed-recovery` (`test-tier-moves`) |
 
-To close when `land-editor-stalls` has deployed: `quiet-idle-editor`,
-`workspace-open-latency`, `cheap-composer-keystrokes`, `precompiled-elisp-reload`,
-`cheap-roster-pushes`, `attribute-editor-stalls`. To close when `land-uncaught-errors`
-and `release-handed-over-views` have deployed: `feed-release-workspace`.
+To close, once nothing of the branch is missing from master:
+
+- `feed-release-workspace` after `release-handed-over-views` and `land-uncaught-errors`.
+- `sweeps-keep-their-day` after `app-open-timing`.
+- `short-chats-skip-summary` after `name-from-ready-process`.
+- `land-session-lighter` after `land-lock-helper-errors`, which holds all its commits.
+
+Uncommitted work to commit first when its owner is enabled: `handover-edges` (17 files),
+`sidecar-drained-stays-dropped` (8, in the middle of a merge), `sidecar-run-endings` (9).
+`unanswered-keep-alives` is already committed. Tell `perf-switching` that no pause of
+test runs stands any more.
 
 `unit-verdict-after-its-output` belongs to `test-admission`.
 
