@@ -9535,6 +9535,9 @@ bubble-body.bubble-body { display: block; }
 .merge-test-row[data-outcome="skipped"] { color: var(--muted); }
 .merge-test-output { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono, monospace); }
 
+.merge-commit-files-toggle { cursor: pointer; text-decoration: underline; color: var(--muted); font-size: 0.85em; }
+.merge-commit-file { font-family: var(--mono, monospace); font-size: 0.85em; overflow-wrap: anywhere; }
+
 /* A conflict resolution's heading: the files that conflicted, above the
    resolution's own rows. */
 .merge-conflict-files { color: var(--muted); margin-bottom: 0.3rem; }

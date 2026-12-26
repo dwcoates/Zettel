@@ -1,0 +1,58 @@
+// endpoint_read_merge_commit_files.proto — ReadMergeCommitFiles: the files one
+// commit of a merge's rebase changed. FEED section.
+//
+// READ AS THE COMMIT IS OPENED in the merge bubble. Reading changes nothing.
+
+syntax = "proto3";
+
+package zettel.v1;
+
+import "workspace/v1/workspace.proto";
+
+option go_package = "zettel/proto/zettel/v1;zettelv1";
+
+message ReadMergeCommitFilesRequest {
+  // The workspace whose feed holds the merge.
+  workspace.v1.WorkspaceRef workspace = 1;
+  // The commit, as its row names it (FeedMergeRebaseCommitIdentity.short_sha):
+  // hexadecimal, at least 7 characters.
+  string sha = 2;
+}
+
+// THE ARM IS THE OUTCOME.
+message ReadMergeCommitFilesResponse {
+  oneof result {
+    ReadMergeCommitFilesSuccess success = 1;
+    ReadMergeCommitFilesError error = 2;
+  }
+}
+
+message ReadMergeCommitFilesSuccess {
+  // The paths the commit changed against its first parent, repository relative,
+  // in git's order.
+  repeated string paths = 1;
+}
+
+message ReadMergeCommitFilesError {
+  oneof cause {
+    ReadMergeCommitFilesUnknownWorkspace unknown_workspace = 1;
+    ReadMergeCommitFilesWorkspaceRefMismatch workspace_ref_mismatch = 2;
+    ReadMergeCommitFilesTransferringAway transferring_away = 3;
+    ReadMergeCommitFilesNotYetAdopted not_yet_adopted = 4;
+    // The repository no longer holds the commit: a rebased-away commit is
+    // pruned in time.
+    ReadMergeCommitFilesUnknownCommit unknown_commit = 5;
+  }
+}
+
+message ReadMergeCommitFilesUnknownWorkspace {}
+message ReadMergeCommitFilesWorkspaceRefMismatch {
+  string registry_dir = 1;
+}
+message ReadMergeCommitFilesTransferringAway {
+  string address = 1;
+}
+message ReadMergeCommitFilesNotYetAdopted {
+  optional string address = 1;
+}
+message ReadMergeCommitFilesUnknownCommit {}

@@ -2023,6 +2023,8 @@ type fakeMerge struct {
 	logPaths map[string]string
 	// runTests answers RunTests by token; logErr refuses every one.
 	runTests map[string]*zettelv1.ReadMergeTestsRunTestsSuccess
+	// commitFiles answers CommitFiles by sha; logErr refuses every one.
+	commitFiles map[string]*zettelv1.ReadMergeCommitFilesSuccess
 	logErr   error
 	// tabInterrupts records every InterruptTab's tab; tabRunning and tabErr
 	// answer it.
@@ -2172,6 +2174,13 @@ func (f *fakeMerge) TestLogPath(_ context.Context, _ ids.WorkspaceID, token stri
 		return "", f.logErr
 	}
 	return f.logPaths[token], nil
+}
+
+func (f *fakeMerge) CommitFiles(_ context.Context, _ ids.WorkspaceID, _, sha string) (*zettelv1.ReadMergeCommitFilesSuccess, error) {
+	if f.logErr != nil {
+		return nil, f.logErr
+	}
+	return f.commitFiles[sha], nil
 }
 
 func (f *fakeMerge) RunTests(_ context.Context, _ ids.WorkspaceID, token string) (*zettelv1.ReadMergeTestsRunTestsSuccess, error) {

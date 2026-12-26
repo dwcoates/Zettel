@@ -623,6 +623,8 @@ type MergeQueue interface {
 	TestLogPath(ctx context.Context, ws ids.WorkspaceID, token string) (string, error)
 	// RunTests answers the tests of the run whose log TOKEN names, for that
 	// workspace.
+	// CommitFiles answers the files commit SHA changed, read in DIR.
+	CommitFiles(ctx context.Context, ws ids.WorkspaceID, dir, sha string) (*zettelv1.ReadMergeCommitFilesSuccess, error)
 	RunTests(ctx context.Context, ws ids.WorkspaceID, token string) (*zettelv1.ReadMergeTestsRunTestsSuccess, error)
 	// DecideDeployCheck is the chain's intake WS's decision on the deploy its
 	// chain owes a check of (deploycheck.go).

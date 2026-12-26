@@ -13,6 +13,7 @@ package zettel.v1;
 
 import "zettel/v1/endpoint_list_log_sites.proto";
 import "zettel/v1/endpoint_read_merge_tests_run_output.proto";
+import "zettel/v1/endpoint_read_merge_commit_files.proto";
 import "zettel/v1/endpoint_read_merge_tests_run_tests.proto";
 import "zettel/v1/endpoint_update_production_check.proto";
 import "zettel/v1/endpoint_run_production_check.proto";
@@ -250,6 +251,13 @@ service Zettel {
   // the run's tab is drawn: the run's row says only which suites have some.
   // See endpoint_read_merge_tests_run_output.proto.
   rpc ReadMergeTestsRunOutput(ReadMergeTestsRunOutputRequest) returns (ReadMergeTestsRunOutputResponse) {
+    // A READ: it changes nothing (`zettel -dry-run` lets it through).
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // The files one commit of a merge's rebase changed, read as the commit is
+  // opened in the bubble. See endpoint_read_merge_commit_files.proto.
+  rpc ReadMergeCommitFiles(ReadMergeCommitFilesRequest) returns (ReadMergeCommitFilesResponse) {
     // A READ: it changes nothing (`zettel -dry-run` lets it through).
     option idempotency_level = NO_SIDE_EFFECTS;
   }

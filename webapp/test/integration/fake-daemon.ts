@@ -110,6 +110,7 @@ import {
 import { OpenFeedResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_open_feed_pb";
 import { SelectFeedRowResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_select_feed_row_pb";
 import { ReadMergeTestsRunOutputResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_read_merge_tests_run_output_pb";
+import { ReadMergeCommitFilesResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_read_merge_commit_files_pb";
 import { ReadMergeTestsRunTestsResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_read_merge_tests_run_tests_pb";
 import { GetFeedPageResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_get_feed_page_pb";
 import { SubmitPromptResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
@@ -1653,6 +1654,12 @@ export function createFakeDaemon(options: FakeDaemonOptions = {}): FakeDaemon {
         record("readMergeTestsRunOutput", request);
         return answerFor("readMergeTestsRunOutput", ReadMergeTestsRunOutputResponseSchema, {
           result: { case: "error", value: { cause: { case: "noStoredOutput", value: { row: request.row } } } },
+        });
+      },
+      readMergeCommitFiles(request) {
+        record("readMergeCommitFiles", request);
+        return answerFor("readMergeCommitFiles", ReadMergeCommitFilesResponseSchema, {
+          result: { case: "error", value: { cause: { case: "unknownCommit", value: {} } } },
         });
       },
       readMergeTestsRunTests(request) {

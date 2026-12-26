@@ -607,6 +607,11 @@ for the turn instead. A landing on the daemon's own checkout tells the deploy
 ONCE (`Trigger.Landed(landed []Commit)`, which `deploy.Deployer` implements)
 only after release + terminal, and never waits on the build.
 
+The bubble's finer detail is read as it is opened, and states no status:
+`zettel.v1.ReadMergeTestsRunTests` answers a run's suites and tests off the
+events the run wrote (`merge/runtests.go`), and `zettel.v1.ReadMergeCommitFiles`
+a replayed commit's files from git (`merge/commitfiles.go`).
+
 SUBSCRIPTIONS (docs/design/protobuf-design/merge-queue-subscriptions.md). Every
 write that changes a queue's LINE reports itself through a second DB wrapper
 (`queueEventsDB`): put in line, requeued after a

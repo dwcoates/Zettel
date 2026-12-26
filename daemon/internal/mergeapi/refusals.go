@@ -79,6 +79,9 @@ const (
 	// ArmNoRunResults refuses a read of a test run that wrote no results
 	// (ReadMergeTestsRunTestsError.no_results).
 	ArmNoRunResults = "no_results"
+	// ArmUnknownCommit refuses a read of a commit the repository no longer
+	// holds.
+	ArmUnknownCommit = "unknown_commit"
 	// ArmMoveBlocked refuses a one-place move that leaves its merge where it
 	// stands, its `cause` naming why (UpdateMergeQueueError.move_blocked).
 	ArmMoveBlocked = "move_blocked"

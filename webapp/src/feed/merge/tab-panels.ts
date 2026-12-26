@@ -31,6 +31,7 @@ import { AGENTIC_KINDS, type MergeTab } from "./tab-strip.js";
 import { createFeedMergeQueueTable } from "./queue.js";
 import { createStoredOutput } from "./stored-output.js";
 import { createRunTests } from "./run-tests.js";
+import { commitFiles } from "./commit-files.js";
 import {
   drawFeedMergeTestsRunOutput,
   updateFeedMergeTestsRunOutput,
@@ -109,7 +110,7 @@ export function mergeTabPanel(tab: MergeTab, view: SubfeedView, rc: RowContext):
         drawFeedMergeTabFixingAttempt(armOf(t, "testsRunFixing"), `${PATH}.tests_run_fixing`),
       );
     case "rebaseCommit":
-      return rowPanel(tab, () => drawFeedMergeTabRebaseCommit(armOf(tab, "rebaseCommit"), `${PATH}.rebase_commit`));
+      return rowPanel(tab, () => commitRow(tab, rc));
     case "rebasing":
       return rowPanel(tab, () => drawFeedMergeTabRebasing(armOf(tab, "rebasing"), `${PATH}.rebasing`, rc));
     case "resolvingConflicts":
@@ -124,6 +125,15 @@ export function mergeTabPanel(tab: MergeTab, view: SubfeedView, rc: RowContext):
   }
 }
 
+
+/** A replayed commit's narration, over the commit opened into its files. */
+function commitRow(tab: MergeTab, rc: RowContext): HTMLElement {
+  const el = drawFeedMergeTabRebaseCommit(armOf(tab, "rebaseCommit"), `${PATH}.rebase_commit`);
+  const words = requireCase(requireMessage(tab.tab.label, "FeedMergeTab.label").words, "FeedMergeTabLabel.words");
+  if (words.case !== "commit") throw new Error(`merge: a commit's tab is labeled as ${words.case}`);
+  el.append(commitFiles(rc.ctx, words.value.shortSha));
+  return el;
+}
 
 /** The kind arm's own message of TAB, as the arm CASE. */
 function armOf<K extends string>(tab: MergeTab, kase: K): Extract<NonNullable<MergeTab["tab"]["kind"]>, { case: K }>["value"] {

@@ -7,6 +7,10 @@
  * the same four verbs the same way, and so a row fixture is built once from the
  * generated schemas rather than a dozen times by hand.
  */
+import type {
+  ReadMergeCommitFilesRequest,
+  ReadMergeCommitFilesResponse,
+} from "../../../proto/gen/ts/zettel/v1/endpoint_read_merge_commit_files_pb";
 import {
   ReadMergeTestsRunTestsResponseSchema,
   type ReadMergeTestsRunTestsRequest,
@@ -230,6 +234,7 @@ export interface FeedScript {
   readMergeTestsRunOutput?: (
     req: ReadMergeTestsRunOutputRequest,
   ) => ReadMergeTestsRunOutputResponse | Promise<ReadMergeTestsRunOutputResponse>;
+  readMergeCommitFiles?: (req: ReadMergeCommitFilesRequest) => ReadMergeCommitFilesResponse;
   readMergeTestsRunTests?: (
     req: ReadMergeTestsRunTestsRequest,
   ) => ReadMergeTestsRunTestsResponse | Promise<ReadMergeTestsRunTestsResponse>;
@@ -253,6 +258,7 @@ export interface FeedCalls {
   selectFeedRow: SelectFeedRowRequest[];
   readMergeTestsRunOutput: ReadMergeTestsRunOutputRequest[];
   readMergeTestsRunTests: ReadMergeTestsRunTestsRequest[];
+  readMergeCommitFiles: ReadMergeCommitFilesRequest[];
   submitPrompt: SubmitPromptRequest[];
   openFeedImage: OpenFeedImageRequest[];
   closeFeedImage: CloseFeedImageRequest[];
@@ -267,7 +273,7 @@ export interface Harness {
 
 /** A context whose client speaks to the scripted daemon. */
 export function harness(script: FeedScript = {}): Harness {
-  const calls: FeedCalls = { openFeed: [], watchFeed: [], getFeedPage: [], interrupt: [], loadFeedThrough: [], selectFeedRow: [], readMergeTestsRunOutput: [], readMergeTestsRunTests: [], submitPrompt: [], openFeedImage: [], closeFeedImage: [] };
+  const calls: FeedCalls = { openFeed: [], watchFeed: [], getFeedPage: [], interrupt: [], loadFeedThrough: [], selectFeedRow: [], readMergeTestsRunOutput: [], readMergeTestsRunTests: [], readMergeCommitFiles: [], submitPrompt: [], openFeedImage: [], closeFeedImage: [] };
   const channels = script.channels ?? new Map<string, Channel<WatchFeedResponse>>();
   const sink = new RecordingSink();
   const transport = createRouterTransport(({ service }) => {
@@ -323,6 +329,11 @@ export function harness(script: FeedScript = {}): Harness {
         calls.readMergeTestsRunOutput.push(req);
         if (script.readMergeTestsRunOutput === undefined) throw new Error("the harness was asked for a run's output it was not scripted for");
         return script.readMergeTestsRunOutput(req);
+      },
+      readMergeCommitFiles: (req) => {
+        calls.readMergeCommitFiles.push(req);
+        if (script.readMergeCommitFiles === undefined) throw new Error("the harness was asked for a commit's files it was not scripted for");
+        return script.readMergeCommitFiles(req);
       },
       readMergeTestsRunTests: (req) => {
         calls.readMergeTestsRunTests.push(req);

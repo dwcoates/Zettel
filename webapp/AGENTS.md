@@ -1027,6 +1027,8 @@ merges or copies.
   each push; an older revision never replaces a newer one. The depth is kept
   per run log token; the suite list is hidden, never rebuilt, so back finds it
   where it was. A run that wrote no results says so and files no chip.
+- A REPLAYED COMMIT OPENS into the files it changed (`commit-files.ts`,
+  `ReadMergeCommitFiles`), read once, when the reader opens it.
 - WHAT THE DATA LACKS IS SAID: no record, a record begun part-way, a step with
   no detail, a row naming no step. Nothing is invented and no row is dropped.
 - AN ENDED MERGE'S BUBBLE OPENS WHEN IT IS SEEN (`deferOpen`, bubble.ts), so a

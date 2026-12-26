@@ -372,6 +372,8 @@ type Orchestrator interface {
 	TestLogPath(ctx context.Context, ws ids.WorkspaceID, token string) (string, error)
 	// RunTests answers the tests of the run whose log TOKEN names, refused as
 	// TestLogPath refuses, or no_results for a run that wrote none.
+	// CommitFiles answers the files commit SHA changed, read in DIR.
+	CommitFiles(ctx context.Context, ws ids.WorkspaceID, dir, sha string) (*zettelv1.ReadMergeCommitFilesSuccess, error)
 	RunTests(ctx context.Context, ws ids.WorkspaceID, token string) (*zettelv1.ReadMergeTestsRunTestsSuccess, error)
 	// BeginExit says the daemon's exit began: it answers no caller from here
 	// on, though Drain, which ends its work, comes later.

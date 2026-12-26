@@ -247,6 +247,10 @@ func (s *fakeServer) ReadMergeTestsRunOutput(ctx context.Context, req *connect.R
 	return handleUnary[v1.ReadMergeTestsRunOutputRequest, v1.ReadMergeTestsRunOutputResponse](ctx, s, "ReadMergeTestsRunOutput", req.Msg)
 }
 
+func (s *fakeServer) ReadMergeCommitFiles(ctx context.Context, req *connect.Request[v1.ReadMergeCommitFilesRequest]) (*connect.Response[v1.ReadMergeCommitFilesResponse], error) {
+	return handleUnary[v1.ReadMergeCommitFilesRequest, v1.ReadMergeCommitFilesResponse](ctx, s, "ReadMergeCommitFiles", req.Msg)
+}
+
 func (s *fakeServer) ReadMergeTestsRunTests(ctx context.Context, req *connect.Request[v1.ReadMergeTestsRunTestsRequest]) (*connect.Response[v1.ReadMergeTestsRunTestsResponse], error) {
 	return handleUnary[v1.ReadMergeTestsRunTestsRequest, v1.ReadMergeTestsRunTestsResponse](ctx, s, "ReadMergeTestsRunTests", req.Msg)
 }

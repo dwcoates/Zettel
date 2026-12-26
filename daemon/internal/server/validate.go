@@ -304,6 +304,19 @@ func validateReadMergeTestsRunTestsRequest(req *zettelv1.ReadMergeTestsRunTestsR
 	return nil
 }
 
+// validateReadMergeCommitFilesRequest requires the workspace and a commit
+// name: 7 to 40 hexadecimal characters, so no revision syntax reaches git.
+func validateReadMergeCommitFilesRequest(req *zettelv1.ReadMergeCommitFilesRequest) *connect.Error {
+	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
+		return err
+	}
+	sha := req.GetSha()
+	if len(sha) < 7 || len(sha) > 40 || strings.Trim(sha, "0123456789abcdef") != "" {
+		return invalid("sha", "a commit is named by 7 to 40 hexadecimal characters")
+	}
+	return nil
+}
+
 // validateSelectFeedRowStep requires a step's direction.
 func validateSelectFeedRowStep(field string, step *zettelv1.SelectFeedRowStep) *connect.Error {
 	if step.GetDirection() == zettelv1.SelectFeedRowDirection_SELECT_FEED_ROW_DIRECTION_UNSPECIFIED {
