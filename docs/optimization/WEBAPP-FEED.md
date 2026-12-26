@@ -223,8 +223,8 @@ at its tail will draw the rows that fill the view, paint, and place the rest abo
 page is placed. Being built in `feed-page-tail-first`.
 
 **One slow database write held up every workspace's feed.** One lock guards all the feeds in the
-daemon. It was held past 250 ms at least 292 times, 282 of them by a turn's streamed updates, all
-within 4 h 21 min (2026-12-23 23:16 to 2026-12-24 03:37): 408 ms at the median, 3.1 s at worst.
+daemon. Within 4 h 21 min it was held past 250 ms at least 292 times, 282 of them by a turn's streamed
+updates: 408 ms at the median, 3.1 s at worst.
 
 - The speed a settled block is revealed at was written to the database under the lock. It is now
   written in the background.
