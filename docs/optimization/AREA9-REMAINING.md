@@ -15,15 +15,15 @@ with its own.
 | `store-fewer-checkpoints`, queued 2026-12-25 | `store-ledger-numbers`, and these documents |
 | `unanswered-keep-alives`, queued 2026-12-25 | nothing |
 | `exit-finishes-landing`, queued 2026-12-25 | nothing |
-| `last-daemon-proof` | nothing |
+| `last-daemon-proof`, queued 2026-12-26 | nothing |
+| `refused-prompt-keeps-retry` | nothing |
+| `held-prompt-references` | `slack-reaction-workspace-missing`, if it fits |
 
 ## Free to start, in this order
 
 An agent may prompt three workspaces an hour that are not its own children.
 
-1. `refused-prompt-keeps-retry`: second read and tests owed.
-2. `held-prompt-references`: tests owed.
-3. `handover-edges`: 17 uncommitted files in its worktree, two reviews, no test run.
+1. `handover-edges`: 17 uncommitted files in its worktree, two reviews, no test run.
 
 ## Waiting for a merge
 
