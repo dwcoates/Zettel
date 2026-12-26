@@ -1285,12 +1285,14 @@ compile [top] [$p/top/lisp] [a.el m/*.el] [$p/base]" ] \
 }
 
 # Each thing the check reads, taken away or changed after an install, is what
-# the next check names, and the next install puts right.
+# the next check names, and the next install puts right. THE ROWS SHARE ONE
+# INSTALLED WORLD: each starts from what the last one's install put right, which
+# costs a third of installing afresh for each.
 test_the_packages_check_names_what_is_not_as_installed() {
   local change want bad=""
+  packages_case; run install
+  [ "$RC" -eq 0 ] || bad=" [install: $OUT]"
   while IFS='|' read -r change want; do
-    packages_case; run install
-    [ "$RC" -eq 0 ] || { bad="$bad [install: $OUT]"; break; }
     (cd "$CASE" && P="$Z/emacs/packages" && Z="$Z" P="$P" eval "$change")
     run check
     if [ "$RC" -ne 1 ] || ! has "$want"; then bad="$bad [$change: rc=$RC $OUT]"; fi
