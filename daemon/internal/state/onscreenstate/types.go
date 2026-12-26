@@ -1,4 +1,4 @@
-package visibilitystate
+package onscreenstate
 
 // Later answers whichever of H and O holds an idle shim up longer: one held
 // while its cause stands outlasts any instant.

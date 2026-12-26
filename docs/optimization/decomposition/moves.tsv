@@ -1837,3 +1837,12 @@ internal/sessionapi	TestFailureClassNamesEveryClass	internal/failureclass
 internal/sessionapi	VendorBlocked	internal/failureclass
 internal/sessionapi	VendorFailed	internal/failureclass
 internal/sessionapi	ZettelFailed	internal/failureclass
+internal/state/visibilitystate	Drawn	internal/state/onscreenstate
+internal/state/visibilitystate	NotVisible	internal/state/onscreenstate
+internal/state/visibilitystate	Selected	internal/state/onscreenstate
+internal/state/visibilitystate	ShimHold	internal/state/onscreenstate
+internal/state/visibilitystate	UnselectedVisible	internal/state/onscreenstate
+internal/state/visibilitystate	Visibility	internal/state/onscreenstate
+internal/state/visibilitystate	WithheldBacklogged	internal/state/onscreenstate
+internal/state/visibilitystate	WithheldCollapsed	internal/state/onscreenstate
+internal/state/visibilitystate	Withholding	internal/state/onscreenstate

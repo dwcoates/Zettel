@@ -1,4 +1,4 @@
-package visibilitystate
+package onscreenstate
 
 import (
 	"time"
