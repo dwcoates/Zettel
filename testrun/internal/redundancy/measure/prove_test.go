@@ -69,8 +69,8 @@ func TestChooseNamesACatchNothingRepeats(t *testing.T) {
 	chosen(t, b, x, m, p)
 
 	// Assert
-	if want := []string{"TestB\ta.go:1:0:negate\t\t(none: never caught twice)", "TestB\ta.go:2:0:negate\t\tTestA"}; !slices.Equal(x.standIns, want) {
-		t.Errorf("stand-ins %q, want %q", x.standIns, want)
+	if got := digested(x); !strings.Contains(got, "1. `a.go:1:0:negate` in `f`, shared by 1: never caught twice\n") || !strings.Contains(got, "- Look at first: 1\n- 1: `a.go:2:0:negate` in `f` -> `TestA`\n") {
+		t.Errorf("digest:\n%s", got)
 	}
 	if !x.Faults[0].Unrepeated || x.Faults[0].Proof != nil || x.kept() != "TestA" {
 		t.Fatalf("keeps %q, fault %+v", x.kept(), x.Faults[0])

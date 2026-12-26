@@ -12,7 +12,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
@@ -75,8 +74,8 @@ type TestResult struct {
 	// Faults counts the caught faults that change something in its run: it
 	// may catch any of them.
 	Faults int
-	// Instead are the kept tests seen to catch those of a removed test, the
-	// ones catching most of them first.
+	// Instead are the kept tests seen to catch those of a removed test, each
+	// with how many, the ones catching those that say most of it first.
 	Instead []string `json:",omitempty"`
 	// PutBack is the fault that brought a removed test back.
 	PutBack string `json:",omitempty"`
@@ -108,10 +107,12 @@ type Matrix struct {
 	// Resumed says it went on where another stopped: Wall is then the last
 	// stretch's alone, and CPU leaves out the earlier ones' builds and traces.
 	Resumed bool `json:",omitempty"`
-	// standIns are, for each removed test and each caught fault that changes
-	// something in its run, the kept test seen to catch it, or that no test
-	// caught it twice: removed.tsv.
-	standIns []string
+	// about are, for each removed test, the caught faults (by index into
+	// Faults) that change something in its run, those that say most of it
+	// first (rank): digest.md.
+	about [][]int
+	// share is how many removed tests each fault does so for.
+	share []int
 }
 
 // Residue is one traced test's faults that nothing cheaper catches.
@@ -135,6 +136,7 @@ func NewMatrix(p *Pack, faults []redundancy.Fault, open func(redundancy.Fault) b
 	for _, c := range p.Tests {
 		x.Tests = append(x.Tests, TestResult{Name: c.Name, File: c.File, Line: c.Line, Lines: c.Lines, Cost: c.Cost, Pinned: c.Pinned, Keep: true})
 	}
+	x.about, x.share = make([][]int, len(x.Tests)), make([]int, len(x.Faults))
 	return x
 }
 
@@ -225,62 +227,59 @@ func (m *Measurer) Choose(ctx context.Context, p *Pack, x *Matrix) error {
 	return nil
 }
 
-// What removed.tsv says in place of a stand-in's name, and after one.
-const (
-	neverTwice  = "(none: never caught twice)"
-	onlyRefused = " (only where the fence refused)"
-)
-
 // settle records the choice, and what stands in for each removed test: of the
 // caught faults that change something in its run, which kept test was seen to
 // catch each.
 func (x *Matrix) settle(p *Pack, keep []bool) {
-	instead := make([]map[int]int, len(x.Tests))
 	for i := range x.Tests {
 		x.Tests[i].Keep = keep[i]
-		instead[i] = map[int]int{}
 	}
-	for _, f := range x.Faults {
-		row := func(t int, by string) {
-			x.standIns = append(x.standIns, fmt.Sprintf("%s\t%s\t%s\t%s", x.Tests[t].Name, f.Key(), f.Func, by))
-		}
-		if f.Proof == nil {
-			// Any test it changes may be the one that caught it.
-			for t := range changedBy(p, f.ID) {
-				if f.Unrepeated && !keep[t] {
-					row(t, neverTwice)
-				}
-			}
+	for i, f := range x.Faults {
+		if f.Proof == nil && !f.Unrepeated {
 			continue
 		}
-		by := x.Tests[f.Proof.Test].Name
-		if f.Proof.Weak {
-			by += onlyRefused
-		}
+		// Of one never caught twice, any test it changes may be the one that did.
 		for t := range changedBy(p, f.ID) {
-			x.Tests[t].Faults++
+			if f.Proof != nil {
+				x.Tests[t].Faults++
+			}
 			if !keep[t] {
-				instead[t][f.Proof.Test]++
-				row(t, by)
+				x.about[t] = append(x.about[t], i)
+				x.share[i]++
 			}
 		}
 	}
-	slices.Sort(x.standIns)
-	for i := range x.Tests {
-		by := make([]int, 0, len(instead[i]))
-		for k := range instead[i] {
-			by = append(by, k)
+	for t := range x.about {
+		x.rank(x.about[t])
+		x.Tests[t].Instead = x.instead(x.about[t])
+	}
+}
+
+// instead names the first few that stand in for a removed test, given its
+// faults in order, each with how many of them it stands in for.
+func (x *Matrix) instead(faults []int) []string {
+	var names []string
+	count := map[string]int{}
+	for _, i := range faults {
+		p := x.Faults[i].Proof
+		if p == nil {
+			continue
 		}
-		sort.Slice(by, func(a, b int) bool {
-			if instead[i][by[a]] != instead[i][by[b]] {
-				return instead[i][by[a]] > instead[i][by[b]]
-			}
-			return by[a] < by[b]
-		})
-		for _, k := range by[:min(4, len(by))] {
-			x.Tests[i].Instead = append(x.Tests[i].Instead, fmt.Sprintf("%s (%d)", x.Tests[k].Name, instead[i][k]))
+		name := x.by(p)
+		if count[name]++; count[name] == 1 {
+			names = append(names, name)
 		}
 	}
+	names = names[:min(4, len(names))]
+	for i, n := range names {
+		names[i] = fmt.Sprintf("%s (%d)", n, count[n])
+	}
+	return names
+}
+
+// by names what the proof rests on.
+func (x *Matrix) by(p *Proof) string {
+	return x.Tests[p.Test].Name
 }
 
 // HoldOut is a check on the measure itself: tests chosen without looking at
@@ -380,21 +379,14 @@ func (x *Matrix) Write(dir string) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return fmt.Errorf("measure: %w", err)
 	}
-	f, err := os.Create(filepath.Join(dir, "report.md"))
-	if err != nil {
-		return fmt.Errorf("measure: %w", err)
+	if err := draw(filepath.Join(dir, "report.md"), x.report); err != nil {
+		return err
 	}
-	w := bufio.NewWriter(f)
-	x.report(w)
-	if err := w.Flush(); err != nil {
-		f.Close()
-		return fmt.Errorf("measure: write the report: %w", err)
-	}
-	if err := f.Close(); err != nil {
-		return fmt.Errorf("measure: close the report: %w", err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "removed.tsv"), []byte("test\tfault\tfunction\tcaught by\n"+strings.Join(x.standIns, "\n")+"\n"), 0o644); err != nil {
-		return fmt.Errorf("measure: %w", err)
+	// A suite that is only traced proposes no test to remove.
+	if len(x.Residue) == 0 {
+		if err := draw(filepath.Join(dir, digestName), x.digest); err != nil {
+			return err
+		}
 	}
 	b, err := json.Marshal(x)
 	if err != nil {
@@ -404,6 +396,20 @@ func (x *Matrix) Write(dir string) error {
 	whole := filepath.Join(dir, "matrix.json")
 	if err := errors.Join(os.WriteFile(whole+".new", b, 0o644), os.Rename(whole+".new", whole)); err != nil {
 		return fmt.Errorf("measure: %w", err)
+	}
+	return nil
+}
+
+// draw writes to the file at path what do writes.
+func draw(path string, do func(io.Writer)) error {
+	f, err := os.Create(path)
+	if err != nil {
+		return fmt.Errorf("measure: %w", err)
+	}
+	w := bufio.NewWriter(f)
+	do(w)
+	if err := errors.Join(w.Flush(), f.Close()); err != nil {
+		return fmt.Errorf("measure: write %s: %w", path, err)
 	}
 	return nil
 }

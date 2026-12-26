@@ -175,7 +175,7 @@ func bench(t *testing.T, b *binary, faults int, cost time.Duration, names ...str
 	log := &run.Log{Out: io.Discard, Err: io.Discard}
 	m := &Measurer{Log: log, Jobs: 1, Quiet: &proc.Watch{Gate: proc.Gate{Run: idle, Log: log, MaxLoad: 1e9, QuietWait: time.Minute}}}
 	for i := range faults {
-		m.Faults = append(m.Faults, redundancy.Fault{ID: i + 1, Pkg: "p", File: "a.go", Line: i + 1, Op: "negate"})
+		m.Faults = append(m.Faults, redundancy.Fault{ID: i + 1, Pkg: "p", File: "a.go", Line: i + 1, Func: "f", Op: "negate"})
 	}
 	p := &Pack{Name: "p", Journal: &Journal{}, Runner: b}
 	for _, n := range names {

@@ -10,7 +10,7 @@ are in `SCOREBOARD.md`; whether the measure can be trusted is in
    still catches every fault and reaches every line the whole set did, each
    caught fault shown a second time by one kept test alone.
 2. An Opus 5.6 agent at high effort reads each proposed test and the tests that
-   catch its faults instead, listed in `removed.tsv`. It keeps a test that proves an ordering, a race, a
+   catch its faults instead, named in `digest.md`. It keeps a test that proves an ordering, a race, a
    scenario of several steps, or an input no fault models.
 3. The tests go with `testrun redundancy prune`, which takes the helpers only
    they used too. The kept tests must still pass. The proof of step 1 covers any
@@ -119,6 +119,15 @@ nothing. Its reviewer kept finding ways to fool it (a local only one row uses,
 data that leaves the loop without a call), and each would have deleted a row
 that was needed. A real deletion cannot be fooled that way: a wrong guess about
 the source costs a saving, never coverage.
+
+### What a reader is given
+
+`digest.md` stands in place of `removed.tsv`, which named every fault of every
+proposed test: 611,000 lines, 100 MB, for `sidebar`. For each proposed test it shows
+up to ten faults, those the fewest other proposed tests share. The faults whose
+stand-in is in doubt it lists all, once, and each test names by number those that
+concern it. `report.md` orders its "Caught by" column the same way. Which test proves
+each fault is in `matrix.json`, under `Proof`.
 
 ### A cheaper search
 
