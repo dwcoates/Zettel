@@ -13,7 +13,8 @@ with its own.
 | `app-open-timing`, queued 2026-12-25 | `perf-startup-and-services`, `sweeps-keep-their-day` |
 | `feed-page-tail-first`, queued 2026-12-26 | `perf-webapp-memory`, `perf-switching` |
 | `store-file-rewrite`, queued 2026-12-26 | nothing |
-| `store-live-fragments`, the same. Its prompt and the one above were freed by the deploy of `gate-pass-awaits-adoption`, so it alone is at work | nothing |
+| `refused-prompt-keeps-retry`, opened again and prompted 2026-12-26: the retry edges left | nothing |
+| `store-live-fragments`, the same. Its prompt and the one above were freed by the deploy of `gate-pass-awaits-adoption`, so both ran at once | nothing |
 | `state-database-compaction`, queued 2026-12-26 | nothing |
 | `registry-follow-revision`, queued 2026-12-26 | `followed-link-serving-daemon` |
 | `view-locks-watched`, queued 2026-12-26 | `feed-restored-when-read`, `perf-daemon-views` |
@@ -58,8 +59,8 @@ The sidecar's shutdown defect that `test-reuse` reported on 2026-12-26 is fixed 
 
 - Store and sidecar: compressed large frames, fewer index pages, the daemon's half of the
   missed update after a cut watch, keep-alive offsets.
-- Daemon and prompts: the queue tabs' memory (measured again first), the retry edges left, the walk
-  after each merge, and whatever the state database's own timings name.
+- Daemon: the queue tabs' memory. The daemon's footprint was 443 MB on 2026-12-26. What the
+  tabs hold of it needs a heap profile of the live daemon, which `Zettel Optimization` allows first.
 - Pages: the spare page for a first switch (`SPARE-PAGE.md` on `perf-switching`). Measured
   with one standing ready: 165 and 200 ms, for 57 MB while idle. And hidden pages taken out
   of their window, so that they give memory back (`perf-webapp-memory`).
@@ -88,6 +89,13 @@ Zettel's own processes used 0.17 to 0.22 cores and 0.06 to 0.08 W, rising throug
 
 ## Measured, and not worth a change
 
+- The walk over every workspace after a landed merge. A landing is now its only caller while a
+  daemon serves (`daemon/cmd/zettel/graph.go`): recounts, parks and lapses publish the roster
+  without it. It runs a few times an hour, off anyone's path, and reads each origin once.
+- The merge queue's redraw: 376 in an hour on 2026-12-26, 0.12 s each, off the merge's path. It was
+  0.3 to 0.4 s in the hours before.
+- The state database as a whole, on a busy morning with merges and deploys: 205 s held in an hour,
+  the largest share `daemon.wsm.workspace` at 40 s over 40,000 reads. In the last 20 minutes of it, 39 s.
 - `pruneEmptySubsections` after every write to the state database
   (`daemon/internal/wsm/open.go`). A whole `put_durable_feed_row`, the prune included, holds the
   database 0.3 to 0.5 ms, and waits have been near zero since `state-reads-own-connections`
