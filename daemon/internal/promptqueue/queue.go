@@ -148,7 +148,7 @@ type wsState struct {
 	joins []joiningPrompt
 	// stood is the prompt sent to join a turn that ended without folding it
 	// in, which now runs as its own turn (standJoinsLocked): the zero value
-	// when the turn in flight is none. Kept until a turn that ran ends, so a
+	// when the turn in flight is none. Kept until it ends or another stands, so a
 	// row stating that another of the joins runs instead can move it
 	// (restandLocked) and one stating that it was folded can end it
 	// (onFolded). Guarded by q.mu.

@@ -435,7 +435,12 @@ func (state *wsState) standJoinsLocked(ended ids.TurnID) (joiningPrompt, bool) {
 		}
 	}
 	state.joins = kept
-	state.stood = stood
+	// ANOTHER TURN'S END LEAVES THE JOIN STOOD IN FLIGHT WHERE IT IS. A join
+	// waiting behind it can be told ended first, when the vendor ran that one and
+	// a catch-up brings its terminal ahead of the row folding this one into it.
+	if found || state.stood.turn == ended {
+		state.stood = stood
+	}
 	return stood, found
 }
 
