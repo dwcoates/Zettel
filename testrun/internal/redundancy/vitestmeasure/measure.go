@@ -52,7 +52,7 @@ import (
 
 // version is part of what a measurement depends on: raise it when how a
 // verdict is reached changes, so none reached the old way is taken up again.
-const version = 3
+const version = 4
 
 // firstContact bounds a visit nothing has measured yet: the first of a worker
 // transforms a package's modules, which no measurement has timed on a loaded

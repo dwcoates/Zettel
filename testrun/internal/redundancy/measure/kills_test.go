@@ -53,7 +53,7 @@ const (
 	// upsets passes, and beside just one other test fails the process once every
 	// test has ended.
 	upsets
-	// drags is jams, working on, unless it has togetherBound.
+	// drags is jams, working on, unless it has TogetherBound.
 	drags
 )
 
@@ -163,7 +163,7 @@ func (b *binary) Run(_ context.Context, faults []int, names []string, timeout ti
 			}
 		}
 		if d == drags {
-			if d = 0; timeout < togetherBound {
+			if d = 0; timeout < TogetherBound {
 				d, e.CPU = jams, timeout
 				if b.still {
 					e.CPU = 250 * time.Millisecond

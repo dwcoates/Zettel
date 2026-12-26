@@ -170,7 +170,7 @@ func TestAVisitThatIsNoVerdict(t *testing.T) {
 		_, err := w.visit(context.Background(), request{File: "/p/a"}, time.Minute)
 
 		// Assert
-		if err == nil || !strings.Contains(err.Error(), "a worker outlived the 30m0s one may, 2 visits in") {
+		if err == nil || !strings.Contains(err.Error(), "a worker outlived the 36m0s one may, 2 visits in") {
 			t.Errorf("visit: %v", err)
 		}
 		if err := w.close(); err != nil {

@@ -21,6 +21,7 @@ import (
 
 	"zettel/logging/clock"
 	"zettel/testrun/internal/redundancy"
+	"zettel/testrun/internal/redundancy/measure"
 	"zettel/testrun/internal/redundancy/proc"
 )
 
@@ -30,10 +31,11 @@ const (
 	// crewAge is how long a crew serves before it is hired anew, so what its
 	// visits leave behind has an end, and the ports others open meanwhile are
 	// closed to it. A worker of a run that outlasts it serves for as long again.
-	// workerLife bounds a process. A visit that took the difference would fail
-	// the measurement, saying so.
+	// workerLife bounds a process, and has room for the longest visit there is
+	// (tests asked together), begun as late as one may and with its file still to
+	// load. A visit that outlasted even that would fail the measurement, saying so.
 	crewAge    = 10 * time.Minute
-	workerLife = 30 * time.Minute
+	workerLife = 2*crewAge + firstContact + measure.TogetherBound + time.Minute
 	// endBound is how long one told to end may take.
 	endBound = 10 * time.Second
 )

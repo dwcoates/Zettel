@@ -77,13 +77,13 @@ const (
 	// mostWidened is how many tests come back to catch one fault beside the
 	// kept ones, before all that may do.
 	mostWidened = 4
-	// togetherBound is how long several tests have under a fault before never
+	// TogetherBound is how long several tests have under a fault before never
 	// ending counts as catching it: go test's own default timeout. IT IS A CHOICE
 	// OF WHAT IS A CATCH, NOT WHAT THE MERGE GATE GIVES: the gate may end a
 	// package sooner, for the CPU it uses past what it always did (run.await).
 	// A fault that shows only so slows a process, and nothing it breaks was
 	// seen, so it is no test's catch; the report names it all the same.
-	togetherBound = 10 * time.Minute
+	TogetherBound = 10 * time.Minute
 )
 
 func newChoice(m *Measurer, p *Pack, x *Matrix, keep []bool) *choice {
@@ -421,7 +421,7 @@ func (c *choice) asOne(ctx context.Context, f *FaultResult) (wider, slow bool, e
 		return false, false, nil
 	}
 	for range repeats {
-		e, err := c.m.inOne(ctx, c.second, f.ID, all, togetherBound)
+		e, err := c.m.inOne(ctx, c.second, f.ID, all, TogetherBound)
 		if err != nil || e.fell() {
 			return e.fell(), false, err
 		}
@@ -458,7 +458,7 @@ func (c *choice) askGroups(ctx context.Context, f *FaultResult, slow bool) error
 			times += repeats
 		}
 		for range times {
-			e, err := c.m.inOne(ctx, c.second, f.ID, g.tests, togetherBound)
+			e, err := c.m.inOne(ctx, c.second, f.ID, g.tests, TogetherBound)
 			if err != nil {
 				return err
 			}
@@ -537,7 +537,7 @@ func (c *choice) keepSuspects(f *FaultResult) {
 // to show that, they prove nothing. It answers how often the process fell too,
 // all that is known where they prove nothing.
 //
-// Every time but the first the process has togetherBound, so a stall at work the
+// Every time but the first the process has TogetherBound, so a stall at work the
 // first time that is over by then was none. ONE THAT STOOD STILL WAS, and is a
 // fall though the next run passes.
 func (c *choice) jointly(ctx context.Context, p *Pack, f *FaultResult, tests []int, times int) (proof *Proof, falls int, err error) {
@@ -564,7 +564,7 @@ func (c *choice) jointly(ctx context.Context, p *Pack, f *FaultResult, tests []i
 		}
 		falls++
 		if n == 0 {
-			busy, bound = e.busy, togetherBound
+			busy, bound = e.busy, TogetherBound
 			proof = &Proof{Test: several, Together: tests, Hang: !e.failed(), Leaves: e.leaves()}
 		}
 		if sure = sure && !e.Refused && !c.fallsAnyway(tests); !sure {
@@ -704,7 +704,7 @@ func (c *choice) repeat(ctx context.Context, f *FaultResult) error {
 	for range repeats {
 		var caught bool
 		if f.Proof.Test == several {
-			e, err := c.m.inOne(ctx, c.second, f.ID, f.Proof.Together, togetherBound)
+			e, err := c.m.inOne(ctx, c.second, f.ID, f.Proof.Together, TogetherBound)
 			if err != nil {
 				return err
 			}

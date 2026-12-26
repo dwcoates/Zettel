@@ -493,7 +493,7 @@ func TestWidening(t *testing.T) {
 	}
 }
 
-// A STALL OF SEVERAL COUNTS ONLY PAST togetherBound, after the first time.
+// A STALL OF SEVERAL COUNTS ONLY PAST TogetherBound, after the first time.
 func TestSeveralHaveLongToEnd(t *testing.T) {
 	// Arrange
 	b := &binary{does: map[string]map[string]behavior{"1": {"TestA": jams}}}
@@ -506,7 +506,7 @@ func TestSeveralHaveLongToEnd(t *testing.T) {
 
 	// Assert
 	once := hangPatience * (6*time.Second + StartSlack)
-	if want := []time.Duration{once, once, togetherBound, once}; proof == nil || err != nil || !slices.Equal(b.bounds, want) {
+	if want := []time.Duration{once, once, TogetherBound, once}; proof == nil || err != nil || !slices.Equal(b.bounds, want) {
 		t.Fatalf("proved by %+v (%v) under %v, want %v", proof, err, b.bounds, want)
 	}
 }

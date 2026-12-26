@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -192,6 +193,49 @@ func TestCompare(t *testing.T) {
 				if !strings.Contains(out.String(), want) {
 					t.Errorf("it does not say %q:\n%s", want, &out)
 				}
+			}
+		})
+	}
+}
+
+// A PROOF BY SEVERAL TESTS is asked of the same ones together, none of which
+// catches the fault alone.
+func TestCompareAProofBySeveral(t *testing.T) {
+	const third = "b.ts > third"
+	for name, tc := range map[string]struct {
+		together string
+		err      error
+		differ   int
+		want     string
+	}{
+		"they fail together":   {second, nil, 0, ""},
+		"they pass together":   {passing, nil, 1, `it is proven by ["a.ts > kept" "b.ts > removed"] together, which pass`},
+		"they cannot be asked": {"", errors.New("no node"), 0, "no node"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			// Arrange: with every test there is, as with all the kept ones, one fails.
+			var out bytes.Buffer
+			clean := strings.Replace(passing, "[", `[{"name":"`+third+`","state":"passed"},`, 1)
+			ask := func(id int, only []string) (said, error) {
+				switch {
+				case id == 0:
+					return answer(t, clean), nil
+				case slices.Equal(only, []string{kept, removed}):
+					if tc.err != nil {
+						return said{}, tc.err
+					}
+					return answer(t, tc.together), nil
+				}
+				return answer(t, second), nil
+			}
+			found := measure.FaultResult{Fault: redundancy.Fault{ID: 1}, Status: measure.Killed, Killers: []int{1}, Proof: &measure.Proof{Test: -1, Together: []int{0, 1}}}
+
+			// Act
+			differ, err := compare(&run.Log{Out: &out, Err: &out}, []measure.TestResult{{Name: kept, Keep: true}, {Name: removed, Keep: true}, {Name: third, Keep: true}}, []measure.FaultResult{found}, ask)
+
+			// Assert
+			if !errors.Is(err, tc.err) || differ != tc.differ || !strings.Contains(out.String()+fmt.Sprint(err), tc.want) {
+				t.Errorf("compare() = %d, %v:\n%s", differ, err, &out)
 			}
 		})
 	}

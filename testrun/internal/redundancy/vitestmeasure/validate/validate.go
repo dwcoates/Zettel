@@ -362,7 +362,22 @@ func differences(r measure.FaultResult, names, kept []string, ask func(only []st
 			out = append(out, names[i]+" caught it, and passes in the oracle")
 		}
 	}
-	if r.Proof != nil {
+	switch {
+	case r.Proof == nil:
+	case len(r.Proof.Together) > 0:
+		// None of them catches it alone, so they are asked as they proved it.
+		var by []string
+		for _, i := range r.Proof.Together {
+			by = append(by, names[i])
+		}
+		some, err := ask(by)
+		if err != nil {
+			return out, err
+		}
+		if len(some.fails(by)) == 0 {
+			out = append(out, fmt.Sprintf("it is proven by %q together, which pass in the oracle", by))
+		}
+	default:
 		ok, err := catches(names[r.Proof.Test])
 		if err != nil {
 			return out, err
