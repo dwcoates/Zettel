@@ -211,7 +211,8 @@ func SizedCoresKey(s run.Spec) string {
 // else, for a size never measured, its cores over whatever sizes it last ran
 // at. With neither, as on its first run, it is a default: one for a
 // single-threaded one, CoresPerPackageAbreast a package for one that runs wider
-// than its own environment pins it, else cores.DefaultCoresPerSlot. With REMEASURE the one there is does not stand.
+// than its own environment pins it, else cores.DefaultCoresPerSlot.
+// With REMEASURE the one there is does not stand.
 //
 // OTHER SIZES' CORES NEVER COST A WIDER WAY BELOW ITS DEFAULT while its own size
 // was timed at the pinned width alone, as widthEst does not take their time: by

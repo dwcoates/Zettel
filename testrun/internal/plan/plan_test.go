@@ -774,9 +774,9 @@ func TestBuildCostsAUnitUnderASecond(t *testing.T) {
 	}
 }
 
-// 1,100 units of about 20ms, costed the default 2.0 cores for 0.9, were left for
-// the last 25s of a run on 6 cores (2026-12-26): only three fit at a time, and
-// none beside the longer units that left a core or two.
+// Most of the 1,100 units that a run on 6 cores left for its last 25s took about
+// 20ms and were costed the default 2.0 cores for 0.9 (2026-12-26): only three fit
+// at a time, and none beside the longer units that left a core or two.
 func TestShortUnitsRunInTheGapsLongOnesLeave(t *testing.T) {
 	// Arrange: five units of 10s on a core each leave one core of six, and 400 of
 	// 20ms take 8s of it one after another.
