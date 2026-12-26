@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"slices"
 
+	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/workspaceapi"
 	"zettel/logging/clock"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
@@ -79,6 +81,16 @@ var errForkParentUnconnected = errors.New("workspace: a shim runs the fork's par
 // waited out within the same bound. A shim being spawned is not one of them: it
 // takes the lock in StartSession, which this daemon calls connected.
 const DefaultForkConnectBound = shimclient.DefaultAdoptBound + shimclient.GracefulKillBound
+
+// DefaultForkAnswerBound bounds one answer about a fork's parent from the daemon
+// that serves it (ForkPeers), which may first wait out, each within its own
+// bound, its adoption of the parent, its connection to the parent's shim, and
+// another fork's hold on the parent. What else keeps the answer (a bounce, a
+// prompt being delivered, the parent's vendor restarting at a rollback's cut,
+// which its shim waits out before it names a point) is not in the sum: a parent
+// held longer than this by any of them refuses the fork, which the next bring-up
+// asks for again.
+const DefaultForkAnswerBound = deployapi.DefaultAdoptionWaitBound + DefaultForkConnectBound + workspaceapi.DefaultForkHoldBound
 
 // madeFork is what one fork answered: the vendor id to resume, and its lineage.
 type madeFork struct {

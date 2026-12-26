@@ -48,7 +48,9 @@ func daemonDeps() Deps {
 		ServingElsewhere: elsewhere("", false, nil),
 		AwaitLeft:        func(context.Context, ids.WorkspaceID, string) error { return nil },
 		Client:           http.DefaultClient,
-		Log:              dlog.NewTestLogger(),
+		// A failure bound no answer over loopback comes near.
+		AnswerBound: time.Minute,
+		Log:         dlog.NewTestLogger(),
 	}
 }
 
@@ -667,28 +669,16 @@ func TestAReleaseNotAnsweredWithinTheBoundRefusesTheFork(t *testing.T) {
 	}
 }
 
-func TestAnAnswerBoundIsDefaulted(t *testing.T) {
-	cases := []struct {
-		name string
-		set  time.Duration
-		want time.Duration
-	}{
-		{name: "unset", want: DefaultAnswerBound},
-		{name: "set", set: time.Minute, want: time.Minute},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			// Arrange
-			deps := daemonDeps()
-			deps.AnswerBound = tc.set
+func TestNewRefusesAMissingAnswerBound(t *testing.T) {
+	// Arrange
+	deps := daemonDeps()
+	deps.AnswerBound = 0
 
-			// Act
-			p := newPeers(t, deps)
+	// Act
+	peers, err := New(deps)
 
-			// Assert
-			if p.deps.AnswerBound != tc.want {
-				t.Fatalf("AnswerBound = %v, want %v", p.deps.AnswerBound, tc.want)
-			}
-		})
+	// Assert
+	if peers != nil || err == nil || !strings.Contains(err.Error(), "the bound of one answer is required") {
+		t.Fatalf("New = %v, %v, want the refusal naming the bound", peers, err)
 	}
 }

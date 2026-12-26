@@ -463,6 +463,7 @@ func peersOf(t *testing.T, h *harness) (*forkpeer.Peers, string) {
 		ServingElsewhere: func(context.Context, ids.WorkspaceID) (string, bool, error) { return "", false, nil },
 		AwaitLeft:        func(context.Context, ids.WorkspaceID, string) error { return nil },
 		Client:           h2cclient.Client(),
+		AnswerBound:      openBound,
 		Log:              dlog.NewTestLogger(),
 	})
 	if err != nil {

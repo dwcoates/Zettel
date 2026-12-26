@@ -19,7 +19,6 @@ import (
 
 	"connectrpc.com/connect"
 
-	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/workspaceapi"
 	"zettel/logging/clock"
 	workspacev1 "zettel/proto/workspace/v1"
@@ -31,19 +30,9 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptroute"
 	"zettel/daemon/internal/protoarm"
-	"zettel/daemon/internal/workspace"
 )
 
 const op = "daemon.forkpeer"
-
-// DefaultAnswerBound bounds one answer from the serving daemon, which may first
-// wait out, each within its own bound, its adoption of the parent, its connection
-// to the parent's shim, and another fork's hold on the parent. What else keeps the
-// answer (a bounce, a prompt being delivered, the parent's vendor restarting at a
-// rollback's cut, which its shim waits out before it names a point) is not in the sum:
-// a parent held longer than this by any of them refuses the fork, which the next
-// bring-up asks for again.
-const DefaultAnswerBound = deployapi.DefaultAdoptionWaitBound + workspace.DefaultForkConnectBound + workspaceapi.DefaultForkHoldBound
 
 // DefaultLeaveBound bounds the wait for a daemon that stopped serving to exit,
 // after which its serving rows name nobody. Over the 9 daemon exits logged in the
@@ -52,7 +41,7 @@ const DefaultAnswerBound = deployapi.DefaultAdoptionWaitBound + workspace.Defaul
 // worst.
 const DefaultLeaveBound = 8 * time.Second
 
-// Deps are the peers' collaborators. All are required but the bounds.
+// Deps are the peers' collaborators. All are required but LeaveBound.
 type Deps struct {
 	// Serving answers this daemon's standing toward each workspace.
 	Serving promptroute.Serving
@@ -66,16 +55,15 @@ type Deps struct {
 	// Client dials another daemon's private address.
 	Client *http.Client
 	Log    dlog.Logger
-	// AnswerBound bounds one answer; zero means DefaultAnswerBound.
+	// AnswerBound bounds one answer (workspace.DefaultForkAnswerBound). REQUIRED.
 	AnswerBound time.Duration
 	// LeaveBound bounds one AwaitLeft; zero means DefaultLeaveBound.
 	LeaveBound time.Duration
 }
 
-// Peers is workspace.ForkPeers over the daemons' own API.
+// Peers is workspace.ForkPeers over the daemons' own API, bound to it where the
+// daemon is built (cmd/zettel), so this package links no workspace verbs.
 type Peers struct{ deps Deps }
-
-var _ workspace.ForkPeers = (*Peers)(nil)
 
 // New builds the peers.
 func New(deps Deps) (*Peers, error) {
@@ -90,9 +78,8 @@ func New(deps Deps) (*Peers, error) {
 		return nil, errors.New("forkpeer: the client is required")
 	case deps.Log == nil:
 		return nil, errors.New("forkpeer: a logger is required")
-	}
-	if deps.AnswerBound <= 0 {
-		deps.AnswerBound = DefaultAnswerBound
+	case deps.AnswerBound <= 0:
+		return nil, errors.New("forkpeer: the bound of one answer is required")
 	}
 	if deps.LeaveBound <= 0 {
 		deps.LeaveBound = DefaultLeaveBound

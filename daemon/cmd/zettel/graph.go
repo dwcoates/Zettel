@@ -1592,8 +1592,9 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		AwaitLeft: func(ctx context.Context, ws ids.WorkspaceID, address string) error {
 			return awaitServingLeft(ctx, p.DB, p.Layout.DaemonAddr(), ws, address, recordDeath)
 		},
-		Client: h2cclient.Client(),
-		Log:    log,
+		Client:      h2cclient.Client(),
+		AnswerBound: workspace.DefaultForkAnswerBound,
+		Log:         log,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("zettel: build the fork peers: %w", err)
