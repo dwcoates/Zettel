@@ -251,6 +251,11 @@ func (c *controller) takeOverEnded(ended ids.InstanceID, fields dlog.Context) {
 		return
 	}
 	defer c.endClaimed()
+	// EVERY MERGE QUEUE IS OFFERED AGAIN, whatever the ended daemon still
+	// served: it held a queue's kernel lock for as long as a merge of its own
+	// ran, and an admission refused meanwhile (merge.holdToAdmit) is asked
+	// again by nothing else. Its end is what gives the lock back for certain.
+	defer c.reviewQueues(logsite.Msg("the merge queues could not be read again once an older daemon ended; a queue whose lock it held waits for its next change"), fields)
 	lifetime := c.lifetime(context.Background())
 	released, err := c.deps.DB.ReleaseEndedServing(lifetime, ended)
 	if err != nil {

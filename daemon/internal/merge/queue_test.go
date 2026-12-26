@@ -328,6 +328,52 @@ func TestAdmissionTakesTheRepositoryLock(t *testing.T) {
 	}
 }
 
+func TestAQueueWhoseLockAnotherDaemonHoldsAdmitsNothingUntilItIsLetGo(t *testing.T) {
+	tests := []struct {
+		name  string
+		world func(t *testing.T) *harness
+		want  ids.WorkspaceID
+	}{
+		{name: "a merge waiting in line", want: theWorkspace, world: func(t *testing.T) *harness {
+			h := newHarness(t)
+			landing(h, 1)
+			enqueue(t, h)
+			return h
+		}},
+		{name: "a merge a restart interrupted", want: "ws-head", world: func(t *testing.T) *harness {
+			return resumeWorld(t, []wsm.MergeQueueEntry{admittedEntry("ws-head")}, "ws-head")
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := tt.world(t)
+			lock, taken, err := acquireRepoLock(h.o.lockDir, string(h.repoKey()))
+			if err != nil || !taken {
+				t.Fatalf("taking the repository lock as another daemon: %v, %v", taken, err)
+			}
+
+			// Act
+			_, _, held, heldErr := h.o.admitFront(context.Background(), h.repoKey())
+			if err := lock.Release(); err != nil {
+				t.Fatal(err)
+			}
+			front, _, admitted, err := h.o.admitFront(context.Background(), h.repoKey())
+
+			// Assert
+			if held || heldErr != nil {
+				t.Fatalf("under another daemon's lock admitFront admitted %v, %v; want nothing and no error", held, heldErr)
+			}
+			if !admitted || err != nil || front != tt.want {
+				t.Fatalf("once let go admitFront = %q, %v, %v; want %q admitted", front, admitted, err, tt.want)
+			}
+			if !loggedLike(h, logLike{level: "info", op: opAdmit, text: "another daemon holds this repository's merge queue", context: map[string]string{"repo": string(h.repoKey())}}) {
+				t.Fatalf("records = %+v, want the wait recorded at INFO", h.logs.Records())
+			}
+		})
+	}
+}
+
 // holdTheGate holds the harness's next gate run until release is closed, and
 // signals inGate once it is held: the rendezvous a test needs to act while a
 // merge is in its long phase.

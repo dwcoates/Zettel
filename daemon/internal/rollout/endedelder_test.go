@@ -156,6 +156,35 @@ func TestWhatAnElderStillServedIsTakenOverAtItsEndWhileAnotherRuns(t *testing.T)
 	}
 }
 
+// An older daemon that served nothing any more can still have held a merge
+// queue's kernel lock at the takeover, and only its end gives it back.
+func TestAnElderThatEndsServingNothingHasTheMergeQueuesOfferedAgain(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+
+	// Act
+	h.c.takeOverEnded(elderInstance, nil)
+
+	// Assert
+	if got := h.merges.called(); !slices.Equal(got, []string{"review"}) {
+		t.Fatalf("merge calls = %v, want one review of the queues", got)
+	}
+}
+
+func TestQueuesThatCannotBeOfferedAgainAtAnEldersEndAreRecorded(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.merges.reviewErr = errFake
+
+	// Act
+	h.c.takeOverEnded(elderInstance, nil)
+
+	// Assert
+	if !loggedError(h.log, opAdopt, "the merge queues could not be read again once an older daemon ended; a queue whose lock it held waits for its next change") {
+		t.Fatalf("records = %+v, want the failed review at ERROR", records(h.log, opAdopt))
+	}
+}
+
 // 2026-12-23, daemon-decomposition: a daemon between the oldest and this one
 // claimed the workspace being handed here, and ended without releasing it.
 func TestAnAdoptionWaitingOnADaemonThatEndsGoesOnWhileAnotherRuns(t *testing.T) {
@@ -268,6 +297,9 @@ func TestWhatAnEndedDaemonLeftIsNotTakenOverByADaemonThatEnds(t *testing.T) {
 
 	// Assert
 	wantServing(t, h, left, elderInstance)
+	if got := h.merges.called(); len(got) != 0 {
+		t.Fatalf("merge calls = %v, want the queues left to the next daemon", got)
+	}
 }
 
 func TestWhatAnEndedDaemonLeftThatCannotBeTakenOverIsRecorded(t *testing.T) {
