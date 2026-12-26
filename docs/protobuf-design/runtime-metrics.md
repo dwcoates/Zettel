@@ -72,7 +72,9 @@ owner's delegation.
   `endpoint_report_latencies.proto`. A client sends a batch of finished
   latencies, each a kind, the workspace it happened in, and its duration in
   seconds.
-- Kinds: `switch_repeat`, `switch_first`, `page_boot`, the client-measured
+- Kinds: `switch_repeat`, `switch_first`, `switch_first_spare` (a first
+  switch that took the spare page, reported beside `switch_first`,
+  `2026-12-26-spare-page.md`), `page_boot`, the client-measured
   entries of `proto/vocab/latencies.json`. The enum is a closed set of
   interaction names, not a state, and no sibling field means anything for
   only some kinds, so it stands as an enum.
