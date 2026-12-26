@@ -750,10 +750,10 @@ func TestGoPkgPrebuildRunsTestMainOnceAfterTheBuild(t *testing.T) {
 	p := goPkg{Suite: "e2e", Module: "/module with space", Rel: ".", Bin: "/work/pkg.test", Self: "/testrun", After: "e2e:build"}
 
 	// Act
-	pre := p.prebuild("/work/shared", "prepare deps")
+	pre := p.prebuild("/work/shared")
 
 	// Assert
-	wantScript := "set -euo pipefail\nprepare deps\n" +
+	wantScript := "set -euo pipefail\n" +
 		"ZETTEL_TEST_PREBUILD=\"/work/shared\" \"/testrun\" exec-test \"/work/pkg.test\" -test.run '^$'"
 	if pre.ID != "e2e:.:prebuild" || !reflect.DeepEqual(pre.Argv, []string{"bash", "-c", wantScript}) || !reflect.DeepEqual(pre.Deps, []string{"e2e:build"}) {
 		t.Fatalf("prebuild = %s %q after %v, want %q after e2e:build", pre.ID, pre.Argv, pre.Deps, wantScript)
