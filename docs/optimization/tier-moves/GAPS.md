@@ -7,7 +7,7 @@ either, except where a row says so.
 | Boundary | Today | What happens |
 | --- | --- | --- |
 | A real daemon replaces a real shim in the middle of a turn | The daemon's tests use the fake shim; the e2e deploy step replaces the daemon only | Needs the parts below first |
-| `zettel-watcher` and the daemon | Each is tested alone; the harness points the daemon at a socket nobody serves | Designed below; needs the harness, `test-shared-setup` |
+| `zettel-watcher` and the daemon | `TestAFinishedWorkflowRunIsToldThroughTheRealWatcher` runs both: a follow goes out, and the notice comes back as a turn on the fake shim | Written, and passed on 2026-12-26 |
 | A deploy with the real `bin/build-frontend.sh` | The daemon's tests use a fake build script; the script has its own shell tests | With the workspace `deploy-config-in-binary` |
 | A real store restarts under a live shim, sidecar and daemon | The end of `TestDaemonLifecycle/ColdGate`: the store is restarted behind the holder's code, and the next answer is drawn once with nothing lost | Written, and passed on 2026-12-25. Not in it: a restart while a turn or a detached shell runs, whose watch the store ends as Unavailable and not cleanly |
 | The socket holder program with the daemon or the store | A stand-in in the test's process that runs the same `sockethold.Serve` as the program | Open: what is left untested together is how launchd hands the program its sockets, and its own restart. learn uses no holder |
@@ -30,21 +30,6 @@ So it needs a fake vendor that runs as a process behind the real vendor holder,
 a second shim bundle that runs, and a copy of the bundle for each world. Until
 then the halves are proven apart: the holder in the shim's
 `held-child.test.ts`, the carry in the daemon's handover test with a fake shim.
-
-## The watcher and the daemon: the test to write
-
-One daemon integration test with a daemon and a state file of its own:
-
-- It asks the daemon to follow a GitHub workflow run that a scripted fake `gh`
-  reports as already completed.
-- The real `zettel-watcher` answers, wakes itself, and submits the notice, which
-  must reach the fake shim as a new turn. Nothing waits for a poll.
-- That crosses both sockets and the watcher's read of the daemon's database.
-- It needs a starter in the harness, shaped like `resourcesservice.go`, an
-  option for it, the watcher linked with the fake `gh` and with Slack off, and
-  entries in the roster.
-- Estimated cost, not measured: under a second of test time, one more daemon and
-  service, and one more program to link when the daemon changes.
 
 ## The Wi-Fi helper's build script and the daemon
 
