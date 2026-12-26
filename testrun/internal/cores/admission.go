@@ -503,11 +503,15 @@ func completionGaps(admitted Admissions, completed []Completion) map[string]Comp
 		by Admitter
 	}
 	var all []admission
-	for by, group := range map[Admitter][]Admission{ByReported: admitted.Reported, ByRestOfRun: admitted.RestOfRun, ByAnotherRun: admitted.OtherRuns} {
+	add := func(by Admitter, group []Admission) {
 		for _, a := range group {
 			all = append(all, admission{a, by})
 		}
 	}
+	// Of admissions made at one instant, the first added is the next.
+	add(ByReported, admitted.Reported)
+	add(ByRestOfRun, admitted.RestOfRun)
+	add(ByAnotherRun, admitted.OtherRuns)
 	out := map[string]CompletionGap{}
 	for _, c := range completed {
 		waiting := slices.ContainsFunc(all, func(a admission) bool {

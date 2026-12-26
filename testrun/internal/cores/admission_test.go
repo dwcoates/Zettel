@@ -202,6 +202,12 @@ func TestSummarizeMeasuresEachCompletionToTheNextAdmission(t *testing.T) {
 			rest:      []Admission{{Unit: "planning:go-list:/m", Asked: at(1), Admitted: at(4)}},
 			completed: Completion{Unit: "done", End: at(2)},
 			want:      CompletionGap{Gap: 2 * time.Second, Admitted: "planning:go-list:/m", By: ByRestOfRun}},
+		{name: "of admissions made at one instant the reported unit is the next",
+			own:       []Admission{{Unit: "next", Asked: at(1), Admitted: at(3)}},
+			rest:      []Admission{{Unit: "planning:go-list:/m", Asked: at(1), Admitted: at(3)}},
+			others:    []Admission{{Unit: "8/other", Asked: at(1), Admitted: at(3)}},
+			completed: Completion{Unit: "done", End: at(2)},
+			want:      CompletionGap{Gap: time.Second, Admitted: "next", By: ByReported}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
