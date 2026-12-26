@@ -596,7 +596,7 @@ func TestAMergeResumedAfterItsFastForwardHasLanded(t *testing.T) {
 	resume(t, h)
 
 	// Assert.
-	if slices.Contains(h.git.calls, "merge_no_ff") || slices.Contains(h.git.calls, "fast_forward") {
+	if slices.Contains(h.git.calls, "commit_merge") || slices.Contains(h.git.calls, "fast_forward") {
 		t.Fatalf("calls = %v, want nothing made again for a landed merge", h.git.calls)
 	}
 	if facts := h.footer.last(); facts.State != StateMerged {
@@ -641,7 +641,7 @@ func TestAMergeResumedAtItsCommittingStepGoesOnWithTheLandingItRecorded(t *testi
 			if finished, logged := h.recordFor(dlog.LevelInfo, "daemon.merge.finish"); !logged || finished.Message != tt.wantMessage {
 				t.Fatalf("finish record = %+v (logged %v), want %q", finished, logged, tt.wantMessage)
 			}
-			for _, call := range []string{"start_rebase", "merge_no_ff", "fast_forward"} {
+			for _, call := range []string{"start_rebase", "commit_merge", "fast_forward"} {
 				if h.git.seen(call) {
 					t.Fatalf("git was asked %v, want nothing of the landing made again", h.git.calls)
 				}
@@ -705,7 +705,7 @@ func TestAMergeResumedUnderALaterLandingHasLandedItsOwnCommit(t *testing.T) {
 	if !logged || record.Message != "a merge landed" || record.Context["commit"] != mergeSHA {
 		t.Fatalf("finish record = %+v (logged %v), want the merge landed as %s", record, logged, mergeSHA)
 	}
-	if slices.Contains(h.git.calls, "merge_no_ff") || slices.Contains(h.git.calls, "fast_forward") {
+	if slices.Contains(h.git.calls, "commit_merge") || slices.Contains(h.git.calls, "fast_forward") {
 		t.Fatalf("calls = %v, want nothing made again for a landed merge", h.git.calls)
 	}
 	if landings := landingsOf(t, h, h.repoKey()); len(landings) != 1 || landings[0].Head != mergeSHA {
@@ -1136,8 +1136,8 @@ func TestAMergeResumedAtItsTestsRebasesOntoATargetThatMovedFirst(t *testing.T) {
 	if len(h.runner.argv) != 1 {
 		t.Fatalf("the gate ran %d times, want once, after the rebase onto the moved tip", len(h.runner.argv))
 	}
-	if len(h.git.queueBases) != 1 || h.git.queueBases[0] != movedTip {
-		t.Fatalf("merge commits made on %v, want one on the moved tip", h.git.queueBases)
+	if len(h.git.merges) != 1 || h.git.merges[0].Base != movedTip {
+		t.Fatalf("merge commits made = %+v, want one on the moved tip", h.git.merges)
 	}
 }
 

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -15,7 +14,6 @@ import (
 	"zettel/daemon/internal/ctxend"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/gitclient"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycleconfig"
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/shorthash"
@@ -36,18 +34,20 @@ import (
 //	           MaxFixAttempts, then tested again; the last attempt failing
 //	           FAILS the merge (area tests);
 //	committing if the target moved since this attempt's rebase began, the
-//	           whole process STARTS OVER on the new tip; otherwise the
-//	           non-fast-forward merge commit of the gated branch is made onto
-//	           the tip in a scratch tree, and the target is fast-forwarded to it.
+//	           whole process STARTS OVER on the new tip; otherwise the merge
+//	           commit of the gated branch onto the tip is made of the branch's
+//	           own tree, checking nothing out, and the target is
+//	           fast-forwarded to it.
 //
 // A merge of a batch the merge queue lead chose takes the same steps on the merge
 // before it, which is its tip here; batchplace.go holds what differs.
 //
 // THE TARGET NEVER CARRIES AN UNGATED COMMIT. The branch is rebased onto the
 // exact tip the merge commit is made on, so the merge commit's tree IS the tree
-// the gate passed; a target that moved is never merged onto, only started over
-// on; and the target moves by one fast-forward, which git refuses if anything
-// moved it in between.
+// the gate passed, and is recorded as that very tree once git confirms the head
+// descends from the tip (gitclient.CommitMerge); a target that moved is never
+// merged onto, only started over on; and the target moves by one fast-forward,
+// which git refuses if anything moved it in between.
 
 // process runs the Emacs-repo method, starting over for as long as the target
 // moves under it. A merge whose turn in its batch is not now goes back to its
@@ -1231,8 +1231,9 @@ func (r *run) testAndFix(ctx context.Context, tip, targetBranch string, fromAtte
 			}
 			if reused {
 				r.fixesUsed = 0
-				if out := r.handoverIncompatible(ctx, from, head); out != nil {
-					return "", out, nil
+				out, err := r.checkHandoverAlone(ctx, from, head)
+				if err != nil || out != nil {
+					return "", out, err
 				}
 				return head, nil, nil
 			}
@@ -1273,10 +1274,7 @@ func (r *run) testAndFix(ctx context.Context, tip, targetBranch string, fromAtte
 		if err := checkpoint(phase); err != nil {
 			return "", nil, err
 		}
-		verdict, err := r.gatePhases(ctx, round, from, head, checkpoint)
-		if err == nil {
-			err = stillWanted(ctx)
-		}
+		verdict, incompatible, err := r.gateBesideHandover(ctx, round, from, head, checkpoint)
 		if err != nil {
 			return "", nil, err
 		}
@@ -1285,22 +1283,8 @@ func (r *run) testAndFix(ctx context.Context, tip, targetBranch string, fromAtte
 			out := failedIn(footer.FailedOther, verdict.broken)
 			return "", &out, nil
 		case verdict.result.Passed:
-			// A PASSING GATE ENDS THE RUN OF FAILURES: a later failure (a
-			// start-over on a moved target) starts its count afresh.
-			r.fixesUsed = 0
-			r.failedHead, r.failedArchive = "", ""
-			// THE PASS IS KEPT FOR A START-OVER (owner ruling, 2026-10-12): a
-			// merge whose target moves before it commits rebases again, and
-			// when that rebase gives the very tree that passed, the tests are
-			// not run again (reuseTested).
-			tree, err := r.git.TreeOf(ctx, r.subject.dir, head)
-			if err != nil {
-				return "", nil, fmt.Errorf("merge: reading the tree of %s: %w", short(head), err)
-			}
-			r.tested = &testedDoc{Base: from, Head: head, Tree: tree, Own: true}
-			// THE SUITES PASSED, SO THE HANDOVER IS CHECKED (handovergate.go).
-			if out := r.handoverIncompatible(ctx, from, head); out != nil {
-				return "", out, nil
+			if incompatible != nil {
+				return "", incompatible, nil
 			}
 			return head, nil, nil
 		case attempt == MaxFixAttempts:
@@ -1325,6 +1309,24 @@ func (r *run) testAndFix(ctx context.Context, tip, targetBranch string, fromAtte
 			}
 		}
 	}
+}
+
+// keepPass records that the gate passed HEAD, rebased onto TIP.
+func (r *run) keepPass(ctx context.Context, tip, head string) error {
+	// A PASSING GATE ENDS THE RUN OF FAILURES: a later failure (a start-over
+	// on a moved target) starts its count afresh.
+	r.fixesUsed = 0
+	r.failedHead, r.failedArchive = "", ""
+	// THE PASS IS KEPT FOR A START-OVER (owner ruling, 2026-10-12): a merge
+	// whose target moves before it commits rebases again, and when that rebase
+	// gives the very tree that passed, the tests are not run again
+	// (reuseTested).
+	tree, err := r.git.TreeOf(ctx, r.subject.dir, head)
+	if err != nil {
+		return fmt.Errorf("merge: reading the tree of %s: %w", short(head), err)
+	}
+	r.tested = &testedDoc{Base: tip, Head: head, Tree: tree, Own: true}
+	return nil
 }
 
 // branchConfigUnreadable fails a merge whose rebased branch carries a
@@ -1390,15 +1392,11 @@ func (r *run) fixesExhausted(ctx context.Context, archive string, extra dlog.Con
 	return failedIn(footer.FailedTests, summary)
 }
 
-// fix hands one failing run to the requester's session, which repairs the
+// fixThen hands one failing run to the requester's session, which repairs the
 // branch in its worktree: fixing attempt x of MaxFixAttempts. It answers the
-// failed outcome when the agent escalated.
-func (r *run) fix(ctx context.Context, attempt int, failing GateResult, targetBranch string) (*outcome, error) {
-	return r.fixThen(ctx, attempt, failing, targetBranch, false)
-}
-
-// fixThen is fix, stepping the merge aside for the fixing-tests slot when
-// MAYSTEPASIDE and it has a merge in line behind it (handOff).
+// failed outcome when the agent escalated, and steps the merge aside for the
+// fixing-tests slot when MAYSTEPASIDE and it has a merge in line behind it
+// (handOff).
 func (r *run) fixThen(ctx context.Context, attempt int, failing GateResult, targetBranch string, mayStepAside bool) (*outcome, error) {
 	// THE AGENT RUNS EXACTLY THE FAILING TESTS (owner ruling, 2026-10-12): they
 	// are read off the failing run's archive into the worktree and the brief.
@@ -1718,15 +1716,14 @@ func (r *run) commit(ctx context.Context, tip, head, targetBranch string) (outco
 	return r.commitIn(ctx, round, tip, head, targetBranch)
 }
 
-// commitIn is the committing step in its round: the merge commit made in a
-// scratch tree, RECORDED, and the target fast-forwarded to it.
+// commitIn is the committing step in its round: the merge commit made of the
+// gated head's own tree, RECORDED, and the target fast-forwarded to it.
 func (r *run) commitIn(ctx context.Context, round tabRound, tip, head, targetBranch string) (outcome, bool, error) {
 	const op = "daemon.merge.commit"
 	target := r.subject.targetDir
 	message := mergeMessage(targetBranch, r.subject.branch)
 	settle := r.drawCommitting(ctx, round, message)
 	commit, failure, err := r.mergeOnto(ctx, tip, head, message)
-	defer r.dropTree(ctx)
 	if err != nil {
 		settle(failure)
 		return outcome{}, false, err
@@ -1787,23 +1784,15 @@ func (r *run) drawCommitting(ctx context.Context, round tabRound, message string
 	}
 }
 
-// mergeOnto makes the merge commit of the rebased HEAD onto TIP in the run's
-// scratch tree, which the caller drops, and moves no branch. A FAILURE is said in
-// the words its round settles on, beside the error.
+// mergeOnto makes the merge commit of the rebased HEAD onto TIP of HEAD's own
+// tree, and moves no branch. A FAILURE is said in the words its round settles on,
+// beside the error.
 func (r *run) mergeOnto(ctx context.Context, tip, head, message string) (commit, failure string, err error) {
-	tree, err := r.makeTree(ctx, tip)
-	if err != nil {
-		return "", "the merge commit's scratch tree could not be made", err
-	}
-	result, err := r.git.MergeNoFF(ctx, tree, head, message)
+	commit, err = r.git.CommitMerge(ctx, gitclient.MergeCommit{Dir: r.subject.dir, Base: tip, Head: head, Message: message})
 	if err != nil {
 		return "", "the merge commit could not be made", fmt.Errorf("merge: making the merge commit of %s onto %s: %w", short(head), short(tip), err)
 	}
-	if result.Landed == nil {
-		return "", "the merge commit conflicted", fmt.Errorf("merge: the merge commit of the rebased %s onto the tip it was rebased on conflicted in %s",
-			r.subject.branch, strings.Join(result.Conflicted, ", "))
-	}
-	return result.Landed.SHA, "", nil
+	return commit, "", nil
 }
 
 // landed reads what a merge commit targetBranch now carries brought in, and
@@ -1927,48 +1916,11 @@ func stillWanted(ctx context.Context) error {
 	return nil
 }
 
-// mergeTreesDir is where the queue's scratch trees live, under the state root.
+// mergeTreesDir is where the queue's scratch trees lie, under the state root.
+// No merge makes one any more: until 2026-12-24 the daemon made each merge
+// commit in one, and a merge such a daemon left behind may still hold one,
+// which the recovery and a requeue remove (sweepTrees).
 const mergeTreesDir = "merge-trees"
-
-// treeFor names one scratch tree: one directory per lease and attempt, so no
-// two attempts, and no two merges, ever share one.
-func treeFor(stateDir string, lease ids.LeaseID, attempt int) string {
-	return filepath.Join(stateDir, mergeTreesDir, fmt.Sprintf("%s-%d", lease, attempt))
-}
-
-// makeTree makes the merge commit's scratch tree: the target's tip, detached.
-func (r *run) makeTree(ctx context.Context, base string) (string, error) {
-	r.attempts++
-	dir := treeFor(r.o.deps.StateDir, r.lease.ID, r.attempts)
-	if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil {
-		return "", fmt.Errorf("merge: making the queue's tree directory: %w", err)
-	}
-	if err := r.git.AddDetachedWorktree(ctx, r.subject.targetDir, dir, base); err != nil {
-		return "", fmt.Errorf("merge: making the queue's merge tree at %s: %w", dir, err)
-	}
-	r.tree = dir
-	return dir, nil
-}
-
-// dropTree removes the scratch tree, if one stands. Its failure is recorded and
-// does not end the run: the tree is the queue's own and holds nothing the
-// target depends on, and the boot recovery sweeps what is left.
-func (r *run) dropTree(ctx context.Context) {
-	if r.tree == "" {
-		return
-	}
-	tree := r.tree
-	r.tree = ""
-	// A SUSPENDED RUN LEAVES ITS TREE to the boot that resumes it, which sweeps
-	// it: its gate starts no git.
-	if r.exiting() {
-		return
-	}
-	if err := r.git.RemoveWorktree(context.WithoutCancel(ctx), r.subject.targetDir, tree); err != nil {
-		r.o.log(ctx, r.ws).Error("daemon.merge.tree", "could not remove the queue's merge tree", dlog.Context{
-			dlog.KeyWorkspaceID: string(r.ws), "tree": tree, "error": err.Error()})
-	}
-}
 
 // pickLine is the rebase command replaying one commit, as the footer draws it.
 func pickLine(c gitclient.Commit) string {

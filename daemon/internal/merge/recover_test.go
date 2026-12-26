@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -434,8 +435,8 @@ func TestRecoverWithNoDisplacedTurnsResubmitsNothing(t *testing.T) {
 	}
 }
 
-// TestRecoverSweepsTheQueueTreesADeadRunLeft covers the queue's scratch trees
-// across a crash: they are the queue's own, and the recovery removes them.
+// TestRecoverSweepsTheQueueTreesADeadRunLeft covers the scratch trees an older
+// daemon's merge left: they are the queue's own, and the recovery removes them.
 func TestRecoverSweepsTheQueueTreesADeadRunLeft(t *testing.T) {
 	// Arrange: an interrupted merge whose run left two trees behind.
 	h := newHarness(t)
@@ -444,7 +445,7 @@ func TestRecoverSweepsTheQueueTreesADeadRunLeft(t *testing.T) {
 	lease := h.leaseID(t)
 	var want []string
 	for attempt := 1; attempt <= 2; attempt++ {
-		dir := treeFor(h.stateDir, lease, attempt)
+		dir := filepath.Join(h.stateDir, mergeTreesDir, fmt.Sprintf("%s-%d", lease, attempt))
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatalf("making a leftover tree: %v", err)
 		}
@@ -461,6 +462,29 @@ func TestRecoverSweepsTheQueueTreesADeadRunLeft(t *testing.T) {
 	defer h.git.mu.Unlock()
 	if !equal(h.git.removedWorktrees, want) {
 		t.Fatalf("removed %v, want the dead run's trees %v", h.git.removedWorktrees, want)
+	}
+}
+
+// TestRecoverSweepsTheHandoverWorkADeadRunLeft covers a daemon killed in a
+// merge's handover check, which removed no work directory.
+func TestRecoverSweepsTheHandoverWorkADeadRunLeft(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	enqueue(t, h)
+	interruptMerge(t, h)
+	dead := aDeadChecksWork(t, h, string(h.leaseID(t)))
+
+	// Act
+	if err := h.o.Recover(context.Background()); err != nil {
+		t.Fatalf("Recover failed: %v", err)
+	}
+
+	// Assert
+	if _, err := os.Stat(dead); !os.IsNotExist(err) {
+		t.Fatalf("the dead run's handover work still stands: %v", err)
+	}
+	if got := len(h.recordsFor("info", opHandoverCheck, "removed the work directory of a handover check that no longer runs")); got != 1 {
+		t.Errorf("%d records of the removal, want one", got)
 	}
 }
 

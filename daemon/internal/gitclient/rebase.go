@@ -49,9 +49,8 @@ type RebaseStep struct {
 // commit message as it stands (the replayed commit's own, or a resolved
 // conflict's). The sequence editor is set per start, where the todo is known.
 //
-// REUSE RECORDED RESOLUTION IS ON FOR EVERY QUEUE REBASE, and for MergeNoFF, a
-// batch's merges among them. The merge queue
-// rebases a branch more than once onto commits carrying the same conflicting
+// REUSE RECORDED RESOLUTION IS ON FOR EVERY QUEUE REBASE, a batch's merges
+// among them. The merge queue rebases a branch more than once onto commits carrying the same conflicting
 // hunks (a chained rebase onto the merge ahead, a restack when that merge's tip
 // moves, the landing rebase onto the target), so rerere records each
 // resolution the session made on `rebase --continue` and replays it into the

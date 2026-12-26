@@ -75,7 +75,7 @@ func TestAnUntestedLocalMergeLandsWithNoGate(t *testing.T) {
 	if facts, _ := h.o.Facts(theWorkspace); facts.State != StateMerged {
 		t.Fatalf("the merge is %q, want %q", facts.State, StateMerged)
 	}
-	if !h.git.seen("merge_no_ff") {
+	if !h.git.seen("commit_merge") {
 		t.Fatal("the untested local merge never landed its branch")
 	}
 	if got := h.feed.tabSequence(); slices.Contains(got, TabTests) || slices.Contains(got, TabFixes) {
@@ -86,6 +86,9 @@ func TestAnUntestedLocalMergeLandsWithNoGate(t *testing.T) {
 	h.runner.mu.Unlock()
 	if runs != 0 {
 		t.Fatalf("test runner invocations = %d, want none", runs)
+	}
+	if asked := h.handover.asked(); len(asked) != 0 {
+		t.Fatalf("the handover check ran for an untested landing: %+v", asked)
 	}
 	if _, ok := h.recordFor(dlog.LevelInfo, "daemon.merge.tests"); !ok {
 		t.Fatal("no daemon.merge.tests record says the branch landed untested")
@@ -106,7 +109,7 @@ func TestOtherRepoNeverTouchesGitsMergeVerb(t *testing.T) {
 	}
 
 	// Assert.
-	if h.git.seen("merge_no_ff") {
+	if h.git.seen("commit_merge") {
 		t.Fatal("a merge outside the daemon's own repository ran the local merge")
 	}
 }
@@ -127,7 +130,7 @@ func TestPrePromptFailureFailsTheRun(t *testing.T) {
 	_ = h.admit(context.Background())
 
 	// Assert.
-	if h.git.seen("merge_no_ff") {
+	if h.git.seen("commit_merge") {
 		t.Fatal("the merge ran after its before-action failed")
 	}
 	if facts, _ := h.o.Facts(theWorkspace); facts.State != StateFailed {
@@ -239,11 +242,8 @@ func TestSessionlessWorkspaceWithNoPromptsMergesSessionless(t *testing.T) {
 func TestAResolvedConflictCommitsNothingOfTheDaemonsOwn(t *testing.T) {
 	// Arrange: a conflict the agent resolves on its branch.
 	h := newHarness(t)
-	h.emacsRepo()
-	h.git.outcomes = append(h.git.outcomes, mergeConflicted("a.go"))
-	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"daemon/x.go"}
-	h.gatePasses("daemon")
+	landing(h, 1)
+	h.git.rebaseConflicts[1] = []string{"a.go"}
 	enqueue(t, h)
 
 	// Act.
@@ -252,6 +252,9 @@ func TestAResolvedConflictCommitsNothingOfTheDaemonsOwn(t *testing.T) {
 	}
 
 	// Assert.
+	if got := h.queue.countOrigin(conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_CONFLICT_REPAIR); got != 1 {
+		t.Fatalf("conflict briefs = %d, want 1", got)
+	}
 	h.git.mu.Lock()
 	defer h.git.mu.Unlock()
 	if len(h.git.commitMessages) != 0 {
@@ -743,7 +746,7 @@ func TestAConfigThatBreaksAfterEnqueueFailsTheDeploy(t *testing.T) {
 	if facts, _ := h.o.Facts(theWorkspace); facts.State != StateFailed {
 		t.Fatalf("the deploy is %q, want %q", facts.State, StateFailed)
 	}
-	if h.git.seen("merge_no_ff") {
+	if h.git.seen("commit_merge") {
 		t.Fatal("the merge ran on an unusable deploy config")
 	}
 }
@@ -777,8 +780,9 @@ func TestAFailingSuiteIsStillATestFailure(t *testing.T) {
 
 // --- the queue owns the target ------------------------------------------
 
-// TestTheMergeIsNeverMadeInTheTarget covers where the merge is made: the
-// queue's own tree, so the live checkout never carries a half-made merge.
+// TestTheMergeIsNeverMadeInTheTarget covers where the merge is made: no git
+// runs in the target but its fast-forward, so the live checkout never carries
+// a half-made merge.
 func TestTheMergeIsNeverMadeInTheTarget(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
@@ -796,8 +800,8 @@ func TestTheMergeIsNeverMadeInTheTarget(t *testing.T) {
 	// Assert.
 	h.git.mu.Lock()
 	defer h.git.mu.Unlock()
-	if slices.Contains(h.git.mergeDirs, h.targetD) || !equal(h.git.mergeDirs, h.git.queueTrees) {
-		t.Fatalf("merges were made in %v, want only the queue's trees %v", h.git.mergeDirs, h.git.queueTrees)
+	if len(h.git.merges) != 1 || h.git.merges[0].Dir != h.sourceD {
+		t.Fatalf("merges made = %+v, want the one, in the branch's own worktree %s", h.git.merges, h.sourceD)
 	}
 }
 
@@ -837,8 +841,9 @@ func TestAFailedMergeLeavesTheTargetUntouched(t *testing.T) {
 			h.gateFails("daemon")
 			h.git.fixesCommitNothing = true
 		}},
-		{name: "the merge conflicts and the agent resolves nothing", setup: func(h *harness) {
-			h.git.outcomes = append(h.git.outcomes, mergeConflicted("a.go"))
+		{name: "the gated head does not descend from the tip", setup: func(h *harness) {
+			h.gatePasses("daemon")
+			h.git.mergeErr = &gitclient.NotDescendedError{Base: "tip", Head: "head"}
 		}},
 		{name: "the gate itself is broken", setup: func(h *harness) {
 			h.landsCleanly("abc123def4567")
@@ -867,9 +872,9 @@ func TestAFailedMergeLeavesTheTargetUntouched(t *testing.T) {
 			// Assert.
 			h.git.mu.Lock()
 			defer h.git.mu.Unlock()
-			if len(h.git.fastForwards) != 0 || slices.Contains(h.git.mergeDirs, h.targetD) || len(h.git.commitMessages) != 0 {
+			if len(h.git.fastForwards) != 0 || slices.ContainsFunc(h.git.merges, func(m gitclient.MergeCommit) bool { return m.Dir == h.targetD }) || len(h.git.commitMessages) != 0 {
 				t.Fatalf("the target was touched: fast-forwards %v, merges in %v, commits %v",
-					h.git.fastForwards, h.git.mergeDirs, h.git.commitMessages)
+					h.git.fastForwards, h.git.merges, h.git.commitMessages)
 			}
 		})
 	}
@@ -937,7 +942,7 @@ func TestABranchAlreadyOnTheTargetMakesNoMerge(t *testing.T) {
 	}
 
 	// Assert.
-	if h.git.seen("merge_no_ff") || h.git.seen("landed_range") || h.git.seen("fast_forward") {
+	if h.git.seen("commit_merge") || h.git.seen("landed_range") || h.git.seen("fast_forward") {
 		t.Fatalf("git was asked %v, want no merge, range or fast-forward", h.git.calls)
 	}
 }
@@ -1009,7 +1014,7 @@ func TestAFailedReadOfWhetherTheWorkLandedFailsTheMerge(t *testing.T) {
 	if got := h.footer.last(); got.State != StateFailed {
 		t.Fatalf("facts = %+v, want the merge failed", got)
 	}
-	if h.git.seen("start_rebase") || h.git.seen("fast_forward") || h.git.seen("merge_no_ff") {
+	if h.git.seen("start_rebase") || h.git.seen("fast_forward") || h.git.seen("commit_merge") {
 		t.Fatalf("git was asked %v, want nothing rebased or landed", h.git.calls)
 	}
 	if _, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: "daemon.merge.fault"}); !ok {
@@ -1826,26 +1831,84 @@ func TestATargetThatMovedBeforeCommittingStartsTheProcessOver(t *testing.T) {
 	if !slices.Equal(h.git.rebaseCommands, []string{"start old", "start new"}) {
 		t.Fatalf("rebase commands = %v, want the rebase again onto the new tip", h.git.rebaseCommands)
 	}
-	if len(h.git.queueBases) != 1 || h.git.queueBases[0] != "new" {
-		t.Fatalf("merge commits made on %v, want one on the new tip", h.git.queueBases)
+	if len(h.git.merges) != 1 || h.git.merges[0].Base != "new" {
+		t.Fatalf("merge commits made = %+v, want one on the new tip", h.git.merges)
 	}
 }
 
-func TestTheMergeCommitIsMadeOfTheGatedHeadInAScratchTree(t *testing.T) {
+func TestTheMergeCommitIsMadeOfTheGatedHeadOntoTheTip(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	landing(h, 1)
 	h.git.refs["feature"] = "gated0000head"
+	h.git.refs["HEAD"] = "thetip"
 
 	// Act.
 	admitted(t, h)
 
 	// Assert.
-	if len(h.git.mergeDirs) != 1 || h.git.mergeDirs[0] == h.targetD || h.git.mergeDirs[0] == h.sourceD {
-		t.Fatalf("merge commits made in %v, want one scratch tree", h.git.mergeDirs)
+	want := gitclient.MergeCommit{Dir: h.sourceD, Base: "thetip", Head: "gated0000head", Message: "merge(master): feature"}
+	if len(h.git.merges) != 1 || h.git.merges[0] != want {
+		t.Fatalf("merge commits made = %+v, want %+v", h.git.merges, want)
 	}
 	if len(h.git.fastForwards) != 1 || h.git.fastForwards[0] != h.targetD+"@merge0000commit" {
 		t.Fatalf("fast-forwards = %v, want the target to the merge commit", h.git.fastForwards)
+	}
+}
+
+// TestALandingChecksNothingOutButItsFastForward pins what a landing asks of
+// git from its gated head on, in order: one merge commit made of objects and
+// one fast-forward, with no worktree made or removed for them. The one removal
+// after them is the landed workspace's own worktree.
+func TestALandingChecksNothingOutButItsFastForward(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	landing(h, 1)
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	var moves []string
+	for _, call := range h.git.calls {
+		switch call {
+		case "commit_merge", "fast_forward", "create_worktree", "restore_worktree", "remove_worktree":
+			moves = append(moves, call)
+		}
+	}
+	if want := []string{"commit_merge", "fast_forward", "remove_worktree"}; !slices.Equal(moves, want) {
+		t.Fatalf("the landing asked git for %v, want %v", moves, want)
+	}
+	if want := []string{h.sourceD}; !slices.Equal(h.git.removedWorktrees, want) {
+		t.Fatalf("removed worktrees are %v, want the landed source alone, %v", h.git.removedWorktrees, want)
+	}
+	if entries, err := os.ReadDir(filepath.Join(h.stateDir, mergeTreesDir)); !os.IsNotExist(err) {
+		t.Fatalf("the queue's scratch trees hold %v (%v), want no such directory made", entries, err)
+	}
+}
+
+// TestAHeadThatDoesNotDescendFromTheTipFailsItsMerge covers the merge
+// commit's precondition: the merge fails naming both commits, and no other
+// way of making the commit is tried.
+func TestAHeadThatDoesNotDescendFromTheTipFailsItsMerge(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	landing(h, 1)
+	h.git.mergeErr = &gitclient.NotDescendedError{Base: "thetip", Head: "thehead"}
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	facts, _ := h.o.Facts(theWorkspace)
+	if facts.State != StateFailed || !strings.Contains(facts.Detail, "thehead does not descend from thetip") {
+		t.Fatalf("facts = %+v, want the merge failed naming both commits", facts)
+	}
+	if len(h.git.merges) != 1 || len(h.git.fastForwards) != 0 {
+		t.Fatalf("merges %+v, fast-forwards %v; want one attempt and the target unmoved", h.git.merges, h.git.fastForwards)
+	}
+	if _, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: "daemon.merge.fault"}); !ok {
+		t.Fatalf("records = %+v, want the merge's fault at ERROR", h.logs.Records())
 	}
 }
 
@@ -2049,8 +2112,8 @@ func TestAStartOverThatRebasesToTheTreeThatPassedRunsNoGateAgain(t *testing.T) {
 	if len(h.runner.argv) != 1 {
 		t.Fatalf("the gate ran %d times, want once: the pass stands for the same tree", len(h.runner.argv))
 	}
-	if len(h.git.queueBases) != 1 || h.git.queueBases[0] != "new" {
-		t.Fatalf("merge commits made on %v, want one on the new tip", h.git.queueBases)
+	if len(h.git.merges) != 1 || h.git.merges[0].Base != "new" {
+		t.Fatalf("merge commits made = %+v, want one on the new tip", h.git.merges)
 	}
 }
 
@@ -2986,7 +3049,7 @@ func TestARebaseThatDropsEveryCommitPutsTheBranchBackAndFailsTheMerge(t *testing
 			if got := h.footer.last(); got.State != StateFailed {
 				t.Fatalf("facts = %+v, want the merge failed", got)
 			}
-			if h.git.seen("fast_forward") || h.git.seen("merge_no_ff") {
+			if h.git.seen("fast_forward") || h.git.seen("commit_merge") {
 				t.Fatalf("git was asked %v, want nothing landed", h.git.calls)
 			}
 			if _, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: "daemon.merge.rebase", Message: tt.wantRecord}); !ok {
@@ -3031,7 +3094,7 @@ func TestARebaseDroppingEveryCommitItsResolutionDeclaredLandedConcludesWithNothi
 	if got := h.footer.last(); got.State != StateMerged || got.Detail != "already on master; nothing to merge" {
 		t.Fatalf("facts = %+v, want the merge concluded already on master", got)
 	}
-	if h.git.seen("restore_branch_head") || h.git.seen("fast_forward") || h.git.seen("merge_no_ff") {
+	if h.git.seen("restore_branch_head") || h.git.seen("fast_forward") || h.git.seen("commit_merge") {
 		t.Fatalf("git was asked %v, want the branch left on the tip and nothing landed", h.git.calls)
 	}
 	record, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: "daemon.merge.rebase",
@@ -3068,7 +3131,7 @@ func TestARebaseKeepingACommitItsResolutionDeclaredLandedPutsTheBranchBackAndFai
 	if got := h.footer.last(); got.State != StateFailed {
 		t.Fatalf("facts = %+v, want the merge failed", got)
 	}
-	if h.git.seen("fast_forward") || h.git.seen("merge_no_ff") {
+	if h.git.seen("fast_forward") || h.git.seen("commit_merge") {
 		t.Fatalf("git was asked %v, want nothing landed", h.git.calls)
 	}
 	record, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: "daemon.merge.rebase",

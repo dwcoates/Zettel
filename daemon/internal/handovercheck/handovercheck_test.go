@@ -5,7 +5,9 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -84,6 +86,13 @@ func actOut(scenario string, args []string) int {
 		}
 	case "go":
 		out := args[slices.Index(args, "-o")+1]
+		if temp := os.Getenv("GOTMPDIR"); temp != filepath.Join(filepath.Dir(out), "gotmp") {
+			fmt.Fprintf(os.Stderr, "the build's temporary directory is %q, outside the check's own\n", temp)
+			return 1
+		} else if _, err := os.Stat(temp); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
 		dir, _ := os.Getwd()
 		tip := strings.Contains(dir, string(filepath.Separator)+"tip"+string(filepath.Separator))
 		// Both sides build in the workspace of the checkout they stand in.
@@ -103,7 +112,26 @@ func actOut(scenario string, args []string) int {
 			fmt.Fprintln(os.Stderr, "undefined: wsm.SeedCorpus")
 			return 1
 		}
-		if fail("hang") {
+		if fail("hang with a compiler") {
+			// The compiler reads a pipe it holds both ends of, so nothing but
+			// a kill ends it. The test's pipe, descriptor 3, says it runs, and
+			// closes once this process and the compiler are both gone.
+			alive := os.NewFile(3, "alive")
+			r, w, err := os.Pipe()
+			if err != nil {
+				return 1
+			}
+			compiler := exec.Command("/bin/cat")
+			compiler.Stdin, compiler.ExtraFiles = r, []*os.File{alive, w}
+			if err := compiler.Start(); err != nil {
+				return 1
+			}
+			alive.Write([]byte("x"))
+		}
+		if fail("hang saying so") {
+			os.NewFile(3, "alive").Write([]byte("x"))
+		}
+		if fail("hang") || fail("hang saying so") || fail("hang with a compiler") {
 			// A build that never ends: blocked on a signal nobody sends,
 			// until the check's bound kills it.
 			never := make(chan os.Signal, 1)
@@ -266,10 +294,10 @@ type writes func(p []byte)
 
 func (w writes) Write(p []byte) (int, error) { w(p); return len(p), nil }
 
-// TestACheckPastItsBoundFails is a check whose build never ends: the bound,
-// the subject here, cuts it and the check fails naming it.
-func TestACheckPastItsBoundFails(t *testing.T) {
-	// Arrange: the bound passes once the hung build says it runs.
+// hungPastItsBound is a checker whose build never ends and whose bound passes
+// once that build says it runs, and the request it checks.
+func hungPastItsBound(t *testing.T) (*Checker, Request) {
+	t.Helper()
 	req, _ := request(t)
 	fake := clocktest.NewFake(t, time.Unix(0, 0))
 	c := New(helperCommander("hang"), Bound)
@@ -279,13 +307,202 @@ func TestACheckPastItsBoundFails(t *testing.T) {
 			fake.Advance(Bound)
 		}
 	})
+	return c, req
+}
+
+// pastBound is what a check cut by its bound says.
+var pastBound = fmt.Sprintf("ran past its %s bound", Bound)
+
+// TestACheckPastItsBoundFails is a check whose build never ends: the bound,
+// the subject here, cuts it and the check fails naming it.
+func TestACheckPastItsBoundFails(t *testing.T) {
+	// Arrange
+	c, req := hungPastItsBound(t)
 
 	// Act
 	_, err := c.Check(context.Background(), req)
 
 	// Assert
-	if err == nil || !strings.Contains(err.Error(), "ran past its 1m0s bound") {
+	if err == nil || !strings.Contains(err.Error(), pastBound) {
 		t.Fatalf("Check of a hung build = %v, want the bound named", err)
+	}
+}
+
+// killWait bounds how long a killed build's processes may take to be gone: a
+// kill lands at once, so it ends only a wait for one that was never killed.
+const killWait = 5 * time.Second
+
+// errUnwanted is why a test cancels its check.
+var errUnwanted = errors.New("nobody wants it")
+
+// cancelledInItsBuild runs a check whose build acts out SCENARIO, one that
+// says it runs, with KILLGROUP in place of the group kill when given, and
+// cancels it once the build runs. It answers how the check ended and the pipe
+// every process of the build holds open until it is gone.
+func cancelledInItsBuild(t *testing.T, scenario string, killGroup groupKill) (Verdict, *os.File, error) {
+	t.Helper()
+	req, _ := request(t)
+	alive, held, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { alive.Close() })
+	helper := helperCommander(scenario)
+	checker := New(func(ctx context.Context, dir, name string, args ...string) *exec.Cmd {
+		cmd := helper(ctx, dir, name, args...)
+		if name == "go" {
+			cmd.ExtraFiles = []*os.File{held}
+		}
+		return cmd
+	}, time.Minute)
+	if killGroup != nil {
+		checker.killGroup = killGroup
+	}
+	ctx, cancel := context.WithCancelCause(context.Background())
+	defer cancel(nil)
+	type end struct {
+		v   Verdict
+		err error
+	}
+	ended := make(chan end, 1)
+	go func() {
+		v, err := checker.Check(ctx, req)
+		// Only the build's own processes hold the pipe now, so a build that
+		// never ran ends the read below.
+		held.Close()
+		ended <- end{v, err}
+	}()
+	if _, err := alive.Read(make([]byte, 1)); err != nil {
+		t.Fatalf("the build never said it runs: %v", err)
+	}
+	cancel(errUnwanted)
+	got := <-ended
+	return got.v, alive, got.err
+}
+
+// TestACancelledCheckEndsWithItsWholeProcessGroup is a check cancelled in its
+// build: it answers an error, never a verdict of the branch, and neither the
+// build nor the compiler it started outlives it.
+func TestACancelledCheckEndsWithItsWholeProcessGroup(t *testing.T) {
+	// Act
+	v, alive, err := cancelledInItsBuild(t, "hang with a compiler", nil)
+
+	// Assert
+	var unkilled *UnkilledError
+	if !errors.Is(err, errUnwanted) || errors.As(err, &unkilled) || v != (Verdict{}) {
+		t.Fatalf("Check = %+v, %v; want the cancellation alone as an error and no verdict", v, err)
+	}
+	if err := alive.SetReadDeadline(time.Now().Add(killWait)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := alive.Read(make([]byte, 1)); err != io.EOF {
+		t.Fatalf("the build's processes outlived the check: %v", err)
+	}
+}
+
+// TestKillAndAwait covers how a group kill ends: after a kill that failed the
+// group's leader is killed and the group waited for, in that order, and only one
+// still there after that is left unkilled.
+func TestKillAndAwait(t *testing.T) {
+	outlived := errors.New("group 7 still had live members after 64 kills")
+	stuck := errors.New("await member 7: deadline exceeded")
+	tests := []struct {
+		name   string
+		kill   error
+		leader error
+		await  error
+		steps  []string
+		want   []error
+	}{
+		{name: "the group is gone at its kill", steps: []string{"group"}},
+		{name: "the group had ended already", kill: os.ErrProcessDone, steps: []string{"group"}, want: []error{os.ErrProcessDone}},
+		{name: "the group's exits come after its kills", kill: outlived, steps: []string{"group", "leader", "wait"}},
+		{name: "the group never goes", kill: outlived, await: stuck, steps: []string{"group", "leader", "wait"}, want: []error{outlived, stuck}},
+		{name: "the group never goes though its leader had ended", kill: outlived, leader: os.ErrProcessDone, await: stuck, steps: []string{"group", "leader", "wait"}, want: []error{outlived, stuck}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			var steps []string
+			step := func(name string, answer error) error {
+				steps = append(steps, name)
+				return answer
+			}
+
+			// Act
+			got := killAndAwait(7, func() error { return step("leader", tt.leader) },
+				func(int) error { return step("group", tt.kill) }, func(int) error { return step("wait", tt.await) })
+
+			// Assert
+			if (got == nil) != (len(tt.want) == 0) {
+				t.Fatalf("killAndAwait = %v, want %v", got, tt.want)
+			}
+			for _, want := range tt.want {
+				if !errors.Is(got, want) {
+					t.Errorf("killAndAwait = %v, want it to hold %v", got, want)
+				}
+			}
+			if errors.Is(got, os.ErrProcessDone) != errors.Is(tt.kill, os.ErrProcessDone) {
+				t.Errorf("killAndAwait = %v, which must say the group had ended only when its kill did", got)
+			}
+			if !slices.Equal(steps, tt.steps) {
+				t.Errorf("steps = %v, want %v", steps, tt.steps)
+			}
+		})
+	}
+}
+
+// TestACheckWhoseGroupCannotBeKilledStillEnds covers a group kill that fails:
+// the command itself is killed, so the check ends, and it answers the kill
+// that failed beside why it was cut.
+func TestACheckWhoseGroupCannotBeKilledStillEnds(t *testing.T) {
+	// Arrange
+	refused := errors.New("list the group: operation not permitted")
+	stuck := errors.New("await member 7: operation not permitted")
+
+	// Act
+	v, _, err := cancelledInItsBuild(t, "hang saying so", func(pid int, killLeader func() error) error {
+		return killAndAwait(pid, killLeader, func(int) error { return refused }, func(int) error { return stuck })
+	})
+
+	// Assert
+	var unkilled *UnkilledError
+	if !errors.Is(err, errUnwanted) || !errors.As(err, &unkilled) || !errors.Is(unkilled, refused) || !errors.Is(unkilled, stuck) || v != (Verdict{}) {
+		t.Fatalf("Check = %+v, %v; want the cancellation and the failed kill as an error and no verdict", v, err)
+	}
+}
+
+// TestACheckPastItsBoundWhoseGroupCannotBeKilledSaysBoth is the same failed
+// kill in a check its bound cut.
+func TestACheckPastItsBoundWhoseGroupCannotBeKilledSaysBoth(t *testing.T) {
+	// Arrange
+	refused := errors.New("list the group: operation not permitted")
+	checker, req := hungPastItsBound(t)
+	checker.killGroup = func(int) error { return refused }
+
+	// Act
+	v, err := checker.Check(context.Background(), req)
+
+	// Assert
+	var unkilled *UnkilledError
+	if err == nil || !strings.Contains(err.Error(), pastBound) || !errors.As(err, &unkilled) || !errors.Is(unkilled, refused) || v != (Verdict{}) {
+		t.Fatalf("Check = %+v, %v; want its bound and the failed kill as an error and no verdict", v, err)
+	}
+}
+
+func TestABuildWithNowhereForItsTemporaryFilesDoesNotStart(t *testing.T) {
+	// Arrange
+	req, log := request(t)
+	if err := os.WriteFile(filepath.Join(req.WorkDir, "gotmp"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	err := New(helperCommander("pass"), time.Minute).build(context.Background(), req, req.Repo, "daemon", filepath.Join(req.WorkDir, "probe"))
+
+	// Assert
+	if err == nil || !strings.Contains(err.Error(), "make the build's temporary directory") || log.Len() != 0 {
+		t.Fatalf("build = %v with the log %q, want it refused before go runs", err, log)
 	}
 }
 

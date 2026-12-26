@@ -93,8 +93,8 @@ type progressDoc struct {
 	// The local merge's attempt: the target's branch and the tip the
 	// branch is rebased onto, the branch's head before the rebase began, the
 	// commits replayed and how many are on the tip, the conflicted files, the fixing attempt and the suites it
-	// fixes, the gated head, the scratch trees made, and the merge commit the
-	// target is fast-forwarded to.
+	// fixes, the gated head, and the merge commit the target is fast-forwarded
+	// to.
 	TargetBranch  string      `json:"target_branch,omitempty"`
 	Tip           string      `json:"tip,omitempty"`
 	BranchHead    string      `json:"branch_head,omitempty"`
@@ -133,9 +133,8 @@ type progressDoc struct {
 	// its end; a host fault drops it at once (hostFault).
 	TestRun string `json:"test_run,omitempty"`
 
-	Head         string `json:"head,omitempty"`
-	TreeAttempts int    `json:"tree_attempts"`
-	MergeCommit  string `json:"merge_commit,omitempty"`
+	Head        string `json:"head,omitempty"`
+	MergeCommit string `json:"merge_commit,omitempty"`
 	// Before is the main worktree's tip before updating main moved it.
 	Before string `json:"before,omitempty"`
 	// Outcome is what the method concluded, recorded once the target moved:
@@ -409,7 +408,6 @@ func (r *run) checkpoint(ctx context.Context, step string, mutate func(*progress
 		Step: string(r.facts.Step), Replayed: r.facts.Replayed, Total: r.facts.Total,
 		Attempt: r.facts.Attempt, MaxAttempts: r.facts.MaxAttempts,
 	}
-	doc.TreeAttempts = r.attempts
 	if r.displaced != nil {
 		doc.Displaced = &displacedDoc{Turn: string(r.displaced.Turn), Text: r.displaced.Text}
 	} else {
@@ -547,7 +545,6 @@ func (r *run) restoreFrom(doc progressDoc) {
 		r.queueRound = tabRound{kind: TabQueue, n: doc.Rounds[TabQueue], started: time.UnixMilli(doc.QueuedMS)}
 	}
 	r.facts = doc.footerFacts(r.o.deps.Now())
-	r.attempts = doc.TreeAttempts
 	if doc.Displaced != nil {
 		r.displaced = &Displaced{Turn: ids.TurnID(doc.Displaced.Turn), Text: doc.Displaced.Text}
 	}

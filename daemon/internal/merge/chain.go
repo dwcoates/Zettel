@@ -465,13 +465,6 @@ func (o *orchestrator) inChainLocked(repo wsm.RepoKey, ws ids.WorkspaceID) bool 
 	return false
 }
 
-// inChain reports whether ws has a run in the repository's chain.
-func (o *orchestrator) inChain(repo wsm.RepoKey, ws ids.WorkspaceID) bool {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	return o.inChainLocked(repo, ws)
-}
-
 // promote moves the chain's first run into the repository's slot once its
 // entry stands first in line: the merge ahead of it landed, or left the
 // queue. Only the pump calls it.

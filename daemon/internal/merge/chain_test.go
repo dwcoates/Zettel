@@ -470,29 +470,21 @@ func (g *chainGit) RebaseInProgress(_ context.Context, dir string) (bool, error)
 
 func (g *chainGit) ConflictedFiles(context.Context, string) ([]string, error) { return nil, nil }
 
-func (g *chainGit) AddDetachedWorktree(ctx context.Context, repoDir, worktreeDir, commit string) error {
-	if err := g.fakeGit.AddDetachedWorktree(ctx, repoDir, worktreeDir, commit); err != nil {
-		return err
-	}
+func (g *chainGit) CommitMerge(_ context.Context, merge gitclient.MergeCommit) (string, error) {
 	g.cmu.Lock()
 	defer g.cmu.Unlock()
-	sha, err := g.resolveLocked(worktreeDir, commit)
+	base, err := g.resolveLocked(merge.Dir, merge.Base)
 	if err != nil {
-		return err
+		return "", err
 	}
-	g.trees[worktreeDir] = sha
-	return nil
-}
-
-func (g *chainGit) MergeNoFF(_ context.Context, dir, source, _ string) (gitclient.MergeOutcome, error) {
-	g.cmu.Lock()
-	defer g.cmu.Unlock()
-	head, err := g.resolveLocked(dir, source)
+	head, err := g.resolveLocked(merge.Dir, merge.Head)
 	if err != nil {
-		return gitclient.MergeOutcome{}, err
+		return "", err
 	}
-	merge := g.mintLocked([]string{g.trees[dir], head}, "")
-	return gitclient.MergeOutcome{Landed: &gitclient.Commit{SHA: merge}}, nil
+	if !g.reachableLocked(head)[base] {
+		return "", &gitclient.NotDescendedError{Base: base, Head: head}
+	}
+	return g.mintLocked([]string{base, head}, ""), nil
 }
 
 func (g *chainGit) FastForward(_ context.Context, _, commit string) error {

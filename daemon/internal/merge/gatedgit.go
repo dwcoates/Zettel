@@ -47,9 +47,9 @@ var errMergeStopping = errors.New("merge: the daemon is exiting; no further git 
 // command already in flight to finish before the exit goes on without it.
 //
 // THE BOUND IS A LARGE MULTIPLE OF THE WORK IT COVERS. A merge's git commands
-// are local and short -- one replayed commit, a merge commit in a scratch
-// tree, a fast-forward checkout -- each well under a second on a healthy
-// machine, and a merge runs no network git. Ten seconds is an order of magnitude over the local commands. A command still
+// are local and short -- one replayed commit, a merge commit made of an
+// existing tree, a fast-forward checkout -- each well under a second on a
+// healthy machine, and a merge runs no network git. Ten seconds is an order of magnitude over the local commands. A command still
 // running at the bound is recorded at ERROR, naming it: the next boot's
 // resume then reads the tree that command left.
 const MergeGitStopBound = landingbound.GitStop
@@ -272,15 +272,6 @@ func (g *gatedGit) RenameBranch(ctx context.Context, repoDir, from, to string) e
 	return g.inner.RenameBranch(ctx, repoDir, from, to)
 }
 
-func (g *gatedGit) AddDetachedWorktree(ctx context.Context, repoDir, worktreeDir, commit string) error {
-	ctx, err := g.enter(ctx, "AddDetachedWorktree")
-	if err != nil {
-		return err
-	}
-	defer g.leave()
-	return g.inner.AddDetachedWorktree(ctx, repoDir, worktreeDir, commit)
-}
-
 func (g *gatedGit) FastForward(ctx context.Context, dir, commit string) error {
 	ctx, err := g.enter(ctx, "FastForward")
 	if err != nil {
@@ -371,13 +362,13 @@ func (g *gatedGit) RepositoryOf(ctx context.Context, dir string) (string, bool, 
 	return g.inner.RepositoryOf(ctx, dir)
 }
 
-func (g *gatedGit) MergeNoFF(ctx context.Context, targetDir, sourceBranch, message string) (gitclient.MergeOutcome, error) {
-	ctx, err := g.enter(ctx, "MergeNoFF")
+func (g *gatedGit) CommitMerge(ctx context.Context, merge gitclient.MergeCommit) (string, error) {
+	ctx, err := g.enter(ctx, "CommitMerge")
 	if err != nil {
-		return gitclient.MergeOutcome{}, err
+		return "", err
 	}
 	defer g.leave()
-	return g.inner.MergeNoFF(ctx, targetDir, sourceBranch, message)
+	return g.inner.CommitMerge(ctx, merge)
 }
 
 func (g *gatedGit) Init(ctx context.Context, dir string) error {

@@ -301,8 +301,7 @@ func (o *orchestrator) recoverAdmitted(ctx context.Context, repo wsm.RepoKey, en
 	}
 	if held {
 		// THE QUEUE'S TREES OF THE DEAD RUN GO FIRST. They hold nothing the
-		// target depends on -- the target never moved for them -- and the
-		// next run makes trees of its own under its own lease.
+		// target depends on: the target never moved for them.
 		repoDir := string(repo)
 		if jobErr == nil {
 			repoDir = target
@@ -595,10 +594,12 @@ func (o *orchestrator) resumedMergeOwns(ctx context.Context, t wsm.Turn) (bool, 
 }
 
 // sweepTrees removes every scratch tree -- and, unless keepBranch, the branch
-// worktree -- a dead run of one lease left under the state root. A tree that
-// will not go is recorded and left: it is the queue's own and blocks nothing.
+// worktree -- a dead run of one lease left under the state root, and the work
+// directories of its handover checks. A tree that will not go is recorded and
+// left: it is the queue's own and blocks nothing.
 func (o *orchestrator) sweepTrees(ctx context.Context, ws wsm.WorkspaceID, repoDir string, lease wsm.LeaseID, keepBranch bool) {
 	const op = "daemon.merge.recover"
+	o.sweepHandoverWork(o.log(ctx, ws), string(lease))
 	pattern := filepath.Join(o.deps.StateDir, mergeTreesDir, string(lease)+"-*")
 	trees, err := filepath.Glob(pattern)
 	// THE WORKTREE A DEAD RUN MADE FOR A BRANCH goes too: the merge runs again

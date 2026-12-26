@@ -120,7 +120,7 @@ Read `ARCHITECTURE.md` first: the package map, the seams, the conventions.
 | `drain.ParkRetryCeiling` | one sweep cadence doubling per consecutive failure, capped at 1h | none | how long the idle sweep waits before asking a workspace whose park FAILED (a failed or unreadable directive, a warned refusal, a failed stand-down or record) again. An ordinary deferral (lease held, turn in flight, session gone) is not backed off and resets it. Before it, a failure was retried on every pass forever, and the pass cadence is the idle cutoff when that is shorter than 5m: an orphaned integration daemon at a 50ms cutoff re-ran the directive, the lease round trip, the host republish and an ERROR twenty times a second |
 | state-root watch (cmd/zettel/rootwatch.go `rootWatch`) | none: the kernel's report | none | a SERVING daemon verifies what it owns on disk (`daemonaddr.Claim.Verify`) once its watch is taken and at every change the kernel reports to the state root (`daemon.lock` removed or replaced among them), its parent and `daemon.addr` (`kernelevent.Follow`; never a lock file itself, since a watch's descriptor closing drops this process's record lock on the file: the watch's source is built by `followRootPaths` alone, which PANICS on any path that is one of the daemon's lock files, `daemonaddr.LockFiles` by cleaned path (the boot claim `daemon.lock`, the serving lock `daemon.serving`, its life lock `daemons/<instance>.lock` and that lock's pending name `<instance>.lock.pending`), or carries a lock file's name (`daemonaddr.LockKindOf`); `TestOnlyFollowRootPathsBuildsTheRootWatchsSource` keeps every other follow out of the package): the state root is the directory it bound in, `daemon.lock` is the inode its record lock holds, and `daemon.addr` (while published) names its address. A loss is ERROR `daemon.cmd.state_root` naming what vanished, the serving lifetime ends, and the process exits non-zero with `stood down: <loss>`. A check that cannot tell is ERROR and the next change checks again; a watch the host's shortage of open files refused is ERROR, retried until it stands and then checked again (`kernelevent.Follow`); any other watch failure is ERROR and the root goes unwatched. A daemon whose root is deleted otherwise serves on forever, and a second daemon booting on a recreated root takes a `daemon.lock` inode the first one's record lock does not conflict with |
 | `rootLossShimStopBound` (cmd/zettel/shimstop.go) | `drain.DefaultStandBound`, per forced stop | none | on a STATE-ROOT-LOSS stand-down ONLY (`standDownReason` `standDownStateRootLost`), the daemon force-stops every shim it supervises before exiting: each held session through `Fleet.KillSession(force)` (walked from `Fleet.Workspaces`, the in-memory map, never the store), then `Supervisor.StandDownEverySpawn` for spawns still in flight, the latch raised first; each stop gets this bound. Nothing can adopt a shim whose root is gone, because adoption goes through the store and state under that root. The outcome is INFO `daemon.cmd.state_root` with `stopped`, or ERROR naming every shim that would not stop. An orderly exit (`standDownOrderly`: drain deadline, signal) and a handover (`standDownHandover`) leave the shims for adoption, unchanged. The integration suite holds the fakeshim's kernel exit event inside 200ms of the daemon's exit |
-| `handovercheck.Bound` (internal/handovercheck) | 60s | `handovercheck.New`'s bound (tests only) | the WHOLE handover check a merge gate runs once a landing's suites pass: the tip's source read out of git, the tip's and the branch's state probes built (`-p 2`, `GOMAXPROCS=2`), and the four probe runs over the whole corpus. MEASURED 2026-12-05, High Power Mode, load average 11-12, the branch changing wsm: 6.9-7.1s with the build cache warm, 21.8s (32.8 CPU-s) with it empty; about 2.75 times the worst case. A check past it fails the merge as the check's own failure, naming the bound |
+| `handovercheck.Bound` (internal/handovercheck) | 2m | `handovercheck.New`'s bound (tests only) | the WHOLE handover check a merge runs beside its test gate: the tip's source read out of git, the tip's and the branch's state probes built (`-p 2`, `GOMAXPROCS=2`), and the four probe runs over the whole corpus. MEASURED 2026-12-24 at a load average of 75-86, as a gate beside it makes it: 11.7s and 19.5s with the build cache warm, 45.7s with it empty; about 2.6 times the worst case. A check past it fails the merge as the check's own failure, naming the bound |
 | `promptroute.DefaultForwardBound` | 64s | `promptroute.Deps.ForwardBound` (tests only) | ONE of the daemon's own prompts submitted to the daemon that serves its workspace: `rollout.DefaultAdoptionWaitBound` (54s: `landingbound.Transfer`, 34s, for the landing or the merge queue lead's finish the transfer waits out, and 20s for the adoption), which that daemon may first spend waiting for the workspace, plus the 10s every client gives `SubmitPrompt`. Its expiry is the submission's error. |
 | `forkpeer.DefaultAnswerBound` | `rollout.DefaultAdoptionWaitBound` + `workspace.DefaultForkConnectBound` + `workspace.DefaultForkHoldBound` (69.5s) | `forkpeer.Deps.AnswerBound` (tests only) | ONE answer about a fork's parent from the other daemon that serves it, which may first wait out its adoption of the parent, its connection to the parent's shim, and another fork's hold. Not in the sum: whatever else keeps the answer there (a bounce, a prompt being delivered, the parent's vendor restarting at a rollback's cut). Its expiry is ERROR and refuses the fork |
 | `forkpeer.DefaultLeaveBound` | 8s | `forkpeer.Deps.LeaveBound` (tests only) | a fork's wait for a daemon that stopped serving to exit, after which its serving rows name nobody and where the parent went is read again. MEASURED over the 9 exits logged in the 5 days to 2026-12-24 (`since_serving_stopped_ms`): median 2.5s, worst 2.8s; about 3 times the worst. Its expiry is ERROR and refuses the fork |
@@ -1641,8 +1641,10 @@ Owner rulings, 2026-09-30 (`internal/merge`; the contract is
   (streamed per suite into `<state>/merge-logs/<lease>-tests-<round>.log`);
   fixing attempts x/y under ONE bound (`MaxFixAttempts`), the last failing
   attempt failing the merge in tests (the gate and remediation contract below); committing -- a moved target STARTS
-  OVER, else the non-ff merge commit is made in a detached scratch tree
-  (`<state>/merge-trees/`), every commit from the tip to it is checked to be
+  OVER, else the merge commit is made of the gated head's own tree with
+  nothing checked out (`gitclient.CommitMerge`, which first asserts that the
+  head descends from the tip and keeps the repository's commit signing,
+  signature check and merge hooks), every commit from the tip to it is checked to be
   authored and committed by the global git identity (`identity.go`; any other
   identity, an outside contributor's included, FAILS the merge in other with
   the target unmoved; a deploy with no local merge lands nothing here and is not
@@ -1874,7 +1876,8 @@ gate governor are gone.
     (`dequeue` -> `dropPendingResume`): its entry, its merge lease and its
     progress record go in ONE transaction (`wsm.DropAdmittedMerge`, the owner
     of "a merge lease stands with exactly one queue entry", which
-    `bindMergeHold` relies on), its scratch trees are swept, and its bubble
+    `bindMergeHold` relies on), the scratch trees a daemon before 2026-12-24
+    made for it under `<state>/merge-trees/` are swept, and its bubble
     ends with the running sentence. A failed drop changes nothing and leaves
     it to resume. `dropQueued` refuses an admitted entry with no run and no
     resume here, at ERROR, rather than leave its lease over no entry.
@@ -4314,7 +4317,9 @@ outlived every daemon generation and exhausted the kernel's network buffers
 
 The git client's tests pin argv, env scrubbing, `-C` selection and output
 parsing against a scripted fake `git`; they can no longer prove git's OWN
-behavior: that a `--no-ff` merge yields a two-parent commit, that the
+behavior: that `commit-tree` records the parents and the tree it is given,
+that `git hook run` gives a merge hook what `git merge` would, that
+`verify-commit` honors `gpg.minTrustLevel`, that the
 landed range equals the source branch, that a conflicted merge leaves
 unmerged index entries and MERGE_HEAD, that a revert removes the content
 in one commit, that `worktree prune` clears a stale registration, the
@@ -4323,7 +4328,7 @@ exact `status --porcelain` markers, that git honors GIT_DIR over `-C`, that
 branch's own tree, that `update-ref -d <ref> <old>` refuses a moved ref, and
 real-git version compatibility (`rev-list --no-commit-header` needs
 git >= 2.33, `merge-tree --write-tree` needs git >= 2.38, `worktree list -z`
-needs git >= 2.36). Those are e2e facts now (the project lead's suite).
+and `hook run` need git >= 2.36). Those are e2e facts now (the project lead's suite).
 
 ## Performance lessons (living document)
 

@@ -211,6 +211,72 @@ func TestAPassUnderAFailuresDigestPromotesItToARaceFinding(t *testing.T) {
 	}
 }
 
+// TestAGatesPassesAreAnsweredInTheirOrder is one gate's passes together:
+// those of tests with no candidate change nothing, and the rest answer in the
+// order they were given.
+func TestAGatesPassesAreAnsweredInTheirOrder(t *testing.T) {
+	// Arrange
+	s, _ := testStore(t)
+	repo, elsewhere := RepoKey(t.TempDir()), RepoKey(t.TempDir())
+	ref := func(test string) RaceFindingRef { return RaceFindingRef{Suite: "daemon", Test: test} }
+	failure := func(test, digest string) GateTestFailure {
+		return GateTestFailure{Ref: ref(test), InputsDigest: digest, Merge: "merge-a", FailedAt: instant}
+	}
+	recordFailures(t, s, repo, failure("TestB", "b1"), failure("TestA", "a1"), failure("TestC", "c1"), failure("TestD", "d1"))
+	recordFailures(t, s, elsewhere, failure("TestNeverFailed", "n1"))
+	passes := []TestPass{
+		{Ref: ref("TestNeverFailed"), InputsDigest: "n1"},
+		{Ref: ref("TestD"), InputsDigest: "d2"},
+		{Ref: ref("TestB"), InputsDigest: "b1"},
+		{Ref: RaceFindingRef{Suite: "e2e", Test: "TestA"}, InputsDigest: "a1"},
+		{Ref: ref("TestA"), InputsDigest: "a1"},
+		{Ref: ref("TestC"), InputsDigest: "c2"},
+	}
+
+	// Act
+	got, err := s.PromoteRaces(context.Background(), repo, passes)
+
+	// Assert
+	if err != nil {
+		t.Fatalf("PromoteRaces: %v", err)
+	}
+	var promoted, unmatched []string
+	for _, p := range got.Promoted {
+		promoted = append(promoted, p.Finding.Ref.String())
+	}
+	for _, u := range got.Unmatched {
+		unmatched = append(unmatched, u.Pass.Ref.String())
+	}
+	if want := []string{"daemon/TestB", "daemon/TestA"}; !slices.Equal(promoted, want) {
+		t.Errorf("promoted = %v, want %v", promoted, want)
+	}
+	if want := []string{"daemon/TestD", "daemon/TestC"}; !slices.Equal(unmatched, want) {
+		t.Errorf("unmatched = %v, want %v", unmatched, want)
+	}
+}
+
+// TestOnlyAPassWhoseTestFailedInAGateGoesOn pins what keeps a gate of 95,000
+// passes to one read: the passes that go on to a step are those whose test has
+// a candidate in the repository.
+func TestOnlyAPassWhoseTestFailedInAGateGoesOn(t *testing.T) {
+	// Arrange
+	candidates := []raceCandidate{{ref: raceTest, digest: "d1", merge: "merge-a"}, {ref: raceTest, digest: "d2", merge: "merge-b"}}
+	other := TestPass{Ref: RaceFindingRef{Suite: "daemon", Test: "TestOther"}, InputsDigest: "d1"}
+	matching, stale := passUnder("d2"), passUnder("d3")
+
+	// Act
+	steps := planRaces(candidates, []TestPass{other, stale, other, matching})
+
+	// Assert
+	var got []TestPass
+	for _, step := range steps {
+		got = append(got, step.pass)
+	}
+	if !slices.Equal(got, []TestPass{stale, matching}) {
+		t.Fatalf("the passes that go on = %+v, want the two of the failed test", got)
+	}
+}
+
 func TestAPromotedFailureIsForgottenAsACandidate(t *testing.T) {
 	// Arrange
 	s, _ := testStore(t)

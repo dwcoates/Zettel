@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -2363,6 +2364,47 @@ func TestASnapshotCommitsOnTopOfHEAD(t *testing.T) {
 	}
 }
 
+func TestCommitTreeOfTwoParentsRecordsTheSecondsTree(t *testing.T) {
+	// Arrange.
+	s, repo, dir := world(t)
+	base := repo.BranchHeads["main"]
+	repo.AddBranch("feature", base)
+	head := s.AddCommit(repo, "feature", "feature work", []string{base}, []string{"f.txt"})
+
+	// Act.
+	got := Run(s, "/", []string{"-C", dir, "commit-tree", "-p", base, "-p", "feature", "-m", "merge feature", "feature^{tree}"})
+
+	// Assert.
+	c := s.Commits[strings.TrimSpace(got.Stdout)]
+	if got.Exit != 0 || c == nil {
+		t.Fatalf("commit-tree = %+v, want a commit", got)
+	}
+	if !slices.Equal(c.Parents, []string{base, head.SHA}) || c.TreeOf() != head.TreeOf() || c.Subject != "merge feature" || !slices.Equal(c.Paths, head.Paths) {
+		t.Fatalf("the commit = %+v, want the merge of %s onto %s with the head's tree", c, head.SHA, base)
+	}
+	if repo.BranchHeads["main"] != base || repo.BranchHeads["feature"] != head.SHA {
+		t.Fatalf("branches = %v, want none moved", repo.BranchHeads)
+	}
+}
+
+func TestRevParseNamesSeveralGitPathsALineEach(t *testing.T) {
+	// Arrange.
+	s, repo, dir := world(t)
+	wt := filepath.Join(filepath.Dir(dir), "wt")
+	if got := Run(s, "/", []string{"-C", dir, "worktree", "add", "-b", "feature", wt, "main"}); got.Exit != 0 {
+		t.Fatalf("worktree add = %+v", got)
+	}
+
+	// Act.
+	got := Run(s, "/", []string{"-C", wt, "rev-parse", "--git-path", "hooks/commit-msg", "--git-path", "rebase-merge"})
+
+	// Assert: hooks are the repository's, a rebase the worktree's own.
+	want := filepath.Join(repo.CommonDir, "hooks", "commit-msg") + "\n" + filepath.Join(repo.CommonDir, "worktrees", "wt", "rebase-merge") + "\n"
+	if got.Exit != 0 || got.Stdout != want {
+		t.Fatalf("rev-parse = %+v, want %q", got, want)
+	}
+}
+
 func TestWriteTreeOfADirtyWorktreeDiffersFromHEADs(t *testing.T) {
 	// Arrange.
 	s, repo, dir := world(t)
@@ -2383,6 +2425,9 @@ func TestOnlyTheModeledSnapshotFormsAreAnswered(t *testing.T) {
 		{"read-tree", "main"},
 		{"add", "file.txt"},
 		{"commit-tree", "tree", "-m", "x"},
+		{"commit-tree", "-p", "main", "-p", "main", "-m", "x", "other^{tree}"},
+		{"commit-tree", "-p", "main", "-p", "nope", "-m", "x", "nope^{tree}"},
+		{"rev-parse", "--git-path", "hooks/commit-msg", "--other", "x"},
 	}
 	for _, subject := range cases {
 		t.Run(strings.Join(subject, " "), func(t *testing.T) {

@@ -2,8 +2,8 @@
 // lock (fcntl), held by the PROCESS that took it. The boot claim and the
 // serving lock (daemonaddr), the merge queue's per-repository lock, the
 // landed-worktree reaper's and the held-prompt ingress's sweep locks, the
-// merge workspaces' worktree lock and the news digest's run lock all go
-// through it.
+// merge workspaces' worktree lock, the locks of the handover checks' work
+// directories and the news digest's run lock all go through it.
 //
 // A RECORD LOCK, NOT AN flock, because a record lock belongs to a process and
 // an flock to an open file description. An flock is held for as long as ANY

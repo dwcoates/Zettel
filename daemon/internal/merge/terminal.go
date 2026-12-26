@@ -494,8 +494,8 @@ func (r *run) stopped(ctx context.Context, err error) bool {
 // failed, abandoned (a dequeue, an evict, its workspace closed), stopped --
 // comes through it, and it gives back everything the run held, in the one
 // order that is safe: the output address, the occupancy, the lease, the
-// displaced turn, the queue entry, the landed worktree, the queue's tree, and
-// the repository's slot and lock. It fires the self-reload last.
+// displaced turn, the queue entry, the landed worktree, and the repository's
+// slot and lock. It fires the self-reload last.
 //
 // terminal, when set, publishes the run's terminal and answers the workspaces
 // it finished, none for every end but a landing's. It runs right after the
@@ -629,9 +629,7 @@ func (r *run) teardown(ctx context.Context, out outcome, terminal func() []ids.W
 				dlog.KeyWorkspaceID: string(r.ws), "worktree": r.subject.dir, "error": err.Error()})
 		}
 	}
-	// THE ONE RELEASE PATH ENDS WITH THE SLOT: the queue tree an attempt was
-	// using goes, then the repository's slot and lock.
-	r.dropTree(ctx)
+	// THE ONE RELEASE PATH ENDS WITH THE SLOT: the repository's slot and lock.
 	r.o.releaseSlot(ctx, r)
 	r.o.redrawQueue(ctx, r.repo)
 	r.selfReload(ctx, out)
@@ -770,12 +768,14 @@ func (r *run) cleanupLanded(ctx context.Context, log dlog.Logger) {
 // THE BOUND IS A LARGE MULTIPLE OF THE WORK IT COVERS. Everything it waits for
 // is local: two SQLite writes (merged_at, closed), the roster republish, the
 // lease release and the queue entry's removal — tens of milliseconds on a
-// healthy machine, and a worktree removal on top of that for a landing — then
-// the redraws under way, which the drain cuts (stopRedraws), so each is one row
-// and one read at most. Two seconds is deliberately the same order as
-// shutdownGrace, so the whole orderly exit stays a predictable few seconds
-// rather than an unbounded wait on work the next boot does anyway: it redraws
-// every queue (Recover).
+// healthy machine, and a worktree removal on top of that for a landing. A run
+// cut while its handover check goes on also kills the check and removes its work
+// directory, 0.23s for the tip's whole source at a load average of 107
+// (2026-12-24). Then come the redraws under way, which the drain cuts
+// (stopRedraws), so each is one row and one read at most. Two seconds is
+// deliberately the same order as shutdownGrace, so the whole orderly exit stays
+// a predictable few seconds rather than an unbounded wait on work the next boot
+// does anyway: it redraws every queue (Recover).
 const TerminalDrainBound = landingbound.TerminalDrain
 
 // terminal is one run's registered terminal work: the stamps and the teardown

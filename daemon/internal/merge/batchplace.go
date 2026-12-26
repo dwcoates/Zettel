@@ -262,7 +262,6 @@ func (r *run) bringIn(ctx context.Context, tip, targetBranch string) (outcome, b
 	message := mergeMessage(targetBranch, r.subject.branch)
 	settle := r.drawCommitting(ctx, round, message)
 	commit, failure, err := r.mergeOnto(ctx, tip, head, message)
-	defer r.dropTree(ctx)
 	if err != nil {
 		settle(failure)
 		return outcome{}, false, err

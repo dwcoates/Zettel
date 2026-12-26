@@ -294,7 +294,7 @@ func TestAnAdmittedMergeWaitsForTheWorkspaceToFallFree(t *testing.T) {
 				case <-done:
 					t.Fatal("the merge ran to its end without waiting for the busy workspace to fall free")
 				}
-				if h.git.seen("merge_no_ff") {
+				if h.git.seen("commit_merge") {
 					t.Fatal("the merge ran its git while the workspace was still busy")
 				}
 				h.mu.Lock()
@@ -313,8 +313,8 @@ func TestAnAdmittedMergeWaitsForTheWorkspaceToFallFree(t *testing.T) {
 			if got := h.freeness.awaits(); got != tt.wantAwaits {
 				t.Fatalf("freeness waits = %d, want %d", got, tt.wantAwaits)
 			}
-			if got := h.git.seen("merge_no_ff"); got != tt.wantLanded {
-				t.Fatalf("the merge ran merge_no_ff = %v, want %v", got, tt.wantLanded)
+			if got := h.git.seen("commit_merge"); got != tt.wantLanded {
+				t.Fatalf("the merge ran commit_merge = %v, want %v", got, tt.wantLanded)
 			}
 			for _, record := range h.logs.Records() {
 				if record.Level == tt.wantLevel && record.Operation == tt.wantOp &&

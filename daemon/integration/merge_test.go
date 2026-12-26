@@ -82,8 +82,8 @@ func TestUpdateMergeQueueEvictRemovesOneWorkspacesQueuedMerge(t *testing.T) {
 	t.Parallel()
 	// Arrange
 	_, behind, _, _ := mergeBlockedQueueFixture(t)
-	// The sweep covers every test; the declared records are evidence of the merge conflict the test stages, the queued merge the test abandons.
-	behind.d.ExpectWarnings("daemon.gitclient.merge_no_ff", "daemon.merge.drop_queued", "daemon.merge.merge_tab")
+	// The sweep covers every test; the declared records are evidence of the queued merge the test abandons.
+	behind.d.ExpectWarnings("daemon.merge.drop_queued", "daemon.merge.merge_tab")
 	roster := behind.d.WatchRoster()
 	awaitRoster(t, behind.d, roster, "the behind workspace queued", func(r *frontendv1.RosterPush) bool {
 		return rosterRow(r, behind.ws.GetId()).GetMergeQueued() != nil
@@ -272,6 +272,24 @@ func TestALandedMergeIsSeenByEveryObserver(t *testing.T) {
 		}
 		if len(merges) != 0 {
 			t.Errorf("merge banners %q, want none: a landed merge raises no banner", merges)
+		}
+	})
+	t.Run("the merge commit was made with nothing checked out", func(t *testing.T) {
+		made := 0
+		var checkouts [][]string
+		for _, call := range d.Git.Calls() {
+			switch args := strings.Join(call.Args, " "); {
+			case strings.Contains(args, " commit-tree -p "):
+				made++
+			case strings.Contains(args, " worktree add --detach "), strings.Contains(args, " merge --no-ff "):
+				checkouts = append(checkouts, call.Args)
+			}
+		}
+		if made != 1 {
+			t.Errorf("git made %d merge commits of the branch's own tree, want one", made)
+		}
+		if len(checkouts) != 0 {
+			t.Errorf("git checked a tree out for the merge commit: %v", checkouts)
 		}
 	})
 
