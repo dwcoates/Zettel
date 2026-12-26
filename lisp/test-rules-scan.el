@@ -192,7 +192,19 @@ what reads a file, whatever file the test is in."
     ("test-test-helpers.el" zettel-workspace-test-helpers-file-forms-reads-every-top-level-form
      "tests the shared reader itself on a file the test writes")
     ("test-test-helpers.el" zettel-workspace-test-helpers-file-forms-answers-nil-for-an-empty-file
-     "tests the shared reader itself on a file the test writes"))
+     "tests the shared reader itself on a file the test writes")
+    ("test-loader.el" zettel-workspace-config-test-load-instants/are-the-first-loads
+     "evaluates loader.el's two definitions again, as a reload of the whole file would")
+    ("test-zettel-prepare.el" zettel-test-prepare-puts-an-index-in-place-that-a-start-can-use
+     "prepares a checkout and a home the test writes into a temporary directory")
+    ("test-zettel-prepare.el" zettel-test-prepare-by-two-at-once-leaves-an-index-that-can-be-used
+     "the same temporary checkout and home")
+    ("test-zettel-prepare.el" zettel-test-prepare-that-fails-leaves-the-earlier-index
+     "the same temporary checkout and home")
+    ("test-zettel-prepare.el" zettel-test-prepare-sweep-removes-what-nothing-uses
+     "lists the temporary directory the test writes; `index.el' is the data file under test")
+    ("test-zettel-prepare.el" zettel-test-prepare-check-command-prints-how-the-start-stands
+     "the same temporary checkout and home"))
   "Every test outside the rule suite allowed to read elisp source: (FILE TEST
 REASON).
 A nil TEST allows every test of FILE.")

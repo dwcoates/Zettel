@@ -7,7 +7,7 @@
 ;;; Code:
 
 (require 'ert)
-(load (expand-file-name "test-helpers.el" (file-name-directory (or load-file-name buffer-file-name))) nil t)
+(require 'test-helpers (expand-file-name "test-helpers.el" (file-name-directory (or load-file-name buffer-file-name))))
 (load (expand-file-name "user-config.el" (file-name-directory (or load-file-name buffer-file-name))) nil t)
 (defvar zettel-init-checkout)
 (let ((zettel-init-checkout (expand-file-name "../" (file-name-directory (or load-file-name buffer-file-name)))))
@@ -275,11 +275,14 @@ It does so between this one's writing its index and moving it into place."
     (let ((rename (symbol-function 'rename-file)) (native-comp-enable-subr-trampolines nil) others)
       (zettel-test-prepare--with-stand-ins nil
         (cl-letf (((symbol-function 'rename-file)
-                   (lambda (&rest args)
-                     (cl-letf (((symbol-function 'rename-file) rename))
-                       (zettel-prepare)
-                       (setq others (plist-get (zettel-prepared-current) :directory)))
-                     (apply rename args))))
+                   ;; The compiler renames what it writes too, and one compile
+                   ;; inside another would kill the buffer the outer one is in.
+                   (lambda (file newname &rest args)
+                     (when (equal newname (concat prepared "index.el"))
+                       (cl-letf (((symbol-function 'rename-file) rename))
+                         (zettel-prepare)
+                         (setq others (plist-get (zettel-prepared-current) :directory))))
+                     (apply rename file newname args))))
           (zettel-prepare)))
       (let ((index (zettel-prepared-current)))
         (should index)
