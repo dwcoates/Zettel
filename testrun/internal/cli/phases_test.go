@@ -758,6 +758,37 @@ func TestACutRunOfTwoPhasesEndsInterrupted(t *testing.T) {
 	}
 }
 
+func TestARunCutBetweenItsPhasesSaysWhatPlanningTheOthersMet(t *testing.T) {
+	// Arrange: planning the others fails once the first phase has passed, as
+	// the run is cut.
+	p := newPhased(t, nil)
+	passed := make(chan struct{})
+	p.reuse.recording = func([]string) { close(passed) }
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	p.reuse.decide = func(suite string) error {
+		if suite != "daemon" {
+			return nil
+		}
+		<-passed
+		cancel()
+		return errors.New("go list timed out")
+	}
+	a, err := ParseArgs([]string{"--module", p.module, "--suites", "store,daemon", "--first", "store"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	code := Run(ctx, p.deps, a)
+
+	// Assert
+	want := "the suites that did not run would not all have been planned either: deciding which units an earlier run's pass covers failed: go list timed out"
+	if code != 130 || !slices.Equal(p.exec.ran, []string{"store"}) || !strings.Contains(p.out.String(), want) {
+		t.Fatalf("exit = %d, ran %v, stdout:\n%s\nwant 130 after store alone, saying %q", code, p.exec.ran, p.out, want)
+	}
+}
+
 func TestAProfilingRunOfTwoPhasesProfilesBoth(t *testing.T) {
 	// Arrange
 	p := newPhased(t, nil)

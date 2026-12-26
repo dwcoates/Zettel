@@ -297,6 +297,7 @@ func (j job) phases(ctx context.Context, selected []roster.Suite, hist *history.
 func (j job) settlePlan(ctx context.Context, next *ahead, suites []roster.Suite) (job, planned, error) {
 	<-next.done
 	if err := ctx.Err(); err != nil {
+		next.drop(j.d.Log)
 		return job{}, planned{}, err
 	}
 	log, problem := j.d.Log, next.problem()
