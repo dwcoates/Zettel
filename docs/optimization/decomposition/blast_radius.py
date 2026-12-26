@@ -35,10 +35,11 @@ import statistics
 import subprocess
 import sys
 from collections import Counter, defaultdict
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import divide_replay
 import protobuf_replay
 import split_replay
 
@@ -75,7 +76,8 @@ class Commit:
     at: str = ""
     # The declarations each production package changed; "" is one it could not name.
     changed: dict[str, set[str]] = field(default_factory=lambda: defaultdict(set))
-    tests: set[str] = field(default_factory=set)
+    # The test files it changed, by package.
+    tests: dict[str, set[str]] = field(default_factory=lambda: defaultdict(set))
 
 
 def short(path: str) -> str:
@@ -135,7 +137,7 @@ def parse_commit(entry: str) -> Commit:
             path = line.rsplit(" b/", 1)[1].removeprefix("daemon/")
             package, test = path.rpartition("/")[0], path.endswith("_test.go")
             if test:
-                commit.tests.add(package)
+                commit.tests[package].add(path.rpartition("/")[2])
             else:
                 commit.changed[package]
             continue
@@ -366,6 +368,40 @@ def simulate_split(packages: dict[str, Package], homes: dict[str, dict[str, str]
         package.imports.intersection_update(packages)
 
 
+def declarations(text: str) -> Iterator[str]:
+    """The top-level declarations of a Go file, spelled as a commit's are."""
+    block = False
+    for line in text.splitlines():
+        if found := DECLARATION.match(line):
+            block = bool(found["block"])
+            if name := declared(found):
+                yield name
+        elif block and (member := MEMBER.match(line)):
+            yield member[1]
+
+
+def print_division(name: str, commits: list[Commit], go: int, reads: dict[str, set[str]], packages: dict[str, Package],
+                   moves: dict[tuple[str, str], str], cpu: dict[str, float]) -> None:
+    """What cutting the package NAME in two could save at most (divide_replay.py)."""
+    if name not in reads:
+        sys.exit(f"--divide {name}: no package of that name has tests")
+    alone = []
+    for commit in commits:
+        changed = defaultdict(set)
+        for package, names in commit.changed.items():
+            for each in names or {""}:
+                changed[present_home(package, each, moves)].add(each)
+        edited = {test for package, tests in commit.tests.items() if present_home(package, "", moves) == name for test in tests}
+        if (name in changed or edited) and not changed.keys() & (reads[name] - {name}):
+            alone.append((changed[name], edited))
+    division = divide_replay.divide(packages[name].directory, alone, declarations)
+    runs, part = division.best()
+    cost = cpu.get(name, 0) / go
+    print(f"\n{name} cut in two: {len(alone)} landings edit it and nothing else it links, {len(alone) * cost:.1f} CPU-seconds a commit."
+          f"\nThe best cut found spares {runs * cost:.1f} of them, with nothing shared and the contract free. Its smaller half:"
+          f"\n  {', '.join(sorted(min(part, division.shares.keys() - part, key=len)))}")
+
+
 def check_records(directory: Path, reads: dict[str, set[str]], packages: dict[str, Package], schema: protobuf_replay.Schema) -> None:
     """Holds the messages this gives each test to those in the runner's newest record of it."""
     records = {name: json.loads(path.read_text()) for name in reads
@@ -400,6 +436,8 @@ def main() -> None:
                         help="replay as if these packages did not themselves import a package under these prefixes")
     parser.add_argument("--split", action="append", default=[], type=Path, metavar="SPEC",
                         help="replay as if the moves of this list, in movedecls' form, had been made")
+    parser.add_argument("--divide", action="append", default=[], metavar="PACKAGE",
+                        help="say what cutting this package in two could save at most")
     parser.add_argument("--unname", action="append", default=[], metavar="PACKAGE:MESSAGES",
                         help="replay as if this package named none of these messages, such as frontend.v1.FeedRow")
     parser.add_argument("--widest", type=int, default=0, metavar="N",
@@ -428,7 +466,8 @@ def main() -> None:
     daemon = closure({name for name in packages if name.startswith(("cmd/", INTEGRATION))}, packages)
     cpu = {} if args.without_cpu else read_cpu(args.window)
 
-    landings = replay(read_commits(args.since, args.until), protobuf_replay.changed_symbols(ROOT, args.since, args.until), packages, moves)
+    commits = read_commits(args.since, args.until)
+    landings = replay(commits, protobuf_replay.changed_symbols(ROOT, args.since, args.until), packages, moves)
     go = [landing for landing in landings if landing.production or landing.tests]
     if not go:
         sys.exit(f"no commit since {args.since} touches the daemon's Go")
@@ -448,6 +487,8 @@ def main() -> None:
         print("\nThe costliest unit tests: CPU-seconds a run, how often a commit reruns them by Go alone and with protobuf, the first by the last:")
         for name in sorted(tested, key=lambda name: -cpu.get(name, 0) * rate[name])[: args.costliest]:
             print(f"  {name:32} {cpu.get(name, 0):6.1f}   {100 * by_go_alone[name]:3.0f}%   {100 * rate[name]:3.0f}%   {cpu.get(name, 0) * rate[name]:5.1f}")
+    for name in args.divide:
+        print_division(name, commits, len(go), reads, packages, moves, cpu)
     if args.widest:
         print_widest(args.widest, landings, by_go, reads, packages, schema)
     whole = sum(bool(landing.production & daemon) or INTEGRATION in landing.tests for landing in go)
