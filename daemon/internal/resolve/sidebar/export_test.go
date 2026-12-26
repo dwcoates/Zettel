@@ -9,6 +9,15 @@ import (
 // written at.
 var RenderLevel = renderLevel
 
+// SortWorkspaces exposes sortWorkspaces to the external test package.
+var SortWorkspaces = sortWorkspaces
+
+// SortRepositories exposes sortRepositories to the external test package.
+var SortRepositories = sortRepositories
+
+// SortSubsections exposes sortSubsections to the external test package.
+var SortSubsections = sortSubsections
+
 // SortMergedNewestFirst exposes sortMergedNewestFirst to the external test
 // package.
 var SortMergedNewestFirst = sortMergedNewestFirst

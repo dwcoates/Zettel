@@ -87,21 +87,48 @@ func TestRosterOrdersChildrenTheSameWayWithinTheirParent(t *testing.T) {
 	}
 }
 
-func TestRosterNeverReordersTheRegistrysSlice(t *testing.T) {
-	// Arrange.
-	r, _ := newResolver(t)
-	given := []wsm.Workspace{
-		prioritized(workspace("w3", "three"), wsm.PriorityP3),
-		prioritized(workspace("w1", "one"), wsm.PriorityP1),
+// Every sort answers a copy: the slice belongs to the registry's caller.
+func TestTheSortsNeverReorderTheirCallersSlice(t *testing.T) {
+	// Arrange: the given order contradicts every sort.
+	early, late := placed(workspace("w-early", "early"), 2), placed(workspace("w-late", "late"), 1)
+	early.MergedAt, early.BackloggedAt = at(0), at(0)
+	late.MergedAt, late.BackloggedAt = at(time.Hour), at(time.Hour)
+	workspaces := []wsm.Workspace{early, late}
+	workspaceName := func(ws wsm.Workspace) string { return ws.Name }
+
+	// Act and assert, in sortsACopy.
+	t.Run("roster order", func(t *testing.T) {
+		sortsACopy(t, sidebar.SortWorkspaces, workspaces, workspaceName)
+	})
+	t.Run("newest merge first", func(t *testing.T) {
+		sortsACopy(t, sidebar.SortMergedNewestFirst, workspaces, workspaceName)
+	})
+	t.Run("newest hide first", func(t *testing.T) {
+		sortsACopy(t, sidebar.SortBackloggedNewestFirst, workspaces, workspaceName)
+	})
+	t.Run("repositories by place", func(t *testing.T) {
+		sortsACopy(t, sidebar.SortRepositories,
+			[]wsm.Repository{{Name: "early", Place: 2}, {Name: "late", Place: 1}},
+			func(repo wsm.Repository) string { return repo.Name })
+	})
+	t.Run("subsections by place", func(t *testing.T) {
+		sortsACopy(t, sidebar.SortSubsections,
+			[]wsm.Subsection{{Name: "early", Place: 2}, {Name: "late", Place: 1}},
+			func(sub wsm.Subsection) string { return sub.Name })
+	})
+}
+
+// sortsACopy fails unless SORT puts the second of the two GIVEN first in its
+// answer and leaves GIVEN as it stood.
+func sortsACopy[T any](t *testing.T, sort func([]T) []T, given []T, name func(T) string) {
+	t.Helper()
+	first, second := name(given[0]), name(given[1])
+
+	if got := name(sort(given)[0]); got != second {
+		t.Fatalf("first = %q, want %q: the sort moved nothing, so this proves nothing", got, second)
 	}
-	reg := registry(given...)
-
-	// Act.
-	r.SetRegistry(reg)
-
-	// Assert: the slice belongs to the registry's caller.
-	if reg.Workspaces[0].Name != "three" {
-		t.Fatal("the resolver sorted its caller's memory")
+	if got := name(given[0]); got != first {
+		t.Fatalf("the caller's slice starts with %q, want %q: the sort reordered it", got, first)
 	}
 }
 
