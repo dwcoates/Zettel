@@ -241,7 +241,7 @@ func TestOnlyTheReplacementsNothingWaitsOnWaitBehindAMerge(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(string(tc.reason), func(t *testing.T) {
 			// Act
-			got := tc.reason.waitsBehindAMerge()
+			got := tc.reason.WaitsBehindAMerge()
 
 			// Assert
 			if got != tc.waits {

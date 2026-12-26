@@ -44,10 +44,6 @@ import (
 // its way answers in milliseconds.
 const detachCallBound = 25 * time.Second
 
-// ErrTakenAway is ShimFleet.TakeUp's answer when the workspace's session was
-// stopped while it moved: nothing is left to serve.
-var ErrTakenAway = errors.New("rollout: the session was stopped while it moved to a new shim")
-
 // carried is how carryWork left the session.
 type carried int
 

@@ -51,73 +51,6 @@ import (
 	"zettel/logging/clock"
 )
 
-// RelaunchReason names why the bounce engine was invoked. The engine is one
-// path; the reason is what the log and the hold record say.
-type RelaunchReason string
-
-// waitsBehindAMerge reports whether an unforced bounce for this reason waits
-// for a merge holding the workspace to release it, rather than ending the
-// merge's run: true for the replacements nothing is waiting on (a stale build,
-// a stale skill set), which owe the session only a fresher process.
-func (r RelaunchReason) waitsBehindAMerge() bool {
-	return r == ReasonBuildStale || r == ReasonSkillsChanged || r == ReasonRename
-}
-
-// carriesWork reports whether a bounce for this reason may hand the session's
-// running work to its fresh shim instead of waiting for it to end: true for the
-// replacements that want only a fresher shim process. Every other reason wants
-// what the vendor process holds gone too (its skills, its account, its
-// directory, its dead query), and only its end gives that.
-func (r RelaunchReason) carriesWork() bool {
-	return r == ReasonBuildStale || r == ReasonShimLogCeiling
-}
-
-// movesFirst reports whether the bounce moves the workspace before its
-// replacement shim is spawned: a rename's move, which changes the directory
-// the shim is spawned in, so it stands the old shim down first and
-// prelaunches only once the workspace stands where it moved.
-func (r RelaunchReason) movesFirst() bool {
-	return r == ReasonRename
-}
-
-// The bounce reasons.
-const (
-	// ReasonBuildStale is the build-staleness bounce: the shim reports a build
-	// that is not the installed bundle's.
-	ReasonBuildStale RelaunchReason = "build_stale"
-	// ReasonSkillsChanged is a session whose vendor's skill set went stale on
-	// disk (conversation.v1.SessionSkillsChanged): the vendor loads its skills
-	// once, at its start, so only a new process loads the current set.
-	// Unforced, like a stale build, it waits for the session's next idle point.
-	ReasonSkillsChanged RelaunchReason = "skills_changed"
-	// ReasonRestartVerb is an operator's RestartWorkspace.
-	ReasonRestartVerb RelaunchReason = "restart_verb"
-	// ReasonShimLogCeiling is dlog forcing a process roll after shim.log
-	// reached its hard ceiling.
-	ReasonShimLogCeiling RelaunchReason = "shim_log_hard_ceiling"
-	// ReasonQueryDied is a session whose vendor query died: nothing in the
-	// shim restarts a query it lost, so the daemon replaces the shim, and the
-	// replacement's resume brings the session back.
-	ReasonQueryDied RelaunchReason = "query_died"
-	// ReasonHandoverTransfer is a workspace handed to a successor daemon. It is
-	// a bounce of what SERVES the workspace (the daemon), not of its shim, and
-	// it keeps the workspace drained on this daemon afterwards.
-	ReasonHandoverTransfer RelaunchReason = "handover_transfer"
-	// ReasonRename is a rename's move (zettel.v1.SetWorkspaceName): the
-	// workspace's branch and worktree directory move with its name, which
-	// needs its shim down. Unforced, it waits for the session's freeness,
-	// and behind a merge holding the workspace.
-	ReasonRename RelaunchReason = "rename"
-)
-
-// HeldMove is the move a rename owes a workspace, whose directory is held for it.
-type HeldMove struct {
-	// Apply runs the move; none owed is nothing to do.
-	Apply func(ctx context.Context) error
-	// Release lets the directory go.
-	Release func()
-}
-
 // MoveApplier runs and reads the moves renames owe (workspace.Verbs).
 type MoveApplier interface {
 	// HoldMove holds WS's directory for the move a rename owes it, waiting for
@@ -135,24 +68,6 @@ type MoveApplier interface {
 	// was left alone while another daemon might hold it. Each failure is
 	// recorded by the verbs.
 	SettleLeftDirectories(ctx context.Context)
-}
-
-// Ask is what a deploy asks of a handover or a layout restart.
-type Ask struct {
-	// Force moves every workspace at once, ending running turns.
-	Force bool
-	// DeployStartedAt is when the asking deploy began. REQUIRED: the
-	// manifest carries it to the successor, which times the whole deploy
-	// from it once it has taken over (restarttiming.DeployTotal).
-	DeployStartedAt time.Time
-	// Queued is how long the landing that asked for the deploy waited for it
-	// to begin, zero when none did. The manifest carries it to the successor,
-	// which states the landing-to-updated total (restarttiming.DeployLandedTotal).
-	Queued time.Duration
-	// HotReload is the deploy's hot reload card (hotreload.Tracker.Handoff),
-	// which the manifest carries to the successor so it goes on drawing it.
-	// Empty when the deploy draws no card.
-	HotReload []byte
 }
 
 // HotReload is the slice of the deploy's hot reload card the rollout tells.
@@ -389,22 +304,6 @@ type Controller interface {
 	// holds, what each taken-up carry leaves for after the drain: the held
 	// prompts' verdicts re-judged and the carried shim replacements asked for.
 	FinishCarries(ctx context.Context)
-}
-
-// StaleCheck is what one staleness judgement found.
-type StaleCheck struct {
-	// Stale reports that the shim's reported build is not the installed
-	// bundle's (or that it reported none).
-	Stale bool
-	// Reported and Installed are the two builds compared.
-	Reported, Installed string
-	// Bounce is the registry's decision when Stale; zero otherwise.
-	Bounce bounce.Decision
-	// Skipped names why a stale shim was not bounced again: its bounce for this
-	// very build already ran and the relaunched shim still reports it
-	// (SkippedAlreadyBounced), or that bounce is still registered or running
-	// (SkippedBounceInFlight).
-	Skipped string
 }
 
 // Deps are the controller's collaborators.
@@ -1043,12 +942,6 @@ type ShimFleet interface {
 	RaiseCarriedColdGate(ctx context.Context, ws ids.WorkspaceID, cold *conversationv1.SessionCold) error
 }
 
-// Resumed is what a resume answered.
-type Resumed struct {
-	// Cold is set when the resume answered `cold` and nothing was resumed.
-	Cold *conversationv1.SessionCold
-}
-
 // Clock is the controller's view of time; see zettel/logging/clock.
 type Clock = clock.Clock
 
@@ -1211,10 +1104,3 @@ func New(deps Deps) (Controller, error) {
 	})
 	return c, nil
 }
-
-// ErrResumeRestarted is the cause a Shims.Resume answers when a RESTART ended
-// the vendor-start retry run it was in (the workspace fleet's
-// CancelVendorStart). It is not a failed relaunch: the restart wants this
-// workspace's shim relaunched at once, so the bounce engine stands the shim it
-// just installed down and relaunches over it.
-var ErrResumeRestarted = errors.New("rollout: a restart ended the resume's vendor-start run")

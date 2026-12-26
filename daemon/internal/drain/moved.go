@@ -14,3 +14,18 @@ var (
 	EncodeReason        = deployapi.EncodeReason
 	ErrNothingScheduled = deployapi.ErrNothingScheduled
 )
+
+type (
+	CycleOutcome    = deployapi.CycleOutcome
+	WithheldTrigger = deployapi.WithheldTrigger
+)
+
+const (
+	WithheldCacheLapse = deployapi.WithheldCacheLapse
+	WithheldCollapse   = deployapi.WithheldCollapse
+)
+
+var (
+	ErrNoLiveSession = deployapi.ErrNoLiveSession
+	ErrSessionLive   = deployapi.ErrSessionLive
+)

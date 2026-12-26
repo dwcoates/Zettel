@@ -37,3 +37,4 @@ internal/drain	WithheldCacheLapse	internal/deployapi
 internal/drain	CycleOutcome	internal/deployapi
 internal/drain	ErrNoLiveSession	internal/deployapi
 internal/drain	ErrSessionLive	internal/deployapi
+internal/rollout	Survivors.adoptedSet	-	AdoptedSet

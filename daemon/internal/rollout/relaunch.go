@@ -60,8 +60,8 @@ func (c *controller) BounceShim(ctx context.Context, ws ids.WorkspaceID, reason 
 		ReplacesShim: true,
 		// The registry holds it behind a merge's lease (bounce.Request); the
 		// run's own lease check below stays for a lease taken while it ran.
-		WaitsBehindMerge: reason.waitsBehindAMerge() && !force,
-		CarriesWork:      reason.carriesWork() && !force,
+		WaitsBehindMerge: reason.WaitsBehindAMerge() && !force,
+		CarriesWork:      reason.CarriesWork() && !force,
 		Done: func(err error) {
 			switch bounce.OutcomeOf(err) {
 			case bounce.OutcomeUnregistered:
@@ -163,7 +163,7 @@ func (c *controller) shimBounce(reason RelaunchReason, force bool, endWork func(
 		// gives the bounce back unperformed, before any prelaunch, and the
 		// registry reruns it when the merge releases the lease
 		// (promptqueue OnLeaseChanged).
-		if reason.waitsBehindAMerge() && !force {
+		if reason.WaitsBehindAMerge() && !force {
 			if held, merging, err := c.deps.DB.Lease(ctx, ws); err != nil {
 				c.log.Error(opRelaunch, "could not read the workspace's lease before the unforced bounce", dlog.WithCause(fields, err))
 				return fmt.Errorf("rollout: relaunch %q: read the lease: %w", ws, err)
@@ -238,7 +238,7 @@ func (c *controller) relaunchOnce(ctx context.Context, ws ids.WorkspaceID, reaso
 	// A MOVE HOLDS THE WORKSPACE'S DIRECTORY FIRST (MoveApplier.HoldMove), and
 	// lets it go once the workspace stands where it moved.
 	var move HeldMove
-	if reason.movesFirst() {
+	if reason.MovesFirst() {
 		held, err := c.deps.Moves.HoldMove(ctx, ws)
 		if err != nil {
 			return nil, Resumed{}, fmt.Errorf("rollout: relaunch %q: hold its directory for the move: %w", ws, err)
@@ -278,7 +278,7 @@ func (c *controller) relaunchOnce(ctx context.Context, ws ids.WorkspaceID, reaso
 	// A MOVE PRELAUNCHES AFTER ITS STAND-DOWN (movesFirst): a shim is spawned
 	// in the workspace's directory, which the move is about to change.
 	var fresh shimclient.Client
-	if !reason.movesFirst() {
+	if !reason.MovesFirst() {
 		if fresh, err = c.prelaunch(ctx, ws, reason, fields); err != nil {
 			return nil, Resumed{}, err
 		}
@@ -369,7 +369,7 @@ func (c *controller) relaunchOnce(ctx context.Context, ws ids.WorkspaceID, reaso
 			// is given back at once, prompts flowing, and asked again at the
 			// idle its answer brings.
 			err = live.busy()
-		} else if live != nil && fresh != nil && reason.carriesWork() {
+		} else if live != nil && fresh != nil && reason.CarriesWork() {
 			var outcome carried
 			outcome, err = c.carryWork(ctx, ws, reason, old, fresh, live, fields)
 			if err == nil && outcome == takenUp {
@@ -407,7 +407,7 @@ func (c *controller) relaunchOnce(ctx context.Context, ws ids.WorkspaceID, reaso
 	// the replacement's own report is the one judged, whenever it arrives.
 	c.forgetReported(ws)
 
-	if reason.movesFirst() {
+	if reason.MovesFirst() {
 		// NOTHING SERVES THE WORKSPACE NOW, and its starts are held, so its
 		// branch and directory move under nothing (workspace.Verbs.HoldMove).
 		if err := move.Apply(ctx); err != nil {
@@ -842,7 +842,7 @@ func deferredBehindLease(reason RelaunchReason, force bool, err error) (sessions
 	}
 	switch held.Holder {
 	case sessionstate.HolderMerge:
-		return held.Holder, reason.waitsBehindAMerge() && !force
+		return held.Holder, reason.WaitsBehindAMerge() && !force
 	case sessionstate.HolderHibernate, sessionstate.HolderFinish:
 		// A stand-down's lease releases on the session it leaves; a finish's
 		// releases once its record is written (then the rerun finds the
