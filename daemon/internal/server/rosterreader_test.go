@@ -23,7 +23,6 @@ func editorRequest() *zettelv1.WatchWorkspaceRosterRequest {
 func sidebarNode(id string) *frontendv1.RosterOpenRow {
 	node := openNode(rowNamed(id, id), 1)
 	node.FoldCover = &frontendv1.RosterOpenRowFoldCover{}
-	node.RecencyGutter = &frontendv1.RosterOpenRowRecencyGutter{}
 	node.FoldHides = &frontendv1.RosterFoldHides{}
 	return node
 }
@@ -54,7 +53,7 @@ func sidebarOnly(tree *frontendv1.WorkspaceRoster) []string {
 		out = append(out, "backlog.spaces")
 	}
 	for _, row := range rosterwalk.OpenRows(tree) {
-		if row.FoldCover != nil || row.RecencyGutter != nil || row.FoldHides != nil {
+		if row.FoldCover != nil || row.FoldHides != nil {
 			out = append(out, "row "+rosterwalk.RowID(row.GetRow()))
 		}
 	}

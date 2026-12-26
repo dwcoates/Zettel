@@ -2160,14 +2160,14 @@ refused every prompt (`elisp.input.gate-refused gate=:restarting`) for hours.
   `docs/investigations/2026-12-23-editor-across-a-handover.md`). The daemon
   holding Emacs's own `WatchDaemon` stream stands the editor on every other
   live daemon by `RelayEditor` (`internal/server/editorrelay.go`,
-  `internal/daemonpeers`): its focus, recency reach and process stand there,
+  `internal/daemonpeers`): its focus and process stand there,
   and that daemon's events for Emacs cross back. A handover relays it before
   the announcement and, at the yield, tells Emacs to dial the successor
   (`Pusher.RelayEditors`, `Pusher.MoveEditorsToSuccessor`). A new event for
   Emacs joins both `WatchDaemonResponse` and `RelayEditorResponse`; a statement
   a daemon makes of itself goes only on Emacs's own stream (`directEditor`).
-  Why: the successor refused 581 recency reaches in 40 minutes, and the Emacs
-  gauges read 0, while Emacs's stream waited on the outgoing daemon's exit.
+  Why: the successor refused 581 of the editor's reports in 40 minutes, and the
+  Emacs gauges read 0, while Emacs's stream waited on the outgoing daemon's exit.
 - **A call that names a workspace is routed on it or reads its record alone.**
   - A call that acts on a workspace runs on the daemon serving it: the request
     boundary forwards it by `servedWorkspaceID` (`internal/server/forward.go`).

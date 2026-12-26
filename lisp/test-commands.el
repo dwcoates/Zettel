@@ -4563,8 +4563,7 @@ no tab."
   (should-not (zettel-workspace--ring-walk '("a" "b") '("a" "b") "elsewhere" 1)))
 
 (ert-deftest zettel-workspace-test-commands-cycle-target-reads-the-ring-walk ()
-  "The chords' landing is the ring walk's, so the gutter's presses cannot drift
-from it."
+  "The chords' landing is the ring walk's own stepping."
   (should (string-match-p "zettel-workspace--ring-walk"
                           (format "%S" (symbol-function 'zettel-workspace--cycle-target)))))
 

@@ -141,29 +141,12 @@ func TestAnEmacsStandsOnEveryOtherLiveDaemon(t *testing.T) {
 	// Act
 	holderWith(t, peer, emacsOf(focusedEditor(), 77))
 
-	// Assert: its focus, its process and its reach's slot all live there.
+	// Assert: its focus and its process both live there.
 	if !peer.Banners.Focus().Focused() {
 		t.Error("the peer reads Emacs as unfocused, want the focus it connected with")
 	}
 	if got := peer.Emacs.all(); !slices.Equal(got, []string{"attach:77"}) {
 		t.Errorf("the peer measures %v, want Emacs's pid 77", got)
-	}
-	if _, stands := peer.Sidebar.heldRecencyReach(); !stands {
-		t.Error("the peer has no recency reach to report, want the editor's")
-	}
-}
-
-func TestARecencyReachIsTakenByADaemonTheEditorIsRelayedTo(t *testing.T) {
-	// Arrange
-	peer, _ := liveDaemon(t, "daemon-peer")
-	holderWith(t, peer, emacsOf(unfocusedEditor(), 77))
-
-	// Act
-	resp, err := peer.Client.ReportRecencyReach(context.Background(), connect.NewRequest(&zettelv1.ReportRecencyReachRequest{}))
-
-	// Assert
-	if err != nil || resp.Msg.GetSuccess() == nil {
-		t.Fatalf("ReportRecencyReach = (%v, %v), want success with no stream of Emacs's own there", resp, err)
 	}
 }
 
@@ -295,14 +278,6 @@ func TestADaemonThatLostTheEditorIsStoodItAgain(t *testing.T) {
 				t.Fatalf("ReportEditorFocus: %v", err)
 			}
 		}, has: func(peer *harness) bool { return peer.Banners.Focus().Focused() }},
-		{name: "a recency reach", report: func(t *testing.T, h *harness) {
-			if _, err := reportRecencyReach(t, h, olderReach("a", 1)); err != nil {
-				t.Fatalf("ReportRecencyReach: %v", err)
-			}
-		}, has: func(peer *harness) bool {
-			reach, _ := peer.Sidebar.heldRecencyReach()
-			return reach["a"].GetOlder().GetPresses() == 1
-		}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

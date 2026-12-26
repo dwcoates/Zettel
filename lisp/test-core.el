@@ -7742,7 +7742,7 @@ answer it."
   "Every daemon-wide report dispatches through
 `zettel-workspace-serial-send-to-newest'.
 A reporter that read the newest link itself would drift from the others."
-  (dolist (fn '(zettel-workspace--focus-report zettel-workspace--recency-reach-report))
+  (dolist (fn '(zettel-workspace--focus-report))
     (should (string-match-p "zettel-workspace-serial-send-to-newest" (format "%S" (symbol-function fn))))
     (should-not (string-match-p "(zettel-workspace-link-newest)" (format "%S" (symbol-function fn))))))
 

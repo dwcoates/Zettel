@@ -7,7 +7,7 @@
  * standard row.
  *
  * Every reader of the tree (the drawer, the row patcher, the tab numbers, the
- * recency gutters, the drag's refs) walks it here, so none can read it in some
+ * drag's refs) walks it here, so none can read it in some
  * other order or accept a space where the contract puts none.
  *
  * WHERE A SPACE MAY STAND, as the contract states it
@@ -209,7 +209,7 @@ export interface WorkspaceOpenRow extends PathedOpenRow {
  * depth-first in drawn order: repository by repository, each lead before its
  * members, every row before its family. THE ONE READ of an open row by its
  * workspace: every painter that fills a row's slot from the push (the tab
- * numbers, the recency gutters) keys it here, and it holds every rule of where
+ * numbers) keys it here, and it holds every rule of where
  * a space may stand (see the file comment). A row naming no workspace, a
  * workspace with two rows, or a row with no fold cover
  * (frontend.v1.RosterOpenRow.fold_cover), is malformed.

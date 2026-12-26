@@ -8,7 +8,6 @@ import {
 } from "../../../proto/gen/ts/zettel/v1/endpoint_update_sidebar_view_pb";
 import {
   RosterLabelSchema,
-  RosterOpenRowRecencyGutterSchema,
   RosterSectionHeaderSchema,
   RosterBacklogSectionSchema,
   RosterFinishedRowsSchema,
@@ -1965,45 +1964,6 @@ describe("the recently merged rows' stylesheet", () => {
     const [open, merged] = pair(drawn, "> .row > .name");
     const read = (name: HTMLElement): string[] => inRail(drawn, () => [cascadedValue(name, "font-size"), cascadedValue(name, "--name-rest")]);
     expect(read(merged)).toEqual(read(open));
-  });
-});
-
-describe("the open rows' recency gutters", () => {
-  /** The direction painted on workspace ID's gutter, or null when bare. */
-  const gutterOf = (drawn: HTMLElement, id: string): string | null =>
-    drawn.querySelector(`[data-roster-row='${id}'] > .row > .sb-gutter`)?.getAttribute("data-recency") ?? null;
-
-  /** The roster U's open row for workspace "x", its one repository's first row. */
-  const openX = (u: ReturnType<typeof roster>): RosterOpenRow => {
-    const first = u.workspaces.repository?.spaces[0]?.children[0];
-    if (first === undefined) throw new Error("the fixture has its open row");
-    return first;
-  };
-
-  it("paints each reached row's gutter from the push", () => {
-    // Arrange
-    const u = roster({ repos: [repoSection({ id: "a", rows: [row({ id: "x" }), row({ id: "y" })] })], tabs: [{ id: "x" }, { id: "y" }] });
-    openX(u).recencyGutter = create(RosterOpenRowRecencyGutterSchema, { reach: { case: "newer", value: { presses: 2 } } });
-
-    // Act
-    const drawn = createRosterDrawer(sidebarContext()).draw(u);
-
-    // Assert
-    expect([gutterOf(drawn, "x"), gutterOf(drawn, "y")]).toEqual(["newer", null]);
-  });
-
-  it("bares a gutter the next push no longer carries", () => {
-    // Arrange
-    const drawer = createRosterDrawer(sidebarContext());
-    const reached = roster({ repos: [repoSection({ id: "a", rows: [row({ id: "x" })] })], tabs: [{ id: "x" }] });
-    openX(reached).recencyGutter = create(RosterOpenRowRecencyGutterSchema, { reach: { case: "older", value: { presses: 1 } } });
-    drawer.draw(reached);
-
-    // Act
-    const drawn = drawer.draw(roster({ repos: [repoSection({ id: "a", rows: [row({ id: "x" })] })], tabs: [{ id: "x" }] }));
-
-    // Assert
-    expect(gutterOf(drawn, "x")).toBeNull();
   });
 });
 

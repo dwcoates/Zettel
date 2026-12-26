@@ -128,7 +128,6 @@ import {
 } from "./row.js";
 import { countNoun } from "../count-noun.js";
 import { formatAge } from "../duration.js";
-import { paintRecencyGutters, recencyGutters } from "./recency-gutters.js";
 import { drawMidDeployNotice } from "./mid-deploy.js";
 import { drawRosterShownSection, drawSectionMenu, makeSectionHeading, type ShownSection } from "./section-heading.js";
 import { paintTabNumbers, tabNumbers } from "./tab-numbers.js";
@@ -173,7 +172,7 @@ export interface RosterDraw {
   rowsRemoved: number;
   /** Rows a kept section moved. */
   rowsMoved: number;
-  /** Slots, counts and placements repainted in place (tab numbers, gutters, the open count, section order). */
+  /** Slots, counts and placements repainted in place (tab numbers, the open count, section order). */
   repainted: number;
 }
 
@@ -413,8 +412,6 @@ export function createRosterDrawer(rail: RailContext): RosterDrawer {
     // Each paints only the slots whose value changed, and says how many.
     if (!midDeploy) {
       repainted += paintTabNumbers(open.drawn.body, tabNumbers(repository, `${path}.repository`));
-      // Every switch moves every reach, so every push repaints every gutter too.
-      repainted += paintRecencyGutters(open.drawn.body, recencyGutters(repository, `${path}.repository`));
     }
 
     // THE BACKLOG IS DRAWN ONLY WHILE IT IS THE SECTION SHOWN
@@ -673,7 +670,7 @@ function placeRepositorySpaceRows(drawn: DrawnRepoSection, lead: RosterOpenRow, 
  * LEAD as its space's header draws it, with nothing a row patch repaints in
  * place: its row but for its workspace (a header draws its space's name, and
  * its highlight is repainted), its tab's arm but not its number (painted
- * after every draw), no fold indicator or recency gutter, and its fold only
+ * after every draw), no fold indicator, and its fold only
  * while collapsed.
  */
 function headerSkeleton(lead: RosterOpenRow): void {
@@ -686,7 +683,6 @@ function headerSkeleton(lead: RosterOpenRow): void {
   // (or none, `unnumbered`) is painted after every draw.
   if (lead.tab !== undefined && lead.tab.tab.case !== "untabbed") lead.tab = create(RosterOpenRowTabSchema, { tab: { case: "folded", value: {} } });
   lead.foldHides = undefined;
-  lead.recencyGutter = undefined;
   // A block's rows are drawn with the space, but their tabs are painted.
   for (const block of lead.repositoryBlocks) for (const row of block.rows) for (const { row: r } of familyRows(row, "")) r.tab = undefined;
 }

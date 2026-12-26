@@ -14,7 +14,7 @@ import { pageStylesheet } from "./stylesheets";
 
 /** One standard row's line, as `row.ts` draws it. */
 const ROW = (name: string): string =>
-  `<div class="ws tone-green"><div class="row"><span class="sb-gutter"></span><span class="sb-num"></span><span class="st st-ready tone-green" data-glyph="dot"></span><span class="name">${name}</span><span class="when">3h</span></div></div>`;
+  `<div class="ws tone-green"><div class="row"><span class="sb-num"></span><span class="st st-ready tone-green" data-glyph="dot"></span><span class="name">${name}</span><span class="when">3h</span></div></div>`;
 
 const MARKUP = `<nav id="ws-sidebar" style="width:260px">
 <div class="repo"><div class="rows">${ROW("open")}</div></div>

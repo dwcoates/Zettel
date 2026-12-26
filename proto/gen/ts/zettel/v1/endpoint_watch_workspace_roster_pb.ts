@@ -64,7 +64,7 @@ export const WatchWorkspaceRosterRequestSchema: GenMessage<WatchWorkspaceRosterR
  * tabs, their spaces and the rows' content, and draws no sidebar.
  *
  * WHAT ONLY A SIDEBAR DRAWS IS LEFT UNSET in every tree this reader is sent:
- *   - frontend.v1.RosterOpenRow.fold_cover, recency_gutter and fold_hides;
+ *   - frontend.v1.RosterOpenRow.fold_cover and fold_hides;
  *   - frontend.v1.WorkspaceRoster.cold_gates;
  *   - frontend.v1.RosterBacklogSection.spaces (its `backlog_rows` carry the
  *     same rows).

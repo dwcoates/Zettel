@@ -873,13 +873,6 @@ func (s *requestLoggingServer) ReportUserInteraction(
 	return serveUnary(s, ctx, "ReportUserInteraction", req, s.server.ReportUserInteraction)
 }
 
-func (s *requestLoggingServer) ReportRecencyReach(
-	ctx context.Context,
-	req *connect.Request[zettelv1.ReportRecencyReachRequest],
-) (*connect.Response[zettelv1.ReportRecencyReachResponse], error) {
-	return serveUnary(s, ctx, "ReportRecencyReach", req, s.server.ReportRecencyReach)
-}
-
 func (s *requestLoggingServer) ReportEditorFocus(
 	ctx context.Context,
 	req *connect.Request[zettelv1.ReportEditorFocusRequest],

@@ -1836,9 +1836,8 @@ is hidden (its repository was collapsed) still meets its drawn
 neighbours, and every hidden tab on the way is passed over.  The Kth
 tab of the answer is where K presses of a step land, and CURRENT, when
 drawn, is the last.  Nil when CURRENT has no tab or nothing is drawn.
-THE ONE STEPPING of every ring walk: the chords' landing
-\(`zettel-workspace--cycle-target') and the gutter's presses
-\(`zettel-workspace--recency-reach') both read it."
+THE ONE STEPPING of every ring walk, which the chords' landing
+\(`zettel-workspace--cycle-target') reads."
   (let ((index (cl-position current all :test #'equal))
         (count (length all)))
     (when (and index drawn)

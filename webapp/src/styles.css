@@ -1453,7 +1453,7 @@ html.dragging * { -webkit-user-select: none; user-select: none; }
    row's out-of-flow ⋯ stands at too, so their right edges never drift. */
 #ws-sidebar { --row-pad-right: 0.7rem; }
 /* THE ROW INDENT (owner request, 2026-10-20): a nested row -- a child
-   workspace -- indents only its status mark and name. Its tab number, its gutter bar and its highlight start at the
+   workspace -- indents only its status mark and name. Its tab number and its highlight start at the
    section's left edge at every depth, so the numbers read as one column.
    No container is indented: each row's line pads by --row-indent, which
    every .ws inherits and each nesting adds one step to, through
@@ -1503,8 +1503,7 @@ html.dragging * { -webkit-user-select: none; user-select: none; }
 /* THE MARK'S CENTER: how far in from a row's left edge, at no indent, the
    middle of its status mark stands, built from the row's own parts left of
    the mark -- its left padding, the tab number's box and margins (THE EMACS
-   TAB NUMBER, below), and the row's gap; the recency gutter's slot takes no
-   width. A row at an indent stands its mark that indent further in. */
+   TAB NUMBER, below), and the row's gap. A row at an indent stands its mark that indent further in. */
 #ws-sidebar {
   --ws-mark-center: calc(0.9rem - 0.4rem + var(--tab-number-w) + 0.1rem + var(--row-gap) + var(--ws-mark-width) / 2);
 }
@@ -1536,35 +1535,6 @@ html.dragging * { -webkit-user-select: none; user-select: none; }
   font-size: calc(0.62rem * var(--sidebar-text-scale));
   font-variant-numeric: tabular-nums;
 }
-
-/* THE RECENCY GUTTER (src/sidebar/recency-gutters.ts, owner request,
-   2026-11-19): a bar at the row's left edge, left of its tab number, when
-   Emacs's recency walk reaches the tab in few presses. `s-[` (older) is the
-   canonical orange and `s-]` (newer) the canonical purple (--blocked), full
-   at one press and more muted with each press after it. The slot takes no
-   width (its margin hands back the row's gap), so the numbers keep their
-   column; the bar is drawn from the row's content edge back to its own. */
-#ws-sidebar .sb-gutter {
-  flex: 0 0 0;
-  width: 0;
-  align-self: stretch;
-  margin-right: calc(-1 * var(--row-gap));
-  position: relative;
-  --gutter-strength: 100%;
-}
-#ws-sidebar .sb-gutter[data-recency]::before {
-  content: "";
-  position: absolute;
-  top: 2px;
-  bottom: 2px;
-  left: calc(0.15rem - 0.9rem - var(--row-indent));
-  width: 3px;
-  border-radius: 2px;
-  background: color-mix(in srgb, var(--gutter-hue) var(--gutter-strength), transparent);
-}
-#ws-sidebar .sb-gutter[data-recency="older"] { --gutter-hue: var(--canonical-orange); }
-#ws-sidebar .sb-gutter[data-recency="newer"] { --gutter-hue: var(--blocked); }
-#ws-sidebar .sb-gutter[data-recency-presses="2"] { --gutter-strength: 27%; }
 
 /* THE BANDS UNDER THE REPOSITORY SECTIONS -- Recently Merged, then
    Backlog (owner requests, 2026-10-27: the queues and merges

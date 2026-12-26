@@ -218,7 +218,6 @@ var unroutedWorkspaces = map[string]string{
 	"ReportDesktopBannerClicked.click.workspace":                                        readFromRegistry,
 	"ReportLatencies.latencies.workspace":                                               readFromRegistry,
 	"ReportLatencies.page_stalls.workspace":                                             readFromRegistry,
-	"ReportRecencyReach.reaches.workspace":                                              readFromRegistry,
 	"RequeueMerge.requester.workspace.workspace":                                        readFromRegistry,
 	"RunTests.requester.workspace.workspace":                                            readFromRegistry,
 	"SelectInEditor.followed_from":                                                      readFromRegistry,

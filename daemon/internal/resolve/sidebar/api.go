@@ -97,17 +97,6 @@ type Resolver interface {
 	// nil for both when none is shown. The fleet is the one caller, on every
 	// edge of the gate.
 	SetColdGate(ws ids.WorkspaceID, row *frontendv1.FeedId, gate *frontendv1.FeedColdGate)
-	// AttachRecencyReach stands an Emacs WatchDaemon stream's recency reach,
-	// empty until its first report, and answers the release the stream calls
-	// when it ends. A later stream supersedes an earlier one, so a stale
-	// stream's release leaves its successor's reach standing. MOVED says the
-	// stream took over from another of the same Emacs, whose reach it keeps.
-	AttachRecencyReach(moved bool) (release func())
-	// ReportRecencyReach replaces, WHOLE, the standing stream's recency reach
-	// (zettel.v1.ReportRecencyReach): each open row whose workspace it
-	// names carries that gutter (frontend.v1.RosterOpenRow.recency_gutter),
-	// and every other row none. ErrNoEmacsStream when no stream stands.
-	ReportRecencyReach(reach RecencyReach) error
 	// PickSection records the section the heading's menu picked as the one
 	// shown, until the next selection, or standing change of the selected
 	// workspace, moves it (the shown section follows the selection).

@@ -264,7 +264,7 @@ func onQueue(out map[ids.RepoID]repoQueue, repo ids.RepoID, q mergeQueue, add fu
 // children's. FOLD is the fold over the rows above NODE (walkOpen's).
 func (r *resolver) openRow(node openNode, fold *Fold, numbers *tabNumberer, rc rowContext, log dlog.Logger) *frontendv1.RosterOpenRow {
 	own := headerFold(node, fold)
-	out := &frontendv1.RosterOpenRow{Row: r.row(node.ws, rc, log), RecencyGutter: r.recencyGutter(node.ws.ID)}
+	out := &frontendv1.RosterOpenRow{Row: r.row(node.ws, rc, log)}
 	// A VISIBLE ROW'S TAB IS NUMBERED (or unnumbered under narrowed keys),
 	// whatever folds cover it, and one a fold covers is drawn inside the fold
 	// (visibilitystate.Visibilities). A row that is not visible takes a folded tab, and the

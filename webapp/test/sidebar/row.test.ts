@@ -3194,9 +3194,9 @@ describe("one row in every list", () => {
     expect(drawn.getAttribute("data-arm")).toBe("coldGate");
   });
 
-  it.each(CLICKS)("draws the empty gutter and number slots on $name", ({ click }) => {
+  it.each(CLICKS)("draws the empty number slot on $name", ({ click }) => {
     const drawn = drawRosterRow(row({ id: "ws-1", click }), sidebarContext(), "R");
-    expect([drawn.querySelector(".sb-gutter")?.textContent, drawn.querySelector(".sb-num")?.textContent]).toEqual(["", ""]);
+    expect(drawn.querySelector(".sb-num")?.textContent).toBe("");
   });
 
   it.each(CLICKS)("greys a viewed name on $name", ({ click }) => {
@@ -3340,7 +3340,7 @@ describe("appendRowKids", () => {
 });
 
 describe("the tab number slot", () => {
-  it("leads an open row's line with its empty gutter slot, then an empty number slot, then the status mark", () => {
+  it("leads an open row's line with an empty number slot, then the status mark", () => {
     // Act
     const drawn = drawRosterRow(row({ id: "ws-1" }), sidebarContext(), "R");
 
@@ -3348,11 +3348,9 @@ describe("the tab number slot", () => {
     const line = drawn.querySelector(":scope > .row")!;
     expect([
       line.children[0].className,
-      line.children[0].hasAttribute("data-recency"),
-      line.children[1].className,
-      line.children[1].textContent,
-      line.children[2].classList.contains("st"),
-    ]).toEqual(["sb-gutter", false, "sb-num", "", true]);
+      line.children[0].textContent,
+      line.children[1].classList.contains("st"),
+    ]).toEqual(["sb-num", "", true]);
   });
 });
 

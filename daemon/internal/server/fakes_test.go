@@ -3241,12 +3241,6 @@ type fakeSidebar struct {
 	topic publish.Topic[*frontendv1.RosterPush]
 	// revision is what Revision answers.
 	revision uint64
-	// recency is the recency reach Emacs streams attach and reports replace,
-	// held as the real roster holds it: scoped to the stream.
-	recency streamslot.Slot[sidebarapi.RecencyReach]
-	// recencyReleased, when a test sets it before a stream opens, is told
-	// each stream's release of its reach.
-	recencyReleased chan struct{}
 	// merged are the merged rows MergedRows answers beside the topic's
 	// latest push.
 	merged []*frontendv1.RosterRow
@@ -3254,31 +3248,6 @@ type fakeSidebar struct {
 	page  func(sidebarapi.MergedPageQuery) (sidebarapi.MergedPage, error)
 	pages []sidebarapi.MergedPageQuery
 }
-
-func (f *fakeSidebar) AttachRecencyReach(moved bool) (release func()) {
-	reach := sidebarapi.RecencyReach{}
-	if held, standing := f.recency.Get(); moved && standing {
-		reach = held
-	}
-	generation, _ := f.recency.Attach(reach)
-	released := f.recencyReleased
-	return func() {
-		f.recency.Release(generation)
-		if released != nil {
-			released <- struct{}{}
-		}
-	}
-}
-
-func (f *fakeSidebar) ReportRecencyReach(reach sidebarapi.RecencyReach) error {
-	if _, _, attached := f.recency.Update(reach); !attached {
-		return sidebarapi.ErrNoEmacsStream
-	}
-	return nil
-}
-
-// heldRecencyReach answers the reach standing, and whether a stream stands.
-func (f *fakeSidebar) heldRecencyReach() (sidebarapi.RecencyReach, bool) { return f.recency.Get() }
 
 func (f *fakeSidebar) Topic() *publish.Topic[*frontendv1.RosterPush] { return &f.topic }
 

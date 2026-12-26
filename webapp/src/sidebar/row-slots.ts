@@ -1,7 +1,7 @@
 /**
  * row-slots — THE ONE READ of a roster row's painted slots: every slot a row
- * draws empty and the roster drawer fills from the push (the tab numbers, the
- * recency gutters) is found here, each with the workspace of the row it sits
+ * draws empty and the roster drawer fills from the push (the tab numbers) is
+ * found here, each with the workspace of the row it sits
  * in, so no painter can resolve a slot's row some other way. A space's header
  * is its lead's row (`SPACE_LEAD_ATTRIBUTE`), so a slot it draws is its lead's.
  */

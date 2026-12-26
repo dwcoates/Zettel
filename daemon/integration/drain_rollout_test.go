@@ -433,11 +433,13 @@ func TestHandoverTransfersAFreeWorkspaceThroughTheAdoptionRendezvous(t *testing.
 		awaitViewWithin(t, d, daemonStream, "the first stream's planned ending", func(r *zettelv1.WatchDaemonResponse) bool {
 			return r.GetEnding() != nil
 		})
-		// On 2026-12-23 a successor refused 581 recency reaches over 40 minutes
+		// On 2026-12-23 a successor refused 581 editor reports over 40 minutes
 		// while the incumbent still ran.
-		reach, err := shared.ReportRecencyReach(d.Ctx(), connect.NewRequest(&zettelv1.ReportRecencyReachRequest{}))
-		if err != nil || reach.Msg.GetSuccess() == nil {
-			t.Fatalf("ReportRecencyReach through the shared address = (%v, %v), want the successor to take it", reach, err)
+		reported, err := shared.ReportEditorFocus(d.Ctx(), connect.NewRequest(&zettelv1.ReportEditorFocusRequest{
+			Focus: &zettelv1.EditorFocus{Focus: &zettelv1.EditorFocus_Focused{Focused: &zettelv1.EditorFocusFocused{}}},
+		}))
+		if err != nil || reported.Msg.GetSuccess() == nil {
+			t.Fatalf("ReportEditorFocus through the shared address = (%v, %v), want the successor to take it", reported, err)
 		}
 		// The call is marked forwarded, so the incumbent answers it itself, and
 		// what it has for Emacs crosses to the stream the successor holds.
