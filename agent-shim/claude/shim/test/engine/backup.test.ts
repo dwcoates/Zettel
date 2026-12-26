@@ -5,18 +5,20 @@
  * it is ONE appended copy per conversation, that damage to the transcript
  * never reaches the copy, and that making it can never cost a turn.
  */
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
   backupDir,
   backupName,
-  createTranscriptBackups,
+  comparedPath,
   isLegacyCopy,
   mirrorTranscript,
   type MirrorMemory,
   removeLegacyCopies,
+  type TranscriptBackup,
+  TranscriptBackups,
 } from "../../src/engine/backup.js";
 
 function scratch(): string {
@@ -64,7 +66,7 @@ function backupOf(state: string, id = "v-1"): string {
 }
 
 function back(file: string, state: string, id = "v-1"): void {
-  createTranscriptBackups()({ transcript: file, stateDir: state, workspaceKey: WORKSPACE, vendorSessionId: id });
+  new TranscriptBackups(() => 0).take({ transcript: file, stateDir: state, workspaceKey: WORKSPACE, vendorSessionId: id });
 }
 
 describe("the backup name", () => {
@@ -274,24 +276,247 @@ describe("mirroring a transcript again, by what the last step compared", () => {
 
     expect(mirrorTranscript(file, target, {})).toMatchObject({ kind: "diverged", at: 0 });
   });
+
+  it("compares the whole again when the copy was written back to the same length", () => {
+    const { file, target, memory } = mirrored();
+    writeFileSync(target, CHANGED);
+
+    expect(mirrorTranscript(file, target, memory)).toMatchObject({ kind: "diverged", at: 0 });
+  });
+
+  const DAY = 24 * 60 * 60 * 1000;
+
+  it.each([
+    ["the end alone just before a day has passed", DAY - 1, "mirrored"],
+    ["the whole once a day has passed", DAY, "diverged"],
+    ["the whole when the clock went back", -1, "diverged"],
+  ])("compares %s since the whole was compared", (_name, afterMs, kind) => {
+    const file = transcript(LINES);
+    const target = path.join(scratch(), "copy.jsonl");
+    const memory: MirrorMemory = {};
+    const at = 5 * DAY;
+    mirrorTranscript(file, target, memory, at);
+    // A step that compares the end alone does not put the day off.
+    mirrorTranscript(file, target, memory, at);
+    writeFileSync(file, CHANGED);
+
+    expect(mirrorTranscript(file, target, memory, at + afterMs).kind).toBe(kind);
+  });
+
+  it("counts the bytes each step compared", () => {
+    const { file, target, memory } = mirrored(1);
+    const compared = [memory.comparedBytes];
+    // What the first step appended is compared whole by the second.
+    for (let step = 0; step < 2; step++) {
+      mirrorTranscript(file, target, memory);
+      compared.push(memory.comparedBytes);
+    }
+
+    expect(compared).toEqual([0, LINES.length, 1 << 20]);
+  });
+});
+
+describe("going on from what the last shim compared", () => {
+  /** Longer than the end a later step compares, so only comparing the whole reads its first byte. */
+  const LINES = `first\n${"e".repeat(2 * (1 << 20))}\nlast\n`;
+
+  interface Conversation {
+    readonly backup: TranscriptBackup;
+    /** The conversation's copy, and the record beside it. */
+    readonly copy: string;
+    readonly record: string;
+  }
+
+  /** A conversation one shim backed up at two turn ends, whose vendor then wrote its last line and exited. */
+  function stoodDown(): Conversation {
+    const backup = { transcript: transcript(LINES), stateDir: scratch(), workspaceKey: WORKSPACE, vendorSessionId: "v-1" };
+    const shim = new TranscriptBackups(() => 0);
+    shim.take(backup);
+    shim.take(backup);
+    appendFileSync(backup.transcript, "cost\n");
+    shim.takeLast(backup);
+    return { backup, copy: backupOf(backup.stateDir), record: comparedPath(backup.stateDir, WORKSPACE, "v-1") };
+  }
+
+  /** What the next shim compares at its first turn end, and the levels it recorded on the way. */
+  function nextShim({ backup }: Conversation, nowMs = 0): { compared: unknown; levels: string[]; changed: unknown } {
+    const records = recordsOf(() => {
+      const shim = new TranscriptBackups(() => nowMs);
+      shim.recall(backup);
+      appendFileSync(backup.transcript, "turn\n");
+      shim.take(backup);
+    });
+    return { compared: records.at(-1)?.compared_bytes, levels: records.map((r) => r.level), changed: records[0]?.changed };
+  }
+
+  const WHOLE = LINES.length + "cost\n".length;
+  const END = 1 << 20;
+
+  it("compares the end alone when neither file was written since", () => {
+    const conversation = stoodDown();
+
+    expect(nextShim(conversation)).toMatchObject({ compared: END, levels: ["info", "info"] });
+    expect(readFileSync(conversation.copy, "utf8") === `${LINES}cost\nturn\n`).toBe(true);
+  });
+
+  it("goes on through shim after shim, until a day has passed since the whole was compared", () => {
+    const { backup } = stoodDown();
+    const day = 24 * 60 * 60 * 1000;
+
+    const compared = [day - 2, day - 1, day, day + 1].map((at) => {
+      const records = recordsOf(() => {
+        const shim = new TranscriptBackups(() => at);
+        shim.recall(backup);
+        appendFileSync(backup.transcript, "turn\n");
+        shim.take(backup);
+        shim.takeLast(backup);
+      });
+      return records[1]?.compared_bytes;
+    });
+
+    expect(compared).toEqual([END, END, WHOLE + 2 * "turn\n".length, END]);
+  });
+
+  const inPlace = (file: string): void => {
+    writeFileSync(file, readFileSync(file, "utf8").replace("first", "FIRST"));
+  };
+  /** Set FILE's written time back to what it was before WRITE, as a careful tool does. */
+  const keepingItsTime = (file: string, write: (file: string) => void): void => {
+    const { atimeMs, mtimeMs } = statSync(file);
+    write(file);
+    utimesSync(file, atimeMs / 1000, mtimeMs / 1000);
+  };
+  const replaced = (file: string): void => {
+    copyFileSync(file, `${file}.next`);
+    renameSync(`${file}.next`, file);
+  };
+
+  it.each<[string, (c: Conversation) => void, string[]]>([
+    ["the transcript was changed in place", (c) => inPlace(c.backup.transcript), ["transcript"]],
+    ["the transcript was changed and its time set back", (c) => keepingItsTime(c.backup.transcript, inPlace), ["transcript"]],
+    ["the transcript was replaced", (c) => replaced(c.backup.transcript), ["transcript"]],
+    ["the transcript grew", (c) => appendFileSync(c.backup.transcript, "another process\n"), ["transcript"]],
+    ["the backup was changed in place", (c) => inPlace(c.copy), ["backup"]],
+    ["the backup was replaced", (c) => replaced(c.copy), ["backup"]],
+    ["the backup was cut short", (c) => truncateSync(c.copy, 5), ["backup"]],
+    ["both were cut short alike", (c) => [c.backup.transcript, c.copy].forEach((file) => truncateSync(file, 5)), ["transcript", "backup"]],
+  ])("goes on from nothing when %s", (_name, write, changed) => {
+    const conversation = stoodDown();
+    write(conversation);
+
+    const next = new TranscriptBackups(() => 0);
+    const records = recordsOf(() => next.recall(conversation.backup));
+
+    expect([next.carry().inStep, records]).toEqual([undefined, [expect.objectContaining({ level: "info", changed })]]);
+  });
+
+  it("finds a change made between two shims, and keeps the good copy", () => {
+    const conversation = stoodDown();
+    inPlace(conversation.backup.transcript);
+
+    const { levels } = nextShim(conversation);
+
+    expect([levels, readFileSync(conversation.copy, "utf8") === `${LINES}cost\n`]).toEqual([["info", "warn"], true]);
+  });
+
+  it.each<[string, (c: Conversation) => void]>([
+    ["the shim before it recorded nothing", (c) => rmSync(c.record)],
+    ["the transcript is gone", (c) => rmSync(c.backup.transcript)],
+    ["the backup is gone", (c) => rmSync(c.copy)],
+  ])("goes on from nothing, and warns of nothing, when %s", (_name, remove) => {
+    const conversation = stoodDown();
+    remove(conversation);
+    const next = new TranscriptBackups(() => 0);
+
+    const records = recordsOf(() => next.recall(conversation.backup));
+
+    expect([next.carry().inStep, records.filter((r) => r.level === "warn")]).toEqual([undefined, []]);
+  });
+
+  it.each<[string, (text: string) => string]>([
+    ["is not JSON", () => "{"],
+    ["is JSON of nothing", () => "{}"],
+    ["states a file without its times", (text) => text.replace(/"ctimeNs":"\d+"/, '"ctimeNs":""')],
+    ["states more appended than the backup holds", (text) => text.replace(/"appendedFrom":\d+/, `"appendedFrom":${String(WHOLE + 1)}`)],
+    ["states a time that is no number", (text) => text.replace(/"wholeAtMs":\d+/, '"wholeAtMs":"0"')],
+  ])("warns, and compares the whole, when the record %s", (_name, damage) => {
+    const conversation = stoodDown();
+    writeFileSync(conversation.record, damage(readFileSync(conversation.record, "utf8")));
+
+    expect(nextShim(conversation)).toMatchObject({ compared: WHOLE, levels: ["warn", "info"] });
+  });
+
+  it("leaves no record when this shim never found the two in step", () => {
+    const conversation = stoodDown();
+    rmSync(conversation.record);
+    const shim = new TranscriptBackups(() => 0);
+
+    const records = recordsOf(() => shim.takeLast(conversation.backup));
+
+    expect([records, existsSync(conversation.record)]).toEqual([[], false]);
+  });
+
+  it("leaves the record of a damaged transcript unwritten", () => {
+    const conversation = stoodDown();
+    const shim = new TranscriptBackups(() => 0);
+    recordsOf(() => shim.take(conversation.backup));
+    rmSync(conversation.record);
+    truncateSync(conversation.backup.transcript, 5);
+
+    recordsOf(() => shim.takeLast(conversation.backup));
+
+    expect(existsSync(conversation.record)).toBe(false);
+  });
+
+  it("warns, and throws nothing, when the record cannot be written", () => {
+    const conversation = stoodDown();
+    const directory = path.dirname(conversation.record);
+    const shim = new TranscriptBackups(() => 0);
+    recordsOf(() => shim.take(conversation.backup));
+    chmodSync(directory, 0o500);
+
+    const records = recordsOf(() => shim.takeLast(conversation.backup));
+    chmodSync(directory, 0o700);
+
+    expect(records.map((r) => [r.level, r.file])).toEqual([["info", undefined], ["warn", conversation.record]]);
+  });
+
+  it("keeps the record out of the directory of backups", () => {
+    const { backup } = stoodDown();
+
+    expect(readdirSync(backupDir(backup.stateDir, WORKSPACE))).toEqual(["v-1.jsonl"]);
+  });
+
+  it("goes on in the shim a session is handed to, which reads no record", () => {
+    const conversation = stoodDown();
+    const first = new TranscriptBackups(() => 0);
+    first.recall(conversation.backup);
+    const next = new TranscriptBackups(() => 0);
+    next.adopt(structuredClone(first.carry()));
+    appendFileSync(conversation.backup.transcript, "turn\n");
+
+    const records = recordsOf(() => next.take(conversation.backup));
+
+    expect(records).toEqual([expect.objectContaining({ level: "info", compared_bytes: END })]);
+  });
 });
 
 describe("taking a backup", () => {
-  it("remembers what a session's last backup compared, and nothing across sessions", () => {
+  it("remembers what a session's last backup compared, and nothing across sessions that recall nothing", () => {
     // Arrange: a long transcript backed up twice by one session, then edited
     // where only a comparison of the whole looks.
     const state = scratch();
     const long = "e".repeat(2 * (1 << 20));
     const file = transcript(`first\n${long}\n`);
-    const session = createTranscriptBackups();
-    const once = (take: ReturnType<typeof createTranscriptBackups>) => (): void =>
-      take({ transcript: file, stateDir: state, workspaceKey: WORKSPACE, vendorSessionId: "v-1" });
+    const session = new TranscriptBackups(() => 0);
+    const once = (backups: TranscriptBackups) => (): void =>
+      backups.take({ transcript: file, stateDir: state, workspaceKey: WORKSPACE, vendorSessionId: "v-1" });
     recordsOf(once(session));
     recordsOf(once(session));
     writeFileSync(file, `FIRST\n${long}\n`);
 
     // Act.
-    const levels = [session, createTranscriptBackups()].map((take) => recordsOf(once(take)).map((r) => r.level));
+    const levels = [session, new TranscriptBackups(() => 0)].map((backups) => recordsOf(once(backups)).map((r) => r.level));
 
     // Assert.
     expect(levels).toEqual([["info"], ["warn"]]);
@@ -328,7 +553,7 @@ describe("taking a backup", () => {
     const records = recordsOf(() => back(file, state));
 
     expect(records).toEqual([
-      expect.objectContaining({ level: "info", appended_bytes: 6, backup_bytes: 6, vendor_session_id: "v-1" }),
+      expect.objectContaining({ level: "info", appended_bytes: 6, backup_bytes: 6, compared_bytes: 0, vendor_session_id: "v-1" }),
     ]);
   });
 

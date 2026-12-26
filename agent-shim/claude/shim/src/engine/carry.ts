@@ -33,6 +33,7 @@ import type { conversationv1 } from "../proto.js";
 import type { HeldChildCut } from "../sdk/held-child.js";
 import type { SlashCommandLike } from "../sdk/types.js";
 import type { carryAgentBinary } from "../build-identity.js";
+import type { TranscriptBackups } from "./backup.js";
 import type { CompactionFigures } from "./compaction.js";
 import type { LiveWorkTable, ShellRunStarts } from "./detached.js";
 import type { LastChange } from "./fold-context.js";
@@ -96,6 +97,7 @@ export interface CarriedParts {
   readonly skillWatch: ReturnType<SkillSetWatch["carry"]>;
   readonly gate: ReturnType<PermissionGate["carry"]>;
   readonly turns: ReturnType<TurnEngine["carry"]>;
+  readonly backups: ReturnType<TranscriptBackups["carry"]>;
   readonly liveCompaction: ReturnType<CompactionTracker["carry"]>;
   readonly fold: CarriedFold;
 }

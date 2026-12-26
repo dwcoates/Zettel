@@ -186,7 +186,7 @@ import { compactionIdField, compactionTracker, fastModeUpdate } from "../convert
 import { SerialProbe } from "./serial-probe.js";
 import { InFlight, type InFlightOutcome } from "./in-flight.js";
 import { planUsageUpdate } from "../convert/plan-usage.js";
-import { backupPath, createTranscriptBackups } from "./backup.js";
+import { backupPath, TranscriptBackups, type TranscriptBackup } from "./backup.js";
 import {
   appendCompactionLines,
   compactionLines,
@@ -937,6 +937,8 @@ const STOP_RESULT_BOUND_MS = 200;
 const VENDOR_EXIT_BOUND_MS = 14_000;
 /** The slowest healthy exit of a closed vendor child measured ({@link VENDOR_EXIT_BOUND_MS}). */
 const VENDOR_EXIT_MEASURED_MS = 254;
+/** How long a stand-down waits, from the close, for the child to exit before the last backup: three times the slowest measured. */
+const LAST_BACKUP_EXIT_BOUND_MS = 3 * VENDOR_EXIT_MEASURED_MS;
 
 /** What a message loop's read answers when the shim let its query go first. */
 const LOOP_STOPPED: unique symbol = Symbol("the shim let the query go");
@@ -1267,19 +1269,27 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    */
   const childOf = new WeakMap<QueryLike, VendorChild>();
   /**
+   * How the vendor child of CLOSED ended, waited for until BOUND_MS has passed
+   * and thrown past it. A query whose child was never spawned (the mocked
+   * vendor has none) owes no end, and answers none.
+   */
+  async function childExitWithin(closed: QueryLike, boundMs: number, waitingFor: string): Promise<VendorEnd | undefined> {
+    const child = childOf.get(closed);
+    if (child === undefined || !child.spawned) return undefined;
+    return withinBound(child.ended.promise, boundMs, waitingFor);
+  }
+  /**
    * Wait for the vendor child of REPLACED, which was just closed, to exit:
    * until it has, it may still write the transcript the next child loads
-   * ({@link VENDOR_EXIT_BOUND_MS}). A query whose child was never spawned (the
-   * mocked vendor has none) owes no end. A child that outlives the bound is a
+   * ({@link VENDOR_EXIT_BOUND_MS}). A child that outlives the bound is a
    * process that could not be killed: recorded and thrown, never waited past.
    */
   async function awaitChildExit(replaced: QueryLike): Promise<void> {
-    const child = childOf.get(replaced);
-    if (child === undefined || !child.spawned) return;
     const boundMs = deps.vendorExitBoundMs ?? VENDOR_EXIT_BOUND_MS;
     const startedMs = performance.now();
     try {
-      const exit = await withinBound(child.ended.promise, boundMs, "the replaced vendor child's exit");
+      const exit = await childExitWithin(replaced, boundMs, "the replaced vendor child's exit");
+      if (exit === undefined) return;
       LOGGER.debug(
         { waited_ms: Math.round(performance.now() - startedMs), vendor_exit_code: exit.code ?? -1, vendor_exit_signal: exit.signal ?? "" },
         "the replaced vendor child exited; its replacement may load the transcript",
@@ -4110,7 +4120,17 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     }
   }
 
-  const backupTranscript = createTranscriptBackups();
+  const backups = new TranscriptBackups(deps.nowMs);
+
+  /** One conversation's backup, as this workspace files it. */
+  function backupOf(vendorSessionId: string): TranscriptBackup {
+    return {
+      transcript: transcriptPath(deps.env.configDir, deps.env.cwd, vendorSessionId),
+      stateDir: deps.env.stateDir,
+      workspaceKey,
+      vendorSessionId,
+    };
+  }
 
   /** Repair a conversation's transcript, and its backup with it, before the vendor reads it. */
   function repairConversation(vendorSessionId: string): RepairedConversation | undefined {
@@ -4127,12 +4147,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     forkPoints.reset(`the conversation rotated from ${previous} to ${newVendorSessionId}`);
     pushes.push(await current.rotate(newVendorSessionId));
     setClaudeSessionId(newVendorSessionId);
-    backupTranscript({
-      transcript: transcriptPath(deps.env.configDir, deps.env.cwd, previous),
-      stateDir: deps.env.stateDir,
-      workspaceKey,
-      vendorSessionId: previous,
-    });
+    backups.take(backupOf(previous));
   }
 
   /**
@@ -4757,12 +4772,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     // turn land in that order.
     await applyPendingEffort();
     if (identity !== undefined) {
-      backupTranscript({
-        transcript: transcriptPath(deps.env.configDir, deps.env.cwd, identity.vendorSessionId),
-        stateDir: deps.env.stateDir,
-        workspaceKey,
-        vendorSessionId: identity.vendorSessionId,
-      });
+      backups.take(backupOf(identity.vendorSessionId));
       // THE STOP KEY PARSES ONLY THE TURN IT STOPS: the transcript's index
       // takes in this turn now, while nobody waits on it.
       void transcriptIndexOf(identity.vendorSessionId).refresh();
@@ -7432,6 +7442,9 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       // conversation, so no vendor process holds the file.
       if (!brandNew && clearedTo === undefined) {
         repaired = repairConversation(vendorSessionId);
+        // AFTER THE REPAIR, which replaces the files it edits: a repaired
+        // conversation no longer matches its record and is compared whole.
+        backups.recall(backupOf(vendorSessionId));
         // THE TITLE'S TAIL GOES ON FROM THAT SCAN, so the start never reads the
         // transcript a second time to find it (`pushSessionTitle`).
         if (repaired !== undefined) {
@@ -10280,6 +10293,9 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     letQueryGo();
     if (active !== undefined) closeQuery(active);
     query = undefined;
+    // TIMED FROM THE CLOSE, beside every stage below, so it adds nothing to the
+    // longest a teardown can take (the daemon's stand bound sums those stages).
+    const vendorExited = active === undefined ? Promise.resolve(true) : exitsBeforeLastBackup(active);
     endVendorProcessWork(`the session is being torn down: ${reason}`);
     // BOUNDED, BECAUSE A CLOSED QUERY IS NOT A PROMISE THAT SETTLES. `close()`
     // is the vendor's own end-of-stream signal, but nothing in the SDK's
@@ -10323,7 +10339,30 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     skillWatch.abandon();
     skillReload.abandon();
     await Promise.all([concludeBashWatchers(), concludeSessionStreams()]);
+    // UNDER THE CLAIMS, AND AFTER THE VENDOR'S LAST LINE: it writes one as it
+    // closes, which the last turn's backup never holds (engine/backup.ts).
+    if ((await vendorExited) && identity !== undefined) backups.takeLast(backupOf(identity.vendorSessionId));
     await releaseClaims();
+  }
+
+  /**
+   * Whether the vendor child of ENDING, just closed, exits within
+   * {@link LAST_BACKUP_EXIT_BOUND_MS}. One that does not costs the next shim a
+   * comparison of the whole backup, and the stand-down goes on.
+   */
+  async function exitsBeforeLastBackup(ending: QueryLike): Promise<boolean> {
+    const boundMs = deps.vendorExitBoundMs ?? LAST_BACKUP_EXIT_BOUND_MS;
+    try {
+      await childExitWithin(ending, boundMs, "the closed vendor child's exit");
+      return true;
+    } catch (err) {
+      // warn: a defect because the closed vendor child was still running after three times its slowest measured exit.
+      LOGGER.warn(
+        { bound_ms: boundMs, expected_ms: VENDOR_EXIT_MEASURED_MS, cause: err instanceof Error ? err.message : String(err) },
+        "the closed vendor child did not exit in time for a last backup; the next shim compares the whole",
+      );
+      return false;
+    }
   }
 
   /**
@@ -10810,6 +10849,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
         skillWatch: skillWatch.carry(),
         gate: gate.carry(),
         turns: turns.carry(),
+        backups: backups.carry(),
         liveCompaction: liveCompaction.carry(),
         fold: deps.fold.carry(),
       },
@@ -10885,6 +10925,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     skillWatch.adopt(parts.skillWatch);
     gate.adopt(parts.gate);
     turns.adopt(parts.turns);
+    backups.adopt(parts.backups);
     liveCompaction.adopt(parts.liveCompaction);
     deps.fold.adopt(parts.fold);
     // LAST: it reads the live table to schedule its beat.
