@@ -4,7 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"zettel/daemon/internal/dlog"
@@ -508,5 +510,186 @@ func TestPutServiceRequestRefusesAnUnknownWorkspace(t *testing.T) {
 	}
 	if _, found, err := s.ServiceRequestWorkspace(context.Background(), ServiceCardQuestion, "w1:k1"); err != nil || found {
 		t.Fatalf("the refused record stands: %v, %v", found, err)
+	}
+}
+
+// TestTheWatchersFileAppearingLateReachesEveryConnection pins that a connection
+// that found no Watcher's file attaches it once there is one, whichever
+// operations it ran before.
+func TestTheWatchersFileAppearingLateReachesEveryConnection(t *testing.T) {
+	// Arrange: every connection has run an operation with the file absent.
+	log := dlog.NewTestLogger()
+	dir := t.TempDir()
+	daemonPath, watcherPath := filepath.Join(dir, "wsm.db"), filepath.Join(dir, stateroot.WatcherDBName)
+	handle, err := Open(context.Background(), daemonPath, WithLogger(log), WithUnsyncedWrites(), WithWatcherFile(watcherPath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { handle.Close() })
+	s := handle.(*store)
+	ws := testWorkspace(t, s).ID
+	states := func(ctx context.Context) (n int, err error) {
+		return n, s.q(ctx).QueryRowContext(ctx, `SELECT count(*) FROM temp.watcher_pull_request_states`).Scan(&n)
+	}
+	requireStates := func(want int) {
+		t.Helper()
+		check := func(ctx context.Context) error {
+			if got, err := states(ctx); err != nil || got != want {
+				t.Errorf("a connection counted %d pull requests, %v; want %d", got, err, want)
+			}
+			return nil
+		}
+		onEveryReader(t, s, check)
+		if err := s.write(bounded(t), opTestRead, nil, func(ctx context.Context, _ *sql.Tx) error { return check(ctx) }); err != nil {
+			t.Fatalf("write: %v", err)
+		}
+	}
+	requireStates(0)
+
+	// Act
+	w, err := watcherstore.Open(context.Background(), watcherPath, daemonPath, dlog.Nowhere())
+	if err != nil {
+		t.Fatalf("watcherstore.Open: %v", err)
+	}
+	t.Cleanup(func() { w.Close() })
+	if _, err := w.RecordPullRequestState(context.Background(), prKey, watcherstore.PullRequestStateMerged, "", instant); err != nil {
+		t.Fatal(err)
+	}
+
+	// Assert
+	requireStates(1)
+	mustSetLink(t, s, ws, LinkSet{URL: ownedURL, Label: "the pull request", PullRequest: &prKey})
+	if links := linksNow(t, s, ws); len(links) != 1 || links[0].State != PullRequestStateMerged {
+		t.Fatalf("links = %+v, want the merged state", links)
+	}
+	if got := len(dlog.FilterRecords(log.Records(), dlog.RecordQuery{Operation: "daemon.wsm.watcher"})); got != 1 {
+		t.Fatalf("%d records of the absent file, want one for every connection that found it so", got)
+	}
+}
+
+// TestAConnectionIsAskedForItsViewsOnce pins that an operation asks the database
+// nothing about the views its connection has: any statement would fail on the
+// ended context.
+func TestAConnectionIsAskedForItsViewsOnce(t *testing.T) {
+	ended, cancel := context.WithCancel(context.Background())
+	cancel()
+	tests := []struct {
+		name string
+		open func(t *testing.T) *store
+		want watcherStanding
+	}{
+		{name: "over the Watcher's file", want: watcherAttached, open: func(t *testing.T) *store { return withWatcher(t).store }},
+		{name: "while the file is absent", want: watcherEmpty, open: func(t *testing.T) *store {
+			s, _ := fileStore(t)
+			s.watcherPath = filepath.Join(t.TempDir(), stateroot.WatcherDBName)
+			return s
+		}},
+		{name: "with no file named", want: watcherEmpty, open: func(t *testing.T) *store { s, _ := fileStore(t); return s }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			s := tt.open(t)
+			var again error
+			var standing watcherStanding
+
+			// Act
+			err := s.read(bounded(t), opTestRead, nil, func(ctx context.Context) error {
+				conn := ctx.Value(connKey{}).(*sql.Conn)
+				again = s.ensureWatcherViews(ended, conn)
+				return onStateConn(conn, func(c *stateConn) error { standing = c.watcher; return nil })
+			})
+
+			// Assert
+			if err != nil || again != nil || standing != tt.want {
+				t.Fatalf("read = %v, the second look = %v, the views stand at %d; want them at %d with nothing asked", err, again, standing, tt.want)
+			}
+		})
+	}
+}
+
+// TestAWatchersFileRemovedStaysAttached pins what a connection does with a file
+// that goes once attached: it reads on what it has open.
+func TestAWatchersFileRemovedStaysAttached(t *testing.T) {
+	// Arrange
+	r := withWatcher(t)
+	ws := testWorkspace(t, r.store).ID
+	mustSetLink(t, r.store, ws, LinkSet{URL: ownedURL, Label: "the pull request", PullRequest: &prKey})
+	if _, err := r.watcher.RecordPullRequestState(context.Background(), prKey, watcherstore.PullRequestStateMerged, "", instant); err != nil {
+		t.Fatal(err)
+	}
+	linksNow(t, r.store, ws)
+	if err := os.Remove(r.watcherPath); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	links := linksNow(t, r.store, ws)
+
+	// Assert
+	if len(links) != 1 || links[0].State != PullRequestStateMerged {
+		t.Fatalf("links = %+v, want the state read before the file went", links)
+	}
+}
+
+func TestAConnectionWhoseViewsCouldNotBeDeclaredIsNotKept(t *testing.T) {
+	directory := func(t *testing.T, s *store) {
+		s.watcherPath = t.TempDir()
+	}
+	tests := []struct {
+		name    string
+		arrange func(t *testing.T, s *store)
+		want    string
+		// kept is whether the connection may stay: nothing was done to it.
+		kept bool
+	}{
+		{name: "the file could not be looked for", kept: true, want: "stat the Watcher's state", arrange: func(t *testing.T, s *store) {
+			file := filepath.Join(t.TempDir(), "file")
+			if err := os.WriteFile(file, nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			s.watcherPath = filepath.Join(file, stateroot.WatcherDBName)
+		}},
+		{name: "the file could not be attached", want: "attach the Watcher's state", arrange: directory},
+		{name: "a view could not be declared", want: "drop the view", arrange: func(t *testing.T, s *store) {
+			// A table where the view goes.
+			_, err := s.withConn(bounded(t), s.reader(s.current.Load()), OperationRead, opTestRead, nil, func(ctx context.Context) error {
+				for _, statement := range []string{`PRAGMA query_only = 0`, `DROP VIEW temp.` + watcherViews[0].name, `CREATE TEMP TABLE ` + watcherViews[0].name + ` (n)`, `PRAGMA query_only = 1`} {
+					if _, err := s.q(ctx).ExecContext(ctx, statement); err != nil {
+						return err
+					}
+				}
+				return onStateConn(ctx.Value(connKey{}).(*sql.Conn), func(c *stateConn) error { c.watcher = watcherUndeclared; return nil })
+			})
+			if err != nil {
+				t.Fatalf("arrange the connection: %v", err)
+			}
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			s, log := fileStore(t)
+			ran := false
+			tt.arrange(t, s)
+
+			// Act
+			err := s.read(bounded(t), opTestRead, nil, func(context.Context) error { ran = true; return nil })
+
+			// Assert
+			if err == nil || !strings.Contains(err.Error(), tt.want) || ran {
+				t.Fatalf("read = %v, ran %v; want it refused saying %q", err, ran, tt.want)
+			}
+			if !hasRecord(log, "error", opTestRead, "could not give the connection the Watcher's views") {
+				t.Fatalf("records = %+v, want the failure at ERROR", log.Records())
+			}
+			if open := s.current.Load().readers.Stats().OpenConnections; (open != 0) != tt.kept {
+				t.Fatalf("%d of the reads' connections are open; want it kept: %v", open, tt.kept)
+			}
+			s.watcherPath = ""
+			if err := s.read(bounded(t), opTestRead, nil, func(ctx context.Context) error { _, err := taskCount(ctx, s); return err }); err != nil {
+				t.Fatalf("the next read = %v, want it served", err)
+			}
+		})
 	}
 }

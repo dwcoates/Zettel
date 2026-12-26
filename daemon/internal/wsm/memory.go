@@ -8,8 +8,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
-
-	"modernc.org/sqlite"
 )
 
 // memoryPath is the path an in-memory handle carries in its records and
@@ -183,11 +181,7 @@ func restoreTemplate(ctx context.Context, handle *sql.DB) error {
 		return fmt.Errorf("wsm: reach the in-memory database to load the schema template: %w", err)
 	}
 	defer conn.Close()
-	err = conn.Raw(func(driverConn any) error {
-		c, ok := driverConn.(restorer)
-		if !ok {
-			return fmt.Errorf("the driver connection %T cannot restore a backup", driverConn)
-		}
+	err = onStateConn(conn, func(c *stateConn) error {
 		backup, err := c.NewRestore(templateURI)
 		if err != nil {
 			return err
@@ -201,9 +195,4 @@ func restoreTemplate(ctx context.Context, handle *sql.DB) error {
 		return fmt.Errorf("wsm: load the schema template into an in-memory database: %w", err)
 	}
 	return nil
-}
-
-// restorer is the part of modernc.org/sqlite's connection this file uses.
-type restorer interface {
-	NewRestore(srcURI string) (*sqlite.Backup, error)
 }

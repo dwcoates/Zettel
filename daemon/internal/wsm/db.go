@@ -15,10 +15,10 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-// DB is the daemon's durable state. One handle, one writer: the
-// implementation opens a single *sql.DB with SetMaxOpenConns(1), the DSN
-// carrying _pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&
-// _txlock=immediate. A layout version table gates the open; a newer layout
+// DB is the daemon's durable state. One handle, one writer: every write runs on
+// one connection, its DSN carrying _pragma=busy_timeout(5000)&
+// _pragma=journal_mode(WAL)&_txlock=immediate, and reads run on a few query-only
+// connections of their own (conn.go). A layout version table gates the open; a newer layout
 // refuses to open. Every load is all-or-nothing — a corrupt row fails the
 // whole read, and nothing is loaded.
 type DB interface {
@@ -192,7 +192,7 @@ type DB interface {
 	Select(ctx context.Context, id WorkspaceID, write SelectionWrite, narrowed *WorkspaceID, at time.Time) (Selection, error)
 	// Current reports the currently selected workspace, nil when none is.
 	Current(ctx context.Context) (*WorkspaceID, error)
-	// DataVersion answers SQLite's `PRAGMA data_version` on this handle's one
+	// DataVersion answers SQLite's `PRAGMA data_version` on this handle's writing
 	// connection: a number that changes exactly when ANOTHER connection --
 	// another daemon sharing the file during a handover -- commits, and never
 	// for this handle's own writes. Compare two answers for equality only;

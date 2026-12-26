@@ -6,8 +6,8 @@ import (
 )
 
 // THE RESOLVER NEVER HOLDS ITS MUTEX ACROSS A STATE-DATABASE CALL. The mutex
-// is every workspace's feed's, and the state database has one connection
-// that a handover keeps busy for seconds: on the 2026-11-23 19:29 handover
+// is every workspace's feed's, and the state database has one connection for
+// writes, which a handover keeps busy for seconds: on the 2026-11-23 19:29 handover
 // UpsertDurable held the mutex 1110ms while its row write waited 1108ms for
 // the connection, the replay held it while the pull references were read, and
 // every workspace's feed opening waited 1.0-3.6s behind those holds

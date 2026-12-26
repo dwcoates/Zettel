@@ -97,7 +97,7 @@ func TestConnUseRecordsAHoldPastItsBudget(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			log := dlog.NewTestLogger()
-			var u connUse
+			u := connUse{role: ConnectionWriter}
 
 			// Act
 			u.note(log, OperationRead, "daemon.wsm.sample", calledFrom(strings.ToUpper), dlog.Context{dlog.KeyWorkspaceID: "w1"}, instant, instant.Add(10*time.Millisecond), instant.Add(10*time.Millisecond+tt.held))
@@ -110,7 +110,7 @@ func TestConnUseRecordsAHoldPastItsBudget(t *testing.T) {
 			if !found {
 				return
 			}
-			want := dlog.Context{dlog.KeyWorkspaceID: "w1", "operation": "daemon.wsm.sample", "caller": "strings.ToUpper", "held_ms": tt.held.Milliseconds(), "waited_ms": int64(10), "budget_ms": connHoldBudget.Milliseconds(), "holds_past_budget_since_last": 0}
+			want := dlog.Context{dlog.KeyWorkspaceID: "w1", "operation": "daemon.wsm.sample", "connection": "writer", "caller": "strings.ToUpper", "held_ms": tt.held.Milliseconds(), "waited_ms": int64(10), "budget_ms": connHoldBudget.Milliseconds(), "holds_past_budget_since_last": 0}
 			if !reflect.DeepEqual(rec.Context, want) {
 				t.Fatalf("hold record context = %+v, want %+v", rec.Context, want)
 			}
@@ -124,7 +124,7 @@ func TestConnUseRecordsAHoldPastItsBudget(t *testing.T) {
 func TestConnUseWritesOneHoldRecordPerInterval(t *testing.T) {
 	// Arrange
 	log := dlog.NewTestLogger()
-	var u connUse
+	u := connUse{role: ConnectionWriter}
 	hold := func(op string, caller any, releasedAt, held time.Duration) {
 		released := instant.Add(releasedAt)
 		u.note(log, OperationWrite, op, calledFrom(caller), dlog.Context{}, released.Add(-held), released.Add(-held), released)
@@ -145,7 +145,7 @@ func TestConnUseWritesOneHoldRecordPerInterval(t *testing.T) {
 		t.Fatalf("hold records = %d, want one per interval (3); records = %+v", len(records), records)
 	}
 	want := dlog.Context{
-		"operation": "daemon.wsm.next", "caller": "strings.ToUpper", "held_ms": connHoldBudget.Milliseconds(), "waited_ms": int64(0),
+		"operation": "daemon.wsm.next", "connection": "writer", "caller": "strings.ToUpper", "held_ms": connHoldBudget.Milliseconds(), "waited_ms": int64(0),
 		"budget_ms": connHoldBudget.Milliseconds(), "holds_past_budget_since_last": 3,
 		"longest_since_last_operation": "daemon.wsm.longest", "longest_since_last_caller": "strings.ToLower",
 		"longest_since_last_held_ms":         (4 * connHoldBudget).Milliseconds(),
@@ -165,7 +165,7 @@ func TestConnUseWritesOneHoldRecordPerInterval(t *testing.T) {
 func TestConnUseNamesWhatHeldTheConnectionDuringALongWait(t *testing.T) {
 	// Arrange: one hold before the wait, three during it.
 	log := dlog.NewTestLogger()
-	var u connUse
+	u := connUse{role: ConnectionWriter}
 	hold := func(op string, caller any, releasedAt, held time.Duration) {
 		released := instant.Add(releasedAt)
 		u.note(log, OperationRead, op, calledFrom(caller), dlog.Context{}, released.Add(-held), released.Add(-held), released)
@@ -186,7 +186,7 @@ func TestConnUseNamesWhatHeldTheConnectionDuringALongWait(t *testing.T) {
 		t.Fatalf("no pressure record; records = %+v", log.Records())
 	}
 	want := dlog.Context{
-		dlog.KeyWorkspaceID: "w1", "operation": "daemon.wsm.waiter", "caller": "strings.Fields", "waited_ms": connWaitBudget.Milliseconds(),
+		dlog.KeyWorkspaceID: "w1", "operation": "daemon.wsm.waiter", "connection": "writer", "caller": "strings.Fields", "waited_ms": connWaitBudget.Milliseconds(),
 		"budget_ms": connWaitBudget.Milliseconds(), "holds_meanwhile": 3, "held_meanwhile_ms": int64(410),
 		"holders":                      []string{"daemon.wsm.heavy 2×400ms", "daemon.wsm.light 1×10ms"},
 		"callers":                      []string{"daemon.wsm.heavy<-strings.ToLower 1×250ms", "daemon.wsm.heavy<-strings.ToUpper 1×150ms", "daemon.wsm.light<-strings.ToTitle 1×10ms"},
@@ -203,7 +203,7 @@ func TestConnUseNamesWhatHeldTheConnectionDuringALongWait(t *testing.T) {
 func TestConnUseWritesOnePressureRecordPerInterval(t *testing.T) {
 	// Arrange
 	log := dlog.NewTestLogger()
-	var u connUse
+	u := connUse{role: ConnectionWriter}
 	wait := func(at time.Duration) {
 		taken := instant.Add(at)
 		u.note(log, OperationRead, "daemon.wsm.waiter", calledFrom(strings.Fields), dlog.Context{}, taken.Add(-connWaitBudget), taken, taken)
@@ -299,7 +299,7 @@ func TestHoldsOfOneCallerByTwoStacksAreOneCaller(t *testing.T) {
 // connHoldsKept the oldest hold is replaced.
 func TestTheRecentHoldsAreARingOfTheNewest(t *testing.T) {
 	// Arrange
-	var u connUse
+	u := connUse{role: ConnectionWriter}
 
 	// Act: two more holds than are kept.
 	for i := range connHoldsKept + 2 {
@@ -325,7 +325,7 @@ func TestUsesOnSeveralConnectionsAreAccountedTogether(t *testing.T) {
 	// Arrange
 	const goroutines, uses = 8, 50
 	log := dlog.NewTestLogger()
-	var u connUse
+	u := connUse{role: ConnectionWriter}
 	var done sync.WaitGroup
 	start := make(chan struct{})
 
@@ -495,5 +495,412 @@ func TestEveryOperationIsAccounted(t *testing.T) {
 	ops := []string{s.conns.holds[before].op, s.conns.holds[before+1].op}
 	if !reflect.DeepEqual(ops, []string{"daemon.wsm.sample_read", "daemon.wsm.sample_write"}) {
 		t.Fatalf("holds = %v, want the read then the write", ops)
+	}
+}
+
+const opTestRead = "daemon.wsm.sample_read"
+
+// bounded answers a context for a store call that must wait for nothing: the
+// calls below take milliseconds, and one that did wait would wait for good.
+func bounded(t *testing.T) context.Context {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	t.Cleanup(cancel)
+	return ctx
+}
+
+// taskCount counts the tasks on ctx's operation.
+func taskCount(ctx context.Context, s *store) (n int, err error) {
+	return n, s.q(ctx).QueryRowContext(ctx, `SELECT count(*) FROM tasks`).Scan(&n)
+}
+
+// addTask writes one task in an operation of its own.
+func addTask(t *testing.T, s *store) {
+	t.Helper()
+	if _, err := s.CreateTask(bounded(t), "a task"); err != nil {
+		t.Fatalf("CreateTask: %v", err)
+	}
+}
+
+// onEveryReader runs fn in one read on each of the reads' connections, all of
+// them held at once.
+func onEveryReader(t *testing.T, s *store, fn func(ctx context.Context) error) {
+	t.Helper()
+	var hold func(left int) error
+	hold = func(left int) error {
+		return s.read(bounded(t), opTestRead, nil, func(ctx context.Context) error {
+			if err := fn(ctx); err != nil || left == 1 {
+				return err
+			}
+			return hold(left - 1)
+		})
+	}
+	if err := hold(readConns); err != nil {
+		t.Fatalf("read on every connection: %v", err)
+	}
+	if got := s.current.Load().readers.Stats().OpenConnections; got != readConns {
+		t.Fatalf("%d of the reads' connections were open at once, want all %d", got, readConns)
+	}
+}
+
+// requireNoSnapshotHeld fails when any connection is still inside a transaction:
+// the write-ahead log can then not start over.
+func requireNoSnapshotHeld(t *testing.T, s *store) {
+	t.Helper()
+	var busy, logged, copied int
+	if err := s.db().QueryRowContext(bounded(t), `PRAGMA wal_checkpoint(TRUNCATE)`).Scan(&busy, &logged, &copied); err != nil {
+		t.Fatalf("wal_checkpoint: %v", err)
+	}
+	if busy != 0 {
+		t.Fatal("the write-ahead log could not start over: a connection is still inside a transaction")
+	}
+}
+
+func TestAReadFinishesWhileAWriteIsUnderWay(t *testing.T) {
+	// Arrange
+	s, _ := fileStore(t)
+	addTask(t, s)
+	read := 0
+
+	// Act: the read is an operation of its own, asked for by nobody the write
+	// knows, while the write holds its connection with a row uncommitted.
+	err := s.write(bounded(t), "daemon.wsm.sample_write", nil, func(ctx context.Context, tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM tasks`); err != nil {
+			return err
+		}
+		return s.read(bounded(t), opTestRead, nil, func(ctx context.Context) (err error) {
+			read, err = taskCount(ctx, s)
+			return err
+		})
+	})
+
+	// Assert
+	if err != nil {
+		t.Fatalf("the read beside the write = %v, want it served", err)
+	}
+	if read != 1 {
+		t.Fatalf("the read counted %d tasks, want the committed 1", read)
+	}
+}
+
+func TestAReadOfManyStatementsSeesOneState(t *testing.T) {
+	// Arrange
+	s, _ := fileStore(t)
+	addTask(t, s)
+	var counts [3]int
+
+	// Act: another connection commits between the statements.
+	err := s.read(bounded(t), opTestRead, nil, func(ctx context.Context) (err error) {
+		for i := range counts {
+			if counts[i], err = taskCount(ctx, s); err != nil {
+				return err
+			}
+			addTask(t, s)
+		}
+		return nil
+	})
+
+	// Assert
+	if err != nil || counts != [3]int{1, 1, 1} {
+		t.Fatalf("the statements of one read counted %v tasks, %v; want 1 each", counts, err)
+	}
+	if got := scalar[int](t, s, `SELECT count(*) FROM tasks`); got != 4 {
+		t.Fatalf("%d tasks committed, want 4", got)
+	}
+}
+
+// TestAReadAfterAWriteSeesIt pins read-your-own-write on every one of the reads'
+// connections, each having read an older state before.
+func TestAReadAfterAWriteSeesIt(t *testing.T) {
+	// Arrange
+	s, _ := fileStore(t)
+	requireTasks := func(want int) {
+		onEveryReader(t, s, func(ctx context.Context) error {
+			if got, err := taskCount(ctx, s); err != nil || got != want {
+				t.Errorf("a connection counted %d tasks, %v; want %d", got, err, want)
+			}
+			return nil
+		})
+	}
+	requireTasks(0)
+
+	// Act, Assert
+	for written := 1; written <= 3; written++ {
+		addTask(t, s)
+		requireTasks(written)
+	}
+}
+
+func TestAReadInsideAWriteSeesWhatItHasWritten(t *testing.T) {
+	// Arrange
+	s, _ := fileStore(t)
+	refused := errors.New("refused")
+	read := 0
+
+	// Act
+	err := s.write(bounded(t), "daemon.wsm.sample_write", nil, func(ctx context.Context, tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO tasks (id, title, done, created_at) VALUES ('t', 'a task', 0, 1)`); err != nil {
+			return err
+		}
+		if err := s.read(ctx, opTestRead, nil, func(ctx context.Context) (err error) {
+			read, err = taskCount(ctx, s)
+			return err
+		}); err != nil {
+			return err
+		}
+		return refused
+	})
+
+	// Assert
+	if !errors.Is(err, refused) || read != 1 {
+		t.Fatalf("the read counted %d tasks and the write ended %v; want the 1 not committed, and its refusal", read, err)
+	}
+}
+
+func TestAReadsTransactionEndsWithIt(t *testing.T) {
+	refused := errors.New("refused")
+	const leftOpenMessage = "the read left results open, which were closed with it"
+	tests := []struct {
+		name string
+		end  func(ctx context.Context, s *store, cancel context.CancelFunc) error
+		want error
+		// wantLeftOpen is how many results the record says the read left.
+		wantLeftOpen int
+	}{
+		{name: "it returns", end: func(context.Context, *store, context.CancelFunc) error { return nil }},
+		{name: "it fails", want: refused, end: func(context.Context, *store, context.CancelFunc) error { return refused }},
+		{name: "it panics", want: refused, end: func(context.Context, *store, context.CancelFunc) error { panic(refused) }},
+		{name: "its caller gives up", want: context.Canceled, end: func(ctx context.Context, _ *store, cancel context.CancelFunc) error {
+			cancel()
+			return ctx.Err()
+		}},
+		{name: "it leaves results open", wantLeftOpen: 2, end: func(ctx context.Context, s *store, _ context.CancelFunc) error {
+			for range 2 {
+				rows, err := s.q(ctx).QueryContext(ctx, `SELECT id FROM tasks`)
+				if err != nil {
+					return err
+				}
+				if !rows.Next() {
+					return errors.New("no task to leave open")
+				}
+			}
+			return nil
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			s, log := fileStore(t)
+			addTask(t, s)
+			ctx, cancel := context.WithCancel(bounded(t))
+			defer cancel()
+
+			// Act: the read holds an old state as it ends.
+			err := func() (err error) {
+				defer func() {
+					if caught := recover(); caught != nil {
+						err = caught.(error)
+					}
+				}()
+				return s.read(ctx, opTestRead, nil, func(ctx context.Context) error {
+					if _, err := taskCount(ctx, s); err != nil {
+						return err
+					}
+					addTask(t, s)
+					return tt.end(ctx, s, cancel)
+				})
+			}()
+
+			// Assert
+			if !errors.Is(err, tt.want) {
+				t.Fatalf("read = %v, want %v", err, tt.want)
+			}
+			if held := s.current.Load().readers.Stats().InUse; held != 0 {
+				t.Fatalf("%d of the reads' connections are still held", held)
+			}
+			requireNoSnapshotHeld(t, s)
+			rec, recorded := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "error", Operation: opTestRead, Message: leftOpenMessage})
+			if recorded != (tt.wantLeftOpen > 0) || recorded && rec.Context["results"] != tt.wantLeftOpen {
+				t.Fatalf("record of the results left open = %v, %+v; want %d", recorded, rec.Context, tt.wantLeftOpen)
+			}
+			after := 0
+			if err := s.read(bounded(t), opTestRead, nil, func(ctx context.Context) (err error) { after, err = taskCount(ctx, s); return err }); err != nil || after != 2 {
+				t.Fatalf("the next read counted %d tasks, %v; want 2", after, err)
+			}
+		})
+	}
+}
+
+// TestAConnectionWhoseReadTransactionGoesWrongIsClosed pins that such a
+// connection is never kept: the next read has another.
+func TestAConnectionWhoseReadTransactionGoesWrongIsClosed(t *testing.T) {
+	statement := func(query string) func(ctx context.Context, s *store) error {
+		return func(ctx context.Context, s *store) error {
+			_, err := s.q(ctx).ExecContext(ctx, query)
+			return err
+		}
+	}
+	nothing := func(context.Context, *store) error { return nil }
+	tests := []struct {
+		name string
+		// before leaves the connection as the read finds it, and during is the
+		// read's body.
+		before, during func(ctx context.Context, s *store) error
+		wantErr        string
+		wantRecord     string
+	}{
+		{name: "it would not begin", before: statement(`BEGIN`), during: func(context.Context, *store) error { return errors.New("the read ran") },
+			wantErr: "wsm: begin the read's transaction", wantRecord: "refused the read"},
+		{name: "it would not end", before: nothing, during: statement(`ROLLBACK`),
+			wantRecord: "could not end the read's transaction, so its connection is closed"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			s, log := fileStore(t)
+			readers := s.current.Load().readers
+			if _, err := s.withConn(bounded(t), s.reader(s.current.Load()), OperationRead, opTestRead, nil, func(ctx context.Context) error { return tt.before(ctx, s) }); err != nil {
+				t.Fatalf("arrange the connection: %v", err)
+			}
+
+			// Act
+			err := s.read(bounded(t), opTestRead, nil, func(ctx context.Context) error { return tt.during(ctx, s) })
+
+			// Assert
+			if (err != nil) != (tt.wantErr != "") || err != nil && !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("read = %v, want %q", err, tt.wantErr)
+			}
+			if !hasRecord(log, "error", opTestRead, tt.wantRecord) {
+				t.Fatalf("records = %+v, want ERROR %q", log.Records(), tt.wantRecord)
+			}
+			if open := readers.Stats().OpenConnections; open != 0 {
+				t.Fatalf("%d of the reads' connections are open, want the one closed", open)
+			}
+			if err := s.read(bounded(t), opTestRead, nil, func(ctx context.Context) error { _, err := taskCount(ctx, s); return err }); err != nil {
+				t.Fatalf("the next read = %v, want it served on another", err)
+			}
+		})
+	}
+}
+
+func TestAWriteThatPanicsLeavesNothingAndGivesItsConnectionBack(t *testing.T) {
+	// Arrange
+	s, _ := fileStore(t)
+
+	// Act
+	func() {
+		defer func() { recover() }()
+		s.write(bounded(t), "daemon.wsm.sample_write", nil, func(ctx context.Context, tx *sql.Tx) error {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO tasks (id, title, done, created_at) VALUES ('t', 'a task', 0, 1)`); err != nil {
+				t.Errorf("insert: %v", err)
+			}
+			panic("the write's body")
+		})
+	}()
+
+	// Assert
+	addTask(t, s)
+	if got := scalar[int](t, s, `SELECT count(*) FROM tasks`); got != 1 {
+		t.Fatalf("%d tasks, want the next write's alone", got)
+	}
+}
+
+func TestEachOperationIsAccountedOnTheConnectionItTakes(t *testing.T) {
+	run := func(context.Context) error { return nil }
+	tests := []struct {
+		name                   string
+		operate                func(s *store) error
+		wantReader, wantWriter int
+	}{
+		{name: "a read", wantReader: 1, operate: func(s *store) error { return s.read(context.Background(), opTestRead, nil, run) }},
+		{name: "a read of the writer's connection", wantWriter: 1, operate: func(s *store) error { return s.readOnWriter(context.Background(), opTestRead, nil, run) }},
+		{name: "a write", wantWriter: 1, operate: func(s *store) error {
+			return s.write(context.Background(), opTestRead, nil, func(context.Context, *sql.Tx) error { return nil })
+		}},
+		{name: "a read inside a write", wantWriter: 1, operate: func(s *store) error {
+			return s.write(context.Background(), opTestRead, nil, func(ctx context.Context, _ *sql.Tx) error { return s.read(ctx, opTestRead, nil, run) })
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			s, _ := fileStore(t)
+			readerBefore, writerBefore := s.readerConns.next, s.conns.next
+
+			// Act
+			err := tt.operate(s)
+
+			// Assert
+			reader, writer := s.readerConns.next-readerBefore, s.conns.next-writerBefore
+			if err != nil || reader != tt.wantReader || writer != tt.wantWriter {
+				t.Fatalf("%d holds of the reads' connections and %d of the writer's, %v; want %d and %d", reader, writer, err, tt.wantReader, tt.wantWriter)
+			}
+		})
+	}
+}
+
+func TestAHoldPastItsBudgetSaysWhatWaitedOnItsConnection(t *testing.T) {
+	tests := []struct {
+		role ConnectionRole
+		want string
+	}{
+		{role: ConnectionReader, want: "a read held one of the state database's read connections past its budget; the write-ahead log could not start over meanwhile"},
+		{role: ConnectionWriter, want: "an operation held the state database's writing connection past its budget; every write waited behind it"},
+	}
+	for _, tt := range tests {
+		t.Run(string(tt.role), func(t *testing.T) {
+			// Arrange
+			log := dlog.NewTestLogger()
+			u := connUse{role: tt.role}
+
+			// Act
+			u.note(log, OperationRead, opTestRead, calledFrom(strings.ToUpper), nil, instant, instant.Add(connWaitBudget), instant.Add(connWaitBudget+connHoldBudget))
+
+			// Assert
+			hold, held := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "info", Operation: opConnHold, Message: tt.want})
+			pressure, pressed := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "info", Operation: opConnPressure})
+			if !held || hold.Context["connection"] != string(tt.role) {
+				t.Fatalf("hold record = %+v, want %q", hold, tt.want)
+			}
+			if !pressed || pressure.Context["connection"] != string(tt.role) || !strings.Contains(pressure.Message, "one of the state database's "+string(tt.role)+" connections") {
+				t.Fatalf("pressure record = %+v, want the %s connections named", pressure, tt.role)
+			}
+		})
+	}
+}
+
+func TestAReadOfTheWritersConnectionRunsInAWriteAndNeverInARead(t *testing.T) {
+	const message = "refused a read of the writer's connection inside another read"
+	tests := []struct {
+		name    string
+		outer   func(s *store, inner func(context.Context) error) error
+		wantRan bool
+	}{
+		{name: "in a write", wantRan: true, outer: func(s *store, inner func(context.Context) error) error {
+			return s.write(bounded(t), opTestRead, nil, func(ctx context.Context, _ *sql.Tx) error { return inner(ctx) })
+		}},
+		{name: "in a read", outer: func(s *store, inner func(context.Context) error) error {
+			return s.read(bounded(t), opTestRead, nil, inner)
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			s, log := fileStore(t)
+			ran := false
+
+			// Act
+			err := tt.outer(s, func(ctx context.Context) error {
+				return s.readOnWriter(ctx, opTestRead, nil, func(context.Context) error { ran = true; return nil })
+			})
+
+			// Assert
+			if ran != tt.wantRan || (err == nil) != tt.wantRan {
+				t.Fatalf("ran %v, %v; want it to run: %v", ran, err, tt.wantRan)
+			}
+			if hasRecord(log, "error", opTestRead, message) == tt.wantRan {
+				t.Fatalf("records = %+v, want the refusal recorded: %v", log.Records(), !tt.wantRan)
+			}
+		})
 	}
 }

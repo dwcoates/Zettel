@@ -77,7 +77,7 @@ const (
 	// (wsm.DB.PruneLogSiteDeploys).
 	KeepDeploys = 3
 	// ChunkBytes bounds how much of one file one transaction tallies, so a
-	// first read of a large file never holds the store's one connection for
+	// first read of a large file never holds the store's writing connection for
 	// the whole of it, and never holds more than one chunk's rows in memory.
 	ChunkBytes = 8 << 20
 	// PassBound bounds one pass: 2.7 times the measured worst case, a first

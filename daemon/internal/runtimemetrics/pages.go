@@ -96,7 +96,7 @@ func (s *Surface) CountPageUnload(reason pageheld.UnloadReason) {
 // session).
 //
 // A SCRAPE READS THE SESSION RECORDS AT ONCE. It used to read them one page
-// at a time, and the state database has one connection: on 2026-11-25 11:36 a
+// at a time, and the state database then had one connection: on 2026-11-25 11:36 a
 // withheld stand-down's burst starved it, each page's read queued behind it in
 // turn, and the scrape ran past its bound (pageSessionsReadBound).
 type SessionsRecorded func(ctx context.Context) (map[ids.WorkspaceID]bool, error)

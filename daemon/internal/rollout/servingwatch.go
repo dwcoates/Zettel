@@ -18,7 +18,7 @@ import (
 // the incumbent woke on any commit either daemon made and re-read its
 // workspace's serving row, so the reads grew as the waiters times the
 // commits, and every adoption that went on committed more. The state
-// database has one connection, and on 2026-11-17's rollout about 600 serving
+// database then had one connection, and on 2026-11-17's rollout about 600 serving
 // reads a second queued every other operation of the daemon behind them: the
 // prompt queue's delivery lock was held 7s waiting for a lease read in that
 // line, and the lock watchdog reported the daemon wedged. Now one loop

@@ -12,8 +12,9 @@ import (
 
 // The state database's series: what each of its operations costs
 // (wsm.OperationMeter). `operation` is the operation's log name
-// (`daemon.wsm.workspace`), so a series and its records are read together, and
-// `kind` is `read` or `write`.
+// (`daemon.wsm.workspace`), so a series and its records are read together,
+// `kind` is `read` or `write`, and `connection` is `reader` for one of the
+// connections reads have of their own or `writer` for the one writes queue for.
 const (
 	// StateOperationsName counts the runs of each operation.
 	StateOperationsName = "zettel_state_operations_total"
@@ -23,9 +24,9 @@ const (
 	// StateOperationWaitedName adds up how long each operation waited for a
 	// connection, the waits its callers gave up on included.
 	StateOperationWaitedName = "zettel_state_operation_waited_seconds_total"
-	// StateHoldName is every hold of a connection, by kind.
+	// StateHoldName is every hold of a connection, by kind and connection.
 	StateHoldName = "zettel_state_hold_seconds"
-	// StateWaitName is every wait for a connection, by kind.
+	// StateWaitName is every wait for a connection, by kind and connection.
 	StateWaitName = "zettel_state_wait_seconds"
 )
 
@@ -35,8 +36,8 @@ var stateBuckets = []float64{0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25,
 
 // stateOperation names one operation's series.
 type stateOperation struct {
-	op   string
-	kind wsm.OperationKind
+	op  string
+	use wsm.OperationUse
 }
 
 // stateTally is one operation's running totals.
@@ -58,28 +59,28 @@ type stateOperations struct {
 	runs, held, waited *prometheus.Desc
 
 	holds, waits *prometheus.HistogramVec
-	holdsByKind  closedVocab[wsm.OperationKind, prometheus.Observer]
-	waitsByKind  closedVocab[wsm.OperationKind, prometheus.Observer]
+	holdsByUse   closedVocab[wsm.OperationUse, prometheus.Observer]
+	waitsByUse   closedVocab[wsm.OperationUse, prometheus.Observer]
 }
 
 func newStateOperations() *stateOperations {
-	labels := []string{"operation", "kind"}
+	labels := []string{"operation", "kind", "connection"}
 	histogram := func(name, help string) *prometheus.HistogramVec {
-		return prometheus.NewHistogramVec(prometheus.HistogramOpts{Name: name, Help: help, Buckets: stateBuckets}, []string{"kind"})
+		return prometheus.NewHistogramVec(prometheus.HistogramOpts{Name: name, Help: help, Buckets: stateBuckets}, []string{"kind", "connection"})
 	}
 	o := &stateOperations{
-		runs:   prometheus.NewDesc(StateOperationsName, "Runs of each state database operation, by operation and kind (read, write).", labels, nil),
-		held:   prometheus.NewDesc(StateOperationHeldName, "Seconds each state database operation held its connection, by operation and kind.", labels, nil),
-		waited: prometheus.NewDesc(StateOperationWaitedName, "Seconds each state database operation waited for a connection, abandoned waits included, by operation and kind.", labels, nil),
-		holds:  histogram(StateHoldName, "How long a state database operation held its connection, by kind."),
-		waits:  histogram(StateWaitName, "How long a state database operation waited for a connection, abandoned waits included, by kind."),
+		runs:   prometheus.NewDesc(StateOperationsName, "Runs of each state database operation, by operation, kind (read, write) and connection (reader, writer).", labels, nil),
+		held:   prometheus.NewDesc(StateOperationHeldName, "Seconds each state database operation held its connection, by operation, kind and connection.", labels, nil),
+		waited: prometheus.NewDesc(StateOperationWaitedName, "Seconds each state database operation waited for a connection, abandoned waits included, by operation, kind and connection.", labels, nil),
+		holds:  histogram(StateHoldName, "How long a state database operation held its connection, by kind and connection."),
+		waits:  histogram(StateWaitName, "How long a state database operation waited for a connection, abandoned waits included, by kind and connection."),
 	}
 	o.tallies.Store(&map[stateOperation]*stateTally{})
-	o.holdsByKind = newClosedVocab(StateHoldName, wsm.OperationKinds, func(k wsm.OperationKind) prometheus.Observer {
-		return o.holds.WithLabelValues(string(k))
+	o.holdsByUse = newClosedVocab(StateHoldName, wsm.OperationUses, func(u wsm.OperationUse) prometheus.Observer {
+		return o.holds.WithLabelValues(string(u.Kind), string(u.Conn))
 	})
-	o.waitsByKind = newClosedVocab(StateWaitName, wsm.OperationKinds, func(k wsm.OperationKind) prometheus.Observer {
-		return o.waits.WithLabelValues(string(k))
+	o.waitsByUse = newClosedVocab(StateWaitName, wsm.OperationUses, func(u wsm.OperationUse) prometheus.Observer {
+		return o.waits.WithLabelValues(string(u.Kind), string(u.Conn))
 	})
 	return o
 }
@@ -111,7 +112,7 @@ func (o *stateOperations) Describe(ch chan<- *prometheus.Desc) {
 func (o *stateOperations) Collect(ch chan<- prometheus.Metric) {
 	for key, t := range *o.tallies.Load() {
 		counter := func(desc *prometheus.Desc, value float64) {
-			ch <- prometheus.MustNewConstMetric(desc, prometheus.CounterValue, value, key.op, string(key.kind))
+			ch <- prometheus.MustNewConstMetric(desc, prometheus.CounterValue, value, key.op, string(key.use.Kind), string(key.use.Conn))
 		}
 		counter(o.runs, float64(t.runs.Load()))
 		counter(o.held, time.Duration(t.heldNanos.Load()).Seconds())
@@ -121,22 +122,22 @@ func (o *stateOperations) Collect(ch chan<- prometheus.Metric) {
 
 // ObserveStateWait implements wsm.OperationMeter. The off surface records
 // nothing.
-func (s *Surface) ObserveStateWait(op string, kind wsm.OperationKind, waited time.Duration) {
+func (s *Surface) ObserveStateWait(op string, use wsm.OperationUse, waited time.Duration) {
 	if s == nil {
 		return
 	}
-	s.state.waitsByKind.of(kind).Observe(waited.Seconds())
-	s.state.tally(stateOperation{op: op, kind: kind}).waitedNanos.Add(int64(waited))
+	s.state.waitsByUse.of(use).Observe(waited.Seconds())
+	s.state.tally(stateOperation{op, use}).waitedNanos.Add(int64(waited))
 }
 
 // ObserveStateHold implements wsm.OperationMeter. The off surface records
 // nothing.
-func (s *Surface) ObserveStateHold(op string, kind wsm.OperationKind, held time.Duration) {
+func (s *Surface) ObserveStateHold(op string, use wsm.OperationUse, held time.Duration) {
 	if s == nil {
 		return
 	}
-	s.state.holdsByKind.of(kind).Observe(held.Seconds())
-	t := s.state.tally(stateOperation{op: op, kind: kind})
+	s.state.holdsByUse.of(use).Observe(held.Seconds())
+	t := s.state.tally(stateOperation{op, use})
 	t.runs.Add(1)
 	t.heldNanos.Add(int64(held))
 }

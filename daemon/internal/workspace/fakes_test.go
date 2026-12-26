@@ -211,9 +211,11 @@ type fakeDB struct {
 	// readArrangementErr fails ReadArrangement.
 	readArrangementErr error
 	// arrangementReads counts ReadArrangement calls, and onReadArrangement,
-	// when set, runs at the start of each.
-	arrangementReads  int
-	onReadArrangement func()
+	// when set, runs at the start of each, afterReadArrangement once it has
+	// read everything and before it answers.
+	arrangementReads     int
+	onReadArrangement    func()
+	afterReadArrangement func()
 
 	// rolledBack is each workspace's rolled-back turns; rolledBackErr fails
 	// the read.
@@ -1054,7 +1056,11 @@ func (d *fakeDB) ReadArrangement(ctx context.Context) (wsm.Arrangement, error) {
 	}
 	held := d.heldSpaceLeads()
 	leads := append(held, wsmtest.SpaceLeads(append(slices.Clone(workspaces), held...), repositories, d.subsections)...)
-	return wsm.Arrangement{Workspaces: workspaces, Repositories: repositories, Subsections: d.subsections, SpaceLeads: leads}, nil
+	arrangement := wsm.Arrangement{Workspaces: workspaces, Repositories: repositories, Subsections: d.subsections, SpaceLeads: leads}
+	if d.afterReadArrangement != nil {
+		d.afterReadArrangement()
+	}
+	return arrangement, nil
 }
 
 // arrange records one arrangement write, or fails it with arrangeErr.

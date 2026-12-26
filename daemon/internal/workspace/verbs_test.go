@@ -3,6 +3,7 @@ package workspace
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -462,27 +463,73 @@ func TestRepublishRosterAnswersAndLogsAFailedRead(t *testing.T) {
 	}
 }
 
+// TestARepublishNeverPutsTheRosterBackBehindALaterOne pins the order of two
+// republishes that read side by side: the one that began first, and read before a
+// write, finishes last, and the roster keeps what the later one installed.
+func TestARepublishNeverPutsTheRosterBackBehindALaterOne(t *testing.T) {
+	// Arrange: the first republish has its answer in hand while a workspace is
+	// added and republished.
+	f := newFixture(t)
+	f.workspace("w1", t.TempDir())
+	v := f.verbs.(*verbs)
+	reads := 0
+	f.db.afterReadArrangement = func() {
+		reads++
+		if reads != 1 {
+			return
+		}
+		f.workspace("w2", t.TempDir())
+		if err := v.RepublishRoster(context.Background(), "w2 was added"); err != nil {
+			t.Errorf("the later republish: %v", err)
+		}
+	}
+
+	// Act
+	err := v.RepublishRoster(context.Background(), "w1 changed")
+
+	// Assert
+	if err != nil {
+		t.Fatalf("RepublishRoster: %v", err)
+	}
+	if reads != 2 || len(f.sidebar.registries) != 1 {
+		t.Fatalf("%d reads and %d registries installed, want both read and the later one's alone installed", reads, len(f.sidebar.registries))
+	}
+	if !slices.ContainsFunc(f.sidebar.registries[0].Workspaces, func(ws wsm.Workspace) bool { return ws.ID == "w2" }) {
+		t.Fatalf("the roster holds %+v, want w2", f.sidebar.registries[0].Workspaces)
+	}
+	if _, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: "debug", Operation: opRepublishRoster, Message: "a registry read begun after this one is installed already, so the roster is ahead of this read, which is dropped"}); !ok {
+		t.Fatalf("records = %v, want the dropped read recorded", f.log.logger.Records())
+	}
+}
+
 func TestInstallUnlessOvertaken(t *testing.T) {
+	// The roster holds the 3rd read, and one selection has been made.
 	tests := []struct {
-		name          string
-		epoch         uint64
-		wantInstalled bool
+		name string
+		read registryRead
+		want registryOutcome
 	}{
-		{name: "a read no select overtook is installed", epoch: 0, wantInstalled: true},
-		{name: "a read a select overtook is not", epoch: 7, wantInstalled: false},
+		{name: "a later read no select overtook is installed", read: registryRead{begun: 4, selects: 1}, want: registryInstalled},
+		{name: "a later read a select overtook is taken again", read: registryRead{begun: 4, selects: 0}, want: registryOvertaken},
+		{name: "an earlier read is dropped", read: registryRead{begun: 2, selects: 1}, want: registrySuperseded},
+		{name: "an earlier read a select overtook is dropped too", read: registryRead{begun: 2, selects: 0}, want: registrySuperseded},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			f := newFixture(t)
+			v := newFixture(t).mutable(t)
+			v.rosterRead, v.selectEpoch = 3, 1
 			installed := false
 
 			// Act
-			got, _ := f.mutable(t).installUnlessOvertaken(tt.epoch, sidebar.Registry{}, func(sidebar.Registry) { installed = true })
+			got := v.installUnlessOvertaken(tt.read, sidebar.Registry{}, func(sidebar.Registry) { installed = true })
 
 			// Assert
-			if got != tt.wantInstalled || installed != tt.wantInstalled {
-				t.Fatalf("installUnlessOvertaken = %v (install ran %v), want %v", got, installed, tt.wantInstalled)
+			if got != tt.want || installed != (tt.want == registryInstalled) {
+				t.Fatalf("installUnlessOvertaken = %v (install ran %v), want %v", got, installed, tt.want)
+			}
+			if installed != (v.rosterRead == tt.read.begun) {
+				t.Fatalf("the roster is recorded as holding read %d", v.rosterRead)
 			}
 		})
 	}
@@ -493,7 +540,7 @@ func TestAnInstallThatPanicsLeavesTheSelectionLockFree(t *testing.T) {
 	f := newFixture(t)
 	raised := func() (r any) {
 		defer func() { r = recover() }()
-		f.mutable(t).installUnlessOvertaken(0, sidebar.Registry{}, func(sidebar.Registry) { panic("a roster invariant") })
+		f.mutable(t).installUnlessOvertaken(registryRead{}, sidebar.Registry{}, func(sidebar.Registry) { panic("a roster invariant") })
 		return nil
 	}()
 

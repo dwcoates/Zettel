@@ -303,7 +303,7 @@ func (s *store) FaultRecorded(ctx context.Context, m FaultMatch) (bool, error) {
 var evidenceKey = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 // faultPruneWindow is how many rows one step of PruneResolvedFaults looks at,
-// so the state database's one connection is never held for the whole table.
+// so the state database's writing connection is never held for the whole table.
 // Measured 2026-12-23 over a copy of the live file, 79,590 rows to drop, the
 // host at load 27: a step's delete took 3 ms at the median and 26 ms at worst,
 // its read 12 ms at worst, and the whole table 0.8 s. A step of 2,000 rows held

@@ -286,7 +286,9 @@ type DB interface {
 }
 ```
 
-Invariants: one `*sql.DB` with `SetMaxOpenConns(1)`; open DSN carries
+Invariants: every write runs on ONE connection, and every read on one of a few
+query-only connections of its own, in one read transaction (`internal/wsm/conn.go`);
+the writing DSN carries
 `_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_txlock=immediate`
 (the old open path, copied); layout version table; an OLDER layout is
 MIGRATED FORWARD by the ordered list in `internal/wsm/migrate.go` (the state
@@ -1277,7 +1279,7 @@ asks for the workspaces it wants open with the `OpenTabs` server stream.
   stand-downs judge by `bringup.Judge`, which takes the visibility and the
   fold from the roster's last render (`sidebar.Resolver.Standing`), never by
   reading the whole arrangement from the store: a fleet's detach once read it
-  once per withheld workspace over the state database's one connection.
+  once per withheld workspace, holding a connection of the state database.
 - **A backlogged workspace's cache lapses first** (`cachelapse.Keeper`,
   2026-10-13): `SetBacklogged` tells the keeper, whose one loop holds the shim's
   keep-alives (`shim.v1.SetKeepalive`), records the lapse the held shim

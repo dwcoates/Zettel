@@ -158,7 +158,7 @@ func withoutGoneRepositories(log dlog.Logger, arrangement wsm.Arrangement, sessi
 // A workspace with no session contributes no record; the resolver keys on the
 // record's own workspace, and an absent one is the `none` arm it asserts.
 //
-// ONE READ, however many workspaces. The store has one connection, and a read
+// ONE READ, however many workspaces. The store then had one connection, and a read
 // per workspace queued each of them behind every other reader: a deploy's
 // adoption burst stretched one republish past the budget of the registrations
 // waiting on it (2026-10-24). Records of workspaces outside the list are left

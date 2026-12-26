@@ -12,7 +12,7 @@ import (
 
 // THE SUCCESSOR ADOPTS WHAT THE USER IS LOOKING AT FIRST. Every workspace a
 // handover moves is adopted on its own goroutine (adoptClaimed), and each
-// adoption reads and writes the state database's one connection, so with
+// adoption writes on the state database's one writing connection, so with
 // nothing to order them the connection decided: on the 2026-11-23 15:35
 // handover the workspace on screen, unify-worker-dashboard, was adopted 44th
 // of 49 pages, 12.3s after its transfer, and was unusable for 22.6s.

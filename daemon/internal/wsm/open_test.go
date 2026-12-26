@@ -266,16 +266,155 @@ func TestCloseClosesTheHandleAPromotionRetired(t *testing.T) {
 	}
 }
 
-func TestOpenUsesASingleConnection(t *testing.T) {
+// TestTheConnectionsOfEachHandle pins which handles read on connections of their
+// own, and that every handle writes on one.
+func TestTheConnectionsOfEachHandle(t *testing.T) {
+	tests := []struct {
+		name string
+		open func(t *testing.T) *store
+		// wantReaders is the most connections its reads take, 0 when they run on
+		// the writer's.
+		wantReaders int
+	}{
+		{name: "a file", wantReaders: readConns, open: func(t *testing.T) *store { s, _ := fileStore(t); return s }},
+		{name: "a read-only file", wantReaders: readConns, open: func(t *testing.T) *store {
+			ro, err := OpenReadOnly(context.Background(), writableStore(t))
+			if err != nil {
+				t.Fatalf("OpenReadOnly: %v", err)
+			}
+			t.Cleanup(func() { ro.Close() })
+			return ro.(*store)
+		}},
+		{name: "an in-memory database", open: func(t *testing.T) *store { s, _ := testStore(t); return s }},
+		{name: "a background pass", open: func(t *testing.T) *store { s, _ := fileStore(t); return passOver(t, s) }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			s := tt.open(t)
+
+			// Assert
+			if got := s.db().Stats().MaxOpenConnections; got != 1 {
+				t.Fatalf("the writer has up to %d connections, want 1", got)
+			}
+			handles := s.current.Load()
+			if tt.wantReaders == 0 {
+				if handles.readers != nil || s.reader(handles) != s.writer(handles) {
+					t.Fatal("reads do not run on the writer's connection")
+				}
+				return
+			}
+			if handles.readers == nil || handles.readers.Stats().MaxOpenConnections != tt.wantReaders || s.reader(handles).conns != handles.readers {
+				t.Fatalf("handles = %+v, want reads on up to %d connections of their own", handles, tt.wantReaders)
+			}
+		})
+	}
+}
+
+func TestTheReadsConnectionsRefuseEveryWrite(t *testing.T) {
 	// Arrange
-	s, _ := testStore(t)
+	s, _ := fileStore(t)
 
 	// Act
-	got := s.db().Stats().MaxOpenConnections
+	err := s.read(context.Background(), opTestRead, nil, func(ctx context.Context) error {
+		_, err := s.q(ctx).ExecContext(ctx, `DELETE FROM tasks`)
+		return err
+	})
 
 	// Assert
-	if got != 1 {
-		t.Fatalf("MaxOpenConnections = %d, want 1", got)
+	if err == nil || !strings.Contains(err.Error(), "readonly") {
+		t.Fatalf("a write on a read's connection = %v, want it refused by the engine", err)
+	}
+}
+
+func TestAnOpenWhoseReadsWouldHaveNoConnectionFails(t *testing.T) {
+	// Arrange: the path leads nowhere once the writer's connection is open.
+	path := filepath.Join(t.TempDir(), "wsm.db")
+	var opened *sql.DB
+	s, err := openStore(context.Background(), path, writingDSNFor(path, true), false, nil)
+	if err != nil {
+		t.Fatalf("openStore: %v", err)
+	}
+
+	// Act
+	_, err = s.finishWritingOpen(context.Background(), func(_ context.Context, db *sql.DB) error {
+		opened = db
+		s.path += ".gone"
+		return nil
+	})
+
+	// Assert
+	if err == nil || !strings.Contains(err.Error(), "that reads run on") {
+		t.Fatalf("open = %v, want the reads' connections named", err)
+	}
+	if err := opened.PingContext(context.Background()); err == nil || !strings.Contains(err.Error(), "database is closed") {
+		t.Fatalf("the writer's handle answers %v, want it closed", err)
+	}
+}
+
+// TestAPromotionLeavesTheReadsConnectionsAlone pins that a read under way when
+// the handle is promoted ends as it began, and the reads after it see what the
+// promoted handle writes.
+func TestAPromotionLeavesTheReadsConnectionsAlone(t *testing.T) {
+	// Arrange
+	ro, err := OpenReadOnly(context.Background(), writableStore(t), WithUnsyncedWrites())
+	if err != nil {
+		t.Fatalf("OpenReadOnly: %v", err)
+	}
+	t.Cleanup(func() { ro.Close() })
+	s := ro.(*store)
+	readers := s.current.Load().readers
+	var before, during, after int
+
+	// Act
+	err = s.read(bounded(t), opTestRead, nil, func(ctx context.Context) (err error) {
+		if before, err = taskCount(ctx, s); err != nil {
+			return err
+		}
+		if err := s.Promote(bounded(t)); err != nil {
+			return err
+		}
+		addTask(t, s)
+		during, err = taskCount(ctx, s)
+		return err
+	})
+	if err != nil {
+		t.Fatalf("the read across the promotion: %v", err)
+	}
+	err = s.read(bounded(t), opTestRead, nil, func(ctx context.Context) (err error) { after, err = taskCount(ctx, s); return err })
+
+	// Assert
+	if err != nil || during != before || after != before+1 {
+		t.Fatalf("counted %d, then %d in the same read, then %d in the next, %v; want the write in the next alone", before, during, after, err)
+	}
+	if s.current.Load().readers != readers {
+		t.Fatal("the promotion replaced the reads' connections")
+	}
+}
+
+// TestCloseEndsEveryConnectionTheWritersLast pins the order: only the writer's
+// connection, closing last, copies the write-ahead log and removes it.
+func TestCloseEndsEveryConnectionTheWritersLast(t *testing.T) {
+	// Arrange
+	s, _ := fileStore(t)
+	addTask(t, s)
+	onEveryReader(t, s, func(context.Context) error { return nil })
+	handles := s.current.Load()
+
+	// Act
+	err := s.Close()
+
+	// Assert
+	if err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	for name, conns := range map[string]*sql.DB{"the writer's": handles.db, "the reads'": handles.readers} {
+		if open := conns.Stats().OpenConnections; open != 0 {
+			t.Fatalf("%d of %s connections are still open", open, name)
+		}
+	}
+	if _, err := os.Stat(s.path + "-wal"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the write-ahead log after Close: %v, want it gone", err)
 	}
 }
 

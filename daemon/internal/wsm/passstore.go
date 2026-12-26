@@ -12,8 +12,8 @@ import (
 	"zettel/logging/logsite"
 )
 
-// A BACKGROUND PASS HAS A CONNECTION OF ITS OWN, so the daemon's one connection
-// never waits for it. Every read and write of the daemon queues for that
+// A BACKGROUND PASS HAS A CONNECTION OF ITS OWN, so the daemon's writing connection
+// never waits for it. Every write of the daemon queues for that
 // connection, and a pass that shared it made each of them wait out its commits'
 // disk flushes and the copies of the write-ahead log into the database, which
 // have no bound: 39 to 264 ms at the longest, measured on 2026-12-23 over the
@@ -24,12 +24,13 @@ import (
 // writer. THE TWO TAKE TURNS (inTurn), so a write waits for one transaction of a
 // pass and never a second: SQLite alone has a refused writer sleep and ask
 // again, and a pass can take the lock anew in every sleep. A write takes its
-// turn before the daemon's connection, so no read waits behind one that waits.
+// turn before the daemon's connection, so no readOnWriter waits behind one that
+// waits.
 //
 // THE DAEMON'S WRITES SHARE THEIR TURN, and queue for its connection together
 // as they would with no pass. The pool hands a freed connection to any one of
 // its waiters, so writes let through one at a time would each start again
-// behind the reads.
+// behind the rest.
 //
 // That one transaction is kept from the disk as far as SQLite lets it be:
 //
@@ -126,7 +127,7 @@ func (s *store) copyLog(ctx context.Context, op string, fields dlog.Context) err
 	if s.keeper != nil {
 		return nil
 	}
-	return s.read(ctx, op, fields, func(ctx context.Context) error {
+	return s.readOnWriter(ctx, op, fields, func(ctx context.Context) error {
 		var busy, logged, copied int
 		if err := s.q(ctx).QueryRowContext(ctx, `PRAGMA wal_checkpoint(PASSIVE)`).Scan(&busy, &logged, &copied); err != nil {
 			return fmt.Errorf("wsm: copy the write-ahead log into the database: %w", err)

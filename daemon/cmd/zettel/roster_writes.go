@@ -13,7 +13,7 @@ import (
 //
 // THE ROSTER NEVER WAITS ON THE STATE DATABASE. Its result and status change
 // sinks run in its combined commit's report, which every roster caller waits
-// for, and the state database has one connection; told there, a write queued
+// for, and the state database has one connection for writes; told there, a write queued
 // behind an adoption burst held a session watcher's view delivery past the
 // lockwatch threshold (2026-11-15, latestwrite). Each sink therefore only
 // submits its change to a latestwrite.Writer, which writes the latest one per

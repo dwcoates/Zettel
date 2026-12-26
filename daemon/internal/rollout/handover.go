@@ -1901,7 +1901,7 @@ func (c *controller) manifest(ctx context.Context, successor string, workspaces 
 	}
 	// EVERY SESSION IN ONE READ: the manifest is written at the handover's
 	// busiest instant, and a read per workspace queued each behind every
-	// other reader on the store's one connection. A failed read is recorded
+	// other reader on the one connection the store then had. A failed read is recorded
 	// once and leaves every entry without its session, as a failed read per
 	// workspace always left that workspace's.
 	sessions, err := wsm.SessionsByWorkspace(ctx, c.deps.DB)

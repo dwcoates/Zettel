@@ -298,7 +298,7 @@ const sessionSelectColumns = `workspace_id, host_session_id, vendor_session_id, 
 // Sessions loads every workspace's session in ONE read, ordered by workspace.
 //
 // THE ROSTER READS EVERY SESSION AT ONCE. It used to read them one workspace
-// at a time, and this store has one connection: each of the ~800 reads queued
+// at a time, and this store then had one connection: each of the ~800 reads queued
 // behind every other reader, so a republish under a deploy's adoption burst
 // took seconds and the registrations waiting on it ran out their budget.
 func (s *store) Sessions(ctx context.Context) ([]Session, error) {
@@ -321,7 +321,7 @@ func (s *store) Sessions(ctx context.Context) ([]Session, error) {
 //
 // It is the one way a pass over many workspaces reads their sessions: the
 // roster, the idle sweep and the handover manifest each used to read one per
-// workspace, and on this store's one connection every such read queued
+// workspace, and on the one connection this store then had every such read queued
 // behind every other reader.
 func SessionsByWorkspace(ctx context.Context, db DB) (map[WorkspaceID]Session, error) {
 	// The read's error is answered as it is, like every read of this store's:

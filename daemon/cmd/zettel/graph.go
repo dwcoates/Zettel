@@ -658,7 +658,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 			return daemonaddr.RunningOthers(p.Layout.DaemonAddr(), string(p.Instance))
 		}))
 	// THE ROSTER'S WRITES ARE MADE OFF ITS CALLERS (rosterWrites): no roster
-	// caller waits on the state database's one connection.
+	// caller waits on the state database's one writing connection.
 	rosterDurable := newRosterWrites(rosterResults(p.DB, p.Surfaces.Global()), rosterViewed(p.DB, p.Surfaces.Global()),
 		rosterStatusChanges(p.DB, p.Surfaces.Global()),
 		rosterQueueLabels(p.DB, p.Surfaces.Global()),

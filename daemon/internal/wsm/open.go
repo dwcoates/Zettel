@@ -85,15 +85,16 @@ var productionTemporaryGuard = func() (tempdirs.Guard, error) {
 	return tempdirs.New(os.TempDir(), "")
 }
 
-// store is the one concrete DB. It owns a single *sql.DB with one connection,
-// so every SELECT-then-write check in this package is race-free without a
-// table lock and two writers can never lose an update on the same file.
+// store is the one concrete DB. Its writes share ONE connection, so every
+// SELECT-then-write check in this package is race-free without a table lock and
+// two writers can never lose an update on the same file. Its reads have
+// connections of their own (conn.go).
 type store struct {
 	// mu orders a PROMOTION against the account-usage writes that must land
 	// after the usage held while read-only (SetAccountUsage), and guards
 	// retired. Every other field but current is set once at open.
 	mu sync.RWMutex
-	// current is the handle in force and whether it is read-only, swapped
+	// current is the handles in force and whether they are read-only, swapped
 	// WHOLE by a promotion. One atomic pointer makes the pair unsplittable:
 	// write() used to read the flag and then the handle as two plain fields
 	// while Promote assigned them, a data race in which a write could see
@@ -173,10 +174,15 @@ type store struct {
 	// (workspacedir.go).
 	dirs dirBook
 
-	// conns accounts for every operation's use of the one connection
-	// (conn.go); now is its clock, time.Now outside a test.
-	conns connUse
-	now   func() time.Time
+	// conns accounts for every operation's use of the writer's connection, and
+	// readerConns of the reads' own (conn.go); now is their clock, time.Now
+	// outside a test.
+	conns       connUse
+	readerConns connUse
+	now         func() time.Time
+	// watcherAbsent records the Watcher's absent file once, however many
+	// connections find it so.
+	watcherAbsent sync.Once
 
 	// leaseMu guards owned.
 	leaseMu sync.Mutex
@@ -189,10 +195,28 @@ type store struct {
 	handedOff map[LeaseID]bool
 }
 
-// handleState is one handle and its read-only flag, published together.
+// handleState is the handles in force and whether they are read-only, published
+// together.
 type handleState struct {
-	db       *sql.DB
+	// db holds the one connection writes queue for. On a read-only handle it is
+	// the connection readOnWriter's reads need, and nothing writes on it.
+	db *sql.DB
+	// readers is the reads' own connections, nil on a handle that reads on db
+	// (openReaders).
+	readers  *sql.DB
 	readOnly bool
+}
+
+// close closes both.
+func (h *handleState) close() error {
+	// THE WRITER'S CONNECTION CLOSES LAST: the last connection to leave the file
+	// copies the write-ahead log into the database and removes it, and a
+	// read-only one cannot.
+	var errs []error
+	if h.readers != nil {
+		errs = append(errs, h.readers.Close())
+	}
+	return errors.Join(append(errs, h.db.Close())...)
 }
 
 // Open opens the workspace-state-manager database at path, creating the file
@@ -262,13 +286,14 @@ func resolveOptions(opts []Option) *store {
 func (s *store) finishWritingOpen(ctx context.Context, load func(context.Context, *sql.DB) error) (DB, error) {
 	if load != nil {
 		if err := load(ctx, s.db()); err != nil {
-			s.db().Close()
-			return nil, err
+			return nil, s.abandonOpen(err)
 		}
 	}
 	if err := s.ensureLayout(ctx); err != nil {
-		s.db().Close()
-		return nil, err
+		return nil, s.abandonOpen(err)
+	}
+	if err := s.openReaders(ctx); err != nil {
+		return nil, s.abandonOpen(err)
 	}
 	pruneMigrationCopies(s.path, time.Now(), s.log)
 	// THE BOOT-TIME INVARIANT CHECK. The schema and the foreign_keys pragma
@@ -276,16 +301,48 @@ func (s *store) finishWritingOpen(ctx context.Context, load func(context.Context
 	// WRITE; this reports one that was already there, which only a handle
 	// opened without the pragma can have left. See repoinvariant.go.
 	if err := s.checkRepositoryInvariant(ctx); err != nil {
-		s.db().Close()
-		return nil, err
+		return nil, s.abandonOpen(err)
 	}
 	// THE BOOT-TIME DIRECTORY RECONCILIATION: every row keyed by its
 	// directory's on-disk spelling, or said loudly why not. See dirspelling.go.
 	if err := s.reconcileDirSpellings(ctx); err != nil {
-		s.db().Close()
-		return nil, err
+		return nil, s.abandonOpen(err)
 	}
 	return s, nil
+}
+
+// abandonOpen closes the handles of an open that failed with CAUSE, and answers
+// CAUSE with whatever kept them from closing.
+func (s *store) abandonOpen(cause error) error {
+	return errors.Join(cause, s.current.Load().close())
+}
+
+// readingDSN is the DSN of a connection on PATH that can only read: mode=ro
+// refuses to create a file or any other residue, and query_only refuses every
+// write at the engine.
+func readingDSN(path string) string {
+	return (&url.URL{Scheme: "file", Path: path}).String() + "?mode=ro&_pragma=query_only(1)&_pragma=busy_timeout(5000)"
+}
+
+// openReaders gives the handle the reads' own connections (conn.go), once the
+// file has its layout. One is opened here, so a file they cannot open fails the
+// open and not a later read; the others open as reads need them.
+//
+// AN IN-MEMORY DATABASE KEEPS ITS ONE CONNECTION: it has no write-ahead log, so
+// a second connection's read would wait for a write as the first's does, or be
+// refused.
+func (s *store) openReaders(ctx context.Context) error {
+	if s.keeper != nil {
+		return nil
+	}
+	readers := openConns(readingDSN(s.path), readConns)
+	if err := readers.PingContext(ctx); err != nil {
+		return errors.Join(fmt.Errorf("wsm: open the connections of %q that reads run on: %w", s.path, err), readers.Close())
+	}
+	current := *s.current.Load()
+	current.readers = readers
+	s.current.Store(&current)
+	return nil
 }
 
 // OpenReadOnly opens an existing database for inspection. The handle is
@@ -298,14 +355,15 @@ func OpenReadOnly(ctx context.Context, path string, opts ...Option) (DB, error) 
 	if _, err := os.Stat(path); err != nil {
 		return nil, fmt.Errorf("wsm: inspect read-only db path %q: %w", path, err)
 	}
-	dsn := (&url.URL{Scheme: "file", Path: path}).String() + "?mode=ro&_pragma=query_only(1)&_pragma=busy_timeout(5000)"
-	s, err := openStore(ctx, path, dsn, true, opts)
+	s, err := openStore(ctx, path, readingDSN(path), true, opts)
 	if err != nil {
 		return nil, err
 	}
 	if err := s.checkLayout(ctx); err != nil {
-		s.db().Close()
-		return nil, err
+		return nil, s.abandonOpen(err)
+	}
+	if err := s.openReaders(ctx); err != nil {
+		return nil, s.abandonOpen(err)
 	}
 	return s, nil
 }
@@ -392,17 +450,14 @@ func usablePath(path string) error {
 // openStore opens the handle and forces a real handshake, so a path that is not
 // a database fails HERE rather than on the first unrelated query.
 func openStore(ctx context.Context, path, dsn string, readOnly bool, opts []Option) (*store, error) {
-	handle, err := sql.Open("sqlite", dsn)
-	if err != nil {
-		return nil, fmt.Errorf("wsm: open %q: %w", path, err)
-	}
 	// One connection: one writer, and append ordering that needs no extra lock.
-	handle.SetMaxOpenConns(1)
+	handle := openConns(dsn, 1)
 	if err := handle.PingContext(ctx); err != nil {
 		handle.Close()
 		return nil, fmt.Errorf("wsm: open %q: %w", path, err)
 	}
 	s := &store{path: path, signal: commitSignal{open: openCommitSignal}, log: dlog.Nowhere(), canonicalDir: dirpath.Canonical, now: time.Now, writeTurn: semaphore.NewWeighted(wholeTurn)}
+	s.conns.role, s.readerConns.role = ConnectionWriter, ConnectionReader
 	s.current.Store(&handleState{db: handle, readOnly: readOnly})
 	s.promoted = make(chan struct{})
 	s.alone = make(chan struct{})
@@ -539,16 +594,17 @@ func (s *store) createSchema(ctx context.Context) error {
 // handed-over workspace drains its quiesce hold -- is simply gone, and is
 // recorded at DEBUG. Every failure is returned, joined with the close's own.
 //
-// The handles a promotion retired close here too, after the one in force.
+// The handles a promotion retired close here too, before the ones in force.
 func (s *store) Close() error {
 	released := s.releaseOwnedLeases(context.Background())
 	s.mu.RLock()
-	handles := append([]*sql.DB{s.db()}, s.retired...)
+	retired, current := s.retired, s.current.Load()
 	s.mu.RUnlock()
 	errs := []error{released}
-	for _, handle := range handles {
+	for _, handle := range retired {
 		errs = append(errs, handle.Close())
 	}
+	errs = append(errs, current.close())
 	errs = append(errs, s.signal.Close())
 	if s.keeper != nil {
 		errs = append(errs, s.keeper.Close())
@@ -556,8 +612,8 @@ func (s *store) Close() error {
 	return errors.Join(errs...)
 }
 
-// db answers the handle in force. It is a method because a PROMOTION swaps it
-// under every reader.
+// db answers the handle in force that holds the writer's connection. It is a
+// method because a PROMOTION swaps it under every reader.
 func (s *store) db() *sql.DB {
 	return s.current.Load().db
 }
@@ -624,12 +680,7 @@ func (s *store) Promote(ctx context.Context) error {
 		s.log.Debug(op, "the handle already writes; nothing to promote", dlog.Context{"path": s.path})
 		return nil
 	}
-	handle, err := sql.Open("sqlite", writingDSNFor(s.path, s.unsynced))
-	if err != nil {
-		s.log.Error(op, "the writing handle could not be opened", dlog.Context{"path": s.path, "error": err.Error()})
-		return fmt.Errorf("wsm: promote %q: %w", s.path, err)
-	}
-	handle.SetMaxOpenConns(1)
+	handle := openConns(writingDSNFor(s.path, s.unsynced), 1)
 	if err := handle.PingContext(ctx); err != nil {
 		handle.Close()
 		s.log.Error(op, "the writing handle could not be reached", dlog.Context{"path": s.path, "error": err.Error()})
@@ -638,9 +689,11 @@ func (s *store) Promote(ctx context.Context) error {
 	// THE READ-ONLY HANDLE IS RETIRED, NOT CLOSED. db() hands it out, but
 	// the reader runs its query afterward, so a read that took it just
 	// before this swap is still on its way to it. Close ends it with the
-	// store.
+	// store. THE READS' OWN CONNECTIONS STAY: they only ever read, so a read
+	// under way when the handle is promoted, and every one after, goes on as it
+	// was.
 	s.retired = append(s.retired, previous.db)
-	s.current.Store(&handleState{db: handle, readOnly: false})
+	s.current.Store(&handleState{db: handle, readers: previous.readers, readOnly: false})
 	// THE LATCH CLOSES AFTER THE SWAP, so whoever it wakes writes on the
 	// promoted handle. Only this branch reaches it, and only once: a handle
 	// already writing returned above.
@@ -686,7 +739,7 @@ func (s *store) write(ctx context.Context, op string, fields dlog.Context, fn fu
 		return ErrReadOnly
 	}
 	// THE TURN IS TAKEN BEFORE THE CONNECTION, so what waits for a background
-	// pass holds nothing a read needs (inTurn). A write inside an operation that
+	// pass holds nothing a readOnWriter needs (inTurn). A write inside an operation that
 	// holds the connection would wait for its turn behind one waiting for that
 	// connection, for good, so there is none, and one is refused.
 	if holdsConn(ctx) {
@@ -698,9 +751,10 @@ func (s *store) write(ctx context.Context, op string, fields dlog.Context, fn fu
 	// accounted (conn.go); a wait cut short is a transaction that never began.
 	asked, acquired := s.now(), false
 	err := s.inTurn(ctx, op, fields, func(taken time.Time) (err error) {
-		acquired, err = s.takeConn(ctx, current.db, asked, OperationWrite, op, waitedForAPass(fields, taken.Sub(asked)), func(ctx context.Context) error {
+		acquired, err = s.takeConn(ctx, s.writer(current), asked, OperationWrite, op, waitedForAPass(fields, taken.Sub(asked)), func(ctx context.Context) error {
 			// THE KEPT DIRECTORIES FOLLOW THE WRITE BEFORE THE CONNECTION IS
-			// GIVEN BACK (workspacedir.go), so no read falls between the two.
+			// GIVEN BACK (workspacedir.go), so they follow the writes in the
+			// order those committed, and before any of them returns.
 			notes := &dirNotes{}
 			err := s.writeTx(context.WithValue(ctx, dirNotesKey{}, notes), op, fields, fn)
 			s.dirs.apply(notes, err == nil)
@@ -730,11 +784,12 @@ func (s *store) writeTx(ctx context.Context, op string, fields dlog.Context, fn 
 		s.writeEnded(err, op, logsite.Msg("could not begin the transaction"), withError(fields, wrapped))
 		return wrapped
 	}
+	// THE TRANSACTION ENDS HOWEVER THE BODY DOES, a panic included, or its
+	// connection could never be given back. After a commit this does nothing;
+	// after a refusal it is what leaves nothing behind, and its own failure is
+	// recorded by endTx and never masks the cause this write returns.
+	defer s.endTx(tx, op, fields)
 	if err := fn(ctx, tx); err != nil {
-		// The rollback is what makes a refusal mid-transaction leave nothing
-		// behind; its own failure is recorded by endTx and never masks the
-		// cause, which is still what this write returns.
-		s.endTx(tx, op, fields)
 		// A WRITE ABOUT A RECORD THAT IS NOT THERE IS THE READ SIDE'S SHAPE,
 		// and it gets the read side's level. `read` has always answered
 		// ErrNotFound at DEBUG; a write that names a row the caller no longer
@@ -904,7 +959,6 @@ func (s *store) writeTx(ctx context.Context, op string, fields dlog.Context, fn 
 	// behind it (agentsubsections.go), whichever way it emptied one.
 	pruned, err := pruneEmptySubsections(ctx, tx)
 	if err != nil {
-		s.endTx(tx, op, fields)
 		wrapped := fmt.Errorf("wsm: remove the subsections left empty: %w", err)
 		s.writeEnded(err, op, logsite.Msg("could not remove the agent-created and one-shots subsections the write left empty"), withError(fields, wrapped))
 		return wrapped
@@ -932,8 +986,18 @@ func committed(ctx context.Context, err error) error {
 	return err
 }
 
-// read runs fn against the handle and logs a failed load at ERROR. Reads are
-// all-or-nothing: fn returns the whole result or an error, never a partial one.
+// read runs fn on one of the reads' own connections, in ONE read transaction,
+// and logs a failed load at ERROR. Reads are all-or-nothing: fn returns the
+// whole result or an error, never a partial one.
+//
+// EVERY READ IS ONE TRANSACTION, so no caller has to ask for it: whatever
+// statements fn makes, through whatever helpers, see one state of the database
+// however many writes commit meanwhile (inReadTransaction). It costs a read of
+// one workspace, 51us in all, too little to tell from the noise (measured
+// 2026-12-24, with and without).
+//
+// A READ NESTED IN AN OPERATION RUNS ON THAT OPERATION'S CONNECTION, in its
+// transaction.
 //
 // A READ THAT SUCCEEDS IS NOT AN EVENT, and records nothing. A sidebar view
 // reads every workspace's session, so recording each read wrote some 500
@@ -952,7 +1016,44 @@ func committed(ctx context.Context, err error) error {
 // that at ERROR would put an error line on every shutdown. It is recorded at
 // INFO instead; the error is still returned unchanged.
 func (s *store) read(ctx context.Context, op string, fields dlog.Context, fn func(context.Context) error) error {
-	if _, err := s.withConn(ctx, s.db(), OperationRead, op, fields, fn); err != nil {
+	if holdsConn(ctx) {
+		return s.readOn(ctx, s.reader(s.current.Load()), op, fields, fn)
+	}
+	return s.readOn(ctx, s.reader(s.current.Load()), op, fields, func(ctx context.Context) error {
+		return s.inReadTransaction(ctx, op, fields, fn)
+	})
+}
+
+// readOnWriter runs fn as read does, but on the WRITER'S connection and in no
+// transaction: for what only that connection answers rightly, which a read on a
+// connection of the reads' own would get wrong without failing.
+//
+//   - `PRAGMA data_version` says whether ANOTHER connection has committed since
+//     this one last asked (DataVersion), so the reads' own connections would
+//     take this daemon's writes for another's, and each has a count of its own.
+//   - `PRAGMA wal_checkpoint` writes the database, and runs in no transaction
+//     (copyLog).
+//
+// ONE INSIDE A READ IS REFUSED: it would run on that read's connection. One
+// inside a write is on the writer's already.
+func (s *store) readOnWriter(ctx context.Context, op string, fields dlog.Context, fn func(context.Context) error) error {
+	if conn, held := ctx.Value(connKey{}).(*sql.Conn); held {
+		reading := false
+		if err := onStateConn(conn, func(c *stateConn) error { reading = c.reading; return nil }); err != nil {
+			return fmt.Errorf("wsm: look at the connection the operation holds: %w", err)
+		}
+		if reading {
+			err := errors.New("wsm: a read of the writer's connection cannot run inside another read")
+			s.log.Error(op, "refused a read of the writer's connection inside another read", withError(fields, err))
+			return err
+		}
+	}
+	return s.readOn(ctx, s.writer(s.current.Load()), op, fields, fn)
+}
+
+// readOn runs fn on a connection of POOL and records how it failed.
+func (s *store) readOn(ctx context.Context, pool connPool, op string, fields dlog.Context, fn func(context.Context) error) error {
+	if _, err := s.withConn(ctx, pool, OperationRead, op, fields, fn); err != nil {
 		if errors.Is(err, ErrNotFound) {
 			s.log.Debug(op, "the read found no such record", withError(fields, err))
 			return err

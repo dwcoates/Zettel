@@ -37,7 +37,7 @@ import (
 //     send of it reaches one workspace however often it is tried.
 //
 // THE DAEMON READS THE WATCHER'S FILE through a read-only attach of each
-// connection (watcherViews), for what its own views draw: a linked pull
+// of its connections (watcherViews), for what its own views draw: a linked pull
 // request's state, a link's follow standing, a Slack link's subscription.
 
 // watcherServiceDDL is the layout-230 addition. IT IS ADDITIVE: a defaulted
@@ -139,47 +139,87 @@ var watcherViews = []struct {
 	},
 }
 
+// watcherStanding is how the Watcher's views stand on one connection.
+type watcherStanding int
+
+const (
+	// watcherUndeclared is a connection no operation has run on yet.
+	watcherUndeclared watcherStanding = iota
+	// watcherEmpty is the views declared empty, while the Watcher has no file.
+	watcherEmpty
+	// watcherAttached is the views declared over the Watcher's file.
+	watcherAttached
+)
+
 // ensureWatcherViews gives CONN the Watcher's views, attaching the Watcher's
-// file first when it exists and is not attached yet. It runs on every
-// connection an operation takes, before any transaction (an attach is
-// refused inside one); a connection already attached answers at once.
+// file first when it exists.
+//
+// A CONNECTION IS GIVEN ITS VIEWS ONCE, before its first operation's
+// transaction (an attach is refused inside one), and remembers it
+// (stateConn.watcher), so no operation after it asks the database. Until
+// 2026-12-24 each one did, with a query over the attached databases and the
+// temporary schema that cost more than most reads.
+//
+//   - NOT AT THE CONNECTION'S OPENING: the layout steps run on a connection that
+//     is open already, and SQLite refuses to alter a table while a view names a
+//     column that table does not have yet.
+//   - A WATCHER'S FILE THAT APPEARS LATER is attached by each connection's next
+//     operation: while there is none, an operation looks for the file (one stat).
+//   - A FILE REPLACED OR REMOVED once attached stays attached as it was, until
+//     the connection is replaced. The Watcher does neither: it builds its file
+//     only where there is none.
+//
+// A CONNECTION WHOSE VIEWS COULD NOT BE DECLARED IS CLOSED, not kept, so none is
+// left with half of them, or with its query_only lifted (createWatcherViews).
 func (s *store) ensureWatcherViews(ctx context.Context, conn *sql.Conn) error {
-	var attached, viewed int
-	if err := conn.QueryRowContext(ctx, `SELECT
-		(SELECT count(*) FROM pragma_database_list WHERE name = 'watcher'),
-		(SELECT count(*) FROM temp.sqlite_master WHERE type = 'view' AND name = 'watcher_pull_request_states')`).Scan(&attached, &viewed); err != nil {
-		return fmt.Errorf("wsm: read whether the Watcher's state is attached: %w", err)
+	var standing watcherStanding
+	if err := onStateConn(conn, func(c *stateConn) error { standing = c.watcher; return nil }); err != nil {
+		return fmt.Errorf("wsm: read how the Watcher's views stand on the connection: %w", err)
 	}
-	if attached == 1 {
-		if viewed == 0 {
-			return s.createWatcherViews(ctx, conn, true)
-		}
+	if standing == watcherAttached || standing == watcherEmpty && s.watcherPath == "" {
 		return nil
 	}
-	present := false
-	if s.watcherPath != "" {
-		switch _, err := os.Stat(s.watcherPath); {
-		case err == nil:
-			present = true
-		case !errors.Is(err, os.ErrNotExist):
-			return fmt.Errorf("wsm: stat the Watcher's state %s: %w", s.watcherPath, err)
-		}
+	next, err := s.watcherNow()
+	if err != nil {
+		return err
 	}
-	if !present {
-		if viewed == 0 {
-			if s.watcherPath != "" {
-				s.log.Info("daemon.wsm.watcher", "the Watcher's state file is absent; links draw no pull-request state or follow until the Watcher builds it",
-					dlog.Context{"path": s.watcherPath})
-			}
-			return s.createWatcherViews(ctx, conn, false)
-		}
+	if next == standing {
 		return nil
 	}
-	uri := (&url.URL{Scheme: "file", Path: s.watcherPath}).String() + "?mode=ro"
-	if _, err := conn.ExecContext(ctx, `ATTACH DATABASE ? AS watcher`, uri); err != nil {
-		return fmt.Errorf("wsm: attach the Watcher's state %s read-only: %w", s.watcherPath, err)
+	err = s.declareWatcherViews(ctx, conn, next)
+	return errors.Join(err, onStateConn(conn, func(c *stateConn) error {
+		c.watcher, c.spoiled = next, err != nil
+		return nil
+	}))
+}
+
+// watcherNow answers how a connection's views should stand now.
+func (s *store) watcherNow() (watcherStanding, error) {
+	if s.watcherPath == "" {
+		return watcherEmpty, nil
 	}
-	return s.createWatcherViews(ctx, conn, true)
+	switch _, err := os.Stat(s.watcherPath); {
+	case err == nil:
+		return watcherAttached, nil
+	case !errors.Is(err, os.ErrNotExist):
+		return watcherUndeclared, fmt.Errorf("wsm: stat the Watcher's state %s: %w", s.watcherPath, err)
+	}
+	s.watcherAbsent.Do(func() {
+		s.log.Info("daemon.wsm.watcher", "the Watcher's state file is absent; links draw no pull-request state or follow until the Watcher builds it",
+			dlog.Context{"path": s.watcherPath})
+	})
+	return watcherEmpty, nil
+}
+
+// declareWatcherViews declares CONN's views as STANDING says.
+func (s *store) declareWatcherViews(ctx context.Context, conn *sql.Conn, standing watcherStanding) error {
+	if standing == watcherAttached {
+		uri := (&url.URL{Scheme: "file", Path: s.watcherPath}).String() + "?mode=ro"
+		if _, err := conn.ExecContext(ctx, `ATTACH DATABASE ? AS watcher`, uri); err != nil {
+			return fmt.Errorf("wsm: attach the Watcher's state %s read-only: %w", s.watcherPath, err)
+		}
+	}
+	return s.createWatcherViews(ctx, conn, standing == watcherAttached)
 }
 
 // createWatcherViews (re)declares every Watcher view on CONN, over the
