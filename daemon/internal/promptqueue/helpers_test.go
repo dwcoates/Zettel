@@ -47,7 +47,7 @@ var instant = time.Date(2026, 9, 1, 9, 0, 0, 0, time.UTC)
 // theWorkspace is the workspace every subject acts on.
 const theWorkspace ids.WorkspaceID = "ws-1"
 
-// fakeDB is the durable state, in memory. It embeds wsm.DB so the fake declares
+// fakeDB is the durable state, in memory. It embeds State so the fake declares
 // only what the queue actually calls: anything else panics loudly rather than
 // quietly answering a zero value.
 type fakeDB struct {

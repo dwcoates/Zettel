@@ -35,7 +35,7 @@ var stampedAt = time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC)
 // theWorkspace is the workspace every subject acts on.
 const theWorkspace ids.WorkspaceID = "ws-1"
 
-// fakeDB is the slice of wsm the handler uses, in memory. It embeds wsm.DB so
+// fakeDB is the durable state the handler uses, in memory. It embeds State so
 // anything else panics loudly rather than answering a zero value.
 type fakeDB struct {
 	// disabledAt disables the workspace.

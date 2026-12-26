@@ -72,7 +72,7 @@ var fixedNow = time.Date(2026, 8, 29, 12, 0, 0, 0, time.UTC)
 // which one.
 var errFake = errors.New("workspace test: arranged failure")
 
-// fakeDB is a wsm.DB whose unused methods panic on use. Embedding the interface
+// fakeDB is a State whose unused methods panic on use. Embedding the interface
 // keeps each test's arrangement to exactly the calls it cares about; a call
 // outside that set nil-panics, which is the loud failure the test wants.
 type fakeDB struct {

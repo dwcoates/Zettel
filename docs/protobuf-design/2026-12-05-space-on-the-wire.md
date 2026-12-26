@@ -142,8 +142,8 @@ sweep.
   lock (`workspace.recordFold`); the land-off-to-the-workspace-selected-before
   path (`landOffFold`) and the `holds_current` refusal are gone.
 - Test fixtures complete the leads the store always holds through one helper,
-  `wsm/wsmtest.SpaceLeads`, pinned by
-  `reposcans/daemonrules/internal_wsm_wsmtest_rules_test.go`.
+  `state/workspacestate/workspacestatetest.SpaceLeads`, pinned by
+  `reposcans/daemonrules/internal_state_workspacestate_workspacestatetest_rules_test.go`.
 
 ### 8. Both shapes served for one release (coordinator ruling, 2026-12-05)
 

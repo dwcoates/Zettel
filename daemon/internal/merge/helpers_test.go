@@ -63,7 +63,7 @@ import (
 // gate is a scripted runner rather than the repository's own suite. No test
 // creates a repository, and none spawns a process.
 
-// fakeDB is the durable state, in memory. It embeds wsm.DB so the fake declares
+// fakeDB is the durable state, in memory. It embeds State so the fake declares
 // only what the orchestrator actually calls: anything else would panic loudly
 // rather than quietly answering a zero value.
 type fakeDB struct {

@@ -17,8 +17,8 @@ import (
 // value.
 var errStub = errors.New("health test: unstubbed call")
 
-// stubDB is a wsm.DB whose unused methods panic on use. Embedding the
-// interface rather than spelling fifty methods keeps each test's arrangement
+// stubDB is a State whose unused methods panic on use. Embedding the
+// interface rather than spelling its methods keeps each test's arrangement
 // to exactly the calls it cares about; a call outside that set nil-panics,
 // which is the loud failure the test wants.
 type stubDB struct {
@@ -154,7 +154,7 @@ func newReporter(t *testing.T, db State, live LiveFunc, log dlog.Surfaces) Repor
 func alwaysLive(ids.WorkspaceID) (bool, bool) { return true, true }
 
 // memFaults is an in-memory fault record: the faults it holds stand until
-// they are closed. It embeds wsm.DB so it can stand behind ObserveFaults;
+// they are closed. It embeds State so it can stand behind ObserveFaults;
 // every method it does not spell nil-panics.
 type memFaults struct {
 	State
