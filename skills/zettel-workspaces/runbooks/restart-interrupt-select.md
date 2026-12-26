@@ -24,9 +24,11 @@
   - Restarting this workspace itself is not one of these cases.
   - Tell the user in the same response which workspace you restarted (or
     scheduled) and why.
-- `workspace interrupt WS` (the bare form) stops WS's running turn.
+- `workspace interrupt WS` (the bare form) stops WS's running turn, and leaves
+  its live background shells running.
   - While WS has live detached agents it is refused once, naming them.
-  - `-confirm-agents` stops the turn and those agents together.
+  - `-confirm-agents` stops the turn together with those agents and every live
+    background shell.
 - `workspace interrupt WS -all-agents` stops WS's live detached agents and
   shells only, never the turn.
   - It answers `turnStillRunning`, naming the turn, when no detached work was

@@ -368,6 +368,7 @@ type BindProgress interface {
 type InterruptTarget struct {
 	// Turn interrupts the running turn: KillTurn{force: confirm}, with the
 	// confirm_required challenge raised first when detached agents are live.
+	// Unconfirmed, it leaves a live detached shell running.
 	Turn bool
 	// Detached interrupts one detached bubble, addressed by its FeedId, which
 	// decodes to either UpdateAgent.stop or StopBash.

@@ -40,10 +40,11 @@ was offered the immediate rollback (`interrupt-rollback-picker.md`).
   - the latest reachable prompt (`RollbackPrompts`) plans (`planRollback`),
   - a turn is open (`plan.running`),
   - nothing answers the prompt (`!plan.followed`),
-  - no detached agent is live. The `confirm_required` challenge exists because
-    stopping the query can take live agents with it, and the shim's rollback
-    interrupts the turn exactly as an unforced kill does. A stop with live
-    agents goes through the ordinary challenge and stops only.
+  - no detached agent or shell is live. The shim's rollback restarts the
+    vendor's process, and detached work runs inside it and would end with it. A
+    stop with live agents goes through the ordinary challenge and stops only;
+    one with only a live shell stops the turn and leaves the shell running
+    (owner ruling, 2026-12-26).
 - Files are always kept. Held prompts queued after the prompt are dropped, as
   the existing second-press immediate rollback already drops them.
 

@@ -1053,10 +1053,11 @@ feedback either way.
 
 CONFIRM-AGENTS answers the `confirm_required' challenge: a turn stop while
 detached agents are live is refused once, naming the count, and re-sent
-with this set to also end them.  The challenge is surfaced to the user as a
-yes/no question here rather than swallowed -- declining leaves the turn
-running and says so.  Every other refusal (and the transport failure) is
-surfaced loudly by the shared dispatcher."
+with this set to also end them and every background shell.  A stop sent
+without it leaves background shells running.  The challenge is surfaced to
+the user as a yes/no question here rather than swallowed -- declining
+leaves the turn running and says so.  Every other refusal (and the
+transport failure) is surfaced loudly by the shared dispatcher."
   (let ((ref (zettel-workspace-verbs--ref ws)))
     (zettel-workspace-verbs--send
      #'zettel-workspace-rpc-interrupt (zettel-workspace-verbs--conn ws)

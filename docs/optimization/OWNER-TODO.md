@@ -198,22 +198,23 @@ updated for a while.
 - Waits on the answer: the removal, because it takes away error handling.
 - Goes ahead without it: every tier move. The refusals keep their unit tests.
 
-## Should stopping a turn also stop its background shells?
+## Should rolling a prompt back say that it ends background work?
 
-- Raised by: tier moves, `prompt-tests-to-units`, 2026-12-23
-- What it is: today, stopping a turn also stops the shells it left running in the
-  background, without asking. A comment in the code (`daemon/internal/workspace/interrupt.go`)
-  says the opposite: they keep running unless the person confirms the stop.
-  Background agents are already protected this way: with one running, the stop
-  first asks.
+- Raised by: tier moves, `prompt-tests-to-units`, 2026-12-26
+- What it is: a rollback restarts the agent's process, and every background
+  shell, agent and monitor runs inside it, so all of them end. The person is
+  never told. You ruled that stopping a turn leaves background shells running,
+  and the first `C-c C-k` now does. With no turn running, a second `C-c C-k`
+  rolls back a prompt nothing has answered at once, and so ends a shell that an
+  earlier turn started. A first press beside a background monitor alone rolls
+  back too, and ends the monitor.
 - Options:
-  - Follow the comment: a plain stop leaves background shells running, and a
-    confirmed stop ends them (recommended). It treats shells as agents are
-    treated, and no work is lost by surprise.
-  - Keep today's behavior and correct the comment.
-- Waits on the answer: the change, which is written and kept on the branch
-  `stop-leaves-shells-running`.
-- Goes ahead without it: every tier move. The tests assert today's behavior.
+  - Ask first when background work is running, naming how much, as a stop does
+    for agents, and treat a monitor as a shell on the first press (recommended).
+    No work is then lost by surprise.
+  - Leave it: a rollback never asks, as you ruled for rollbacks.
+- Waits on the answer: this behavior only. Nothing is built.
+- Goes ahead without it: the stop of a turn, which leaves shells running.
 
 ## May the next merge be tested while the last deploy is still being checked?
 

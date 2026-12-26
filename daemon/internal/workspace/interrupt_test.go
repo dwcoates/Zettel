@@ -695,7 +695,8 @@ func TestInterruptWithNoLiveSessionOnAQueuedWorkspaceRaisesTheMergeQueueQuestion
 
 // TestInterruptTurnWithOnlyALiveShellRaisesNoChallenge pins what
 // `live_agent_count` counts: AGENTS. A detached shell is not one, so the user
-// is not challenged over it, and the interrupt stops it with the turn.
+// is not challenged over it, and an unconfirmed interrupt ends the turn alone:
+// the shell runs on.
 func TestInterruptTurnWithOnlyALiveShellRaisesNoChallenge(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
@@ -720,6 +721,26 @@ func TestInterruptTurnWithOnlyALiveShellRaisesNoChallenge(t *testing.T) {
 	if len(f.shim.killedTurns) != 1 || f.shim.killedTurns[0].Force {
 		t.Fatalf("killed turns = %+v, want one unforced kill", f.shim.killedTurns)
 	}
+	if len(f.shim.stoppedShells) != 0 {
+		t.Fatalf("stopped shells = %v, want the shell left running", f.shim.stoppedShells)
+	}
+}
+
+// TestInterruptTurnConfirmedStopsALiveShell is the other half: a confirmed
+// interrupt stops every detached item, shells included.
+func TestInterruptTurnConfirmedStopsALiveShell(t *testing.T) {
+	// Arrange.
+	f := newFixture(t)
+	f.workspace("w1", t.TempDir())
+	runningTurn(f, 0)
+	f.running.LiveWork.Shells = []*conversationv1.DetachedWorkId{{Value: "work-1"}}
+
+	// Act.
+	if _, err := f.verbs.Interrupt(context.Background(), "w1", InterruptTarget{Turn: true}, true); err != nil {
+		t.Fatalf("Interrupt: %v", err)
+	}
+
+	// Assert.
 	if !slices.Equal(f.shim.stoppedShells, []string{"work-1"}) {
 		t.Fatalf("stopped shells = %v, want the live shell stopped with the turn", f.shim.stoppedShells)
 	}
@@ -1165,6 +1186,40 @@ func TestInterruptRollingBackWithLiveAgentsIsTheOrdinaryChallenge(t *testing.T) 
 	}
 	if len(f.shim.rollBacks) != 0 {
 		t.Fatalf("shim rollbacks = %+v, want none while agents are live", f.shim.rollBacks)
+	}
+}
+
+// TestInterruptRollingBackWithALiveShellStopsTheTurnAlone covers a stop that
+// asks for a rollback beside a live shell: the rollback's cut would restart the
+// vendor's process and end the shell, so the turn is only stopped.
+func TestInterruptRollingBackWithALiveShellStopsTheTurnAlone(t *testing.T) {
+	// Arrange.
+	f := newFixture(t)
+	f.workspace("w1", t.TempDir())
+	runningTurn(f, 0)
+	runningShells(f, 1)
+
+	// Act.
+	outcome, err := f.verbs.Interrupt(context.Background(), "w1", rollingBackTarget(), false)
+
+	// Assert.
+	if err != nil {
+		t.Fatalf("Interrupt: %v", err)
+	}
+	if outcome != (InterruptOutcome{Turn: true}) {
+		t.Fatalf("outcome = %+v, want only the interrupted-turn answer", outcome)
+	}
+	if len(f.shim.rollBacks) != 0 {
+		t.Fatalf("shim rollbacks = %+v, want none while a shell is live", f.shim.rollBacks)
+	}
+	if len(f.shim.killedTurns) != 1 || f.shim.killedTurns[0].Force {
+		t.Fatalf("killed turns = %+v, want one unforced kill", f.shim.killedTurns)
+	}
+	if len(f.shim.stoppedShells) != 0 {
+		t.Fatalf("stopped shells = %v, want the shell left running", f.shim.stoppedShells)
+	}
+	if !hasRecord(f, "info", opInterrupt) {
+		t.Fatalf("records = %+v, want why no rollback happened recorded", f.log.logger.Records())
 	}
 }
 
