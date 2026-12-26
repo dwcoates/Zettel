@@ -7690,6 +7690,44 @@ describe("the teardown's waits are bounded", () => {
     expect(unhandled).not.toHaveBeenCalled();
   });
 
+  it("answers KillSession only once a watch being read has served its last fact and ended", async () => {
+    // Arrange: a consumer that takes one event-loop turn over each frame.
+    const h = harness({});
+    await started(h);
+    const order: string[] = [];
+    const reading = (async () => {
+      for await (const frame of h.engine.watchSession(create(shimv1.WatchSessionRequestSchema, {}))) {
+        void frame;
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+      order.push("ended");
+    })();
+
+    // Act
+    await h.engine.killSession(create(shimv1.KillSessionRequestSchema, {}));
+    order.push("answered");
+    await reading;
+
+    // Assert
+    expect(order).toEqual(["ended", "answered"]);
+  });
+
+  it("answers KillSession at ERROR, within the budget, when a watch's consumer stopped reading", async () => {
+    // Arrange: the consumer took one frame and never asks for another.
+    const h = harness({ watcherConclusionBudgetMs: 5 });
+    await started(h);
+    const watch = h.engine.watchSession(create(shimv1.WatchSessionRequestSchema, {}))[Symbol.asyncIterator]();
+    await watch.next();
+    const mark = logSinkMark();
+
+    // Act
+    const response = await h.engine.killSession(create(shimv1.KillSessionRequestSchema, {}));
+
+    // Assert
+    const record = logRecordsSince(mark).find((entry) => entry.message === "a WatchSession stream did not end within its conclusion budget");
+    expect([response.result.case, record?.level, record?.context.streams, record?.context.still_open]).toEqual(["success", "error", 1, 1]);
+  });
+
   it("races no vendor message against the release with Promise.race, which would keep it", async () => {
     // Arrange
     const h = harness({});
@@ -8154,7 +8192,8 @@ describe("standing down", () => {
   });
 
   it("ends every WatchSession stream", async () => {
-    const h = harness();
+    // The consumer reads on only after the stand-down, which waits out its budget.
+    const h = harness({ watcherConclusionBudgetMs: 5 });
     await started(h);
     const iterator = h.engine.watchSession(create(shimv1.WatchSessionRequestSchema, {}))[
       Symbol.asyncIterator

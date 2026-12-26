@@ -691,7 +691,7 @@ type StartSettlement = "started" | "refused" | "failed";
  * was still legitimately working. The teardown spends at most FIVE of these
  * back to back -- the vendor's interrupt and per-task stops, the message
  * loop's end, then, per agent, the book-head read and the tail's own end, then
- * the bash tails -- and the daemon's `shimTeardownWorstCase` is that sum:
+ * the bash tails and the session streams together -- and the daemon's `shimTeardownWorstCase` is that sum:
  * 5 x 1s = 5s, inside its stand bound.
  *
  * MEASURED: a forced `KillSession` on a session parked at an OPEN permission
@@ -1631,6 +1631,8 @@ export function createEngine(deps: EngineDeps): SessionEngine {
   const watchers = new Set<OpenWatcher>();
   /** Every open `WatchBash` stream, so the teardown can wait for its terminal. */
   const bashWatchers = new Set<OpenBashWatcher>();
+  /** The end of every `WatchSession` stream being read, so a stand-down can wait for each. */
+  const sessionStreamEnds = new Set<Promise<void>>();
   /**
    * Subagent ids the RECORD named at reconciliation.
    *
@@ -9980,7 +9982,6 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       );
     }
     await concludeWatchers();
-    await concludeBashWatchers();
     // ABANDONED, NOT CLOSED (measured 2026-11-23, node 24.2 on macOS): each
     // platform watch's close blocked the event loop while libuv rebuilt its
     // FSEvents stream, 2914ms for 29 watches and 6032ms for 35, so this
@@ -9989,7 +9990,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     // 20ms, so the teardown only stops the watch reporting (skill-watch.ts).
     skillWatch.abandon();
     skillReload.abandon();
-    pushes.standDown();
+    await Promise.all([concludeBashWatchers(), concludeSessionStreams()]);
     await releaseClaims();
   }
 
@@ -10138,6 +10139,42 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       }),
     );
     bashWatchers.clear();
+  }
+
+  /**
+   * End every `WatchSession` stream, and wait until each has served its last
+   * fact and ended.
+   *
+   * THE STREAMS END BEFORE THE CALL THAT ENDS THE SESSION IS ANSWERED: the
+   * caller hangs up its whole connection once it has read that answer
+   * (`ShimServer.hungUp`), so a stream still ending then is cut, and its
+   * consumer reads a broken connection where the session's end was expected.
+   */
+  async function concludeSessionStreams(): Promise<void> {
+    const ends = [...sessionStreamEnds];
+    pushes.standDown();
+    if (ends.length === 0) return;
+    await withBudget(
+      Promise.all(ends).then(() => undefined),
+      watcherConclusionBudgetMs,
+      LOGGER.message("a WatchSession stream did not end within its conclusion budget"),
+      () => ({ streams: ends.length, still_open: sessionStreamEnds.size }),
+    );
+    // ONE TURN OF THE EVENT LOOP: the server writes a stream's end in the
+    // continuation of the read that ended it, so it is written by the next turn.
+    await new Promise<void>((resolve) => setImmediate(resolve));
+  }
+
+  /** FRAMES as they are, their end kept in `sessionStreamEnds` from the first read on. */
+  async function* trackingEnd(frames: AsyncIterable<shimv1.WatchSessionResponse>): AsyncGenerator<shimv1.WatchSessionResponse> {
+    const ended = settleable();
+    sessionStreamEnds.add(ended.promise);
+    try {
+      yield* frames;
+    } finally {
+      sessionStreamEnds.delete(ended.promise);
+      ended.resolve();
+    }
   }
 
   /** End a shell watch that served no row, when the store holds none to serve. */
@@ -10533,7 +10570,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     // EVERY TAIL IS SERVED THROUGH WHAT THIS SHIM WROTE, then ends: the reader
     // opens it again on the next shim from there.
     await concludeWatchers();
-    pushes.standDown();
+    await concludeSessionStreams();
     await releaseClaims();
   }
 
@@ -10654,11 +10691,13 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     // the daemon unable to tell "not ready" from "refused".
     watchSession: () => {
       const cursor = new MeasurementsCursor(measurements);
-      return withMeasurements(
-        watchSessionFrames(pushes.subscribe(), reannounceStart, () => standingDeath, () => lastRollbackSettled, cursor),
-        measurements,
-        deps.measurementsWait,
-        cursor,
+      return trackingEnd(
+        withMeasurements(
+          watchSessionFrames(pushes.subscribe(), reannounceStart, () => standingDeath, () => lastRollbackSettled, cursor),
+          measurements,
+          deps.measurementsWait,
+          cursor,
+        ),
       );
     },
     // EVERY CALL THAT NEEDS THE VENDOR WAITS FOR A ROLLBACK'S RESTART TO SETTLE
