@@ -10,6 +10,7 @@ with its own.
 
 | Owner | Carries as well |
 | --- | --- |
+| `perf-sidecar`, enabled and prompted 2026-12-26, as a one-shot: a restart reads only the keep-alive lines (`SIDECAR.md`) | nothing |
 | `perf-webapp-memory`, enabled and prompted 2026-12-26: hidden pages out of their window | nothing |
 
 ## Free to start
@@ -20,7 +21,6 @@ Nothing. An agent may prompt three workspaces an hour that are not its own child
 
 | Work | Waits for |
 | --- | --- |
-| Keep-alive offsets, by `perf-sidecar`. Designed in `SIDECAR.md` | the deploy of `perf-store`, landed 2026-12-26, and the owner's word on which finished team leads are closed |
 
 `feed-restored-when-read` is closed. Its cap on a test run's stored output was dropped: since
 "a merge run's test output is stored beside its row and read on request" (2026-12-25) that output is
@@ -41,8 +41,6 @@ The sidecar's shutdown defect that `test-reuse` reported on 2026-12-26 is fixed 
 
 ## Planned, not begun
 
-- Store and sidecar: compressed large frames, fewer index pages, keep-alive offsets. The daemon's
-  half of the missed update after a cut watch is built (`store-outage-feed-recovery`, landed).
 - Daemon: the queue tabs' memory. The daemon's footprint was 443 MB on 2026-12-26. What the
   tabs hold of it needs a heap profile of the live daemon, which `Zettel Optimization` allows first.
 - Rank processor time again after a day of the corrected attribution, from 2026-12-26.
