@@ -11,6 +11,11 @@ A commit is replayed by declaration. `moves.tsv` beside this file says where a
 declaration lives now (`old package<TAB>declaration<TAB>new package`), so an old
 change to a type that has since moved counts against the package that holds it.
 
+A landing's .proto files are replayed too, by top-level message (protobuf_replay.py):
+a changed message counts against every test whose linked code names it, or names a
+message that holds it, which is how the runner keys a test. The first figures leave
+protobuf out and the second count it.
+
 The CPU of a package is its units' mean over the merge gates of the metrics
 store's window. A package the store has not seen under its present name counts
 as 0 and is named, so a new package is never silently free.
@@ -29,19 +34,23 @@ import re
 import statistics
 import subprocess
 import sys
-from collections import defaultdict
-from collections.abc import Iterable, Iterator
+from collections import Counter, defaultdict
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
+
+import protobuf_replay
+import split_replay
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 DAEMON = ROOT / "daemon"
 MODULE = "zettel/daemon/"
 INTEGRATION = "integration"
+GENERATED = "zettel/proto/"
 
 DECLARATION = re.compile(
-    r"(?:func (?:\(\w*\s*\*?(?P<recv>\w+)(?:\[[^\]]*\])?\) )?(?P<func>\w+)"
+    r"(?:func (?:\((?:\w+\s+)?\*?(?P<recv>\w+)(?:\[[^\]]*\])?\) )?(?P<func>\w+)"
     r"|type (?P<type>\w+)|(?:const|var) (?P<value>\w+)|(?P<block>const|var|type|import) \()"
 )
 MEMBER = re.compile(r"\t(\w+)")
@@ -52,44 +61,65 @@ class Package:
     imports: set[str]
     test_imports: set[str]
     tested: bool
+    directory: Path
+    # The messages its files name, its test files included, as the runner reads them,
+    # and whether one of them walks every message the test links.
+    names: frozenset[protobuf_replay.Symbol] = frozenset()
+    walks: bool = False
 
 
 @dataclass
 class Commit:
     name: str
+    # The commit's full hash, which is how what it changed of the contract is found.
+    at: str = ""
     # The declarations each production package changed; "" is one it could not name.
     changed: dict[str, set[str]] = field(default_factory=lambda: defaultdict(set))
     tests: set[str] = field(default_factory=set)
 
 
-def ours(paths: Iterable[str] | None) -> set[str]:
-    return {p.removeprefix(MODULE) for p in paths or () if p.startswith(MODULE)}
+def short(path: str) -> str:
+    """A daemon package by its path in the module, any other by its import path."""
+    return path.removeprefix(MODULE)
 
 
 def read_packages(tags: str) -> dict[str, Package]:
+    """The daemon's packages, and every other package of the checkout they or their tests link."""
     out = subprocess.run(
-        ["go", "list", f"-tags={tags}", "-json=ImportPath,Imports,TestImports,XTestImports,TestGoFiles,XTestGoFiles", "./..."],
+        ["go", "list", f"-tags={tags}", "-deps", "-test",
+         "-json=ImportPath,Dir,ForTest,Standard,Imports,TestImports,XTestImports,TestGoFiles,XTestGoFiles", "./..."],
         cwd=DAEMON, check=True, capture_output=True, text=True,
     ).stdout
-    decoder, at, packages = json.JSONDecoder(), 0, {}
+    decoder, at, listed = json.JSONDecoder(), 0, []
     while at < len(out):
-        listed, at = decoder.raw_decode(out, at)
+        package, at = decoder.raw_decode(out, at)
         while at < len(out) and out[at].isspace():
             at += 1
-        name = listed["ImportPath"].removeprefix(MODULE)
-        packages[name] = Package(
-            imports=ours(listed.get("Imports")),
-            test_imports=ours(listed.get("TestImports")) | ours(listed.get("XTestImports")),
-            tested=bool(listed.get("TestGoFiles") or listed.get("XTestGoFiles")),
+        # A package's test variants and the test's own main repeat what its entry says.
+        if not (package.get("Standard") or package.get("ForTest") or package["ImportPath"].endswith(".test")):
+            if Path(package["Dir"]).is_relative_to(ROOT):
+                listed.append(package)
+    inside = {package["ImportPath"] for package in listed}
+
+    def linked(package: dict, *lists: str) -> set[str]:
+        return {short(path) for name in lists for path in package.get(name) or () if path in inside}
+
+    return {
+        short(package["ImportPath"]): Package(
+            imports=linked(package, "Imports"),
+            test_imports=linked(package, "TestImports", "XTestImports"),
+            tested=package["ImportPath"].startswith(MODULE) and bool(package.get("TestGoFiles") or package.get("XTestGoFiles")),
+            directory=Path(package["Dir"]),
         )
-    return packages
+        for package in listed
+    }
 
 
 def read_commits(since: str, until: str) -> list[Commit]:
     """Every first-parent commit touching the daemon's Go, by declaration."""
     log = subprocess.run(
         ["git", "log", "--first-parent", "-m", "-p", "-U0", "--no-color", "--no-ext-diff", f"--since={since}",
-         "--format=%x00%h %s", until, "--", "daemon/*.go"],
+         "--format=%x00%H %h %s", until, "--", "daemon/*.go"],
         cwd=ROOT, check=True, capture_output=True, text=True, errors="replace",
     ).stdout
     return [parse_commit(entry) for entry in log.split("\0") if entry.strip()]
@@ -97,7 +127,8 @@ def read_commits(since: str, until: str) -> list[Commit]:
 
 def parse_commit(entry: str) -> Commit:
     lines = iter(entry.splitlines())
-    commit = Commit(next(lines))
+    at, _, title = next(lines).partition(" ")
+    commit = Commit(title, at)
     package, test, inside, block = "", False, "", False
     for line in lines:
         if line.startswith("diff --git "):
@@ -121,7 +152,7 @@ def parse_commit(entry: str) -> Commit:
                 commit.changed[package].add(inside)
         elif block and (member := MEMBER.match(body)):
             commit.changed[package].add(member[1])
-        elif body.startswith(("\t", "}", ")")):
+        elif inside and body.startswith(("\t", "}", ")")):
             commit.changed[package].add(inside)
     return commit
 
@@ -189,8 +220,18 @@ def spread(values: list[float]) -> str:
     return f"p50 {quantile(values, 0.5):6.0f}   p90 {quantile(values, 0.9):6.0f}   mean {statistics.mean(values):6.1f}"
 
 
-def replay(commits: list[Commit], packages: dict[str, Package], moves: dict[tuple[str, str], str]) -> Iterator[tuple[set[str], set[str]]]:
-    """Each commit's changed production packages and changed test packages, as they are named now."""
+@dataclass
+class Landing:
+    """One commit as the packages are named now."""
+
+    production: set[str]
+    tests: set[str]
+    symbols: set[protobuf_replay.Symbol]
+
+
+def replay(commits: list[Commit], contract: dict[str, set[protobuf_replay.Symbol]], packages: dict[str, Package],
+           moves: dict[tuple[str, str], str]) -> list[Landing]:
+    landings = []
     for commit in commits:
         production = {
             home
@@ -200,7 +241,39 @@ def replay(commits: list[Commit], packages: dict[str, Package], moves: dict[tupl
         }
         tests = {home for package in commit.tests if (home := present_home(package, "", moves)) in packages}
         if production or tests:
-            yield production, tests
+            landings.append(Landing(production, tests, contract.pop(commit.at, set())))
+    # What is left changed the contract and none of the daemon's Go.
+    landings += [Landing(set(), set(), symbols) for symbols in contract.values() if symbols]
+    return landings
+
+
+def note_names(packages: dict[str, Package], schema: protobuf_replay.Schema, comments: bool) -> None:
+    for name, package in packages.items():
+        if not name.startswith(GENERATED):
+            package.names, package.walks = schema.named(package_text(package.directory, comments))
+
+
+GO_LEXEME = re.compile(rb'"(?:\\.|[^"\\\n])*"|`[^`]*`|\'(?:\\.|[^\'\\\n])*\'|//[^\n]*|/\*.*?\*/', re.DOTALL)
+
+
+def go_code(text: bytes) -> bytes:
+    """Go source without its comments, a string that holds what looks like one left whole."""
+    return GO_LEXEME.sub(lambda found: b" " if found[0].startswith((b"//", b"/*")) else found[0], text)
+
+
+def package_text(directory: Path, comments: bool) -> bytes:
+    """What the runner reads of a package for a test that links it: its directory, tests included, and its testdata."""
+    held = [*directory.iterdir(), *(directory / "testdata").rglob("*")]
+    texts = ((path, path.read_bytes()) for path in sorted(held) if path.is_file() and path.suffix != ".md")
+    return b"\n".join(text if comments or path.suffix != ".go" else go_code(text) for path, text in texts)
+
+
+def keyed_symbols(linked: set[str], packages: dict[str, Package], schema: protobuf_replay.Schema) -> set[protobuf_replay.Symbol]:
+    """The messages the key of a test that links these packages holds."""
+    generated = {name.removeprefix(GENERATED).replace("/", ".") for name in linked if name.startswith(GENERATED)}
+    walks = any(packages[name].walks for name in linked)
+    named = schema.symbols if walks else set().union(*(packages[name].names for name in linked))
+    return schema.closed(symbol for symbol in named if symbol[0] in generated)
 
 
 def cut(packages: dict[str, Package], spec: str, edges_only: bool = False) -> None:
@@ -226,6 +299,94 @@ def cut(packages: dict[str, Package], spec: str, edges_only: bool = False) -> No
         package.test_imports -= reaching
 
 
+def unname(packages: dict[str, Package], spec: str, schema: protobuf_replay.Schema) -> None:
+    name, _, messages = spec.partition(":")
+    gone = {tuple(message.rsplit(".", 1)) for message in messages.split(",")}
+    if name not in packages or gone - packages[name].names:
+        sys.exit(f"--unname {spec}: want a package and messages it names")
+    packages[name].names -= gone
+
+
+def rerun_rate(affected: list[set[str]], tested: set[str]) -> dict[str, float]:
+    return {name: sum(name in names for names in affected) / len(affected) for name in tested}
+
+
+def print_widest(count: int, landings: list[Landing], by_go: list[set[str]], reads: dict[str, set[str]],
+                 packages: dict[str, Package], schema: protobuf_replay.Schema) -> None:
+    """The packages whose edits rerun the most tests, and those whose names of messages do."""
+    readers = defaultdict(set)
+    for name, linked in reads.items():
+        for package in linked:
+            readers[package].add(name)
+    edits = {package: sum(package in landing.production for landing in landings) for package in packages}
+    print("\nThe packages whose edits rerun the most: landings that edit them, test packages each reruns, the two multiplied:")
+    for package in sorted(packages, key=lambda each: -edits[each] * len(readers[each]))[:count]:
+        print(f"  {package:36} {edits[package]:4} {len(readers[package]):4} {edits[package] * len(readers[package]):6}")
+
+    alone, through = defaultdict(int), defaultdict(lambda: defaultdict(int))
+    for landing, rerun in zip(landings, by_go):
+        changed = schema.reach(landing.symbols)
+        naming = {name: hit for name, package in packages.items() if (hit := package.names & changed)}
+        for test, linked in reads.items() if naming else ():
+            if test in rerun:
+                continue
+            generated = {name.removeprefix(GENERATED).replace("/", ".") for name in linked if name.startswith(GENERATED)}
+            tied = [(name, hit) for name in naming.keys() & linked if (hit := {symbol for symbol in naming[name] if symbol[0] in generated})]
+            if len(tied) == 1:
+                [(name, hit)] = tied
+                alone[name] += 1
+                for symbol in hit:
+                    through[name][symbol] += 1
+    print("\nThe packages whose names of messages rerun the most: the reruns only they cause, over all landings, and the messages"
+          "\nthey name that a landing changed, or that hold one it changed:")
+    for package in sorted(alone, key=lambda each: -alone[each])[:count]:
+        named = sorted(through[package].items(), key=lambda each: -each[1])[:6]
+        print(f"  {package:36} {alone[package]:5}   {', '.join(f'{name} {times}' for (_, name), times in named)}")
+
+
+def simulate_split(packages: dict[str, Package], homes: dict[str, dict[str, str]], schema: protobuf_replay.Schema, comments: bool) -> None:
+    """Lays the packages out as a list of moves still to be made would (split_replay.py)."""
+    made = {old: split_replay.split(old, packages[old].directory, homes, short) for old in homes}
+    for name, package in packages.items():
+        for tests, imports in ((False, package.imports), (True, package.test_imports)):
+            if imports & homes.keys():
+                imports.difference_update(homes)
+                imports.update(split_replay.used_homes(package.directory, tests, homes, short) - {name})
+    for old, parts in made.items():
+        packages[old].imports, packages[old].names, packages[old].walks = set(), set(), False
+        packages[old].test_imports |= parts.keys() - {old}
+    for old, parts in made.items():
+        for name, moved in parts.items():
+            text = "\n".join(moved.text).encode()
+            named, walks = schema.named(text if comments else go_code(text))
+            package = packages.setdefault(name, Package(set(), set(), False, packages[old].directory))
+            package.imports |= moved.imports
+            package.names, package.walks = package.names | named, package.walks or walks
+    for package in packages.values():
+        package.imports.intersection_update(packages)
+
+
+def check_records(directory: Path, reads: dict[str, set[str]], packages: dict[str, Package], schema: protobuf_replay.Schema) -> None:
+    """Holds the messages this gives each test to those in the runner's newest record of it."""
+    records = {name: json.loads(path.read_text()) for name in reads
+               if (path := directory / f"daemon@{name.replace('/', '%')}" / "newest.pass").exists()}
+    # The newest commit that a whole gate ran, not one a targeted run left a few records of.
+    gates = Counter(record["commit"] for record in records.values())
+    newest = max((record for record in records.values() if gates[record["commit"]] >= len(records) // 5), key=lambda record: record["passed_at"])["commit"]
+    off = {}
+    for name, record in records.items():
+        if record["commit"] == newest:
+            named = (key.removeprefix("@proto ").split(".") for key in record["manifest"] if key.startswith("@proto "))
+            recorded = {(".".join(parts[:2]), parts[2]) for parts in named}
+            mine = keyed_symbols(reads[name], packages, schema)
+            off[name] = len(mine - recorded), len(recorded - mine), len(recorded)
+    print(f"\nThe messages of {sum(not (more or fewer) for more, fewer, _ in off.values())} of {len(off)} test packages "
+          f"are those of the runner's records at {newest[:10]}. The rest, too many, missing and recorded:")
+    for name, (more, fewer, recorded) in sorted(off.items(), key=lambda each: -sum(each[1][:2])):
+        if more or fewer:
+            print(f"  {name:32} {more:5} {fewer:5} {recorded:6}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--since", default="4 weeks", help="how far back to replay, as git log takes it")
@@ -237,47 +398,80 @@ def main() -> None:
                         help="replay as if these packages imported nothing that reaches a package under these prefixes")
     parser.add_argument("--cut-edge", action="append", default=[], metavar="PACKAGES:PREFIXES",
                         help="replay as if these packages did not themselves import a package under these prefixes")
+    parser.add_argument("--split", action="append", default=[], type=Path, metavar="SPEC",
+                        help="replay as if the moves of this list, in movedecls' form, had been made")
+    parser.add_argument("--unname", action="append", default=[], metavar="PACKAGE:MESSAGES",
+                        help="replay as if this package named none of these messages, such as frontend.v1.FeedRow")
+    parser.add_argument("--widest", type=int, default=0, metavar="N",
+                        help="name the N packages whose edits, and the N whose names of messages, cause the most reruns")
+    parser.add_argument("--no-service-names", action="store_true",
+                        help="replay as if a service's bare name in a comment named nothing, which the runner is being changed to")
+    parser.add_argument("--no-comments", action="store_true",
+                        help="replay as if a Go comment named nothing, which is what the runner would save by leaving comments out")
+    parser.add_argument("--check-records", type=Path, metavar="DIRECTORY",
+                        help="compare the messages of each test with the runner's records, in test-passes of Zettel's home")
     parser.add_argument("--costliest", type=int, default=0, metavar="N",
                         help="name the N packages whose unit tests cost the most CPU a commit")
     args = parser.parse_args()
 
     packages = read_packages("")
+    schema = protobuf_replay.Schema(ROOT, service_names=not args.no_service_names)
+    note_names(packages, schema, comments=not args.no_comments)
+    moves, homes = read_moves(args.moves), split_replay.read_split(args.split)
+    simulate_split(packages, homes, schema, comments=not args.no_comments)
+    moves |= {(old, name): new for old, leaving in homes.items() for name, new in leaving.items()}
     for spec in args.cut:
         cut(packages, spec)
     for spec in args.cut_edge:
         cut(packages, spec, edges_only=True)
+    for spec in args.unname:
+        unname(packages, spec, schema)
     tested = {name for name, package in packages.items() if package.tested}
     reads = {name: closure({name} | (packages[name].test_imports & packages.keys()), packages) for name in tested}
+    keyed = {name: keyed_symbols(linked, packages, schema) for name, linked in reads.items()}
     daemon = closure({name for name in packages if name.startswith(("cmd/", INTEGRATION))}, packages)
     cpu = {} if args.without_cpu else read_cpu(args.window)
 
-    commits = list(replay(read_commits(args.since, args.until), packages, read_moves(args.moves)))
-    if not commits:
+    landings = replay(read_commits(args.since, args.until), protobuf_replay.changed_symbols(ROOT, args.since, args.until), packages, moves)
+    go = [landing for landing in landings if landing.production or landing.tests]
+    if not go:
         sys.exit(f"no commit since {args.since} touches the daemon's Go")
-    affected = [{name for name in tested if name in tests or reads[name] & production} for production, tests in commits]
+    by_go = [{name for name in tested if name in landing.tests or reads[name] & landing.production} for landing in landings]
+    reruns = [names | {name for name in tested if keyed[name] & landing.symbols} for names, landing in zip(by_go, landings)]
 
-    print(f"{len(commits)} commits since {args.since}, against {len(tested)} test packages of {len(packages)}\n")
-    print(f"test packages rerun and relinked   {spread([len(names) for names in affected])}")
-    if cpu:
-        print(f"their unit-test CPU-seconds        {spread([sum(cpu.get(name, 0) for name in names) for names in affected])}")
-        unseen = sorted(name for name in tested if name not in cpu)
-        if unseen:
-            print(f"  no CPU recorded for: {', '.join(unseen)}")
+    print(f"{len(go)} commits since {args.since}, against {len(tested)} test packages of "
+          f"{sum(not name.startswith('zettel/') for name in packages)}, and {len(landings) - len(go)} of the contract alone\n")
+    for title, affected in (("by Go alone", by_go[: len(go)]), ("protobuf counted", reruns)):
+        print(f"{title:17} test packages rerun and relinked   {spread([len(names) for names in affected])}")
+        if cpu:
+            print(f"{'':17} their unit-test CPU-seconds        {spread([sum(cpu.get(name, 0) for name in names) for names in affected])}")
+    if cpu and (unseen := sorted(name for name in tested if name not in cpu)):
+        print(f"  no CPU recorded for: {', '.join(unseen)}")
     if args.costliest:
-        rate = {name: sum(name in names for names in affected) / len(affected) for name in tested}
-        print("\nThe costliest unit tests: CPU-seconds a run, how often a commit reruns them, the two multiplied:")
+        by_go_alone, rate = rerun_rate(by_go[: len(go)], tested), rerun_rate(reruns, tested)
+        print("\nThe costliest unit tests: CPU-seconds a run, how often a commit reruns them by Go alone and with protobuf, the first by the last:")
         for name in sorted(tested, key=lambda name: -cpu.get(name, 0) * rate[name])[: args.costliest]:
-            print(f"  {name:32} {cpu.get(name, 0):6.1f}   {100 * rate[name]:3.0f}%   {cpu.get(name, 0) * rate[name]:5.1f}")
-        print()
-    whole = sum(bool(production & daemon) or INTEGRATION in tests for production, tests in commits)
-    print(f"the whole-daemon integration suite reruns on {100 * whole / len(commits):.0f}% of them")
+            print(f"  {name:32} {cpu.get(name, 0):6.1f}   {100 * by_go_alone[name]:3.0f}%   {100 * rate[name]:3.0f}%   {cpu.get(name, 0) * rate[name]:5.1f}")
+    if args.widest:
+        print_widest(args.widest, landings, by_go, reads, packages, schema)
+    whole = sum(bool(landing.production & daemon) or INTEGRATION in landing.tests for landing in go)
+    print(f"\nthe whole-daemon integration suite reruns on {100 * whole / len(go):.0f}% of them")
 
     components = json.loads((DAEMON / "components.json").read_text())["components"]
-    print("\nHow often a suite linking one component, and all it imports, would rerun:")
+    print("\nHow often a suite linking one component, and all it imports, would rerun by Go alone, and how many of the landings"
+          "\nthat edit the component edit no other:")
+    owner = {package: name for name, component in components.items() for package in component["packages"]}
+    edited = [{owner[package] for package in landing.production if package in owner} for landing in go]
     for name, component in components.items():
         linked = closure({p for p in component["packages"] if p in packages}, packages)
-        hits = sum(bool(production & linked) for production, _ in commits)
-        print(f"  {name:20} {100 * hits / len(commits):3.0f}%   links {len(linked):3} packages")
+        hits = sum(bool(landing.production & linked) for landing in go)
+        ours = sum(not each.startswith("zettel/") for each in linked)
+        editing = [names for names in edited if name in names]
+        inside = sum(len(names) == 1 for names in editing)
+        share = f"{100 * inside / len(editing):3.0f}% of {len(editing):3}" if editing else "none edits it"
+        print(f"  {name:20} {100 * hits / len(go):3.0f}%   links {ours:3} packages   {share}")
+    if args.check_records:
+        check_records(args.check_records, reads, packages, schema)
 
 
 if __name__ == "__main__":
