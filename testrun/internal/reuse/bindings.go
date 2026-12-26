@@ -38,6 +38,11 @@ import (
 // reach another its text never names through the file that declares both, so
 // what reaches a file's descriptor counts as a registry walk (globalTokens).
 //
+// A NAME COUNTS ONLY IN A UNIT THAT READS THE GENERATED FILE DECLARING IT, since
+// no code uses a symbol it never loads. The whole service is called Zettel, and
+// until 2026-12-26 a comment naming the product keyed its unit on every message
+// the service takes or answers: 4,065 symbols, for a webapp test that uses none.
+//
 // A SYMBOL'S FINGERPRINT HOLDS WHAT ITS FILE SAYS OF IT TOO: the syntax or
 // edition and the file's options decide how a field is read and what code is
 // generated for it (fileFacts).
@@ -532,9 +537,9 @@ func generatorsOf(data []byte) []string {
 }
 
 // addBindings adds, for a key that read generated code, the fingerprint of
-// every symbol its other inputs name (closed over their contents), and the
-// generators the generated code states: a new generator re-runs every
-// unit that reads its output. Generated code whose symbols could not be read is
+// every symbol of that code its other inputs name (closed over their
+// contents), and the generators the generated code states: a new generator
+// re-runs every unit that reads its output. Generated code whose symbols could not be read is
 // an UnreadableBindingError.
 func (h hasher) addBindings() error {
 	if h.bindings == nil || len(h.use.bound) == 0 {
@@ -545,18 +550,17 @@ func (h hasher) addBindings() error {
 			return &UnreadableBindingError{Path: p, Err: err}
 		}
 	}
-	// A REGISTRY WALK reaches every symbol the unit links: those of every
-	// generated file it reads.
-	if h.use.global {
-		for _, p := range h.use.bound {
-			for _, i := range h.bindings.Linked(p) {
-				h.use.named[i] = true
+	// WHAT THE UNIT LINKS is the symbols of every generated file it reads. A
+	// registry walk reaches them all. Any other name counts only for a symbol
+	// linked: code cannot use one whose generated file it never loads, and
+	// what the linked ones hold is reached below, wherever it is declared.
+	var named []int
+	for _, p := range h.use.bound {
+		for _, i := range h.bindings.Linked(p) {
+			if h.use.global || h.use.named[i] {
+				named = append(named, i)
 			}
 		}
-	}
-	named := make([]int, 0, len(h.use.named))
-	for i := range h.use.named {
-		named = append(named, i)
 	}
 	langs := map[string]bool{}
 	for _, p := range h.use.bound {

@@ -266,7 +266,7 @@ func TestATextsKeyIsItsOwnAfterTheCacheReadTheFileAsCode(t *testing.T) {
 	// Arrange: one unit reads the generated file as code, the next as text.
 	root, code := bindingTree(t, "package src\n")
 	text := confine.NewInputSet()
-	if err := text.AddText("gen/x.pb.go"); err != nil {
+	if err := text.AddText("gen/go/x/v1/x.pb.go"); err != nil {
 		t.Fatal(err)
 	}
 	env := KeyEnv{Cache: NewHashCache(), Bindings: mustBindings(t, bindingSet("id"))}
