@@ -24,6 +24,9 @@ func TestClassify(t *testing.T) {
 		{name: "a settings visit", facts: Facts{Owner: OwnerVisit}, want: SettingsVisit},
 		{name: "an armed park still to come", facts: Facts{Owner: OwnerCold, ParkDue: later, Hold: HoldDeferredBusy}, want: ParkGrace},
 		{name: "a keep-alive owner past its grace is up for a keep-alive", facts: Facts{Owner: OwnerCycle, ParkDue: earlier}, want: Keepalive},
+		{name: "a hold with no end of its own, whoever owns the park", facts: Facts{Owner: OwnerCycle, Held: true}, want: HeldByAllocation},
+		{name: "a hold with no end of its own under a stand-down held back busy", facts: Facts{Owner: OwnerCold, Held: true, Hold: HoldDeferredBusy}, want: HeldByAllocation},
+		{name: "a turn in a held session", work: Work{Turn: true}, facts: Facts{Owner: OwnerCycle, Held: true}, want: Working},
 		{name: "a stand-down held back busy", facts: Facts{Owner: OwnerCold, Hold: HoldDeferredBusy}, want: DeferredBusy},
 		{name: "a keep-alive owner held back busy", facts: Facts{Owner: OwnerCycle, Hold: HoldDeferredBusy}, want: DeferredBusy},
 		{name: "a withheld stand-down that found it shown", facts: Facts{Owner: OwnerCold, Hold: HoldWithheldShown}, want: WithheldShown},
@@ -58,8 +61,8 @@ func TestEveryReasonIsListedOnce(t *testing.T) {
 		}
 		seen[r] = true
 	}
-	if len(seen) != 13 {
-		t.Fatalf("All lists %d reasons, want 13", len(seen))
+	if len(seen) != 14 {
+		t.Fatalf("All lists %d reasons, want 14", len(seen))
 	}
 }
 
@@ -71,11 +74,12 @@ func TestTheTableKeepsEachFactApart(t *testing.T) {
 	table.SetOwner("a", OwnerCold)
 	table.SetParkDue("a", now)
 	table.SetHold("a", HoldWithheldShown)
-	table.ClearParkDue("a")
+	table.SetHeld("a")
+	table.ClearParkWait("a")
 
 	// Assert
 	if got := table.Facts("a"); got != (Facts{Owner: OwnerCold, Hold: HoldWithheldShown}) {
-		t.Fatalf("facts = %+v, want the owner and the hold, no park armed", got)
+		t.Fatalf("facts = %+v, want the owner and the hold, no park armed and nothing holding it off", got)
 	}
 }
 

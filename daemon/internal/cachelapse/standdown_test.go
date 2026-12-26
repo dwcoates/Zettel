@@ -782,6 +782,28 @@ func TestAWithheldStandDownIsTakenOnceTheWorkspaceIsHiddenAgain(t *testing.T) {
 	}
 }
 
+// holdWhileItsCauseStands has H's roster hold every idle shim up with no end
+// of its own, as a one-shot's does.
+func holdWhileItsCauseStands(h *harness) {
+	h.hold = func(ids.WorkspaceID) wsm.ShimHold { return wsm.ShimHold{Indefinite: true} }
+}
+
+func TestAHoldThatEndedIsClearedFromTheFactsTable(t *testing.T) {
+	// Arrange
+	h := newHarness(t, knownCold())
+	holdWhileItsCauseStands(h)
+	h.reconcile("a session came up")
+	h.hold = func(ids.WorkspaceID) wsm.ShimHold { return wsm.ShimHold{Until: now.Add(time.Minute)} }
+
+	// Act
+	h.reconcile("its shim hold moved")
+
+	// Assert
+	if got := h.why.Facts(theWorkspace); got.Held || !got.ParkDue.Equal(now.Add(time.Minute)) {
+		t.Fatalf("facts = %+v, want the armed park and no hold", got)
+	}
+}
+
 func TestTheKeeperMirrorsTheSessionsStandingIntoTheFactsTable(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -799,6 +821,14 @@ func TestTheKeeperMirrorsTheSessionsStandingIntoTheFactsTable(t *testing.T) {
 		}, want: sessionwhy.Facts{Owner: sessionwhy.OwnerRemoteControl}},
 		{name: "a cold park waiting out its grace", rec: knownCold(), arrange: func(*harness) {},
 			want: sessionwhy.Facts{Owner: sessionwhy.OwnerCold, ParkDue: now.Add(-10 * time.Minute).Add(testHoldAfterWork)}},
+		{name: "a cold park held off for as long as its cause stands", rec: knownCold(), arrange: holdWhileItsCauseStands,
+			want: sessionwhy.Facts{Owner: sessionwhy.OwnerCold, Held: true}},
+		{name: "a keep-alive cycle's park held off for as long as its cause stands", rec: visible(), arrange: holdWhileItsCauseStands,
+			want: sessionwhy.Facts{Owner: sessionwhy.OwnerCycle, Held: true}},
+		{name: "a reconcile while the keep-alive's answer is awaited leaves the hold unread", rec: visible(), arrange: func(h *harness) {
+			holdWhileItsCauseStands(h)
+			h.keeper.answering[theWorkspace] = now.Add(-time.Second)
+		}, want: sessionwhy.Facts{Owner: sessionwhy.OwnerCycle}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -810,7 +840,7 @@ func TestTheKeeperMirrorsTheSessionsStandingIntoTheFactsTable(t *testing.T) {
 			h.reconcile("a session came up")
 
 			// Assert
-			if got := h.why.Facts(theWorkspace); !got.ParkDue.Equal(tt.want.ParkDue) || got.Owner != tt.want.Owner || got.Hold != tt.want.Hold {
+			if got := h.why.Facts(theWorkspace); !got.ParkDue.Equal(tt.want.ParkDue) || got.Owner != tt.want.Owner || got.Held != tt.want.Held || got.Hold != tt.want.Hold {
 				t.Fatalf("facts = %+v, want %+v", got, tt.want)
 			}
 		})
@@ -867,7 +897,7 @@ func TestAnIdleParkFollowsTheWorkspacesShimHold(t *testing.T) {
 func TestAShimHoldChangeReconcilesTheWorkspace(t *testing.T) {
 	// Arrange: the hold stood while its cause did.
 	h := newHarness(t, knownCold())
-	h.hold = func(ids.WorkspaceID) wsm.ShimHold { return wsm.ShimHold{Indefinite: true} }
+	holdWhileItsCauseStands(h)
 	h.reconcile("a session came up")
 	h.hold = func(ids.WorkspaceID) wsm.ShimHold { return wsm.ShimHold{} }
 

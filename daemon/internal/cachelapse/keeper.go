@@ -187,8 +187,8 @@ type StandDowns interface {
 // Deps are the Keeper's collaborators. Every one is REQUIRED.
 type Deps struct {
 	DB DB
-	// Why mirrors each session's stand-down owner and armed idle park, for
-	// the sessions-up gauge (zettel_sessions_up). It only measures: nil
+	// Why mirrors each session's stand-down owner, armed idle park and
+	// open-ended hold, for the sessions-up gauge (zettel_sessions_up). It only measures: nil
 	// mirrors nothing.
 	Why *sessionwhy.Table
 	// Shim answers the cadence of the shim serving WS, false when this daemon

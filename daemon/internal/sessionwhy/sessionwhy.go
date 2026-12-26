@@ -2,15 +2,16 @@
 // closed vocabulary, that zettel_sessions_up counts it under. A session is
 // up because work runs in it, because something keeps it up on purpose (the
 // user looking at it, remote control, a settings visit, a keep-alive, its
-// park grace), or because a stand-down that should have taken it has not (the
+// park grace, its workspace's open-ended hold), or because a stand-down that should have taken it has not (the
 // drain held back by a busy gate, a withheld stand-down that found the
 // workspace shown, an owner whose park is overdue, no owner at all).
 //
 // The facts are kept where they are decided and only mirrored here: the
-// keeper's stand-down owner and its armed idle park (cachelapse), the drain's
-// last unfinished word on a stand-down (drain). The work in flight is the
-// fleet's, read when the gauge is scraped. The table only MEASURES: nothing
-// reads it to decide a park, so a fact missing here changes no behavior.
+// keeper's stand-down owner, its armed idle park and the hold that keeps it
+// from arming one (cachelapse), and the drain's last unfinished word on a
+// stand-down (drain). The work in flight is the fleet's, read when the gauge
+// is scraped. The table only MEASURES: nothing reads it to decide a park, so a
+// fact missing here changes no behavior.
 package sessionwhy
 
 import (
@@ -41,8 +42,16 @@ const (
 	// ParkGrace is an idle session whose park waits out its grace
 	// (until its shim hold ends, wsm.ShimHold).
 	ParkGrace Reason = "park_grace"
+	// HeldByAllocation is an idle session its workspace's resource allocation
+	// holds up for as long as what decided it stands, with no instant armed
+	// (wsm.ShimHold.Indefinite): a one-shot, a P0.5 or P1 workspace, a lead, a
+	// queue-bypass holder, a synchronous merge not waiting in line, or a
+	// session brought up for a turn that has not closed. Until 2026-12-24 it
+	// was counted under its owner's reason, Keepalive for the keep-alive cycle.
+	HeldByAllocation Reason = "held_by_allocation"
 	// Keepalive is a session up for its keep-alive: restored for the beat, or
-	// awaiting the beat's answer.
+	// awaiting the beat's answer. An idle session whose hold ends only at or
+	// after its next beat's restore is one too: that beat's stand-down parks it.
 	Keepalive Reason = "keepalive"
 	// DeferredBusy is a session whose last stand-down attempt was held back by
 	// its gate (busy, starting, reviving) or deferred by the park, and waits
@@ -66,8 +75,8 @@ const (
 // All is every reason, in precedence order, for a caller that serves each
 // from 0.
 var All = []Reason{
-	Working, DetachedWork, InView, RemoteControl, SettingsVisit, ParkGrace, Keepalive,
-	DeferredBusy, WithheldShown, CacheLapsePending, IdleSweepPending, ParkOverdue, NoOwner,
+	Working, DetachedWork, InView, RemoteControl, SettingsVisit, ParkGrace, HeldByAllocation,
+	Keepalive, DeferredBusy, WithheldShown, CacheLapsePending, IdleSweepPending, ParkOverdue, NoOwner,
 }
 
 // Owner is the keeper's stand-down owner of a session, or why it left the
@@ -105,6 +114,9 @@ type Facts struct {
 	// ParkDue is the instant the keeper armed the session's idle park for,
 	// zero when none is armed.
 	ParkDue time.Time
+	// Held reports that the workspace's resource allocation holds the idle
+	// session up for as long as what decided it stands.
+	Held bool
 	// Hold is the drain's last unfinished word, empty when none stands.
 	Hold Hold
 }
@@ -133,6 +145,8 @@ func Classify(work Work, f Facts, now time.Time) Reason {
 		return SettingsVisit
 	case !f.ParkDue.IsZero() && now.Before(f.ParkDue):
 		return ParkGrace
+	case f.Held:
+		return HeldByAllocation
 	case f.Owner == OwnerCycle && f.Hold == "":
 		return Keepalive
 	case f.Hold == HoldDeferredBusy:
@@ -191,9 +205,16 @@ func (t *Table) SetParkDue(ws ids.WorkspaceID, due time.Time) {
 	t.update(ws, func(f *Facts) { f.ParkDue = due })
 }
 
-// ClearParkDue records that no idle park of WS is armed.
-func (t *Table) ClearParkDue(ws ids.WorkspaceID) {
-	t.update(ws, func(f *Facts) { f.ParkDue = time.Time{} })
+// SetHeld records that WS's resource allocation holds its idle session up for
+// as long as what decided it stands.
+func (t *Table) SetHeld(ws ids.WorkspaceID) {
+	t.update(ws, func(f *Facts) { f.Held = true })
+}
+
+// ClearParkWait records that WS's idle park waits on nothing: no instant is
+// armed for it, and no allocation holds it off.
+func (t *Table) ClearParkWait(ws ids.WorkspaceID) {
+	t.update(ws, func(f *Facts) { f.ParkDue, f.Held = time.Time{}, false })
 }
 
 // SetHold records the drain's last unfinished word on WS's stand-down.

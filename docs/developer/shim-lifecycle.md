@@ -96,16 +96,21 @@ one owner (`cachelapse/standdown.go`), logged under
 `daemon.cachelapse.stand_down_owner` whenever it changes:
 
 - `settings_visit` while a pick's visit stands with no turn since;
-- `keepalive_cycle` while a keep-alive is owed: parked once the session has
-  been idle `StandDownGrace` (twenty minutes, owner ruling 2026-11-23; the
-  idle park, `ownIdle`, reason `idle`), restored a minute before each beat,
-  and parked again by the beat's own stand-down;
+- `keepalive_cycle` while a keep-alive is owed: parked once the workspace's
+  shim hold ends (the idle park, `ownIdle`, reason `idle`), restored a minute
+  before each beat, and parked again by the beat's own stand-down;
 - `cache_lapse` while a backlogged or closed workspace's lapse is armed;
 - `idle_sweep` when the session goes idle past the cutoff first;
-- `cold_park` otherwise, stood down once the session has been idle
-  `StandDownGrace` since the latest of its last engagement and its last
-  turn's end (`idleSince`); a cold
-  gate raised or a beat judged lapsed parks it at once.
+- `cold_park` otherwise, stood down once that hold ends; a cold gate raised or
+  a beat judged lapsed parks it at once.
+
+The shim hold is the workspace's resource allocation (owner rulings,
+2026-11-24; `wsm.ShimHold`, derived by `shimHoldOf` in
+`resolve/sidebar/page.go`): fifteen minutes (`wsm.ShimIdleHold`) after the later
+of the last turn's end and the user's last interaction, and with no end of its
+own for a one-shot, a P0.5 or P1 workspace, a lead, a queue-bypass holder and a
+synchronous merge not waiting in line. `zettel_sessions_up` counts the sessions
+held with no end as `held_by_allocation`.
 
 A session is left up, owned by none, while it is in view (`in_view`) or its
 remote control is on (`remote_control`). The owner is read from the row, so a
