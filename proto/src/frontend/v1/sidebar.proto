@@ -3153,8 +3153,8 @@ message RosterRowDetail {
   // all.
   repeated RosterRowDetailChild children = 5;
 
-  // Tag 6 (`merge_stages`, the stage strip) is RETIRED: the panel draws the
-  // row's merge record (RosterRow.merge).
+  // Tag 6 (`merge_stages`, the stage strip) is RETIRED: the panel draws no
+  // stages, and the row's merge is its record (RosterRow.merge).
   reserved 6;
   reserved "merge_stages";
 }
