@@ -226,7 +226,7 @@ func storeRefusal(err error) *refusal {
 // is answered the storage arm. The cause is told apart here, the last place that
 // holds it, by the test internal/db records it by, for the request's series.
 func storeFailure(ctx context.Context, log *logging.Logger, operation string, err error, fields logging.Fields) *refusal {
-	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+	if db.IsContextError(err) {
 		timerOf(ctx).abandoned = true
 	}
 	ref := storeRefusal(err)

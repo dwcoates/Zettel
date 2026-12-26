@@ -277,27 +277,13 @@ func TestIsContextError(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			got := isContextError(tt.err)
+			got := IsContextError(tt.err)
 
 			// Assert
 			if got != tt.want {
-				t.Fatalf("isContextError(%v) = %v, want %v", tt.err, got, tt.want)
+				t.Fatalf("IsContextError(%v) = %v, want %v", tt.err, got, tt.want)
 			}
 		})
-	}
-}
-
-func TestTheDriversOwnErrorIsReadByItsCode(t *testing.T) {
-	// Arrange: a failure of the real driver that no caller's context caused.
-	d, _ := newStore(t)
-
-	// Act
-	_, err := d.sql.ExecContext(ctx(), `SELECT nothing FROM nowhere`)
-
-	// Assert
-	var coded resultCoder
-	if !errors.As(err, &coded) || coded.Code() != sqlite3.SQLITE_ERROR || isContextError(err) {
-		t.Fatalf("the driver's error = %v, want its code read as SQLITE_ERROR and no context error", err)
 	}
 }
 

@@ -214,7 +214,7 @@ var errNotABashRow = errors.New("entry row indexed as a bash row carries no bash
 // own invariant, which the store refuses rather than choosing between.
 var errAmbiguousLocator = errors.New("one vendor task locator is paired with more than one agent of the lineage")
 
-// isContextError reports the caller's own cancellation or deadline, which is
+// IsContextError reports the caller's own cancellation or deadline, which is
 // nobody's fault and never a storage failure.
 //
 // THE DRIVER'S "INTERRUPTED" IS THE SAME THING. Nothing in this package
@@ -223,26 +223,37 @@ var errAmbiguousLocator = errors.New("one vendor task locator is paired with mor
 // that ends during a BEGIN, or just as a read returns its rows, reaches the
 // caller as SQLITE_INTERRUPT, and a caller that hung up at that instant was
 // recorded as a failing database.
-func isContextError(err error) bool {
+func IsContextError(err error) bool {
 	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || isInterrupted(err)
 }
 
-// resultCoder is what the driver's error answers its SQLite result code by.
+// resultCoder is what the driver's error answers its SQLite result code by. The
+// driver's own type can be built only by the driver, so a test states a code
+// through this.
 type resultCoder interface{ Code() int }
 
 var _ resultCoder = (*sqlite.Error)(nil)
 
-// isInterrupted reports a statement SQLite ended because it was interrupted.
-// The low byte is the primary code; the rest only refines it.
-func isInterrupted(err error) bool {
+// sqliteCode is the primary result code of the SQLite error in err, and false
+// when there is none. The low byte is the primary code; the rest only refines it.
+func sqliteCode(err error) (int, bool) {
 	var coded resultCoder
-	return errors.As(err, &coded) && coded.Code()&0xff == sqlite3.SQLITE_INTERRUPT
+	if !errors.As(err, &coded) {
+		return 0, false
+	}
+	return coded.Code() & 0xff, true
+}
+
+// isInterrupted reports a statement SQLite ended because it was interrupted.
+func isInterrupted(err error) bool {
+	code, _ := sqliteCode(err)
+	return code == sqlite3.SQLITE_INTERRUPT
 }
 
 // rollbackFailure is a rollback's own error as a storage failure, whatever
 // ended it. The driver's error is kept as text only: a rollback runs under no
 // caller's context, so one that was interrupted is no caller hanging up, and
-// must not read as one (isContextError).
+// must not read as one (IsContextError).
 func rollbackFailure(err error) error {
 	return fmt.Errorf("%w: ending the transaction: %s", ErrStorage, err.Error())
 }
