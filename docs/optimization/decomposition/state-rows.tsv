@@ -34,6 +34,7 @@ internal/wsm	ErrNotDeliveredOnArrival	internal/state/promptstate
 internal/wsm	ErrHeldOnArrival	internal/state/promptstate
 internal/wsm	CacheLapse	internal/state/sessionstate
 internal/wsm	OpenedFold	internal/state/viewstate
+internal/wsm	QueueLabel	internal/state/workspacestate
 internal/wsm	FinishRequest	internal/state/workspacestate
 internal/wsm	FinishCause	internal/state/workspacestate
 internal/wsm	FinishByUser	internal/state/workspacestate
@@ -224,6 +225,7 @@ internal/wsm	MergeQueuePauserUnrecorded	internal/state/mergestate
 internal/wsm	MergeQueuePauserUser	internal/state/mergestate
 internal/wsm	MergeQueuePauserWorkspace	internal/state/mergestate
 internal/wsm	MergeQueuePauserHost	internal/state/mergestate
+internal/wsm	DroppedCommits	internal/state/mergestate
 internal/wsm	ResolvedRebase	internal/state/mergestate
 internal/wsm	ResolvesConflicts	internal/state/mergestate
 internal/wsm	MergeSlot	internal/state/mergestate
@@ -650,9 +652,6 @@ internal/wsm	mergeClockPhaseOf	internal/state/mergestate
 internal/wsm	heldAt	internal/state/mergestate
 internal/wsm	IntakeCard	internal/state/workspacestate
 internal/wsm	Stamp	internal/state/workspacestate
-internal/wsm	DecodeDurableFeedRow	internal/state/viewstate
-internal/wsm	CarryRetiredMergeHeadLabel	internal/state/viewstate
-internal/wsm	DropRetiredChildGlyphAndBorder	internal/state/viewstate
 internal/wsm	AccountUsage.validate	-	Validate
 internal/wsm	AccountUsage.windows	-	Windows
 internal/wsm	AllowanceVerdict.valid	-	Valid
@@ -660,7 +659,7 @@ internal/wsm	FinishCause.valid	-	Valid
 internal/wsm	FinishOutcome.stored	-	Stored
 internal/wsm	FinishPlacement.valid	-	Valid
 internal/wsm	FixerTurn.valid	-	Valid
-internal/wsm	DurableFeedRow.validate	-	Validate
+internal/wsm	DroppedCommits.with	-	With
 internal/wsm	LeaseHolder.valid	-	Valid
 internal/wsm	LeasePolicy.valid	-	Valid
 internal/wsm	HoldKind.valid	-	Valid
@@ -705,15 +704,3 @@ internal/wsm	NewTaskID	internal/ids
 internal/wsm	NewSubsectionID	internal/ids
 internal/wsm	NewFaultID	internal/ids
 internal/wsm	NewSelectionID	internal/ids
-internal/wsm	editFeedRow	internal/state/rowrewrite	EditFeedRow
-internal/wsm	walkMessages	internal/state/rowrewrite	WalkMessages
-internal/wsm	dropUnknown	internal/state/rowrewrite	DropUnknown
-internal/wsm	retiredChildHeadGlyphTag	internal/state/viewstate	RetiredChildHeadGlyphTag
-internal/wsm	retiredChildBorderTag	internal/state/viewstate	RetiredChildBorderTag
-internal/wsm	carryUnknown	internal/state/rowrewrite	CarryUnknown
-internal/wsm	keyFeedRow	internal/state/viewstate	KeyFeedRow
-internal/wsm	eachUnknown	internal/state/rowrewrite	EachUnknown
-internal/wsm	peekUnknown	internal/state/rowrewrite	PeekUnknown
-internal/wsm	retiredMergeHeadLabelTag	internal/state/viewstate	RetiredMergeHeadLabelTag
-internal/wsm	retiredMergeLabelLine	internal/state/viewstate
-internal/wsm	retiredMergeLabelArrow	internal/state/viewstate
