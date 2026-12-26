@@ -10,7 +10,6 @@ with its own.
 
 | Owner | Carries as well |
 | --- | --- |
-| `perf-store`, landing asked for 2026-12-26 09:27: large frames compressed, fewer index pages, and the check of the first file rewrite | nothing |
 | `perf-webapp-memory`, enabled and prompted 2026-12-26: hidden pages out of their window | nothing |
 
 ## Free to start
@@ -21,7 +20,7 @@ Nothing. An agent may prompt three workspaces an hour that are not its own child
 
 | Work | Waits for |
 | --- | --- |
-| Keep-alive offsets, by the sidecar's owner. Designed in `SIDECAR.md` | `perf-store`'s landing: both change the store's tables |
+| Keep-alive offsets, by `perf-sidecar`. Designed in `SIDECAR.md` | the deploy of `perf-store`, landed 2026-12-26, and the owner's word on which finished team leads are closed |
 
 `feed-restored-when-read` is closed. Its cap on a test run's stored output was dropped: since
 "a merge run's test output is stored beside its row and read on request" (2026-12-25) that output is
@@ -73,6 +72,9 @@ Zettel's own processes used 0.17 to 0.22 cores and 0.06 to 0.08 W, rising throug
 
 ## To check after its deploy
 
+- Compressed frames (`perf-store`): the median of `zettel_store_rpc_seconds` for `OpenAgentSession` and
+  `ReadHistoryPage` must not rise, else `compressFramesFrom` goes up. The rows from before are compressed
+  by the next file rewrite, which can run once `events.db.before-rewrite` is gone, about 2026-12-29.
 - The spare page (`perf-switching`, deployed 2026-12-26 09:28), after a day of the owner's own switches:
   `switch_first_spare` beside `switch_first`. Its last bench ran with the screen locked and has no
   painting. What to look at in a live Emacs is in the message of "docs: the spare page's idle cost
