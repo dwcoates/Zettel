@@ -3735,6 +3735,9 @@ message FeedChildLongSummary {
 //   │ │  daemon unit ✓   webapp ● …   log: ~/…/merge-logs/…-tests-2.log│ │
 //   │ └───────────────────────────────────────────────────────────────┘ │
 //
+// A MERGE THAT LANDS WITH A BATCH opens its batch's bubble instead of its own
+// (FeedMergeHead.shared_bubble); what follows holds of every other.
+//
 // The bubble lives in the MERGING workspace's own feed, and ONLY there: the
 // workspace's own session does the conflict resolution and the fixing, and
 // those turns draw in the bubble's agentic tabs and nowhere else. The bubble
@@ -3806,6 +3809,20 @@ message FeedMergeHead {
   // target ("ABC/fix-flaky-test → master"). Set on every head the daemon
   // publishes.
   FeedMergeBranchLine branch_line = 8;
+  // The bubble this one opens IN PLACE OF ITS OWN sub-feed. PRESENT on a merge
+  // that lands with a batch, whose merges all show their batch's one bubble;
+  // UNSET on every other merge, and on the batch's own bubble. It can come and
+  // go while the merge is in line, as the merge joins and leaves a batch.
+  optional FeedMergeSharedBubble shared_bubble = 9;
+}
+
+// The bubble of a batch of merges, in the feed of the workspace that repairs the
+// batch. The client opens `feed` AS A PAGE OF `workspace` would: every request
+// about the sub-feed or a row in it names that workspace.
+message FeedMergeSharedBubble {
+  workspace.v1.WorkspaceRef workspace = 1;
+  // The bubble's head row there, which addresses its sub-feed.
+  FeedId feed = 2;
 }
 
 
