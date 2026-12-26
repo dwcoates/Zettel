@@ -296,7 +296,9 @@ mechanics (`integration/shareddaemon_test.go`).
   (`harness.Opts` other than the default). Its fixture line says so, and
   `freshDaemonTests` (`reposcans/daemonrules/integration_freshdaemon_rules_test.go`)
   names the test with its reason: a test that starts a daemon and is not on
-  that list fails the rule, and so does a listed one that starts none.
+  that list fails the rule, and so does a listed one that starts none. A method
+  starts none (`sharedDaemon.owner` alone does), since the rule cannot follow a
+  call through a value.
 - **A case reads the run log through its own records**
   (`Daemon.AwaitOwnRunLogRecord`): a view owns a record
   naming a workspace it registered, by `workspace_dir` or, for a central
