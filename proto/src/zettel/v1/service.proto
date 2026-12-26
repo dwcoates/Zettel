@@ -13,6 +13,7 @@ package zettel.v1;
 
 import "zettel/v1/endpoint_list_log_sites.proto";
 import "zettel/v1/endpoint_read_merge_tests_run_output.proto";
+import "zettel/v1/endpoint_read_merge_tests_run_tests.proto";
 import "zettel/v1/endpoint_update_production_check.proto";
 import "zettel/v1/endpoint_run_production_check.proto";
 import "zettel/v1/endpoint_subscribe_pull_request.proto";
@@ -249,6 +250,13 @@ service Zettel {
   // the run's tab is drawn: the run's row says only which suites have some.
   // See endpoint_read_merge_tests_run_output.proto.
   rpc ReadMergeTestsRunOutput(ReadMergeTestsRunOutputRequest) returns (ReadMergeTestsRunOutputResponse) {
+    // A READ: it changes nothing (`zettel -dry-run` lets it through).
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // The tests of one run of a merge's suites, by suite, read as the run is
+  // opened in its bubble. See endpoint_read_merge_tests_run_tests.proto.
+  rpc ReadMergeTestsRunTests(ReadMergeTestsRunTestsRequest) returns (ReadMergeTestsRunTestsResponse) {
     // A READ: it changes nothing (`zettel -dry-run` lets it through).
     option idempotency_level = NO_SIDE_EFFECTS;
   }

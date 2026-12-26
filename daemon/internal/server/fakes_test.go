@@ -2021,6 +2021,8 @@ type fakeMerge struct {
 	requests   []mergeapi.Request
 	// logPaths answers TestLogPath by token; logErr refuses every one.
 	logPaths map[string]string
+	// runTests answers RunTests by token; logErr refuses every one.
+	runTests map[string]*zettelv1.ReadMergeTestsRunTestsSuccess
 	logErr   error
 	// tabInterrupts records every InterruptTab's tab; tabRunning and tabErr
 	// answer it.
@@ -2170,6 +2172,13 @@ func (f *fakeMerge) TestLogPath(_ context.Context, _ ids.WorkspaceID, token stri
 		return "", f.logErr
 	}
 	return f.logPaths[token], nil
+}
+
+func (f *fakeMerge) RunTests(_ context.Context, _ ids.WorkspaceID, token string) (*zettelv1.ReadMergeTestsRunTestsSuccess, error) {
+	if f.logErr != nil {
+		return nil, f.logErr
+	}
+	return f.runTests[token], nil
 }
 
 func (f *fakeMerge) AnswerQueueOffer(_ context.Context, ws ids.WorkspaceID, answer mergeapi.QueueOfferAnswer) error {

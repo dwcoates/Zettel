@@ -33,7 +33,7 @@ var File_zettel_v1_service_proto protoreflect.FileDescriptor
 
 const file_zettel_v1_service_proto_rawDesc = "" +
 	"\n" +
-	"\x17zettel/v1/service.proto\x12\tzettel.v1\x1a'zettel/v1/endpoint_list_log_sites.proto\x1a4zettel/v1/endpoint_read_merge_tests_run_output.proto\x1a0zettel/v1/endpoint_update_production_check.proto\x1a-zettel/v1/endpoint_run_production_check.proto\x1a/zettel/v1/endpoint_subscribe_pull_request.proto\x1a1zettel/v1/endpoint_unsubscribe_pull_request.proto\x1a8zettel/v1/endpoint_list_pull_request_subscriptions.proto\x1a0zettel/v1/endpoint_comment_on_pull_request.proto\x1a5zettel/v1/endpoint_subscribe_github_merge_queue.proto\x1a7zettel/v1/endpoint_unsubscribe_github_merge_queue.proto\x1a>zettel/v1/endpoint_list_github_merge_queue_subscriptions.proto\x1a6zettel/v1/endpoint_subscribe_github_workflow_run.proto\x1a8zettel/v1/endpoint_unsubscribe_github_workflow_run.proto\x1a?zettel/v1/endpoint_list_github_workflow_run_subscriptions.proto\x1a/zettel/v1/endpoint_subscribe_slack_thread.proto\x1a1zettel/v1/endpoint_unsubscribe_slack_thread.proto\x1a.zettel/v1/endpoint_set_slack_thread_mode.proto\x1a/zettel/v1/endpoint_set_workspace_activity.proto\x1a8zettel/v1/endpoint_list_slack_thread_subscriptions.proto\x1a*zettel/v1/endpoint_read_slack_thread.proto\x1a-zettel/v1/endpoint_post_to_slack_thread.proto\x1a)zettel/v1/endpoint_get_slack_status.proto\x1a7zettel/v1/endpoint_update_slack_reaction_settings.proto\x1a/zettel/v1/endpoint_adjust_feed_text_scale.proto\x1a,zettel/v1/endpoint_set_feed_text_scale.proto\x1a/zettel/v1/endpoint_set_sidebar_text_scale.proto\x1a0zettel/v1/endpoint_accept_handed_workspace.proto\x1a(zettel/v1/endpoint_hold_fork_point.proto\x1a+zettel/v1/endpoint_release_fork_point.proto\x1a-zettel/v1/endpoint_adopt_host_workspace.proto\x1a,zettel/v1/endpoint_adopt_web_workspace.proto\x1a)zettel/v1/endpoint_answer_cold_gate.proto\x1a1zettel/v1/endpoint_answer_editor_evaluation.proto\x1a1zettel/v1/endpoint_answer_merge_queue_offer.proto\x1a*zettel/v1/endpoint_answer_permission.proto\x1a(zettel/v1/endpoint_answer_question.proto\x1a(zettel/v1/endpoint_arrange_sidebar.proto\x1a.zettel/v1/endpoint_assign_workspace_task.proto\x1a/zettel/v1/endpoint_bind_workspace_session.proto\x1a/zettel/v1/endpoint_change_workspace_links.proto\x1a#zettel/v1/endpoint_client_log.proto\x1a)zettel/v1/endpoint_close_feed_image.proto\x1a$zettel/v1/endpoint_close_login.proto\x1a2zettel/v1/endpoint_withdraw_workspace_finish.proto\x1a*zettel/v1/endpoint_compact_workspace.proto\x1a,zettel/v1/endpoint_set_workspace_model.proto\x1a$zettel/v1/endpoint_create_task.proto\x1a&zettel/v1/endpoint_create_thread.proto\x1a)zettel/v1/endpoint_create_workspace.proto\x1a#zettel/v1/endpoint_await_idle.proto\x1a&zettel/v1/endpoint_daemon_health.proto\x1a\x1fzettel/v1/endpoint_deploy.proto\x1a,zettel/v1/endpoint_dismiss_news_digest.proto\x1a)zettel/v1/endpoint_edit_held_prompt.proto\x1a+zettel/v1/endpoint_evaluate_in_editor.proto\x1a,zettel/v1/endpoint_find_entry_neighbor.proto\x1a0zettel/v1/endpoint_find_pull_request_owner.proto\x1a(zettel/v1/endpoint_find_workspaces.proto\x1a)zettel/v1/endpoint_finish_workspace.proto\x1a)zettel/v1/endpoint_fold_held_prompt.proto\x1a*zettel/v1/endpoint_forget_repository.proto\x1a&zettel/v1/endpoint_get_feed_page.proto\x1a,zettel/v1/endpoint_get_memory_overview.proto\x1a/zettel/v1/endpoint_get_merge_queue_status.proto\x1a0zettel/v1/endpoint_get_merge_queue_summary.proto\x1a,zettel/v1/endpoint_list_merge_landings.proto\x1a.zettel/v1/endpoint_record_direct_landing.proto\x1a0zettel/v1/endpoint_get_sidebar_arrangement.proto\x1a*zettel/v1/endpoint_get_test_governor.proto\x1a-zettel/v1/endpoint_get_workspace_memory.proto\x1a-zettel/v1/endpoint_get_workspace_status.proto\x1a)zettel/v1/endpoint_locate_workspace.proto\x1a3zettel/v1/endpoint_inspect_chess_board_square.proto\x1a\"zettel/v1/endpoint_interrupt.proto\x1a,zettel/v1/endpoint_keep_live_workspace.proto\x1a'zettel/v1/endpoint_kill_workspace.proto\x1a.zettel/v1/endpoint_list_rollback_prompts.proto\x1a,zettel/v1/endpoint_list_slack_channels.proto\x1a2zettel/v1/endpoint_report_composer_selection.proto\x1a,zettel/v1/endpoint_list_slash_commands.proto\x1a3zettel/v1/endpoint_list_workspace_transcripts.proto\x1a*zettel/v1/endpoint_load_feed_through.proto\x1a0zettel/v1/endpoint_report_user_interaction.proto\x1a'zettel/v1/endpoint_move_workspace.proto\x1a)zettel/v1/endpoint_notify_workspace.proto\x1a'zettel/v1/endpoint_pass_cold_gate.proto\x1a&zettel/v1/endpoint_open_external.proto\x1a\"zettel/v1/endpoint_open_feed.proto\x1a(zettel/v1/endpoint_open_feed_image.proto\x1a'zettel/v1/endpoint_open_in_editor.proto\x1a#zettel/v1/endpoint_open_login.proto\x1a\"zettel/v1/endpoint_open_tabs.proto\x1a'zettel/v1/endpoint_open_workspace.proto\x1a'zettel/v1/endpoint_park_workspace.proto\x1a&zettel/v1/endpoint_plan_rollback.proto\x1a&zettel/v1/endpoint_prune_storage.proto\x1a'zettel/v1/endpoint_reap_worktrees.proto\x1a&zettel/v1/endpoint_requeue_merge.proto\x1a&zettel/v1/endpoint_discard_merge.proto\x1a,zettel/v1/endpoint_refresh_news_digest.proto\x1a,zettel/v1/endpoint_register_repository.proto\x1a'zettel/v1/endpoint_create_project.proto\x1a+zettel/v1/endpoint_register_workspace.proto\x1a,zettel/v1/endpoint_register_workspaces.proto\x1a.zettel/v1/endpoint_report_chat_sightings.proto\x1a0zettel/v1/endpoint_report_composer_entries.proto\x1a%zettel/v1/endpoint_relay_editor.proto\x1a+zettel/v1/endpoint_relay_editor_focus.proto\x1a,zettel/v1/endpoint_report_editor_focus.proto\x1a)zettel/v1/endpoint_report_latencies.proto\x1a,zettel/v1/endpoint_report_vendor_spend.proto\x1a*zettel/v1/endpoint_report_page_drawn.proto\x1a.zettel/v1/endpoint_report_page_unloading.proto\x1a*zettel/v1/endpoint_report_page_state.proto\x1a0zettel/v1/endpoint_request_command_support.proto\x1a/zettel/v1/endpoint_request_add_repository.proto\x1a+zettel/v1/endpoint_request_new_thread.proto\x1a*zettel/v1/endpoint_restart_workspace.proto\x1a+zettel/v1/endpoint_retry_vendor_error.proto\x1a\"zettel/v1/endpoint_roll_back.proto\x1a)zettel/v1/endpoint_roll_out_landing.proto\x1a'zettel/v1/endpoint_run_redundancy.proto\x1a\"zettel/v1/endpoint_run_tests.proto\x1a%zettel/v1/endpoint_search_chats.proto\x1a'zettel/v1/endpoint_select_account.proto\x1a)zettel/v1/endpoint_select_chat_text.proto\x1a(zettel/v1/endpoint_select_feed_row.proto\x1a)zettel/v1/endpoint_select_in_editor.proto\x1a,zettel/v1/endpoint_load_page_in_editor.proto\x1a,zettel/v1/endpoint_relay_sidebar_popup.proto\x1a/zettel/v1/endpoint_reply_to_sidebar_popup.proto\x1a-zettel/v1/endpoint_watch_sidebar_popups.proto\x1a1zettel/v1/endpoint_watch_sidebar_text_scale.proto\x1a4zettel/v1/endpoint_watch_sidebar_popup_replies.proto\x1a+zettel/v1/endpoint_ask_about_response.proto\x1a-zettel/v1/endpoint_select_response_text.proto\x1a)zettel/v1/endpoint_select_workspace.proto\x1a3zettel/v1/endpoint_send_backlogged_keepalives.proto\x1a)zettel/v1/endpoint_send_login_input.proto\x1a'zettel/v1/endpoint_session_health.proto\x1a*zettel/v1/endpoint_set_default_model.proto\x1a#zettel/v1/endpoint_set_effort.proto\x1a\"zettel/v1/endpoint_set_model.proto\x1a,zettel/v1/endpoint_set_permission_mode.proto\x1a5zettel/v1/endpoint_set_workspace_correspondence.proto\x1a1zettel/v1/endpoint_set_workspace_backlogged.proto\x1a/zettel/v1/endpoint_set_workspace_disabled.proto\x1a+zettel/v1/endpoint_set_workspace_name.proto\x1a.zettel/v1/endpoint_set_workspace_summary.proto\x1a/zettel/v1/endpoint_set_workspace_one_shot.proto\x1a-zettel/v1/endpoint_set_workspace_parent.proto\x1a/zettel/v1/endpoint_set_workspace_priority.proto\x1a'zettel/v1/endpoint_show_chat_node.proto\x1a)zettel/v1/endpoint_show_sidebar_app.proto\x1a&zettel/v1/endpoint_submit_prompt.proto\x1a*zettel/v1/endpoint_gather_workspaces.proto\x1a*zettel/v1/endpoint_prompt_workspaces.proto\x1a*zettel/v1/endpoint_get_gather_status.proto\x1a.zettel/v1/endpoint_subscribe_merge_queue.proto\x1a,zettel/v1/endpoint_subscribe_workspace.proto\x1a(zettel/v1/endpoint_swap_workspaces.proto\x1a,zettel/v1/endpoint_switch_chat_sibling.proto\x1a0zettel/v1/endpoint_unsubscribe_merge_queue.proto\x1a.zettel/v1/endpoint_unsubscribe_workspace.proto\x1a1zettel/v1/endpoint_update_classifier_prompt.proto\x1a+zettel/v1/endpoint_update_deploy_hold.proto\x1a-zettel/v1/endpoint_update_test_governor.proto\x1a0zettel/v1/endpoint_update_production_pause.proto\x1a+zettel/v1/endpoint_update_held_prompt.proto\x1a+zettel/v1/endpoint_update_merge_queue.proto\x1a4zettel/v1/endpoint_update_persistent_wifi_mode.proto\x1a3zettel/v1/endpoint_update_remote_control_mode.proto\x1a1zettel/v1/endpoint_update_tree_wrap_columns.proto\x1a)zettel/v1/endpoint_set_footer_panel.proto\x1a)zettel/v1/endpoint_admit_spare_page.proto\x1a1zettel/v1/endpoint_update_queue_bypass_mode.proto\x1a.zettel/v1/endpoint_update_question_draft.proto\x1a1zettel/v1/endpoint_update_shutdown_schedule.proto\x1a,zettel/v1/endpoint_update_sidebar_view.proto\x1a$zettel/v1/endpoint_update_task.proto\x1a-zettel/v1/endpoint_report_create_prompt.proto\x1a0zettel/v1/endpoint_validate_workspace_name.proto\x1a-zettel/v1/endpoint_list_creation_models.proto\x1a#zettel/v1/endpoint_watch_chat.proto\x1a%zettel/v1/endpoint_watch_daemon.proto\x1a6zettel/v1/endpoint_report_desktop_banner_clicked.proto\x1a#zettel/v1/endpoint_watch_feed.proto\x1a%zettel/v1/endpoint_watch_footer.proto\x1a-zettel/v1/endpoint_watch_host_workspace.proto\x1a-zettel/v1/endpoint_watch_login_terminal.proto\x1a#zettel/v1/endpoint_watch_page.proto\x1a)zettel/v1/endpoint_watch_redundancy.proto\x1a%zettel/v1/endpoint_watch_topbar.proto\x1a1zettel/v1/endpoint_watch_workspace_mentions.proto\x1a,zettel/v1/endpoint_watch_web_workspace.proto\x1a/zettel/v1/endpoint_watch_workspace_roster.proto\x1a/zettel/v1/endpoint_list_merged_workspaces.proto\x1a4zettel/v1/endpoint_report_unconfigured_feature.proto2\xf9\x96\x01\n" +
+	"\x17zettel/v1/service.proto\x12\tzettel.v1\x1a'zettel/v1/endpoint_list_log_sites.proto\x1a4zettel/v1/endpoint_read_merge_tests_run_output.proto\x1a3zettel/v1/endpoint_read_merge_tests_run_tests.proto\x1a0zettel/v1/endpoint_update_production_check.proto\x1a-zettel/v1/endpoint_run_production_check.proto\x1a/zettel/v1/endpoint_subscribe_pull_request.proto\x1a1zettel/v1/endpoint_unsubscribe_pull_request.proto\x1a8zettel/v1/endpoint_list_pull_request_subscriptions.proto\x1a0zettel/v1/endpoint_comment_on_pull_request.proto\x1a5zettel/v1/endpoint_subscribe_github_merge_queue.proto\x1a7zettel/v1/endpoint_unsubscribe_github_merge_queue.proto\x1a>zettel/v1/endpoint_list_github_merge_queue_subscriptions.proto\x1a6zettel/v1/endpoint_subscribe_github_workflow_run.proto\x1a8zettel/v1/endpoint_unsubscribe_github_workflow_run.proto\x1a?zettel/v1/endpoint_list_github_workflow_run_subscriptions.proto\x1a/zettel/v1/endpoint_subscribe_slack_thread.proto\x1a1zettel/v1/endpoint_unsubscribe_slack_thread.proto\x1a.zettel/v1/endpoint_set_slack_thread_mode.proto\x1a/zettel/v1/endpoint_set_workspace_activity.proto\x1a8zettel/v1/endpoint_list_slack_thread_subscriptions.proto\x1a*zettel/v1/endpoint_read_slack_thread.proto\x1a-zettel/v1/endpoint_post_to_slack_thread.proto\x1a)zettel/v1/endpoint_get_slack_status.proto\x1a7zettel/v1/endpoint_update_slack_reaction_settings.proto\x1a/zettel/v1/endpoint_adjust_feed_text_scale.proto\x1a,zettel/v1/endpoint_set_feed_text_scale.proto\x1a/zettel/v1/endpoint_set_sidebar_text_scale.proto\x1a0zettel/v1/endpoint_accept_handed_workspace.proto\x1a(zettel/v1/endpoint_hold_fork_point.proto\x1a+zettel/v1/endpoint_release_fork_point.proto\x1a-zettel/v1/endpoint_adopt_host_workspace.proto\x1a,zettel/v1/endpoint_adopt_web_workspace.proto\x1a)zettel/v1/endpoint_answer_cold_gate.proto\x1a1zettel/v1/endpoint_answer_editor_evaluation.proto\x1a1zettel/v1/endpoint_answer_merge_queue_offer.proto\x1a*zettel/v1/endpoint_answer_permission.proto\x1a(zettel/v1/endpoint_answer_question.proto\x1a(zettel/v1/endpoint_arrange_sidebar.proto\x1a.zettel/v1/endpoint_assign_workspace_task.proto\x1a/zettel/v1/endpoint_bind_workspace_session.proto\x1a/zettel/v1/endpoint_change_workspace_links.proto\x1a#zettel/v1/endpoint_client_log.proto\x1a)zettel/v1/endpoint_close_feed_image.proto\x1a$zettel/v1/endpoint_close_login.proto\x1a2zettel/v1/endpoint_withdraw_workspace_finish.proto\x1a*zettel/v1/endpoint_compact_workspace.proto\x1a,zettel/v1/endpoint_set_workspace_model.proto\x1a$zettel/v1/endpoint_create_task.proto\x1a&zettel/v1/endpoint_create_thread.proto\x1a)zettel/v1/endpoint_create_workspace.proto\x1a#zettel/v1/endpoint_await_idle.proto\x1a&zettel/v1/endpoint_daemon_health.proto\x1a\x1fzettel/v1/endpoint_deploy.proto\x1a,zettel/v1/endpoint_dismiss_news_digest.proto\x1a)zettel/v1/endpoint_edit_held_prompt.proto\x1a+zettel/v1/endpoint_evaluate_in_editor.proto\x1a,zettel/v1/endpoint_find_entry_neighbor.proto\x1a0zettel/v1/endpoint_find_pull_request_owner.proto\x1a(zettel/v1/endpoint_find_workspaces.proto\x1a)zettel/v1/endpoint_finish_workspace.proto\x1a)zettel/v1/endpoint_fold_held_prompt.proto\x1a*zettel/v1/endpoint_forget_repository.proto\x1a&zettel/v1/endpoint_get_feed_page.proto\x1a,zettel/v1/endpoint_get_memory_overview.proto\x1a/zettel/v1/endpoint_get_merge_queue_status.proto\x1a0zettel/v1/endpoint_get_merge_queue_summary.proto\x1a,zettel/v1/endpoint_list_merge_landings.proto\x1a.zettel/v1/endpoint_record_direct_landing.proto\x1a0zettel/v1/endpoint_get_sidebar_arrangement.proto\x1a*zettel/v1/endpoint_get_test_governor.proto\x1a-zettel/v1/endpoint_get_workspace_memory.proto\x1a-zettel/v1/endpoint_get_workspace_status.proto\x1a)zettel/v1/endpoint_locate_workspace.proto\x1a3zettel/v1/endpoint_inspect_chess_board_square.proto\x1a\"zettel/v1/endpoint_interrupt.proto\x1a,zettel/v1/endpoint_keep_live_workspace.proto\x1a'zettel/v1/endpoint_kill_workspace.proto\x1a.zettel/v1/endpoint_list_rollback_prompts.proto\x1a,zettel/v1/endpoint_list_slack_channels.proto\x1a2zettel/v1/endpoint_report_composer_selection.proto\x1a,zettel/v1/endpoint_list_slash_commands.proto\x1a3zettel/v1/endpoint_list_workspace_transcripts.proto\x1a*zettel/v1/endpoint_load_feed_through.proto\x1a0zettel/v1/endpoint_report_user_interaction.proto\x1a'zettel/v1/endpoint_move_workspace.proto\x1a)zettel/v1/endpoint_notify_workspace.proto\x1a'zettel/v1/endpoint_pass_cold_gate.proto\x1a&zettel/v1/endpoint_open_external.proto\x1a\"zettel/v1/endpoint_open_feed.proto\x1a(zettel/v1/endpoint_open_feed_image.proto\x1a'zettel/v1/endpoint_open_in_editor.proto\x1a#zettel/v1/endpoint_open_login.proto\x1a\"zettel/v1/endpoint_open_tabs.proto\x1a'zettel/v1/endpoint_open_workspace.proto\x1a'zettel/v1/endpoint_park_workspace.proto\x1a&zettel/v1/endpoint_plan_rollback.proto\x1a&zettel/v1/endpoint_prune_storage.proto\x1a'zettel/v1/endpoint_reap_worktrees.proto\x1a&zettel/v1/endpoint_requeue_merge.proto\x1a&zettel/v1/endpoint_discard_merge.proto\x1a,zettel/v1/endpoint_refresh_news_digest.proto\x1a,zettel/v1/endpoint_register_repository.proto\x1a'zettel/v1/endpoint_create_project.proto\x1a+zettel/v1/endpoint_register_workspace.proto\x1a,zettel/v1/endpoint_register_workspaces.proto\x1a.zettel/v1/endpoint_report_chat_sightings.proto\x1a0zettel/v1/endpoint_report_composer_entries.proto\x1a%zettel/v1/endpoint_relay_editor.proto\x1a+zettel/v1/endpoint_relay_editor_focus.proto\x1a,zettel/v1/endpoint_report_editor_focus.proto\x1a)zettel/v1/endpoint_report_latencies.proto\x1a,zettel/v1/endpoint_report_vendor_spend.proto\x1a*zettel/v1/endpoint_report_page_drawn.proto\x1a.zettel/v1/endpoint_report_page_unloading.proto\x1a*zettel/v1/endpoint_report_page_state.proto\x1a0zettel/v1/endpoint_request_command_support.proto\x1a/zettel/v1/endpoint_request_add_repository.proto\x1a+zettel/v1/endpoint_request_new_thread.proto\x1a*zettel/v1/endpoint_restart_workspace.proto\x1a+zettel/v1/endpoint_retry_vendor_error.proto\x1a\"zettel/v1/endpoint_roll_back.proto\x1a)zettel/v1/endpoint_roll_out_landing.proto\x1a'zettel/v1/endpoint_run_redundancy.proto\x1a\"zettel/v1/endpoint_run_tests.proto\x1a%zettel/v1/endpoint_search_chats.proto\x1a'zettel/v1/endpoint_select_account.proto\x1a)zettel/v1/endpoint_select_chat_text.proto\x1a(zettel/v1/endpoint_select_feed_row.proto\x1a)zettel/v1/endpoint_select_in_editor.proto\x1a,zettel/v1/endpoint_load_page_in_editor.proto\x1a,zettel/v1/endpoint_relay_sidebar_popup.proto\x1a/zettel/v1/endpoint_reply_to_sidebar_popup.proto\x1a-zettel/v1/endpoint_watch_sidebar_popups.proto\x1a1zettel/v1/endpoint_watch_sidebar_text_scale.proto\x1a4zettel/v1/endpoint_watch_sidebar_popup_replies.proto\x1a+zettel/v1/endpoint_ask_about_response.proto\x1a-zettel/v1/endpoint_select_response_text.proto\x1a)zettel/v1/endpoint_select_workspace.proto\x1a3zettel/v1/endpoint_send_backlogged_keepalives.proto\x1a)zettel/v1/endpoint_send_login_input.proto\x1a'zettel/v1/endpoint_session_health.proto\x1a*zettel/v1/endpoint_set_default_model.proto\x1a#zettel/v1/endpoint_set_effort.proto\x1a\"zettel/v1/endpoint_set_model.proto\x1a,zettel/v1/endpoint_set_permission_mode.proto\x1a5zettel/v1/endpoint_set_workspace_correspondence.proto\x1a1zettel/v1/endpoint_set_workspace_backlogged.proto\x1a/zettel/v1/endpoint_set_workspace_disabled.proto\x1a+zettel/v1/endpoint_set_workspace_name.proto\x1a.zettel/v1/endpoint_set_workspace_summary.proto\x1a/zettel/v1/endpoint_set_workspace_one_shot.proto\x1a-zettel/v1/endpoint_set_workspace_parent.proto\x1a/zettel/v1/endpoint_set_workspace_priority.proto\x1a'zettel/v1/endpoint_show_chat_node.proto\x1a)zettel/v1/endpoint_show_sidebar_app.proto\x1a&zettel/v1/endpoint_submit_prompt.proto\x1a*zettel/v1/endpoint_gather_workspaces.proto\x1a*zettel/v1/endpoint_prompt_workspaces.proto\x1a*zettel/v1/endpoint_get_gather_status.proto\x1a.zettel/v1/endpoint_subscribe_merge_queue.proto\x1a,zettel/v1/endpoint_subscribe_workspace.proto\x1a(zettel/v1/endpoint_swap_workspaces.proto\x1a,zettel/v1/endpoint_switch_chat_sibling.proto\x1a0zettel/v1/endpoint_unsubscribe_merge_queue.proto\x1a.zettel/v1/endpoint_unsubscribe_workspace.proto\x1a1zettel/v1/endpoint_update_classifier_prompt.proto\x1a+zettel/v1/endpoint_update_deploy_hold.proto\x1a-zettel/v1/endpoint_update_test_governor.proto\x1a0zettel/v1/endpoint_update_production_pause.proto\x1a+zettel/v1/endpoint_update_held_prompt.proto\x1a+zettel/v1/endpoint_update_merge_queue.proto\x1a4zettel/v1/endpoint_update_persistent_wifi_mode.proto\x1a3zettel/v1/endpoint_update_remote_control_mode.proto\x1a1zettel/v1/endpoint_update_tree_wrap_columns.proto\x1a)zettel/v1/endpoint_set_footer_panel.proto\x1a)zettel/v1/endpoint_admit_spare_page.proto\x1a1zettel/v1/endpoint_update_queue_bypass_mode.proto\x1a.zettel/v1/endpoint_update_question_draft.proto\x1a1zettel/v1/endpoint_update_shutdown_schedule.proto\x1a,zettel/v1/endpoint_update_sidebar_view.proto\x1a$zettel/v1/endpoint_update_task.proto\x1a-zettel/v1/endpoint_report_create_prompt.proto\x1a0zettel/v1/endpoint_validate_workspace_name.proto\x1a-zettel/v1/endpoint_list_creation_models.proto\x1a#zettel/v1/endpoint_watch_chat.proto\x1a%zettel/v1/endpoint_watch_daemon.proto\x1a6zettel/v1/endpoint_report_desktop_banner_clicked.proto\x1a#zettel/v1/endpoint_watch_feed.proto\x1a%zettel/v1/endpoint_watch_footer.proto\x1a-zettel/v1/endpoint_watch_host_workspace.proto\x1a-zettel/v1/endpoint_watch_login_terminal.proto\x1a#zettel/v1/endpoint_watch_page.proto\x1a)zettel/v1/endpoint_watch_redundancy.proto\x1a%zettel/v1/endpoint_watch_topbar.proto\x1a1zettel/v1/endpoint_watch_workspace_mentions.proto\x1a,zettel/v1/endpoint_watch_web_workspace.proto\x1a/zettel/v1/endpoint_watch_workspace_roster.proto\x1a/zettel/v1/endpoint_list_merged_workspaces.proto\x1a4zettel/v1/endpoint_report_unconfigured_feature.proto2\xed\x97\x01\n" +
 	"\x06Zettel\x12O\n" +
 	"\fSubmitPrompt\x12\x1e.zettel.v1.SubmitPromptRequest\x1a\x1f.zettel.v1.SubmitPromptResponse\x12R\n" +
 	"\rSelectFeedRow\x12\x1f.zettel.v1.SelectFeedRowRequest\x1a .zettel.v1.SelectFeedRowResponse\x12a\n" +
@@ -41,7 +41,8 @@ const file_zettel_v1_service_proto_rawDesc = "" +
 	"\x10AskAboutResponse\x12\".zettel.v1.AskAboutResponseRequest\x1a#.zettel.v1.AskAboutResponseResponse\x12j\n" +
 	"\x15ReportComposerEntries\x12'.zettel.v1.ReportComposerEntriesRequest\x1a(.zettel.v1.ReportComposerEntriesResponse\x12^\n" +
 	"\x11FindEntryNeighbor\x12#.zettel.v1.FindEntryNeighborRequest\x1a$.zettel.v1.FindEntryNeighborResponse\x12u\n" +
-	"\x17ReadMergeTestsRunOutput\x12).zettel.v1.ReadMergeTestsRunOutputRequest\x1a*.zettel.v1.ReadMergeTestsRunOutputResponse\"\x03\x90\x02\x01\x12d\n" +
+	"\x17ReadMergeTestsRunOutput\x12).zettel.v1.ReadMergeTestsRunOutputRequest\x1a*.zettel.v1.ReadMergeTestsRunOutputResponse\"\x03\x90\x02\x01\x12r\n" +
+	"\x16ReadMergeTestsRunTests\x12(.zettel.v1.ReadMergeTestsRunTestsRequest\x1a).zettel.v1.ReadMergeTestsRunTestsResponse\"\x03\x90\x02\x01\x12d\n" +
 	"\x13AdjustFeedTextScale\x12%.zettel.v1.AdjustFeedTextScaleRequest\x1a&.zettel.v1.AdjustFeedTextScaleResponse\x12[\n" +
 	"\x10SetFeedTextScale\x12\".zettel.v1.SetFeedTextScaleRequest\x1a#.zettel.v1.SetFeedTextScaleResponse\x12d\n" +
 	"\x13SetSidebarTextScale\x12%.zettel.v1.SetSidebarTextScaleRequest\x1a&.zettel.v1.SetSidebarTextScaleResponse\x12R\n" +
@@ -247,399 +248,401 @@ var file_zettel_v1_service_proto_goTypes = []any{
 	(*ReportComposerEntriesRequest)(nil),               // 4: zettel.v1.ReportComposerEntriesRequest
 	(*FindEntryNeighborRequest)(nil),                   // 5: zettel.v1.FindEntryNeighborRequest
 	(*ReadMergeTestsRunOutputRequest)(nil),             // 6: zettel.v1.ReadMergeTestsRunOutputRequest
-	(*AdjustFeedTextScaleRequest)(nil),                 // 7: zettel.v1.AdjustFeedTextScaleRequest
-	(*SetFeedTextScaleRequest)(nil),                    // 8: zettel.v1.SetFeedTextScaleRequest
-	(*SetSidebarTextScaleRequest)(nil),                 // 9: zettel.v1.SetSidebarTextScaleRequest
-	(*OpenFeedImageRequest)(nil),                       // 10: zettel.v1.OpenFeedImageRequest
-	(*CloseFeedImageRequest)(nil),                      // 11: zettel.v1.CloseFeedImageRequest
-	(*RequestCommandSupportRequest)(nil),               // 12: zettel.v1.RequestCommandSupportRequest
-	(*OpenFeedRequest)(nil),                            // 13: zettel.v1.OpenFeedRequest
-	(*WatchFeedRequest)(nil),                           // 14: zettel.v1.WatchFeedRequest
-	(*WatchWorkspaceMentionsRequest)(nil),              // 15: zettel.v1.WatchWorkspaceMentionsRequest
-	(*GetFeedPageRequest)(nil),                         // 16: zettel.v1.GetFeedPageRequest
-	(*LoadFeedThroughRequest)(nil),                     // 17: zettel.v1.LoadFeedThroughRequest
-	(*InterruptRequest)(nil),                           // 18: zettel.v1.InterruptRequest
-	(*RetryVendorErrorRequest)(nil),                    // 19: zettel.v1.RetryVendorErrorRequest
-	(*InspectChessBoardSquareRequest)(nil),             // 20: zettel.v1.InspectChessBoardSquareRequest
-	(*PlanRollbackRequest)(nil),                        // 21: zettel.v1.PlanRollbackRequest
-	(*RollBackRequest)(nil),                            // 22: zettel.v1.RollBackRequest
-	(*ListRollbackPromptsRequest)(nil),                 // 23: zettel.v1.ListRollbackPromptsRequest
-	(*AnswerPermissionRequest)(nil),                    // 24: zettel.v1.AnswerPermissionRequest
-	(*AnswerQuestionRequest)(nil),                      // 25: zettel.v1.AnswerQuestionRequest
-	(*UpdateQuestionDraftRequest)(nil),                 // 26: zettel.v1.UpdateQuestionDraftRequest
-	(*AnswerColdGateRequest)(nil),                      // 27: zettel.v1.AnswerColdGateRequest
-	(*WatchWorkspaceRosterRequest)(nil),                // 28: zettel.v1.WatchWorkspaceRosterRequest
-	(*ListMergedWorkspacesRequest)(nil),                // 29: zettel.v1.ListMergedWorkspacesRequest
-	(*GetMemoryOverviewRequest)(nil),                   // 30: zettel.v1.GetMemoryOverviewRequest
-	(*GetWorkspaceMemoryRequest)(nil),                  // 31: zettel.v1.GetWorkspaceMemoryRequest
-	(*CreateWorkspaceRequest)(nil),                     // 32: zettel.v1.CreateWorkspaceRequest
-	(*ValidateWorkspaceNameRequest)(nil),               // 33: zettel.v1.ValidateWorkspaceNameRequest
-	(*ReportCreatePromptRequest)(nil),                  // 34: zettel.v1.ReportCreatePromptRequest
-	(*ListCreationModelsRequest)(nil),                  // 35: zettel.v1.ListCreationModelsRequest
-	(*RegisterRepositoryRequest)(nil),                  // 36: zettel.v1.RegisterRepositoryRequest
-	(*ForgetRepositoryRequest)(nil),                    // 37: zettel.v1.ForgetRepositoryRequest
-	(*CreateProjectRequest)(nil),                       // 38: zettel.v1.CreateProjectRequest
-	(*RequestAddRepositoryRequest)(nil),                // 39: zettel.v1.RequestAddRepositoryRequest
-	(*OpenWorkspaceRequest)(nil),                       // 40: zettel.v1.OpenWorkspaceRequest
-	(*ListWorkspaceTranscriptsRequest)(nil),            // 41: zettel.v1.ListWorkspaceTranscriptsRequest
-	(*BindWorkspaceSessionRequest)(nil),                // 42: zettel.v1.BindWorkspaceSessionRequest
-	(*WithdrawWorkspaceFinishRequest)(nil),             // 43: zettel.v1.WithdrawWorkspaceFinishRequest
-	(*KillWorkspaceRequest)(nil),                       // 44: zettel.v1.KillWorkspaceRequest
-	(*FinishWorkspaceRequest)(nil),                     // 45: zettel.v1.FinishWorkspaceRequest
-	(*CompactWorkspaceRequest)(nil),                    // 46: zettel.v1.CompactWorkspaceRequest
-	(*SetWorkspaceModelRequest)(nil),                   // 47: zettel.v1.SetWorkspaceModelRequest
-	(*SetWorkspaceOneShotRequest)(nil),                 // 48: zettel.v1.SetWorkspaceOneShotRequest
-	(*SetWorkspaceCorrespondenceRequest)(nil),          // 49: zettel.v1.SetWorkspaceCorrespondenceRequest
-	(*ChangeWorkspaceLinksRequest)(nil),                // 50: zettel.v1.ChangeWorkspaceLinksRequest
-	(*SetWorkspaceNameRequest)(nil),                    // 51: zettel.v1.SetWorkspaceNameRequest
-	(*SetWorkspaceSummaryRequest)(nil),                 // 52: zettel.v1.SetWorkspaceSummaryRequest
-	(*SetWorkspaceActivityRequest)(nil),                // 53: zettel.v1.SetWorkspaceActivityRequest
-	(*ReportUnconfiguredFeatureRequest)(nil),           // 54: zettel.v1.ReportUnconfiguredFeatureRequest
-	(*RestartWorkspaceRequest)(nil),                    // 55: zettel.v1.RestartWorkspaceRequest
-	(*ParkWorkspaceRequest)(nil),                       // 56: zettel.v1.ParkWorkspaceRequest
-	(*SetWorkspacePriorityRequest)(nil),                // 57: zettel.v1.SetWorkspacePriorityRequest
-	(*SetWorkspaceBackloggedRequest)(nil),              // 58: zettel.v1.SetWorkspaceBackloggedRequest
-	(*SetWorkspaceDisabledRequest)(nil),                // 59: zettel.v1.SetWorkspaceDisabledRequest
-	(*SendBackloggedKeepalivesRequest)(nil),            // 60: zettel.v1.SendBackloggedKeepalivesRequest
-	(*SetWorkspaceParentRequest)(nil),                  // 61: zettel.v1.SetWorkspaceParentRequest
-	(*SwapWorkspacesRequest)(nil),                      // 62: zettel.v1.SwapWorkspacesRequest
-	(*MoveWorkspaceRequest)(nil),                       // 63: zettel.v1.MoveWorkspaceRequest
-	(*UpdateSidebarViewRequest)(nil),                   // 64: zettel.v1.UpdateSidebarViewRequest
-	(*ArrangeSidebarRequest)(nil),                      // 65: zettel.v1.ArrangeSidebarRequest
-	(*GetSidebarArrangementRequest)(nil),               // 66: zettel.v1.GetSidebarArrangementRequest
-	(*CreateTaskRequest)(nil),                          // 67: zettel.v1.CreateTaskRequest
-	(*UpdateTaskRequest)(nil),                          // 68: zettel.v1.UpdateTaskRequest
-	(*AssignWorkspaceTaskRequest)(nil),                 // 69: zettel.v1.AssignWorkspaceTaskRequest
-	(*ShowSidebarAppRequest)(nil),                      // 70: zettel.v1.ShowSidebarAppRequest
-	(*CreateThreadRequest)(nil),                        // 71: zettel.v1.CreateThreadRequest
-	(*RequestNewThreadRequest)(nil),                    // 72: zettel.v1.RequestNewThreadRequest
-	(*WatchChatRequest)(nil),                           // 73: zettel.v1.WatchChatRequest
-	(*SwitchChatSiblingRequest)(nil),                   // 74: zettel.v1.SwitchChatSiblingRequest
-	(*ShowChatNodeRequest)(nil),                        // 75: zettel.v1.ShowChatNodeRequest
-	(*ReportChatSightingsRequest)(nil),                 // 76: zettel.v1.ReportChatSightingsRequest
-	(*SelectChatTextRequest)(nil),                      // 77: zettel.v1.SelectChatTextRequest
-	(*SearchChatsRequest)(nil),                         // 78: zettel.v1.SearchChatsRequest
-	(*WatchTopbarRequest)(nil),                         // 79: zettel.v1.WatchTopbarRequest
-	(*SetModelRequest)(nil),                            // 80: zettel.v1.SetModelRequest
-	(*SetDefaultModelRequest)(nil),                     // 81: zettel.v1.SetDefaultModelRequest
-	(*SetEffortRequest)(nil),                           // 82: zettel.v1.SetEffortRequest
-	(*UpdateRemoteControlModeRequest)(nil),             // 83: zettel.v1.UpdateRemoteControlModeRequest
-	(*UpdateTreeWrapColumnsRequest)(nil),               // 84: zettel.v1.UpdateTreeWrapColumnsRequest
-	(*UpdateQueueBypassModeRequest)(nil),               // 85: zettel.v1.UpdateQueueBypassModeRequest
-	(*SetPermissionModeRequest)(nil),                   // 86: zettel.v1.SetPermissionModeRequest
-	(*SelectAccountRequest)(nil),                       // 87: zettel.v1.SelectAccountRequest
-	(*WatchFooterRequest)(nil),                         // 88: zettel.v1.WatchFooterRequest
-	(*SetFooterPanelRequest)(nil),                      // 89: zettel.v1.SetFooterPanelRequest
-	(*UpdateHeldPromptRequest)(nil),                    // 90: zettel.v1.UpdateHeldPromptRequest
-	(*EditHeldPromptRequest)(nil),                      // 91: zettel.v1.EditHeldPromptRequest
-	(*FoldHeldPromptRequest)(nil),                      // 92: zettel.v1.FoldHeldPromptRequest
-	(*UpdateClassifierPromptRequest)(nil),              // 93: zettel.v1.UpdateClassifierPromptRequest
-	(*AnswerMergeQueueOfferRequest)(nil),               // 94: zettel.v1.AnswerMergeQueueOfferRequest
-	(*UpdateShutdownScheduleRequest)(nil),              // 95: zettel.v1.UpdateShutdownScheduleRequest
-	(*DeployRequest)(nil),                              // 96: zettel.v1.DeployRequest
-	(*UpdateMergeQueueRequest)(nil),                    // 97: zettel.v1.UpdateMergeQueueRequest
-	(*UpdateDeployHoldRequest)(nil),                    // 98: zettel.v1.UpdateDeployHoldRequest
-	(*UpdateProductionPauseRequest)(nil),               // 99: zettel.v1.UpdateProductionPauseRequest
-	(*RunProductionCheckRequest)(nil),                  // 100: zettel.v1.RunProductionCheckRequest
-	(*RollOutLandingRequest)(nil),                      // 101: zettel.v1.RollOutLandingRequest
-	(*PruneStorageRequest)(nil),                        // 102: zettel.v1.PruneStorageRequest
-	(*ReapWorktreesRequest)(nil),                       // 103: zettel.v1.ReapWorktreesRequest
-	(*AwaitIdleRequest)(nil),                           // 104: zettel.v1.AwaitIdleRequest
-	(*DaemonHealthRequest)(nil),                        // 105: zettel.v1.DaemonHealthRequest
-	(*SessionHealthRequest)(nil),                       // 106: zettel.v1.SessionHealthRequest
-	(*ClientLogRequest)(nil),                           // 107: zettel.v1.ClientLogRequest
-	(*ReportLatenciesRequest)(nil),                     // 108: zettel.v1.ReportLatenciesRequest
-	(*ReportVendorSpendRequest)(nil),                   // 109: zettel.v1.ReportVendorSpendRequest
-	(*UpdatePersistentWifiModeRequest)(nil),            // 110: zettel.v1.UpdatePersistentWifiModeRequest
-	(*ReportDesktopBannerClickedRequest)(nil),          // 111: zettel.v1.ReportDesktopBannerClickedRequest
-	(*RegisterWorkspaceRequest)(nil),                   // 112: zettel.v1.RegisterWorkspaceRequest
-	(*RegisterWorkspacesRequest)(nil),                  // 113: zettel.v1.RegisterWorkspacesRequest
-	(*SelectWorkspaceRequest)(nil),                     // 114: zettel.v1.SelectWorkspaceRequest
-	(*ReportUserInteractionRequest)(nil),               // 115: zettel.v1.ReportUserInteractionRequest
-	(*ReportPageUnloadingRequest)(nil),                 // 116: zettel.v1.ReportPageUnloadingRequest
-	(*ReportPageStateRequest)(nil),                     // 117: zettel.v1.ReportPageStateRequest
-	(*AdmitSparePageRequest)(nil),                      // 118: zettel.v1.AdmitSparePageRequest
-	(*ReportEditorFocusRequest)(nil),                   // 119: zettel.v1.ReportEditorFocusRequest
-	(*WatchHostWorkspaceRequest)(nil),                  // 120: zettel.v1.WatchHostWorkspaceRequest
-	(*WatchDaemonRequest)(nil),                         // 121: zettel.v1.WatchDaemonRequest
-	(*OpenTabsRequest)(nil),                            // 122: zettel.v1.OpenTabsRequest
-	(*AdoptHostWorkspaceRequest)(nil),                  // 123: zettel.v1.AdoptHostWorkspaceRequest
-	(*AcceptHandedWorkspaceRequest)(nil),               // 124: zettel.v1.AcceptHandedWorkspaceRequest
-	(*HoldForkPointRequest)(nil),                       // 125: zettel.v1.HoldForkPointRequest
-	(*ReleaseForkPointRequest)(nil),                    // 126: zettel.v1.ReleaseForkPointRequest
-	(*RelayEditorRequest)(nil),                         // 127: zettel.v1.RelayEditorRequest
-	(*RelayEditorFocusRequest)(nil),                    // 128: zettel.v1.RelayEditorFocusRequest
-	(*ListSlashCommandsRequest)(nil),                   // 129: zettel.v1.ListSlashCommandsRequest
-	(*ListSlackChannelsRequest)(nil),                   // 130: zettel.v1.ListSlackChannelsRequest
-	(*ReportComposerSelectionRequest)(nil),             // 131: zettel.v1.ReportComposerSelectionRequest
-	(*WatchWebWorkspaceRequest)(nil),                   // 132: zettel.v1.WatchWebWorkspaceRequest
-	(*OpenLoginRequest)(nil),                           // 133: zettel.v1.OpenLoginRequest
-	(*WatchLoginTerminalRequest)(nil),                  // 134: zettel.v1.WatchLoginTerminalRequest
-	(*SendLoginInputRequest)(nil),                      // 135: zettel.v1.SendLoginInputRequest
-	(*CloseLoginRequest)(nil),                          // 136: zettel.v1.CloseLoginRequest
-	(*OpenExternalRequest)(nil),                        // 137: zettel.v1.OpenExternalRequest
-	(*OpenInEditorRequest)(nil),                        // 138: zettel.v1.OpenInEditorRequest
-	(*SelectInEditorRequest)(nil),                      // 139: zettel.v1.SelectInEditorRequest
-	(*FindPullRequestOwnerRequest)(nil),                // 140: zettel.v1.FindPullRequestOwnerRequest
-	(*LoadPageInEditorRequest)(nil),                    // 141: zettel.v1.LoadPageInEditorRequest
-	(*RelaySidebarPopupRequest)(nil),                   // 142: zettel.v1.RelaySidebarPopupRequest
-	(*ReplyToSidebarPopupRequest)(nil),                 // 143: zettel.v1.ReplyToSidebarPopupRequest
-	(*WatchSidebarPopupsRequest)(nil),                  // 144: zettel.v1.WatchSidebarPopupsRequest
-	(*WatchSidebarPopupRepliesRequest)(nil),            // 145: zettel.v1.WatchSidebarPopupRepliesRequest
-	(*WatchSidebarTextScaleRequest)(nil),               // 146: zettel.v1.WatchSidebarTextScaleRequest
-	(*AdoptWebWorkspaceRequest)(nil),                   // 147: zettel.v1.AdoptWebWorkspaceRequest
-	(*WatchPageRequest)(nil),                           // 148: zettel.v1.WatchPageRequest
-	(*SubscribePageRequest)(nil),                       // 149: zettel.v1.SubscribePageRequest
-	(*UnsubscribePageRequest)(nil),                     // 150: zettel.v1.UnsubscribePageRequest
-	(*ReportPageDrawnRequest)(nil),                     // 151: zettel.v1.ReportPageDrawnRequest
-	(*DismissNewsDigestRequest)(nil),                   // 152: zettel.v1.DismissNewsDigestRequest
-	(*RefreshNewsDigestRequest)(nil),                   // 153: zettel.v1.RefreshNewsDigestRequest
-	(*GetWorkspaceStatusRequest)(nil),                  // 154: zettel.v1.GetWorkspaceStatusRequest
-	(*GetMergeQueueStatusRequest)(nil),                 // 155: zettel.v1.GetMergeQueueStatusRequest
-	(*GetMergeQueueSummaryRequest)(nil),                // 156: zettel.v1.GetMergeQueueSummaryRequest
-	(*ListMergeLandingsRequest)(nil),                   // 157: zettel.v1.ListMergeLandingsRequest
-	(*RecordDirectLandingRequest)(nil),                 // 158: zettel.v1.RecordDirectLandingRequest
-	(*ListLogSitesRequest)(nil),                        // 159: zettel.v1.ListLogSitesRequest
-	(*UpdateProductionCheckRequest)(nil),               // 160: zettel.v1.UpdateProductionCheckRequest
-	(*FindWorkspacesRequest)(nil),                      // 161: zettel.v1.FindWorkspacesRequest
-	(*LocateWorkspaceRequest)(nil),                     // 162: zettel.v1.LocateWorkspaceRequest
-	(*SubscribeWorkspaceRequest)(nil),                  // 163: zettel.v1.SubscribeWorkspaceRequest
-	(*UnsubscribeWorkspaceRequest)(nil),                // 164: zettel.v1.UnsubscribeWorkspaceRequest
-	(*PromptWorkspacesRequest)(nil),                    // 165: zettel.v1.PromptWorkspacesRequest
-	(*GatherWorkspacesRequest)(nil),                    // 166: zettel.v1.GatherWorkspacesRequest
-	(*GetGatherStatusRequest)(nil),                     // 167: zettel.v1.GetGatherStatusRequest
-	(*SubscribeMergeQueueRequest)(nil),                 // 168: zettel.v1.SubscribeMergeQueueRequest
-	(*UnsubscribeMergeQueueRequest)(nil),               // 169: zettel.v1.UnsubscribeMergeQueueRequest
-	(*RequeueMergeRequest)(nil),                        // 170: zettel.v1.RequeueMergeRequest
-	(*DiscardMergeRequest)(nil),                        // 171: zettel.v1.DiscardMergeRequest
-	(*SubscribePullRequestRequest)(nil),                // 172: zettel.v1.SubscribePullRequestRequest
-	(*UnsubscribePullRequestRequest)(nil),              // 173: zettel.v1.UnsubscribePullRequestRequest
-	(*ListPullRequestSubscriptionsRequest)(nil),        // 174: zettel.v1.ListPullRequestSubscriptionsRequest
-	(*CommentOnPullRequestRequest)(nil),                // 175: zettel.v1.CommentOnPullRequestRequest
-	(*SubscribeGithubMergeQueueRequest)(nil),           // 176: zettel.v1.SubscribeGithubMergeQueueRequest
-	(*UnsubscribeGithubMergeQueueRequest)(nil),         // 177: zettel.v1.UnsubscribeGithubMergeQueueRequest
-	(*ListGithubMergeQueueSubscriptionsRequest)(nil),   // 178: zettel.v1.ListGithubMergeQueueSubscriptionsRequest
-	(*SubscribeGithubWorkflowRunRequest)(nil),          // 179: zettel.v1.SubscribeGithubWorkflowRunRequest
-	(*UnsubscribeGithubWorkflowRunRequest)(nil),        // 180: zettel.v1.UnsubscribeGithubWorkflowRunRequest
-	(*ListGithubWorkflowRunSubscriptionsRequest)(nil),  // 181: zettel.v1.ListGithubWorkflowRunSubscriptionsRequest
-	(*SubscribeSlackThreadRequest)(nil),                // 182: zettel.v1.SubscribeSlackThreadRequest
-	(*UnsubscribeSlackThreadRequest)(nil),              // 183: zettel.v1.UnsubscribeSlackThreadRequest
-	(*SetSlackThreadModeRequest)(nil),                  // 184: zettel.v1.SetSlackThreadModeRequest
-	(*ListSlackThreadSubscriptionsRequest)(nil),        // 185: zettel.v1.ListSlackThreadSubscriptionsRequest
-	(*ReadSlackThreadRequest)(nil),                     // 186: zettel.v1.ReadSlackThreadRequest
-	(*PostToSlackThreadRequest)(nil),                   // 187: zettel.v1.PostToSlackThreadRequest
-	(*GetSlackStatusRequest)(nil),                      // 188: zettel.v1.GetSlackStatusRequest
-	(*UpdateSlackReactionSettingsRequest)(nil),         // 189: zettel.v1.UpdateSlackReactionSettingsRequest
-	(*NotifyWorkspaceRequest)(nil),                     // 190: zettel.v1.NotifyWorkspaceRequest
-	(*PassColdGateRequest)(nil),                        // 191: zettel.v1.PassColdGateRequest
-	(*KeepLiveWorkspaceRequest)(nil),                   // 192: zettel.v1.KeepLiveWorkspaceRequest
-	(*RunTestsRequest)(nil),                            // 193: zettel.v1.RunTestsRequest
-	(*RunRedundancyRequest)(nil),                       // 194: zettel.v1.RunRedundancyRequest
-	(*WatchRedundancyRequest)(nil),                     // 195: zettel.v1.WatchRedundancyRequest
-	(*GetTestGovernorRequest)(nil),                     // 196: zettel.v1.GetTestGovernorRequest
-	(*UpdateTestGovernorRequest)(nil),                  // 197: zettel.v1.UpdateTestGovernorRequest
-	(*EvaluateInEditorRequest)(nil),                    // 198: zettel.v1.EvaluateInEditorRequest
-	(*AnswerEditorEvaluationRequest)(nil),              // 199: zettel.v1.AnswerEditorEvaluationRequest
-	(*SubmitPromptResponse)(nil),                       // 200: zettel.v1.SubmitPromptResponse
-	(*SelectFeedRowResponse)(nil),                      // 201: zettel.v1.SelectFeedRowResponse
-	(*SelectResponseTextResponse)(nil),                 // 202: zettel.v1.SelectResponseTextResponse
-	(*AskAboutResponseResponse)(nil),                   // 203: zettel.v1.AskAboutResponseResponse
-	(*ReportComposerEntriesResponse)(nil),              // 204: zettel.v1.ReportComposerEntriesResponse
-	(*FindEntryNeighborResponse)(nil),                  // 205: zettel.v1.FindEntryNeighborResponse
-	(*ReadMergeTestsRunOutputResponse)(nil),            // 206: zettel.v1.ReadMergeTestsRunOutputResponse
-	(*AdjustFeedTextScaleResponse)(nil),                // 207: zettel.v1.AdjustFeedTextScaleResponse
-	(*SetFeedTextScaleResponse)(nil),                   // 208: zettel.v1.SetFeedTextScaleResponse
-	(*SetSidebarTextScaleResponse)(nil),                // 209: zettel.v1.SetSidebarTextScaleResponse
-	(*OpenFeedImageResponse)(nil),                      // 210: zettel.v1.OpenFeedImageResponse
-	(*CloseFeedImageResponse)(nil),                     // 211: zettel.v1.CloseFeedImageResponse
-	(*RequestCommandSupportResponse)(nil),              // 212: zettel.v1.RequestCommandSupportResponse
-	(*OpenFeedResponse)(nil),                           // 213: zettel.v1.OpenFeedResponse
-	(*WatchFeedResponse)(nil),                          // 214: zettel.v1.WatchFeedResponse
-	(*WatchWorkspaceMentionsResponse)(nil),             // 215: zettel.v1.WatchWorkspaceMentionsResponse
-	(*GetFeedPageResponse)(nil),                        // 216: zettel.v1.GetFeedPageResponse
-	(*LoadFeedThroughResponse)(nil),                    // 217: zettel.v1.LoadFeedThroughResponse
-	(*InterruptResponse)(nil),                          // 218: zettel.v1.InterruptResponse
-	(*RetryVendorErrorResponse)(nil),                   // 219: zettel.v1.RetryVendorErrorResponse
-	(*InspectChessBoardSquareResponse)(nil),            // 220: zettel.v1.InspectChessBoardSquareResponse
-	(*PlanRollbackResponse)(nil),                       // 221: zettel.v1.PlanRollbackResponse
-	(*RollBackResponse)(nil),                           // 222: zettel.v1.RollBackResponse
-	(*ListRollbackPromptsResponse)(nil),                // 223: zettel.v1.ListRollbackPromptsResponse
-	(*AnswerPermissionResponse)(nil),                   // 224: zettel.v1.AnswerPermissionResponse
-	(*AnswerQuestionResponse)(nil),                     // 225: zettel.v1.AnswerQuestionResponse
-	(*UpdateQuestionDraftResponse)(nil),                // 226: zettel.v1.UpdateQuestionDraftResponse
-	(*AnswerColdGateResponse)(nil),                     // 227: zettel.v1.AnswerColdGateResponse
-	(*WatchWorkspaceRosterResponse)(nil),               // 228: zettel.v1.WatchWorkspaceRosterResponse
-	(*ListMergedWorkspacesResponse)(nil),               // 229: zettel.v1.ListMergedWorkspacesResponse
-	(*GetMemoryOverviewResponse)(nil),                  // 230: zettel.v1.GetMemoryOverviewResponse
-	(*GetWorkspaceMemoryResponse)(nil),                 // 231: zettel.v1.GetWorkspaceMemoryResponse
-	(*CreateWorkspaceResponse)(nil),                    // 232: zettel.v1.CreateWorkspaceResponse
-	(*ValidateWorkspaceNameResponse)(nil),              // 233: zettel.v1.ValidateWorkspaceNameResponse
-	(*ReportCreatePromptResponse)(nil),                 // 234: zettel.v1.ReportCreatePromptResponse
-	(*ListCreationModelsResponse)(nil),                 // 235: zettel.v1.ListCreationModelsResponse
-	(*RegisterRepositoryResponse)(nil),                 // 236: zettel.v1.RegisterRepositoryResponse
-	(*ForgetRepositoryResponse)(nil),                   // 237: zettel.v1.ForgetRepositoryResponse
-	(*CreateProjectResponse)(nil),                      // 238: zettel.v1.CreateProjectResponse
-	(*RequestAddRepositoryResponse)(nil),               // 239: zettel.v1.RequestAddRepositoryResponse
-	(*OpenWorkspaceResponse)(nil),                      // 240: zettel.v1.OpenWorkspaceResponse
-	(*ListWorkspaceTranscriptsResponse)(nil),           // 241: zettel.v1.ListWorkspaceTranscriptsResponse
-	(*BindWorkspaceSessionResponse)(nil),               // 242: zettel.v1.BindWorkspaceSessionResponse
-	(*WithdrawWorkspaceFinishResponse)(nil),            // 243: zettel.v1.WithdrawWorkspaceFinishResponse
-	(*KillWorkspaceResponse)(nil),                      // 244: zettel.v1.KillWorkspaceResponse
-	(*FinishWorkspaceResponse)(nil),                    // 245: zettel.v1.FinishWorkspaceResponse
-	(*CompactWorkspaceResponse)(nil),                   // 246: zettel.v1.CompactWorkspaceResponse
-	(*SetWorkspaceModelResponse)(nil),                  // 247: zettel.v1.SetWorkspaceModelResponse
-	(*SetWorkspaceOneShotResponse)(nil),                // 248: zettel.v1.SetWorkspaceOneShotResponse
-	(*SetWorkspaceCorrespondenceResponse)(nil),         // 249: zettel.v1.SetWorkspaceCorrespondenceResponse
-	(*ChangeWorkspaceLinksResponse)(nil),               // 250: zettel.v1.ChangeWorkspaceLinksResponse
-	(*SetWorkspaceNameResponse)(nil),                   // 251: zettel.v1.SetWorkspaceNameResponse
-	(*SetWorkspaceSummaryResponse)(nil),                // 252: zettel.v1.SetWorkspaceSummaryResponse
-	(*SetWorkspaceActivityResponse)(nil),               // 253: zettel.v1.SetWorkspaceActivityResponse
-	(*ReportUnconfiguredFeatureResponse)(nil),          // 254: zettel.v1.ReportUnconfiguredFeatureResponse
-	(*RestartWorkspaceResponse)(nil),                   // 255: zettel.v1.RestartWorkspaceResponse
-	(*ParkWorkspaceResponse)(nil),                      // 256: zettel.v1.ParkWorkspaceResponse
-	(*SetWorkspacePriorityResponse)(nil),               // 257: zettel.v1.SetWorkspacePriorityResponse
-	(*SetWorkspaceBackloggedResponse)(nil),             // 258: zettel.v1.SetWorkspaceBackloggedResponse
-	(*SetWorkspaceDisabledResponse)(nil),               // 259: zettel.v1.SetWorkspaceDisabledResponse
-	(*SendBackloggedKeepalivesResponse)(nil),           // 260: zettel.v1.SendBackloggedKeepalivesResponse
-	(*SetWorkspaceParentResponse)(nil),                 // 261: zettel.v1.SetWorkspaceParentResponse
-	(*SwapWorkspacesResponse)(nil),                     // 262: zettel.v1.SwapWorkspacesResponse
-	(*MoveWorkspaceResponse)(nil),                      // 263: zettel.v1.MoveWorkspaceResponse
-	(*UpdateSidebarViewResponse)(nil),                  // 264: zettel.v1.UpdateSidebarViewResponse
-	(*ArrangeSidebarResponse)(nil),                     // 265: zettel.v1.ArrangeSidebarResponse
-	(*GetSidebarArrangementResponse)(nil),              // 266: zettel.v1.GetSidebarArrangementResponse
-	(*CreateTaskResponse)(nil),                         // 267: zettel.v1.CreateTaskResponse
-	(*UpdateTaskResponse)(nil),                         // 268: zettel.v1.UpdateTaskResponse
-	(*AssignWorkspaceTaskResponse)(nil),                // 269: zettel.v1.AssignWorkspaceTaskResponse
-	(*ShowSidebarAppResponse)(nil),                     // 270: zettel.v1.ShowSidebarAppResponse
-	(*CreateThreadResponse)(nil),                       // 271: zettel.v1.CreateThreadResponse
-	(*RequestNewThreadResponse)(nil),                   // 272: zettel.v1.RequestNewThreadResponse
-	(*WatchChatResponse)(nil),                          // 273: zettel.v1.WatchChatResponse
-	(*SwitchChatSiblingResponse)(nil),                  // 274: zettel.v1.SwitchChatSiblingResponse
-	(*ShowChatNodeResponse)(nil),                       // 275: zettel.v1.ShowChatNodeResponse
-	(*ReportChatSightingsResponse)(nil),                // 276: zettel.v1.ReportChatSightingsResponse
-	(*SelectChatTextResponse)(nil),                     // 277: zettel.v1.SelectChatTextResponse
-	(*SearchChatsResponse)(nil),                        // 278: zettel.v1.SearchChatsResponse
-	(*WatchTopbarResponse)(nil),                        // 279: zettel.v1.WatchTopbarResponse
-	(*SetModelResponse)(nil),                           // 280: zettel.v1.SetModelResponse
-	(*SetDefaultModelResponse)(nil),                    // 281: zettel.v1.SetDefaultModelResponse
-	(*SetEffortResponse)(nil),                          // 282: zettel.v1.SetEffortResponse
-	(*UpdateRemoteControlModeResponse)(nil),            // 283: zettel.v1.UpdateRemoteControlModeResponse
-	(*UpdateTreeWrapColumnsResponse)(nil),              // 284: zettel.v1.UpdateTreeWrapColumnsResponse
-	(*UpdateQueueBypassModeResponse)(nil),              // 285: zettel.v1.UpdateQueueBypassModeResponse
-	(*SetPermissionModeResponse)(nil),                  // 286: zettel.v1.SetPermissionModeResponse
-	(*SelectAccountResponse)(nil),                      // 287: zettel.v1.SelectAccountResponse
-	(*WatchFooterResponse)(nil),                        // 288: zettel.v1.WatchFooterResponse
-	(*SetFooterPanelResponse)(nil),                     // 289: zettel.v1.SetFooterPanelResponse
-	(*UpdateHeldPromptResponse)(nil),                   // 290: zettel.v1.UpdateHeldPromptResponse
-	(*EditHeldPromptResponse)(nil),                     // 291: zettel.v1.EditHeldPromptResponse
-	(*FoldHeldPromptResponse)(nil),                     // 292: zettel.v1.FoldHeldPromptResponse
-	(*UpdateClassifierPromptResponse)(nil),             // 293: zettel.v1.UpdateClassifierPromptResponse
-	(*AnswerMergeQueueOfferResponse)(nil),              // 294: zettel.v1.AnswerMergeQueueOfferResponse
-	(*UpdateShutdownScheduleResponse)(nil),             // 295: zettel.v1.UpdateShutdownScheduleResponse
-	(*DeployResponse)(nil),                             // 296: zettel.v1.DeployResponse
-	(*UpdateMergeQueueResponse)(nil),                   // 297: zettel.v1.UpdateMergeQueueResponse
-	(*UpdateDeployHoldResponse)(nil),                   // 298: zettel.v1.UpdateDeployHoldResponse
-	(*UpdateProductionPauseResponse)(nil),              // 299: zettel.v1.UpdateProductionPauseResponse
-	(*RunProductionCheckResponse)(nil),                 // 300: zettel.v1.RunProductionCheckResponse
-	(*RollOutLandingResponse)(nil),                     // 301: zettel.v1.RollOutLandingResponse
-	(*PruneStorageResponse)(nil),                       // 302: zettel.v1.PruneStorageResponse
-	(*ReapWorktreesResponse)(nil),                      // 303: zettel.v1.ReapWorktreesResponse
-	(*AwaitIdleResponse)(nil),                          // 304: zettel.v1.AwaitIdleResponse
-	(*DaemonHealthResponse)(nil),                       // 305: zettel.v1.DaemonHealthResponse
-	(*SessionHealthResponse)(nil),                      // 306: zettel.v1.SessionHealthResponse
-	(*ClientLogResponse)(nil),                          // 307: zettel.v1.ClientLogResponse
-	(*ReportLatenciesResponse)(nil),                    // 308: zettel.v1.ReportLatenciesResponse
-	(*ReportVendorSpendResponse)(nil),                  // 309: zettel.v1.ReportVendorSpendResponse
-	(*UpdatePersistentWifiModeResponse)(nil),           // 310: zettel.v1.UpdatePersistentWifiModeResponse
-	(*ReportDesktopBannerClickedResponse)(nil),         // 311: zettel.v1.ReportDesktopBannerClickedResponse
-	(*RegisterWorkspaceResponse)(nil),                  // 312: zettel.v1.RegisterWorkspaceResponse
-	(*RegisterWorkspacesResponse)(nil),                 // 313: zettel.v1.RegisterWorkspacesResponse
-	(*SelectWorkspaceResponse)(nil),                    // 314: zettel.v1.SelectWorkspaceResponse
-	(*ReportUserInteractionResponse)(nil),              // 315: zettel.v1.ReportUserInteractionResponse
-	(*ReportPageUnloadingResponse)(nil),                // 316: zettel.v1.ReportPageUnloadingResponse
-	(*ReportPageStateResponse)(nil),                    // 317: zettel.v1.ReportPageStateResponse
-	(*AdmitSparePageResponse)(nil),                     // 318: zettel.v1.AdmitSparePageResponse
-	(*ReportEditorFocusResponse)(nil),                  // 319: zettel.v1.ReportEditorFocusResponse
-	(*WatchHostWorkspaceResponse)(nil),                 // 320: zettel.v1.WatchHostWorkspaceResponse
-	(*WatchDaemonResponse)(nil),                        // 321: zettel.v1.WatchDaemonResponse
-	(*OpenTabsResponse)(nil),                           // 322: zettel.v1.OpenTabsResponse
-	(*AdoptHostWorkspaceResponse)(nil),                 // 323: zettel.v1.AdoptHostWorkspaceResponse
-	(*AcceptHandedWorkspaceResponse)(nil),              // 324: zettel.v1.AcceptHandedWorkspaceResponse
-	(*HoldForkPointResponse)(nil),                      // 325: zettel.v1.HoldForkPointResponse
-	(*ReleaseForkPointResponse)(nil),                   // 326: zettel.v1.ReleaseForkPointResponse
-	(*RelayEditorResponse)(nil),                        // 327: zettel.v1.RelayEditorResponse
-	(*RelayEditorFocusResponse)(nil),                   // 328: zettel.v1.RelayEditorFocusResponse
-	(*ListSlashCommandsResponse)(nil),                  // 329: zettel.v1.ListSlashCommandsResponse
-	(*ListSlackChannelsResponse)(nil),                  // 330: zettel.v1.ListSlackChannelsResponse
-	(*ReportComposerSelectionResponse)(nil),            // 331: zettel.v1.ReportComposerSelectionResponse
-	(*WatchWebWorkspaceResponse)(nil),                  // 332: zettel.v1.WatchWebWorkspaceResponse
-	(*OpenLoginResponse)(nil),                          // 333: zettel.v1.OpenLoginResponse
-	(*LoginTerminalOutput)(nil),                        // 334: zettel.v1.LoginTerminalOutput
-	(*SendLoginInputResponse)(nil),                     // 335: zettel.v1.SendLoginInputResponse
-	(*CloseLoginResponse)(nil),                         // 336: zettel.v1.CloseLoginResponse
-	(*OpenExternalResponse)(nil),                       // 337: zettel.v1.OpenExternalResponse
-	(*OpenInEditorResponse)(nil),                       // 338: zettel.v1.OpenInEditorResponse
-	(*SelectInEditorResponse)(nil),                     // 339: zettel.v1.SelectInEditorResponse
-	(*FindPullRequestOwnerResponse)(nil),               // 340: zettel.v1.FindPullRequestOwnerResponse
-	(*LoadPageInEditorResponse)(nil),                   // 341: zettel.v1.LoadPageInEditorResponse
-	(*RelaySidebarPopupResponse)(nil),                  // 342: zettel.v1.RelaySidebarPopupResponse
-	(*ReplyToSidebarPopupResponse)(nil),                // 343: zettel.v1.ReplyToSidebarPopupResponse
-	(*WatchSidebarPopupsResponse)(nil),                 // 344: zettel.v1.WatchSidebarPopupsResponse
-	(*WatchSidebarPopupRepliesResponse)(nil),           // 345: zettel.v1.WatchSidebarPopupRepliesResponse
-	(*WatchSidebarTextScaleResponse)(nil),              // 346: zettel.v1.WatchSidebarTextScaleResponse
-	(*AdoptWebWorkspaceResponse)(nil),                  // 347: zettel.v1.AdoptWebWorkspaceResponse
-	(*WatchPageResponse)(nil),                          // 348: zettel.v1.WatchPageResponse
-	(*SubscribePageResponse)(nil),                      // 349: zettel.v1.SubscribePageResponse
-	(*UnsubscribePageResponse)(nil),                    // 350: zettel.v1.UnsubscribePageResponse
-	(*ReportPageDrawnResponse)(nil),                    // 351: zettel.v1.ReportPageDrawnResponse
-	(*DismissNewsDigestResponse)(nil),                  // 352: zettel.v1.DismissNewsDigestResponse
-	(*RefreshNewsDigestResponse)(nil),                  // 353: zettel.v1.RefreshNewsDigestResponse
-	(*GetWorkspaceStatusResponse)(nil),                 // 354: zettel.v1.GetWorkspaceStatusResponse
-	(*GetMergeQueueStatusResponse)(nil),                // 355: zettel.v1.GetMergeQueueStatusResponse
-	(*GetMergeQueueSummaryResponse)(nil),               // 356: zettel.v1.GetMergeQueueSummaryResponse
-	(*ListMergeLandingsResponse)(nil),                  // 357: zettel.v1.ListMergeLandingsResponse
-	(*RecordDirectLandingResponse)(nil),                // 358: zettel.v1.RecordDirectLandingResponse
-	(*ListLogSitesResponse)(nil),                       // 359: zettel.v1.ListLogSitesResponse
-	(*UpdateProductionCheckResponse)(nil),              // 360: zettel.v1.UpdateProductionCheckResponse
-	(*FindWorkspacesResponse)(nil),                     // 361: zettel.v1.FindWorkspacesResponse
-	(*LocateWorkspaceResponse)(nil),                    // 362: zettel.v1.LocateWorkspaceResponse
-	(*SubscribeWorkspaceResponse)(nil),                 // 363: zettel.v1.SubscribeWorkspaceResponse
-	(*UnsubscribeWorkspaceResponse)(nil),               // 364: zettel.v1.UnsubscribeWorkspaceResponse
-	(*PromptWorkspacesResponse)(nil),                   // 365: zettel.v1.PromptWorkspacesResponse
-	(*GatherWorkspacesResponse)(nil),                   // 366: zettel.v1.GatherWorkspacesResponse
-	(*GetGatherStatusResponse)(nil),                    // 367: zettel.v1.GetGatherStatusResponse
-	(*SubscribeMergeQueueResponse)(nil),                // 368: zettel.v1.SubscribeMergeQueueResponse
-	(*UnsubscribeMergeQueueResponse)(nil),              // 369: zettel.v1.UnsubscribeMergeQueueResponse
-	(*RequeueMergeResponse)(nil),                       // 370: zettel.v1.RequeueMergeResponse
-	(*DiscardMergeResponse)(nil),                       // 371: zettel.v1.DiscardMergeResponse
-	(*SubscribePullRequestResponse)(nil),               // 372: zettel.v1.SubscribePullRequestResponse
-	(*UnsubscribePullRequestResponse)(nil),             // 373: zettel.v1.UnsubscribePullRequestResponse
-	(*ListPullRequestSubscriptionsResponse)(nil),       // 374: zettel.v1.ListPullRequestSubscriptionsResponse
-	(*CommentOnPullRequestResponse)(nil),               // 375: zettel.v1.CommentOnPullRequestResponse
-	(*SubscribeGithubMergeQueueResponse)(nil),          // 376: zettel.v1.SubscribeGithubMergeQueueResponse
-	(*UnsubscribeGithubMergeQueueResponse)(nil),        // 377: zettel.v1.UnsubscribeGithubMergeQueueResponse
-	(*ListGithubMergeQueueSubscriptionsResponse)(nil),  // 378: zettel.v1.ListGithubMergeQueueSubscriptionsResponse
-	(*SubscribeGithubWorkflowRunResponse)(nil),         // 379: zettel.v1.SubscribeGithubWorkflowRunResponse
-	(*UnsubscribeGithubWorkflowRunResponse)(nil),       // 380: zettel.v1.UnsubscribeGithubWorkflowRunResponse
-	(*ListGithubWorkflowRunSubscriptionsResponse)(nil), // 381: zettel.v1.ListGithubWorkflowRunSubscriptionsResponse
-	(*SubscribeSlackThreadResponse)(nil),               // 382: zettel.v1.SubscribeSlackThreadResponse
-	(*UnsubscribeSlackThreadResponse)(nil),             // 383: zettel.v1.UnsubscribeSlackThreadResponse
-	(*SetSlackThreadModeResponse)(nil),                 // 384: zettel.v1.SetSlackThreadModeResponse
-	(*ListSlackThreadSubscriptionsResponse)(nil),       // 385: zettel.v1.ListSlackThreadSubscriptionsResponse
-	(*ReadSlackThreadResponse)(nil),                    // 386: zettel.v1.ReadSlackThreadResponse
-	(*PostToSlackThreadResponse)(nil),                  // 387: zettel.v1.PostToSlackThreadResponse
-	(*GetSlackStatusResponse)(nil),                     // 388: zettel.v1.GetSlackStatusResponse
-	(*UpdateSlackReactionSettingsResponse)(nil),        // 389: zettel.v1.UpdateSlackReactionSettingsResponse
-	(*NotifyWorkspaceResponse)(nil),                    // 390: zettel.v1.NotifyWorkspaceResponse
-	(*PassColdGateResponse)(nil),                       // 391: zettel.v1.PassColdGateResponse
-	(*KeepLiveWorkspaceResponse)(nil),                  // 392: zettel.v1.KeepLiveWorkspaceResponse
-	(*RunTestsResponse)(nil),                           // 393: zettel.v1.RunTestsResponse
-	(*RunRedundancyResponse)(nil),                      // 394: zettel.v1.RunRedundancyResponse
-	(*WatchRedundancyResponse)(nil),                    // 395: zettel.v1.WatchRedundancyResponse
-	(*GetTestGovernorResponse)(nil),                    // 396: zettel.v1.GetTestGovernorResponse
-	(*UpdateTestGovernorResponse)(nil),                 // 397: zettel.v1.UpdateTestGovernorResponse
-	(*EvaluateInEditorResponse)(nil),                   // 398: zettel.v1.EvaluateInEditorResponse
-	(*AnswerEditorEvaluationResponse)(nil),             // 399: zettel.v1.AnswerEditorEvaluationResponse
+	(*ReadMergeTestsRunTestsRequest)(nil),              // 7: zettel.v1.ReadMergeTestsRunTestsRequest
+	(*AdjustFeedTextScaleRequest)(nil),                 // 8: zettel.v1.AdjustFeedTextScaleRequest
+	(*SetFeedTextScaleRequest)(nil),                    // 9: zettel.v1.SetFeedTextScaleRequest
+	(*SetSidebarTextScaleRequest)(nil),                 // 10: zettel.v1.SetSidebarTextScaleRequest
+	(*OpenFeedImageRequest)(nil),                       // 11: zettel.v1.OpenFeedImageRequest
+	(*CloseFeedImageRequest)(nil),                      // 12: zettel.v1.CloseFeedImageRequest
+	(*RequestCommandSupportRequest)(nil),               // 13: zettel.v1.RequestCommandSupportRequest
+	(*OpenFeedRequest)(nil),                            // 14: zettel.v1.OpenFeedRequest
+	(*WatchFeedRequest)(nil),                           // 15: zettel.v1.WatchFeedRequest
+	(*WatchWorkspaceMentionsRequest)(nil),              // 16: zettel.v1.WatchWorkspaceMentionsRequest
+	(*GetFeedPageRequest)(nil),                         // 17: zettel.v1.GetFeedPageRequest
+	(*LoadFeedThroughRequest)(nil),                     // 18: zettel.v1.LoadFeedThroughRequest
+	(*InterruptRequest)(nil),                           // 19: zettel.v1.InterruptRequest
+	(*RetryVendorErrorRequest)(nil),                    // 20: zettel.v1.RetryVendorErrorRequest
+	(*InspectChessBoardSquareRequest)(nil),             // 21: zettel.v1.InspectChessBoardSquareRequest
+	(*PlanRollbackRequest)(nil),                        // 22: zettel.v1.PlanRollbackRequest
+	(*RollBackRequest)(nil),                            // 23: zettel.v1.RollBackRequest
+	(*ListRollbackPromptsRequest)(nil),                 // 24: zettel.v1.ListRollbackPromptsRequest
+	(*AnswerPermissionRequest)(nil),                    // 25: zettel.v1.AnswerPermissionRequest
+	(*AnswerQuestionRequest)(nil),                      // 26: zettel.v1.AnswerQuestionRequest
+	(*UpdateQuestionDraftRequest)(nil),                 // 27: zettel.v1.UpdateQuestionDraftRequest
+	(*AnswerColdGateRequest)(nil),                      // 28: zettel.v1.AnswerColdGateRequest
+	(*WatchWorkspaceRosterRequest)(nil),                // 29: zettel.v1.WatchWorkspaceRosterRequest
+	(*ListMergedWorkspacesRequest)(nil),                // 30: zettel.v1.ListMergedWorkspacesRequest
+	(*GetMemoryOverviewRequest)(nil),                   // 31: zettel.v1.GetMemoryOverviewRequest
+	(*GetWorkspaceMemoryRequest)(nil),                  // 32: zettel.v1.GetWorkspaceMemoryRequest
+	(*CreateWorkspaceRequest)(nil),                     // 33: zettel.v1.CreateWorkspaceRequest
+	(*ValidateWorkspaceNameRequest)(nil),               // 34: zettel.v1.ValidateWorkspaceNameRequest
+	(*ReportCreatePromptRequest)(nil),                  // 35: zettel.v1.ReportCreatePromptRequest
+	(*ListCreationModelsRequest)(nil),                  // 36: zettel.v1.ListCreationModelsRequest
+	(*RegisterRepositoryRequest)(nil),                  // 37: zettel.v1.RegisterRepositoryRequest
+	(*ForgetRepositoryRequest)(nil),                    // 38: zettel.v1.ForgetRepositoryRequest
+	(*CreateProjectRequest)(nil),                       // 39: zettel.v1.CreateProjectRequest
+	(*RequestAddRepositoryRequest)(nil),                // 40: zettel.v1.RequestAddRepositoryRequest
+	(*OpenWorkspaceRequest)(nil),                       // 41: zettel.v1.OpenWorkspaceRequest
+	(*ListWorkspaceTranscriptsRequest)(nil),            // 42: zettel.v1.ListWorkspaceTranscriptsRequest
+	(*BindWorkspaceSessionRequest)(nil),                // 43: zettel.v1.BindWorkspaceSessionRequest
+	(*WithdrawWorkspaceFinishRequest)(nil),             // 44: zettel.v1.WithdrawWorkspaceFinishRequest
+	(*KillWorkspaceRequest)(nil),                       // 45: zettel.v1.KillWorkspaceRequest
+	(*FinishWorkspaceRequest)(nil),                     // 46: zettel.v1.FinishWorkspaceRequest
+	(*CompactWorkspaceRequest)(nil),                    // 47: zettel.v1.CompactWorkspaceRequest
+	(*SetWorkspaceModelRequest)(nil),                   // 48: zettel.v1.SetWorkspaceModelRequest
+	(*SetWorkspaceOneShotRequest)(nil),                 // 49: zettel.v1.SetWorkspaceOneShotRequest
+	(*SetWorkspaceCorrespondenceRequest)(nil),          // 50: zettel.v1.SetWorkspaceCorrespondenceRequest
+	(*ChangeWorkspaceLinksRequest)(nil),                // 51: zettel.v1.ChangeWorkspaceLinksRequest
+	(*SetWorkspaceNameRequest)(nil),                    // 52: zettel.v1.SetWorkspaceNameRequest
+	(*SetWorkspaceSummaryRequest)(nil),                 // 53: zettel.v1.SetWorkspaceSummaryRequest
+	(*SetWorkspaceActivityRequest)(nil),                // 54: zettel.v1.SetWorkspaceActivityRequest
+	(*ReportUnconfiguredFeatureRequest)(nil),           // 55: zettel.v1.ReportUnconfiguredFeatureRequest
+	(*RestartWorkspaceRequest)(nil),                    // 56: zettel.v1.RestartWorkspaceRequest
+	(*ParkWorkspaceRequest)(nil),                       // 57: zettel.v1.ParkWorkspaceRequest
+	(*SetWorkspacePriorityRequest)(nil),                // 58: zettel.v1.SetWorkspacePriorityRequest
+	(*SetWorkspaceBackloggedRequest)(nil),              // 59: zettel.v1.SetWorkspaceBackloggedRequest
+	(*SetWorkspaceDisabledRequest)(nil),                // 60: zettel.v1.SetWorkspaceDisabledRequest
+	(*SendBackloggedKeepalivesRequest)(nil),            // 61: zettel.v1.SendBackloggedKeepalivesRequest
+	(*SetWorkspaceParentRequest)(nil),                  // 62: zettel.v1.SetWorkspaceParentRequest
+	(*SwapWorkspacesRequest)(nil),                      // 63: zettel.v1.SwapWorkspacesRequest
+	(*MoveWorkspaceRequest)(nil),                       // 64: zettel.v1.MoveWorkspaceRequest
+	(*UpdateSidebarViewRequest)(nil),                   // 65: zettel.v1.UpdateSidebarViewRequest
+	(*ArrangeSidebarRequest)(nil),                      // 66: zettel.v1.ArrangeSidebarRequest
+	(*GetSidebarArrangementRequest)(nil),               // 67: zettel.v1.GetSidebarArrangementRequest
+	(*CreateTaskRequest)(nil),                          // 68: zettel.v1.CreateTaskRequest
+	(*UpdateTaskRequest)(nil),                          // 69: zettel.v1.UpdateTaskRequest
+	(*AssignWorkspaceTaskRequest)(nil),                 // 70: zettel.v1.AssignWorkspaceTaskRequest
+	(*ShowSidebarAppRequest)(nil),                      // 71: zettel.v1.ShowSidebarAppRequest
+	(*CreateThreadRequest)(nil),                        // 72: zettel.v1.CreateThreadRequest
+	(*RequestNewThreadRequest)(nil),                    // 73: zettel.v1.RequestNewThreadRequest
+	(*WatchChatRequest)(nil),                           // 74: zettel.v1.WatchChatRequest
+	(*SwitchChatSiblingRequest)(nil),                   // 75: zettel.v1.SwitchChatSiblingRequest
+	(*ShowChatNodeRequest)(nil),                        // 76: zettel.v1.ShowChatNodeRequest
+	(*ReportChatSightingsRequest)(nil),                 // 77: zettel.v1.ReportChatSightingsRequest
+	(*SelectChatTextRequest)(nil),                      // 78: zettel.v1.SelectChatTextRequest
+	(*SearchChatsRequest)(nil),                         // 79: zettel.v1.SearchChatsRequest
+	(*WatchTopbarRequest)(nil),                         // 80: zettel.v1.WatchTopbarRequest
+	(*SetModelRequest)(nil),                            // 81: zettel.v1.SetModelRequest
+	(*SetDefaultModelRequest)(nil),                     // 82: zettel.v1.SetDefaultModelRequest
+	(*SetEffortRequest)(nil),                           // 83: zettel.v1.SetEffortRequest
+	(*UpdateRemoteControlModeRequest)(nil),             // 84: zettel.v1.UpdateRemoteControlModeRequest
+	(*UpdateTreeWrapColumnsRequest)(nil),               // 85: zettel.v1.UpdateTreeWrapColumnsRequest
+	(*UpdateQueueBypassModeRequest)(nil),               // 86: zettel.v1.UpdateQueueBypassModeRequest
+	(*SetPermissionModeRequest)(nil),                   // 87: zettel.v1.SetPermissionModeRequest
+	(*SelectAccountRequest)(nil),                       // 88: zettel.v1.SelectAccountRequest
+	(*WatchFooterRequest)(nil),                         // 89: zettel.v1.WatchFooterRequest
+	(*SetFooterPanelRequest)(nil),                      // 90: zettel.v1.SetFooterPanelRequest
+	(*UpdateHeldPromptRequest)(nil),                    // 91: zettel.v1.UpdateHeldPromptRequest
+	(*EditHeldPromptRequest)(nil),                      // 92: zettel.v1.EditHeldPromptRequest
+	(*FoldHeldPromptRequest)(nil),                      // 93: zettel.v1.FoldHeldPromptRequest
+	(*UpdateClassifierPromptRequest)(nil),              // 94: zettel.v1.UpdateClassifierPromptRequest
+	(*AnswerMergeQueueOfferRequest)(nil),               // 95: zettel.v1.AnswerMergeQueueOfferRequest
+	(*UpdateShutdownScheduleRequest)(nil),              // 96: zettel.v1.UpdateShutdownScheduleRequest
+	(*DeployRequest)(nil),                              // 97: zettel.v1.DeployRequest
+	(*UpdateMergeQueueRequest)(nil),                    // 98: zettel.v1.UpdateMergeQueueRequest
+	(*UpdateDeployHoldRequest)(nil),                    // 99: zettel.v1.UpdateDeployHoldRequest
+	(*UpdateProductionPauseRequest)(nil),               // 100: zettel.v1.UpdateProductionPauseRequest
+	(*RunProductionCheckRequest)(nil),                  // 101: zettel.v1.RunProductionCheckRequest
+	(*RollOutLandingRequest)(nil),                      // 102: zettel.v1.RollOutLandingRequest
+	(*PruneStorageRequest)(nil),                        // 103: zettel.v1.PruneStorageRequest
+	(*ReapWorktreesRequest)(nil),                       // 104: zettel.v1.ReapWorktreesRequest
+	(*AwaitIdleRequest)(nil),                           // 105: zettel.v1.AwaitIdleRequest
+	(*DaemonHealthRequest)(nil),                        // 106: zettel.v1.DaemonHealthRequest
+	(*SessionHealthRequest)(nil),                       // 107: zettel.v1.SessionHealthRequest
+	(*ClientLogRequest)(nil),                           // 108: zettel.v1.ClientLogRequest
+	(*ReportLatenciesRequest)(nil),                     // 109: zettel.v1.ReportLatenciesRequest
+	(*ReportVendorSpendRequest)(nil),                   // 110: zettel.v1.ReportVendorSpendRequest
+	(*UpdatePersistentWifiModeRequest)(nil),            // 111: zettel.v1.UpdatePersistentWifiModeRequest
+	(*ReportDesktopBannerClickedRequest)(nil),          // 112: zettel.v1.ReportDesktopBannerClickedRequest
+	(*RegisterWorkspaceRequest)(nil),                   // 113: zettel.v1.RegisterWorkspaceRequest
+	(*RegisterWorkspacesRequest)(nil),                  // 114: zettel.v1.RegisterWorkspacesRequest
+	(*SelectWorkspaceRequest)(nil),                     // 115: zettel.v1.SelectWorkspaceRequest
+	(*ReportUserInteractionRequest)(nil),               // 116: zettel.v1.ReportUserInteractionRequest
+	(*ReportPageUnloadingRequest)(nil),                 // 117: zettel.v1.ReportPageUnloadingRequest
+	(*ReportPageStateRequest)(nil),                     // 118: zettel.v1.ReportPageStateRequest
+	(*AdmitSparePageRequest)(nil),                      // 119: zettel.v1.AdmitSparePageRequest
+	(*ReportEditorFocusRequest)(nil),                   // 120: zettel.v1.ReportEditorFocusRequest
+	(*WatchHostWorkspaceRequest)(nil),                  // 121: zettel.v1.WatchHostWorkspaceRequest
+	(*WatchDaemonRequest)(nil),                         // 122: zettel.v1.WatchDaemonRequest
+	(*OpenTabsRequest)(nil),                            // 123: zettel.v1.OpenTabsRequest
+	(*AdoptHostWorkspaceRequest)(nil),                  // 124: zettel.v1.AdoptHostWorkspaceRequest
+	(*AcceptHandedWorkspaceRequest)(nil),               // 125: zettel.v1.AcceptHandedWorkspaceRequest
+	(*HoldForkPointRequest)(nil),                       // 126: zettel.v1.HoldForkPointRequest
+	(*ReleaseForkPointRequest)(nil),                    // 127: zettel.v1.ReleaseForkPointRequest
+	(*RelayEditorRequest)(nil),                         // 128: zettel.v1.RelayEditorRequest
+	(*RelayEditorFocusRequest)(nil),                    // 129: zettel.v1.RelayEditorFocusRequest
+	(*ListSlashCommandsRequest)(nil),                   // 130: zettel.v1.ListSlashCommandsRequest
+	(*ListSlackChannelsRequest)(nil),                   // 131: zettel.v1.ListSlackChannelsRequest
+	(*ReportComposerSelectionRequest)(nil),             // 132: zettel.v1.ReportComposerSelectionRequest
+	(*WatchWebWorkspaceRequest)(nil),                   // 133: zettel.v1.WatchWebWorkspaceRequest
+	(*OpenLoginRequest)(nil),                           // 134: zettel.v1.OpenLoginRequest
+	(*WatchLoginTerminalRequest)(nil),                  // 135: zettel.v1.WatchLoginTerminalRequest
+	(*SendLoginInputRequest)(nil),                      // 136: zettel.v1.SendLoginInputRequest
+	(*CloseLoginRequest)(nil),                          // 137: zettel.v1.CloseLoginRequest
+	(*OpenExternalRequest)(nil),                        // 138: zettel.v1.OpenExternalRequest
+	(*OpenInEditorRequest)(nil),                        // 139: zettel.v1.OpenInEditorRequest
+	(*SelectInEditorRequest)(nil),                      // 140: zettel.v1.SelectInEditorRequest
+	(*FindPullRequestOwnerRequest)(nil),                // 141: zettel.v1.FindPullRequestOwnerRequest
+	(*LoadPageInEditorRequest)(nil),                    // 142: zettel.v1.LoadPageInEditorRequest
+	(*RelaySidebarPopupRequest)(nil),                   // 143: zettel.v1.RelaySidebarPopupRequest
+	(*ReplyToSidebarPopupRequest)(nil),                 // 144: zettel.v1.ReplyToSidebarPopupRequest
+	(*WatchSidebarPopupsRequest)(nil),                  // 145: zettel.v1.WatchSidebarPopupsRequest
+	(*WatchSidebarPopupRepliesRequest)(nil),            // 146: zettel.v1.WatchSidebarPopupRepliesRequest
+	(*WatchSidebarTextScaleRequest)(nil),               // 147: zettel.v1.WatchSidebarTextScaleRequest
+	(*AdoptWebWorkspaceRequest)(nil),                   // 148: zettel.v1.AdoptWebWorkspaceRequest
+	(*WatchPageRequest)(nil),                           // 149: zettel.v1.WatchPageRequest
+	(*SubscribePageRequest)(nil),                       // 150: zettel.v1.SubscribePageRequest
+	(*UnsubscribePageRequest)(nil),                     // 151: zettel.v1.UnsubscribePageRequest
+	(*ReportPageDrawnRequest)(nil),                     // 152: zettel.v1.ReportPageDrawnRequest
+	(*DismissNewsDigestRequest)(nil),                   // 153: zettel.v1.DismissNewsDigestRequest
+	(*RefreshNewsDigestRequest)(nil),                   // 154: zettel.v1.RefreshNewsDigestRequest
+	(*GetWorkspaceStatusRequest)(nil),                  // 155: zettel.v1.GetWorkspaceStatusRequest
+	(*GetMergeQueueStatusRequest)(nil),                 // 156: zettel.v1.GetMergeQueueStatusRequest
+	(*GetMergeQueueSummaryRequest)(nil),                // 157: zettel.v1.GetMergeQueueSummaryRequest
+	(*ListMergeLandingsRequest)(nil),                   // 158: zettel.v1.ListMergeLandingsRequest
+	(*RecordDirectLandingRequest)(nil),                 // 159: zettel.v1.RecordDirectLandingRequest
+	(*ListLogSitesRequest)(nil),                        // 160: zettel.v1.ListLogSitesRequest
+	(*UpdateProductionCheckRequest)(nil),               // 161: zettel.v1.UpdateProductionCheckRequest
+	(*FindWorkspacesRequest)(nil),                      // 162: zettel.v1.FindWorkspacesRequest
+	(*LocateWorkspaceRequest)(nil),                     // 163: zettel.v1.LocateWorkspaceRequest
+	(*SubscribeWorkspaceRequest)(nil),                  // 164: zettel.v1.SubscribeWorkspaceRequest
+	(*UnsubscribeWorkspaceRequest)(nil),                // 165: zettel.v1.UnsubscribeWorkspaceRequest
+	(*PromptWorkspacesRequest)(nil),                    // 166: zettel.v1.PromptWorkspacesRequest
+	(*GatherWorkspacesRequest)(nil),                    // 167: zettel.v1.GatherWorkspacesRequest
+	(*GetGatherStatusRequest)(nil),                     // 168: zettel.v1.GetGatherStatusRequest
+	(*SubscribeMergeQueueRequest)(nil),                 // 169: zettel.v1.SubscribeMergeQueueRequest
+	(*UnsubscribeMergeQueueRequest)(nil),               // 170: zettel.v1.UnsubscribeMergeQueueRequest
+	(*RequeueMergeRequest)(nil),                        // 171: zettel.v1.RequeueMergeRequest
+	(*DiscardMergeRequest)(nil),                        // 172: zettel.v1.DiscardMergeRequest
+	(*SubscribePullRequestRequest)(nil),                // 173: zettel.v1.SubscribePullRequestRequest
+	(*UnsubscribePullRequestRequest)(nil),              // 174: zettel.v1.UnsubscribePullRequestRequest
+	(*ListPullRequestSubscriptionsRequest)(nil),        // 175: zettel.v1.ListPullRequestSubscriptionsRequest
+	(*CommentOnPullRequestRequest)(nil),                // 176: zettel.v1.CommentOnPullRequestRequest
+	(*SubscribeGithubMergeQueueRequest)(nil),           // 177: zettel.v1.SubscribeGithubMergeQueueRequest
+	(*UnsubscribeGithubMergeQueueRequest)(nil),         // 178: zettel.v1.UnsubscribeGithubMergeQueueRequest
+	(*ListGithubMergeQueueSubscriptionsRequest)(nil),   // 179: zettel.v1.ListGithubMergeQueueSubscriptionsRequest
+	(*SubscribeGithubWorkflowRunRequest)(nil),          // 180: zettel.v1.SubscribeGithubWorkflowRunRequest
+	(*UnsubscribeGithubWorkflowRunRequest)(nil),        // 181: zettel.v1.UnsubscribeGithubWorkflowRunRequest
+	(*ListGithubWorkflowRunSubscriptionsRequest)(nil),  // 182: zettel.v1.ListGithubWorkflowRunSubscriptionsRequest
+	(*SubscribeSlackThreadRequest)(nil),                // 183: zettel.v1.SubscribeSlackThreadRequest
+	(*UnsubscribeSlackThreadRequest)(nil),              // 184: zettel.v1.UnsubscribeSlackThreadRequest
+	(*SetSlackThreadModeRequest)(nil),                  // 185: zettel.v1.SetSlackThreadModeRequest
+	(*ListSlackThreadSubscriptionsRequest)(nil),        // 186: zettel.v1.ListSlackThreadSubscriptionsRequest
+	(*ReadSlackThreadRequest)(nil),                     // 187: zettel.v1.ReadSlackThreadRequest
+	(*PostToSlackThreadRequest)(nil),                   // 188: zettel.v1.PostToSlackThreadRequest
+	(*GetSlackStatusRequest)(nil),                      // 189: zettel.v1.GetSlackStatusRequest
+	(*UpdateSlackReactionSettingsRequest)(nil),         // 190: zettel.v1.UpdateSlackReactionSettingsRequest
+	(*NotifyWorkspaceRequest)(nil),                     // 191: zettel.v1.NotifyWorkspaceRequest
+	(*PassColdGateRequest)(nil),                        // 192: zettel.v1.PassColdGateRequest
+	(*KeepLiveWorkspaceRequest)(nil),                   // 193: zettel.v1.KeepLiveWorkspaceRequest
+	(*RunTestsRequest)(nil),                            // 194: zettel.v1.RunTestsRequest
+	(*RunRedundancyRequest)(nil),                       // 195: zettel.v1.RunRedundancyRequest
+	(*WatchRedundancyRequest)(nil),                     // 196: zettel.v1.WatchRedundancyRequest
+	(*GetTestGovernorRequest)(nil),                     // 197: zettel.v1.GetTestGovernorRequest
+	(*UpdateTestGovernorRequest)(nil),                  // 198: zettel.v1.UpdateTestGovernorRequest
+	(*EvaluateInEditorRequest)(nil),                    // 199: zettel.v1.EvaluateInEditorRequest
+	(*AnswerEditorEvaluationRequest)(nil),              // 200: zettel.v1.AnswerEditorEvaluationRequest
+	(*SubmitPromptResponse)(nil),                       // 201: zettel.v1.SubmitPromptResponse
+	(*SelectFeedRowResponse)(nil),                      // 202: zettel.v1.SelectFeedRowResponse
+	(*SelectResponseTextResponse)(nil),                 // 203: zettel.v1.SelectResponseTextResponse
+	(*AskAboutResponseResponse)(nil),                   // 204: zettel.v1.AskAboutResponseResponse
+	(*ReportComposerEntriesResponse)(nil),              // 205: zettel.v1.ReportComposerEntriesResponse
+	(*FindEntryNeighborResponse)(nil),                  // 206: zettel.v1.FindEntryNeighborResponse
+	(*ReadMergeTestsRunOutputResponse)(nil),            // 207: zettel.v1.ReadMergeTestsRunOutputResponse
+	(*ReadMergeTestsRunTestsResponse)(nil),             // 208: zettel.v1.ReadMergeTestsRunTestsResponse
+	(*AdjustFeedTextScaleResponse)(nil),                // 209: zettel.v1.AdjustFeedTextScaleResponse
+	(*SetFeedTextScaleResponse)(nil),                   // 210: zettel.v1.SetFeedTextScaleResponse
+	(*SetSidebarTextScaleResponse)(nil),                // 211: zettel.v1.SetSidebarTextScaleResponse
+	(*OpenFeedImageResponse)(nil),                      // 212: zettel.v1.OpenFeedImageResponse
+	(*CloseFeedImageResponse)(nil),                     // 213: zettel.v1.CloseFeedImageResponse
+	(*RequestCommandSupportResponse)(nil),              // 214: zettel.v1.RequestCommandSupportResponse
+	(*OpenFeedResponse)(nil),                           // 215: zettel.v1.OpenFeedResponse
+	(*WatchFeedResponse)(nil),                          // 216: zettel.v1.WatchFeedResponse
+	(*WatchWorkspaceMentionsResponse)(nil),             // 217: zettel.v1.WatchWorkspaceMentionsResponse
+	(*GetFeedPageResponse)(nil),                        // 218: zettel.v1.GetFeedPageResponse
+	(*LoadFeedThroughResponse)(nil),                    // 219: zettel.v1.LoadFeedThroughResponse
+	(*InterruptResponse)(nil),                          // 220: zettel.v1.InterruptResponse
+	(*RetryVendorErrorResponse)(nil),                   // 221: zettel.v1.RetryVendorErrorResponse
+	(*InspectChessBoardSquareResponse)(nil),            // 222: zettel.v1.InspectChessBoardSquareResponse
+	(*PlanRollbackResponse)(nil),                       // 223: zettel.v1.PlanRollbackResponse
+	(*RollBackResponse)(nil),                           // 224: zettel.v1.RollBackResponse
+	(*ListRollbackPromptsResponse)(nil),                // 225: zettel.v1.ListRollbackPromptsResponse
+	(*AnswerPermissionResponse)(nil),                   // 226: zettel.v1.AnswerPermissionResponse
+	(*AnswerQuestionResponse)(nil),                     // 227: zettel.v1.AnswerQuestionResponse
+	(*UpdateQuestionDraftResponse)(nil),                // 228: zettel.v1.UpdateQuestionDraftResponse
+	(*AnswerColdGateResponse)(nil),                     // 229: zettel.v1.AnswerColdGateResponse
+	(*WatchWorkspaceRosterResponse)(nil),               // 230: zettel.v1.WatchWorkspaceRosterResponse
+	(*ListMergedWorkspacesResponse)(nil),               // 231: zettel.v1.ListMergedWorkspacesResponse
+	(*GetMemoryOverviewResponse)(nil),                  // 232: zettel.v1.GetMemoryOverviewResponse
+	(*GetWorkspaceMemoryResponse)(nil),                 // 233: zettel.v1.GetWorkspaceMemoryResponse
+	(*CreateWorkspaceResponse)(nil),                    // 234: zettel.v1.CreateWorkspaceResponse
+	(*ValidateWorkspaceNameResponse)(nil),              // 235: zettel.v1.ValidateWorkspaceNameResponse
+	(*ReportCreatePromptResponse)(nil),                 // 236: zettel.v1.ReportCreatePromptResponse
+	(*ListCreationModelsResponse)(nil),                 // 237: zettel.v1.ListCreationModelsResponse
+	(*RegisterRepositoryResponse)(nil),                 // 238: zettel.v1.RegisterRepositoryResponse
+	(*ForgetRepositoryResponse)(nil),                   // 239: zettel.v1.ForgetRepositoryResponse
+	(*CreateProjectResponse)(nil),                      // 240: zettel.v1.CreateProjectResponse
+	(*RequestAddRepositoryResponse)(nil),               // 241: zettel.v1.RequestAddRepositoryResponse
+	(*OpenWorkspaceResponse)(nil),                      // 242: zettel.v1.OpenWorkspaceResponse
+	(*ListWorkspaceTranscriptsResponse)(nil),           // 243: zettel.v1.ListWorkspaceTranscriptsResponse
+	(*BindWorkspaceSessionResponse)(nil),               // 244: zettel.v1.BindWorkspaceSessionResponse
+	(*WithdrawWorkspaceFinishResponse)(nil),            // 245: zettel.v1.WithdrawWorkspaceFinishResponse
+	(*KillWorkspaceResponse)(nil),                      // 246: zettel.v1.KillWorkspaceResponse
+	(*FinishWorkspaceResponse)(nil),                    // 247: zettel.v1.FinishWorkspaceResponse
+	(*CompactWorkspaceResponse)(nil),                   // 248: zettel.v1.CompactWorkspaceResponse
+	(*SetWorkspaceModelResponse)(nil),                  // 249: zettel.v1.SetWorkspaceModelResponse
+	(*SetWorkspaceOneShotResponse)(nil),                // 250: zettel.v1.SetWorkspaceOneShotResponse
+	(*SetWorkspaceCorrespondenceResponse)(nil),         // 251: zettel.v1.SetWorkspaceCorrespondenceResponse
+	(*ChangeWorkspaceLinksResponse)(nil),               // 252: zettel.v1.ChangeWorkspaceLinksResponse
+	(*SetWorkspaceNameResponse)(nil),                   // 253: zettel.v1.SetWorkspaceNameResponse
+	(*SetWorkspaceSummaryResponse)(nil),                // 254: zettel.v1.SetWorkspaceSummaryResponse
+	(*SetWorkspaceActivityResponse)(nil),               // 255: zettel.v1.SetWorkspaceActivityResponse
+	(*ReportUnconfiguredFeatureResponse)(nil),          // 256: zettel.v1.ReportUnconfiguredFeatureResponse
+	(*RestartWorkspaceResponse)(nil),                   // 257: zettel.v1.RestartWorkspaceResponse
+	(*ParkWorkspaceResponse)(nil),                      // 258: zettel.v1.ParkWorkspaceResponse
+	(*SetWorkspacePriorityResponse)(nil),               // 259: zettel.v1.SetWorkspacePriorityResponse
+	(*SetWorkspaceBackloggedResponse)(nil),             // 260: zettel.v1.SetWorkspaceBackloggedResponse
+	(*SetWorkspaceDisabledResponse)(nil),               // 261: zettel.v1.SetWorkspaceDisabledResponse
+	(*SendBackloggedKeepalivesResponse)(nil),           // 262: zettel.v1.SendBackloggedKeepalivesResponse
+	(*SetWorkspaceParentResponse)(nil),                 // 263: zettel.v1.SetWorkspaceParentResponse
+	(*SwapWorkspacesResponse)(nil),                     // 264: zettel.v1.SwapWorkspacesResponse
+	(*MoveWorkspaceResponse)(nil),                      // 265: zettel.v1.MoveWorkspaceResponse
+	(*UpdateSidebarViewResponse)(nil),                  // 266: zettel.v1.UpdateSidebarViewResponse
+	(*ArrangeSidebarResponse)(nil),                     // 267: zettel.v1.ArrangeSidebarResponse
+	(*GetSidebarArrangementResponse)(nil),              // 268: zettel.v1.GetSidebarArrangementResponse
+	(*CreateTaskResponse)(nil),                         // 269: zettel.v1.CreateTaskResponse
+	(*UpdateTaskResponse)(nil),                         // 270: zettel.v1.UpdateTaskResponse
+	(*AssignWorkspaceTaskResponse)(nil),                // 271: zettel.v1.AssignWorkspaceTaskResponse
+	(*ShowSidebarAppResponse)(nil),                     // 272: zettel.v1.ShowSidebarAppResponse
+	(*CreateThreadResponse)(nil),                       // 273: zettel.v1.CreateThreadResponse
+	(*RequestNewThreadResponse)(nil),                   // 274: zettel.v1.RequestNewThreadResponse
+	(*WatchChatResponse)(nil),                          // 275: zettel.v1.WatchChatResponse
+	(*SwitchChatSiblingResponse)(nil),                  // 276: zettel.v1.SwitchChatSiblingResponse
+	(*ShowChatNodeResponse)(nil),                       // 277: zettel.v1.ShowChatNodeResponse
+	(*ReportChatSightingsResponse)(nil),                // 278: zettel.v1.ReportChatSightingsResponse
+	(*SelectChatTextResponse)(nil),                     // 279: zettel.v1.SelectChatTextResponse
+	(*SearchChatsResponse)(nil),                        // 280: zettel.v1.SearchChatsResponse
+	(*WatchTopbarResponse)(nil),                        // 281: zettel.v1.WatchTopbarResponse
+	(*SetModelResponse)(nil),                           // 282: zettel.v1.SetModelResponse
+	(*SetDefaultModelResponse)(nil),                    // 283: zettel.v1.SetDefaultModelResponse
+	(*SetEffortResponse)(nil),                          // 284: zettel.v1.SetEffortResponse
+	(*UpdateRemoteControlModeResponse)(nil),            // 285: zettel.v1.UpdateRemoteControlModeResponse
+	(*UpdateTreeWrapColumnsResponse)(nil),              // 286: zettel.v1.UpdateTreeWrapColumnsResponse
+	(*UpdateQueueBypassModeResponse)(nil),              // 287: zettel.v1.UpdateQueueBypassModeResponse
+	(*SetPermissionModeResponse)(nil),                  // 288: zettel.v1.SetPermissionModeResponse
+	(*SelectAccountResponse)(nil),                      // 289: zettel.v1.SelectAccountResponse
+	(*WatchFooterResponse)(nil),                        // 290: zettel.v1.WatchFooterResponse
+	(*SetFooterPanelResponse)(nil),                     // 291: zettel.v1.SetFooterPanelResponse
+	(*UpdateHeldPromptResponse)(nil),                   // 292: zettel.v1.UpdateHeldPromptResponse
+	(*EditHeldPromptResponse)(nil),                     // 293: zettel.v1.EditHeldPromptResponse
+	(*FoldHeldPromptResponse)(nil),                     // 294: zettel.v1.FoldHeldPromptResponse
+	(*UpdateClassifierPromptResponse)(nil),             // 295: zettel.v1.UpdateClassifierPromptResponse
+	(*AnswerMergeQueueOfferResponse)(nil),              // 296: zettel.v1.AnswerMergeQueueOfferResponse
+	(*UpdateShutdownScheduleResponse)(nil),             // 297: zettel.v1.UpdateShutdownScheduleResponse
+	(*DeployResponse)(nil),                             // 298: zettel.v1.DeployResponse
+	(*UpdateMergeQueueResponse)(nil),                   // 299: zettel.v1.UpdateMergeQueueResponse
+	(*UpdateDeployHoldResponse)(nil),                   // 300: zettel.v1.UpdateDeployHoldResponse
+	(*UpdateProductionPauseResponse)(nil),              // 301: zettel.v1.UpdateProductionPauseResponse
+	(*RunProductionCheckResponse)(nil),                 // 302: zettel.v1.RunProductionCheckResponse
+	(*RollOutLandingResponse)(nil),                     // 303: zettel.v1.RollOutLandingResponse
+	(*PruneStorageResponse)(nil),                       // 304: zettel.v1.PruneStorageResponse
+	(*ReapWorktreesResponse)(nil),                      // 305: zettel.v1.ReapWorktreesResponse
+	(*AwaitIdleResponse)(nil),                          // 306: zettel.v1.AwaitIdleResponse
+	(*DaemonHealthResponse)(nil),                       // 307: zettel.v1.DaemonHealthResponse
+	(*SessionHealthResponse)(nil),                      // 308: zettel.v1.SessionHealthResponse
+	(*ClientLogResponse)(nil),                          // 309: zettel.v1.ClientLogResponse
+	(*ReportLatenciesResponse)(nil),                    // 310: zettel.v1.ReportLatenciesResponse
+	(*ReportVendorSpendResponse)(nil),                  // 311: zettel.v1.ReportVendorSpendResponse
+	(*UpdatePersistentWifiModeResponse)(nil),           // 312: zettel.v1.UpdatePersistentWifiModeResponse
+	(*ReportDesktopBannerClickedResponse)(nil),         // 313: zettel.v1.ReportDesktopBannerClickedResponse
+	(*RegisterWorkspaceResponse)(nil),                  // 314: zettel.v1.RegisterWorkspaceResponse
+	(*RegisterWorkspacesResponse)(nil),                 // 315: zettel.v1.RegisterWorkspacesResponse
+	(*SelectWorkspaceResponse)(nil),                    // 316: zettel.v1.SelectWorkspaceResponse
+	(*ReportUserInteractionResponse)(nil),              // 317: zettel.v1.ReportUserInteractionResponse
+	(*ReportPageUnloadingResponse)(nil),                // 318: zettel.v1.ReportPageUnloadingResponse
+	(*ReportPageStateResponse)(nil),                    // 319: zettel.v1.ReportPageStateResponse
+	(*AdmitSparePageResponse)(nil),                     // 320: zettel.v1.AdmitSparePageResponse
+	(*ReportEditorFocusResponse)(nil),                  // 321: zettel.v1.ReportEditorFocusResponse
+	(*WatchHostWorkspaceResponse)(nil),                 // 322: zettel.v1.WatchHostWorkspaceResponse
+	(*WatchDaemonResponse)(nil),                        // 323: zettel.v1.WatchDaemonResponse
+	(*OpenTabsResponse)(nil),                           // 324: zettel.v1.OpenTabsResponse
+	(*AdoptHostWorkspaceResponse)(nil),                 // 325: zettel.v1.AdoptHostWorkspaceResponse
+	(*AcceptHandedWorkspaceResponse)(nil),              // 326: zettel.v1.AcceptHandedWorkspaceResponse
+	(*HoldForkPointResponse)(nil),                      // 327: zettel.v1.HoldForkPointResponse
+	(*ReleaseForkPointResponse)(nil),                   // 328: zettel.v1.ReleaseForkPointResponse
+	(*RelayEditorResponse)(nil),                        // 329: zettel.v1.RelayEditorResponse
+	(*RelayEditorFocusResponse)(nil),                   // 330: zettel.v1.RelayEditorFocusResponse
+	(*ListSlashCommandsResponse)(nil),                  // 331: zettel.v1.ListSlashCommandsResponse
+	(*ListSlackChannelsResponse)(nil),                  // 332: zettel.v1.ListSlackChannelsResponse
+	(*ReportComposerSelectionResponse)(nil),            // 333: zettel.v1.ReportComposerSelectionResponse
+	(*WatchWebWorkspaceResponse)(nil),                  // 334: zettel.v1.WatchWebWorkspaceResponse
+	(*OpenLoginResponse)(nil),                          // 335: zettel.v1.OpenLoginResponse
+	(*LoginTerminalOutput)(nil),                        // 336: zettel.v1.LoginTerminalOutput
+	(*SendLoginInputResponse)(nil),                     // 337: zettel.v1.SendLoginInputResponse
+	(*CloseLoginResponse)(nil),                         // 338: zettel.v1.CloseLoginResponse
+	(*OpenExternalResponse)(nil),                       // 339: zettel.v1.OpenExternalResponse
+	(*OpenInEditorResponse)(nil),                       // 340: zettel.v1.OpenInEditorResponse
+	(*SelectInEditorResponse)(nil),                     // 341: zettel.v1.SelectInEditorResponse
+	(*FindPullRequestOwnerResponse)(nil),               // 342: zettel.v1.FindPullRequestOwnerResponse
+	(*LoadPageInEditorResponse)(nil),                   // 343: zettel.v1.LoadPageInEditorResponse
+	(*RelaySidebarPopupResponse)(nil),                  // 344: zettel.v1.RelaySidebarPopupResponse
+	(*ReplyToSidebarPopupResponse)(nil),                // 345: zettel.v1.ReplyToSidebarPopupResponse
+	(*WatchSidebarPopupsResponse)(nil),                 // 346: zettel.v1.WatchSidebarPopupsResponse
+	(*WatchSidebarPopupRepliesResponse)(nil),           // 347: zettel.v1.WatchSidebarPopupRepliesResponse
+	(*WatchSidebarTextScaleResponse)(nil),              // 348: zettel.v1.WatchSidebarTextScaleResponse
+	(*AdoptWebWorkspaceResponse)(nil),                  // 349: zettel.v1.AdoptWebWorkspaceResponse
+	(*WatchPageResponse)(nil),                          // 350: zettel.v1.WatchPageResponse
+	(*SubscribePageResponse)(nil),                      // 351: zettel.v1.SubscribePageResponse
+	(*UnsubscribePageResponse)(nil),                    // 352: zettel.v1.UnsubscribePageResponse
+	(*ReportPageDrawnResponse)(nil),                    // 353: zettel.v1.ReportPageDrawnResponse
+	(*DismissNewsDigestResponse)(nil),                  // 354: zettel.v1.DismissNewsDigestResponse
+	(*RefreshNewsDigestResponse)(nil),                  // 355: zettel.v1.RefreshNewsDigestResponse
+	(*GetWorkspaceStatusResponse)(nil),                 // 356: zettel.v1.GetWorkspaceStatusResponse
+	(*GetMergeQueueStatusResponse)(nil),                // 357: zettel.v1.GetMergeQueueStatusResponse
+	(*GetMergeQueueSummaryResponse)(nil),               // 358: zettel.v1.GetMergeQueueSummaryResponse
+	(*ListMergeLandingsResponse)(nil),                  // 359: zettel.v1.ListMergeLandingsResponse
+	(*RecordDirectLandingResponse)(nil),                // 360: zettel.v1.RecordDirectLandingResponse
+	(*ListLogSitesResponse)(nil),                       // 361: zettel.v1.ListLogSitesResponse
+	(*UpdateProductionCheckResponse)(nil),              // 362: zettel.v1.UpdateProductionCheckResponse
+	(*FindWorkspacesResponse)(nil),                     // 363: zettel.v1.FindWorkspacesResponse
+	(*LocateWorkspaceResponse)(nil),                    // 364: zettel.v1.LocateWorkspaceResponse
+	(*SubscribeWorkspaceResponse)(nil),                 // 365: zettel.v1.SubscribeWorkspaceResponse
+	(*UnsubscribeWorkspaceResponse)(nil),               // 366: zettel.v1.UnsubscribeWorkspaceResponse
+	(*PromptWorkspacesResponse)(nil),                   // 367: zettel.v1.PromptWorkspacesResponse
+	(*GatherWorkspacesResponse)(nil),                   // 368: zettel.v1.GatherWorkspacesResponse
+	(*GetGatherStatusResponse)(nil),                    // 369: zettel.v1.GetGatherStatusResponse
+	(*SubscribeMergeQueueResponse)(nil),                // 370: zettel.v1.SubscribeMergeQueueResponse
+	(*UnsubscribeMergeQueueResponse)(nil),              // 371: zettel.v1.UnsubscribeMergeQueueResponse
+	(*RequeueMergeResponse)(nil),                       // 372: zettel.v1.RequeueMergeResponse
+	(*DiscardMergeResponse)(nil),                       // 373: zettel.v1.DiscardMergeResponse
+	(*SubscribePullRequestResponse)(nil),               // 374: zettel.v1.SubscribePullRequestResponse
+	(*UnsubscribePullRequestResponse)(nil),             // 375: zettel.v1.UnsubscribePullRequestResponse
+	(*ListPullRequestSubscriptionsResponse)(nil),       // 376: zettel.v1.ListPullRequestSubscriptionsResponse
+	(*CommentOnPullRequestResponse)(nil),               // 377: zettel.v1.CommentOnPullRequestResponse
+	(*SubscribeGithubMergeQueueResponse)(nil),          // 378: zettel.v1.SubscribeGithubMergeQueueResponse
+	(*UnsubscribeGithubMergeQueueResponse)(nil),        // 379: zettel.v1.UnsubscribeGithubMergeQueueResponse
+	(*ListGithubMergeQueueSubscriptionsResponse)(nil),  // 380: zettel.v1.ListGithubMergeQueueSubscriptionsResponse
+	(*SubscribeGithubWorkflowRunResponse)(nil),         // 381: zettel.v1.SubscribeGithubWorkflowRunResponse
+	(*UnsubscribeGithubWorkflowRunResponse)(nil),       // 382: zettel.v1.UnsubscribeGithubWorkflowRunResponse
+	(*ListGithubWorkflowRunSubscriptionsResponse)(nil), // 383: zettel.v1.ListGithubWorkflowRunSubscriptionsResponse
+	(*SubscribeSlackThreadResponse)(nil),               // 384: zettel.v1.SubscribeSlackThreadResponse
+	(*UnsubscribeSlackThreadResponse)(nil),             // 385: zettel.v1.UnsubscribeSlackThreadResponse
+	(*SetSlackThreadModeResponse)(nil),                 // 386: zettel.v1.SetSlackThreadModeResponse
+	(*ListSlackThreadSubscriptionsResponse)(nil),       // 387: zettel.v1.ListSlackThreadSubscriptionsResponse
+	(*ReadSlackThreadResponse)(nil),                    // 388: zettel.v1.ReadSlackThreadResponse
+	(*PostToSlackThreadResponse)(nil),                  // 389: zettel.v1.PostToSlackThreadResponse
+	(*GetSlackStatusResponse)(nil),                     // 390: zettel.v1.GetSlackStatusResponse
+	(*UpdateSlackReactionSettingsResponse)(nil),        // 391: zettel.v1.UpdateSlackReactionSettingsResponse
+	(*NotifyWorkspaceResponse)(nil),                    // 392: zettel.v1.NotifyWorkspaceResponse
+	(*PassColdGateResponse)(nil),                       // 393: zettel.v1.PassColdGateResponse
+	(*KeepLiveWorkspaceResponse)(nil),                  // 394: zettel.v1.KeepLiveWorkspaceResponse
+	(*RunTestsResponse)(nil),                           // 395: zettel.v1.RunTestsResponse
+	(*RunRedundancyResponse)(nil),                      // 396: zettel.v1.RunRedundancyResponse
+	(*WatchRedundancyResponse)(nil),                    // 397: zettel.v1.WatchRedundancyResponse
+	(*GetTestGovernorResponse)(nil),                    // 398: zettel.v1.GetTestGovernorResponse
+	(*UpdateTestGovernorResponse)(nil),                 // 399: zettel.v1.UpdateTestGovernorResponse
+	(*EvaluateInEditorResponse)(nil),                   // 400: zettel.v1.EvaluateInEditorResponse
+	(*AnswerEditorEvaluationResponse)(nil),             // 401: zettel.v1.AnswerEditorEvaluationResponse
 }
 var file_zettel_v1_service_proto_depIdxs = []int32{
 	0,   // 0: zettel.v1.Zettel.SubmitPrompt:input_type -> zettel.v1.SubmitPromptRequest
@@ -649,401 +652,403 @@ var file_zettel_v1_service_proto_depIdxs = []int32{
 	4,   // 4: zettel.v1.Zettel.ReportComposerEntries:input_type -> zettel.v1.ReportComposerEntriesRequest
 	5,   // 5: zettel.v1.Zettel.FindEntryNeighbor:input_type -> zettel.v1.FindEntryNeighborRequest
 	6,   // 6: zettel.v1.Zettel.ReadMergeTestsRunOutput:input_type -> zettel.v1.ReadMergeTestsRunOutputRequest
-	7,   // 7: zettel.v1.Zettel.AdjustFeedTextScale:input_type -> zettel.v1.AdjustFeedTextScaleRequest
-	8,   // 8: zettel.v1.Zettel.SetFeedTextScale:input_type -> zettel.v1.SetFeedTextScaleRequest
-	9,   // 9: zettel.v1.Zettel.SetSidebarTextScale:input_type -> zettel.v1.SetSidebarTextScaleRequest
-	10,  // 10: zettel.v1.Zettel.OpenFeedImage:input_type -> zettel.v1.OpenFeedImageRequest
-	11,  // 11: zettel.v1.Zettel.CloseFeedImage:input_type -> zettel.v1.CloseFeedImageRequest
-	12,  // 12: zettel.v1.Zettel.RequestCommandSupport:input_type -> zettel.v1.RequestCommandSupportRequest
-	13,  // 13: zettel.v1.Zettel.OpenFeed:input_type -> zettel.v1.OpenFeedRequest
-	14,  // 14: zettel.v1.Zettel.WatchFeed:input_type -> zettel.v1.WatchFeedRequest
-	15,  // 15: zettel.v1.Zettel.WatchWorkspaceMentions:input_type -> zettel.v1.WatchWorkspaceMentionsRequest
-	16,  // 16: zettel.v1.Zettel.GetFeedPage:input_type -> zettel.v1.GetFeedPageRequest
-	17,  // 17: zettel.v1.Zettel.LoadFeedThrough:input_type -> zettel.v1.LoadFeedThroughRequest
-	18,  // 18: zettel.v1.Zettel.Interrupt:input_type -> zettel.v1.InterruptRequest
-	19,  // 19: zettel.v1.Zettel.RetryVendorError:input_type -> zettel.v1.RetryVendorErrorRequest
-	20,  // 20: zettel.v1.Zettel.InspectChessBoardSquare:input_type -> zettel.v1.InspectChessBoardSquareRequest
-	21,  // 21: zettel.v1.Zettel.PlanRollback:input_type -> zettel.v1.PlanRollbackRequest
-	22,  // 22: zettel.v1.Zettel.RollBack:input_type -> zettel.v1.RollBackRequest
-	23,  // 23: zettel.v1.Zettel.ListRollbackPrompts:input_type -> zettel.v1.ListRollbackPromptsRequest
-	24,  // 24: zettel.v1.Zettel.AnswerPermission:input_type -> zettel.v1.AnswerPermissionRequest
-	25,  // 25: zettel.v1.Zettel.AnswerQuestion:input_type -> zettel.v1.AnswerQuestionRequest
-	26,  // 26: zettel.v1.Zettel.UpdateQuestionDraft:input_type -> zettel.v1.UpdateQuestionDraftRequest
-	27,  // 27: zettel.v1.Zettel.AnswerColdGate:input_type -> zettel.v1.AnswerColdGateRequest
-	28,  // 28: zettel.v1.Zettel.WatchWorkspaceRoster:input_type -> zettel.v1.WatchWorkspaceRosterRequest
-	29,  // 29: zettel.v1.Zettel.ListMergedWorkspaces:input_type -> zettel.v1.ListMergedWorkspacesRequest
-	30,  // 30: zettel.v1.Zettel.GetMemoryOverview:input_type -> zettel.v1.GetMemoryOverviewRequest
-	31,  // 31: zettel.v1.Zettel.GetWorkspaceMemory:input_type -> zettel.v1.GetWorkspaceMemoryRequest
-	32,  // 32: zettel.v1.Zettel.CreateWorkspace:input_type -> zettel.v1.CreateWorkspaceRequest
-	33,  // 33: zettel.v1.Zettel.ValidateWorkspaceName:input_type -> zettel.v1.ValidateWorkspaceNameRequest
-	34,  // 34: zettel.v1.Zettel.ReportCreatePrompt:input_type -> zettel.v1.ReportCreatePromptRequest
-	35,  // 35: zettel.v1.Zettel.ListCreationModels:input_type -> zettel.v1.ListCreationModelsRequest
-	36,  // 36: zettel.v1.Zettel.RegisterRepository:input_type -> zettel.v1.RegisterRepositoryRequest
-	37,  // 37: zettel.v1.Zettel.ForgetRepository:input_type -> zettel.v1.ForgetRepositoryRequest
-	38,  // 38: zettel.v1.Zettel.CreateProject:input_type -> zettel.v1.CreateProjectRequest
-	39,  // 39: zettel.v1.Zettel.RequestAddRepository:input_type -> zettel.v1.RequestAddRepositoryRequest
-	40,  // 40: zettel.v1.Zettel.OpenWorkspace:input_type -> zettel.v1.OpenWorkspaceRequest
-	41,  // 41: zettel.v1.Zettel.ListWorkspaceTranscripts:input_type -> zettel.v1.ListWorkspaceTranscriptsRequest
-	42,  // 42: zettel.v1.Zettel.BindWorkspaceSession:input_type -> zettel.v1.BindWorkspaceSessionRequest
-	43,  // 43: zettel.v1.Zettel.WithdrawWorkspaceFinish:input_type -> zettel.v1.WithdrawWorkspaceFinishRequest
-	44,  // 44: zettel.v1.Zettel.KillWorkspace:input_type -> zettel.v1.KillWorkspaceRequest
-	45,  // 45: zettel.v1.Zettel.FinishWorkspace:input_type -> zettel.v1.FinishWorkspaceRequest
-	46,  // 46: zettel.v1.Zettel.CompactWorkspace:input_type -> zettel.v1.CompactWorkspaceRequest
-	47,  // 47: zettel.v1.Zettel.SetWorkspaceModel:input_type -> zettel.v1.SetWorkspaceModelRequest
-	48,  // 48: zettel.v1.Zettel.SetWorkspaceOneShot:input_type -> zettel.v1.SetWorkspaceOneShotRequest
-	49,  // 49: zettel.v1.Zettel.SetWorkspaceCorrespondence:input_type -> zettel.v1.SetWorkspaceCorrespondenceRequest
-	50,  // 50: zettel.v1.Zettel.ChangeWorkspaceLinks:input_type -> zettel.v1.ChangeWorkspaceLinksRequest
-	51,  // 51: zettel.v1.Zettel.SetWorkspaceName:input_type -> zettel.v1.SetWorkspaceNameRequest
-	52,  // 52: zettel.v1.Zettel.SetWorkspaceSummary:input_type -> zettel.v1.SetWorkspaceSummaryRequest
-	53,  // 53: zettel.v1.Zettel.SetWorkspaceActivity:input_type -> zettel.v1.SetWorkspaceActivityRequest
-	54,  // 54: zettel.v1.Zettel.ReportUnconfiguredFeature:input_type -> zettel.v1.ReportUnconfiguredFeatureRequest
-	55,  // 55: zettel.v1.Zettel.RestartWorkspace:input_type -> zettel.v1.RestartWorkspaceRequest
-	56,  // 56: zettel.v1.Zettel.ParkWorkspace:input_type -> zettel.v1.ParkWorkspaceRequest
-	57,  // 57: zettel.v1.Zettel.SetWorkspacePriority:input_type -> zettel.v1.SetWorkspacePriorityRequest
-	58,  // 58: zettel.v1.Zettel.SetWorkspaceBacklogged:input_type -> zettel.v1.SetWorkspaceBackloggedRequest
-	59,  // 59: zettel.v1.Zettel.SetWorkspaceDisabled:input_type -> zettel.v1.SetWorkspaceDisabledRequest
-	60,  // 60: zettel.v1.Zettel.SendBackloggedKeepalives:input_type -> zettel.v1.SendBackloggedKeepalivesRequest
-	61,  // 61: zettel.v1.Zettel.SetWorkspaceParent:input_type -> zettel.v1.SetWorkspaceParentRequest
-	62,  // 62: zettel.v1.Zettel.SwapWorkspaces:input_type -> zettel.v1.SwapWorkspacesRequest
-	63,  // 63: zettel.v1.Zettel.MoveWorkspace:input_type -> zettel.v1.MoveWorkspaceRequest
-	64,  // 64: zettel.v1.Zettel.UpdateSidebarView:input_type -> zettel.v1.UpdateSidebarViewRequest
-	65,  // 65: zettel.v1.Zettel.ArrangeSidebar:input_type -> zettel.v1.ArrangeSidebarRequest
-	66,  // 66: zettel.v1.Zettel.GetSidebarArrangement:input_type -> zettel.v1.GetSidebarArrangementRequest
-	67,  // 67: zettel.v1.Zettel.CreateTask:input_type -> zettel.v1.CreateTaskRequest
-	68,  // 68: zettel.v1.Zettel.UpdateTask:input_type -> zettel.v1.UpdateTaskRequest
-	69,  // 69: zettel.v1.Zettel.AssignWorkspaceTask:input_type -> zettel.v1.AssignWorkspaceTaskRequest
-	70,  // 70: zettel.v1.Zettel.ShowSidebarApp:input_type -> zettel.v1.ShowSidebarAppRequest
-	71,  // 71: zettel.v1.Zettel.CreateThread:input_type -> zettel.v1.CreateThreadRequest
-	72,  // 72: zettel.v1.Zettel.RequestNewThread:input_type -> zettel.v1.RequestNewThreadRequest
-	73,  // 73: zettel.v1.Zettel.WatchChat:input_type -> zettel.v1.WatchChatRequest
-	74,  // 74: zettel.v1.Zettel.SwitchChatSibling:input_type -> zettel.v1.SwitchChatSiblingRequest
-	75,  // 75: zettel.v1.Zettel.ShowChatNode:input_type -> zettel.v1.ShowChatNodeRequest
-	76,  // 76: zettel.v1.Zettel.ReportChatSightings:input_type -> zettel.v1.ReportChatSightingsRequest
-	77,  // 77: zettel.v1.Zettel.SelectChatText:input_type -> zettel.v1.SelectChatTextRequest
-	78,  // 78: zettel.v1.Zettel.SearchChats:input_type -> zettel.v1.SearchChatsRequest
-	79,  // 79: zettel.v1.Zettel.WatchTopbar:input_type -> zettel.v1.WatchTopbarRequest
-	80,  // 80: zettel.v1.Zettel.SetModel:input_type -> zettel.v1.SetModelRequest
-	81,  // 81: zettel.v1.Zettel.SetDefaultModel:input_type -> zettel.v1.SetDefaultModelRequest
-	82,  // 82: zettel.v1.Zettel.SetEffort:input_type -> zettel.v1.SetEffortRequest
-	83,  // 83: zettel.v1.Zettel.UpdateRemoteControlMode:input_type -> zettel.v1.UpdateRemoteControlModeRequest
-	84,  // 84: zettel.v1.Zettel.UpdateTreeWrapColumns:input_type -> zettel.v1.UpdateTreeWrapColumnsRequest
-	85,  // 85: zettel.v1.Zettel.UpdateQueueBypassMode:input_type -> zettel.v1.UpdateQueueBypassModeRequest
-	86,  // 86: zettel.v1.Zettel.SetPermissionMode:input_type -> zettel.v1.SetPermissionModeRequest
-	87,  // 87: zettel.v1.Zettel.SelectAccount:input_type -> zettel.v1.SelectAccountRequest
-	88,  // 88: zettel.v1.Zettel.WatchFooter:input_type -> zettel.v1.WatchFooterRequest
-	89,  // 89: zettel.v1.Zettel.SetFooterPanel:input_type -> zettel.v1.SetFooterPanelRequest
-	90,  // 90: zettel.v1.Zettel.UpdateHeldPrompt:input_type -> zettel.v1.UpdateHeldPromptRequest
-	91,  // 91: zettel.v1.Zettel.EditHeldPrompt:input_type -> zettel.v1.EditHeldPromptRequest
-	92,  // 92: zettel.v1.Zettel.FoldHeldPrompt:input_type -> zettel.v1.FoldHeldPromptRequest
-	93,  // 93: zettel.v1.Zettel.UpdateClassifierPrompt:input_type -> zettel.v1.UpdateClassifierPromptRequest
-	94,  // 94: zettel.v1.Zettel.AnswerMergeQueueOffer:input_type -> zettel.v1.AnswerMergeQueueOfferRequest
-	95,  // 95: zettel.v1.Zettel.UpdateShutdownSchedule:input_type -> zettel.v1.UpdateShutdownScheduleRequest
-	96,  // 96: zettel.v1.Zettel.Deploy:input_type -> zettel.v1.DeployRequest
-	97,  // 97: zettel.v1.Zettel.UpdateMergeQueue:input_type -> zettel.v1.UpdateMergeQueueRequest
-	98,  // 98: zettel.v1.Zettel.UpdateDeployHold:input_type -> zettel.v1.UpdateDeployHoldRequest
-	99,  // 99: zettel.v1.Zettel.UpdateProductionPause:input_type -> zettel.v1.UpdateProductionPauseRequest
-	100, // 100: zettel.v1.Zettel.RunProductionCheck:input_type -> zettel.v1.RunProductionCheckRequest
-	101, // 101: zettel.v1.Zettel.RollOutLanding:input_type -> zettel.v1.RollOutLandingRequest
-	102, // 102: zettel.v1.Zettel.PruneStorage:input_type -> zettel.v1.PruneStorageRequest
-	103, // 103: zettel.v1.Zettel.ReapWorktrees:input_type -> zettel.v1.ReapWorktreesRequest
-	104, // 104: zettel.v1.Zettel.AwaitIdle:input_type -> zettel.v1.AwaitIdleRequest
-	105, // 105: zettel.v1.Zettel.DaemonHealth:input_type -> zettel.v1.DaemonHealthRequest
-	106, // 106: zettel.v1.Zettel.SessionHealth:input_type -> zettel.v1.SessionHealthRequest
-	107, // 107: zettel.v1.Zettel.ClientLog:input_type -> zettel.v1.ClientLogRequest
-	108, // 108: zettel.v1.Zettel.ReportLatencies:input_type -> zettel.v1.ReportLatenciesRequest
-	109, // 109: zettel.v1.Zettel.ReportVendorSpend:input_type -> zettel.v1.ReportVendorSpendRequest
-	110, // 110: zettel.v1.Zettel.UpdatePersistentWifiMode:input_type -> zettel.v1.UpdatePersistentWifiModeRequest
-	111, // 111: zettel.v1.Zettel.ReportDesktopBannerClicked:input_type -> zettel.v1.ReportDesktopBannerClickedRequest
-	112, // 112: zettel.v1.Zettel.RegisterWorkspace:input_type -> zettel.v1.RegisterWorkspaceRequest
-	113, // 113: zettel.v1.Zettel.RegisterWorkspaces:input_type -> zettel.v1.RegisterWorkspacesRequest
-	114, // 114: zettel.v1.Zettel.SelectWorkspace:input_type -> zettel.v1.SelectWorkspaceRequest
-	115, // 115: zettel.v1.Zettel.ReportUserInteraction:input_type -> zettel.v1.ReportUserInteractionRequest
-	116, // 116: zettel.v1.Zettel.ReportPageUnloading:input_type -> zettel.v1.ReportPageUnloadingRequest
-	117, // 117: zettel.v1.Zettel.ReportPageState:input_type -> zettel.v1.ReportPageStateRequest
-	118, // 118: zettel.v1.Zettel.AdmitSparePage:input_type -> zettel.v1.AdmitSparePageRequest
-	119, // 119: zettel.v1.Zettel.ReportEditorFocus:input_type -> zettel.v1.ReportEditorFocusRequest
-	120, // 120: zettel.v1.Zettel.WatchHostWorkspace:input_type -> zettel.v1.WatchHostWorkspaceRequest
-	121, // 121: zettel.v1.Zettel.WatchDaemon:input_type -> zettel.v1.WatchDaemonRequest
-	122, // 122: zettel.v1.Zettel.OpenTabs:input_type -> zettel.v1.OpenTabsRequest
-	123, // 123: zettel.v1.Zettel.AdoptHostWorkspace:input_type -> zettel.v1.AdoptHostWorkspaceRequest
-	124, // 124: zettel.v1.Zettel.AcceptHandedWorkspace:input_type -> zettel.v1.AcceptHandedWorkspaceRequest
-	125, // 125: zettel.v1.Zettel.HoldForkPoint:input_type -> zettel.v1.HoldForkPointRequest
-	126, // 126: zettel.v1.Zettel.ReleaseForkPoint:input_type -> zettel.v1.ReleaseForkPointRequest
-	127, // 127: zettel.v1.Zettel.RelayEditor:input_type -> zettel.v1.RelayEditorRequest
-	128, // 128: zettel.v1.Zettel.RelayEditorFocus:input_type -> zettel.v1.RelayEditorFocusRequest
-	129, // 129: zettel.v1.Zettel.ListSlashCommands:input_type -> zettel.v1.ListSlashCommandsRequest
-	130, // 130: zettel.v1.Zettel.ListSlackChannels:input_type -> zettel.v1.ListSlackChannelsRequest
-	131, // 131: zettel.v1.Zettel.ReportComposerSelection:input_type -> zettel.v1.ReportComposerSelectionRequest
-	132, // 132: zettel.v1.Zettel.WatchWebWorkspace:input_type -> zettel.v1.WatchWebWorkspaceRequest
-	133, // 133: zettel.v1.Zettel.OpenLogin:input_type -> zettel.v1.OpenLoginRequest
-	134, // 134: zettel.v1.Zettel.WatchLoginTerminal:input_type -> zettel.v1.WatchLoginTerminalRequest
-	135, // 135: zettel.v1.Zettel.SendLoginInput:input_type -> zettel.v1.SendLoginInputRequest
-	136, // 136: zettel.v1.Zettel.CloseLogin:input_type -> zettel.v1.CloseLoginRequest
-	137, // 137: zettel.v1.Zettel.OpenExternal:input_type -> zettel.v1.OpenExternalRequest
-	138, // 138: zettel.v1.Zettel.OpenInEditor:input_type -> zettel.v1.OpenInEditorRequest
-	139, // 139: zettel.v1.Zettel.SelectInEditor:input_type -> zettel.v1.SelectInEditorRequest
-	140, // 140: zettel.v1.Zettel.FindPullRequestOwner:input_type -> zettel.v1.FindPullRequestOwnerRequest
-	141, // 141: zettel.v1.Zettel.LoadPageInEditor:input_type -> zettel.v1.LoadPageInEditorRequest
-	142, // 142: zettel.v1.Zettel.RelaySidebarPopup:input_type -> zettel.v1.RelaySidebarPopupRequest
-	143, // 143: zettel.v1.Zettel.ReplyToSidebarPopup:input_type -> zettel.v1.ReplyToSidebarPopupRequest
-	144, // 144: zettel.v1.Zettel.WatchSidebarPopups:input_type -> zettel.v1.WatchSidebarPopupsRequest
-	145, // 145: zettel.v1.Zettel.WatchSidebarPopupReplies:input_type -> zettel.v1.WatchSidebarPopupRepliesRequest
-	146, // 146: zettel.v1.Zettel.WatchSidebarTextScale:input_type -> zettel.v1.WatchSidebarTextScaleRequest
-	147, // 147: zettel.v1.Zettel.AdoptWebWorkspace:input_type -> zettel.v1.AdoptWebWorkspaceRequest
-	148, // 148: zettel.v1.Zettel.WatchPage:input_type -> zettel.v1.WatchPageRequest
-	149, // 149: zettel.v1.Zettel.SubscribePage:input_type -> zettel.v1.SubscribePageRequest
-	150, // 150: zettel.v1.Zettel.UnsubscribePage:input_type -> zettel.v1.UnsubscribePageRequest
-	151, // 151: zettel.v1.Zettel.ReportPageDrawn:input_type -> zettel.v1.ReportPageDrawnRequest
-	152, // 152: zettel.v1.Zettel.DismissNewsDigest:input_type -> zettel.v1.DismissNewsDigestRequest
-	153, // 153: zettel.v1.Zettel.RefreshNewsDigest:input_type -> zettel.v1.RefreshNewsDigestRequest
-	154, // 154: zettel.v1.Zettel.GetWorkspaceStatus:input_type -> zettel.v1.GetWorkspaceStatusRequest
-	155, // 155: zettel.v1.Zettel.GetMergeQueueStatus:input_type -> zettel.v1.GetMergeQueueStatusRequest
-	156, // 156: zettel.v1.Zettel.GetMergeQueueSummary:input_type -> zettel.v1.GetMergeQueueSummaryRequest
-	157, // 157: zettel.v1.Zettel.ListMergeLandings:input_type -> zettel.v1.ListMergeLandingsRequest
-	158, // 158: zettel.v1.Zettel.RecordDirectLanding:input_type -> zettel.v1.RecordDirectLandingRequest
-	159, // 159: zettel.v1.Zettel.ListLogSites:input_type -> zettel.v1.ListLogSitesRequest
-	160, // 160: zettel.v1.Zettel.UpdateProductionCheck:input_type -> zettel.v1.UpdateProductionCheckRequest
-	161, // 161: zettel.v1.Zettel.FindWorkspaces:input_type -> zettel.v1.FindWorkspacesRequest
-	162, // 162: zettel.v1.Zettel.LocateWorkspace:input_type -> zettel.v1.LocateWorkspaceRequest
-	163, // 163: zettel.v1.Zettel.SubscribeWorkspace:input_type -> zettel.v1.SubscribeWorkspaceRequest
-	164, // 164: zettel.v1.Zettel.UnsubscribeWorkspace:input_type -> zettel.v1.UnsubscribeWorkspaceRequest
-	165, // 165: zettel.v1.Zettel.PromptWorkspaces:input_type -> zettel.v1.PromptWorkspacesRequest
-	166, // 166: zettel.v1.Zettel.GatherWorkspaces:input_type -> zettel.v1.GatherWorkspacesRequest
-	167, // 167: zettel.v1.Zettel.GetGatherStatus:input_type -> zettel.v1.GetGatherStatusRequest
-	168, // 168: zettel.v1.Zettel.SubscribeMergeQueue:input_type -> zettel.v1.SubscribeMergeQueueRequest
-	169, // 169: zettel.v1.Zettel.UnsubscribeMergeQueue:input_type -> zettel.v1.UnsubscribeMergeQueueRequest
-	170, // 170: zettel.v1.Zettel.RequeueMerge:input_type -> zettel.v1.RequeueMergeRequest
-	171, // 171: zettel.v1.Zettel.DiscardMerge:input_type -> zettel.v1.DiscardMergeRequest
-	172, // 172: zettel.v1.Zettel.SubscribePullRequest:input_type -> zettel.v1.SubscribePullRequestRequest
-	173, // 173: zettel.v1.Zettel.UnsubscribePullRequest:input_type -> zettel.v1.UnsubscribePullRequestRequest
-	174, // 174: zettel.v1.Zettel.ListPullRequestSubscriptions:input_type -> zettel.v1.ListPullRequestSubscriptionsRequest
-	175, // 175: zettel.v1.Zettel.CommentOnPullRequest:input_type -> zettel.v1.CommentOnPullRequestRequest
-	176, // 176: zettel.v1.Zettel.SubscribeGithubMergeQueue:input_type -> zettel.v1.SubscribeGithubMergeQueueRequest
-	177, // 177: zettel.v1.Zettel.UnsubscribeGithubMergeQueue:input_type -> zettel.v1.UnsubscribeGithubMergeQueueRequest
-	178, // 178: zettel.v1.Zettel.ListGithubMergeQueueSubscriptions:input_type -> zettel.v1.ListGithubMergeQueueSubscriptionsRequest
-	179, // 179: zettel.v1.Zettel.SubscribeGithubWorkflowRun:input_type -> zettel.v1.SubscribeGithubWorkflowRunRequest
-	180, // 180: zettel.v1.Zettel.UnsubscribeGithubWorkflowRun:input_type -> zettel.v1.UnsubscribeGithubWorkflowRunRequest
-	181, // 181: zettel.v1.Zettel.ListGithubWorkflowRunSubscriptions:input_type -> zettel.v1.ListGithubWorkflowRunSubscriptionsRequest
-	182, // 182: zettel.v1.Zettel.SubscribeSlackThread:input_type -> zettel.v1.SubscribeSlackThreadRequest
-	183, // 183: zettel.v1.Zettel.UnsubscribeSlackThread:input_type -> zettel.v1.UnsubscribeSlackThreadRequest
-	184, // 184: zettel.v1.Zettel.SetSlackThreadMode:input_type -> zettel.v1.SetSlackThreadModeRequest
-	185, // 185: zettel.v1.Zettel.ListSlackThreadSubscriptions:input_type -> zettel.v1.ListSlackThreadSubscriptionsRequest
-	186, // 186: zettel.v1.Zettel.ReadSlackThread:input_type -> zettel.v1.ReadSlackThreadRequest
-	187, // 187: zettel.v1.Zettel.PostToSlackThread:input_type -> zettel.v1.PostToSlackThreadRequest
-	188, // 188: zettel.v1.Zettel.GetSlackStatus:input_type -> zettel.v1.GetSlackStatusRequest
-	189, // 189: zettel.v1.Zettel.UpdateSlackReactionSettings:input_type -> zettel.v1.UpdateSlackReactionSettingsRequest
-	190, // 190: zettel.v1.Zettel.NotifyWorkspace:input_type -> zettel.v1.NotifyWorkspaceRequest
-	191, // 191: zettel.v1.Zettel.PassColdGate:input_type -> zettel.v1.PassColdGateRequest
-	192, // 192: zettel.v1.Zettel.KeepLiveWorkspace:input_type -> zettel.v1.KeepLiveWorkspaceRequest
-	193, // 193: zettel.v1.Zettel.RunTests:input_type -> zettel.v1.RunTestsRequest
-	194, // 194: zettel.v1.Zettel.RunRedundancy:input_type -> zettel.v1.RunRedundancyRequest
-	195, // 195: zettel.v1.Zettel.WatchRedundancy:input_type -> zettel.v1.WatchRedundancyRequest
-	196, // 196: zettel.v1.Zettel.GetTestGovernor:input_type -> zettel.v1.GetTestGovernorRequest
-	197, // 197: zettel.v1.Zettel.UpdateTestGovernor:input_type -> zettel.v1.UpdateTestGovernorRequest
-	198, // 198: zettel.v1.Zettel.EvaluateInEditor:input_type -> zettel.v1.EvaluateInEditorRequest
-	199, // 199: zettel.v1.Zettel.AnswerEditorEvaluation:input_type -> zettel.v1.AnswerEditorEvaluationRequest
-	200, // 200: zettel.v1.Zettel.SubmitPrompt:output_type -> zettel.v1.SubmitPromptResponse
-	201, // 201: zettel.v1.Zettel.SelectFeedRow:output_type -> zettel.v1.SelectFeedRowResponse
-	202, // 202: zettel.v1.Zettel.SelectResponseText:output_type -> zettel.v1.SelectResponseTextResponse
-	203, // 203: zettel.v1.Zettel.AskAboutResponse:output_type -> zettel.v1.AskAboutResponseResponse
-	204, // 204: zettel.v1.Zettel.ReportComposerEntries:output_type -> zettel.v1.ReportComposerEntriesResponse
-	205, // 205: zettel.v1.Zettel.FindEntryNeighbor:output_type -> zettel.v1.FindEntryNeighborResponse
-	206, // 206: zettel.v1.Zettel.ReadMergeTestsRunOutput:output_type -> zettel.v1.ReadMergeTestsRunOutputResponse
-	207, // 207: zettel.v1.Zettel.AdjustFeedTextScale:output_type -> zettel.v1.AdjustFeedTextScaleResponse
-	208, // 208: zettel.v1.Zettel.SetFeedTextScale:output_type -> zettel.v1.SetFeedTextScaleResponse
-	209, // 209: zettel.v1.Zettel.SetSidebarTextScale:output_type -> zettel.v1.SetSidebarTextScaleResponse
-	210, // 210: zettel.v1.Zettel.OpenFeedImage:output_type -> zettel.v1.OpenFeedImageResponse
-	211, // 211: zettel.v1.Zettel.CloseFeedImage:output_type -> zettel.v1.CloseFeedImageResponse
-	212, // 212: zettel.v1.Zettel.RequestCommandSupport:output_type -> zettel.v1.RequestCommandSupportResponse
-	213, // 213: zettel.v1.Zettel.OpenFeed:output_type -> zettel.v1.OpenFeedResponse
-	214, // 214: zettel.v1.Zettel.WatchFeed:output_type -> zettel.v1.WatchFeedResponse
-	215, // 215: zettel.v1.Zettel.WatchWorkspaceMentions:output_type -> zettel.v1.WatchWorkspaceMentionsResponse
-	216, // 216: zettel.v1.Zettel.GetFeedPage:output_type -> zettel.v1.GetFeedPageResponse
-	217, // 217: zettel.v1.Zettel.LoadFeedThrough:output_type -> zettel.v1.LoadFeedThroughResponse
-	218, // 218: zettel.v1.Zettel.Interrupt:output_type -> zettel.v1.InterruptResponse
-	219, // 219: zettel.v1.Zettel.RetryVendorError:output_type -> zettel.v1.RetryVendorErrorResponse
-	220, // 220: zettel.v1.Zettel.InspectChessBoardSquare:output_type -> zettel.v1.InspectChessBoardSquareResponse
-	221, // 221: zettel.v1.Zettel.PlanRollback:output_type -> zettel.v1.PlanRollbackResponse
-	222, // 222: zettel.v1.Zettel.RollBack:output_type -> zettel.v1.RollBackResponse
-	223, // 223: zettel.v1.Zettel.ListRollbackPrompts:output_type -> zettel.v1.ListRollbackPromptsResponse
-	224, // 224: zettel.v1.Zettel.AnswerPermission:output_type -> zettel.v1.AnswerPermissionResponse
-	225, // 225: zettel.v1.Zettel.AnswerQuestion:output_type -> zettel.v1.AnswerQuestionResponse
-	226, // 226: zettel.v1.Zettel.UpdateQuestionDraft:output_type -> zettel.v1.UpdateQuestionDraftResponse
-	227, // 227: zettel.v1.Zettel.AnswerColdGate:output_type -> zettel.v1.AnswerColdGateResponse
-	228, // 228: zettel.v1.Zettel.WatchWorkspaceRoster:output_type -> zettel.v1.WatchWorkspaceRosterResponse
-	229, // 229: zettel.v1.Zettel.ListMergedWorkspaces:output_type -> zettel.v1.ListMergedWorkspacesResponse
-	230, // 230: zettel.v1.Zettel.GetMemoryOverview:output_type -> zettel.v1.GetMemoryOverviewResponse
-	231, // 231: zettel.v1.Zettel.GetWorkspaceMemory:output_type -> zettel.v1.GetWorkspaceMemoryResponse
-	232, // 232: zettel.v1.Zettel.CreateWorkspace:output_type -> zettel.v1.CreateWorkspaceResponse
-	233, // 233: zettel.v1.Zettel.ValidateWorkspaceName:output_type -> zettel.v1.ValidateWorkspaceNameResponse
-	234, // 234: zettel.v1.Zettel.ReportCreatePrompt:output_type -> zettel.v1.ReportCreatePromptResponse
-	235, // 235: zettel.v1.Zettel.ListCreationModels:output_type -> zettel.v1.ListCreationModelsResponse
-	236, // 236: zettel.v1.Zettel.RegisterRepository:output_type -> zettel.v1.RegisterRepositoryResponse
-	237, // 237: zettel.v1.Zettel.ForgetRepository:output_type -> zettel.v1.ForgetRepositoryResponse
-	238, // 238: zettel.v1.Zettel.CreateProject:output_type -> zettel.v1.CreateProjectResponse
-	239, // 239: zettel.v1.Zettel.RequestAddRepository:output_type -> zettel.v1.RequestAddRepositoryResponse
-	240, // 240: zettel.v1.Zettel.OpenWorkspace:output_type -> zettel.v1.OpenWorkspaceResponse
-	241, // 241: zettel.v1.Zettel.ListWorkspaceTranscripts:output_type -> zettel.v1.ListWorkspaceTranscriptsResponse
-	242, // 242: zettel.v1.Zettel.BindWorkspaceSession:output_type -> zettel.v1.BindWorkspaceSessionResponse
-	243, // 243: zettel.v1.Zettel.WithdrawWorkspaceFinish:output_type -> zettel.v1.WithdrawWorkspaceFinishResponse
-	244, // 244: zettel.v1.Zettel.KillWorkspace:output_type -> zettel.v1.KillWorkspaceResponse
-	245, // 245: zettel.v1.Zettel.FinishWorkspace:output_type -> zettel.v1.FinishWorkspaceResponse
-	246, // 246: zettel.v1.Zettel.CompactWorkspace:output_type -> zettel.v1.CompactWorkspaceResponse
-	247, // 247: zettel.v1.Zettel.SetWorkspaceModel:output_type -> zettel.v1.SetWorkspaceModelResponse
-	248, // 248: zettel.v1.Zettel.SetWorkspaceOneShot:output_type -> zettel.v1.SetWorkspaceOneShotResponse
-	249, // 249: zettel.v1.Zettel.SetWorkspaceCorrespondence:output_type -> zettel.v1.SetWorkspaceCorrespondenceResponse
-	250, // 250: zettel.v1.Zettel.ChangeWorkspaceLinks:output_type -> zettel.v1.ChangeWorkspaceLinksResponse
-	251, // 251: zettel.v1.Zettel.SetWorkspaceName:output_type -> zettel.v1.SetWorkspaceNameResponse
-	252, // 252: zettel.v1.Zettel.SetWorkspaceSummary:output_type -> zettel.v1.SetWorkspaceSummaryResponse
-	253, // 253: zettel.v1.Zettel.SetWorkspaceActivity:output_type -> zettel.v1.SetWorkspaceActivityResponse
-	254, // 254: zettel.v1.Zettel.ReportUnconfiguredFeature:output_type -> zettel.v1.ReportUnconfiguredFeatureResponse
-	255, // 255: zettel.v1.Zettel.RestartWorkspace:output_type -> zettel.v1.RestartWorkspaceResponse
-	256, // 256: zettel.v1.Zettel.ParkWorkspace:output_type -> zettel.v1.ParkWorkspaceResponse
-	257, // 257: zettel.v1.Zettel.SetWorkspacePriority:output_type -> zettel.v1.SetWorkspacePriorityResponse
-	258, // 258: zettel.v1.Zettel.SetWorkspaceBacklogged:output_type -> zettel.v1.SetWorkspaceBackloggedResponse
-	259, // 259: zettel.v1.Zettel.SetWorkspaceDisabled:output_type -> zettel.v1.SetWorkspaceDisabledResponse
-	260, // 260: zettel.v1.Zettel.SendBackloggedKeepalives:output_type -> zettel.v1.SendBackloggedKeepalivesResponse
-	261, // 261: zettel.v1.Zettel.SetWorkspaceParent:output_type -> zettel.v1.SetWorkspaceParentResponse
-	262, // 262: zettel.v1.Zettel.SwapWorkspaces:output_type -> zettel.v1.SwapWorkspacesResponse
-	263, // 263: zettel.v1.Zettel.MoveWorkspace:output_type -> zettel.v1.MoveWorkspaceResponse
-	264, // 264: zettel.v1.Zettel.UpdateSidebarView:output_type -> zettel.v1.UpdateSidebarViewResponse
-	265, // 265: zettel.v1.Zettel.ArrangeSidebar:output_type -> zettel.v1.ArrangeSidebarResponse
-	266, // 266: zettel.v1.Zettel.GetSidebarArrangement:output_type -> zettel.v1.GetSidebarArrangementResponse
-	267, // 267: zettel.v1.Zettel.CreateTask:output_type -> zettel.v1.CreateTaskResponse
-	268, // 268: zettel.v1.Zettel.UpdateTask:output_type -> zettel.v1.UpdateTaskResponse
-	269, // 269: zettel.v1.Zettel.AssignWorkspaceTask:output_type -> zettel.v1.AssignWorkspaceTaskResponse
-	270, // 270: zettel.v1.Zettel.ShowSidebarApp:output_type -> zettel.v1.ShowSidebarAppResponse
-	271, // 271: zettel.v1.Zettel.CreateThread:output_type -> zettel.v1.CreateThreadResponse
-	272, // 272: zettel.v1.Zettel.RequestNewThread:output_type -> zettel.v1.RequestNewThreadResponse
-	273, // 273: zettel.v1.Zettel.WatchChat:output_type -> zettel.v1.WatchChatResponse
-	274, // 274: zettel.v1.Zettel.SwitchChatSibling:output_type -> zettel.v1.SwitchChatSiblingResponse
-	275, // 275: zettel.v1.Zettel.ShowChatNode:output_type -> zettel.v1.ShowChatNodeResponse
-	276, // 276: zettel.v1.Zettel.ReportChatSightings:output_type -> zettel.v1.ReportChatSightingsResponse
-	277, // 277: zettel.v1.Zettel.SelectChatText:output_type -> zettel.v1.SelectChatTextResponse
-	278, // 278: zettel.v1.Zettel.SearchChats:output_type -> zettel.v1.SearchChatsResponse
-	279, // 279: zettel.v1.Zettel.WatchTopbar:output_type -> zettel.v1.WatchTopbarResponse
-	280, // 280: zettel.v1.Zettel.SetModel:output_type -> zettel.v1.SetModelResponse
-	281, // 281: zettel.v1.Zettel.SetDefaultModel:output_type -> zettel.v1.SetDefaultModelResponse
-	282, // 282: zettel.v1.Zettel.SetEffort:output_type -> zettel.v1.SetEffortResponse
-	283, // 283: zettel.v1.Zettel.UpdateRemoteControlMode:output_type -> zettel.v1.UpdateRemoteControlModeResponse
-	284, // 284: zettel.v1.Zettel.UpdateTreeWrapColumns:output_type -> zettel.v1.UpdateTreeWrapColumnsResponse
-	285, // 285: zettel.v1.Zettel.UpdateQueueBypassMode:output_type -> zettel.v1.UpdateQueueBypassModeResponse
-	286, // 286: zettel.v1.Zettel.SetPermissionMode:output_type -> zettel.v1.SetPermissionModeResponse
-	287, // 287: zettel.v1.Zettel.SelectAccount:output_type -> zettel.v1.SelectAccountResponse
-	288, // 288: zettel.v1.Zettel.WatchFooter:output_type -> zettel.v1.WatchFooterResponse
-	289, // 289: zettel.v1.Zettel.SetFooterPanel:output_type -> zettel.v1.SetFooterPanelResponse
-	290, // 290: zettel.v1.Zettel.UpdateHeldPrompt:output_type -> zettel.v1.UpdateHeldPromptResponse
-	291, // 291: zettel.v1.Zettel.EditHeldPrompt:output_type -> zettel.v1.EditHeldPromptResponse
-	292, // 292: zettel.v1.Zettel.FoldHeldPrompt:output_type -> zettel.v1.FoldHeldPromptResponse
-	293, // 293: zettel.v1.Zettel.UpdateClassifierPrompt:output_type -> zettel.v1.UpdateClassifierPromptResponse
-	294, // 294: zettel.v1.Zettel.AnswerMergeQueueOffer:output_type -> zettel.v1.AnswerMergeQueueOfferResponse
-	295, // 295: zettel.v1.Zettel.UpdateShutdownSchedule:output_type -> zettel.v1.UpdateShutdownScheduleResponse
-	296, // 296: zettel.v1.Zettel.Deploy:output_type -> zettel.v1.DeployResponse
-	297, // 297: zettel.v1.Zettel.UpdateMergeQueue:output_type -> zettel.v1.UpdateMergeQueueResponse
-	298, // 298: zettel.v1.Zettel.UpdateDeployHold:output_type -> zettel.v1.UpdateDeployHoldResponse
-	299, // 299: zettel.v1.Zettel.UpdateProductionPause:output_type -> zettel.v1.UpdateProductionPauseResponse
-	300, // 300: zettel.v1.Zettel.RunProductionCheck:output_type -> zettel.v1.RunProductionCheckResponse
-	301, // 301: zettel.v1.Zettel.RollOutLanding:output_type -> zettel.v1.RollOutLandingResponse
-	302, // 302: zettel.v1.Zettel.PruneStorage:output_type -> zettel.v1.PruneStorageResponse
-	303, // 303: zettel.v1.Zettel.ReapWorktrees:output_type -> zettel.v1.ReapWorktreesResponse
-	304, // 304: zettel.v1.Zettel.AwaitIdle:output_type -> zettel.v1.AwaitIdleResponse
-	305, // 305: zettel.v1.Zettel.DaemonHealth:output_type -> zettel.v1.DaemonHealthResponse
-	306, // 306: zettel.v1.Zettel.SessionHealth:output_type -> zettel.v1.SessionHealthResponse
-	307, // 307: zettel.v1.Zettel.ClientLog:output_type -> zettel.v1.ClientLogResponse
-	308, // 308: zettel.v1.Zettel.ReportLatencies:output_type -> zettel.v1.ReportLatenciesResponse
-	309, // 309: zettel.v1.Zettel.ReportVendorSpend:output_type -> zettel.v1.ReportVendorSpendResponse
-	310, // 310: zettel.v1.Zettel.UpdatePersistentWifiMode:output_type -> zettel.v1.UpdatePersistentWifiModeResponse
-	311, // 311: zettel.v1.Zettel.ReportDesktopBannerClicked:output_type -> zettel.v1.ReportDesktopBannerClickedResponse
-	312, // 312: zettel.v1.Zettel.RegisterWorkspace:output_type -> zettel.v1.RegisterWorkspaceResponse
-	313, // 313: zettel.v1.Zettel.RegisterWorkspaces:output_type -> zettel.v1.RegisterWorkspacesResponse
-	314, // 314: zettel.v1.Zettel.SelectWorkspace:output_type -> zettel.v1.SelectWorkspaceResponse
-	315, // 315: zettel.v1.Zettel.ReportUserInteraction:output_type -> zettel.v1.ReportUserInteractionResponse
-	316, // 316: zettel.v1.Zettel.ReportPageUnloading:output_type -> zettel.v1.ReportPageUnloadingResponse
-	317, // 317: zettel.v1.Zettel.ReportPageState:output_type -> zettel.v1.ReportPageStateResponse
-	318, // 318: zettel.v1.Zettel.AdmitSparePage:output_type -> zettel.v1.AdmitSparePageResponse
-	319, // 319: zettel.v1.Zettel.ReportEditorFocus:output_type -> zettel.v1.ReportEditorFocusResponse
-	320, // 320: zettel.v1.Zettel.WatchHostWorkspace:output_type -> zettel.v1.WatchHostWorkspaceResponse
-	321, // 321: zettel.v1.Zettel.WatchDaemon:output_type -> zettel.v1.WatchDaemonResponse
-	322, // 322: zettel.v1.Zettel.OpenTabs:output_type -> zettel.v1.OpenTabsResponse
-	323, // 323: zettel.v1.Zettel.AdoptHostWorkspace:output_type -> zettel.v1.AdoptHostWorkspaceResponse
-	324, // 324: zettel.v1.Zettel.AcceptHandedWorkspace:output_type -> zettel.v1.AcceptHandedWorkspaceResponse
-	325, // 325: zettel.v1.Zettel.HoldForkPoint:output_type -> zettel.v1.HoldForkPointResponse
-	326, // 326: zettel.v1.Zettel.ReleaseForkPoint:output_type -> zettel.v1.ReleaseForkPointResponse
-	327, // 327: zettel.v1.Zettel.RelayEditor:output_type -> zettel.v1.RelayEditorResponse
-	328, // 328: zettel.v1.Zettel.RelayEditorFocus:output_type -> zettel.v1.RelayEditorFocusResponse
-	329, // 329: zettel.v1.Zettel.ListSlashCommands:output_type -> zettel.v1.ListSlashCommandsResponse
-	330, // 330: zettel.v1.Zettel.ListSlackChannels:output_type -> zettel.v1.ListSlackChannelsResponse
-	331, // 331: zettel.v1.Zettel.ReportComposerSelection:output_type -> zettel.v1.ReportComposerSelectionResponse
-	332, // 332: zettel.v1.Zettel.WatchWebWorkspace:output_type -> zettel.v1.WatchWebWorkspaceResponse
-	333, // 333: zettel.v1.Zettel.OpenLogin:output_type -> zettel.v1.OpenLoginResponse
-	334, // 334: zettel.v1.Zettel.WatchLoginTerminal:output_type -> zettel.v1.LoginTerminalOutput
-	335, // 335: zettel.v1.Zettel.SendLoginInput:output_type -> zettel.v1.SendLoginInputResponse
-	336, // 336: zettel.v1.Zettel.CloseLogin:output_type -> zettel.v1.CloseLoginResponse
-	337, // 337: zettel.v1.Zettel.OpenExternal:output_type -> zettel.v1.OpenExternalResponse
-	338, // 338: zettel.v1.Zettel.OpenInEditor:output_type -> zettel.v1.OpenInEditorResponse
-	339, // 339: zettel.v1.Zettel.SelectInEditor:output_type -> zettel.v1.SelectInEditorResponse
-	340, // 340: zettel.v1.Zettel.FindPullRequestOwner:output_type -> zettel.v1.FindPullRequestOwnerResponse
-	341, // 341: zettel.v1.Zettel.LoadPageInEditor:output_type -> zettel.v1.LoadPageInEditorResponse
-	342, // 342: zettel.v1.Zettel.RelaySidebarPopup:output_type -> zettel.v1.RelaySidebarPopupResponse
-	343, // 343: zettel.v1.Zettel.ReplyToSidebarPopup:output_type -> zettel.v1.ReplyToSidebarPopupResponse
-	344, // 344: zettel.v1.Zettel.WatchSidebarPopups:output_type -> zettel.v1.WatchSidebarPopupsResponse
-	345, // 345: zettel.v1.Zettel.WatchSidebarPopupReplies:output_type -> zettel.v1.WatchSidebarPopupRepliesResponse
-	346, // 346: zettel.v1.Zettel.WatchSidebarTextScale:output_type -> zettel.v1.WatchSidebarTextScaleResponse
-	347, // 347: zettel.v1.Zettel.AdoptWebWorkspace:output_type -> zettel.v1.AdoptWebWorkspaceResponse
-	348, // 348: zettel.v1.Zettel.WatchPage:output_type -> zettel.v1.WatchPageResponse
-	349, // 349: zettel.v1.Zettel.SubscribePage:output_type -> zettel.v1.SubscribePageResponse
-	350, // 350: zettel.v1.Zettel.UnsubscribePage:output_type -> zettel.v1.UnsubscribePageResponse
-	351, // 351: zettel.v1.Zettel.ReportPageDrawn:output_type -> zettel.v1.ReportPageDrawnResponse
-	352, // 352: zettel.v1.Zettel.DismissNewsDigest:output_type -> zettel.v1.DismissNewsDigestResponse
-	353, // 353: zettel.v1.Zettel.RefreshNewsDigest:output_type -> zettel.v1.RefreshNewsDigestResponse
-	354, // 354: zettel.v1.Zettel.GetWorkspaceStatus:output_type -> zettel.v1.GetWorkspaceStatusResponse
-	355, // 355: zettel.v1.Zettel.GetMergeQueueStatus:output_type -> zettel.v1.GetMergeQueueStatusResponse
-	356, // 356: zettel.v1.Zettel.GetMergeQueueSummary:output_type -> zettel.v1.GetMergeQueueSummaryResponse
-	357, // 357: zettel.v1.Zettel.ListMergeLandings:output_type -> zettel.v1.ListMergeLandingsResponse
-	358, // 358: zettel.v1.Zettel.RecordDirectLanding:output_type -> zettel.v1.RecordDirectLandingResponse
-	359, // 359: zettel.v1.Zettel.ListLogSites:output_type -> zettel.v1.ListLogSitesResponse
-	360, // 360: zettel.v1.Zettel.UpdateProductionCheck:output_type -> zettel.v1.UpdateProductionCheckResponse
-	361, // 361: zettel.v1.Zettel.FindWorkspaces:output_type -> zettel.v1.FindWorkspacesResponse
-	362, // 362: zettel.v1.Zettel.LocateWorkspace:output_type -> zettel.v1.LocateWorkspaceResponse
-	363, // 363: zettel.v1.Zettel.SubscribeWorkspace:output_type -> zettel.v1.SubscribeWorkspaceResponse
-	364, // 364: zettel.v1.Zettel.UnsubscribeWorkspace:output_type -> zettel.v1.UnsubscribeWorkspaceResponse
-	365, // 365: zettel.v1.Zettel.PromptWorkspaces:output_type -> zettel.v1.PromptWorkspacesResponse
-	366, // 366: zettel.v1.Zettel.GatherWorkspaces:output_type -> zettel.v1.GatherWorkspacesResponse
-	367, // 367: zettel.v1.Zettel.GetGatherStatus:output_type -> zettel.v1.GetGatherStatusResponse
-	368, // 368: zettel.v1.Zettel.SubscribeMergeQueue:output_type -> zettel.v1.SubscribeMergeQueueResponse
-	369, // 369: zettel.v1.Zettel.UnsubscribeMergeQueue:output_type -> zettel.v1.UnsubscribeMergeQueueResponse
-	370, // 370: zettel.v1.Zettel.RequeueMerge:output_type -> zettel.v1.RequeueMergeResponse
-	371, // 371: zettel.v1.Zettel.DiscardMerge:output_type -> zettel.v1.DiscardMergeResponse
-	372, // 372: zettel.v1.Zettel.SubscribePullRequest:output_type -> zettel.v1.SubscribePullRequestResponse
-	373, // 373: zettel.v1.Zettel.UnsubscribePullRequest:output_type -> zettel.v1.UnsubscribePullRequestResponse
-	374, // 374: zettel.v1.Zettel.ListPullRequestSubscriptions:output_type -> zettel.v1.ListPullRequestSubscriptionsResponse
-	375, // 375: zettel.v1.Zettel.CommentOnPullRequest:output_type -> zettel.v1.CommentOnPullRequestResponse
-	376, // 376: zettel.v1.Zettel.SubscribeGithubMergeQueue:output_type -> zettel.v1.SubscribeGithubMergeQueueResponse
-	377, // 377: zettel.v1.Zettel.UnsubscribeGithubMergeQueue:output_type -> zettel.v1.UnsubscribeGithubMergeQueueResponse
-	378, // 378: zettel.v1.Zettel.ListGithubMergeQueueSubscriptions:output_type -> zettel.v1.ListGithubMergeQueueSubscriptionsResponse
-	379, // 379: zettel.v1.Zettel.SubscribeGithubWorkflowRun:output_type -> zettel.v1.SubscribeGithubWorkflowRunResponse
-	380, // 380: zettel.v1.Zettel.UnsubscribeGithubWorkflowRun:output_type -> zettel.v1.UnsubscribeGithubWorkflowRunResponse
-	381, // 381: zettel.v1.Zettel.ListGithubWorkflowRunSubscriptions:output_type -> zettel.v1.ListGithubWorkflowRunSubscriptionsResponse
-	382, // 382: zettel.v1.Zettel.SubscribeSlackThread:output_type -> zettel.v1.SubscribeSlackThreadResponse
-	383, // 383: zettel.v1.Zettel.UnsubscribeSlackThread:output_type -> zettel.v1.UnsubscribeSlackThreadResponse
-	384, // 384: zettel.v1.Zettel.SetSlackThreadMode:output_type -> zettel.v1.SetSlackThreadModeResponse
-	385, // 385: zettel.v1.Zettel.ListSlackThreadSubscriptions:output_type -> zettel.v1.ListSlackThreadSubscriptionsResponse
-	386, // 386: zettel.v1.Zettel.ReadSlackThread:output_type -> zettel.v1.ReadSlackThreadResponse
-	387, // 387: zettel.v1.Zettel.PostToSlackThread:output_type -> zettel.v1.PostToSlackThreadResponse
-	388, // 388: zettel.v1.Zettel.GetSlackStatus:output_type -> zettel.v1.GetSlackStatusResponse
-	389, // 389: zettel.v1.Zettel.UpdateSlackReactionSettings:output_type -> zettel.v1.UpdateSlackReactionSettingsResponse
-	390, // 390: zettel.v1.Zettel.NotifyWorkspace:output_type -> zettel.v1.NotifyWorkspaceResponse
-	391, // 391: zettel.v1.Zettel.PassColdGate:output_type -> zettel.v1.PassColdGateResponse
-	392, // 392: zettel.v1.Zettel.KeepLiveWorkspace:output_type -> zettel.v1.KeepLiveWorkspaceResponse
-	393, // 393: zettel.v1.Zettel.RunTests:output_type -> zettel.v1.RunTestsResponse
-	394, // 394: zettel.v1.Zettel.RunRedundancy:output_type -> zettel.v1.RunRedundancyResponse
-	395, // 395: zettel.v1.Zettel.WatchRedundancy:output_type -> zettel.v1.WatchRedundancyResponse
-	396, // 396: zettel.v1.Zettel.GetTestGovernor:output_type -> zettel.v1.GetTestGovernorResponse
-	397, // 397: zettel.v1.Zettel.UpdateTestGovernor:output_type -> zettel.v1.UpdateTestGovernorResponse
-	398, // 398: zettel.v1.Zettel.EvaluateInEditor:output_type -> zettel.v1.EvaluateInEditorResponse
-	399, // 399: zettel.v1.Zettel.AnswerEditorEvaluation:output_type -> zettel.v1.AnswerEditorEvaluationResponse
-	200, // [200:400] is the sub-list for method output_type
-	0,   // [0:200] is the sub-list for method input_type
+	7,   // 7: zettel.v1.Zettel.ReadMergeTestsRunTests:input_type -> zettel.v1.ReadMergeTestsRunTestsRequest
+	8,   // 8: zettel.v1.Zettel.AdjustFeedTextScale:input_type -> zettel.v1.AdjustFeedTextScaleRequest
+	9,   // 9: zettel.v1.Zettel.SetFeedTextScale:input_type -> zettel.v1.SetFeedTextScaleRequest
+	10,  // 10: zettel.v1.Zettel.SetSidebarTextScale:input_type -> zettel.v1.SetSidebarTextScaleRequest
+	11,  // 11: zettel.v1.Zettel.OpenFeedImage:input_type -> zettel.v1.OpenFeedImageRequest
+	12,  // 12: zettel.v1.Zettel.CloseFeedImage:input_type -> zettel.v1.CloseFeedImageRequest
+	13,  // 13: zettel.v1.Zettel.RequestCommandSupport:input_type -> zettel.v1.RequestCommandSupportRequest
+	14,  // 14: zettel.v1.Zettel.OpenFeed:input_type -> zettel.v1.OpenFeedRequest
+	15,  // 15: zettel.v1.Zettel.WatchFeed:input_type -> zettel.v1.WatchFeedRequest
+	16,  // 16: zettel.v1.Zettel.WatchWorkspaceMentions:input_type -> zettel.v1.WatchWorkspaceMentionsRequest
+	17,  // 17: zettel.v1.Zettel.GetFeedPage:input_type -> zettel.v1.GetFeedPageRequest
+	18,  // 18: zettel.v1.Zettel.LoadFeedThrough:input_type -> zettel.v1.LoadFeedThroughRequest
+	19,  // 19: zettel.v1.Zettel.Interrupt:input_type -> zettel.v1.InterruptRequest
+	20,  // 20: zettel.v1.Zettel.RetryVendorError:input_type -> zettel.v1.RetryVendorErrorRequest
+	21,  // 21: zettel.v1.Zettel.InspectChessBoardSquare:input_type -> zettel.v1.InspectChessBoardSquareRequest
+	22,  // 22: zettel.v1.Zettel.PlanRollback:input_type -> zettel.v1.PlanRollbackRequest
+	23,  // 23: zettel.v1.Zettel.RollBack:input_type -> zettel.v1.RollBackRequest
+	24,  // 24: zettel.v1.Zettel.ListRollbackPrompts:input_type -> zettel.v1.ListRollbackPromptsRequest
+	25,  // 25: zettel.v1.Zettel.AnswerPermission:input_type -> zettel.v1.AnswerPermissionRequest
+	26,  // 26: zettel.v1.Zettel.AnswerQuestion:input_type -> zettel.v1.AnswerQuestionRequest
+	27,  // 27: zettel.v1.Zettel.UpdateQuestionDraft:input_type -> zettel.v1.UpdateQuestionDraftRequest
+	28,  // 28: zettel.v1.Zettel.AnswerColdGate:input_type -> zettel.v1.AnswerColdGateRequest
+	29,  // 29: zettel.v1.Zettel.WatchWorkspaceRoster:input_type -> zettel.v1.WatchWorkspaceRosterRequest
+	30,  // 30: zettel.v1.Zettel.ListMergedWorkspaces:input_type -> zettel.v1.ListMergedWorkspacesRequest
+	31,  // 31: zettel.v1.Zettel.GetMemoryOverview:input_type -> zettel.v1.GetMemoryOverviewRequest
+	32,  // 32: zettel.v1.Zettel.GetWorkspaceMemory:input_type -> zettel.v1.GetWorkspaceMemoryRequest
+	33,  // 33: zettel.v1.Zettel.CreateWorkspace:input_type -> zettel.v1.CreateWorkspaceRequest
+	34,  // 34: zettel.v1.Zettel.ValidateWorkspaceName:input_type -> zettel.v1.ValidateWorkspaceNameRequest
+	35,  // 35: zettel.v1.Zettel.ReportCreatePrompt:input_type -> zettel.v1.ReportCreatePromptRequest
+	36,  // 36: zettel.v1.Zettel.ListCreationModels:input_type -> zettel.v1.ListCreationModelsRequest
+	37,  // 37: zettel.v1.Zettel.RegisterRepository:input_type -> zettel.v1.RegisterRepositoryRequest
+	38,  // 38: zettel.v1.Zettel.ForgetRepository:input_type -> zettel.v1.ForgetRepositoryRequest
+	39,  // 39: zettel.v1.Zettel.CreateProject:input_type -> zettel.v1.CreateProjectRequest
+	40,  // 40: zettel.v1.Zettel.RequestAddRepository:input_type -> zettel.v1.RequestAddRepositoryRequest
+	41,  // 41: zettel.v1.Zettel.OpenWorkspace:input_type -> zettel.v1.OpenWorkspaceRequest
+	42,  // 42: zettel.v1.Zettel.ListWorkspaceTranscripts:input_type -> zettel.v1.ListWorkspaceTranscriptsRequest
+	43,  // 43: zettel.v1.Zettel.BindWorkspaceSession:input_type -> zettel.v1.BindWorkspaceSessionRequest
+	44,  // 44: zettel.v1.Zettel.WithdrawWorkspaceFinish:input_type -> zettel.v1.WithdrawWorkspaceFinishRequest
+	45,  // 45: zettel.v1.Zettel.KillWorkspace:input_type -> zettel.v1.KillWorkspaceRequest
+	46,  // 46: zettel.v1.Zettel.FinishWorkspace:input_type -> zettel.v1.FinishWorkspaceRequest
+	47,  // 47: zettel.v1.Zettel.CompactWorkspace:input_type -> zettel.v1.CompactWorkspaceRequest
+	48,  // 48: zettel.v1.Zettel.SetWorkspaceModel:input_type -> zettel.v1.SetWorkspaceModelRequest
+	49,  // 49: zettel.v1.Zettel.SetWorkspaceOneShot:input_type -> zettel.v1.SetWorkspaceOneShotRequest
+	50,  // 50: zettel.v1.Zettel.SetWorkspaceCorrespondence:input_type -> zettel.v1.SetWorkspaceCorrespondenceRequest
+	51,  // 51: zettel.v1.Zettel.ChangeWorkspaceLinks:input_type -> zettel.v1.ChangeWorkspaceLinksRequest
+	52,  // 52: zettel.v1.Zettel.SetWorkspaceName:input_type -> zettel.v1.SetWorkspaceNameRequest
+	53,  // 53: zettel.v1.Zettel.SetWorkspaceSummary:input_type -> zettel.v1.SetWorkspaceSummaryRequest
+	54,  // 54: zettel.v1.Zettel.SetWorkspaceActivity:input_type -> zettel.v1.SetWorkspaceActivityRequest
+	55,  // 55: zettel.v1.Zettel.ReportUnconfiguredFeature:input_type -> zettel.v1.ReportUnconfiguredFeatureRequest
+	56,  // 56: zettel.v1.Zettel.RestartWorkspace:input_type -> zettel.v1.RestartWorkspaceRequest
+	57,  // 57: zettel.v1.Zettel.ParkWorkspace:input_type -> zettel.v1.ParkWorkspaceRequest
+	58,  // 58: zettel.v1.Zettel.SetWorkspacePriority:input_type -> zettel.v1.SetWorkspacePriorityRequest
+	59,  // 59: zettel.v1.Zettel.SetWorkspaceBacklogged:input_type -> zettel.v1.SetWorkspaceBackloggedRequest
+	60,  // 60: zettel.v1.Zettel.SetWorkspaceDisabled:input_type -> zettel.v1.SetWorkspaceDisabledRequest
+	61,  // 61: zettel.v1.Zettel.SendBackloggedKeepalives:input_type -> zettel.v1.SendBackloggedKeepalivesRequest
+	62,  // 62: zettel.v1.Zettel.SetWorkspaceParent:input_type -> zettel.v1.SetWorkspaceParentRequest
+	63,  // 63: zettel.v1.Zettel.SwapWorkspaces:input_type -> zettel.v1.SwapWorkspacesRequest
+	64,  // 64: zettel.v1.Zettel.MoveWorkspace:input_type -> zettel.v1.MoveWorkspaceRequest
+	65,  // 65: zettel.v1.Zettel.UpdateSidebarView:input_type -> zettel.v1.UpdateSidebarViewRequest
+	66,  // 66: zettel.v1.Zettel.ArrangeSidebar:input_type -> zettel.v1.ArrangeSidebarRequest
+	67,  // 67: zettel.v1.Zettel.GetSidebarArrangement:input_type -> zettel.v1.GetSidebarArrangementRequest
+	68,  // 68: zettel.v1.Zettel.CreateTask:input_type -> zettel.v1.CreateTaskRequest
+	69,  // 69: zettel.v1.Zettel.UpdateTask:input_type -> zettel.v1.UpdateTaskRequest
+	70,  // 70: zettel.v1.Zettel.AssignWorkspaceTask:input_type -> zettel.v1.AssignWorkspaceTaskRequest
+	71,  // 71: zettel.v1.Zettel.ShowSidebarApp:input_type -> zettel.v1.ShowSidebarAppRequest
+	72,  // 72: zettel.v1.Zettel.CreateThread:input_type -> zettel.v1.CreateThreadRequest
+	73,  // 73: zettel.v1.Zettel.RequestNewThread:input_type -> zettel.v1.RequestNewThreadRequest
+	74,  // 74: zettel.v1.Zettel.WatchChat:input_type -> zettel.v1.WatchChatRequest
+	75,  // 75: zettel.v1.Zettel.SwitchChatSibling:input_type -> zettel.v1.SwitchChatSiblingRequest
+	76,  // 76: zettel.v1.Zettel.ShowChatNode:input_type -> zettel.v1.ShowChatNodeRequest
+	77,  // 77: zettel.v1.Zettel.ReportChatSightings:input_type -> zettel.v1.ReportChatSightingsRequest
+	78,  // 78: zettel.v1.Zettel.SelectChatText:input_type -> zettel.v1.SelectChatTextRequest
+	79,  // 79: zettel.v1.Zettel.SearchChats:input_type -> zettel.v1.SearchChatsRequest
+	80,  // 80: zettel.v1.Zettel.WatchTopbar:input_type -> zettel.v1.WatchTopbarRequest
+	81,  // 81: zettel.v1.Zettel.SetModel:input_type -> zettel.v1.SetModelRequest
+	82,  // 82: zettel.v1.Zettel.SetDefaultModel:input_type -> zettel.v1.SetDefaultModelRequest
+	83,  // 83: zettel.v1.Zettel.SetEffort:input_type -> zettel.v1.SetEffortRequest
+	84,  // 84: zettel.v1.Zettel.UpdateRemoteControlMode:input_type -> zettel.v1.UpdateRemoteControlModeRequest
+	85,  // 85: zettel.v1.Zettel.UpdateTreeWrapColumns:input_type -> zettel.v1.UpdateTreeWrapColumnsRequest
+	86,  // 86: zettel.v1.Zettel.UpdateQueueBypassMode:input_type -> zettel.v1.UpdateQueueBypassModeRequest
+	87,  // 87: zettel.v1.Zettel.SetPermissionMode:input_type -> zettel.v1.SetPermissionModeRequest
+	88,  // 88: zettel.v1.Zettel.SelectAccount:input_type -> zettel.v1.SelectAccountRequest
+	89,  // 89: zettel.v1.Zettel.WatchFooter:input_type -> zettel.v1.WatchFooterRequest
+	90,  // 90: zettel.v1.Zettel.SetFooterPanel:input_type -> zettel.v1.SetFooterPanelRequest
+	91,  // 91: zettel.v1.Zettel.UpdateHeldPrompt:input_type -> zettel.v1.UpdateHeldPromptRequest
+	92,  // 92: zettel.v1.Zettel.EditHeldPrompt:input_type -> zettel.v1.EditHeldPromptRequest
+	93,  // 93: zettel.v1.Zettel.FoldHeldPrompt:input_type -> zettel.v1.FoldHeldPromptRequest
+	94,  // 94: zettel.v1.Zettel.UpdateClassifierPrompt:input_type -> zettel.v1.UpdateClassifierPromptRequest
+	95,  // 95: zettel.v1.Zettel.AnswerMergeQueueOffer:input_type -> zettel.v1.AnswerMergeQueueOfferRequest
+	96,  // 96: zettel.v1.Zettel.UpdateShutdownSchedule:input_type -> zettel.v1.UpdateShutdownScheduleRequest
+	97,  // 97: zettel.v1.Zettel.Deploy:input_type -> zettel.v1.DeployRequest
+	98,  // 98: zettel.v1.Zettel.UpdateMergeQueue:input_type -> zettel.v1.UpdateMergeQueueRequest
+	99,  // 99: zettel.v1.Zettel.UpdateDeployHold:input_type -> zettel.v1.UpdateDeployHoldRequest
+	100, // 100: zettel.v1.Zettel.UpdateProductionPause:input_type -> zettel.v1.UpdateProductionPauseRequest
+	101, // 101: zettel.v1.Zettel.RunProductionCheck:input_type -> zettel.v1.RunProductionCheckRequest
+	102, // 102: zettel.v1.Zettel.RollOutLanding:input_type -> zettel.v1.RollOutLandingRequest
+	103, // 103: zettel.v1.Zettel.PruneStorage:input_type -> zettel.v1.PruneStorageRequest
+	104, // 104: zettel.v1.Zettel.ReapWorktrees:input_type -> zettel.v1.ReapWorktreesRequest
+	105, // 105: zettel.v1.Zettel.AwaitIdle:input_type -> zettel.v1.AwaitIdleRequest
+	106, // 106: zettel.v1.Zettel.DaemonHealth:input_type -> zettel.v1.DaemonHealthRequest
+	107, // 107: zettel.v1.Zettel.SessionHealth:input_type -> zettel.v1.SessionHealthRequest
+	108, // 108: zettel.v1.Zettel.ClientLog:input_type -> zettel.v1.ClientLogRequest
+	109, // 109: zettel.v1.Zettel.ReportLatencies:input_type -> zettel.v1.ReportLatenciesRequest
+	110, // 110: zettel.v1.Zettel.ReportVendorSpend:input_type -> zettel.v1.ReportVendorSpendRequest
+	111, // 111: zettel.v1.Zettel.UpdatePersistentWifiMode:input_type -> zettel.v1.UpdatePersistentWifiModeRequest
+	112, // 112: zettel.v1.Zettel.ReportDesktopBannerClicked:input_type -> zettel.v1.ReportDesktopBannerClickedRequest
+	113, // 113: zettel.v1.Zettel.RegisterWorkspace:input_type -> zettel.v1.RegisterWorkspaceRequest
+	114, // 114: zettel.v1.Zettel.RegisterWorkspaces:input_type -> zettel.v1.RegisterWorkspacesRequest
+	115, // 115: zettel.v1.Zettel.SelectWorkspace:input_type -> zettel.v1.SelectWorkspaceRequest
+	116, // 116: zettel.v1.Zettel.ReportUserInteraction:input_type -> zettel.v1.ReportUserInteractionRequest
+	117, // 117: zettel.v1.Zettel.ReportPageUnloading:input_type -> zettel.v1.ReportPageUnloadingRequest
+	118, // 118: zettel.v1.Zettel.ReportPageState:input_type -> zettel.v1.ReportPageStateRequest
+	119, // 119: zettel.v1.Zettel.AdmitSparePage:input_type -> zettel.v1.AdmitSparePageRequest
+	120, // 120: zettel.v1.Zettel.ReportEditorFocus:input_type -> zettel.v1.ReportEditorFocusRequest
+	121, // 121: zettel.v1.Zettel.WatchHostWorkspace:input_type -> zettel.v1.WatchHostWorkspaceRequest
+	122, // 122: zettel.v1.Zettel.WatchDaemon:input_type -> zettel.v1.WatchDaemonRequest
+	123, // 123: zettel.v1.Zettel.OpenTabs:input_type -> zettel.v1.OpenTabsRequest
+	124, // 124: zettel.v1.Zettel.AdoptHostWorkspace:input_type -> zettel.v1.AdoptHostWorkspaceRequest
+	125, // 125: zettel.v1.Zettel.AcceptHandedWorkspace:input_type -> zettel.v1.AcceptHandedWorkspaceRequest
+	126, // 126: zettel.v1.Zettel.HoldForkPoint:input_type -> zettel.v1.HoldForkPointRequest
+	127, // 127: zettel.v1.Zettel.ReleaseForkPoint:input_type -> zettel.v1.ReleaseForkPointRequest
+	128, // 128: zettel.v1.Zettel.RelayEditor:input_type -> zettel.v1.RelayEditorRequest
+	129, // 129: zettel.v1.Zettel.RelayEditorFocus:input_type -> zettel.v1.RelayEditorFocusRequest
+	130, // 130: zettel.v1.Zettel.ListSlashCommands:input_type -> zettel.v1.ListSlashCommandsRequest
+	131, // 131: zettel.v1.Zettel.ListSlackChannels:input_type -> zettel.v1.ListSlackChannelsRequest
+	132, // 132: zettel.v1.Zettel.ReportComposerSelection:input_type -> zettel.v1.ReportComposerSelectionRequest
+	133, // 133: zettel.v1.Zettel.WatchWebWorkspace:input_type -> zettel.v1.WatchWebWorkspaceRequest
+	134, // 134: zettel.v1.Zettel.OpenLogin:input_type -> zettel.v1.OpenLoginRequest
+	135, // 135: zettel.v1.Zettel.WatchLoginTerminal:input_type -> zettel.v1.WatchLoginTerminalRequest
+	136, // 136: zettel.v1.Zettel.SendLoginInput:input_type -> zettel.v1.SendLoginInputRequest
+	137, // 137: zettel.v1.Zettel.CloseLogin:input_type -> zettel.v1.CloseLoginRequest
+	138, // 138: zettel.v1.Zettel.OpenExternal:input_type -> zettel.v1.OpenExternalRequest
+	139, // 139: zettel.v1.Zettel.OpenInEditor:input_type -> zettel.v1.OpenInEditorRequest
+	140, // 140: zettel.v1.Zettel.SelectInEditor:input_type -> zettel.v1.SelectInEditorRequest
+	141, // 141: zettel.v1.Zettel.FindPullRequestOwner:input_type -> zettel.v1.FindPullRequestOwnerRequest
+	142, // 142: zettel.v1.Zettel.LoadPageInEditor:input_type -> zettel.v1.LoadPageInEditorRequest
+	143, // 143: zettel.v1.Zettel.RelaySidebarPopup:input_type -> zettel.v1.RelaySidebarPopupRequest
+	144, // 144: zettel.v1.Zettel.ReplyToSidebarPopup:input_type -> zettel.v1.ReplyToSidebarPopupRequest
+	145, // 145: zettel.v1.Zettel.WatchSidebarPopups:input_type -> zettel.v1.WatchSidebarPopupsRequest
+	146, // 146: zettel.v1.Zettel.WatchSidebarPopupReplies:input_type -> zettel.v1.WatchSidebarPopupRepliesRequest
+	147, // 147: zettel.v1.Zettel.WatchSidebarTextScale:input_type -> zettel.v1.WatchSidebarTextScaleRequest
+	148, // 148: zettel.v1.Zettel.AdoptWebWorkspace:input_type -> zettel.v1.AdoptWebWorkspaceRequest
+	149, // 149: zettel.v1.Zettel.WatchPage:input_type -> zettel.v1.WatchPageRequest
+	150, // 150: zettel.v1.Zettel.SubscribePage:input_type -> zettel.v1.SubscribePageRequest
+	151, // 151: zettel.v1.Zettel.UnsubscribePage:input_type -> zettel.v1.UnsubscribePageRequest
+	152, // 152: zettel.v1.Zettel.ReportPageDrawn:input_type -> zettel.v1.ReportPageDrawnRequest
+	153, // 153: zettel.v1.Zettel.DismissNewsDigest:input_type -> zettel.v1.DismissNewsDigestRequest
+	154, // 154: zettel.v1.Zettel.RefreshNewsDigest:input_type -> zettel.v1.RefreshNewsDigestRequest
+	155, // 155: zettel.v1.Zettel.GetWorkspaceStatus:input_type -> zettel.v1.GetWorkspaceStatusRequest
+	156, // 156: zettel.v1.Zettel.GetMergeQueueStatus:input_type -> zettel.v1.GetMergeQueueStatusRequest
+	157, // 157: zettel.v1.Zettel.GetMergeQueueSummary:input_type -> zettel.v1.GetMergeQueueSummaryRequest
+	158, // 158: zettel.v1.Zettel.ListMergeLandings:input_type -> zettel.v1.ListMergeLandingsRequest
+	159, // 159: zettel.v1.Zettel.RecordDirectLanding:input_type -> zettel.v1.RecordDirectLandingRequest
+	160, // 160: zettel.v1.Zettel.ListLogSites:input_type -> zettel.v1.ListLogSitesRequest
+	161, // 161: zettel.v1.Zettel.UpdateProductionCheck:input_type -> zettel.v1.UpdateProductionCheckRequest
+	162, // 162: zettel.v1.Zettel.FindWorkspaces:input_type -> zettel.v1.FindWorkspacesRequest
+	163, // 163: zettel.v1.Zettel.LocateWorkspace:input_type -> zettel.v1.LocateWorkspaceRequest
+	164, // 164: zettel.v1.Zettel.SubscribeWorkspace:input_type -> zettel.v1.SubscribeWorkspaceRequest
+	165, // 165: zettel.v1.Zettel.UnsubscribeWorkspace:input_type -> zettel.v1.UnsubscribeWorkspaceRequest
+	166, // 166: zettel.v1.Zettel.PromptWorkspaces:input_type -> zettel.v1.PromptWorkspacesRequest
+	167, // 167: zettel.v1.Zettel.GatherWorkspaces:input_type -> zettel.v1.GatherWorkspacesRequest
+	168, // 168: zettel.v1.Zettel.GetGatherStatus:input_type -> zettel.v1.GetGatherStatusRequest
+	169, // 169: zettel.v1.Zettel.SubscribeMergeQueue:input_type -> zettel.v1.SubscribeMergeQueueRequest
+	170, // 170: zettel.v1.Zettel.UnsubscribeMergeQueue:input_type -> zettel.v1.UnsubscribeMergeQueueRequest
+	171, // 171: zettel.v1.Zettel.RequeueMerge:input_type -> zettel.v1.RequeueMergeRequest
+	172, // 172: zettel.v1.Zettel.DiscardMerge:input_type -> zettel.v1.DiscardMergeRequest
+	173, // 173: zettel.v1.Zettel.SubscribePullRequest:input_type -> zettel.v1.SubscribePullRequestRequest
+	174, // 174: zettel.v1.Zettel.UnsubscribePullRequest:input_type -> zettel.v1.UnsubscribePullRequestRequest
+	175, // 175: zettel.v1.Zettel.ListPullRequestSubscriptions:input_type -> zettel.v1.ListPullRequestSubscriptionsRequest
+	176, // 176: zettel.v1.Zettel.CommentOnPullRequest:input_type -> zettel.v1.CommentOnPullRequestRequest
+	177, // 177: zettel.v1.Zettel.SubscribeGithubMergeQueue:input_type -> zettel.v1.SubscribeGithubMergeQueueRequest
+	178, // 178: zettel.v1.Zettel.UnsubscribeGithubMergeQueue:input_type -> zettel.v1.UnsubscribeGithubMergeQueueRequest
+	179, // 179: zettel.v1.Zettel.ListGithubMergeQueueSubscriptions:input_type -> zettel.v1.ListGithubMergeQueueSubscriptionsRequest
+	180, // 180: zettel.v1.Zettel.SubscribeGithubWorkflowRun:input_type -> zettel.v1.SubscribeGithubWorkflowRunRequest
+	181, // 181: zettel.v1.Zettel.UnsubscribeGithubWorkflowRun:input_type -> zettel.v1.UnsubscribeGithubWorkflowRunRequest
+	182, // 182: zettel.v1.Zettel.ListGithubWorkflowRunSubscriptions:input_type -> zettel.v1.ListGithubWorkflowRunSubscriptionsRequest
+	183, // 183: zettel.v1.Zettel.SubscribeSlackThread:input_type -> zettel.v1.SubscribeSlackThreadRequest
+	184, // 184: zettel.v1.Zettel.UnsubscribeSlackThread:input_type -> zettel.v1.UnsubscribeSlackThreadRequest
+	185, // 185: zettel.v1.Zettel.SetSlackThreadMode:input_type -> zettel.v1.SetSlackThreadModeRequest
+	186, // 186: zettel.v1.Zettel.ListSlackThreadSubscriptions:input_type -> zettel.v1.ListSlackThreadSubscriptionsRequest
+	187, // 187: zettel.v1.Zettel.ReadSlackThread:input_type -> zettel.v1.ReadSlackThreadRequest
+	188, // 188: zettel.v1.Zettel.PostToSlackThread:input_type -> zettel.v1.PostToSlackThreadRequest
+	189, // 189: zettel.v1.Zettel.GetSlackStatus:input_type -> zettel.v1.GetSlackStatusRequest
+	190, // 190: zettel.v1.Zettel.UpdateSlackReactionSettings:input_type -> zettel.v1.UpdateSlackReactionSettingsRequest
+	191, // 191: zettel.v1.Zettel.NotifyWorkspace:input_type -> zettel.v1.NotifyWorkspaceRequest
+	192, // 192: zettel.v1.Zettel.PassColdGate:input_type -> zettel.v1.PassColdGateRequest
+	193, // 193: zettel.v1.Zettel.KeepLiveWorkspace:input_type -> zettel.v1.KeepLiveWorkspaceRequest
+	194, // 194: zettel.v1.Zettel.RunTests:input_type -> zettel.v1.RunTestsRequest
+	195, // 195: zettel.v1.Zettel.RunRedundancy:input_type -> zettel.v1.RunRedundancyRequest
+	196, // 196: zettel.v1.Zettel.WatchRedundancy:input_type -> zettel.v1.WatchRedundancyRequest
+	197, // 197: zettel.v1.Zettel.GetTestGovernor:input_type -> zettel.v1.GetTestGovernorRequest
+	198, // 198: zettel.v1.Zettel.UpdateTestGovernor:input_type -> zettel.v1.UpdateTestGovernorRequest
+	199, // 199: zettel.v1.Zettel.EvaluateInEditor:input_type -> zettel.v1.EvaluateInEditorRequest
+	200, // 200: zettel.v1.Zettel.AnswerEditorEvaluation:input_type -> zettel.v1.AnswerEditorEvaluationRequest
+	201, // 201: zettel.v1.Zettel.SubmitPrompt:output_type -> zettel.v1.SubmitPromptResponse
+	202, // 202: zettel.v1.Zettel.SelectFeedRow:output_type -> zettel.v1.SelectFeedRowResponse
+	203, // 203: zettel.v1.Zettel.SelectResponseText:output_type -> zettel.v1.SelectResponseTextResponse
+	204, // 204: zettel.v1.Zettel.AskAboutResponse:output_type -> zettel.v1.AskAboutResponseResponse
+	205, // 205: zettel.v1.Zettel.ReportComposerEntries:output_type -> zettel.v1.ReportComposerEntriesResponse
+	206, // 206: zettel.v1.Zettel.FindEntryNeighbor:output_type -> zettel.v1.FindEntryNeighborResponse
+	207, // 207: zettel.v1.Zettel.ReadMergeTestsRunOutput:output_type -> zettel.v1.ReadMergeTestsRunOutputResponse
+	208, // 208: zettel.v1.Zettel.ReadMergeTestsRunTests:output_type -> zettel.v1.ReadMergeTestsRunTestsResponse
+	209, // 209: zettel.v1.Zettel.AdjustFeedTextScale:output_type -> zettel.v1.AdjustFeedTextScaleResponse
+	210, // 210: zettel.v1.Zettel.SetFeedTextScale:output_type -> zettel.v1.SetFeedTextScaleResponse
+	211, // 211: zettel.v1.Zettel.SetSidebarTextScale:output_type -> zettel.v1.SetSidebarTextScaleResponse
+	212, // 212: zettel.v1.Zettel.OpenFeedImage:output_type -> zettel.v1.OpenFeedImageResponse
+	213, // 213: zettel.v1.Zettel.CloseFeedImage:output_type -> zettel.v1.CloseFeedImageResponse
+	214, // 214: zettel.v1.Zettel.RequestCommandSupport:output_type -> zettel.v1.RequestCommandSupportResponse
+	215, // 215: zettel.v1.Zettel.OpenFeed:output_type -> zettel.v1.OpenFeedResponse
+	216, // 216: zettel.v1.Zettel.WatchFeed:output_type -> zettel.v1.WatchFeedResponse
+	217, // 217: zettel.v1.Zettel.WatchWorkspaceMentions:output_type -> zettel.v1.WatchWorkspaceMentionsResponse
+	218, // 218: zettel.v1.Zettel.GetFeedPage:output_type -> zettel.v1.GetFeedPageResponse
+	219, // 219: zettel.v1.Zettel.LoadFeedThrough:output_type -> zettel.v1.LoadFeedThroughResponse
+	220, // 220: zettel.v1.Zettel.Interrupt:output_type -> zettel.v1.InterruptResponse
+	221, // 221: zettel.v1.Zettel.RetryVendorError:output_type -> zettel.v1.RetryVendorErrorResponse
+	222, // 222: zettel.v1.Zettel.InspectChessBoardSquare:output_type -> zettel.v1.InspectChessBoardSquareResponse
+	223, // 223: zettel.v1.Zettel.PlanRollback:output_type -> zettel.v1.PlanRollbackResponse
+	224, // 224: zettel.v1.Zettel.RollBack:output_type -> zettel.v1.RollBackResponse
+	225, // 225: zettel.v1.Zettel.ListRollbackPrompts:output_type -> zettel.v1.ListRollbackPromptsResponse
+	226, // 226: zettel.v1.Zettel.AnswerPermission:output_type -> zettel.v1.AnswerPermissionResponse
+	227, // 227: zettel.v1.Zettel.AnswerQuestion:output_type -> zettel.v1.AnswerQuestionResponse
+	228, // 228: zettel.v1.Zettel.UpdateQuestionDraft:output_type -> zettel.v1.UpdateQuestionDraftResponse
+	229, // 229: zettel.v1.Zettel.AnswerColdGate:output_type -> zettel.v1.AnswerColdGateResponse
+	230, // 230: zettel.v1.Zettel.WatchWorkspaceRoster:output_type -> zettel.v1.WatchWorkspaceRosterResponse
+	231, // 231: zettel.v1.Zettel.ListMergedWorkspaces:output_type -> zettel.v1.ListMergedWorkspacesResponse
+	232, // 232: zettel.v1.Zettel.GetMemoryOverview:output_type -> zettel.v1.GetMemoryOverviewResponse
+	233, // 233: zettel.v1.Zettel.GetWorkspaceMemory:output_type -> zettel.v1.GetWorkspaceMemoryResponse
+	234, // 234: zettel.v1.Zettel.CreateWorkspace:output_type -> zettel.v1.CreateWorkspaceResponse
+	235, // 235: zettel.v1.Zettel.ValidateWorkspaceName:output_type -> zettel.v1.ValidateWorkspaceNameResponse
+	236, // 236: zettel.v1.Zettel.ReportCreatePrompt:output_type -> zettel.v1.ReportCreatePromptResponse
+	237, // 237: zettel.v1.Zettel.ListCreationModels:output_type -> zettel.v1.ListCreationModelsResponse
+	238, // 238: zettel.v1.Zettel.RegisterRepository:output_type -> zettel.v1.RegisterRepositoryResponse
+	239, // 239: zettel.v1.Zettel.ForgetRepository:output_type -> zettel.v1.ForgetRepositoryResponse
+	240, // 240: zettel.v1.Zettel.CreateProject:output_type -> zettel.v1.CreateProjectResponse
+	241, // 241: zettel.v1.Zettel.RequestAddRepository:output_type -> zettel.v1.RequestAddRepositoryResponse
+	242, // 242: zettel.v1.Zettel.OpenWorkspace:output_type -> zettel.v1.OpenWorkspaceResponse
+	243, // 243: zettel.v1.Zettel.ListWorkspaceTranscripts:output_type -> zettel.v1.ListWorkspaceTranscriptsResponse
+	244, // 244: zettel.v1.Zettel.BindWorkspaceSession:output_type -> zettel.v1.BindWorkspaceSessionResponse
+	245, // 245: zettel.v1.Zettel.WithdrawWorkspaceFinish:output_type -> zettel.v1.WithdrawWorkspaceFinishResponse
+	246, // 246: zettel.v1.Zettel.KillWorkspace:output_type -> zettel.v1.KillWorkspaceResponse
+	247, // 247: zettel.v1.Zettel.FinishWorkspace:output_type -> zettel.v1.FinishWorkspaceResponse
+	248, // 248: zettel.v1.Zettel.CompactWorkspace:output_type -> zettel.v1.CompactWorkspaceResponse
+	249, // 249: zettel.v1.Zettel.SetWorkspaceModel:output_type -> zettel.v1.SetWorkspaceModelResponse
+	250, // 250: zettel.v1.Zettel.SetWorkspaceOneShot:output_type -> zettel.v1.SetWorkspaceOneShotResponse
+	251, // 251: zettel.v1.Zettel.SetWorkspaceCorrespondence:output_type -> zettel.v1.SetWorkspaceCorrespondenceResponse
+	252, // 252: zettel.v1.Zettel.ChangeWorkspaceLinks:output_type -> zettel.v1.ChangeWorkspaceLinksResponse
+	253, // 253: zettel.v1.Zettel.SetWorkspaceName:output_type -> zettel.v1.SetWorkspaceNameResponse
+	254, // 254: zettel.v1.Zettel.SetWorkspaceSummary:output_type -> zettel.v1.SetWorkspaceSummaryResponse
+	255, // 255: zettel.v1.Zettel.SetWorkspaceActivity:output_type -> zettel.v1.SetWorkspaceActivityResponse
+	256, // 256: zettel.v1.Zettel.ReportUnconfiguredFeature:output_type -> zettel.v1.ReportUnconfiguredFeatureResponse
+	257, // 257: zettel.v1.Zettel.RestartWorkspace:output_type -> zettel.v1.RestartWorkspaceResponse
+	258, // 258: zettel.v1.Zettel.ParkWorkspace:output_type -> zettel.v1.ParkWorkspaceResponse
+	259, // 259: zettel.v1.Zettel.SetWorkspacePriority:output_type -> zettel.v1.SetWorkspacePriorityResponse
+	260, // 260: zettel.v1.Zettel.SetWorkspaceBacklogged:output_type -> zettel.v1.SetWorkspaceBackloggedResponse
+	261, // 261: zettel.v1.Zettel.SetWorkspaceDisabled:output_type -> zettel.v1.SetWorkspaceDisabledResponse
+	262, // 262: zettel.v1.Zettel.SendBackloggedKeepalives:output_type -> zettel.v1.SendBackloggedKeepalivesResponse
+	263, // 263: zettel.v1.Zettel.SetWorkspaceParent:output_type -> zettel.v1.SetWorkspaceParentResponse
+	264, // 264: zettel.v1.Zettel.SwapWorkspaces:output_type -> zettel.v1.SwapWorkspacesResponse
+	265, // 265: zettel.v1.Zettel.MoveWorkspace:output_type -> zettel.v1.MoveWorkspaceResponse
+	266, // 266: zettel.v1.Zettel.UpdateSidebarView:output_type -> zettel.v1.UpdateSidebarViewResponse
+	267, // 267: zettel.v1.Zettel.ArrangeSidebar:output_type -> zettel.v1.ArrangeSidebarResponse
+	268, // 268: zettel.v1.Zettel.GetSidebarArrangement:output_type -> zettel.v1.GetSidebarArrangementResponse
+	269, // 269: zettel.v1.Zettel.CreateTask:output_type -> zettel.v1.CreateTaskResponse
+	270, // 270: zettel.v1.Zettel.UpdateTask:output_type -> zettel.v1.UpdateTaskResponse
+	271, // 271: zettel.v1.Zettel.AssignWorkspaceTask:output_type -> zettel.v1.AssignWorkspaceTaskResponse
+	272, // 272: zettel.v1.Zettel.ShowSidebarApp:output_type -> zettel.v1.ShowSidebarAppResponse
+	273, // 273: zettel.v1.Zettel.CreateThread:output_type -> zettel.v1.CreateThreadResponse
+	274, // 274: zettel.v1.Zettel.RequestNewThread:output_type -> zettel.v1.RequestNewThreadResponse
+	275, // 275: zettel.v1.Zettel.WatchChat:output_type -> zettel.v1.WatchChatResponse
+	276, // 276: zettel.v1.Zettel.SwitchChatSibling:output_type -> zettel.v1.SwitchChatSiblingResponse
+	277, // 277: zettel.v1.Zettel.ShowChatNode:output_type -> zettel.v1.ShowChatNodeResponse
+	278, // 278: zettel.v1.Zettel.ReportChatSightings:output_type -> zettel.v1.ReportChatSightingsResponse
+	279, // 279: zettel.v1.Zettel.SelectChatText:output_type -> zettel.v1.SelectChatTextResponse
+	280, // 280: zettel.v1.Zettel.SearchChats:output_type -> zettel.v1.SearchChatsResponse
+	281, // 281: zettel.v1.Zettel.WatchTopbar:output_type -> zettel.v1.WatchTopbarResponse
+	282, // 282: zettel.v1.Zettel.SetModel:output_type -> zettel.v1.SetModelResponse
+	283, // 283: zettel.v1.Zettel.SetDefaultModel:output_type -> zettel.v1.SetDefaultModelResponse
+	284, // 284: zettel.v1.Zettel.SetEffort:output_type -> zettel.v1.SetEffortResponse
+	285, // 285: zettel.v1.Zettel.UpdateRemoteControlMode:output_type -> zettel.v1.UpdateRemoteControlModeResponse
+	286, // 286: zettel.v1.Zettel.UpdateTreeWrapColumns:output_type -> zettel.v1.UpdateTreeWrapColumnsResponse
+	287, // 287: zettel.v1.Zettel.UpdateQueueBypassMode:output_type -> zettel.v1.UpdateQueueBypassModeResponse
+	288, // 288: zettel.v1.Zettel.SetPermissionMode:output_type -> zettel.v1.SetPermissionModeResponse
+	289, // 289: zettel.v1.Zettel.SelectAccount:output_type -> zettel.v1.SelectAccountResponse
+	290, // 290: zettel.v1.Zettel.WatchFooter:output_type -> zettel.v1.WatchFooterResponse
+	291, // 291: zettel.v1.Zettel.SetFooterPanel:output_type -> zettel.v1.SetFooterPanelResponse
+	292, // 292: zettel.v1.Zettel.UpdateHeldPrompt:output_type -> zettel.v1.UpdateHeldPromptResponse
+	293, // 293: zettel.v1.Zettel.EditHeldPrompt:output_type -> zettel.v1.EditHeldPromptResponse
+	294, // 294: zettel.v1.Zettel.FoldHeldPrompt:output_type -> zettel.v1.FoldHeldPromptResponse
+	295, // 295: zettel.v1.Zettel.UpdateClassifierPrompt:output_type -> zettel.v1.UpdateClassifierPromptResponse
+	296, // 296: zettel.v1.Zettel.AnswerMergeQueueOffer:output_type -> zettel.v1.AnswerMergeQueueOfferResponse
+	297, // 297: zettel.v1.Zettel.UpdateShutdownSchedule:output_type -> zettel.v1.UpdateShutdownScheduleResponse
+	298, // 298: zettel.v1.Zettel.Deploy:output_type -> zettel.v1.DeployResponse
+	299, // 299: zettel.v1.Zettel.UpdateMergeQueue:output_type -> zettel.v1.UpdateMergeQueueResponse
+	300, // 300: zettel.v1.Zettel.UpdateDeployHold:output_type -> zettel.v1.UpdateDeployHoldResponse
+	301, // 301: zettel.v1.Zettel.UpdateProductionPause:output_type -> zettel.v1.UpdateProductionPauseResponse
+	302, // 302: zettel.v1.Zettel.RunProductionCheck:output_type -> zettel.v1.RunProductionCheckResponse
+	303, // 303: zettel.v1.Zettel.RollOutLanding:output_type -> zettel.v1.RollOutLandingResponse
+	304, // 304: zettel.v1.Zettel.PruneStorage:output_type -> zettel.v1.PruneStorageResponse
+	305, // 305: zettel.v1.Zettel.ReapWorktrees:output_type -> zettel.v1.ReapWorktreesResponse
+	306, // 306: zettel.v1.Zettel.AwaitIdle:output_type -> zettel.v1.AwaitIdleResponse
+	307, // 307: zettel.v1.Zettel.DaemonHealth:output_type -> zettel.v1.DaemonHealthResponse
+	308, // 308: zettel.v1.Zettel.SessionHealth:output_type -> zettel.v1.SessionHealthResponse
+	309, // 309: zettel.v1.Zettel.ClientLog:output_type -> zettel.v1.ClientLogResponse
+	310, // 310: zettel.v1.Zettel.ReportLatencies:output_type -> zettel.v1.ReportLatenciesResponse
+	311, // 311: zettel.v1.Zettel.ReportVendorSpend:output_type -> zettel.v1.ReportVendorSpendResponse
+	312, // 312: zettel.v1.Zettel.UpdatePersistentWifiMode:output_type -> zettel.v1.UpdatePersistentWifiModeResponse
+	313, // 313: zettel.v1.Zettel.ReportDesktopBannerClicked:output_type -> zettel.v1.ReportDesktopBannerClickedResponse
+	314, // 314: zettel.v1.Zettel.RegisterWorkspace:output_type -> zettel.v1.RegisterWorkspaceResponse
+	315, // 315: zettel.v1.Zettel.RegisterWorkspaces:output_type -> zettel.v1.RegisterWorkspacesResponse
+	316, // 316: zettel.v1.Zettel.SelectWorkspace:output_type -> zettel.v1.SelectWorkspaceResponse
+	317, // 317: zettel.v1.Zettel.ReportUserInteraction:output_type -> zettel.v1.ReportUserInteractionResponse
+	318, // 318: zettel.v1.Zettel.ReportPageUnloading:output_type -> zettel.v1.ReportPageUnloadingResponse
+	319, // 319: zettel.v1.Zettel.ReportPageState:output_type -> zettel.v1.ReportPageStateResponse
+	320, // 320: zettel.v1.Zettel.AdmitSparePage:output_type -> zettel.v1.AdmitSparePageResponse
+	321, // 321: zettel.v1.Zettel.ReportEditorFocus:output_type -> zettel.v1.ReportEditorFocusResponse
+	322, // 322: zettel.v1.Zettel.WatchHostWorkspace:output_type -> zettel.v1.WatchHostWorkspaceResponse
+	323, // 323: zettel.v1.Zettel.WatchDaemon:output_type -> zettel.v1.WatchDaemonResponse
+	324, // 324: zettel.v1.Zettel.OpenTabs:output_type -> zettel.v1.OpenTabsResponse
+	325, // 325: zettel.v1.Zettel.AdoptHostWorkspace:output_type -> zettel.v1.AdoptHostWorkspaceResponse
+	326, // 326: zettel.v1.Zettel.AcceptHandedWorkspace:output_type -> zettel.v1.AcceptHandedWorkspaceResponse
+	327, // 327: zettel.v1.Zettel.HoldForkPoint:output_type -> zettel.v1.HoldForkPointResponse
+	328, // 328: zettel.v1.Zettel.ReleaseForkPoint:output_type -> zettel.v1.ReleaseForkPointResponse
+	329, // 329: zettel.v1.Zettel.RelayEditor:output_type -> zettel.v1.RelayEditorResponse
+	330, // 330: zettel.v1.Zettel.RelayEditorFocus:output_type -> zettel.v1.RelayEditorFocusResponse
+	331, // 331: zettel.v1.Zettel.ListSlashCommands:output_type -> zettel.v1.ListSlashCommandsResponse
+	332, // 332: zettel.v1.Zettel.ListSlackChannels:output_type -> zettel.v1.ListSlackChannelsResponse
+	333, // 333: zettel.v1.Zettel.ReportComposerSelection:output_type -> zettel.v1.ReportComposerSelectionResponse
+	334, // 334: zettel.v1.Zettel.WatchWebWorkspace:output_type -> zettel.v1.WatchWebWorkspaceResponse
+	335, // 335: zettel.v1.Zettel.OpenLogin:output_type -> zettel.v1.OpenLoginResponse
+	336, // 336: zettel.v1.Zettel.WatchLoginTerminal:output_type -> zettel.v1.LoginTerminalOutput
+	337, // 337: zettel.v1.Zettel.SendLoginInput:output_type -> zettel.v1.SendLoginInputResponse
+	338, // 338: zettel.v1.Zettel.CloseLogin:output_type -> zettel.v1.CloseLoginResponse
+	339, // 339: zettel.v1.Zettel.OpenExternal:output_type -> zettel.v1.OpenExternalResponse
+	340, // 340: zettel.v1.Zettel.OpenInEditor:output_type -> zettel.v1.OpenInEditorResponse
+	341, // 341: zettel.v1.Zettel.SelectInEditor:output_type -> zettel.v1.SelectInEditorResponse
+	342, // 342: zettel.v1.Zettel.FindPullRequestOwner:output_type -> zettel.v1.FindPullRequestOwnerResponse
+	343, // 343: zettel.v1.Zettel.LoadPageInEditor:output_type -> zettel.v1.LoadPageInEditorResponse
+	344, // 344: zettel.v1.Zettel.RelaySidebarPopup:output_type -> zettel.v1.RelaySidebarPopupResponse
+	345, // 345: zettel.v1.Zettel.ReplyToSidebarPopup:output_type -> zettel.v1.ReplyToSidebarPopupResponse
+	346, // 346: zettel.v1.Zettel.WatchSidebarPopups:output_type -> zettel.v1.WatchSidebarPopupsResponse
+	347, // 347: zettel.v1.Zettel.WatchSidebarPopupReplies:output_type -> zettel.v1.WatchSidebarPopupRepliesResponse
+	348, // 348: zettel.v1.Zettel.WatchSidebarTextScale:output_type -> zettel.v1.WatchSidebarTextScaleResponse
+	349, // 349: zettel.v1.Zettel.AdoptWebWorkspace:output_type -> zettel.v1.AdoptWebWorkspaceResponse
+	350, // 350: zettel.v1.Zettel.WatchPage:output_type -> zettel.v1.WatchPageResponse
+	351, // 351: zettel.v1.Zettel.SubscribePage:output_type -> zettel.v1.SubscribePageResponse
+	352, // 352: zettel.v1.Zettel.UnsubscribePage:output_type -> zettel.v1.UnsubscribePageResponse
+	353, // 353: zettel.v1.Zettel.ReportPageDrawn:output_type -> zettel.v1.ReportPageDrawnResponse
+	354, // 354: zettel.v1.Zettel.DismissNewsDigest:output_type -> zettel.v1.DismissNewsDigestResponse
+	355, // 355: zettel.v1.Zettel.RefreshNewsDigest:output_type -> zettel.v1.RefreshNewsDigestResponse
+	356, // 356: zettel.v1.Zettel.GetWorkspaceStatus:output_type -> zettel.v1.GetWorkspaceStatusResponse
+	357, // 357: zettel.v1.Zettel.GetMergeQueueStatus:output_type -> zettel.v1.GetMergeQueueStatusResponse
+	358, // 358: zettel.v1.Zettel.GetMergeQueueSummary:output_type -> zettel.v1.GetMergeQueueSummaryResponse
+	359, // 359: zettel.v1.Zettel.ListMergeLandings:output_type -> zettel.v1.ListMergeLandingsResponse
+	360, // 360: zettel.v1.Zettel.RecordDirectLanding:output_type -> zettel.v1.RecordDirectLandingResponse
+	361, // 361: zettel.v1.Zettel.ListLogSites:output_type -> zettel.v1.ListLogSitesResponse
+	362, // 362: zettel.v1.Zettel.UpdateProductionCheck:output_type -> zettel.v1.UpdateProductionCheckResponse
+	363, // 363: zettel.v1.Zettel.FindWorkspaces:output_type -> zettel.v1.FindWorkspacesResponse
+	364, // 364: zettel.v1.Zettel.LocateWorkspace:output_type -> zettel.v1.LocateWorkspaceResponse
+	365, // 365: zettel.v1.Zettel.SubscribeWorkspace:output_type -> zettel.v1.SubscribeWorkspaceResponse
+	366, // 366: zettel.v1.Zettel.UnsubscribeWorkspace:output_type -> zettel.v1.UnsubscribeWorkspaceResponse
+	367, // 367: zettel.v1.Zettel.PromptWorkspaces:output_type -> zettel.v1.PromptWorkspacesResponse
+	368, // 368: zettel.v1.Zettel.GatherWorkspaces:output_type -> zettel.v1.GatherWorkspacesResponse
+	369, // 369: zettel.v1.Zettel.GetGatherStatus:output_type -> zettel.v1.GetGatherStatusResponse
+	370, // 370: zettel.v1.Zettel.SubscribeMergeQueue:output_type -> zettel.v1.SubscribeMergeQueueResponse
+	371, // 371: zettel.v1.Zettel.UnsubscribeMergeQueue:output_type -> zettel.v1.UnsubscribeMergeQueueResponse
+	372, // 372: zettel.v1.Zettel.RequeueMerge:output_type -> zettel.v1.RequeueMergeResponse
+	373, // 373: zettel.v1.Zettel.DiscardMerge:output_type -> zettel.v1.DiscardMergeResponse
+	374, // 374: zettel.v1.Zettel.SubscribePullRequest:output_type -> zettel.v1.SubscribePullRequestResponse
+	375, // 375: zettel.v1.Zettel.UnsubscribePullRequest:output_type -> zettel.v1.UnsubscribePullRequestResponse
+	376, // 376: zettel.v1.Zettel.ListPullRequestSubscriptions:output_type -> zettel.v1.ListPullRequestSubscriptionsResponse
+	377, // 377: zettel.v1.Zettel.CommentOnPullRequest:output_type -> zettel.v1.CommentOnPullRequestResponse
+	378, // 378: zettel.v1.Zettel.SubscribeGithubMergeQueue:output_type -> zettel.v1.SubscribeGithubMergeQueueResponse
+	379, // 379: zettel.v1.Zettel.UnsubscribeGithubMergeQueue:output_type -> zettel.v1.UnsubscribeGithubMergeQueueResponse
+	380, // 380: zettel.v1.Zettel.ListGithubMergeQueueSubscriptions:output_type -> zettel.v1.ListGithubMergeQueueSubscriptionsResponse
+	381, // 381: zettel.v1.Zettel.SubscribeGithubWorkflowRun:output_type -> zettel.v1.SubscribeGithubWorkflowRunResponse
+	382, // 382: zettel.v1.Zettel.UnsubscribeGithubWorkflowRun:output_type -> zettel.v1.UnsubscribeGithubWorkflowRunResponse
+	383, // 383: zettel.v1.Zettel.ListGithubWorkflowRunSubscriptions:output_type -> zettel.v1.ListGithubWorkflowRunSubscriptionsResponse
+	384, // 384: zettel.v1.Zettel.SubscribeSlackThread:output_type -> zettel.v1.SubscribeSlackThreadResponse
+	385, // 385: zettel.v1.Zettel.UnsubscribeSlackThread:output_type -> zettel.v1.UnsubscribeSlackThreadResponse
+	386, // 386: zettel.v1.Zettel.SetSlackThreadMode:output_type -> zettel.v1.SetSlackThreadModeResponse
+	387, // 387: zettel.v1.Zettel.ListSlackThreadSubscriptions:output_type -> zettel.v1.ListSlackThreadSubscriptionsResponse
+	388, // 388: zettel.v1.Zettel.ReadSlackThread:output_type -> zettel.v1.ReadSlackThreadResponse
+	389, // 389: zettel.v1.Zettel.PostToSlackThread:output_type -> zettel.v1.PostToSlackThreadResponse
+	390, // 390: zettel.v1.Zettel.GetSlackStatus:output_type -> zettel.v1.GetSlackStatusResponse
+	391, // 391: zettel.v1.Zettel.UpdateSlackReactionSettings:output_type -> zettel.v1.UpdateSlackReactionSettingsResponse
+	392, // 392: zettel.v1.Zettel.NotifyWorkspace:output_type -> zettel.v1.NotifyWorkspaceResponse
+	393, // 393: zettel.v1.Zettel.PassColdGate:output_type -> zettel.v1.PassColdGateResponse
+	394, // 394: zettel.v1.Zettel.KeepLiveWorkspace:output_type -> zettel.v1.KeepLiveWorkspaceResponse
+	395, // 395: zettel.v1.Zettel.RunTests:output_type -> zettel.v1.RunTestsResponse
+	396, // 396: zettel.v1.Zettel.RunRedundancy:output_type -> zettel.v1.RunRedundancyResponse
+	397, // 397: zettel.v1.Zettel.WatchRedundancy:output_type -> zettel.v1.WatchRedundancyResponse
+	398, // 398: zettel.v1.Zettel.GetTestGovernor:output_type -> zettel.v1.GetTestGovernorResponse
+	399, // 399: zettel.v1.Zettel.UpdateTestGovernor:output_type -> zettel.v1.UpdateTestGovernorResponse
+	400, // 400: zettel.v1.Zettel.EvaluateInEditor:output_type -> zettel.v1.EvaluateInEditorResponse
+	401, // 401: zettel.v1.Zettel.AnswerEditorEvaluation:output_type -> zettel.v1.AnswerEditorEvaluationResponse
+	201, // [201:402] is the sub-list for method output_type
+	0,   // [0:201] is the sub-list for method input_type
 	0,   // [0:0] is the sub-list for extension type_name
 	0,   // [0:0] is the sub-list for extension extendee
 	0,   // [0:0] is the sub-list for field type_name
@@ -1056,6 +1061,7 @@ func file_zettel_v1_service_proto_init() {
 	}
 	file_zettel_v1_endpoint_list_log_sites_proto_init()
 	file_zettel_v1_endpoint_read_merge_tests_run_output_proto_init()
+	file_zettel_v1_endpoint_read_merge_tests_run_tests_proto_init()
 	file_zettel_v1_endpoint_update_production_check_proto_init()
 	file_zettel_v1_endpoint_run_production_check_proto_init()
 	file_zettel_v1_endpoint_subscribe_pull_request_proto_init()

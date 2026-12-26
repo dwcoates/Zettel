@@ -293,6 +293,17 @@ func validateReadMergeTestsRunOutputRequest(req *zettelv1.ReadMergeTestsRunOutpu
 	return validateFeedID("row", req.GetRow())
 }
 
+// validateReadMergeTestsRunTestsRequest requires the workspace and the log.
+func validateReadMergeTestsRunTestsRequest(req *zettelv1.ReadMergeTestsRunTestsRequest) *connect.Error {
+	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
+		return err
+	}
+	if req.GetLog().GetValue() == "" {
+		return invalid("log", "a run's log token is required")
+	}
+	return nil
+}
+
 // validateSelectFeedRowStep requires a step's direction.
 func validateSelectFeedRowStep(field string, step *zettelv1.SelectFeedRowStep) *connect.Error {
 	if step.GetDirection() == zettelv1.SelectFeedRowDirection_SELECT_FEED_ROW_DIRECTION_UNSPECIFIED {

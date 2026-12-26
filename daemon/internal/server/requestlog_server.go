@@ -171,6 +171,13 @@ func (s *requestLoggingServer) ReadMergeTestsRunOutput(
 	return serveUnary(s, ctx, "ReadMergeTestsRunOutput", req, s.server.ReadMergeTestsRunOutput)
 }
 
+func (s *requestLoggingServer) ReadMergeTestsRunTests(
+	ctx context.Context,
+	req *connect.Request[zettelv1.ReadMergeTestsRunTestsRequest],
+) (*connect.Response[zettelv1.ReadMergeTestsRunTestsResponse], error) {
+	return serveUnary(s, ctx, "ReadMergeTestsRunTests", req, s.server.ReadMergeTestsRunTests)
+}
+
 func (s *requestLoggingServer) ReportComposerEntries(
 	ctx context.Context,
 	req *connect.Request[zettelv1.ReportComposerEntriesRequest],

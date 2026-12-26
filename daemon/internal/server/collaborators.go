@@ -621,6 +621,9 @@ type MergeQueue interface {
 	// TestLogPath resolves the test log a merge bubble named by token, for that
 	// workspace.
 	TestLogPath(ctx context.Context, ws ids.WorkspaceID, token string) (string, error)
+	// RunTests answers the tests of the run whose log TOKEN names, for that
+	// workspace.
+	RunTests(ctx context.Context, ws ids.WorkspaceID, token string) (*zettelv1.ReadMergeTestsRunTestsSuccess, error)
 	// DecideDeployCheck is the chain's intake WS's decision on the deploy its
 	// chain owes a check of (deploycheck.go).
 	DecideDeployCheck(ctx context.Context, ws ids.WorkspaceID, d mergeapi.Decision) error

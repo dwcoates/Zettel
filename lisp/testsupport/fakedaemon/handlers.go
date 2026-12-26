@@ -247,6 +247,10 @@ func (s *fakeServer) ReadMergeTestsRunOutput(ctx context.Context, req *connect.R
 	return handleUnary[v1.ReadMergeTestsRunOutputRequest, v1.ReadMergeTestsRunOutputResponse](ctx, s, "ReadMergeTestsRunOutput", req.Msg)
 }
 
+func (s *fakeServer) ReadMergeTestsRunTests(ctx context.Context, req *connect.Request[v1.ReadMergeTestsRunTestsRequest]) (*connect.Response[v1.ReadMergeTestsRunTestsResponse], error) {
+	return handleUnary[v1.ReadMergeTestsRunTestsRequest, v1.ReadMergeTestsRunTestsResponse](ctx, s, "ReadMergeTestsRunTests", req.Msg)
+}
+
 func (s *fakeServer) UpdateClassifierPrompt(ctx context.Context, req *connect.Request[v1.UpdateClassifierPromptRequest]) (*connect.Response[v1.UpdateClassifierPromptResponse], error) {
 	return handleUnary[v1.UpdateClassifierPromptRequest, v1.UpdateClassifierPromptResponse](ctx, s, "UpdateClassifierPrompt", req.Msg)
 }
