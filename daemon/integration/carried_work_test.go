@@ -74,7 +74,19 @@ func TestAStaleShimIsReplacedInTheMiddleOfATurn(t *testing.T) {
 	// Act
 	mountAgain(t, f)
 
-	// Assert: the newer shim attached, and watches what was running.
+	// Assert: the mount judged the shim old.
+	awaitRunLogWithin(t, f.d, "the mount judging the shim old", func(r harness.LogRecord) bool {
+		return r.Operation == opStaleness && r.WorkspaceID == f.ws.GetId() && r.Context["judged_for"] == "request" &&
+			r.Message == "the shim runs an older build than the installed one; bouncing it"
+	})
+
+	// Assert: the newer shim attached, and watches what was running. A session
+	// it could not take is resumed on yet another shim, and the dial below
+	// would only find this one gone.
+	awaitRunLogWithin(t, f.d, "the newer shim taking the running session over", func(r harness.LogRecord) bool {
+		return r.Operation == "daemon.rollout.relaunch" && r.WorkspaceID == f.ws.GetId() &&
+			r.Message == "the fresh shim took the running session over; nothing in it ended"
+	})
 	next := f.d.ShimAt(prelaunchControlSocket(f.d, f.ws, 1))
 	if start := next.ExpectStartSession(); start.GetAttach().GetDetached().GetCarryPath() == "" {
 		t.Fatalf("StartSession on the newer shim = %v, want an attach", start)
