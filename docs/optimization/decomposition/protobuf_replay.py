@@ -23,8 +23,22 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-# The product's former name, which every landing before the extraction carries.
-FORMER_NAMES = (("agentrepl", "zettel"), ("agent_repl", "zettel"), ("AgentRepl", "Zettel"))
+# The one line of the repository that may spell the product's former name
+# (daemon/reposcans/oldname_test.go).
+FORMER_NAME_FILE = Path(__file__).resolve().parents[3] / "daemon/internal/dlog/logname.go"
+FORMER_NAME = re.compile(r'^const formerLogPrefix = "([a-z]+)-([a-z]+)-"$', re.MULTILINE)
+
+
+def former_names() -> tuple[tuple[str, str], ...]:
+    """The former name as .proto files spell it, each beside the present one. Every landing before the rename carries it."""
+    found = FORMER_NAME.search(FORMER_NAME_FILE.read_text())
+    if found is None:
+        raise ValueError(f"{FORMER_NAME_FILE} no longer holds the product's former name, which landings before the rename are read by")
+    first, second = found.groups()
+    return ((first + second, "zettel"), (f"{first}_{second}", "zettel"), (first.title() + second.title(), "Zettel"))
+
+
+FORMER_NAMES = former_names()
 
 SOURCES = "proto/src/"
 
