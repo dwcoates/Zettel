@@ -286,3 +286,41 @@ func TestStartLabelsTheWatchersWorkByItsWorkspace(t *testing.T) {
 		t.Fatalf("the session watch ran labeled %q (%v), want the watcher's workspace ws-1", label, labeled)
 	}
 }
+
+func TestLiveWorkSetHandles(t *testing.T) {
+	tests := []struct {
+		name string
+		live LiveWorkSet
+		want []string
+	}{
+		{name: "nothing live has no handle", live: LiveWorkSet{}, want: []string{}},
+		{
+			name: "every kind counts, sorted by handle",
+			live: LiveWorkSet{
+				Shells:   []*conversationv1.DetachedWorkId{workID("s-1")},
+				Agents:   []*conversationv1.AgentId{agentID("a-1")},
+				Monitors: []*conversationv1.DetachedWorkId{workID("m-1")},
+				Pending:  []*conversationv1.DetachedWorkId{workID("p-1")},
+			},
+			want: []string{"a-1", "m-1", "p-1", "s-1"},
+		},
+		{
+			name: "one item held under two kinds counts once",
+			live: LiveWorkSet{
+				Agents:  []*conversationv1.AgentId{agentID("a-1")},
+				Pending: []*conversationv1.DetachedWorkId{workID("a-1")},
+			},
+			want: []string{"a-1"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange / Act
+			got := tt.live.Handles()
+			// Assert
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("Handles() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}

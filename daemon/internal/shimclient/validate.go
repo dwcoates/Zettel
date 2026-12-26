@@ -572,7 +572,7 @@ func validateKillTurnRequest(req *shimv1.KillTurnRequest) error {
 
 // validateRollBackSessionRequest is RollBackSessionRequest's base function:
 // the first dropped turn, every dropped turn beginning with it, and the files
-// choice are all required.
+// choice are all required, and every item it may end is named.
 func validateRollBackSessionRequest(req *shimv1.RollBackSessionRequest) error {
 	const m = "RollBackSessionRequest"
 	if req == nil {
@@ -592,6 +592,11 @@ func validateRollBackSessionRequest(req *shimv1.RollBackSessionRequest) error {
 	}
 	if req.GetFiles() == nil {
 		return invalid(m, m+".files", "is unset")
+	}
+	for _, work := range req.GetMayEndWork() {
+		if err := validateDetachedWorkID(m+".may_end_work", work); err != nil {
+			return err
+		}
 	}
 	return nil
 }

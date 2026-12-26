@@ -71,6 +71,15 @@ func TestValidateRollBackSessionRequest(t *testing.T) {
 			field: "RollBackSessionRequest.dropped_turns.value",
 		},
 		{
+			name: "may_end_work names an empty item",
+			req: func() *shimv1.RollBackSessionRequest {
+				req := validRollBackSessionRequest()
+				req.MayEndWork = []*conversationv1.DetachedWorkId{{Value: "work-1"}, {}}
+				return req
+			}(),
+			field: "RollBackSessionRequest.may_end_work.value",
+		},
+		{
 			name: "files oneof unset",
 			req: func() *shimv1.RollBackSessionRequest {
 				req := validRollBackSessionRequest()

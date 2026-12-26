@@ -128,16 +128,18 @@ func directCommand() *conversationv1.AgentInterruptedByUser {
 }
 
 // interruptRollingBack stops the open turn by rolling its prompt back (REQ),
-// so the feed draws no interrupted ending. A live detached agent or shell
+// so the feed draws no interrupted ending. Live background work of any kind
 // makes it the ordinary stop: the cut restarts the vendor's process, and the
 // work runs inside that process and would end with it. The ordinary stop asks
-// before it takes agents, and leaves a shell running. A refused rollback
+// before it takes agents, and leaves shells and monitors running. Work that
+// starts too late to be seen here is found by the rollback itself, which then
+// ends nothing, and the stop is the ordinary one again. A refused rollback
 // is answered by the ordinary kill, the stop the user asked for, with the
 // refusal carried on the outcome; any other rollback failure is the stop's.
 func (v *verbs) interruptRollingBack(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, shim Shim, running Running, confirm bool, req RollbackRequest) (InterruptOutcome, error) {
-	if agents, shells := len(running.LiveWork.Agents), len(running.LiveWork.Shells); agents+shells > 0 {
-		log.Info(opInterrupt, "detached agents or shells are live, so the stop does not roll its prompt back", dlog.Context{
-			"turn": string(*running.Turn), "live_agent_count": agents, "live_shell_count": shells,
+	if !running.LiveWork.Empty() {
+		log.Info(opInterrupt, "background work is live, so the stop does not roll its prompt back", dlog.Context{
+			"turn": string(*running.Turn), "live_work": running.LiveWork.Names(),
 		})
 		return v.interruptTurn(ctx, log, ws, shim, running, confirm)
 	}
@@ -148,7 +150,11 @@ func (v *verbs) interruptRollingBack(ctx context.Context, log dlog.Logger, ws id
 		})
 		return InterruptOutcome{RolledBack: true}, nil
 	}
-	if !IsRollbackRefusal(err) {
+	ends, endsWork := asRollbackEndsWork(err)
+	if endsWork {
+		now, _ := v.deps.Freeness(ws)
+		running.LiveWork = now.LiveWork
+	} else if !IsRollbackRefusal(err) {
 		return InterruptOutcome{}, fmt.Errorf("interrupt %q: roll back the unanswered prompt: %w", ws, err)
 	}
 	outcome, killErr := v.interruptTurn(ctx, log, ws, shim, running, confirm)
@@ -160,6 +166,12 @@ func (v *verbs) interruptRollingBack(ctx context.Context, log dlog.Logger, ws id
 		// interrupts before a cut the vendor then refuses, so the kill finds
 		// the turn gone. The stop still happened.
 		outcome = InterruptOutcome{Turn: true}
+	}
+	if endsWork {
+		log.Info(opInterrupt, "background work started as the stop rolled its prompt back; the turn was stopped, its prompt kept and the work left running", dlog.Context{
+			"turn": string(*running.Turn), "live_work": ends.Work,
+		})
+		return outcome, nil
 	}
 	outcome.RollbackRefused = err
 	log.Info(opInterrupt, "the stop's rollback was refused; the turn was stopped and its prompt kept", dlog.Context{

@@ -59,13 +59,27 @@ type rollbackPlan struct {
 	detached int
 	excerpt  string
 	said     *conversationv1.UserSaid
+	// asked is the question this plan's rollback was last refused with, nil
+	// when none was: the person's answer to it is what lets the rollback end
+	// background work.
+	asked *endsWorkQuestion
 }
 
-// sameEffects reports whether two plans would do the same thing.
-func (p rollbackPlan) sameEffects(other rollbackPlan) bool {
-	return p.ws == other.ws && p.row.GetValue() == other.row.GetValue() && p.restore == other.restore &&
-		slices.Equal(p.turns, other.turns) && slices.Equal(p.dropHeld, other.dropHeld) &&
-		p.running == other.running && p.detached == other.detached
+// endsWorkQuestion is one RollBackError.confirm_required: its confirmation,
+// and the handles of the live background work it was asked about.
+type endsWorkQuestion struct {
+	confirmation string
+	work         []string
+}
+
+// standsAs reports whether rolling back NOW would do no more than the plan P
+// said. What ended since is not a change: a turn that finished leaves nothing
+// to interrupt, and background work is the confirmation's to hold
+// (endsWorkQuestion), so a plan outlives the time a person takes to answer.
+func (p rollbackPlan) standsAs(now rollbackPlan) bool {
+	return p.ws == now.ws && p.row.GetValue() == now.row.GetValue() && p.restore == now.restore &&
+		slices.Equal(p.turns, now.turns) && slices.Equal(p.dropHeld, now.dropHeld) &&
+		(p.running || !now.running)
 }
 
 // PlanRollback says what rolling back would do, for the user to confirm, and
@@ -134,6 +148,9 @@ func (s *server) RollBack(
 	if err := validateRollBackResend(req.Msg.Resend); err != nil {
 		return nil, err
 	}
+	if c := req.Msg.GetConfirmation(); c != nil && c.GetValue() == "" {
+		return nil, invalid("confirmation", "a confirmation names the question the user answered")
+	}
 	resp := &zettelv1.RollBackResponse{}
 	subject, cerr, done := s.subjectFor(ctx, rpc, req.Msg.GetWorkspace(), resp)
 	if done {
@@ -141,7 +158,8 @@ func (s *server) RollBack(
 	}
 	ws := subject.Record.ID
 	// A TOKEN IS SPENT BY ITS FIRST USE, performed or refused: a confirmed plan
-	// is one rollback.
+	// is one rollback. Only a rollback refused with a question puts its plan
+	// back, for the answer (askBeforeEndingWork).
 	s.mu.Lock()
 	planned, known := s.rollbackPlans[req.Msg.GetToken().GetValue()]
 	delete(s.rollbackPlans, req.Msg.GetToken().GetValue())
@@ -162,11 +180,20 @@ func (s *server) RollBack(
 	if err != nil {
 		return nil, fail(subject.Log, rpc, err)
 	}
-	if !ok || !now.sameEffects(planned) {
+	if !ok || !planned.standsAs(now) {
 		return stale("the conversation changed since the rollback was planned")
 	}
 	if planned.requireBare && now.followed {
 		return stale("agent output landed after the prompt since the rollback was offered without a confirmation")
+	}
+	// AN ANSWER COVERS ONLY THE WORK ITS QUESTION WAS ASKED ABOUT: anything
+	// live beside it is asked about again.
+	var mayEnd []string
+	if c := req.Msg.GetConfirmation(); c != nil {
+		if planned.asked == nil || planned.asked.confirmation != c.GetValue() {
+			return stale("the confirmation does not answer the plan's own question")
+		}
+		mayEnd = planned.asked.work
 	}
 	// THE RESEND IS COMPOSED, AND VALIDATED AS SUBMITPROMPT VALIDATES IT,
 	// BEFORE ANYTHING IS ROLLED BACK: a resend that cannot be sent refuses
@@ -182,8 +209,13 @@ func (s *server) RollBack(
 	}
 	result, err := s.deps.Verbs.RollBack(ctx, ws, workspaceapi.RollbackRequest{
 		Turns: planned.turns, Since: planned.since, DropHeld: planned.dropHeld, RestoreFiles: planned.restore,
+		MayEnd: mayEnd,
 	})
 	if err != nil {
+		var ends *workspaceapi.RollbackEndsWork
+		if errors.As(err, &ends) {
+			return answer(resp, s.refuse(subject.Log, rpc, resp, s.askBeforeEndingWork(req.Msg.GetToken().GetValue(), planned, ends.Work)))
+		}
 		if r, ok := s.rollBackRefusalOf(err); ok {
 			return answer(resp, s.refuse(subject.Log, rpc, resp, r))
 		}
@@ -242,12 +274,35 @@ func validateRollBackResend(r *zettelv1.RollBackResend) *connect.Error {
 // daemon's.
 func (s *server) mintRollbackToken(plan rollbackPlan) string {
 	token := uuid.New().String()
+	s.fileRollbackPlan(token, plan)
+	return token
+}
+
+// fileRollbackPlan keeps PLAN under TOKEN for one RollBack.
+func (s *server) fileRollbackPlan(token string, plan rollbackPlan) {
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	if !s.released.Marked(plan.ws) {
 		s.rollbackPlans[token] = plan
 	}
-	s.mu.Unlock()
-	return token
+}
+
+// askBeforeEndingWork is the refusal of a rollback that would end WORK, live
+// background items nobody agreed to end: how many there are, for the person to
+// be asked, and the confirmation their yes is sent back with. PLAN goes back
+// under its TOKEN with the question, so the answer performs the same plan.
+func (s *server) askBeforeEndingWork(token string, plan rollbackPlan, work []string) refusal {
+	plan.asked = &endsWorkQuestion{confirmation: uuid.New().String(), work: work}
+	s.fileRollbackPlan(token, plan)
+	return s.fill(refusal{
+		Arm:    "confirm_required",
+		Reason: "the rollback would end live background work, so the user is asked first",
+		Fields: map[string]any{
+			"live_work_count": uint32(len(work)),
+			"confirmation":    &zettelv1.RollbackConfirmation{Value: plan.asked.confirmation},
+		},
+		Info: true,
+	})
 }
 
 // planLatestPrompt plans a files-keeping rollback to just before WS's latest
@@ -436,7 +491,7 @@ func (p rollbackPlan) context() dlog.Context {
 	return dlog.Context{
 		"row": p.row.GetValue(), "selected": p.selected, "named": p.named, "restore_files": p.restore,
 		"turns": len(p.turns), "prompts": p.prompts, "drop_held": len(p.dropHeld), "running": p.running, "detached": p.detached,
-		"followed": p.followed, "require_bare": p.requireBare,
+		"followed": p.followed, "require_bare": p.requireBare, "confirmed": p.asked != nil,
 	}
 }
 

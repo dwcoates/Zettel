@@ -149,7 +149,9 @@ const (
 
 // rollBackSessionArm names a RollBackSession failure's cause, and the vendor's
 // own words when the arm carries them (a refusal's message, the reason files
-// cannot be restored): those words are what the user is shown.
+// cannot be restored): those words are what the user is shown. The live_work
+// cause never reaches it: rollBackSession answers that one as a
+// *RollbackEndsWork, which carries the work.
 func rollBackSessionArm(failure *shimv1.RollBackSessionFailure) (arm, vendor string) {
 	switch cause := failure.GetCause().(type) {
 	case *shimv1.RollBackSessionFailure_NoSession:

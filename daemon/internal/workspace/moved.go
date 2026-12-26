@@ -46,6 +46,7 @@ type (
 	Renamed                = workspaceapi.Renamed
 	RequesterTurnWaitError = workspaceapi.RequesterTurnWaitError
 	Rollback               = workspaceapi.Rollback
+	RollbackEndsWork       = workspaceapi.RollbackEndsWork
 	RollbackRequest        = workspaceapi.RollbackRequest
 	RollbackResult         = workspaceapi.RollbackResult
 	SelectionHistory       = workspaceapi.SelectionHistory

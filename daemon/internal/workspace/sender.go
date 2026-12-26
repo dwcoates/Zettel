@@ -299,9 +299,14 @@ func (s *sender) KillTurn(ctx context.Context, turn ids.TurnID, force bool, comm
 // RollBackTurn cuts one failed turn's prompt out of the vendor conversation,
 // files kept. A prompt the vendor never recorded answers
 // promptqueue.ErrPromptNotRecorded (wrapping the shim's refusal): there is
-// nothing to cut, which is the outcome the caller wanted.
+// nothing to cut, which is the outcome the caller wanted. Nobody is there to
+// agree to ending background work, so none may be ended, and a cut that would
+// answers promptqueue.ErrWouldEndWork.
 func (s *sender) RollBackTurn(ctx context.Context, turn ids.TurnID) error {
-	_, err := rollBackSession(ctx, s.client, []ids.TurnID{turn}, false)
+	_, err := rollBackSession(ctx, s.client, []ids.TurnID{turn}, false, nil)
+	if _, ok := asRollbackEndsWork(err); ok {
+		return fmt.Errorf("%w: %w", promptqueue.ErrWouldEndWork, err)
+	}
 	if refusal, ok := AsShimRefusal(err); ok && refusal.Arm == ArmShimPromptNotRecorded {
 		return fmt.Errorf("%w: %w", promptqueue.ErrPromptNotRecorded, err)
 	}
