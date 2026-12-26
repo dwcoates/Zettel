@@ -1618,3 +1618,12 @@ internal/resolve/ladder	TestFailureClassNamesEveryClass	internal/sessionapi
 internal/resolve/ladder	VendorBlocked	internal/sessionapi
 internal/resolve/ladder	VendorFailed	internal/sessionapi
 internal/resolve/ladder	ZettelFailed	internal/sessionapi
+internal/resolve/topbar	Account	internal/viewapi
+internal/resolve/topbar	AccountOption	internal/viewapi
+internal/resolve/topbar	ClosedChild	internal/viewapi
+internal/resolve/topbar	ColdGate	internal/viewapi
+internal/resolve/topbar	Link	internal/viewapi
+internal/resolve/topbar	Naming	internal/viewapi
+internal/resolve/topbar	ProductionChecks	internal/viewapi
+internal/resolve/topbar	QueueBypass	internal/viewapi
+internal/resolve/topbar	SharedColumns	internal/viewapi
