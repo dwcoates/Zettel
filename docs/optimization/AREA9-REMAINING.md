@@ -14,7 +14,7 @@ with its own.
 | `feed-page-tail-first`, queued 2026-12-26 | `perf-webapp-memory`, `perf-switching` |
 | `store-file-rewrite`, queued 2026-12-26 | nothing |
 | `refused-prompt-keeps-retry`, opened again and prompted 2026-12-26: the retry edges left | nothing |
-| `store-live-fragments`, the same. Its prompt and the one above were freed by the deploy of `gate-pass-awaits-adoption`, so both ran at once | nothing |
+| `store-live-fragments`, at work since 2026-12-26 07:41 | nothing |
 | `state-database-compaction`, queued 2026-12-26 | nothing |
 | `registry-follow-revision`, queued 2026-12-26 | `followed-link-serving-daemon` |
 | `view-locks-watched`, queued 2026-12-26 | `feed-restored-when-read`, `perf-daemon-views` |
