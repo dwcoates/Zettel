@@ -277,9 +277,7 @@ func TestAnInterruptOfAConflictInABatchStopsTheMergesOwnWorkspace(t *testing.T) 
 func TestAMergeThatLeavesTheQueueHasItsOwnBubbleAgain(t *testing.T) {
 	// Arrange
 	b := batching(t, "alpha", "beta")
-	b.setMode(t, func(m *mergestate.QueueBatching) {
-		m.Request = &mergestate.BatchRequest{Turn: "t", AskedAt: b.h.clock()}
-	})
+	b.asked(t)
 	b.choose(t, "alpha beta")()
 	b.h.o.redrawNow(t, scopedKey(b.h))
 	shown := b.h.feed.headsOf("ws-alpha")
@@ -403,9 +401,7 @@ func TestARestartPlacesAMergeInItsBatchsBubble(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			b := batching(t, "alpha", "beta")
-			b.setMode(t, func(m *mergestate.QueueBatching) {
-				m.Request = &mergestate.BatchRequest{Turn: "t", AskedAt: b.h.clock()}
-			})
+			b.asked(t)
 			b.choose(t, "alpha beta")()
 			lease, _ := b.h.o.leaseOf("ws-alpha")
 			b.h.o.bubbleTabs.forget(lease)
@@ -428,9 +424,7 @@ func TestARestartPlacesAMergeInItsBatchsBubble(t *testing.T) {
 func TestABatchsBubbleEndsOnceItsMediatorIsClosed(t *testing.T) {
 	// Arrange: the batch's merges are dropped before it lands.
 	b := batching(t, "alpha", "beta")
-	b.setMode(t, func(m *mergestate.QueueBatching) {
-		m.Request = &mergestate.BatchRequest{Turn: "t", AskedAt: b.h.clock()}
-	})
+	b.asked(t)
 	b.choose(t, "alpha beta")()
 	b.h.o.redrawNow(t, scopedKey(b.h))
 	for _, name := range []string{"alpha", "beta"} {

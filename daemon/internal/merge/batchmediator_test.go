@@ -64,9 +64,7 @@ func TestAMediatorNoBatchIsGivenIsTakenBack(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			b := batching(t, "alpha", "beta")
-			b.setMode(t, func(m *mergestate.QueueBatching) {
-				m.Request = &mergestate.BatchRequest{Turn: "t", AskedAt: b.h.clock()}
-			})
+			b.asked(t)
 			tt.arrange(t, b)
 
 			// Act

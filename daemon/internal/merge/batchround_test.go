@@ -248,9 +248,7 @@ func TestARoundAsksOnlyWhenThereIsSomethingToChoose(t *testing.T) {
 			arrange: func(t *testing.T, b *batched) { b.setMode(t, func(m *mergestate.QueueBatching) { m.Enabled = false }) }},
 		{name: "a batch holds every merge", merges: []string{"alpha"},
 			arrange: func(t *testing.T, b *batched) {
-				b.setMode(t, func(m *mergestate.QueueBatching) {
-					m.Request = &mergestate.BatchRequest{Turn: "t", AskedAt: b.h.clock()}
-				})
+				b.asked(t)
 				b.choose(t, "alpha")()
 			}},
 		{name: "every merge is parked", merges: []string{"alpha", "beta"},
@@ -723,9 +721,7 @@ func TestAMergeHeldBackIsSaidToBeInLineAndRefused(t *testing.T) {
 	}
 
 	// Act
-	b.setMode(t, func(m *mergestate.QueueBatching) {
-		m.Request = &mergestate.BatchRequest{Turn: "t", AskedAt: b.h.clock()}
-	})
+	b.asked(t)
 	err := b.h.o.ChooseBatch(context.Background(), "ws-fixer", []string{"beta"}, "another", "why")
 
 	// Assert

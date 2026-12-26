@@ -375,9 +375,7 @@ func TestTheLeadIsAskedAtOnceToAddWhatArrivesToAWaitingBatch(t *testing.T) {
 func TestANewBatchIsRefusedWhileOneWaitsThatCanTakeItsMerges(t *testing.T) {
 	// Arrange
 	b := oneWaiting(t, "delta", "epsilon")
-	b.setMode(t, func(m *mergestate.QueueBatching) {
-		m.Request = &mergestate.BatchRequest{Turn: "t", AskedAt: b.h.clock()}
-	})
+	b.asked(t)
 
 	// Act
 	err := b.h.o.ChooseBatch(context.Background(), "ws-fixer", []string{"delta", "epsilon"}, "another", "why")
@@ -402,9 +400,7 @@ func TestAFourthBatchIsRefused(t *testing.T) {
 	gamma.Target = "/other"
 	b.stand(t, mergestate.QueueBatching{Batch: &alpha, Repairing: []mergestate.QueueBatch{beta, gamma}})
 	b.entry("beta", func(e *mergestate.MergeQueueEntry) { e.State = mergestate.MergeRemediating })
-	b.setMode(t, func(m *mergestate.QueueBatching) {
-		m.Request = &mergestate.BatchRequest{Turn: "t", AskedAt: b.h.clock()}
-	})
+	b.asked(t)
 
 	// Act
 	err := b.h.o.ChooseBatch(context.Background(), "ws-fixer", []string{"delta"}, "", "why")

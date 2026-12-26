@@ -159,6 +159,14 @@ func (b *batched) setMode(t *testing.T, change func(*mergestate.QueueBatching)) 
 	}
 }
 
+// asked has a request to the lead stand, which it may answer.
+func (b *batched) asked(t *testing.T) {
+	t.Helper()
+	b.setMode(t, func(m *mergestate.QueueBatching) {
+		m.Request = &mergestate.BatchRequest{Turn: "t", AskedAt: b.h.clock()}
+	})
+}
+
 // chooses has the lead answer its next requests for a batch, each with one of
 // BATCHES, a batch's names separated by spaces.
 func (b *batched) chooses(t *testing.T, batches ...string) {
