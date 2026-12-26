@@ -55,7 +55,7 @@ func DescribeStartup(startedAt time.Time, firstAccept time.Duration, pid int, re
 	if firstAccept < 0 {
 		b.WriteString("startup: the socket never accepted")
 	} else {
-		fmt.Fprintf(&b, "startup: the socket first accepted %s after the process started", firstAccept.Round(time.Millisecond))
+		b.WriteString(fmt.Sprintf("startup: the socket first accepted %s after the process started", firstAccept.Round(time.Millisecond)))
 	}
 	logged := 0
 	for _, rec := range records {
@@ -65,13 +65,13 @@ func DescribeStartup(startedAt time.Time, firstAccept time.Duration, pid int, re
 		logged++
 		at, err := time.Parse(time.RFC3339Nano, rec.Timestamp)
 		if err != nil {
-			fmt.Fprintf(&b, "\n  %s at an unreadable timestamp %q", rec.Operation, rec.Timestamp)
+			b.WriteString(fmt.Sprintf("\n  %s at an unreadable timestamp %q", rec.Operation, rec.Timestamp))
 			continue
 		}
-		fmt.Fprintf(&b, "\n  %s at +%s", rec.Operation, at.Sub(startedAt).Round(time.Millisecond))
+		b.WriteString(fmt.Sprintf("\n  %s at +%s", rec.Operation, at.Sub(startedAt).Round(time.Millisecond)))
 	}
 	if logged == 0 {
-		fmt.Fprintf(&b, "\n  pid %d logged nothing", pid)
+		b.WriteString(fmt.Sprintf("\n  pid %d logged nothing", pid))
 	}
 	return b.String()
 }

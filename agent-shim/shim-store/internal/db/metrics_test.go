@@ -420,7 +420,7 @@ func TestACheckpointIsTimedWithoutItsWaitForTheWriter(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange: 40ms queued behind a writer, then 30ms of pass.
 			clock := &fakeClock{}
-			d, _ := newClockedFileStore(t, clock)
+			d, s := newClockedFileStore(t, clock)
 			writeOne(t, d, "a")
 			d.runCheckpoint = func(c context.Context) (int, int64, int64, error) {
 				clock.advance(30 * time.Millisecond)
@@ -456,6 +456,9 @@ func TestACheckpointIsTimedWithoutItsWaitForTheWriter(t *testing.T) {
 			// Assert
 			if (got.err != nil) != (tt.answer != nil) {
 				t.Fatalf("Checkpoint = %v, want failure = %v", got.err, tt.answer != nil)
+			}
+			if tt.answer != nil {
+				s.assertLogged(t, "error", "running the growth-triggered checkpoint: "+tt.answer.Error())
 			}
 			want := map[string]metricstest.Sample{
 				fmt.Sprintf("%s{outcome=%q,trigger=%q}", checkpointSecondsName, tt.outcome, TriggerGrowth): {Count: 1, Sum: 0.03},
