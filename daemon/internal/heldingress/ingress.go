@@ -14,6 +14,7 @@ import (
 	"zettel/daemon/internal/backoff"
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/heldsubmit"
 	"zettel/daemon/internal/hostshortage"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
@@ -642,11 +643,11 @@ func (i *ingress) ingest(ctx context.Context, path string, sw *sweep) error {
 	// The submission RE-DRIVES the attempt the client gave up on, so an
 	// already-accepted key is the expected answer, not an anomaly.
 	submitCtx, cancel := clock.System{}.WithTimeout(ctx, i.deps.SubmitBound)
-	answer, err := i.deps.Prompts.SubmitHeld(submitCtx, Prompt{
+	answer, err := i.deps.Prompts.SubmitHeld(submitCtx, heldsubmit.Prompt{
 		Workspace: record, Key: entry.IdempotencyKey, Said: entry.said, Origin: entry.origin, Delivery: entry.delivery, Reference: entry.reference,
 	})
 	cancel()
-	var gone *LostReferenceError
+	var gone *heldsubmit.LostReferenceError
 	if errors.As(err, &gone) {
 		wlog.Warn(opLost, "what a held prompt referred to can no longer be found, so the prompt is not delivered; its card says so", dlog.Context{
 			"cause": gone.Cause.Error(), "reference": entry.reference.String(), "queued_at": entry.QueuedAt,
@@ -771,16 +772,16 @@ func waitOf(kind string) holds.IngressWait {
 // merge in it is of the workspace the hand-off was making, not of the entry's.
 func refusalKind(err error) string {
 	var running *prompthandler.InFlightError
-	var notTaken *NotTakenError
-	var handOff *HandOffFailedError
+	var notTaken *heldsubmit.NotTakenError
+	var handOff *heldsubmit.HandOffFailedError
 	switch {
 	case errors.As(err, &running):
 		return kindFirstTry
 	case errors.As(err, &handOff):
 		return kindHandOff
-	case errors.Is(err, ErrReferenceUnread):
+	case errors.Is(err, heldsubmit.ErrReferenceUnread):
 		return kindUnread
-	case errors.Is(err, ErrAwaitingFirstAnswer):
+	case errors.Is(err, heldsubmit.ErrAwaitingFirstAnswer):
 		return kindFirstAnswer
 	case errors.As(err, &notTaken):
 		return kindNotTaken

@@ -1,4 +1,8 @@
-package heldingress
+// Package heldsubmit is the contract between the held-prompt ingress
+// (heldingress), which finds the held prompts, and the server, which submits
+// them: what is asked, what is answered, and each way a submission fails.
+// Both import it, and neither imports the other.
+package heldsubmit
 
 import (
 	"context"
@@ -60,18 +64,18 @@ type LostReferenceError struct {
 }
 
 func (e *LostReferenceError) Error() string {
-	return "heldingress: the prompt's reference can no longer be found: " + e.Cause.Error()
+	return "heldsubmit: the prompt's reference can no longer be found: " + e.Cause.Error()
 }
 
 func (e *LostReferenceError) Unwrap() error { return e.Cause }
 
 // ErrReferenceUnread is a prompt whose reference could not be looked for yet,
 // because the conversation it is in cannot be read now.
-var ErrReferenceUnread = errors.New("heldingress: the conversation the prompt's reference is in cannot be read yet")
+var ErrReferenceUnread = errors.New("heldsubmit: the conversation the prompt's reference is in cannot be read yet")
 
 // ErrAwaitingFirstAnswer is a chat thread's question sent while the thread's
 // first is still being answered, so there is no answer to ask it of yet.
-var ErrAwaitingFirstAnswer = errors.New("heldingress: the chat's first answer has not ended, so there is nothing to ask the question of yet")
+var ErrAwaitingFirstAnswer = errors.New("heldsubmit: the chat's first answer has not ended, so there is nothing to ask the question of yet")
 
 // NotTakenError is a question about a card that the workspace answering the
 // card's questions did not take for now.
@@ -81,7 +85,7 @@ type NotTakenError struct {
 }
 
 func (e *NotTakenError) Error() string {
-	return "heldingress: the workspace answering the card's questions did not take this one: " + e.Reason
+	return "heldsubmit: the workspace answering the card's questions did not take this one: " + e.Reason
 }
 
 // HandOffFailedError is a question about a card whose hand-off to the workspace
@@ -93,7 +97,7 @@ type HandOffFailedError struct {
 }
 
 func (e *HandOffFailedError) Error() string {
-	return "heldingress: the question could not be handed over: " + e.Cause.Error()
+	return "heldsubmit: the question could not be handed over: " + e.Cause.Error()
 }
 
 func (e *HandOffFailedError) Unwrap() error { return e.Cause }

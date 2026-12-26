@@ -36,7 +36,7 @@ import (
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ghrefs"
 	"zettel/daemon/internal/health"
-	"zettel/daemon/internal/heldingress"
+	"zettel/daemon/internal/heldsubmit"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/imageorigin"
 	"zettel/daemon/internal/inflight"
@@ -431,7 +431,7 @@ type Server interface {
 
 	// Submitter submits the prompts the held-prompt ingress finds
 	// (held_prompt.go).
-	heldingress.Submitter
+	heldsubmit.Submitter
 
 	// Close ends every open stream.
 	Close() error
@@ -1017,12 +1017,19 @@ func (s *server) Close() error {
 func perWorkspace[V any](s *server, m map[ids.WorkspaceID]*V, ws ids.WorkspaceID) *V {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	v, _ := entryOf(m, ws)
+	return v
+}
+
+// entryOf answers the workspace's entry in m, minting a zero one on first use,
+// and whether it did. The caller holds the lock m is under.
+func entryOf[V any](m map[ids.WorkspaceID]*V, ws ids.WorkspaceID) (v *V, minted bool) {
 	v, ok := m[ws]
 	if !ok {
 		v = new(V)
 		m[ws] = v
 	}
-	return v
+	return v, !ok
 }
 
 // hostNoticeTopic answers a workspace's host notice topic, creating it on

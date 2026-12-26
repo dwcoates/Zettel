@@ -35,10 +35,7 @@ func nextReference(t *testing.T, h *harness) string {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	stream, err := h.Client.WatchHostWorkspace(ctx, connect.NewRequest(&zettelv1.WatchHostWorkspaceRequest{Workspace: ref()}))
-	if err != nil {
-		t.Fatalf("WatchHostWorkspace: %v", err)
-	}
+	stream := dialHostStream(t, h, ctx)
 	return referenceText(receivePush(t, stream, "a next prompt reference", (*zettelv1.WatchHostWorkspaceResponse).GetNextPromptReference))
 }
 
@@ -111,10 +108,7 @@ func TestTheHostIsToldEachChangeOfTheNextPromptsReference(t *testing.T) {
 	withQuestionIntake(h)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	stream, err := h.Client.WatchHostWorkspace(ctx, connect.NewRequest(&zettelv1.WatchHostWorkspaceRequest{Workspace: ref()}))
-	if err != nil {
-		t.Fatalf("WatchHostWorkspace: %v", err)
-	}
+	stream := dialHostStream(t, h, ctx)
 	next := func() string {
 		return referenceText(receivePush(t, stream, "a next prompt reference", (*zettelv1.WatchHostWorkspaceResponse).GetNextPromptReference))
 	}

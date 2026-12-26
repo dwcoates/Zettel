@@ -5,7 +5,7 @@
 // one, a handover refusal) writes the prompt here instead of holding it in its
 // own memory. The directory needs no live daemon, survives a restart of the
 // client, the daemon and the shim alike, and is read by the ONE path a typed
-// prompt takes: every entry is handed to the server's SubmitHeld (Submitter)
+// prompt takes: every entry is handed to the server's SubmitHeld (heldsubmit.Submitter)
 // under the idempotency key the client first submitted it with, and with what
 // it referred to when it was sent. So the queue holds,
 // classifies and delivers it by its ordinary rules, it lands in the held tray
@@ -31,6 +31,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/heldsubmit"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/intakegate"
 	"zettel/daemon/internal/recordlock"
@@ -71,7 +72,7 @@ type Deps struct {
 	// Prompts is the SubmitPrompt body the rpc shares, which is what makes an
 	// ingested prompt indistinguishable from a typed one — and what dedupes it
 	// by its idempotency key.
-	Prompts Submitter
+	Prompts heldsubmit.Submitter
 	// Pending is the held section: told every workspace's unaccepted entries
 	// after each sweep, and each entry the queue answered at once.
 	Pending holds.IngressSink

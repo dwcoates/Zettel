@@ -121,6 +121,7 @@
         "internal/classifier",
         "internal/contextcut",
         "internal/heldingress",
+        "internal/heldsubmit",
         "internal/holdfold",
         "internal/promptorigin",
         "internal/promptqueue",

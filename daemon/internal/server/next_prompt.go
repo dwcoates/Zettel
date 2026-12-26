@@ -24,9 +24,15 @@ import (
 
 // nextPrompts is what each workspace's next prompt refers to.
 type nextPrompts struct {
-	mu     sync.Mutex
-	parts  map[ids.WorkspaceID]nextPromptParts
-	topics map[ids.WorkspaceID]*publish.Topic[*zettelv1.HostWorkspaceNextPromptReference]
+	mu   sync.Mutex
+	held map[ids.WorkspaceID]*nextPrompt
+}
+
+// nextPrompt is one workspace's: what it holds, and the topic told what its
+// next prompt refers to of it.
+type nextPrompt struct {
+	parts nextPromptParts
+	topic publish.Topic[*zettelv1.HostWorkspaceNextPromptReference]
 }
 
 // nextPromptParts is everything a workspace holds that its next prompt could
@@ -38,10 +44,7 @@ type nextPromptParts struct {
 }
 
 func newNextPrompts() *nextPrompts {
-	return &nextPrompts{
-		parts:  map[ids.WorkspaceID]nextPromptParts{},
-		topics: map[ids.WorkspaceID]*publish.Topic[*zettelv1.HostWorkspaceNextPromptReference]{},
-	}
+	return &nextPrompts{held: map[ids.WorkspaceID]*nextPrompt{}}
 }
 
 // reference is the one PARTS the daemon acts on, in the order SubmitPrompt
@@ -77,33 +80,27 @@ func noReference() *zettelv1.HostWorkspaceNextPromptReference {
 func (n *nextPrompts) change(ws ids.WorkspaceID, change func(*nextPromptParts)) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	parts := n.parts[ws]
-	change(&parts)
-	if parts == (nextPromptParts{}) {
-		delete(n.parts, ws)
-	} else {
-		n.parts[ws] = parts
-	}
-	n.topicLocked(ws).Publish(parts.reference())
+	next := n.ofLocked(ws)
+	change(&next.parts)
+	next.topic.Publish(next.parts.reference())
 }
 
-// topicLocked answers WS's topic, created with what its next prompt refers to
-// now, so a subscriber is always handed a value first. The caller holds n.mu.
-func (n *nextPrompts) topicLocked(ws ids.WorkspaceID) *publish.Topic[*zettelv1.HostWorkspaceNextPromptReference] {
-	topic, ok := n.topics[ws]
-	if !ok {
-		topic = &publish.Topic[*zettelv1.HostWorkspaceNextPromptReference]{}
-		topic.Publish(n.parts[ws].reference())
-		n.topics[ws] = topic
+// ofLocked answers WS's next prompt, minting it on first use with its
+// topic already told what it refers to, so a subscriber is always handed a
+// value first. The caller holds n.mu.
+func (n *nextPrompts) ofLocked(ws ids.WorkspaceID) *nextPrompt {
+	next, minted := entryOf(n.held, ws)
+	if minted {
+		next.topic.Publish(next.parts.reference())
 	}
-	return topic
+	return next
 }
 
 // subscribe follows what WS's next prompt refers to, from what it is now.
 func (n *nextPrompts) subscribe(ctx context.Context, ws ids.WorkspaceID) (<-chan *zettelv1.HostWorkspaceNextPromptReference, func()) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	return n.topicLocked(ws).SubscribeStream(ctx)
+	return n.ofLocked(ws).topic.SubscribeStream(ctx)
 }
 
 // chatReference is what a chat thread's next question refers to: the answer it

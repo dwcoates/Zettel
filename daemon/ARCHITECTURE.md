@@ -146,6 +146,7 @@ daemon/
                    held-ref_*.json for a prompt that refers to something): prompts a client could
                    not hand to a live daemon, submitted through the prompt handler under their own
                    idempotency keys once one serves
+    heldsubmit/    what the ingress asks of the server and is answered (SubmitHeld), which both import
     intakegate/    whether THIS daemon takes the two on-disk intakes: only the daemon that serves (not a
                    successor still joining, not an incumbent handing over)
     server/        Connect handlers (validation via base functions, delegation), publishers wiring,
@@ -160,7 +161,7 @@ below it in this list): proto gen, dlog, envc, stateroot, vocab, paint,
 feedid, prompts, publish, apiresponses, flock, clock, sessioncommand, runecap  <  wsm, sessionlock, shimclient, gitclient,
 account, externalbrowser, login  <  sessionwatcher, resolve/*, bringup, opentabs  <
 prompthandler, promptqueue, classifier, merge, drain, rollout, workspace,
-health, intakegate  <  turnpath, heldingress, worktreereap, newsdigest, zettelsession  <  server, boot  <  cmd. The shim client and git
+health, intakegate, heldsubmit  <  turnpath, heldingress, worktreereap, newsdigest, zettelsession  <  server, boot  <  cmd. The shim client and git
 client know no other daemon package. The prompt queue, merge orchestrator
 and drain controller never import each other; they meet at wsm (the
 lease) and at the shim client.
@@ -1135,7 +1136,8 @@ of the directory; this daemon starting or stopping to take the intake
 (`rollout.Controller.IntakeChanged`); a change of the fleet while an entry
 waits (the sidebar roster's topic); the end of a first try an entry waits on --
 in the order sent, and hands each entry to the server's
-`SubmitHeld` (`internal/server/held_prompt.go`), the body the rpc shares, under
+`SubmitHeld` (`internal/server/held_prompt.go`, whose contract is
+`internal/heldsubmit`), the body the rpc shares, under
 the entry's key and with its reference. So a held prompt does what a direct one
 does: a question goes to the workspace answering the card's, highlighted words
 are revised, a reply quotes its bubble, and a person's prompt takes a one-shot

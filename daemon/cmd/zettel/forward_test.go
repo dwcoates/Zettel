@@ -11,7 +11,7 @@ import (
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/heldingress"
+	"zettel/daemon/internal/heldsubmit"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/landingreports"
 	"zettel/daemon/internal/merge"
@@ -1046,9 +1046,9 @@ func TestFoldSweepForwarderSweepingBeforeItIsBoundIsAnError(t *testing.T) {
 // heldSubmitter records the held prompts it is given.
 type heldSubmitter struct{ keys []string }
 
-func (s *heldSubmitter) SubmitHeld(_ context.Context, p heldingress.Prompt) (heldingress.Answer, error) {
+func (s *heldSubmitter) SubmitHeld(_ context.Context, p heldsubmit.Prompt) (heldsubmit.Answer, error) {
 	s.keys = append(s.keys, p.Key)
-	return heldingress.Answer{Revised: true}, nil
+	return heldsubmit.Answer{Revised: true}, nil
 }
 
 func TestHeldPromptsForwarderSubmitsThroughTheBoundServer(t *testing.T) {
@@ -1058,7 +1058,7 @@ func TestHeldPromptsForwarderSubmitsThroughTheBoundServer(t *testing.T) {
 	f.Bind(submitter)
 
 	// Act
-	answer, err := f.SubmitHeld(context.Background(), heldingress.Prompt{Key: "k-1"})
+	answer, err := f.SubmitHeld(context.Background(), heldsubmit.Prompt{Key: "k-1"})
 
 	// Assert
 	if err != nil || !answer.Revised || !slices.Equal(submitter.keys, []string{"k-1"}) {
@@ -1068,7 +1068,7 @@ func TestHeldPromptsForwarderSubmitsThroughTheBoundServer(t *testing.T) {
 
 func TestHeldPromptsForwarderBeforeTheServerIsAnError(t *testing.T) {
 	// Act
-	_, err := (&heldPromptsForwarder{}).SubmitHeld(context.Background(), heldingress.Prompt{Key: "k-1"})
+	_, err := (&heldPromptsForwarder{}).SubmitHeld(context.Background(), heldsubmit.Prompt{Key: "k-1"})
 
 	// Assert
 	if err == nil || err.Error() != "zettel: a held prompt was submitted before the server existed" {

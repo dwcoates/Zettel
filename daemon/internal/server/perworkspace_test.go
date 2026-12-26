@@ -49,3 +49,20 @@ func TestPerWorkspaceKeepsWorkspacesApart(t *testing.T) {
 		t.Fatalf("w1 and w2 share an entry (map %v), want one each", m)
 	}
 }
+
+func TestEntryOfSaysOnlyTheFirstUseMinted(t *testing.T) {
+	// Arrange.
+	m := map[ids.WorkspaceID]*int{}
+
+	// Act.
+	first, firstMinted := entryOf(m, "w1")
+	second, secondMinted := entryOf(m, "w1")
+
+	// Assert.
+	if !firstMinted || secondMinted {
+		t.Fatalf("minted = %v then %v, want true then false", firstMinted, secondMinted)
+	}
+	if first == nil || first != second || m["w1"] != first {
+		t.Fatalf("entries = %p then %p, map = %v, want one entry stored under w1", first, second, m)
+	}
+}

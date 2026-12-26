@@ -11,6 +11,7 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/heldsubmit"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/promptqueue"
@@ -47,7 +48,7 @@ func newFakeHandler() *fakeHandler {
 	return &fakeHandler{accepted: map[string]bool{}, deliveries: map[string]int{}, refuse: map[string]error{}, hang: map[string]bool{}}
 }
 
-func (h *fakeHandler) SubmitHeld(ctx context.Context, p Prompt) (Answer, error) {
+func (h *fakeHandler) SubmitHeld(ctx context.Context, p heldsubmit.Prompt) (heldsubmit.Answer, error) {
 	key := p.Key
 	call := submission{WS: p.Workspace.ID, Key: key, Text: p.Said.GetContent().GetBlocks()[0].GetText().GetText(), Origin: p.Origin, Delivery: p.Delivery}
 	if p.Reference != nil {
@@ -56,18 +57,18 @@ func (h *fakeHandler) SubmitHeld(ctx context.Context, p Prompt) (Answer, error) 
 	h.calls = append(h.calls, call)
 	if h.hang[key] {
 		<-ctx.Done()
-		return Answer{}, ctx.Err()
+		return heldsubmit.Answer{}, ctx.Err()
 	}
 	if err, ok := h.refuse[key]; ok {
-		return Answer{}, err
+		return heldsubmit.Answer{}, err
 	}
 	if h.accepted[key] {
-		return Answer{}, prompthandler.ErrDuplicateSubmission
+		return heldsubmit.Answer{}, prompthandler.ErrDuplicateSubmission
 	}
 	h.accepted[key] = true
 	h.deliveries[key]++
 	held := wsm.HoldReconnect
-	return Answer{Outcome: prompthandler.Outcome{Turn: ids.TurnID("turn-" + key), Disposition: promptqueue.Disposition{Held: &held}}}, nil
+	return heldsubmit.Answer{Outcome: prompthandler.Outcome{Turn: ids.TurnID("turn-" + key), Disposition: promptqueue.Disposition{Held: &held}}}, nil
 }
 
 // delivered counts the submissions of key the handler accepted, which is how
