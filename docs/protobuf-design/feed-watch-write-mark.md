@@ -169,6 +169,11 @@ the conversation. A frame that is months or seconds old may do none of that.
   turn.
 - A terminal closes a turn only when its own stamp names an open one, so a
   missed terminal never ends a later turn.
+- A prompt opens no turn, but one that says it was folded ends its own joining
+  turn, restated or on the opening page. The shim writes a fold's row once and no
+  terminal comes for a turn that never ran, so a fold missed while no watch stood
+  left that turn in flight for good. It ends even when it already stands in
+  flight, since the end of the turn it joined can be served first.
 - A context cut is an edge the views missed only when its PLACE is later than
   where the conversation stood when this watcher first knew it
   (`watcher.beganAt`) and no watch served it. Otherwise, or when either place is

@@ -1000,7 +1000,14 @@ func (w *watcher) foldJoinLocked(turn, into ids.TurnID) {
 	// moment the turn it joined ends, before any row says which of the joins
 	// the shim runs. A row folding the one stood here into another that waits
 	// states that the other runs, so it stands in flight as this one ends.
-	stood := w.turn != nil && *w.turn == turn && w.nextToStandLocked(into)
+	//
+	// A FOLDED TURN NEVER RUNS, so one stood in flight ends whatever became of
+	// the turn it names. A catch-up can bring that turn's terminal before the
+	// older row of this fold, and no terminal will ever come for this one.
+	stood := w.turn != nil && *w.turn == turn
+	if stood {
+		w.nextToStandLocked(into)
+	}
 	waiting := false
 	for _, entry := range w.waiting {
 		waiting = waiting || entry.turn == turn
@@ -1018,16 +1025,15 @@ func (w *watcher) foldJoinLocked(turn, into ids.TurnID) {
 }
 
 // nextToStandLocked moves the joining turn `turn` ahead of every other turn
-// waiting, so standNextWaitingLocked stands it next, and reports whether it
-// was waiting to join.
-func (w *watcher) nextToStandLocked(turn ids.TurnID) bool {
+// waiting, so standNextWaitingLocked stands it next. One that is not waiting to
+// join moves nothing.
+func (w *watcher) nextToStandLocked(turn ids.TurnID) {
 	at := slices.IndexFunc(w.waiting, func(entry waitingTurn) bool { return entry.joined && entry.turn == turn })
 	if at < 0 {
-		return false
+		return
 	}
 	next := w.waiting[at]
 	w.waiting = slices.Insert(slices.Delete(w.waiting, at, at+1), 0, next)
-	return true
 }
 
 // withdrawJoinLocked ends a joining turn the vendor gave back before taking

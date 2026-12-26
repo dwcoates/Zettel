@@ -634,12 +634,19 @@ func feedPage(page *conversationv1.HistoryPage) *conversationv1.HistoryPage {
 // vendor's `compacting` was seen live, whose catch-up page carried the cut,
 // left the footer's compaction line and `compacting` state up until the
 // turn's terminal took them down (daemon.footer.compaction_line_outlived_turn).
+//
+// A FOLDED PROMPT on the main watch's page ends its joining turn
+// (foldCaughtUpPromptLocked): the shim writes that row once, at the fold, so a
+// fold made while no watch stood is stated here and nowhere else. On StartTurn's
+// page it is left to the main watch, as a terminal is.
 func (w *watcher) routePageClosingsLocked(a *agentWatch, page *conversationv1.HistoryPage, origin pageOrigin) {
 	entries := page.GetEntries()
 	for i := len(entries) - 1; i >= 0; i-- {
 		at := entries[i]
 		frame := at.GetEntry().GetAgentFrame()
 		switch {
+		case at.GetEntry().GetUserPrompt() != nil && a.id == nil && origin == pageWatchOpened:
+			w.foldCaughtUpPromptLocked(at.GetEntry().GetUserPrompt())
 		case frame == nil:
 			continue
 		case isTerminalFrame(frame):
@@ -648,6 +655,17 @@ func (w *watcher) routePageClosingsLocked(a *agentWatch, page *conversationv1.Hi
 			w.routePageCutLocked(a, frame, at.GetAt(), PlaceOf(at), origin)
 		}
 	}
+}
+
+// foldCaughtUpPromptLocked ends the joining turn of a prompt row that says it was
+// folded, met on a catch-up page or restated. An adopted prompt's fold ends
+// nothing: it opened no turn (routePromptLocked).
+func (w *watcher) foldCaughtUpPromptLocked(prompt *conversationv1.AgentPrompt) {
+	joined := prompt.GetFoldedInto().GetValue()
+	if joined == "" || promptorigin.Adopted(prompt.GetOrigin()) {
+		return
+	}
+	w.foldJoinLocked(ids.TurnID(prompt.GetId().GetValue()), ids.TurnID(joined))
 }
 
 // routePageTerminalLocked decides what one terminal first served on an opening

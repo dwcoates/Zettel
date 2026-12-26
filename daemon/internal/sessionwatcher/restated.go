@@ -61,9 +61,7 @@ func (w *watcher) routeRestatedPromptLocked(a *agentWatch, prompt *conversationv
 	if a.id == nil {
 		w.adoptMainAgentLocked(prompt.GetAgent(), "restated_prompt")
 		w.releaseHeldTerminalLocked()
-		if joined := prompt.GetFoldedInto().GetValue(); joined != "" {
-			w.foldJoinLocked(ids.TurnID(prompt.GetId().GetValue()), ids.TurnID(joined))
-		}
+		w.foldCaughtUpPromptLocked(prompt)
 	}
 	if turn := prompt.GetId().GetValue(); turn != "" {
 		w.knownTurns[ids.TurnID(turn)] = struct{}{}

@@ -3588,6 +3588,86 @@ func TestAFoldedPromptRowForATurnNotHeldEndsNothing(t *testing.T) {
 	}
 }
 
+// foldedOnPage is TURN's prompt row, folded into INTO, as a page carries it.
+func foldedOnPage(turn, into string) *conversationv1.HistoryEntryAt {
+	return entryFoldedPrompt(turn, into, "main-1").GetEntry()
+}
+
+// turn1Ended is turn-1's own stamped terminal, as a page carries it.
+func turn1Ended() *conversationv1.HistoryEntryAt {
+	return stampedFrameAt(frameSuccess("main-1", completed()), "ptr-1-end", "turn-1").GetEntry()
+}
+
+// TestAFoldOnAWatchsOpeningPageEndsItsJoiningTurn covers a fold made while no
+// watch stood: its row is written once, so the page is the one place it is said,
+// and a joining turn left waiting would stand in flight for good.
+func TestAFoldOnAWatchsOpeningPageEndsItsJoiningTurn(t *testing.T) {
+	adopted := foldedOnPage("turn-2", "turn-1")
+	adopted.GetEntry().GetUserPrompt().Origin = conversationv1.PromptOrigin_PROMPT_ORIGIN_VENDOR_STARTED
+	turn := func(id ids.TurnID) *ids.TurnID { return &id }
+	tests := []struct {
+		name string
+		// entries are the page's, newest first.
+		entries      []*conversationv1.HistoryEntryAt
+		wantFolded   []ids.TurnID
+		wantInFlight *ids.TurnID
+	}{
+		{name: "the fold alone", entries: []*conversationv1.HistoryEntryAt{foldedOnPage("turn-2", "turn-1")},
+			wantFolded: []ids.TurnID{"turn-2"}, wantInFlight: turn("turn-1")},
+		{name: "the fold and the end of the turn it joined", entries: []*conversationv1.HistoryEntryAt{turn1Ended(), foldedOnPage("turn-2", "turn-1")},
+			wantFolded: []ids.TurnID{"turn-2"}},
+		{name: "the end of the turn it joined, and no fold", entries: []*conversationv1.HistoryEntryAt{turn1Ended()},
+			wantInFlight: turn("turn-2")},
+		{name: "a fold of a prompt that opened no turn", entries: []*conversationv1.HistoryEntryAt{adopted},
+			wantInFlight: turn("turn-1")},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			h, _ := joiningHarness(t)
+
+			// Act.
+			got := h.route(h.main, pageFrame(tt.entries...))
+
+			// Assert.
+			if folded := foldedTurns(got); !slices.Equal(folded, tt.wantFolded) {
+				t.Fatalf("turns ended folded = %v, want %v", folded, tt.wantFolded)
+			}
+			if stands := h.w.TurnInFlight(); ids.Optional(stands) != ids.Optional(tt.wantInFlight) {
+				t.Fatalf("turn in flight = %q, want %q", ids.Optional(stands), ids.Optional(tt.wantInFlight))
+			}
+		})
+	}
+}
+
+// foldedTurns are the turns GOT ends as folded, in order.
+func foldedTurns(got []event) []ids.TurnID {
+	var folded []ids.TurnID
+	for _, e := range got {
+		if e.name() == "lifecycle.OnTurnEnded" && e.close == wsm.CloseFolded {
+			folded = append(folded, *e.turn)
+		}
+	}
+	return folded
+}
+
+func TestAFoldOnTheAcceptedTurnsPageIsLeftToTheMainWatch(t *testing.T) {
+	// Arrange.
+	h := adoptionHarness(t)
+	h.w.OnTurnOpening("ws-1", "turn-1")
+	h.w.OnTurnJoining("ws-1", "turn-2")
+	h.quiet()
+
+	// Act.
+	h.w.OnTurnOpened("ws-1", promptEntry("ptr-1", "turn-1", "main-1").GetEntry().GetUserPrompt(),
+		pageFrame(foldedOnPage("turn-2", "turn-1")).GetPage())
+
+	// Assert.
+	if folded := foldedTurns(h.quietAll()); folded != nil {
+		t.Fatalf("turns ended folded = %v, want none: the main watch serves the same row live", folded)
+	}
+}
+
 func TestAJoiningTurnStandsInFlightAtOnceWhenNoTurnRuns(t *testing.T) {
 	// Arrange.
 	h := adoptionHarness(t)

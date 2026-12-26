@@ -623,6 +623,26 @@ func TestARestatedFoldedPromptEndsItsJoiningTurn(t *testing.T) {
 	}
 }
 
+// TestARestatedFoldEndsAJoinThatStoodInFlight covers a gap wider than a page:
+// the page ends the turn that was joined, which stands the join in flight, and
+// the older row that says the join never ran comes after it.
+func TestARestatedFoldEndsAJoinThatStoodInFlight(t *testing.T) {
+	// Arrange.
+	h, _ := joiningHarness(t)
+	h.route(h.main, pageFrame(turn1Ended()))
+
+	// Act.
+	got := h.route(h.main, restatedFrame(foldedOnPage("turn-2", "turn-1")))
+
+	// Assert.
+	if folded := foldedTurns(got); !slices.Equal(folded, []ids.TurnID{"turn-2"}) {
+		t.Fatalf("turns ended folded = %v, want turn-2", folded)
+	}
+	if turn := h.w.TurnInFlight(); turn != nil {
+		t.Fatalf("turn in flight = %v, want none: a folded turn never runs", *turn)
+	}
+}
+
 func TestARestatedPeerMessageIsDrawn(t *testing.T) {
 	// Arrange.
 	h := restatedHarness(t, "")
