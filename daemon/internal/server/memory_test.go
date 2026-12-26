@@ -12,6 +12,7 @@ import (
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/memorypopup"
+	"zettel/daemon/internal/workspace"
 )
 
 func TestGetMemoryOverviewAnswersTheMeasuredOverview(t *testing.T) {
@@ -112,6 +113,35 @@ func TestGetWorkspaceMemoryRefusesAnUnknownWorkspace(t *testing.T) {
 	// Assert
 	if err != nil || resp.Msg.GetError().GetUnknownWorkspace() == nil {
 		t.Fatalf("GetWorkspaceMemory = (%v, %v), want unknown_workspace", resp, err)
+	}
+}
+
+// TestGetWorkspaceMemoryNeverAnswersForAnotherDaemonsWorkspace pins why the
+// popup cannot say that nothing runs in a workspace an older daemon still
+// serves: this daemon holds no shim of it, and refuses rather than answers.
+func TestGetWorkspaceMemoryNeverAnswersForAnotherDaemonsWorkspace(t *testing.T) {
+	tests := []struct {
+		name     string
+		standing workspace.Standing
+		refused  func(e *zettelv1.GetWorkspaceMemoryError) bool
+	}{
+		{"not adopted here yet", workspace.StandingNotYetAdopted, func(e *zettelv1.GetWorkspaceMemoryError) bool { return e.GetNotYetAdopted() != nil }},
+		{"handed away", workspace.StandingTransferringAway, func(e *zettelv1.GetWorkspaceMemoryError) bool { return e.GetTransferringAway() != nil }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			h.Ownership.standing = tt.standing
+
+			// Act
+			resp, err := h.Client.GetWorkspaceMemory(context.Background(), connect.NewRequest(&zettelv1.GetWorkspaceMemoryRequest{Workspace: ref()}))
+
+			// Assert
+			if err != nil || !tt.refused(resp.Msg.GetError()) {
+				t.Fatalf("GetWorkspaceMemory = (%v, %v), want it refused for the daemon that serves the workspace", resp, err)
+			}
+		})
 	}
 }
 
