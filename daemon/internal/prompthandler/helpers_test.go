@@ -24,7 +24,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/resolve/feed"
-	"zettel/daemon/internal/wsm"
 )
 
 // This file holds the prompt handler's fakes. Nothing here reaches a database,
@@ -41,7 +40,7 @@ const theWorkspace ids.WorkspaceID = "ws-1"
 type fakeDB struct {
 	// disabledAt disables the workspace.
 	disabledAt *time.Time
-	wsm.DB
+	State
 
 	mu sync.Mutex
 	// treeWrap is the workspace's tree-wrap width, 0 for none; treeWrapErr

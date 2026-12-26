@@ -26,7 +26,6 @@ import (
 	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/promptstage"
 	"zettel/daemon/internal/resolve/feed"
-	"zettel/daemon/internal/wsm"
 )
 
 // The typed refusals this package answers with.
@@ -274,7 +273,7 @@ type Deps struct {
 	// DB claims the client's idempotency key — so a retried request is not a
 	// second turn — and resolves the workspace whose log sink the handler
 	// writes to.
-	DB wsm.DB
+	DB State
 	// Asks takes a plain user send as the typed answer to a standing ask
 	// before it can become a turn.
 	Asks AskAnswerer
