@@ -87,20 +87,11 @@
      than a flat fill. The black stays well under the sidebar's, and the light
      theme carries the highlight brighter, so the effect is a quiet 3D hint. */
   --bubble-shadow: 0 1px 3px color-mix(in srgb, #000000 7%, transparent), inset 0 1px 0 color-mix(in srgb, #ffffff 35%, transparent);
-  /* A FEW PERCENT DARKER (owner ruling, 2026-10-08): both prompt kinds that
-     share this fill — the user's own and the agent-to-agent amber-bordered
-     one (`.bubble[data-role="prompt"]`) — read as slightly too bright; this
-     is one small step down in lightness, not a new color, applied once since
-     the two kinds already shared the one token. #e0ecff -> #ccdfff, then
-     the same step again (owner request, 2026-10-13, "just slightly
-     darker"): #ccdfff -> #b8d2ff. */
-  --user: #ffffff;
-  /* PROMPT BUBBLES ARE GREY NOW (owner request, 2026-10-27): the fill every
-     prompt kind shares (user, held, agent-to-agent) is the feed's --bg
-     halfway to --sidebar-base, written out as a hex because the suite reads
-     these tokens as hex. Light: #ffffff, since both ends are white. Dark:
-     #151514 and #111110 meet at #131312. The held, selected and code fills
-     below step off it in the same grey. */
+  /* PROMPT BUBBLES ARE WARM SAND (owner ruling, 2026-12-26, superseding the
+     2026-10-27 grey): the fill every prompt kind shares (user, held,
+     agent-to-agent), written as a hex because the suite reads these tokens as
+     hex. The held, selected and code fills below step off it. */
+  --user: #f8f4ec;
   /* A KNOWN SLASH COMMAND in a user prompt (src/feed/rows/known-commands.ts):
      the purple the Emacs composer marks it in while it is typed
      (`zettel-workspace-command-completion-known`), THE CANONICAL PURPLE, the purple
@@ -142,13 +133,13 @@
      read in one color. Resolved through --known-command, so each theme's
      own purple carries through without a dark override of this token. */
   --prompt-link: var(--known-command);
-  /* A HELD PROMPT'S FILL (owner request, 2026-10-25): a markedly darker blue
-     than --user, so a prompt that has not reached the agent reads as the
-     prompt it will become, still parked. A step darker again (owner
-     request, 2026-10-25): #7ea6e8 -> #6c97df. */
+  /* A HELD PROMPT'S FILL (owner request, 2026-10-25): markedly darker than
+     --user, so a prompt that has not reached the agent reads as the prompt it
+     will become, still parked. The same warm sand as --user (owner ruling,
+     2026-12-26). */
   --prompt-edge: color-mix(in srgb, var(--fg) 8%, transparent);
   --prompt-bubble-shadow: inset -1px 1px 3px var(--prompt-edge), var(--bubble-shadow);
-  --held-prompt-bg: #e0e0e0;
+  --held-prompt-bg: #ddd7cb;
   /* --ok, the green status: render-colors.json#color_values (src/vocab.ts). */
   /* The cold gate's compact border: the success green, a touch darker
      (owner request, 2026-10-03). */
@@ -587,15 +578,8 @@
        would glow rather than hint at depth on the dark washes. Still kept well
        under the dark sidebar's black, so the bubble stays the subtler lift. */
     --bubble-shadow: 0 1px 3px color-mix(in srgb, #000000 30%, transparent), inset 0 1px 0 color-mix(in srgb, #ffffff 5%, transparent);
-    /* The iMessage dark-mode blue (owner ruling, 2026-09-27), taken a notch
-       darker the same day because #0a84ff read a tad bright. */
-    /* A further notch darker still (owner ruling, 2026-10-08, "a few percent
-       darker"): #0978ea -> #086ed6, the same small lightness step the light
-       theme's pair takes. The same step again (owner request, 2026-10-13,
-       "just slightly darker"): #086ed6 -> #0764c2. */
-    /* The Claude desktop app's prompt bubble (owner request, 2026-10-28), a
-       touch brighter (2026-10-29). */
-    --user: #2c2924;
+    /* The dark theme's warm sand (owner ruling, 2026-12-26). */
+    --user: #302a22;
     /* A held prompt wears the prompt's own fill (owner request, 2026-10-28):
        its glimmer, not its fill, tells it apart. */
     --held-prompt-bg: var(--user);
@@ -2776,7 +2760,7 @@ pre {
   padding-right: var(--bubble-content-inset);
 }
 /* THE ROLE: the side and the background, and nothing else (owner ruling,
-   2026-09-23). A prompt hugs the RIGHT rail in blue: its right margin is half
+   2026-09-23). A prompt hugs the RIGHT rail in warm sand: its right margin is half
    the column's leftover, so its right edge lands flush with the centered tool
    cards'. A response hugs the LEFT rail in the tool card's grey, the mirror
    image. */
@@ -2808,7 +2792,7 @@ pre {
 /* THE ONE BACKGROUND A VARIANT SETS (owner request, 2026-10-25, superseding
    2026-10-08's response grey): a HELD prompt looks like the user prompt it
    will become (src/feed/rows/user-prompt.ts `userPromptLook`), on a markedly
-   darker blue, `--held-prompt-bg`. It feeds `--bubble-bg`, so anything
+   darker sand, `--held-prompt-bg`. It feeds `--bubble-bg`, so anything
    painted from it matches in both themes. It takes the one bubble width
    every prompt does (owner request, 2026-10-13). */
 .bubble[data-variant="held"] {
