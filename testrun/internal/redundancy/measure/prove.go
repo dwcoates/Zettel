@@ -488,9 +488,9 @@ func (c *choice) widen(ctx context.Context, f *FaultResult) error {
 	}
 }
 
-// keepSuspects keeps what may catch f, which nothing was seen to catch again:
-// a test that did once, trusted or not, if any was blamed, and each that may fail it only together
-// with others.
+// keepSuspects keeps what may catch f, which nothing was seen to catch again: a
+// test that did once, trusted or not, if any was blamed, and each that may fail
+// it only together with others.
 func (c *choice) keepSuspects(f *FaultResult) {
 	f.Unrepeated = true
 	if kept, gone := c.split(f.catchers()); len(kept) == 0 && len(gone) > 0 {

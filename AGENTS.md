@@ -773,7 +773,7 @@ alone, and never on the measurement alone: a reader decides each removal (see
     every row. `report.md` names the rows that may go, and why a table stayed
     whole.
   - `report.md` names each fault caught once and never again (one test that
-    caught it stays), and counts those caught only where the fence refused the
+    caught it stays, or the group, where no test was blamed), and counts those caught only where the fence refused the
     test something, and those cleared only beside other faults. A refusal is
     seen only in output saying "operation not permitted".
   - `digest.md` shows, for each removed test, a few of the caught faults that

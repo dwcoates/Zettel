@@ -164,7 +164,8 @@ a fault changes run together in one process:
    test was blamed for too, where a process failed though its tests all passed.
    One test that caught the fault once stays as well, and each that shared a process
    some test failed when the fault was asked about again, but for one that failed only
-   by point 4's chance. In both cases the fault is listed as never caught again.
+   by point 4's chance. In both cases the fault is listed as never caught again,
+   unless no test was blamed for it and no group fell again.
 
 The archived journal says that `sidebar`'s two are of the fifth kind, or nearly: their
 processes were ended at another test each time, never standing still. Only a
