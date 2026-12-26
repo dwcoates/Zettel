@@ -1566,6 +1566,15 @@ func validateUpdateMergeQueueRequest(req *zettelv1.UpdateMergeQueueRequest) *con
 			"an already-landed declaration says where the target carries the branch's work",
 			"a branch is declared already landed only by the agent of the workspace whose merge it is")
 	}
+	if dropped := req.GetDroppedCommit(); dropped != nil {
+		if !commitNamed(dropped.GetCommit()) {
+			return invalid("dropped_commit.commit", "a dropped commit is named by at least the first seven hexadecimal digits of its id")
+		}
+		// ONLY A MERGE'S OWN CONFLICT RESOLUTION DECLARES WHAT IT DROPS.
+		return validateOwnRepairAction(req, "dropped_commit", dropped.GetWorkspace(), dropped.GetReason(),
+			"a dropped commit's declaration says why it is dropped",
+			"a commit is declared dropped only by the agent of the workspace whose merge it is")
+	}
 	if context := req.GetContextOptimization(); context != nil {
 		if context.Repository == nil {
 			return invalid("context_optimization.repository", "a context optimization names the repository whose queue it is")
@@ -2438,4 +2447,10 @@ func validateOwnRepairAction(req *zettelv1.UpdateMergeQueueRequest, arm string, 
 		return invalid("requester", notOwn)
 	}
 	return nil
+}
+
+// commitNamed reports whether NAME can only name a commit: seven to
+// sixty-four hexadecimal digits, the start of its id or all of it.
+func commitNamed(name string) bool {
+	return len(name) >= 7 && len(name) <= 64 && strings.Trim(name, "0123456789abcdef") == ""
 }

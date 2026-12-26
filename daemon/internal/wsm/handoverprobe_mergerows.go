@@ -89,6 +89,9 @@ var corpusMergeRows = []corpusStep{
 		if err := db.RecordResolvedRebase(ctx, c.queue, ws.ID, ResolvedRebase{Tip: "1111111", BranchHead: "2222222", Turn: TurnID(c.key + "-mergerows-turn")}); err != nil {
 			return err
 		}
+		if err := db.DeclareDroppedCommit(ctx, c.queue, ws.ID, "5555555", "dropped on purpose"); err != nil {
+			return err
+		}
 		return db.PutMergeProgress(ctx, MergeProgress{Workspace: ws.ID, Lease: ledger, UpdatedAt: time.Now(), Document: []byte(`{"step":"tests"}`)})
 	}},
 	{"a merge stepped aside for its conflicts", func(ctx context.Context, db DB, c *corpus) error {

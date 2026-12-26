@@ -370,14 +370,155 @@ func TestDeclareAlreadyLandedRecordsItOnTheResolvedRebase(t *testing.T) {
 	}
 }
 
-func TestANewResolvedRebaseCarriesNoEarlierTurnsDeclaration(t *testing.T) {
+func TestTheSameRebaseHandedToAnotherTurnKeepsWhatWasDeclaredOfIt(t *testing.T) {
 	// Arrange
 	s, _, repo, ws := resolvingFixture(t, standsAtWork)
 	recordResolved(t, s, repo, ws, theResolvedRebase)
 	if err := s.DeclareAlreadyLanded(context.Background(), repo, ws, declared.AlreadyLanded); err != nil {
 		t.Fatalf("DeclareAlreadyLanded: %v", err)
 	}
-	later := ResolvedRebase{Tip: "tip-sha", BranchHead: "head-sha", Turn: "turn-2"}
+	if err := s.DeclareDroppedCommit(context.Background(), repo, ws, "abc1234", "reverted"); err != nil {
+		t.Fatalf("DeclareDroppedCommit: %v", err)
+	}
+
+	// Act
+	recordResolved(t, s, repo, ws, ResolvedRebase{Tip: theResolvedRebase.Tip, BranchHead: theResolvedRebase.BranchHead, Turn: "turn-2"})
+
+	// Assert
+	want := ResolvedRebase{Tip: "tip-sha", BranchHead: "head-sha", Turn: "turn-2", AlreadyLanded: declared.AlreadyLanded, Dropped: "abc1234 reverted"}
+	if entry := entryOf(t, s, repo, ws); entry.Resolved == nil || *entry.Resolved != want {
+		t.Fatalf("resolved = %+v, want %+v", entry.Resolved, want)
+	}
+}
+
+func TestDeclareDroppedCommitRecordsEachCommitWithItsReason(t *testing.T) {
+	tests := []struct {
+		name     string
+		declares [][2]string
+		want     DroppedCommits
+	}{
+		{name: "one commit", declares: [][2]string{{"abc1234", "reverted"}}, want: "abc1234 reverted"},
+		{name: "two commits", declares: [][2]string{{"abc1234", "reverted"}, {"def5678", "on master"}}, want: "abc1234 reverted\ndef5678 on master"},
+		{name: "a commit declared again takes the later reason", declares: [][2]string{{"abc1234", "reverted"}, {"abc1234", "on master"}}, want: "abc1234 on master"},
+		{name: "a reason's line breaks become spaces", declares: [][2]string{{"abc1234", "on\nmaster"}}, want: "abc1234 on master"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			s, _, repo, ws := resolvingFixture(t, standsAtWork)
+			recordResolved(t, s, repo, ws, theResolvedRebase)
+
+			// Act
+			for _, d := range tc.declares {
+				if err := s.DeclareDroppedCommit(context.Background(), repo, ws, d[0], d[1]); err != nil {
+					t.Fatalf("DeclareDroppedCommit(%q): %v", d[0], err)
+				}
+			}
+
+			// Assert
+			if entry := entryOf(t, s, repo, ws); entry.Resolved == nil || entry.Resolved.Dropped != tc.want {
+				t.Fatalf("resolved = %+v, want dropped %q", entry.Resolved, tc.want)
+			}
+		})
+	}
+}
+
+func TestDeclareDroppedCommitRefusals(t *testing.T) {
+	tests := []struct {
+		name           string
+		carries        bool
+		commit, reason string
+		wantErr        error
+	}{
+		{name: "an entry carrying no resolved rebase", commit: "abc1234", reason: "reverted", wantErr: errNoResolvedRebase},
+		{name: "no commit", carries: true, reason: "reverted", wantErr: errNoDroppedCommit},
+		{name: "two commits in one name", carries: true, commit: "abc1234 def5678", reason: "reverted", wantErr: errNoDroppedCommit},
+		{name: "a blank reason", carries: true, commit: "abc1234", reason: " ", wantErr: errNoDroppedCommit},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			s, logs, repo, ws := resolvingFixture(t, standsAtWork)
+			if tc.carries {
+				recordResolved(t, s, repo, ws, theResolvedRebase)
+			}
+
+			// Act
+			err := s.DeclareDroppedCommit(context.Background(), repo, ws, tc.commit, tc.reason)
+
+			// Assert
+			if !errors.Is(err, tc.wantErr) {
+				t.Fatalf("DeclareDroppedCommit = %v, want %v", err, tc.wantErr)
+			}
+			if rec, ok := dlog.FindRecord(logs.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: "daemon.wsm.declare_dropped_commit"}); !ok || rec.Context["error"] == nil {
+				t.Fatalf("ERROR record = %+v (found %v), want the refusal with its cause", rec, ok)
+			}
+			if entry := entryOf(t, s, repo, ws); entry.Resolved != nil && entry.Resolved.Dropped != "" {
+				t.Fatalf("dropped = %q, want nothing recorded", entry.Resolved.Dropped)
+			}
+		})
+	}
+}
+
+func TestDeclareDroppedCommitOfAWorkspaceWithNoEntryIsNotFound(t *testing.T) {
+	// Arrange
+	s, _ := testStore(t)
+	ws := testWorkspace(t, s)
+
+	// Act
+	err := s.DeclareDroppedCommit(context.Background(), RepoKey(t.TempDir()), ws.ID, "abc1234", "reverted")
+
+	// Assert
+	if !errors.Is(err, ErrNotFound) {
+		t.Fatalf("DeclareDroppedCommit = %v, want ErrNotFound", err)
+	}
+}
+
+func TestDroppedCommitsWhyMatchesACommitByTheStartOfItsID(t *testing.T) {
+	const dropped = DroppedCommits("abc1234 reverted\ndef5678 on master")
+	tests := []struct {
+		name, sha, want string
+		found           bool
+	}{
+		{name: "a declared commit", sha: "def5678aaaaaaa", want: "on master", found: true},
+		{name: "a commit nobody declared", sha: "999999900000"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Act
+			why, found := dropped.Why(tc.sha)
+
+			// Assert
+			if why != tc.want || found != tc.found {
+				t.Fatalf("Why(%s) = %q, %v, want %q, %v", tc.sha, why, found, tc.want, tc.found)
+			}
+		})
+	}
+}
+
+func TestADroppedCommitWithNoResolvedRebaseIsADecodeError(t *testing.T) {
+	// Arrange
+	s, _, repo, ws := resolvingFixture(t, standsAtWork)
+	corrupt(t, s, `UPDATE merge_queue SET resolved_dropped_commits = 'abc1234 reverted' WHERE workspace_id = ?`, string(ws))
+
+	// Act
+	_, err := s.MergeQueue(context.Background(), repo)
+
+	// Assert
+	var decode *DecodeError
+	if !errors.As(err, &decode) || decode.Field != "resolved_dropped_commits" {
+		t.Fatalf("MergeQueue = %v, want a DecodeError on resolved_dropped_commits", err)
+	}
+}
+
+func TestAnotherRebaseCarriesNoEarlierRebasesDeclaration(t *testing.T) {
+	// Arrange
+	s, _, repo, ws := resolvingFixture(t, standsAtWork)
+	recordResolved(t, s, repo, ws, theResolvedRebase)
+	if err := s.DeclareAlreadyLanded(context.Background(), repo, ws, declared.AlreadyLanded); err != nil {
+		t.Fatalf("DeclareAlreadyLanded: %v", err)
+	}
+	later := ResolvedRebase{Tip: "later-tip", BranchHead: "head-sha", Turn: "turn-2"}
 
 	// Act
 	recordResolved(t, s, repo, ws, later)

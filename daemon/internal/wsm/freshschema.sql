@@ -276,7 +276,7 @@ CREATE TABLE merge_queue (
   source_kind      INTEGER NOT NULL DEFAULT 0,
   source_keep_open INTEGER NOT NULL DEFAULT 0,
   source_workspace TEXT,
-  source_branch    TEXT, ledger_id TEXT, source_front INTEGER NOT NULL DEFAULT 0, source_version_part INTEGER, source_changelog_line TEXT, source_behind TEXT, slot INTEGER NOT NULL DEFAULT 0, slot_since INTEGER NOT NULL DEFAULT 0, aside INTEGER NOT NULL DEFAULT 0, waits_on TEXT, waits_on_name TEXT, waits_on_left TEXT, return_rank INTEGER NOT NULL DEFAULT 0, cold_gated INTEGER NOT NULL DEFAULT 0, resolved_tip TEXT, resolved_branch_head TEXT, resolved_turn TEXT, clock_phase INTEGER NOT NULL DEFAULT 0, clock_since INTEGER NOT NULL DEFAULT 0, clock_waited INTEGER NOT NULL DEFAULT 0, clock_held INTEGER NOT NULL DEFAULT 0, source_profile_gate INTEGER NOT NULL DEFAULT 0, resolved_already_landed TEXT,
+  source_branch    TEXT, ledger_id TEXT, source_front INTEGER NOT NULL DEFAULT 0, source_version_part INTEGER, source_changelog_line TEXT, source_behind TEXT, slot INTEGER NOT NULL DEFAULT 0, slot_since INTEGER NOT NULL DEFAULT 0, aside INTEGER NOT NULL DEFAULT 0, waits_on TEXT, waits_on_name TEXT, waits_on_left TEXT, return_rank INTEGER NOT NULL DEFAULT 0, cold_gated INTEGER NOT NULL DEFAULT 0, resolved_tip TEXT, resolved_branch_head TEXT, resolved_turn TEXT, clock_phase INTEGER NOT NULL DEFAULT 0, clock_since INTEGER NOT NULL DEFAULT 0, clock_waited INTEGER NOT NULL DEFAULT 0, clock_held INTEGER NOT NULL DEFAULT 0, source_profile_gate INTEGER NOT NULL DEFAULT 0, resolved_already_landed TEXT, resolved_dropped_commits TEXT,
   PRIMARY KEY (repo_key, workspace_id)
 );
 

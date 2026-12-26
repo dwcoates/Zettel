@@ -588,6 +588,9 @@ var migrations = []migration{
 	// names. The rows that move into the first are moved later, once no older
 	// build reads them (mergetestsrunoutput.go, alone.go).
 	{To: 271, Name: "merge_tests_run_outputs", Kind: MigrationAdditive, DDL: mergeTestsRunOutputsDDL},
+	// IT IS ADDITIVE: a nullable column the previous build never names
+	// (mergeresolvedrebase.go).
+	{To: 272, Name: "merge_queue_dropped_commits", Kind: MigrationAdditive, DDL: mergeQueueDroppedCommitsDDL},
 }
 
 // coldGateHoldsDDL is the layout-265 rewrite (owner ruling, 2026-12-22): a

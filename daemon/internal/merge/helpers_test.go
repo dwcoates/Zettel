@@ -96,9 +96,11 @@ type fakeDB struct {
 	recordCasesErr error
 
 	// clearResolvedErr fails ClearResolvedRebase, declareLandedErr
-	// DeclareAlreadyLanded, and recordResolvedErr RecordResolvedRebase.
+	// DeclareAlreadyLanded, declareDroppedErr DeclareDroppedCommit, and
+	// recordResolvedErr RecordResolvedRebase.
 	clearResolvedErr  error
 	declareLandedErr  error
+	declareDroppedErr error
 	recordResolvedErr error
 
 	// progressHistory is every progress record written, in order.
@@ -2145,6 +2147,29 @@ func (f *fakeDB) DeclareAlreadyLanded(_ context.Context, repo wsm.RepoKey, id id
 	return fmt.Errorf("declare the branch of %s already landed: %w", id, wsm.ErrNotFound)
 }
 
+// DeclareDroppedCommit records COMMIT, dropped for REASON, on the resolved
+// rebase of ID's entry, as the durable queue does; declareDroppedErr fails it.
+func (f *fakeDB) DeclareDroppedCommit(_ context.Context, repo wsm.RepoKey, id ids.WorkspaceID, commit, reason string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.declareDroppedErr != nil {
+		return f.declareDroppedErr
+	}
+	for i, entry := range f.queues[repo] {
+		if entry.Workspace != id {
+			continue
+		}
+		if entry.Resolved == nil {
+			return fmt.Errorf("declare a dropped commit of %s with no resolved rebase", id)
+		}
+		resolved := *entry.Resolved
+		resolved.Dropped = wsm.DroppedCommits(strings.TrimPrefix(string(resolved.Dropped)+"\n"+commit+" "+reason, "\n"))
+		f.queues[repo][i].Resolved = &resolved
+		return nil
+	}
+	return fmt.Errorf("declare a dropped commit of %s: %w", id, wsm.ErrNotFound)
+}
+
 // stampLocked stands ENTRY on SLOT at AT, moving its clock by the store's one
 // transition (wsm.StampClock). Called with f.mu held.
 func stampLocked(entry *wsm.MergeQueueEntry, slot wsm.MergeSlot, at time.Time) error {
@@ -2171,6 +2196,9 @@ func (f *fakeDB) RecordResolvedRebase(_ context.Context, repo wsm.RepoKey, id id
 		}
 		if !wsm.ResolvesConflicts(entry.State, entry.Aside) {
 			return fmt.Errorf("record a resolved rebase on %s while %s, aside for %s", id, entry.State, entry.Aside)
+		}
+		if was := entry.Resolved; was != nil && was.Tip == resolved.Tip && was.BranchHead == resolved.BranchHead {
+			resolved.AlreadyLanded, resolved.Dropped = was.AlreadyLanded, was.Dropped
 		}
 		f.queues[repo][i].Resolved = &resolved
 		return nil

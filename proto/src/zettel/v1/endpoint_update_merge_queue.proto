@@ -92,6 +92,18 @@ message UpdateMergeQueueRequest {
     // merge queue lead may give it (UpdateMergeQueueError.not_merge_queue_lead
     // otherwise). (Added 2026-12-25.)
     UpdateMergeQueueBatch batch = 23;
+    // A merge's own agent declares, from the conflict resolution the queue
+    // gave it, that its rebase drops ONE commit of the branch on purpose, and
+    // why. The agent rebases the whole branch in one turn, so a commit missing
+    // from the result is either meant or lost, and only the agent can tell
+    // which: a rebase missing a commit nobody declared is handed back to it,
+    // and never lands. The declaration is recorded on the rebase the
+    // resolution works on and outlives a restart. A branch whose EVERY commit
+    // is already on the target is declared whole (already_landed) instead.
+    // Only the conflict resolution's own workspace may declare it
+    // (UpdateMergeQueueError.no_repair_turn otherwise), and the requester must
+    // be that workspace. (Added 2026-12-25.)
+    UpdateMergeQueueDroppedCommit dropped_commit = 24;
   }
   // WHO ASKED. REQUIRED: the user (the editor, the webapp) or a workspace's
   // agent (`zettel`'s command line). Every action on a queue is recorded
@@ -273,6 +285,20 @@ message UpdateMergeQueueAlreadyLanded {
   // commit or change that landed it), in a sentence or two. It is recorded
   // with the merge's conclusion, so a reader of the logs can check it.
   string reason = 2;
+}
+// A conflict resolution's declaration that its rebase drops one commit on
+// purpose.
+message UpdateMergeQueueDroppedCommit {
+  // REQUIRED. Whose merge: the workspace the conflict resolution runs in,
+  // which is also the requester.
+  workspace.v1.WorkspaceRef workspace = 1;
+  // REQUIRED. The dropped commit as the branch held it before the rebase: at
+  // least the first seven hexadecimal digits of its id, as the resolution's
+  // brief lists it.
+  string commit = 2;
+  // REQUIRED, never blank. Why the commit is dropped, in a sentence or two: it
+  // is recorded with the merge, so a reader of the logs can check it.
+  string reason = 3;
 }
 message UpdateMergeQueueResume {
   // WHICH repository's queue. UNSET = every repository that has a queue

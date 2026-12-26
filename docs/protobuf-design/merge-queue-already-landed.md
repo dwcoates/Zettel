@@ -58,3 +58,21 @@ One increment: the request arm and its message, reusing the existing
   - A declared rebase that keeps a commit fails loudly, the branch put back:
     the declaration was contradicted.
   - An undeclared all-dropped rebase still fails at ERROR, unchanged.
+
+### `dropped_commit` action on UpdateMergeQueueRequest (tag 24, 2026-12-25)
+
+- WHAT: `UpdateMergeQueueDroppedCommit dropped_commit = 24`, carrying the
+  workspace, one commit's id and a required reason; `no_repair_turn` refuses it
+  as it does `already_landed`.
+- WHY: a conflict's resolver now rebases the whole branch in one turn (owner
+  ruling, 2026-12-25), so the daemon no longer sees each commit replayed. It
+  compares the finished rebase with the branch's commits instead, and a missing
+  one is either meant or lost: only the resolver can say which. This replaces
+  the assumption above that a per-commit declaration is never needed.
+- WHY NOT an optional commit on `already_landed`: a commit may be dropped for
+  another reason than being on the target, and the two conclude a merge
+  differently, so they are two arms.
+- Consequences: the declarations are kept on the merge_queue row
+  (`resolved_dropped_commits`, wsm layout 272) with the resolved rebase, and
+  outlive a restart and every further attempt at the same rebase, as
+  `already_landed` now does too.

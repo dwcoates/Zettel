@@ -2206,14 +2206,14 @@ encoded here."
 `mediation', which only the merge queue lead sends, through the CLI,
 `releaseEscalation', which the sidebar and the CLI send, `giveUp',
 which only a merge's own agent sends, through the CLI,
-`alreadyLanded', which only a merge's own agent sends, through the CLI, and
+`alreadyLanded' and `droppedCommit', which only a merge's own agent sends, through the CLI, and
 `batch', `batching', `contextOptimization', `ignoredRecords' and `move', which
 only the CLI sends."
   (should (equal (sort (zettel-workspace-test--generated-oneof-arms
                         "zettel/v1/endpoint_update_merge_queue.pb.go"
                         "UpdateMergeQueueRequest")
                        #'string<)
-                 '("alreadyLanded" "batch" "batching" "contextOptimization" "evict" "giveUp" "ignoredRecords" "mediation" "move" "moveDown" "moveTo" "moveUp" "pause" "releaseEscalation" "resume"))))
+                 '("alreadyLanded" "batch" "batching" "contextOptimization" "droppedCommit" "evict" "giveUp" "ignoredRecords" "mediation" "move" "moveDown" "moveTo" "moveUp" "pause" "releaseEscalation" "resume"))))
 
 (ert-deftest zettel-workspace-test-wire-verbs-daemon-health-arms-pinned ()
   "DaemonHealthSuccess's health oneof has exactly the two verdict arms decoded

@@ -143,6 +143,9 @@ Either kind (a landing child's placement and version go on its own
   declare it from the resolving turn: `merge-queue already-landed -reason TEXT`.
   The merge then ends as already on the target with nothing to land, instead of
   failing as work lost. A rebase that drops every commit undeclared still fails.
+- When a conflict's resolution drops ONE commit of the branch on purpose, declare
+  it from the resolving turn, naming the commit as the prompt lists it:
+  `merge-queue dropped-commit -commit SHA -reason TEXT`.
 - c. The line "Your child `X` deployed; this is its one update to you.": report
   it in one line, then go to step 3e for a round of an instrumentation loop;
   otherwise STOP. A merge that left without landing stays off the queue with

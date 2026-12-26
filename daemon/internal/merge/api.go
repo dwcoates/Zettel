@@ -241,6 +241,10 @@ type Orchestrator interface {
 	// resolution the queue gave it, that the target already carries all of
 	// its branch's work, saying REASON (alreadylanded.go).
 	AlreadyLanded(ctx context.Context, ws ids.WorkspaceID, reason string) error
+	// DroppedCommit records WS's own agent's declaration, from the conflict
+	// resolution the queue gave it, that its rebase drops COMMIT on purpose,
+	// saying REASON (droppedcommit.go).
+	DroppedCommit(ctx context.Context, ws ids.WorkspaceID, commit, reason string) error
 	// OffQueueMergeNamed answers the workspace whose request off its queue
 	// NAME names, one the status leaves out included (offqueue.go).
 	OffQueueMergeNamed(ctx context.Context, name string) (ids.WorkspaceID, error)
