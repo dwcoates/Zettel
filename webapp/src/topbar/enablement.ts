@@ -13,7 +13,7 @@
  * endpoint has no toggle, and asking for the state a workspace already holds is
  * not refused, so a click on a stale chip still ends where the reader meant.
  */
-import { createControl, type Control } from "../control.js";
+import { type Control } from "../control.js";
 import { SetWorkspaceDisabledResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_set_workspace_disabled_pb";
 import type { TopbarEnablement } from "../../../proto/gen/ts/frontend/v1/topbar_pb";
 import { createLogger } from "../log.js";
@@ -21,7 +21,8 @@ import type { SentenceTable } from "../rpc/refuse.js";
 import { requireCase, requireMessage, unreachableArm } from "../rpc/strict.js";
 import { sendChipToggle } from "./chip-toggle.js";
 import type { TopbarContext } from "./context.js";
-import { drawDiscGlyph, type DiscGlyph } from "./disc-glyph.js";
+import { drawDiscChip } from "./disc-chip.js";
+import { type DiscGlyph } from "./disc-glyph.js";
 
 const log = createLogger("webapp.topbar.enablement");
 
@@ -56,19 +57,16 @@ const SET_WORKSPACE_DISABLED_CAUSES = {} as unknown as SentenceTable;
 /** The chip, painted from its state arm, with the daemon's tooltip. */
 export function drawTopbarEnablement(u: TopbarEnablement, tc: TopbarContext): HTMLElement {
   const state = stateArm(u);
-  const chip = document.createElement("span");
-  chip.className = "topbar-enablement";
-  chip.setAttribute("data-state", state);
-  chip.title = requireMessage(u.tooltip, "TopbarEnablement.tooltip").text;
-
-  const button = createControl();
-  button.className = "topbar-enablement-button";
-  button.setAttribute("aria-label", state === "enabled" ? "disable workspace" : "enable workspace");
-  button.append(drawDiscGlyph(POWER_GLYPH));
+  const { chip, button } = drawDiscChip({
+    className: "topbar-enablement",
+    state: { state },
+    tooltip: requireMessage(u.tooltip, "TopbarEnablement.tooltip").text,
+    label: state === "enabled" ? "disable workspace" : "enable workspace",
+    glyph: POWER_GLYPH,
+  });
   button.addEventListener("click", () => {
     void setWorkspaceDisabled(tc, chip, button, state === "enabled");
   });
-  chip.append(button);
 
   log.debug("drawing the enablement chip", {
     operation: "topbar.enablement",

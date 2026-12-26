@@ -37,7 +37,8 @@ import type { SentenceTable } from "../rpc/refuse.js";
 import { requireCase, requireMessage, unreachableArm } from "../rpc/strict.js";
 import { sendChipToggle } from "./chip-toggle.js";
 import type { TopbarContext } from "./context.js";
-import { drawDiscGlyph, type DiscGlyph } from "./disc-glyph.js";
+import { drawDiscChip } from "./disc-chip.js";
+import { type DiscGlyph } from "./disc-glyph.js";
 import { sendPick } from "./pick.js";
 import { asAnchor } from "./strip.js";
 
@@ -96,18 +97,21 @@ const UPDATE_QUEUE_BYPASS_MODE_CAUSES = {
 /** The chip, painted from its mode arm, with the daemon's tooltip. */
 export function drawTopbarQueueBypass(u: TopbarQueueBypass, tc: TopbarContext): HTMLElement {
   const mode = modeArm(u);
-  const chip = document.createElement("span");
-  chip.className = "topbar-queue-bypass";
-  chip.setAttribute("data-mode", mode);
-  chip.title = requireMessage(u.tooltip, "TopbarQueueBypass.tooltip").text;
-
-  const button = createControl();
-  button.className = "topbar-queue-bypass-button";
-  button.append(drawDiscGlyph(BYPASS_GLYPH));
   const arm = u.mode;
+  const { chip, button } = drawDiscChip({
+    className: "topbar-queue-bypass",
+    state: { mode },
+    tooltip: requireMessage(u.tooltip, "TopbarQueueBypass.tooltip").text,
+    label:
+      arm.case === "off"
+        ? "choose how queue bypass mode gets its context"
+        : arm.case === "on"
+          ? "release queue bypass mode"
+          : "queue bypass mode is held by another workspace",
+    glyph: BYPASS_GLYPH,
+  });
   if (arm.case === "off") {
     // The chip is the control; see the model selector for the reasoning.
-    button.setAttribute("aria-label", "choose how queue bypass mode gets its context");
     asAnchor(chip, QUEUE_BYPASS_REVEAL);
     const body = (): HTMLElement => drawQueueBypassOptions(arm.value, tc, chip, button);
     tc.reveals.register(QUEUE_BYPASS_REVEAL, QUEUE_BYPASS_REVEAL, body);
@@ -115,14 +119,10 @@ export function drawTopbarQueueBypass(u: TopbarQueueBypass, tc: TopbarContext): 
       tc.reveals.toggle(QUEUE_BYPASS_REVEAL, QUEUE_BYPASS_REVEAL, body);
     });
   } else if (arm.case === "on") {
-    button.setAttribute("aria-label", "release queue bypass mode");
     button.addEventListener("click", () => {
       void toggleQueueBypassMode(tc, chip, button, mode);
     });
-  } else {
-    button.setAttribute("aria-label", "queue bypass mode is held by another workspace");
   }
-  chip.append(button);
 
   log.debug("drawing the queue-bypass chip", {
     operation: "topbar.queue-bypass",

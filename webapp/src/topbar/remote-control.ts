@@ -23,7 +23,7 @@
  * sends the arm, states a refusal at the chip, and the chip redraws from the
  * push the change causes.
  */
-import { createControl, type Control } from "../control.js";
+import { type Control } from "../control.js";
 import { UpdateRemoteControlModeResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_update_remote_control_mode_pb";
 import type { TopbarRemoteControl } from "../../../proto/gen/ts/frontend/v1/topbar_pb";
 import { createLogger } from "../log.js";
@@ -31,7 +31,8 @@ import type { SentenceTable } from "../rpc/refuse.js";
 import { requireCase, requireMessage, unreachableArm } from "../rpc/strict.js";
 import { sendChipToggle } from "./chip-toggle.js";
 import type { TopbarContext } from "./context.js";
-import { drawDiscGlyph, type DiscGlyph } from "./disc-glyph.js";
+import { drawDiscChip } from "./disc-chip.js";
+import { type DiscGlyph } from "./disc-glyph.js";
 
 const log = createLogger("webapp.topbar.remote-control");
 
@@ -92,19 +93,16 @@ const UPDATE_REMOTE_CONTROL_MODE_CAUSES = {
  */
 export function drawTopbarRemoteControl(u: TopbarRemoteControl, tc: TopbarContext): HTMLElement {
   const mode = modeArm(u);
-  const chip = document.createElement("span");
-  chip.className = "topbar-remote-control";
-  chip.setAttribute("data-mode", mode);
-  chip.title = requireMessage(u.tooltip, "TopbarRemoteControl.tooltip").text;
-
-  const button = createControl();
-  button.className = "topbar-remote-control-button";
-  button.setAttribute("aria-label", "toggle remote control");
-  button.append(drawDiscGlyph(PHONE_GLYPH));
+  const { chip, button } = drawDiscChip({
+    className: "topbar-remote-control",
+    state: { mode },
+    tooltip: requireMessage(u.tooltip, "TopbarRemoteControl.tooltip").text,
+    label: "toggle remote control",
+    glyph: PHONE_GLYPH,
+  });
   button.addEventListener("click", () => {
     void toggleRemoteControlMode(tc, chip, button, mode);
   });
-  chip.append(button);
 
   log.debug("drawing the remote-control chip", {
     operation: "topbar.remote-control",
