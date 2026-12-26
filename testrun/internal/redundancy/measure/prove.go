@@ -38,8 +38,8 @@ type choice struct {
 	mu   sync.Mutex // guards what follows, and the tests' PutBack
 	keep []bool
 	// second runs p's tests each time in a fresh process, where p's own last,
-	// and unhidden are the faults only that saw caught: a lasting one hid them
-	// before, so none is asked to prove them. SEVERAL TESTS TOGETHER ARE ASKED
+	// and unhidden are the faults only that is asked to prove: a lasting one hid
+	// them before, or gave no proof but a weak one. SEVERAL TESTS TOGETHER ARE ASKED
 	// OF second ALONE: a group that passes is suspected no longer, which must not
 	// rest on what an earlier run left.
 	second   *Pack
@@ -104,6 +104,16 @@ func (c *choice) where(f *FaultResult) *Pack {
 		return c.second
 	}
 	return c.p
+}
+
+// unhide has f proved in fresh processes from now on, and says whether it was in
+// lasting ones until now.
+func (c *choice) unhide(f *FaultResult) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	was := c.second != c.p && !c.unhidden[f.ID]
+	c.unhidden[f.ID] = true
+	return was
 }
 
 // trusted are the tests whose failing under fault id still means anything.
@@ -294,9 +304,7 @@ func (c *choice) proveAll(ctx context.Context) error {
 			mu.Lock()
 			defer mu.Unlock()
 			found = append(found, i)
-			c.mu.Lock()
-			defer c.mu.Unlock()
-			c.unhidden[f.ID] = true
+			c.unhide(f)
 		})
 	if err != nil {
 		return err
@@ -757,6 +765,11 @@ func (c *choice) prove(ctx context.Context, f *FaultResult) (bool, error) {
 			return true, nil
 		}
 		weak = cmp.Or(weak, found)
+	}
+	// A lasting process may have hidden what would catch it, as it may hide a
+	// fault nothing caught, so that rests on no word of one.
+	if c.unhide(f) {
+		return c.prove(ctx, f)
 	}
 	// Nothing seen to catch it does so again for sure, so what was blamed may
 	// be another test's doing.

@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -401,7 +400,7 @@ func opened(t *testing.T, does func(test string, faults []int, served int) strin
 	var said bytes.Buffer
 	m := &measurer{cfg: cfg, configs: map[string]string{"test/a.test.ts": "vitest.config.ts", "test/b.test.ts": "vitest.config.ts"}, own: map[string]string{"vitest.config.ts": "node"}, whole: map[string]measure.Traced{}, Measurer: &measure.Measurer{Log: &run.Log{Out: &said, Err: &said}, Faults: make([]redundancy.Fault, 3)}}
 	m.crew = newCrew(1, func(_ context.Context, n int, at place) (*worker, error) {
-		return hire(context.Background(), context.Background(), f.Exec, &atomic.Int64{}, nil, "worker.mjs", workerDir(cfg.Scratch, n), plan{Package: cfg.Package, Config: at.config, Environment: at.environment, Layout: m.layoutFile()}, nil)
+		return hire(context.Background(), context.Background(), f.Exec, &crewWide{}, nil, "worker.mjs", workerDir(cfg.Scratch, n), plan{Package: cfg.Package, Config: at.config, Environment: at.environment, Layout: m.layoutFile()}, nil)
 	}, func() error { return nil })
 	t.Cleanup(func() {
 		if err := m.crew.dismiss(); err != nil {

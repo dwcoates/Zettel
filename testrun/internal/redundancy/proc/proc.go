@@ -235,7 +235,8 @@ func (c *Counter) Ask(ctx context.Context, cmd Cmd) (Result, error) {
 	return c.count(ctx, cmd, func() (Result, error) { return c.Exec(ctx, cmd) })
 }
 
-// count runs cmd by run, counting it and its CPU.
+// count runs cmd by run, counting it and its CPU. One an interrupt cut short is an
+// error, beside what it did until then.
 func (c *Counter) count(ctx context.Context, cmd Cmd, run func() (Result, error)) (Result, error) {
 	if ctx.Err() != nil {
 		return Result{}, fmt.Errorf("%s: interrupted: %w", c.Name, context.Cause(ctx))
@@ -246,7 +247,7 @@ func (c *Counter) count(ctx context.Context, cmd Cmd, run func() (Result, error)
 	c.CPU += res.CPU
 	c.mu.Unlock()
 	if err == nil && ctx.Err() != nil {
-		return Result{}, fmt.Errorf("%s: interrupted during %s: %w", c.Name, filepath.Base(cmd.Path), context.Cause(ctx))
+		return res, fmt.Errorf("%s: interrupted during %s: %w", c.Name, filepath.Base(cmd.Path), context.Cause(ctx))
 	}
 	return res, err
 }

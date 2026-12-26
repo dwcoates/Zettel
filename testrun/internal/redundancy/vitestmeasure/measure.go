@@ -38,7 +38,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"zettel/testrun/internal/confine"
@@ -130,9 +129,9 @@ func Measure(ctx context.Context, cfg Config, exec, fenced proc.Exec, refresh fu
 		cfg.Configs[i] = filepath.Clean(config)
 	}
 	host, tests := &proc.Counter{Exec: exec, Name: "vitestmeasure", Procs: 1}, &proc.Counter{Exec: fenced, Name: "vitestmeasure", Procs: cfg.Procs}
-	open := &atomic.Int64{}
+	shared := &crewWide{}
 	m := &measurer{cfg: cfg, own: map[string]string{}, whole: map[string]measure.Traced{}, Measurer: &measure.Measurer{Log: log, Jobs: cfg.Jobs, Procs: cfg.Procs, Runs: cfg.Runs, Out: cfg.Out,
-		Used:  func() time.Duration { return host.Used() + tests.Used() + time.Duration(open.Load()) },
+		Used:  func() time.Duration { return host.Used() + tests.Used() + time.Duration(shared.open.Load()) },
 		Quiet: &proc.Watch{Gate: proc.Gate{Run: host.Run, Log: log, MaxLoad: cfg.MaxLoad, QuietWait: cfg.QuietWait, Clock: cfg.Clock}}}}
 	switch {
 	case cfg.Runs < 1:
@@ -168,7 +167,7 @@ func Measure(ctx context.Context, cfg Config, exec, fenced proc.Exec, refresh fu
 		if err != nil {
 			return nil, fmt.Errorf("vitestmeasure: %w", err)
 		}
-		return hire(job, ctx, tests.Run, open, seats, cfg.Worker, workerDir(cfg.Scratch, n), p, []string{redundancy.EnvBackground + "=" + os.Getenv(redundancy.EnvBackground)})
+		return hire(job, ctx, tests.Run, shared, seats, cfg.Worker, workerDir(cfg.Scratch, n), p, []string{redundancy.EnvBackground + "=" + os.Getenv(redundancy.EnvBackground)})
 	}, func() error { return refresh(ctx) })
 	defer func() { err = errors.Join(err, m.crew.dismiss()) }()
 	if err := m.lay(ctx); err != nil {
@@ -832,10 +831,10 @@ func (a adapter) judged(ctx context.Context, s *seat, ids []int, tests []string,
 	return again, !unharmed(again), err
 }
 
-// serves says it can be asked for another visit: it has the room and the time
-// for one, and holds nothing of an earlier one that is known.
+// serves says it can be asked for another visit: it has the room, and the time for
+// the longest one, and holds nothing of an earlier one that is known.
 func (w *worker) serves() bool {
-	return w.alive() && w.held == "" && !w.full && time.Since(w.since) < 2*crewAge
+	return w.alive() && w.held == "" && !w.full && time.Since(w.since)+w.crew.tail() < w.life
 }
 
 // ready has the seat's worker loaded with a file's modules, in another where
@@ -875,6 +874,7 @@ func (a adapter) run(ctx context.Context, at *seat, ids []int, tests []string, t
 	}
 	s := seen{faulted: len(ids) > 0}
 	left := timeout
+	at.w.crew.lasts(timeout + measure.StartSlack)
 	for i, f := range files {
 		var later []string
 		for _, l := range files[i+1:] {

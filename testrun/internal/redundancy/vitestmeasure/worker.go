@@ -31,14 +31,34 @@ const (
 	// crewAge is how long a crew serves before it is hired anew, so what its
 	// visits leave behind has an end, and the ports others open meanwhile are
 	// closed to it. A worker of a run that outlasts it serves for as long again.
-	// workerLife bounds a process, and has room for the longest visit there is
-	// (tests asked together), begun as late as one may and with its file still to
-	// load. A visit that outlasted even that would fail the measurement, saying so.
-	crewAge    = 10 * time.Minute
-	workerLife = 2*crewAge + firstContact + measure.TogetherBound + time.Minute
+	crewAge = 10 * time.Minute
 	// endBound is how long one told to end may take.
 	endBound = 10 * time.Second
 )
+
+// crewWide is what the workers of a crew share.
+type crewWide struct {
+	// open is what the visits of every worker not yet ended have cost.
+	open atomic.Int64
+	// longest is the longest visit asked for so far, where that is longer than
+	// tests asked together have.
+	longest atomic.Int64
+}
+
+// lasts notes a visit that may take so long.
+func (c *crewWide) lasts(visit time.Duration) {
+	for was := c.longest.Load(); int64(visit) > was; was = c.longest.Load() {
+		if c.longest.CompareAndSwap(was, int64(visit)) {
+			return
+		}
+	}
+}
+
+// tail is how long a worker must have left to be asked for a visit: what the
+// longest may take, its file still to load.
+func (c *crewWide) tail() time.Duration {
+	return firstContact + max(measure.TogetherBound, time.Duration(c.longest.Load())) + time.Minute
+}
 
 // plan is what a worker is started with (js/worker.mjs).
 type plan struct {
@@ -173,12 +193,13 @@ type worker struct {
 	told bool
 
 	visits int
-	// cpu is what its visits have cost so far, and open, shared by the crew,
-	// what those of every worker not yet ended have.
+	// cpu is what its visits have cost so far.
 	cpu  time.Duration
-	open *atomic.Int64
-	// since is when it was hired.
+	crew *crewWide
+	// since is when it was hired, and life how long its process may take: twice a
+	// crew's age, and the longest visit known of then (serves).
 	since time.Time
+	life  time.Duration
 	// loaded are the test files whose modules it has transformed.
 	loaded map[string]bool
 	// seats are its core seats, which it needs to serve and not between, and
@@ -204,8 +225,8 @@ const nodeProgram = "node"
 // it is to serve with, for which it waits no longer than job lasts, and has it live
 // no longer than ctx. env is the process's own. The pipes stay open at this end for reading and writing both, so opening one
 // never waits for the worker, and its death never fails a write.
-func hire(job, ctx context.Context, run func(context.Context, proc.Cmd) (proc.Result, error), open *atomic.Int64, seats *proc.Holder, script, dir string, p plan, env []string) (_ *worker, err error) {
-	w := &worker{dir: dir, at: place{p.Config, p.Environment}, open: open, said: make(chan answer), ended: make(chan struct{}), loaded: map[string]bool{}, seats: seats}
+func hire(job, ctx context.Context, run func(context.Context, proc.Cmd) (proc.Result, error), crew *crewWide, seats *proc.Holder, script, dir string, p plan, env []string) (_ *worker, err error) {
+	w := &worker{dir: dir, at: place{p.Config, p.Environment}, crew: crew, life: 2*crewAge + crew.tail(), said: make(chan answer), ended: make(chan struct{}), loaded: map[string]bool{}, seats: seats}
 	if err := w.hold(job); err != nil {
 		return nil, err
 	}
@@ -248,7 +269,7 @@ func hire(job, ctx context.Context, run func(context.Context, proc.Cmd) (proc.Re
 	ran := make(chan struct{})
 	go func() {
 		defer close(ran)
-		w.res, w.err = run(ctx, proc.Cmd{Dir: p.Package, Path: nodeProgram, Args: []string{script, planned}, Env: append(seats.Env(), env...), Timeout: workerLife})
+		w.res, w.err = run(ctx, proc.Cmd{Dir: p.Package, Path: nodeProgram, Args: []string{script, planned}, Env: append(seats.Env(), env...), Timeout: w.life})
 		// The last line of the pipe, and what ends the reading of it.
 		_, werr := w.answers.Write([]byte("\n{\"gone\":true}\n"))
 		w.err = errors.Join(w.err, werr)
@@ -334,7 +355,7 @@ func (w *worker) visit(ctx context.Context, r request, limit time.Duration) (vis
 			w.held, w.full = strings.Join(a.Held, ", "), a.Full
 			w.at.environment = cmp.Or(w.at.environment, a.Environment)
 			w.cpu += cost
-			w.open.Add(int64(cost))
+			w.crew.open.Add(int64(cost))
 			return visited{answer: a, Last: v.Last}, nil
 		case <-timer.C:
 			v.Stalled = true
@@ -374,7 +395,7 @@ func (w *worker) failed(ctx context.Context) error {
 		return w.err
 	case w.res.TimedOut:
 		// Its life ran out, which is no test's doing.
-		return fmt.Errorf("vitestmeasure: a worker outlived the %s one may, %d visits in", workerLife, w.visits)
+		return fmt.Errorf("vitestmeasure: a worker outlived the %s one may, %d visits in", w.life, w.visits)
 	case w.visits == 1:
 		return fmt.Errorf("vitestmeasure: a worker ended before it served anything (exit %d):\n%s", w.res.Exit, tail(w.res))
 	}
@@ -418,7 +439,7 @@ func (w *worker) retire() error {
 // what a visit answered already.
 func (w *worker) close() error {
 	w.kill()
-	w.open.Add(-int64(w.cpu))
+	w.crew.open.Add(-int64(w.cpu))
 	err := w.err
 	if w.told || errors.Is(err, context.Canceled) { // stopped, by kill
 		err = nil

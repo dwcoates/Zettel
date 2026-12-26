@@ -213,7 +213,8 @@ func TestCompareAProofBySeveral(t *testing.T) {
 		"they cannot be asked": {"", errors.New("no node"), 0, "no node"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			// Arrange: with every test there is, as with all the kept ones, one fails.
+			// Arrange: with every test there is, as with all the kept ones, the one
+			// fails that is not the suspect.
 			var out bytes.Buffer
 			clean := strings.Replace(passing, "[", `[{"name":"`+third+`","state":"passed"},`, 1)
 			ask := func(id int, only []string) (said, error) {
@@ -226,7 +227,7 @@ func TestCompareAProofBySeveral(t *testing.T) {
 					}
 					return answer(t, tc.together), nil
 				}
-				return answer(t, second), nil
+				return answer(t, first), nil
 			}
 			found := measure.FaultResult{Fault: redundancy.Fault{ID: 1}, Status: measure.Killed, Killers: []int{1}, Proof: &measure.Proof{Test: -1, Together: []int{0, 1}}}
 

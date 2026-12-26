@@ -1034,3 +1034,48 @@ func TestAGroupIsClearedAndWidenedInFreshProcesses(t *testing.T) {
 		}
 	})
 }
+
+// WHAT NO LASTING PROCESS PROVES IS ASKED AGAIN OF FRESH ONES, by one test as by
+// several, before a test that may catch it goes.
+func TestWhatALastingProcessDoesNotProveIsAskedOfFreshOnes(t *testing.T) {
+	for name, tc := range map[string]struct {
+		lasting, anew map[string]map[string]behavior
+		kept          string
+		proof         *Proof
+	}{
+		"its one proof is weak": {
+			map[string]map[string]behavior{"1": {"TestA": refusals}, "2": {"TestA": fails}},
+			map[string]map[string]behavior{"1": {"TestA": refusals, "TestB": fails}, "2": {"TestA": fails}},
+			"TestA TestB", &Proof{Test: 1, Leaves: []string{"TestB"}}},
+		"and is weak in fresh ones too": {
+			map[string]map[string]behavior{"1": {"TestA": refusals}, "2": {"TestA": fails}},
+			map[string]map[string]behavior{"1": {"TestA": refusals}, "2": {"TestA": fails}},
+			"TestA", &Proof{Test: 0, Weak: true, Leaves: []string{"TestA"}}},
+		"the test that proved it fails anyway": {
+			map[string]map[string]behavior{"1": {"TestA": fails}, "3": {"TestA": fails}},
+			map[string]map[string]behavior{"1": {"TestA": fails, "TestB": fails}, "3": {"TestA": fails}},
+			"TestA TestB", &Proof{Test: 1, Leaves: []string{"TestB"}}},
+		"nothing catches it again": {
+			map[string]map[string]behavior{"2": {"TestA": fails}},
+			map[string]map[string]behavior{"2": {"TestA": fails}},
+			"TestA", nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			// Arrange: neither test reaches fault 3.
+			b, anew := &binary{does: tc.lasting}, &binary{does: tc.anew}
+			m, p, x := bench(t, b, 3, time.Millisecond, "TestA", "TestB")
+			blind(p, 3)
+			p.Runner = lasting{b, anew}
+			x.Faults[0].Status, x.Faults[0].Killers = Killed, []int{0}
+			x.Faults[1].Status, x.Faults[1].Killers = Killed, []int{0}
+
+			// Act
+			chosen(t, b, x, m, p)
+
+			// Assert
+			if f := x.Faults[0]; x.kept() != tc.kept || !reflect.DeepEqual(f.Proof, tc.proof) || f.Unrepeated != (tc.proof == nil) {
+				t.Errorf("keeps %q, proved by %+v, fresh processes ran %q", x.kept(), f.Proof, anew.runs)
+			}
+		})
+	}
+}

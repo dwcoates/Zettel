@@ -353,7 +353,11 @@ func differences(r measure.FaultResult, names, kept []string, ask func(only []st
 		alone[name] = len(one.fails([]string{name})) > 0
 		return alone[name], nil
 	}
-	for _, i := range slices.Concat(r.Killers, r.Hung) {
+	blamed := slices.Concat(r.Killers, r.Hung)
+	if r.Proof != nil && len(r.Proof.Together) > 0 {
+		blamed = nil // only suspects, since none of them catches it alone
+	}
+	for _, i := range blamed {
 		ok, err := catches(names[i])
 		if err != nil {
 			return out, err

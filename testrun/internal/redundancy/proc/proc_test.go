@@ -217,16 +217,19 @@ func TestCounterEndsAtAnInterrupt(t *testing.T) {
 			c := &Counter{Name: "x", Procs: 1, Exec: func(context.Context, Cmd) (Result, error) {
 				ran = true
 				cancel()
-				return Result{TimedOut: true}, nil
+				return Result{TimedOut: true, CPU: time.Second}, nil
 			}}
 			if !tt.cancelDuring {
 				cancel()
 			}
 
 			// Act
-			_, err := c.Run(ctx, Cmd{Path: "/usr/bin/tool"})
+			res, err := c.Run(ctx, Cmd{Path: "/usr/bin/tool"})
 
-			// Assert
+			// Assert: what it did until then is told.
+			if res.TimedOut != tt.cancelDuring || res.CPU != c.CPU {
+				t.Errorf("it did %+v", res)
+			}
 			if err == nil || err.Error() != tt.want {
 				t.Fatalf("err = %v, want %q", err, tt.want)
 			}

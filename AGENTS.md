@@ -864,9 +864,10 @@ alone, and never on the measurement alone: a reader decides each removal (see
     right after with no fault active, and one test's only if it then fails again.
     A fault nothing caught is asked again in processes that have run no test, a
     new one for each test file, against the tests that would go, and what that
-    finds is proved in such processes too. Several tests asked together are asked
-    in no other. Every proof by one test may be made in a process that served
-    before. A test that proves a fault must also pass under a fault
+    finds is proved in such processes too, as is each fault that one test's proof
+    in the others was missing or weak for. What several tests catch only together
+    is proved, and cleared, in no other. A proof by one test may else be made in a
+    process that served before. A test that proves a fault must also pass under a fault
     it does not reach, in both kinds of process.
   - A worker that had to be stopped tells no CPU of its last visit, so its stall
     counts as one that stood still, which keeps tests and never lets one go.

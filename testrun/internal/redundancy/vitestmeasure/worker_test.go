@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/testrun/internal/redundancy/measure"
 	"zettel/testrun/internal/redundancy/proc"
 )
 
@@ -29,10 +30,10 @@ func hired(t *testing.T, ctx context.Context, does func(test string, faults []in
 func hiredWith(t *testing.T, ctx context.Context, seats *proc.Holder, does func(test string, faults []int, served int) string) (*worker, *atomic.Int64, error) {
 	t.Helper()
 	f := &vitest{t: t, n: 9, layout: "{}", own: map[string]string{DefaultConfigFile: "node"}, tests: map[string][]string{"a": {"one", "two"}}, changes: map[string][]int{"one": {9}}, loads: map[string][]int{"a": {1}}, does: does}
-	open := &atomic.Int64{}
+	shared := &crewWide{}
 	dir := t.TempDir()
-	w, err := hire(ctx, ctx, f.Exec, open, seats, "worker.mjs", filepath.Join(dir, "1"), plan{Package: "/p", Config: DefaultConfigFile, Layout: filepath.Join(dir, "layout.json")}, nil)
-	return w, open, err
+	w, err := hire(ctx, ctx, f.Exec, shared, seats, "worker.mjs", filepath.Join(dir, "1"), plan{Package: "/p", Config: DefaultConfigFile, Layout: filepath.Join(dir, "layout.json")}, nil)
+	return w, &shared.open, err
 }
 
 // node and page are the places of a config's test files.
@@ -116,6 +117,72 @@ func TestAVisitEndsWithItsWorker(t *testing.T) {
 	}
 }
 
+// WHAT A STOPPED WORKER PRINTED IS READ, though stopping it is an interrupt: one
+// refused something is a weak catch.
+func TestAStalledVisitTellsWhatItsWorkerPrinted(t *testing.T) {
+	// Arrange
+	runs := make(chan struct{})
+	tests := &proc.Counter{Name: "x", Procs: 1, Exec: func(ctx context.Context, _ proc.Cmd) (proc.Result, error) {
+		close(runs)
+		<-ctx.Done()
+		return proc.Result{TimedOut: true, Lines: []proc.Line{{Text: "Error: EPERM: operation not permitted"}}}, nil
+	}}
+	w, err := hire(context.Background(), context.Background(), tests.Run, &crewWide{}, nil, "worker.mjs", filepath.Join(t.TempDir(), "1"), plan{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-runs
+
+	// Act: nothing is waited for but the bound itself.
+	v, err := w.visit(context.Background(), request{File: "/p/a"}, time.Millisecond)
+
+	// Assert
+	if err != nil || !v.Stalled || !v.Refused || !strings.Contains(v.Output, "EPERM") {
+		t.Errorf("visit (%v): %+v", err, v)
+	}
+	if err := w.close(); err != nil {
+		t.Error(err)
+	}
+}
+
+// A WORKER OUTLIVES THE LONGEST VISIT: one hired before so long a visit was asked
+// for gives way to one with the time for it.
+func TestAWorkerOutlivesTheLongestVisit(t *testing.T) {
+	// Arrange
+	shared := &crewWide{}
+	hireOne := func() *worker {
+		f := &vitest{t: t, n: 9, layout: "{}", own: map[string]string{DefaultConfigFile: "node"}, does: pass}
+		dir := t.TempDir()
+		w, err := hire(context.Background(), context.Background(), f.Exec, shared, nil, "worker.mjs", filepath.Join(dir, "1"), plan{Package: "/p", Config: DefaultConfigFile, Layout: filepath.Join(dir, "layout.json")}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if err := w.close(); err != nil {
+				t.Error(err)
+			}
+		})
+		return w
+	}
+	first := hireOne()
+	serves := []bool{first.serves()}
+
+	// Act
+	for _, visit := range []time.Duration{measure.TogetherBound, 2 * time.Hour, time.Second} {
+		shared.lasts(visit)
+		serves = append(serves, first.serves())
+	}
+	second := hireOne()
+
+	// Assert
+	if want := []bool{true, true, false, false}; !slices.Equal(serves, want) {
+		t.Errorf("the first serves: %v, want %v", serves, want)
+	}
+	if !second.serves() || second.life < 2*crewAge+firstContact+2*time.Hour {
+		t.Errorf("the second serves: %t, for %s", second.serves(), second.life)
+	}
+}
+
 // A WORKER THAT NEVER SERVED SAYS NOTHING OF A FAULT, and neither does an
 // interrupt.
 func TestAVisitThatIsNoVerdict(t *testing.T) {
@@ -124,7 +191,7 @@ func TestAVisitThatIsNoVerdict(t *testing.T) {
 		exec := func(context.Context, proc.Cmd) (proc.Result, error) {
 			return proc.Result{Exit: 1, Lines: []proc.Line{{Text: "vitest REFUSED TO START"}}}, nil
 		}
-		w, err := hire(context.Background(), context.Background(), exec, &atomic.Int64{}, nil, "worker.mjs", filepath.Join(t.TempDir(), "1"), plan{}, nil)
+		w, err := hire(context.Background(), context.Background(), exec, &crewWide{}, nil, "worker.mjs", filepath.Join(t.TempDir(), "1"), plan{}, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -143,7 +210,7 @@ func TestAVisitThatIsNoVerdict(t *testing.T) {
 	t.Run("a process that cannot start", func(t *testing.T) {
 		// Arrange
 		exec := func(context.Context, proc.Cmd) (proc.Result, error) { return proc.Result{}, errors.New("no node") }
-		w, err := hire(context.Background(), context.Background(), exec, &atomic.Int64{}, nil, "worker.mjs", filepath.Join(t.TempDir(), "1"), plan{}, nil)
+		w, err := hire(context.Background(), context.Background(), exec, &crewWide{}, nil, "worker.mjs", filepath.Join(t.TempDir(), "1"), plan{}, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -359,7 +426,7 @@ func TestAWorkerSaysWhatItsEndFailed(t *testing.T) {
 				<-ctx.Done()
 				return proc.Result{}, tc.err
 			}
-			w, err := hire(context.Background(), context.Background(), exec, &atomic.Int64{}, nil, "worker.mjs", filepath.Join(t.TempDir(), "1"), plan{}, nil)
+			w, err := hire(context.Background(), context.Background(), exec, &crewWide{}, nil, "worker.mjs", filepath.Join(t.TempDir(), "1"), plan{}, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -587,14 +654,17 @@ func TestAWorkerIsChargedWhatItUsed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	exec := func(ctx context.Context, _ proc.Cmd) (proc.Result, error) {
+	runs := make(chan struct{})
+	tests := &proc.Counter{Name: "x", Procs: 1, Exec: func(ctx context.Context, _ proc.Cmd) (proc.Result, error) {
+		close(runs)
 		<-ctx.Done()
 		return proc.Result{CPU: 10 * time.Hour}, nil
-	}
-	w, err := hire(context.Background(), context.Background(), exec, &atomic.Int64{}, h, "worker.mjs", filepath.Join(t.TempDir(), "1"), plan{}, nil)
+	}}
+	w, err := hire(context.Background(), context.Background(), tests.Run, &crewWide{}, h, "worker.mjs", filepath.Join(t.TempDir(), "1"), plan{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
+	<-runs
 	serve := func(cpu time.Duration) {
 		w.cpu += cpu
 		w.serving = time.Now().Add(-time.Hour)
