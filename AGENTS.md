@@ -654,8 +654,9 @@ memory; under it the merge queue's overlapping runs, 13 slots each on a
       hold nothing while they wait, so neither phase can hold the other up
       (`testrun/internal/cli/phases.go`).
   - A UNIT IS COSTED BY ITS OWN HISTORY: the cores its passing runs used
-    (CPU over wall time, from the runner's per-unit accounting), kept per unit
-    (per group for chunks) in the timing history. They are kept by size too
+    (CPU over wall time, from the runner's per-unit accounting), kept in the
+    timing history per unit, however short it is, and per group for chunks: all
+    their CPU over all their wall. They are kept by size too
     (`plan.SizedCoresKey`), in bands of powers of two: how many items the
     chunk's whole group runs in the run, or how many packages a module's build
     or vet covers, so runs of one or two tests do not move what a large group

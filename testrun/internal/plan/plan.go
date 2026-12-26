@@ -206,27 +206,23 @@ func SizedCoresKey(s run.Spec) string {
 	return sizedKey(coresKey(s), "packages", s.Packages)
 }
 
-// MinCoresWall is the shortest unit, in seconds, whose cores are recorded: a
-// shorter one is mostly its process's start, which says little of what it
-// uses running, and holds a seat too briefly to show in the governor's
-// three-second average.
-const MinCoresWall = 1.0
-
 // expectedCores is what the history says unit s uses while it runs, and
 // whether that is the unit's own measurement: its own size's (SizedCoresKey),
 // else, for a size never measured, its cores over whatever sizes it last ran
-// at. With neither it is a default: one for a single-threaded one, most of which
-// are over before MinCoresWall and so are never measured, CoresPerPackageAbreast
-// a package for one that runs wider than its own environment pins it, else
-// cores.DefaultCoresPerSlot. With REMEASURE the one there is does not stand.
+// at. With neither, as on its first run, it is a default: one for a
+// single-threaded one, CoresPerPackageAbreast a package for one that runs wider
+// than its own environment pins it, else cores.DefaultCoresPerSlot.
+// With REMEASURE the one there is does not stand.
 //
 // OTHER SIZES' CORES NEVER COST A WIDER WAY BELOW ITS DEFAULT while its own size
 // was timed at the pinned width alone, as widthEst does not take their time: by
 // small ones the daemon's vet was costed 1.3 cores at 3 packages at a time and
 // used 2.4 (2026-12-26). They stand where they are more, so this costs no unit
 // less than they say, and its CPU limit (run.Spec.ExpectedCPU) is never the
-// tighter for it. A size timed at its width without cores of its own runs for
-// less than MinCoresWall, as a small one does, and takes theirs.
+// tighter for it. A size timed at its width without cores of its own takes
+// theirs: Measurements records both together, so its times are of runs from
+// before units under a second had their cores kept (2026-12-26), and it is as
+// short as the small ones.
 func expectedCores(est Estimates, s run.Spec, remeasure bool) (float64, bool) {
 	v, ok := est.Get(SizedCoresKey(s))
 	sized := ok
@@ -553,6 +549,35 @@ func coresKeys(s run.Spec) []string {
 	return []string{sized, overall}
 }
 
+// coresUse is what the passed units of one cores key used together: a group's
+// chunks share theirs.
+//
+// A UNIT'S CORES ARE KEPT HOWEVER SHORT IT IS, since its CPU over its wall is
+// exact at any length: it is the kernel's count of a process tree already
+// reaped. With those under a second left at the default 2.0, 678 units that use
+// 0.9 were costed 2.0 in every run, and only three of them fit 6 cores: the last
+// 25s of a run of 1,349 units were theirs (2026-12-26).
+//
+// THEIR MEAN IS WEIGHED BY WALL, all their CPU over all their wall, so a chunk
+// of 50ms does not move what one of 30s is costed.
+type coresUse struct{ cpu, wall, most float64 }
+
+// and is u with one more unit, which used cpu seconds over wall.
+func (u coresUse) and(cpu, wall float64) coresUse {
+	return coresUse{cpu: u.cpu + cpu, wall: u.wall + wall, most: max(u.most, cpu/wall)}
+}
+
+// sample is u's history entry.
+func (u coresUse) sample() history.Sample { return meanSample(u.cpu/u.wall, u.most) }
+
+// meanSample is the history entry of units measured together: their mean, and
+// the most any of them came to. THE MEAN OF EQUAL UNITS CAN ROUND TO ABOVE EVERY
+// ONE OF THEM, and history.Record refuses a peak below its mean, and the whole
+// run's measurements with it.
+func meanSample(mean, most float64) history.Sample {
+	return history.Sample{Seconds: mean, Peak: max(most, mean)}
+}
+
 // Measurements turns the passed units' results into history entries. A failed
 // unit's time says how long it took to fail, not how long it takes, so it is
 // never recorded.
@@ -561,18 +586,14 @@ func coresKeys(s run.Spec) []string {
 func Measurements(results []run.Result) map[string]history.Sample {
 	m := map[string]history.Sample{}
 	overheadSum, overheadN, overheadMax := map[string]float64{}, map[string]int{}, map[string]float64{}
-	// A group's chunks share their cores keys: each one's sample is their mean.
-	coresSum, coresN, coresMax := map[string]float64{}, map[string]int{}, map[string]float64{}
+	coresUsed := map[string]coresUse{}
 	for _, r := range results {
 		if r.Outcome != run.Passed {
 			continue
 		}
-		if wall := r.Wall(); wall >= MinCoresWall && r.Usage.CPU > 0 {
-			c := r.Usage.CPU / wall
+		if r.Wall() > 0 && r.Usage.CPU > 0 {
 			for _, key := range coresKeys(r.Spec) {
-				coresSum[key] += c
-				coresN[key]++
-				coresMax[key] = max(coresMax[key], c)
+				coresUsed[key] = coresUsed[key].and(r.Usage.CPU, r.Wall())
 			}
 		}
 		group, _, isChunk := chunkOf(r.Spec.ID)
@@ -591,11 +612,11 @@ func Measurements(results []run.Result) map[string]history.Sample {
 		overheadN[group]++
 		overheadMax[group] = max(overheadMax[group], overhead)
 	}
-	for key, total := range coresSum {
-		m[key] = history.Sample{Seconds: total / float64(coresN[key]), Peak: coresMax[key]}
+	for key, use := range coresUsed {
+		m[key] = use.sample()
 	}
 	for group, total := range overheadSum {
-		m[OverheadKey(group)] = history.Sample{Seconds: total / float64(overheadN[group]), Peak: overheadMax[group]}
+		m[OverheadKey(group)] = meanSample(total/float64(overheadN[group]), overheadMax[group])
 	}
 	return m
 }

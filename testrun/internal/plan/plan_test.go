@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"math"
+	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -559,10 +560,6 @@ func TestBuildCostsEachUnitInCoresByItsOwnHistory(t *testing.T) {
 
 func TestMeasurementsRecordTheCoresAUnitUsed(t *testing.T) {
 	// Arrange
-	withCPU := func(r run.Result, cpu float64) run.Result {
-		r.Usage.CPU = cpu
-		return r
-	}
 	inGroupOfTwo := func(r run.Result) run.Result {
 		r.Spec.GroupItems = 2
 		return r
@@ -578,16 +575,16 @@ func TestMeasurementsRecordTheCoresAUnitUsed(t *testing.T) {
 	// Act
 	got := Measurements(results)
 
-	// Assert: a unit's own, a group's chunks' mean and largest, and none
-	// for a unit too brief or failed.
+	// Assert: a unit's own, a brief one's too, a group's chunks' CPU over their
+	// wall and the largest of them, and none for a failed one.
 	if got[CoresKey("heavy")] != (history.Sample{Seconds: 6.1, Peak: 6.1}) {
 		t.Fatalf("heavy's cores = %+v; want 6.1", got[CoresKey("heavy")])
 	}
-	if got[CoresKey("g#07")] != (history.Sample{Seconds: 1.5, Peak: 2}) {
-		t.Fatalf("g's cores = %+v; want the mean 1.5 and the peak 2", got[CoresKey("g#07")])
+	if got[CoresKey("g#07")] != (history.Sample{Seconds: 8.0 / 6, Peak: 2}) {
+		t.Fatalf("g's cores = %+v; want 8 CPU-seconds over 6 of wall and the peak 2", got[CoresKey("g#07")])
 	}
-	if _, ok := got[CoresKey("brief")]; ok {
-		t.Fatalf("a unit under %vs had its cores recorded", MinCoresWall)
+	if got[CoresKey("brief")] != (history.Sample{Seconds: 2, Peak: 2}) {
+		t.Fatalf("brief's cores = %+v; want 2", got[CoresKey("brief")])
 	}
 	if _, ok := got[CoresKey("failed")]; ok {
 		t.Fatal("a failed unit had its cores recorded")
@@ -622,6 +619,12 @@ func moduleUnit(id string, packages int) run.Spec {
 func ranAt(s run.Spec, outcome run.Outcome, wall, used float64) run.Result {
 	r := result(s.ID, outcome, wall, nil)
 	r.Spec, r.Usage.CPU = s, used*wall
+	return r
+}
+
+// withCPU is r having used cpu seconds of it.
+func withCPU(r run.Result, cpu float64) run.Result {
+	r.Usage.CPU = cpu
 	return r
 }
 
@@ -700,6 +703,112 @@ func TestBuildCostsAUnitInCoresAtTheSizeItRunsAt(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestBuildCostsAUnitUnderASecond(t *testing.T) {
+	check := atomic("p:vet", "s")
+	wide := atomic("p:vet", "s")
+	wide.Slots = 2
+	group, thread := split("g", "i"), split("g", "i")
+	thread.OneThread = true
+	atomicUnits := func(s run.Spec) suites.Units { return suites.Units{Atomic: []run.Spec{s}} }
+	chunks := func(sp suites.Split) suites.Units { return suites.Units{Splits: []suites.Split{sp}} }
+	// What a history from before such units had their cores kept says of them.
+	timesAlone := `{"version": 1, "entries": {
+		"unit:p:vet": {"seconds": 0.02, "samples": 9, "peak": 0.03},
+		"item:g:i": {"seconds": 0.01, "samples": 9, "peak": 0.02},
+		"overhead:g": {"seconds": 0.01, "samples": 9, "peak": 0.02}}}`
+	nothing := `{"version": 1, "entries": {}}`
+	tests := []struct {
+		name  string
+		hist  string
+		units suites.Units
+		// ran is recorded in the history before the plan.
+		ran          []run.Result
+		want         float64
+		wantMeasured bool
+	}{
+		{"never run takes the default", nothing, atomicUnits(check), nil, cores.DefaultCoresPerSlot, false},
+		{"never run, of two slots, takes it for each", nothing, atomicUnits(wide), nil, 2 * cores.DefaultCoresPerSlot, false},
+		{"never run, one thread, takes one core", nothing, chunks(thread), nil, 1, false},
+		{"timed by an old history without its cores takes the default", timesAlone, atomicUnits(check), nil, cores.DefaultCoresPerSlot, false},
+		{"a chunk so timed", timesAlone, chunks(group), nil, cores.DefaultCoresPerSlot, false},
+		{"one thread so timed takes one core", timesAlone, chunks(thread), nil, 1, false},
+		{"run once on an old history takes what it used", timesAlone, atomicUnits(check),
+			[]run.Result{ranAt(check, run.Passed, 0.02, 0.875)}, 0.875, true},
+		{"a chunk run once takes what it used", timesAlone, chunks(group),
+			[]run.Result{ranAt(chunkOfGroup("g#00", 1), run.Passed, 0.02, 0.875)}, 0.875, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			path := filepath.Join(t.TempDir(), "history.json")
+			if err := os.WriteFile(path, []byte(tt.hist), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			hist, err := history.Load(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tt.ran != nil {
+				if err := hist.Record(Measurements(tt.ran)); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			// Act
+			p, err := Build(hist, []suites.Units{tt.units}, sched.CoreBudget(6), false)
+
+			// Assert
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(p.Specs) != 1 {
+				t.Fatalf("planned %d units, want 1", len(p.Specs))
+			}
+			if s := p.Specs[0]; math.Abs(s.Cores-tt.want) > 1e-9 || s.CoresMeasured != tt.wantMeasured {
+				t.Fatalf("%s costs %v cores (measured: %v), want %v (%v)", s.ID, s.Cores, s.CoresMeasured, tt.want, tt.wantMeasured)
+			}
+		})
+	}
+}
+
+// Most of the 1,100 units that a run on 6 cores left for its last 25s took about
+// 20ms and were costed the default 2.0 cores for 0.9 (2026-12-26): only three fit
+// at a time, and none beside the longer units that left a core or two.
+func TestShortUnitsRunInTheGapsLongOnesLeave(t *testing.T) {
+	// Arrange: five units of 10s on a core each leave one core of six, and 400 of
+	// 20ms take 8s of it one after another.
+	var specs []run.Spec
+	var ran []run.Result
+	for i := range 5 {
+		s := atomic(fmt.Sprintf("long%d", i), "s")
+		specs, ran = append(specs, s), append(ran, ranAt(s, run.Passed, 10, 1))
+	}
+	for i := range 400 {
+		s := atomic(fmt.Sprintf("p%03d:vet", i), "s")
+		specs, ran = append(specs, s), append(ran, ranAt(s, run.Passed, 0.02, 0.9))
+	}
+	measured := fromSamples(Measurements(ran))
+	atTheDefault := measured
+	atTheDefault.estimates = maps.Clone(measured.estimates)
+	maps.DeleteFunc(atTheDefault.estimates, func(key string, _ float64) bool { return strings.HasPrefix(key, "cores:p") })
+	units := []suites.Units{{Atomic: specs}}
+
+	// Act
+	p, err := Build(measured, units, sched.CoreBudget(6), false)
+	tailed, tailedErr := Build(atTheDefault, units, sched.CoreBudget(6), false)
+
+	// Assert
+	if err != nil || tailedErr != nil {
+		t.Fatal(err, tailedErr)
+	}
+	if math.Abs(p.Makespan-10) > 1e-6 {
+		t.Fatalf("the run is planned at %vs, want the long units' own 10", p.Makespan)
+	}
+	if tailed.Makespan < 12 {
+		t.Fatalf("with the short units at the default the run is planned at %vs, want a tail of over 2s after the long units, or this case proves nothing", tailed.Makespan)
 	}
 }
 
@@ -786,18 +895,20 @@ func TestMeasurementsRecordCoresUnderTheSizeAndTheUnit(t *testing.T) {
 		results []run.Result
 		want    map[string]history.Sample
 	}{
-		{"a group's chunks, their mean and largest", []run.Result{
-			ranAt(chunkOfGroup("g#00", 200), run.Passed, 4, 1), ranAt(chunkOfGroup("g#01", 200), run.Passed, 2, 2),
-		}, map[string]history.Sample{"cores:g items<256": sample(1.5, 2), "cores:g": sample(1.5, 2)}},
+		{"a group's chunks, weighed by how long each ran, and the largest", []run.Result{
+			ranAt(chunkOfGroup("g#00", 200), run.Passed, 6, 1), ranAt(chunkOfGroup("g#01", 200), run.Passed, 2, 2),
+		}, map[string]history.Sample{"cores:g items<256": sample(1.25, 2), "cores:g": sample(1.25, 2)}},
+		{"a short chunk, hardly moving a long one's", []run.Result{
+			ranAt(chunkOfGroup("g#00", 200), run.Passed, 32, 4), ranAt(chunkOfGroup("g#01", 200), run.Passed, 0.0625, 0.5),
+		}, map[string]history.Sample{"cores:g items<256": sample(128.03125/32.0625, 4), "cores:g": sample(128.03125/32.0625, 4)}},
 		{"a module's build", []run.Result{ranAt(moduleUnit("m:build", 270), run.Passed, 80, 2)},
 			map[string]history.Sample{"cores:m:build packages<512": sample(2, 2), "cores:m:build": sample(2, 2)}},
 		{"a unit with no size, under its own key alone", []run.Result{ranAt(atomic("u", "s"), run.Passed, 10, 3)},
 			map[string]history.Sample{"cores:u": sample(3, 3)}},
-		{"a unit as long as MinCoresWall", []run.Result{ranAt(chunkOfGroup("g#00", 2), run.Passed, MinCoresWall, 2)},
-			map[string]history.Sample{"cores:g items<4": sample(2, 2), "cores:g": sample(2, 2)}},
-		{"a shorter one, nothing", []run.Result{
-			ranAt(chunkOfGroup("g#00", 2), run.Passed, MinCoresWall/2, 2), ranAt(moduleUnit("m:build", 1), run.Passed, MinCoresWall/2, 2),
-		}, map[string]history.Sample{}},
+		{"a unit of 16ms", []run.Result{ranAt(atomic("p:vet", "s"), run.Passed, 1.0/64, 0.875)},
+			map[string]history.Sample{"cores:p:vet": sample(0.875, 0.875)}},
+		{"a unit whose CPU reads zero, nothing", []run.Result{ranAt(atomic("u", "s"), run.Passed, 0.02, 0)}, map[string]history.Sample{}},
+		{"a unit whose wall reads zero, nothing", []run.Result{withCPU(ranAt(atomic("u", "s"), run.Passed, 0, 0), 0.01)}, map[string]history.Sample{}},
 		{"a failed one, nothing", []run.Result{
 			ranAt(chunkOfGroup("g#00", 2), run.Failed, 10, 2), ranAt(moduleUnit("m:build", 1), run.Failed, 10, 2),
 		}, map[string]history.Sample{}},
@@ -815,6 +926,43 @@ func TestMeasurementsRecordCoresUnderTheSizeAndTheUnit(t *testing.T) {
 			}
 			if !reflect.DeepEqual(got, tt.want) {
 				t.Fatalf("cores recorded = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+// The mean of equal chunks can round to above each of them, and a history
+// refuses a sample whose peak is below its mean, and the whole run's with it.
+func TestARunOfEqualChunksIsRecorded(t *testing.T) {
+	tests := []struct {
+		name      string
+		key       string
+		wall, cpu float64
+	}{
+		{"their cores", CoresKey("g#00"), 0.7, 0.1},
+		{"their overheads", OverheadKey("g"), 0.1, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			hist, err := history.Load(filepath.Join(t.TempDir(), "history.json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var results []run.Result
+			for i := range 3 {
+				results = append(results, withCPU(ranAt(chunkOfGroup(sched.ChunkID("g", i), 3), run.Passed, tt.wall, 0), tt.cpu))
+			}
+
+			// Act
+			m := Measurements(results)
+
+			// Assert
+			if one := Measurements(results[:1])[tt.key].Seconds; m[tt.key].Seconds <= one {
+				t.Fatalf("the mean %v does not round to above each chunk's own %v, so this case proves nothing", m[tt.key].Seconds, one)
+			}
+			if err := hist.Record(m); err != nil {
+				t.Fatal(err)
 			}
 		})
 	}

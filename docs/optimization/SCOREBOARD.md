@@ -469,6 +469,21 @@ force, or under 6 cores before, when there was no budget.
 - Not all of the fall from 355 to 373s to 226 to 231s is the budget's. These gates'
   tests also used about half the CPU of those before, which is other areas' work.
 
+The whole roster with nothing reused, run by the user on 2026-12-26 at 11:19 (1,349
+units, budget 6 cores, governor off), took 212.2s in all, at 4.7 of 6 cores on average:
+
+| Part of the run | Wall | Average cores |
+| --- | --- | --- |
+| Planning | 7.9s | 0.9 |
+| Tests (predicted 202.1s) | 198.6s | 5.0 |
+| Recording | 5.7s | 0 |
+
+- 14% of the test time was under half the budget, nearly all of it the last 25s.
+- 34% of the seconds were over 6 cores, 16% by more than a tenth, and the highest was
+  10.2.
+- The per-second reading misses a process too short to be seen between two readings, so
+  the tail's readings are lower than its real use: 3.6 cores by the units' own CPU.
+
 Found on the way, and fixed:
 
 - Planning a large gate at 12 cores took 10 to 32s, in which no unit ran. It takes 0.3s.
@@ -478,6 +493,9 @@ Found on the way, and fixed:
   took 58s. It is now planned from its own size.
 - A unit's planned cores are kept by the size it runs at, so a small run's reading no
   longer sets a large run's.
+- A unit under a second was charged 2.0 cores in every run, and uses 0.9: the full run's
+  last 25s. It is now charged what it uses. Replayed with that run's times: 196.2s to
+  188.0s at 6 cores, 98.8s to 94.4s at 12. No real run has shown it yet.
 
 Fault measurements starved gates of it: on 2026-12-26, 02:16 to 02:22, a gate of
 435 units took 287s where 131s was planned, at 2.6 cores, and 422 units waited while
