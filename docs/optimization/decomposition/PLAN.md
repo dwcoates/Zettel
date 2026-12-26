@@ -155,6 +155,27 @@ cutting them saves almost nothing:
 - `internal/drain`'s own tests import `internal/resolve/sidebar` for the rule that
   folds the tab bar: 0.4 CPU-seconds a commit.
 
+Two steps below were weighed again the same day and do not go ahead as planned:
+
+- **Component suites (step 3) are dropped.** `test-tier-moves` left about 45
+  integration tests, and the suite costs 52 CPU-seconds a gate (the last four
+  hours of 2026-12-26), where the last twelve averaged 603. Those tests are boots,
+  handovers and process deaths, which need the whole daemon, so a cut could save
+  at most half of 52.
+- **The split of `internal/wsm` into stores (step 4) waits.** 56 of the 115
+  commits that edited the package in four weeks touched its shared layer
+  (`migrate.go`, `schema.go`, `open.go`, `serving.go`, `conn.go`), which every
+  store would rerun for, so at most half of its 33 to 40 CPU-seconds a commit can
+  go. `test-shared-setup` and `test-pruning` are making the same tests cheaper.
+  Weigh it again with their result.
+
+What follows a is `internal/merge` split into packages of its own (it is edited
+itself on 131 of 390 commits), and `internal/server` (24 CPU-seconds, rerun on 93%
+of commits and edited on 30%) taking values from contracts and calls through
+interfaces it declares. Both start from the contracts a makes. The build of the
+test binaries is now the dearest unit of a gate, at 110 CPU-seconds, and the same
+cuts lower what it compiles.
+
 The steps as first planned, whose content still holds:
 
 1. **State contracts.** Rows by group, and narrow interfaces at every consumer.
