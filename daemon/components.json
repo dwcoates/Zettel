@@ -212,6 +212,7 @@
         "internal/state/viewstate",
         "internal/state/visibilitystate",
         "internal/state/workspacestate",
+        "internal/statespace",
         "internal/wsm",
         "internal/wsm/wsmtest"
       ]

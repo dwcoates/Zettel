@@ -131,7 +131,9 @@ type orchestrator struct {
 	finishMoves map[ids.WorkspaceID]finishMove
 	// landingsLeft are the leads whose direct landing outlived its bound and
 	// still runs (landingscript.go). Guarded by mu.
-	landingsLeft map[ids.WorkspaceID]bool
+	// Each is closed once the landing is over and its finish started again, or
+	// was passed over.
+	landingsLeft map[ids.WorkspaceID]chan struct{}
 	// settling are the leads whose stopped fix is being settled now, each saying
 	// whether another look was asked for meanwhile (settleStoppedFix). Guarded by
 	// mu.
@@ -140,6 +142,9 @@ type orchestrator struct {
 	// own is looked for and submitted (holdBriefs), made on first use, each full
 	// while held. The map is guarded by mu.
 	briefHolds map[ids.WorkspaceID]chan struct{}
+	// landingsUnderWay is how many landings are under way (AnyLanding).
+	// Guarded by mu.
+	landingsUnderWay int
 	// deployCheckLife is the lifetime of the deploy check's pass and
 	// rounds, which the daemon's exit stops (deployChecklife.go).
 	deployCheckLife deployCheckLife
@@ -486,7 +491,7 @@ func newOrchestrator(deps Deps) (*orchestrator, error) {
 		closingMediators:   map[ids.WorkspaceID]bool{},
 		batchChoiceBound:   batchChoiceBound,
 		finishMoves:        map[ids.WorkspaceID]finishMove{},
-		landingsLeft:       map[ids.WorkspaceID]bool{},
+		landingsLeft:       map[ids.WorkspaceID]chan struct{}{},
 		settling:           map[ids.WorkspaceID]bool{},
 		briefHolds:         map[ids.WorkspaceID]chan struct{}{},
 		kicked:             map[wsm.RepoKey]bool{},

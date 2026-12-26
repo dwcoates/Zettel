@@ -1092,6 +1092,15 @@ func (f *Fleet) StartUnderWay(ws ids.WorkspaceID) bool {
 	return f.startsUnderWay[ws]
 }
 
+// AnyStartUnderWay reports whether a start of any workspace's session is under
+// way (StartUnderWay), whoever asked for it: a prompt, a merge, a boot's or a
+// takeover's bring-up.
+func (f *Fleet) AnyStartUnderWay() bool {
+	f.mu.RLock()
+	defer f.mu.RUnlock()
+	return len(f.startsUnderWay) > 0
+}
+
 // KillSession ends a workspace's session: it ASKS THE SHIM to end the session
 // first and only then stops the process.
 //

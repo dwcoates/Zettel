@@ -121,6 +121,7 @@ import (
 	"zettel/daemon/internal/slackchannels"
 	"zettel/daemon/internal/stallbeat"
 	"zettel/daemon/internal/startslots"
+	"zettel/daemon/internal/statespace"
 	"zettel/daemon/internal/storereader"
 	"zettel/daemon/internal/subagentmaker"
 	"zettel/daemon/internal/testsclient"
@@ -2168,6 +2169,15 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		{Name: "fault_retention", Run: func(ctx context.Context) error {
 			return health.RetainFaults(ctx, p.DB, clock.System{}, log)
 		}},
+		{Name: "state_space", Run: statespace.New(statespace.Deps{
+			DB:           p.DB,
+			HoldRollouts: rolloutController.HoldRollouts,
+			Working:      func() string { return atWork(queue, fleet, mergeOrchestrator) },
+			Volumes:      []string{p.Layout.Dir(), os.TempDir()},
+			Free:         freeBytes,
+			Clock:        clock.System{},
+			Log:          log,
+		}).Run},
 		// THE DIGEST WATCH DIALS ONLY ONCE THE STANDALONE STEP HAS RETURNED,
 		// for the reason the persistent-wifi standing watch does.
 		{Name: "news_digest_standing", Run: afterGate(standalones, digest.Run)},

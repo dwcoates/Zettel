@@ -2422,11 +2422,11 @@ func TestStartUnderWayAnswersTheStartsInFlight(t *testing.T) {
 			tt.install(f, ws)
 
 			// Act.
-			got := f.fleet.StartUnderWay(ws)
+			got, anyStart := f.fleet.StartUnderWay(ws), f.fleet.AnyStartUnderWay()
 
 			// Assert.
-			if got != tt.want {
-				t.Fatalf("StartUnderWay(%q) = %v, want %v", ws, got, tt.want)
+			if got != tt.want || anyStart != tt.want {
+				t.Fatalf("StartUnderWay(%q) = %v and AnyStartUnderWay = %v, want %v", ws, got, anyStart, tt.want)
 			}
 		})
 	}

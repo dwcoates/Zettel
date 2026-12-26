@@ -1642,6 +1642,7 @@ func (r *run) commit(ctx context.Context, tip, head, targetBranch string) (outco
 			dlog.KeyWorkspaceID: string(r.ws), "target": targetBranch, "rebased_on": tip, "tip": now})
 		return outcome{}, true, nil
 	}
+	r.lands()
 	round := r.openTab(ctx, TabCommitting)
 	if err := r.checkpoint(ctx, TabCommitting, func(d *progressDoc) {
 		d.TargetBranch, d.Tip, d.Head, d.MergeCommit, d.Turn = targetBranch, tip, head, "", ""
@@ -1818,6 +1819,7 @@ func (r *run) resumeCommit(ctx context.Context, res *progressDoc) (outcome, bool
 	if carried {
 		r.o.log(ctx, r.ws).Info(op, "the target was fast-forwarded to the merge commit before the restart; the merge has landed", dlog.Context{
 			dlog.KeyWorkspaceID: string(r.ws), "target": res.TargetBranch, "commit": res.MergeCommit, "tip": now})
+		r.lands()
 		r.upsert(round, committingTab(round.settled(r.o.nowMS(), ""), message))
 		r.closeTab(ctx, round, "succeeded")
 		// THE VERSION COUNTS FROM WHAT THE TARGET HOLDS NOW, never from the tip
@@ -1849,6 +1851,7 @@ func (r *run) resumeCommit(ctx context.Context, res *progressDoc) (outcome, bool
 	}
 	r.o.log(ctx, r.ws).Info(op, "the merge commit is made again: the target had not moved to it before the restart", dlog.Context{
 		dlog.KeyWorkspaceID: string(r.ws), "target": res.TargetBranch, "tip": res.Tip, "gated": head})
+	r.lands()
 	if err := r.checkpoint(ctx, TabCommitting, func(d *progressDoc) { d.MergeCommit = "" }); err != nil {
 		return outcome{}, false, err
 	}

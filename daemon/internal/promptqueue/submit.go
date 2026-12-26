@@ -1248,6 +1248,19 @@ func (q *queue) Delivering(ws ids.WorkspaceID) bool {
 	return standing
 }
 
+// AnyDelivering is Queue.AnyDelivering. It takes no delivery lock, so it waits
+// for no workspace's decision.
+func (q *queue) AnyDelivering() bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	for _, state := range q.states {
+		if state.call != nil || state.comingUpLocked() {
+			return true
+		}
+	}
+	return false
+}
+
 // Bouncing is Queue.Bouncing. It answers under the delivery lock, so it
 // waits out a bounce decision being taken and sees the draining it decided.
 func (q *queue) Bouncing(ws ids.WorkspaceID) bool {
@@ -1265,8 +1278,11 @@ func (q *queue) isReviving(ws ids.WorkspaceID) bool {
 	s := q.state(ws)
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	return s.reviving || s.bringUps > 0
+	return s.comingUpLocked()
 }
+
+// comingUpLocked is isReviving of one workspace's state. The caller holds q.mu.
+func (s *wsState) comingUpLocked() bool { return s.reviving || s.bringUps > 0 }
 
 // ReviveForSettings starts WS's shim for a pick that holds no row: an effort
 // pick, or remote control turned on (Queue).

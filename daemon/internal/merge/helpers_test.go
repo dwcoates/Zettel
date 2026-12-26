@@ -4569,7 +4569,7 @@ func tabKindOf(tab *frontendv1.FeedMergeTab) string {
 // stageTabKind is the stage tab kind a hook tab's label words name.
 func stageTabKind(words string) string {
 	for _, kind := range []string{TabPreDeploy, TabDeploy, TabPostDeploy} {
-		if stageWords(kind) == words {
+		if tabWord(kind) == words {
 			return kind
 		}
 	}

@@ -344,8 +344,13 @@ func (o *orchestrator) startRemediationFinish(f wsm.RemediationFinish, accepted 
 		return
 	}
 	ctx, r := o.newFinishRunLocked(life, f.Workspace)
+	endLanding := func() {}
+	if landsFrom(f.Step) {
+		endLanding = o.beginLandingLocked()
+	}
 	o.mu.Unlock()
 	run := func() {
+		defer endLanding()
 		if o.runFinishOnce(ctx, r, f, leave) {
 			o.deps.Log.Global().Info(opRemediationFinish, "the merge queue lead's finish was asked for again while its last run ended; it runs again", fields)
 			o.startRemediationFinish(f, false)
@@ -1190,7 +1195,9 @@ func (o *orchestrator) remediationLand(ctx context.Context, r *finishRun, f wsm.
 		return err
 	}
 	// THE LAST LANDING OF THIS FINISH MAY STILL RUN, left by the daemon before
-	// this one: the main checkout is read, and landed on, only once it ended.
+	// this one: the main checkout is read, and landed on, only once it ended. It
+	// moves the target meanwhile, so the wait for it is a landing too.
+	defer o.beginLanding()()
 	lock, err := o.holdMainCheckout(ctx, f.Repo, o.checkoutWait())
 	if err != nil {
 		return err
@@ -1330,6 +1337,9 @@ func (o *orchestrator) reportUnrecorded(recorded bool, fields dlog.Context) {
 // no deploy that owes a check yet, and its rollout is started (again, when a
 // restart cut the first short).
 func (o *orchestrator) remediationDeploy(ctx context.Context, f wsm.RemediationFinish, fields dlog.Context) error {
+	// A FINISH TAKEN UP HERE BY THE NEXT DAEMON has landed and not deployed yet,
+	// so its landing is under way.
+	defer o.beginLanding()()
 	if err := o.closeRemediation(ctx, f, fields); err != nil {
 		return err
 	}
