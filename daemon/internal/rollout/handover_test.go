@@ -1258,7 +1258,7 @@ func TestAHandoverWithAFailedTransferDoesNotExit(t *testing.T) {
 	// Arrange: the transfer fails and its take-back does too.
 	h := newHarness(t)
 	h.workspace(t)
-	failTransferUncleanly(h)
+	failTransferUncleanly(t, h)
 
 	// Act
 	if _, err := h.c.HandOver(context.Background(), unforcedAsk); err != nil {
@@ -2680,7 +2680,7 @@ func TestAHandoverThatCannotFinishReleasesAFinishedWorkspacesLeftHold(t *testing
 			name: "for a workspace whose transfer failed uncleanly",
 			fail: func(h *harness, other ids.WorkspaceID) {
 				h.fleet.handOverErr[other] = errFake
-				h.merges.adoptErr = errFake
+				h.publishErr[other] = errFake
 			},
 			want: "workspaces that did not transfer are still served here",
 		},
@@ -2768,11 +2768,38 @@ func TestATransferThatCannotReadItsWorkspaceAgainIsTakenBackAndOfferedAgain(t *t
 	}
 }
 
-// failTransferUncleanly makes every transfer fail and its take-back fail too:
-// the merge will not suspend, and this daemon cannot take its merges back.
-func failTransferUncleanly(h *harness) {
+// failTransferUncleanly makes every transfer of the registered workspaces fail
+// and its take-back fail too: the merge will not suspend, and the taken-back
+// workspace's views will not publish.
+func failTransferUncleanly(t *testing.T, h *harness) {
+	t.Helper()
+	workspaces, err := h.db.ListWorkspaces(context.Background())
+	if err != nil {
+		t.Fatalf("ListWorkspaces: %v", err)
+	}
 	h.merges.suspendErr = errors.New("the merge did not let go")
-	h.merges.adoptErr = errors.New("the merges could not be taken back")
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, ws := range workspaces {
+		h.publishErr[ws.ID] = errors.New("the views could not be republished")
+	}
+}
+
+// TestATakeBackWhoseMergesWillNotComeBackIsWhole: the merge queue repeats the
+// take by itself, so the workspace is offered to the successor again.
+func TestATakeBackWhoseMergesWillNotComeBackIsWhole(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.workspace(t)
+	h.merges.suspendErr, h.merges.adoptErr = errFake, errFake
+
+	// Act: returns once the next offer waits out its pacing delay.
+	handOverWithAWholeFailure(t, h)
+
+	// Assert
+	if !loggedError(h.log, opTransfer, "the taken-back workspace's merges could not be taken back") {
+		t.Fatalf("records = %+v, want the failed take at ERROR", h.log.Records())
+	}
 }
 
 // setSuspendErr sets what the merge suspension answers from now on.
@@ -3215,7 +3242,7 @@ func TestASurrenderStopsTheMergeFirst(t *testing.T) {
 			}
 
 			// Act
-			kept := h.c.surrender(context.Background(), wsm.Workspace{ID: ws, Dir: dir}, &handoverPlan{successor: "127.0.0.1:7788"}, maxReoffers, dlog.Context{"workspace": string(ws)})
+			kept := h.c.surrender(context.Background(), wsm.Workspace{ID: ws, Dir: dir}, &handoverPlan{successor: "127.0.0.1:7788"}, maxReoffers, dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 
 			// Assert
 			if kept != tt.kept {
@@ -3249,7 +3276,7 @@ func TestASurrenderKeptWithoutItsMergesSaysSo(t *testing.T) {
 	h.merges.suspendErr, h.merges.adoptErr = errFake, errFake
 
 	// Act
-	kept := h.c.surrender(context.Background(), wsm.Workspace{ID: ws, Dir: dir}, &handoverPlan{successor: "127.0.0.1:7788"}, maxReoffers, dlog.Context{"workspace": string(ws)})
+	kept := h.c.surrender(context.Background(), wsm.Workspace{ID: ws, Dir: dir}, &handoverPlan{successor: "127.0.0.1:7788"}, maxReoffers, dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 
 	// Assert
 	if !kept || !loggedError(h.log, opTransfer, "the taken-back workspace's merges could not be taken back") {
@@ -3923,7 +3950,37 @@ func TestAWorkspaceThatFinishesAfterItWasHandedOver(t *testing.T) {
 			if got := h.fleet.Adoptions(); len(got) != 0 {
 				t.Fatalf("adoptions = %v, want no dial of a finished workspace's shim", got)
 			}
+			// NOTHING OF IT FAILED: nobody was to serve it.
+			if faults, err := h.db.OpenFaults(context.Background(), wsm.FaultScope{Workspace: &ws, Kind: FaultAdoptionExpired}); err != nil || len(faults) != 0 {
+				t.Fatalf("OpenFaults = (%+v, %v), want none", faults, err)
+			}
+			if errs := levelRecords(records(h.log, opAdoption), "error"); len(errs) != 0 {
+				t.Fatalf("records = %+v, want no ERROR", errs)
+			}
 		})
+	}
+}
+
+// TestATakeBackBeforeTheReleaseRetiresTheCarryNobodyReads: the successor serves
+// the workspace because it was reopened there, so nothing would ever retire it.
+func TestATakeBackBeforeTheReleaseRetiresTheCarryNobodyReads(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	ws, _ := h.workspace(t)
+	move, err := h.c.seal(context.Background(), ws, "", dlog.Context{})
+	if err != nil {
+		t.Fatalf("seal: %v", err)
+	}
+	if err := h.db.ClaimServing(context.Background(), ws, "daemon-successor"); err != nil {
+		t.Fatalf("ClaimServing: %v", err)
+	}
+
+	// Act
+	err = h.c.takeBack(context.Background(), ws, "", false, move, dlog.Context{})
+
+	// Assert
+	if err != nil || exists(t, h.c.carryPath(ws)) {
+		t.Fatalf("takeBack = %v, carry on disk %v; want the unread carry retired", err, exists(t, h.c.carryPath(ws)))
 	}
 }
 
@@ -3934,11 +3991,16 @@ func TestATakeBackThatIsNotMadeEndsTheHoldNobodyWasHanded(t *testing.T) {
 	tests := []struct {
 		name      string
 		handedOff bool
-		claimErr  error
-		wantHeld  bool
+		// adopting is whether the row was released first, so that the claim was
+		// lost to the carry's own reader.
+		adopting bool
+		claimErr error
+		wantHeld bool
 	}{
 		{name: "the claim is lost with the hold kept here"},
-		{name: "the claim is lost with the hold handed off", handedOff: true, wantHeld: true},
+		{name: "the claim is lost to a reopen on the successor with the hold handed off", handedOff: true},
+		{name: "the claim is lost to the successor's adoption with the hold kept here", adopting: true},
+		{name: "the claim is lost to the successor's adoption with the hold handed off", adopting: true, handedOff: true, wantHeld: true},
 		{name: "the claim fails with the hold kept here", claimErr: errFake},
 		{name: "the claim fails with the hold handed off", claimErr: errFake, handedOff: true, wantHeld: true},
 	}
@@ -3963,11 +4025,14 @@ func TestATakeBackThatIsNotMadeEndsTheHoldNobodyWasHanded(t *testing.T) {
 			}
 
 			// Act
-			reclaimed, err := h.c.reclaim(context.Background(), ws, hold.ID, false, false, nil, dlog.Context{})
+			reclaimed, err := h.c.reclaim(context.Background(), ws, hold.ID, false, tt.adopting, nil, dlog.Context{})
 
 			// Assert
 			if reclaimed || !errors.Is(err, tt.claimErr) {
 				t.Fatalf("reclaim = (%v, %v), want (false, %v)", reclaimed, err, tt.claimErr)
+			}
+			if h.db.LeaseHandedOff(hold.ID) != tt.wantHeld {
+				t.Fatalf("LeaseHandedOff = %v, want %v", !tt.wantHeld, tt.wantHeld)
 			}
 			if _, held, err := h.db.Lease(context.Background(), ws); err != nil || held != tt.wantHeld {
 				t.Fatalf("Lease = (held %v, %v), want held %v", held, err, tt.wantHeld)

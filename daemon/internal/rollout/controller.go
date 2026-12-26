@@ -84,7 +84,8 @@ type controller struct {
 	// owned is every workspace this joining daemon has finished adopting.
 	owned map[ids.WorkspaceID]bool
 	// mergesHanded is every workspace an adoption here has handed its
-	// merges to the merge queue for (AdoptWorkspace returned): what
+	// merges to the merge queue for (AdoptWorkspace returned, whatever it
+	// answered: the queue repeats a take that failed): what
 	// adoptionHandsMerges tells the takeover's queue review apart by.
 	mergesHanded map[ids.WorkspaceID]bool
 	// mergeHands serializes the hands of each workspace's merges

@@ -415,7 +415,7 @@ func (c *controller) handRecovered(ctx context.Context, ended ids.InstanceID, fi
 		return
 	}
 	for _, ws := range recovered {
-		c.handStragglerMerges(ctx, ws, dlog.Merge(fields, dlog.Context{dlog.KeyWorkspaceID: string(ws)}))
+		c.handMerges(ctx, ws, dlog.Merge(fields, dlog.Context{dlog.KeyWorkspaceID: string(ws)}))
 	}
 	c.log.Info(opReleaseGone, "took the merges of what a daemon that has ended still served, once its shims were adopted", dlog.Merge(fields, dlog.Context{"workspaces": ids.Strings(recovered)}))
 }

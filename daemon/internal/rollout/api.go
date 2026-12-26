@@ -664,6 +664,9 @@ type MergeMover interface {
 	SuspendForTransfer(ctx context.Context, ws ids.WorkspaceID) error
 	// AdoptWorkspace takes every merge of a workspace this daemon now serves
 	// from its durable rows, resuming an admitted one at its recorded step.
+	// The workspace's merges are this daemon's whatever it answers: an error
+	// is a take the merge queue still owes and repeats by itself, so a caller
+	// records it and goes on.
 	AdoptWorkspace(ctx context.Context, ws ids.WorkspaceID) error
 	// RecoverDisplaced puts back every turn a merge displaced and never put
 	// back, once this daemon is proven the last: the run that displaced it
@@ -1003,14 +1006,14 @@ type ShimFleet interface {
 	// listener, or a client this daemon's own bring-up holds
 	// (workspace.Fleet.StandDownInert).
 	StandDownInert(ctx context.Context, ws ids.WorkspaceID) (int, bool, error)
-	// RaiseCarriedColdGate raises a carried cold gate over the parked shim a
-	// fresh boot already adopted: the boot's adoption dials it, the gate is
-	// daemon memory the carry brought across.
 	// StandDownFinished stands down, under the workspace's start gate, the
 	// shim a finished workspace still has though no daemon holds it, answering
 	// its pid and true once it is stood down, and false when there is none to
 	// (workspace.Fleet.StandDownFinished).
 	StandDownFinished(ctx context.Context, ws ids.WorkspaceID) (int, bool, error)
+	// RaiseCarriedColdGate raises a carried cold gate over the parked shim a
+	// fresh boot already adopted: the boot's adoption dials it, the gate is
+	// daemon memory the carry brought across.
 	RaiseCarriedColdGate(ctx context.Context, ws ids.WorkspaceID, cold *conversationv1.SessionCold) error
 }
 

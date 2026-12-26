@@ -254,7 +254,7 @@ func TestAHandoverThatCannotFinishTakesTheLineDown(t *testing.T) {
 	// Arrange: the transfer fails and its take-back does too.
 	h := newHarness(t)
 	h.workspace(t)
-	failTransferUncleanly(h)
+	failTransferUncleanly(t, h)
 
 	// Act
 	if _, err := h.c.HandOver(context.Background(), unforcedAsk); err != nil {
@@ -494,7 +494,7 @@ func TestAHandoverThatCannotFinishFailsItsHotReload(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	h.workspace(t)
-	failTransferUncleanly(h)
+	failTransferUncleanly(t, h)
 
 	// Act
 	if _, err := h.c.HandOver(context.Background(), unforcedAsk); err != nil {

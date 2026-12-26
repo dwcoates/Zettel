@@ -999,8 +999,8 @@ func (c *controller) transfer(ctx context.Context, ws wsm.Workspace, plan *hando
 // A STAND-DOWN THAT FAILS DOES NOT FAIL THE TRANSFER. The fleet lets go of a
 // session before it stops the shim, so this daemon holds nothing of it any more:
 // another offer, or the exit, finds no shim to stand down. The process may live
-// on with the workspace's lock, and the successor, finding the lock held, dials
-// it as its only holder.
+// on with the workspace's lock, and the last daemon to run stops it
+// (standDownFinished).
 //
 // IT IS STOOD DOWN ONCE MORE BEFORE THE EXIT (untransferable), for a session
 // whose start was under way when the workspace finished: its shim comes up here
@@ -1110,15 +1110,7 @@ func (c *controller) endMoved(ctx context.Context, ws wsm.Workspace, plan *hando
 		return failedTransfer(fmt.Errorf("rollout: transfer %q: let go of the moved workspace's shim: %w", ws.ID, err),
 			c.takeBack(ctx, ws.ID, lease, false, move, fields))
 	}
-	if lease != "" {
-		c.deps.DB.TakeBackLease(lease)
-		if c.releaseHold(context.WithoutCancel(ctx), ws.ID, lease, fields) != nil {
-			c.log.Debug(opTransfer, "the hold of the workspace the successor already owned is left to end with this daemon", fields)
-		}
-	}
-	if move.written && c.removeCarry(ws.ID) != nil {
-		c.log.Debug(opTransfer, "the unread carry of the workspace the successor already owned is left on disk; the next transfer replaces it", fields)
-	}
+	c.endUnreadCarry(ctx, ws.ID, lease, move, fields)
 	handedAcross(move)
 	if !plan.restart {
 		c.recordTransfer(ws.ID, successor)
@@ -1126,6 +1118,22 @@ func (c *controller) endMoved(ctx context.Context, ws wsm.Workspace, plan *hando
 	}
 	c.log.Info(opTransfer, "the successor served the workspace before this transfer could hand it over; nothing is handed over and no adoption is waited for", fields)
 	return nil
+}
+
+// endUnreadCarry ends what the transfer of WS took for a successor that
+// serves WS already and reads no carry of it: its LEASE, handed off or not, and
+// the carry MOVE wrote. A failure is recorded where it is met and changes
+// nothing for the caller.
+func (c *controller) endUnreadCarry(ctx context.Context, ws ids.WorkspaceID, lease ids.LeaseID, move *sealedMove, fields dlog.Context) {
+	if lease != "" {
+		c.deps.DB.TakeBackLease(lease)
+		if c.releaseHold(context.WithoutCancel(ctx), ws, lease, fields) != nil {
+			c.log.Debug(opTransfer, "the hold of the workspace the successor already owned is left to end with this daemon", fields)
+		}
+	}
+	if move != nil && move.written && c.removeCarry(ws) != nil {
+		c.log.Debug(opTransfer, "the unread carry of the workspace the successor already owned is left on disk; the next transfer replaces it", fields)
+	}
 }
 
 // releaseLeftHolds releases every hold a finished workspace's transfer took and
@@ -1185,7 +1193,10 @@ func (c *controller) takeBack(ctx context.Context, ws ids.WorkspaceID, lease ids
 //
 // A HOLD THAT WAS NEVER HANDED OFF IS RELEASED HERE ON EVERY OTHER PATH TOO
 // (releaseKeptHold): no carry names it, so no other daemon ever would. A
-// handed-off one is its carry's reader's to drain.
+// handed-off one is its carry's reader's to drain, and the carry has a reader
+// only once this daemon released the row: before that (endDrain unset), another
+// daemon serves the workspace because it was reopened there, so the hold and
+// the carry both end here (endUnreadCarry).
 //
 // THE REPLACEMENTS THE MOVE CARRIED ARE ANSWERED ON EVERY PATH: asked for here
 // again on a take-back, told they went across when the successor owns the
@@ -1216,7 +1227,11 @@ func (c *controller) reclaim(ctx context.Context, ws ids.WorkspaceID, lease ids.
 	if !claim.Claimed && !claim.Finished {
 		c.log.Info(opTransfer, "the successor already owns the workspace; nothing to take back",
 			dlog.Merge(fields, dlog.Context{"owner": string(claim.Holder)}))
-		c.releaseKeptHold(ctx, ws, lease, fields)
+		if endDrain {
+			c.releaseKeptHold(ctx, ws, lease, fields)
+		} else {
+			c.endUnreadCarry(ctx, ws, lease, move, fields)
+		}
 		handedAcross(move)
 		return false, nil
 	}
@@ -1263,9 +1278,7 @@ func (c *controller) reclaim(ctx context.Context, ws ids.WorkspaceID, lease ids.
 	if err := c.reRequest(ctx, ws, move, fields); err != nil {
 		failures = append(failures, err)
 	}
-	if err := c.takeMergesBack(ctx, ws, fields); err != nil {
-		failures = append(failures, fmt.Errorf("rollout: reclaim %q: take its merges back: %w", ws, err))
-	}
+	c.takeMergesBack(ctx, ws, fields)
 	if claim.Finished {
 		c.log.Info(opTransfer, "the workspace finished during its transfer; what the transfer took of it is given back, and no daemon serves it", fields)
 		return true, errors.Join(failures...)
@@ -1287,16 +1300,19 @@ func (c *controller) reclaim(ctx context.Context, ws ids.WorkspaceID, lease ids.
 // AN EXITING DAEMON TAKES NONE BACK. The exit is what cut the transfer then,
 // its merge's wait included, so the merge may not have let go yet, and the
 // next daemon to serve the workspace takes it from its rows.
-func (c *controller) takeMergesBack(ctx context.Context, ws ids.WorkspaceID, fields dlog.Context) error {
+//
+// A TAKE-BACK THAT FAILS IS THE QUEUE'S TO REPEAT (merge/owedtakeback.go): it
+// is recorded here, and the workspace is taken back whole all the same. Read
+// as an unclean take-back, it kept the workspace from ever being offered again,
+// and so this daemon from its exit.
+func (c *controller) takeMergesBack(ctx context.Context, ws ids.WorkspaceID, fields dlog.Context) {
 	if c.lifetime(ctx).Err() != nil {
 		c.log.Info(opTransfer, "the daemon is exiting; the taken-back workspace's merges are left to the next daemon that serves it", fields)
-		return nil
+		return
 	}
 	if err := c.deps.Merges.AdoptWorkspace(context.WithoutCancel(ctx), ws); err != nil {
 		c.log.Error(opTransfer, "the taken-back workspace's merges could not be taken back", dlog.WithCause(fields, err))
-		return err
 	}
-	return nil
 }
 
 // awaitReattachedFacts waits, bounded by Deps.FactsBound, for a re-attached
@@ -1545,21 +1561,21 @@ func (c *controller) surrender(ctx context.Context, ws wsm.Workspace, plan *hand
 	if err := c.deps.Merges.SuspendForTransfer(ctx, ws.ID); err != nil {
 		c.log.Error(opHandover, "the merge of the workspace to surrender would not let go; the workspace stays served here",
 			dlog.WithCause(dlog.Merge(fields, evidence), err))
-		c.keepUnsurrendered(ctx, ws.ID, fields)
+		c.takeMergesBack(ctx, ws.ID, fields)
 		return true
 	}
 	record, err := c.deps.DB.Workspace(ctx, ws.ID)
 	if err != nil {
 		c.log.Error(opHandover, "the workspace to surrender could not be read again once its merge had let go; it stays served here",
 			dlog.WithCause(dlog.Merge(fields, evidence), err))
-		c.keepUnsurrendered(ctx, ws.ID, fields)
+		c.takeMergesBack(ctx, ws.ID, fields)
 		return true
 	}
 	_, elsewhere, err := c.servedElsewhere(ctx, ws.ID)
 	if err != nil {
 		c.log.Error(opHandover, "could not read which daemon serves the workspace to surrender; it stays served here",
 			dlog.WithCause(dlog.Merge(fields, evidence), err))
-		c.keepUnsurrendered(ctx, ws.ID, fields)
+		c.takeMergesBack(ctx, ws.ID, fields)
 		return true
 	}
 	if elsewhere {
@@ -1593,22 +1609,13 @@ func (c *controller) surrender(ctx context.Context, ws wsm.Workspace, plan *hand
 	if _, err := c.releaseServing(ctx, ws.ID, fields); err != nil {
 		c.log.Error(opHandover, "the surrendered workspace's serving row could not be released; it stays served here",
 			dlog.WithCause(dlog.Merge(fields, evidence), err))
-		c.keepUnsurrendered(ctx, ws.ID, fields)
+		c.takeMergesBack(ctx, ws.ID, fields)
 		return true
 	}
 	c.recordTransfer(ws.ID, plan.successor)
 	c.log.Info(opHandover, "handed the workspace over without a session; the successor adopts it on its facts",
 		dlog.Merge(fields, evidence))
 	return false
-}
-
-// keepUnsurrendered gives a workspace that stays this daemon's its merges back.
-// Their failure is recorded where it is met and changes nothing here: the
-// workspace stays either way, and the handover says it cannot finish.
-func (c *controller) keepUnsurrendered(ctx context.Context, ws ids.WorkspaceID, fields dlog.Context) {
-	if c.takeMergesBack(ctx, ws, fields) != nil {
-		c.log.Debug(opHandover, "the workspace that stays served here is without its merges", fields)
-	}
 }
 
 // adoptionOutcome is how one transfer's adoption window ended.
@@ -1779,6 +1786,12 @@ func (c *controller) awaitAdoption(ctx context.Context, ws ids.WorkspaceID, leas
 		c.log.Error(opAdoption, "the adoption window expired and the workspace could not be taken back",
 			dlog.WithCause(dlog.Merge(fields, window), err))
 		return adoptionAbandoned
+	}
+	if err == nil && c.closedUnder(ctx, ws, opAdoption, fields) {
+		// NOTHING OF A FINISHED WORKSPACE FAILED: no daemon was to serve it, and
+		// none does. The next offer ends its transfer (endFinished).
+		c.log.Info(opAdoption, "the adoption window expired on a workspace that finished meanwhile; what the transfer took of it was given back", dlog.Merge(fields, window))
+		return adoptionExpired
 	}
 	c.openAdoptionFault(ctx, ws, opAdoption,
 		fmt.Sprintf("the successor did not claim this workspace within the %s adoption window; this daemon took it back",

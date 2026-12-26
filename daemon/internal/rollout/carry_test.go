@@ -42,6 +42,18 @@ func carryFor(t *testing.T, h *harness, ws ids.WorkspaceID, carry Carry) {
 	}
 }
 
+// blockCarryDir puts a file where the carries' directory goes, so none can be
+// written.
+func blockCarryDir(t *testing.T, h *harness) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(h.c.carryDir()), 0o755); err != nil {
+		t.Fatalf("MkdirAll: %v", err)
+	}
+	if err := os.WriteFile(h.c.carryDir(), nil, 0o644); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+}
+
 // exists reports whether path is on disk.
 func exists(t *testing.T, path string) bool {
 	t.Helper()
@@ -966,9 +978,7 @@ func TestASealThatCannotBeCarriedGivesBackWhatItTook(t *testing.T) {
 			}},
 		{name: "its carry cannot be written",
 			arrange: func(t *testing.T, h *harness, _ ids.WorkspaceID) {
-				if err := os.WriteFile(h.c.carryDir(), nil, 0o644); err != nil {
-					t.Fatalf("WriteFile: %v", err)
-				}
+				blockCarryDir(t, h)
 			}},
 	}
 	for _, tt := range tests {
@@ -1014,9 +1024,7 @@ func TestASealWhoseQueueCannotBePutBackIsNotOfferedAgain(t *testing.T) {
 	h := newHarness(t)
 	ws, _ := h.workspace(t)
 	h.registry.unsealErr = errFake
-	if err := os.WriteFile(h.c.carryDir(), nil, 0o644); err != nil {
-		t.Fatalf("WriteFile: %v", err)
-	}
+	blockCarryDir(t, h)
 	record, err := h.db.Workspace(context.Background(), ws)
 	if err != nil {
 		t.Fatalf("Workspace: %v", err)
@@ -2281,5 +2289,22 @@ func TestARefusalIsTakenBackOnlyOnceTheTransfersBounceFinished(t *testing.T) {
 	}
 	if got := h.registry.EndedDrains(); !slices.Contains(got, ws) {
 		t.Fatalf("ended drains = %v, want the workspace's", got)
+	}
+}
+
+// TestASealedCarrySaysItsIncumbentReadsAFinishedTakeUp: without it the
+// successor claims a finished workspace's row, as for an older build.
+func TestASealedCarrySaysItsIncumbentReadsAFinishedTakeUp(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	ws, _ := h.workspace(t)
+
+	// Act
+	_, err := h.c.seal(context.Background(), ws, "", dlog.Context{})
+	carry, found, readErr := h.c.readCarry(ws)
+
+	// Assert
+	if err != nil || readErr != nil || !found || !carry.ReadsFinished {
+		t.Fatalf("seal = %v; readCarry = (%+v, %v, %v), want a carry that says so", err, carry, found, readErr)
 	}
 }

@@ -3038,7 +3038,9 @@ func TestAdoptionHandsMergesOnceAdoptWorkspaceReturns(t *testing.T) {
 	}
 }
 
-func TestAFailedAdoptWorkspaceLeavesTheMergesStillToBeHanded(t *testing.T) {
+// TestAFailedAdoptWorkspaceStillHandsTheMerges: the merge queue keeps a take
+// that failed as its own and repeats it.
+func TestAFailedAdoptWorkspaceStillHandsTheMerges(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	ws, _ := h.workspace(t)
@@ -3051,8 +3053,11 @@ func TestAFailedAdoptWorkspaceLeavesTheMergesStillToBeHanded(t *testing.T) {
 	h.awaitAdoptionEnded(t, ws)
 
 	// Assert
-	if !h.c.adoptionHandsMerges(ws) {
-		t.Fatal("adoptionHandsMerges = false after AdoptWorkspace failed, want the merges still owed")
+	if h.c.adoptionHandsMerges(ws) {
+		t.Fatal("adoptionHandsMerges = true after AdoptWorkspace failed, want the merges handed to the queue that owes the take")
+	}
+	if standing := h.c.Standing(ws); standing != StandingOwned {
+		t.Fatalf("Standing = %v, want the adoption landed", standing)
 	}
 }
 
@@ -4635,7 +4640,7 @@ func TestAFinishedWorkspaceIsTakenUpOnItsRecordAlone(t *testing.T) {
 			h := newHarness(t)
 			ws, _ := h.linkedWorkspace(t)
 			hold := ids.LeaseID("abe49b83e6aa4b00")
-			carryFor(t, h, ws, Carry{Hold: &hold})
+			carryFor(t, h, ws, Carry{Hold: &hold, ReadsFinished: true})
 			tt.arrange(t, h, ws)
 
 			// Act
@@ -4685,17 +4690,20 @@ func TestAnAdoptionWhoseDrainFails(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t, func(d *Deps) {
+				// The armed adoption waits for its host, so the test's own is
+				// the only one that runs.
+				d.AdoptAwaitsParticipants = true
 				d.DrainIntake = func(context.Context, ids.WorkspaceID, *ids.LeaseID) error {
 					return fmt.Errorf("release the hold: %w", tt.err)
 				}
 			})
 			ws, _ := h.linkedWorkspace(t)
 			hold := ids.LeaseID("abe49b83e6aa4b00")
-			carryFor(t, h, ws, Carry{Hold: &hold})
+			carryFor(t, h, ws, Carry{Hold: &hold, ReadsFinished: true})
+			arm(t, h, ws, Participants{Host: true})
 			if tt.finished {
 				finishAsALandingDoes(t, h, ws)
 			}
-			releaseServing(t, h, ws)
 
 			// Act
 			err := h.c.adopt(context.Background(), ws, "test")
@@ -4711,5 +4719,61 @@ func TestAnAdoptionWhoseDrainFails(t *testing.T) {
 				t.Fatalf("records = %+v, want %q at ERROR", records(h.log, opAdopt), tt.wantError)
 			}
 		})
+	}
+}
+
+// TestAFinishedWorkspaceOfAnOlderIncumbentHasItsRowClaimedUntilItIsGone: an
+// incumbent of a build that knows no other sign reads the serving row alone,
+// and waited its whole window on a row nobody claimed.
+func TestAFinishedWorkspaceOfAnOlderIncumbentHasItsRowClaimedUntilItIsGone(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	ws, _ := h.linkedWorkspace(t)
+	hold := ids.LeaseID("abe49b83e6aa4b00")
+	carryFor(t, h, ws, Carry{Hold: &hold})
+	finishAsALandingDoes(t, h, ws)
+
+	// Act
+	arm(t, h, ws, Participants{})
+	claimed, claimedErr := h.db.Serving(context.Background(), ws)
+	takeOver(h)
+	released, releasedErr := h.db.Serving(context.Background(), ws)
+
+	// Assert
+	if claimedErr != nil || claimed == nil || *claimed != selfInstance {
+		t.Fatalf("serving once adopted = %v (%v), want the row claimed for the older incumbent to read", claimed, claimedErr)
+	}
+	if dialed := h.fleet.Adoptions(); len(dialed) != 0 {
+		t.Fatalf("adoptions = %v, want no dial of a finished workspace's shim", dialed)
+	}
+	if releasedErr != nil || released != nil {
+		t.Fatalf("serving after the takeover = %v (%v), want nobody serving a finished workspace", released, releasedErr)
+	}
+	if !hasRecord(h, opReleaseGone, "info", "the takeover released the serving rows of finished workspaces, claimed for an older build's daemon to read") {
+		t.Fatalf("records = %+v, want the release at INFO", records(h.log, opReleaseGone))
+	}
+}
+
+// failingFinishedReleaseDB fails the release of the finished workspaces' rows.
+type failingFinishedReleaseDB struct{ wsm.DB }
+
+func (failingFinishedReleaseDB) ReleaseFinishedServing(context.Context, wsm.InstanceID) ([]wsm.ServingRelease, error) {
+	return nil, errFake
+}
+
+func TestAFailedReleaseOfFinishedServingRowsIsRecorded(t *testing.T) {
+	// Arrange
+	h := newHarness(t, func(d *Deps) { d.DB = failingFinishedReleaseDB{DB: d.DB} })
+	ws := orphan(t, h)
+
+	// Act
+	takeOver(h)
+
+	// Assert
+	if !hasRecord(h, opReleaseGone, "error", "could not release the finished workspaces' serving rows; the takeover goes on") {
+		t.Fatalf("records = %+v, want the failed release at ERROR", records(h.log, opReleaseGone))
+	}
+	if got := h.fleet.Adoptions(); !slices.Equal(got, []ids.WorkspaceID{ws}) {
+		t.Fatalf("adoptions = %v, want the takeover to go on", got)
 	}
 }

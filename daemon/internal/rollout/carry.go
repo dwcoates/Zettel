@@ -95,6 +95,11 @@ type Carry struct {
 	// from an incumbent that predates the field, which leaves the successor
 	// finding the hold by its holder as before.
 	Hold *ids.LeaseID `json:"hold,omitempty"`
+	// ReadsFinished says that the incumbent learns from the carry's removal
+	// that a workspace finished on the way was taken up (finishedTakenUp).
+	// False from an incumbent that predates it, which learns that from the
+	// serving row alone: the successor claims the row for it.
+	ReadsFinished bool `json:"reads_finished,omitempty"`
 }
 
 // CarriedPointers is what the incumbent held of each watch
@@ -515,6 +520,8 @@ func (c *controller) seal(ctx context.Context, ws ids.WorkspaceID, hold ids.Leas
 		Queue:        handoff,
 		Participants: &CarriedParticipants{Host: live.Host, Web: live.Web},
 		Hold:         &hold,
+
+		ReadsFinished: true,
 	}
 	// NO FREENESS SOURCE IS READ AS WORK IN FLIGHT: the successor then
 	// waits for the adopted facts, which costs nothing when there is no work.
