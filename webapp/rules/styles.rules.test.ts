@@ -3793,14 +3793,11 @@ describe("the held prompt's fill", () => {
     expect(got).toBe(want);
   });
 
-  // The dark theme's held prompt wears --user, which carries the same slight
-  // warmth as the grounds (owner ruling, 2026-12-19), so it may stray as far
-  // as a response bubble does; the light theme's stays a neutral grey.
-  it.each(THEME_BLOCKS)("is a near-neutral grey in the %s theme", (theme, block) => {
+  it.each(THEME_BLOCKS)("is a warm sand in the %s theme (owner ruling, 2026-12-26)", (_theme, block) => {
     // Arrange / Act
     const [r, g, b] = themeRgbOf(block(), "--held-prompt-bg");
-    // Assert
-    expect(Math.max(r, g, b) - Math.min(r, g, b)).toBeLessThanOrEqual(theme === "dark" ? 12 : 4);
+    // Assert — red over green over blue, and never a saturated hue.
+    expect([r > g, g > b, r - b <= 24]).toEqual([true, true, true]);
   });
 
   it("leaves the held variant at the one bubble width every prompt takes", () => {
@@ -4199,15 +4196,12 @@ describe("the dark theme's iMessage fills (owner ruling, 2026-09-27)", () => {
     expect(low).toBeLessThan(high);
   });
 
-  it("paints a prompt in the light theme the feed's --bg halfway to --sidebar-base (owner request, 2026-10-27)", () => {
-    // Arrange
-    const root = declarationsOf(":root") ?? "";
-    // Act
-    const [bg, sidebar] = [rgbOf(root, "--bg"), rgbOf(root, "--sidebar-base")];
-    const user = rgbOf(root, "--user");
+  it.each(THEME_BLOCKS)("paints a prompt warm sand in the %s theme (owner ruling, 2026-12-26)", (_theme, block) => {
+    // Arrange / Act
+    const [r, g, b] = themeRgbOf(block(), "--user");
 
-    // Assert
-    expect(user).toEqual(srgbMix(bg, sidebar, 0.5));
+    // Assert — red over green over blue, and never a saturated hue.
+    expect([r > g, g > b, r - b <= 24]).toEqual([true, true, true]);
   });
 
   it("paints a response a neutral grey rather than a hue", () => {
