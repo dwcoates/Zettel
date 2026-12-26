@@ -16,6 +16,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
+	"zettel/daemon/internal/leadlanding"
 	"zettel/daemon/internal/lifecycleconfig"
 	"zettel/daemon/internal/recordlock"
 	"zettel/daemon/internal/scriptrunner"
@@ -207,7 +208,7 @@ func (o *orchestrator) endLeakedGivenUpFinish(ctx context.Context, ws ids.Worksp
 // endGivenUpFinish ends F's finish, whose fix was given up: nothing finishes
 // it now. It is recorded once, at INFO.
 func (o *orchestrator) endGivenUpFinish(ctx context.Context, f wsm.RemediationFinish, fields dlog.Context) error {
-	ended, err := o.deps.DB.EndRemediationFinish(ctx, f.Workspace)
+	ended, err := o.endFinish(ctx, f, leadlanding.GivenUp)
 	if err != nil {
 		o.deps.Log.Global().Error(opRemediationFinish, "the finish of a given-up fix could not be ended", withField(fields, "error", err.Error()))
 		return err
@@ -305,16 +306,18 @@ func (o *orchestrator) takeUpFinishes(ctx context.Context, wanted func(ids.Works
 func (o *orchestrator) startRemediationFinish(f wsm.RemediationFinish, accepted bool) {
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(f.Workspace), "repo": string(f.Repo)}
 	life, leave, entered := o.enterDeployCheck()
-	if !entered {
-		o.deps.Log.Global().Info(opRemediationFinish, deployCheckNotRun, fields)
-		return
+	if entered {
+		o.mu.Lock()
+		// THE EXIT TOOK EVERY RUN UNDER THIS LOCK (endFinishesLocked), so one
+		// registered after it would be cut by nothing. Past this the lock is
+		// held.
+		if o.draining {
+			o.mu.Unlock()
+			leave()
+			entered = false
+		}
 	}
-	o.mu.Lock()
-	// THE EXIT TOOK EVERY RUN UNDER THIS LOCK (endFinishesLocked), so one
-	// registered after it would be cut by nothing.
-	if o.draining {
-		o.mu.Unlock()
-		leave()
+	if !entered {
 		o.deps.Log.Global().Info(opRemediationFinish, deployCheckNotRun, fields)
 		return
 	}
@@ -1044,7 +1047,8 @@ func sentBackTurn(f wsm.RemediationFinish) ids.TurnID {
 }
 
 // endStoppedFinish ends F as it was judged, sent back to fix with its brief. A
-// finish the lead made again since stands.
+// finish the lead made again since stands, and its landing's bubble with it: it
+// is the same landing.
 func (o *orchestrator) endStoppedFinish(ctx context.Context, f wsm.RemediationFinish, fields dlog.Context) error {
 	ended, err := o.deps.DB.EndStoppedRemediationFinish(ctx, f.Workspace, sentBackTurn(f))
 	if err != nil {
@@ -1054,6 +1058,7 @@ func (o *orchestrator) endStoppedFinish(ctx context.Context, f wsm.RemediationFi
 		o.deps.Log.Global().Info(opRemediationFinish, "the lead finished again as its stopped finish was being abandoned; the new finish stands", fields)
 		return nil
 	}
+	o.deps.Landings.End(f.Workspace, f.LandingStartedAt, leadlanding.GivenUp)
 	o.recordGivenUp(f, fields)
 	return nil
 }
@@ -1341,6 +1346,8 @@ func (o *orchestrator) remediationDeploy(ctx context.Context, f wsm.RemediationF
 	if ctx.Err() != nil {
 		return context.Cause(ctx)
 	}
+	// THE DEPLOY'S HOT RELOAD JOINS THE LANDING'S BUBBLE.
+	o.deps.Landings.Landed(f.Workspace, f.LandingStartedAt)
 	o.deps.Rollout.Landed(ctx, nil)
 	return nil
 }
@@ -1370,6 +1377,8 @@ func (o *orchestrator) remediationDeployed(ctx context.Context, repo wsm.RepoKey
 		}
 		moved = true
 		o.deps.Log.Global().Info(opRemediationFinish, "the deploy that carries the remediation began; it owes the chain's next check", dlog.Context{dlog.KeyWorkspaceID: string(f.Workspace), "repo": string(repo)})
+		// A FINISH THAT STAYS FOR ITS CHAIN HAS LANDED ALL THE SAME.
+		o.deps.Landings.End(f.Workspace, f.LandingStartedAt, leadlanding.Deployed)
 		// ITS PROBLEMS ARE FIXED, NOT CLOSED: a later window that logs one
 		// again finds it RECURRED, with the lead's findings beside it.
 		if _, err := o.deps.DB.FixDeployProblems(ctx, repo, at); err != nil {
@@ -1383,7 +1392,7 @@ func (o *orchestrator) remediationDeployed(ctx context.Context, repo wsm.RepoKey
 		// AN ESCALATION'S FINISH IS DONE AT ITS DEPLOY: no chain's end
 		// forgets it (wsm.EndRemediationFinishesOf), so its deploy does.
 		if f.ServesEscalation {
-			if _, err := o.deps.DB.EndRemediationFinish(ctx, f.Workspace); err != nil {
+			if _, err := o.endFinish(ctx, f, leadlanding.Deployed); err != nil {
 				errs = append(errs, err)
 			}
 		}
@@ -1472,7 +1481,7 @@ func (o *orchestrator) remediationFinished(ctx context.Context, ws ids.Workspace
 		}
 	}
 	if f != nil && !deploying {
-		ended, err := o.deps.DB.EndRemediationFinish(ctx, ws)
+		ended, err := o.endFinish(ctx, *f, leadlanding.GivenUp)
 		if err != nil {
 			o.deps.Log.Global().Error(opRemediationFinish, "a finished merge queue lead's finish could not be ended; it holds the queue", withField(fields, "error", err.Error()))
 			return

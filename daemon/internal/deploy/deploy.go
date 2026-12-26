@@ -298,6 +298,7 @@ type HotReload interface {
 	ElispPushed(recipients int)
 	ElispCurrent()
 	ElispNoEditor()
+	ElispConnected(stale bool)
 	Failed(err error)
 }
 
@@ -1498,11 +1499,9 @@ func (d *Deployer) ElispVerdict(stream, running string) (ElispVerdict, error) {
 		}, err))
 		return ElispVerdict{}, fmt.Errorf("deploy: read the checkout's elisp build: %w", err)
 	}
-	return ElispVerdict{
-		Fresh:      fresh,
-		ModuleRoot: d.deps.Live.ModuleRoot,
-		Stale:      d.elispStale(ElispOnConnect, stream, running, fresh),
-	}, nil
+	stale := d.elispStale(ElispOnConnect, stream, running, fresh)
+	d.deps.HotReload.ElispConnected(stale)
+	return ElispVerdict{Fresh: fresh, ModuleRoot: d.deps.Live.ModuleRoot, Stale: stale}, nil
 }
 
 // elispStale is THE ONE elisp decision, which every path takes: whether the

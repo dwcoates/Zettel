@@ -17,7 +17,6 @@ import (
 	"zettel/daemon/internal/deploy"
 	"zettel/daemon/internal/deployprogress"
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/hotreload"
 	"zettel/daemon/internal/ids"
@@ -189,7 +188,7 @@ func deployerParamsFor(t *testing.T, selfExe string) deployerParams {
 func testHotReload(t *testing.T) *hotreload.Tracker {
 	t.Helper()
 	tracker, err := hotreload.New(hotreload.Deps{
-		Feed:          hotReloadFeed{},
+		Landings:      hotReloadLandings{},
 		Lead:          func(context.Context) (ids.WorkspaceID, bool, error) { return "", false, nil },
 		WorkspaceName: func(_ context.Context, ws ids.WorkspaceID) (string, error) { return string(ws), nil },
 		Now:           time.Now,
@@ -201,10 +200,14 @@ func testHotReload(t *testing.T) *hotreload.Tracker {
 	return tracker
 }
 
-// hotReloadFeed is a feed no card is ever drawn in.
-type hotReloadFeed struct{}
+// hotReloadLandings is a landing book no card is ever drawn in.
+type hotReloadLandings struct{}
 
-func (hotReloadFeed) UpsertDurable(ids.WorkspaceID, feedid.Feed, *frontendv1.FeedRow) bool {
+func (hotReloadLandings) TakeLanded(ids.WorkspaceID) int64 {
+	panic("a tracker with no merge queue lead asked for its landing")
+}
+
+func (hotReloadLandings) Reloading(ids.WorkspaceID, int64, int64, *frontendv1.FeedHotReload) {
 	panic("a tracker with no merge queue lead drew a card")
 }
 
@@ -234,7 +237,7 @@ func TestAHotReloadWhoseRepositoryCannotBeResolvedDrawsNoCardAndSaysWhy(t *testi
 	// Arrange
 	log := dlog.NewTestLogger()
 	readErr := errors.New("database is locked")
-	tracker, err := newHotReloadTracker(checkoutUnread{t: t, err: readErr}, hotReloadFeed{}, "/checkout", false, log)
+	tracker, err := newHotReloadTracker(checkoutUnread{t: t, err: readErr}, hotReloadLandings{}, "/checkout", false, log)
 	if err != nil {
 		t.Fatalf("newHotReloadTracker: %v", err)
 	}
@@ -257,7 +260,7 @@ func TestAHotReloadWhoseRepositoryCannotBeResolvedDrawsNoCardAndSaysWhy(t *testi
 func TestAHotReloadOfACheckoutNoWorkspaceIsRegisteredAtDrawsNoCard(t *testing.T) {
 	// Arrange
 	log := dlog.NewTestLogger()
-	tracker, err := newHotReloadTracker(checkoutUnread{t: t, err: wsm.ErrNotFound}, hotReloadFeed{}, "/checkout", false, log)
+	tracker, err := newHotReloadTracker(checkoutUnread{t: t, err: wsm.ErrNotFound}, hotReloadLandings{}, "/checkout", false, log)
 	if err != nil {
 		t.Fatalf("newHotReloadTracker: %v", err)
 	}

@@ -2283,6 +2283,36 @@ func TestReportPageStateRecordsEachArm(t *testing.T) {
 	}
 }
 
+func TestReportPageStateTellsTheHotReloadOfAPageNotHeld(t *testing.T) {
+	tests := []struct {
+		name string
+		req  *zettelv1.ReportPageStateRequest
+		want []string
+	}{
+		{name: "a dropped page", want: []string{"webview_not_held:" + string(testWorkspaceID)},
+			req: &zettelv1.ReportPageStateRequest{Report: &zettelv1.ReportPageStateRequest_Unloaded{Unloaded: &zettelv1.ReportPageStateUnloaded{Reason: dormantReason()}}}},
+		{name: "a page restated not held", want: []string{"webview_not_held:" + string(testWorkspaceID)},
+			req: &zettelv1.ReportPageStateRequest{Report: &zettelv1.ReportPageStateRequest_NotHeld{NotHeld: &zettelv1.ReportPageStateNotHeld{}}}},
+		{name: "a held page",
+			req: &zettelv1.ReportPageStateRequest{Report: &zettelv1.ReportPageStateRequest_Held{Held: &zettelv1.ReportPageStateHeld{Reason: shownReason()}}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t)
+			holdHostStream(t, h)
+
+			// Act.
+			reportPageState(t, h, tt.req)
+
+			// Assert.
+			if got := h.HotReload.told(); !slices.Equal(got, tt.want) {
+				t.Fatalf("told %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestARestatedPageHeldBeforeReasonsIsHeldUnderItsOwnReason(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)

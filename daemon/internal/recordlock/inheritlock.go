@@ -25,7 +25,7 @@ func HoldInheritable(ctx context.Context, path string, standBy func()) (*Inherit
 	if err != nil {
 		return nil, err
 	}
-	held, err := awaitFlock(ctx, f, standBy)
+	held, err := awaitTake(ctx, f, standBy)
 	if err != nil {
 		return nil, fmt.Errorf("recordlock: lock %q: %w", path, err)
 	}
@@ -42,7 +42,7 @@ func TryHoldInheritable(path string) (*Inheritable, error) {
 	if err != nil {
 		return nil, err
 	}
-	held, err := tryFlock(f)
+	held, err := tryTake(f)
 	if held {
 		return &Inheritable{f: f}, nil
 	}

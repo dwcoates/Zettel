@@ -480,7 +480,7 @@ describe("drawMergeCommitText", () => {
   });
 });
 
-describe("the merge-styled head's shared parts (merge.ts, cards/fix-gate.ts)", () => {
+describe("the merge-styled head's shared parts (merge.ts, cards/landing.ts)", () => {
   it("draws a badge as the word in its tone", () => {
     const el = mergeBadge("merged", "is-succeeded");
     expect([el.className, el.textContent]).toEqual(["merge-badge is-succeeded", "merged"]);

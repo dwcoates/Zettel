@@ -32,7 +32,7 @@ const (
 	hoverShell      = "Shell"
 	hoverSubagent   = "Subagent"
 	hoverMerge      = "Merge"
-	hoverFixGate    = "Testing the fix"
+	hoverLanding    = "Landing"
 	hoverTurnEnded  = "Turn ended"
 	hoverChild      = "Child"
 	hoverThinking   = "Thinking"
@@ -47,7 +47,6 @@ const (
 	hoverFindings       = "Findings"
 	hoverSubagentResult = "Subagent result"
 	hoverChessBoard     = "Chess board"
-	hoverHotReload      = "Hot reload"
 	hoverDetachedShell  = "Shell output"
 	hoverColdGate       = "Cold gate"
 	hoverMergeTab       = "Merge tab"
@@ -159,8 +158,6 @@ func unclockedActivityHover(act *frontendv1.FeedTurnActivity) *frontendv1.FeedHo
 		return hoverStamp(hoverSubagentResult, 0, 0)
 	case act.GetChessBoard() != nil:
 		return hoverStamp(hoverChessBoard, 0, 0)
-	case act.GetHotReload() != nil:
-		return hoverStamp(hoverHotReload, 0, 0)
 	}
 	return nil
 }
@@ -183,8 +180,8 @@ func activityHover(act *frontendv1.FeedTurnActivity) *frontendv1.FeedHoverStamp 
 		return subagentHover(act.GetSubagent())
 	case act.GetMerge() != nil:
 		return mergeHover(act.GetMerge())
-	case act.GetFixGate() != nil:
-		return fixGateHover(act.GetFixGate())
+	case act.GetLanding() != nil:
+		return landingHover(act.GetLanding())
 	}
 	return nil
 }
@@ -226,13 +223,13 @@ func mergeHover(merge *frontendv1.FeedMerge) *frontendv1.FeedHoverStamp {
 	return hoverStamp(hoverMerge, merge.GetHead().GetRuntime().GetStartedAtMs(), ended)
 }
 
-// fixGateHover answers a fix gate's stamp: the run's start, and its end once
-// it settled.
-func fixGateHover(gate *frontendv1.FeedFixGate) *frontendv1.FeedHoverStamp {
-	if settled := gate.GetSettled(); settled != nil {
-		return hoverStamp(hoverFixGate, settled.GetStartedAtMs(), settled.GetEndedAtMs())
+// landingHover answers a landing's stamp: its start, and its end once it
+// settled.
+func landingHover(landing *frontendv1.FeedLanding) *frontendv1.FeedHoverStamp {
+	if settled := landing.GetSettled(); settled != nil {
+		return hoverStamp(hoverLanding, settled.GetStartedAtMs(), settled.GetEndedAtMs())
 	}
-	return hoverStamp(hoverFixGate, gate.GetLive().GetStartedAtMs(), 0)
+	return hoverStamp(hoverLanding, landing.GetLive().GetStartedAtMs(), 0)
 }
 
 // hoverStamp is the one composition of a stamp: LABEL, the span's start

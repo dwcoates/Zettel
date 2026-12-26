@@ -99,8 +99,7 @@ import {
   shellHeadRow,
   peerMessageRow,
   subagentResultUnit,
-  fixGateUnit,
-  hotReloadUnit,
+  landingUnit,
   subagentHandbackRow,
   mergeHandbackRow,
   removedRow,
@@ -222,8 +221,7 @@ describe("arm coverage", () => {
       "findings",
       "chessBoard",
       "subagentResult",
-      "fixGate",
-      "hotReload",
+      "landing",
     ]);
   });
 
@@ -411,7 +409,7 @@ describe("every hoverable kind shows its stamp in the footer while its card is h
     ["a sync subagent", (o) => activityRow(subagentUnit("live"), o)],
     ["a detached subagent", (o) => detachedSubagentRow("live", o)],
     ["a merge", (o) => activityRow(mergeUnit("update"), o)],
-    ["a fix gate", (o) => activityRow(fixGateUnit(), o)],
+    ["a landing", (o) => activityRow(landingUnit("testing"), o)],
   ];
 
   it.each(KINDS)("%s", async (name, build) => {
@@ -864,24 +862,25 @@ describe("a subagent's returned result", () => {
   });
 });
 
-describe("a merge queue lead's fix at its gate", () => {
-  it("draws the merge-styled head over the run's suites, with no tab strip", async () => {
+describe("a merge queue lead's landing", () => {
+  it("draws the merge-styled head over the running gate attempt's suites", async () => {
     // Arrange / Act
-    const row = await drawRow(activityRow(fixGateUnit()));
+    const row = await drawRow(activityRow(landingUnit("testing")));
     // Assert
-    expect(row.querySelector(".fix-gate .merge-label")?.textContent).toBe("testing the fix");
-    expect(row.querySelector(".fix-gate .fix-gate-run .merge-suites")).not.toBeNull();
-    expect(row.querySelector(".fix-gate .merge-tabs")).toBeNull();
+    expect(row.querySelector(".landing .merge-label")?.textContent).toBe("landing");
+    expect(row.querySelector(".landing .fix-gate-run .merge-suites")).not.toBeNull();
   });
-});
 
-describe("a deploy's hot reload", () => {
-  it("draws the merge-styled head over one selectable row per service", async () => {
-    // Arrange / Act
-    const row = await drawRow(activityRow(hotReloadUnit()));
-    // Assert
-    expect(row.querySelector(".hot-reload .merge-label")?.textContent).toBe("hot-reloading");
+  it("draws its deploy's hot reload as a tab of the same bubble, the gate a click away", async () => {
+    // Arrange
+    const row = await drawRow(activityRow(landingUnit("reloading")));
+    expect([...row.querySelectorAll(".merge-tab-label")].map((el) => el.textContent)).toEqual(["testing", "reloading"]);
     expect([...row.querySelectorAll(".hot-reload-service")].map((el) => el.getAttribute("data-service"))).toEqual(["store", "shim"]);
+    // Act
+    row.querySelector<HTMLElement>('[data-landing-tab="testing-1"]')?.click();
+    // Assert
+    expect(row.querySelector(".landing-panel .merge-suites")).not.toBeNull();
+    expect(row.querySelector(".hot-reload-service")).toBeNull();
   });
 });
 

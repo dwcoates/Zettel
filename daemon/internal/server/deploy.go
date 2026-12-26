@@ -297,6 +297,7 @@ func (s *server) WebviewBuilds() map[ids.WorkspaceID][]string {
 type WebappReports interface {
 	WebviewReported(ws ids.WorkspaceID, build string)
 	WebviewGone(ws ids.WorkspaceID)
+	WebviewNotHeld(ws ids.WorkspaceID)
 	WebhostReported(build string)
 }
 
@@ -320,8 +321,14 @@ func (s *server) holdWebBuild(ws ids.WorkspaceID, build string) func() {
 		if gone {
 			delete(s.webBuilds, ws)
 		}
+		notHeld := s.pagesNotHeld[ws]
 		s.mu.Unlock()
-		if gone {
+		switch {
+		case gone && notHeld:
+			// THE EDITOR SAID IT HOLDS THE PAGE NO MORE before its stream
+			// ended (notePageHeld), so it is not coming back from a reload.
+			s.deps.HotReload.WebviewNotHeld(ws)
+		case gone:
 			s.deps.HotReload.WebviewGone(ws)
 		}
 	}

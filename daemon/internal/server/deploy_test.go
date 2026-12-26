@@ -707,6 +707,19 @@ func TestWebStreamsTellTheHotReloadTheirBuilds(t *testing.T) {
 			s.holdWebBuild(testWorkspaceID, "Web1")
 			s.holdWebBuild(testWorkspaceID, "Web2")()
 		}, []string{"webview:" + string(testWorkspaceID) + ":Web1", "webview:" + string(testWorkspaceID) + ":Web2"}},
+		{"a page its editor drops with no stream standing", func(s *server) { s.notePageHeld(testWorkspaceID, false) },
+			[]string{"webview_not_held:" + string(testWorkspaceID)}},
+		{"a page its editor drops before its stream ends", func(s *server) {
+			release := s.holdWebBuild(testWorkspaceID, "Web1")
+			s.notePageHeld(testWorkspaceID, false)
+			release()
+		}, []string{"webview:" + string(testWorkspaceID) + ":Web1", "webview_not_held:" + string(testWorkspaceID)}},
+		{"a dropped page held again before its stream ends", func(s *server) {
+			release := s.holdWebBuild(testWorkspaceID, "Web1")
+			s.notePageHeld(testWorkspaceID, false)
+			s.notePageHeld(testWorkspaceID, true)
+			release()
+		}, []string{"webview:" + string(testWorkspaceID) + ":Web1", "webview_gone:" + string(testWorkspaceID)}},
 		{"a web view host page attaching", func(s *server) { s.holdWebhostPage("webhost-3", &zettelv1.WebhostPage{WebappBuild: "Web3"}) },
 			[]string{"webhost:Web3"}},
 	}

@@ -188,18 +188,18 @@ func TestHoverOfStampsEveryHoverableKind(t *testing.T) {
 			want: hoverStamp("Merge", 1_000, 4_000),
 		},
 		{
-			name: "a fix gate testing the fix",
-			row: activity(&frontendv1.FeedTurnActivity{Unit: &frontendv1.FeedTurnActivity_FixGate{FixGate: &frontendv1.FeedFixGate{
-				State: &frontendv1.FeedFixGate_Live{Live: &frontendv1.FeedMergeTabLive{StartedAtMs: 2_000}},
+			name: "a landing under way",
+			row: activity(&frontendv1.FeedTurnActivity{Unit: &frontendv1.FeedTurnActivity_Landing{Landing: &frontendv1.FeedLanding{
+				State: &frontendv1.FeedLanding_Live{Live: &frontendv1.FeedMergeTabLive{StartedAtMs: 2_000}},
 			}}}),
-			want: hoverStamp("Testing the fix", 2_000, 0),
+			want: hoverStamp("Landing", 2_000, 0),
 		},
 		{
-			name: "a fix gate whose run settled",
-			row: activity(&frontendv1.FeedTurnActivity{Unit: &frontendv1.FeedTurnActivity_FixGate{FixGate: &frontendv1.FeedFixGate{
-				State: &frontendv1.FeedFixGate_Settled{Settled: &frontendv1.FeedMergeTabSettled{StartedAtMs: 2_000, EndedAtMs: 7_000}},
+			name: "a landing that settled",
+			row: activity(&frontendv1.FeedTurnActivity{Unit: &frontendv1.FeedTurnActivity_Landing{Landing: &frontendv1.FeedLanding{
+				State: &frontendv1.FeedLanding_Settled{Settled: &frontendv1.FeedMergeTabSettled{StartedAtMs: 2_000, EndedAtMs: 7_000}},
 			}}}),
-			want: hoverStamp("Testing the fix", 2_000, 7_000),
+			want: hoverStamp("Landing", 2_000, 7_000),
 		},
 	}
 	for _, tc := range tests {
@@ -224,7 +224,6 @@ func TestHoverOfStampsEveryUnclockedKindAtItsDrawnInstant(t *testing.T) {
 		{name: "a separation", row: &frontendv1.FeedRow{Row: &frontendv1.FeedRow_Separation{Separation: &frontendv1.FeedSessionSeparation{}}}, label: "Context change"},
 		{name: "an artifact", row: activity(&frontendv1.FeedTurnActivity{Unit: &frontendv1.FeedTurnActivity_Artifact{Artifact: &frontendv1.FeedArtifact{}}}), label: "Artifact"},
 		{name: "a plan", row: activity(&frontendv1.FeedTurnActivity{Unit: &frontendv1.FeedTurnActivity_Plan{Plan: &frontendv1.FeedPlan{}}}), label: "Plan"},
-		{name: "a hot reload", row: activity(&frontendv1.FeedTurnActivity{Unit: &frontendv1.FeedTurnActivity_HotReload{HotReload: &frontendv1.FeedHotReload{}}}), label: "Hot reload"},
 		{name: "a merge tab", row: &frontendv1.FeedRow{Row: &frontendv1.FeedRow_MergeTab{MergeTab: &frontendv1.FeedMergeTab{}}}, label: "Merge tab"},
 		{name: "a cold gate", row: &frontendv1.FeedRow{Row: &frontendv1.FeedRow_ColdGate{ColdGate: &frontendv1.FeedColdGate{}}}, label: "Cold gate"},
 		{name: "a peer message", row: &frontendv1.FeedRow{Row: &frontendv1.FeedRow_PeerMessage{PeerMessage: &frontendv1.FeedPeerMessage{}}}, label: "Agent message"},

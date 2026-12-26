@@ -162,12 +162,12 @@ type hotReloadLeads interface {
 }
 
 // newHotReloadTracker builds the deploy's hot reload tracker: its card is
-// drawn in FEED, for the merge queue lead of the repository whose main
+// drawn in LANDINGS, for the merge queue lead of the repository whose main
 // checkout is CHECKOUT, which its registered workspace there (the repository's
 // own lead) names. LAUNCHER reports whether the platform deploys the launcher.
-func newHotReloadTracker(db hotReloadLeads, feed hotreload.Publisher, checkout string, launcher bool, log dlog.Logger) (*hotreload.Tracker, error) {
+func newHotReloadTracker(db hotReloadLeads, landings hotreload.Landings, checkout string, launcher bool, log dlog.Logger) (*hotreload.Tracker, error) {
 	return hotreload.New(hotreload.Deps{
-		Feed:     feed,
+		Landings: landings,
 		Launcher: launcher,
 		Lead: func(ctx context.Context) (ids.WorkspaceID, bool, error) {
 			main, err := db.WorkspaceByDir(ctx, checkout)

@@ -1257,6 +1257,9 @@ func (s *server) ReportPageState(
 	page := editorPage(req.Msg.Editor, subject.Record.ID)
 	var apply, applied func()
 	var arm string
+	// HOLDS is whether the editor says it holds the page once this report is
+	// applied.
+	holds := true
 	switch report := req.Msg.GetReport().(type) {
 	case *zettelv1.ReportPageStateRequest_Loaded:
 		reason := pageLoadReason(report.Loaded.GetReason())
@@ -1268,7 +1271,7 @@ func (s *server) ReportPageState(
 		}
 	case *zettelv1.ReportPageStateRequest_Unloaded:
 		reason := pageUnloadReason(report.Unloaded.GetReason())
-		arm = "unloaded"
+		arm, holds = "unloaded", false
 		apply = func() { s.deps.HeldPages.Unloaded(page, reason) }
 		applied = func() {
 			subject.Log.Info(opPageState, "Emacs dropped the workspace's page", dlog.Context{"report": arm, "reason": string(reason)})
@@ -1282,7 +1285,7 @@ func (s *server) ReportPageState(
 			subject.Log.Debug(opPageState, "Emacs restated that it holds the workspace's page", pageProcessContext(dlog.Context{"report": arm, "reason": string(reason)}, process))
 		}
 	case *zettelv1.ReportPageStateRequest_NotHeld:
-		arm = "not_held"
+		arm, holds = "not_held", false
 		apply = func() { s.deps.HeldPages.Forget(page) }
 		applied = func() {
 			subject.Log.Debug(opPageState, "Emacs restated that it holds no page of the workspace", dlog.Context{"report": arm})
@@ -1294,12 +1297,32 @@ func (s *server) ReportPageState(
 	}
 	if s.applyPageReport(page, apply) {
 		applied()
+		s.notePageHeld(page.Workspace, holds)
 	} else {
 		subject.Log.Info(opPageState, "a page report found no host stream of its editor of the workspace standing, so it set nothing; Emacs restates the page on its next host subscribe",
 			dlog.Context{"report": arm, "editor": string(page.Editor)})
 	}
 	resp.Result = &zettelv1.ReportPageStateResponse_Success{Success: &zettelv1.ReportPageStateSuccess{}}
 	return connect.NewResponse(resp), nil
+}
+
+// notePageHeld records whether WS's editor says it holds a page of it, and
+// tells the hot reload once none is held and none streams here, so a deploy's
+// card waits for no reload of it. While a page of WS still streams (another
+// editor's, or the dropped one's stream not yet ended) nothing is told: that
+// stream's end tells the hot reload (holdWebBuild).
+func (s *server) notePageHeld(ws ids.WorkspaceID, holds bool) {
+	s.mu.Lock()
+	if holds {
+		delete(s.pagesNotHeld, ws)
+	} else {
+		s.pagesNotHeld[ws] = true
+	}
+	streaming := len(s.webBuilds[ws]) > 0
+	s.mu.Unlock()
+	if !holds && !streaming {
+		s.deps.HotReload.WebviewNotHeld(ws)
+	}
 }
 
 // applyPageReport runs APPLY, one page report's effect on the held-page table,

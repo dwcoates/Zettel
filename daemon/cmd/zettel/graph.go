@@ -60,6 +60,7 @@ import (
 	"zettel/daemon/internal/imageorigin"
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/landingreports"
+	"zettel/daemon/internal/leadlanding"
 	"zettel/daemon/internal/lifecycle"
 	"zettel/daemon/internal/lifecycleconfig"
 	"zettel/daemon/internal/lockwatch"
@@ -1434,7 +1435,13 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	// A DEPLOY'S HOT RELOAD is drawn in the merge queue lead's feed of the
 	// repository this daemon is deployed from (hotreload.Tracker). The
 	// deploy, the rollout and the server each tell it what they did.
-	hotReload, err := newHotReloadTracker(p.DB, feedResolver, paths.Checkout, launcherDeployed(runtime.GOOS), log)
+	// IT IS A TAB OF THE LANDING THE DEPLOY CARRIES, so the merge
+	// orchestrator, which draws the landing's gate attempts, shares the book.
+	landings, err := leadlanding.New(feedResolver, time.Now, log)
+	if err != nil {
+		return nil, err
+	}
+	hotReload, err := newHotReloadTracker(p.DB, landings, paths.Checkout, launcherDeployed(runtime.GOOS), log)
 	if err != nil {
 		return nil, err
 	}
@@ -1735,6 +1742,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		Git:             git,
 		Queue:           queue,
 		Feed:            feedResolver,
+		Landings:        landings,
 		Footer:          footerResolver,
 		Sidebar:         sidebarResolver,
 		Banners:         desktopnotify.NewMergeBanners(notifier, log),

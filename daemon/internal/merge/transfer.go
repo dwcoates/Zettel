@@ -636,6 +636,9 @@ func (o *orchestrator) adoptWorkspace(ctx context.Context, ws ids.WorkspaceID) e
 	if err := o.seedLiveBubbles(ctx, []ids.WorkspaceID{ws}); err != nil {
 		return fmt.Errorf("merge: adopt the live bubbles of %q: %w", ws, err)
 	}
+	if err := o.endStaleLandings(ctx, []ids.WorkspaceID{ws}); err != nil {
+		return fmt.Errorf("merge: adopt the landing bubbles of %q: %w", ws, err)
+	}
 	queues, err := o.deps.DB.AllMergeQueues(ctx)
 	if err != nil {
 		o.deps.Log.Global().Error(op, "could not read the merge queues to take the workspace's merges", dlog.Context{

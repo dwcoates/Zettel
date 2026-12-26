@@ -12,8 +12,8 @@ import (
 // reload step once its instances are decided, its summary, and the card's
 // badge are read off the model, so the client derives nothing.
 
-// headLabel is the card's head label.
-const headLabel = "hot-reloading"
+// headLabel is what the card's tab is called.
+const headLabel = "reloading"
 
 // shortHash is how many characters of a content hash the card draws.
 const shortHash = 7

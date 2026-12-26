@@ -758,6 +758,8 @@ type Deps struct {
 	TurnInFlight func(ws ids.WorkspaceID) (ids.TurnID, bool)
 	// Feed carries the merge bubble's tabs.
 	Feed feed.Resolver
+	// Landings draws a merge queue lead's landing, a tab per gate attempt.
+	Landings Landings
 	// HandBacks hands a merge's outcome back to the workspace whose merge it
 	// was.
 	HandBacks HandBacks

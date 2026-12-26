@@ -854,15 +854,15 @@ message FeedTurnActivity {
     // A CHESS BOARD the agent showed the reader: a CEE CLI session's game,
     // drawn as the CEE CLI webapp's own widget. See chess_board.proto.
     FeedChessBoard chess_board = 12;
-    // A DEPLOY MEDIATOR'S FIX AT ITS GATE: the full suite its finish runs
-    // before the fix lands, drawn in the lead's own feed as a merge
-    // bubble with the tests tab's content alone. See FeedFixGate.
-    FeedFixGate fix_gate = 13;
-    // A DEPLOY'S HOT RELOAD: every service the deploy builds and puts back
-    // into service, drawn in the merge queue lead's own feed as a merge bubble
-    // whose body lists the services. See FeedHotReload.
-    FeedHotReload hot_reload = 14;
+    // A MERGE QUEUE LEAD'S LANDING: one bubble for its gate attempts and the
+    // hot reload of the deploy that carries it, a tab each, drawn in the
+    // lead's own feed. See FeedLanding.
+    FeedLanding landing = 15;
   }
+  // Tags 13 and 14 are RETIRED: a gate attempt and a deploy's hot reload are
+  // tabs of one landing.
+  reserved 13, 14;
+  reserved "fix_gate", "hot_reload";
 }
 
 // A subagent's returned result, as the subagent's own feed draws it.
@@ -3910,8 +3910,8 @@ message FeedMergeBranchLineTargetPullRequest {
   string url = 1;
 }
 
-// The fix gate head's label: one resolved sentence naming what the gate
-// tests ("testing the fix to the deploy of 0.472.2"), drawn verbatim.
+// A gate attempt's label, resolved by the daemon ("testing 2"): the words its
+// landing tab's button draws, verbatim.
 message FeedFixGateLabel {
   string text = 1;
 }
@@ -4516,19 +4516,95 @@ message FeedMergeTestsRunOutput {
   optional FeedMergeTestsRunSeatWait seat_wait = 3;
 }
 
+// ---- A merge queue lead's landing ----
+
+// A MERGE QUEUE LEAD'S LANDING: everything one landing of the lead's does,
+// in ONE BUBBLE of the lead's own feed. Drawn in the merge bubble's frame
+// (head, badge, clock) over a tab strip, a tab per phase in the order they
+// began, and the selected tab's panel. Replaced whole on every push.
+//
+//   │ ⇡ landing                                       [reloading]  12m 4s │
+//   │ [testing 3m ✗] [testing 2 4m ✓] [reloading 1m ●]                    │
+//   │ ✓ store            restarted                                  14s   │
+//   │ ● daemon           handing over · 6 workspaces                41s   │
+//
+// ONE ROW PER LANDING, pinned to the feed's bottom while the lead is still
+// testing or fixing, and placed for good once it deploys or is given up. A
+// deploy that carries no landing of the lead's has a bubble of its own, whose
+// one tab is the reload.
+//
+// WHICH TAB IS SHOWN IS THE READER'S: the newest, until the reader picks
+// another; a pick is let go once a tab appears or changes state. The selection
+// is the client's and never reaches the daemon.
+message FeedLanding {
+  FeedLandingHead head = 1;
+  // Where the whole landing stands; the badge's tone and the head's clock.
+  // Exactly one is set.
+  oneof state {
+    // A tab is at work, or the lead is between two of them (fixing what a
+    // gate found, landing what one passed). The clock counts up from the
+    // landing's start.
+    FeedMergeTabLive live = 2;
+    // The landing's deploy was put into service, or it landed with nothing to
+    // reload (succeeded); or its deploy failed, or it was given up (failed,
+    // with its one-line account).
+    FeedMergeTabSettled settled = 3;
+  }
+  // The landing's phases, oldest first. Never empty.
+  repeated FeedLandingTab tabs = 4;
+}
+
+// The landing bubble's head line.
+message FeedLandingHead {
+  // What the bubble is.
+  FeedLandingLabel label = 1;
+  // What the landing is doing now, or how it ended.
+  FeedLandingBadge badge = 2;
+}
+
+// The head's label, resolved by the daemon ("landing", or "hot-reloading" for
+// a deploy that carries no landing), drawn verbatim.
+message FeedLandingLabel {
+  string text = 1;
+}
+
+// The head's badge word, resolved by the daemon ("testing", "fixing",
+// "landing", "reloading", "reloaded"), drawn verbatim in the tone of
+// FeedLanding.state.
+message FeedLandingBadge {
+  string text = 1;
+}
+
+// One phase of a landing: its button in the strip, and its panel once shown.
+// The button draws the phase's label, its state's glyph and its clock, each
+// read off the phase itself.
+message FeedLandingTab {
+  // Which tab this is.
+  FeedLandingTabId id = 1;
+  // The phase. Exactly one is set.
+  oneof phase {
+    // One attempt of the lead's branch at its gate.
+    FeedFixGate testing = 2;
+    // The hot reload of the deploy that carries the landing.
+    FeedHotReload reloading = 3;
+  }
+}
+
+// A tab's identity, unique within its landing and the same on every push: the
+// reader's pick is kept under it.
+message FeedLandingTabId {
+  string value = 1;
+}
+
 // ---- A merge queue lead's fix at its gate ----
 
-// A DEPLOY MEDIATOR'S FIX AT ITS GATE (owner ruling, 2026-11-19): the full
-// suite the daemon runs on the lead's branch once its fix finishes,
-// before the fix lands directly (zettel.v1.FinishWorkspaceSuccess
-// .landing_directly). Drawn in the MEDIATOR'S OWN FEED, in the merge bubble's
-// frame (head, badge, clock) with no tab strip: its body is the tests tab's
-// run output and nothing else. ONE ROW PER GATE ATTEMPT, keyed by the
-// attempt, so a gate that failed and sent the fix back stands above the next
-// attempt's. Replaced whole on every push.
+// ONE ATTEMPT OF A MERGE QUEUE LEAD'S BRANCH AT ITS GATE: the full suite the
+// daemon runs on the branch once the lead finishes, before it lands directly
+// (zettel.v1.FinishWorkspaceSuccess.landing_directly). A tab of FeedLanding,
+// whose panel is the attempt's line over the tests tab's run output.
 message FeedFixGate {
   FeedFixGateHead head = 1;
-  // Where the attempt stands; the head's badge. Exactly one is set.
+  // Where the attempt stands; its tab's glyph and clock. Exactly one is set.
   oneof state {
     // The suites are running.
     FeedMergeTabLive live = 2;
@@ -4540,13 +4616,13 @@ message FeedFixGate {
   FeedMergeTestsRunOutput output = 4;
 }
 
-// The gate attempt's head.
+// The gate attempt's label and its count.
 message FeedFixGateHead {
-  // What is tested, resolved by the daemon ("testing the fix to the deploy
-  // of 0.472.2"), drawn verbatim.
+  // What its tab is called ("testing 2").
   FeedFixGateLabel label = 1;
   // Which attempt this is, counting from 1, of how many the fix gets before
-  // the chain is escalated to the user. Drawn as "attempt 2 of 3".
+  // the chain is escalated to the user. Drawn as "attempt 2 of 3" at the
+  // top of the panel.
   uint32 attempt = 2;
   uint32 max_attempts = 3;
 }
@@ -4554,12 +4630,9 @@ message FeedFixGateHead {
 // ---- A deploy's hot reload ----
 
 // A DEPLOY'S HOT RELOAD (owner request, 2026-11-20): what one deploy of the
-// runtime does to every service it can reload, as it does it. Drawn in the
-// DEPLOY MEDIATOR'S OWN FEED, in the merge bubble's frame (head, badge, clock)
-// like FeedFixGate, its body a list of the services. ONE ROW PER DEPLOY, keyed
-// by the deploy's start, replaced whole on every push.
+// runtime does to every service it can reload, as it does it. A tab of
+// FeedLanding, whose panel is a list of the services.
 //
-//   │ ⇡ hot-reloading                                  [reloading]  1m 12s │
 //   │ ✓ protobufs                                                    3s    │
 //   │ ✓ store            restarted                                   14s   │
 //   │ ● daemon           handing over · 6 workspaces                  41s   │
@@ -4581,11 +4654,11 @@ message FeedFixGateHead {
 // glyph and its clock, and derives nothing: no count, no order, no summary.
 //
 // THE CARD OUTLIVES THE DAEMON THAT BEGAN IT. A deploy that moves the daemon
-// hands the card to its successor, which goes on drawing it under the same
-// row once it has taken over, so one card tells the whole deploy.
+// hands the card to its successor, which goes on drawing it in the same tab
+// once it has taken over, so one tab tells the whole deploy.
 message FeedHotReload {
   FeedHotReloadHead head = 1;
-  // Where the deploy's hot reload stands; the head's badge. Exactly one is
+  // Where the deploy's hot reload stands; its tab's glyph and clock. Exactly one is
   // set: live while any service is still scheduled, running or waiting;
   // settled once every service is done, unchanged, failed or skipped,
   // succeeded when none failed.
@@ -4604,14 +4677,14 @@ message FeedHotReload {
   repeated FeedHotReloadService services = 5;
 }
 
-// The card's head.
+// The hot reload's label.
 message FeedHotReloadHead {
-  // What is drawn ("hot-reloading"), resolved by the daemon, drawn verbatim.
+  // What its tab is called ("reloading").
   FeedHotReloadLabel label = 1;
 }
 
-// The hot reload head's label: what the card is ("hot-reloading"), resolved
-// by the daemon, drawn verbatim.
+// A hot reload's label, resolved by the daemon ("reloading"): the words its
+// landing tab's button draws, verbatim.
 message FeedHotReloadLabel {
   string text = 1;
 }

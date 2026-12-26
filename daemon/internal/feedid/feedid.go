@@ -89,12 +89,16 @@ const (
 	// queue has not accepted. Keyed by the entry's idempotency key, because the
 	// turn it will run as does not exist until it is accepted.
 	KindIngress RowKind = "ingress"
-	// KindFixGate is one attempt of a merge queue lead's fix at its gate
-	// (frontend.v1.FeedFixGate), on the lead's root feed. Keyed by the
-	// finish's start and the attempt.
+	// KindLanding is one landing of a merge queue lead (frontend.v1.FeedLanding),
+	// on the lead's root feed. Keyed by the landing's start (internal/leadlanding).
+	KindLanding RowKind = "landing"
+	// KindFixGate is one gate attempt drawn in a bubble of its own, as builds
+	// before the landing's bubble drew it. No row is drawn under it now; the
+	// store still holds those builds' rows.
 	KindFixGate RowKind = "fix_gate"
-	// KindHotReload is one deploy's hot reload (frontend.v1.FeedHotReload),
-	// on the merge queue lead's root feed. Keyed by the deploy's start.
+	// KindHotReload is the hot reload of a deploy that carries no landing of
+	// the merge queue lead's, a frontend.v1.FeedLanding of that one tab on the
+	// lead's root feed. Keyed by the deploy's start.
 	KindHotReload RowKind = "hot_reload"
 	// KindChild is a child workspace's bubble in its parent's root feed
 	// (frontend.v1.FeedChild), keyed by the child (internal/children). Its
@@ -123,6 +127,7 @@ var AllRowKinds = []RowKind{
 	KindSynth,
 	KindPeer,
 	KindIngress,
+	KindLanding,
 	KindFixGate,
 	KindHotReload,
 	KindChild,

@@ -581,6 +581,9 @@ type server struct {
 	// webBuilds is the webapp build every open web stream reported, per
 	// workspace and per stream: what a deploy compares the fresh build to.
 	webBuilds map[ids.WorkspaceID]map[string]string
+	// pagesNotHeld is every workspace whose editor's last page report said it
+	// holds no page of it (notePageHeld).
+	pagesNotHeld map[ids.WorkspaceID]bool
 	// webStreamSeq names each web stream's entry in webBuilds and
 	// webhostPages.
 	webStreamSeq uint64
@@ -902,6 +905,7 @@ func New(deps Deps) (Server, error) {
 		webReveals:              make(map[ids.WorkspaceID]*webReveal),
 		daemonWatchers:          make(map[*daemonWatcher]struct{}),
 		webBuilds:               make(map[ids.WorkspaceID]map[string]string),
+		pagesNotHeld:            make(map[ids.WorkspaceID]bool),
 		webhostPages:            make(map[uint64]*zettelv1.WebhostPage),
 		hostHeld:                make(map[ids.WorkspaceID]int),
 		editorHosts:             make(map[pageheld.Page]int),

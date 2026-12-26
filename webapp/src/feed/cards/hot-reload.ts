@@ -1,9 +1,7 @@
 /**
  * hot-reload — A DEPLOY'S HOT RELOAD (frontend.v1.FeedHotReload; owner
- * request, 2026-11-20), drawn in the merge queue lead's own feed.
- *
- * THE MERGE BUBBLE'S FRAME (`drawMergeFrame`), like the fix gate's "testing"
- * card beside it: glyph, label, badge, clock. Its body is one of two views:
+ * request, 2026-11-20): the panel of its tab in the bubble of the merge queue
+ * lead's landing (landing.ts). It is one of two views:
  *
  *   - THE LIST: the deploy's shared steps (the protobufs), then one row per
  *     service, each its state's glyph, its name, its words and summary, and
@@ -13,10 +11,11 @@
  *     its steps, and its running copies (each workspace's shim, each web
  *     view), each a row of the same shape.
  *
- * THE SELECTION IS THE READER'S, and it survives every push: the card is
- * replaced whole, and the new draw reads the selected service off the
- * previous draw's element (`rc.previous`). A service the push no longer lists
- * returns the reader to the list.
+ * THE SELECTION IS THE READER'S, and it survives every push: the panel is
+ * drawn whole, and the new draw reads the selected service off the panel that
+ * stood. A service the push no longer lists returns the reader to the list. A
+ * row finds the panel it swaps from itself, since a push over a scrolled card
+ * moves fresh rows into the standing panel (keep-scroll.ts).
  *
  * THE DAEMON RESOLVED EVERY WORD. The client draws each state's glyph and
  * clock from its arm, and composes nothing but "·" between words and
@@ -30,7 +29,7 @@ import { createLogger } from "../../log.js";
 import { msOf, requireCase, requireMessage, unreachableArm } from "../../rpc/strict.js";
 import { armName } from "../renderers.js";
 import type { RowContext } from "../renderers.js";
-import { drawMergeFrame } from "./merge-frame.js";
+import { replaceTicking } from "../ticking.js";
 import type {
   FeedHotReload,
   FeedHotReloadBuilds,
@@ -42,14 +41,7 @@ const log = createLogger("webapp.feed.cards.hot-reload");
 
 const PATH = "FeedHotReload";
 
-/** The badge words, by the card's state. */
-export const HOT_RELOAD_WORDS = {
-  live: "reloading",
-  succeeded: "reloaded",
-  failed: "failed",
-} as const;
-
-/** The attribute the card keeps the selected service's name under. */
+/** The attribute the panel keeps the selected service's name under. */
 export const SELECTED_SERVICE_ATTRIBUTE = "data-selected-service";
 
 /** The glyph and tone each state arm is drawn with. */
@@ -63,21 +55,16 @@ const STATE_MARKS = {
   skipped: { glyph: "–", tone: "is-skipped" },
 } as const satisfies Record<string, { glyph: string; tone: string }>;
 
-/** A deploy's hot reload: the merge-styled head over the list or a service's detail. */
-export function drawFeedHotReload(msg: FeedHotReload, rc: RowContext): HTMLElement {
-  const head = requireMessage(msg.head, `${PATH}.head`);
-  const card = drawMergeFrame(
-    { kind: "hot-reload", label: requireMessage(head.label, `${PATH}.head.label`).text, props: [], words: HOT_RELOAD_WORDS },
-    msg.state,
-    rc,
-    `${PATH}.state`,
-  );
+/** A deploy's hot reload: the list or a service's detail, PREVIOUS being the panel that stood. */
+export function drawHotReloadPanel(msg: FeedHotReload, rc: RowContext, previous: HTMLElement | null): HTMLElement {
   const body = document.createElement("div");
-  body.className = "merge-run hot-reload-body";
-  card.append(body);
-  show(card, body, msg, rc, rc.previous?.getAttribute(SELECTED_SERVICE_ATTRIBUTE) ?? null);
-  return card;
+  body.className = "hot-reload-body";
+  show(body, msg, rc, previous?.getAttribute(SELECTED_SERVICE_ATTRIBUTE) ?? null);
+  return body;
 }
+
+/** Show service NAME, or the list for null, in the panel FROM stands in. */
+type SelectService = (from: HTMLElement, name: string | null) => void;
 
 /** The name a service row is drawn and selected by. */
 function serviceName(svc: FeedHotReloadService, path: string): string {
@@ -86,9 +73,9 @@ function serviceName(svc: FeedHotReloadService, path: string): string {
 
 /**
  * Draw BODY as the detail of service NAME, or as the list when NAME is null
- * or names no service of MSG, and record the selection on CARD.
+ * or names no service of MSG, and record the selection on it.
  */
-function show(card: HTMLElement, body: HTMLElement, msg: FeedHotReload, rc: RowContext, name: string | null): void {
+function show(body: HTMLElement, msg: FeedHotReload, rc: RowContext, name: string | null): void {
   const at = name === null ? -1 : msg.services.findIndex((svc, i) => serviceName(svc, `${PATH}.services[${i}]`) === name);
   if (name !== null && at < 0) {
     log.debug("the selected hot reload service is no longer listed; showing the list", {
@@ -96,18 +83,21 @@ function show(card: HTMLElement, body: HTMLElement, msg: FeedHotReload, rc: RowC
       context: { service: name },
     });
   }
-  const select = (next: string | null): void => show(card, body, msg, rc, next);
+  const select: SelectService = (from, next) => {
+    const shown = from.closest<HTMLElement>(".hot-reload-body");
+    if (shown !== null) show(shown, msg, rc, next);
+  };
   if (at < 0) {
-    card.removeAttribute(SELECTED_SERVICE_ATTRIBUTE);
-    body.replaceChildren(drawList(msg, rc, select));
+    body.removeAttribute(SELECTED_SERVICE_ATTRIBUTE);
+    replaceTicking(body, [drawList(msg, rc, select)]);
     return;
   }
-  card.setAttribute(SELECTED_SERVICE_ATTRIBUTE, serviceName(msg.services[at], `${PATH}.services[${at}]`));
-  body.replaceChildren(drawDetail(msg.services[at], rc, `${PATH}.services[${at}]`, select));
+  body.setAttribute(SELECTED_SERVICE_ATTRIBUTE, serviceName(msg.services[at], `${PATH}.services[${at}]`));
+  replaceTicking(body, [drawDetail(msg.services[at], rc, `${PATH}.services[${at}]`, select)]);
 }
 
 /** The list view: the shared steps, then one selectable row per service. */
-function drawList(msg: FeedHotReload, rc: RowContext, select: (name: string | null) => void): HTMLElement {
+function drawList(msg: FeedHotReload, rc: RowContext, select: SelectService): HTMLElement {
   const el = document.createElement("div");
   el.className = "hot-reload-list list-rows";
   msg.steps.forEach((step, i) => {
@@ -124,7 +114,7 @@ function drawList(msg: FeedHotReload, rc: RowContext, select: (name: string | nu
     row.setAttribute("data-service", name);
     armButtonRole(row);
     onOwnClick(row, () => {
-      select(name);
+      select(row, name);
     });
     el.append(row);
   });
@@ -139,7 +129,7 @@ function drawDetail(
   svc: FeedHotReloadService,
   rc: RowContext,
   path: string,
-  select: (name: string | null) => void,
+  select: SelectService,
 ): HTMLElement {
   const el = document.createElement("div");
   el.className = "hot-reload-detail";
@@ -147,7 +137,7 @@ function drawDetail(
     className: "hot-reload-back",
     hook: ["data-hot-reload-back", ""],
     label: "‹ back",
-    onClick: () => select(null),
+    onClick: (control) => select(control, null),
   });
   back.addEventListener("click", (event) => event.stopPropagation());
   const top = drawRow(serviceName(svc, path), svc.state, svc.summary?.text ?? null, rc, `${path}.state`);
@@ -190,7 +180,7 @@ function drawBuilds(builds: FeedHotReloadBuilds, path: string): HTMLElement {
 }
 
 /**
- * One row of the card: its state's glyph, NAME, its state's words (and
+ * One row of the panel: its state's glyph, NAME, its state's words (and
  * SUMMARY after them), and its clock: ticking while it works or waits, the
  * span that ran once it is done or failed, none otherwise.
  */

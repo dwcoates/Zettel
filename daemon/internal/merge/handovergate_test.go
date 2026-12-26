@@ -590,15 +590,18 @@ func TestARemediationsHandoverCheckCutByTheDaemonsExitIsLeftForTheNextDaemon(t *
 	h.git.changed = []string{daemonChange}
 	h.git.mu.Unlock()
 	h.handover.answer(handovercheck.Verdict{}, errors.New("handovercheck: the check was cancelled"))
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
 	h.handover.during = func(ctx context.Context, _ handovercheck.Request) {
-		cancel()
+		// THE EXIT ITSELF CUTS THE RUN (endFinishesLocked): the end of the
+		// lifetime it was started in does not (newFinishRunLocked).
+		h.o.mu.Lock()
+		h.o.draining = true
+		h.o.endFinishesLocked()
+		h.o.mu.Unlock()
 		<-ctx.Done()
 	}
 
 	// Act
-	h.o.runRemediationFinish(ctx, f)
+	h.o.runRemediationFinish(context.Background(), f)
 
 	// Assert
 	if got := finishOf(t, h); got == nil || got.Step != wsm.RemediationGating || got.GateRounds != 0 {

@@ -97,8 +97,20 @@ export const STATE_GLYPHS = {
   failed: "✗",
 } as const satisfies Record<string, string>;
 
+/** What a tab's clock and glyph are drawn from: its state and its instants. */
+export interface TabStanding {
+  /** The `state` oneof arm within the tab's kind ("pending", "live", "onHold", "waitingOnUser", "settled"). */
+  readonly state: string;
+  /** For a settled tab, the `outcome` arm ("succeeded" | "failed"). */
+  readonly outcome?: string;
+  /** When the tab's work began, epoch ms; unset for a pending tab. */
+  readonly startedMs?: number;
+  /** For a settled tab, when it settled, epoch ms. */
+  readonly endedMs?: number;
+}
+
 /** A tab as this module reads it: its row, its kind arm, its state arm. */
-export interface MergeTab {
+export interface MergeTab extends TabStanding {
   /** The sub-feed row carrying this tab (its id is what rows parent to). */
   row: FeedRow;
   /** The strip entry's id: the row's id value, verbatim — an address, never parsed. */
@@ -108,14 +120,6 @@ export interface MergeTab {
   label: FeedMergeTabLabel;
   /** The `kind` oneof arm ("queue", "hookPrompt", …). */
   kind: string;
-  /** The `state` oneof arm within that kind ("pending", "live", "onHold", "waitingOnUser", "settled"). */
-  state: string;
-  /** For a settled tab, the `outcome` arm ("succeeded" | "failed"). */
-  outcome?: string;
-  /** When the tab's work began, epoch ms; unset for a pending tab. */
-  startedMs?: number;
-  /** For a settled tab, when it settled, epoch ms. */
-  endedMs?: number;
   /** The kind arm's own message, for the body renderer to read content off. */
   value: Record<string, unknown>;
 }
@@ -304,7 +308,7 @@ export const TAB_DURATION_CLASS = "merge-tab-duration";
  * began; a settled one shows how long it ran, fixed; a pending one has no
  * time yet and draws an empty slot.
  */
-export function drawTabDuration(tab: MergeTab, ticker: Ticker): HTMLElement {
+export function drawTabDuration(tab: TabStanding, ticker: Ticker): HTMLElement {
   if (tab.startedMs === undefined) {
     const el = document.createElement("span");
     el.className = TAB_DURATION_CLASS;
@@ -360,7 +364,7 @@ export function roundSuffix(round: number): string {
 }
 
 /** The state glyph: filled dot live, check or cross settled. */
-export function drawTabStateGlyph(tab: MergeTab): HTMLElement {
+export function drawTabStateGlyph(tab: TabStanding): HTMLElement {
   const el = document.createElement("span");
   el.setAttribute("aria-hidden", "true");
   paintTabStateGlyph(el, tab);
@@ -371,13 +375,13 @@ export function drawTabStateGlyph(tab: MergeTab): HTMLElement {
  * Paint EL as TAB's state glyph, touching only what differs, so a glyph whose
  * state did not move is left exactly as it stands (its breath unbroken).
  */
-export function paintTabStateGlyph(el: HTMLElement, tab: MergeTab): void {
+export function paintTabStateGlyph(el: HTMLElement, tab: TabStanding): void {
   const [modifier, glyph] = tabGlyphOf(tab);
   repaintMark(el, modifier === null ? "merge-tab-glyph" : `merge-tab-glyph ${modifier}`, glyph);
 }
 
 /** TAB's glyph modifier class and its glyph, by its state. */
-function tabGlyphOf(tab: MergeTab): [string | null, string] {
+function tabGlyphOf(tab: TabStanding): [string | null, string] {
   switch (tab.state) {
     case "pending":
       return ["is-pending", ""];
@@ -399,7 +403,7 @@ function tabGlyphOf(tab: MergeTab): [string | null, string] {
       // Unreachable through `readMergeTab`, which validates the arm first.
       log.warn("a merge tab reports a state this build has no glyph for: {state}", {
         operation: "merge.unknown-tab-state",
-        context: { kind: tab.kind },
+        context: { started_ms: tab.startedMs },
       }, { state: tab.state });
       return [null, ""];
   }

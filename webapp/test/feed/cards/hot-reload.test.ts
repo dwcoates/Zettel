@@ -8,13 +8,11 @@ import {
 } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { MalformedView } from "../../../src/rpc/malformed.js";
 import {
-  HOT_RELOAD_WORDS,
   SELECTED_SERVICE_ATTRIBUTE,
   buildsText,
-  drawFeedHotReload,
+  drawHotReloadPanel,
   drawRow,
 } from "../../../src/feed/cards/hot-reload.js";
-import { mergeBadge } from "../../../src/feed/merge/merge.js";
 import { harness, mergeRow, rowContext } from "../harness.js";
 import { oneofArms } from "../../arms.js";
 
@@ -32,10 +30,10 @@ const running = (words: string, startedAtMs = 940_000n): StateInit => ({
   state: { case: "running", value: { words: { text: words }, startedAtMs } },
 });
 
-/** A live card with the protobufs step, a store and a shim replacing two workspaces. */
+/** A live hot reload with the protobufs step, a store and a shim replacing two workspaces. */
 function card(): FeedHotReload {
   return create(FeedHotReloadSchema, {
-    head: { label: { text: "hot-reloading" } },
+    head: { label: { text: "reloading" } },
     state: { case: "live", value: { startedAtMs: 900_000n } },
     steps: [{ name: { text: "protobufs" }, state: { state: { case: "done", value: { words: { text: "generated" }, startedAtMs: 900_000n, endedAtMs: 903_000n } } } }],
     services: [
@@ -67,8 +65,7 @@ function card(): FeedHotReload {
 
 /** Draw MSG, as a redraw of PREVIOUS when given. */
 function draw(msg: FeedHotReload, previous?: HTMLElement): HTMLElement {
-  const rc = rowContext(harness().ctx, mergeRow("h1"));
-  return drawFeedHotReload(msg, previous === undefined ? rc : { ...rc, previous });
+  return drawHotReloadPanel(msg, rowContext(harness().ctx, mergeRow("h1")), previous ?? null);
 }
 
 /** Click the service row NAME in EL. */
@@ -78,21 +75,7 @@ function select(el: HTMLElement, name: string): void {
   row.click();
 }
 
-describe("drawFeedHotReload: the frame", () => {
-  it("draws the daemon's label in the merge head, with the reloading badge", () => {
-    const el = draw(card());
-    expect(el.querySelector(".merge-label")?.textContent).toBe("hot-reloading");
-    expect(el.querySelector(".merge-badge")?.outerHTML).toBe(mergeBadge(HOT_RELOAD_WORDS.live, "is-live").outerHTML);
-  });
-
-  it("refuses a card whose head is unset", () => {
-    const msg = card();
-    msg.head = undefined;
-    expect(() => draw(msg)).toThrow(MalformedView);
-  });
-});
-
-describe("drawFeedHotReload: the list view", () => {
+describe("drawHotReloadPanel: the list view", () => {
   it("draws the shared steps, then one selectable row per service, in served order", () => {
     const el = draw(card());
     expect([...el.querySelectorAll(".hot-reload-list > .hot-reload-row .hot-reload-name")].map((n) => n.textContent)).toEqual([
@@ -114,7 +97,7 @@ describe("drawFeedHotReload: the list view", () => {
   });
 });
 
-describe("drawFeedHotReload: a service's detail", () => {
+describe("drawHotReloadPanel: a service's detail", () => {
   it("swaps the list for the selected service's detail, recording the selection", () => {
     const el = draw(card());
     select(el, "shim");

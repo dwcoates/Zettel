@@ -594,6 +594,11 @@ var migrations = []migration{
 	// IT IS ADDITIVE: three nullable columns the previous build never names
 	// (remediationfinish.go).
 	{To: 273, Name: "remediation_sent_back", Kind: MigrationAdditive, DDL: remediationSentBackDDL},
+	// IT IS ADDITIVE: a defaulted column the previous build never names
+	// (remediationfinish.go). It is also the layout whose builds draw a landing;
+	// the cards stored before it are carried into landings later, once no older
+	// build reads them (retiredlandingcards.go, alone.go).
+	{To: 274, Name: "remediation_landing_start", Kind: MigrationAdditive, DDL: remediationLandingStartDDL},
 }
 
 // coldGateHoldsDDL is the layout-265 rewrite (owner ruling, 2026-12-22): a

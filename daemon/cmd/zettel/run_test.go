@@ -3275,49 +3275,67 @@ func TestABootsStandDownOfDisabledWorkspacesIsRecordedByWhatEndedIt(t *testing.T
 	}
 }
 
-// --- the move of the runs stored with their output inline -----------------
+// --- the moves of the stored feed rows to their newer forms ----------------
 
-// movingDB is a state client that is alone once ALONE closes, and counts the
+// movingDB is a state client that is alone once ALONE closes, and records the
 // moves asked of it.
 type movingDB struct {
 	wsm.DB
 	alone chan struct{}
-	moves int
+	// failed is what the first move answers.
+	failed error
+	moves  []string
 }
 
 func (d *movingDB) Alone() <-chan struct{} { return d.alone }
 
 func (d *movingDB) MoveMergeTestsRunOutputs(context.Context) error {
-	d.moves++
+	d.moves = append(d.moves, "run outputs")
+	return d.failed
+}
+
+func (d *movingDB) MoveRetiredLandingCards(context.Context) error {
+	d.moves = append(d.moves, "landing cards")
 	return nil
 }
 
-func TestMoveRunOutputsMovesThemOnceTheDaemonIsAlone(t *testing.T) {
-	// Arrange
-	db := &movingDB{alone: make(chan struct{})}
-	close(db.alone)
+func TestMoveStoredRowsMovesThemOnceTheDaemonIsAlone(t *testing.T) {
+	tests := []struct {
+		name   string
+		failed error
+	}{
+		{name: "every move ends well"},
+		{name: "a failed move holds up no other", failed: errors.New("disk I/O error")},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			db := &movingDB{alone: make(chan struct{}), failed: tt.failed}
+			close(db.alone)
 
-	// Act
-	moveRunOutputs(context.Background(), db)
+			// Act
+			moveStoredRows(context.Background(), db)
 
-	// Assert
-	if db.moves != 1 {
-		t.Fatalf("moved %d times, want once", db.moves)
+			// Assert
+			if want := []string{"run outputs", "landing cards"}; !slices.Equal(db.moves, want) {
+				t.Fatalf("moved %q, want %q", db.moves, want)
+			}
+		})
 	}
 }
 
-func TestMoveRunOutputsOfADaemonThatEndsBeforeItIsAloneMovesNothing(t *testing.T) {
+func TestMoveStoredRowsOfADaemonThatEndsBeforeItIsAloneMovesNothing(t *testing.T) {
 	// Arrange
 	db := &movingDB{alone: make(chan struct{})}
 	serving, end := context.WithCancel(context.Background())
 	end()
 
 	// Act
-	moveRunOutputs(serving, db)
+	moveStoredRows(serving, db)
 
 	// Assert
-	if db.moves != 0 {
-		t.Fatalf("moved %d times, want none", db.moves)
+	if len(db.moves) != 0 {
+		t.Fatalf("moved %q, want none", db.moves)
 	}
 }
 
