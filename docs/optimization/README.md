@@ -94,7 +94,9 @@ Read the document before trying one again. Each holds more, under "Not worth doi
 - `testing/synctest`: needs a newer Go, and cannot cover every test. `WAITS.md`
 - Grouped test binaries, or a newer Go: at best 4%, or slower. `scoreboard/builds.md`
 - Removing protobuf to rerun less: at most 5%. `DEPENDENCY-BLOAT.md`
-- Splitting `internal/merge`: a redesign, not a move of code. `decomposition/PLAN.md`
+- Dividing `internal/merge` into parts: designed and simulated. Of the 70.5 CPU-s a commit
+  reruns, the best part saves 1.0 and all eight 2.1, or 3.4 if its deploy checks also take
+  the real database from the other tests, at the price of their logs' history. `decomposition/PLAN.md`
 - Taking hidden pages out of their window: 36 MB a page, but it stops the editor for up to
   254 ms. `HIDDEN-PAGES.md`
 - Restoring a feed only when it is read: about 1 MB. `DAEMON-VIEWS.md`

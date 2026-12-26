@@ -24,7 +24,7 @@ What one commit reruns, over 340 commits:
 | | Median | 90th percentile | Mean |
 | --- | --- | --- | --- |
 | Test packages, of 263 | 34 | 77 | 40 |
-| Their unit-test CPU-seconds, of about 200 | 67 | 185 | 88 |
+| Their unit-test CPU-seconds, of about 200, by the old count (section 4) | 67 | 185 | 88 |
 | Integration tests, about 480 CPU-seconds | whole, on 96% of commits | | |
 
 So the largest gain is an integration suite cut into suites that each link one
@@ -109,6 +109,14 @@ Rules of the design:
 
 ## 4. The order
 
+**The replay's CPU figures read too high until step g.** It added up the mean of each
+of a package's chunks, taken over gates that cut the package into different numbers of
+chunks. Counted one gate run at a time, over the same 452 commits, the mean is 70.5
+CPU-seconds a commit and not 110.4, and the median 47 and not 84. The CPU figures of
+steps a to f below, before and after alike, are by the old count, and so are those of
+2026-12-23 in sections 1 and 5. Compare them only with each other. The counts of test
+packages are not affected.
+
 **Measured again on 2026-12-26, with the row types split out of `internal/wsm`.**
 Three packages now cost 70% of the unit-test CPU a commit reruns, because
 integration tests moved down into them. Of 390 commits, `internal/merge` (85
@@ -131,7 +139,7 @@ The rows are simulated (`blast_radius.py --cut`, and `--costliest` for the
 packages that lead). a came first. b was made at once by a program, on 2026-12-26,
 while the merge queue was almost empty. After a, what leads
 is `internal/wsm`'s own tests (40 CPU-seconds a commit) and `internal/merge`'s,
-rerun for their own edits: those need each package split, which is step 4.
+rerun for their own edits. Splitting the first is step 4, and step g weighed the second.
 
 **Step a is done (2026-12-26).** Both layouts replayed over the same 390 commits,
 one after the other, so on the same measured costs:
@@ -211,7 +219,7 @@ is that the components still link one another, not the store.
 
 Thirteen packages' tests still open the store. Cutting every one of them would
 save 1.7 packages and 6.5 CPU-seconds a commit (39.3 and 125.3 remain), and they
-were left, each tie with its number from `--cut-edge`:
+were left, each tie with its number from `--cut-edge`, by the old count:
 
 | Tests of | CPU-seconds a commit | Test packages a commit |
 | --- | --- | --- |
@@ -223,9 +231,9 @@ were left, each tie with its number from `--cut-edge`:
 - `internal/merge`'s fake hands the deploy checks and the remediation finishes to
   the real store, so that its tests keep the store's own rules: 70 methods, which
   782 of its tests write through. Another version of those rules in a fake would
-  drift from the first. Its tie is the only one worth cutting, and it goes when the
-  deploy checks leave `internal/merge` for a package of their own, whose tests then
-  hold it.
+  drift from the first. Its tie is the only one that costs much, 3.3 CPU-seconds a
+  commit by the present count. Step g weighed sending the deploy checks to a package
+  of their own, whose tests would then hold it, and left it.
 - `internal/rollout`, `internal/boot` and `internal/drain` run every test on the
   store's leases and serving claims, which are what those tests are about, and
   some on two handles of one file.
@@ -415,11 +423,101 @@ about 3.6 test packages a commit. It is not done, for two reasons:
 - `dlog.Logger` is sealed by methods without a public name, which is what keeps
   logging to one function. Whatever builds a logger stays in its package.
 
-**Step g, next**, gives the merge queue its own storage, request handlers and
-sidebar section, and is judged by the share of its landings that stay inside it.
-The replay now prints that share for every component. Over these commits it is 23%
-for merge, 27% for the views, 11% for the verbs, 10% for the session and for state,
-9% for the server and for deploy, and 6% for the prompt queue.
+**Step g as planned is dropped (2026-12-26).** It was to give the merge queue its own
+storage, request handlers and sidebar section, judged by the share of its landings
+that stay inside it. Counting the files named for the queue in those components as
+its own takes that share from 24% to 25% of its 145 landings. Counting the whole
+state component, server and views as its own takes it to 39%. Its single commits
+stay inside 59% of the time, so what leaves it is mostly features that need several
+parts, and landings that hold several changes. 3 of the 125 landings that edit the
+store edit its merge files alone, so moving those saves no test either. The replay
+still prints the share, and it is no longer what a step is judged by: the CPU a
+landing reruns is.
+
+**Why the dearest tests rerun**, over 452 commits:
+
+| | CPU-seconds a run | Commits that rerun it | It was edited | Its tests alone were | Only what it links was |
+| --- | --- | --- | --- | --- | --- |
+| `internal/merge` | 35 | 259 | 134 | 20 | 105 |
+| `internal/wsm` | 50 | 162 | 112 | 21 | 29 |
+| `internal/server` | 12 | 239 | 122 | 17 | 100 |
+
+If every test reran only when its own package is edited, the median commit would
+still cost 35 CPU-seconds of the 47 it costs now.
+
+**Step g: the merge queue is not divided (2026-12-26).** It was designed in parts and
+simulated, no part pays, and no code moved. Of the 70.5 CPU-seconds a commit reruns, the
+best part saves 1.0 and all eight together 2.1, with the tests on the real store as now.
+Freeing tests of the real store saves more, 3.4 with one part and 5.5 with all eight, and
+was declined for the reasons below. All figures here are by Go alone, over the 452 commits
+of `blast_radius.py --window 1d --costliest 6 --until 21c708cdf3`.
+
+Why so little: of the 259 landings that rerun `internal/merge`, 105 edit only what it
+links, and 100 more edit it together with something it links. A part that links that too
+reruns as before. Only 54 edit the package alone, 4.2 CPU-seconds a commit. Of those, 27
+to 51 stay in the core whatever part is taken out, and so spare only the part's few tests.
+At most 10 stay in a part and spare the core's many.
+
+The parts, each by the files it would take. "Core" is what stays:
+
+| Part | Lines | Landings that spare the core's tests | Core calls it, it calls the core | Its fields of `orchestrator` and `run`, those the core uses too | Saves, CPU-seconds a commit | With the part's tests on a fake store |
+| --- | --- | --- | --- | --- | --- | --- |
+| The test gate and its remediation | 4,349 | 10 | 53, 91 | 35, 30 | 1.0 | 1.6 |
+| Of it, only the reading of a gate's output | 1,882 | 7 | 35, 12 | 7, 7 | 0.6 | 0.8 |
+| The queue's order and standing | 4,827 | 1 | 63, 104 | 52, 38 | 0.6 | 1.2 |
+| The deploy checks and production checks | 3,903 | 0 | 34, 38 | 8, 3 | 0.3 | 0.6 |
+| The git work and the chain | 3,794 | 1 | 84, 111 | 62, 56 | 0.3 | 0.5 |
+| Batching | 3,477 | 1 | 55, 103 | 32, 27 | 0.3 | 0.5 |
+| Nested landings and the bubble's tabs | 2,266 | 1 | 79, 34 | 23, 23 | 0.2 | 0.4 |
+| The deploy stage of a landing | 1,318 | 0 | 29, 42 | 21, 18 | 0.1 | 0.3 |
+| The deploy checks and production checks, if the core's tests then use a fake of them and leave the store | 3,903 | 43 | 34, 38 | 8, 3 | 3.4 | |
+| All eight: the gate, the order, the checks with the leads' fixes, git, batching, the bubble, the deploy stage, and the run itself | all | | 536 calls between parts | 158, 84 used by two parts or more | 2.1 | 5.5 |
+
+- How it was simulated: each function, method and value by the file that holds it, from
+  the type checker, over the same 452 commits. Types, constants and variables that two
+  sides name were taken into a contract, and an edit of one reruns both. The tests of a
+  file follow it, at an equal share of the CPU for each that builds an orchestrator
+  (1,955 of 2,285). An edit of a method's signature is not counted, nor is the test
+  binary each part adds, so the parts save somewhat less than this.
+- On a fake store, the last row has no part's tests open the real one, and that alone is
+  3.4 of its 5.5.
+- `blast_radius.py --divide PACKAGE` climbs from 40 random cuts in two by file to the one
+  that fits the same landings best, with nothing shared, the contract free and every test
+  at the same cost. It counts the reruns that the package's own edits cause, and not what
+  a half saves by linking less. It finds 1.8 for `internal/merge`, 2.4 for `internal/wsm`
+  and 0.4 for `internal/server`, each a list of files that belong together only in those
+  four weeks.
+
+What stands in the way, beside the saving:
+
+- **The locks.** `orchestrator.mu` is taken by 163 functions, in all eight parts, and
+  `run.mu` in six. More than half of the two types' fields are used by two parts or more,
+  so no part could own either lock before those fields were divided too. The locks that one
+  part does own are the small ones: the cold gate's, the drops', the pauses', the
+  mediators', the production briefs' and the leads'.
+- **The logs.** 491 of the 1,648 functions write a record, and they hold 18,374 of the
+  34,002 lines in functions. A record's key is made from its function's package
+  (`logging-contract.md`, "Log sites"), so they stay in `internal/merge`, and with them the
+  heart of every part. 4 landings of the 452 edited only functions that write none. This
+  is not what decides it, but for the deploy checks below: the savings above assume that
+  every function may move.
+
+**Its tests keep the real store.** The tie costs 3.3 CPU-seconds a commit, more than any
+part saves by itself. 43 landings rerun the tests for it alone, 34 of them editing `internal/wsm`.
+It is not cut either:
+
+- The deploy checks and production checks would hold it in a package of their own, and
+  the rest would rerun 43 times less: 3.4 in all. But 74 of their 161 functions write
+  records, so they cannot move, and about 600 tests of the rest, which reach the store
+  through a landing, would need a fake of that package. `OWNER-TODO.md` asks for it.
+- Splitting the store by tables would help less than it seems: 23 of the 43 edit its
+  shared layer, which every store would link. 2 edit the tables of merges and deploys.
+
+**What does pay is a cheaper run.** `internal/merge` and `internal/wsm` are 38 of the 70.5
+CPU-seconds, and every 10 CPU-seconds taken off a run of `internal/merge` save 5.7 a
+commit, more than all eight parts. That is the work of `test-pruning` and
+`test-shared-setup`. Weigh the division again when `--divide` finds much more than it does
+now, when the owner allows the checks' records new keys, or once a run costs far more.
 
 Three steps were weighed again the same day and do not go ahead as planned:
 
@@ -431,16 +529,13 @@ Three steps were weighed again the same day and do not go ahead as planned:
 - **The split of `internal/wsm` into stores (step 4) waits.** 56 of the 115
   commits that edited the package in four weeks touched its shared layer
   (`migrate.go`, `schema.go`, `open.go`, `serving.go`, `conn.go`), which every
-  store would rerun for, so at most half of its 33 to 40 CPU-seconds a commit can
-  go. `test-shared-setup` and `test-pruning` are making the same tests cheaper.
-  Weigh it again with their result.
-- **`internal/merge` is not split into packages.** Two types, `orchestrator` and
-  `run`, own 26,000 of its 44,800 lines, and 11 of its 108 files (2,400 lines) use
-  none of its largest types, so a split is a redesign of the queue and not a move
-  of declarations. Its 63 CPU-seconds are spread evenly over 2,247 tests of one
-  harness. It reruns on 59% of commits and is edited itself on a third of them:
-  what is left to gain is a cheaper harness and fewer tests, which
-  `test-shared-setup` and `test-pruning` own.
+  store would rerun for, so at most half of its 18 CPU-seconds a commit can go. The
+  best cut in two would save 2.4 of its own edits' reruns (`--divide`).
+  `test-shared-setup` and `test-pruning` are making the same tests cheaper. Weigh it
+  again with their result.
+- **`internal/merge` is not split by moving declarations.** Two types,
+  `orchestrator` and `run`, own 26,000 of its 44,800 lines, so a split is a redesign
+  of the queue. Step g designed one, and it does not pay.
 
 The steps as first planned, whose content still holds:
 
@@ -540,7 +635,7 @@ with every change to the store.
 | --- | --- | --- |
 | Test packages a commit reruns, median | 15 | 9 or fewer |
 | The same, 90th percentile | 64 | 45 or fewer |
-| Unit-test CPU-seconds a commit reruns, median | 79 | 32 or fewer |
+| Unit-test CPU-seconds a commit reruns, median | 47 | 32 or fewer, by the old count |
 | Integration CPU a commit reruns, of what tier moves leaves | 96% | half or less on average |
 | How often a views suite would rerun | 55% | 30% or less |
 | Tests that need the whole daemon | all | only boot, handover, sockets and process death |
@@ -552,6 +647,10 @@ with every change to the store.
   `Workspace` row (63 test packages) and the logger (166). Step f found that splitting
   the rows further by subject does not move it, so 45 needs fewer packages that read
   the whole row, or the logger split. It is the goal that could fail.
+- The CPU goal was set by the count that read too high (section 4), when it gave 67. The
+  47 is by the present one. By the old count it is 84, so it rose, because integration
+  tests became unit tests. If tests reran only for their own package's edits it would be
+  35, so 12 of the 47 come from what packages link.
 - These figures leave protobuf out, as the goals did when they were set. With it
   counted the median is 21 and the 90th percentile 69.
 - The simulation judges a historic change by the names it touched, and files a

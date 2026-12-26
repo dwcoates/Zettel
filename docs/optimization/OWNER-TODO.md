@@ -318,3 +318,20 @@ proves but says nothing of a statement that holds no fault.
   - Allow the new keys once, for these records alone, and split it.
 - Waits on the answer: splitting the logger.
 - Goes ahead without it: everything else in the decomposition.
+
+## May the merge queue's checks of a deploy start a new history of their records, so that fewer tests rerun?
+
+- Raised by: area 10, `merge-queue-from-parts`, 2026-12-26
+- Why: the merge queue's tests rerun on every change to the state database's code, only
+  because its deploy and production checks are tested against the real database. In a
+  package of their own they would be the only ones. 74 of their 161 functions write
+  log records, and a record is recognized over time by a key made from where its code
+  lives. The move would give each a new key, and the checks after a deploy would take it
+  for a record never seen before.
+- Options:
+  - Recommended: leave it. It would save at most 3.4 of the 70.5 CPU-seconds of tests a
+    change reruns, for a rewrite of the checks and of some 600 other tests. Making the same
+    tests cheaper saves more.
+  - Allow the new keys once, for these records alone, and move the checks out.
+- Waits on the answer: moving the deploy checks.
+- Goes ahead without it: everything else in the decomposition.
