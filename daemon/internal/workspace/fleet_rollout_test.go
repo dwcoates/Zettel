@@ -1804,14 +1804,11 @@ func TestAnInstallHandsTheFeedEachOpenTurnBeforeTheWatches(t *testing.T) {
 			}
 
 			// Assert.
-			if want := []fakeAddressedTurn{{ws: ws.ID, turn: "turn-1", addr: tt.turn.Address}}; !slices.Equal(f.feed.addressed, want) {
-				t.Fatalf("addresses handed to the feed = %v, want %v", f.feed.addressed, want)
+			if want := []fakeHandedTurn{{ws: ws.ID, turn: "turn-1", addr: tt.turn.Address, sender: tt.turn.SentBy}}; !slices.Equal(f.feed.handed, want) {
+				t.Fatalf("turns handed to the feed = %v, want %v", f.feed.handed, want)
 			}
-			if want := []fakeSentTurn{{ws: ws.ID, turn: "turn-1", sender: tt.turn.SentBy}}; !slices.Equal(f.feed.sent, want) {
-				t.Fatalf("senders handed to the feed = %v, want %v", f.feed.sent, want)
-			}
-			if want := []int{1}; !slices.Equal(f.sentAtWatch, want) {
-				t.Fatalf("senders the feed held at each watcher start = %v, want %v", f.sentAtWatch, want)
+			if want := []int{1}; !slices.Equal(f.handedAtWatch, want) {
+				t.Fatalf("turns the feed held at each watcher start = %v, want %v", f.handedAtWatch, want)
 			}
 		})
 	}
@@ -1836,8 +1833,8 @@ func TestAnInstallWhoseOpenTurnsCannotBeReadHoldsNothing(t *testing.T) {
 	if _, held := f.fleet.Client(ws.ID); held {
 		t.Fatal("the fleet holds the client of an install whose open turns could not be read")
 	}
-	if len(f.feed.addressed) != 0 || len(f.feed.sent) != 0 {
-		t.Fatalf("the feed was handed %v and %v, want nothing of a failed read", f.feed.addressed, f.feed.sent)
+	if len(f.feed.handed) != 0 {
+		t.Fatalf("the feed was handed %v, want nothing of a failed read", f.feed.handed)
 	}
 }
 

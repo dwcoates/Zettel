@@ -989,8 +989,8 @@ type fleetFixture struct {
 	openings []sessionapi.Opening
 	// openAtAttach is every watcher start's Session.OpenAtAttach, in order.
 	openAtAttach [][]sessionapi.OpenTurn
-	// sentAtWatch is how many turn senders the feed held at each watcher start.
-	sentAtWatch []int
+	// handedAtWatch is how many turns the feed was handed at each watcher start.
+	handedAtWatch []int
 	// watchErr, when set, is what starting a watcher answers.
 	watchErr error
 }
@@ -1129,7 +1129,7 @@ func newFleetFixtureBoundedAt(t *testing.T, adoptBound time.Duration) *fleetFixt
 			}
 			f.openings = append(f.openings, session.Opening)
 			f.openAtAttach = append(f.openAtAttach, session.OpenAtAttach)
-			f.sentAtWatch = append(f.sentAtWatch, len(f.feed.sent))
+			f.handedAtWatch = append(f.handedAtWatch, len(f.feed.handed))
 			if f.watchErr != nil {
 				return nil, f.watchErr
 			}

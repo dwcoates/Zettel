@@ -3702,33 +3702,21 @@ type fakeFeed struct {
 	// pullUnowned is the account root each workspace's references lack a
 	// GitHub owner for (SetPullTargetUnowned).
 	pullUnowned map[ids.WorkspaceID]string
-	// addressed and sent are every AddressTurn and SenderTurn, in order.
-	addressed []fakeAddressedTurn
-	sent      []fakeSentTurn
+	// handed is every HandTurn, in order.
+	handed []fakeHandedTurn
 }
 
-// fakeAddressedTurn is one AddressTurn call.
-type fakeAddressedTurn struct {
-	ws   ids.WorkspaceID
-	turn ids.TurnID
-	addr *promptstate.OutputAddress
-}
-
-// fakeSentTurn is one SenderTurn call.
-type fakeSentTurn struct {
+// fakeHandedTurn is what one HandTurn call said of a turn.
+type fakeHandedTurn struct {
 	ws     ids.WorkspaceID
 	turn   ids.TurnID
+	addr   *promptstate.OutputAddress
 	sender *ids.WorkspaceID
 }
 
-// AddressTurn records the address the feed was handed for a turn.
-func (f *fakeFeed) AddressTurn(ws ids.WorkspaceID, turn ids.TurnID, addr *promptstate.OutputAddress) {
-	f.addressed = append(f.addressed, fakeAddressedTurn{ws: ws, turn: turn, addr: addr})
-}
-
-// SenderTurn records the sender the feed was handed for a turn.
-func (f *fakeFeed) SenderTurn(ws ids.WorkspaceID, turn ids.TurnID, sender *ids.WorkspaceID) {
-	f.sent = append(f.sent, fakeSentTurn{ws: ws, turn: turn, sender: sender})
+// HandTurn records what the feed was handed of a turn.
+func (f *fakeFeed) HandTurn(t promptstate.Turn) {
+	f.handed = append(f.handed, fakeHandedTurn{ws: t.Workspace, turn: t.ID, addr: t.Address, sender: t.SentBy})
 }
 
 // RecentCodeSpans answers no spans.
