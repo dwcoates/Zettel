@@ -49,13 +49,15 @@ func (p *Pool) Run(ctx context.Context) error {
 	}
 }
 
-// awaitNext waits for the next Wake, or for UNUSED, when a repository that keeps
-// trees will have gone unused for RecentFor; zero is never. It answers why CTX
-// ended.
-func (p *Pool) awaitNext(ctx context.Context, unused time.Time) error {
+// awaitNext waits for the next Wake, or for NEXT, when the repositories are to be
+// looked at again whether or not anything wakes the filler (keepAll); zero is
+// never. It answers why CTX ended. A machine's time asleep does not count
+// towards NEXT on macOS, so trees kept over a night go that much later, or at the
+// next wake.
+func (p *Pool) awaitNext(ctx context.Context, next time.Time) error {
 	var due <-chan time.Time
-	if !unused.IsZero() {
-		timer := p.deps.Clock.NewTimer(unused.Sub(p.deps.Clock.Now()))
+	if !next.IsZero() {
+		timer := p.deps.Clock.NewTimer(next.Sub(p.deps.Clock.Now()))
 		defer timer.Stop()
 		due = timer.C
 	}
@@ -69,18 +71,19 @@ func (p *Pool) awaitNext(ctx context.Context, unused time.Time) error {
 }
 
 // keepAll looks at every repository the registry holds, one after another, and
-// answers when the first of those in use will have gone unused for RecentFor,
-// zero when none is in use.
-func (p *Pool) keepAll(ctx context.Context) (unused time.Time) {
+// answers when to look again: when the first of those in use will have gone
+// unused for RecentFor, or lookAgainAfter from now when a look failed, whichever
+// is sooner. It is zero when none is in use and none failed.
+func (p *Pool) keepAll(ctx context.Context) (next time.Time) {
 	repos, err := p.deps.DB.ListRepositories(ctx)
 	if err != nil {
-		p.unreadable(ctx, logsite.Msg("could not read the repositories; no ready worktree is made until the next wake"), nil, err)
-		return time.Time{}
+		p.unreadable(ctx, logsite.Msg("could not read the repositories; no ready worktree is made until the next look"), nil, err)
+		return p.lookAgain()
 	}
 	workspaces, err := p.deps.DB.ListWorkspaces(ctx)
 	if err != nil {
-		p.unreadable(ctx, logsite.Msg("could not read the workspaces; no ready worktree is made until the next wake"), nil, err)
-		return time.Time{}
+		p.unreadable(ctx, logsite.Msg("could not read the workspaces; no ready worktree is made until the next look"), nil, err)
+		return p.lookAgain()
 	}
 	newest := map[ids.RepoID]time.Time{}
 	for _, ws := range workspaces {
@@ -90,26 +93,31 @@ func (p *Pool) keepAll(ctx context.Context) (unused time.Time) {
 	}
 	for _, repo := range repos {
 		if ctx.Err() != nil {
-			return unused
+			return next
 		}
-		ends := p.keep(ctx, repo, newest[repo.ID])
-		if !ends.IsZero() && (unused.IsZero() || ends.Before(unused)) {
-			unused = ends
+		due := p.keep(ctx, repo, newest[repo.ID])
+		if !due.IsZero() && (next.IsZero() || due.Before(next)) {
+			next = due
 		}
 	}
-	return unused
+	return next
 }
+
+// lookAgain is when to look at the repositories again after a look that failed:
+// what a failure left standing has nothing else to remove it.
+func (p *Pool) lookAgain() time.Time { return p.deps.Clock.Now().Add(lookAgainAfter) }
 
 // keep brings one repository to what it should have: the leavings of dead work
 // removed, the ready worktrees at the primary branch's tip, and Count of them
 // while the repository is in use, none once it is not. CREATED is when its
-// newest workspace was made. It answers when a repository in use will have gone
-// unused for RecentFor, and zero for one that is not or that could not be read.
-func (p *Pool) keep(ctx context.Context, repo workspacestate.Repository, created time.Time) (unused time.Time) {
+// newest workspace was made. It answers when to look again: when a repository in use
+// will have gone unused for RecentFor, lookAgain when what it holds could not be
+// read or removed, and zero for one that keeps none.
+func (p *Pool) keep(ctx context.Context, repo workspacestate.Repository, created time.Time) (next time.Time) {
 	fields := dlog.Context{"repo": string(repo.ID), "repo_dir": repo.Dir}
 	if gone, err := isGone(worktreedir.Main(repo.Dir)); err != nil {
 		p.unreadable(ctx, logsite.Msg("could not tell whether a repository stands"), fields, err)
-		return time.Time{}
+		return p.lookAgain()
 	} else if gone {
 		// Git went with it. Its trees go when it is let go (Vacate).
 		return time.Time{}
@@ -117,7 +125,7 @@ func (p *Pool) keep(ctx context.Context, repo workspacestate.Repository, created
 	home, why, err := homeOf(repo.Dir)
 	if err != nil {
 		p.unreadable(ctx, logsite.Msg("could not tell where a repository keeps its ready worktrees"), fields, err)
-		return time.Time{}
+		return p.lookAgain()
 	}
 	if why != "" {
 		return time.Time{}
@@ -132,34 +140,35 @@ func (p *Pool) keep(ctx context.Context, repo workspacestate.Repository, created
 	// have taken minutes since.
 	if held, err := p.registered(ctx, repo.ID); err != nil {
 		p.unreadable(ctx, logsite.Msg("could not tell whether a repository is still registered; no ready worktree is made in it"), fields, err)
-		return time.Time{}
+		return p.lookAgain()
 	} else if !held {
 		return time.Time{}
 	}
 	defer p.keepNoneOfTheForgotten(ctx, repo, home, fields)
-	// giveUp removes the ready worktrees of a repository that keeps none.
-	giveUp := func(why string) {
+	// giveUp removes the ready worktrees of a repository that keeps none, and
+	// answers NEXT, or lookAgain when one still stands.
+	giveUp := func(why string, next time.Time) time.Time {
 		if err := p.drain(ctx, repo.Dir, home, why); err != nil {
 			p.unreadable(ctx, logsite.Msg("could not remove a ready worktree the repository no longer keeps"), fields, err)
+			return p.lookAgain()
 		}
+		return next
 	}
 	if err := p.clearDead(ctx, repo.Dir, home); err != nil {
 		p.unreadable(ctx, logsite.Msg("could not remove what an unfinished ready worktree left"), fields, err)
-		return time.Time{}
+		return p.lookAgain()
 	}
 	last, err := p.lastUse(home, created)
 	if err != nil {
 		p.unreadable(ctx, logsite.Msg("could not tell when a repository was last used"), fields, err)
-		return time.Time{}
+		return p.lookAgain()
 	}
-	unused = last.Add(RecentFor)
+	unused := last.Add(RecentFor)
 	if p.deps.Count == 0 || !p.deps.Clock.Now().Before(unused) {
-		giveUp("the repository keeps no ready worktrees now")
-		return time.Time{}
+		return giveUp("the repository keeps no ready worktrees now", time.Time{})
 	}
 	if repo.DefaultBranch == "" {
-		giveUp("the repository's primary branch is not known")
-		return unused
+		return giveUp("the repository's primary branch is not known", unused)
 	}
 	facts, err := p.deps.Git.CheckoutFacts(ctx, repo.Dir, "refs/heads/"+repo.DefaultBranch)
 	if err != nil {
@@ -169,8 +178,7 @@ func (p *Pool) keep(ctx context.Context, repo workspacestate.Repository, created
 	if why := ineligible(facts); why != "" {
 		fields["why"] = string(why)
 		p.deps.Log.Global().Info(opFill, "the repository cannot keep ready worktrees", fields)
-		giveUp("the repository cannot keep ready worktrees")
-		return unused
+		return giveUp("the repository cannot keep ready worktrees", unused)
 	}
 	standing, err := idsIn(home, stateReady)
 	if err != nil {

@@ -1009,7 +1009,13 @@ func TestKeepAllAnswersWhenTheFirstRepositoryInUseGoesUnused(t *testing.T) {
 		}, now.Add(RecentFor - time.Hour)},
 		{"none in use", func(h *harness) { h.db.workspaces = nil }, time.Time{}},
 		{"the pool turned off", func(h *harness) { h.p.deps.Count = 0 }, time.Time{}},
-		{"a registry that cannot be read", func(h *harness) { h.db.failRepos(errors.New("disk on fire")) }, time.Time{}},
+		{"repositories that cannot be read", func(h *harness) { h.db.failRepos(errors.New("disk on fire")) }, now.Add(lookAgainAfter)},
+		{"workspaces that cannot be read", func(h *harness) { h.db.spacesErr = errors.New("disk on fire") }, now.Add(lookAgainAfter)},
+		{"a tree no longer kept that cannot be removed", func(h *harness) {
+			h.fill()
+			h.db.workspaces = nil
+			h.git.fail["remove"] = errors.New("busy")
+		}, now.Add(lookAgainAfter)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange

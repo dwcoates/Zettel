@@ -3366,7 +3366,7 @@ and re-cut, and a lead's owed worktree. None of them calls
   for somebody. It is woken by a make or a take, by a landing (a ready tree is
   brought up to the new tip), by the daemon's start, and once when the first
   repository in use will have gone a day unused, whose trees are then removed.
-  Nothing polls.
+  A look that failed is taken again within the hour. Nothing else polls.
 - **Filling yields to everything.** The git that makes and refreshes a ready
   tree runs at niceness 19, the test runs' own (`gitclient.yielding`), because a
   landing wakes it just as that landing's deploy begins and the next gate runs. A

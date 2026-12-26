@@ -76,6 +76,10 @@ const (
 	// RecentFor is how long after its last workspace was made or restored a
 	// repository keeps ready worktrees. Past it, they are removed.
 	RecentFor = 24 * time.Hour
+	// lookAgainAfter is how long after a look that failed the next one is taken,
+	// when nothing wakes the filler sooner. It decides only how long a tree that
+	// is no longer kept may outlive its day, so it is a small part of that day.
+	lookAgainAfter = RecentFor / 24
 )
 
 // Origin is how a workspace got its worktree.
