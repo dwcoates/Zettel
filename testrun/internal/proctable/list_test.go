@@ -77,6 +77,28 @@ func TestEntryLine(t *testing.T) {
 	}
 }
 
+func TestEntryCommand(t *testing.T) {
+	cases := []struct {
+		name string
+		e    Entry
+		want string
+	}{
+		{name: "argv without the environment", e: Entry{Argv: []string{"go", "test"}, Env: []string{"TOKEN=x"}}, want: "go test"},
+		{name: "unreadable arguments are the short name in parentheses", e: Entry{Comm: "launchd", Env: []string{"TOKEN=x"}}, want: "(launchd)"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Act
+			got := tc.e.Command()
+
+			// Assert
+			if got != tc.want {
+				t.Fatalf("Command() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestStateLetter(t *testing.T) {
 	for stat, want := range map[int8]byte{1: 'I', 2: 'R', 3: 'S', 4: 'T', 5: 'Z', 9: '?'} {
 		if got := stateLetter(stat); got != want {

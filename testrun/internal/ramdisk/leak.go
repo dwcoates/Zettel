@@ -314,6 +314,10 @@ var diskProcess = regexp.MustCompile(`hdiutil|diskutil|diskimages|diskarbitratio
 // fact per line: its load average, and every disk process then running, as
 // `sysctl` and the process table list them. Either read's failure is named in
 // its place, never dropped.
+//
+// A PROCESS IS ITS COMMAND LINE ALONE, never its environment: the snapshot
+// goes to the run's log and the investigation's prompt, and a run's
+// environment holds the user's tokens and passwords.
 func (m Manager) hostSnapshot() string {
 	var b strings.Builder
 	if load, err := m.Probe(HostBound, "sysctl", "-n", "vm.loadavg"); err != nil {
@@ -329,7 +333,7 @@ func (m Manager) hostSnapshot() string {
 	now := m.Now()
 	found := false
 	for _, p := range procs {
-		line := p.Line()
+		line := p.Command()
 		if !diskProcess.MatchString(line) {
 			continue
 		}

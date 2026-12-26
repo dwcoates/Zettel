@@ -419,6 +419,7 @@ func TestHostSnapshot(t *testing.T) {
 		{Pid: 901, State: 'S', Comm: "hdiutil", Argv: []string{"/usr/bin/hdiutil", "detach", "/dev/disk4"}, Env: []string{"HOME=/h"}},
 		{Pid: 902, State: 'R', Comm: "zsh", Argv: []string{"/bin/zsh"}},
 		{Pid: 903, State: 'S', Comm: "diskimagesiod"},
+		{Pid: 904, State: 'S', Comm: "node", Argv: []string{"node"}, Env: []string{"TOOL=diskutil"}},
 	}
 	tests := []struct {
 		name string
@@ -428,7 +429,12 @@ func TestHostSnapshot(t *testing.T) {
 		{
 			name: "names the load and every disk process",
 			host: &fakeHost{load: "{ 28.72 21.45 17.25 }\n", procs: procs},
-			want: "load average 28.72 21.45 17.25\ndisk process 357 S - /usr/libexec/diskarbitrationd\ndisk process 901 S - /usr/bin/hdiutil detach /dev/disk4 HOME=/h\ndisk process 903 S - (diskimagesiod)\n",
+			want: "load average 28.72 21.45 17.25\ndisk process 357 S - /usr/libexec/diskarbitrationd\ndisk process 901 S - /usr/bin/hdiutil detach /dev/disk4\ndisk process 903 S - (diskimagesiod)\n",
+		},
+		{
+			name: "a process whose environment alone names a disk tool is no disk process",
+			host: &fakeHost{load: "{ 4.50 13.70 15.31 }", procs: procs[4:]},
+			want: "load average 4.50 13.70 15.31\nno disk process running\n",
 		},
 		{
 			name: "says no disk process ran",

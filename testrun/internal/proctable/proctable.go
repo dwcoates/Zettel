@@ -44,14 +44,23 @@ type Entry struct {
 	Env  []string
 }
 
-// Line is the process's command line with its environment after it, as
-// `ps -E -o args=` prints it; a process whose arguments are unreadable is its
-// short name in parentheses, as ps prints it.
-func (e Entry) Line() string {
+// Command is the process's command line alone; a process whose arguments are
+// unreadable is its short name in parentheses, as ps prints it. It is what may
+// be printed: an environment holds tokens and passwords.
+func (e Entry) Command() string {
 	if len(e.Argv) == 0 {
 		return "(" + e.Comm + ")"
 	}
-	return strings.Join(append(append([]string(nil), e.Argv...), e.Env...), " ")
+	return strings.Join(e.Argv, " ")
+}
+
+// Line is Command with the process's environment after it, as `ps -E -o args=`
+// prints it, for matching a process by either. NEVER log or print it whole.
+func (e Entry) Line() string {
+	if len(e.Argv) == 0 {
+		return e.Command()
+	}
+	return strings.Join(append([]string{e.Command()}, e.Env...), " ")
 }
 
 // stateLetter is ps's letter for the kernel's p_stat (sys/proc.h): SIDL 1,
