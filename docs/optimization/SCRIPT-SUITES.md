@@ -32,6 +32,8 @@ The rest is process start, module loading, builds and teardown.
 
 - Cut the CPU these suites use per main gate by at least 70%, with every injected
   fault still caught. Each team sets its own goal, and raises it as it learns.
+- The faults are put in by hand, beside each rewritten or removed case. No tool will
+  measure ERT, shell or CSS: section 6 of the teams says why.
 - No test waits for time to pass.
 
 ## Files this area edits
@@ -71,8 +73,8 @@ every suite):
 - Moving integration scenarios to unit tests for speed. Once a record's cost and
   the waits are gone (ranks 8 and 9), the three largest integration files take
   5.9 s together, so all of them moved would save well under 1% of the gates'
-  CPU. A scenario goes only when `ert-redundancy` shows by fault that a unit test
-  catches what it catches.
+  CPU. A scenario goes only when faults put in by hand show that a unit test
+  catches what it catches: no measurement of ERT is coming (section 6).
 - Rerunning only the test files a changed module can reach. Each file runs with
   every module loaded, so a change to one source reruns all of them: 45 of the
   last 150 merges changed a source, 2 at the median. Ranks 1 to 9 should leave a
@@ -114,8 +116,8 @@ The leads this list started from:
   of bash into Go where a unit test costs microseconds, starting with
   `bin/requirements.sh` (3,044 lines) and `bin/build-frontend.sh`; build one
   fixture and copy it, rather than one per case.
-- Nothing measures redundancy for shell. Where logic moves to Go, use the Go tool.
-  Where it stays in bash, show by injected faults which cases catch what.
+- Nothing measures redundancy for shell, and nothing will (item 4 below). Where logic
+  moves to Go, use the Go tool. Where it stays in bash, put faults in by hand.
 
 Ranked, as of 2026-12-24. Wall and CPU are of one gate unit unless said otherwise.
 
@@ -356,9 +358,11 @@ other case catches all it does. Together they take a few milliseconds.
 - `zettel test redundancy vitest` is validated, and one measurement costs more than
   its removals could save: see "Measuring vitest's redundant cases" below.
 
-**What the fault measurement should judge first (2026-12-24).** No case goes
-until that measurement, rebuilt by `shim-suite`, shows that the cases left catch
-every fault it caught. This list only says where to look, in order.
+**Which cases look redundant (2026-12-24).** This list was the order for a
+measurement by injected faults, which was tried and dropped ("Measuring vitest's
+redundant cases" below). Rows 1 and 2 were judged by hand instead. Rows 3 to 8 stay
+as they are: a case goes only when faults put in by hand show that the others catch
+what it catches.
 
 What removal can save sets the order:
 
@@ -372,13 +376,12 @@ What removal can save sets the order:
   case count.
 - The integration cases cost more each: 21 files, about 2,100 cases, and the two
   largest take 15 s alone. A run of theirs drives the real modules in the test's
-  own process, so a fault in `src/` reaches them. They are measured with
-  `-config vitest.integration.config.ts`.
+  own process, so a fault in `src/` reaches them.
 
 | Order | Tests judged together | Seconds | Faults in | Why it looks redundant |
 | --- | --- | --- | --- | --- |
-| 1 | `test/integration/refusals` (358 cases), with `test/sidebar/verbs` (277), `test/link` (149), `test/composer/composer` (122) and `test/feed/asks/{cold-gate,permission,question}` (289) | 7.7, then ~0.3, ~0.2, 0.3 and 0.8 | `src/rpc/refusal.ts`, `src/rpc/refuse.ts`, `src/link.ts`, `src/sidebar/verbs.ts`, `src/composer/composer.ts`, `src/feed/asks/` | One case per refusal arm, through the whole app, where a unit table words the same arms. 107 pairs of cases have near-equal names between `composer` and `link`, 78 between `cold-gate` and `permission`. Needs the integration config. |
-| 2 | `test/integration/feed-kinds` (460), with the files of `test/feed/cards/` and `test/feed/rows/` (1,287) | 7.7, then ~2.4 | `src/feed/cards/`, `src/feed/rows/`, `src/feed/renderers.ts` | One feed row of each kind, drawn by the drawers the unit files test. Needs the integration config. |
+| 1 | `test/integration/refusals` (358 cases), with `test/sidebar/verbs` (277), `test/link` (149), `test/composer/composer` (122) and `test/feed/asks/{cold-gate,permission,question}` (289) | 7.7, then ~0.3, ~0.2, 0.3 and 0.8 | `src/rpc/refusal.ts`, `src/rpc/refuse.ts`, `src/link.ts`, `src/sidebar/verbs.ts`, `src/composer/composer.ts`, `src/feed/asks/` | One case per refusal arm, through the whole app, where a unit table words the same arms. 107 pairs of cases have near-equal names between `composer` and `link`, 78 between `cold-gate` and `permission`. |
+| 2 | `test/integration/feed-kinds` (460), with the files of `test/feed/cards/` and `test/feed/rows/` (1,287) | 7.7, then ~2.4 | `src/feed/cards/`, `src/feed/rows/`, `src/feed/renderers.ts` | One feed row of each kind, drawn by the drawers the unit files test. |
 | 3 | `test/sidebar/{roster,sidebar,row,subsections,band-fit}` (952) | ~6.0 | `src/sidebar/` | A roster case draws whole rows and a sidebar case a whole roster. `band-fit` spends 69% of its time in 26 cases of one function. |
 | 4 | `test/feed/{feed,feed-view,bubble}` (722) | 3.1 | `src/feed/feed.ts`, `src/feed/feed-view.ts`, `src/feed/bubble.ts`, `src/scroll.ts` | The feed mounts the view the second file tests alone. Both `feed` and `bubble` re-open a tail, with near-equal case names. |
 | 5 | `test/feed/cards/response` (222) | 1.0 | `src/feed/cards/response.ts`, `src/bubble/` | 15 cases of the one-line cap take 38% of it. |
@@ -386,8 +389,8 @@ What removal can save sets the order:
 | 7 | `test/footer/strip` (587) | ~0.6 | `src/footer/strip.ts` | 362 cases draw each step as the status, 64% of the time. |
 | 8 | `test/held/held-prompt` (284) | ~0.7 | `src/held/held-prompt.ts` | 8 cases of the folded prompt take 29% of it. |
 
-Rows 1 and 2 are done (2026-12-25). The rebuilt measurement had not landed, so
-faults were put in by hand, and the old and new files ran under each.
+Rows 1 and 2 are done (2026-12-25). Faults were put in by hand, and the old and new
+files ran under each.
 
 - `refusals`: about 295 acts became 79. Each control is refused with one shared arm
   and one of its own, which proves its wiring, and the arms that move the page are
@@ -407,20 +410,16 @@ faults were put in by hand, and the old and new files ran under each.
   also took 862 ms, and once over 3 s on a host with no core to spare. Do not
   build it again.
 
-Not worth a measurement:
+Not worth looking at:
 
 - `test/main.test.ts` was the costliest unit file. Its modules are kept between
   boots now, and its 51 cases take 1.6 s in all, 32.8 s before.
 - Every unit file not named here takes about 0.5 s or less.
 
-Two things for whoever runs it:
-
-- A table with one case for each arm of a contract holds that every arm is drawn.
-  A fault in code all arms share makes the rest of the table look redundant, so
-  each arm's own words must be among the faults, or the table is pinned.
-- Start with row 4 to see what a measurement costs: its three files were timed, and
-  need no integration config. If it uses more CPU than the cases it removes would
-  save in a month of gates, rows 5 to 8 are not worth measuring at all.
+One thing for whoever judges a row by hand: a table with one case for each arm of a
+contract holds that every arm is drawn. A fault in code all arms share makes the rest
+of the table look redundant, so each arm's own words must be among the faults, or the
+table is pinned.
 
 ### 4. `shim-suite`: shim unit and integration (1,795 CPU-s)
 
@@ -442,11 +441,11 @@ The team's baseline, from the gates' own records of the four days up to
 - A batch runs only the files whose inputs changed, so the means hold some
   partial runs, and a full run costs more than their sum.
 
-The ranked list, largest saving first:
+The ranked list, largest saving first. Items 1 to 4 are done.
 
 1. **Integration: a node process per shim.** A run starts about 160 shims, and
    most cases never look at the process. Only about 8 kill it with SIGKILL, and a
-   few more read its descriptors, signals or exit. The next change runs the shim
+   few more read its descriptors, signals or exit. The others now run the shim
    inside the test process: the same `src/main.ts`, its own copy of every module
    that holds state, the real sockets, files and lock holder. The generated
    protobuf modules, which hold no state, are shared. Cases about the process
@@ -464,11 +463,10 @@ The ranked list, largest saving first:
    that lands the change and the ones after it.
 3. **Units: a process per batch.** In that run 13 processes cost 44 CPU-s, and
    only about 13 s of it was inside tests. With one module graph per process a
-   larger batch costs nothing more, so the next change takes batches of up to 256
-   files and pools areas under 64 (`testrun/roster/roster.go`, proposed to
-   `test-reuse`, which owns it).
+   larger batch costs nothing more, so a batch holds up to 256 files and areas under
+   64 are pooled (`testrun/roster/roster.go`).
 4. **Units: setup repeated per case.** Each of these did the same work for every
-   case, and does it once from the next change on: `carry-shape` made a
+   case, and now does it once: `carry-shape` made a
    TypeScript program per case (2.1 s of the 13, now 0.5); `profiling` took a real CPU and heap profile per case
    (1.6 s, now 0.2), and keeps two real ones; `capture` ran the same refused command
    several times (1.9 s); the golden suites folded each vendor capture about ten
@@ -562,7 +560,7 @@ The work, ranked by what it should save:
 6. **The rules run as one batch.** Built. All 191 files pass in one process at
    13.9 CPU-s (one run at load 40, the lint aside), against about 24 in four
    processes. The scheduler still chooses how many processes a run takes.
-7. **vitest starts without `npx`**: `webapp-suite` is landing it for every vitest suite.
+7. **vitest starts without `npx`**: done, for every vitest suite.
 8. **No webkit case moves to jsdom.** Judged 2026-12-23: six cases in two files
    (`click-expand`, `merge-paused`) measure no layout, and both read the
    computed paint of `:has()`, `var()` and pseudo-elements, which jsdom does not
@@ -576,9 +574,8 @@ The work, ranked by what it should save:
    gone. The rules read the sources from disk, once per process (`textUnder`,
    `webapp/rules/files-under.ts`), and a rule refuses a module glob.
 
-Not measured yet: esbuild's and WebKit's CPU in the bundling script, which counted
-only its own process. `-profile` records no vitest worker until `webapp-suite`'s fix
-lands, so no test body is ranked from a profile here.
+Not measured: esbuild's and WebKit's CPU in the bundling script, which counted only
+its own process.
 
 ### 6. `ert-redundancy`: showing that an ERT test is redundant
 
@@ -629,13 +626,12 @@ recorded vitest's worker) shows where they go:
 
 The list:
 
-1. Integration cases that boot the app each: done, all sent with this landing
-   (`failures`, `merge-queue-offer`, `lifecycle`, `streams`, `refusals`,
-   `feed-routing` and `page-mux`). What is left is moving what a unit test
-   proves out of the integration files.
-2. The computed styles, the stylesheet parse and the protobuf descriptors above:
-   done, sent with this landing. A draw on a page with no stylesheet computes no
-   style for them, and the sheet and the descriptors are read once a process.
+1. Integration cases that boot the app each: done (`failures`, `merge-queue-offer`,
+   `lifecycle`, `streams`, `refusals`, `feed-routing` and `page-mux`). What is left is
+   moving what a unit test proves out of the integration files.
+2. The computed styles, the stylesheet parse and the protobuf descriptors above: done.
+   A draw on a page with no stylesheet computes no style for them, and the sheet and
+   the descriptors are read once a process.
 3. Fewer processes: a batch size of the webapp's own, at most 72 files and areas
    under 24 pooled. That is 8 unit batches in place of 14 and 1 integration batch
    in place of 2, and nearly every gate runs all of them. At 2.9 CPU-s a process
@@ -643,19 +639,17 @@ The list:
    batch into several processes to end sooner. One run each on a loaded host once
    put 96/24 above 48/12 (428 against 364 CPU-s, 2026-11-20, before reuse was per
    file), so it is judged by the gates' CPU and goes back if that is not lower.
-   Agreed with `test-reuse`, whose value it is, and sent with the next landing.
-   - The gate that lands it is the first run to hold 47 to 65 files in one process. A
-     named run of one batch is cut into several processes to end sooner, so none
-     before it could.
-   - A failure in that gate is most likely one file leaking into another. It is fixed
-     where the leak starts, never by isolating files.
+   Done.
+   - A failure seen only in a gate, which holds the most files in one process, is most
+     likely one file leaking into another. It is fixed where the leak starts, never by
+     isolating files.
 4. No DOM for the files that need none: not worth doing. 332 of 428 unit files ask
    for jsdom and 53 of those never name it, though many of the 53 reach it through
    an import. Loading jsdom is 5% of a process's time and is saved only when every
    file of a process does without.
 5. Redundant cases, by injected faults: measured once, on the feed, and dropped.
    See "Measuring vitest's redundant cases" below.
-6. The guessed waits: done, sent with the next landing. 80 unit test files waited
+6. The guessed waits: done. 80 unit test files waited
    through a zero-delay timer or 2 to 40 empty turns; they share one `settle()`
    (`test/settled.ts`), which waits for the work itself, and a rule refuses a
    hand-made one. What it saves is small: a turn costs 0.01 CPU-ms under a fake
@@ -663,21 +657,20 @@ The list:
 7. `vite-config.test.ts` built the whole production app three times, twice only to
    prove that its recorder sees a warning: done, those two build a two-module page.
    The file cost 2.9 CPU-s a gate.
-8. Integration cases a unit test can prove: held until the first landing's gates are
-   read. On a shared page a case costs a few milliseconds, as it would in a unit
-   test, so the process it runs in weighs more than the case.
+8. Integration cases a unit test can prove: not worth doing. On a shared page a case
+   costs a few milliseconds, as it would in a unit test, so the process it runs in
+   weighs more than the case.
 9. Booting the app again for each case, which evaluates every module afresh.
    `main-boot-logger.test.ts` booted the same failing page four times, 1.3 s of
    cases, to read four facts off it: done, it boots once. `main.test.ts` boots 49
    times in 1.8 s of cases, 36 ms each: set aside. About 16 of its cases read the
    same ordinary page, so sharing that boot would save about 0.5 s a gate, and each
    case would stop arranging its own page.
-10. The app's stylesheet left on the page the files of a process share: done, sent
-   with the next landing. The file that boots the real app put it there, and every
-   later file computed its styles against it, 3.9 ms a read against 0.42. Each file
-   now starts with an empty head.
+10. The app's stylesheet left on the page the files of a process share: done. The file
+   that boots the real app put it there, and every later file computed its styles
+   against it, 3.9 ms a read against 0.42. Each file now starts with an empty head.
 11. What a file of a shared process leaves for the next, read for before the larger
-   batches: done, sent with the next landing. A booted page's listeners on the window
+   batches: done. A booted page's listeners on the window
    and the document, its link to Emacs, mounted topbar layers and a changed window
    size outlived their files. The boot's teardown now ends its own, and each file
    starts from a page torn down.
@@ -736,31 +729,11 @@ gates showed 44 CPU-s in each of 3 runs in 4 hours.
 - `@stryker-mutator` is gone from both packages: 516 to 365 packages in the webapp's
   lock, 600 to 476 in the shim's.
 
-**Where the next two pieces start (2026-12-25).**
-
-- The stylesheet's rule file, `webapp/rules/styles.rules.test.ts`: 7,511 lines, 656
-  `it` calls in 122 `describe` blocks over `src/styles.css` (10,736 lines).
-  - It cost 5.2 CPU-s a gate when each case parsed the sheet (2026-12-23).
-    `rules/stylesheet-text.ts` parses each text once a process since, and all 191
-    rule files together took 13.9 CPU-s in one process (one run at load 40). So time
-    the file alone before cutting it: most of its cost may be gone.
-  - `keyframesOf`, `mediaBlocksOf` and `selectorOf` there still read the whole
-    text on each call. Only `rulesOf` keeps its answer.
-  - A stylesheet edit reruns the whole file, since reuse is per file. Splitting it
-    saves nothing on such an edit; only fewer or cheaper cases do.
-  - 50 other files under `webapp/rules/` and `webapp/test/` name `styles.css`. Look
-    there for a second case of the same rule.
-- The CSS fault measurement: nothing makes a fault in CSS yet. `zettel test redundancy
-  vitest` breaks TypeScript only (`testrun/internal/redundancy/vitestmeasure`).
-  - `test/css-text.ts` already splits a sheet into rules with their selectors and
-    declarations. A fault is one of them changed: a declaration dropped, a value
-    altered, a selector or a whole rule removed, a media query's condition flipped.
-  - The rule files read the sheet through `?raw` imports and `readFileSync`, so a
-    fault has to reach both. The WebKit files read it from disk
-    (`test/webkit/stylesheets.ts`).
-  - A case that lists every selector (`user-select: none` is forbidden on all) is
-    caught only by an ADDED declaration, so faults that add one are needed, or every
-    such case looks redundant.
+**What is left, and is not worth its own piece (2026-12-26).** The stylesheet's rule
+file, `webapp/rules/styles.rules.test.ts`, holds 656 `it` calls over `src/styles.css`.
+It cost 5.2 CPU-s a gate when each case parsed the sheet, and the sheet is parsed once a
+process since. A measurement of CSS faults was planned to judge its cases, and is
+dropped with those of ERT and shell (section 6 of the teams says why).
 
 Measured and set aside: a gate transforms modules another worktree already
 transformed, because vitest keys its module cache by the worktree's path.
@@ -868,8 +841,9 @@ Likely, to be proven by whoever takes the piece (4 is proven: "The Swift suites"
 4. The Swift suites compile `swift-protobuf` in each new worktree. `launcher` cost
    14 CPU-s at least and 96 at most, `proto` 8 and 76. No worktree but the main one
    and two others holds a `.build`.
-5. `launcher` is keyed on `conversation.v1` symbols, which it never uses, because a
-   word in its Swift sources equals a Go or TypeScript binding's name.
+5. `launcher` was keyed on `conversation.v1` symbols, which it never uses, because a
+   word in its Swift sources equals a Go or TypeScript binding's name. Fixed: a name
+   counts only in a unit that reads the generated file declaring it.
 6. `build-frontend` and `readiness` rebuilt a repository fixture and recomputed every
    system's source set for each case, with a process per step. `deploy-stamp` still
    rebuilds its fixture for each case.
@@ -889,26 +863,20 @@ Likely, to be proven by whoever takes the piece (4 is proven: "The Swift suites"
 
 | # | Piece | Decision | Who | Expected |
 | --- | --- | --- | --- | --- |
-| 1 | The script graph and the launcher's key | Narrow both. Done for the script graph. | `reuse-key-names`, a child of `test-reuse` | Most reruns of 43 harnesses |
+| 1 | The script graph and the launcher's key | Narrow both. | `reuse-key-names`, a child of `test-reuse` | Most reruns of 43 harnesses. Done |
 | 2 | The walks of the five suites that were never reused | Done: each walk is split from its cases, so the cases are reused | `reuse-harnesses`, a child of `test-reuse` | About 4,000 a week |
-| 3 | The density report | One process counts the lines | this team | 1,300 a week |
-| 4 | `launcher`, the `proto` plugin, `wifi-helper` | Keep one compiled `swift-protobuf` for the host | `swift-build-reuse` | About 3,000 a week |
-| 5 | Faults injected into shell | A measuring tool (below). Every later piece needs it. | `shell-fault-injection` | Safety |
-| 6 | `build-frontend`, `readiness`, `deploy-stamp` | Cheaper in place: one fixture copied per case, fewer processes in the shared library. Deploys run the same code. Written for the first two and the library; `deploy-stamp`'s fixture is still rebuilt per case, and `bin/build-frontend.sh` itself waits for unlanded branches. | this team | 70% of each run |
-| 7 | `requirements`, `install` | Fewer processes in the script. It must run before Go is installed, so it stays bash. Written. | this team | Half of each run |
-| 8 | `realtest`, `logs` | Move the log reader's cases to its Go tests, which exist. Decide for `realtest` after piece 5. | later | 70% of each run |
+| 3 | The density report | Done: one process counts the lines | this team | 1,300 a week |
+| 4 | `launcher`, the `proto` plugin, `wifi-helper` | Done: one compiled `swift-protobuf` is kept for the host | `swift-build-reuse` | About 3,000 a week |
+| 5 | Faults injected into shell | Dropped (section 6 of the teams): faults are put in by hand, beside each rewrite | nobody | |
+| 6 | `build-frontend`, `readiness`, `deploy-stamp` | Cheaper in place: one fixture copied per case, fewer processes in the shared library. Deploys run the same code. Done for the first two and the library; `deploy-stamp`'s fixture is still rebuilt per case, and `bin/build-frontend.sh` itself waits for unlanded branches. | this team | 70% of each run |
+| 7 | `requirements`, `install` | Fewer processes in the script. It must run before Go is installed, so it stays bash. Done. | this team | Half of each run |
+| 8 | `realtest`, `logs` | Move the log reader's cases to its Go tests, which exist. `realtest` starts no process for each field any more. | later | 70% of each run |
 | 9 | `shellcheck` | One verdict per script | `test-builds` | About 900 a week |
-| 10 | The harnesses that wait: bounce, runtime, store-reset, deploy-hook-probe, doctor, second-install | End each wait on its event, or give the script its bound | this team | 36 s of held seats a full gate |
+| 10 | The harnesses that wait: bounce, runtime, store-reset, deploy-hook-probe, doctor, second-install | Done: each wait ends on its event, or the script is given its bound | this team | 36 s of held seats a full gate |
 | 11 | The other 32 | Not worth a rewrite. Piece 1 stops nearly all their runs. | | |
 
-## How redundancy is shown for bash
+## How a rewritten shell case is proven
 
-- The tool changes one thing in a script at a time: turns a condition around, drops a
-  command, swaps `&&` and `||`, changes an exit status or a literal.
-- It first records which cases run which lines, from bash's own trace, and runs only
-  those cases against each fault. The rest cannot catch it.
-- Its answers go to the minimizer the Go and vitest measurements already use.
-- Two uses: a case goes only when the others catch all it caught, and a rewritten
-  harness must catch every fault the old one caught.
-- A faulted script can delete or stop real things, so it runs only inside the fence
-  `test-pruning` is building (`testrun/internal/redundancy/fence`), and never without it.
+By faults put in by hand: a condition turned around, a command dropped, an exit status
+or a literal changed. The rewritten harness must catch every one the old harness caught.
+A tool to do it was planned and is dropped (section 6 of the teams says why).
