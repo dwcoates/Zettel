@@ -810,7 +810,7 @@ Every card in the feed has a question-mark icon: responses, tool cards, merge bu
   - A prompt counts as answered once a response bubble or a purple-titled card has landed after the prompt.
   - Once something has answered it, `C-c C-k` only stops the turn, as before.
   - With background agents running, `C-c C-k` only stops the turn, after asking about the agents.
-  - With a background shell running, `C-c C-k` only stops the turn, and the shell keeps running.
+  - With a background shell or monitor running, `C-c C-k` only stops the turn, and the shell or monitor keeps running.
   - A prompt the vendor cannot cut away, such as one with a later prompt the feed never showed, is not rolled back. The turn is stopped anyway, the prompt stays, and the echo area says why.
   - The first prompt of a conversation rolls back like any other, including a new workspace's first prompt: the conversation becomes empty.
 - **`C-c C-k` on a held prompt that nothing has answered yet takes it back, and the turn keeps running.**
@@ -820,7 +820,7 @@ Every card in the feed has a question-mark icon: responses, tool cards, merge bu
   - Once something has landed after it, `C-c C-k` stops the turn instead, and the held prompt stays queued.
   - Prompts that another workspace's agent or the daemon queued are never taken back.
 - **`C-c C-k` pressed again, with no turn running, rolls back too.**
-  - When nothing has answered the latest prompt in the feed yet, that prompt is rolled back at once, with no question, and its words land in the input window.
+  - When nothing has answered the latest prompt in the feed yet, that prompt is rolled back at once, and its words land in the input window.
     - A prompt counts as answered once a response bubble or a purple-titled card has landed after the prompt.
   - When something has answered it, a selection list opens instead, in your completion framework.
     - It holds every prompt a rollback can reach, newest at the top.
@@ -828,7 +828,12 @@ Every card in the feed has a question-mark icon: responses, tool cards, merge bu
     - Picking one rolls back to just before it at once, keeping files.
   - With no prompt to roll back, it says there is nothing to interrupt.
   - While your workspace's sync merge is queued, it asks about the merge instead (see the merge bubble section).
-- **A rollback never asks for confirmation.**
+- **A rollback asks first only when it would stop background processes.**
+  - Rolling back restarts the agent's process, and every background shell, agent and monitor runs inside it, so all of them end.
+  - However you started the rollback, it asks "This will stop 3 background processes. Continue? (y/n)", counting shells, agents and monitors together.
+  - `y` rolls back. `n` or `C-g` does nothing at all: nothing is rolled back, and everything keeps running.
+  - If more starts before you answer, it asks again with the new number.
+- **With nothing running in the background, a rollback asks nothing.**
   - It acts at once and keeps files: only the conversation is rolled back.
   - A running turn is interrupted and queued prompts sent after that prompt are dropped.
 - **After a rollback:**
@@ -837,7 +842,7 @@ Every card in the feed has a question-mark icon: responses, tool cards, merge bu
   - the input window's previous contents are saved to its history;
   - the input window holds the rolled-back prompt's text and images, in their places, ready to edit and send again.
 - **Refusals:**
-  - If anything changed between planning the rollback and performing it (a prompt was sent or queued, a turn started or ended), the rollback is refused and nothing happens. Press the key again.
+  - If anything changed between planning the rollback and performing it (a prompt was sent or queued, a turn started), the rollback is refused and nothing happens. Press the key again.
   - If the vendor refuses to cut the conversation, nothing is rolled back and its reason is shown.
 
 ## The selected workspace across a restart

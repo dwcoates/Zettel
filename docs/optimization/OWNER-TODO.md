@@ -166,23 +166,6 @@ updated for a while.
     reading the code of the work named.
 - Waits on the answer: the Lisp function inside each stall
 - Goes ahead without it: everything else in `EDITOR.md`
-## Should rolling a prompt back say that it ends background work?
-
-- Raised by: tier moves, `prompt-tests-to-units`, 2026-12-26
-- What it is: a rollback restarts the agent's process, and every background
-  shell, agent and monitor runs inside it, so all of them end. The person is
-  never told. You ruled that stopping a turn leaves background shells running,
-  and the first `C-c C-k` now does. With no turn running, a second `C-c C-k`
-  rolls back a prompt nothing has answered at once, and so ends a shell that an
-  earlier turn started. A first press beside a background monitor alone rolls
-  back too, and ends the monitor.
-- Options:
-  - Ask first when background work is running, naming how much, as a stop does
-    for agents, and treat a monitor as a shell on the first press (recommended).
-    No work is then lost by surprise.
-  - Leave it: a rollback never asks, as you ruled for rollbacks.
-- Waits on the answer: this behavior only. Nothing is built.
-- Goes ahead without it: the stop of a turn, which leaves shells running.
 
 ## May the next merge be tested while the last deploy is still being checked?
 
