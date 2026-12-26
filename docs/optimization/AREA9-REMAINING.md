@@ -13,11 +13,9 @@ with its own.
 | `app-open-timing`, queued 2026-12-25 | `perf-startup-and-services`, `sweeps-keep-their-day` |
 | `slack-reaction-workspace-missing`, queued 2026-12-26 | nothing |
 | `store-fewer-checkpoints`, queued 2026-12-25 | `store-ledger-numbers`, and these documents |
-| `unanswered-keep-alives`, queued 2026-12-25 | nothing |
 | `last-daemon-proof`, queued 2026-12-26 | nothing |
 | `refused-prompt-keeps-retry`, queued 2026-12-26 | nothing |
 | `handover-edges`, queued 2026-12-26 | nothing |
-| `shim-idle-leaks`, queued 2026-12-26 | nothing |
 | `feed-page-tail-first`, queued 2026-12-26 | `perf-webapp-memory`, `perf-switching` |
 | `settled-subagent-start`, queued 2026-12-26: finished subagents the page refuses to draw | nothing |
 | `sidecar-drained-stays-dropped`, then `sidecar-run-endings`, queued 2026-12-26 | nothing |
@@ -50,7 +48,6 @@ To close, once nothing of the branch is missing from master:
 - `perf-webapp-memory` after `feed-page-tail-first`. `perf-switching` leads a team, so its
   closing is the owner's.
 - `sweeps-keep-their-day` after `app-open-timing`.
-- `land-session-lighter` after `land-lock-helper-errors`, which holds all its commits.
 
 Tell `perf-switching` that no pause of
 test runs stands any more.
@@ -99,11 +96,11 @@ Zettel's own processes used 0.17 to 0.22 cores and 0.06 to 0.08 W, rising throug
   evening and `sidecar-kernel-events` is queued. Measure again on a quiet night after it.
 - Four idle sessions each rose from about 0 to 0.034 cores in 18 hours and gained 5 MB an
   hour. The event-loop sampler adds a listener every 500 ms and removes none. That explains
-  the memory, and 0.008 of the 0.034 cores. Measure the rest again once `shim-idle-leaks` has
-  deployed.
+  the memory, and 0.008 of the 0.034 cores. `shim-idle-leaks` landed on 2026-12-26 at about
+  03:45: measure the rest on the first quiet night after it.
 - Found beside it: a session holds every vendor message until its query ends, because the
-  message loop races each read against one promise that lives as long as the query. Also in
-  `shim-idle-leaks`.
+  message loop races each read against one promise that lives as long as the query. The same
+  landing ends it.
 - The daemon used 0.021 cores and 10 mW.
 - On 2026-12-24 from about 21:30 to 22:00, WebKit's GPU process used 0.3 cores and 0.3 to
   0.7 W with nothing else running. Something on a shown page was animating. Cause unknown.
