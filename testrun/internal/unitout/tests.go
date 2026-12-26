@@ -245,15 +245,60 @@ func ParseVitest(suite, path, dir string) ([]Test, error) {
 	return tests, nil
 }
 
-// OfItems turns a unit's item timings (a harness group's) into tests, each
-// with the unit's OUTCOME.
-func OfItems(suite string, items map[string]float64, outcome string) []Test {
+// ofItems turns a unit's item timings into tests in name order, each passed
+// unless FAILED names it.
+func ofItems(suite string, items map[string]float64, failed map[string]bool) []Test {
 	tests := make([]Test, 0, len(items))
 	for name, secs := range items {
+		outcome := Pass
+		if failed[name] {
+			outcome = Fail
+		}
 		tests = append(tests, Test{Suite: suite, Name: name, Outcome: outcome, Seconds: secs})
 	}
 	sort.Slice(tests, func(i, j int) bool { return tests[i].Name < tests[j].Name })
 	return tests
+}
+
+// namedAfter is what each line of OUT that opens with MARKER names.
+func namedAfter(out []byte, marker string) map[string]bool {
+	named := map[string]bool{}
+	for line := range strings.SplitSeq(string(out), "\n") {
+		if name, ok := strings.CutPrefix(line, marker); ok {
+			named[name] = true
+		}
+	}
+	return named
+}
+
+// groupFailMarker opens the line a split harness (bin/lib-test-split.sh)
+// writes for a group that recorded a failing case: "TESTRUN-FAILED <group>".
+const groupFailMarker = "TESTRUN-FAILED "
+
+// ParseHarnessGroups reads a split harness chunk's report: each group of WANT
+// is one test, failed when its marker line says so. THE CHUNK'S OWN OUTCOME IS
+// NEVER ITS GROUPS': given to all of them, one group's failure made races of
+// the groups that passed beside it (2026-12-26). So a chunk whose markers
+// disagree with whether it PASSED, or name a group it was not given, names no
+// test: it is an error.
+func ParseHarnessGroups(suite string, out []byte, want []string, passed bool) ([]Test, error) {
+	items, err := ParseItemLines(out, want)
+	if err != nil {
+		return nil, err
+	}
+	failed := namedAfter(out, groupFailMarker)
+	for name := range failed {
+		if _, ok := items[name]; !ok {
+			return nil, fmt.Errorf("unitout: the harness failed group %q, which the chunk was not given", name)
+		}
+	}
+	switch {
+	case passed && len(failed) > 0:
+		return nil, fmt.Errorf("unitout: the harness passed, but says %d of its groups failed", len(failed))
+	case !passed && len(failed) == 0:
+		return nil, fmt.Errorf("unitout: the harness failed, but says none of its groups %v did", want)
+	}
+	return ofItems(suite, items, failed), nil
 }
 
 // sourceFailMarker opens the line a source check (bin/byte-compile.sh,
@@ -267,18 +312,9 @@ func ParseSourceCheck(suite string, out []byte, want []string) ([]Test, error) {
 	if err != nil {
 		return nil, err
 	}
-	failed := map[string]bool{}
-	for line := range strings.SplitSeq(string(out), "\n") {
-		if f, ok := strings.CutPrefix(line, sourceFailMarker); ok {
-			failed[f] = true
-		}
-	}
-	tests := OfItems(suite, items, Pass)
+	tests := ofItems(suite, items, namedAfter(out, sourceFailMarker))
 	for i := range tests {
 		tests[i].File = tests[i].Name
-		if failed[tests[i].Name] {
-			tests[i].Outcome = Fail
-		}
 	}
 	return tests, nil
 }

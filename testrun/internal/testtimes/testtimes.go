@@ -5,8 +5,8 @@
 // Each test is as fine as its runner reports out of the box: every `go test`
 // test and subtest (its -v result line), every ERT test (its batch result
 // line), every vitest test (testrun/vitest/items-reporter.mjs's tests file),
-// and every harness group (its TESTRUN-ITEM line). A test's outcome is its
-// own where the runner says it (pass, fail, skip), and its unit's otherwise.
+// and every harness group (its TESTRUN-ITEM line, with a TESTRUN-FAILED line for one that
+// failed). A test's outcome is its own (pass, fail, skip), never its unit's.
 //
 // THE PUSH IS THE MERGE QUEUE'S. A run pushes only when the environment names
 // a metrics root and a trigger (EnvRoot, EnvTrigger), which only the merge
