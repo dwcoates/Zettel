@@ -494,10 +494,14 @@ func (d *DB) applyEntry(ctx context.Context, tx *sql.Tx, base logging.Fields, r 
 		return nil
 	}
 
-	if held, err = lostOverEnding(r, prior); err != nil {
+	ending, err := lostOverEnding(r, prior)
+	if err != nil {
 		return d.refuse(fields, err)
 	}
-	if held {
+	if ending != nil {
+		if err := d.closeOnHeldEnding(ctx, tx, ending, now); err != nil {
+			return d.refuse(fields, err)
+		}
 		result.Absorbed++
 		info := fields
 		info.Level = "info"

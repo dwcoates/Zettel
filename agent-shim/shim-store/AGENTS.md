@@ -936,8 +936,12 @@ and not something this change touches.
   recorded terminal and `ended_at_ms` stand. The sidecar asks
   `GetRunSettlements` before tracking, so this is an INVARIANT VIOLATION and the
   server records it at ERROR, not at the warn an ordinary malformed request
-  gets. A LOST over a live row, a stream-plane LOST, and a non-LOST file
-  terminal are untouched.
+  gets. A LOST over a live row and a non-LOST file terminal are untouched.
+  A STREAM-plane LOST of a subagent whose own row says how it ended is absorbed
+  instead (`lostOverEnding`): a revived shim closes the live work it read, and the
+  shim it replaced may have stored the ending since. A `detached_work` row still
+  live then, opened by an announcement that landed behind the ending, is closed
+  with that ending (`closeOnHeldEnding`).
 - **ONLY WHAT IS RENDERED IS STORED** (owner ruling 2026-09-23). A run's output
   is ONE rendered-tail row (`AgentBash.tail`) every write supersedes, and a
   tail longer than conversation.v1 `AGENT_BASH_TAIL_CAP_BYTES` — the one

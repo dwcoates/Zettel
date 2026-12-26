@@ -1,8 +1,11 @@
 package db
 
 import (
+	"database/sql"
 	"errors"
 	"testing"
+
+	"google.golang.org/protobuf/proto"
 
 	conversationv1 "zettel/proto/conversation/v1"
 	storev1 "zettel/proto/store/v1"
@@ -143,6 +146,56 @@ func TestALateStreamPlaneLostOfASubagentIsAppliedOnlyOverARunWithNoEnding(t *tes
 				t.Fatalf("stored write = %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+// An announcement that lands behind its run's terminal opens the run live, and the
+// revived shim's LOST is what closes it.
+func TestALateStreamPlaneLostClosesARunAnnouncedAfterItEnded(t *testing.T) {
+	// Arrange
+	d, _ := newStore(t)
+	writeOK(t, d, pageEntry("w-ended", "activity:toolu_sub", "main", frameItem(activityFrame("main", "toolu_sub", subagentSuccess("toolu_sub")))))
+	writeOK(t, d, pageEntry("w-announced", "detached:work-1", "main",
+		frameItem(detachedFrame("main", detachedWork("work-1", "toolu_sub", causeRequestedArm(), subagentKind("toolu_sub"))))))
+	if got := scalar[int](t, d, `SELECT count(*) FROM detached_work WHERE ended_at_ms IS NULL`); got != 1 {
+		t.Fatalf("precondition: %d live run(s), want the announced one", got)
+	}
+	lost := fileSubagentLost("w-lost", "toolu_sub")
+	lost.Plane, lost.ConversionVersion = pageEntry("w-lost", "u", "main", nil).GetPlane(), nil
+
+	// Act
+	writeOK(t, d, lost)
+
+	// Assert
+	if got := scalar[sql.NullInt64](t, d, `SELECT ended_at_ms FROM detached_work WHERE origin_unit = 'toolu_sub'`); got.Int64 != testNow {
+		t.Fatalf("ended_at_ms = %v, want %d", got, testNow)
+	}
+	recorded := &conversationv1.AgentFrame{}
+	if err := proto.Unmarshal(scalar[[]byte](t, d, `SELECT terminal FROM detached_work WHERE origin_unit = 'toolu_sub'`), recorded); err != nil {
+		t.Fatalf("decoding the recorded terminal: %v", err)
+	}
+	if recorded.GetUpdate().GetActivity().GetSubagent().GetSuccess() == nil {
+		t.Fatalf("terminal = %v, want the run's own ending", recorded)
+	}
+}
+
+func TestCloseOnHeldEndingReportsAStorageFailure(t *testing.T) {
+	// Arrange: a transaction already ended fails the lookup.
+	d, _ := newStore(t)
+	tx, err := d.sql.Begin()
+	if err != nil {
+		t.Fatalf("begin: %v", err)
+	}
+	if err := tx.Rollback(); err != nil {
+		t.Fatalf("rollback: %v", err)
+	}
+
+	// Act
+	err = d.closeOnHeldEnding(ctx(), tx, activityFrame("main", "toolu_sub", subagentSuccess("toolu_sub")), testNow)
+
+	// Assert
+	if !errors.Is(err, ErrStorage) {
+		t.Fatalf("err = %v, want ErrStorage", err)
 	}
 }
 
