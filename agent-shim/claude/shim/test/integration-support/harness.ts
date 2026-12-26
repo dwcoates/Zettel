@@ -60,29 +60,12 @@ export const PACKAGE_ROOT = path.resolve(here, "..", "..");
 export const SHIM_BUNDLE = path.join(PACKAGE_ROOT, "dist", "main.js");
 
 /**
- * The REAL `shim-lock` binary, built beside the bundle by `pretest:integration`.
- *
- * The kernel claim is a child process (agent-shim/shim-lock) because Node
- * cannot take a flock, so a spawned shim here takes REAL locks with the REAL
- * holder — the override exists so it is the binary this checkout just built
- * rather than whatever is deployed on the machine.
- */
-export const SHIM_LOCK_BINARY = path.join(PACKAGE_ROOT, "dist", "shim-lock");
-
-/**
  * The lock holder every spawn here uses unless it asks for the real one: a
  * stand-in speaking `shim-lock`'s protocol with no kernel lock behind it
  * (shim-lock-stand-in.sh). The cases about the lock itself pass
- * `ZETTEL_SHIM_LOCK_BIN: SHIM_LOCK_BINARY`.
+ * `ZETTEL_SHIM_LOCK_BIN: SHIM_LOCK_BINARY` (shim-lock-binary.ts).
  */
 export const STAND_IN_LOCK_BINARY = path.join(PACKAGE_ROOT, "test", "integration-support", "shim-lock-stand-in.sh");
-
-/**
- * The REAL `vendor-holder` binary, built beside the bundle by
- * `pretest:integration`. A spawned shim here runs the mocked vendor, which is
- * no process to hold, so only test/integration/held-child.test.ts uses it.
- */
-export const VENDOR_HOLDER_BINARY = path.join(PACKAGE_ROOT, "dist", "vendor-holder");
 
 /** The build identity every spawned shim reports on `SessionStarted`. */
 export const ITEST_BUILD_SHA = "itest";
