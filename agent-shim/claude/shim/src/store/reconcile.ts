@@ -641,10 +641,13 @@ function statedAgent(agent: conversationv1.AgentId | undefined): conversationv1.
   return agent === undefined || agent.value === "" ? undefined : agent;
 }
 
+/** The units whose runs live inside the CLI process, so they end with it. */
+export type InProcessUnit = "subagent" | "sendMessage" | "monitor";
+
 /** What a revived shim does with one live item, decided by where it ran. */
 export type RevivalFate =
   /** It ran inside the replaced CLI process, so it ended with it: close it. */
-  | { readonly kind: "in_process"; readonly unit: string }
+  | { readonly kind: "in_process"; readonly unit: InProcessUnit }
   /** It is its own OS process writing its own spool: leave it for the sidecar. */
   | { readonly kind: "spool"; readonly unit: string }
   /** Nothing in the record states its kind: it cannot be judged, so it is left live. */
@@ -754,7 +757,10 @@ export function findMonitorCall(
  * rebuilt from what the row restates, and every field comes from the record:
  *
  * - a subagent's prompt rides every arm, and its created agent is the arm's
- *   own statement or the minting rule (the spawn's id IS the agent's);
+ *   own statement or the minting rule (the spawn's id IS the agent's). An arm
+ *   naming another agent reaches here only beside an announcement that shows
+ *   the row to be the spawn's own; without one it is a resumed run's
+ *   (`unitRows`);
  * - a shell's command rides its settle arms, else `bashStart` (the run's own
  *   start row, which the caller reads from the run's stored rows);
  * - a monitor's call rides its settle arms;

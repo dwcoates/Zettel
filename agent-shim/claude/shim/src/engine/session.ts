@@ -75,6 +75,7 @@ import {
   describeVendorTaskAnswer,
   NESTED_SPAWN_RECORD_BOUND_MS,
   NESTED_SPAWN_RECORD_MEASURED_MS,
+  type VendorTaskPairing,
 } from "../store/locator.js";
 import type { AgentPageSession, PersistEntry, Persistence, RecordPlace } from "../store/persistence.js";
 import {
@@ -95,6 +96,7 @@ import {
   findUnit,
   holdsUnitRow,
   resumedAgentAnnouncement,
+  type InProcessUnit,
   revivalFate,
   resumedRecipient,
   stoppedBashTerminal,
@@ -8225,6 +8227,14 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     vendorTaskId: string,
     site: "announcement" | "restore" | "permission",
   ): Promise<conversationv1.AgentId | undefined> {
+    return (await vendorTaskFromStore(vendorTaskId, site))?.agent;
+  }
+
+  /** The whole pairing {@link agentFromStore} takes the agent of. */
+  async function vendorTaskFromStore(
+    vendorTaskId: string,
+    site: "announcement" | "restore" | "permission",
+  ): Promise<VendorTaskPairing | undefined> {
     const answer = await deps.persistence.agentByVendorTask(requireIdentity().agentId, vendorTaskId);
     deps.fold.learnTaskAgent(vendorTaskId, answer);
     if (answer.kind === "found") {
@@ -8232,7 +8242,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
         { task_id: vendorTaskId, agent: answer.agent.value, site },
         "the store named the agent a vendor task is running",
       );
-      return answer.agent;
+      return answer;
     }
     LOGGER.error(
       { task_id: vendorTaskId, site, detail: describeVendorTaskAnswer(answer) },
@@ -8599,7 +8609,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
               { work_id: work.value, owner: owner.value, kind: fate.unit, reason: "the CLI process that ran it was replaced" },
               "closed live work that ran inside the CLI process: the CLI process that ran it was replaced",
             );
-            closing.push(await closingInProcessWork(owner, book, run, item));
+            closing.push(await closingInProcessWork(owner, book, run, fate.unit));
             continue;
         }
       }
@@ -9570,41 +9580,52 @@ export function createEngine(deps: EngineDeps): SessionEngine {
 
   /**
    * The closing row of one live item that ran INSIDE the replaced CLI process,
-   * in the vocabulary of the unit the record holds: a monitor's ended arm, or
-   * a subagent run's lost terminal. A run a send resumed is closed on its OWN
-   * row (`resumed-run:<send>`), never on the send's card, and restates the
-   * prompt and the agent that row, or the run's announcement, holds.
+   * in the vocabulary of the unit it is judged to be ({@link revivalFate}): a
+   * monitor's ended arm, or a subagent run's lost terminal. A run a send
+   * resumed is closed on its OWN row (`resumed-run:<send>`), never on the
+   * send's card, and restates the prompt and the agent that row, or the run's
+   * announcement, or else the store's record of the resumed agent, holds.
    */
   async function closingInProcessWork(
     agentId: conversationv1.AgentId,
     book: readonly conversationv1.HistoryEntryAt[],
     run: conversationv1.AgentActivityId,
-    item: conversationv1.AgentActivity["item"] | undefined,
+    unit: InProcessUnit,
   ): Promise<PersistEntry> {
-    if (item?.case === "monitor") return closingMonitorTerminal(agentId, run, findMonitorCall(book, run));
+    if (unit === "monitor") return closingMonitorTerminal(agentId, run, findMonitorCall(book, run));
     const recorded = recordedSubagentRun(book, run);
-    const agent = recorded.agent ?? (recorded.resumed ? await agentOfResumingSend(book, run) : undefined);
+    const paired = recorded.resumed && recorded.agent === undefined ? await agentOfResumingSend(book, run) : undefined;
+    if (!recorded.resumed && recorded.agent === undefined && findRunItem(book, run) === undefined) {
+      LOGGER.error(
+        { work_id: run.value, agent: agentId.value, detail: "the book holds no row of the run, and its announcement names no agent" },
+        "a live subagent run the record names no agent for is closed as its spawn's, under the agent the minting rule names",
+      );
+    }
     return closingSubagentTerminal(
       agentId,
       run,
       subagentRunUpsertKey(run, recorded.resumed),
-      { agent: agent ?? subagentId(run.value), prompt: recorded.prompt },
+      {
+        agent: recorded.agent ?? paired?.agent ?? subagentId(run.value),
+        prompt: recorded.prompt ?? paired?.commission,
+      },
     );
   }
 
   /**
-   * The agent a SEND resumed, as the store pairs it with the recipient the
-   * send's own row states: the last place that names it, asked only when
-   * neither the run's row nor its announcement does. Undefined, recorded at
-   * ERROR, when the send states no recipient or the store names no agent.
+   * The agent a SEND resumed and what it was commissioned with, as the store
+   * pairs them with the recipient the send's own row states: the last place
+   * that names the agent, asked only when neither the run's row nor its
+   * announcement does. Undefined, recorded at ERROR, when the send states no
+   * recipient or the store names no agent.
    */
   async function agentOfResumingSend(
     book: readonly conversationv1.HistoryEntryAt[],
     run: conversationv1.AgentActivityId,
-  ): Promise<conversationv1.AgentId | undefined> {
+  ): Promise<VendorTaskPairing | undefined> {
     const recipient = resumedRecipient(book, create(conversationv1.DetachedWorkIdSchema, { value: run.value }));
-    const agent = recipient.kind === "locator" ? await agentFromStore(recipient.vendorTaskId, "restore") : undefined;
-    if (agent === undefined) {
+    const paired = recipient.kind === "locator" ? await vendorTaskFromStore(recipient.vendorTaskId, "restore") : undefined;
+    if (paired === undefined) {
       LOGGER.error(
         {
           work_id: run.value,
@@ -9617,7 +9638,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
         "the agent a send resumed could not be named; its run is closed under the send's own id",
       );
     }
-    return agent;
+    return paired;
   }
 
   /**

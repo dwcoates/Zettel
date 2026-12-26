@@ -100,6 +100,28 @@ function recordedSpawnBeat(): conversationv1.AgentSubagent {
   });
 }
 
+/** RUN's own announcement, naming the agent its spawn mints. */
+function spawnAnnouncement(): conversationv1.HistoryEntryAt {
+  return create(conversationv1.HistoryEntryAtSchema, {
+    at: create(conversationv1.HistoryPointerSchema, { value: "2" }),
+    entry: create(conversationv1.HistoryEntrySchema, {
+      entry: {
+        case: "agentFrame",
+        value: create(conversationv1.AgentFrameSchema, {
+          agentId: BOOK,
+          result: {
+            case: "detachedWork",
+            value: create(conversationv1.AgentDetachedWorkSchema, {
+              work: create(conversationv1.DetachedWorkIdSchema, { value: RUN.value }),
+              kind: detachedWorkKind({ kind: "subagent", agent: subagentId(RUN.value), commission: undefined }),
+            }),
+          },
+        }),
+      },
+    }),
+  });
+}
+
 /** The closing of RUN over a book whose one row of it is `recorded`, as the engine makes it. */
 function closeRecorded(
   plane: Awaited<ReturnType<typeof reconciler>>["reconciler"],
@@ -1440,8 +1462,8 @@ describe("announceLiveWork for the non-shell kinds", () => {
       }),
     });
 
-    // Act.
-    const kind = announceLiveWork([entry], [HANDLE], BOOK)[0]?.kind?.kind;
+    // Act: the announcement is what shows the row to be the spawn's own.
+    const kind = announceLiveWork([entry, spawnAnnouncement()], [HANDLE], BOOK)[0]?.kind?.kind;
 
     // Assert.
     expect(kind?.case === "subagent" ? kind.value.agentId?.value : "").toBe("toolu_spawn");
@@ -1603,8 +1625,8 @@ describe("announceLiveWork for a unit whose row moved past its start", () => {
       }),
     };
 
-    // Act.
-    const work = startOf(announceLiveWork([recordedAt(settled)], [HANDLE], BOOK));
+    // Act: the announcement is what shows the row to be the spawn's own.
+    const work = startOf(announceLiveWork([recordedAt(settled), spawnAnnouncement()], [HANDLE], BOOK));
 
     // Assert.
     const start = work?.case === "subagent" && work.value.result.case === "start" ? work.value.result.value : undefined;

@@ -1935,8 +1935,8 @@ serves one on every entry it hands out.
     so the send's card is never written over. The closing restates the agent
     and the prompt of the run's row, else of its announcement
     (`recordedSubagentRun`). When neither names the agent of a resumed run, the
-    store is asked for it, and a run it names none for is closed under the
-    send's id, at ERROR.
+    store is asked for it and its commission, and a run it names none for is
+    closed under the send's id, at ERROR.
   - SPOOL-BACKED work (a shell: its own OS process writing its `b*` spool) is
     NEVER given a terminal by the shim at `StartSession`. It stays live and is
     re-announced; its terminal is the sidecar's (an `EXIT=` row, or the

@@ -36,18 +36,20 @@ import type { ReadRetryOptions } from "./retry.js";
 
 const LOGGER = bindLog("shim.store.locator", { component: "shim-store-locator", operation: "shim.store.locator" });
 
+/** The agent the store pairs a vendor task locator with. */
+export interface VendorTaskPairing {
+  readonly agent: conversationv1.AgentId;
+  /**
+   * What the agent was commissioned with, as the store recorded it from its
+   * spawn start (`GetAgentByVendorTaskSuccess.commission`); `undefined` when
+   * the record holds the agent's lineage but no start.
+   */
+  readonly commission: conversationv1.AgentSubagentPrompt | undefined;
+}
+
 /** What the store said about one vendor task locator. THE KIND IS THE ANSWER. */
 export type VendorTaskAnswer =
-  | {
-      readonly kind: "found";
-      readonly agent: conversationv1.AgentId;
-      /**
-       * What the agent was commissioned with, as the store recorded it from its
-       * spawn start (`GetAgentByVendorTaskSuccess.commission`); `undefined` when
-       * the record holds the agent's lineage but no start.
-       */
-      readonly commission: conversationv1.AgentSubagentPrompt | undefined;
-    }
+  | ({ readonly kind: "found" } & VendorTaskPairing)
   | { readonly kind: "not_found" }
   | { readonly kind: "failed"; readonly detail: string };
 

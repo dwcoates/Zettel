@@ -8885,6 +8885,41 @@ describe("GetLiveWork reconciliation", () => {
     expect(activity?.item.case === "monitor" ? activity.item.value.result.case : undefined).toBe("ended");
   });
 
+  it("closes an item its announcement states is a monitor with its ended arm, with no unit row in the book", async () => {
+    // Arrange.
+    const h = revivedOver("toolu_mon", [
+      recordedAnnouncement("toolu_mon", { case: "monitor", value: create(conversationv1.DetachedWorkKindMonitorSchema, {}) }),
+    ]);
+
+    // Act.
+    await started(h);
+
+    // Assert.
+    const closing = h.persistence.buffered.find((entry) => entry.upsertKey === "activity:toolu_mon");
+    const frame = closing?.item.kind === "frame" ? closing.item.frame : undefined;
+    const activity = frame?.result.case === "update" && frame.result.value.update.case === "activity" ? frame.result.value.update.value : undefined;
+    expect(activity?.item.case === "monitor" ? activity.item.value.result.case : activity?.item.case).toBe("ended");
+  });
+
+  it("records at ERROR a subagent run it closes though nothing in the book names its agent", async () => {
+    // Arrange.
+    const h = revivedOver("toolu_sub", [
+      recordedAnnouncement("toolu_sub", { case: "subagent", value: create(conversationv1.DetachedWorkKindSubagentSchema, {}) }),
+    ]);
+    const before = logSinkMark();
+
+    // Act.
+    await started(h);
+
+    // Assert.
+    const message =
+      "a live subagent run the record names no agent for is closed as its spawn's, under the agent the minting rule names";
+    expect([
+      logLevelFor(before, message),
+      h.persistence.buffered.some((entry) => entry.upsertKey === "activity:toolu_sub"),
+    ]).toEqual(["error", true]);
+  });
+
   it("closes an item its announcement states is a subagent, with no unit row in the book", async () => {
     // Arrange.
     const h = revivedOver("toolu_sub", [
@@ -18461,6 +18496,22 @@ describe("a subagent resumed by a send whose spawn this process never saw", () =
     // Assert.
     const failure = runClosing(h);
     expect([failure?.cause.case, failure?.createdAgentId?.value]).toEqual(["lost", "toolu_spawn"]);
+  });
+
+  it("restates the commission the store holds when neither the run's row nor its announcement does", async () => {
+    // Arrange.
+    const h = restoredHarness();
+    h.persistence.vendorTasks.set(LOCATOR, {
+      kind: "found",
+      agent: SPAWN,
+      commission: create(conversationv1.AgentSubagentPromptSchema, { text: "sweep the docs" }),
+    });
+
+    // Act.
+    await started(h);
+
+    // Assert.
+    expect(runClosing(h)?.prompt?.text).toBe("sweep the docs");
   });
 
   it("leaves the send's own card alone when it closes the run the send resumed", async () => {
