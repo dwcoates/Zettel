@@ -51,9 +51,9 @@ func describeFinishRefusal(ws string, e *zettelv1.FinishWorkspaceError) (string,
 	case *zettelv1.FinishWorkspaceError_AlreadyDeploying:
 		return fmt.Sprintf("%s's deploy is already running", ws), nil
 	case *zettelv1.FinishWorkspaceError_VersionIncrementRequired:
-		return fmt.Sprintf("%s lands on a versioned main branch; finish it again with -version-part minor or patch and -changelog-line TEXT", ws), nil
+		return fmt.Sprintf("%s lands on a versioned main branch; finish it again with -changelog-line TEXT", ws), nil
 	case *zettelv1.FinishWorkspaceError_VersionIncrementUnexpected:
-		return fmt.Sprintf("%s does not land on a versioned main branch; finish it again without -version-part or -changelog-line", ws), nil
+		return fmt.Sprintf("%s does not land on a versioned main branch; finish it again without -changelog-line or -major", ws), nil
 	case *zettelv1.FinishWorkspaceError_HasOpenChildren:
 		if len(r.HasOpenChildren.Children) == 0 {
 			return fmt.Sprintf("%s has workspaces landing into it whose merges stand in the queue (%s); land or discard those merges before finishing it", ws, refDirs(r.HasOpenChildren.GetLandingInto())), nil

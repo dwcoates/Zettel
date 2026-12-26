@@ -938,12 +938,12 @@ type DeployLocalMerge struct {
 	// always states its test step, and a repository with no test runner the
 	// daemon drives says so with `untested`.
 	Tests *DeployLocalMergeTests `protobuf:"bytes,1,opt,name=tests,proto3" json:"tests,omitempty"`
-	// Present when the repository versions its landings: a landing in the
-	// repository's MAIN worktree carries a `minor` or `patch` increment, which an
-	// agent's request must state (zettel.v1.MergeWorkspaceVersionIncrement)
-	// and the landing tags as the next `MAJOR.MINOR.PATCH`. A landing elsewhere
-	// (a child into its parent's worktree) never carries one. UNSET when the
-	// repository is not versioned, and no request may carry an increment.
+	// Present when the repository versions its landings: every landing in the
+	// repository's MAIN worktree is tagged the next `MAJOR.MINOR.PATCH`, and an
+	// agent's request gives its changelog line
+	// (zettel.v1.MergeWorkspaceVersionIncrement). A landing elsewhere (a child
+	// into its parent's worktree) is never tagged. UNSET when the repository is
+	// not versioned, and no request may give a changelog line or a major.
 	VersionTag    *DeployVersionTag `protobuf:"bytes,2,opt,name=version_tag,json=versionTag,proto3,oneof" json:"version_tag,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1174,7 +1174,8 @@ func (*DeployTestsUntested) Descriptor() ([]byte, []int) {
 }
 
 // The repository versions its landings. No fields: which increment a landing
-// carries is the request's to state.
+// moves is decided by the daemon from what it changes
+// (zettel.v1.MergeWorkspaceVersionIncrement).
 type DeployVersionTag struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields

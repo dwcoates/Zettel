@@ -71,6 +71,7 @@ func TestNextMovesThePartAndResetsWhatFollows(t *testing.T) {
 		{name: "minor resets patch", from: Version{0, 4, 7}, part: Minor, want: "0.5.0"},
 		{name: "patch keeps minor", from: Version{0, 4, 7}, part: Patch, want: "0.4.8"},
 		{name: "minor past nine", from: Version{1, 9, 0}, part: Minor, want: "1.10.0"},
+		{name: "major resets minor and patch", from: Version{0, 4, 7}, part: Major, want: "1.0.0"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -106,6 +107,7 @@ func TestSplitConcatenatesToTheTag(t *testing.T) {
 	}{
 		{name: "minor", v: Version{0, 5, 0}, part: Minor, leading: "0.", incremented: "5", trailing: ".0"},
 		{name: "patch", v: Version{0, 4, 8}, part: Patch, leading: "0.4.", incremented: "8", trailing: ""},
+		{name: "major", v: Version{2, 0, 0}, part: Major, leading: "", incremented: "2", trailing: ".0.0"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -123,7 +125,7 @@ func TestSplitConcatenatesToTheTag(t *testing.T) {
 	}
 }
 
-func TestParsePartRoundTripsAndRefusesMajor(t *testing.T) {
+func TestParsePartRoundTripsEveryPart(t *testing.T) {
 	tests := []struct {
 		name string
 		in   string
@@ -132,7 +134,8 @@ func TestParsePartRoundTripsAndRefusesMajor(t *testing.T) {
 	}{
 		{name: "minor", in: "minor", want: Minor},
 		{name: "patch", in: "patch", want: Patch},
-		{name: "major is not a part", in: "major", err: true},
+		{name: "major", in: "major", want: Major},
+		{name: "an unknown word", in: "huge", err: true},
 		{name: "empty", in: "", err: true},
 	}
 	for _, tt := range tests {
@@ -146,6 +149,59 @@ func TestParsePartRoundTripsAndRefusesMajor(t *testing.T) {
 			}
 			if !tt.err && got.String() != tt.in {
 				t.Fatalf("%v.String() = %q, want %q", got, got.String(), tt.in)
+			}
+		})
+	}
+}
+
+func TestPartForReadsWhichPartALandingMovesFromItsPaths(t *testing.T) {
+	tests := []struct {
+		name  string
+		paths []string
+		major bool
+		want  Part
+	}{
+		{name: "a proto edited, added or removed", paths: []string{"daemon/x.go", "proto/src/zettel/v1/a.proto"}, want: Minor},
+		{name: "a proto renamed to another proto", paths: []string{"proto/a.proto", "proto/b.proto"}, want: Minor},
+		{name: "a proto renamed away from proto", paths: []string{"proto/a.proto", "proto/a.txt"}, want: Minor},
+		{name: "a file renamed into a proto", paths: []string{"proto/a.txt", "proto/a.proto"}, want: Minor},
+		{name: "generated bindings alone", paths: []string{"proto/gen/go/a.pb.go", "proto/gen/ts/a_pb.ts"}, want: Patch},
+		{name: "no proto", paths: []string{"daemon/x.go", "docs/proto.md"}, want: Patch},
+		{name: "nothing changed", want: Patch},
+		{name: "a major asked for over a proto change", paths: []string{"proto/a.proto"}, major: true, want: Major},
+		{name: "a major asked for over none", paths: []string{"daemon/x.go"}, major: true, want: Major},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			got := PartFor(tt.paths, tt.major)
+
+			// Assert
+			if got != tt.want {
+				t.Fatalf("PartFor(%q, %v) = %s, want %s", tt.paths, tt.major, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestMovedPartReadsWhatAVersionsOwnNumbersSay(t *testing.T) {
+	tests := []struct {
+		name string
+		v    Version
+		want Part
+	}{
+		{name: "a patch", v: Version{0, 4, 8}, want: Patch},
+		{name: "a minor", v: Version{0, 5, 0}, want: Minor},
+		{name: "a major", v: Version{2, 0, 0}, want: Major},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			got := tt.v.MovedPart()
+
+			// Assert
+			if got != tt.want {
+				t.Fatalf("%v.MovedPart() = %s, want %s", tt.v, got, tt.want)
 			}
 		})
 	}

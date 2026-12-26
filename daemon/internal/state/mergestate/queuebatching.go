@@ -292,9 +292,11 @@ type BatchMember struct {
 	Base        string `json:"base,omitempty"`
 	Head        string `json:"head,omitempty"`
 	MergeCommit string `json:"merge_commit,omitempty"`
-	// Part and ChangelogLine are how the merge moves the version, empty for one
-	// whose request named neither.
-	Part          string `json:"part,omitempty"`
+	// Major and ChangelogLine are what the merge's request said about the
+	// version (VersionIncrement): no major and no line for one that said
+	// nothing. An earlier build's record also holds the part its agent named,
+	// which is not read.
+	Major         bool   `json:"major,omitempty"`
 	ChangelogLine string `json:"changelog_line,omitempty"`
 	// EnqueuedAt is when the merge joined its queue.
 	EnqueuedAt time.Time `json:"enqueued_at"`

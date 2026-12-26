@@ -1,15 +1,22 @@
-// merge_version_increment.proto — how a deploy into a VERSIONED repository
-// moves its version, and the refusals about it. Shared by every way a deploy is
-// asked for: a workspace finishing (FinishWorkspace).
+// merge_version_increment.proto — what a deploy into a VERSIONED repository
+// says about its version, and the refusals about it. Shared by every way a
+// deploy is asked for: a workspace finishing (FinishWorkspace).
 //
-// WHICH DEPLOYS CARRY ONE. A repository is versioned when its deploy config
-// (repoconfig.v1.DeployLocalMerge.version_tag) says so. A deploy that lands on
-// such a repository's main branch, in its main worktree, and was asked for by a
-// workspace's agent must carry an increment, and is refused as
-// `version_increment_required` without it; one the user asks for may carry it
-// and lands untagged without it. A deploy anywhere else WITH one -- an
-// unversioned repository, or a child landing into its parent's worktree -- is
-// refused as `version_increment_unexpected`.
+// WHO DECIDES THE INCREMENT. The daemon does, when the merge lands: a landing
+// whose own changes add, change, remove or rename a `.proto` file moves MINOR,
+// and every other landing moves PATCH. Generated bindings alone do not count.
+// No request states minor or patch. MAJOR is the one increment a request may
+// state, and only when the human asked for a major version.
+//
+// WHICH DEPLOYS CARRY THIS MESSAGE. A repository is versioned when its deploy
+// config (repoconfig.v1.DeployLocalMerge.version_tag) says so, and every
+// landing on such a repository's main branch is tagged. A deploy that lands
+// there and was asked for by a workspace's agent must carry the message, for
+// its changelog line, and is refused as `version_increment_required` without
+// it; one the user asks for may carry it, and without it the tag's line is the
+// landed branch's. A deploy anywhere else WITH one -- an unversioned
+// repository, or a child landing into its parent's worktree -- is refused as
+// `version_increment_unexpected`.
 
 syntax = "proto3";
 
@@ -17,36 +24,34 @@ package zettel.v1;
 
 option go_package = "zettel/proto/zettel/v1;zettelv1";
 
-// One merge's move of Zettel's version. The queue creates the version's
+// What one merge says about Zettel's version. The queue creates the version's
 // annotated tag on the merge commit as part of the landing step itself, right
 // after the target moves to it; a restart that finds the target already on
 // the merge commit finishes that step, tag included, so a landed merge never
-// stays without the tag it asked for. The tag is bare `MAJOR.MINOR.PATCH`,
-// with no `v` prefix. A MAJOR increment is not offered: the major version
-// moves only by a human tagging master by hand, as a judgment of the
-// product's maturity rather than a marker of breaking change. A breaking
-// change landed through the queue is a minor increment.
+// stays without its tag. The tag is bare `MAJOR.MINOR.PATCH`, with no `v`
+// prefix.
 message MergeWorkspaceVersionIncrement {
-  // Which part of the version moves. REQUIRED: unset is refused as invalid.
-  oneof increment {
-    MergeWorkspaceVersionIncrementMinor minor = 1;
-    MergeWorkspaceVersionIncrementPatch patch = 2;
-  }
+  // Tags 1 and 2 (`minor` and `patch`) are RETIRED: the daemon decides them
+  // from what the landing changes.
+  reserved 1, 2;
+  reserved "minor", "patch";
   // One line for the changelog, in the voice of a release note ("Merges
   // record a version tag"). It becomes the annotation message of the
   // version's tag, which is where the changelog is read from. REQUIRED:
   // blank, or containing a newline, is refused as invalid.
   string changelog_line = 3;
+  // PRESENT when the human asked for a major version: MAJOR goes up by one
+  // and MINOR and PATCH reset to zero, whatever the landing changes. UNSET
+  // leaves the increment to the daemon.
+  optional MergeWorkspaceVersionIncrementMajor major = 4;
 }
-// A new capability or a changed behavior, breaking or not: MINOR goes up by
-// one and PATCH resets to zero.
-message MergeWorkspaceVersionIncrementMinor {}
-// A fix or internal change with no new capability: PATCH goes up by one.
-message MergeWorkspaceVersionIncrementPatch {}
+// The human asked for a major version.
+message MergeWorkspaceVersionIncrementMajor {}
 
-// The increment a merge onto Zettel's master must carry is missing.
+// The changelog line a merge onto Zettel's master must carry is missing.
 message MergeWorkspaceVersionIncrementRequired {}
-// Why a supplied increment does not belong on this merge. Exactly one is set.
+// Why a supplied changelog line or major does not belong on this merge.
+// Exactly one is set.
 message MergeWorkspaceVersionIncrementUnexpected {
   oneof reason {
     // The target repository's deploy config versions nothing: it has no local

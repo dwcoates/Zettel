@@ -100,7 +100,7 @@ func (o *orchestrator) Enqueue(ctx context.Context, req Request) error {
 		}
 	}
 	if v := req.Source.Version; v != nil {
-		fields["version_part"] = v.Part.String()
+		fields["version_major"] = v.Major
 	}
 	// THE REPOSITORY'S DEPLOY CONFIG DECIDES WHAT THE DEPLOY DOES, so a
 	// repository that states none, or an unusable one, refuses the request
@@ -115,7 +115,7 @@ func (o *orchestrator) Enqueue(ctx context.Context, req Request) error {
 		return err
 	}
 	// A DEPLOY ONTO A VERSIONED REPOSITORY'S MAIN BRANCH MOVES ITS VERSION, and
-	// no other deploy does (checkVersion).
+	// no other deploy says anything about it (checkVersion).
 	if err := checkVersion(ws, req, deploy); err != nil {
 		logRefusal(log, op, logsite.Msg("refused a deploy request for its version increment"), fields, err)
 		return err

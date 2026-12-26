@@ -5,7 +5,7 @@
 # workspace's agent has paused the queue before landing
 # (metaprompt-queue-bypass.md); this script gates and lands.
 #
-# Usage: land-direct.sh [--gated-at COMMIT] REPO PART LINE BRANCH
+# Usage: land-direct.sh [--gated-at COMMIT] [--major] REPO LINE BRANCH
 #   --gated-at COMMIT: the caller's own full suite already passed on BRANCH at
 #   COMMIT (the daemon's gate of a deploy remediation or escalation), so the
 #   gate checks the tip is exactly COMMIT and does not run the suite again.
@@ -13,11 +13,15 @@
 #   rebased onto REPO's main branch, the full suite passing on it), then merge
 #   it into REPO's main branch in its main worktree (one --no-ff merge
 #   commit), append LINE to the repository's remediation changelog (committed
-#   on main), tag main with the next version (PART is minor or patch; LINE is
-#   the tag's message), report the landing to the daemon, which records the
-#   path it took (lib-land-record.sh), and print the new head and its version.
-#   PART is `none` only for a repository whose lifecycle config versions
-#   nothing.
+#   on main), tag main with the next version when the repository's lifecycle
+#   config versions it (LINE is the tag's message), report the landing to the
+#   daemon, which records the path it took (lib-land-record.sh), and print the
+#   new head and its version.
+#
+#   WHICH PART THE VERSION MOVES IS THE DAEMON'S RULE, asked of `zettel
+#   merge-queue next-version` over the paths the landing changes: minor for a
+#   change to a .proto file, patch otherwise. --major is for a major version
+#   the user asked for.
 #
 #   ONE BRANCH A LANDING: the suite passed on BRANCH's own tree, which is
 #   what its merge lands only while it is the one branch merged.
@@ -41,7 +45,7 @@
 #   0  landed
 #   1  the branch did not merge cleanly; the merge was aborted and main is left
 #      at its prior head (printed)
-#   3  PART does not match whether the repository is versioned
+#   3  --major for a repository that versions nothing, or a PART named
 #   4  the gate refused the branch (why is printed); nothing was merged
 #   2  usage or operational error
 #   5  landed, but the daemon did not record the landing
@@ -58,16 +62,34 @@ die() { echo "land-direct: $*" >&2; exit 2; }
 # measures every step of a landing (the daemon's bound on it is sized from them).
 log() { echo "[land-direct] (+${SECONDS}s) $*" >&2; }
 
+usage="usage: land-direct.sh [--gated-at COMMIT] [--major] REPO LINE BRANCH"
 gated=""
-if [[ "${1:-}" == --gated-at ]]; then
-  gated="${2:-}"
-  [[ "$gated" =~ ^[0-9a-f]{40}$ ]] || die "--gated-at names the full commit the caller's suite passed on, not '$gated'"
-  shift 2
+major=()
+while true; do
+  case "${1:-}" in
+    --gated-at)
+      gated="${2:-}"
+      [[ "$gated" =~ ^[0-9a-f]{40}$ ]] || die "--gated-at names the full commit the caller's suite passed on, not '$gated'"
+      shift 2 ;;
+    --major) major=(-major); shift ;;
+    *) break ;;
+  esac
+done
+# A PART IS NO LONGER NAMED. A session still holding the old instructions is
+# told so. A daemon from before the change (it alone passes --gated-at) names
+# one while its own deploy rolls out: it is dropped, and the rule decides.
+if (( $# == 4 )) && [[ "$2" == minor || "$2" == patch || "$2" == none ]]; then
+  if [[ -z "$gated" ]]; then
+    echo "a version part is no longer named: the script decides it (minor when the landing changes a .proto file, patch otherwise). Run it again as: land-direct.sh REPO LINE BRANCH, with --major only when the user asked for a major version"
+    exit 3
+  fi
+  log "the caller named the version part '$2', which is not read"
+  set -- "$1" "$3" "$4"
 fi
-repo="${1:-}"; part="${2:-}"; line="${3:-}"
-[[ -n "$repo" && -d "$repo" ]] || die "usage: land-direct.sh REPO PART LINE BRANCH"
+repo="${1:-}"; line="${2:-}"
+[[ -n "$repo" && -d "$repo" ]] || die "$usage"
 git -C "$repo" rev-parse --git-dir >/dev/null 2>&1 || die "$repo is not a git repository"
-shift 3 2>/dev/null || die "usage: land-direct.sh REPO PART LINE BRANCH"
+shift 2 2>/dev/null || die "$usage"
 (( $# == 1 )) || die "name exactly one branch to land, not $#: the suite passes one branch's tree"
 branch="$1"
 [[ -n "$line" ]] || die "name the changelog line"
@@ -76,11 +98,10 @@ main=$(main_worktree "$repo")
 [[ -n "$main" ]] || die "could not find the main worktree of $repo"
 versioned=false
 grep -q 'version_tag:' "$main/.zettel/lifecycle.yaml" 2>/dev/null && versioned=true
-case "$part" in
-  minor|patch) $versioned || { echo "the lifecycle config of $main versions nothing; land with PART none"; exit 3; } ;;
-  none) $versioned && { echo "the lifecycle config of $main versions every landing on main; land with PART minor or patch"; exit 3; } ;;
-  *) die "PART is minor, patch or none, not '$part'" ;;
-esac
+if (( ${#major[@]} > 0 )) && ! $versioned; then
+  echo "the lifecycle config of $main versions nothing; land without --major"
+  exit 3
+fi
 
 target=$(git -C "$main" rev-parse --abbrev-ref HEAD) || die "could not read the branch of the main worktree $main"
 [[ "$target" != HEAD ]] || die "the main worktree $main has no branch checked out"
@@ -121,7 +142,7 @@ else
     "$LAND_GATE_REFUSED") echo "$refusal"; exit 4 ;;
     *) die "the gate could not judge $branch" ;;
   esac
-  before=$(git -C "$main" rev-parse --short HEAD)
+  before=$(git -C "$main" rev-parse HEAD) || die "could not read the head of $target"
   if ! git -C "$main" merge --no-ff -q -m "merge($target): $branch" "$branch"; then
     git -C "$main" merge --abort 2>/dev/null
     git -C "$main" reset -q --keep "$before" || die "could not restore $target to $before"
@@ -129,6 +150,24 @@ else
     exit 1
   fi
   log "merged $branch into $target"
+  landed=$(git -C "$main" rev-parse HEAD) || die "could not read the merge commit on $target"
+fi
+# THE LANDING'S OWN CHANGES ARE FROM THE TARGET'S TIP BEFORE IT TO THE COMMIT
+# IT LANDED AS. For a landing completed later that commit is the oldest on the
+# first-parent chain that holds the branch's tip, and the tip before is the one
+# under it.
+if $completing; then
+  landed="" before=""
+  for commit in $chain; do
+    held=0
+    git -C "$main" merge-base --is-ancestor "$tip" "$commit" || held=$?
+    case "$held" in
+      0) landed=$commit ;;
+      1) before=$commit; break ;;
+      *) die "could not read whether $commit holds $branch" ;;
+    esac
+  done
+  [[ -n "$landed" && -n "$before" ]] || die "could not find the commit that landed $branch on $target"
 fi
 
 # commit_changelog CHANGELOG — commit the changelog line standing in
@@ -175,7 +214,7 @@ log "reported the landing to the daemon (exit $record)"
 version=""
 # version_tags — the version tags on stdin, oldest version first.
 version_tags() { grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -t. -k1,1n -k2,2n -k3,3n; }
-if [[ "$part" != none ]]; then
+if $versioned; then
   # A HEAD A CUT RUN TAGGED ALREADY keeps its tag.
   at_head=$(git -C "$main" tag --points-at HEAD) || die "could not read the tags at $target's head"
   version=$(version_tags <<<"$at_head" | tail -1)
@@ -185,8 +224,10 @@ if [[ "$part" != none ]]; then
     reachable=$(git -C "$main" tag --merged HEAD) || die "could not read the tags reachable from $target"
     previous=$(version_tags <<<"$reachable" | tail -1)
     [[ -n "$previous" ]] || die "no version tag is reachable from $target; tag it by hand"
-    IFS=. read -r major minor patch <<<"$previous"
-    if [[ "$part" == minor ]]; then version="$major.$((minor + 1)).0"; else version="$major.$minor.$((patch + 1))"; fi
+    changed=$(git -C "$main" diff --no-renames --name-only "$before" "$landed") || die "could not read what the landing of $branch changed"
+    version=$(zettel merge-queue next-version -previous "$previous" ${major[@]+"${major[@]}"} <<<"$changed") \
+      || die "could not decide the version after $previous"
+    [[ -n "$version" ]] || die "no version was answered after $previous"
     git -C "$main" tag -a "$version" -m "$line" HEAD || die "could not tag $target with $version"
     log "tagged $target $version (from $previous)"
   fi

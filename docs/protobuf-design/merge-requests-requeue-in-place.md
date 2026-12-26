@@ -139,8 +139,8 @@ Drawing, under the repository's Merge Queue group, below the queue:
 - A queue listed only for off-queue merges carries no head, as one listed
   only for GitHub entries.
 - The sidebar's requeue is the user's, placed at the back; the user's request
-  needs no version increment (`merge_version_increment.proto`: one the user
-  asks for may carry it and lands untagged without it).
+  needs no changelog line (`merge_version_increment.proto`: one the user
+  asks for without it is tagged all the same).
 
 ### Store: `off_queue_merges` (persistence, not wire)
 

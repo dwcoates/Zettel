@@ -25,7 +25,8 @@
 #                         GIT_COMMITTER_IDENT (GIT_<SIDE>_* env, then
 #                         <side>.*, then user.*, then $EMAIL),
 #                         ls-files -s, log -1 --format, show -s --format=%ct,
-#                         rev-list --count A..B, worktree list --porcelain
+#                         rev-list --count A..B,
+#                         diff --no-renames --name-only A B, worktree list --porcelain
 #                         (each worktree's `branch refs/heads/B` line, or
 #                         `detached`), merge-base --is-ancestor A B,
 #                         rev-parse --short HEAD, ls-files PATTERN... (glob

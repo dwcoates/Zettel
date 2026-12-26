@@ -465,6 +465,13 @@ parsed:
 			return die(2, "unmodelled merge-base form: %s", argsJoined)
 		}
 		return r.isAncestor(opts[1], opts[2])
+	case strings.HasPrefix(joined, "diff --no-renames --name-only "):
+		// diff --no-renames --name-only A B: the paths whose blob differs
+		// between the two commits' trees, sorted, a rename being both paths.
+		if len(opts) != 4 {
+			return die(2, "unmodelled diff form: %s", argsJoined)
+		}
+		return r.diffNames(out, opts[2], opts[3])
 	case strings.HasPrefix(joined, "rev-list --first-parent "):
 		// rev-list --first-parent REV: REV and its first parents, newest first.
 		if len(opts) != 2 {
@@ -1781,6 +1788,42 @@ func (r *repo) linkedStatus(out io.Writer) error {
 	sort.Strings(lines)
 	for _, l := range lines {
 		fmt.Fprintf(out, "%s\n", l)
+	}
+	return nil
+}
+
+// diffNames prints the paths whose content differs between commits A and B.
+func (r *repo) diffNames(out io.Writer, aRev, bRev string) error {
+	trees := make([]map[string]string, 0, 2)
+	for _, rev := range []string{aRev, bRev} {
+		sha, ok := r.resolve(rev)
+		if !ok {
+			return die(128, "bad revision '%s'", rev)
+		}
+		entries, err := readEntries(r.g + "/commits/" + sha + "/tree")
+		if err != nil {
+			return err
+		}
+		tree := map[string]string{}
+		for _, e := range entries {
+			tree[e.path] = e.blob
+		}
+		trees = append(trees, tree)
+	}
+	var names []string
+	for path, blob := range trees[0] {
+		if trees[1][path] != blob {
+			names = append(names, path)
+		}
+	}
+	for path := range trees[1] {
+		if _, held := trees[0][path]; !held {
+			names = append(names, path)
+		}
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		fmt.Fprintln(out, name)
 	}
 	return nil
 }

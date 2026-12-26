@@ -31,7 +31,6 @@ import (
 	"zettel/daemon/internal/holdfold"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/prioritywire"
-	"zettel/daemon/internal/semver"
 )
 
 // The workspace lifecycle verbs. Every one of them resolves the echoed ref,
@@ -1339,20 +1338,13 @@ func askerOf(r *zettelv1.WorkspaceRequester) (mergeapi.Requester, ids.WorkspaceI
 	return mergeapi.RequestedByUser, ""
 }
 
-// versionIncrement reads the request's version increment, nil when it carries
-// none. The request's validation refused a malformed one before this.
+// versionIncrement reads what the request says about the version, nil when it
+// says nothing. The request's validation refused a malformed one before this.
 func versionIncrement(v *zettelv1.MergeWorkspaceVersionIncrement) *mergestate.VersionIncrement {
 	if v == nil {
 		return nil
 	}
-	out := &mergestate.VersionIncrement{ChangelogLine: v.GetChangelogLine()}
-	switch v.GetIncrement().(type) {
-	case *zettelv1.MergeWorkspaceVersionIncrement_Minor:
-		out.Part = semver.Minor
-	case *zettelv1.MergeWorkspaceVersionIncrement_Patch:
-		out.Part = semver.Patch
-	}
-	return out
+	return &mergestate.VersionIncrement{Major: v.GetMajor() != nil, ChangelogLine: v.GetChangelogLine()}
 }
 
 // RestartWorkspace bounces the workspace's shim and reloads its webapp page,

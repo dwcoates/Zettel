@@ -3674,8 +3674,7 @@ message FeedChildStandingMergingMerging {}
 // The child landed. Badge word "merged", in green.
 message FeedChildStandingMerged {
   // The Zettel version the landing produced. PRESENT once a landing onto
-  // Zettel's own master that carried a version increment has its version
-  // tag; UNSET on every other landing.
+  // Zettel's own master has its version tag; UNSET on every other landing.
   optional FeedChildVersion version = 1;
 }
 // The child finished without landing. Badge word "finished".
@@ -3691,7 +3690,8 @@ message FeedChildStandingRemoved {
 // the runs are exactly the version's tag.
 message FeedChildVersion {
   // Everything before the incremented number, its separator included
-  // ("0.591."). Never empty.
+  // ("0.591."). Empty only after a major increment, which moves the first
+  // number.
   FeedChildVersionLeading leading = 1;
   // The incremented number ("1"), drawn green.
   FeedChildVersionIncremented incremented = 2;
@@ -3827,8 +3827,7 @@ message FeedMergeHead {
   // switch to a hidden merge workspace went with the async merge.
   reserved 5;
   // The Zettel version this merge landed as. PRESENT once a merge onto
-  // Zettel's own master that carried a version increment has landed and
-  // its version tag exists, and from then on for the bubble's whole life,
+  // Zettel's own master has landed and its version tag exists, and from then on for the bubble's whole life,
   // folded or not; UNSET on every other merge, and while the merge runs.
   optional FeedMergeVersion version = 6;
   // Tag 7 (`mode`, sync or async) is RETIRED with the async merge: every
@@ -3864,7 +3863,8 @@ message FeedMergeSharedBubble {
 // the version's tag.
 message FeedMergeVersion {
   // Everything before the incremented number, its separator included
-  // ("0."). Never empty: MAJOR always precedes the number a merge moves.
+  // ("0."). Empty only after a major increment, which moves the first
+  // number.
   FeedMergeVersionLeading leading = 1;
   // The number this merge incremented ("4"), drawn green.
   FeedMergeVersionIncremented incremented = 2;

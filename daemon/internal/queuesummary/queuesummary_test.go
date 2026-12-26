@@ -11,7 +11,6 @@ import (
 
 	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/metricsquery"
-	"zettel/daemon/internal/semver"
 	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -321,7 +320,7 @@ func TestRenderTheActiveMergesRepairsAndWhatFailed(t *testing.T) {
 func TestRenderTheVersionTheActiveMergeWillTag(t *testing.T) {
 	// Arrange
 	f := activeFacts(func(a *mergeapi.SummaryActive) {
-		a.Version = &mergestate.VersionIncrement{Part: semver.Minor, ChangelogLine: "x"}
+		a.Version = &mergestate.VersionIncrement{ChangelogLine: "x"}
 		a.NextVersion = "2.9.0"
 	})
 
@@ -335,7 +334,7 @@ func TestRenderTheVersionTheActiveMergeWillTag(t *testing.T) {
 func TestRenderAVersionThatCouldNotBeTold(t *testing.T) {
 	// Arrange
 	f := activeFacts(func(a *mergeapi.SummaryActive) {
-		a.Version = &mergestate.VersionIncrement{Part: semver.Patch, ChangelogLine: "x"}
+		a.Version = &mergestate.VersionIncrement{ChangelogLine: "x"}
 		a.VersionErr = errors.New("git is gone")
 	})
 
@@ -343,7 +342,7 @@ func TestRenderAVersionThatCouldNotBeTold(t *testing.T) {
 	got := lines(t, Render(input(f)))
 
 	// Assert
-	has(t, got, "Will move the patch version, but the next tag could not be read: git is gone")
+	has(t, got, "The version it will tag could not be read: git is gone")
 }
 
 func TestRenderTheLandedMergeStillDeploying(t *testing.T) {

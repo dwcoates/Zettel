@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/semver"
 	"zettel/daemon/internal/state/mergestate"
 )
 
@@ -47,7 +46,7 @@ func TestAOneShotMergeClosesTheRequesterOnceItLands(t *testing.T) {
 	h.git.tagsMerged = []string{"0.0.1"}
 	// An agent's merge onto Zettel's master names its version increment.
 	source := ownBranch
-	source.Version = &mergestate.VersionIncrement{Part: semver.Patch, ChangelogLine: "Fix the footer"}
+	source.Version = &mergestate.VersionIncrement{ChangelogLine: "Fix the footer"}
 	if err := h.requestOneShot(t, source); err != nil {
 		t.Fatalf("Enqueue: %v", err)
 	}

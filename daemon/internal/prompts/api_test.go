@@ -818,7 +818,7 @@ func TestTheDeployEscalationBriefSaysItsFinishLandsDirectly(t *testing.T) {
 		"If it broke nothing, or everything above was there before it, approve it now with `zettel merge-queue check approve`",
 		"you need no approval from the user for it, and you must not ask for one or wait for one",
 		"wait for their ruling on that fix",
-		"finish at once, without being asked: `zettel workspace finished here -version-part patch",
+		"finish at once, without being asked: `zettel workspace finished here -changelog-line",
 		"Your finish does not join the merge queue",
 		"lands the branch directly on the main branch and deploys it",
 	}
@@ -874,7 +874,7 @@ func TestTheCheckNotRunBriefSaysWhereTheLeadStood(t *testing.T) {
 		"The decision is yours alone: you need no approval from the user.",
 		"`bin/logs.sh --all --level warn --since {{deploy_started}} --tally --sample 1`",
 		"`zettel merge-queue check approve -summary \"<one sentence>\"`",
-		"`zettel workspace finished here -version-part patch",
+		"`zettel workspace finished here -changelog-line",
 		// OWNER RULING, 2026-11-21: a failure of the checks is never older.
 		"so it is always yours to fix, whenever it was first logged: fix it with the rest and finish, never name it on the approval as older.",
 	}

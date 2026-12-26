@@ -853,11 +853,11 @@ func TestEachRequestValidatorNamesTheFieldItRefusesWithTargetsAndSources(t *test
 			req.GetLand().Placement = &zettelv1.MergeQueuePlacement{}
 			return validateFinishWorkspaceRequest(req)
 		}, field: "land.placement"},
-		{name: "a landing with a version increment naming no arm", check: func() *connect.Error {
+		{name: "a landing with a version increment with no changelog line", check: func() *connect.Error {
 			req := ownFinish()
 			req.GetLand().VersionIncrement = &zettelv1.MergeWorkspaceVersionIncrement{}
 			return validateFinishWorkspaceRequest(req)
-		}, field: "land.version_increment.increment"},
+		}, field: "land.version_increment.changelog_line"},
 		{name: "submit prompt with no said", check: func() *connect.Error {
 			req := submitRequest()
 			req.Said = nil

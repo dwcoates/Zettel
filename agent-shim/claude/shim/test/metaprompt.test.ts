@@ -611,7 +611,7 @@ describe("Zettel's committed metaprompt", () => {
     expect(text).toContain("A small fix is implemented by the lead itself, in this session (owner ruling, 2026-12-01).");
     expect(text).toContain("A large fix is dispatched to opus subagents (`subagent_type: opus-medium`) (owner ruling, 2026-11-21).");
     expect(text).toContain("It NEVER creates a workspace of any kind (a child, a one-shot, a peer) to do any part of it (owner ruling, 2026-11-18).");
-    expect(text).toContain("zettel workspace finished here -version-part patch");
+    expect(text).toContain("zettel workspace finished here -changelog-line");
     expect(text).not.toContain("production-check dispatch");
   });
 });

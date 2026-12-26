@@ -151,7 +151,7 @@ func versionColumns(v *VersionIncrement) (string, string) {
 	if v == nil {
 		return "", ""
 	}
-	return v.Part.String(), v.ChangelogLine
+	return statedPart(v).String(), v.ChangelogLine
 }
 
 // AdvanceRemediationFinish moves WS's finish from step FROM to step TO at AT,
@@ -484,7 +484,7 @@ func scanRemediationFinishRow(row interface{ Scan(...any) error }) (RemediationF
 		if err != nil {
 			return RemediationFinish{}, &DecodeError{Table: "deploy_remediation_finishes", Row: ws, Field: "version_part", Err: err}
 		}
-		f.Version = &VersionIncrement{Part: p, ChangelogLine: line}
+		f.Version = &VersionIncrement{Major: p == semver.Major, ChangelogLine: line}
 	}
 	return f, nil
 }

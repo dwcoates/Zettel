@@ -430,14 +430,11 @@ func (r *run) batchLanded(ctx context.Context, commit, base string) ([]gitclient
 // memberVersion tags the merge commit of M, a landed merge of R's batch, with its
 // own version, counted from BASE, or answers the tag it carries.
 func (r *run) memberVersion(ctx context.Context, m mergestate.BatchMember, base string) (*landedVersion, error) {
-	if m.Part == "" {
-		return nil, nil
+	var said *mergestate.VersionIncrement
+	if m.ChangelogLine != "" {
+		said = &mergestate.VersionIncrement{Major: m.Major, ChangelogLine: m.ChangelogLine}
 	}
-	part, err := semver.ParsePart(m.Part)
-	if err != nil {
-		return nil, fmt.Errorf("merge: reading how %s moves the version: %w", m.Name, err)
-	}
-	return r.tagVersion(ctx, &mergestate.VersionIncrement{Part: part, ChangelogLine: m.ChangelogLine}, m.MergeCommit, base)
+	return r.tagVersion(ctx, said, m.Branch, m.MergeCommit, base)
 }
 
 // concludedVersion is memberVersion for M as it concludes, which its batch's
@@ -445,7 +442,7 @@ func (r *run) memberVersion(ctx context.Context, m mergestate.BatchMember, base 
 // under the target's lock, so no other writer takes the number between the two. A
 // merge that carries its tag writes nothing and waits for nobody.
 func (r *run) concludedVersion(ctx context.Context, m mergestate.BatchMember, targetBranch string) (*landedVersion, error) {
-	if m.Part == "" {
+	if !r.versions() {
 		return nil, nil
 	}
 	// A READ THAT FAILS TAKES THE LOCK, and tagVersion reads again and judges it.

@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/gitclient"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/refusalarm"
 	"zettel/daemon/internal/semver"
@@ -33,10 +34,10 @@ func (o *orchestrator) requestDeploy(ctx context.Context, requester workspacesta
 	return o.deployTargetFor(ctx, requester.ID, target)
 }
 
-// checkVersion refuses a request whose increment does not match where it
-// lands (merge_version_increment.proto): none on an agent's deploy onto a
-// versioned repository's main branch, or one on any deploy that is not that.
-// The user's own ask may land on main without one.
+// checkVersion refuses a request whose say about the version does not match
+// where it lands (merge_version_increment.proto): no changelog line on an
+// agent's deploy onto a versioned repository's main branch, or one on any
+// deploy that is not that. The user's own ask may land on main without one.
 func checkVersion(ws ids.WorkspaceID, req Request, d deployTarget) error {
 	version := req.Source.Version
 	if version == nil && req.By == RequestedByUser {
@@ -45,7 +46,7 @@ func checkVersion(ws ids.WorkspaceID, req Request, d deployTarget) error {
 	versioned := d.localMerge().GetVersionTag() != nil
 	switch {
 	case version == nil && versioned && d.toMain:
-		return refuse(ArmVersionIncrementRequired, ws, "a deploy onto the main branch of a versioned repository names how it moves the version (minor or patch) and its changelog line")
+		return refuse(ArmVersionIncrementRequired, ws, "a deploy onto the main branch of a versioned repository gives its changelog line")
 	case version != nil && !versioned:
 		return unexpectedVersion(ws, reasonUnversionedRepository, "the repository's deploy config %s versions nothing", d.repoRoot)
 	case version != nil && !d.toMain:
@@ -90,24 +91,53 @@ type landedVersion struct {
 	part semver.Part
 }
 
-// tagVersion creates the version tag INCREMENT asks for on commit, the merge commit
-// the target now carries, counting from the highest version reachable from
-// base (see landed). It answers nil when the merge carries no increment.
+// versions reports that every landing of R's merge is tagged with a version:
+// it lands on the main branch of a repository that versions its landings.
+func (r *run) versions() bool {
+	return r.target.toMain && r.target.localMerge().GetVersionTag() != nil
+}
+
+// landingPart is which part the landing made by the merge commit moves, the
+// request having said SAID (nil for nothing): semver.PartFor over what the
+// merge commit itself brought to the target, its diff against its first
+// parent, so a batch's merges are each judged by their own changes. It is read
+// at the landing and never guessed earlier: a rebase changes what a merge
+// brings.
+func (r *run) landingPart(ctx context.Context, said *mergestate.VersionIncrement, commit string) (semver.Part, error) {
+	return versionPartOf(ctx, r.git, r.subject.targetDir, commit+"^1.."+commit, said != nil && said.Major)
+}
+
+// versionPartOf is semver.PartFor over the paths RANGESPEC changes in DIR, the
+// one reading of them the landing and its forecast share.
+func versionPartOf(ctx context.Context, git gitclient.Git, dir, rangeSpec string, major bool) (semver.Part, error) {
+	paths, err := git.ChangedPaths(ctx, dir, rangeSpec)
+	if err != nil {
+		return 0, fmt.Errorf("merge: reading what %s changes, which decides the version's increment: %w", rangeSpec, err)
+	}
+	return semver.PartFor(paths, major), nil
+}
+
+// tagVersion tags commit, the merge commit the target now carries, with the
+// next version, counting from the highest version reachable from base (see
+// landed). The part it moves is the landing's own (landingPart), and the tag's
+// message is SAID's changelog line, or the landed BRANCH's name for a landing
+// whose request gave none. It answers nil when the landing is not versioned.
 //
 // A FAULT HERE NEVER UN-LANDS THE MERGE: the target has already moved. A tag
 // that cannot be made is recorded at ERROR with what the step knew, and the
-// landing is drawn without a version.
+// landing is drawn without a version. A part that cannot be read is such a
+// fault, never a patch.
 //
 // THE DAEMON'S EXIT IS NO FAULT, and it is the one error answered: the step
 // must stop BEFORE its landing is recorded, so the next boot resumes it at
 // the committing step, finds the target on the merge commit, and tags it then.
-func (r *run) tagVersion(ctx context.Context, increment *mergestate.VersionIncrement, commit, base string) (*landedVersion, error) {
+func (r *run) tagVersion(ctx context.Context, said *mergestate.VersionIncrement, branch, commit, base string) (*landedVersion, error) {
 	const op = "daemon.merge.version"
-	if increment == nil {
+	if !r.versions() {
 		return nil, nil
 	}
 	target := r.subject.targetDir
-	fields := dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "target": target, "commit": commit, "base": base, "part": increment.Part.String()}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "target": target, "commit": commit, "base": base, "branch": branch}
 	log := r.o.log(ctx, r.ws)
 	fault := func(message logsite.Message, err error) (*landedVersion, error) {
 		if err != nil && r.stopping(err) {
@@ -121,14 +151,14 @@ func (r *run) tagVersion(ctx context.Context, increment *mergestate.VersionIncre
 		return nil, nil
 	}
 	// THE STEP FINISHED BEFORE A RESTART when the merge commit already carries
-	// a version tag: only the queue tags a merge commit.
+	// a version tag: only the queue tags a merge commit. The tag says what moved.
 	at, err := r.git.TagsAt(ctx, target, commit)
 	if err != nil {
 		return fault(logsite.Msg("could not read the tags on the landed merge commit; it is drawn without a version"), err)
 	}
 	if v, ok := semver.Highest(at); ok {
 		log.Info(op, "the landed merge commit already carries its version tag", withField(fields, "version", v.String()))
-		return &landedVersion{tag: v.String(), part: increment.Part}, nil
+		return &landedVersion{tag: v.String(), part: v.MovedPart()}, nil
 	}
 	if r.untaggable != nil {
 		return fault(logsite.Msg("another writer held the main checkout, so the landed merge could not be tagged; it is drawn without a version"), r.untaggable)
@@ -141,13 +171,21 @@ func (r *run) tagVersion(ctx context.Context, increment *mergestate.VersionIncre
 	if !ok {
 		return fault(logsite.Msg("no version tag is reachable from the tip the merge landed on, so there is no version to increment; tag master by hand"), nil)
 	}
-	next := previous.Next(increment.Part)
-	fields["previous"], fields["version"] = previous.String(), next.String()
-	if err := r.git.CreateAnnotatedTag(ctx, target, next.String(), commit, increment.ChangelogLine); err != nil {
+	part, err := r.landingPart(ctx, said, commit)
+	if err != nil {
+		return fault(logsite.Msg("could not read what the landed merge changed, which decides its increment; it is drawn without a version"), err)
+	}
+	next := previous.Next(part)
+	line := "Land " + branch
+	if said != nil {
+		line = said.ChangelogLine
+	}
+	fields["previous"], fields["version"], fields["part"] = previous.String(), next.String(), part.String()
+	if err := r.git.CreateAnnotatedTag(ctx, target, next.String(), commit, line); err != nil {
 		return fault(logsite.Msg("could not create the landed merge's version tag; it is drawn without a version"), err)
 	}
 	log.Info(op, "tagged the landed merge with its version", fields)
-	return &landedVersion{tag: next.String(), part: increment.Part}, nil
+	return &landedVersion{tag: next.String(), part: part}, nil
 }
 
 // headVersion is the bubble head's version element for a landed version.

@@ -230,10 +230,11 @@ These clicks jump to an entry in the feed:
   - Reloading the page, restarting Emacs or restarting the daemon draws the bubble the way you left it.
   - If the daemon cannot record your choice, the failure is logged, and the bubble stays the way you left it on this page.
 - **A merge that lands on Zettel's master shows the version it landed as on the bubble's head.**
-  - Every merge an agent asks for onto Zettel's master says whether it moves the version's minor or patch number, with a one-line changelog entry.
+  - Zettel decides how the version moves: a merge that changes a `.proto` file moves the minor number, and every other merge moves the patch number.
+  - Every merge an agent asks for onto Zettel's master gives a one-line changelog entry. A merge you ask for yourself without one is tagged with its branch's name.
   - The merge queue tags the landed merge with the next version (for example `0.5.0`), and the changelog entry is that tag's annotation.
   - The head draws the version after the clock, the number the merge moved in green.
-  - Only a person moves the major version, by tagging master by hand; the next merge counts up from that tag.
+  - The major version moves only when you ask for it: tell the agent you want a major version, and its merge raises the major number and resets the others to zero.
   - Push master to origin with `bin/push-release.sh`, which tags master's tip `release-<version>` and pushes master and that tag together.
     - The `pre-push` hook refuses a master push whose tip has no version, and one that does not carry its `release-<version>` tag.
 - **A landed merge's bubble shows the commit it landed as on its head while the bubble is open.**
@@ -1162,7 +1163,7 @@ The top bar's phone chip, on the left after the account and just left of the wif
     - Each merge that left the queue without landing (evicted, failed, or stopped by a restart) follows, marked `evicted`.
       - `merge-queue status` still names the exact cause.
       - A merge is left out once any of its branch's commits is on master, by ancestry or as an equivalent patch, or once its branch is gone; its request stays and can still be requeued by name.
-      - Its request stays: its branch, version increment, changelog line, hooks and cleanup are kept.
+      - Its request stays: its branch, changelog line, requested major version, hooks and cleanup are kept.
       - `↺` puts it back in line, at the back, as itself; no new workspace is made.
       - `✕` discards it; the worktree it asked to clean up is removed when it holds no uncommitted changes. No branch is deleted.
       - A repository with only such merges is still listed.

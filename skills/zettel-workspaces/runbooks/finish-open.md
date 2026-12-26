@@ -4,8 +4,8 @@ Finishing is the ONLY way a workspace ends. There is no closed workspace, only
 a finished one.
 
 - `workspace finished WS [-outcome landed|delivered|abandoned]
-  [-placement back|front|behind=MERGE] [-version-part minor|patch
-  -changelog-line TEXT] [-profile-gate] [-deparent-children] [-as-user]`
+  [-placement back|front|behind=MERGE] [-changelog-line TEXT [-major]]
+  [-profile-gate] [-deparent-children] [-as-user]`
   finishes WS. `workspace finished WS -cancel [-as-user]` withdraws a finish
   that stands.
   - **`-outcome landed`** (the default) says WS's work is done and runs its
@@ -13,13 +13,13 @@ a finished one.
     repository's deploy on WS's branch); its repository's lifecycle config
     decides both (`lifecycle-config.md`). WS finishes as landed once its
     deploy succeeds. Run it on `here` when this workspace is done (see
-    `/zettel-merge-queue` for when, and for the version increment a deploy
-    onto a versioned main branch carries), or on a child whose owner you are,
+    `/zettel-merge-queue` for when, and for `-changelog-line` and `-major` on a
+    deploy onto a versioned main branch), or on a child whose owner you are,
     after reviewing its work against yours.
     - A deploy remediation or escalation names no `-placement`: its finish
       lands directly, never in the queue, and its brief gives the command.
-    - `-placement`, `-version-part`, `-changelog-line` and `-profile-gate`
-      are landing-only flags, refused with `delivered` and `abandoned`.
+    - `-placement`, `-changelog-line`, `-major` and `-profile-gate` are
+      landing-only flags, refused with `delivered` and `abandoned`.
   - **`-outcome delivered`** is work that ended with nothing for Zettel to
     land: an answered investigation, or a change landed by other means such as
     a merged pull request. Refused `uncommitted_changes` while the worktree

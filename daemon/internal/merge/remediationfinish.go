@@ -151,7 +151,7 @@ func (o *orchestrator) FinishRemediation(ctx context.Context, ws ids.WorkspaceID
 	versioned := target.localMerge().GetVersionTag() != nil
 	switch {
 	case version == nil && versioned:
-		return refuse(ArmVersionIncrementRequired, ws, "a remediation lands on the main branch of a versioned repository, so its finish names how it moves the version (minor or patch) and its changelog line")
+		return refuse(ArmVersionIncrementRequired, ws, "a remediation lands on the main branch of a versioned repository, so its finish gives its changelog line")
 	case version != nil && !versioned:
 		return unexpectedVersion(ws, reasonUnversionedRepository, "the repository's deploy config %s versions nothing", target.repoRoot)
 	}
@@ -1222,9 +1222,12 @@ func (o *orchestrator) remediationLand(ctx context.Context, r *finishRun, f depl
 	if err != nil {
 		return err
 	}
-	part, line := "none", record.Branch
+	line, major := record.Branch, []string(nil)
 	if f.Version != nil {
-		part, line = f.Version.Part.String(), f.Version.ChangelogLine
+		line = f.Version.ChangelogLine
+		if f.Version.Major {
+			major = []string{"--major"}
+		}
 	}
 	logPath := LifecycleLogPath(o.deps.StateDir, lifecycleconfig.StageFinish, o.deps.Now(), 0)
 	// A LANDING IS OF THE COMMIT ITS GATE PASSED ON (GatedHead), which a
@@ -1243,7 +1246,8 @@ func (o *orchestrator) remediationLand(ctx context.Context, r *finishRun, f depl
 	err = r.carry(ctx, actLanding, func() error {
 		var err error
 		script := &repoconfigv1.HookScript{Path: filepath.Join(filepath.Dir(o.deps.PromptsDir), landDirectScript)}
-		argv := append(lifecycleconfig.ScriptArgv(target.repoRoot, script), "--gated-at", f.GatedHead, target.repoRoot, part, line, record.Branch)
+		argv := append(lifecycleconfig.ScriptArgv(target.repoRoot, script), "--gated-at", f.GatedHead)
+		argv = append(append(argv, major...), target.repoRoot, line, record.Branch)
 		refusal, err = o.landBranch(ctx, r, f, record, target.repoRoot, before, lock, argv, logPath, fields)
 		return err
 	})

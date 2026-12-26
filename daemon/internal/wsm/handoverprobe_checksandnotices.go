@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"path/filepath"
 	"time"
-
-	"zettel/daemon/internal/semver"
 )
 
 // corpusChecksAndNotices writes one row of every shape of the deploy and production checks, their findings and the log site tallies (handoverprobe.go).
@@ -466,7 +464,7 @@ func checksRemediationFinishes(ctx context.Context, db DB, c *corpus, repo check
 		}
 		f := RemediationFinish{Workspace: ws.ID, Repo: repo.key, StartedAt: at.Add(time.Duration(i) * time.Second), ServesEscalation: step == RemediationFixing}
 		if step == RemediationDeploying || step == RemediationDeployed {
-			f.Version = &VersionIncrement{Part: semver.Minor, ChangelogLine: "the probe's fix"}
+			f.Version = &VersionIncrement{ChangelogLine: "the probe's fix"}
 		}
 		if _, err := db.BeginRemediationFinish(ctx, f); err != nil {
 			return err

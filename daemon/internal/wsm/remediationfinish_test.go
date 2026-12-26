@@ -6,8 +6,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"zettel/daemon/internal/semver"
 )
 
 // beginFinish records workspace "remedy"'s finish of REPO at AT.
@@ -25,7 +23,7 @@ func TestARemediationFinishBeginsAtItsGate(t *testing.T) {
 		name    string
 		version *VersionIncrement
 	}{
-		{name: "a versioned finish keeps its increment", version: &VersionIncrement{Part: semver.Patch, ChangelogLine: "fix the reaper"}},
+		{name: "a versioned finish keeps its increment", version: &VersionIncrement{ChangelogLine: "fix the reaper"}},
 		{name: "an unversioned finish keeps none"},
 	}
 	for _, tt := range tests {
@@ -143,7 +141,7 @@ func TestAFinishAfterAFailedGateGatesAgainKeepingItsRounds(t *testing.T) {
 	beginFinish(t, s, repo, instant, nil)
 	sendBack(t, s, "remedy", instant.Add(time.Minute))
 	again := instant.Add(time.Hour)
-	v := &VersionIncrement{Part: semver.Minor, ChangelogLine: "again"}
+	v := &VersionIncrement{ChangelogLine: "again"}
 
 	// Act
 	got, err := s.BeginRemediationFinish(ctx, RemediationFinish{Workspace: "remedy", Repo: repo, StartedAt: again, Version: v})

@@ -2187,7 +2187,7 @@ func TestChangedPathsPassesTheRangeSpecThrough(t *testing.T) {
 	}
 
 	// Assert.
-	fake.assertSubject(0, "diff", "--name-only", "-z", "base..HEAD")
+	fake.assertSubject(0, "diff", "--name-only", "--no-renames", "-z", "base..HEAD")
 }
 
 func TestChangedPathsListsWhatTheRangeTouched(t *testing.T) {

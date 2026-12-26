@@ -188,12 +188,13 @@ export const FinishWorkspaceRequestSchema: GenMessage<FinishWorkspaceRequest> = 
  */
 export type FinishWorkspaceLand = Message<"zettel.v1.FinishWorkspaceLand"> & {
   /**
-   * How this deploy moves its repository's version, and its changelog line;
-   * see merge_version_increment.proto for which deploys must, may, and must
-   * not carry one. Applied when the local merge LANDS: the queue reads the
-   * highest `MAJOR.MINOR.PATCH` tag reachable from the target's tip as it was
-   * before the landing, so deploys reordered in the queue still produce
-   * consecutive versions.
+   * This deploy's changelog line, and whether the human asked for a major
+   * version; see merge_version_increment.proto for which deploys must, may,
+   * and must not carry one. Applied when the local merge LANDS: the queue
+   * decides the increment from what the landing changes and reads the highest
+   * `MAJOR.MINOR.PATCH` tag reachable from the target's tip as it was before
+   * the landing, so deploys reordered in the queue still produce consecutive
+   * versions.
    *
    * @generated from field: optional zettel.v1.MergeWorkspaceVersionIncrement version_increment = 1;
    */

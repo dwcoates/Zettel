@@ -1,7 +1,7 @@
 ---
 name: zettel-merge-queue
-description: 'Land work through the Zettel merge queue, the ONLY way into master in this repository, and control the queue. Work lands by the workspace that did it finishing: `workspace finished here` deploys its own branch as its repository''s `.zettel/lifecycle.yaml` says (for Zettel: landed where its landing target says, then the runtime rolled out), in place once the current turn ends, holding the feed, and finishes this workspace as landed once the deploy succeeds, removing its worktree and keeping its branch (a failure leaves it open and is reported back). A LANDING CHILD (`workspace create -relationship child -one-shot -source-branch BRANCH`) only RESCUES an existing branch that no workspace can land by finishing (its workspace is purged, or it is a leftover hand-cut branch or a lead''s old branch), or lands one the user asks for. A piece of work that must land while this workspace goes on is given to a one-shot before any of its code is written. Any merge may go to the FRONT of the queue (a hotfix), and a merge that must run before the one ALREADY RUNNING commandeers its spot. A deploy onto a versioned repository''s main branch (Zettel''s master) names how it moves the version (minor or patch) and its changelog line. Also reads the queue''s status, prints its plain-text summary for reading on a phone, takes a merge off it, puts a merge that left the queue without landing back in line as itself (requeue), discards one, moves a waiting merge up, down, or to any place in one call (front, back, behind a merge, or an index), pauses, hard-stops or resumes a queue, and subscribes this workspace to a queue''s depletion, pause and resume (following one workspace''s merge is `workspace subscribe`, `/zettel-workspaces`). Use whenever work is finished and must reach master or a parent workspace, whenever a piece of this workspace''s work should land while the rest goes on, whenever a leftover branch no workspace can finish must be rescued, whenever you would otherwise run git merge, commit, cherry-pick or push onto master, whenever a queued merge must be removed or moved, a merge that failed or was evicted must go back in line or be discarded, or the queue paused, hard-stopped, resumed or followed. Holding a repository''s deploys is /zettel-runtime''s.'
-argument-hint: "here [front] [minor|patch <changelog-line>] | rescue <branch> ... | status | summary [-repository here|DIR|-all] [-window AGE] | dequeue | requeue | discard | move-up | move-down | move | pause [-hard] [-to-land] | resume | subscribe | unsubscribe"
+description: 'Land work through the Zettel merge queue, the ONLY way into master in this repository, and control the queue. Work lands by the workspace that did it finishing: `workspace finished here` deploys its own branch as its repository''s `.zettel/lifecycle.yaml` says (for Zettel: landed where its landing target says, then the runtime rolled out), in place once the current turn ends, holding the feed, and finishes this workspace as landed once the deploy succeeds, removing its worktree and keeping its branch (a failure leaves it open and is reported back). A LANDING CHILD (`workspace create -relationship child -one-shot -source-branch BRANCH`) only RESCUES an existing branch that no workspace can land by finishing (its workspace is purged, or it is a leftover hand-cut branch or a lead''s old branch), or lands one the user asks for. A piece of work that must land while this workspace goes on is given to a one-shot before any of its code is written. Any merge may go to the FRONT of the queue (a hotfix), and a merge that must run before the one ALREADY RUNNING commandeers its spot. A deploy onto a versioned repository''s main branch (Zettel''s master) gives its changelog line (`-changelog-line`), and `-major` only when the user asked for a major version. Also reads the queue''s status, prints its plain-text summary for reading on a phone, takes a merge off it, puts a merge that left the queue without landing back in line as itself (requeue), discards one, moves a waiting merge up, down, or to any place in one call (front, back, behind a merge, or an index), pauses, hard-stops or resumes a queue, and subscribes this workspace to a queue''s depletion, pause and resume (following one workspace''s merge is `workspace subscribe`, `/zettel-workspaces`). Use whenever work is finished and must reach master or a parent workspace, whenever a piece of this workspace''s work should land while the rest goes on, whenever a leftover branch no workspace can finish must be rescued, whenever you would otherwise run git merge, commit, cherry-pick or push onto master, whenever a queued merge must be removed or moved, a merge that failed or was evicted must go back in line or be discarded, or the queue paused, hard-stopped, resumed or followed. Holding a repository''s deploys is /zettel-runtime''s.'
+argument-hint: "here [front] [-changelog-line TEXT [-major]] | rescue <branch> ... | status | summary [-repository here|DIR|-all] [-window AGE] | dequeue | requeue | discard | move-up | move-down | move | pause [-hard] [-to-land] | resume | subscribe | unsubscribe"
 allowed-tools: Bash(~/.claude/skills/zettel-merge-queue/zettel:*)
 ---
 
@@ -72,7 +72,7 @@ Before a landing child:
   compacted once the landing is told; `-profile-gate` ONLY when the user asked
   for the merge's test gate to be profiled.
 
-Every landing (a child's placement and version go on its own
+Every landing (a child's placement and changelog line go on its own
 `workspace finished here`):
 
 - `-placement front` only for a merge that must land before the work already
@@ -93,18 +93,23 @@ Every landing (a child's placement and version go on its own
   them on this merge; never copy this workspace's own deploy hooks in.
 - The version increment, by these rules, in order:
   1. The merge lands on the main branch of a repository whose lifecycle config
-     sets `version_tag` (Zettel's master): give `-version-part minor` (a
-     new capability or a changed behavior, breaking or not) or
-     `-version-part patch` (a fix, or nothing a user sees), with
-     `-changelog-line` in the voice of a release note.
+     sets `version_tag` (Zettel's master): give only `-changelog-line TEXT`, in
+     the voice of a release note. The daemon decides the increment when the
+     merge lands (owner ruling): MINOR when the landing's own changes add,
+     change, remove or rename a `.proto` file (generated bindings alone do not
+     count), else PATCH.
   2. Any other merge (an unversioned repository, or into a parent workspace):
-     neither.
-  - CRITICAL: a MAJOR increment is never available; only a human tags it.
+     neither `-changelog-line` nor `-major`.
+  - NEVER state minor or patch: the flag `-version-part` is gone and is
+    refused.
+  - CRITICAL: NEVER give `-major` unless the user asked for a major version. It
+    is the only increment that can be stated, goes beside `-changelog-line`,
+    raises MAJOR and resets the other two numbers.
 
 ## 1. Request it
 
 - Finish this workspace (outcome `landed`, the default; `-outcome delivered` and `abandoned` land nothing and take none of these flags): `workspace finished here -placement back|front
-  [-version-part ... -changelog-line ...]`.
+  [-changelog-line TEXT [-major]]`.
 - One-shot child for a piece of work: `workspace create -repository here
   -relationship child -parent here -lands-into main -context fork -fork here
   -one-shot -prompt TEXT` (or `-context fresh`, with a prompt that carries
@@ -114,8 +119,7 @@ Every landing (a child's placement and version go on its own
   -context fork -fork WS -one-shot -prompt TEXT [-close-after WS]
   [-cleanup-source-worktree] [-compact-requester-after] [-profile-gate]`.
 - Either child's prompt tells it to land itself with `workspace finished here
-  -placement back|front` and, for Zettel's master, `-version-part minor|patch
-  -changelog-line TEXT`.
+  -placement back|front` and, for Zettel's master, `-changelog-line TEXT`.
   - The child is drawn in this workspace's feed as a bubble (its name opens
     it, with its short and long summary, bordered in its status color while
     open) and listed in the footer's children panel while open, then in the
@@ -304,6 +308,9 @@ Every landing (a child's placement and version go on its own
     `merge-queue record-landing -repository DIR -branch BRANCH -head COMMIT`
     from the caller's worktree. Run it by hand only as the one command the
     script prints when it exits 5, a landing the daemon did not record.
+  - `land-direct.sh` gets a landing's next version from the read-only verb
+    `zettel merge-queue next-version -previous VERSION [-major]` (changed paths
+    on stdin). Agents never need to run it.
   - CRITICAL: "merged through the queue" is the `throughQueue` list ONLY.
     Report the `otherwise` list separately, and NEVER fold it into the
     queue's count.
@@ -340,7 +347,7 @@ Every landing (a child's placement and version go on its own
 - A merge's request lives until it lands or is discarded. Any exit short of a
   landing (dequeue, failure, a restart that could not resume it, backlogged at its
   cold gate, the merge ahead not landing) keeps it OFF THE QUEUE with its
-  cause, keeping its branch, version part, changelog line, hooks and cleanup
+  cause, keeping its branch, changelog line, `-major`, hooks and cleanup
   flags.
 - `merge-queue requeue MERGE|here [-placement back|front|behind=MERGE]
   [-model M]` puts the SAME request back in line as itself (same workspace,

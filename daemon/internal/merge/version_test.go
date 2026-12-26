@@ -12,9 +12,31 @@ import (
 	"zettel/daemon/internal/state/mergestate"
 )
 
-// aPatch is a well-formed increment.
-func aPatch() *mergestate.VersionIncrement {
-	return &mergestate.VersionIncrement{Part: semver.Patch, ChangelogLine: "Fix the footer"}
+// aSaidLine is a request's say about the version: a changelog line.
+func aSaidLine() *mergestate.VersionIncrement {
+	return &mergestate.VersionIncrement{ChangelogLine: "Fix the footer"}
+}
+
+// aMajor is a request the human asked a major version of.
+func aMajor() *mergestate.VersionIncrement {
+	return &mergestate.VersionIncrement{Major: true, ChangelogLine: "Zettel 1.0"}
+}
+
+// theMergeCommit is the commit landWithVersion's merge lands, and
+// theLandedRange what its increment is decided from.
+const (
+	theMergeCommit = "abc123def4567"
+	theLandedRange = theMergeCommit + "^1.." + theMergeCommit
+)
+
+// landingChanges scripts the paths the landed merge commit changed.
+func (h *harness) landingChanges(paths ...string) {
+	h.git.mu.Lock()
+	defer h.git.mu.Unlock()
+	if h.git.changedIn == nil {
+		h.git.changedIn = map[string][][]string{}
+	}
+	h.git.changedIn[theLandedRange] = [][]string{paths}
 }
 
 // withVersion is ownBranch carrying v.
@@ -31,9 +53,9 @@ func TestAVersionIncrementIsAcceptedExactlyWhereItBelongs(t *testing.T) {
 		by        Requester
 		version   *mergestate.VersionIncrement
 	}{
-		{name: "an agent's deploy onto a versioned repository's main with one", versioned: true, by: RequestedByAgent, version: aPatch()},
+		{name: "an agent's deploy onto a versioned repository's main with one", versioned: true, by: RequestedByAgent, version: aSaidLine()},
 		{name: "the user's deploy onto a versioned repository's main without one", versioned: true, by: RequestedByUser},
-		{name: "the user's deploy onto a versioned repository's main with one", versioned: true, by: RequestedByUser, version: aPatch()},
+		{name: "the user's deploy onto a versioned repository's main with one", versioned: true, by: RequestedByUser, version: aSaidLine()},
 		{name: "an agent's deploy into an unversioned repository without one", versioned: false, by: RequestedByAgent},
 	}
 	for _, tt := range tests {
@@ -89,7 +111,7 @@ func TestAnIncrementOnADeployOffAVersionedMainIsRefusedWithItsReason(t *testing.
 		{
 			name:    "an unversioned repository",
 			arrange: func(h *harness) {},
-			source:  withVersion(aPatch()),
+			source:  withVersion(aSaidLine()),
 			want:    reasonUnversionedRepository,
 		},
 		{
@@ -98,7 +120,7 @@ func TestAnIncrementOnADeployOffAVersionedMainIsRefusedWithItsReason(t *testing.
 				h.emacsRepo()
 				h.git.mainWorktrees = map[string]string{h.targetD: t.TempDir()}
 			},
-			source: withVersion(aPatch()),
+			source: withVersion(aSaidLine()),
 			want:   reasonNotDefaultBranch,
 		},
 	}
@@ -129,7 +151,7 @@ func TestAnUnreadableRepositoryFailsTheRequestLoudlyAndRecordsNothing(t *testing
 	h.git.mainWorktreeErr = errors.New("git exploded")
 
 	// Act
-	err := h.request(t, withVersion(aPatch()), RequestedByAgent)
+	err := h.request(t, withVersion(aSaidLine()), RequestedByAgent)
 
 	// Assert
 	if err == nil {
@@ -162,52 +184,105 @@ func landWithVersion(t *testing.T, h *harness, v *mergestate.VersionIncrement) e
 	return h.admit(context.Background())
 }
 
-func TestALandingTagsTheNextVersionWithItsChangelogLine(t *testing.T) {
+func TestALandingsOwnChangesDecideTheIncrement(t *testing.T) {
 	tests := []struct {
 		name    string
-		version *mergestate.VersionIncrement
+		said    *mergestate.VersionIncrement
+		changed []string
 		want    string
 	}{
-		{name: "a patch", version: &mergestate.VersionIncrement{Part: semver.Patch, ChangelogLine: "Fix the footer"}, want: "0.4.8@abc123def4567: Fix the footer"},
-		{name: "a minor", version: &mergestate.VersionIncrement{Part: semver.Minor, ChangelogLine: "Merges record a version"}, want: "0.5.0@abc123def4567: Merges record a version"},
+		{name: "a proto changed", said: aSaidLine(), changed: []string{"proto/src/a.proto", "daemon/x.go"}, want: "0.5.0"},
+		{name: "generated bindings alone", said: aSaidLine(), changed: []string{"proto/gen/go/a.pb.go"}, want: "0.4.8"},
+		{name: "no proto", said: aSaidLine(), changed: []string{"daemon/x.go"}, want: "0.4.8"},
+		{name: "a major over a proto change", said: aMajor(), changed: []string{"proto/src/a.proto"}, want: "1.0.0"},
+		{name: "a major over none", said: aMajor(), changed: []string{"daemon/x.go"}, want: "1.0.0"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange: the highest version reachable is 0.4.7, among other tags.
 			h := newHarness(t)
 			h.git.tagsMerged = []string{"0.0.1", "0.4.7", "start/x", "v9.9.9"}
+			h.landingChanges(tt.changed...)
 
 			// Act
-			err := landWithVersion(t, h, tt.version)
+			err := landWithVersion(t, h, tt.said)
 
 			// Assert
 			if err != nil {
 				t.Fatalf("the merge failed: %v", err)
 			}
-			if len(h.git.createdTags) != 1 || h.git.createdTags[0] != tt.want {
-				t.Fatalf("tags created = %q, want %q", h.git.createdTags, tt.want)
+			want := tt.want + "@" + theMergeCommit + ": " + tt.said.ChangelogLine
+			if len(h.git.createdTags) != 1 || h.git.createdTags[0] != want {
+				t.Fatalf("tags created = %q, want %q", h.git.createdTags, want)
 			}
 		})
+	}
+}
+
+func TestAUsersOwnLandingWithNoChangelogLineIsTaggedByItsBranch(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.emacsRepo()
+	h.landsCleanly(theMergeCommit)
+	h.gatePasses("daemon")
+	h.git.tagsMerged = []string{"0.4.7"}
+	if err := h.request(t, ownBranch, RequestedByUser); err != nil {
+		t.Fatalf("Enqueue: %v", err)
+	}
+
+	// Act
+	err := h.admit(context.Background())
+
+	// Assert
+	if err != nil {
+		t.Fatalf("the merge failed: %v", err)
+	}
+	if len(h.git.createdTags) != 1 || !strings.HasPrefix(h.git.createdTags[0], "0.4.8@"+theMergeCommit+": Land ") || strings.HasSuffix(h.git.createdTags[0], "Land ") {
+		t.Fatalf("tags created = %q, want one 0.4.8 naming the landed branch", h.git.createdTags)
+	}
+}
+
+func TestALandingInAnUnversionedRepositoryIsNotTagged(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.landsCleanly(theMergeCommit)
+	h.git.tagsMerged = []string{"0.4.7"}
+	if err := h.request(t, ownBranch, RequestedByUser); err != nil {
+		t.Fatalf("Enqueue: %v", err)
+	}
+
+	// Act
+	err := h.admit(context.Background())
+
+	// Assert
+	if err != nil {
+		t.Fatalf("the merge failed: %v", err)
+	}
+	if len(h.git.createdTags) != 0 {
+		t.Fatalf("tags created = %q, want none", h.git.createdTags)
 	}
 }
 
 func TestALandedHeadDrawsTheVersionWithTheIncrementedNumberApart(t *testing.T) {
 	tests := []struct {
 		name                           string
-		part                           semver.Part
+		said                           *mergestate.VersionIncrement
+		changed                        []string
 		leading, incremented, trailing string
 	}{
-		{name: "a minor", part: semver.Minor, leading: "0.", incremented: "5", trailing: ".0"},
-		{name: "a patch", part: semver.Patch, leading: "0.4.", incremented: "8", trailing: ""},
+		{name: "a minor", said: aSaidLine(), changed: []string{"a.proto"}, leading: "0.", incremented: "5", trailing: ".0"},
+		{name: "a patch", said: aSaidLine(), changed: []string{"a.go"}, leading: "0.4.", incremented: "8", trailing: ""},
+		{name: "a major", said: aMajor(), changed: []string{"a.go"}, leading: "", incremented: "1", trailing: ".0.0"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
 			h.git.tagsMerged = []string{"0.4.7"}
+			h.landingChanges(tt.changed...)
 
 			// Act
-			err := landWithVersion(t, h, &mergestate.VersionIncrement{Part: tt.part, ChangelogLine: "x"})
+			err := landWithVersion(t, h, tt.said)
 
 			// Assert
 			if err != nil {
@@ -240,7 +315,7 @@ func TestALandingWhoseMergeCommitIsAlreadyTaggedTagsNothingAgain(t *testing.T) {
 	h.git.tagsAt = map[string][]string{"abc123def4567": {"0.4.8"}}
 
 	// Act
-	err := landWithVersion(t, h, aPatch())
+	err := landWithVersion(t, h, aSaidLine())
 
 	// Assert
 	if err != nil {
@@ -271,6 +346,16 @@ func TestATagThatCannotBeMadeLeavesTheMergeLandedAndLogsTheFault(t *testing.T) {
 			message: "could not read the version tags reachable from the tip the merge landed on; it is drawn without a version",
 		},
 		{
+			name: "what the landing changed cannot be read",
+			arrange: func(h *harness) {
+				h.git.tagsMerged = []string{"0.4.7"}
+				h.landingChanges()
+				h.git.changedErr = errors.New("git exploded")
+				delete(h.git.changedIn, theLandedRange)
+			},
+			message: "could not read what the landed merge changed, which decides its increment; it is drawn without a version",
+		},
+		{
 			name: "git refuses the tag",
 			arrange: func(h *harness) {
 				h.git.tagsMerged = []string{"0.4.7"}
@@ -286,7 +371,7 @@ func TestATagThatCannotBeMadeLeavesTheMergeLandedAndLogsTheFault(t *testing.T) {
 			tt.arrange(h)
 
 			// Act
-			err := landWithVersion(t, h, aPatch())
+			err := landWithVersion(t, h, aSaidLine())
 
 			// Assert
 			if err != nil {
@@ -297,7 +382,7 @@ func TestATagThatCannotBeMadeLeavesTheMergeLandedAndLogsTheFault(t *testing.T) {
 				t.Fatalf("head = %+v, want landed with no version", merge)
 			}
 			record, logged := h.recordFor(dlog.LevelError, "daemon.merge.version")
-			if !logged || record.Message != tt.message || record.Context["commit"] != "abc123def4567" || record.Context["part"] != "patch" {
+			if !logged || record.Message != tt.message || record.Context["commit"] != "abc123def4567" {
 				t.Fatalf("records = %+v, want the version fault with its context", h.logs.Records())
 			}
 		})
@@ -313,7 +398,7 @@ func TestTheDaemonsExitAfterTheFastForwardStopsTheStepBeforeItsLandingIsRecorded
 	h.gatePasses("daemon")
 	h.git.tagsMerged = []string{"0.4.7"}
 	entered, release := h.git.hold("fast_forward")
-	if err := h.request(t, withVersion(aPatch()), RequestedByUser); err != nil {
+	if err := h.request(t, withVersion(aSaidLine()), RequestedByUser); err != nil {
 		t.Fatalf("Enqueue: %v", err)
 	}
 	done := admitAsync(h, context.Background())
@@ -344,7 +429,7 @@ func TestAMergeResumedAfterItsFastForwardTagsTheVersionTheExitCutOff(t *testing.
 	h := newHarness(t)
 	interruptedAt(t, h, atCommit)
 	h.db.mu.Lock()
-	h.db.queues[h.repoKey()][0].Source.Version = aPatch()
+	h.db.queues[h.repoKey()][0].Source.Version = aSaidLine()
 	h.db.mu.Unlock()
 	h.git.refs["HEAD"] = mergeSHA
 	h.git.tagsMerged = []string{"0.4.7"}
@@ -368,7 +453,7 @@ func TestAMergeResumedUnderALaterLandingTagsAVersionThatLandingDidNotTake(t *tes
 	h := newHarness(t)
 	interruptedAt(t, h, atCommit)
 	h.db.mu.Lock()
-	h.db.queues[h.repoKey()][0].Source.Version = aPatch()
+	h.db.queues[h.repoKey()][0].Source.Version = aSaidLine()
 	h.db.mu.Unlock()
 	h.git.refs["HEAD"] = laterTip
 	h.git.ancestry = map[string]bool{mergeSHA + ">" + laterTip: true}
@@ -426,7 +511,7 @@ func TestARecordedVersionThatDoesNotParseIsRefused(t *testing.T) {
 		name string
 		doc  versionDoc
 	}{
-		{name: "an unknown part", doc: versionDoc{Tag: "0.5.0", Part: "major"}},
+		{name: "an unknown part", doc: versionDoc{Tag: "0.5.0", Part: "huge"}},
 		{name: "a tag that is no version", doc: versionDoc{Tag: "v0.5.0", Part: "minor"}},
 	}
 	for _, tt := range tests {

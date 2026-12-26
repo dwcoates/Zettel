@@ -2,6 +2,8 @@ package wsm
 
 import (
 	"context"
+	"database/sql"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -15,8 +17,8 @@ func TestARequestKeepsItsVersionIncrementInTheQueue(t *testing.T) {
 		name    string
 		version *VersionIncrement
 	}{
-		{name: "a minor increment", version: &VersionIncrement{Part: semver.Minor, ChangelogLine: "Merges record a version"}},
-		{name: "a patch increment", version: &VersionIncrement{Part: semver.Patch, ChangelogLine: "Fix the footer"}},
+		{name: "a changelog line", version: &VersionIncrement{ChangelogLine: "Fix the footer"}},
+		{name: "a major", version: &VersionIncrement{Major: true, ChangelogLine: "Zettel 1.0"}},
 		{name: "no increment", version: nil},
 	}
 	for _, tt := range tests {
@@ -49,10 +51,9 @@ func TestAVersionIncrementThatContradictsItsSourceIsInvalid(t *testing.T) {
 		source MergeSource
 		want   string
 	}{
-		{name: "an undeclared part", source: MergeSource{Kind: MergeSourceOwnBranch, Version: &VersionIncrement{Part: semver.Part(9), ChangelogLine: "x"}}, want: "moves minor or patch"},
-		{name: "a blank changelog line", source: MergeSource{Kind: MergeSourceOwnBranch, Version: &VersionIncrement{Part: semver.Patch}}, want: "one non-blank changelog line"},
-		{name: "a changelog line of two lines", source: MergeSource{Kind: MergeSourceOwnBranch, Version: &VersionIncrement{Part: semver.Patch, ChangelogLine: "a\nb"}}, want: "one non-blank changelog line"},
-		{name: "a whitespace changelog line", source: MergeSource{Kind: MergeSourceOwnBranch, Version: &VersionIncrement{Part: semver.Patch, ChangelogLine: "  "}}, want: "one non-blank changelog line"},
+		{name: "a blank changelog line", source: MergeSource{Kind: MergeSourceOwnBranch, Version: &VersionIncrement{}}, want: "one non-blank changelog line"},
+		{name: "a changelog line of two lines", source: MergeSource{Kind: MergeSourceOwnBranch, Version: &VersionIncrement{ChangelogLine: "a\nb"}}, want: "one non-blank changelog line"},
+		{name: "a whitespace changelog line", source: MergeSource{Kind: MergeSourceOwnBranch, Version: &VersionIncrement{ChangelogLine: "  "}}, want: "one non-blank changelog line"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -95,5 +96,54 @@ func TestAHalfRecordedVersionIncrementIsRefusedOnRead(t *testing.T) {
 				t.Fatalf("MergeQueue = %v, want a version DecodeError", err)
 			}
 		})
+	}
+}
+
+// An earlier build stored the part its agent named. It reads as a say with no
+// major, so the landing decides the part.
+func TestAStoredMinorOrPatchFromAnEarlierBuildReadsAsNoMajor(t *testing.T) {
+	tests := []struct {
+		name string
+		part semver.Part
+	}{
+		{name: "a stored minor", part: semver.Minor},
+		{name: "a stored patch", part: semver.Patch},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			got, err := scanVersion(sql.NullInt64{Int64: int64(tt.part), Valid: true}, sql.NullString{String: "Fix it", Valid: true})
+
+			// Assert
+			if err != nil || got == nil || *got != (VersionIncrement{ChangelogLine: "Fix it"}) {
+				t.Fatalf("scanVersion = %+v, %v; want the line with no major", got, err)
+			}
+		})
+	}
+}
+
+func TestAStoredVersionPartThatIsNoPartIsRefused(t *testing.T) {
+	// Act
+	_, err := scanVersion(sql.NullInt64{Int64: 9, Valid: true}, sql.NullString{String: "x", Valid: true})
+
+	// Assert
+	if err == nil {
+		t.Fatal("scanVersion = nil error, want the bad part refused")
+	}
+}
+
+// A batch an earlier build chose recorded the part each agent named. It still
+// decodes, and the part is not read.
+func TestABatchMemberAnEarlierBuildRecordedStillDecodes(t *testing.T) {
+	// Arrange
+	stored := []byte(`{"workspace":"ws-a","name":"a","branch":"a","part":"minor","changelog_line":"adds a."}`)
+
+	// Act
+	var got BatchMember
+	err := json.Unmarshal(stored, &got)
+
+	// Assert
+	if err != nil || got.Major || got.ChangelogLine != "adds a." {
+		t.Fatalf("BatchMember = %+v, %v; want its line with no major", got, err)
 	}
 }

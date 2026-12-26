@@ -296,7 +296,7 @@ func activeLines(now time.Time, f mergeapi.SummaryFacts) []string {
 	case a.NextVersion != "":
 		lines = append(lines, "Will tag version "+a.NextVersion)
 	case a.VersionErr != nil:
-		lines = append(lines, fmt.Sprintf("Will move the %s version, but the next tag could not be read: %v", a.Version.Part, a.VersionErr))
+		lines = append(lines, fmt.Sprintf("The version it will tag could not be read: %v", a.VersionErr))
 	}
 	return lines
 }

@@ -9,13 +9,12 @@ import (
 	"time"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/semver"
 	"zettel/logging/clock/clocktest"
 )
 
 // fullRequest is a request carrying every value a merge is asked for with,
 // so a test can see each one kept off the queue and brought back.
-var fullRequest = MergeSource{Kind: MergeSourceOwnBranch, Branch: "feature", ProfileGate: true, Version: &VersionIncrement{Part: semver.Minor, ChangelogLine: "Merges keep their requests"}}
+var fullRequest = MergeSource{Kind: MergeSourceOwnBranch, Branch: "feature", ProfileGate: true, Version: &VersionIncrement{ChangelogLine: "Merges keep their requests"}}
 
 // exits are the two store writes a merge leaves its queue through.
 var exits = []struct {

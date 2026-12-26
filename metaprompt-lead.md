@@ -296,7 +296,7 @@ JSON
   - Wait on them in this turn, never in the background: the turn ends only with the finish.
   - Review what they return before finishing.
 - See the named tests pass, and finish. One remediation is still one landing.
-- Then run `zettel workspace finished here -version-part patch -changelog-line "<what the fix changes>"`.
+- Then run `zettel workspace finished here -changelog-line "<what the fix changes>"`.
   - The finish does not join the merge queue: Zettel runs the full test gate on the branch rebased onto the main branch, resumes this workspace with any failures to fix and finish again, then lands the branch directly on the main branch and deploys it.
   - This workspace checks that deploy in turn, from its next brief.
   - The finish is the turn's last act: end the turn right after it, with a one-line reply at most.

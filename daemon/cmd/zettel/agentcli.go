@@ -38,6 +38,7 @@ import (
 	"zettel/daemon/internal/prioritywire"
 	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/resolve/feed"
+	"zettel/daemon/internal/semver"
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/stateroot"
 	"zettel/daemon/internal/watchkeys"
@@ -215,7 +216,7 @@ var cliNouns = map[string]map[string]cliCommand{
 		"summary":                {usage: "summary WS -long LONG_SUMMARY -short SHORT_SUMMARY", run: workspaceSummary},
 		"activity":               {usage: "activity WS -text ACTIVITY", run: workspaceActivity},
 		"link":                   {usage: "link WS (-url URL -label TEXT -owned [-announces URL]|-reference | -relabel URL -to TEXT [-relabel URL -to TEXT]... | -remove URL | -show URL [-show URL]... | -clear)", run: workspaceLink},
-		"finished":               {usage: "finished WS [-outcome landed|delivered|abandoned] [-placement back|front|behind=MERGE] [-version-part minor|patch -changelog-line TEXT] [-profile-gate] [-as-user] | finished WS -cancel [-as-user]", run: workspaceFinished},
+		"finished":               {usage: "finished WS [-outcome landed|delivered|abandoned] [-placement back|front|behind=MERGE] [-changelog-line TEXT [-major]] [-profile-gate] [-as-user] | finished WS -cancel [-as-user]", run: workspaceFinished},
 		"open":                   {usage: "open WS", run: workspaceOpen},
 		"kill":                   {usage: "kill WS", run: workspaceKill},
 		"disable":                {usage: "disable WS...", run: workspaceDisable},
@@ -259,6 +260,7 @@ var cliNouns = map[string]map[string]cliCommand{
 		"landings":           {usage: "landings -repository here|DIR -since WHEN [-until WHEN]", run: queueLandings},
 		"summary":            {usage: "summary [-repository here|DIR|-all] [-window AGE]", run: queueSummary},
 		"record-landing":     {usage: "record-landing -repository DIR -branch BRANCH -head COMMIT (land-direct.sh's report; the caller is the workspace whose worktree it runs in)", run: queueRecordLanding},
+		"next-version":       {usage: "next-version -previous VERSION [-major] (the changed paths on stdin, one per line; land-direct.sh's question, answered without a daemon)", run: queueNextVersion},
 		"dequeue":            {usage: "dequeue MERGE|here", run: queueDequeue},
 		"move-up":            {usage: "move-up MERGE|here", run: queueMove(true)},
 		"move-down":          {usage: "move-down MERGE|here", run: queueMove(false)},
@@ -856,22 +858,57 @@ func placement(text string) (*zettelv1.MergeQueuePlacement, error) {
 	return &zettelv1.MergeQueuePlacement{Place: &zettelv1.MergeQueuePlacement_Front{Front: &zettelv1.MergeQueuePlacementFront{}}}, nil
 }
 
-// versionIncrement reads -version-part and -changelog-line, nil when neither
-// is given.
-func versionIncrement(part, line string) (*zettelv1.MergeWorkspaceVersionIncrement, error) {
-	if part == "" && line == "" {
-		return nil, nil
+// versionIncrement reads -changelog-line and -major, nil when neither is
+// given.
+func versionIncrement(line string, major bool) *zettelv1.MergeWorkspaceVersionIncrement {
+	if line == "" && !major {
+		return nil
 	}
 	out := &zettelv1.MergeWorkspaceVersionIncrement{ChangelogLine: line}
-	switch part {
-	case "minor":
-		out.Increment = &zettelv1.MergeWorkspaceVersionIncrement_Minor{Minor: &zettelv1.MergeWorkspaceVersionIncrementMinor{}}
-	case "patch":
-		out.Increment = &zettelv1.MergeWorkspaceVersionIncrement_Patch{Patch: &zettelv1.MergeWorkspaceVersionIncrementPatch{}}
-	default:
-		return nil, fmt.Errorf("-version-part is minor or patch, not %q", part)
+	if major {
+		out.Major = &zettelv1.MergeWorkspaceVersionIncrementMajor{}
 	}
-	return out, nil
+	return out
+}
+
+// versionPartGone answers a call that still names -version-part: a session
+// started under the old instructions is told what replaced it.
+const versionPartGone = "-version-part is gone: the daemon now decides the increment itself (minor when the landing changes a .proto file, patch otherwise). Drop -version-part and give only -changelog-line; give -major only when the user asked for a major version"
+
+// ---- next version --------------------------------------------------------------
+
+// queueNextVersion answers the version a landing that changes the paths on
+// standard input takes after -previous, by the daemon's own rule
+// (semver.PartFor). It asks no daemon: land-direct.sh lands while one may be
+// down.
+func queueNextVersion(c *cliCall, args []string) int {
+	fs, _ := c.flags()
+	previous := fs.String("previous", "", "the highest version reachable from the tip the landing lands on")
+	major := fs.Bool("major", false, "move the major version: only when the user asked for one")
+	rest, ok := c.parse(fs, args)
+	if !ok {
+		return exitFailure
+	}
+	if len(rest) != 0 {
+		return c.usageFailed("next-version takes no positional argument")
+	}
+	from, ok := semver.Parse(*previous)
+	if !ok {
+		return c.usageFailed("-previous is a MAJOR.MINOR.PATCH version, not %q", *previous)
+	}
+	input, err := io.ReadAll(c.deps.stdin)
+	if err != nil {
+		c.failed("could not read the changed paths from standard input: %v", err)
+		return exitFailure
+	}
+	var paths []string
+	for _, path := range strings.Split(string(input), "\n") {
+		if path != "" {
+			paths = append(paths, path)
+		}
+	}
+	fmt.Fprintln(c.out, from.Next(semver.PartFor(paths, *major)))
+	return exitSuccess
 }
 
 // ---- workspace -----------------------------------------------------------------
@@ -1658,8 +1695,9 @@ func workspaceFinished(c *cliCall, args []string) int {
 	fs, stateDir := c.flags()
 	outcome := fs.String("outcome", "landed", "how the work ended: landed (run the repository's deploy), delivered (nothing to land) or abandoned")
 	place := fs.String("placement", "", "back, front or behind=MERGE; a landing through the merge queue names one, a direct landing none")
-	part := fs.String("version-part", "", "minor or patch, for a deploy onto a versioned repository's main branch")
-	line := fs.String("changelog-line", "", "the version tag's changelog line")
+	part := fs.String("version-part", "", "gone: the daemon decides the increment")
+	line := fs.String("changelog-line", "", "the version tag's changelog line, for a deploy onto a versioned repository's main branch")
+	major := fs.Bool("major", false, "move the major version: only when the user asked for one")
 	profileGate := fs.Bool("profile-gate", false, "profile the deploy's test gate: every unit and the production processes its tests start write CPU profiles beside the gate's run log")
 	deparent := fs.Bool("deparent-children", false, "finish a delivered or abandoned workspace alone: its open children stay open with no parent, each keeping where it lands")
 	cancel := fs.Bool("cancel", false, "withdraw the workspace's standing finish instead of finishing it")
@@ -1675,10 +1713,13 @@ func workspaceFinished(c *cliCall, args []string) int {
 	if !ok {
 		return exitFailure
 	}
-	landing := *place != "" || *part != "" || *line != "" || *profileGate
+	if flagSet(fs, "version-part") {
+		return c.usageFailed("%s (given %q)", versionPartGone, *part)
+	}
+	landing := *place != "" || *line != "" || *major || *profileGate
 	if *cancel {
 		if landing || flagSet(fs, "outcome") || *deparent {
-			return c.usageFailed("-cancel withdraws a standing finish and takes no -outcome, -placement, -version-part, -changelog-line, -profile-gate or -deparent-children")
+			return c.usageFailed("-cancel withdraws a standing finish and takes no -outcome, -placement, -changelog-line, -major, -profile-gate or -deparent-children")
 		}
 		resp, err := c.client.WithdrawWorkspaceFinish(c.ctx, connect.NewRequest(&zettelv1.WithdrawWorkspaceFinishRequest{Workspace: ref, Requester: requester}))
 		code := answerDescribed(c, resp, err, func(msg *zettelv1.WithdrawWorkspaceFinishResponse) (string, error) {
@@ -1702,22 +1743,18 @@ func workspaceFinished(c *cliCall, args []string) int {
 				return c.usageFailed("%v", err)
 			}
 		}
-		version, err := versionIncrement(*part, *line)
-		if err != nil {
-			return c.usageFailed("%v", err)
-		}
 		if *deparent {
 			return c.usageFailed("-deparent-children is a delivered or abandoned finish's; a landing takes none")
 		}
-		req.Outcome = &zettelv1.FinishWorkspaceRequest_Land{Land: &zettelv1.FinishWorkspaceLand{Placement: where, VersionIncrement: version, ProfileGate: *profileGate}}
+		req.Outcome = &zettelv1.FinishWorkspaceRequest_Land{Land: &zettelv1.FinishWorkspaceLand{Placement: where, VersionIncrement: versionIncrement(*line, *major), ProfileGate: *profileGate}}
 	case "delivered":
 		if landing {
-			return c.usageFailed("-placement, -version-part, -changelog-line and -profile-gate are a landing's; a delivered finish takes none")
+			return c.usageFailed("-placement, -changelog-line, -major and -profile-gate are a landing's; a delivered finish takes none")
 		}
 		req.Outcome = &zettelv1.FinishWorkspaceRequest_Delivered{Delivered: &zettelv1.FinishWorkspaceDelivered{Stand: true, DeparentChildren: *deparent}}
 	case "abandoned":
 		if landing {
-			return c.usageFailed("-placement, -version-part, -changelog-line and -profile-gate are a landing's; an abandoned finish takes none")
+			return c.usageFailed("-placement, -changelog-line, -major and -profile-gate are a landing's; an abandoned finish takes none")
 		}
 		req.Outcome = &zettelv1.FinishWorkspaceRequest_Abandoned{Abandoned: &zettelv1.FinishWorkspaceAbandoned{Stand: true, DeparentChildren: *deparent}}
 	default:

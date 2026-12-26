@@ -28,7 +28,6 @@ import (
 	"zettel/daemon/internal/features"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/refusalarm"
-	"zettel/daemon/internal/semver"
 )
 
 // TestUnknownWorkspaceIsRefusedByArm pins that a ref naming an id the registry
@@ -2562,12 +2561,10 @@ func TestFinishWorkspaceMapsTheVersionIncrement(t *testing.T) {
 		increment *zettelv1.MergeWorkspaceVersionIncrement
 		want      *mergestate.VersionIncrement
 	}{
-		{name: "a minor", increment: &zettelv1.MergeWorkspaceVersionIncrement{
-			Increment: &zettelv1.MergeWorkspaceVersionIncrement_Minor{Minor: &zettelv1.MergeWorkspaceVersionIncrementMinor{}}, ChangelogLine: "Merges record a version"},
-			want: &mergestate.VersionIncrement{Part: semver.Minor, ChangelogLine: "Merges record a version"}},
-		{name: "a patch", increment: &zettelv1.MergeWorkspaceVersionIncrement{
-			Increment: &zettelv1.MergeWorkspaceVersionIncrement_Patch{Patch: &zettelv1.MergeWorkspaceVersionIncrementPatch{}}, ChangelogLine: "Fix the footer"},
-			want: &mergestate.VersionIncrement{Part: semver.Patch, ChangelogLine: "Fix the footer"}},
+		{name: "a changelog line", increment: &zettelv1.MergeWorkspaceVersionIncrement{ChangelogLine: "Merges record a version"},
+			want: &mergestate.VersionIncrement{ChangelogLine: "Merges record a version"}},
+		{name: "a major", increment: &zettelv1.MergeWorkspaceVersionIncrement{Major: &zettelv1.MergeWorkspaceVersionIncrementMajor{}, ChangelogLine: "Zettel 1.0"},
+			want: &mergestate.VersionIncrement{Major: true, ChangelogLine: "Zettel 1.0"}},
 		{name: "none", increment: nil, want: nil},
 	}
 	for _, tt := range tests {
@@ -2593,17 +2590,16 @@ func TestFinishWorkspaceMapsTheVersionIncrement(t *testing.T) {
 }
 
 func TestFinishWorkspaceRefusesAMalformedVersionIncrementAsInvalid(t *testing.T) {
-	patch := func(line string) *zettelv1.MergeWorkspaceVersionIncrement {
-		return &zettelv1.MergeWorkspaceVersionIncrement{
-			Increment: &zettelv1.MergeWorkspaceVersionIncrement_Patch{Patch: &zettelv1.MergeWorkspaceVersionIncrementPatch{}}, ChangelogLine: line}
+	line := func(line string) *zettelv1.MergeWorkspaceVersionIncrement {
+		return &zettelv1.MergeWorkspaceVersionIncrement{ChangelogLine: line}
 	}
 	tests := []struct {
 		name      string
 		increment *zettelv1.MergeWorkspaceVersionIncrement
 	}{
-		{name: "no increment arm", increment: &zettelv1.MergeWorkspaceVersionIncrement{ChangelogLine: "x"}},
-		{name: "a blank changelog line", increment: patch(" ")},
-		{name: "a changelog line of two lines", increment: patch("a\nb")},
+		{name: "a major without a line", increment: &zettelv1.MergeWorkspaceVersionIncrement{Major: &zettelv1.MergeWorkspaceVersionIncrementMajor{}}},
+		{name: "a blank changelog line", increment: line(" ")},
+		{name: "a changelog line of two lines", increment: line("a\nb")},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

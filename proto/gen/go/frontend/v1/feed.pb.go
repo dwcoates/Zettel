@@ -22090,8 +22090,7 @@ func (*FeedChildStandingMergingMerging) Descriptor() ([]byte, []int) {
 type FeedChildStandingMerged struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The Zettel version the landing produced. PRESENT once a landing onto
-	// Zettel's own master that carried a version increment has its version
-	// tag; UNSET on every other landing.
+	// Zettel's own master has its version tag; UNSET on every other landing.
 	Version       *FeedChildVersion `protobuf:"bytes,1,opt,name=version,proto3,oneof" json:"version,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -22223,7 +22222,8 @@ func (x *FeedChildStandingRemoved) GetRemovedAtMs() int64 {
 type FeedChildVersion struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Everything before the incremented number, its separator included
-	// ("0.591."). Never empty.
+	// ("0.591."). Empty only after a major increment, which moves the first
+	// number.
 	Leading *FeedChildVersionLeading `protobuf:"bytes,1,opt,name=leading,proto3" json:"leading,omitempty"`
 	// The incremented number ("1"), drawn green.
 	Incremented *FeedChildVersionIncremented `protobuf:"bytes,2,opt,name=incremented,proto3" json:"incremented,omitempty"`
@@ -22885,8 +22885,7 @@ type FeedMergeHead struct {
 	Runtime *FeedMergeRuntime      `protobuf:"bytes,3,opt,name=runtime,proto3" json:"runtime,omitempty"`
 	Fold    *FeedMergeFold         `protobuf:"bytes,4,opt,name=fold,proto3" json:"fold,omitempty"`
 	// The Zettel version this merge landed as. PRESENT once a merge onto
-	// Zettel's own master that carried a version increment has landed and
-	// its version tag exists, and from then on for the bubble's whole life,
+	// Zettel's own master has landed and its version tag exists, and from then on for the bubble's whole life,
 	// folded or not; UNSET on every other merge, and while the merge runs.
 	Version *FeedMergeVersion `protobuf:"bytes,6,opt,name=version,proto3,oneof" json:"version,omitempty"`
 	// The branch line: what is merged, then where to, drawn source, arrow,
@@ -23037,7 +23036,8 @@ func (x *FeedMergeSharedBubble) GetFeed() *FeedId {
 type FeedMergeVersion struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Everything before the incremented number, its separator included
-	// ("0."). Never empty: MAJOR always precedes the number a merge moves.
+	// ("0."). Empty only after a major increment, which moves the first
+	// number.
 	Leading *FeedMergeVersionLeading `protobuf:"bytes,1,opt,name=leading,proto3" json:"leading,omitempty"`
 	// The number this merge incremented ("4"), drawn green.
 	Incremented *FeedMergeVersionIncremented `protobuf:"bytes,2,opt,name=incremented,proto3" json:"incremented,omitempty"`

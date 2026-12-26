@@ -1,24 +1,34 @@
 # Merge version increment
 
 Zettel is versioned with semantic-version git tags on master. Every
-merge the queue lands on Zettel's own master must declare how it moves
-the version and carry one changelog line, so the version can never fall
-behind what landed. The daemon enforces this when the merge is requested,
-and the queue creates the tag in the same step that lands the merge.
+landing on Zettel's own master is tagged with the next version and one
+changelog line, so the version can never fall behind what landed. The daemon
+decides the increment, and the queue creates the tag in the same step that
+lands the merge.
 
 ## Core design principles
 
-### Agents never increment the major version
-- **Principle (owner, 2026-10-13):** only a human increments the major
-  version. "Major" is the owner's judgment of the product's maturity, not
-  the usual semver meaning of "a breaking change". Breaking changes made
-  through the queue are minor increments.
-- **Consequences for the contract:** the merge request's increment offers
-  only minor and patch. Agents cannot ask for a major increment, because the
-  request has no field for one.
-- **Reopens:** nothing landed.
-- **Does not claim:** that a human bumps major through the queue. The human
-  path is a hand-made annotated tag on master (see Landed changes).
+### The daemon decides the increment from what the landing changes
+- **Principle (owner, 2026-12-26):** a landing whose own changes add, change,
+  remove or rename a `.proto` file is MINOR, and every other landing is PATCH.
+  Generated bindings alone do not count. No agent states minor or patch.
+- **Why:** agents called almost any changed behavior a minor, changes to
+  internal test tools included (0.709.0, 0.717.0), so the number said little.
+  Whether the protos changed is a fact git answers.
+- **One rule:** `semver.PartFor`. It is asked at the landing, of the diff from
+  the target's tip before the landing to the landed commit, never earlier from
+  a stored guess, since a rebase can change what a merge brings. A batch asks
+  it of each merge's own changes. The queue summary's "Will tag version" asks
+  it of the branch as it stands, and `bin/land-direct.sh` asks it through
+  `zettel merge-queue next-version`. A git failure is a tagging fault, never a
+  silent patch. It needs no lifecycle configuration beyond `version_tag`.
+
+### MAJOR is the one increment that can be stated
+- **Principle (owner, 2026-12-26, replacing 2026-10-13's "only a human tags
+  a major"):** a request may ask for a major increment, and an agent asks only
+  when the user asked for a major version. It raises the major number and
+  resets the other two. "Major" is the owner's judgment of the product's
+  maturity, never "a breaking change".
 
 ## Landed changes
 
@@ -38,36 +48,31 @@ and the queue creates the tag in the same step that lands the merge.
   parses as bare semver among the tags reachable from master, and ignore
   every other tag (`start/*`, `wip-*` and so on).
 
-### The human major increment is a hand-made tag (2026-10-13)
-- **What:** a human bumps major by creating an annotated tag
-  `<major+1>.0.0` on master's tip. The tag adds no commit to master, so it
-  does not violate the rule that master moves only through the queue. The
-  queue's next landing then counts from it.
-
 ### The changelog lives in the tag annotations (2026-10-13)
 - **What:** each increment carries one changelog line. The queue writes it as
   the annotation message of the tag it creates, so there is no changelog file
   for a landing to edit (or conflict over). A `CHANGELOG.md` is generated
   from the annotations when one is wanted.
 
-### The request's increment and its two refusals (2026-10-13)
-- **What:** `zettel.v1.MergeWorkspaceRequest.version_increment`
-  (`MergeWorkspaceVersionIncrement`: a minor-or-patch oneof plus
-  `changelog_line`), and the error arms `version_increment_required` and
-  `version_increment_unexpected` (the latter's reason: foreign repository, a
-  target that is not the default branch, or a one-shot already merged
-  upstream). The owner's sketch named the message `VersionIncrement` with
-  arms `SemverMinor` and `SemverPatch`; the landed names carry the
-  endpoint's `MergeWorkspace` prefix, as every message in that file does.
+### The request's increment and its two refusals (2026-10-13, reshaped 2026-12-26)
+- **What:** `zettel.v1.FinishWorkspaceLand.version_increment`
+  (`MergeWorkspaceVersionIncrement`: `changelog_line` and an optional `major`;
+  the numbers and names of the former `minor` and `patch` arms are reserved),
+  and the error arms `version_increment_required` and
+  `version_increment_unexpected` (the latter's reason: unversioned repository,
+  a target that is not the default branch, or a one-shot already merged
+  upstream).
 - **Why:** the owner wants the version always moved by the merge queue, with
   a changelog line, and never by a forgotten step.
-- **Required only for an agent's ask (owner, 2026-10-13: "don't worry about
-  human merges ... version only increments on merge queue landings"):** a
-  merge onto Zettel's master that the AGENT path asked for (the
-  command-file ingress the merge-queue skill writes, `merge.RequestedByAgent`)
-  is refused without an increment. A merge the user asks for over the rpc
-  (Emacs, the webapp) may carry one and otherwise lands untagged. The
-  "unexpected" refusal applies to both paths.
+- **A changelog line is required only for an agent's ask:** a merge onto
+  Zettel's master that the AGENT path asked for is refused without one. A merge
+  the user asks for may give one, and is otherwise tagged with a line naming
+  its branch. The "unexpected" refusal applies to both paths.
+- **The CLI:** `-changelog-line TEXT` and `-major`. A call that still passes
+  `-version-part` is refused with a sentence saying the daemon decides, since
+  sessions started earlier hold the old instructions.
+- **Older records:** a stored or handed-over minor or patch still decodes and
+  lands under this rule; only a stored major is kept.
 - **Agent's ask travels as a command-file entry, not this rpc:** the
   command-file `Entry` (daemon/internal/commandfile/entry.go) carries the same
   two facts in JSON; the ingress maps it onto the same `merge.Request` the rpc

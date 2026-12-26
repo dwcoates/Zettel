@@ -10,7 +10,7 @@ Your job is the usual one, without the digest: find out whether this deploy brok
 
 - Sample the warnings and errors since the deploy began: `bin/logs.sh --all --level warn --since {{deploy_started}} --tally --sample 1`
 - If the deploy broke nothing, or everything you find was there before it, approve it at once, naming each older group: `zettel merge-queue check approve -summary "<one sentence>"`
-- If the deploy broke something, fix it on this workspace's branch with tests, commit, and finish: `zettel workspace finished here -version-part patch -changelog-line "<what the fix changes>"`
+- If the deploy broke something, fix it on this workspace's branch with tests, commit, and finish: `zettel workspace finished here -changelog-line "<what the fix changes>"`
   - The check is held as an escalation, so its fix lands through the finish and no dispatch is made.
 - If the fix turns on a decision that is the user's, say plainly what is wrong and what the choices are, and wait for their ruling.
 
