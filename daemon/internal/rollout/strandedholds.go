@@ -153,6 +153,35 @@ func (c *controller) releaseStrandedHold(ctx context.Context, ws ids.WorkspaceID
 	return true, nil
 }
 
+// holdToDrain answers the hold an adoption of WS from OUTGOING drains by CARRY:
+// the one it names, or none when a daemon that died taking the carry up had
+// drained that one already.
+//
+// THE TAKER DRAINS THE HOLD BEFORE IT RETIRES THE CARRY, so one that dies
+// between the two leaves a carry naming a hold that is gone (merge gate
+// 2026-12-26, TestABootBesideALivingDaemonLeavesWhatItHoldsUntilItEnds). The
+// drain was made; what is left is the rest of the adoption. This is read with
+// the row claimed and the adoption running, so nobody else releases the hold
+// between the read and the drain (holdIsAwaited). A carry OUTGOING wrote itself
+// had no taker before this daemon, and its missing hold stays an error.
+func (c *controller) holdToDrain(ctx context.Context, ws ids.WorkspaceID, carry Carry, outgoing ids.InstanceID, fields dlog.Context) (*ids.LeaseID, error) {
+	if carry.Daemon == outgoing || carry.Hold == nil || *carry.Hold == "" {
+		return carry.Hold, nil
+	}
+	fields = dlog.Merge(fields, dlog.Context{"lease": string(*carry.Hold), "carry_daemon": string(carry.Daemon)})
+	lease, held, err := c.deps.DB.Lease(ctx, ws)
+	if err != nil {
+		c.log.Error(opAdopt, "could not read whether the hold a dead daemon was draining still stands; the carry that names it is kept for the retry", dlog.WithCause(fields, err))
+		return nil, fmt.Errorf("rollout: adopt %q: read whether the hold %s still stands: %w", ws, *carry.Hold, err)
+	}
+	if held && lease.ID == *carry.Hold {
+		return carry.Hold, nil
+	}
+	c.log.Info(opAdopt, "the daemon that died taking up the carry had already drained the hold it names; the adoption goes on without it", fields)
+	none := ids.LeaseID("")
+	return &none, nil
+}
+
 // drainAdopted drains the hold an adoption of WS brings: the one its carry
 // names, or, when it names none, a restart hold an earlier daemon left. The
 // claim is won, so the workspace is this daemon's, and no carry will ever name

@@ -1170,12 +1170,12 @@ func (c *controller) adopt(ctx context.Context, ws ids.WorkspaceID, source strin
 	// relaunch this daemon began meanwhile holds a lease of the same holder,
 	// which is that relaunch's to release. With no carry, or one naming no
 	// hold, what an earlier daemon left standing is released (drainAdopted).
-	var hold *ids.LeaseID
+	none := ids.LeaseID("")
+	hold := &none
 	if carried {
-		hold = carry.Hold
-	} else {
-		none := ids.LeaseID("")
-		hold = &none
+		if hold, err = c.holdToDrain(ctx, ws, carry, outgoing, fields); err != nil {
+			return errors.Join(dialErr, carryErr, err)
+		}
 	}
 	err = c.drainAdopted(ctx, ws, hold, fields)
 	switch {

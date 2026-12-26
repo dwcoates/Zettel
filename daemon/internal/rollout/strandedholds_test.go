@@ -2,6 +2,7 @@ package rollout
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -321,6 +322,93 @@ func TestDrainAdoptedLeavesWhatIsNotAStrandedRestartHold(t *testing.T) {
 			}
 			wantHold(t, h, ws, hold)
 		})
+	}
+}
+
+// 2026-12-26, a merge gate: the taker drained the carried hold and died before
+// it retired the carry, and the next daemon failed the adoption on that hold.
+func TestACarryWhoseDeadTakerDrainedItsHoldIsTakenUp(t *testing.T) {
+	gone := ids.LeaseID("the-drained-hold")
+	tests := []struct {
+		name string
+		// standing is whether the hold the carry names still stands.
+		standing bool
+		// relaunching is whether the dead taker left a restart hold of its own.
+		relaunching bool
+	}{
+		{name: "the hold still stands", standing: true},
+		{name: "the hold is gone"},
+		{name: "the hold is gone and the taker left one of its own", relaunching: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			var h *harness
+			h = newFileHarness(t, func(d *Deps) {
+				d.AdoptAwaitsParticipants = true
+				d.DrainIntake = func(ctx context.Context, _ ids.WorkspaceID, hold *ids.LeaseID) error {
+					if *hold == "" {
+						return nil
+					}
+					return h.db.ReleaseLease(ctx, *hold)
+				}
+			})
+			ws, _ := h.workspace(t)
+			named := gone
+			if tt.standing {
+				named = leaveHold(t, h, ws, wsm.HolderRestart)
+			}
+			if tt.relaunching {
+				leaveHold(t, h, ws, wsm.HolderRestart)
+			}
+			leftHalfTaken(t, h, ws, Carry{Hold: &named})
+			arm(t, h, ws, Participants{Host: true})
+
+			// Act
+			err := h.c.adopt(context.Background(), ws, "test")
+
+			// Assert
+			if err != nil {
+				t.Fatalf("adopt = %v, want the workspace adopted", err)
+			}
+			wantHold(t, h, ws, "")
+			if exists(t, h.c.carryPath(ws)) {
+				t.Fatal("the carry is still on disk, want it retired")
+			}
+			if standing := h.c.Standing(ws); standing != StandingOwned {
+				t.Fatalf("Standing = %v, want the workspace served here", standing)
+			}
+			if errs := levelRecords(records(h.log, opAdopt), "error"); len(errs) != 0 {
+				t.Fatalf("records = %+v, want no ERROR", errs)
+			}
+		})
+	}
+}
+
+func TestAHoldThatCannotBeReadKeepsTheCarryThatNamesIt(t *testing.T) {
+	// Arrange
+	h := newFileHarness(t, func(d *Deps) {
+		d.AdoptAwaitsParticipants = true
+		d.DB = &leftDB{DB: d.DB, leaseErr: errFake}
+	})
+	ws, _ := h.workspace(t)
+	hold := leaveHold(t, h, ws, wsm.HolderRestart)
+	leftHalfTaken(t, h, ws, Carry{Hold: &hold})
+	arm(t, h, ws, Participants{Host: true})
+
+	// Act
+	err := h.c.adopt(context.Background(), ws, "test")
+
+	// Assert
+	if !errors.Is(err, errFake) {
+		t.Fatalf("adopt = %v, want the read's failure", err)
+	}
+	wantHold(t, h, ws, hold)
+	if !exists(t, h.c.carryPath(ws)) {
+		t.Fatal("the carry is gone, want it kept for the retry")
+	}
+	if !hasRecord(h, opAdopt, "error", "could not read whether the hold a dead daemon was draining still stands; the carry that names it is kept for the retry") {
+		t.Fatalf("records = %+v, want the failed read at ERROR", records(h.log, opAdopt))
 	}
 }
 
