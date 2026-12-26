@@ -4246,6 +4246,9 @@ func TestATransferOfAWorkspaceTheSuccessorAlreadyOwnedLeavesNothingBehind(t *tes
 			if standing := h.c.Standing(ws); standing != StandingTransferringAway {
 				t.Fatalf("Standing = %v, want transferring_away: the successor answers for it", standing)
 			}
+			if got := h.releases(); !slices.Equal(got, []ids.WorkspaceID{ws}) {
+				t.Fatalf("released = %q, want the workspace the successor serves released once", got)
+			}
 			// THE EXIT CAME AFTER THE TRANSFER, so every answer is in.
 			if len(told) != 1 {
 				t.Fatalf("the carried restart was told %d times, want once", len(told))
@@ -4542,6 +4545,13 @@ func TestASurrenderEndsNoSessionTheSuccessorServes(t *testing.T) {
 			// Assert
 			if kept != tt.kept || shim.Detached() != tt.detached || len(shim.ForceKills()) != 0 {
 				t.Fatalf("kept = %v, detached = %v, force kills = %d, want %v, %v and none", kept, shim.Detached(), len(shim.ForceKills()), tt.kept, tt.detached)
+			}
+			var released []ids.WorkspaceID
+			if !tt.kept {
+				released = []ids.WorkspaceID{ws}
+			}
+			if got := h.releases(); !slices.Equal(got, released) {
+				t.Fatalf("released = %q, want %q", got, released)
 			}
 			faults, err := h.db.OpenFaults(context.Background(), wsm.FaultScope{Workspace: &ws, Kind: FaultAdoptionExpired})
 			if err != nil || len(faults) != 0 {

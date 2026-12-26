@@ -1115,6 +1115,8 @@ func (c *controller) endMoved(ctx context.Context, ws wsm.Workspace, plan *hando
 	if !plan.restart {
 		c.recordTransfer(ws.ID, successor)
 		c.deps.Pusher.PushTransferred(ws.ID, daemonaddr.ClientAddress(c.deps.SharedAddress(), successor))
+		// AFTER THE NOTICE, so a page still attached has its ending first.
+		c.handedForGood(ws.ID)
 	}
 	c.log.Info(opTransfer, "the successor served the workspace before this transfer could hand it over; nothing is handed over and no adoption is waited for", fields)
 	return nil
@@ -1637,6 +1639,7 @@ func (c *controller) surrender(ctx context.Context, ws wsm.Workspace, plan *hand
 		c.recordTransfer(ws.ID, plan.successor)
 		c.log.Info(opHandover, "the successor already serves the workspace that was to be surrendered; nothing is stood down",
 			dlog.Merge(fields, evidence))
+		c.handedForGood(ws.ID)
 		return false
 	}
 	if record.Finished {
