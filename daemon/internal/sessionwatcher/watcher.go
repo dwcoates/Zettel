@@ -663,10 +663,11 @@ func start(ctx context.Context, ws ids.WorkspaceID, client shimclient.Client, se
 	// A RESUME STARTS FROM ITS PREDECESSOR'S POINTERS, so every watch it opens
 	// is a catch-up; a replay starts from none, so every watch opens on its
 	// first page. Nothing else seeds the map: see opening.go.
-	if main := session.Opening.from.Main; !main.Empty() {
+	from := session.Opening.From()
+	if main := from.Main; !main.Empty() {
 		w.known[mainWatchKey] = main
 	}
-	for id, held := range session.Opening.from.Agents {
+	for id, held := range from.Agents {
 		w.known[id] = held
 	}
 
