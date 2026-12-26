@@ -7,13 +7,18 @@ import (
 	"reflect"
 	"slices"
 	"testing"
+	"time"
 
 	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/heldretry"
 	"zettel/daemon/internal/promptapi"
+	"zettel/daemon/internal/sidebarapi"
+	"zettel/daemon/internal/state/noticestate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
 	zettelv1 "zettel/proto/zettel/v1"
 
+	"zettel/daemon/internal/children"
 	"zettel/daemon/internal/landingreports"
 	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/merge"
@@ -947,6 +952,154 @@ type judgingOrchestrator struct {
 
 func (o judgingOrchestrator) LandingAwaitsJudgment(context.Context, ids.WorkspaceID) (bool, error) {
 	return o.awaits, nil
+}
+
+func (o judgingOrchestrator) LandingStillToTell(context.Context, ids.WorkspaceID) (bool, error) {
+	return o.awaits, nil
+}
+
+func TestJudgingForwarderSaysWhetherALandingIsStillToTell(t *testing.T) {
+	// Arrange
+	f := &judgingForwarder{}
+	_, unbound := f.LandingStillToTell(context.Background(), "ws-a")
+	f.Bind(judgingOrchestrator{awaits: true})
+
+	// Act
+	still, err := f.LandingStillToTell(context.Background(), "ws-a")
+
+	// Assert
+	if unbound == nil || err != nil || !still {
+		t.Fatalf("unbound: %v; bound = (%v, %v); want a refusal, then the orchestrator's answer", unbound, still, err)
+	}
+}
+
+func TestStandingForwarderAnswersThroughTheReporterOnceBound(t *testing.T) {
+	// Arrange
+	db := wsmtest.OpenMemory(t)
+	ws := registerLinked(t, db)
+	_, reporting, err := reportEdges(db, edgesTo(&toldWrites{}), dlog.NewTestLogger())
+	if err != nil {
+		t.Fatalf("reportEdges: %v", err)
+	}
+	f := &standingForwarder{}
+	_, unbound := f.ToldStanding(context.Background(), ws)
+	f.Bind(reporting.Reporter)
+
+	// Act
+	record, err := f.ToldStanding(context.Background(), ws)
+
+	// Assert
+	if unbound == nil || err != nil || record.ID != ws {
+		t.Fatalf("unbound: %v; bound = %+v, %v; want a refusal, then the workspace", unbound, record, err)
+	}
+}
+
+// drawnPanels records the subscriptions panel last drawn, and is every other
+// surface of the children tracker, drawing nothing.
+type drawnPanels struct {
+	children.Feed
+	names []string
+}
+
+func (d *drawnPanels) SetSubscriptions(_ ids.WorkspaceID, followed []viewapi.OpenChild) {
+	d.names = nil
+	for _, row := range followed {
+		d.names = append(d.names, row.Name)
+	}
+}
+
+func (*drawnPanels) SetOpenChildren(ids.WorkspaceID, []viewapi.OpenChild) {}
+
+func (*drawnPanels) SetClosedChildren(ids.WorkspaceID, []viewapi.ClosedChild) {}
+
+// failedEnds is a state client whose EndFollowings fails.
+type failedEnds struct{ wsm.DB }
+
+func (failedEnds) EndFollowings(context.Context, ids.WorkspaceID) ([]ids.WorkspaceID, error) {
+	return nil, errors.New("disk full")
+}
+
+func TestThePanelListsAFollowedWorkspaceExactlyWhileTheSubscriptionIsStored(t *testing.T) {
+	ctx := context.Background()
+	tests := []struct {
+		name  string
+		end   func(db followingsDB, subscriber, followed ids.WorkspaceID) error
+		fails bool
+	}{
+		{name: "it ends with its workspace", end: func(db followingsDB, _, followed ids.WorkspaceID) error {
+			_, err := db.EndFollowings(ctx, followed)
+			return err
+		}},
+		{name: "its subscriber ends it", end: func(db followingsDB, subscriber, followed ids.WorkspaceID) error {
+			_, err := db.UnsubscribeWorkspace(ctx, subscriber, followed)
+			return err
+		}},
+		{name: "an end that failed leaves both", fails: true, end: func(db followingsDB, _, followed ids.WorkspaceID) error {
+			db.DB = failedEnds{db.DB}
+			_, err := db.EndFollowings(ctx, followed)
+			return err
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: a subscriber following one finished workspace, drawn in its
+			// footer.
+			store := wsmtest.OpenMemory(t)
+			followed := registerLinked(t, store)
+			subscriber, _, err := store.RegisterWorkspace(ctx, "/repo-subscriber", workspacestate.RegisterFacts{Name: "subscriber", Branch: "subscriber", ParentBranch: "master", RepoDir: "/repo", DefaultBranch: "master"})
+			if err != nil {
+				t.Fatalf("RegisterWorkspace: %v", err)
+			}
+			if err := store.MarkFinished(ctx, followed, workspacestate.Finish{At: time.UnixMilli(1), By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeDelivered}); err != nil {
+				t.Fatalf("MarkFinished: %v", err)
+			}
+			records, err := store.ListWorkspaces(ctx)
+			if err != nil {
+				t.Fatalf("ListWorkspaces: %v", err)
+			}
+			drawn := &drawnPanels{}
+			tracker := children.New(children.Deps{Feed: drawn, Footer: drawn, Topbar: drawn, Now: time.Now, Log: dlog.NewTestLogger()})
+			tracker.SetRegistry(sidebarapi.Registry{Workspaces: records})
+			panels := &followingPanels{}
+			panels.Bind(tracker)
+			db := followingsDB{DB: store, panels: panels}
+			if _, err := db.SubscribeWorkspace(ctx, noticestate.WorkspaceSubscription{Subscriber: subscriber.ID, Followed: followed, Events: noticestate.LifecycleWorkspaceEvents(), SubscribedAt: time.UnixMilli(2)}); err != nil {
+				t.Fatalf("SubscribeWorkspace: %v", err)
+			}
+			if !slices.Equal(drawn.names, []string{"feature"}) {
+				t.Fatalf("drawn %v, want the followed workspace listed", drawn.names)
+			}
+
+			// Act
+			err = tt.end(db, subscriber.ID, followed)
+
+			// Assert
+			stored, readErr := store.WorkspaceSubscriptions(ctx)
+			if (err != nil) != tt.fails || readErr != nil {
+				t.Fatalf("end = %v (read %v), want a failure %v", err, readErr, tt.fails)
+			}
+			want := 0
+			if tt.fails {
+				want = 1
+			}
+			if len(stored) != want || len(drawn.names) != want {
+				t.Fatalf("stored %v, drawn %v; want %d of each", stored, drawn.names, want)
+			}
+		})
+	}
+}
+
+func TestNoSubscriptionChangesBeforeThePanelsExist(t *testing.T) {
+	// Arrange
+	db := followingsDB{DB: wsmtest.OpenMemory(t), panels: &followingPanels{}}
+
+	// Act
+	_, err := db.EndFollowings(context.Background(), "ws-a")
+
+	// Assert
+	if err == nil {
+		t.Fatal("EndFollowings = nil, want a refusal before the children tracker is bound")
+	}
 }
 
 func TestJudgingForwarderAnswersThroughTheBoundOrchestrator(t *testing.T) {

@@ -78,6 +78,40 @@ func (f *fakeSubscribers) WorkspaceSubscribers(context.Context, ids.WorkspaceID)
 	return f.subs, f.err
 }
 
+// fakeFollowings is the stored subscriptions to followed: ending them answers ends
+// (or endErr) and records the order it was asked in, after how many notices.
+type fakeFollowings struct {
+	stored  []noticestate.WorkspaceSubscription
+	readErr error
+	ends    []ids.WorkspaceID
+	endErr  error
+	// asked is each workspace whose followings were ended, and sent how many
+	// prompts were submitted by the last of them.
+	asked   []ids.WorkspaceID
+	sent    int
+	prompts *fakePrompts
+}
+
+func (f *fakeFollowings) EndFollowings(_ context.Context, followed ids.WorkspaceID) ([]ids.WorkspaceID, error) {
+	f.asked, f.sent = append(f.asked, followed), len(f.prompts.got)
+	return f.ends, f.endErr
+}
+
+func (f *fakeFollowings) WorkspaceSubscriptions(context.Context) ([]noticestate.WorkspaceSubscription, error) {
+	return f.stored, f.readErr
+}
+
+// fakeStanding answers how each workspace stands, open unless named, or err.
+type fakeStanding struct {
+	finished map[ids.WorkspaceID]*workspacestate.Finish
+	err      error
+}
+
+func (s *fakeStanding) ToldStanding(_ context.Context, ws ids.WorkspaceID) (workspacestate.Workspace, error) {
+	finish, finished := s.finished[ws]
+	return workspacestate.Workspace{ID: ws, Finished: finished, Finish: finish}, s.err
+}
+
 // fakeHolds answers each Supersede with retired (or err) and records the
 // turns it was asked to retire.
 type fakeHolds struct {
@@ -118,6 +152,19 @@ func (u *fakeUntold) RecordUntoldWorkspaceNotice(_ context.Context, n noticestat
 type fakeJudging struct {
 	awaits bool
 	err    error
+	// still answers, in turn, whether an edge of the landing is still to come,
+	// and no once they are spent.
+	still    []bool
+	stillErr error
+}
+
+func (j *fakeJudging) LandingStillToTell(context.Context, ids.WorkspaceID) (bool, error) {
+	if len(j.still) == 0 {
+		return false, j.stillErr
+	}
+	next := j.still[0]
+	j.still = j.still[1:]
+	return next, j.stillErr
 }
 
 func (j *fakeJudging) LandingAwaitsJudgment(context.Context, ids.WorkspaceID) (bool, error) {
@@ -149,27 +196,35 @@ func (r *fakeRecords) Workspace(_ context.Context, id ids.WorkspaceID) (workspac
 }
 
 type fixture struct {
-	s         *Service
-	records   *fakeRecords
-	prompts   *fakePrompts
-	subs      *fakeSubscribers
-	holds     *fakeHolds
-	judging   *fakeJudging
-	untold    *fakeUntold
-	status    func() *zettelv1.WorkspaceStatus
-	statusErr error
-	briefErr  error
-	mintErr   error
-	logs      *dlog.TestSurfaces
+	s          *Service
+	records    *fakeRecords
+	prompts    *fakePrompts
+	subs       *fakeSubscribers
+	followings *fakeFollowings
+	standing   *fakeStanding
+	holds      *fakeHolds
+	judging    *fakeJudging
+	untold     *fakeUntold
+	status     func() *zettelv1.WorkspaceStatus
+	statusErr  error
+	briefErr   error
+	mintErr    error
+	logs       *dlog.TestSurfaces
 }
 
 func newFixture() *fixture {
 	f := &fixture{prompts: &fakePrompts{failFor: map[ids.WorkspaceID]error{}}, subs: &fakeSubscribers{},
 		holds: &fakeHolds{retired: true}, judging: &fakeJudging{}, untold: &fakeUntold{rows: map[[2]ids.WorkspaceID]noticestate.UntoldWorkspaceNotice{}},
-		status: idleStatus, logs: dlog.NewTestSurfaces(), records: &fakeRecords{}}
+		status: idleStatus, logs: dlog.NewTestSurfaces(), records: &fakeRecords{}, standing: &fakeStanding{}}
+	f.followings = &fakeFollowings{prompts: f.prompts}
+	alone := make(chan struct{})
+	close(alone)
 	keys := 0
 	f.s = New(Deps{
 		Subscribers: f.subs,
+		Followings:  f.followings,
+		Standing:    f.standing,
+		Promoted:    alone,
 		Records:     f.records,
 		Holds:       f.holds,
 		Judging:     f.judging,
@@ -671,7 +726,7 @@ func TestANoticeHeadlineSaysHowACloseEndedAndWhetherADeployFailed(t *testing.T) 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			got := NoticeValues(tt.event, tt.detail, []string{"s"}, idleStatus(), noticestate.WorkspaceSubscription{})["label"]
+			got := NoticeValues(tt.event, tt.detail, []string{"s"}, idleStatus(), noticestate.WorkspaceSubscription{}, false)["label"]
 
 			// Assert
 			if got != tt.want {
@@ -1074,7 +1129,7 @@ func TestANoticeSaysWhyItsSubscriberIsTold(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			got := NoticeValues(noticestate.WorkspaceEventEvicted, "dequeued", []string{"s"}, idleStatus(), tt.sub)["why"]
+			got := NoticeValues(noticestate.WorkspaceEventEvicted, "dequeued", []string{"s"}, idleStatus(), tt.sub, false)["why"]
 
 			// Assert
 			if !strings.Contains(got, tt.wantWhy) {

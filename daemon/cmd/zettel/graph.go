@@ -507,9 +507,14 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	// THE QUEUE IS BUILT BELOW; its Supersede is bound into holdsRef there.
 	holdsRef := &holdsForwarder{}
 	judgingRef := &judgingForwarder{}
+	standingRef := &standingForwarder{}
+	followings := &followingPanels{}
 	followNotices := workspacesubs.New(workspacesubs.Deps{
 		Notices:     p.Metrics,
 		Subscribers: p.DB,
+		Followings:  followingsDB{DB: p.DB, panels: followings},
+		Standing:    standingRef,
+		Promoted:    p.DB.Promoted(),
 		Records:     p.DB,
 		Holds:       holdsRef,
 		Judging:     judgingRef,
@@ -557,6 +562,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		return nil, fmt.Errorf("zettel: connect the lifecycle edges: %w", err)
 	}
 	p.DB = reportingDB
+	standingRef.Bind(reportingDB.Reporter)
 
 	judge, err := buildJudge(p.Contracts, guard, headlessClient, paths.PromptsDir, log)
 	if err != nil {
@@ -1364,6 +1370,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	if err != nil {
 		return nil, err
 	}
+	followings.Bind(path.Children)
 	feedResolver, footerResolver, sidebarResolver, topbarResolver := path.Feed, path.Footer, path.Sidebar, path.Topbar
 	queue := path.Queue
 	deployEdges := deployprogress.NewEdges(footerResolver, deployBegan, deployCheck.ended)
@@ -2292,7 +2299,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 			SlackChannels:     slackChannels,
 			Mentions:          mentions,
 			Selections:        selections,
-			DB:                followingsDB{DB: p.DB, tracker: path.Children},
+			DB:                followingsDB{DB: p.DB, panels: followings},
 			Prompts:           handler,
 			HeldPrompts:       held,
 			Queue:             queue,
@@ -2303,6 +2310,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 			Remotes:           git,
 			Retarget:          retargeter,
 			Merge:             mergeOrchestrator,
+			Conclusions:       followNotices,
 			Drain:             drainController,
 			Rollout:           rolloutController,
 			Deploy:            deployer,

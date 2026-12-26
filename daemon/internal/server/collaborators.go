@@ -494,6 +494,12 @@ type HostRelay interface {
 	ReturnFeedToTail(ws ids.WorkspaceID)
 }
 
+// Conclusions answers whether a workspace has finished with nothing more of it left
+// to tell a subscriber, and how its work ended (workspacesubs.Service).
+type Conclusions interface {
+	Concluded(ctx context.Context, ws ids.WorkspaceID) (workspacestate.FinishOutcome, bool, error)
+}
+
 // MergeQueue is the merge queue of every repository (merge.Orchestrator).
 type MergeQueue interface {
 	// ObserveTestRun reads a workspace's own test run in a worktree for races:

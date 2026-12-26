@@ -27,6 +27,9 @@
 //
 // NOTHING THAT REPORTS EVER WAITS ON A DELIVERY: an edge only appends, and the
 // loop delivers everything pending before it ends.
+//
+// A SUBSCRIPTION ENDS BY ITSELF once the workspace it follows has finished and
+// nothing more of it is left to tell (endings.go).
 package workspacesubs
 
 import (
@@ -92,15 +95,23 @@ type Records interface {
 }
 
 // Judging answers whether a workspace's landing waits for its deploy's
-// end (merge.Orchestrator.LandingAwaitsJudgment).
+// end, and whether any edge of it is still to come (merge.Orchestrator).
 type Judging interface {
 	LandingAwaitsJudgment(ctx context.Context, ws ids.WorkspaceID) (bool, error)
+	LandingStillToTell(ctx context.Context, ws ids.WorkspaceID) (bool, error)
 }
 
 // Deps are the service's collaborators: everything but the prompt handler,
 // which is handed to Run.
 type Deps struct {
 	Subscribers Subscribers
+	// Followings ends the subscriptions to a finished workspace, in the store
+	// and in their subscribers' footers.
+	Followings Followings
+	// Standing reads whether a followed workspace has finished.
+	Standing Standing
+	// Promoted is closed once this daemon writes the state alone.
+	Promoted <-chan struct{}
 	// Records reads the landed workspace's record, for the compaction its
 	// requester asked for.
 	Records Records
@@ -143,29 +154,43 @@ type edge struct {
 	landing bool
 }
 
+// item is one piece of the loop's work: an edge to deliver, or the one sweep of
+// the stored subscriptions (endings.go), which carries no edge.
+type item struct {
+	edge  edge
+	sweep bool
+}
+
 // Service is the notifier. It implements wsedges.Observer.
 type Service struct {
 	deps Deps
-	loop *noticeloop.Loop[edge]
+	loop *noticeloop.Loop[item]
 }
 
 // New builds the service.
 func New(deps Deps) *Service {
 	s := &Service{deps: deps}
-	s.loop = noticeloop.New(func(e edge) {
-		deps.Log.Global().Info(op, "a workspace's edge came after the notifier stopped, as the daemon stood down; its subscribers are not told, and the next notice carries its effect", edgeFields(e))
+	s.loop = noticeloop.New(func(i item) {
+		if i.sweep {
+			deps.Log.Global().Info(op, "the daemon stood down as it came to write the state alone; the next one ends the subscriptions to finished workspaces", nil)
+			return
+		}
+		deps.Log.Global().Info(op, "a workspace's edge came after the notifier stopped, as the daemon stood down; its subscribers are not told, and the next notice carries its effect", edgeFields(i.edge))
 	})
 	return s
 }
 
+// report hands E to the loop.
+func (s *Service) report(e edge) { s.loop.Report(item{edge: e}) }
+
 // TurnStarted implements wsedges.Observer.
 func (s *Service) TurnStarted(ws ids.WorkspaceID) {
-	s.loop.Report(edge{ws: ws, event: noticestate.WorkspaceEventTurnStarted})
+	s.report(edge{ws: ws, event: noticestate.WorkspaceEventTurnStarted})
 }
 
 // TurnEnded implements wsedges.Observer.
 func (s *Service) TurnEnded(ws ids.WorkspaceID) {
-	s.loop.Report(edge{ws: ws, event: noticestate.WorkspaceEventTurnEnded})
+	s.report(edge{ws: ws, event: noticestate.WorkspaceEventTurnEnded})
 }
 
 // TurnEndedUnobserved implements wsedges.Observer: an end no daemon watched
@@ -174,13 +199,13 @@ func (s *Service) TurnEndedUnobserved(ids.WorkspaceID) {}
 
 // NeedsInput implements wsedges.Observer.
 func (s *Service) NeedsInput(ws ids.WorkspaceID) {
-	s.loop.Report(edge{ws: ws, event: noticestate.WorkspaceEventNeedsInput})
+	s.report(edge{ws: ws, event: noticestate.WorkspaceEventNeedsInput})
 }
 
 // Landed implements wsedges.Observer: a merge left the deploy queue, which is
 // the change deployed unless its deploy is still to end.
 func (s *Service) Landed(ws ids.WorkspaceID) {
-	s.loop.Report(edge{ws: ws, event: noticestate.WorkspaceEventDeployed, landing: true})
+	s.report(edge{ws: ws, event: noticestate.WorkspaceEventDeployed, landing: true})
 }
 
 // DeployJudged implements merge.DeployJudgments: a deploy that ended is the change
@@ -191,23 +216,23 @@ func (s *Service) DeployJudged(j mergeapi.DeployJudgment) {
 		if !j.Deployed {
 			e.detail = "it ended as " + strings.ReplaceAll(j.Outcome, "_", " ")
 		}
-		s.loop.Report(e)
+		s.report(e)
 	}
 }
 
 // Finished implements wsedges.Observer.
 func (s *Service) Finished(before workspacestate.Workspace, outcome workspacestate.FinishOutcome) {
-	s.loop.Report(edge{ws: before.ID, event: noticestate.WorkspaceEventFinished, detail: outcome.String()})
+	s.report(edge{ws: before.ID, event: noticestate.WorkspaceEventFinished, detail: outcome.String()})
 }
 
 // Evicted implements wsedges.Observer.
 func (s *Service) Evicted(ws ids.WorkspaceID, reason string) {
-	s.loop.Report(edge{ws: ws, event: noticestate.WorkspaceEventEvicted, detail: reason})
+	s.report(edge{ws: ws, event: noticestate.WorkspaceEventEvicted, detail: reason})
 }
 
 // ColdGated implements wsedges.Observer.
 func (s *Service) ColdGated(ws ids.WorkspaceID) {
-	s.loop.Report(edge{ws: ws, event: noticestate.WorkspaceEventColdGated})
+	s.report(edge{ws: ws, event: noticestate.WorkspaceEventColdGated})
 }
 
 // Retargeted implements wsedges.Observer: no subscription follows a retarget.
@@ -215,13 +240,20 @@ func (s *Service) Retargeted(workspacestate.ParentChange) {}
 
 // PullRequestOwned implements wsedges.Observer.
 func (s *Service) PullRequestOwned(ws ids.WorkspaceID, pr linkstate.PullRequestKey) {
-	s.loop.Report(edge{ws: ws, event: noticestate.WorkspaceEventPullRequest, pr: pr})
+	s.report(edge{ws: ws, event: noticestate.WorkspaceEventPullRequest, pr: pr})
 }
 
 // Run delivers every reported edge, in order, through PROMPTS until ctx ends,
 // then delivers every edge still pending before it returns.
 func (s *Service) Run(ctx context.Context, prompts promptapi.Submitter) {
-	s.loop.Run(ctx, func(ctx context.Context, e edge) { s.deliver(ctx, prompts, e) })
+	defer s.sweepOnceAlone(ctx)()
+	s.loop.Run(ctx, func(ctx context.Context, i item) {
+		if i.sweep {
+			s.sweep(ctx)
+			return
+		}
+		s.deliver(ctx, prompts, i.edge)
+	})
 }
 
 // deliver tells E to every subscriber of its workspace that asked for it, and
@@ -231,13 +263,20 @@ func (s *Service) Run(ctx context.Context, prompts promptapi.Submitter) {
 // A LANDING WHOSE DEPLOY IS STILL TO END TELLS NOTHING AT THE LANDING
 // (awaitsDeploy): the build that carries it does not run yet. The deploy's own
 // edge (DeployJudged) tells it then.
+//
+// THE LAST EDGE OF A FINISHED WORKSPACE ENDS ITS SUBSCRIPTIONS, once it is told,
+// whether or not it told anyone anything (endings.go).
 func (s *Service) deliver(ctx context.Context, prompts promptapi.Submitter, e edge) {
-	if e.landing && s.awaitsDeploy(ctx, e) {
-		return
+	silent := e.landing && s.awaitsDeploy(ctx, e)
+	outcome, last := s.concludes(ctx, e.ws, edgeFields(e))
+	if !silent {
+		s.tell(ctx, prompts, e, last)
+		if e.event == noticestate.WorkspaceEventDeployed {
+			s.compactRequester(ctx, prompts, e.ws)
+		}
 	}
-	s.tell(ctx, prompts, e)
-	if e.event == noticestate.WorkspaceEventDeployed {
-		s.compactRequester(ctx, prompts, e.ws)
+	if last {
+		s.end(ctx, e.ws, outcome)
 	}
 }
 
@@ -258,8 +297,9 @@ func (s *Service) awaitsDeploy(ctx context.Context, e edge) bool {
 	return awaits
 }
 
-// tell tells E to every subscriber of its workspace that asked for it.
-func (s *Service) tell(ctx context.Context, prompts promptapi.Submitter, e edge) {
+// tell tells E to every subscriber of its workspace that asked for it, saying the
+// subscription ends with it when E is its workspace's LAST.
+func (s *Service) tell(ctx context.Context, prompts promptapi.Submitter, e edge, last bool) {
 	log := s.deps.Log.Global()
 	fields := edgeFields(e)
 	subs, err := s.deps.Subscribers.WorkspaceSubscribers(ctx, e.ws)
@@ -297,20 +337,20 @@ func (s *Service) tell(ctx context.Context, prompts promptapi.Submitter, e edge)
 		return
 	}
 	for _, sub := range told {
-		s.notify(ctx, prompts, sub, e, status, fields)
+		s.notify(ctx, prompts, sub, e, last, status, fields)
 	}
 }
 
 // notify composes and submits one notice of edge E to SUBSCRIBER, saying first
 // every change of the subscriber's untold notice it supersedes, and records it
 // as the subscriber's untold notice about the workspace.
-func (s *Service) notify(ctx context.Context, prompts promptapi.Submitter, sub noticestate.WorkspaceSubscription, e edge, status *zettelv1.WorkspaceStatus, edgeFields dlog.Context) {
+func (s *Service) notify(ctx context.Context, prompts promptapi.Submitter, sub noticestate.WorkspaceSubscription, e edge, last bool, status *zettelv1.WorkspaceStatus, edgeFields dlog.Context) {
 	log := s.deps.Log.Global()
 	subscriber := sub.Subscriber
 	fields := dlog.Merge(edgeFields, dlog.Context{"subscriber": string(subscriber), "parent_follows": sub.ParentFollows})
 	sentences := append(s.carried(ctx, subscriber, e.ws), EventSentence(status.GetName(), e.event, e.pr, e.detail))
 	fields["changes"] = len(sentences)
-	turn, failure, err := s.submit(ctx, prompts, sub, e, sentences, status)
+	turn, failure, err := s.submit(ctx, prompts, sub, e, last, sentences, status)
 	if err != nil {
 		log.Log(promptapi.FailureLevel(err), op, failure, dlog.WithCause(fields, err))
 	} else {
@@ -333,8 +373,8 @@ func (s *Service) notify(ctx context.Context, prompts promptapi.Submitter, sub n
 // submit composes the notice of SENTENCES, the latest being E's, about the
 // workspace standing STATUS, and submits it to SUBSCRIBER, answering the turn
 // it was submitted as, or the record a failure is written with and why.
-func (s *Service) submit(ctx context.Context, prompts promptapi.Submitter, sub noticestate.WorkspaceSubscription, e edge, sentences []string, status *zettelv1.WorkspaceStatus) (ids.TurnID, logsite.Message, error) {
-	brief, values := BriefNotice, NoticeValues(e.event, e.detail, sentences, status, sub)
+func (s *Service) submit(ctx context.Context, prompts promptapi.Submitter, sub noticestate.WorkspaceSubscription, e edge, last bool, sentences []string, status *zettelv1.WorkspaceStatus) (ids.TurnID, logsite.Message, error) {
+	brief, values := BriefNotice, NoticeValues(e.event, e.detail, sentences, status, sub, last)
 	if sub.ParentFollows && e.event == noticestate.WorkspaceEventDeployed && e.detail == "" {
 		brief, values = BriefChildDeployed, map[string]string{"child": status.GetName()}
 	}
@@ -371,10 +411,18 @@ func (s *Service) carried(ctx context.Context, subscriber, followed ids.Workspac
 // A PARENT IS TOLD AS THE PARENT (PARENTFOLLOWS): it follows its child without
 // subscribing, coordinates the child's work, and cannot unsubscribe from it --
 // the notices end when the child closes or stops being its child.
-func NoticeValues(event noticestate.WorkspaceEvent, detail string, sentences []string, status *zettelv1.WorkspaceStatus, sub noticestate.WorkspaceSubscription) map[string]string {
+//
+// THE LAST NOTICE OF A SUBSCRIPTION (LAST) SAYS IT ENDED, and no notice after it
+// comes, so it says nothing of how to end it.
+func NoticeValues(event noticestate.WorkspaceEvent, detail string, sentences []string, status *zettelv1.WorkspaceStatus, sub noticestate.WorkspaceSubscription, last bool) map[string]string {
 	name := status.GetName()
 	why := "A workspace you subscribed to changed."
-	stop := "Act on it only as far as the work you subscribed for calls for, and otherwise carry on with whatever you were doing. To stop these notices, unsubscribe through `zettel workspace unsubscribe`."
+	stop := "Act on it only as far as the work you subscribed for calls for, and otherwise carry on with whatever you were doing. "
+	if last {
+		stop += "`" + name + "` has finished and nothing more of it is left to tell, so this subscription ended with this notice."
+	} else {
+		stop += "To stop these notices, unsubscribe through `zettel workspace unsubscribe`."
+	}
 	switch {
 	case sub.QueueLeadFollows:
 		why = "The merge of `" + name + "`, a member of the merge queue you lead, left the queue without landing; you are told of every eviction from your queue and of nothing else its members do."

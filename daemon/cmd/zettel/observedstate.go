@@ -34,10 +34,10 @@ type edgesReported struct {
 
 // reportEdges builds the lifecycle hub over OBSERVERS, with the client that
 // reports to it.
-func reportEdges(db wsm.DB, observers wsedges.Observers, log dlog.Logger) (*wsedges.Hub, wsm.DB, error) {
+func reportEdges(db wsm.DB, observers wsedges.Observers, log dlog.Logger) (*wsedges.Hub, edgesReported, error) {
 	hub, reporter, err := wsedges.New(db, observers, log)
 	if err != nil {
-		return nil, nil, err
+		return nil, edgesReported{}, err
 	}
 	return hub, edgesReported{reporter, wsm.Beneath{DB: db}}, nil
 }

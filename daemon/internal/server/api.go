@@ -117,6 +117,9 @@ type Deps struct {
 	Retarget retarget.Retargeter
 	// Merge backs MergeWorkspace, UpdateMergeQueue and AnswerMergeQueueOffer.
 	Merge MergeQueue
+	// Conclusions says which finished workspaces have nothing more to tell a
+	// subscriber (workspacesubs.Service). REQUIRED.
+	Conclusions Conclusions
 	// Metrics reads the metrics store, which GetMergeQueueSummary's timings
 	// come from. REQUIRED.
 	Metrics metricsquery.Reader
@@ -797,6 +800,8 @@ func New(deps Deps) (Server, error) {
 		return nil, missing("a tests service client")
 	case deps.DeployConfig == nil:
 		return nil, missing("a deploy config reader")
+	case deps.Conclusions == nil:
+		return nil, missing("the workspaces' conclusions")
 	case deps.Merge == nil:
 		return nil, missing("a merge orchestrator")
 	case deps.Metrics == nil:

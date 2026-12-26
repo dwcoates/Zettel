@@ -7,9 +7,12 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/refusalarm"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/noticestate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/workspaceapi"
 	zettelv1 "zettel/proto/zettel/v1"
 	"zettel/shared/ids"
@@ -70,6 +73,13 @@ func (s *server) SubscribeWorkspace(
 	if subscriber.Record.ID == followed.Record.ID {
 		return answer(resp, s.refuse(log, rpc, resp, s.fill(refusal{Arm: "follows_itself", Reason: "a workspace does not subscribe to itself"})))
 	}
+	// A WORKSPACE WITH NOTHING LEFT TO TELL IS FOLLOWED BY NOBODY: its
+	// subscriptions have ended, so a new one would tell nothing and never end.
+	if outcome, concluded, err := s.deps.Conclusions.Concluded(ctx, followed.Record.ID); err != nil {
+		return nil, fail(log, rpc, fmt.Errorf("read whether %s has anything left to tell: %w", followed.Record.ID, err))
+	} else if concluded {
+		return answer(resp, s.refuseConcluded(log, rpc, resp, outcome))
+	}
 	events := workspacesubs.EventsOf(req.Msg.GetEvents())
 	replaced, err := s.deps.DB.SubscribeWorkspace(ctx, noticestate.WorkspaceSubscription{
 		Subscriber: subscriber.Record.ID, Followed: followed.Record.ID, Events: events, SubscribedAt: time.Now(),
@@ -86,6 +96,17 @@ func (s *server) SubscribeWorkspace(
 		return answer(resp, s.refuse(log, rpc, resp, s.fill(refusal{Arm: arm, Reason: err.Error(), NotFound: true})))
 	case err != nil:
 		return nil, fail(log, rpc, fmt.Errorf("record the subscription of %s to %s: %w", subscriber.Record.ID, followed.Record.ID, err))
+	}
+	// IT IS ASKED AGAIN ONCE THE SUBSCRIPTION STANDS: a workspace that concluded
+	// between the question and the write had its subscriptions ended before this
+	// one was there to end.
+	if outcome, concluded, err := s.deps.Conclusions.Concluded(ctx, followed.Record.ID); err != nil {
+		return nil, fail(log, rpc, fmt.Errorf("read whether %s still has anything to tell its new subscriber: %w", followed.Record.ID, err))
+	} else if concluded {
+		if _, err := s.deps.DB.UnsubscribeWorkspace(ctx, subscriber.Record.ID, followed.Record.ID); err != nil {
+			return nil, fail(log, rpc, fmt.Errorf("take back the subscription of %s to %s, which finished meanwhile: %w", subscriber.Record.ID, followed.Record.ID, err))
+		}
+		return answer(resp, s.refuseConcluded(log, rpc, resp, outcome))
 	}
 	// THE SUBSCRIPTION MAY HAVE TAKEN THE FOLLOWED WORKSPACE'S PULL REQUESTS
 	// as the subscriber's reference links (wsm.SubscribeWorkspace), which its
@@ -105,6 +126,18 @@ func (s *server) SubscribeWorkspace(
 	}
 	resp.Result = &zettelv1.SubscribeWorkspaceResponse_Success{Success: &zettelv1.SubscribeWorkspaceSuccess{Taken: taken, Status: status}}
 	return connect.NewResponse(resp), nil
+}
+
+// refuseConcluded refuses a subscription to a workspace whose work ended as OUTCOME
+// and of which nothing more is left to tell. An outcome recorded before outcomes
+// were leaves the arm's outcome unset.
+func (s *server) refuseConcluded(log dlog.Logger, rpc string, resp proto.Message, outcome workspacestate.FinishOutcome) *connect.Error {
+	fields := map[string]any{}
+	if outcome != workspacestate.OutcomeUnrecorded {
+		fields["outcome"] = refusalarm.Nested(outcome.String())
+	}
+	return s.refuse(log, rpc, resp, s.fill(refusal{Arm: "followed_finished", Fields: fields, Info: true,
+		Reason: "the workspace to follow has finished, and nothing more of it is left to tell"}))
 }
 
 // UnsubscribeWorkspace ends one workspace's subscription to another. Holding
