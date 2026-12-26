@@ -6,7 +6,7 @@ import (
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptstage"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 )
 
@@ -46,17 +46,17 @@ type Submission struct {
 	// never classified, so it never interjects: it waits for the turn's end
 	// and runs as its own turn. It is stored on the hold, so every later
 	// judgement of the hold honors it.
-	Delivery wsm.Delivery
+	Delivery promptstate.Delivery
 	// Act, when set, makes the submission a held SESSION ACT (a model or
 	// permission-mode change) rather than a prompt: never classified, and run
 	// as the act when what is ahead of it ends.
-	Act *wsm.HeldAct
+	Act *promptstate.HeldAct
 	// Ask, when set, makes the submission a learn THREAD QUESTION: where it
 	// was asked from rides the hold, and the turn it is delivered as records
-	// the question whole (wsm.ThreadQuestion), so the answer can be recorded in
+	// the question whole (promptstate.ThreadQuestion), so the answer can be recorded in
 	// learn. A thread question is never classified, never interjected and
 	// never folded: one turn is one question.
-	Ask *wsm.ThreadAsk
+	Ask *promptstate.ThreadAsk
 
 	// Stages times the submission's way to its answer, nil for every one no
 	// SubmitPrompt waits on. It belongs to the goroutine Submit runs on, so
@@ -71,7 +71,7 @@ type Disposition struct {
 	Delivered bool
 	// Held is the DAEMON-SIDE condition it was parked under, nil when no such
 	// condition applies.
-	Held *wsm.HoldKind
+	Held *promptstate.HoldKind
 	// Classification is the verdict the prompt was parked under, nil when it
 	// was not parked by one.
 	//
@@ -79,13 +79,13 @@ type Disposition struct {
 	// alone, but the two facts are orthogonal in wsm and a classification hold
 	// carries no HoldKind at all — with `Held` as the only signal, a hold for
 	// a running turn was indistinguishable from a delivery.
-	Classification *wsm.Classification
+	Classification *promptstate.Classification
 	// RefusedArm names the refusal when the submission was rejected outright
 	// (the merge lease's refuse policy), empty otherwise.
 	RefusedArm string
 	// Waiting is the named wait a prompt delivered on arrival waits under,
 	// nil when it went or is no such prompt (arrival.go). It is never held.
-	Waiting *wsm.ArrivalWaitReason
+	Waiting *promptstate.ArrivalWaitReason
 }
 
 // Parked reports that the submission was held rather than delivered or

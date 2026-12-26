@@ -4,7 +4,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/mergestate"
 	frontendv1 "zettel/proto/frontend/v1"
 )
 
@@ -189,7 +189,7 @@ type MergeQueue struct {
 	// merge is on a paused queue carries the `merge_paused` marker beside its
 	// merge indicator (frontend.v1.RosterRowMergePaused), and the queue's
 	// space header draws it (frontend.v1.RosterOpenRowSpaceMergeQueuePaused).
-	Pause *wsm.MergeQueuePause
+	Pause *mergestate.MergeQueuePause
 	// DeployCheck is the queue's hold for its deploy check, nil while none
 	// holds it: from a deploy's start until the merge queue lead approves a
 	// deploy, a remediation's finish included (merge.deployHold). It is drawn
