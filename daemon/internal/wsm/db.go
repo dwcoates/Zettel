@@ -447,6 +447,9 @@ type DB interface {
 	HandOffLease(id LeaseID)
 	// TakeBackLease undoes HandOffLease.
 	TakeBackLease(id LeaseID)
+	// LeaseHandedOff reports whether a lease this handle took stands handed
+	// off, so its release is another process's.
+	LeaseHandedOff(id LeaseID) bool
 	// SetLeasePolicy changes what a held lease projects onto new submissions
 	// (a merge moving from refusing to parked).
 	SetLeasePolicy(ctx context.Context, leaseID LeaseID, p LeasePolicy) error
@@ -1567,13 +1570,22 @@ type DB interface {
 	Turn(ctx context.Context, id WorkspaceID, turn TurnID) (Turn, error)
 
 	// ClaimServing records this daemon instance as the workspace's serving
-	// owner — the handover's per-workspace transfer.
+	// owner — the handover's per-workspace transfer. A finished workspace is
+	// refused with ErrFinished.
 	ClaimServing(ctx context.Context, id WorkspaceID, daemon InstanceID) error
-	// ClaimUnownedServing claims serving ownership only when no other
-	// instance holds it, answering whether the claim stood and, when it did
-	// not, who holds the workspace. It is the arbitration between an
-	// incumbent reclaiming a workspace and the successor adopting it.
-	ClaimUnownedServing(ctx context.Context, id WorkspaceID, daemon InstanceID) (bool, InstanceID, error)
+	// ClaimUnownedServing claims serving ownership only of an open workspace
+	// no other instance holds, answering whether the claim stood and, when it
+	// did not, who holds the workspace or that it is finished. It is the
+	// arbitration between an incumbent reclaiming a workspace and the
+	// successor adopting it.
+	ClaimUnownedServing(ctx context.Context, id WorkspaceID, daemon InstanceID) (ServingClaim, error)
+	// ClaimUnownedServingEvenFinished is ClaimUnownedServing that claims the
+	// free row of a finished workspace too: what a successor tells an incumbent
+	// of an older build by that it took a finished workspace up.
+	ClaimUnownedServingEvenFinished(ctx context.Context, id WorkspaceID, daemon InstanceID) (ServingClaim, error)
+	// ReleaseFinishedServing clears every finished workspace's serving row
+	// naming daemon and answers the rows it cleared.
+	ReleaseFinishedServing(ctx context.Context, daemon InstanceID) ([]ServingRelease, error)
 	// Serving reports which daemon instance serves a workspace, nil when none
 	// does.
 	Serving(ctx context.Context, id WorkspaceID) (*InstanceID, error)

@@ -1015,8 +1015,10 @@ func (v *verbs) releaseMergedHolder(ctx context.Context, log dlog.Logger, branch
 		log.Error(opReleaseName, "could not resolve the closed holder's repository; it keeps the name", dlog.WithCause(fields, err))
 		return false, fmt.Errorf("create %q: %w", branch, err)
 	}
-	if err := v.retireTree(ctx, log, opReleaseName, record, repoDir, v.now(), fields); err != nil {
+	if retired, err := v.retireTree(ctx, log, opReleaseName, record, repoDir, v.now(), fields); err != nil {
 		return false, fmt.Errorf("create %q: %w", branch, err)
+	} else if !retired {
+		return false, nil
 	}
 	log.Info(opReleaseName, "retired the closed workspace holding the supplied name: everything it held was already merged", fields)
 	return true, nil

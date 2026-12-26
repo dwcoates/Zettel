@@ -217,10 +217,15 @@ func (c *controller) abandonRestart(ctx context.Context, plan *handoverPlan, cau
 	finished := slices.Clone(plan.finished)
 	plan.mu.Unlock()
 	var failures []error
+	takenBack := 0
 	for ws, m := range moved {
 		wsFields := dlog.Merge(fields, dlog.Context{dlog.KeyWorkspaceID: string(ws), "lease": string(m.lease)})
-		if _, err := c.reclaim(ctx, ws, m.lease, m.detached, true, m.move, wsFields); err != nil {
+		reclaimed, err := c.reclaim(ctx, ws, m.lease, m.detached, rowReleasedToNone, m.move, wsFields)
+		if err != nil {
 			failures = append(failures, err)
+		}
+		if reclaimed {
+			takenBack++
 		}
 	}
 	// A WORKSPACE THAT FINISHED MEANWHILE IS NOT TAKEN BACK, being served by
@@ -239,7 +244,7 @@ func (c *controller) abandonRestart(ctx context.Context, plan *handoverPlan, cau
 		}
 	}
 	c.log.Error(opHandover, "the restart cannot finish; every workspace it stood down was taken back and this daemon keeps serving",
-		dlog.WithCause(dlog.Merge(fields, dlog.Context{"taken_back": len(moved)}), errors.Join(append([]error{cause}, failures...)...)))
+		dlog.WithCause(dlog.Merge(fields, dlog.Context{"stood_down": len(moved), "taken_back": takenBack}), errors.Join(append([]error{cause}, failures...)...)))
 	c.clearDeployLine("the restart was abandoned", fields)
 	c.abandonHandover(ctx, plan.slot, fields, cause)
 }

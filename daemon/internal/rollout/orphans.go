@@ -7,12 +7,14 @@ import (
 	"os"
 	"sync"
 
+	"zettel/daemon/internal/ctxend"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/sessionlock"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/clock"
 	"zettel/logging/logsite"
 )
 
@@ -41,6 +43,11 @@ const opOrphans = "daemon.rollout.orphans"
 // which is the same door the handover's successor uses and which claims
 // serving. A lock that could not be read is never read as held or free: it is
 // named and left. No stand-down is attempted here, forced or otherwise.
+//
+// A FINISHED WORKSPACE'S LEFTOVER SHIM IS STOOD DOWN (standDownFinished),
+// whoever handed the workspace over: its finish was to stop it, and no daemon
+// is left that would. One that finishes after this look, while its shim is
+// being adopted, is stopped by that adoption (adoptOrphan, adopt).
 //
 // EACH WORKSPACE IT DECIDES IS SETTLED BY THAT DECISION (sidebar carry.go):
 // the row's carried arm is let go once its started session's start has ended,
@@ -92,9 +99,13 @@ func (c *controller) recoverOrphans(last lastdaemon.Last, wg *sync.WaitGroup, fi
 	}
 	c.unlock()
 
-	var orphans []ids.WorkspaceID
+	var orphans, finished []ids.WorkspaceID
 	var sessionless []wsm.Workspace
 	for _, ws := range workspaces {
+		if ws.Finished {
+			// ONE HANDED OVER HERE TOO: its adoption dials no shim.
+			finished = append(finished, ws.ID)
+		}
 		if handedOver[ws.ID] {
 			// The rendezvous (or the straggler adoption) owns it, and settles it.
 			continue
@@ -108,6 +119,7 @@ func (c *controller) recoverOrphans(last lastdaemon.Last, wg *sync.WaitGroup, fi
 			c.deps.FactsSettled(ws.ID)
 		}
 	}
+	c.standDownFinished(lifetime, finished, wg, fields)
 	left, ok := c.bringUpSessionless(sessionless, dlog.Merge(fields, dlog.Context{"source": "orphans", "lock": sessionlock.StateFree.String()}))
 	if ok {
 		c.standDownWithheldInert(lifetime, left, wg, fields)
@@ -193,26 +205,65 @@ func (c *controller) orphanVerdict(ws wsm.Workspace, fields dlog.Context) orphan
 	}
 }
 
-// recoverOrphan adopts one unadopted shim and claims its workspace, PROOF
-// covering the daemon that left it. Both
-// failures are that workspace's own loud error; the shim is left running
-// either way, because a live conversation is never ended to tidy a record.
+// recoverOrphan adopts one unadopted shim, claims its workspace and judges the
+// shim against the installed build, PROOF covering the daemon that left it.
 func (c *controller) recoverOrphan(ctx context.Context, proof lastdaemon.Departed, ws ids.WorkspaceID, fields dlog.Context) {
+	if c.adoptOrphan(ctx, proof, ws, fields) {
+		c.judgeOrphan(ctx, ws, fields)
+	}
+}
+
+// adoptOrphan adopts one unadopted shim and claims its workspace, PROOF covering
+// the daemon that left it, answering whether both landed. Both failures are that
+// workspace's own loud error; the shim is left running either way, because a
+// live conversation is never ended to tidy a record.
+//
+// UNDER THE WORKSPACE'S START GATE, the one every start takes: a prompt that
+// revives the workspace meanwhile waits, and then finds the shim held here,
+// rather than both dialing it at once.
+//
+// A WORKSPACE THAT FINISHED MEANWHILE HAS THE SHIM STOPPED HERE, once the gate
+// is given back (standDownLeftover takes it): its finish may have looked for a
+// shim to stop while this daemon was still dialing the one it had.
+func (c *controller) adoptOrphan(ctx context.Context, proof lastdaemon.Departed, ws ids.WorkspaceID, fields dlog.Context) bool {
 	if !c.proven(proof, fields) {
-		return
+		return false
+	}
+	adopted := c.adoptOrphanGated(ctx, ws, fields)
+	return !c.standDownLeftover(ctx, ws, fields) && adopted
+}
+
+// adoptOrphanGated is adoptOrphan's adoption, under WS's start gate.
+func (c *controller) adoptOrphanGated(ctx context.Context, ws ids.WorkspaceID, fields dlog.Context) bool {
+	release := c.deps.Shims.HoldStarts(ws)
+	defer release()
+	finished := func(err error) {
+		c.log.Info(opOrphans, "the workspace finished before its unadopted shim was taken up; the shim is stopped", dlog.WithCause(fields, err))
 	}
 	client, err := c.deps.Shims.Adopt(ctx, ws)
+	if err != nil && (errors.Is(err, wsm.ErrFinished) || c.hasFinished(ctx, ws, fields)) {
+		finished(err)
+		return false
+	}
 	if err != nil {
 		c.log.Error(opOrphans, "a shim nothing adopted could not be adopted; it is left running unserved", dlog.WithCause(fields, err))
-		return
+		return false
 	}
-	if err := c.deps.DB.ClaimServing(ctx, ws, c.deps.Instance); err != nil {
+	if err := c.deps.DB.ClaimServing(ctx, ws, c.deps.Instance); errors.Is(err, wsm.ErrFinished) {
+		finished(err)
+		return false
+	} else if err != nil {
 		c.log.Error(opOrphans, "an adopted orphan's workspace could not be claimed; a handover will reclaim it from the live session", dlog.WithCause(fields, err))
-		return
+		return false
 	}
 	c.log.Info(opOrphans, "adopted a shim a gone daemon left running", dlog.Merge(fields, dlog.Context{"shim_pid": client.PID()}))
-	// A GONE DAEMON'S SHIM IS JUDGED like every other adopted one: the
-	// takeover's own staleness pass ran before this adoption finished.
+	return true
+}
+
+// judgeOrphan judges WS's adopted orphan against the installed build, WS being
+// served here: a gone daemon's shim is judged like every other adopted one, and
+// the takeover's own staleness pass ran before this adoption finished.
+func (c *controller) judgeOrphan(ctx context.Context, ws ids.WorkspaceID, fields dlog.Context) {
 	if _, err := c.checkStale(ctx, ws, false, judgedForOrphan); err != nil {
 		c.log.Error(opStaleness, "an adopted orphan could not be judged against the installed build", dlog.WithCause(fields, err))
 	}
@@ -236,6 +287,78 @@ func (c *controller) standDownWithheldInert(ctx context.Context, withheld []wsm.
 			c.standDownInert(ctx, ws, dlog.Merge(fields, dlog.Context{dlog.KeyWorkspaceID: string(ws)}))
 		})
 	}
+}
+
+// standDownFinished stands down, off the caller's goroutine and counted on WG,
+// the shim any of FINISHED still has. A finish whose stop failed, or whose daemon
+// ended before it, leaves one holding its workspace's lock, no daemon serves a
+// finished workspace, and the older daemons that could still have stopped it are
+// gone.
+// They are looked at one after another: a look at one with no shim is a probe
+// of its socket. One that fails is that workspace's own loud error.
+func (c *controller) standDownFinished(ctx context.Context, finished []ids.WorkspaceID, wg *sync.WaitGroup, fields dlog.Context) {
+	if len(finished) == 0 {
+		return
+	}
+	wg.Add(1)
+	inflight.Go(func() {
+		defer wg.Done()
+		for _, ws := range finished {
+			if ctx.Err() != nil {
+				c.log.Debug(opOrphans, "the daemon's lifetime ended before every finished workspace was looked at for a shim still running", fields)
+				return
+			}
+			c.standDownLeftover(ctx, ws, dlog.Merge(fields, dlog.Context{dlog.KeyWorkspaceID: string(ws)}))
+		}
+	})
+}
+
+// standDownLeftover stands down the shim WS still has if WS is finished,
+// answering whether it is.
+//
+// EVERY ADOPTION THAT DIALED A SHIM ENDS WITH IT (adopt, adoptOrphan), which is
+// what a finish made meanwhile relies on. A landing's finish, and the finish
+// verb after its record, stop what this daemon holds; a shim still being
+// dialed then is in no map yet, and this look, made once it is held or let go,
+// finds the finish recorded.
+//
+// AN OPEN WORKSPACE IS TOLD FROM ITS RECORD ALONE, waiting for nothing. Only a
+// finished one waits for the start gate, which a reopen's start may hold, and
+// its stand-down is BOUNDED FROM THERE as every stand-down is (standDownLive),
+// so one shim that hangs keeps no other from being stopped.
+func (c *controller) standDownLeftover(ctx context.Context, ws ids.WorkspaceID, fields dlog.Context) (finished bool) {
+	if !c.hasFinished(ctx, ws, fields) {
+		return false
+	}
+	release := c.deps.Shims.HoldStarts(ws)
+	defer release()
+	bounded, end := clock.System{}.WithTimeout(ctx, c.deps.StandDownCallBound)
+	defer end()
+	pid, stood, err := c.deps.Shims.StandDownFinished(bounded, ws)
+	switch {
+	case err != nil:
+		c.log.Error(opOrphans, "could not stand down the shim a finished workspace still has; it may live on with the workspace lock", dlog.WithCause(fields, err))
+	case stood:
+		c.log.Info(opOrphans, "stood down the shim a finished workspace still had", dlog.Merge(fields, dlog.Context{"shim_pid": pid}))
+	}
+	return true
+}
+
+// hasFinished reports whether WS's record says it is finished. One whose record
+// is gone was purged, its session ended first, and has nothing left to settle. A
+// read that fails is recorded and answers false.
+func (c *controller) hasFinished(ctx context.Context, ws ids.WorkspaceID, fields dlog.Context) bool {
+	record, err := c.deps.DB.Workspace(ctx, ws)
+	switch {
+	case errors.Is(err, wsm.ErrNotFound):
+		return false
+	case err != nil:
+		ctxend.Log(err, c.log, dlog.LevelInfo, opOrphans,
+			logsite.Msg("the wait for the workspace's record ended before it told whether the workspace is finished; a shim it may have left is not looked for"),
+			logsite.Msg("could not read whether the workspace is finished; a shim it may have left is not looked for"), dlog.WithCause(fields, err))
+		return false
+	}
+	return record.Finished
 }
 
 // standDownInert stands down WS's inert survivor, when one listens: WS runs

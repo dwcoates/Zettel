@@ -148,7 +148,8 @@ type fakeDB struct {
 	// reposErr, when set, is what ListRepositories answers.
 	reposErr error
 	// drainOwed is each queue's owed drain, which AdmitMerge sets as the
-	// store's does; drainReadErr and drainClearErr fail its read and clear.
+	// store's does; drainReadErr and drainClearErr fail its read and clear,
+	// and drainReadErrOf the read of the queues it names.
 	drainOwed map[wsm.RepoKey]bool
 	// summaries are the workspaces' summaries, and summaryErr fails their read.
 	summaries  map[ids.WorkspaceID]wsm.WorkspaceSummary
@@ -227,9 +228,10 @@ type fakeDB struct {
 	// listWorkspacesErr fails ListWorkspaces.
 	listWorkspacesErr error
 	// hasTurnsErr fails HasTurns.
-	hasTurnsErr   error
-	drainReadErr  error
-	drainClearErr error
+	hasTurnsErr    error
+	drainReadErr   error
+	drainReadErrOf map[wsm.RepoKey]error
+	drainClearErr  error
 	// landingErr fails every landing record (RecordMergeLanding), and
 	// bypassHolders is each workspace holding a repository's queue bypass
 	// mode.
@@ -370,8 +372,10 @@ type fakeDB struct {
 	// beforeRelease, when set, runs under the fake's lock as the lease
 	// release begins: the last instant a prompt can be held under the merge.
 	beforeRelease func(f *fakeDB)
-	// queueReadErr, when set, fails every MergeQueue read.
-	queueReadErr error
+	// queueReadErr, when set, fails every MergeQueue read, and queueReadErrOf
+	// those of the queues it names.
+	queueReadErr   error
+	queueReadErrOf map[wsm.RepoKey]error
 	// ledgerReadErr, when set, fails every MergeLedger read.
 	ledgerReadErr error
 	// ledgerOpenErr, when set, fails every OpenMergeLedger.
@@ -1177,6 +1181,9 @@ func (f *fakeDB) QueueDrainOwed(_ context.Context, repo wsm.RepoKey) (bool, erro
 	defer f.mu.Unlock()
 	if f.drainReadErr != nil {
 		return false, f.drainReadErr
+	}
+	if err := f.drainReadErrOf[repo]; err != nil {
+		return false, err
 	}
 	return f.drainOwed[repo], nil
 }
@@ -2725,6 +2732,10 @@ func (f *fakeDB) MergeQueue(_ context.Context, repo wsm.RepoKey) ([]wsm.MergeQue
 	if f.queueReadErr != nil {
 		f.mu.Unlock()
 		return nil, f.queueReadErr
+	}
+	if err := f.queueReadErrOf[repo]; err != nil {
+		f.mu.Unlock()
+		return nil, err
 	}
 	entries := f.queueLocked(repo)
 	hook := f.onQueueRead
@@ -4969,7 +4980,11 @@ type harness struct {
 	// startHolds records every HoldStarts and its release, in order, each at
 	// the harness's sequence.
 	startHolds []startHold
-	stopForces []bool
+	// dirHolds records every HoldDirectory and its release the same way, and
+	// holdDirErrs fails the holds of the workspaces it names.
+	dirHolds    []startHold
+	holdDirErrs map[ids.WorkspaceID]error
+	stopForces  []bool
 	// stopReasons are the stand-down reasons the stops' contexts stated, ""
 	// for a stop that stated none.
 	stopReasons []shimlife.StandDownReason
@@ -5594,6 +5609,21 @@ func (h *harness) deps() Deps {
 				h.startHolds = append(h.startHolds, startHold{ws: ws, at: at, release: true})
 				h.mu.Unlock()
 			}
+		},
+		HoldDirectory: func(_ context.Context, _ string, ws ids.WorkspaceID) (func(), error) {
+			at := h.next()
+			h.mu.Lock()
+			defer h.mu.Unlock()
+			if err := h.holdDirErrs[ws]; err != nil {
+				return nil, err
+			}
+			h.dirHolds = append(h.dirHolds, startHold{ws: ws, at: at})
+			return func() {
+				at := h.next()
+				h.mu.Lock()
+				defer h.mu.Unlock()
+				h.dirHolds = append(h.dirHolds, startHold{ws: ws, at: at, release: true})
+			}, nil
 		},
 		StopSession: func(ctx context.Context, ws ids.WorkspaceID, force bool) error {
 			at := h.next()
@@ -6766,7 +6796,16 @@ func (q *fakeQueue) Supersede(_ context.Context, _ ids.WorkspaceID, turn ids.Tur
 	return q.supersedeRetired, q.supersedeErr
 }
 
-// startHold is one recorded HoldStarts, or its release.
+// markOf answers what a suspension's mark on WS says took it, and whether one
+// stands.
+func (o *orchestrator) markOf(ws ids.WorkspaceID) (string, bool) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	mark, away := o.takenAway[ws]
+	return mark.by, away
+}
+
+// startHold is one recorded HoldStarts or HoldDirectory, or its release.
 type startHold struct {
 	ws      ids.WorkspaceID
 	at      int

@@ -109,11 +109,25 @@ const (
 	ReasonRename RelaunchReason = "rename"
 )
 
+// HeldMove is the move a rename owes a workspace, whose directory is held for it.
+type HeldMove struct {
+	// Apply runs the move; none owed is nothing to do.
+	Apply func(ctx context.Context) error
+	// Release lets the directory go.
+	Release func()
+}
+
 // MoveApplier runs and reads the moves renames owe (workspace.Verbs).
 type MoveApplier interface {
-	// ApplyOwedMove runs the move a rename owes WS; none owed is nothing to
-	// do.
-	ApplyOwedMove(ctx context.Context, ws ids.WorkspaceID) error
+	// HoldMove holds WS's directory for the move a rename owes it, waiting for
+	// whatever else holds it. A failure is recorded by the verbs.
+	//
+	// IT IS TAKEN BEFORE THE WORKSPACE'S STARTS ARE HELD, never after: a landing
+	// and a purge hold the directory while they wait for the starts.
+	HoldMove(ctx context.Context, ws ids.WorkspaceID) (HeldMove, error)
+	// TryHoldMove is HoldMove with no wait: false says something else holds
+	// the directory.
+	TryHoldMove(ws ids.WorkspaceID) (HeldMove, bool, error)
 	// MoveOwed reports whether a rename owes WS a move not yet under way.
 	MoveOwed(ctx context.Context, ws ids.WorkspaceID) (bool, error)
 	// SettleLeftDirectories judges again every workspace whose gone directory
@@ -235,6 +249,11 @@ type Controller interface {
 	// QueueChanged answers a channel that closes at the next change of
 	// ServesQueue's answer.
 	QueueChanged() <-chan struct{}
+	// ServingChanged answers a channel that closes at the next change of what
+	// ServesWorkspace answers for any workspace: one adopted here, created
+	// here, handed to a successor or taken back from it, or freed by an older
+	// daemon that ended.
+	ServingChanged() <-chan struct{}
 	// ServesWorkspace reports whether THIS daemon serves WS now: it did not
 	// hand it to a successor, and, as a successor, it finished adopting it,
 	// created it, or took over with no older daemon serving it.
@@ -474,7 +493,7 @@ type Deps struct {
 	// -- resumes it at its recorded step. Required.
 	Merges MergeMover
 	// Moves runs the move a rename owes a workspace once its rename bounce
-	// has stood the shim down (workspace.Verbs.ApplyOwedMove), and reads
+	// has stood the shim down (workspace.Verbs.HoldMove), and reads
 	// whether one is owed, so an adoption takes an owed move up. Required.
 	Moves MoveApplier
 	// QueuedCreates takes up the creates the outgoing daemon held for the
@@ -659,6 +678,9 @@ type MergeMover interface {
 	SuspendForTransfer(ctx context.Context, ws ids.WorkspaceID) error
 	// AdoptWorkspace takes every merge of a workspace this daemon now serves
 	// from its durable rows, resuming an admitted one at its recorded step.
+	// The workspace's merges are this daemon's whatever it answers: an error
+	// is a take the merge queue still owes and repeats by itself, so a caller
+	// records it and goes on.
 	AdoptWorkspace(ctx context.Context, ws ids.WorkspaceID) error
 	// RecoverDisplaced puts back every turn a merge displaced and never put
 	// back, once this daemon is proven the last: the run that displaced it
@@ -971,6 +993,10 @@ type ShimFleet interface {
 	// workspace serves it here again, and a cold gate whose answer the
 	// handover ended stands again.
 	Reclaimed(ws ids.WorkspaceID)
+	// ReclaimedFinished gives back a handed-over workspace that finished
+	// meanwhile: after it a reopen's start serves it here again, and no cold
+	// gate of it is left, since no daemon serves it until then.
+	ReclaimedFinished(ws ids.WorkspaceID)
 	// Resume runs StartSession(resume) on c. A cold context is an ANSWER, not
 	// an error: it comes back on Resumed.Cold for the ordinary cold gate.
 	Resume(ctx context.Context, ws ids.WorkspaceID, c shimclient.Client) (Resumed, error)
@@ -998,6 +1024,11 @@ type ShimFleet interface {
 	// listener, or a client this daemon's own bring-up holds
 	// (workspace.Fleet.StandDownInert).
 	StandDownInert(ctx context.Context, ws ids.WorkspaceID) (int, bool, error)
+	// StandDownFinished stands down the shim a finished workspace still has,
+	// held here or by no daemon, answering its pid and true once it is stood
+	// down, and false when there is none to. The caller holds the workspace's
+	// starts (HoldStarts, workspace.Fleet.StandDownFinished).
+	StandDownFinished(ctx context.Context, ws ids.WorkspaceID) (int, bool, error)
 	// RaiseCarriedColdGate raises a carried cold gate over the parked shim a
 	// fresh boot already adopted: the boot's adoption dials it, the gate is
 	// daemon memory the carry brought across.

@@ -1043,7 +1043,9 @@ See ARCHITECTURE.md "State root layout": `daemon.addr`, `wsm.db`,
 `sock/<workspace-id>.sock`, `intent/manifest.json`,
 `output/workspace_commands_*.json`, `held-prompts/held*.json` (the
 held-prompt ingress: ARCHITECTURE.md "heldingress"), `vendor/` (each held
-vendor child's socket and files), `merge-logs/`.
+vendor child's socket and files), `merge-logs/`,
+`directory-gates/<workspace-id>/` (a workspace's directory gate while held:
+`internal/workspace/dirgate.go`).
 
 ## Wiring (wave 3: the graph is complete)
 
@@ -1391,7 +1393,8 @@ relaunch engine already used. Whether a SESSION runs on it is a separate fact
 - **A handover sees every held shim**, a start in flight included, and
   detaches it for the successor; the start then finds its shim taken
   (`restate`) and answers `ErrShimTaken`, which every bring-up counts as
-  stood down. The handed-over MARK (`handedOver`, cleared by `Reclaimed`)
+  stood down. The handed-over MARK (`handedOver`, cleared by `Reclaimed`
+  and `ReclaimedFinished`)
   guards only the window before a start spawns, where nothing is held yet.
 - **The shim is the authority on its own session.** Every path that holds a
   shim already running one records `sessionStarted` (a handover's adoption,
@@ -1834,10 +1837,20 @@ Owner rulings, 2026-09-30 (`internal/merge`; the contract is
   workspace that landing finished is not handed over: the transfer reads it
   again and ends there (`rollout.controller.endFinished`). A workspace already
   finished when its transfer asks for the hold ends there too, without a hold,
-  which the store refuses it. A shim still live here is stood down before the
-  serving row is released, so a row a take-back claimed is never freed with its
-  shim still held here. The successor's takeover review (`ReviewQueues`) leaves
-  alone every merge whose workspace an adoption of the join still hands here
+  which the store refuses it. A shim still live here is stood down there.
+  No daemon claims a finished workspace's serving row to serve it
+  (`wsm.ClaimServing`, `wsm.ClaimUnownedServing`), so none dials its shim during
+  the finish. A
+  workspace the successor has reopened since is its own already: the transfer
+  reads the serving row before it takes anything, and ends
+  (`rollout.controller.endMoved`) with the shim here detached, never stopped.
+  A daemon that is exiting takes no merges back.
+  A TAKE THAT FAILS STAYS OWED, and the merge queue repeats it by itself
+  (`owedtakeback.go`) until it lands or the workspace moves on: no caller of
+  `AdoptWorkspace` fails an adoption or a take-back over its error, which it
+  records.
+  The successor's takeover review (`ReviewQueues`) offers every repository,
+  whatever another one's failure, and leaves alone every merge whose workspace an adoption of the join still hands here
   (`rollout.controller.adoptionHandsMerges`): those adoptions finish after
   the takeover, and a merge resumed before its session arrived found no
   session to await its repairing turn on (2026-11-26). It leaves alone, too,
@@ -2175,7 +2188,34 @@ refused every prompt (`elisp.input.gate-refused gate=:restarting`) for hours.
   same update, so every finish path releases serving. `served` never transfers
   a finished row (one with a live session is stood down), and boot
   (`daemon.boot.release_closed_serving`) heals a finished-but-served row at
-  ERROR.
+  ERROR. THE ONE EXCEPTION is a row claimed for an incumbent of an older build
+  to read: such a daemon learns that a workspace was taken up from the row
+  alone, so a successor whose carry does not say otherwise
+  (`rollout.Carry.ReadsFinished`) claims a finished workspace's row
+  (`wsm.ClaimUnownedServingEvenFinished`), serves nothing by it, and gives it up
+  once no older daemon runs (`rollout.releaseFinishedServing`, and
+  `settleFinishedAlone` for one taken up after that).
+- **A finished workspace's leftover shim is stopped by the last daemon**
+  (`rollout.standDownFinished`, `workspace.Fleet.StandDownFinished`): one whose
+  finish could not stop it, or whose daemon ended first, would hold its lock
+  with nobody to stop it. A FINISH MADE WHILE THE SHIM IS BEING ADOPTED finds
+  none to stop, so each side looks again: every adoption that dialed a shim
+  stops it if the workspace is finished by then (`rollout.standDownLeftover`),
+  and the finish verb stops a shim held once its record is written.
+- **A workspace's directory is acted on by one daemon at a time.** A finish
+  frees the row before its worktree is gone, so every step that restores,
+  re-opens, moves or removes a workspace's directory takes its directory gate
+  (`workspace.verbs.holdDirGate`; the merge queue's landings through
+  `Verbs.HoldDirectory`): this process's mutex, then a kernel lock under the
+  state root that holds across daemons and dies with its holder. The gate's
+  directory is made for the hold and removed with it, and a waiter handed the
+  lock of a removed one waits again (`recordlock.HoldMadeDirectory`).
+  IT IS TAKEN BEFORE THE WORKSPACE'S START GATE, NEVER UNDER IT: a purge and a
+  landing take the start gate while they hold the directory, so a rename's move
+  holds the directory first too (`rollout.MoveApplier.HoldMove`).
+- **A stop joins the stop under way.** `workspace.Fleet.Stop` of a session
+  another stop has already taken out of the map answers what that one came to,
+  so no caller removes a directory under a shim that is still ending.
 - **The serving row arbitrates a released workspace.** The successor's
   adoption and the incumbent's reclaim both go through
   `wsm.ClaimUnownedServing` (claim only if unowned or already ours), and only
@@ -2232,7 +2272,8 @@ refused every prompt (`elisp.input.gate-refused gate=:restarting`) for hours.
   (2026-11-16, `could not release the restart-pending hold`). Only a carry
   from an incumbent predating the field falls to the drain by holder.
 - **An expired adoption window reclaims.** The incumbent takes the workspace
-  back: claim, re-adopt the detached shim (a handed-over client leaves the
+  back (for a workspace that finished meanwhile this is no failure: no fault is
+  opened, and its next offer ends the transfer): claim, re-adopt the detached shim (a handed-over client leaves the
   fleet's session map with its detach, so `Adopt` really dials), release the
   transfer's hold by id, end the bounce registry's kept drain
   (`promptqueue.Queue.EndKeptDrain`), republish the views, open the
@@ -2451,7 +2492,8 @@ resume it refuses cold:
   (`Fleet.SettleTakenColdGate`), because the act that took the shim may have
   left the gate taken: a handover that lands before the spawn finds no shim
   held. While the workspace is handed over the gate waits, and it stands again
-  if the workspace is taken back (`Fleet.Reclaimed`). It is dropped when another
+  if the workspace is taken back (`Fleet.Reclaimed`), or is dropped if the
+  workspace finished meanwhile (`Fleet.ReclaimedFinished`). It is dropped when another
   live shim is held for the workspace, whose own judge comes next, and stands
   again otherwise. An automatic answerer (the merge queue, the prompt queue's
   pass) notes a gate raised while its own answer runs, and answers it once that

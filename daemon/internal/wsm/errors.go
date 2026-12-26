@@ -14,8 +14,9 @@ var ErrNotFound = errors.New("wsm: not found")
 // departure: the merge ahead was requeued, and the entry waits on it again.
 var ErrMergeAheadReturned = errors.New("wsm: the merge ahead stands in the queue again")
 
-// ErrFinished refuses an acquisition on a workspace that is finished. A
-// finished workspace never serves again, so nothing may occupy it: a lease a
+// ErrFinished refuses an acquisition on a workspace that is finished, a lease
+// or its serving row (ClaimServing). A finished workspace never serves again
+// unless it is opened again, so nothing may occupy it: a lease a
 // relaunch or a stand-down took on one would start a session for a
 // workspace whose worktree is gone (2026-12-14 22:27:28,
 // landed-record-gone-compaction: a build-stale bounce relaunched the shim of

@@ -68,6 +68,12 @@ type controller struct {
 	// standings is told at every unlock, since any critical section may
 	// change a workspace's standing: what AwaitAdopted waits on.
 	standings changesignal.Signal
+	// serves is what WhoServes' answers were decided on as of the last
+	// unlock, and servesChanged is told when that differs: unlike standings,
+	// never for a critical section that only read it, so a waiter may ask
+	// ServesWorkspace between two waits.
+	serves        servesBasis
+	servesChanged changesignal.Signal
 	// onAdoptionWait is the test seam, nil in production: called each time
 	// AwaitAdopted begins waiting on a standing change.
 	onAdoptionWait func()
@@ -78,9 +84,14 @@ type controller struct {
 	// owned is every workspace this joining daemon has finished adopting.
 	owned map[ids.WorkspaceID]bool
 	// mergesHanded is every workspace an adoption here has handed its
-	// merges to the merge queue for (AdoptWorkspace returned): what
+	// merges to the merge queue for (AdoptWorkspace returned, whatever it
+	// answered: the queue repeats a take that failed): what
 	// adoptionHandsMerges tells the takeover's queue review apart by.
 	mergesHanded map[ids.WorkspaceID]bool
+	// noElders is set once this daemon is known to be the last one running
+	// (lastDaemonsDuties), before it settles the finished workspaces it holds
+	// (settleFinishedAlone).
+	noElders bool
 	// mergeHands serializes the hands of each workspace's merges
 	// (handMerges), so two adoptions ending together take them once.
 	mergeHands keyedmutex.Set[ids.WorkspaceID]
@@ -209,7 +220,8 @@ type controller struct {
 	servedUnknown bool
 	// recovering names, for each workspace an ended daemon left serving, that
 	// daemon, while its shims are adopted here: its merges are handed once they
-	// are (takeOverEnded). Guarded by mu.
+	// are (takeOverEnded), and the release of its row meanwhile is this daemon's
+	// and not the ended one's own (awaitElderRelease). Guarded by mu.
 	recovering map[ids.WorkspaceID]ids.InstanceID
 	// takeoverOwned marks that a becomeIncumbent call has flipped joining
 	// mode off and so OWNS the takeover: it alone closes tookOver, once its

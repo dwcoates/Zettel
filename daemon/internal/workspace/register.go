@@ -280,12 +280,18 @@ func (v *verbs) settleRegistered(ctx context.Context, global dlog.Logger, normal
 	// daemon's own guarantee that the main worktree exists, never Emacs
 	// meaning to hold it.
 	if !created && record.Finished && facts.Finish == nil {
-		// A FINISH STILL REMOVING THE WORKTREE IS WAITED FOR (dirGates), so
+		// A FINISH STILL REMOVING THE WORKTREE IS WAITED FOR (holdDirGate), so
 		// the row is never re-opened over a tree on its way out; one the
 		// removal took is restored from its branch when the roster publishes
-		// (SettleMissingDirectory).
-		v.dirGates.Lock(record.ID)()
-		if err := v.deps.DB.Reopen(ctx, record.ID, v.deps.Instance); err != nil {
+		// (SettleMissingDirectory). The gate is held until the row is open, so no
+		// purge or retire takes the tree in between.
+		release, err := v.holdDirGate(ctx, log, opRegister, record.ID)
+		if err != nil {
+			return wsm.Workspace{}, fmt.Errorf("register %q: %w", normalized, err)
+		}
+		err = v.deps.DB.Reopen(ctx, record.ID, v.deps.Instance)
+		release()
+		if err != nil {
 			// A CLOSED CHILD OF A PARENT THAT IS NOT OPEN STAYS CLOSED
 			// (wsm/family.go): the announcement is refused parent_not_open.
 			if refusedByFamily(log, opRegister, err) {
@@ -374,7 +380,16 @@ func (v *verbs) admit(ctx context.Context, log dlog.Logger, record wsm.Workspace
 			})
 			return nil
 		}
-		if err := v.deps.DB.ClaimServing(ctx, record.ID, v.deps.Instance); err != nil {
+		err = v.deps.DB.ClaimServing(ctx, record.ID, v.deps.Instance)
+		if errors.Is(err, wsm.ErrFinished) {
+			// IT FINISHED SINCE THE RECORD WAS READ, so it is registered as
+			// one born closed is, and served by nobody.
+			log.Info(opRegister, "the workspace finished while it was registered; its serving is not claimed", dlog.Context{
+				dlog.KeyWorkspaceID: string(record.ID), "instance": string(v.deps.Instance), "cause": err.Error(),
+			})
+			return nil
+		}
+		if err != nil {
 			log.Error(opRegister, "could not claim the workspace's serving ownership", dlog.Context{
 				dlog.KeyWorkspaceID: string(record.ID), "instance": string(v.deps.Instance), "cause": err.Error(),
 			})

@@ -235,6 +235,16 @@ func (f *verbsForwarder) bound(what string) (workspace.Verbs, error) {
 	return verbs, nil
 }
 
+// holdDirectory holds a workspace's directory gate for the merge queue, whose
+// landings remove the worktrees they close and which is built before the verbs.
+func (f *verbsForwarder) holdDirectory(ctx context.Context, op string, ws ids.WorkspaceID) (func(), error) {
+	verbs, err := f.bound("a landing held a workspace's directory")
+	if err != nil {
+		return nil, err
+	}
+	return verbs.HoldDirectory(ctx, op, ws)
+}
+
 // answerColdGate is the cold gate's answer for the fleet, built BEFORE the
 // verbs, which own it: the fleet answers a standing gate by compaction through
 // it when remote control is turned on at the gate.
@@ -985,12 +995,20 @@ var _ rollout.MoveApplier = (*moveForwarder)(nil)
 // errMoveApplierUnbound refuses a move asked before the verbs are bound.
 var errMoveApplierUnbound = errors.New("zettel: the workspace verbs are not bound; a rename's move cannot run")
 
-func (f *moveForwarder) ApplyOwedMove(ctx context.Context, ws ids.WorkspaceID) error {
+func (f *moveForwarder) HoldMove(ctx context.Context, ws ids.WorkspaceID) (rollout.HeldMove, error) {
 	m, ok := f.Load()
 	if !ok {
-		return errMoveApplierUnbound
+		return rollout.HeldMove{}, errMoveApplierUnbound
 	}
-	return m.ApplyOwedMove(ctx, ws)
+	return m.HoldMove(ctx, ws)
+}
+
+func (f *moveForwarder) TryHoldMove(ws ids.WorkspaceID) (rollout.HeldMove, bool, error) {
+	m, ok := f.Load()
+	if !ok {
+		return rollout.HeldMove{}, false, errMoveApplierUnbound
+	}
+	return m.TryHoldMove(ws)
 }
 
 func (f *moveForwarder) MoveOwed(ctx context.Context, ws ids.WorkspaceID) (bool, error) {

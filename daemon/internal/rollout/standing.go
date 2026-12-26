@@ -77,9 +77,14 @@ func (c *controller) Standing(ws ids.WorkspaceID) Standing {
 }
 
 // DefaultAdoptionWaitBound is how long AwaitAdopted waits for a workspace a joining
-// daemon has not adopted yet: the longest its transfer may first wait for one
-// landing to end, or a merge queue lead's finish to let go, then its adoption. A repository lands one merge at a time, so
-// a second landing to wait out right behind the first is not provided for.
+// daemon has not adopted yet: the longest its transfer may first wait for
+// landings to end, or a merge queue lead's finish to let go, then its adoption.
+//
+// TWO LANDINGS COST NO MORE THAN ONE. A transfer may have both to wait out, the
+// workspace's own merge ending and another merge's landing that closes the
+// workspace, but the second began before the transfer did, so they end side by
+// side and the transfer waits for both by one deadline
+// (merge.SuspendForTransfer).
 //
 // THE TRANSFER'S WAIT IS INSIDE THIS ONE, so its bound is taken from the same
 // number (landingbound.Transfer): the outgoing daemon lets a workspace go only
@@ -405,11 +410,39 @@ func (l *answerLatch) set(answer bool) {
 	l.changed.Notify()
 }
 
-// unlock releases mu, first signaling a change of ServesIntake's or
-// ServesQueue's answer that the critical section made: the one place their
-// waiters are told, so every mutation of the fields the answers read tells
-// them.
+// servesBasis is everything WhoServes decides on, in a form two unlocks can
+// compare. Every one of its sets changes by gaining or losing workspaces, never
+// by trading one for another in a single critical section, so its size changes
+// whenever it does.
+type servesBasis struct {
+	transferred, owned, created, elderServed, joining int
+	joiningMode                                       bool
+}
+
+// servesBasisLocked is the basis WhoServes answers on now. The lock is held.
+func (c *controller) servesBasisLocked() servesBasis {
+	return servesBasis{
+		transferred: len(c.transferred), owned: len(c.owned), created: len(c.created),
+		elderServed: len(c.elderServed), joining: len(c.joining), joiningMode: c.joiningMode,
+	}
+}
+
+// ServingChanged implements Controller.
+func (c *controller) ServingChanged() <-chan struct{} {
+	c.mu.Lock()
+	defer c.unlock()
+	return c.servesChanged.Changed()
+}
+
+// unlock releases mu, first signaling a change of ServesIntake's,
+// ServesQueue's or ServesWorkspace's answer that the critical section made: the
+// one place their waiters are told, so every mutation of the fields the answers
+// read tells them.
 func (c *controller) unlock() {
+	if basis := c.servesBasisLocked(); basis != c.serves {
+		c.serves = basis
+		c.servesChanged.Notify()
+	}
 	c.intake.set(c.servesIntakeLocked())
 	c.standings.Notify()
 	c.queue.set(c.servesQueueLocked())

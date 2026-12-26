@@ -129,7 +129,7 @@ func TestAHandoverThatCannotFinishReopensTheCreateGate(t *testing.T) {
 	// stays.
 	h := newHarness(t)
 	h.workspace(t)
-	failTransferUncleanly(h)
+	failTransferUncleanly(t, h)
 
 	// Act
 	if _, err := h.c.HandOver(context.Background(), unforcedAsk); err != nil {

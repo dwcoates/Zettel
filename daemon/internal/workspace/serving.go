@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"zettel/daemon/internal/bringup"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/wsm"
@@ -35,9 +36,14 @@ const opServing = "daemon.workspace.serving"
 // 86dbf754ae5e4ebb; the rows named ce34b5e9cd834d09). A claim at the map
 // write is one no future bring-up path can skip.
 //
-// THE CLAIM IS UNCONDITIONAL, as wsm.ClaimServing states: the kernel lock is
-// the arbitration, and a daemon that holds a live client of the shim holding
-// it is the one serving the workspace.
+// THE CLAIM IS UNCONDITIONAL for an open workspace, as wsm.ClaimServing
+// states: the kernel lock is the arbitration, and a daemon that holds a live
+// client of the shim holding it is the one serving the workspace.
+//
+// A WORKSPACE THAT FINISHED UNDER ITS BRING-UP IS NOT CLAIMED: the finish
+// owns its outcome, stopping the session it finds held here, and the caller
+// ends the bring-up on bringup.ErrWorkspaceClosed, as a start refused before
+// it began does. The wrapped wsm.ErrFinished says which claim refused it.
 //
 // A FAILED CLAIM FAILS THE BRING-UP, loudly. The caller has already recorded
 // the client in the session map, so the shim is never left running with
@@ -53,6 +59,12 @@ func (f *Fleet) claimServing(ctx context.Context, log dlog.Logger, ws ids.Worksp
 			dlog.KeyWorkspaceID: string(ws), "instance": string(f.deps.Instance), "cause": err.Error(),
 		})
 		return fmt.Errorf("workspace: claim serving for %q: %w", ws, err)
+	}
+	if errors.Is(err, wsm.ErrFinished) {
+		log.Info(opServing, "the workspace finished before this daemon could claim its serving ownership; a finished workspace is served by nobody", dlog.Context{
+			dlog.KeyWorkspaceID: string(ws), "instance": string(f.deps.Instance), "cause": err.Error(),
+		})
+		return fmt.Errorf("workspace: claim serving for %q: %w: %w", ws, bringup.ErrWorkspaceClosed, err)
 	}
 	if err != nil && errors.Is(context.Cause(ctx), ErrWorkspaceForgotten) {
 		// A START THE FORGET'S FENCE ENDED cancels its claim with it: the

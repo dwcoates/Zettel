@@ -1254,6 +1254,50 @@ func TestFinishStandsWhenItsWorktreeCannotBeRemoved(t *testing.T) {
 	}
 }
 
+// TestFinishStopsAShimAdoptedSinceItsSessionEnded: an adoption that was dialing
+// the shim as the finish ended the session holds it by the time the finish is
+// recorded, and nothing else would stop it.
+func TestFinishStopsAShimAdoptedSinceItsSessionEnded(t *testing.T) {
+	const kept = "the shim adopted while the workspace finished could not be stopped; the next daemon to run alone stops it"
+	tests := []struct {
+		name      string
+		stopErr   error
+		wantStops int
+	}{
+		{name: "it is stopped too", wantStops: 2},
+		{name: "one that will not stop leaves the finish standing", stopErr: errors.New("arranged: the stop failed"), wantStops: 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: the adoption lands under the finish's first stop.
+			f := newFixture(t)
+			f.workspace("w1", t.TempDir())
+			stops := 0
+			f.fleet.onStop = func() {
+				if stops++; stops == 2 {
+					f.fleet.stopErr = tt.stopErr
+				}
+				f.fleet.held = map[ids.WorkspaceID]bool{"w1": true}
+			}
+
+			// Act.
+			err := f.verbs.Finish(context.Background(), "w1", wsm.FinishByUser, wsm.OutcomeDelivered, wsm.ChildrenHold)
+			awaitTreeRemovals(f)
+
+			// Assert.
+			if err != nil || !f.db.closedFlags["w1"] {
+				t.Fatalf("Finish = %v, finished %v; want the workspace finished", err, f.db.closedFlags["w1"])
+			}
+			if stops != 2 || len(f.fleet.stopped) != tt.wantStops {
+				t.Fatalf("stops asked %d, made %+v; want 2 asked and %d made", stops, f.fleet.stopped, tt.wantStops)
+			}
+			if _, recorded := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: opFinish, Message: kept}); recorded != (tt.stopErr != nil) {
+				t.Fatalf("records = %+v, want the shim left running recorded %v", f.log.logger.Records(), tt.stopErr != nil)
+			}
+		})
+	}
+}
+
 // TestFinishThatCannotBeRecordedKeepsItsWorktree covers a store that refuses
 // the finish: the failure is returned and recorded, the worktree is kept, and
 // the directory gate is given back.

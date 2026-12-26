@@ -2539,6 +2539,110 @@ func TestALandedWorkspaceHoldsItsStartsAcrossTheStopAndTheRemoval(t *testing.T) 
 	}
 }
 
+// TestALandingHoldsTheDirectoryFromItsFinishUntilTheTreeIsGone: the finish frees
+// the workspace, and nobody may open it again in a tree on its way out.
+func TestALandingHoldsTheDirectoryFromItsFinishUntilTheTreeIsGone(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	h.emacsRepo()
+	h.landsCleanly("abc123def4567")
+	h.git.changed = []string{"daemon/x.go"}
+	h.gatePasses("daemon")
+	enqueue(t, h)
+
+	// Act.
+	if err := h.admit(context.Background()); err != nil {
+		t.Fatalf("the merge failed: %v", err)
+	}
+
+	// Assert.
+	h.mu.Lock()
+	holds := slices.Clone(h.dirHolds)
+	stopAt := h.stopAt
+	h.mu.Unlock()
+	h.git.mu.Lock()
+	removeAt := h.git.at["remove_worktree"]
+	h.git.mu.Unlock()
+	if len(holds) != 2 || holds[0].ws != theWorkspace || holds[0].release || !holds[1].release {
+		t.Fatalf("directory holds = %+v, want one hold of %s and its release", holds, theWorkspace)
+	}
+	if !(holds[0].at < stopAt && stopAt < removeAt && removeAt < holds[1].at) {
+		t.Fatalf("hold %d, stop %d, remove %d, release %d; want the stop and the removal inside the hold",
+			holds[0].at, stopAt, removeAt, holds[1].at)
+	}
+}
+
+func TestALandingGivesBackTheDirectoryOfAWorkspaceItLeavesOpen(t *testing.T) {
+	refused := errors.New("the database is locked")
+	tests := []struct {
+		name    string
+		arrange func(h *harness)
+		// held is whether the directory was ever held.
+		held   bool
+		level  string
+		record string
+	}{
+		{name: "its directory cannot be held, which the gate recorded", arrange: func(h *harness) { h.holdDirErrs = map[ids.WorkspaceID]error{theWorkspace: refused} },
+			level: "info", record: "could not hold the merged workspace's directory for its close"},
+		{name: "its directory is still held at the bound", arrange: func(h *harness) {
+			h.holdDirErrs = map[ids.WorkspaceID]error{theWorkspace: fmt.Errorf("wait: %w", errDirectoryStillHeld)}
+		}, level: "error", record: "could not hold the merged workspace's directory for its close"},
+		{name: "its landing cannot be stamped", held: true, level: "error", arrange: func(h *harness) { h.db.setMergedAtErr = refused },
+			record: "could not stamp the merge's landing"},
+		{name: "its finish cannot be recorded", held: true, level: "error", arrange: func(h *harness) { h.db.markClosedErr = refused },
+			record: "could not finish the merged workspace"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t)
+			h.emacsRepo()
+			h.landsCleanly("abc123def4567")
+			h.git.changed = []string{"daemon/x.go"}
+			h.gatePasses("daemon")
+			enqueue(t, h)
+			tt.arrange(h)
+
+			// Act.
+			_ = h.admit(context.Background())
+
+			// Assert.
+			h.mu.Lock()
+			holds := slices.Clone(h.dirHolds)
+			h.mu.Unlock()
+			if want := map[bool]int{true: 2, false: 0}[tt.held]; len(holds) != want || (tt.held && !holds[1].release) {
+				t.Fatalf("directory holds = %+v, want %d with the last given back", holds, want)
+			}
+			if h.db.closed[theWorkspace] || h.git.seen("remove_worktree") {
+				t.Fatalf("finished %v, worktree removed %v; want the workspace left open with its worktree", h.db.closed[theWorkspace], h.git.seen("remove_worktree"))
+			}
+			if !loggedLike(h, logLike{level: tt.level, text: tt.record, context: map[string]string{dlog.KeyWorkspaceID: string(theWorkspace)}}) {
+				t.Fatalf("records = %+v, want %q at %s", h.logs.Records(), tt.record, tt.level)
+			}
+		})
+	}
+}
+
+// TestAHoldOfAClosingDirectoryEndsAtItsBound: the wait's own end is told from a
+// hold that failed, which the directory gate records itself.
+func TestAHoldOfAClosingDirectoryEndsAtItsBound(t *testing.T) {
+	// Arrange: a directory another step holds, and the smallest bound.
+	h := newHarness(t)
+	h.o.gitBound, h.o.drainBound = time.Nanosecond, time.Nanosecond
+	h.o.deps.HoldDirectory = func(ctx context.Context, _ string, _ ids.WorkspaceID) (func(), error) {
+		<-ctx.Done()
+		return nil, context.Cause(ctx)
+	}
+
+	// Act.
+	release, err := h.o.holdClosing(context.Background(), "test", theWorkspace)
+
+	// Assert.
+	if release != nil || !errors.Is(err, errDirectoryStillHeld) {
+		t.Fatalf("holdClosing = %v, want %v", err, errDirectoryStillHeld)
+	}
+}
+
 // TestALandingDeletesItsMergedBranch covers the landed branch going with its
 // worktree (landedbranch.Retire, in closeLanded): judged against what the
 // target checkout holds after the landing, deleted at the tip it judged, and

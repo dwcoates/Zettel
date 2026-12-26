@@ -1263,7 +1263,7 @@ func TestAStopTellsASessionWaitOnceTheShimIsGone(t *testing.T) {
 			moved := f.fleet.sessionsMoved.Changed()
 
 			// Act
-			err := f.fleet.teardown(context.Background(), parent.ID, &live{client: f.client}, false, "stopped")
+			err := f.fleet.teardown(context.Background(), parent.ID, &live{client: f.client}, &teardownRun{done: make(chan struct{})}, false, "stopped")
 
 			// Assert
 			if !errors.Is(err, tc.killErr) {

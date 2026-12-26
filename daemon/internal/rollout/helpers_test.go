@@ -720,6 +720,9 @@ type fakeFleet struct {
 	terminalErr error
 	// reclaimed is every workspace given back by a reclaim, in order.
 	reclaimed []ids.WorkspaceID
+	// reclaimedFinished is every finished workspace given back by a reclaim,
+	// in order.
+	reclaimedFinished []ids.WorkspaceID
 	// live is the workspace's current client.
 	live map[ids.WorkspaceID]*fakeShim
 	// prelaunched is what Prelaunch answers, per workspace.
@@ -758,7 +761,13 @@ type fakeFleet struct {
 	// StandDownInert adopts one and stands it down; inertAdoptions records
 	// each it adopted. inertErr is what StandDownInert answers, per
 	// workspace.
-	listening      map[ids.WorkspaceID]bool
+	listening map[ids.WorkspaceID]bool
+	// leftover are the finished workspaces a shim still runs for, whose
+	// StandDownFinished stops it; finishedLooks records each looked at, and
+	// leftoverErr fails the ones it names.
+	leftover       map[ids.WorkspaceID]bool
+	finishedLooks  []ids.WorkspaceID
+	leftoverErr    map[ids.WorkspaceID]error
 	inertAdoptions []ids.WorkspaceID
 	inertErr       map[ids.WorkspaceID]error
 	// stoodDown records every StandDown of a held shim.
@@ -907,6 +916,20 @@ func (f *fakeFleet) AdoptParked(_ context.Context, ws ids.WorkspaceID, cold *con
 	c := newFakeShim(4343, f.order)
 	f.live[ws] = c
 	return c, nil
+}
+
+// StandDownFinished stops the scripted leftover shim, answering the scripted
+// failure.
+func (f *fakeFleet) StandDownFinished(_ context.Context, ws ids.WorkspaceID) (int, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.finishedLooks = append(f.finishedLooks, ws)
+	if err := f.leftoverErr[ws]; err != nil {
+		return 0, false, err
+	}
+	stood := f.leftover[ws]
+	delete(f.leftover, ws)
+	return 5455, stood, nil
 }
 
 // StandDownInert adopts the scripted inert survivor, when one listens, and
@@ -1071,6 +1094,13 @@ func (f *fakeFleet) Reclaimed(ws ids.WorkspaceID) {
 	f.reclaimed = append(f.reclaimed, ws)
 }
 
+// ReclaimedFinished records the finished workspace given back.
+func (f *fakeFleet) ReclaimedFinished(ws ids.WorkspaceID) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.reclaimedFinished = append(f.reclaimedFinished, ws)
+}
+
 // HandOver mirrors the real fleet's: the watches close, then the shim is
 // detached; a stated error refuses before the detach.
 func (f *fakeFleet) HandOver(ws ids.WorkspaceID) (bool, error) {
@@ -1158,7 +1188,9 @@ type fakeRegistry struct {
 	across  map[ids.WorkspaceID][]bounce.Request
 	sealErr error
 	// unsealed and adoptedHandoffs record what was put back and installed.
-	unsealed        map[ids.WorkspaceID]bounce.Handoff
+	unsealed map[ids.WorkspaceID]bounce.Handoff
+	// unsealErr is what UnsealMove answers, after it recorded the call.
+	unsealErr       error
 	adoptedHandoffs map[ids.WorkspaceID]bounce.Handoff
 	adoptHandoffErr error
 	rejudged        []ids.WorkspaceID
@@ -1223,7 +1255,7 @@ func (r *fakeRegistry) UnsealMove(_ context.Context, ws ids.WorkspaceID, handoff
 	case r.unsealedCh <- ws:
 	default:
 	}
-	return nil
+	return r.unsealErr
 }
 
 // AdoptHandoff records what was installed.
@@ -2079,6 +2111,10 @@ type fakeMoves struct {
 	mu       sync.Mutex
 	applied  []ids.WorkspaceID
 	applyErr error
+	// dirEnds, when set, is another step holding every workspace's directory
+	// until it closes, and holdErr fails every hold of one. Set before the act.
+	dirEnds <-chan struct{}
+	holdErr error
 	// onApplied, when set, runs as a move ends: a test takes the move off what
 	// it says is owed.
 	onApplied func(ws ids.WorkspaceID)
@@ -2108,7 +2144,30 @@ func (f *fakeMoves) ran() ([]ids.WorkspaceID, int) {
 	return append([]ids.WorkspaceID(nil), f.applied...), f.settledLeft
 }
 
-func (f *fakeMoves) ApplyOwedMove(_ context.Context, ws ids.WorkspaceID) error {
+func (f *fakeMoves) HoldMove(_ context.Context, ws ids.WorkspaceID) (HeldMove, error) {
+	if f.dirEnds != nil {
+		<-f.dirEnds
+	}
+	if f.holdErr != nil {
+		return HeldMove{}, f.holdErr
+	}
+	f.order.record("hold_directory")
+	return HeldMove{Apply: func(context.Context) error { return f.apply(ws) }, Release: func() { f.order.record("release_directory") }}, nil
+}
+
+func (f *fakeMoves) TryHoldMove(ws ids.WorkspaceID) (HeldMove, bool, error) {
+	if f.dirEnds != nil {
+		select {
+		case <-f.dirEnds:
+		default:
+			return HeldMove{}, false, nil
+		}
+	}
+	held, err := f.HoldMove(context.Background(), ws)
+	return held, err == nil, err
+}
+
+func (f *fakeMoves) apply(ws ids.WorkspaceID) error {
 	f.order.record("move")
 	f.mu.Lock()
 	defer f.mu.Unlock()

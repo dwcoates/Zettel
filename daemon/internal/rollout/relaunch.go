@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -229,6 +230,19 @@ func (c *controller) relaunchOnce(ctx context.Context, ws ids.WorkspaceID, reaso
 	// failed `conversation_owned` (2026-10-25, emacs-window-focus-bar: Emacs
 	// re-registered it at the handover's link-up between the install and the
 	// resume). Held here, a start waits and then finds the resumed session.
+	//
+	// A MOVE HOLDS THE WORKSPACE'S DIRECTORY FIRST (MoveApplier.HoldMove), and
+	// lets it go once the workspace stands where it moved.
+	var move HeldMove
+	if reason.movesFirst() {
+		held, err := c.deps.Moves.HoldMove(ctx, ws)
+		if err != nil {
+			return nil, Resumed{}, fmt.Errorf("rollout: relaunch %q: hold its directory for the move: %w", ws, err)
+		}
+		held.Release = sync.OnceFunc(held.Release)
+		defer held.Release()
+		move = held
+	}
 	release := c.deps.Shims.HoldStarts(ws)
 	defer release()
 
@@ -391,11 +405,12 @@ func (c *controller) relaunchOnce(ctx context.Context, ws ids.WorkspaceID, reaso
 
 	if reason.movesFirst() {
 		// NOTHING SERVES THE WORKSPACE NOW, and its starts are held, so its
-		// branch and directory move under nothing (workspace.ApplyOwedMove).
-		if err := c.deps.Moves.ApplyOwedMove(ctx, ws); err != nil {
+		// branch and directory move under nothing (workspace.Verbs.HoldMove).
+		if err := move.Apply(ctx); err != nil {
 			c.log.Error(opRelaunch, "the rename's move failed after the shim stood down; it stays owed, and the next boot finishes it", dlog.WithCause(fields, err))
 			return nil, Resumed{}, fmt.Errorf("rollout: relaunch %q: move: %w", ws, err)
 		}
+		move.Release()
 		if !hasOld {
 			// A WORKSPACE NO SHIM SERVED IS NOT BROUGHT UP BY ITS MOVE: its
 			// next start brings it up in the directory it moved to.
@@ -432,6 +447,14 @@ func (c *controller) relaunchOnce(ctx context.Context, ws ids.WorkspaceID, reaso
 		c.log.Info(opRelaunch, "the workspace was forgotten before the new shim was installed; nothing is left to relaunch", dlog.WithCause(fields, err))
 		c.retirePrelaunch(ctx, fresh, reason, fields)
 		return nil, Resumed{}, fmt.Errorf("rollout: relaunch %q: install the new shim: the workspace is gone: %w", ws, bounce.ErrUnregistered)
+	} else if errors.Is(err, wsm.ErrFinished) {
+		// THE WORKSPACE FINISHED AFTER THE RESTART HOLD: a merge that lands it
+		// takes no hold of its own to finish it. The claim refused the new
+		// shim, so the bounce is dropped as it is for one finished before the
+		// hold.
+		c.log.Info(opRelaunch, "the workspace finished before the new shim was installed; a closed workspace's session is never brought back, so the bounce is dropped", dlog.WithCause(fields, err))
+		c.retirePrelaunch(ctx, fresh, reason, fields)
+		return nil, Resumed{}, fmt.Errorf("rollout: relaunch %q: install the new shim: the workspace is closed: %w", ws, bounce.ErrUnregistered)
 	} else if err != nil {
 		c.log.Error(opRelaunch, "could not install the prelaunched shim", dlog.WithCause(fields, err))
 		c.retirePrelaunch(ctx, fresh, reason, fields)
@@ -846,7 +869,7 @@ func mergeHoldsTheWorkspace(reason RelaunchReason, err error) bool {
 // from a workspace that is still open stays an ERROR, as any other failure.
 func (c *controller) release(ctx context.Context, ws ids.WorkspaceID, lease ids.LeaseID, fields dlog.Context) {
 	if err := c.deps.DB.ReleaseLease(ctx, lease); err != nil {
-		if errors.Is(err, wsm.ErrNotFound) && c.closedUnder(ctx, ws, fields) {
+		if errors.Is(err, wsm.ErrNotFound) && c.closedUnder(ctx, ws, opRelaunch, fields) {
 			c.log.Info(opRelaunch, "the workspace was closed under the relaunch; its close already released the restart-pending hold", dlog.WithCause(fields, err))
 			c.deps.LeaseChanged(ws)
 			return
@@ -859,16 +882,16 @@ func (c *controller) release(ctx context.Context, ws ids.WorkspaceID, lease ids.
 	c.log.Debug(opRelaunch, "released the restart-pending hold", fields)
 }
 
-// closedUnder reports whether WS was closed or forgotten while its relaunch
-// ran. A read that fails is recorded and answers false, so the missing hold is
-// recorded at ERROR.
-func (c *controller) closedUnder(ctx context.Context, ws ids.WorkspaceID, fields dlog.Context) bool {
+// closedUnder reports whether WS was closed or forgotten while the work
+// recorded under OP, its relaunch or its transfer, ran. A read that fails is
+// recorded and answers false, so the missing hold is recorded at ERROR.
+func (c *controller) closedUnder(ctx context.Context, ws ids.WorkspaceID, op string, fields dlog.Context) bool {
 	record, err := c.deps.DB.Workspace(ctx, ws)
 	if errors.Is(err, wsm.ErrNotFound) {
 		return true
 	}
 	if err != nil {
-		c.log.Error(opRelaunch, "could not read whether the workspace was closed under its relaunch", dlog.WithCause(fields, err))
+		c.log.Error(op, "could not read whether the workspace was closed meanwhile", dlog.WithCause(fields, err))
 		return false
 	}
 	return record.Finished

@@ -1071,15 +1071,37 @@ func (c *controller) adopt(ctx context.Context, ws ids.WorkspaceID, source strin
 	// claim, and exactly one of the two may dial the shim: two daemons each
 	// holding a client for one shim is the state this ordering makes
 	// impossible.
-	claimed, holder, err := c.deps.DB.ClaimUnownedServing(ctx, ws, c.deps.Instance)
+	//
+	// AN INCUMBENT OF AN OLDER BUILD READS THE ROW ALONE, a finished
+	// workspace's too (Carry.ReadsFinished), so its row is claimed for that
+	// incumbent to read, and given up once no older daemon runs
+	// (releaseFinishedServing).
+	claimServing := c.deps.DB.ClaimUnownedServing
+	if carried && !carry.ReadsFinished {
+		claimServing = c.deps.DB.ClaimUnownedServingEvenFinished
+	}
+	claim, err := claimServing(ctx, ws, c.deps.Instance)
 	if err != nil {
 		c.log.Error(opAdopt, "could not claim serving ownership", dlog.WithCause(fields, err))
 		return fmt.Errorf("rollout: adopt %q: claim serving: %w", ws, err)
 	}
-	if !claimed {
-		err := fmt.Errorf("rollout: adopt %q: the incumbent %s took the workspace back: %w", ws, holder, ErrReclaimed)
+	switch {
+	case claim.Finished && claim.Holder == "":
+		// A FINISHED WORKSPACE IS TAKEN UP ON ITS RECORD ALONE. Nobody serves
+		// it, so nothing is claimed to serve it, and nothing is dialed: a shim
+		// that still answers is the finish's to stop, and after it the last
+		// daemon's (settleFinishedAlone). What was handed over with it is taken
+		// up all the same, so its hold is drained and its carry retired, and
+		// calls for it are answered here.
+		c.log.Info(opAdopt, "the workspace is finished; it is taken up on its record, with nothing claimed and no shim dialed",
+			dlog.Merge(fields, dlog.Context{"row_claimed_for_older_incumbent": claim.Claimed}))
+		record.Finished = true
+		dial = false
+		c.settleFinishedAlone(ctx, ws, claim.Claimed, fields)
+	case !claim.Claimed:
+		err := fmt.Errorf("rollout: adopt %q: the incumbent %s took the workspace back: %w", ws, claim.Holder, ErrReclaimed)
 		c.log.Error(opAdopt, "the incumbent took the workspace back before this adoption claimed it; it is not adopted here",
-			dlog.WithCause(dlog.Merge(fields, dlog.Context{"serving_daemon": string(holder)}), err))
+			dlog.WithCause(dlog.Merge(fields, dlog.Context{"serving_daemon": string(claim.Holder)}), err))
 		return err
 	}
 	c.deps.TakeFeedRows(ws)
@@ -1097,6 +1119,14 @@ func (c *controller) adopt(ctx context.Context, ws ids.WorkspaceID, source strin
 			c.deps.Shims.ResumeWatchesFrom(ws, *resumeFrom)
 		}
 		dialErr = c.dialAdopted(ctx, ws, parked, fields)
+		if finished := c.standDownLeftover(ctx, ws, fields); finished || errors.Is(dialErr, wsm.ErrFinished) {
+			// IT FINISHED BETWEEN THE CLAIM AND THE DIAL'S END. The dial's own
+			// claim was refused and dialAdopted let go of the shim, or the finish
+			// came right after it. The shim is stopped either way, by this look or by
+			// the finish, and the rest is a finished workspace's adoption.
+			record.Finished = true
+			dial, dialErr = false, nil
+		}
 	}
 	// EVERY DIALED ADOPTION WAITS FOR THE SESSION'S FACTS before the
 	// workspace becomes this daemon's (2026-11-23). Until the adopted shim's
@@ -1147,10 +1177,25 @@ func (c *controller) adopt(ctx context.Context, ws ids.WorkspaceID, source strin
 		none := ids.LeaseID("")
 		hold = &none
 	}
-	if err := c.drainAdopted(ctx, ws, hold, fields); err != nil {
-		c.log.Error(opAdopt, "could not drain the held intake", dlog.WithCause(fields, err))
+	err = c.drainAdopted(ctx, ws, hold, fields)
+	switch {
+	case err == nil:
+	case record.Finished && errors.Is(err, wsm.ErrNotFound):
+		// NOTHING ARBITRATES A FINISHED WORKSPACE BUT ITS HOLD, whose release
+		// exactly one daemon makes. The incumbent took this one back first.
+		c.log.Info(opAdopt, "the incumbent already released the finished workspace's hold", dlog.WithCause(fields, err))
+	case errors.Is(err, wsm.ErrNotFound):
+		// THE HOLD IS GONE, so the carry that names it is retired: kept, it
+		// would fail every retry on a hold nobody can drain.
+		c.log.Error(opAdopt, "the hold the carry names was already released", dlog.WithCause(fields, err))
 		return errors.Join(dialErr, carryErr, c.consumeCarry(ws, carried),
 			fmt.Errorf("rollout: adopt %q: drain the held intake: %w", ws, err))
+	default:
+		// THE CARRY IS KEPT, because it is what names the hold still standing.
+		// Retired here, the retry found no carry, drained nothing, and left
+		// the workspace refusing every prompt under a hold nobody released.
+		c.log.Error(opAdopt, "could not drain the held intake; the carry that names its hold is kept for the retry", dlog.WithCause(fields, err))
+		return errors.Join(dialErr, carryErr, fmt.Errorf("rollout: adopt %q: drain the held intake: %w", ws, err))
 	}
 	if carried && dialErr == nil && carryErr == nil {
 		if err := c.deps.Bounces.RejudgeHeld(ctx, ws); err != nil {
@@ -1258,9 +1303,7 @@ func (c *controller) adopt(ctx context.Context, ws ids.WorkspaceID, source strin
 	// suspended for the transfer resumes here at its recorded step, in the
 	// bubble it already had (merge/transfer.go). A retry adopting after the
 	// takeover's watch took them takes nothing (handMerges).
-	if err := c.handMerges(ctx, ws, fields); err != nil {
-		return fmt.Errorf("rollout: adopt %q: %w", ws, err)
-	}
+	c.handMerges(ctx, ws, fields)
 	// AN OWED MOVE IS THIS DAEMON'S NOW: a rename whose move the incumbent
 	// could not register (the workspace was already moving here) is taken
 	// up, and one the move carried joins the registration it made.
@@ -1770,6 +1813,12 @@ func (c *controller) lastDaemonsDuties(last lastdaemon.Last, promoted bool, wg *
 	// failed, is this daemon's alone all the same.
 	if promoted {
 		wsm.StateAlone(c.lifetime(context.Background()), c.deps.DB, last, c.log, opAdopt, fields)
+		// MARKED BEFORE THE RELEASE AND THE ORPHAN PASS'S LOOK, so an adoption
+		// that either comes too early for finds the mark (settleFinishedAlone).
+		c.mu.Lock()
+		c.noElders = true
+		c.unlock()
+		c.releaseFinishedServing(fields)
 		// BEFORE ANY ADOPTION BELOW READS A DIRECTORY.
 		c.finishInterruptedMoves(c.lifetime(context.Background()), last, fields)
 	}
@@ -1811,6 +1860,45 @@ func (c *controller) releaseGoneServing(last lastdaemon.Last, fields dlog.Contex
 	}
 	c.log.Info(opReleaseGone, "the takeover released the serving rows naming daemons that no longer run",
 		dlog.Merge(fields, wsm.ReleasedServingContext(released)))
+}
+
+// releaseFinishedServing gives up the finished workspaces' serving rows this
+// daemon claimed for an incumbent of an older build to read (Carry.ReadsFinished):
+// none runs any more, and a finished workspace is served by nobody. A release
+// that fails is recorded and the takeover goes on: such a row serves nothing,
+// and the next daemon to run alone clears it (releaseGoneServing).
+func (c *controller) releaseFinishedServing(fields dlog.Context) {
+	fields = dlog.Merge(fields, dlog.Context{"instance": string(c.deps.Instance)})
+	released, err := c.deps.DB.ReleaseFinishedServing(c.lifetime(context.Background()), c.deps.Instance)
+	if err != nil {
+		c.log.Error(opReleaseGone, "could not release the finished workspaces' serving rows; the takeover goes on", dlog.WithCause(fields, err))
+		return
+	}
+	if len(released) == 0 {
+		c.log.Debug(opReleaseGone, "no finished workspace's serving row names this daemon", fields)
+		return
+	}
+	c.log.Info(opReleaseGone, "the takeover released the serving rows of finished workspaces, claimed for an older build's daemon to read",
+		dlog.Merge(fields, wsm.ReleasedServingContext(released)))
+}
+
+// settleFinishedAlone does for WS, a finished workspace this daemon just took
+// up, what the last daemon did for the ones before it: ROWCLAIMED, its serving
+// row is given up, no older daemon being left to read it, and the shim it may
+// still have is stopped. While an older daemon runs both are left to the
+// takeover (releaseFinishedServing, standDownFinished): that daemon reads the
+// row, and may still be stopping the shim itself.
+func (c *controller) settleFinishedAlone(ctx context.Context, ws ids.WorkspaceID, rowClaimed bool, fields dlog.Context) {
+	c.mu.Lock()
+	alone := c.noElders
+	c.unlock()
+	if !alone {
+		return
+	}
+	if rowClaimed {
+		c.releaseFinishedServing(fields)
+	}
+	c.standDownLeftover(ctx, ws, fields)
 }
 
 // recoverQueuedCreates takes up the creates an outgoing daemon held for the
@@ -2042,24 +2130,27 @@ func (c *controller) tookOverSignal() <-chan struct{} {
 
 // handMerges takes WS's merges into this daemon's queue (Merges.AdoptWorkspace)
 // and records them handed, so the takeover's queue review leaves them to no
-// adoption any longer (adoptionHandsMerges). A take that fails records
-// nothing: the merges are still to be handed.
+// adoption any longer (adoptionHandsMerges).
+//
+// THEY ARE HANDED WHATEVER THE TAKE ANSWERS. The queue keeps a take that
+// failed as its own and tries it again by itself (merge/owedtakeback.go), so
+// the failure is recorded here and fails no adoption: the workspace is served
+// here either way.
 //
 // THE MERGES ARE TAKEN ONCE. A retry that adopts after the takeover's watch
 // handed them (watchMidAdoption) takes nothing: a second take would recover
 // every merge of the workspace again, an admitted one resumed twice. The
 // check and the take are one step under the workspace's own hand lock, so
 // two adoptions ending together cannot both take them.
-func (c *controller) handMerges(ctx context.Context, ws ids.WorkspaceID, fields dlog.Context) error {
+func (c *controller) handMerges(ctx context.Context, ws ids.WorkspaceID, fields dlog.Context) {
 	unlock := c.mergeHands.Lock(ws)
 	defer unlock()
 	if c.hasHandedMerges(ws) {
 		c.log.Debug(opAdopt, "the workspace's merges were already taken here; they are not taken again", fields)
-		return nil
+		return
 	}
 	if err := c.deps.Merges.AdoptWorkspace(ctx, ws); err != nil {
 		c.log.Error(opAdopt, "could not take the adopted workspace's merges", dlog.WithCause(fields, err))
-		return fmt.Errorf("take its merges: %w", err)
 	}
 	c.mu.Lock()
 	if c.mergesHanded == nil {
@@ -2067,7 +2158,6 @@ func (c *controller) handMerges(ctx context.Context, ws ids.WorkspaceID, fields 
 	}
 	c.mergesHanded[ws] = true
 	c.unlock()
-	return nil
 }
 
 // hasHandedMerges reports whether an adoption here has handed WS's merges.
@@ -2107,7 +2197,9 @@ func (c *controller) adoptionHandsMerges(ws ids.WorkspaceID) bool {
 // never not_yet_adopted), and its running shim, if one survived, is adopted
 // through the same path a headless workspace takes. An adoption that fails is
 // that workspace's own logged error; the workspace stays owned either way,
-// and its merges are handed all the same (handStragglerMerges).
+// and its merges are handed all the same (handMerges): no other adoption of it is
+// coming to hand them, and left unhanded, the takeover's queue review would
+// never take them up either (adoptionHandsMerges).
 //
 // A WORKSPACE MID-ADOPTION AT THE TAKEOVER IS OWNED TOO. A carry look
 // (followCarries) can claim a workspace for a headless adoption in the very
@@ -2191,7 +2283,7 @@ func (c *controller) adoptStragglers(last lastdaemon.Last, wg *sync.WaitGroup, f
 				wsFields := dlog.Merge(fields, dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 				c.log.Error(opAdopt, "a workspace whose handover never finished could not have its session adopted; it is served without one",
 					dlog.WithCause(wsFields, err))
-				c.handStragglerMerges(lifetime, ws, wsFields)
+				c.handMerges(lifetime, ws, wsFields)
 			}
 		})
 	}
@@ -2220,21 +2312,7 @@ func (c *controller) watchMidAdoption(lifetime context.Context, ws ids.Workspace
 	}
 	c.log.Error(opAdopt, "a workspace mid-adoption at the takeover could not have its session adopted; it is served without one, and its merges are taken here",
 		errFields)
-	c.handStragglerMerges(lifetime, ws, wsFields)
-}
-
-// handStragglerMerges hands the merges of WS, a workspace the takeover made
-// owned whose adoption failed, unless an adoption here already handed them
-// (handMerges).
-//
-// ITS MERGES ARE STILL THIS DAEMON'S: the workspace is owned and served here,
-// and no adoption of it is coming to hand them, so the failed adoption's end
-// hands them itself. Left unhanded, the takeover's queue review would never
-// take them up either (adoptionHandsMerges).
-func (c *controller) handStragglerMerges(ctx context.Context, ws ids.WorkspaceID, fields dlog.Context) {
-	if err := c.handMerges(ctx, ws, fields); err != nil {
-		c.log.Error(opAdopt, "the straggler's merges could not be taken; they wait for the next boot or handover", dlog.WithCause(fields, err))
-	}
+	c.handMerges(lifetime, ws, wsFields)
 }
 
 // bounceStaleAdopted judges every workspace this daemon now serves against the

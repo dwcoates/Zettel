@@ -52,7 +52,21 @@ func purgeDueAt(record wsm.Workspace) (time.Time, bool) {
 // A WORKSPACE OTHERS STILL NAME AS THEIR PARENT IS NOT PURGED: the registry's
 // parent link is ON DELETE SET NULL, so the purge would flatten their lineage.
 // It answers errHasChildren, and the purge waits for the children's own.
+//
+// IT HOLDS THE WORKSPACE'S DIRECTORY GATE throughout (holdDirGate), so its
+// worktree is never removed beside a finish still removing it, nor under an
+// open on another daemon that is restoring it.
 func (v *verbs) purge(ctx context.Context, log dlog.Logger, record wsm.Workspace) error {
+	release, err := v.holdDirGate(ctx, log, opPurge, record.ID)
+	if err != nil {
+		return fmt.Errorf("purge: %w", err)
+	}
+	defer release()
+	return v.purgeHeld(ctx, log, record)
+}
+
+// purgeHeld is purge for a caller that holds the workspace's directory gate.
+func (v *verbs) purgeHeld(ctx context.Context, log dlog.Logger, record wsm.Workspace) error {
 	ws := record.ID
 	if !record.Finished {
 		panic(fmt.Sprintf("workspace: purge of %q, which is open; only a finished workspace is purged", ws))
@@ -280,6 +294,11 @@ func (v *verbs) UndoCreation(ctx context.Context, ws ids.WorkspaceID) error {
 // undoCreation is UndoCreation's body, for a caller that holds RECORD.
 func (v *verbs) undoCreation(ctx context.Context, log dlog.Logger, record wsm.Workspace) error {
 	ws := record.ID
+	release, err := v.holdDirGate(ctx, log, opPurge, ws)
+	if err != nil {
+		return fmt.Errorf("undo the creation: %w", err)
+	}
+	defer release()
 	if _, err := v.endSession(ctx, log, ws, "UndoCreation"); err != nil {
 		return fmt.Errorf("undo the creation of %q: %w", ws, err)
 	}
@@ -291,7 +310,7 @@ func (v *verbs) undoCreation(ctx context.Context, log dlog.Logger, record wsm.Wo
 		return fmt.Errorf("undo the creation of %q: %w", ws, err)
 	}
 	record.Finished = true
-	return v.purge(ctx, log, record)
+	return v.purgeHeld(ctx, log, record)
 }
 
 // Purger purges each finished workspace once it is due (PurgeAge after its

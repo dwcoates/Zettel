@@ -525,6 +525,9 @@ func TestCloseKeepsALeaseHandedOffUntilItIsTakenBack(t *testing.T) {
 			if tt.takeBack {
 				s.TakeBackLease(lease.ID)
 			}
+			if got := s.LeaseHandedOff(lease.ID); got != tt.wantHeld {
+				t.Fatalf("LeaseHandedOff = %v, want %v", got, tt.wantHeld)
+			}
 
 			// Act
 			if err := s.Close(); err != nil {

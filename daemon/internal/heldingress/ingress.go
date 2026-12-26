@@ -158,12 +158,14 @@ func removeFile(path string) error { return os.Remove(path) }
 // while no daemon was serving is ingested as soon as this one starts, then at
 // every change that can let an entry in.
 //
-// Four changes wake a sweep:
+// Five changes wake a sweep:
 //   - an entry written into (or removed from) the directory, or the directory
 //     made, seen on a kernel watch of the directory and its parent;
 //   - this daemon starting or stopping to take the intake (IntakeChanged);
+//   - this daemon starting or ceasing to serve a workspace while an entry
+//     waits (ServingChanged);
 //   - a change of the fleet while an entry waits (FleetChanges), which is
-//     what clears every condition a refused entry waits on;
+//     what clears every other condition a refused entry waits on;
 //   - the end of a first try an entry waits on (awaitFirstTry), or a prompt
 //     of the person's to a workspace with a lost entry (PersonPrompted).
 //
@@ -186,7 +188,7 @@ func (i *ingress) Run(ctx context.Context) error {
 	log.Info(opRun, "watching the held-prompt ingress", dlog.Context{"glob": Glob, "reference_glob": ReferenceGlob})
 	retry := hostshortage.NewRetry(i.clock, log, opRun, "a sweep of the held-prompt ingress")
 	for {
-		intake := i.deps.IntakeChanged()
+		intake, serving := i.deps.IntakeChanged(), i.deps.ServingChanged()
 		err := i.Sweep(ctx)
 		if ctx.Err() == nil && wsm.RefusedByShortage(err) {
 			if err := retry.Wait(ctx, err); err != nil {
@@ -206,7 +208,7 @@ func (i *ingress) Run(ctx context.Context) error {
 		}
 		sweptFleet()
 		sweptFleet = func() {}
-		woke, err := i.awaitWake(ctx, changes, intake, fleet, ackFleet)
+		woke, err := i.awaitWake(ctx, changes, intake, serving, fleet, ackFleet)
 		if woke == wokeByFleet {
 			sweptFleet = ackFleet
 		}
@@ -224,18 +226,19 @@ func (i *ingress) Run(ctx context.Context) error {
 
 // The changes awaitWake answers as having woken a sweep.
 const (
-	wokeByDir    = "directory"
-	wokeByIntake = "intake"
-	wokeByFleet  = "fleet"
-	wokeByItself = "ingress"
+	wokeByDir     = "directory"
+	wokeByIntake  = "intake"
+	wokeByServing = "serving"
+	wokeByFleet   = "fleet"
+	wokeByItself  = "ingress"
 )
 
 // awaitWake waits for the next change that can let an entry in, answering
 // which one woke it, the directory watch's error, or nothing once ctx ends. A
-// fleet change wakes a sweep only while an entry waits; one with nothing
-// waiting is taken, acked and waited past. A fleet change that wakes a sweep
-// is acked by Run once that sweep has run.
-func (i *ingress) awaitWake(ctx context.Context, dir <-chan error, intake, fleet <-chan struct{}, ackFleet func()) (string, error) {
+// change of the serving or of the fleet wakes a sweep only while an entry
+// waits; one with nothing waiting is taken and waited past, the fleet's acked.
+// A fleet change that wakes a sweep is acked by Run once that sweep has run.
+func (i *ingress) awaitWake(ctx context.Context, dir <-chan error, intake, serving, fleet <-chan struct{}, ackFleet func()) (string, error) {
 	for {
 		select {
 		case <-ctx.Done():
@@ -244,6 +247,13 @@ func (i *ingress) awaitWake(ctx context.Context, dir <-chan error, intake, fleet
 			return wokeByDir, err
 		case <-intake:
 			return wokeByIntake, nil
+		case <-serving:
+			// ASKED FOR AGAIN BEFORE THE LOOK at what waits, so a change
+			// between the two is not missed.
+			serving = i.deps.ServingChanged()
+			if i.waiting() {
+				return wokeByServing, nil
+			}
 		case <-i.wakes:
 			return wokeByItself, nil
 		case _, ok := <-fleet:

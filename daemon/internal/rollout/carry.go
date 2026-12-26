@@ -19,6 +19,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sessionwatcher"
+	"zettel/daemon/internal/wsm"
 )
 
 // opCarry is the operation the handover carry records under.
@@ -94,6 +95,11 @@ type Carry struct {
 	// from an incumbent that predates the field, which leaves the successor
 	// finding the hold by its holder as before.
 	Hold *ids.LeaseID `json:"hold,omitempty"`
+	// ReadsFinished says that the incumbent learns from the carry's removal
+	// that a workspace finished on the way was taken up (finishedTakenUp).
+	// False from an incumbent that predates it, which learns that from the
+	// serving row alone: the successor claims the row for it.
+	ReadsFinished bool `json:"reads_finished,omitempty"`
 }
 
 // CarriedPointers is what the incumbent held of each watch
@@ -482,10 +488,23 @@ type sealedMove struct {
 	parked bool
 }
 
+// takeRequests answers every replacement the move holds, once: whoever takes
+// them answers for them, and a later taker finds none. A move that ends on two
+// paths then tells no requester twice.
+func (m *sealedMove) takeRequests() []bounce.Request {
+	requests := append(m.carried, m.rejudged...)
+	m.carried, m.rejudged = nil, nil
+	return requests
+}
+
 // seal takes a running transfer's queue memory and writes the workspace's
 // carry, naming hold, the lease the transfer's quiesce took (empty when it
-// took none), as the one the successor's drain releases. A seal that cannot
-// be carried is put back before it fails.
+// took none), as the one the successor's drain releases.
+//
+// A SEAL THAT CANNOT BE CARRIED ANSWERS ITS MOVE WITH THE ERROR, so the caller's
+// take-back puts the queue's memory back, asks here again for the replacements
+// the seal took, and answers for an unseal that fails (reclaim). Only a seal
+// the registry refused, which took nothing, answers no move.
 func (c *controller) seal(ctx context.Context, ws ids.WorkspaceID, hold ids.LeaseID, fields dlog.Context) (*sealedMove, error) {
 	handoff, carried, err := c.deps.Bounces.SealMove(ctx, ws)
 	if err != nil {
@@ -501,6 +520,8 @@ func (c *controller) seal(ctx context.Context, ws ids.WorkspaceID, hold ids.Leas
 		Queue:        handoff,
 		Participants: &CarriedParticipants{Host: live.Host, Web: live.Web},
 		Hold:         &hold,
+
+		ReadsFinished: true,
 	}
 	// NO FREENESS SOURCE IS READ AS WORK IN FLIGHT: the successor then
 	// waits for the adopted facts, which costs nothing when there is no work.
@@ -520,7 +541,7 @@ func (c *controller) seal(ctx context.Context, ws ids.WorkspaceID, hold ids.Leas
 		raw, err := protojson.Marshal(cold)
 		if err != nil {
 			c.log.Error(opTransfer, "could not encode the standing cold gate for the carry; the seal is put back", dlog.WithCause(fields, err))
-			return nil, errors.Join(fmt.Errorf("rollout: carry the cold gate of %q: %w", ws, err), c.unseal(ctx, ws, move, fields))
+			return move, fmt.Errorf("rollout: carry the cold gate of %q: %w", ws, err)
 		}
 		carry.ColdGate = raw
 		_, held := c.deps.Shims.Client(ws)
@@ -531,12 +552,12 @@ func (c *controller) seal(ctx context.Context, ws ids.WorkspaceID, hold ids.Leas
 		pointers, err := carryPointers(from)
 		if err != nil {
 			c.log.Error(opTransfer, "could not encode the watch pointers for the carry; the seal is put back", dlog.WithCause(fields, err))
-			return nil, errors.Join(fmt.Errorf("rollout: carry the watch pointers of %q: %w", ws, err), c.unseal(ctx, ws, move, fields))
+			return move, fmt.Errorf("rollout: carry the watch pointers of %q: %w", ws, err)
 		}
 		carry.Pointers = pointers
 	}
 	if err := c.writeCarry(carry); err != nil {
-		return nil, errors.Join(err, c.unseal(ctx, ws, move, fields))
+		return move, err
 	}
 	move.written = true
 	move.midWork = carry.MidWork
@@ -570,7 +591,7 @@ func (c *controller) reRequest(ctx context.Context, ws ids.WorkspaceID, move *se
 		return nil
 	}
 	var failures []error
-	for _, req := range append(append([]bounce.Request(nil), move.carried...), move.rejudged...) {
+	for _, req := range move.takeRequests() {
 		if _, err := c.deps.Bounces.RequestBounce(ctx, ws, req); err != nil {
 			c.log.Error(opTransfer, "a replacement the move was carrying could not be asked for again here",
 				dlog.WithCause(dlog.Merge(fields, dlog.Context{"reason": req.Reason}), err))
@@ -593,7 +614,7 @@ func tellCarried(move *sealedMove, outcome error) {
 	if move == nil {
 		return
 	}
-	for _, req := range append(append([]bounce.Request(nil), move.carried...), move.rejudged...) {
+	for _, req := range move.takeRequests() {
 		if req.Done != nil {
 			req.Done(outcome)
 		}
@@ -686,15 +707,29 @@ func (c *controller) refuseAdopted(ctx context.Context, ws ids.WorkspaceID, why 
 // dialAdopted dials the workspace's running shim: a shim parked at its cold
 // gate is held with no watcher and its carried gate raised again; any other
 // is adopted with its session watched.
+//
+// A WORKSPACE THAT FINISHED SINCE IT WAS CLAIMED refuses the dial's own claim
+// (wsm.ErrFinished): the fleet let go of the shim, the adoption stops it
+// (standDownLeftover) and goes on without one.
 func (c *controller) dialAdopted(ctx context.Context, ws ids.WorkspaceID, parked *conversationv1.SessionCold, fields dlog.Context) error {
+	finished := func(err error) error {
+		c.log.Info(opAdopt, "the workspace finished before its shim was adopted; the shim is stopped", dlog.WithCause(fields, err))
+		return fmt.Errorf("rollout: adopt %q: %w", ws, err)
+	}
+	// A SHIM THE FINISH STOPPED UNDER THE DIAL fails it with an error of its own.
+	over := func(err error) bool { return errors.Is(err, wsm.ErrFinished) || c.hasFinished(ctx, ws, fields) }
 	if parked != nil {
-		if _, err := c.deps.Shims.AdoptParked(ctx, ws, parked); err != nil {
+		if _, err := c.deps.Shims.AdoptParked(ctx, ws, parked); err != nil && over(err) {
+			return finished(err)
+		} else if err != nil {
 			c.log.Error(opAdopt, "could not adopt the workspace's shim parked at its cold gate; its held intake is drained all the same", dlog.WithCause(fields, err))
 			return fmt.Errorf("rollout: adopt %q: dial the parked shim: %w", ws, err)
 		}
 		return nil
 	}
-	if _, err := c.deps.Shims.Adopt(ctx, ws); err != nil {
+	if _, err := c.deps.Shims.Adopt(ctx, ws); err != nil && over(err) {
+		return finished(err)
+	} else if err != nil {
 		c.log.Error(opAdopt, "could not adopt the workspace's running shim; its held intake is drained all the same", dlog.WithCause(fields, err))
 		return fmt.Errorf("rollout: adopt %q: dial the running shim: %w", ws, err)
 	}

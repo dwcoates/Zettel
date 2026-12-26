@@ -78,7 +78,8 @@ func TestEveryRemovalWaitsForItsRepositorysTurn(t *testing.T) {
 		}},
 		{name: "a purge", remove: func(_ *verbs, f *fixture, ws wsm.Workspace, _ string) error { return purgeOf(f, ws) }},
 		{name: "a retire", remove: func(v *verbs, f *fixture, ws wsm.Workspace, repo string) error {
-			return v.retireTree(context.Background(), f.log.logger, "retire", ws, repo, finishedAt, dlog.Context{})
+			_, err := v.retireTree(context.Background(), f.log.logger, "retire", ws, repo, finishedAt, dlog.Context{})
+			return err
 		}},
 	}
 	for _, tt := range tests {

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"testing"
 
+	"zettel/daemon/internal/bringup"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sessionlock"
@@ -142,6 +143,41 @@ func TestAServingClaimOfAForgottenWorkspaceEndsTheBringUpAtInfo(t *testing.T) {
 	}
 	if infos != 1 {
 		t.Fatalf("serving INFO records naming %s = %d, want exactly one", ws.ID, infos)
+	}
+}
+
+// TestAStartWhoseWorkspaceFinishedBeforeItsClaimEndsClosed: the finish owns
+// the outcome, so the start ends as one refused on a closed workspace does.
+func TestAStartWhoseWorkspaceFinishedBeforeItsClaimEndsClosed(t *testing.T) {
+	// Arrange
+	f := newFleetFixture(t)
+	ws := f.workspace("w1")
+	f.db.claimErr = fmt.Errorf("wsm: workspace %s: %w", ws.ID, wsm.ErrFinished)
+
+	// Act.
+	err := f.fleet.Start(context.Background(), ws.ID)
+
+	// Assert.
+	if !errors.Is(err, bringup.ErrWorkspaceClosed) || !errors.Is(err, wsm.ErrFinished) {
+		t.Fatalf("Start() = %v, want bringup.ErrWorkspaceClosed over wsm.ErrFinished", err)
+	}
+	if _, ok := f.fleet.Client(ws.ID); !ok {
+		t.Fatal("the fleet holds no client, want the shim held for the finish's stop")
+	}
+	var infos int
+	for _, rec := range f.log.logger.Records() {
+		if rec.Operation != opServing {
+			continue
+		}
+		if rec.Level == "error" {
+			t.Fatalf("serving record %+v at ERROR, want a finished workspace recorded at INFO", rec)
+		}
+		if rec.Level == "info" {
+			infos++
+		}
+	}
+	if infos != 1 {
+		t.Fatalf("serving INFO records = %d, want exactly one", infos)
 	}
 }
 

@@ -227,6 +227,14 @@ func TestCreateRetiresAClosedHolderWhoseWorkIsAllMerged(t *testing.T) {
 				child.Parent = &parent
 				f.db.with(child)
 			}},
+		{name: "a holder opened again while it was judged keeps the name",
+			arrange: func(f *fixture, holder *wsm.Workspace) {
+				f.db.onWorkspace = func() {
+					reopened := *holder
+					reopened.Finished = false
+					f.db.workspaces[holder.ID] = reopened
+				}
+			}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

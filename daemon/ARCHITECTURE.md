@@ -187,6 +187,9 @@ lease) and at the shim client.
 - `held-prompts/held_*.json`, and `held-prompts/held-ref_*.json` for a prompt
   that refers to something — the held-prompt ingress ("heldingress" below);
   `held-prompts/quarantine/` keeps a malformed entry where a person can read it.
+- `directory-gates/<workspace-id>/` — an empty directory whose kernel lock is
+  the workspace's directory gate across daemons
+  (`internal/workspace/dirgate.go`), made for each hold and removed with it.
 - `logs/zettel-<workspace-log-id>-<sink>-*.log` — the per-workspace durable
   sink TARGETS. The sinks themselves are symlinks at
   `<workspace>/.claude/emacs/{daemon,shim,webapp,sidecar}.log` per

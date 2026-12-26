@@ -519,11 +519,11 @@ func TestATransferGoesOnOnceTheLandingThatClosesItsWorkspaceEnded(t *testing.T) 
 			ended := make(chan struct{})
 			close(ended)
 			h.o.mu.Lock()
-			h.o.terminals = map[ids.WorkspaceID]*terminal{theWorkspace: {ws: theWorkspace, done: ended, closing: tt.closing}}
+			h.o.terminals = map[ids.WorkspaceID]*terminal{theWorkspace: {ws: theWorkspace, done: ended, closing: []ids.WorkspaceID{tt.closing}}}
 			h.o.mu.Unlock()
 
 			// Act
-			err := h.o.awaitClosingLandings(context.Background(), otherWorkspace, suspendTransfer.op)
+			err := h.o.awaitClosingLandings(context.Background(), otherWorkspace, suspendTransfer.op, h.o.ownEndsBy())
 
 			// Assert
 			if err != nil {
@@ -531,6 +531,43 @@ func TestATransferGoesOnOnceTheLandingThatClosesItsWorkspaceEnded(t *testing.T) 
 			}
 			if waited := loggedLike(h, logLike{level: "info", op: "daemon.merge.transfer", text: "a landing that closes the workspace finished before the workspace moved"}); waited != tt.waited {
 				t.Fatalf("a wait was recorded: %v, want %v", waited, tt.waited)
+			}
+		})
+	}
+}
+
+// TestATransfersWaitsShareOneDeadline: a transfer waits for its workspace's own
+// merge and then for a landing that closes the workspace. The two end side by
+// side, so the second wait is given only what the first one left.
+func TestATransfersWaitsShareOneDeadline(t *testing.T) {
+	tests := []struct {
+		name    string
+		ended   bool
+		wantErr bool
+	}{
+		{name: "a landing that ended during the first wait", ended: true},
+		{name: "a landing still going once the first wait spent the deadline", wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: a fresh wait would last hours, and the transfer's
+			// deadline has passed.
+			h := newHarness(t)
+			h.o.drainBound, h.o.gitBound = time.Hour, time.Hour
+			done := make(chan struct{})
+			if tt.ended {
+				close(done)
+			}
+			h.o.mu.Lock()
+			h.o.terminals = map[ids.WorkspaceID]*terminal{theWorkspace: {ws: theWorkspace, done: done, closing: []ids.WorkspaceID{otherWorkspace}}}
+			h.o.mu.Unlock()
+
+			// Act
+			err := h.o.awaitClosingLandings(context.Background(), otherWorkspace, suspendTransfer.op, deadline{bound: time.Hour, at: time.Now().Add(-time.Second)})
+
+			// Assert
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("awaitClosingLandings = %v, want refused %v", err, tt.wantErr)
 			}
 		})
 	}
@@ -551,7 +588,7 @@ func TestALandingThatClaimsNothingHoldsNoTransfer(t *testing.T) {
 	h.o.mu.Lock()
 	closing := h.o.terminals[theWorkspace].closing
 	h.o.mu.Unlock()
-	if claimed || closing != "" {
+	if claimed || len(closing) != 0 {
 		t.Fatalf("claimed %v, the terminal's claim %q; want none left standing", claimed, closing)
 	}
 }
@@ -569,4 +606,55 @@ func TestClaimingAWorkspaceToCloseOutsideATerminalPanics(t *testing.T) {
 
 	// Act
 	r.claimClosing(h.logs.Global(), otherWorkspace)
+}
+
+func TestARemediationsCloseIsClaimedAsALandingsIs(t *testing.T) {
+	const fixer = ids.WorkspaceID("ws-fixer")
+	tests := []struct {
+		name    string
+		arrange func(h *harness)
+		claimed bool
+		// wantErr is what a refusal says, "" for none.
+		wantErr string
+		record  string
+	}{
+		{name: "served here", arrange: func(*harness) {}, claimed: true},
+		{name: "served by another daemon", arrange: func(h *harness) { h.standing.serve(fixer, false) },
+			record: "the landed remediation's workspace is served by another daemon, or moving to one"},
+		{name: "moving to another daemon", arrange: func(h *harness) { h.o.takenAway[fixer] = suspendTransfer },
+			record: "the landed remediation's workspace is served by another daemon, or moving to one"},
+		{name: "a merge of it is ending", wantErr: "a merge of it is ending", arrange: func(h *harness) {
+			h.o.terminals = map[ids.WorkspaceID]*terminal{fixer: {ws: fixer, done: make(chan struct{})}}
+		}},
+		{name: "the daemon is stopping", wantErr: "the daemon is stopping", arrange: func(h *harness) { h.o.draining = true }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			h.o.mu.Lock()
+			tt.arrange(h)
+			h.o.mu.Unlock()
+
+			// Act
+			release, claimed, err := h.o.claimRemediationClose(fixer, dlog.Context{})
+
+			// Assert
+			if claimed != tt.claimed || (tt.wantErr == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), tt.wantErr)) {
+				t.Fatalf("claimRemediationClose = %v, %v; want claimed %v, refused %q", claimed, err, tt.claimed, tt.wantErr)
+			}
+			if tt.record != "" && !loggedLike(h, logLike{level: "info", op: opRemediationFinish, text: tt.record}) {
+				t.Fatalf("records = %+v, want %q", h.logs.Records(), tt.record)
+			}
+			if !claimed {
+				return
+			}
+			waiting := h.o.awaitClosingLandings(context.Background(), fixer, suspendTransfer.op, deadline{at: time.Now().Add(-time.Second)})
+			release()
+			after := h.o.awaitClosingLandings(context.Background(), fixer, suspendTransfer.op, deadline{at: time.Now().Add(-time.Second)})
+			if waiting == nil || after != nil {
+				t.Fatalf("a transfer met %v during the close and %v after it, want it held only during", waiting, after)
+			}
+		})
+	}
 }

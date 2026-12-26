@@ -685,8 +685,8 @@ type claimFailingDB struct {
 	err error
 }
 
-func (d claimFailingDB) ClaimUnownedServing(context.Context, wsm.WorkspaceID, wsm.InstanceID) (bool, wsm.InstanceID, error) {
-	return false, "", d.err
+func (d claimFailingDB) ClaimUnownedServing(context.Context, wsm.WorkspaceID, wsm.InstanceID) (wsm.ServingClaim, error) {
+	return wsm.ServingClaim{}, d.err
 }
 
 func TestAnAdoptionWhoseServingClaimFailsDialsNothing(t *testing.T) {
@@ -3038,7 +3038,9 @@ func TestAdoptionHandsMergesOnceAdoptWorkspaceReturns(t *testing.T) {
 	}
 }
 
-func TestAFailedAdoptWorkspaceLeavesTheMergesStillToBeHanded(t *testing.T) {
+// TestAFailedAdoptWorkspaceStillHandsTheMerges: the merge queue keeps a take
+// that failed as its own and repeats it.
+func TestAFailedAdoptWorkspaceStillHandsTheMerges(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	ws, _ := h.workspace(t)
@@ -3051,8 +3053,11 @@ func TestAFailedAdoptWorkspaceLeavesTheMergesStillToBeHanded(t *testing.T) {
 	h.awaitAdoptionEnded(t, ws)
 
 	// Assert
-	if !h.c.adoptionHandsMerges(ws) {
-		t.Fatal("adoptionHandsMerges = false after AdoptWorkspace failed, want the merges still owed")
+	if h.c.adoptionHandsMerges(ws) {
+		t.Fatal("adoptionHandsMerges = true after AdoptWorkspace failed, want the merges handed to the queue that owes the take")
+	}
+	if standing := h.c.Standing(ws); standing != StandingOwned {
+		t.Fatalf("Standing = %v, want the adoption landed", standing)
 	}
 }
 
@@ -4601,5 +4606,263 @@ func TestAnEmacsTheAnnouncementDidNotCountWaitsForTheAdoption(t *testing.T) {
 	defer h.c.mu.Unlock()
 	if e := h.c.rendezvous[ws]; e != nil && e.hostCalled {
 		t.Fatal("an uncounted Emacs filled the host's slot")
+	}
+}
+
+// finishAsALandingDoes finishes WS, which frees its serving row before anything
+// else of it is torn down.
+func finishAsALandingDoes(t *testing.T, h *harness, ws ids.WorkspaceID) {
+	t.Helper()
+	if err := h.db.MarkFinished(context.Background(), ws, wsm.Finish{At: instant, By: wsm.FinishByAgent, Outcome: wsm.OutcomeLanded}); err != nil {
+		t.Fatalf("MarkFinished: %v", err)
+	}
+}
+
+// TestAFinishedWorkspaceIsTakenUpOnItsRecordAlone: its finish freed the row in
+// the middle of its teardown, so nothing is claimed and no shim is dialed, and
+// what was handed over with it is taken up all the same.
+func TestAFinishedWorkspaceIsTakenUpOnItsRecordAlone(t *testing.T) {
+	tests := []struct {
+		name string
+		// arrange makes WS finish: before its adoption, or under its dial.
+		arrange    func(*testing.T, *harness, ids.WorkspaceID)
+		wantDialed bool
+	}{
+		{name: "finished before it was claimed", arrange: finishAsALandingDoes},
+		{name: "finished between the claim and the dial", wantDialed: true, arrange: func(t *testing.T, h *harness, ws ids.WorkspaceID) {
+			h.fleet.adoptErr[ws] = fmt.Errorf("claim serving: %w", wsm.ErrFinished)
+			h.fleet.onAdopt = func(ids.WorkspaceID) { finishAsALandingDoes(t, h, ws) }
+		}},
+		{name: "finished under the dial, its shim stopped by the finish", wantDialed: true, arrange: func(t *testing.T, h *harness, ws ids.WorkspaceID) {
+			h.fleet.adoptErr[ws] = errFake
+			h.fleet.onAdopt = func(ids.WorkspaceID) { finishAsALandingDoes(t, h, ws) }
+		}},
+		{name: "finished as the dial ended", wantDialed: true, arrange: func(t *testing.T, h *harness, ws ids.WorkspaceID) {
+			h.fleet.onAdopt = func(ids.WorkspaceID) { finishAsALandingDoes(t, h, ws) }
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			// The last daemon stops every leftover shim too, so an older one lives.
+			h := newHarness(t, withBootClaimHeld)
+			ws, _ := h.linkedWorkspace(t)
+			hold := ids.LeaseID("abe49b83e6aa4b00")
+			carryFor(t, h, ws, Carry{Hold: &hold, ReadsFinished: true})
+			h.fleet.leftover = map[ids.WorkspaceID]bool{ws: true}
+			tt.arrange(t, h, ws)
+
+			// Act
+			arm(t, h, ws, Participants{})
+
+			// Assert: a shim dialed here is stopped here, as the finish may have
+			// looked for one before it was held.
+			if stopped := !h.fleet.leftover[ws]; stopped != tt.wantDialed {
+				t.Fatalf("the shim was stopped %v, want %v", stopped, tt.wantDialed)
+			}
+			if dialed := countOf(h.order.Taken(), "adopt") > 0; dialed != tt.wantDialed {
+				t.Fatalf("steps = %v, want a dial %v", h.order.Taken(), tt.wantDialed)
+			}
+			if owner, err := h.db.Serving(context.Background(), ws); err != nil || owner != nil {
+				t.Fatalf("serving = %v (%v), want nobody serving a finished workspace", owner, err)
+			}
+			if holds := h.DrainedHolds(); len(holds) != 1 || holds[0] == nil || *holds[0] != hold {
+				t.Fatalf("drained holds = %v, want the carried one", holds)
+			}
+			if exists(t, h.c.carryPath(ws)) {
+				t.Fatal("the carry is still on disk, want it consumed")
+			}
+			if standing := h.c.Standing(ws); standing != StandingOwned {
+				t.Fatalf("Standing = %v, want the finished workspace answered for here", standing)
+			}
+			if errs := levelRecords(records(h.log, opAdopt), "error"); len(errs) != 0 {
+				t.Fatalf("records = %+v, want no ERROR", errs)
+			}
+		})
+	}
+}
+
+// TestAnAdoptionWhoseDrainFails covers the three ends of the carried hold's
+// release: the carry is kept exactly when the hold it names still stands.
+func TestAnAdoptionWhoseDrainFails(t *testing.T) {
+	tests := []struct {
+		name      string
+		finished  bool
+		err       error
+		wantCarry bool
+		wantOwned bool
+		wantError string
+	}{
+		{name: "the hold still stands, so the carry that names it is kept", err: errFake, wantCarry: true,
+			wantError: "could not drain the held intake; the carry that names its hold is kept for the retry"},
+		{name: "the hold of an open workspace is gone, so its carry goes too", err: wsm.ErrNotFound,
+			wantError: "the hold the carry names was already released"},
+		{name: "the incumbent released the finished workspace's hold first", finished: true, err: wsm.ErrNotFound, wantOwned: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t, func(d *Deps) {
+				// The armed adoption waits for its host, so the test's own is
+				// the only one that runs.
+				d.AdoptAwaitsParticipants = true
+				d.DrainIntake = func(context.Context, ids.WorkspaceID, *ids.LeaseID) error {
+					return fmt.Errorf("release the hold: %w", tt.err)
+				}
+			})
+			ws, _ := h.linkedWorkspace(t)
+			hold := ids.LeaseID("abe49b83e6aa4b00")
+			carryFor(t, h, ws, Carry{Hold: &hold, ReadsFinished: true})
+			arm(t, h, ws, Participants{Host: true})
+			if tt.finished {
+				finishAsALandingDoes(t, h, ws)
+			}
+
+			// Act
+			err := h.c.adopt(context.Background(), ws, "test")
+
+			// Assert
+			if (err == nil) != tt.wantOwned {
+				t.Fatalf("adopt = %v, want adopted %v", err, tt.wantOwned)
+			}
+			if got := exists(t, h.c.carryPath(ws)); got != tt.wantCarry {
+				t.Fatalf("the carry is on disk %v, want %v", got, tt.wantCarry)
+			}
+			if tt.wantError != "" && !hasRecord(h, opAdopt, "error", tt.wantError) {
+				t.Fatalf("records = %+v, want %q at ERROR", records(h.log, opAdopt), tt.wantError)
+			}
+		})
+	}
+}
+
+// TestAFinishedWorkspaceOfAnOlderIncumbentHasItsRowClaimedUntilItIsGone: an
+// incumbent of a build that knows no other sign reads the serving row alone,
+// and waited its whole window on a row nobody claimed.
+func TestAFinishedWorkspaceOfAnOlderIncumbentHasItsRowClaimedUntilItIsGone(t *testing.T) {
+	// Arrange
+	h := newHarness(t, withBootClaimHeld)
+	ws, _ := h.linkedWorkspace(t)
+	hold := ids.LeaseID("abe49b83e6aa4b00")
+	carryFor(t, h, ws, Carry{Hold: &hold})
+	finishAsALandingDoes(t, h, ws)
+
+	// Act
+	arm(t, h, ws, Participants{})
+	claimed, claimedErr := h.db.Serving(context.Background(), ws)
+	takeOver(h)
+	released, releasedErr := h.db.Serving(context.Background(), ws)
+
+	// Assert
+	if claimedErr != nil || claimed == nil || *claimed != selfInstance {
+		t.Fatalf("serving once adopted = %v (%v), want the row claimed for the older incumbent to read", claimed, claimedErr)
+	}
+	if dialed := h.fleet.Adoptions(); len(dialed) != 0 {
+		t.Fatalf("adoptions = %v, want no dial of a finished workspace's shim", dialed)
+	}
+	if releasedErr != nil || released != nil {
+		t.Fatalf("serving after the takeover = %v (%v), want nobody serving a finished workspace", released, releasedErr)
+	}
+	if !hasRecord(h, opReleaseGone, "info", "the takeover released the serving rows of finished workspaces, claimed for an older build's daemon to read") {
+		t.Fatalf("records = %+v, want the release at INFO", records(h.log, opReleaseGone))
+	}
+}
+
+// TestAFinishedWorkspaceTakenUpByTheLastDaemonIsSettledAtOnce: the takeover's
+// release and its look for leftover shims are over, so the adoption makes both.
+func TestAFinishedWorkspaceTakenUpByTheLastDaemonIsSettledAtOnce(t *testing.T) {
+	tests := []struct {
+		name          string
+		noElders      bool
+		readsFinished bool
+		wantClaimed   bool
+		wantStopped   bool
+	}{
+		{name: "the last daemon, for an older incumbent's carry", noElders: true, wantStopped: true},
+		{name: "the last daemon, for this build's carry", noElders: true, readsFinished: true, wantStopped: true},
+		{name: "a daemon beside an older one leaves both to the takeover", wantClaimed: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: the armed adoption waits for its host, so the test's own is
+			// the only one that runs.
+			h := newHarness(t, withBootClaimHeld, func(d *Deps) { d.AdoptAwaitsParticipants = true })
+			ws, _ := h.linkedWorkspace(t)
+			hold := ids.LeaseID("abe49b83e6aa4b00")
+			carryFor(t, h, ws, Carry{Hold: &hold, ReadsFinished: tt.readsFinished})
+			arm(t, h, ws, Participants{Host: true})
+			finishAsALandingDoes(t, h, ws)
+			h.fleet.leftover = map[ids.WorkspaceID]bool{ws: true}
+			h.c.noElders = tt.noElders
+
+			// Act
+			err := h.c.adopt(context.Background(), ws, "test")
+
+			// Assert
+			if err != nil {
+				t.Fatalf("adopt: %v", err)
+			}
+			if owner, err := h.db.Serving(context.Background(), ws); err != nil || (owner != nil) != tt.wantClaimed {
+				t.Fatalf("serving = %v (%v), want the row claimed %v", owner, err, tt.wantClaimed)
+			}
+			if stopped := !h.fleet.leftover[ws]; stopped != tt.wantStopped {
+				t.Fatalf("the leftover shim was stopped %v, want %v", stopped, tt.wantStopped)
+			}
+		})
+	}
+}
+
+// releaseSeenDB runs SEEN as the finished workspaces' rows are released.
+type releaseSeenDB struct {
+	wsm.DB
+	seen func()
+}
+
+func (d releaseSeenDB) ReleaseFinishedServing(ctx context.Context, instance wsm.InstanceID) ([]wsm.ServingRelease, error) {
+	d.seen()
+	return d.DB.ReleaseFinishedServing(ctx, instance)
+}
+
+// TestTheLastDaemonIsMarkedAloneBeforeItReleasesFinishedRows: an adoption that
+// claims a row after the release is told by the mark to give the row up itself.
+func TestTheLastDaemonIsMarkedAloneBeforeItReleasesFinishedRows(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	var marked []bool
+	h.c.deps.DB = releaseSeenDB{DB: h.c.deps.DB, seen: func() {
+		h.c.mu.Lock()
+		defer h.c.mu.Unlock()
+		marked = append(marked, h.c.noElders)
+	}}
+
+	// Act
+	takeOver(h)
+
+	// Assert
+	if !slices.Equal(marked, []bool{true}) {
+		t.Fatalf("marked alone at each release = %v, want one release after the mark", marked)
+	}
+}
+
+// failingFinishedReleaseDB fails the release of the finished workspaces' rows.
+type failingFinishedReleaseDB struct{ wsm.DB }
+
+func (failingFinishedReleaseDB) ReleaseFinishedServing(context.Context, wsm.InstanceID) ([]wsm.ServingRelease, error) {
+	return nil, errFake
+}
+
+func TestAFailedReleaseOfFinishedServingRowsIsRecorded(t *testing.T) {
+	// Arrange
+	h := newHarness(t, func(d *Deps) { d.DB = failingFinishedReleaseDB{DB: d.DB} })
+	ws := orphan(t, h)
+
+	// Act
+	takeOver(h)
+
+	// Assert
+	if !hasRecord(h, opReleaseGone, "error", "could not release the finished workspaces' serving rows; the takeover goes on") {
+		t.Fatalf("records = %+v, want the failed release at ERROR", records(h.log, opReleaseGone))
+	}
+	if got := h.fleet.Adoptions(); !slices.Equal(got, []ids.WorkspaceID{ws}) {
+		t.Fatalf("adoptions = %v, want the takeover to go on", got)
 	}
 }

@@ -144,8 +144,8 @@ func TestAWriteThatCanMoveADirectoryIsFollowed(t *testing.T) {
 			}
 		}},
 		{name: "a claim another instance holds", write: func(t *testing.T, s *store, ws Workspace, _ InstanceID) {
-			if claimed, _, err := s.ClaimUnownedServing(ctx, ws.ID, NewInstanceID()); err != nil || claimed {
-				t.Fatalf("ClaimUnownedServing = %v, %v; want the claim lost", claimed, err)
+			if claim, err := s.ClaimUnownedServing(ctx, ws.ID, NewInstanceID()); err != nil || claim.Claimed {
+				t.Fatalf("ClaimUnownedServing = %v, %v; want the claim lost", claim, err)
 			}
 		}},
 		{name: "every other instance's release", write: func(t *testing.T, s *store, ws Workspace, _ InstanceID) {
@@ -350,8 +350,8 @@ func TestServingClaimNamesAnUnbrokenClaim(t *testing.T) {
 		}},
 		{name: "claimed back after another daemon released it", want: func(before, after uint64) bool { return after != 0 && after != before }, between: func(t *testing.T, s *store, ws WorkspaceID, by InstanceID) {
 			servedBehind(t, s, ws, "")
-			if claimed, _, err := s.ClaimUnownedServing(ctx, ws, by); err != nil || !claimed {
-				t.Fatalf("ClaimUnownedServing = %v, %v; want the claim taken back", claimed, err)
+			if claim, err := s.ClaimUnownedServing(ctx, ws, by); err != nil || !claim.Claimed {
+				t.Fatalf("ClaimUnownedServing = %v, %v; want the claim taken back", claim, err)
 			}
 		}},
 		{name: "released", want: func(_, after uint64) bool { return after == 0 }, between: func(t *testing.T, s *store, ws WorkspaceID, by InstanceID) {
@@ -363,8 +363,8 @@ func TestServingClaimNamesAnUnbrokenClaim(t *testing.T) {
 			if err := s.ReleaseServing(ctx, ws, by); err != nil {
 				t.Fatalf("ReleaseServing: %v", err)
 			}
-			if claimed, _, err := s.ClaimUnownedServing(ctx, ws, by); err != nil || !claimed {
-				t.Fatalf("ClaimUnownedServing = %v, %v; want the claim taken back", claimed, err)
+			if claim, err := s.ClaimUnownedServing(ctx, ws, by); err != nil || !claim.Claimed {
+				t.Fatalf("ClaimUnownedServing = %v, %v; want the claim taken back", claim, err)
 			}
 		}},
 	}

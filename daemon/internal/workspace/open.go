@@ -33,7 +33,7 @@ func reportOpenStage(progress OpenProgress, stage OpenStage) {
 // It is idempotent: opening an open workspace changes nothing.
 func (v *verbs) open(ctx context.Context, ws ids.WorkspaceID, progress OpenProgress, timed *openTiming) error {
 	// ONE OPEN OF A WORKSPACE AT A TIME, AND NONE BESIDE ITS SETTLE
-	// (dirGates). Two opens raced on 2026-11-25 (webapp-reload-one-page,
+	// (holdDirGate). Two opens raced on 2026-11-25 (webapp-reload-one-page,
 	// opened twice from one mention): the first was cutting the workspace's
 	// worktree again, the second's stat found the directory `git worktree
 	// add` had just made, skipped the restore and its binding, and answered
@@ -41,8 +41,20 @@ func (v *verbs) open(ctx context.Context, ws ids.WorkspaceID, progress OpenProgr
 	// with no directory bound. Under the gate, the record is read only once
 	// every earlier open has finished, so a second open finds the workspace
 	// opened, bound and named, and changes nothing.
+	//
+	// THE ROW IS READ ONCE BEFORE THE GATE, so an id no workspace has is
+	// refused with no gate made for it, and AGAIN under it, which is the read
+	// that decides.
 	timed.Enter(workspacesteps.Waiting)
-	defer v.dirGates.Lock(ws)()
+	_, log, err := v.record(ctx, "OpenWorkspace", ws)
+	if err != nil {
+		return err
+	}
+	release, err := v.holdDirGate(ctx, log, opOpen, ws)
+	if err != nil {
+		return fmt.Errorf("open: %w", err)
+	}
+	defer release()
 	timed.Enter(workspacesteps.Checking)
 	record, log, err := v.owned(ctx, "OpenWorkspace", ws)
 	if err != nil {

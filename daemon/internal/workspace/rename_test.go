@@ -3,6 +3,7 @@ package workspace
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -657,11 +658,11 @@ func TestApplyOwedMoveMovesEverythingThenTheRecords(t *testing.T) {
 	registries := len(f.sidebar.registries)
 
 	// Act
-	err := f.verbs.ApplyOwedMove(context.Background(), "w1")
+	err := f.verbs.(*verbs).applyOwedMove(context.Background(), "w1")
 
 	// Assert
 	if err != nil {
-		t.Fatalf("ApplyOwedMove: %v", err)
+		t.Fatalf("applyOwedMove: %v", err)
 	}
 	if !slices.Equal(f.git.moves, [][2]string{{from, to}}) || !slices.Equal(f.git.renamedBranches, [][2]string{{"ABC/sample", "better-name"}}) {
 		t.Fatalf("git moves %v, renames %v; want the worktree and the branch moved", f.git.moves, f.git.renamedBranches)
@@ -683,11 +684,11 @@ func TestApplyOwedMoveWithNothingOwedDoesNothing(t *testing.T) {
 	f := renameFixture(t)
 
 	// Act
-	err := f.verbs.ApplyOwedMove(context.Background(), "w1")
+	err := f.verbs.(*verbs).applyOwedMove(context.Background(), "w1")
 
 	// Assert
 	if err != nil || len(f.git.moves) != 0 {
-		t.Fatalf("ApplyOwedMove = %v, moves %v; want nothing done", err, f.git.moves)
+		t.Fatalf("applyOwedMove = %v, moves %v; want nothing done", err, f.git.moves)
 	}
 }
 
@@ -702,11 +703,11 @@ func TestApplyOwedMoveSkipsWhatIsNotOnDisk(t *testing.T) {
 	}
 
 	// Act
-	err := f.verbs.ApplyOwedMove(context.Background(), "w1")
+	err := f.verbs.(*verbs).applyOwedMove(context.Background(), "w1")
 
 	// Assert
 	if err != nil || len(f.git.moves) != 0 || len(f.git.renamedBranches) != 0 {
-		t.Fatalf("ApplyOwedMove = %v, moves %v, renames %v; want only the records moved", err, f.git.moves, f.git.renamedBranches)
+		t.Fatalf("applyOwedMove = %v, moves %v, renames %v; want only the records moved", err, f.git.moves, f.git.renamedBranches)
 	}
 	if f.db.workspaces["w1"].Branch != "better-name" {
 		t.Fatal("the records did not take the new branch")
@@ -746,12 +747,12 @@ func TestApplyOwedMoveFailsLoudlyAndStaysOwed(t *testing.T) {
 			cause := tt.arrange(f)
 
 			// Act
-			err := f.verbs.ApplyOwedMove(context.Background(), "w1")
+			err := f.verbs.(*verbs).applyOwedMove(context.Background(), "w1")
 
 			// Assert: the cause surfaces, the move stays owed, and the
 			// verb's own step is recorded at ERROR when it is the verb's.
 			if !errors.Is(err, cause) {
-				t.Fatalf("ApplyOwedMove = %v, want %v", err, cause)
+				t.Fatalf("applyOwedMove = %v, want %v", err, cause)
 			}
 			if _, owed := f.db.owedMoves["w1"]; !owed {
 				t.Fatal("the failed move is no longer owed")
@@ -812,7 +813,7 @@ func TestApplyOwedMoveRunsOneMoveOnceForTwoCallers(t *testing.T) {
 	release := f.verbs.(*verbs).dirGates.Lock("w1")
 	errs := make(chan error, 2)
 	for range 2 {
-		go func() { errs <- f.verbs.ApplyOwedMove(context.Background(), "w1") }()
+		go func() { errs <- f.verbs.(*verbs).applyOwedMove(context.Background(), "w1") }()
 	}
 
 	// Act
@@ -821,7 +822,7 @@ func TestApplyOwedMoveRunsOneMoveOnceForTwoCallers(t *testing.T) {
 	// Assert
 	for range 2 {
 		if err := <-errs; err != nil {
-			t.Fatalf("ApplyOwedMove: %v", err)
+			t.Fatalf("applyOwedMove: %v", err)
 		}
 	}
 	moves := 0
@@ -915,5 +916,73 @@ func TestSetNameMovesAWorkspaceWhoseForkedMergeLandsAnotherBranch(t *testing.T) 
 	// Assert
 	if err != nil || renamed.Move != MoveOwed {
 		t.Fatalf("SetName = (%+v, %v), want the move owed: the merge names another branch", renamed, err)
+	}
+}
+
+// TestTryHoldMoveAnswersWithoutWaiting covers both halves of the directory gate:
+// this daemon's mutex, and the kernel lock another daemon holds.
+func TestTryHoldMoveAnswersWithoutWaiting(t *testing.T) {
+	tests := []struct {
+		name string
+		take func(t *testing.T, f *fixture) (letGo func())
+		want bool
+	}{
+		{name: "a free directory", take: func(*testing.T, *fixture) func() { return func() {} }, want: true},
+		{name: "one another step holds", take: func(_ *testing.T, f *fixture) func() { return f.verbs.(*verbs).dirGates.Lock("w1") }},
+		{name: "one another daemon holds", take: func(t *testing.T, f *fixture) func() { return f.holdDirGateElsewhere(t, "w1") }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			f := renameFixture(t)
+			letGo := tt.take(t, f)
+
+			// Act
+			move, held, err := f.verbs.TryHoldMove("w1")
+
+			// Assert
+			if err != nil || held != tt.want {
+				t.Fatalf("TryHoldMove = (held %v, %v), want held %v", held, err, tt.want)
+			}
+			if free, err := f.dirGateFree("w1"); err != nil || (tt.want && free) {
+				t.Fatalf("another daemon could take the gate = %v, %v; want it held", free, err)
+			}
+
+			// Act
+			letGo()
+			if held {
+				move.Release()
+			}
+
+			// Assert: nothing is kept of a try, held or refused.
+			if free, err := f.dirGateFree("w1"); !free || err != nil {
+				t.Fatalf("another daemon could take the gate = %v, %v; want it given back", free, err)
+			}
+			if !f.verbs.(*verbs).dirGates.For("w1").TryLock() {
+				t.Fatal("this daemon's half of the gate was kept")
+			}
+		})
+	}
+}
+
+func TestTryHoldMoveWithoutAGateIsRefused(t *testing.T) {
+	// Arrange: a state root that is gone.
+	f := renameFixture(t)
+	if err := os.RemoveAll(f.stateDir); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	_, held, err := f.verbs.TryHoldMove("w1")
+
+	// Assert
+	if held || !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("TryHoldMove = (held %v, %v), want the gate's failure", held, err)
+	}
+	if _, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: opRenameMove, Message: "could not make the directory the workspaces' directory gates are kept in"}); !ok {
+		t.Fatalf("records = %+v, want the failure at error", f.log.logger.Records())
+	}
+	if !f.verbs.(*verbs).dirGates.For("w1").TryLock() {
+		t.Fatal("the refused try kept this daemon's half of the gate")
 	}
 }

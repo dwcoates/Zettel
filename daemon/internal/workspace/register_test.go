@@ -88,6 +88,29 @@ func TestRegisterClaimsNoServingOfAWorkspaceAnOlderDaemonStillServes(t *testing.
 	}
 }
 
+// TestAWorkspaceThatFinishesAsItIsRegisteredIsRegisteredUnserved: the claim is
+// refused by the finish, which is no failure of the registration.
+func TestAWorkspaceThatFinishesAsItIsRegisteredIsRegisteredUnserved(t *testing.T) {
+	// Arrange.
+	f := newFixture(t)
+	f.db.claimErr = fmt.Errorf("wsm: workspace w1: %w", wsm.ErrFinished)
+
+	// Act.
+	record, err := f.verbs.Register(context.Background(), worktreeDir(t), wsm.RegisterFacts{})
+
+	// Assert.
+	if err != nil || record.ID == "" {
+		t.Fatalf("Register = (%q, %v), want the workspace registered", record.ID, err)
+	}
+	if logged := dlog.FilterRecords(f.log.logger.Records(), dlog.RecordQuery{Level: "error", Operation: opRegister}); len(logged) != 0 {
+		t.Fatalf("error records = %+v, want none", logged)
+	}
+	if _, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: "info", Operation: opRegister,
+		Message: "the workspace finished while it was registered; its serving is not claimed"}); !ok {
+		t.Fatalf("records = %+v, want the refused claim at INFO", f.log.logger.Records())
+	}
+}
+
 func TestRegisterFailsWhenItCannotReadWhetherAnOlderDaemonServesTheWorkspace(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)

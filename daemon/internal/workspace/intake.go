@@ -675,6 +675,13 @@ func (v *verbs) retireIntake(ctx context.Context, ws ids.WorkspaceID) error {
 		log.Error(opIntakeRetire, "could not read the intake workspace's worktree; it is kept", dlog.WithCause(fields, err))
 		return fmt.Errorf("retire the intake workspace %q: stat %s: %w", ws, record.Dir, err)
 	}
+	// THE DIRECTORY GATE IS HELD FROM BEFORE THE CLOSE until the storage is
+	// destroyed, as every end of a workspace holds it (holdDirGate).
+	release, err := v.holdDirGate(ctx, log, opIntakeRetire, ws)
+	if err != nil {
+		return fmt.Errorf("retire the intake workspace: %w", err)
+	}
+	defer release()
 	closed, err := v.closeQuietIntake(ctx, log, ws, fields)
 	if err != nil || !closed {
 		return err

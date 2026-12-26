@@ -303,6 +303,9 @@ type orchestrator struct {
 	// clears takenAway drops the merge instead of resuming it. Recorded and
 	// consumed under the same lock as takenAway (dequeue, AdoptWorkspace).
 	abandonsAtTakeBack map[ids.WorkspaceID]AbandonCause
+	// owedTakeBacks are the take-backs that could not finish, each with the
+	// timer of its next try (owedtakeback.go). Guarded by mu.
+	owedTakeBacks map[ids.WorkspaceID]*owedTakeBack
 	// moveLocks are the workspaces' move locks (lockMove), made on first use.
 	moveLocks keyedmutex.Set[ids.WorkspaceID]
 	// serviceGates are the gates' and rule checks' runs on the test service,
@@ -331,7 +334,12 @@ type orchestrator struct {
 	// stands (registerBackground), so the admission's look for such a rebase
 	// and its taking of the merge lease can never have a rebase begin between
 	// them.
-	frontClaims map[ids.WorkspaceID]struct{}
+	//
+	// EACH CLAIM IS THE CHANNEL ITS END CLOSES, so a suspension that meets a
+	// merge starting, with no run of it to take yet, waits for that
+	// (suspendFor). A merge that resumes at the head is claimed as well
+	// (resumeIn).
+	frontClaims map[ids.WorkspaceID]chan struct{}
 	// headLeases are the merge leases admitFront took for the heads it
 	// admitted, handed to start: the lease goes first and the admission
 	// after, so an admitted head always has its run's lease.
@@ -505,7 +513,8 @@ func newOrchestrator(deps Deps) (*orchestrator, error) {
 		pumping:            map[wsm.RepoKey]bool{},
 		drainRetries:       map[wsm.RepoKey]*drainRetry{},
 		afterFunc:          func(d time.Duration, f func()) func() bool { return clock.System{}.AfterFunc(d, f).Stop },
-		frontClaims:        map[ids.WorkspaceID]struct{}{},
+		frontClaims:        map[ids.WorkspaceID]chan struct{}{},
+		owedTakeBacks:      map[ids.WorkspaceID]*owedTakeBack{},
 		headLeases:         map[ids.WorkspaceID]wsm.Lease{},
 		leaseWaits:         map[ids.WorkspaceID]wsm.RepoKey{},
 		events:             newQueueEvents(),
@@ -569,6 +578,7 @@ func (d Deps) validate() error {
 	check(d.StartSession != nil, "StartSession")
 	check(d.StopSession != nil, "StopSession")
 	check(d.HoldStarts != nil, "HoldStarts")
+	check(d.HoldDirectory != nil, "HoldDirectory")
 	check(d.CaptureDisplaced != nil, "CaptureDisplaced")
 	check(d.Freeness != nil, "Freeness")
 	check(d.AtColdGate != nil, "AtColdGate")

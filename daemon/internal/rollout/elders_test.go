@@ -166,6 +166,79 @@ func TestAnElderServedWorkspaceIsThisDaemonsOnceTheElderIsDoneWithIt(t *testing.
 	}
 }
 
+// TestAnEndedEldersShimIsAdoptedBeforeItsWorkspaceIsAnsweredHere: a call that
+// arrives meanwhile waits for the adoption instead of reviving the workspace,
+// though the takeover has released the ended daemon's row already.
+func TestAnEndedEldersShimIsAdoptedBeforeItsWorkspaceIsAnsweredHere(t *testing.T) {
+	tests := []struct {
+		name string
+		// others is whether another older daemon outlives the one that ended.
+		others bool
+	}{
+		{name: "the last older daemon ended"},
+		{name: "another older daemon still runs", others: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			var h *harness
+			var end func()
+			if tt.others {
+				h, end = besideAnother(t, &leftDB{})
+			} else {
+				ended := make(chan struct{})
+				end = sync.OnceFunc(func() { close(ended) })
+				h = newFileHarness(t, withElder(t, ended))
+				t.Cleanup(end)
+			}
+			ws := servedBy(t, h, elderInstance)
+			// Only the first adoption is the takeover's own: the fake fleet holds
+			// no client after it, so the last daemon's orphan pass adopts again.
+			during := make(chan Standing, 1)
+			h.fleet.onAdopt = func(ws ids.WorkspaceID) {
+				select {
+				case during <- h.c.Standing(ws):
+				default:
+				}
+			}
+			takeOver(h)
+
+			// Act
+			end()
+
+			// Assert
+			if got := <-during; got != StandingNotYetAdopted {
+				t.Fatalf("standing = %v while its shim was adopted, want not_yet_adopted", got)
+			}
+			awaitStanding(t, h, ws, StandingOwned)
+		})
+	}
+}
+
+// TestAnEndedEldersReleasedRowIsNotTheEldersOwnRelease: the follower of a row
+// this daemon released for an ended elder waits for the takeover to end.
+func TestAnEndedEldersReleasedRowIsNotTheEldersOwnRelease(t *testing.T) {
+	// Arrange
+	h := newFileHarness(t)
+	ws := servedBy(t, h, elderInstance)
+	h.c.mu.Lock()
+	h.c.elderServed = map[ids.WorkspaceID]ids.InstanceID{ws: elderInstance}
+	h.c.unlock()
+	during := make(chan Standing, 1)
+	h.fleet.onAdopt = func(ws ids.WorkspaceID) { during <- h.c.Standing(ws) }
+
+	// Act
+	h.c.takeOverEnded(lastdaemontest.Ended(t, string(elderInstance)), nil)
+
+	// Assert
+	if got := <-during; got != StandingNotYetAdopted {
+		t.Fatalf("standing = %v while its shim was adopted, want not_yet_adopted", got)
+	}
+	if got := h.c.Standing(ws); got != StandingOwned {
+		t.Fatalf("standing = %v after the takeover, want owned", got)
+	}
+}
+
 func TestATakeoverThatCannotReadWhoServesWhatSaysSo(t *testing.T) {
 	// Arrange
 	release := make(chan struct{})
@@ -248,19 +321,13 @@ func TestAnElderWhoseEndCannotBeAwaitedIsRecorded(t *testing.T) {
 	h := newHarness(t, withLocks(t, lastdaemontest.Locks{
 		AwaitFunc: func(context.Context, []string) error { return errors.New("the life lock is unreadable") },
 	}))
-	gone := make(chan struct{})
 
 	// Act
-	ended, ok := h.c.awaitElderEnd(elderInstance, gone)
+	ended, ok := h.c.awaitElderEnd(elderInstance)
 
 	// Assert
 	if ok || ended.Proven() {
-		t.Fatalf("awaitElderEnd = %+v, %v; want no proof", ended, ok)
-	}
-	select {
-	case <-gone:
 		t.Fatal("the elder reads as ended though its end could not be awaited")
-	default:
 	}
 	if !loggedError(h.log, opAdopt, "could not wait for one older daemon to end; what it served is answered as its own until every older daemon ends") {
 		t.Fatalf("records = %+v, want the failed wait at ERROR", records(h.log, opAdopt))

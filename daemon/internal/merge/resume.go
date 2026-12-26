@@ -30,7 +30,6 @@ import (
 // must not start any.
 func (o *orchestrator) register(r *run) {
 	o.mu.Lock()
-	defer o.mu.Unlock()
 	if !r.speculative {
 		o.takeHeadLocked(r)
 	}
@@ -44,9 +43,24 @@ func (o *orchestrator) register(r *run) {
 		o.signalChainLocked(r.repo)
 	}
 	o.runsByWorkspace[r.ws] = r
-	if o.draining {
+	// A SUSPENSION THAT MARKED THE WORKSPACE WHILE THE RUN WAS BEING MADE
+	// found no run to take and waits for this one (suspendFor): it lets go
+	// here, before its first step.
+	why, marked := o.takenAway[r.ws]
+	switch {
+	case o.draining:
 		r.suspendLocked(suspendExit)
 		r.git.stop()
+	case marked:
+		r.suspendLocked(why)
+		r.git.stop()
+	}
+	cut := marked && !o.draining
+	o.mu.Unlock()
+	if cut {
+		o.deps.Log.Global().Info(why.op, "a merge started as its workspace was suspended by {by}; it lets go before its first step", dlog.Context{
+			"by": why.by, dlog.KeyWorkspaceID: string(r.ws), "repo": string(r.repo)})
+		r.cancel(why.cause)
 	}
 }
 

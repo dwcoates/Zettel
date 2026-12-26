@@ -279,7 +279,7 @@ func TestASuspensionWithdrawsTheWaitOnAFixingTurnRatherThanReturningTheMerge(t *
 	}
 
 	// Act: its workspace is handed on.
-	if err := c.h.o.suspendFor(context.Background(), theWorkspace, suspendTransfer); err != nil {
+	if err := c.h.o.suspendFor(context.Background(), theWorkspace, suspendTransfer, c.h.o.ownEndsBy(), nil); err != nil {
 		t.Fatalf("suspendFor: %v", err)
 	}
 

@@ -505,6 +505,9 @@ type Fleet struct {
 	// standDowns counts, per workspace, the sessions this daemon stood down
 	// out of the map (removeStoodDownLocked). Guarded by mu. See StandDowns.
 	standDowns map[ids.WorkspaceID]uint64
+	// teardowns is, per workspace, the newest teardown of a session out of the
+	// map that has not ended (removeForTeardownLocked). Guarded by mu. See Stop.
+	teardowns map[ids.WorkspaceID]*teardownRun
 	// moving holds, per workspace whose session is moving to another shim, the
 	// latch its verbs wait on (HoldVerbs).
 	moving map[ids.WorkspaceID]chan struct{}
@@ -773,6 +776,7 @@ func NewFleet(deps FleetDeps) (*Fleet, error) {
 		startSlots:     startSlotsOf(deps.StartSlots),
 		startsUnderWay: map[ids.WorkspaceID]bool{},
 		standDowns:     map[ids.WorkspaceID]uint64{},
+		teardowns:      map[ids.WorkspaceID]*teardownRun{},
 		moving:         map[ids.WorkspaceID]chan struct{}{},
 		watching:       map[ids.WorkspaceID]*watchedShim{},
 		watched:        map[ids.WorkspaceID]sessionwatcher.Watcher{},
@@ -3857,12 +3861,19 @@ func (f *Fleet) SDKVersion() (string, bool) {
 //
 // A PARK LEAVES THE COLD GATE STANDING (shimlife.StandDownReason.KeepsColdGate):
 // the gate's own park stops its session here.
+//
+// A STOP UNDER WAY IS JOINED. A session leaves the map before its shim is
+// stopped, so a second stop finds no session while the shim still ends, and a
+// success answered then let a finish remove the worktree under a running shim.
+// The second stop answers what the first one came to, or its own caller's end.
 func (f *Fleet) Stop(ctx context.Context, ws ids.WorkspaceID, force bool) error {
 	reason, _ := shimlife.StandDownOf(ctx)
 	f.mu.Lock()
 	session, ok := f.sessions[ws]
+	underWay := f.teardowns[ws]
+	var run *teardownRun
 	if ok {
-		f.removeStoodDownLocked(ws)
+		run = f.removeForTeardownLocked(ws)
 	}
 	gate, gated := f.coldGates[ws]
 	if gated && reason.KeepsColdGate() {
@@ -3881,9 +3892,56 @@ func (f *Fleet) Stop(ctx context.Context, ws ids.WorkspaceID, force bool) error 
 		if gated {
 			f.publishHost(ws)
 		}
+		return f.joinTeardown(ctx, ws, underWay)
+	}
+	return f.teardown(ctx, ws, session, run, force, "the workspace's session was stopped")
+}
+
+// teardownRun is one session's teardown: done closes when it ended, and err is
+// then what it came to.
+type teardownRun struct {
+	done chan struct{}
+	err  error
+}
+
+// removeForTeardownLocked is removeStoodDownLocked for a session the caller
+// tears down next, whose teardown a stop that finds no session joins from this
+// moment. The caller hands the run to teardown, which ends it. Caller holds
+// f.mu for writing.
+func (f *Fleet) removeForTeardownLocked(ws ids.WorkspaceID) *teardownRun {
+	run := &teardownRun{done: make(chan struct{})}
+	f.teardowns[ws] = run
+	f.removeStoodDownLocked(ws)
+	return run
+}
+
+// endTeardown ends RUN with what it came to, for every stop that joined it.
+func (f *Fleet) endTeardown(ws ids.WorkspaceID, run *teardownRun, err error) {
+	run.err = err
+	f.mu.Lock()
+	if f.teardowns[ws] == run {
+		delete(f.teardowns, ws)
+	}
+	f.mu.Unlock()
+	close(run.done)
+}
+
+// joinTeardown waits for RUN, a teardown another caller makes, and answers its
+// failure, nil when RUN is nil. CTX bounds the wait and never the teardown.
+func (f *Fleet) joinTeardown(ctx context.Context, ws ids.WorkspaceID, run *teardownRun) error {
+	if run == nil {
 		return nil
 	}
-	return f.teardown(ctx, ws, session, force, "the workspace's session was stopped")
+	f.logFor(ctx, ws).Info(opBringUp, "another stop of the session is under way; waiting for its end", nil)
+	select {
+	case <-run.done:
+	case <-ctx.Done():
+		return fmt.Errorf("stop session for %q: wait for the stop under way: %w", ws, ctx.Err())
+	}
+	if run.err != nil {
+		return fmt.Errorf("stop session for %q: the stop under way failed: %w", ws, run.err)
+	}
+	return nil
 }
 
 // killErrOf is the error a stop whose kill failed with ERR answers, nil when
@@ -3997,8 +4055,10 @@ func (f *Fleet) StandDowns(ws ids.WorkspaceID) uint64 {
 // teardown ends SESSION, already out of the fleet's map: the stand-down is
 // latched, the watcher closed, the shim killed (gracefully unless FORCE) and
 // the views told the link is dead. REASON attributes the kill. It is Stop's
-// body, and a gate's stand-down's (standDownAtGate).
-func (f *Fleet) teardown(ctx context.Context, ws ids.WorkspaceID, session *live, force bool, reason string) error {
+// body, and a gate's stand-down's (standDownAtGate). RUN is the removal's
+// (removeForTeardownLocked), ended with the teardown's own answer.
+func (f *Fleet) teardown(ctx context.Context, ws ids.WorkspaceID, session *live, run *teardownRun, force bool, reason string) (err error) {
+	defer func() { f.endTeardown(ws, run, err) }()
 	f.countStandDown(ctx, ws)
 	f.logTransition(ws, "session_live", true, false, dlog.Context{"force": force})
 	// THE SESSION IS GONE from this daemon's point of view the moment it

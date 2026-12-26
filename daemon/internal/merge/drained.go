@@ -325,6 +325,7 @@ func (o *orchestrator) offerOwedDrains(ctx context.Context, op string, offered [
 		o.deps.Log.Global().Error(op, "could not read the repository registry to offer the owed queue drains", dlog.Context{"error": err.Error()})
 		return fmt.Errorf("merge: offering the owed queue drains: %w", err)
 	}
+	var failures []error
 	for _, q := range registered {
 		if slices.Contains(offered, q.key) {
 			continue
@@ -333,7 +334,8 @@ func (o *orchestrator) offerOwedDrains(ctx context.Context, op string, offered [
 		if err != nil {
 			o.deps.Log.Global().Error(op, "could not read whether a repository owes its queue drain", dlog.Context{
 				"repo": string(q.key), "repository": q.repository.Dir, "error": err.Error()})
-			return fmt.Errorf("merge: reading the queue drain of %s: %w", q.repository.Dir, err)
+			failures = append(failures, fmt.Errorf("merge: reading the queue drain of %s: %w", q.repository.Dir, err))
+			continue
 		}
 		if !owed {
 			continue
@@ -342,5 +344,5 @@ func (o *orchestrator) offerOwedDrains(ctx context.Context, op string, offered [
 			"repo": string(q.key), "repository": q.repository.Dir})
 		o.kick(q.key)
 	}
-	return nil
+	return errors.Join(failures...)
 }
