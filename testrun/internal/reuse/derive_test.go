@@ -686,44 +686,6 @@ func TestDeriveVitestKeysEachFileOnItsOwnImportGraph(t *testing.T) {
 	}
 }
 
-func TestDeriveVitestKeysThePackageChecksOnTheScopeFilesAboveWhatTheyRead(t *testing.T) {
-	// Arrange: a package outside the suite's, whose package.json says how the
-	// module a test imports from it resolves.
-	f := newFixture(t)
-	s := webFixture(t, f)
-	write(t, f.d.Repo, "gen/package.json", "{}")
-	write(t, f.d.Repo, "gen/ts/deep/stub.ts", "export {}")
-	write(t, f.d.Repo, ".gitignore", "dist")
-	write(t, f.d.Repo, "aside/package.json", "{}")
-	write(t, f.d.Repo, "web/test/a.test.ts", `import { a } from "../src/a.js"; import "../../gen/ts/deep/stub";`)
-
-	// Act
-	su, err := derive(f.d, s, webUnits(), true)
-
-	// Assert
-	if err != nil {
-		t.Fatal(err)
-	}
-	byName := unitsByName(su)
-	for _, tc := range []struct {
-		unit, file string
-		has        bool
-	}{
-		{"typecheck", "gen/package.json", true},
-		{"typecheck", ".gitignore", true},
-		{"knip", "gen/package.json", true},
-		{"knip", ".gitignore", true},
-		{"typecheck", "aside/package.json", false},
-		{"test/a.test.ts", "gen/package.json", false},
-	} {
-		t.Run(tc.unit+" "+tc.file, func(t *testing.T) {
-			if got := byName[tc.unit].Set.Contains(tc.file); got != tc.has {
-				t.Errorf("%s's set places %s = %v, want %v", tc.unit, tc.file, got, tc.has)
-			}
-		})
-	}
-}
-
 func TestDeriveVitestKeysEachIntegrationMemberOnWhatItsBuildCompiles(t *testing.T) {
 	// Arrange
 	f := newFixture(t)

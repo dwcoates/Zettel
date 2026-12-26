@@ -129,12 +129,14 @@ Where the 883 goes, and what is being done, largest first:
 | The daemon's integration units depend on the whole daemon | 227 | Split with `test-tier-moves` and `daemon-decomposition` |
 | The e2e suite is one unit | 145 | `test-tier-moves` keeps 6 of its 59 steps, so a split is no longer worth it (below) |
 | Any edit to the runner reruns every suite | 100 | Done: a unit is keyed on its command and the 8 to 14 runner files that act on it |
-| Five harnesses are never reused (not in the 883) | 82 | `reuse-harnesses` |
+| Five harnesses are never reused (not in the 883) | 82 | Done (`reuse-harnesses`) |
 | The shim's checks and integration files read the whole repository | 75 | Done |
 | Every ERT file was keyed on the fake daemon, the skills and Doom's files | 15 | Done: 8 of 115 files start the daemon |
-| Repository scans read everything on every landing | 35 | `reuse-repo-scans` |
-| Each of 44 WebKit files was keyed on the whole webapp | 8 of 23 | On `test-reuse`, untested: a file is keyed on the page it bundles |
-| 48 harnesses were each keyed on every script of `bin/` | see below | On `test-reuse`, untested: a harness is keyed on the scripts its scripts name |
+| Repository scans read everything on every landing | 35 | Done (`reuse-repo-scans`): grouped by what they read |
+| Each of 44 WebKit files was keyed on the whole webapp | 8 of 23 | Done: a file is keyed on the page it bundles |
+| 48 harnesses were each keyed on every script of `bin/` | see below | Done: a harness is keyed on the scripts its scripts name |
+| Every webapp and shim test file was keyed on the whole vocabulary, and every WebKit one too on the scripts that prepare `node_modules` | 11.9 | Done: each file's import graph holds the vocabulary it reads, and no unit runs those scripts |
+| shellcheck was keyed on 82 documents | 3.1 | Done: they are left unread, and refused |
 
 Edits to comments alone are 8% of the Go files landings change. Ignoring them
 would save about 3 CPU-s a landing, so it is not worth doing yet.
@@ -180,6 +182,18 @@ messages it names alone. And the record of a batch's reads could have come out e
 without failing the batch. What these add in reruns has not been
 computed.
 
+A confined test could still ask whether an undeclared file exists, which opens
+nothing: its pass was reused after that file was deleted or added. Since
+2026-12-25 the sandbox refuses the question too, everywhere but at the paths a
+tool is known to look for and pass over. This saves no CPU. What it found on its
+first runs: npm, knip, Vite, tsc and Swift's linker each look for files no suite
+declared, and such a file, added later, could have changed an outcome under an
+unchanged key.
+
+What dependency bloat costs, and why most of it is not worth removing, is in
+`DEPENDENCY-BLOAT.md`. The figures for the vocabulary, the scripts and the
+documents above are its computation, over 126 landings of 2026-12-23 to 25.
+
 The check on each vitest file's own reads paid for itself on its first whole run
 (2026-12-24). In the shim suite seven files read sources that only another file of
 their batch declared, so a change to those would have reused their pass. Each now
@@ -193,7 +207,10 @@ Whole gates reran for the language setting of whatever started them (2026-12-24)
 Every key holds the text `timeout --version` prints, which spells its author with or
 without an accent by the locale. Four gates between 2026-12-23 14:18 and 2026-12-24
 00:40 reran 401, 438, 278 and 350 units for that letter alone, and it was part of
-the cause in four more. The fix is `land-reuse-tool-locale`, in line on 2026-12-24.
+the cause in four more. The fix landed on 2026-12-25.
+Since then a merge gate and a run an agent starts key a unit the same: every
+one of the 36 tools and variables had one value over 3,298 stored passes and
+outcomes of 2026-12-25, both kinds of run among them.
 Of the gates that reran the whole roster in those hours, the other causes were
 edits to the runner (`land-reuse-runner-key`) and to the wire contract.
 

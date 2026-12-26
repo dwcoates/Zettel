@@ -14,6 +14,8 @@ import (
 
 	"zettel/testrun/internal/confine"
 	"zettel/testrun/internal/confine/confinetest"
+	"zettel/testrun/internal/suites"
+	"zettel/testrun/roster"
 )
 
 func mustKey(t *testing.T, repo string, set *confine.InputSet, facts Facts) Key {
@@ -471,5 +473,145 @@ func TestFailsItsSuiteAlone(t *testing.T) {
 				t.Fatalf("FailsItsSuiteAlone(%v) = %v, want %v", tt.err, got, tt.want)
 			}
 		})
+	}
+}
+
+// A file a unit is refused moves its key by what the unit may still see of it:
+// its name in a listing, and whether it is executable.
+func TestAnUnreadFileMovesTheKeyByItsNameAndItsExecutableBit(t *testing.T) {
+	tests := []struct {
+		name  string
+		path  string
+		exec  bool
+		moves bool
+	}{
+		{"its contents", "prompts/p.md", false, false},
+		{"its executable bit", "prompts/p.md", true, true},
+		{"one added", "prompts/new.md", false, true},
+		{"another file's contents", "prompts/run.sh", false, true},
+		{"one placed in a flat directory", "pkg/notes.md", false, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			root := confinetest.WriteTree(t, confinetest.BaseFiles)
+			write(t, root, "prompts/run.sh", "echo")
+			write(t, root, "pkg/notes.md", "notes")
+			set := confinetest.BaseSet(t)
+			if err := set.AddUnread(".md"); err != nil {
+				t.Fatal(err)
+			}
+			before := mustKey(t, root, set, Facts{})
+
+			// Act
+			write(t, root, tt.path, "edited")
+			if tt.exec {
+				chmod(t, root, tt.path, 0o755)
+			}
+			after := mustKey(t, root, set, Facts{})
+
+			// Assert
+			if moved := before.Digest != after.Digest; moved != tt.moves {
+				t.Fatalf("moved = %v, want %v: %v", moved, tt.moves, after.Manifest.Changed(before.Manifest))
+			}
+		})
+	}
+}
+
+// Units of one run share the parts of their keys, and one that reads a subtree
+// whole must not take the part of one that leaves files of it unread.
+func TestAPhasesCacheKeepsAnUnreadSubtreeApart(t *testing.T) {
+	// Arrange
+	root := confinetest.WriteTree(t, confinetest.BaseFiles)
+	whole, partly := confinetest.BaseSet(t), confinetest.BaseSet(t)
+	if err := partly.AddUnread(".md"); err != nil {
+		t.Fatal(err)
+	}
+	cache := NewHashCache()
+	key := func(set *confine.InputSet) Manifest {
+		k, err := ComputeKeyCached(root, set, Facts{}, KeyEnv{Cache: cache})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return k.Manifest
+	}
+
+	// Act
+	first, second := key(partly), key(whole)
+
+	// Assert
+	if first["prompts/p.md"] == second["prompts/p.md"] {
+		t.Errorf("both units' keys hold %q for prompts/p.md, which one of them may not read", first["prompts/p.md"])
+	}
+}
+
+func TestWhatASuiteLeavesUnreadIsPartOfItsUnitsKey(t *testing.T) {
+	// Arrange
+	with, without := roster.Suite{Name: "s", Reuse: &roster.Reuse{Unread: []string{".md"}}}, roster.Suite{Name: "s", Reuse: &roster.Reuse{}}
+
+	// Act
+	a, b := unitDesc(with, "", suites.Invocation{}), unitDesc(without, "", suites.Invocation{})
+
+	// Assert
+	if a == b || !strings.Contains(a, `unread=[".md"]`) {
+		t.Fatalf("the units are %q and %q, want the first to name what it leaves unread", a, b)
+	}
+}
+
+func TestADeclaredUnreadSuffixReachesTheSuitesSet(t *testing.T) {
+	tests := []struct {
+		name, suffix, wantErr string
+	}{
+		{"a suffix", ".md", ""},
+		{"no suffix", "md", "no file name suffix"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			f := newFixture(t)
+			set := confine.NewInputSet()
+
+			// Act
+			err := addDeclared(f.d, set, roster.Script, &roster.Reuse{Unread: []string{tt.suffix}})
+
+			// Assert
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("err = %v, want %q", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil || !slices.Equal(set.Unread(), []string{tt.suffix}) {
+				t.Fatalf("unread = %q, %v; want %q", set.Unread(), err, tt.suffix)
+			}
+		})
+	}
+}
+
+// What a unit was shown to be missing is refused once it is there, so its pass
+// says nothing of the checkout that holds it.
+func TestAPathKnownToBeAbsentMovesTheKeyOnceItIsThere(t *testing.T) {
+	// Arrange
+	root := confinetest.WriteTree(t, confinetest.BaseFiles)
+	with, without := confinetest.BaseSet(t), confinetest.BaseSet(t)
+	if err := with.AddAbsent("other/node_modules"); err != nil {
+		t.Fatal(err)
+	}
+	none := mustKey(t, root, without, Facts{}).Digest
+	missing := mustKey(t, root, with, Facts{}).Digest
+
+	// Act
+	write(t, root, "other/node_modules/dep.js", "x")
+	there := mustKey(t, root, with, Facts{}).Digest
+
+	// Assert
+	if missing == none {
+		t.Error("the key does not hold that a path was seen to be missing")
+	}
+	if there == missing {
+		t.Error("what appeared where nothing was left the key as it was")
+	}
+	if got := mustKey(t, root, without, Facts{}).Digest; got != none {
+		t.Error("what appeared moved the key of a unit that may not look there")
 	}
 }

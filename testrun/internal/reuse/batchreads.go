@@ -115,7 +115,7 @@ func checkBatchReads(repo, dir, record string, v UnitVerdict, ran []string) erro
 		} else if p == own {
 			continue
 		}
-		if inInstall(p) {
+		if inInstall(p) && !all.set.KnownAbsent(p) {
 			continue
 		}
 		ownAllows, err := own[member].allow(r.Kind, p)
@@ -151,10 +151,11 @@ func checkBatchReads(repo, dir, record string, v UnitVerdict, ran []string) erro
 		len(lines), v.Label(), strings.Join(lines, "\n"))
 }
 
-// inInstall reports whether p lies in an installed node_modules. Git ignores
-// every one, so no key holds what is in it, whichever file declares a tree
-// around it, and a declaration would add nothing. A lookup of a package asks for
-// one in each directory above the file, where mostly there is none.
+// inInstall reports whether p lies in an installed node_modules. No key holds
+// what is in one, whichever file declares a tree around it, so a declaration
+// would add nothing. That there is none is another matter: the key of a file
+// that may see an undeclared install to be missing holds it
+// (confine.InputSet.Absent), so a look at one is held to the file's own inputs.
 func inInstall(p string) bool {
 	return slices.Contains(strings.Split(p, "/"), "node_modules")
 }
@@ -170,18 +171,14 @@ type allowedReads struct {
 }
 
 func readsOf(set *confine.InputSet) *allowedReads {
-	a := &allowedReads{set: set, listed: map[string]bool{}, above: map[string]bool{".": true}}
+	a := &allowedReads{set: set, listed: map[string]bool{}, above: map[string]bool{}}
 	for _, dirs := range [][]string{set.Dirs(), set.FlatDirs()} {
 		for _, d := range dirs {
 			a.listed[d] = true
 		}
 	}
-	for _, placed := range [][]string{set.Files(), set.Texts(), set.Dirs(), set.FlatDirs(), set.Trees(), set.Generated()} {
-		for _, p := range placed {
-			for d := path.Dir(p); !a.above[d]; d = path.Dir(d) {
-				a.above[d] = true
-			}
-		}
+	for _, d := range set.Above() {
+		a.above[d] = true
 	}
 	return a
 }
@@ -189,6 +186,9 @@ func readsOf(set *confine.InputSet) *allowedReads {
 // allow reports whether the profile allows a read of KIND at p: a file's
 // content, a directory's listing, or a path's metadata.
 func (a *allowedReads) allow(kind, p string) (bool, error) {
+	if a.set.KnownAbsent(p) {
+		return true, nil
+	}
 	switch kind {
 	case "read":
 		return a.set.Contains(p), nil

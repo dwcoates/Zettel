@@ -438,6 +438,15 @@ unit".
   named in `Reuse.Never` and runs unconfined, never recorded. A run that is
   itself sandboxed cannot confine, so it reuses and records nothing, and says
   so.
+  - Whether an undeclared path EXISTS is refused as well, so a missing one
+    answers "Operation not permitted" too, and a tool that passes over a
+    missing file may end there. What node tools look for above the code they
+    load is derived (`testrun/internal/reuse/scope.go`); what any other tool
+    looks for and passes over is the suite's `Reuse.Lookups`. Such a path is an
+    input once a file is there, and until then is seen to be missing.
+  - What a script suite's subtrees hold and it never reads is its
+    `Reuse.Unread`, by file suffix: refused, and keyed by name and executable
+    bit alone.
 - **A batched vitest file is held to its own inputs too.** The files of one
   batch share a profile, so the kernel cannot refuse a file a read that only
   another file of the batch declares. Every worker records what each file

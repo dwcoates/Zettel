@@ -253,16 +253,20 @@ func (k unitKeyer) unit(set *confine.InputSet, name string, ids []string) (strin
 // unitDesc is a unit's key beside its files: its own name, how it runs, and
 // what of its suite's roster entry the runner acts on without it showing in
 // either: the subtrees the unit may read unhashed (Generated), whether it is
-// refused what git ignores (SourcesOnly), and what its host facts ask
-// (hostFactsDesc).
+// refused what git ignores (SourcesOnly), what of its subtrees it is refused
+// (Unread), and what its host facts ask (hostFactsDesc).
 //
 // THE REST OF THE ENTRY IS LEFT OUT, since each field shows in the unit's
 // files (what it declares) or in its command lines (its widths, its build
 // tags, its programs), or decides only how a run plans it. An entry held
 // whole reran every unit of the suite for one unit's declaration.
 func unitDesc(s roster.Suite, name string, inv suites.Invocation) string {
-	return fmt.Sprintf("suite=%q unit=%q generated=%q sources_only=%t runs=%q",
+	desc := fmt.Sprintf("suite=%q unit=%q generated=%q sources_only=%t runs=%q",
 		s.Name, name, s.Reuse.Generated, s.Reuse.SourcesOnly, inv.Specs) + hostFactsDesc(s, name)
+	if len(s.Reuse.Unread) > 0 {
+		desc += fmt.Sprintf(" unread=%q", s.Reuse.Unread)
+	}
+	return desc
 }
 
 // placeGo places a Go listing in a set: AddGoPackages, or AddGoCompiled for a
@@ -687,7 +691,7 @@ func addDeclaredImports(d Deps, set *confine.InputSet, imports []string) error {
 // file's graph; the integration bundle's build is infra.
 
 // vitestManifests are the package files every vitest unit reads when present.
-var vitestManifests = []string{"package.json", "package-lock.json", "tsconfig.json"}
+var vitestManifests = []string{"package.json", "package-lock.json", "tsconfig.json", ".npmrc"}
 
 func deriveVitest(k unitKeyer, u suites.Units, env *confine.InputSet) ([]Unit, []string, error) {
 	d, s := k.d, k.s
@@ -727,6 +731,10 @@ func deriveVitest(k unitKeyer, u suites.Units, env *confine.InputSet) ([]Unit, [
 		}
 	}
 	graph := NewImportGraph(d.Repo)
+	scopes, err := newScope(d, graph)
+	if err != nil {
+		return nil, nil, err
+	}
 	listings, err := packageListings(d.Repo, pkgRel, env)
 	if err != nil {
 		return nil, nil, err
@@ -748,7 +756,7 @@ func deriveVitest(k unitKeyer, u suites.Units, env *confine.InputSet) ([]Unit, [
 			return nil, nil, err
 		}
 		for _, m := range vitestManifests {
-			if err := graph.addIfFile(set, path.Join(pkgRel, m)); err != nil {
+			if err := graph.addLookup(set, path.Join(pkgRel, m)); err != nil {
 				return nil, nil, err
 			}
 		}
@@ -794,10 +802,15 @@ func deriveVitest(k unitKeyer, u suites.Units, env *confine.InputSet) ([]Unit, [
 			}
 			snapshot := snapshotOf(file)
 			held, err := graph.isFile(snapshot)
-			if err != nil || !held {
+			if err != nil {
 				return err
 			}
-			return own.AddFile(snapshot)
+			if held {
+				if err := own.AddFile(snapshot); err != nil {
+					return err
+				}
+			}
+			return scopes.add(own)
 		}); err != nil {
 			return nil, nil, err
 		}
@@ -815,8 +828,13 @@ func deriveVitest(k unitKeyer, u suites.Units, env *confine.InputSet) ([]Unit, [
 		}
 		set.AddAll(env)
 		set.AddAll(all)
-		if err := addScopeFiles(graph, set); err != nil {
+		if err := scopes.add(set); err != nil {
 			return nil, nil, err
+		}
+		if check == knipCheck {
+			if err := scopes.addKnip(set); err != nil {
+				return nil, nil, err
+			}
 		}
 		b.units[check].Set = set
 		if b.units[check].Desc, err = k.unit(set, check, b.units[check].Specs); err != nil {
@@ -824,37 +842,6 @@ func deriveVitest(k unitKeyer, u suites.Units, env *confine.InputSet) ([]Unit, [
 		}
 	}
 	return b.list(), b.infra, nil
-}
-
-// scopeFiles are the files tsc and knip look for in every directory above a
-// file they read: tsc the package.json that says how the file's modules
-// resolve, knip the .gitignore that hides files from it. Either tool takes a
-// refused read as no such file and says nothing, so nothing would fail where
-// one was left off the set. Above the checkout's root knip climbs on, since the
-// checkout's own .git is refused it, and what it finds there is neither keyed
-// nor refused, as no file outside the checkout is.
-var scopeFiles = []string{"package.json", ".gitignore"}
-
-// addScopeFiles places every scope file in a directory above anything set
-// places, up to the checkout's root. One added later joins the set, and so
-// moves the key, by being there.
-func addScopeFiles(graph *ImportGraph, set *confine.InputSet) error {
-	above := map[string]bool{}
-	for _, placed := range [][]string{set.Files(), set.Texts(), set.Dirs(), set.FlatDirs(), set.Trees()} {
-		for _, p := range placed {
-			for d := path.Dir(p); !above[d]; d = path.Dir(d) {
-				above[d] = true
-			}
-		}
-	}
-	for d := range above {
-		for _, f := range scopeFiles {
-			if err := graph.addIfFile(set, path.Join(d, f)); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
 }
 
 // packageListings is every directory of the package at pkgRel that vitest's

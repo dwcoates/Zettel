@@ -352,6 +352,55 @@ func TestTheRecorderRecordsNothingForAnInputThatBecameAFile(t *testing.T) {
 	}
 }
 
+func TestTheRecorderRecordsNothingOnceAPathKnownToBeAbsentAppeared(t *testing.T) {
+	// Arrange
+	f := newFixture(t)
+	set, facts := keyedSubject(t, f)
+	if err := set.AddAbsent("aside/tsconfig.json"); err != nil {
+		t.Fatal(err)
+	}
+	dec, err := decideKeyed(f.d, "subject", set, facts, NoReuse)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, f.d.Repo, "aside/tsconfig.json", "written mid-run")
+
+	// Act
+	ok, err := recordOne(newRecorder(f.d), outcomeRecord{name: "subject", label: "the subject", set: set, facts: facts, key: dec.Key, units: 1, failed: false})
+
+	// Assert
+	if err != nil || ok {
+		t.Fatalf("record = %v, %v; want nothing recorded and no error", ok, err)
+	}
+	if want := "the subject: not recorded, its inputs changed while it ran: aside/tsconfig.json (known to be absent)"; !slices.Contains(f.log.errs, want) {
+		t.Fatalf("errors = %q, want %q", f.log.errs, want)
+	}
+}
+
+func TestAPathThatCannotBeLookedForAgainRecordsNothing(t *testing.T) {
+	// Arrange: a directory that may not be searched once the unit ran.
+	f := newFixture(t)
+	set, facts := keyedSubject(t, f)
+	write(t, f.d.Repo, "shut/a.ts", "export {}")
+	if err := set.AddAbsent("shut/tsconfig.json"); err != nil {
+		t.Fatal(err)
+	}
+	dec, err := decideKeyed(f.d, "subject", set, facts, NoReuse)
+	if err != nil {
+		t.Fatal(err)
+	}
+	chmod(t, f.d.Repo, "shut", 0)
+	t.Cleanup(func() { chmod(t, f.d.Repo, "shut", 0o755) })
+
+	// Act
+	ok, err := recordOne(newRecorder(f.d), outcomeRecord{name: "subject", label: "the subject", set: set, facts: facts, key: dec.Key, units: 1, failed: false})
+
+	// Assert
+	if ok || err == nil || !strings.Contains(err.Error(), "shut/tsconfig.json") {
+		t.Fatalf("record = %v, %v; want the lookup that failed named and nothing recorded", ok, err)
+	}
+}
+
 func TestTheRecorderRecordsNothingForInputsThatMoved(t *testing.T) {
 	// Arrange
 	f := newFixture(t)

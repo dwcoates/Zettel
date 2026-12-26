@@ -243,6 +243,15 @@ func SuiteInputs(d Deps, s roster.Suite) (*confine.InputSet, error) {
 			return nil, fmt.Errorf("reuse: %s's unit %s: %w", s.Name, unit, err)
 		}
 	}
+	if runsNode(s) {
+		scopes, err := newScope(d, NewImportGraph(d.Repo))
+		if err != nil {
+			return nil, err
+		}
+		if err := scopes.add(set); err != nil {
+			return nil, fmt.Errorf("reuse: %s's scope: %w", s.Name, err)
+		}
+	}
 	return set, nil
 }
 
@@ -305,7 +314,8 @@ func RepoPath(d Deps, p string) (string, bool, error) {
 }
 
 // addDeclared places what r declares every unit of a suite of kind reads: its
-// Inputs, hashed, and its Generated subtrees, readable.
+// Inputs, hashed, its Generated subtrees, readable, its Lookups, wherever a file
+// is there, and what of its subtrees goes Unread.
 func addDeclared(d Deps, set *confine.InputSet, kind roster.Kind, r *roster.Reuse) error {
 	if err := addInputs(d, set, kind, r.Inputs); err != nil {
 		return err
@@ -319,6 +329,24 @@ func addDeclared(d Deps, set *confine.InputSet, kind roster.Kind, r *roster.Reus
 			return fmt.Errorf("the generated path %q is not a subtree (end it with /)", p)
 		}
 		if err := set.AddGenerated(rel); err != nil {
+			return err
+		}
+	}
+	for _, suffix := range r.Unread {
+		if err := set.AddUnread(suffix); err != nil {
+			return err
+		}
+	}
+	graph := NewImportGraph(d.Repo)
+	for _, p := range r.Lookups {
+		rel, tree, err := RepoPath(d, p)
+		if err != nil {
+			return err
+		}
+		if tree {
+			return fmt.Errorf("the lookup %q is a subtree, and a tool looks for a file", p)
+		}
+		if err := graph.addLookup(set, rel); err != nil {
 			return err
 		}
 	}

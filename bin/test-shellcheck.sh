@@ -73,6 +73,7 @@ test_files_lists_scripts_and_bin_shebang_files_alone() {
     "bin/tool=$CLEAN" \
     "bin/data.txt=plain text" \
     "bin/helper.py=#!/usr/bin/env python3" \
+    "bin/notes.md=$CLEAN" \
     "skills/s/run.sh=$CLEAN" \
     "skills/s/node_modules/dep/x.sh=$WARNS" \
     ".githooks/pre-commit=$CLEAN" \

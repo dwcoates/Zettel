@@ -160,6 +160,103 @@ func TestAConfinedUnitKnowsADirectoryItMayNotList(t *testing.T) {
 	}
 }
 
+// A test may ask only whether a file is there, which opens nothing: every read
+// of an undeclared file could be refused and its deletion still reuse the pass.
+func TestAnUndeclaredPathNeverTellsWhetherItExists(t *testing.T) {
+	const refused, absent = "Operation not permitted", "No such file or directory"
+	tests := []struct {
+		name string
+		path string
+		want string
+	}{
+		{"a placed file", "go.mod", "seen"},
+		{"a file in a flat directory", "pkg/a.go", "seen"},
+		{"a flat directory", "pkg", "seen"},
+		{"a listed directory", "listed", "seen"},
+		{"a file in a tree", "prompts/p.md", "seen"},
+		{"a file in a generated tree", "pkg/gen/out.js", "seen"},
+		{"a file read as text", "texts/read.txt", "seen"},
+		{"the directory above a file read as text", "texts", "seen"},
+		{"a refused file in a tree, whose metadata is not refused", "prompts/session/emacs.log", "seen"},
+		{"the checkout", ".", "seen"},
+		{"the directory above the checkout", "..", "seen"},
+		{"a file outside the set", "other/x.go", refused},
+		{"a directory outside the set", "other", refused},
+		{"a file in a listed directory", "listed/l.go", refused},
+		{"a file in a flat directory's subdirectory", "pkg/sub/deep.go", refused},
+		{"a file beside one read as text", "texts/beside.txt", refused},
+		{"a path outside the set where nothing is", "other/gone.go", refused},
+		{"a path known to be absent", "other/tsconfig.json", absent},
+		{"a path beneath one known to be absent", "other/node_modules/.bin/env", absent},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			root := confinetest.WriteTree(t, confinetest.BaseFiles)
+			write(t, root, "listed/l.go", "package listed")
+			write(t, root, "texts/read.txt", "read")
+			write(t, root, "texts/beside.txt", "beside")
+			write(t, root, "prompts/session/emacs.log", "one session")
+			set := confinetest.BaseSet(t)
+			for _, err := range []error{set.AddDir("listed"), set.AddText("texts/read.txt"), set.Refuse([]string{"prompts/session/"}),
+				set.AddAbsent("other/tsconfig.json"), set.AddAbsent("other/node_modules")} {
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			profile, err := confine.Profile(root, []string{root}, set)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			// Act
+			out, err := exec.Command(confine.SandboxExec, "-p", profile, "/usr/bin/perl", "-MPOSIX", "-e",
+				`print access($ARGV[0], POSIX::F_OK()) ? "seen" : $!`, filepath.Join(root, tt.path)).CombinedOutput()
+
+			// Assert
+			if err != nil || string(out) != tt.want {
+				t.Fatalf("access(2) answered %q, %v; want %q", out, err, tt.want)
+			}
+		})
+	}
+}
+
+// What a unit may see of a path known to be absent is that nothing is there. A
+// file another unit writes there meanwhile is no input, and stays unread.
+func TestAPathKnownToBeAbsentIsNeverReadThoughItAppears(t *testing.T) {
+	const refused, absent = "Operation not permitted", "No such file or directory"
+	tests := []struct{ name, script, path, want string }{
+		{"opening where nothing is", "open(my $f, '<', $ARGV[0]) ? 'read' : $!", "other/node_modules/none", absent},
+		{"looking where nothing is", "stat($ARGV[0]) ? 'seen' : $!", "other/node_modules/none", absent},
+		{"opening what appeared", "open(my $f, '<', $ARGV[0]) ? 'read' : $!", "other/node_modules/dep.js", refused},
+		{"looking at what appeared", "stat($ARGV[0]) ? 'seen' : $!", "other/node_modules/dep.js", refused},
+		{"listing what appeared", "opendir(my $d, $ARGV[0]) ? 'listed' : $!", "other/node_modules", refused},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			root := confinetest.WriteTree(t, confinetest.BaseFiles)
+			set := confinetest.BaseSet(t)
+			if err := set.AddAbsent("other/node_modules"); err != nil {
+				t.Fatal(err)
+			}
+			profile, err := confine.Profile(root, []string{root}, set)
+			if err != nil {
+				t.Fatal(err)
+			}
+			write(t, root, "other/node_modules/dep.js", "appeared")
+
+			// Act
+			out, err := exec.Command(confine.SandboxExec, "-p", profile, "/usr/bin/perl", "-e", "print("+tt.script+")", filepath.Join(root, tt.path)).CombinedOutput()
+
+			// Assert
+			if err != nil || string(out) != tt.want {
+				t.Fatalf("answered %q, %v; want %q", out, err, tt.want)
+			}
+		})
+	}
+}
+
 func TestTheProfileRefusesASiblingCheckoutWhole(t *testing.T) {
 	// Arrange
 	root := confinetest.WriteTree(t, confinetest.BaseFiles)
@@ -269,5 +366,65 @@ func TestIsConfigBundle(t *testing.T) {
 				t.Fatalf("IsConfigBundle = %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestASubtreesUnreadFilesAreNamedAndNeverOpened(t *testing.T) {
+	const refused = "Operation not permitted"
+	tests := []struct{ name, script, path, want string }{
+		{"an unread file", "open(my $f, '<', $ARGV[0]) ? 'read' : $!", "prompts/p.md", refused},
+		{"an unread file deeper in the subtree", "open(my $f, '<', $ARGV[0]) ? 'read' : $!", "prompts/deep/q.md", refused},
+		{"its name in a listing", "opendir(D, $ARGV[0]) ? join(' ', sort grep { /p/ } readdir D) : $!", "prompts", "deep p.md"},
+		{"another file of the subtree", "open(my $f, '<', $ARGV[0]) ? 'read' : $!", "prompts/run.sh", "read"},
+		{"a file that only holds the suffix", "open(my $f, '<', $ARGV[0]) ? 'read' : $!", "prompts/p.md.sh", "read"},
+		{"a directory named with the suffix", "opendir(my $d, $ARGV[0]) ? 'listed' : $!", "prompts/dir.md", "listed"},
+		{"a generated subtree's file", "open(my $f, '<', $ARGV[0]) ? 'read' : $!", "prompts/cache/c.md", "read"},
+		{"a file outside every subtree", "open(my $f, '<', $ARGV[0]) ? 'read' : $!", "pkg/notes.md", "read"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			root := confinetest.WriteTree(t, confinetest.BaseFiles)
+			for _, p := range []string{"prompts/deep/q.md", "prompts/run.sh", "prompts/dir.md/x.sh", "prompts/cache/c.md", "pkg/notes.md"} {
+				write(t, root, p, "x")
+			}
+			if tt.path == "prompts/p.md.sh" {
+				write(t, root, tt.path, "x")
+			}
+			set := confinetest.BaseSet(t)
+			if err := set.AddUnread(".md"); err != nil {
+				t.Fatal(err)
+			}
+			profile, err := confine.Profile(root, []string{root}, set)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			// Act
+			out, err := exec.Command(confine.SandboxExec, "-p", profile, "/usr/bin/perl", "-e", "print("+tt.script+")", filepath.Join(root, tt.path)).CombinedOutput()
+
+			// Assert
+			if err != nil || string(out) != tt.want {
+				t.Fatalf("answered %q, %v; want %q", out, err, tt.want)
+			}
+		})
+	}
+}
+
+func TestASubtreeWithAQuoteInItsPathCannotLeaveFilesUnread(t *testing.T) {
+	// Arrange
+	set := confine.NewInputSet()
+	for _, err := range []error{set.AddTree(`we"ird`), set.AddUnread(".md")} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Act
+	_, err := confine.Profile("/r", []string{"/r"}, set)
+
+	// Assert
+	if err == nil || !strings.Contains(err.Error(), "double quote") {
+		t.Fatalf("err = %v, want the quote refused", err)
 	}
 }
