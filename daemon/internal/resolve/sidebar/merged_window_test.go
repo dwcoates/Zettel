@@ -14,9 +14,13 @@ import (
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 
+	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/shimclient"
+	"zettel/daemon/internal/sidebarapi"
+	"zettel/daemon/internal/state/viewstate"
 )
 
 // mergedAt is a merged workspace whose merge landed AGO before epoch.
@@ -542,5 +546,118 @@ func TestAMergedWorkspacesArmMoveIsStillAStatusChange(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("no status_arm_changed record onto inactive: %v", surfaces.Records())
+	}
+}
+
+// ---- one page's cost over the live registry's shape ----
+
+// infoSurfaces are test surfaces at the daemon's default threshold, info:
+// their loggers drop every debug record, as a production daemon's do
+// (dlog.WithoutDebug), and keep the rest.
+type infoSurfaces struct{ *dlog.TestSurfaces }
+
+func (s infoSurfaces) Global() dlog.Logger { return dlog.WithoutDebug(s.TestSurfaces.Global()) }
+func (s infoSurfaces) WorkspaceOrCentral(dir string) dlog.Logger {
+	return dlog.WithoutDebug(s.TestSurfaces.WorkspaceOrCentral(dir))
+}
+
+// liveShapeRegistry is the owner's live registry shape (2026-11-16): about
+// 660 merged workspaces across 8 repositories and 500 open, backlogged or closed
+// ones, every one at its own place, merged ones a minute apart, each with a
+// commit count.
+func liveShapeRegistry() sidebar.Registry {
+	var reg sidebar.Registry
+	for i := range 8 {
+		reg.Repositories = append(reg.Repositories, workspacestate.Repository{
+			ID: ids.RepoID(fmt.Sprintf("repo-%d", i)), Dir: fmt.Sprintf("/repos/%d", i),
+			Name: fmt.Sprintf("repo-%d", i), DefaultBranch: "main", Place: int64(i + 1)})
+	}
+	place := int64(0)
+	add := func(ws workspacestate.Workspace) {
+		place++
+		ws.Place = place
+		reg.Workspaces = append(reg.Workspaces, ws)
+	}
+	base := func(kind string, i int) workspacestate.Workspace {
+		repo := reg.Repositories[i%len(reg.Repositories)]
+		id := fmt.Sprintf("%s-%04d", kind, i)
+		commits := uint32(i%7 + 1)
+		return workspacestate.Workspace{ID: ids.WorkspaceID(id), Repo: repo.ID, Dir: repo.Dir + "/" + id, Name: id,
+			Branch: "branch/" + id, ParentBranch: "main", CreatedAt: epoch.Add(time.Duration(i) * time.Second), CommitCount: &commits}
+	}
+	for i := range 660 {
+		ws := base("merged", i)
+		at := epoch.Add(-time.Duration(i) * time.Minute)
+		ws.Finished, ws.MergedAt = true, &at
+		add(ws)
+	}
+	for i := range 500 {
+		ws := base("other", i)
+		switch {
+		case i%5 == 0:
+			backlogged := epoch
+			ws.Backlogged, ws.BackloggedAt = true, &backlogged
+		case i%5 == 1 || i%5 == 2:
+			ws.Finished = true
+		}
+		add(ws)
+	}
+	reg.View = viewstate.DefaultSidebarView
+	return reg
+}
+
+// liveShapeRoster is a resolver holding the live-shaped registry, logging as a
+// production daemon does.
+func liveShapeRoster(b *testing.B) sidebar.Resolver {
+	b.Helper()
+	surfaces := infoSurfaces{dlog.NewTestSurfaces()}
+	foot, err := footer.New(testColors(), surfaces)
+	if err != nil {
+		b.Fatalf("footer.New: %v", err)
+	}
+	roster, err := sidebar.New(testColors(), surfaces, foot)
+	if err != nil {
+		b.Fatalf("sidebar.New: %v", err)
+	}
+	reg := liveShapeRegistry()
+	dir := b.TempDir()
+	for _, ws := range reg.Workspaces {
+		if err := foot.SetWorkspaceDir(ws.ID, dir); err != nil {
+			b.Fatalf("SetWorkspaceDir: %v", err)
+		}
+	}
+	roster.SetRegistry(reg)
+	return roster
+}
+
+// BenchmarkMergedPage measures one page's resolve against the live registry
+// shape, per scope, order and page, reporting each call's p50, p90 and max. Run
+// with -benchtime=200x for the owner's 200-call figure. What the endpoint adds
+// over it is internal/server's BenchmarkListMergedWorkspaces.
+func BenchmarkMergedPage(b *testing.B) {
+	roster := liveShapeRoster(b)
+	orders := map[string]sidebarapi.MergedOrder{"merged": sidebarapi.MergedByMerge, "created": sidebarapi.MergedByCreation}
+	scopes := map[string]*workspacev1.RepositoryRef{"every-repository": nil, "one-repository": {Id: "repo-3"}}
+	for _, scope := range []string{"every-repository", "one-repository"} {
+		for _, order := range []string{"merged", "created"} {
+			for _, page := range []uint32{0, 5, 1000} {
+				b.Run(fmt.Sprintf("%s/%s/page-%d", scope, order, page), func(b *testing.B) {
+					query := sidebarapi.MergedPageQuery{Repository: scopes[scope], Order: orders[order], Page: page}
+					took := make([]time.Duration, 0, b.N)
+					for b.Loop() {
+						start := time.Now()
+						_, err := roster.MergedPage(query)
+						took = append(took, time.Since(start))
+						if err != nil {
+							b.Fatalf("MergedPage: %v", err)
+						}
+					}
+					slices.Sort(took)
+					b.ReportMetric(float64(took[len(took)/2].Microseconds()), "p50-µs")
+					b.ReportMetric(float64(took[len(took)*9/10].Microseconds()), "p90-µs")
+					b.ReportMetric(float64(took[len(took)-1].Microseconds()), "max-µs")
+				})
+			}
+		}
 	}
 }

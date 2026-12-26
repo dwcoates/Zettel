@@ -20,7 +20,6 @@ import (
 	"zettel/daemon/internal/ctxend"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/workspace"
 )
 
 const opForkPoint = "daemon.server.forkpoint"
@@ -30,7 +29,7 @@ const opForkPoint = "daemon.server.forkpoint"
 type ForkPoints interface {
 	HoldForkPoint(ctx context.Context, log dlog.Logger, parent ids.WorkspaceID, use workspaceapi.ForkUse) error
 	LocalProbeForkPoint(ctx context.Context, log dlog.Logger, parent ids.WorkspaceID) error
-	LocalAwaitForkable(ctx context.Context, log dlog.Logger, parent ids.WorkspaceID, ends workspace.TurnEnds) error
+	LocalAwaitForkable(ctx context.Context, log dlog.Logger, parent ids.WorkspaceID, ends workspaceapi.TurnEnds) error
 	ForkPointStands(ctx context.Context, log dlog.Logger, parent ids.WorkspaceID, cut *conversationv1.ForkCut) error
 }
 

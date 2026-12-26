@@ -295,6 +295,6 @@ func TestLinkQuestionKeyIsTheSharedDaemonKeyShape(t *testing.T) {
 		t.Fatalf("linkQuestionKey: %v", err)
 	}
 	if !regexp.MustCompile(`^link-unresolved-[0-9a-f]{32}$`).MatchString(key) {
-		t.Fatalf("key = %q, want prompthandler.MintKey's shape under the link-unresolved prefix", key)
+		t.Fatalf("key = %q, want promptapi.MintKey's shape under the link-unresolved prefix", key)
 	}
 }

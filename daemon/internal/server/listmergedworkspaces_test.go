@@ -13,19 +13,13 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sidebarapi"
-	"zettel/daemon/internal/state/viewstate"
-	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 	"zettel/proto/zettel/v1/zettelv1connect"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/resolve/footer"
-	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/vocab"
 )
 
 // mergedRow is a merged page's row of workspace ID.
@@ -220,93 +214,21 @@ func TestListMergedWorkspacesRefusesAMalformedRequest(t *testing.T) {
 
 // ---- the endpoint's latency, measured over the real Connect transport ----
 
-// infoSurfaces are test surfaces at the daemon's default threshold, info:
-// their loggers drop every debug record, as a production daemon's do
-// (dlog.WithoutDebug), and keep the rest.
-type infoSurfaces struct{ *dlog.TestSurfaces }
-
-func (s infoSurfaces) Global() dlog.Logger { return dlog.WithoutDebug(s.TestSurfaces.Global()) }
-func (s infoSurfaces) WorkspaceOrCentral(dir string) dlog.Logger {
-	return dlog.WithoutDebug(s.TestSurfaces.WorkspaceOrCentral(dir))
-}
-
-// liveShapeRegistry is the owner's live registry shape (2026-11-16): about
-// 660 merged workspaces across 8 repositories and 500 open, backlogged or closed
-// ones, every one at its own place, merged ones a minute apart, each with a
-// commit count.
-func liveShapeRegistry() sidebar.Registry {
-	epoch := time.UnixMilli(1_700_000_000_000)
-	var reg sidebar.Registry
-	for i := range 8 {
-		reg.Repositories = append(reg.Repositories, workspacestate.Repository{
-			ID: ids.RepoID(fmt.Sprintf("repo-%d", i)), Dir: fmt.Sprintf("/repos/%d", i),
-			Name: fmt.Sprintf("repo-%d", i), DefaultBranch: "main", Place: int64(i + 1)})
-	}
-	place := int64(0)
-	add := func(ws workspacestate.Workspace) {
-		place++
-		ws.Place = place
-		reg.Workspaces = append(reg.Workspaces, ws)
-	}
-	base := func(kind string, i int) workspacestate.Workspace {
-		repo := reg.Repositories[i%len(reg.Repositories)]
-		id := fmt.Sprintf("%s-%04d", kind, i)
-		commits := uint32(i%7 + 1)
-		return workspacestate.Workspace{ID: ids.WorkspaceID(id), Repo: repo.ID, Dir: repo.Dir + "/" + id, Name: id,
-			Branch: "branch/" + id, ParentBranch: "main", CreatedAt: epoch.Add(time.Duration(i) * time.Second), CommitCount: &commits}
-	}
-	for i := range 660 {
-		ws := base("merged", i)
-		at := epoch.Add(-time.Duration(i) * time.Minute)
-		ws.Finished, ws.MergedAt = true, &at
-		add(ws)
-	}
-	for i := range 500 {
-		ws := base("other", i)
-		switch {
-		case i%5 == 0:
-			backlogged := epoch
-			ws.Backlogged, ws.BackloggedAt = true, &backlogged
-		case i%5 == 1 || i%5 == 2:
-			ws.Finished = true
-		}
-		add(ws)
-	}
-	reg.View = viewstate.DefaultSidebarView
-	return reg
-}
-
-// mergedPageServer serves ListMergedWorkspaces from a real sidebar resolver
-// holding the live-shaped registry, over httptest with h2c, and answers a
-// real Connect client dialed to it.
+// mergedPageServer serves ListMergedWorkspaces from a sidebar answering every
+// page with a full one of ten rows, over httptest with h2c, and answers a real
+// Connect client dialed to it.
 func mergedPageServer(b *testing.B) zettelv1connect.ZettelClient {
 	b.Helper()
-	colors, err := vocab.LoadRenderColors("../../../proto/vocab")
-	if err != nil {
-		b.Fatalf("load render colors: %v", err)
+	log := dlog.WithoutDebug(dlog.NewTestLogger())
+	full := sidebarapi.MergedPage{Revision: 4, More: true, Omitted: 640}
+	for i := range 10 {
+		full.Rows = append(full.Rows, mergedRow(fmt.Sprintf("merged-%04d", i)))
 	}
-	surfaces := infoSurfaces{dlog.NewTestSurfaces()}
-	foot, err := footer.New(colors, surfaces)
-	if err != nil {
-		b.Fatalf("footer.New: %v", err)
-	}
-	roster, err := sidebar.New(colors, surfaces, foot)
-	if err != nil {
-		b.Fatalf("sidebar.New: %v", err)
-	}
-	reg := liveShapeRegistry()
-	dir := b.TempDir()
-	for _, ws := range reg.Workspaces {
-		if err := foot.SetWorkspaceDir(ws.ID, dir); err != nil {
-			b.Fatalf("SetWorkspaceDir: %v", err)
-		}
-	}
-	roster.SetRegistry(reg)
-	s := &server{deps: Deps{Sidebar: roster}, log: surfaces.Global()}
+	s := &server{deps: Deps{Sidebar: &fakeSidebar{page: func(sidebarapi.MergedPageQuery) (sidebarapi.MergedPage, error) { return full, nil }}}, log: log}
 	path, handler := zettelv1connect.NewZettelHandler(mergedOnly{s: s})
 	mux := http.NewServeMux()
 	mux.Handle(path, handler)
-	srv := httptest.NewServer(H2C(mux, surfaces.Global()))
+	srv := httptest.NewServer(H2C(mux, log))
 	b.Cleanup(srv.Close)
 	return zettelv1connect.NewZettelClient(h2cClient(), srv.URL)
 }
@@ -323,9 +245,10 @@ func (m mergedOnly) ListMergedWorkspaces(ctx context.Context, req *connect.Reque
 }
 
 // BenchmarkListMergedWorkspaces measures one page's round trip over the
-// real Connect transport against the live registry shape, per scope, order
-// and page, reporting each call's p50, p90 and max. Run with -benchtime=200x
-// for the owner's 200-call figure.
+// real Connect transport, per scope, order and page, reporting each call's p50,
+// p90 and max. Run with -benchtime=200x for the owner's 200-call figure. The
+// page's own resolve against the live registry shape is
+// internal/resolve/sidebar's BenchmarkMergedPage.
 func BenchmarkListMergedWorkspaces(b *testing.B) {
 	client := mergedPageServer(b)
 	orders := map[string]*zettelv1.ListMergedWorkspacesOrder{

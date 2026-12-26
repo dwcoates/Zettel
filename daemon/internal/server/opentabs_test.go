@@ -8,8 +8,6 @@ import (
 
 	"connectrpc.com/connect"
 
-	"zettel/daemon/internal/state/visibilitystate"
-	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/workspaceapi"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -155,79 +153,26 @@ func TestOpenTabsRefusesAWorkspaceItWillNotOpen(t *testing.T) {
 	}
 }
 
-func TestOpenTabsAnswersAWorkspaceThatIsNotVisibleHidden(t *testing.T) {
-	cases := []struct {
-		name    string
-		arrange func(h *harness)
-	}{
-		{name: "a backlogged workspace", arrange: func(h *harness) {
-			record := h.DB.workspaces[testWorkspaceID]
-			backloggedAt := time.Unix(1_700_000_000, 0)
-			record.Backlogged, record.BackloggedAt = true, &backloggedAt
-			h.DB.workspaces[testWorkspaceID] = record
-		}},
-		{name: "a workspace in a collapsed section", arrange: func(h *harness) {
-			record := h.DB.workspaces[testWorkspaceID]
-			record.Repo = "r"
-			h.DB.workspaces[testWorkspaceID] = record
-			h.DB.repositories = []workspacestate.Repository{{ID: "r", Folded: true, Place: 1}}
-		}},
-		{name: "a workspace in a collapsed subsection", arrange: func(h *harness) {
-			record := h.DB.workspaces[testWorkspaceID]
-			sub := ids.SubsectionID("s")
-			record.Repo, record.Subsection = "r", &sub
-			h.DB.workspaces[testWorkspaceID] = record
-			h.DB.repositories = []workspacestate.Repository{{ID: "r", Place: 1}}
-			h.DB.subsections = []workspacestate.Subsection{{ID: sub, Repo: "r", Name: "s", Place: 1, Folded: true}}
-		}},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			// Arrange
-			h := newHarness(t)
-			tc.arrange(h)
-			// The roster shows none of them (visibilitystate.Visibility).
-			h.Sidebar.setVisibility(testWorkspaceID, visibilitystate.NotVisible)
-			ctx, cancel := context.WithTimeout(context.Background(), openBound)
-			defer cancel()
-
-			// Act
-			opened := openedOf(t, openTabs(t, h, ctx, loadingPage(ref())))
-
-			// Assert
-			if opened.GetHidden() == nil {
-				t.Fatalf("opened = %v, want backlogged", opened)
-			}
-		})
-	}
-}
-
-// TestOpenTabsOpensAWorkspaceTheRosterShowsBeforeItsVisibilityIsStored pins
-// that an open decides by the roster's live visibility: the editor opens a
-// workspace the moment a push shows it, before the store's copy is written.
-func TestOpenTabsOpensAWorkspaceTheRosterShowsBeforeItsVisibilityIsStored(t *testing.T) {
-	// Arrange: the store still holds the workspace not visible.
+func TestOpenTabsAnswersAWorkspaceNothingRunsForHidden(t *testing.T) {
+	// Arrange
 	h := newHarness(t)
-	record := h.DB.workspaces[testWorkspaceID]
-	record.Visibility = visibilitystate.NotVisible
-	h.DB.workspaces[testWorkspaceID] = record
-	h.Sidebar.setVisibility(testWorkspaceID, visibilitystate.UnselectedVisible)
+	h.Withheld.ids = []ids.WorkspaceID{testWorkspaceID}
 	ctx, cancel := context.WithTimeout(context.Background(), openBound)
 	defer cancel()
 
 	// Act
-	opened := openedOf(t, openTabs(t, h, ctx, noPage(ref())))
+	opened := openedOf(t, openTabs(t, h, ctx, loadingPage(ref())))
 
 	// Assert
-	if opened.GetReady() == nil {
-		t.Fatalf("opened = %v, want ready", opened)
+	if opened.GetHidden() == nil {
+		t.Fatalf("opened = %v, want hidden", opened)
 	}
 }
 
 func TestOpenTabsEndsWithTheErrorWhenTheFoldsCannotBeRead(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.DB.listRepositoriesErr = errors.New("arranged: the store is gone")
+	h.Withheld.err = errors.New("arranged: the store is gone")
 
 	// Act
 	err := openError(t, h, noPage(ref()))

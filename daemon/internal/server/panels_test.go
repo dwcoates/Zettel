@@ -11,12 +11,11 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/topbar"
 )
 
 // panelTopbar answers a context panel and the status facts on demand.
 type panelTopbar struct {
-	topbar.Resolver
+	TopbarViews
 	panel     *frontendv1.ContextPanelView
 	facts     viewapi.StatusFacts
 	factsHeld bool

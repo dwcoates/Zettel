@@ -52,9 +52,7 @@ import (
 	"zettel/daemon/internal/classifierupdate"
 	"zettel/daemon/internal/commandcatalog"
 	"zettel/daemon/internal/creategate"
-	"zettel/daemon/internal/desktopnotify"
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/drain"
 	"zettel/daemon/internal/features"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/h2cclient"
@@ -62,34 +60,24 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycleconfig"
 	"zettel/daemon/internal/loginrpc"
-	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/metricsquery"
 	"zettel/daemon/internal/netstate"
 	"zettel/daemon/internal/opentabs"
 	"zettel/daemon/internal/pageheld"
 	"zettel/daemon/internal/popuprelay"
 	"zettel/daemon/internal/procmetrics"
-	"zettel/daemon/internal/prompthandler"
-	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/promptstage"
 	"zettel/daemon/internal/publish"
-	"zettel/daemon/internal/resolve/feed"
-	"zettel/daemon/internal/resolve/footer"
-	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/resolve/topbar"
 	"zettel/daemon/internal/resourcesclient"
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/restarttiming/restarttimingtest"
-	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/stallbeat"
-	"zettel/daemon/internal/state/workspacestate/workspacestatetest"
 	"zettel/daemon/internal/streamslot"
 	"zettel/daemon/internal/subagentmaker"
 	"zettel/daemon/internal/testcases"
 	"zettel/daemon/internal/turnlatch"
 	"zettel/daemon/internal/unconfigured/unconfiguredtest"
 	"zettel/daemon/internal/vendorspend"
-	"zettel/daemon/internal/workspace"
 )
 
 // The test doubles. Every fake EMBEDS its interface, so a method the test never
@@ -219,8 +207,6 @@ type fakeDB struct {
 	// prOwnerErr fails that read.
 	prOwners   map[linkstate.PullRequestKey]linkstate.PullRequestOwner
 	prOwnerErr error
-	// mergeQueues are the merge queues AllMergeQueues answers.
-	mergeQueues map[mergestate.RepoKey][]mergestate.MergeQueueEntry
 	// runOutputs is each merge run's stored test output, by workspace and the
 	// run's row, and runOutputErr fails its read.
 	runOutputs   map[ids.WorkspaceID]map[string]*frontendv1.FeedMergeTestsRunPaintedOutput
@@ -255,8 +241,6 @@ type fakeDB struct {
 	listWorkspacesErr error
 	// headsErr fails WorkspaceHeadsAt and WorkspaceHeadsNamed.
 	headsErr error
-	// subsections are the subsections ReadArrangement answers.
-	subsections []workspacestate.Subsection
 	// summaries are the stored workspace summaries ListWorkspaceSummaries
 	// answers; summariesErr fails that read.
 	summaries    map[ids.WorkspaceID]workspacestate.WorkspaceSummary
@@ -522,23 +506,6 @@ func (f *fakeDB) ReadRegistry(context.Context) (workspacestate.Registry, error) 
 	return out, nil
 }
 
-// ReadArrangement answers the seeded workspaces, repositories and
-// subsections as one snapshot, failing with listRepositoriesErr: the folds
-// OpenTabs reads come from it (bringup.OnlyVisible).
-func (f *fakeDB) ReadArrangement(context.Context) (viewstate.Arrangement, error) {
-	if f.listRepositoriesErr != nil {
-		return viewstate.Arrangement{}, f.listRepositoriesErr
-	}
-	workspaces := make([]workspacestate.Workspace, 0, len(f.workspaces))
-	for _, ws := range f.workspaces {
-		workspaces = append(workspaces, ws)
-	}
-	// THE STORE ALWAYS HOLDS EVERY SPACE'S LEAD (wsm's spaces.go), so the
-	// arrangement carries the ones the seeded workspaces leave out.
-	return viewstate.Arrangement{Workspaces: workspaces, Repositories: f.repositories, Subsections: f.subsections,
-		SpaceLeads: workspacestatetest.SpaceLeads(workspaces, f.repositories, f.subsections)}, nil
-}
-
 // MergeTestsRunOutput answers the seeded output of a merge's run.
 func (f *fakeDB) MergeTestsRunOutput(_ context.Context, ws ids.WorkspaceID, row string) (*frontendv1.FeedMergeTestsRunPaintedOutput, bool, error) {
 	if f.runOutputErr != nil {
@@ -546,12 +513,6 @@ func (f *fakeDB) MergeTestsRunOutput(_ context.Context, ws ids.WorkspaceID, row 
 	}
 	output, found := f.runOutputs[ws][row]
 	return output, found, nil
-}
-
-// AllMergeQueues answers the seeded merge queues: whether a workspace has a
-// merge queued decides whether it runs (workspacestate.Workspace.Runs).
-func (f *fakeDB) AllMergeQueues(context.Context) (map[mergestate.RepoKey][]mergestate.MergeQueueEntry, error) {
-	return f.mergeQueues, nil
 }
 
 // Turn answers the turn with its seeded start time, or turnStartedErr when
@@ -692,7 +653,7 @@ type fakeVerbs struct {
 	republishErr error
 	// follows answers every LinkFollowsOf.
 	follows workspaceapi.LinkFollows
-	workspace.Verbs
+	WorkspaceVerbs
 	// api answers the agent API's verbs.
 	api agentAPI
 
@@ -1621,7 +1582,7 @@ func (f *fakeVerbs) UpdateQuestionDraft(_ context.Context, _ ids.WorkspaceID, as
 // handed, so a reply-to-a-past-response test can assert the daemon prepended
 // the referenced response before delivery.
 type fakePrompts struct {
-	prompthandler.Handler
+	PromptHandler
 	outcome  promptapi.Outcome
 	err      error
 	lastSaid *conversationv1.UserSaid
@@ -1776,7 +1737,7 @@ func (f *fakeTurns) await(_ context.Context, _ ids.WorkspaceID, turn ids.TurnID)
 
 // fakeQueue answers the three held-prompt verbs and the edit's steps.
 type fakeQueue struct {
-	promptqueue.Queue
+	PromptQueue
 	releaseErr error
 	dropErr    error
 	released   []ids.TurnID
@@ -1952,7 +1913,7 @@ type fakeMerge struct {
 	productionResumeScopes []mergeapi.RepositoryScope
 	productionPaused       mergeapi.ProductionPaused
 	productionPauseErr     error
-	merge.Orchestrator
+	MergeQueue
 	// entered is every run put under the test service's hold; enterErr refuses
 	// them, and restarts cuts each as a restart of the service does.
 	entered  []string
@@ -2459,7 +2420,7 @@ func (f *fakeMerge) FinishRemediation(_ context.Context, ws ids.WorkspaceID, _ *
 
 // fakeDrain answers the schedule verbs and records what it was handed.
 type fakeDrain struct {
-	drain.Controller
+	ShutdownSchedule
 	scheduled []deploystate.DrainSchedule
 	cancelErr error
 	nowReason *zettelv1.DrainReason
@@ -2485,7 +2446,7 @@ func (f *fakeDrain) ShutdownNow(_ context.Context, reason *zettelv1.DrainReason)
 
 // fakeRollout answers the two adoption calls.
 type fakeRollout struct {
-	rollout.Controller
+	Rollout
 	adoptHostErr error
 	adoptWebErr  error
 	// accepted records each AcceptHanded as "WS from OUTGOING host=H web=W",
@@ -2747,7 +2708,7 @@ func (f *fakeLogin) Close(context.Context, ids.WorkspaceID) error { return f.clo
 
 // fakeFeed answers the page and tail seams.
 type fakeFeed struct {
-	feed.Resolver
+	FeedViews
 	// targets is the response row each label targets (ComposerTargets),
 	// keyed by label; a missing label targets nothing. targetReplies records
 	// the reply each ComposerTargets call was asked for, in order.
@@ -3137,7 +3098,7 @@ func (t *fakeTail) Token() *zettelv1.FeedWatchToken { return t.token }
 // fakeFooter, fakeTopbar and fakeSidebar each own one topic per
 // workspace, which is exactly the publisher seam the handlers subscribe to.
 type fakeFooter struct {
-	footer.Resolver
+	FooterViews
 	topic publish.Topic[*frontendv1.FooterView]
 
 	// faults are the faults the server opened on the footer.
@@ -3234,7 +3195,7 @@ func (p *participantRecorder) await(t *testing.T) participantEdge {
 }
 
 type fakeTopbar struct {
-	topbar.Resolver
+	TopbarViews
 	topic publish.Topic[*frontendv1.TopbarView]
 
 	// contextWindow is what ContextWindow answers for every workspace.
@@ -3272,7 +3233,7 @@ type fakeSidebar struct {
 	// test may change while the server reads it, under visibilityMu.
 	visibilityMu sync.Mutex
 	visibility   map[ids.WorkspaceID]visibilitystate.Visibility
-	sidebar.Resolver
+	SidebarViews
 	topic publish.Topic[*frontendv1.RosterPush]
 	// revision is what Revision answers.
 	revision uint64
@@ -3458,6 +3419,8 @@ type harness struct {
 	EditorInstances  *fakeEditorInstances
 	// Opens is the REAL OpenTabs coordinator over the fakes in OpenWorld.
 	Opens *opentabs.Coordinator
+	// Withheld names the workspaces the daemon runs nothing for.
+	Withheld *fakeWithheld
 	// StallBeat and Pages record what the server hands its two web-process
 	// detectors.
 	StallBeat   *fakeStallBeat
@@ -3512,7 +3475,7 @@ type harness struct {
 // records every claim, forget and notify.
 type fakeBanners struct {
 	// focus is Emacs's desktop focus, attached by an Emacs WatchDaemon stream.
-	focus *desktopnotify.Focus
+	focus *fakeFocus
 
 	mu      sync.Mutex
 	claim   hostapi.Claim
@@ -3527,13 +3490,56 @@ type fakeBanners struct {
 	clickedWS []ids.WorkspaceID
 }
 
+// fakeFocus is Emacs's desktop focus kept as the notifier keeps it: scoped to
+// one stream, a later stream superseding an earlier one, unfocused while none
+// stands.
+type fakeFocus struct{ slot streamslot.Slot[bool] }
+
+func (f *fakeFocus) Attach(focused bool) (release func()) {
+	generation, _ := f.slot.Attach(focused)
+	return func() { f.slot.Release(generation) }
+}
+
+func (f *fakeFocus) Report(focused bool) (gained bool, err error) {
+	previous, _, attached := f.slot.Update(focused)
+	if !attached {
+		return false, hostapi.ErrNoEmacsStream
+	}
+	return focused && !previous, nil
+}
+
+func (f *fakeFocus) Focused() bool {
+	focused, attached := f.slot.Get()
+	return attached && focused
+}
+
+// fakeWithheld is Deps.Withheld naming the workspaces a test withholds, or
+// failing as the read of the folds does.
+type fakeWithheld struct {
+	ids []ids.WorkspaceID
+	err error
+}
+
+func (f *fakeWithheld) of(_ context.Context, records []workspacestate.Workspace) ([]workspacestate.Workspace, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	var withheld []workspacestate.Workspace
+	for _, record := range records {
+		if slices.Contains(f.ids, record.ID) {
+			withheld = append(withheld, record)
+		}
+	}
+	return withheld, nil
+}
+
 // fakeNotify is one Notify a fakeBanners was handed.
 type fakeNotify struct {
 	ws      ids.WorkspaceID
 	message string
 }
 
-func (b *fakeBanners) Focus() *desktopnotify.Focus { return b.focus }
+func (b *fakeBanners) Focus() EditorFocus { return b.focus }
 
 func (b *fakeBanners) Notify(ws ids.WorkspaceID, message string) hostapi.Decision {
 	b.mu.Lock()
@@ -3645,7 +3651,7 @@ func newHarness(t *testing.T, opts ...option) *harness {
 		Gathers:      &fakeGathers{},
 		Surfaces:     &fakeSurfaces{},
 		Emacs:        &fakeEmacsMeasure{},
-		Banners:      &fakeBanners{focus: desktopnotify.NewFocus(dlog.NewTestLogger())},
+		Banners:      &fakeBanners{focus: &fakeFocus{}},
 		WebappDist:   dist,
 
 		PersistentWifi:       &fakePersistentWifi{},
@@ -3686,6 +3692,7 @@ func newHarness(t *testing.T, opts ...option) *harness {
 		t.Fatalf("opentabs.New: %v", err)
 	}
 	h.Opens = opens
+	h.Withheld = &fakeWithheld{}
 
 	h.Tests = &fakeTests{}
 	h.TestService = &fakeRedundancyTests{run: "r1"}
@@ -3771,6 +3778,7 @@ func newHarness(t *testing.T, opts ...option) *harness {
 		ClassifierPrompt:     h.ClassifierPrompt,
 		EditorInstances:      h.EditorInstances,
 		Opens:                h.Opens,
+		Withheld:             h.Withheld.of,
 		StallBeat:            h.StallBeat,
 		Pages:                h.Pages,
 		WebappDist:           dist,
@@ -4664,7 +4672,7 @@ func (f *fakeEmacsMeasure) all() []string {
 	return append([]string(nil), f.events...)
 }
 
-// fakeImageSources is feed.ImageSources answering what a test scripts: a
+// fakeImageSources is FeedImages answering what a test scripts: a
 // composer image resolves to `resolved` unless `composerErr` is set, and a
 // drawn image is accepted unless `drawnErr` is set.
 type fakeImageSources struct {
@@ -5212,7 +5220,7 @@ func (f *fakeForkPoints) LocalProbeForkPoint(context.Context, dlog.Logger, ids.W
 	return f.probeErr
 }
 
-func (f *fakeForkPoints) LocalAwaitForkable(ctx context.Context, _ dlog.Logger, _ ids.WorkspaceID, _ workspace.TurnEnds) error {
+func (f *fakeForkPoints) LocalAwaitForkable(ctx context.Context, _ dlog.Logger, _ ids.WorkspaceID, _ workspaceapi.TurnEnds) error {
 	if f.waiting != nil {
 		close(f.waiting)
 	}

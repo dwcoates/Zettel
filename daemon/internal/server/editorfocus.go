@@ -9,7 +9,6 @@ import (
 	"zettel/daemon/internal/hostapi"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/desktopnotify"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 )
@@ -23,7 +22,7 @@ const opEditorFocus = "daemon.server.report_editor_focus"
 type Banners interface {
 	// Focus is Emacs's desktop focus, the one every banner is decided on. The
 	// server is handed no other, so the focus it moves is the banners' own.
-	Focus() *desktopnotify.Focus
+	Focus() EditorFocus
 	// Claim answers the newest held banner and lets go of every banner held.
 	Claim() hostapi.Claim
 	// Forget lets go of every held banner, for reason.

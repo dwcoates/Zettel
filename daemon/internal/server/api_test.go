@@ -96,6 +96,23 @@ func TestNewRefusesMissingLoudFaults(t *testing.T) {
 	}
 }
 
+// TestNewRefusesAMissingWithheldFilter pins that the filter of the workspaces
+// nothing runs for is required: without it OpenTabs would wait on pages of
+// workspaces the daemon never brings up.
+func TestNewRefusesAMissingWithheldFilter(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	deps := h.withoutDep(func(d *Deps) { d.Withheld = nil })
+
+	// Act.
+	_, err := New(deps)
+
+	// Assert.
+	if err == nil || !strings.Contains(err.Error(), "the filter of the workspaces nothing runs for") {
+		t.Fatalf("New = %v, want the refusal naming the filter", err)
+	}
+}
+
 // TestNewRefusesAMissingHostSleep pins that the host's sleep is required: an
 // editor stall across one would otherwise be recorded as minutes of stall.
 func TestNewRefusesAMissingHostSleep(t *testing.T) {
