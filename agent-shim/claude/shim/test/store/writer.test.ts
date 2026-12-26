@@ -725,6 +725,41 @@ describe("the bounded retry buffer", () => {
     expect(faults.map((fault) => fault.kind.case)).toContain("storeUnreachable");
   });
 
+  it("sends a batch the store did not answer in time again, under the number it had", async () => {
+    // Arrange. The first send runs into the limit; the store answers the next.
+    const sent: storev1.WriteBatchRequest[] = [];
+    const unanswered = "the store did not answer WriteBatch within 12000 ms";
+    const plane = createPersistence({
+      restateStart: () => undefined,
+      client: stubClient({
+        writeBatch: (request) => {
+          sent.push(request);
+          if (sent.length === 1) return Promise.reject(new Error(unanswered));
+          return Promise.resolve(
+            create(storev1.WriteBatchResponseSchema, {
+              result: { case: "success", value: create(storev1.WriteBatchSuccessSchema, {}) },
+            }),
+          );
+        },
+      }),
+      producer: PRODUCER,
+      nowMs: () => 1_000,
+      sleep: () => Promise.resolve(),
+    });
+    const before = logSinkMark();
+
+    // Act.
+    plane.write([readEntry(BOOK, "unit-1", "/tmp/a")]);
+    await plane.flush();
+
+    // Assert.
+    expect(sent.map((request) => request.writerBatch?.number)).toEqual([1n, 1n]);
+    expect(sent[1]?.writerBatch?.writerId).toBe(sent[0]?.writerBatch?.writerId);
+    expect(
+      logRecordsSince(before).some((entry) => entry.level === "warn" && entry.context?.detail === unanswered),
+    ).toBe(true);
+  });
+
   it("drops NOTHING when the store stays down past the schedule: the held row lands once it answers", async () => {
     // Arrange. The whole schedule fails, so the failure is declared persistent.
     const { store: fake, persistence: plane, release } = await persistence("exhausted-held");
