@@ -103,13 +103,18 @@ type rejectedName struct {
 // separate mechanism, only with more to go on, and a fork whose prompt is
 // blank is named from the conversation alone.
 //
-// The answer is VALIDATED, never repaired. A rejected answer is handed back
-// to the model to shorten (BriefWorkspaceNameShorten); a call that did not
-// answer at all is asked the naming question again. Once both attempts are
+// READY is the process started while the work was typed, nil for none: the
+// first attempt asks it (askName).
+//
+// The answer is VALIDATED, never repaired: it offers a name and a shorter
+// second, and the first of them that keeps the rule is taken (pickName). A
+// rejected answer is handed back to the model to shorten
+// (BriefWorkspaceNameShorten); a call that did not answer at all is asked the
+// naming question again. Once both attempts are
 // spent, the LAST answer that had the slug's shape is taken even over the
 // limits; only when no attempt produced one is it a namingFailure the caller
 // turns into the create's refusal.
-func (v *verbs) mintName(ctx context.Context, log dlog.Logger, repoDir, prompt, conversation string) (string, error) {
+func (v *verbs) mintName(ctx context.Context, log dlog.Logger, repoDir string, ready *readyNaming, prompt, conversation string) (string, error) {
 	if v.deps.Headless == nil {
 		return "", &namingFailure{
 			Cause:    headless.CauseNoBinary,
@@ -150,14 +155,7 @@ func (v *verbs) mintName(ctx context.Context, log dlog.Logger, repoDir, prompt, 
 		})
 		log.Debug(opNaming, "the naming prompt", dlog.Context{"prompt": question, "attempt": attempt})
 
-		resp, err := v.deps.Headless.Run(ctx, headless.Request{
-			Kind:      headless.KindInference,
-			Site:      NamingSite,
-			Model:     headless.ModelHaiku,
-			ConfigDir: configDir,
-			Prompt:    question,
-			Timeout:   NamingTimeout,
-		})
+		resp, process, err := v.askName(ctx, ready, namingRequest(configDir, question))
 		if err != nil {
 			cause := headless.CauseOf(err)
 			// A CALL THE NETWORK BLOCKED IS NOT RETRIED INTO THE OUTAGE, and it
@@ -181,6 +179,7 @@ func (v *verbs) mintName(ctx context.Context, log dlog.Logger, repoDir, prompt, 
 				fields["network"] = false
 				fields["network_detail"] = verdict.Detail
 			}
+			fields["process"] = process
 			last = namingFailure{Cause: cause, Detail: err.Error(), Attempts: uint32(attempt)}
 			fields["cause"], fields["detail"], fields["attempt"] = last.Cause, last.Detail, attempt
 			log.Info(opNaming, "the workspace naming call did not answer", fields)
@@ -196,8 +195,9 @@ func (v *verbs) mintName(ctx context.Context, log dlog.Logger, repoDir, prompt, 
 			continue
 		}
 
-		answer := strings.TrimSpace(resp.Text)
-		if err := ValidateSlug(answer); err != nil {
+		picked := pickName(resp.Text)
+		answer := picked.name
+		if err := picked.broken; err != nil {
 			last = namingFailure{
 				Cause: NamingCauseInvalidAnswer, Detail: err.Error(),
 				Attempts: uint32(attempt), Answer: answer,
@@ -207,6 +207,7 @@ func (v *verbs) mintName(ctx context.Context, log dlog.Logger, repoDir, prompt, 
 			}
 			log.Info(opNaming, "the naming answer did not validate", dlog.Context{
 				"answer": answer, "reason": err.Error(), "attempt": attempt, "well_shaped": settle == answer,
+				"process": process,
 			})
 			rejected = &rejectedName{answer: answer, reason: err}
 			continue
@@ -214,7 +215,8 @@ func (v *verbs) mintName(ctx context.Context, log dlog.Logger, repoDir, prompt, 
 
 		log.Info(opNaming, "the workspace naming call answered", dlog.Context{
 			"model": headless.ModelHaiku, "duration_ms": resp.Duration.Milliseconds(),
-			"name": answer, "attempt": attempt,
+			"name": answer, "attempt": attempt, "process": process,
+			"passed_over": picked.passedOver, "passed_over_reason": picked.passedOverReason,
 		})
 		return answer, nil
 	}
@@ -233,6 +235,49 @@ func (v *verbs) mintName(ctx context.Context, log dlog.Logger, repoDir, prompt, 
 	})
 	failure := last
 	return "", &failure
+}
+
+// pickedName is what a naming answer came to.
+type pickedName struct {
+	name string
+	// broken is what name breaks of the naming rule, nil for a legal one.
+	broken error
+	// passedOver is the first name when a legal second was taken in its place,
+	// and passedOverReason what it breaks; both empty otherwise.
+	passedOver, passedOverReason string
+}
+
+// pickName takes the name out of a naming answer: the first of its two lines
+// that keeps the naming rule, and with neither the one a retry is to shorten.
+//
+// THE BRIEF ASKS FOR A NAME AND A SHORTER SECOND, because the model counts
+// words badly and a name of five would otherwise cost a whole second call.
+// MEASURED 2026-12-24 on 103 real commissions: asked for one name, 9 answers
+// were over the limit (17 once the rule's own examples were counted right);
+// asked for two, 3 first names were, and every second name kept the rule.
+// An answer of more lines than two is prose, not names, and is judged whole.
+//
+// WITH NEITHER LEGAL the second is kept when it has the slug's shape, since it
+// is the shorter and may be taken over the limits once the retry is spent
+// (mintName); the first otherwise.
+func pickName(answer string) pickedName {
+	answer = strings.TrimSpace(answer)
+	lines := strings.FieldsFunc(answer, func(r rune) bool { return r == '\n' || r == '\r' })
+	if len(lines) != 2 {
+		return pickedName{name: answer, broken: ValidateSlug(answer)}
+	}
+	first, second := strings.TrimSpace(lines[0]), strings.TrimSpace(lines[1])
+	broken := ValidateSlug(first)
+	if broken == nil {
+		return pickedName{name: first}
+	}
+	if ValidateSlugShape(second) != nil {
+		return pickedName{name: first, broken: broken}
+	}
+	if over := ValidateSlug(second); over != nil {
+		return pickedName{name: second, broken: over}
+	}
+	return pickedName{name: second, passedOver: first, passedOverReason: broken.Error()}
 }
 
 // namingQuestion composes one attempt's question: the naming brief spliced

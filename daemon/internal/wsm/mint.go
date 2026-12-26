@@ -55,6 +55,10 @@ func NewVendorSessionID() string { return uuid.New().String() }
 // distinguishes them; it is the daemon's own, never the vendor's.
 func NewHostSessionID() string { return mint() }
 
+// NewSummaryID mints the name of one summary asked of a shim
+// (shim.v1.SummarizeConversationRequest.summary_id).
+func NewSummaryID() string { return mint() }
+
 // NewTaskID mints a task identity.
 func NewTaskID() ids.TaskID { return ids.TaskID(mint()) }
 

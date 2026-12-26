@@ -77,8 +77,17 @@ CONSEQUENCES.
   so `compaction_failed` answers and the vendor-start retry loop are unchanged.
   Every retry of a start retries its summary too, which matches the old
   behavior (the old `StartSession` re-ran `compact` on every attempt).
-- The summarizer still runs inside the vendor-start slot the start holds
-  (`vendorstart.go`), so the concurrency cap covers summarizers as before.
+- The summarizer's process starts inside the vendor-start slot the start holds
+  (`vendorstart.go`), so the concurrency cap covers it. Since 2026-12-24 the
+  slot is given to the next start in line while the model writes, once the shim
+  states `conversation.v1.SessionUpdate.summarizer_running`, and is taken back
+  before the start's next summary or its session (`summarize.go`
+  `yieldSlotWhileSummarizing`). The later parts of a conversation too long for
+  one call therefore start their processes outside the cap.
+- `summarizer_running` names its summary by the request's `summary_id`. A start
+  whose caller left leaves its summary running on the shim the next start
+  reuses, and the daemon's watch opens before it asks, so an unnamed statement
+  could be read as the new summary's and give its slot away too early.
 - A pay answer whose start carries an owed summary can now be taken by a
   parked conversation's bridge, since the summary is the daemon's to deliver
   and the bridge's start writes nothing of it. `promoteParked` no longer needs

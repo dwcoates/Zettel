@@ -128,6 +128,14 @@ func (s *server) CreateWorkspace(
 	req *connect.Request[zettelv1.CreateWorkspaceRequest],
 ) (*connect.Response[zettelv1.CreateWorkspaceResponse], error) {
 	const rpc = "CreateWorkspace"
+	// A CREATE REFUSED BEFORE IT IS ENTERED asks for no name, so the process
+	// started for its prompt is ended here; one entered ends its own.
+	entered := false
+	defer func() {
+		if prompt := req.Msg.GetCreatePrompt().GetId(); prompt != "" && !entered {
+			s.deps.Verbs.UnreadyNaming(prompt)
+		}
+	}()
 	if err := validateCreateWorkspaceRequest(req.Msg); err != nil {
 		return nil, err
 	}
@@ -222,6 +230,7 @@ func (s *server) CreateWorkspace(
 				dlog.Context{"selected": spec.ContextSelection != nil})
 		}
 	}
+	spec.CreatePrompt = req.Msg.GetCreatePrompt().GetId()
 	if req.Msg.Model != nil {
 		spec.Model = req.Msg.GetModel()
 	}
@@ -250,6 +259,7 @@ func (s *server) CreateWorkspace(
 		return answer(resp, s.refuseUnadmitted(rpc, resp, err))
 	}
 	bgCtx, cancel := s.backgroundContext(admitted)
+	entered = true
 
 	// OPTION B: a create that carries an op_id is ACKED NOW and worked in the
 	// background. The rpc returns at once so a slow naming call or worktree add
@@ -1853,6 +1863,37 @@ func (s *server) ValidateWorkspaceName(
 	return connect.NewResponse(&zettelv1.ValidateWorkspaceNameResponse{
 		Result: &zettelv1.ValidateWorkspaceNameResponse_Success{Success: success},
 	}), nil
+}
+
+// ReportCreatePrompt tells the verbs the user opened a create prompt, or closed
+// it with nothing to name, so the naming call's process is started while they
+// type (workspace.Verbs.ReadyNaming).
+func (s *server) ReportCreatePrompt(
+	ctx context.Context,
+	req *connect.Request[zettelv1.ReportCreatePromptRequest],
+) (*connect.Response[zettelv1.ReportCreatePromptResponse], error) {
+	const rpc = "ReportCreatePrompt"
+	if err := validateReportCreatePromptRequest(req.Msg); err != nil {
+		return nil, err
+	}
+	resp := &zettelv1.ReportCreatePromptResponse{}
+	prompt := req.Msg.GetPrompt().GetId()
+	switch event := req.Msg.GetEvent().(type) {
+	case *zettelv1.ReportCreatePromptRequest_Opened:
+		repository, cerr, done := s.resolveRepository(ctx, rpc, resp, event.Opened.GetRepository())
+		if done {
+			return answer(resp, cerr)
+		}
+		if err := s.deps.Verbs.ReadyNaming(repository.Dir, prompt); err != nil {
+			return nil, fail(s.log, rpc, err)
+		}
+	case *zettelv1.ReportCreatePromptRequest_Closed:
+		s.deps.Verbs.UnreadyNaming(prompt)
+	default:
+		panic(fmt.Sprintf("ReportCreatePrompt: the event %T passed validation", event))
+	}
+	resp.Result = &zettelv1.ReportCreatePromptResponse_Success{Success: &zettelv1.ReportCreatePromptSuccess{}}
+	return connect.NewResponse(resp), nil
 }
 
 // ListCreationModels answers the models a create in a repository may name:

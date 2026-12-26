@@ -69,7 +69,11 @@ type SummarizeConversationRequest struct {
 	//
 	//	*SummarizeConversationRequest_Compact
 	//	*SummarizeConversationRequest_Carry
-	Use           isSummarizeConversationRequest_Use `protobuf_oneof:"use"`
+	Use isSummarizeConversationRequest_Use `protobuf_oneof:"use"`
+	// The caller's own name for this summary, unique among all it asks for:
+	// conversation.v1.SessionSummarizerRunning carries it back. Empty is a caller
+	// that does not follow the summarizer's start, and nothing is stated for it.
+	SummaryId     string `protobuf:"bytes,6,opt,name=summary_id,json=summaryId,proto3" json:"summary_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -148,6 +152,13 @@ func (x *SummarizeConversationRequest) GetCarry() *SummarizeConversationCarry {
 		}
 	}
 	return nil
+}
+
+func (x *SummarizeConversationRequest) GetSummaryId() string {
+	if x != nil {
+		return x.SummaryId
+	}
+	return ""
 }
 
 type isSummarizeConversationRequest_Use interface {
@@ -680,7 +691,7 @@ var File_shim_v1_endpoint_summarize_conversation_proto protoreflect.FileDescript
 
 const file_shim_v1_endpoint_summarize_conversation_proto_rawDesc = "" +
 	"\n" +
-	"-shim/v1/endpoint_summarize_conversation.proto\x12\ashim.v1\x1a\x1dconversation/v1/session.proto\x1a\x1aconversation/v1/turn.proto\x1a$shim/v1/endpoint_start_session.proto\"\xc4\x02\n" +
+	"-shim/v1/endpoint_summarize_conversation.proto\x12\ashim.v1\x1a\x1dconversation/v1/session.proto\x1a\x1aconversation/v1/turn.proto\x1a$shim/v1/endpoint_start_session.proto\"\xe3\x02\n" +
 	"\x1cSummarizeConversationRequest\x12%\n" +
 	"\x0eworkspace_name\x18\x01 \x01(\tR\rworkspaceName\x121\n" +
 	"\aprofile\x18\x02 \x01(\v2\x17.shim.v1.SessionProfileR\aprofile\x12C\n" +
@@ -688,7 +699,9 @@ const file_shim_v1_endpoint_summarize_conversation_proto_rawDesc = "" +
 	"summarizer\x18\x03 \x01(\v2#.conversation.v1.SessionColdCompactR\n" +
 	"summarizer\x12A\n" +
 	"\acompact\x18\x04 \x01(\v2%.shim.v1.SummarizeConversationCompactH\x00R\acompact\x12;\n" +
-	"\x05carry\x18\x05 \x01(\v2#.shim.v1.SummarizeConversationCarryH\x00R\x05carryB\x05\n" +
+	"\x05carry\x18\x05 \x01(\v2#.shim.v1.SummarizeConversationCarryH\x00R\x05carry\x12\x1d\n" +
+	"\n" +
+	"summary_id\x18\x06 \x01(\tR\tsummaryIdB\x05\n" +
 	"\x03use\"\x8f\x01\n" +
 	"\x1cSummarizeConversationCompact\x12*\n" +
 	"\x11vendor_session_id\x18\x01 \x01(\tR\x0fvendorSessionId\x12C\n" +

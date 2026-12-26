@@ -14,6 +14,7 @@ import (
 	"zettel/daemon/internal/ctxend"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
+	"zettel/daemon/internal/headless"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/keyedmutex"
 	"zettel/daemon/internal/promptqueue"
@@ -91,6 +92,9 @@ type verbs struct {
 	startBound *startBindings
 	// mintSelection mints each select's id (wsm.NewSelectionID).
 	mintSelection func() string
+	// naming is the process ready to name the workspace the user is typing a
+	// create prompt for (namingready.go), nil in a build with no headless calls.
+	naming *headless.Standby[string]
 	// names are the workspace names claimed in this process (mergenames.go).
 	names nameClaims
 	// pending is the pending-create set: every create running or held for

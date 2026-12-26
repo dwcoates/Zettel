@@ -158,6 +158,41 @@ describe("asking a side query", () => {
   });
 });
 
+describe("telling that the side query's process opened", () => {
+  /** How many times the caller was told, for a query that streamed EMITS. */
+  async function toldBy(emits: readonly Parameters<ScriptedQuery["emit"]>[0][]): Promise<number> {
+    const query = new ScriptedQuery();
+    for (const message of emits) query.emit(message);
+    let told = 0;
+    await askSideQuery(scripted(query).build, "question", spendOf(), () => (told += 1));
+    return told;
+  }
+
+  it("is told once, however often the vendor restates its opening", async () => {
+    // Arrange, Act
+    const told = await toldBy([initMessage({}), initMessage({}), resultMessage()]);
+    // Assert
+    expect(told).toBe(1);
+  });
+
+  it("is told nothing of a query that answered before any opening", async () => {
+    // Arrange, Act
+    const told = await toldBy([resultMessage()]);
+    // Assert
+    expect(told).toBe(0);
+  });
+
+  it("is told before the answer", async () => {
+    // Arrange: the query says no more than its opening until the caller is told.
+    const query = new ScriptedQuery();
+    query.emit(initMessage({}));
+    // Act
+    const asked = await askSideQuery(scripted(query).build, "question", spendOf(), () => query.emit(resultMessage()));
+    // Assert
+    expect(asked.kind).toBe("answered");
+  });
+});
+
 describe("the side query's call sites", () => {
   it("builds every query but the live one inside a side query", () => {
     // Arrange

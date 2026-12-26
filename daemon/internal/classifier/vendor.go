@@ -81,10 +81,10 @@ func newVendorRun(guard envc.VendorGuard, runner headless.Runner, promptsDir str
 }
 
 // vendorJudge is the routing judge: a vendor run, asked of a process started
-// ahead of the prompt when one waits (standby).
+// ahead of the prompt when one waits (newReady).
 type vendorJudge struct {
 	vendorRun
-	ready *standby
+	ready *headless.Standby[ids.TurnID]
 }
 
 // newVendorJudge builds the production judge.
@@ -97,18 +97,22 @@ func newVendorJudge(guard envc.VendorGuard, runner headless.Preparer, promptsDir
 	}
 	return &vendorJudge{
 		vendorRun: newVendorRun(guard, runner, promptsDir),
-		ready:     &standby{prepare: prepare, log: log, clock: sched},
+		ready:     newReady(prepare, log, sched),
 	}
 }
 
 // Prepare implements Judge.
-func (j *vendorJudge) Prepare(ws ids.WorkspaceID, turn ids.TurnID) { j.ready.start(ws, turn) }
+func (j *vendorJudge) Prepare(ws ids.WorkspaceID, turn ids.TurnID) {
+	j.ready.Start(turn, "", dlog.Context{dlog.KeyWorkspaceID: string(ws), "turn": string(turn)})
+}
 
 // Unprepare implements Judge.
-func (j *vendorJudge) Unprepare(turn ids.TurnID) { j.ready.turnClosed(turn) }
+func (j *vendorJudge) Unprepare(turn ids.TurnID) {
+	j.ready.Drop(turn, "the running turn closed")
+}
 
 // Close implements Judge.
-func (j *vendorJudge) Close() { j.ready.close() }
+func (j *vendorJudge) Close() { j.ready.Close() }
 
 func (j *vendorJudge) Judge(ctx context.Context, running, incoming string) (Verdict, error) {
 	if ExplicitInterrupt(incoming) {
@@ -160,7 +164,7 @@ func (j *vendorJudge) Judge(ctx context.Context, running, incoming string) (Verd
 func (j *vendorJudge) ask(ctx context.Context, question string) (string, Process, error) {
 	ctx, done := clock.System{}.WithTimeout(ctx, RunTimeout)
 	defer done()
-	if ready := j.ready.take(); ready != nil {
+	if ready := j.ready.Take(); ready != nil {
 		resp, err := ready.Ask(ctx, question)
 		if !errors.Is(err, headless.ErrEndedUnasked) {
 			return resp.Text, ProcessReady, err

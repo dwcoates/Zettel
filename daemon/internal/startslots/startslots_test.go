@@ -246,3 +246,269 @@ func TestAnAcquireWhoseContextAlreadyEndedAnswersItsCause(t *testing.T) {
 		t.Fatalf("Acquire = %v, want the context's cause", err)
 	}
 }
+
+func TestAStepAsideLetsTheNextInLineStart(t *testing.T) {
+	// Arrange.
+	p, lined := lineWatch(1)
+	p.TryAcquire("a")
+	got := make(chan error, 1)
+	go func() {
+		_, err := p.Acquire(context.Background(), "b")
+		got <- err
+	}()
+	<-lined
+
+	// Act.
+	stepped := p.StepAside("a")
+
+	// Assert.
+	if err := <-got; !stepped || err != nil || !p.Holds("b") || p.Holds("a") {
+		t.Fatalf("StepAside = %v, b's Acquire = %v, a holds %v, b holds %v; want the slot to be b's", stepped, err, p.Holds("a"), p.Holds("b"))
+	}
+}
+
+func TestAStepAsideThatHoldsNoSlotFreesNone(t *testing.T) {
+	tests := []struct {
+		name    string
+		arrange func(p *Pool)
+	}{
+		{name: "a workspace that never held one", arrange: func(*Pool) {}},
+		{name: "a workspace already aside", arrange: func(p *Pool) { p.TryAcquire("a"); p.StepAside("a") }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			p := New(2)
+			p.TryAcquire("other")
+			tt.arrange(p)
+
+			// Act.
+			stepped := p.StepAside("a")
+
+			// Assert.
+			if stepped || p.held != 1 {
+				t.Fatalf("StepAside = %v with %d held, want nothing freed beside the other's slot", stepped, p.held)
+			}
+		})
+	}
+}
+
+func TestAStepBackTakesAFreeSlotAtOnce(t *testing.T) {
+	// Arrange.
+	p := New(1)
+	p.TryAcquire("a")
+	p.StepAside("a")
+
+	// Act.
+	err := p.StepBack(context.Background(), "a")
+
+	// Assert.
+	if err != nil || !p.Holds("a") || p.held != 1 {
+		t.Fatalf("StepBack = %v, holds %v with %d held; want a's one slot back", err, p.Holds("a"), p.held)
+	}
+}
+
+func TestAStepBackOfAWorkspaceNotAsideTakesNothing(t *testing.T) {
+	tests := []struct {
+		name     string
+		arrange  func(p *Pool)
+		wantHeld int
+	}{
+		{name: "one that holds its slot", arrange: func(p *Pool) { p.TryAcquire("a") }, wantHeld: 1},
+		{name: "one that holds nothing", arrange: func(*Pool) {}, wantHeld: 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			p := New(2)
+			tt.arrange(p)
+
+			// Act.
+			err := p.StepBack(context.Background(), "a")
+
+			// Assert.
+			if err != nil || p.held != tt.wantHeld {
+				t.Fatalf("StepBack = %v with %d held, want %d", err, p.held, tt.wantHeld)
+			}
+		})
+	}
+}
+
+func TestAStepBackIsServedBeforeTheLine(t *testing.T) {
+	// Arrange: b took a's slot, and c waits for one when a steps back.
+	p, lined := lineWatch(1)
+	p.TryAcquire("a")
+	p.StepAside("a")
+	releaseB, _ := p.TryAcquire("b")
+	p.Notify("c", func(Release) {})
+	got := make(chan error, 1)
+	go func() { got <- p.StepBack(context.Background(), "a") }()
+	<-lined
+
+	// Act.
+	releaseB()
+
+	// Assert.
+	if err := <-got; err != nil || !p.Holds("a") || p.Waiting() != 1 {
+		t.Fatalf("StepBack = %v, a holds %v with %d waiting; want a served and c still in line", err, p.Holds("a"), p.Waiting())
+	}
+}
+
+func TestAnAcquireOfAnAsideWorkspaceStepsItBackUnderItsOwnersRelease(t *testing.T) {
+	// Arrange: the shape of a shim replacement, whose hold covers the start.
+	p := New(1)
+	ownersRelease, _ := p.TryAcquire("a")
+	p.StepAside("a")
+
+	// Act.
+	release, err := p.Acquire(context.Background(), "a")
+	release()
+
+	// Assert.
+	if err != nil || p.held != 1 {
+		t.Fatalf("Acquire = %v with %d held after its release, want the owner's hold standing", err, p.held)
+	}
+	ownersRelease()
+	if p.held != 0 {
+		t.Fatalf("%d held after the owner's release, want 0", p.held)
+	}
+}
+
+func TestAReleaseWhileAsideFreesNoSecondSlot(t *testing.T) {
+	// Arrange.
+	p := New(1)
+	release, _ := p.TryAcquire("a")
+	p.StepAside("a")
+	p.TryAcquire("b")
+
+	// Act.
+	release()
+
+	// Assert.
+	if p.held != 1 || !p.Holds("b") {
+		t.Fatalf("%d held, b holds %v; want b's slot alone", p.held, p.Holds("b"))
+	}
+}
+
+func TestAReleaseAnswersAStepBackStillWaiting(t *testing.T) {
+	// Arrange.
+	p, lined := lineWatch(1)
+	release, _ := p.TryAcquire("a")
+	p.StepAside("a")
+	p.TryAcquire("b")
+	got := make(chan error, 1)
+	go func() { got <- p.StepBack(context.Background(), "a") }()
+	<-lined
+
+	// Act.
+	release()
+
+	// Assert.
+	if err := <-got; err != nil || p.Waiting() != 0 || p.held != 1 {
+		t.Fatalf("StepBack = %v with %d waiting and %d held, want it answered and only b's slot held", err, p.Waiting(), p.held)
+	}
+}
+
+func TestAStepBackWhoseContextEndsStaysAside(t *testing.T) {
+	// Arrange.
+	p, lined := lineWatch(1)
+	release, _ := p.TryAcquire("a")
+	p.StepAside("a")
+	releaseB, _ := p.TryAcquire("b")
+	ctx, cancel := context.WithCancelCause(context.Background())
+	stop := errors.New("stop")
+	got := make(chan error, 1)
+	go func() { got <- p.StepBack(ctx, "a") }()
+	<-lined
+
+	// Act.
+	cancel(stop)
+	err := <-got
+	release()
+	releaseB()
+
+	// Assert.
+	if !errors.Is(err, stop) || p.Waiting() != 0 || p.held != 0 {
+		t.Fatalf("StepBack = %v with %d waiting and %d held at the end, want the context's cause and nothing leaked", err, p.Waiting(), p.held)
+	}
+}
+
+func TestOneGrantAnswersEveryStepBackOfOneHold(t *testing.T) {
+	// Arrange: two asks wait to bring the same hold back.
+	p, lined := lineWatch(1)
+	release, _ := p.TryAcquire("a")
+	p.StepAside("a")
+	releaseB, _ := p.TryAcquire("b")
+	got := make(chan error, 2)
+	for range 2 {
+		go func() { got <- p.StepBack(context.Background(), "a") }()
+	}
+	<-lined
+	<-lined
+
+	// Act.
+	releaseB()
+	first, second := <-got, <-got
+	held := p.held
+	release()
+
+	// Assert.
+	if first != nil || second != nil || held != 1 || p.held != 0 {
+		t.Fatalf("StepBack = %v and %v with %d held, then %d; want one slot for the one hold", first, second, held, p.held)
+	}
+}
+
+func TestATryAcquireBesideAnAsideHoldTakesASlotOfItsOwn(t *testing.T) {
+	// Arrange: a restart finds the start it is about to end waiting aside.
+	p := New(1)
+	startsRelease, _ := p.TryAcquire("a")
+	p.StepAside("a")
+
+	// Act.
+	restartsRelease, ok := p.TryAcquire("a")
+	startsRelease()
+
+	// Assert.
+	if !ok || !p.Holds("a") {
+		t.Fatalf("TryAcquire = %v, a holds %v once the start released; want the restart's slot standing", ok, p.Holds("a"))
+	}
+	restartsRelease()
+	if p.held != 0 {
+		t.Fatalf("%d held after both releases, want 0", p.held)
+	}
+}
+
+func TestHoldersSteppingBackAreServedInTheOrderTheyAsked(t *testing.T) {
+	// Arrange: a, then b, wait to step back, with c in line since before both.
+	p, lined := lineWatch(2)
+	p.TryAcquire("a")
+	p.TryAcquire("b")
+	p.StepAside("a")
+	p.StepAside("b")
+	releaseFirst, _ := p.TryAcquire("first")
+	p.TryAcquire("second")
+	served := make(chan ids.WorkspaceID, 3)
+	p.Notify("c", func(Release) { served <- "c" })
+	stepBack := func(ws ids.WorkspaceID) {
+		if err := p.StepBack(context.Background(), ws); err != nil {
+			t.Errorf("StepBack of %s = %v, want nil", ws, err)
+		}
+		served <- ws
+	}
+	go stepBack("a")
+	<-lined
+	go stepBack("b")
+	<-lined
+
+	// Act.
+	releaseFirst()
+
+	// Assert.
+	if first := <-served; first != "a" || p.Holds("b") || p.Waiting() != 2 {
+		t.Fatalf("%s was served first, b holds %v with %d waiting; want a served, b and c in line", first, p.Holds("b"), p.Waiting())
+	}
+	p.StepAside("a")
+	if second := <-served; second != "b" || p.Waiting() != 1 {
+		t.Fatalf("%s was served second with %d waiting; want b served before c", second, p.Waiting())
+	}
+}

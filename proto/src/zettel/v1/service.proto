@@ -190,6 +190,7 @@ import "zettel/v1/endpoint_update_question_draft.proto";
 import "zettel/v1/endpoint_update_shutdown_schedule.proto";
 import "zettel/v1/endpoint_update_sidebar_view.proto";
 import "zettel/v1/endpoint_update_task.proto";
+import "zettel/v1/endpoint_report_create_prompt.proto";
 import "zettel/v1/endpoint_validate_workspace_name.proto";
 import "zettel/v1/endpoint_list_creation_models.proto";
 import "zettel/v1/endpoint_watch_chat.proto";
@@ -388,6 +389,10 @@ service Zettel {
     // A READ: it changes nothing (`zettel -dry-run` lets it through).
     option idempotency_level = NO_SIDE_EFFECTS;
   }
+  // The user opened a create prompt, or closed it with nothing to name: the
+  // daemon readies the naming call while they type. See
+  // endpoint_report_create_prompt.proto.
+  rpc ReportCreatePrompt(ReportCreatePromptRequest) returns (ReportCreatePromptResponse);
   // Which models a create in this repository may name: the catalog of the
   // login its workspace would spend as. See endpoint_list_creation_models.proto.
   rpc ListCreationModels(ListCreationModelsRequest) returns (ListCreationModelsResponse) {

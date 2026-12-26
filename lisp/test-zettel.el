@@ -96,6 +96,7 @@
   (load (expand-file-name "test-startup.el" dir) nil t)
   (load (expand-file-name "test-latency-report.el" dir) nil t)
   (load (expand-file-name "test-open-latency.el" dir) nil t)
+  (load (expand-file-name "test-create-prompt-report.el" dir) nil t)
   (load (expand-file-name "test-home.el" dir) nil t)
   (load (expand-file-name "test-log-site.el" dir) nil t)
   (load (expand-file-name "test-stale-sink.el" dir) nil t)

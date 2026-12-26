@@ -103,6 +103,12 @@ type fakeClient struct {
 	summarizeResponse *shimv1.SummarizeConversationResponse
 	summarizeErr      error
 	summarizeHold     chan struct{}
+	// summaryFrames are the WatchSession frames this shim pushes WHILE it
+	// summarizes, before summarizeHold holds it, each taken by an open watch.
+	summaryFrames func(summaryID string) []*shimv1.WatchSessionResponse
+	// summarizing, when set, is sent to as each SummarizeConversation is asked,
+	// before anything is pushed.
+	summarizing chan struct{}
 
 	requests []*shimv1.StartSessionRequest
 	// responses, when set, are answered one per StartSession, in order, before
@@ -248,6 +254,14 @@ func (c *fakeClient) SummarizeConversation(ctx context.Context, req *shimv1.Summ
 	if c.onSummarize != nil {
 		c.onSummarize()
 	}
+	if c.summarizing != nil {
+		c.summarizing <- struct{}{}
+	}
+	if c.summaryFrames != nil {
+		if err := c.pushFrames(ctx, c.summaryFrames(req.GetSummaryId())); err != nil {
+			return nil, err
+		}
+	}
 	if c.summarizeHold != nil {
 		select {
 		case <-c.summarizeHold:
@@ -275,16 +289,8 @@ func (c *fakeClient) StartSession(ctx context.Context, req *shimv1.StartSessionR
 	if c.onStart != nil {
 		c.onStart()
 	}
-	// THE SHIM PUSHES WHILE StartSession RUNS, which is the whole reason the
-	// phases need a watch opened before the call. The fake does the same: the
-	// sends are UNBUFFERED, so this returns only once the relay has taken
-	// every frame, and no test has to wait for one.
-	for _, frame := range c.sessionFrames {
-		select {
-		case c.sessionStream <- frame:
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		}
+	if err := c.pushFrames(ctx, c.sessionFrames); err != nil {
+		return nil, err
 	}
 	if c.entered != nil {
 		close(c.entered)
@@ -306,6 +312,21 @@ func (c *fakeClient) StartSession(ctx context.Context, req *shimv1.StartSessionR
 		return next, nil
 	}
 	return c.response, nil
+}
+
+// pushFrames pushes FRAMES while a call runs, as the shim does, which is the
+// whole reason a watch is opened before the call. The sends are UNBUFFERED, so
+// this returns only once a watch has taken every frame, and no test has to wait
+// for one.
+func (c *fakeClient) pushFrames(ctx context.Context, frames []*shimv1.WatchSessionResponse) error {
+	for _, frame := range frames {
+		select {
+		case c.sessionStream <- frame:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	return nil
 }
 
 // WatchSession opens the fake's session frame stream.
@@ -3608,7 +3629,7 @@ func TestAStartSessionCallThatFailsWhileItsCallerWaitsIsAnError(t *testing.T) {
 // ---------------------------------------------------------------------------
 // The compaction phases a remediated re-open relays.
 //
-// The gate's `compact` remediation runs INSIDE StartSession, so there is no
+// The gate's `compact` remediation runs before StartSession, so there is no
 // session watcher to carry its frames: the re-open opens a watch of its own
 // for the duration. Owner's report, 2026-09-14 — the compaction ran with the
 // daemon writing one record at the very end and nothing anywhere while it went.

@@ -520,13 +520,13 @@ the arm IS the fact."
   "Encode CreateWorkspaceRequest from plist REQUEST.
 REQUEST is (:repository REPO-REF :form ONEOF :requester REQUESTER
 :context-origin ORIGIN :model STRING :priority PRIORITY :allow-ungated
-FLAG).  The repository, the form arm, the requester and the context
+FLAG :create-prompt ID).  The repository, the form arm, the requester and the context
 origin are required -- nothing is implied, so a request without one is
 refused before it can be sent.  The originator is always the user\='s
 (`user_or_workspace\='): the editor never speaks for the Slack emoji-ack
 system.  Everything else is optional and absent
 means what the proto says absence means: the daemon's default model, an
-unprioritized workspace, no ungated consent."
+unprioritized workspace, no ungated consent, no create prompt reported."
   (let ((message "CreateWorkspaceRequest")
         out)
     (push (cons 'repository
@@ -563,6 +563,9 @@ unprioritized workspace, no ungated consent."
       (push (cons 'allowUngated
                   (zettel-workspace-wire-encode-create-workspace-request-allow-ungated
                    (plist-get request :allow-ungated)))
+            out))
+    (when (plist-get request :create-prompt)
+      (push (cons 'createPrompt (zettel-workspace-wire-encode-create-prompt-ref (plist-get request :create-prompt)))
             out))
     (zettel-workspace--log '(:zettel-workspace-context "a codec call outside a request has no workspace") "elisp.wire.verbs-encode-create-workspace-request form={form}"
                       :form (plist-get (plist-get request :form) :arm))
@@ -6182,6 +6185,59 @@ Empty: the contract names no cause, and a set error is a failed check."
    "ValidateWorkspaceNameResponse" json
    #'zettel-workspace-wire-decode-validate-workspace-name-success
    #'zettel-workspace-wire-decode-validate-workspace-name-error))
+
+;;;; ---- ReportCreatePrompt ---------------------------------------------
+;;
+;; A create prompt opened, or closed with nothing to name.
+;; See endpoint_report_create_prompt.proto.
+
+(defun zettel-workspace-wire-encode-create-prompt-ref (id)
+  "Encode the CreatePromptRef of the create prompt named ID.
+ID is required and non-blank."
+  (list (cons 'id (zettel-workspace-wire-verbs--require-string "CreatePromptRef" "id" id))))
+
+(defun zettel-workspace-wire-encode-report-create-prompt-opened (repository)
+  "Encode ReportCreatePromptOpened from REPOSITORY, the create\='s repository."
+  (list (cons 'repository
+              (zettel-workspace-wire-encode-repository-ref
+               (zettel-workspace-wire-verbs--require "ReportCreatePromptOpened" "repository" repository)))))
+
+(defun zettel-workspace-wire-encode-report-create-prompt-closed (value)
+  "Encode ReportCreatePromptClosed from VALUE.  Empty: the arm is the report."
+  (zettel-workspace-wire--encode-empty "ReportCreatePromptClosed" value))
+
+(defun zettel-workspace-wire-encode-report-create-prompt-request (request)
+  "Encode ReportCreatePromptRequest from plist REQUEST.
+REQUEST is (:prompt ID :event (:arm ARM :value V)), ARM `:opened\=' with
+the repository, or `:closed\=' with no value.  Both are required."
+  (let ((message "ReportCreatePromptRequest"))
+    (list (cons 'prompt (zettel-workspace-wire-encode-create-prompt-ref (plist-get request :prompt)))
+          (zettel-workspace-wire-verbs--encode-oneof
+           message "event" (plist-get request :event)
+           (list (list :opened 'opened #'zettel-workspace-wire-encode-report-create-prompt-opened)
+                 (list :closed 'closed #'zettel-workspace-wire-encode-report-create-prompt-closed))))))
+
+(defun zettel-workspace-wire-decode-report-create-prompt-success (json)
+  "Decode ReportCreatePromptSuccess from JSON.  Empty: the arm is the answer."
+  (zettel-workspace-wire-verbs--decode-empty "ReportCreatePromptSuccess" json))
+
+(defun zettel-workspace-wire-decode-report-create-prompt-error (json)
+  "Decode ReportCreatePromptError from JSON into (:cause (:arm ARM :value V)).
+The one cause is `:unknown-repository\='."
+  (let ((message "ReportCreatePromptError"))
+    (zettel-workspace-wire-verbs--check-keys message json '(unknownRepository))
+    (list :cause
+          (zettel-workspace-wire-verbs--decode-oneof
+           message "cause" json
+           (list (list 'unknownRepository :unknown-repository
+                       (zettel-workspace-wire-verbs--empty-arm "ReportCreatePromptUnknownRepository")))))))
+
+(defun zettel-workspace-wire-decode-report-create-prompt-response (json)
+  "Decode ReportCreatePromptResponse from JSON into (:arm ARM :value V)."
+  (zettel-workspace-wire-verbs--decode-result
+   "ReportCreatePromptResponse" json
+   #'zettel-workspace-wire-decode-report-create-prompt-success
+   #'zettel-workspace-wire-decode-report-create-prompt-error))
 
 ;;;; ---- ListCreationModels --------------------------------------------
 ;;

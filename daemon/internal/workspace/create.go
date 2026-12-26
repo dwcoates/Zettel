@@ -100,6 +100,10 @@ func (v *verbs) create(ctx context.Context, spec CreateSpec) (_ wsm.Workspace, e
 	defer trapCreatePanic(&err)
 	global := v.deps.Log.Global().With(dlog.Context{"repo_dir": spec.RepoDir, "one_shot": spec.OneShot})
 
+	// A CREATE THAT ENDS WITHOUT TAKING ITS NAMING PROCESS, whatever refused it,
+	// leaves none waiting for it (takeNaming).
+	defer v.dropNaming(spec.CreatePrompt, "its create ended without taking it")
+
 	if err := v.validateCreate(global, spec); err != nil {
 		return wsm.Workspace{}, err
 	}
@@ -111,6 +115,8 @@ func (v *verbs) create(ctx context.Context, spec CreateSpec) (_ wsm.Workspace, e
 		global.Error(opCreate, "the repository directory cannot be normalized", dlog.Context{"cause": err.Error()})
 		return wsm.Workspace{}, fmt.Errorf("create: repository %q: %w", spec.RepoDir, err)
 	}
+	spec.ready = v.takeNaming(spec.CreatePrompt, repoDir)
+	defer spec.ready.endUnasked(global, spec.CreatePrompt)
 
 	// A REPOSITORY THAT IS NOT ON DISK IS REFUSED, NOT FAILED. The registry may
 	// still hold the row -- a worktree removed underneath it, a scratch
@@ -901,7 +907,7 @@ func (v *verbs) branchFor(ctx context.Context, log dlog.Logger, spec CreateSpec,
 	// neither reports the stage.
 	reportCreateStage(spec, CreateStageDerivingName)
 	spec.steps.NamedFrom(workspacesteps.NamedByModel)
-	slug, err := v.mintName(ctx, log, repoDir, spec.InitialPrompt, conversation)
+	slug, err := v.mintName(ctx, log, repoDir, spec.ready, spec.InitialPrompt, conversation)
 	if err != nil {
 		var failure *namingFailure
 		if errors.As(err, &failure) {

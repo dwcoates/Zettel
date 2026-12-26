@@ -686,6 +686,10 @@ func (s *fakeServer) ListMergedWorkspaces(ctx context.Context, req *connect.Requ
 	return handleUnary[v1.ListMergedWorkspacesRequest, v1.ListMergedWorkspacesResponse](ctx, s, "ListMergedWorkspaces", req.Msg)
 }
 
+func (s *fakeServer) ReportCreatePrompt(ctx context.Context, req *connect.Request[v1.ReportCreatePromptRequest]) (*connect.Response[v1.ReportCreatePromptResponse], error) {
+	return handleUnary[v1.ReportCreatePromptRequest, v1.ReportCreatePromptResponse](ctx, s, "ReportCreatePrompt", req.Msg)
+}
+
 func (s *fakeServer) ValidateWorkspaceName(ctx context.Context, req *connect.Request[v1.ValidateWorkspaceNameRequest]) (*connect.Response[v1.ValidateWorkspaceNameResponse], error) {
 	return handleUnary[v1.ValidateWorkspaceNameRequest, v1.ValidateWorkspaceNameResponse](ctx, s, "ValidateWorkspaceName", req.Msg)
 }

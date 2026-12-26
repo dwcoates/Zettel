@@ -54,6 +54,7 @@ import (
 	"zettel/daemon/internal/wsm"
 	"zettel/daemon/internal/wsm/wsmtest"
 	"zettel/daemon/internal/wssummary"
+	"zettel/logging/clock/clocktest"
 )
 
 // fixedNow is the instant every stamping assertion is made against.
@@ -4880,6 +4881,8 @@ type fixture struct {
 	cards    *fakeCards
 	log      *fakeSurfaces
 	headless *fakeHeadless
+	// timers is the clock a naming process's wait is timed on.
+	timers *clocktest.Manual
 	// standDowns is every withheld workspace whose stand-down was asked for.
 	standDowns []ids.WorkspaceID
 	// visibilityEdges is every workspace whose hide or show the cache keeper
@@ -4991,6 +4994,7 @@ func newFixture(t *testing.T) *fixture {
 		summaries:        &fakeSummaries{},
 		log:              newFakeSurfaces(),
 		headless:         &fakeHeadless{answers: []headlessAnswer{{text: FixtureMintedName}}},
+		timers:           clocktest.NewManual(fixedNow),
 		network:          newFakeNetwork(),
 		turnEnds:         turnlatch.New(),
 		standingFinishes: &fakeStandingFinishes{},
@@ -5039,6 +5043,7 @@ func newFixture(t *testing.T) *fixture {
 		Rollout: f.rollout, Feed: f.feed, Footer: f.footer, Topbar: stubTopbar{picked: &f.topbarPicked, staged: &f.topbarStaged, inForce: &f.topbarInForce, pickErr: &f.topbarPickErr, parked: &f.topbarParked, coldGates: &f.topbarColdGates, accounts: &f.topbarAccounts, loginDefaults: &f.topbarLoginDefaults, effortSettings: &f.topbarEffortSettings, links: &f.topbarLinks, names: &f.topbarNames, namings: &f.topbarNamings, namePrefixes: &f.topbarNamePrefixes, productionChecks: &f.topbarProductionChecks}, Browser: f.browser, Configuration: f.configuration, HookRunner: f.hooks, Lifecycle: f.lifecycle, StateDir: f.stateDir, Watcher: f.follows,
 		Sidebar: f.sidebar, Host: f.host, Banners: f.banners, Sessions: f.fleet, Threads: f.threads, ColdGateAnswers: &f.gateAnswers, Steps: &f.steps,
 		Headless:   f.headless,
+		Timers:     f.timers,
 		Health:     f.health,
 		PromptsDir: "/prompts", CheckoutRoot: fixtureCheckoutRoot, HomeDir: f.home, LibraryDir: filepath.Join(f.home, "zettel"), MultiRepoRoot: f.multiRepoRoot, Log: f.log,
 		// The policy probe answers from the SAME brief table the loader
@@ -5469,7 +5474,57 @@ type fakeHeadless struct {
 	// calls records every request, so a test can assert the model, the site
 	// and the prompt the call was made with.
 	calls []headless.Request
+	// prepared is every process started ahead of its question, in order.
+	prepared []*fakePrepared
+	// prepareErr refuses to start one.
+	prepareErr error
 }
+
+// fakePrepared is one naming process started ahead of its question. Its answer
+// comes off the fakeHeadless's script, as a call's does.
+type fakePrepared struct {
+	headless *fakeHeadless
+	req      headless.Request
+	ended    chan struct{}
+	once     sync.Once
+	// endedUnasked makes it end as it is asked, before it took the question.
+	endedUnasked bool
+	mu           sync.Mutex
+	asked        []string
+	discarded    bool
+}
+
+func (h *fakeHeadless) Prepare(req headless.Request) (headless.Prepared, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.prepareErr != nil {
+		return nil, h.prepareErr
+	}
+	p := &fakePrepared{headless: h, req: req, ended: make(chan struct{})}
+	h.prepared = append(h.prepared, p)
+	return p, nil
+}
+
+func (p *fakePrepared) Ask(ctx context.Context, prompt string) (headless.Response, error) {
+	p.mu.Lock()
+	p.asked = append(p.asked, prompt)
+	p.mu.Unlock()
+	defer p.end()
+	if p.endedUnasked {
+		return headless.Response{}, headless.ErrEndedUnasked
+	}
+	return p.headless.answer(p.req)
+}
+
+func (p *fakePrepared) Discard() {
+	p.mu.Lock()
+	p.discarded = true
+	p.mu.Unlock()
+	p.end()
+}
+
+func (p *fakePrepared) Ended() <-chan struct{} { return p.ended }
+func (p *fakePrepared) end()                   { p.once.Do(func() { close(p.ended) }) }
 
 func (h *fakeHeadless) Bin() string { return "fake-claude" }
 
@@ -5482,8 +5537,16 @@ func (h *fakeHeadless) Run(_ context.Context, req headless.Request) (headless.Re
 		<-release
 	}
 	h.mu.Lock()
-	defer h.mu.Unlock()
 	h.calls = append(h.calls, req)
+	h.mu.Unlock()
+	return h.answer(req)
+}
+
+// answer takes the next scripted answer, the last one again once all are
+// taken.
+func (h *fakeHeadless) answer(req headless.Request) (headless.Response, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
 	if len(h.answers) == 0 {
 		return headless.Response{}, errors.New("fake headless: no answer scripted")
 	}

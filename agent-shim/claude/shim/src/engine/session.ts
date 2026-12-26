@@ -1597,8 +1597,8 @@ export function createEngine(deps: EngineDeps): SessionEngine {
   /**
    * Cuts produced BEFORE the session had an identity to key them to.
    *
-   * The cold gate's `compact` remediation runs inside `StartSession`, before
-   * the identity is settled — a row cannot be written yet, and dropping it
+   * The cold gate's `compact` remediation runs in `SummarizeConversation`,
+   * before `StartSession` settles the identity — a row cannot be written yet, and dropping it
    * would lose the one page line that makes the compaction visible in the feed
    * rather than only in the transcript. They are written the moment the
    * identity exists, in the order they happened, each with the boundary it
@@ -2154,8 +2154,8 @@ export function createEngine(deps: EngineDeps): SessionEngine {
   /**
    * WHERE A COLD-GATE COMPACTION HAS GOT TO.
    *
-   * The compaction the cold gate performs runs INSIDE `StartSession`, so it has
-   * no turn to narrate through and no frame of its own: without this arm a user
+   * The compaction the cold gate performs runs in `SummarizeConversation`,
+   * before `StartSession`, so it has no turn to narrate through and no frame of its own: without this arm a user
    * who answered the gate with "compact and resume" watches a minute of nothing
    * anywhere. Each phase is one frame, and a consumer draws the last one stated.
    *
@@ -7376,8 +7376,9 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       LOGGER.info(context, "refused SummarizeConversation: {detail}", { detail });
       return summarizeConversationRefused({ kind: "alreadyStarted" }, detail);
     }
+    const onSummarizerOpened = summarizerRunningStatedOnce(request.summaryId);
     if (use.case === "carry") {
-      const carried = await carrySummary(use.value.vendorSessionId, model, summarizer.scope);
+      const carried = await carrySummary(use.value.vendorSessionId, model, summarizer.scope, onSummarizerOpened);
       return carried.ok
         ? summarizeConversationCarried(carried.text)
         : refuseSummary(carried.retry, carried.error, carried.apiFailure, context);
@@ -7398,7 +7399,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     rolledBackTurns.clear();
     for (const turn of use.value.rolledBackTurns) rolledBackTurns.add(turn.value);
     compactedForStart = undefined;
-    const outcome = await compact(vendorSessionId, facts, model, summarizer.scope);
+    const outcome = await compact(vendorSessionId, facts, model, summarizer.scope, onSummarizerOpened);
     if (!outcome.ok) return refuseSummary(outcome.retry, outcome.error, outcome.apiFailure, context);
     compactedForStart = vendorSessionId;
     return summarizeConversationCompacted(facts.contextTokens, outcome.tokensAfter);
@@ -7416,6 +7417,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     facts: ColdFacts,
     model: string,
     scope: conversationv1.SessionCompactScope,
+    onSummarizerOpened: () => void,
   ): Promise<
     | { ok: true; summary: string; tokensAfter: number }
     | { ok: false; error: string; retry: VendorStartRetry; apiFailure: conversationv1.ApiRequestFailed | undefined }
@@ -7460,7 +7462,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       { tokensBefore: facts.contextTokens },
       LOGGER.message("the cold gate is summarizing the conversation on a headless inference call"),
     );
-    const asked = await summarize(vendorSessionId, model, scope);
+    const asked = await summarize(vendorSessionId, model, scope, onSummarizerOpened);
     if (!asked.ok) {
       // A QUERY THAT NEVER RAN OR BROKE MID-STREAM is a compaction the
       // conversation's record states as failed; an answer that came back
@@ -7547,6 +7549,8 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     vendorSessionId: string,
     model: string,
     scope: conversationv1.SessionCompactScope,
+    /** Told as each part's vendor process opens. */
+    onSummarizerOpened: () => void,
   ): Promise<
     | {
         ok: true;
@@ -7588,7 +7592,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     let outputTokens = 0;
     for (const [at, text] of parts.entries()) {
       const part = { text, index: at + 1, count: parts.length, ...(summarySoFar === undefined ? {} : { summarySoFar }) };
-      const asked = await summarizePart(summarizerPrompt(part, scope), model);
+      const asked = await summarizePart(summarizerPrompt(part, scope), model, onSummarizerOpened);
       if (!asked.ok) {
         // WHICH PART FAILED is said only when there were several, so a
         // conversation read in one call states its failure exactly as before.
@@ -7622,12 +7626,37 @@ export function createEngine(deps: EngineDeps): SessionEngine {
   }
 
   /**
+   * What the summary SUMMARY_ID runs as each of its vendor processes opens: the
+   * first is stated (conversation.v1.SessionSummarizerRunning), so the daemon
+   * lets another start take this one's slot while the model writes, and the
+   * later parts of one long conversation state nothing.
+   *
+   * THE STATEMENT NAMES ITS SUMMARY, because a caller whose bound ran out
+   * leaves its own running here: that one still states its opening, and the
+   * daemon waiting on another reads that it is not its own.
+   */
+  function summarizerRunningStatedOnce(summaryId: string): () => void {
+    let stated = summaryId === "";
+    return () => {
+      if (stated) return;
+      stated = true;
+      pushes.push(
+        create(conversationv1.SessionUpdateSchema, {
+          update: { case: "summarizerRunning", value: create(conversationv1.SessionSummarizerRunningSchema, { summaryId }) },
+        }),
+      );
+      LOGGER.debug({ summary_id: summaryId }, "the summarizer's vendor process opened; stated on the session stream");
+    };
+  }
+
+  /**
    * One headless inference call asked PROMPT on MODEL, read to its one result
    * and labeled as {@link summarize} states.
    */
   async function summarizePart(
     prompt: string,
     model: string,
+    onOpened: () => void,
   ): Promise<
     | { ok: true; summary: string; model: string; usage: NormalizedApiUsage }
     | SummarizerFailure
@@ -7637,6 +7666,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
         deps.createInference({ abortController, prompt: queue, ...(model === "" ? {} : { model }) }),
       prompt,
       { ledger: measurements.vendorSpend, cause: conversationv1.VendorCallCause.COMPACTION, nowMs: coldNowMs },
+      onOpened,
     );
     switch (asked.kind) {
       case "unbuilt":
@@ -7693,13 +7723,14 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     summarizedVendorSessionId: string,
     model: string,
     scope: conversationv1.SessionCompactScope,
+    onSummarizerOpened: () => void,
   ): Promise<
     | { ok: true; text: string }
     | { ok: false; error: string; retry: VendorStartRetry; apiFailure: conversationv1.ApiRequestFailed | undefined }
   > {
     const context = { summarized_vendor_session_id: summarizedVendorSessionId, requested_model: model, scope };
     LOGGER.info(context, "summarizing another conversation of the workspace on a headless inference call, to carry into this resume");
-    const asked = await summarize(summarizedVendorSessionId, model, scope);
+    const asked = await summarize(summarizedVendorSessionId, model, scope, onSummarizerOpened);
     if (!asked.ok) {
       LOGGER.error({ ...context, retry: asked.retry, cause: asked.error }, "the summary this resume carries did not complete");
       return asked;

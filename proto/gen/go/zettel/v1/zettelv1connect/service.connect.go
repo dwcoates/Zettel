@@ -130,6 +130,9 @@ const (
 	// ZettelValidateWorkspaceNameProcedure is the fully-qualified name of the Zettel's
 	// ValidateWorkspaceName RPC.
 	ZettelValidateWorkspaceNameProcedure = "/zettel.v1.Zettel/ValidateWorkspaceName"
+	// ZettelReportCreatePromptProcedure is the fully-qualified name of the Zettel's ReportCreatePrompt
+	// RPC.
+	ZettelReportCreatePromptProcedure = "/zettel.v1.Zettel/ReportCreatePrompt"
 	// ZettelListCreationModelsProcedure is the fully-qualified name of the Zettel's ListCreationModels
 	// RPC.
 	ZettelListCreationModelsProcedure = "/zettel.v1.Zettel/ListCreationModels"
@@ -583,6 +586,7 @@ var (
 	zettelGetWorkspaceMemoryMethodDescriptor                 = zettelServiceDescriptor.Methods().ByName("GetWorkspaceMemory")
 	zettelCreateWorkspaceMethodDescriptor                    = zettelServiceDescriptor.Methods().ByName("CreateWorkspace")
 	zettelValidateWorkspaceNameMethodDescriptor              = zettelServiceDescriptor.Methods().ByName("ValidateWorkspaceName")
+	zettelReportCreatePromptMethodDescriptor                 = zettelServiceDescriptor.Methods().ByName("ReportCreatePrompt")
 	zettelListCreationModelsMethodDescriptor                 = zettelServiceDescriptor.Methods().ByName("ListCreationModels")
 	zettelRegisterRepositoryMethodDescriptor                 = zettelServiceDescriptor.Methods().ByName("RegisterRepository")
 	zettelForgetRepositoryMethodDescriptor                   = zettelServiceDescriptor.Methods().ByName("ForgetRepository")
@@ -874,6 +878,10 @@ type ZettelClient interface {
 	// Would a create accept this supplied name? Asked while the user can still
 	// edit it. See endpoint_validate_workspace_name.proto.
 	ValidateWorkspaceName(context.Context, *connect.Request[v1.ValidateWorkspaceNameRequest]) (*connect.Response[v1.ValidateWorkspaceNameResponse], error)
+	// The user opened a create prompt, or closed it with nothing to name: the
+	// daemon readies the naming call while they type. See
+	// endpoint_report_create_prompt.proto.
+	ReportCreatePrompt(context.Context, *connect.Request[v1.ReportCreatePromptRequest]) (*connect.Response[v1.ReportCreatePromptResponse], error)
 	// Which models a create in this repository may name: the catalog of the
 	// login its workspace would spend as. See endpoint_list_creation_models.proto.
 	ListCreationModels(context.Context, *connect.Request[v1.ListCreationModelsRequest]) (*connect.Response[v1.ListCreationModelsResponse], error)
@@ -1645,6 +1653,12 @@ func NewZettelClient(httpClient connect.HTTPClient, baseURL string, opts ...conn
 			baseURL+ZettelValidateWorkspaceNameProcedure,
 			connect.WithSchema(zettelValidateWorkspaceNameMethodDescriptor),
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		reportCreatePrompt: carry.NewClient[v1.ReportCreatePromptRequest, v1.ReportCreatePromptResponse](
+			httpClient,
+			baseURL+ZettelReportCreatePromptProcedure,
+			connect.WithSchema(zettelReportCreatePromptMethodDescriptor),
 			connect.WithClientOptions(opts...),
 		),
 		listCreationModels: carry.NewClient[v1.ListCreationModelsRequest, v1.ListCreationModelsResponse](
@@ -2688,6 +2702,7 @@ type zettelClient struct {
 	getWorkspaceMemory                 *carry.Client[v1.GetWorkspaceMemoryRequest, v1.GetWorkspaceMemoryResponse]
 	createWorkspace                    *carry.Client[v1.CreateWorkspaceRequest, v1.CreateWorkspaceResponse]
 	validateWorkspaceName              *carry.Client[v1.ValidateWorkspaceNameRequest, v1.ValidateWorkspaceNameResponse]
+	reportCreatePrompt                 *carry.Client[v1.ReportCreatePromptRequest, v1.ReportCreatePromptResponse]
 	listCreationModels                 *carry.Client[v1.ListCreationModelsRequest, v1.ListCreationModelsResponse]
 	registerRepository                 *carry.Client[v1.RegisterRepositoryRequest, v1.RegisterRepositoryResponse]
 	forgetRepository                   *carry.Client[v1.ForgetRepositoryRequest, v1.ForgetRepositoryResponse]
@@ -3026,6 +3041,11 @@ func (c *zettelClient) CreateWorkspace(ctx context.Context, req *connect.Request
 // ValidateWorkspaceName calls zettel.v1.Zettel.ValidateWorkspaceName.
 func (c *zettelClient) ValidateWorkspaceName(ctx context.Context, req *connect.Request[v1.ValidateWorkspaceNameRequest]) (*connect.Response[v1.ValidateWorkspaceNameResponse], error) {
 	return c.validateWorkspaceName.CallUnary(ctx, req)
+}
+
+// ReportCreatePrompt calls zettel.v1.Zettel.ReportCreatePrompt.
+func (c *zettelClient) ReportCreatePrompt(ctx context.Context, req *connect.Request[v1.ReportCreatePromptRequest]) (*connect.Response[v1.ReportCreatePromptResponse], error) {
+	return c.reportCreatePrompt.CallUnary(ctx, req)
 }
 
 // ListCreationModels calls zettel.v1.Zettel.ListCreationModels.
@@ -3969,6 +3989,10 @@ type ZettelHandler interface {
 	// Would a create accept this supplied name? Asked while the user can still
 	// edit it. See endpoint_validate_workspace_name.proto.
 	ValidateWorkspaceName(context.Context, *connect.Request[v1.ValidateWorkspaceNameRequest]) (*connect.Response[v1.ValidateWorkspaceNameResponse], error)
+	// The user opened a create prompt, or closed it with nothing to name: the
+	// daemon readies the naming call while they type. See
+	// endpoint_report_create_prompt.proto.
+	ReportCreatePrompt(context.Context, *connect.Request[v1.ReportCreatePromptRequest]) (*connect.Response[v1.ReportCreatePromptResponse], error)
 	// Which models a create in this repository may name: the catalog of the
 	// login its workspace would spend as. See endpoint_list_creation_models.proto.
 	ListCreationModels(context.Context, *connect.Request[v1.ListCreationModelsRequest]) (*connect.Response[v1.ListCreationModelsResponse], error)
@@ -4736,6 +4760,12 @@ func NewZettelHandler(svc ZettelHandler, opts ...connect.HandlerOption) (string,
 		svc.ValidateWorkspaceName,
 		connect.WithSchema(zettelValidateWorkspaceNameMethodDescriptor),
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	zettelReportCreatePromptHandler := connect.NewUnaryHandler(
+		ZettelReportCreatePromptProcedure,
+		svc.ReportCreatePrompt,
+		connect.WithSchema(zettelReportCreatePromptMethodDescriptor),
 		connect.WithHandlerOptions(opts...),
 	)
 	zettelListCreationModelsHandler := connect.NewUnaryHandler(
@@ -5811,6 +5841,8 @@ func NewZettelHandler(svc ZettelHandler, opts ...connect.HandlerOption) (string,
 			zettelCreateWorkspaceHandler.ServeHTTP(w, r)
 		case ZettelValidateWorkspaceNameProcedure:
 			zettelValidateWorkspaceNameHandler.ServeHTTP(w, r)
+		case ZettelReportCreatePromptProcedure:
+			zettelReportCreatePromptHandler.ServeHTTP(w, r)
 		case ZettelListCreationModelsProcedure:
 			zettelListCreationModelsHandler.ServeHTTP(w, r)
 		case ZettelRegisterRepositoryProcedure:
@@ -6284,6 +6316,10 @@ func (UnimplementedZettelHandler) CreateWorkspace(context.Context, *connect.Requ
 
 func (UnimplementedZettelHandler) ValidateWorkspaceName(context.Context, *connect.Request[v1.ValidateWorkspaceNameRequest]) (*connect.Response[v1.ValidateWorkspaceNameResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("zettel.v1.Zettel.ValidateWorkspaceName is not implemented"))
+}
+
+func (UnimplementedZettelHandler) ReportCreatePrompt(context.Context, *connect.Request[v1.ReportCreatePromptRequest]) (*connect.Response[v1.ReportCreatePromptResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("zettel.v1.Zettel.ReportCreatePrompt is not implemented"))
 }
 
 func (UnimplementedZettelHandler) ListCreationModels(context.Context, *connect.Request[v1.ListCreationModelsRequest]) (*connect.Response[v1.ListCreationModelsResponse], error) {

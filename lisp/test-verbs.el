@@ -252,6 +252,8 @@ answers a bare success, which is what almost every verb's success is."
                  (zettel-workspace-test-verbs--stub :interrupt))
                 ((symbol-function 'zettel-workspace-rpc-create-workspace)
                  (zettel-workspace-test-verbs--stub :create))
+                ((symbol-function 'zettel-workspace-rpc-report-create-prompt)
+                 (zettel-workspace-test-verbs--stub :report-create-prompt))
                 ((symbol-function 'zettel-workspace-rpc-register-repository)
                  (zettel-workspace-test-verbs--stub :register-repository))
                 ((symbol-function 'zettel-workspace-rpc-forget-repository)
@@ -1956,6 +1958,20 @@ of its own down, and the parent goes after it."
     (zettel-workspace-verb-create (zettel-workspace-test-verbs--repo-ref) :standard)
     (should (zettel-workspace-test-verbs--messaged-p
              "zettel: workspace creation FAILED: the daemon refused it: unknown-repository"))))
+
+(ert-deftest zettel-workspace-verbs-a-create-that-signals-leaves-no-progress-registered ()
+  "A create with no daemon, or of a form refused here, registers no op.
+Nothing was sent, so nothing would ever end the registration."
+  (dolist (case (list (list :standard (lambda (&rest _) (user-error "No daemon")))
+                      (list :bogus (lambda (&rest _) 'test-conn))))
+    (zettel-workspace-test-verbs--with nil
+      (let ((zettel-workspace-mutation-progress--pending (make-hash-table :test 'equal)))
+        (cl-letf (((symbol-function 'zettel-workspace-verbs--conn) (nth 1 case)))
+          ;; Act.
+          (should-error (zettel-workspace-verb-create (zettel-workspace-test-verbs--repo-ref) (car case)))
+          ;; Assert.
+          (should (= 0 (hash-table-count zettel-workspace-mutation-progress--pending)))
+          (should-not (zettel-workspace-test-verbs--request :create)))))))
 
 (ert-deftest zettel-workspace-verbs-create-one-shot-policy-missing-names-the-directory ()
   "A one-shot refused for want of a repository policy names the directory the
@@ -4387,9 +4403,12 @@ name are fixed."
   (declare (indent 0))
   `(let ((zettel-workspace-roster-view
           (zettel-workspace-test-verbs--roster (list (zettel-workspace-test-verbs--row)) nil
-                                         (zettel-workspace-test-verbs--zettel-spaces))))
+                                         (zettel-workspace-test-verbs--zettel-spaces)))
+         ;; A real connection, which the create prompt's report reads.
+         (link (zettel-workspace-connect-connection-create :address "127.0.0.1:1")))
      (zettel-workspace-test-verbs--with-zettel-repo "/tmp/zettel-workspace-test/doom/.git"
-       (cl-letf (((symbol-function 'zettel-workspace-verbs--repo-space-of-ws)
+       (cl-letf (((symbol-function 'zettel-workspace-link-live) (lambda () link))
+                 ((symbol-function 'zettel-workspace-verbs--repo-space-of-ws)
                   (lambda (&rest _) (zettel-workspace-test-verbs--repo-space)))
                  ((symbol-function 'zettel-workspace-verbs--read-repository)
                   (lambda (&rest _) (zettel-workspace-test-verbs--repo-ref)))
@@ -4428,6 +4447,70 @@ project landed on."
             :switched zettel-workspace-test-verbs--tab-switched
             :requested zettel-workspace-test-verbs--switch-requests
             :pending zettel-workspace-verbs--pending-landing))))
+
+(defun zettel-workspace-test-verbs--prompt-reports ()
+  "Return the create prompt reports sent, oldest first, as (ID . ARM)."
+  (cl-loop for (op . request) in (reverse zettel-workspace-test-verbs--sent)
+           when (eq op :report-create-prompt)
+           collect (cons (plist-get request :prompt) (plist-get (plist-get request :event) :arm))))
+
+(ert-deftest zettel-workspace-verbs-a-prompted-create-names-the-prompt-it-opened ()
+  "Every create that reads a prompt reports it open and names it in the create."
+  (dolist (command '(zettel-workspace-create-workspace
+                     zettel-workspace-fork-workspace
+                     zettel-workspace-fork-workspace-into-primary
+                     zettel-workspace-create-oneshot))
+    (zettel-workspace-test-verbs--with (zettel-workspace-test-verbs--created)
+      (zettel-workspace-test-verbs--with-create-commands
+        ;; Act.
+        (funcall command)
+        ;; Assert.
+        (let ((id (plist-get (zettel-workspace-test-verbs--request :create) :create-prompt)))
+          (should id)
+          (should (equal (zettel-workspace-test-verbs--prompt-reports) (list (cons id :opened)))))))))
+
+(ert-deftest zettel-workspace-verbs-a-named-fork-reports-no-prompt ()
+  "A named fork needs no naming call, so it reports and names no prompt."
+  (zettel-workspace-test-verbs--with (zettel-workspace-test-verbs--created)
+    (zettel-workspace-test-verbs--with-create-commands
+      ;; Act.
+      (zettel-workspace-fork-workspace-static)
+      ;; Assert.
+      (should-not (zettel-workspace-test-verbs--prompt-reports))
+      (should-not (plist-get (zettel-workspace-test-verbs--request :create) :create-prompt)))))
+
+(ert-deftest zettel-workspace-verbs-a-blank-create-closes-its-prompt ()
+  "A plain create sent blank has nothing to name: its prompt is closed."
+  (zettel-workspace-test-verbs--with (zettel-workspace-test-verbs--created)
+    (zettel-workspace-test-verbs--with-create-commands
+      (cl-letf (((symbol-function 'zettel-workspace-verbs--read-prompt) (lambda (&rest _) "  ")))
+        ;; Act.
+        (zettel-workspace-create-workspace))
+      ;; Assert.
+      (should (equal (mapcar #'cdr (zettel-workspace-test-verbs--prompt-reports)) '(:opened :closed)))
+      (should-not (plist-get (zettel-workspace-test-verbs--request :create) :create-prompt)))))
+
+(ert-deftest zettel-workspace-verbs-a-blank-fork-keeps-its-prompt ()
+  "A fork sent blank is named from its conversation, so its create names the prompt."
+  (zettel-workspace-test-verbs--with (zettel-workspace-test-verbs--created)
+    (zettel-workspace-test-verbs--with-create-commands
+      (cl-letf (((symbol-function 'zettel-workspace-verbs--read-prompt) (lambda (&rest _) "")))
+        ;; Act.
+        (zettel-workspace-fork-workspace))
+      ;; Assert.
+      (should (equal (mapcar #'cdr (zettel-workspace-test-verbs--prompt-reports)) '(:opened)))
+      (should (plist-get (zettel-workspace-test-verbs--request :create) :create-prompt)))))
+
+(ert-deftest zettel-workspace-verbs-an-abandoned-create-closes-its-prompt ()
+  "Quitting the prompt sends no create, reports it closed, and still quits."
+  (zettel-workspace-test-verbs--with nil
+    (zettel-workspace-test-verbs--with-create-commands
+      (cl-letf (((symbol-function 'zettel-workspace-verbs--read-prompt) (lambda (&rest _) (signal 'quit nil))))
+        ;; Act.
+        (should (eq 'quit (condition-case nil (zettel-workspace-create-workspace) (quit 'quit)))))
+      ;; Assert.
+      (should-not (zettel-workspace-test-verbs--request :create))
+      (should (equal (mapcar #'cdr (zettel-workspace-test-verbs--prompt-reports)) '(:opened :closed))))))
 
 (ert-deftest zettel-workspace-verbs-dynamic-create-stands-still ()
   "`SPC TAB n' leaves the user where they are once its tab arrives."
@@ -6314,6 +6397,15 @@ ANSWER is (KEY . VALUE): the callback KEY the fake dispatcher invokes."
                                            (gethash "op-e" zettel-workspace-mutation-progress--pending))))))
       (should-not (gethash "op-e" zettel-workspace-mutation-progress--pending))
       (should-not seen-registered))))
+
+(ert-deftest zettel-workspace-verbs-send-op-forgets-the-op-of-a-send-that-signals ()
+  "A send that signals started nothing, so it retires the op and passes on."
+  (clrhash zettel-workspace-mutation-progress--pending)
+  (zettel-workspace-mutation-progress-register "op-s" :on-stage #'ignore)
+  (cl-letf (((symbol-function 'zettel-workspace-verbs--send)
+             (lambda (&rest _) (user-error "The connection is closed"))))
+    (should-error (zettel-workspace-verbs--send-op "op-s" #'ignore nil nil) :type 'user-error))
+  (should-not (gethash "op-s" zettel-workspace-mutation-progress--pending)))
 
 (ert-deftest zettel-workspace-verbs-send-op-keeps-an-accepted-op ()
   "An accepted ack keeps the op: its end is still on the progress channel."

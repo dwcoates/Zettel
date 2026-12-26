@@ -447,6 +447,13 @@ func (s *requestLoggingServer) SetWorkspaceName(
 	return serveUnary(s, ctx, "SetWorkspaceName", req, s.server.SetWorkspaceName)
 }
 
+func (s *requestLoggingServer) ReportCreatePrompt(
+	ctx context.Context,
+	req *connect.Request[zettelv1.ReportCreatePromptRequest],
+) (*connect.Response[zettelv1.ReportCreatePromptResponse], error) {
+	return serveUnary(s, ctx, "ReportCreatePrompt", req, s.server.ReportCreatePrompt)
+}
+
 func (s *requestLoggingServer) ListCreationModels(
 	ctx context.Context,
 	req *connect.Request[zettelv1.ListCreationModelsRequest],

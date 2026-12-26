@@ -9,8 +9,9 @@ editing source or rebuilding anything.
 `workspace-name-from-prompt.md` is worth knowing about: every dynamically
 created workspace whose name you did not type is named by a headless model
 call the daemon makes from that file, and the word-limit rule it states is
-CHECKED on the answer rather than hoped for. An answer over the limit is handed
-back to the model to shorten through `workspace-name-shorten.md`; if the
+CHECKED on the answer rather than hoped for. The call answers a name and a
+shorter second one, and the first that keeps the limit is taken. An answer with
+both over the limit is handed back to the model to shorten through `workspace-name-shorten.md`; if the
 shortened answer is still over, it is taken anyway. The rule itself lives in
 `daemon/internal/workspace/naming.go`.
 

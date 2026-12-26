@@ -55,6 +55,8 @@ export async function askSideQuery(
   build: (prompt: PromptQueue, controller: AbortController) => Promise<QueryLike>,
   content: SdkUserMessage["message"]["content"],
   spend: SideQuerySpend,
+  /** Told once, when the query's vendor process reports that it has opened. */
+  onOpened?: () => void,
 ): Promise<SideQueryOutcome> {
   // EVERY CALL THE QUERY MAKES IS COUNTED, under the cause its caller names and
   // along a chain of its own: it shares no agent's cache clock.
@@ -74,6 +76,7 @@ export async function askSideQuery(
     try {
       for await (const message of query) {
         if (message.type === "system" && message.subtype === "init") {
+          if (model === undefined) onOpened?.();
           model = message.model;
           continue;
         }
