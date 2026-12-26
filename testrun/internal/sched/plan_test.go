@@ -85,7 +85,7 @@ func TestPlanRunSplitsASuiteAcrossIdleSlots(t *testing.T) {
 	}
 
 	// Act
-	p, err := PlanRun(nil, []Chunkable{{Group: "ert", Suite: "ert", Items: items, Overhead: 0.1}}, 4)
+	p, err := PlanRun(nil, []Chunkable{{Group: "ert", Suite: "ert", Items: items, Overhead: 0.1}}, SeatPool(4))
 
 	// Assert
 	if err != nil {
@@ -107,7 +107,7 @@ func TestPlanRunGivesEveryChunkItsGroupsWidth(t *testing.T) {
 	}
 
 	// Act
-	p, err := PlanRun(nil, []Chunkable{{Group: "it", Suite: "it", Items: items, Overhead: 0.1, Slots: 2}}, 4)
+	p, err := PlanRun(nil, []Chunkable{{Group: "it", Suite: "it", Items: items, Overhead: 0.1, Slots: 2}}, SeatPool(4))
 
 	// Assert
 	if err != nil {
@@ -159,7 +159,7 @@ func TestPlanRunCostsAnOverlappedChunkAtItsSpan(t *testing.T) {
 	}
 
 	// Act
-	p, err := PlanRun(nil, []Chunkable{{Group: "g", Suite: "s", Items: items, Overhead: 1, Overlap: 8}}, 1)
+	p, err := PlanRun(nil, []Chunkable{{Group: "g", Suite: "s", Items: items, Overhead: 1, Overlap: 8}}, SeatPool(1))
 
 	// Assert
 	if err != nil {
@@ -185,7 +185,7 @@ func TestPlanRunSplitsTheChainAnOverlappedGroupNoLongerHides(t *testing.T) {
 	p, err := PlanRun([]Unit{{ID: "build", Est: 80}}, []Chunkable{
 		{Group: "serial", Items: serial, Overhead: 1, Deps: []string{"build"}},
 		{Group: "overlapped", Items: overlapped, Overlap: 8},
-	}, 4)
+	}, SeatPool(4))
 
 	// Assert
 	if err != nil {
@@ -194,7 +194,7 @@ func TestPlanRunSplitsTheChainAnOverlappedGroupNoLongerHides(t *testing.T) {
 	if got := len(p.Chunks["serial"]); got < 2 {
 		t.Fatalf("the package behind the build is %d chunk, want it split", got)
 	}
-	q, err := NewQueue(p.Units, 4)
+	q, err := NewQueue(p.Units, SeatPool(4))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -208,7 +208,7 @@ func TestPlanRunKeepsOneChunkWhenSplittingSavesLessThanTheSlack(t *testing.T) {
 	items := []Item{{"a", 0.1}, {"b", 0.1}, {"c", 0.1}}
 
 	// Act
-	p, err := PlanRun(nil, []Chunkable{{Group: "g", Suite: "s", Items: items, Overhead: 50}}, 8)
+	p, err := PlanRun(nil, []Chunkable{{Group: "g", Suite: "s", Items: items, Overhead: 50}}, SeatPool(8))
 
 	// Assert
 	if err != nil {
@@ -225,19 +225,21 @@ func TestPlanRunCutsAGroupIntoItsLeastChunks(t *testing.T) {
 	atomic := []Unit{{ID: "long", Suite: "x", Est: 100}}
 	items := []Item{{"a", 4}, {"b", 3}, {"c", 2}, {"d", 2}}
 	tests := []struct {
-		name         string
-		least, slots int
-		want         [][]Item
+		name     string
+		least    int
+		capacity Capacity
+		want     [][]Item
 	}{
-		{"no floor leaves one chunk", 0, 8, [][]Item{{{"a", 4}, {"b", 3}, {"c", 2}, {"d", 2}}}},
-		{"the floor is met with even chunks", 2, 8, [][]Item{{{"a", 4}, {"d", 2}}, {{"b", 3}, {"c", 2}}}},
-		{"more than the items is one chunk an item", 9, 8, [][]Item{{{"a", 4}}, {{"b", 3}}, {{"c", 2}}, {{"d", 2}}}},
-		{"more than the slots is as many as the slots", 4, 2, [][]Item{{{"a", 4}, {"d", 2}}, {{"b", 3}, {"c", 2}}}},
+		{"no floor leaves one chunk", 0, SeatPool(8), [][]Item{{{"a", 4}, {"b", 3}, {"c", 2}, {"d", 2}}}},
+		{"the floor is met with even chunks", 2, SeatPool(8), [][]Item{{{"a", 4}, {"d", 2}}, {{"b", 3}, {"c", 2}}}},
+		{"more than the items is one chunk an item", 9, SeatPool(8), [][]Item{{{"a", 4}}, {{"b", 3}}, {{"c", 2}}, {{"d", 2}}}},
+		{"more than the slots is as many as the slots", 4, SeatPool(2), [][]Item{{{"a", 4}, {"d", 2}}, {{"b", 3}, {"c", 2}}}},
+		{"more than the core budget holds is as many as it holds", 4, CoreBudget(5), [][]Item{{{"a", 4}, {"d", 2}}, {{"b", 3}, {"c", 2}}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			p, err := PlanRun(atomic, []Chunkable{{Group: "g", Suite: "s", Items: items, Overhead: 1, MinChunks: tt.least}}, tt.slots)
+			p, err := PlanRun(atomic, []Chunkable{{Group: "g", Suite: "s", Items: items, Overhead: 1, Cores: 2, MinChunks: tt.least}}, tt.capacity)
 
 			// Assert
 			if err != nil {
@@ -257,7 +259,7 @@ func TestPlanRunFillsAroundALongAtomicUnit(t *testing.T) {
 	items := []Item{{"a", 2}, {"b", 2}, {"c", 2}}
 
 	// Act
-	p, err := PlanRun(atomic, []Chunkable{{Group: "g", Suite: "s", Items: items, Overhead: 1}}, 2)
+	p, err := PlanRun(atomic, []Chunkable{{Group: "g", Suite: "s", Items: items, Overhead: 1}}, SeatPool(2))
 
 	// Assert
 	if err != nil {
@@ -280,7 +282,7 @@ func TestPlanRunExpandsAGroupDependencyToEveryChunk(t *testing.T) {
 	items := []Item{{"a", 4}, {"b", 4}}
 
 	// Act
-	p, err := PlanRun(atomic, []Chunkable{{Group: "e2e", Suite: "e2e", Items: items, Overhead: 0, Deps: []string{"build"}}}, 2)
+	p, err := PlanRun(atomic, []Chunkable{{Group: "e2e", Suite: "e2e", Items: items, Overhead: 0, Deps: []string{"build"}}}, SeatPool(2))
 
 	// Assert
 	if err != nil {
@@ -309,7 +311,7 @@ func TestPlanRunRefusesAnInvalidInput(t *testing.T) {
 		slots      int
 		want       string
 	}{
-		{"zero slots", nil, nil, 0, "at least one slot"},
+		{"no capacity", nil, nil, 0, "some capacity, got 0"},
 		{"empty group", nil, []Chunkable{{Group: "g"}}, 2, "no items"},
 		{"duplicate group", nil, []Chunkable{{Group: "g", Items: []Item{{"a", 1}}}, {Group: "g", Items: []Item{{"b", 1}}}}, 2, "duplicate splittable group"},
 		{"hash in an atomic ID", []Unit{{ID: "a#1"}}, nil, 2, "may not contain"},
@@ -321,7 +323,7 @@ func TestPlanRunRefusesAnInvalidInput(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			_, err := PlanRun(tt.atomic, tt.chunkables, tt.slots)
+			_, err := PlanRun(tt.atomic, tt.chunkables, SeatPool(tt.slots))
 
 			// Assert
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
@@ -341,7 +343,7 @@ func TestPlanRunLargeIndependentRosterFinishesPromptly(t *testing.T) {
 
 	// Act
 	start := time.Now()
-	p, err := PlanRun(nil, []Chunkable{{Group: "large", Suite: "large", Items: items, Overhead: 0.1}}, 14)
+	p, err := PlanRun(nil, []Chunkable{{Group: "large", Suite: "large", Items: items, Overhead: 0.1}}, SeatPool(14))
 
 	// Assert
 	if err != nil {

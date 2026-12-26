@@ -53,7 +53,7 @@ func queueUp(t *testing.T, p Pool, pid int) queued {
 	q := queued{cut: make(chan struct{})}
 	q.done = admitAsync(p, Admission{
 		Me:      Holder{Pid: pid, Rank: 19},
-		Check:   func([]Holder) (Why, error) { return Granted, nil },
+		Check:   func([]Holder, *Holder) (Why, error) { return Granted, nil },
 		Waiting: func(w Wait) error { waits <- w; return nil },
 		Recheck: func() <-chan time.Time { return nil },
 		Cut:     q.cut,

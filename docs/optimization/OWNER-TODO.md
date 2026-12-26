@@ -135,7 +135,7 @@ updated for a while.
   `.claude/` now selects every harness whose scripts come from there, which is
   what the ruling already says and the table did not do for thirteen of them.
 
-## With the governor off, may the tests use more than 8 of the 16 cores' seats?
+## Ruled: how much of the host the tests use with the governor off
 
 - Raised by: Admission, `test-admission`, 2026-12-23
 - Why: with the governor off, the tests hold at most 8 seats, one per two cores.
@@ -237,3 +237,10 @@ updated for a while.
   - Keep them, unused.
 - Waits on the answer: the deletion alone.
 - Goes ahead without it: the landing, which is correct with the files in place.
+- Raised by: Admission, `test-admission`, 2026-12-23. Ruled 2026-12-25.
+- The ruling: units are scheduled by the cores they use, within a fixed budget
+  that depends on the setup. Plugged in with the lid closed under persistent
+  Wi-Fi is the highest, on battery with the lid closed is lower, and an open lid
+  is lower still.
+- The numbers, chosen by `Zettel Optimization` and the owner's to change: 12, 8
+  and 6 of 16 cores (the table in `testrun/internal/cores/budget.go`).

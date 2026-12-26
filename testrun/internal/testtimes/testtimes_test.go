@@ -339,6 +339,20 @@ func TestEncodeLandsEveryGovernorDecisionAtItsOwnInstant(t *testing.T) {
 	}
 }
 
+func TestEncodeLandsTheCoreBudgetInPlaceOfTheLimitsOfAGovernorTurnedOff(t *testing.T) {
+	// Arrange
+	at := time.UnixMilli(1_700_000_001_000)
+
+	// Act
+	got := string(Encode(Report{Decisions: []Decision{{At: at, Cause: "tick", Limits: "off", Target: 16, Ceiling: 16, Budget: 12}}}, "merge_queue", at))
+
+	// Assert
+	want := `zettel_test_governor_limit_cores{bound="budget",limits="off",trigger="merge_queue"} 12 1700000001000` + "\n"
+	if !strings.Contains(got, want) || strings.Count(got, "zettel_test_governor_limit_cores{") != 1 {
+		t.Fatalf("Encode =\n%s\nwant the one limit\n%s", got, want)
+	}
+}
+
 func TestNumFormatsASampleValueAtItsShortestExactForm(t *testing.T) {
 	cases := []struct {
 		name string

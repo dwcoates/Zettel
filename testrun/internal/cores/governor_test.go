@@ -301,7 +301,7 @@ func TestHoldThatWaitsForTheCPUSaysSoAndWhenItEnds(t *testing.T) {
 	// Arrange: the governor holds every unit back, and another unit holds
 	// the only seat.
 	log := &recLog{waits: make(chan struct{}, 1)}
-	h := NewHost(t.TempDir(), 1, 19, 4242, log)
+	h := seatHost(t, 1, 19, 4242, log)
 	if err := writeState(h.Pool.Dir, CPUState{WaitingForCPU: true, BusyPercent: 72, TestsPercent: 30, CapPercent: BaseLimits.Target, CeilingPercent: BaseLimits.Ceiling}); err != nil {
 		t.Fatal(err)
 	}
@@ -354,7 +354,7 @@ func TestHoldThatWaitsForTheCPUSaysSoAndWhenItEnds(t *testing.T) {
 func TestHoldThatCannotTellWhyItWaitsFailsAndGivesItsSeatsBack(t *testing.T) {
 	// Arrange: a corrupt state, and another unit holding the only seat.
 	log := &recLog{waits: make(chan struct{}, 1)}
-	h := NewHost(t.TempDir(), 1, 19, 4242, log)
+	h := seatHost(t, 1, 19, 4242, log)
 	other, err := h.Hold("other", 1, 1)
 	if err != nil {
 		t.Fatal(err)
@@ -773,28 +773,6 @@ func TestGovernorDecides(t *testing.T) {
 	}
 }
 
-func TestOffSeats(t *testing.T) {
-	cases := []struct {
-		name            string
-		numCPU, n, want int
-	}{
-		{name: "a seat for every two cores, as an ungoverned run holds", numCPU: 16, n: 11, want: 8},
-		{name: "never more than the pool has", numCPU: 16, n: 5, want: 5},
-		{name: "never fewer than the widest unit's", numCPU: 3, n: 2, want: 2},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			// Act
-			got := OffSeats(tc.numCPU, tc.n)
-
-			// Assert
-			if got != tc.want {
-				t.Fatalf("OffSeats(%d, %d) = %d; want %d", tc.numCPU, tc.n, got, tc.want)
-			}
-		})
-	}
-}
-
 func TestGovernorTurnedOffHoldsNothingBackForTheCPU(t *testing.T) {
 	cases := []struct {
 		name string
@@ -822,8 +800,8 @@ func TestGovernorTurnedOffHoldsNothingBackForTheCPU(t *testing.T) {
 			if !d.Admit || d.Gated || d.Held != "" || d.Limits != OffLimits || d.BelowTarget {
 				t.Fatalf("decision = %+v; want heavy admitted under no limits", d)
 			}
-			if got := freeSeats(t, r.pool); got != 8 || !turnstileFree(t, r.pool) {
-				t.Fatalf("%d seats free, turnstile free %v; want an ungoverned run's eight and the turnstile", got, turnstileFree(t, r.pool))
+			if got := freeSeats(t, r.pool); got != r.pool.N || !turnstileFree(t, r.pool) {
+				t.Fatalf("%d seats free, turnstile free %v; want every seat and the turnstile", got, turnstileFree(t, r.pool))
 			}
 			if s, err := ReadState(r.pool.Dir); err != nil || s.WaitingForCPU {
 				t.Fatalf("state = %+v, %v; want no wait for the CPU", s, err)
@@ -842,7 +820,7 @@ func TestGovernorTurnedOffWithNothingWaitingLeavesTheSeatsFree(t *testing.T) {
 	defer r.halt()
 
 	// Assert
-	if d.Waiting || d.Gated || freeSeats(t, r.pool) != 8 {
+	if d.Waiting || d.Gated || freeSeats(t, r.pool) != r.pool.N {
 		t.Fatalf("decision = %+v, %d seats free; want nothing held back", d, freeSeats(t, r.pool))
 	}
 }
@@ -894,26 +872,57 @@ func TestGovernorThatCannotReadItsSwitchHoldsEveryUnitBackAndSaysSoOnce(t *testi
 	}
 }
 
-func TestGovernorTurnedOffNeverReadsTheHostsPower(t *testing.T) {
-	// Arrange: the power cannot be read, and no limit depends on it.
+func TestGovernorTurnedOffJournalsTheBudgetInForce(t *testing.T) {
+	// Arrange: plugged in with the lid closed, then unplugged, then with a
+	// setup that cannot be read, then turned back on.
 	r := newGovRig(t, t.TempDir())
-	r.host.plug(HostPower{}, errors.New("IOPSCopyPowerSourcesInfo answered nothing"))
 	r.host.switched(true, nil)
-	r.ask(t, UnitRecord{Unit: "u", Rank: 19, Width: 1, Cores: 1})
+	r.host.plug(HostPower{Source: hostpower.PowerAC, LidClosedAwake: true}, nil)
 
 	// Act
-	d := r.measured(16, 0)
+	r.measured(8, 7)
 	defer r.halt()
+	r.host.plug(HostPower{Source: hostpower.PowerBattery, LidClosedAwake: true}, nil)
+	r.tick(8, 7)
+	r.host.plug(HostPower{}, errors.New("IOPSCopyPowerSourcesInfo answered nothing"))
+	r.tick(8, 7)
+	r.host.plug(HostPower{Source: hostpower.PowerBattery, LidClosedAwake: true}, nil)
+	r.host.switched(false, nil)
+	r.tick(8, 7)
 
 	// Assert
-	power, _ := r.host.reads()
-	_, errs := r.log.lines()
-	if power != 0 || !d.Admit || d.Gated || len(errs) != 0 {
-		t.Fatalf("power read %d times, decision %+v, errors %v; want the unit admitted with no read and no error", power, d, errs)
+	var budgets []float64
+	for _, e := range decidedOf(journalOf(t, r)) {
+		budgets = append(budgets, e.BudgetCores)
+	}
+	if want := []float64{PluggedInBudget, PluggedInBudget, BatteryBudget, 0, 0}; !slices.Equal(budgets, want) {
+		t.Fatalf("budgets journaled = %v, want %v", budgets, want)
+	}
+	infos, _ := r.log.lines()
+	if limits := len(slices.DeleteFunc(infos, func(l string) bool { return !strings.Contains(l, "the host runs on") })); limits != 1 {
+		t.Fatalf("the governor's limits were said %d times, want once, as it was turned back on", limits)
 	}
 }
 
-func TestGovernorTurnedOffHoldsNoUnitOnAFailedCPURead(t *testing.T) {
+func TestGovernorCountsAUnitOfTheCoreBudgetAsRunningAndNotAsASeat(t *testing.T) {
+	// Arrange: turned on while a unit runs on cores of the budget, long
+	// started, and another waits.
+	r := newGovRig(t, t.TempDir())
+	started := UnitRecord{Unit: "old", Rank: 19, Width: 2, Cores: 5, Budget: true, Started: r.clock.Now().Add(-time.Minute)}
+	r.ask(t, started)
+	r.ask(t, UnitRecord{Unit: "u", Rank: 19, Width: 1, Cores: 1})
+
+	// Act
+	held := r.measured(5, 5)
+	defer r.halt()
+
+	// Assert
+	if held.Admit || !held.Load.Running || held.Load.RampCores != 0 {
+		t.Fatalf("decision = %+v; want u held by the 5 cores the unit of the budget uses, and nothing costed for a seat", held)
+	}
+}
+
+func TestGovernorTurnedOffHoldsNoUnitOnAFailedRead(t *testing.T) {
 	failed := errors.New("answered EIO")
 	cases := []struct {
 		name string
@@ -923,6 +932,7 @@ func TestGovernorTurnedOffHoldsNoUnitOnAFailedCPURead(t *testing.T) {
 		{name: "the host's load", fail: func(h *host) { h.fail(failed, nil) }, want: "cannot read the host's CPU load"},
 		{name: "the tests' own CPU", fail: func(h *host) { h.fail(nil, failed) }, want: "cannot read the tests' own CPU"},
 		{name: "each unit's own CPU", fail: func(h *host) { h.failUnits(failed) }, want: "cannot read each unit's own CPU"},
+		{name: "the machine's setup", fail: func(h *host) { h.plug(HostPower{}, failed) }, want: "cannot read the host's power"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -950,20 +960,20 @@ func TestGovernorTurnedOffHoldsNoUnitOnAFailedCPURead(t *testing.T) {
 }
 
 func TestGovernorTurnedBackOnReadsThePowerBeforeItDecides(t *testing.T) {
-	// Arrange
+	// Arrange: the host is plugged in while the governor is off.
 	r := newGovRig(t, t.TempDir())
 	r.host.switched(true, nil)
 	r.measured(0, 0)
 	defer r.halt()
 
 	// Act
+	r.host.plug(HostPower{Source: hostpower.PowerAC, EnergyMode: hostpower.EnergyModeHighPower}, nil)
 	r.host.switched(false, nil)
 	d := r.tick(0, 0)
 
 	// Assert
-	power, _ := r.host.reads()
-	if power != 1 || !d.Measured || d.Limits != BaseLimits {
-		t.Fatalf("power read %d times, decision %+v; want one read and the base limits", power, d)
+	if !d.Measured || d.Limits != PoweredLimits {
+		t.Fatalf("decision %+v; want the limits of the power as it is now", d)
 	}
 }
 

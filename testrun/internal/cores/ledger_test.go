@@ -3,7 +3,9 @@ package cores
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -179,5 +181,75 @@ func TestLedgerPostSurfacesAnUnmakeableDirectory(t *testing.T) {
 	// Assert
 	if err == nil || !strings.Contains(err.Error(), "make the core seats directory") {
 		t.Fatalf("post = %v; want the directory's failure surfaced", err)
+	}
+}
+
+func TestARunsLockIsHeldFromTheMomentItHasItsName(t *testing.T) {
+	// Arrange: a run has made its lock and not yet named it.
+	dir := t.TempDir()
+	making := filepath.Join(dir, ledgerRunPrefix+"1.2.lock.new")
+	if err := os.WriteFile(making, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act: a reader comes, then the run names it.
+	_, readErr := readLedger(dir)
+	_, statErr := os.Stat(making)
+	f, err := heldFile(filepath.Join(dir, ledgerRunPrefix+"1.2.lock"))
+
+	// Assert
+	if readErr != nil || statErr != nil {
+		t.Fatalf("the reader answered %v and left %v; want the lock being made left alone", readErr, statErr)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if alive, err := runAlive(dir, "1.2", nil); err != nil || !alive {
+		t.Fatalf("runAlive = %v, %v; want the named lock held", alive, err)
+	}
+	if _, err := os.Stat(making); !os.IsNotExist(err) {
+		t.Fatalf("the lock's first name is still there (%v)", err)
+	}
+}
+
+func TestALockThatCannotBeMadeLeavesNothing(t *testing.T) {
+	cases := []struct {
+		name, path, want string
+	}{
+		{name: "it cannot be opened", path: "missing/run.lock", want: "open the run's ledger lock"},
+		{name: "it cannot be named", path: "taken", want: "name the run's ledger lock"},
+		{name: "it cannot be locked, so it never gets its name", path: "held", want: "lock the run's ledger lock"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange: a directory stands at one of the paths, and another
+			// holds the lock of one.
+			dir := t.TempDir()
+			if err := os.Mkdir(filepath.Join(dir, "taken"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+
+			other, err := os.Create(filepath.Join(dir, "held.new"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer other.Close()
+			if err := syscall.Flock(int(other.Fd()), syscall.LOCK_EX); err != nil {
+				t.Fatal(err)
+			}
+
+			// Act
+			f, err := heldFile(filepath.Join(dir, tc.path))
+
+			// Assert
+			if f != nil || err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("heldFile = %v, %v; want %q", f, err, tc.want)
+			}
+			left, err := filepath.Glob(filepath.Join(dir, "*"))
+			if err != nil || slices.Contains(left, filepath.Join(dir, "held")) || slices.Contains(left, filepath.Join(dir, "taken.new")) {
+				t.Fatalf("left %v, %v; want no lock of this call's", left, err)
+			}
+		})
 	}
 }

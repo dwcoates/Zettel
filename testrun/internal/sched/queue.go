@@ -1,6 +1,8 @@
-// Package sched decides WHAT runs WHEN on a fixed number of core slots.
+// Package sched decides WHAT runs WHEN on the cores the host gives its tests: a
+// budget of cores (room.go), or, while the CPU governor is on, a pool of core
+// seats.
 //
-// The model, and every rule the runner obeys, is here:
+// The model, and every rule the runner obeys on the seats, is here:
 //
 //   - A Unit is one process that occupies a fixed number of core slots, its
 //     WIDTH, for its whole life. Almost every unit is one slot wide, pinned to
@@ -19,7 +21,7 @@
 //   - Among ready units the one with the highest PRIORITY starts first: the
 //     least time the run needs once it starts, which is its own estimate plus
 //     the longer of two things that wait on it, the longest estimated chain of
-//     units, and all of their work spread over every slot. For independent
+//     units, and all of their work spread over the whole capacity. For independent
 //     units that is plain longest-processing-time-first; a build that unblocks
 //     a long chain, or hundreds of short units, jumps ahead of a longer leaf.
 //     On the chain alone, `daemon:build` (15s, with some 250 short packages
@@ -27,14 +29,16 @@
 //
 // The same Queue drives both the real run and Simulate, so the planner's
 // predicted makespan is the makespan of the runner's own policy. One thing is
-// the runner's alone: it takes its next unit before that unit's seats are free
-// on the host, so a unit that becomes ready during the wait runs after it.
+// the runner's alone, on the seats: it takes its next unit before that unit's
+// seats are free on the host, so a unit that becomes ready during the wait runs
+// after it. On the budget it takes the unit as its cores are granted (Pick).
 package sched
 
 import (
-	"container/heap"
 	"fmt"
+	"slices"
 	"sort"
+	"sync"
 )
 
 // Unit is one schedulable process.
@@ -51,7 +55,13 @@ type Unit struct {
 	// Slots is how many core slots the unit holds while it runs. Zero is the
 	// one-slot unit every pinned process is; a negative width is an error.
 	Slots int
+	// Cores is how many cores the unit is expected to use while it runs
+	// (cores.ExpectedCores: its own measured history, or a default a slot).
+	Cores float64
 }
+
+// Cost is what the unit takes of a budget of cores (MinCores at least).
+func (u Unit) Cost() float64 { return max(u.Cores, MinCores) }
 
 // Width is how many slots the unit holds while it runs.
 func (u Unit) Width() int { return max(u.Slots, 1) }
@@ -70,25 +80,27 @@ func CheckWidths(units []Unit, n int) error {
 	return nil
 }
 
-// Queue hands out ready units in priority order and tracks completion.
+// Queue hands out ready units in priority order and tracks completion. The
+// runner's loop records completions while its ask for cores picks a unit on
+// another goroutine, so every method holds mu.
 type Queue struct {
+	mu        sync.Mutex
 	units     map[string]Unit
 	priority  map[string]float64
 	waiting   map[string]int      // unfinished dependency count
 	dependent map[string][]string // dep -> units that wait on it
-	ready     readyHeap
+	ready     readyList
 	started   map[string]bool
 	finished  map[string]bool
 	cancelled map[string]bool
 }
 
 // NewQueue validates the DAG and computes every unit's priority on a run
-// planned for slots slots. An
-// unknown dependency, a duplicate ID or a cycle is a planning bug, and is
+// planned for capacity. An unknown dependency, a duplicate ID or a cycle is a planning bug, and is
 // returned as an error the caller must fail the run on.
-func NewQueue(units []Unit, slots int) (*Queue, error) {
-	if slots < 1 {
-		return nil, fmt.Errorf("sched: a queue orders its units for at least one slot, got %d", slots)
+func NewQueue(units []Unit, capacity Capacity) (*Queue, error) {
+	if capacity.Size <= 0 {
+		return nil, fmt.Errorf("sched: a queue orders its units for some capacity, got %v", capacity.Size)
 	}
 	q := &Queue{
 		units:     map[string]Unit{},
@@ -123,7 +135,7 @@ func NewQueue(units []Unit, slots int) (*Queue, error) {
 		}
 		q.waiting[u.ID] = len(u.Deps)
 	}
-	if err := q.computePriorities(units, slots); err != nil {
+	if err := q.computePriorities(units, capacity); err != nil {
 		return nil, err
 	}
 	for _, u := range units {
@@ -135,8 +147,8 @@ func NewQueue(units []Unit, slots int) (*Queue, error) {
 }
 
 // computePriorities sets each unit's priority (the package comment), counting
-// the work behind it over slots, and detects cycles.
-func (q *Queue) computePriorities(units []Unit, slots int) error {
+// the work behind it over capacity, and detects cycles.
+func (q *Queue) computePriorities(units []Unit, capacity Capacity) error {
 	index := make(map[string]int, len(units))
 	for i, u := range units {
 		index[u.ID] = i
@@ -168,7 +180,7 @@ func (q *Queue) computePriorities(units []Unit, slots int) error {
 				continue
 			}
 			seen[d] = of
-			work += units[d].Est*float64(units[d].Width()) + behind(of, d)
+			work += units[d].Est*capacity.Cost(units[d]) + behind(of, d)
 		}
 		return work
 	}
@@ -191,7 +203,7 @@ func (q *Queue) computePriorities(units []Unit, slots int) error {
 		// A leaf has nothing behind it, and a unit with one dependent has
 		// that dependent's whole tail in its priority already.
 		if len(dependents[i]) > 1 {
-			longest = max(longest, behind(i, i)/float64(slots))
+			longest = max(longest, behind(i, i)/capacity.Size)
 		}
 		priority[i] = units[i].Est + longest
 		state[i] = done
@@ -208,62 +220,80 @@ func (q *Queue) computePriorities(units []Unit, slots int) error {
 	return nil
 }
 
-// readyUnit is a ready unit as the ready heap orders it.
+// readyUnit is a ready unit as the ready list orders it.
 type readyUnit struct {
 	id       string
 	priority float64
 }
 
-// readyHeap holds the ready units, highest priority first; ties break on ID so
-// a plan is deterministic. It is a heap because the planner simulates a whole
-// run for every chunking it weighs, and sorting the ready list at every
-// completion was a third of its CPU (2026-12-23).
-type readyHeap []readyUnit
+// readyList holds the ready units in the order they start in: highest priority
+// first, ties by ID so a plan is deterministic. A unit is put in its place as
+// it becomes ready, because the planner simulates a whole run for every
+// chunking it weighs, and sorting the list at every completion was a third of
+// its CPU (2026-12-23); it stays in order because Pick reads past its head.
+type readyList []readyUnit
 
-func (h readyHeap) Len() int { return len(h) }
-func (h readyHeap) Less(i, j int) bool {
-	if h[i].priority != h[j].priority {
-		return h[i].priority > h[j].priority
+// startsBefore orders two ready units.
+func startsBefore(a, b readyUnit) int {
+	switch {
+	case a.priority > b.priority:
+		return -1
+	case a.priority < b.priority:
+		return 1
+	case a.id < b.id:
+		return -1
+	case a.id > b.id:
+		return 1
 	}
-	return h[i].id < h[j].id
-}
-func (h readyHeap) Swap(i, j int) { h[i], h[j] = h[j], h[i] }
-func (h *readyHeap) Push(x any)   { *h = append(*h, x.(readyUnit)) }
-func (h *readyHeap) Pop() any {
-	old := *h
-	u := old[len(old)-1]
-	*h = old[:len(old)-1]
-	return u
+	return 0
 }
 
 // makeReady puts id among the ready units.
 func (q *Queue) makeReady(id string) {
-	heap.Push(&q.ready, readyUnit{id: id, priority: q.priority[id]})
+	u := readyUnit{id: id, priority: q.priority[id]}
+	at, _ := slices.BinarySearchFunc(q.ready, u, startsBefore)
+	q.ready = slices.Insert(q.ready, at, u)
+}
+
+// take starts the ready unit at index i.
+func (q *Queue) take(i int) Unit {
+	u := q.units[q.ready[i].id]
+	q.ready = slices.Delete(q.ready, i, i+1)
+	q.started[u.ID] = true
+	return u
 }
 
 // Priority is a unit's priority (the package comment).
 func (q *Queue) Priority(id string) float64 { return q.priority[id] }
 
-// Next pops the highest-priority ready unit if it fits in free slots. It
-// returns false when nothing is ready or when that unit is wider than free:
-// the caller then waits for a unit to finish, never starts a narrower one.
-func (q *Queue) Next(free int) (Unit, bool) {
+// Head is the highest-priority ready unit, which it does not start.
+func (q *Queue) Head() (Unit, bool) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
 	if len(q.ready) == 0 {
 		return Unit{}, false
 	}
-	u := q.units[q.ready[0].id]
-	if u.Width() > free {
+	return q.units[q.ready[0].id], true
+}
+
+// Next takes the highest-priority ready unit if it fits in free slots. It
+// returns false when nothing is ready or when that unit is wider than free:
+// the caller then waits for a unit to finish, never starts a narrower one.
+func (q *Queue) Next(free int) (Unit, bool) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if len(q.ready) == 0 || q.units[q.ready[0].id].Width() > free {
 		return Unit{}, false
 	}
-	heap.Pop(&q.ready)
-	q.started[u.ID] = true
-	return u, true
+	return q.take(0), true
 }
 
 // Done records a started unit's outcome. A success may make dependents ready;
 // a failure cancels every unit downstream of it, which Done returns so the
 // caller can report each one.
 func (q *Queue) Done(id string, ok bool) []Unit {
+	q.mu.Lock()
+	defer q.mu.Unlock()
 	if !q.started[id] || q.finished[id] {
 		panic(fmt.Sprintf("sched: Done(%q) for a unit that is not running", id))
 	}
@@ -296,6 +326,8 @@ func (q *Queue) Done(id string, ok bool) []Unit {
 
 // Pending is how many units have neither finished nor been cancelled.
 func (q *Queue) Pending() int {
+	q.mu.Lock()
+	defer q.mu.Unlock()
 	n := 0
 	for id := range q.units {
 		if !q.finished[id] && !q.cancelled[id] {

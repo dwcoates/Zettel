@@ -17,8 +17,8 @@
 //
 // EVERY UNIT IS COSTED IN CORES TOO, from its own history: the CPU its
 // passing runs used over their wall time (the runner's per-unit CPU
-// accounting, run.Usage), which the host's CPU governor admits it by
-// (cores.Governor). An atomic unit's cores are its own, a chunk's its
+// accounting, run.Usage). A run is planned on a budget of cores by them, and
+// the host gives each unit its cores by them (cores.Host). An atomic unit's cores are its own, a chunk's its
 // group's; a unit never measured is costed cores.DefaultCoresPerSlot a slot.
 package plan
 
@@ -112,9 +112,9 @@ const MinCoresWall = 1.0
 // expectedCores is what the history says a unit uses while it runs, and
 // whether that is the unit's own measurement: with none it is a default, and
 // with REMEASURE the one there is does not stand.
-func expectedCores(est Estimates, s run.Spec, remeasure bool) (float64, bool) {
-	v, ok := est.Get(CoresKey(s.ID))
-	return cores.ExpectedCores(s.Width(), v, ok), ok && !remeasure
+func expectedCores(est Estimates, u sched.Unit, remeasure bool) (float64, bool) {
+	v, ok := est.Get(CoresKey(u.ID))
+	return cores.ExpectedCores(u.Width(), v, ok), ok && !remeasure
 }
 
 // Estimates is what the history answers.
@@ -134,10 +134,10 @@ type Planned struct {
 	Chunks map[string]int
 }
 
-// Build estimates every unit, chooses the chunking for slots, and returns the
+// Build estimates every unit, chooses the chunking for capacity, and returns the
 // concrete specs, each bounded by its time limit (bound). With remeasure,
 // every unit is bounded as one never measured.
-func Build(est Estimates, all []suites.Units, slots int, remeasure bool) (Planned, error) {
+func Build(est Estimates, all []suites.Units, capacity sched.Capacity, remeasure bool) (Planned, error) {
 	var atomicSpecs []run.Spec
 	var splits []suites.Split
 	for _, u := range all {
@@ -164,6 +164,7 @@ func Build(est Estimates, all []suites.Units, slots int, remeasure bool) (Planne
 		if v, ok := atomicEst(est, s); ok {
 			s.Est = v
 		}
+		s.Cores, s.CoresMeasured = expectedCores(est, s.Unit, remeasure)
 		bySpec[s.ID] = s
 		atomic = append(atomic, s.Unit)
 	}
@@ -214,12 +215,14 @@ func Build(est Estimates, all []suites.Units, slots int, remeasure bool) (Planne
 			overhead = min(overhead, sp.OverheadCap)
 		}
 		overheads[sp.Group] = overhead
+		// Every chunk of a group has its group's history (CoresKey).
+		perChunk, _ := expectedCores(est, sched.Unit{ID: sched.ChunkID(sp.Group, 0), Slots: sp.Slots}, remeasure)
 		chunkables = append(chunkables, sched.Chunkable{
-			Group: sp.Group, Suite: sp.Suite, Items: items, Overhead: overhead, Deps: sp.Deps, Slots: sp.Slots, Overlap: sp.Overlap, MinChunks: sp.MinChunks,
+			Group: sp.Group, Suite: sp.Suite, Items: items, Overhead: overhead, Deps: sp.Deps, Slots: sp.Slots, Cores: perChunk, Overlap: sp.Overlap, MinChunks: sp.MinChunks,
 		})
 	}
 
-	p, err := sched.PlanRun(atomic, chunkables, slots)
+	p, err := sched.PlanRun(atomic, chunkables, capacity)
 	if err != nil {
 		return Planned{}, err
 	}
@@ -232,7 +235,6 @@ func Build(est Estimates, all []suites.Units, slots int, remeasure bool) (Planne
 			s.Unit = u
 			peak, measured := atomicPeak(est, s)
 			bound(est, &s, peak, measured && !remeasure, s.Est)
-			s.Cores, s.CoresMeasured = expectedCores(est, s, remeasure)
 			s.ExpectedCPU = s.Expected.Seconds() * s.Cores
 			out.Specs = append(out.Specs, s)
 			continue
@@ -252,7 +254,7 @@ func Build(est Estimates, all []suites.Units, slots int, remeasure bool) (Planne
 		s.Unit = u
 		peak, measured := chunkPeak(est, group, names)
 		bound(est, &s, peak, measured && !remeasure, serial)
-		s.Cores, s.CoresMeasured = expectedCores(est, s, remeasure)
+		_, s.CoresMeasured = expectedCores(est, u, remeasure)
 		s.ExpectedCPU = s.Expected.Seconds() * s.Cores
 		out.Specs = append(out.Specs, s)
 	}

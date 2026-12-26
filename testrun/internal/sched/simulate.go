@@ -5,38 +5,51 @@ import (
 	"fmt"
 )
 
-// Simulate runs the Queue's policy on n slots with every unit taking exactly
-// its estimate, and returns the predicted makespan. It assumes every unit
-// succeeds.
-func Simulate(units []Unit, n int) (float64, error) {
-	if n < 1 {
-		return 0, fmt.Errorf("sched: simulate needs at least one slot, got %d", n)
+// Simulate runs the Queue's policy on capacity with every unit taking exactly
+// its estimate and using exactly its expected cores, and returns the predicted
+// makespan. It assumes every unit succeeds.
+func Simulate(units []Unit, capacity Capacity) (float64, error) {
+	if capacity.Size <= 0 {
+		return 0, fmt.Errorf("sched: simulate needs some capacity, got %v", capacity.Size)
 	}
-	if err := CheckWidths(units, n); err != nil {
-		return 0, err
+	if capacity.Seats {
+		if err := CheckWidths(units, int(capacity.Size)); err != nil {
+			return 0, err
+		}
 	}
-	q, err := NewQueue(units, n)
+	q, err := NewQueue(units, capacity)
 	if err != nil {
 		return 0, err
 	}
 	running := &endHeap{}
 	now := 0.0
-	used := 0
+	seated := 0
+	next := func() (Unit, bool) {
+		if capacity.Seats {
+			return q.Next(int(capacity.Size) - seated)
+		}
+		held := make([]Holding, len(*running))
+		for i, e := range *running {
+			held[i] = Holding{Cores: e.cores, Ends: e.at}
+		}
+		u, _, ok := q.Pick(Room{Budget: capacity.Size, Held: held}, now)
+		return u, ok
+	}
 	for {
 		for {
-			u, ok := q.Next(n - used)
+			u, ok := next()
 			if !ok {
 				break
 			}
-			used += u.Width()
-			heap.Push(running, ending{at: now + u.Est, id: u.ID, width: u.Width()})
+			seated += u.Width()
+			heap.Push(running, ending{at: now + u.Est, id: u.ID, width: u.Width(), cores: u.Cost()})
 		}
 		if running.Len() == 0 {
 			break
 		}
 		e := heap.Pop(running).(ending)
 		now = e.at
-		used -= e.width
+		seated -= e.width
 		q.Done(e.id, true)
 	}
 	if p := q.Pending(); p != 0 {
@@ -49,6 +62,7 @@ type ending struct {
 	at    float64
 	id    string
 	width int
+	cores float64
 }
 
 type endHeap []ending

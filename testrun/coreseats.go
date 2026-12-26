@@ -32,6 +32,34 @@ func governorSwitch() (func() (bool, error), error) {
 	return testgovernor.For(zettel).Off, nil
 }
 
+// inForce answers what reads what holds the tests on the host of numCPU cores
+// (cores.InForce), off reading whether the user has turned the CPU governor off.
+func inForce(numCPU int, off func() (bool, error)) func() (cores.InForce, error) {
+	power := &hostpower.Host{}
+	// The budget does not follow the energy mode, so none is read.
+	setup := func() (cores.HostPower, error) {
+		return cores.ReadHostPower(power, func() (string, error) { return "", nil }, power.LidClosedAwake)
+	}
+	return cores.ReadInForce(numCPU, off, setup)
+}
+
+// planHost is the cores a run on PLAN holds, taken at RANK, and what reads
+// whether the user has turned the CPU governor off, nil for a run that obeys
+// neither it nor the core budget.
+func planHost(plan cores.Plan, numCPU, rank int, log cores.Logger) (cores.Host, func() (bool, error), error) {
+	if !plan.Shared {
+		if err := os.MkdirAll(plan.Dir, 0o755); err != nil {
+			return cores.Host{}, nil, fmt.Errorf("create the ungoverned run's own core pool %s: %w", plan.Dir, err)
+		}
+		return cores.NewHost(plan, numCPU, rank, os.Getpid(), cores.WholeHost(numCPU), log), nil, nil
+	}
+	off, err := governorSwitch()
+	if err != nil {
+		return cores.Host{}, nil, err
+	}
+	return cores.NewHost(plan, numCPU, rank, os.Getpid(), inForce(numCPU, off), log), off, nil
+}
+
 // govern offers to govern the CPU of the host's tests, deciding at every one
 // of ticks, for as long as background runs (cores.Governor). off reads whether
 // the user has turned the governor off (governorSwitch).
@@ -63,24 +91,25 @@ func govern(background *life.Background, pool seats.Pool, off func() (bool, erro
 // for its core seats: it starts thousands.
 const waitLinesEvery = time.Minute
 
-// measurementHost is the pool of core seats a redundancy measurement shares
-// with every test run on the host, taken at the rank its niceness gives it.
-func measurementHost(getenv func(string) string, numCPU int, dir string, log *run.Log) (cores.Host, error) {
+// measurementHost is the cores a redundancy measurement shares with every test
+// run on the host, taken at the rank its niceness gives it, and what reads
+// whether the user has turned the CPU governor off.
+func measurementHost(getenv func(string) string, numCPU int, dir string, log *run.Log) (cores.Host, func() (bool, error), error) {
 	if err := cores.Check(getenv); err != nil {
-		return cores.Host{}, err
+		return cores.Host{}, nil, err
 	}
 	if getenv(cores.UngovernedEnv) != "" {
-		return cores.Host{}, fmt.Errorf("%s is set; a measurement never runs outside the seats the host's test runs share", cores.UngovernedEnv)
+		return cores.Host{}, nil, fmt.Errorf("%s is set; a measurement never runs outside the cores the host's test runs share", cores.UngovernedEnv)
 	}
 	rank, err := cores.Rank(getenv)
 	if err != nil {
-		return cores.Host{}, err
+		return cores.Host{}, nil, err
 	}
-	budget, err := cores.Budget(numCPU)
+	plan, err := cores.PlanFor(getenv, numCPU, dir, "")
 	if err != nil {
-		return cores.Host{}, err
+		return cores.Host{}, nil, err
 	}
-	return cores.NewHost(dir, budget, rank, os.Getpid(), &proc.SparseLog{Log: log, Every: waitLinesEvery, Now: time.Now}), nil
+	return planHost(plan, numCPU, rank, &proc.SparseLog{Log: log, Every: waitLinesEvery, Now: time.Now})
 }
 
 // measurementSeats is the directory of the pool measured shares. Only the
@@ -96,7 +125,7 @@ func measured(ctx context.Context, log *run.Log, measure func(*proc.Seats) int) 
 	if code := redundancy.RefusedAtNormalPriority(log); code != 0 {
 		return code
 	}
-	host, err := measurementHost(os.Getenv, runtime.NumCPU(), measurementSeats, log)
+	host, off, err := measurementHost(os.Getenv, runtime.NumCPU(), measurementSeats, log)
 	if err != nil {
 		log.Errorf("redundancy: %v", err)
 		return 1
@@ -109,11 +138,6 @@ func measured(ctx context.Context, log *run.Log, measure func(*proc.Seats) int) 
 			code = 1
 		}
 	}()
-	off, err := governorSwitch()
-	if err != nil {
-		log.Errorf("redundancy: %v", err)
-		return 1
-	}
 	if err := govern(background, host.Pool, off, ticker.C, log); err != nil {
 		log.Errorf("redundancy: %v", err)
 		return 1

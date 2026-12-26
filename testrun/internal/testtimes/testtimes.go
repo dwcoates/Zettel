@@ -134,7 +134,8 @@ const (
 	// labeled with its part (LoadParts).
 	GovernorLoadSeriesName = "zettel_test_governor_load_cores"
 	// GovernorLimitSeriesName is the limits in force, labeled with the
-	// bound (target or ceiling) and the limits' name.
+	// bound (target or ceiling, or the core budget alone while the governor is
+	// off) and the limits' name.
 	GovernorLimitSeriesName = "zettel_test_governor_limit_cores"
 	// GovernorWaitingSeriesName is how many units waited at each decision.
 	GovernorWaitingSeriesName = "zettel_test_governor_waiting_units"
@@ -162,7 +163,9 @@ type Decision struct {
 	Host, Tests, Ramp, Ended, Other float64
 	Limits                          string
 	Target, Ceiling                 float64
-	Waiting, Admitted               int
+	// Budget is the core budget in force while the governor is off, else 0.
+	Budget            float64
+	Waiting, Admitted int
 	// Held is how many waiting units it held back, by reason.
 	Held map[string]int
 }
@@ -462,10 +465,15 @@ func encodeDecisions(b *bytes.Buffer, decisions []Decision, trigger string, ms i
 				fmt.Fprintf(b, "%s{part=\"%s\",trigger=\"%s\"} %s %d\n", GovernorLoadSeriesName, p.part, trigger, num(p.cores), at)
 			}
 		}
-		for _, l := range []struct {
+		type bound struct {
 			bound string
 			cores float64
-		}{{"target", d.Target}, {"ceiling", d.Ceiling}} {
+		}
+		bounds := []bound{{"target", d.Target}, {"ceiling", d.Ceiling}}
+		if d.Budget > 0 {
+			bounds = []bound{{"budget", d.Budget}}
+		}
+		for _, l := range bounds {
 			fmt.Fprintf(b, "%s{bound=\"%s\",limits=\"%s\",trigger=\"%s\"} %s %d\n", GovernorLimitSeriesName, l.bound, labelValue(d.Limits), trigger, num(l.cores), at)
 		}
 		fmt.Fprintf(b, "%s{trigger=\"%s\"} %d %d\n", GovernorWaitingSeriesName, trigger, d.Waiting, at)

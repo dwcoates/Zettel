@@ -108,6 +108,10 @@ type JournalEntry struct {
 	Limits       string  `json:"limits,omitempty"`
 	TargetCores  float64 `json:"target_cores,omitempty"`
 	CeilingCores float64 `json:"ceiling_cores,omitempty"`
+	// BudgetCores is the core budget in force (HostPower.Budget) while the
+	// governor is off; zero while it is on, when the power could not be read,
+	// and in an entry an earlier testrun wrote.
+	BudgetCores float64 `json:"budget_cores,omitempty"`
 	// Waiting is how many units waited, and Admitted how many the decision
 	// admitted (one at most).
 	Waiting  int `json:"waiting,omitempty"`
@@ -148,8 +152,12 @@ func (e JournalEntry) Said() string {
 	for _, reason := range slices.Sorted(maps.Keys(counts)) {
 		held = append(held, fmt.Sprintf("%s=%d", reason, counts[reason]))
 	}
-	return fmt.Sprintf("cause %s, took %s, %s since the last; measured %v: host %.2f cores, tests %.2f, ramp %.2f, ended %.2f, other %.2f; limits %s (target %.1f, ceiling %.1f cores); %d waiting, %d admitted, held [%s]",
-		e.Cause, e.Took, e.Since, e.Measured, e.HostCores, e.TestsCores, e.RampCores, e.EndedCores, e.OtherCores(), e.Limits, e.TargetCores, e.CeilingCores, e.Waiting, e.Admitted, strings.Join(held, " "))
+	limits := fmt.Sprintf("target %.1f, ceiling %.1f cores", e.TargetCores, e.CeilingCores)
+	if e.BudgetCores > 0 {
+		limits = fmt.Sprintf("a budget of %.1f cores", e.BudgetCores)
+	}
+	return fmt.Sprintf("cause %s, took %s, %s since the last; measured %v: host %.2f cores, tests %.2f, ramp %.2f, ended %.2f, other %.2f; limits %s (%s); %d waiting, %d admitted, held [%s]",
+		e.Cause, e.Took, e.Since, e.Measured, e.HostCores, e.TestsCores, e.RampCores, e.EndedCores, e.OtherCores(), e.Limits, limits, e.Waiting, e.Admitted, strings.Join(held, " "))
 }
 
 // HoldReason answers why a unit of cores waits under l on a host of numCPU

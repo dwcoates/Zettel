@@ -1,4 +1,4 @@
-// Package run executes a planned set of units on a fixed number of core slots
+// Package run executes a planned set of units on the cores the host gives them
 // and reports them in the shape bin/test-all.sh always has: one "starting"
 // line per suite, followed by its "N units planned" line, one verdict line per
 // suite, then the summaries.
@@ -10,9 +10,11 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"slices"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 	"zettel/testrun/internal/cores"
@@ -55,11 +57,7 @@ type Spec struct {
 	// (HardWallFactor times Bound). Zero means the CPU is not known, and the
 	// unit is killed at Bound.
 	ExpectedCPU float64
-	// Cores is how many cores the unit is expected to use while it runs
-	// (cores.ExpectedCores: its own measured history, or a default a slot),
-	// which the host's CPU governor admits it by. REQUIRED, positive.
-	Cores float64
-	// CoresMeasured is whether Cores is the unit's own history and not the
+	// CoresMeasured is whether Cores (sched.Unit, REQUIRED, positive) is the unit's own history and not the
 	// default, or a measurement the run was asked to take again: a unit never
 	// measured may wait by design, and is given longer (idleWindow).
 	CoresMeasured bool
@@ -215,25 +213,28 @@ type SuiteResult struct {
 // depends on how the scheduler interleaved every suite in the run.
 func (s SuiteResult) Seconds() float64 { return s.End.Sub(s.Start).Seconds() }
 
-// Cores hands out the host's core seats, shared by every run on the host
-// (cores.Host), to a unit of width expected to use cores. Hold blocks while
-// the host's budget is spent or its CPU governor holds the unit back, and ends
-// once the run is cut (cores.Host.Cut, seats.ErrCut): a stopped run waits for
-// the answer of the hold in flight.
+// Cores hands out the host's cores, shared by every run on the host
+// (cores.Host). Next blocks until the run's next unit has its cores and
+// answers which it is, or cores.ErrNoUnit when none of them may be asked for
+// until a unit of the run ends. It ends once the run is cut (cores.Host.Cut,
+// seats.ErrCut): a stopped run waits for the answer of the ask in flight.
 type Cores interface {
-	Hold(id string, width int, cores float64) (release func() error, err error)
+	Next(cores.Ask) (cores.Grant, error)
+	// Leave gives up the place the run keeps between its asks. The run calls it
+	// once no unit is left to ask for, while no ask is in flight.
+	Leave() error
 }
 
 // Runner runs units.
 type Runner struct {
-	// Slots is how many slots of units may run at once.
+	// Slots is how many slots of units may run at once while they hold core
+	// seats: the host's pool of them.
 	Slots int
-	// PlanSlots is how many of them the run was planned on, which its units
-	// are ordered for as the planner's simulation ordered them (sched.Queue).
-	PlanSlots int
-	// Cores is the host's core budget: a unit starts only once it holds as
-	// many of the host's core seats as it is wide, and gives them back when
-	// it exits.
+	// Plan is what the run was planned on, which its units are ordered for as
+	// the planner's simulation ordered them (sched.Queue).
+	Plan sched.Capacity
+	// Cores is where a unit's cores come from: it starts only once it holds
+	// them, and gives them back when it exits.
 	Cores Cores
 	Exec  Executor
 	Clock Clock
@@ -360,7 +361,7 @@ func (r *Runner) Run(ctx context.Context, specs []Spec) ([]Result, []SuiteResult
 			return nil, nil, fmt.Errorf("run: unit %s (%s) has no time limit (bound %v); every unit is bounded", s.ID, s.Suite, s.Bound)
 		}
 		if s.Cores <= 0 {
-			return nil, nil, fmt.Errorf("run: unit %s (%s) has no expected cores (%v); the CPU governor admits every unit by them", s.ID, s.Suite, s.Cores)
+			return nil, nil, fmt.Errorf("run: unit %s (%s) has no expected cores (%v); every unit is given its cores by them", s.ID, s.Suite, s.Cores)
 		}
 		for _, kv := range s.Env {
 			if strings.HasPrefix(kv, "GOCACHE=") {
@@ -379,7 +380,7 @@ func (r *Runner) Run(ctx context.Context, specs []Spec) ([]Result, []SuiteResult
 	if err := sched.CheckWidths(units, r.Slots); err != nil {
 		return nil, nil, fmt.Errorf("run: %w", err)
 	}
-	q, err := sched.NewQueue(units, r.PlanSlots)
+	q, err := sched.NewQueue(units, r.Plan)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -393,7 +394,7 @@ func (r *Runner) Run(ctx context.Context, specs []Spec) ([]Result, []SuiteResult
 		starts    = map[string]time.Time{}
 		releases  = map[string]func() error{}
 		done      = make(chan completion)
-		// granted is buffered so the one hold in flight can always deliver
+		// granted is buffered so the one ask in flight can always deliver
 		// its answer, even after a cancelled run stopped reading.
 		granted = make(chan grant, 1)
 	)
@@ -454,32 +455,38 @@ func (r *Runner) Run(ctx context.Context, specs []Spec) ([]Result, []SuiteResult
 		go r.await(s, deadline, p, out, done)
 	}
 
-	inFlight, used, holding := 0, 0, ""
+	inFlight, used := 0, 0
+	// asking is the ask in flight, nil for none; barred is whether no unit may
+	// be asked for until one ends; ended counts the units that have.
+	var asking *ask
+	barred, ended := false, 0
+	// changed tells the ask in flight that units became ready.
+	changed := make(chan struct{}, 1)
 	// stopped ends a run whose context ended: it kills what runs, drops the
-	// hold in flight, whose answer is GOT when it has come, and answers for Run.
+	// ask in flight, whose answer is GOT when it has come, and answers for Run.
 	stopped := func(got *grant) ([]Result, []SuiteResult, error) {
 		// WHAT A STOPPED RUN WAS WAITING FOR is said before anything is
 		// killed, and in the error it returns: a unit's output is shown
 		// only once it ends, so nothing else names one that never did.
 		left := r.leftRunning(byID, starts, running)
-		if holding != "" {
-			left += fmt.Sprintf("; unit %s waited for its core seats", holding)
+		if asking != nil {
+			left += fmt.Sprintf("; unit %s waited for its cores", asking.head())
 		}
 		r.Log.Errorf("the run is stopped with %d units still running: %s", len(running), left)
 		for _, p := range running {
 			p.Kill()
 		}
-		if holding != "" {
-			// THE HOLD IN FLIGHT IS ANSWERED FOR, not left to the process's
-			// exit: it ends with the run (Cores, GoCache), and whatever seats
+		if asking != nil {
+			// THE ASK IN FLIGHT IS ANSWERED FOR, not left to the process's
+			// exit: it ends with the run (Cores, GoCache), and whatever cores
 			// it took go back here.
 			if got == nil {
 				g := <-granted
 				got = &g
 			}
 			r.dropGrant(*got)
-			inFlight--
 		}
+		r.leave()
 		for inFlight > 0 {
 			c := <-done
 			inFlight--
@@ -491,39 +498,39 @@ func (r *Runner) Run(ctx context.Context, specs []Spec) ([]Result, []SuiteResult
 		return results, r.suiteList(suites, order), fmt.Errorf("%w with %d units still running: %s", ctx.Err(), len(running), left)
 	}
 
-	// ONE HOLD AT A TIME, IN THE QUEUE'S ORDER. The next unit the queue
-	// picks waits for its host cores while the run keeps reaping the units
-	// already going; nothing behind it is asked for cores until it has them,
-	// so the run's own priority order survives the wait.
+	// ONE ASK AT A TIME, IN THE QUEUE'S ORDER. The run asks for the cores of
+	// its next unit while it keeps reaping the units already going. Of the core
+	// budget, which unit that is is decided as its cores are granted
+	// (sched.Queue.Pick); of the core seats, as the ask begins, and nothing
+	// behind it is asked for until it has them.
 	for {
-		for ctx.Err() == nil && holding == "" {
-			u, ok := q.Next(r.Slots - used)
-			if !ok {
-				break
-			}
-			inFlight++
-			used += u.Width()
-			holding = u.ID
-			bound := byID[u.ID].Bound
-			go func() {
-				release, err := r.Cores.Hold(u.ID, u.Width(), byID[u.ID].Cores)
+		if _, ready := q.Head(); ready && ctx.Err() == nil && asking == nil && !barred {
+			asking = &ask{queue: q, free: r.Slots - used, ended: ended}
+			go func(a *ask) {
+				got, err := r.Cores.Next(cores.Ask{Budget: a.budget, Seats: a.seats, Head: a.head, Changed: changed})
+				g := grant{id: got.Unit.ID, release: got.Release, err: err}
 				if err != nil {
-					granted <- grant{id: u.ID, err: err}
+					granted <- g
 					return
 				}
 				// THE DEADLINE IS FIXED HERE, after the unit holds its cores
 				// and before it starts, so the Go cache's trim cannot fall
-				// due while the unit may still be running.
-				deadline, err := r.GoCache.Deadline(ctx, u.ID, bound)
-				if err != nil {
-					r.releaseCores(u.ID, release)
-					granted <- grant{id: u.ID, err: err}
-					return
+				// due while the unit may still be running. The run keeps its
+				// place meanwhile: a trim, once a day and bounded, holds up
+				// the runs behind this one as it holds up this one.
+				if g.deadline, err = r.GoCache.Deadline(ctx, g.id, byID[g.id].Bound); err != nil {
+					r.releaseCores(g.id, g.release)
+					g = grant{id: g.id, err: err}
 				}
-				granted <- grant{id: u.ID, release: release, deadline: deadline}
-			}()
+				granted <- g
+			}(asking)
 		}
-		if inFlight == 0 {
+		if asking == nil {
+			// NOTHING TO ASK FOR: the run gives up its place among the runs
+			// until a unit is ready again.
+			r.leave()
+		}
+		if inFlight == 0 && asking == nil {
 			break
 		}
 		var c completion
@@ -533,7 +540,25 @@ func (r *Runner) Run(ctx context.Context, specs []Spec) ([]Result, []SuiteResult
 				// The answer came with the cut: nothing starts on it.
 				return stopped(&g)
 			}
-			holding = ""
+			if errors.Is(g.err, cores.ErrNoUnit) {
+				// A unit that ended since the ask began may have made room, and
+				// the next one to end lifts the bar.
+				barred = ended == asking.ended
+				asking = nil
+				continue
+			}
+			asking = nil
+			if g.id == "" {
+				// It failed before a unit was picked, so it is the next unit's
+				// failure.
+				u, ok := q.Next(math.MaxInt)
+				if !ok {
+					panic("run: an ask for cores failed with no unit ready, and one asks only while one is")
+				}
+				g.id = u.ID
+			}
+			inFlight++
+			used += byID[g.id].Width()
 			if g.err != nil {
 				begin(byID[g.id])
 				unstarted(byID[g.id], g.err, &bytes.Buffer{})
@@ -547,6 +572,7 @@ func (r *Runner) Run(ctx context.Context, specs []Spec) ([]Result, []SuiteResult
 			return stopped(nil)
 		}
 		inFlight--
+		barred, ended = false, ended+1
 		delete(running, c.id)
 		if release, ok := releases[c.id]; ok {
 			delete(releases, c.id)
@@ -648,6 +674,10 @@ func (r *Runner) Run(ctx context.Context, specs []Spec) ([]Result, []SuiteResult
 		r.reportUnit(res)
 		r.tellEnded(res, shown)
 		cancelled := q.Done(c.id, res.Outcome == Passed)
+		select {
+		case changed <- struct{}{}:
+		default:
+		}
 		finishUnit(res)
 		for _, u := range cancelled {
 			now := r.Clock.Now()
@@ -667,12 +697,64 @@ func (r *Runner) Run(ctx context.Context, specs []Spec) ([]Result, []SuiteResult
 	return results, r.suiteList(suites, order), nil
 }
 
+// ask is a run's ask for the cores of its next unit (cores.Ask).
+type ask struct {
+	queue *sched.Queue
+	// free is how many of the run's core slots were free as it began, and ended
+	// how many of its units had ended.
+	free, ended int
+	// taken is the unit it is for, nil until it is known.
+	taken atomic.Pointer[string]
+}
+
+// budget takes the unit that starts next of the core budget.
+func (a *ask) budget(room sched.Room, now float64) (sched.Unit, bool, bool) {
+	u, ahead, ok := a.queue.Pick(room, now)
+	u, ok = a.take(u, ok)
+	return u, ahead, ok
+}
+
+// seats takes the unit that waits for its core seats next.
+func (a *ask) seats() (sched.Unit, bool) { return a.take(a.queue.Next(a.free)) }
+
+func (a *ask) take(u sched.Unit, ok bool) (sched.Unit, bool) {
+	if ok {
+		a.taken.Store(&u.ID)
+	}
+	return u, ok
+}
+
+// head names the unit the ask is for: the one it took, else the first in line.
+func (a *ask) head() string {
+	if id := a.taken.Load(); id != nil {
+		return *id
+	}
+	u, ok := a.queue.Head()
+	if !ok {
+		return "(none)"
+	}
+	return u.ID
+}
+
+// leave gives up the run's place among those that wait for cores. A place it
+// cannot give up holds up others until this process ends, and fails no unit.
+func (r *Runner) leave() {
+	if err := r.Cores.Leave(); err != nil {
+		r.Log.Errorf("the run could not leave the line for the host's cores, so others may wait until it ends: %v", err)
+	}
+}
+
 // dropGrant ends the wait for cores G answers, of a unit the run was stopped
 // before it could start: it neither ran nor failed, so no verdict says so.
 func (r *Runner) dropGrant(g grant) {
 	switch {
+	case errors.Is(g.err, cores.ErrNoUnit):
+	case g.err != nil && g.id == "":
+		if !seats.OnlyCut(g.err) {
+			r.Log.Errorf("the run's wait for cores failed as it was stopped: %v", g.err)
+		}
 	case g.err == nil:
-		r.Log.Infof("unit %s got its core seats as the run was stopped, so they go back and it never started", g.id)
+		r.Log.Infof("unit %s got its cores as the run was stopped, so they go back and it never started", g.id)
 		r.releaseCores(g.id, g.release)
 	case seats.OnlyCut(g.err), errors.Is(g.err, ErrStopped):
 		r.Log.Infof("unit %s waited to start when the run was stopped, and never did: %v", g.id, g.err)

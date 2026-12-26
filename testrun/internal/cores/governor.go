@@ -40,11 +40,10 @@ import (
 // THE USER MAY TURN IT OFF (owner ruling, 2026-12-22) for every run on the
 // host, with `zettel test governor off -as-user` (zettel/logging/testgovernor).
 // The governor reads the switch at every read too, and while it is off holds
-// nothing back for the CPU (OffLimits): every waiting unit starts as soon as
-// it holds its seats, and the governor lets the tests have OffSeats of them,
-// what an ungoverned run holds. No limit then depends on the host's power, so
-// it is not read, and a CPU read that fails holds nothing back: the CPU is
-// still read, for the admission journal alone.
+// nothing back (OffLimits): the units hold cores of the core budget instead of
+// core seats (budget.go), which the governor has no part in. It still reads the
+// CPU and the power, for its journal alone, so a read that fails then holds
+// nothing back.
 //
 // IT TELLS THE TESTS' CPU FROM THE REST OF THE HOST'S. Every read measures
 // the host's busy cores (hostcpu) and the cores every test process used
@@ -244,10 +243,6 @@ const (
 	// slot is above nine units in ten, so an unmeasured unit is rarely
 	// undercosted.
 	DefaultCoresPerSlot = 2.0
-	// UngovernedSeatCores is how many cores an ungoverned run's seat stands
-	// for (PlanFor): a seat per core oversubscribed the host about 2.4 times
-	// (2026-11-12).
-	UngovernedSeatCores = 2.0
 	// Tick is how often the governor reads the host's and the tests' CPU.
 	Tick = time.Second
 	// AverageTicks is how many of the last reads the governor's load is the
@@ -261,13 +256,6 @@ const (
 	// maxRank is the worst rank a run can have: niceness 20, macOS's floor.
 	maxRank = 20
 )
-
-// OffSeats is how many of a pool of N seats the tests may hold while the
-// governor is off on a host of numCPU cores: one per UngovernedSeatCores, as
-// an ungoverned run holds, and never fewer than the widest unit's.
-func OffSeats(numCPU, n int) int {
-	return min(n, max(FirstUnitSeats, int(float64(numCPU)/UngovernedSeatCores)))
-}
 
 // ExpectedCores is what a unit of width is costed: what its own history
 // measured, or DefaultCoresPerSlot a slot when it has none.
@@ -557,14 +545,7 @@ func (g *Governor) Run(ctx context.Context) {
 func (g *Governor) step(s *governing, cause string) {
 	began := g.Now()
 	g.readSwitch(s)
-	if s.haveSwitch && s.off {
-		// No limit depends on the power while the governor is off, and the
-		// power it read is stale by the time it is turned back on.
-		s.havePower = false
-		g.recovered(s, "power")
-	} else {
-		g.readPower(s)
-	}
+	g.readPower(s)
 	g.read(s)
 	g.decide(s, true, cause, began)
 }
@@ -581,9 +562,11 @@ func (g *Governor) readSwitch(s *governing) {
 	g.recovered(s, "switch")
 	switch {
 	case off && !(s.haveSwitch && s.off):
-		g.Log.Infof("CPU governor: the user has turned it off, so it holds no unit back for the CPU; the tests hold up to %d seats", OffSeats(g.NumCPU, g.Pool.N))
+		g.Log.Infof("CPU governor: the user has turned it off, so it holds no unit back; the core budget alone holds the tests")
 	case !off && s.off:
 		g.Log.Infof("CPU governor: the user has turned it back on")
+		// The limits hold again from here, so they are said again.
+		s.havePower = false
 	}
 	s.off, s.haveSwitch = off, true
 }
@@ -609,11 +592,11 @@ func (g *Governor) readPower(s *governing) {
 	power, err := g.Power()
 	if err != nil {
 		s.havePower = false
-		g.failed(s, "power", "cannot read the host's power, so no test unit starts until it can", err)
+		g.unread(s, "power", "cannot read the host's power", err)
 		return
 	}
 	g.recovered(s, "power")
-	if !s.havePower || power.Limits() != s.power.Limits() {
+	if !(s.haveSwitch && s.off) && (!s.havePower || power.Limits() != s.power.Limits()) {
 		l := power.Limits()
 		g.Log.Infof("CPU governor: the host runs on %s, so the tests average at most %d%% (%.1f cores) and the host reaches at most %d%% (%.1f cores)", power, l.Target, l.TargetCores(g.NumCPU), l.Ceiling, l.CeilingCores(g.NumCPU))
 	}
@@ -680,7 +663,7 @@ func (g *Governor) read(s *governing) {
 	s.units = unitRates(s.units, used, seconds)
 }
 
-// unread says a failed CPU read and what it costs: a governor that is on
+// unread says a failed read and what it costs: a governor that is on
 // starts no unit until it can read, and one that is off uses the read for
 // nothing but its journal.
 func (g *Governor) unread(s *governing, what, cannot string, err error) {
@@ -743,9 +726,9 @@ func (g *Governor) decide(s *governing, atRead bool, cause string, began time.Ti
 	}
 	g.journalDecision(s, d, began)
 	if s.haveSwitch && s.off {
-		// Nothing is held back: the seats alone bound the tests.
+		// Nothing is held back: the units hold no seats.
 		g.openGate(s)
-		g.withhold(s, g.Pool.N-OffSeats(g.NumCPU, g.Pool.N))
+		g.withhold(s, 0)
 	} else if d.Admit {
 		g.openGate(s)
 		g.withhold(s, g.Pool.N-tests-next.Width)
@@ -797,6 +780,9 @@ func (g *Governor) journalDecision(s *governing, d Decision, began time.Time) {
 		Measured: d.Measured, HostCores: d.Load.HostCores, TestsCores: d.Load.TestsCores, RampCores: d.Load.RampCores,
 		EndedCores: d.Load.EndedCores, Limits: d.Limits.Name(), TargetCores: d.Limits.TargetCores(g.NumCPU), CeilingCores: d.Limits.CeilingCores(g.NumCPU),
 		Waiting: d.Waiters, Held: d.Held, HeldUnits: d.HeldUnits, BelowTarget: d.BelowTarget,
+	}
+	if s.haveSwitch && s.off && s.havePower {
+		e.BudgetCores = s.power.Budget(g.NumCPU)
 	}
 	if d.Admit {
 		e.Admitted = 1
@@ -899,12 +885,15 @@ func (g *Governor) journalEntry(s *governing, entry JournalEntry) {
 func (g *Governor) load(s *governing, records []UnitRecord, testSeats int, atRead bool) Load {
 	l := Load{HostCores: mean(s.host), TestsCores: max(0, mean(s.tests)), EndedCores: s.endedCores()}
 	now := g.Now()
-	recorded := 0
+	recorded, started := 0, false
 	for _, r := range records {
 		if r.Started.IsZero() {
 			continue
 		}
-		recorded += r.Width
+		started = true
+		if !r.Budget {
+			recorded += r.Width
+		}
 		if now.Sub(r.Started) < RampWindow {
 			l.RampCores += max(0, r.Cores-s.measured(r.Tag))
 		}
@@ -918,7 +907,7 @@ func (g *Governor) load(s *governing, records []UnitRecord, testSeats int, atRea
 		settled = min(settled, slices.Min(s.unrecorded))
 	}
 	l.RampCores += DefaultCoresPerSlot * float64(unrecorded-settled)
-	l.Running = testSeats > 0 || l.RampCores > 0
+	l.Running = started || testSeats > 0 || l.RampCores > 0
 	return l
 }
 

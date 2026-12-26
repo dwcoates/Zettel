@@ -105,8 +105,14 @@ func TestSelects(t *testing.T) {
 // about the run, and the pool's own waits are run.Runner's and cores.Host's.
 type freeCores struct{}
 
-func (freeCores) Hold(string, int, float64) (func() error, error) {
-	return func() error { return nil }, nil
+func (freeCores) Leave() error { return nil }
+
+func (freeCores) Next(a cores.Ask) (cores.Grant, error) {
+	u, ok := a.Seats()
+	if !ok {
+		return cores.Grant{}, cores.ErrNoUnit
+	}
+	return cores.Grant{Unit: u, Release: func() error { return nil }}, nil
 }
 
 func csvFile(t *testing.T, rows ...string) string {
@@ -329,6 +335,36 @@ func TestCanonicalTimingFileParses(t *testing.T) {
 	}
 }
 
+func TestMiscosted(t *testing.T) {
+	tests := []struct {
+		name            string
+		wall, cpu, cost float64
+		want            bool
+	}{
+		{name: "a unit that used what it was given", wall: 4, cpu: 14, cost: 3.5},
+		{name: "one and a half times as much is the limit", wall: 4, cpu: 12, cost: 2},
+		{name: "past one and a half times", wall: 4, cpu: 12.4, cost: 2, want: true},
+		{name: "two thirds is the limit", wall: 4, cpu: 8, cost: 3},
+		{name: "under two thirds", wall: 4, cpu: 7.6, cost: 3, want: true},
+		{name: "twice as much, but under half a core apart", wall: 4, cpu: 2.8, cost: 0.35},
+		{name: "a unit given the least there is", wall: 4, cpu: 0.04, cost: 0.01},
+		{name: "a unit too short to be measured", wall: 1, cpu: 5, cost: 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			got := miscosted(costed("u", tt.wall, tt.cpu, tt.cost, true))
+
+			// Assert
+			if got != tt.want {
+				t.Fatalf("miscosted = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+// costed is the result of a unit that took wall seconds and cpu CPU-seconds,
+// given cores.
 func TestOverCores(t *testing.T) {
 	at := time.Date(2026, 10, 2, 0, 0, 0, 0, time.UTC)
 	result := func(wall, cpu float64, slots int) run.Result {
@@ -365,6 +401,76 @@ func TestOverCores(t *testing.T) {
 				t.Fatalf("overCores = %q, %v; want %q, %v", line, over, tt.wantLine, tt.wantOver)
 			}
 		})
+	}
+}
+
+func TestTheSummaryNamesAnUnpinnedUnitWhileSeatsCountWidths(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		plan sched.Capacity
+		want bool
+	}{
+		{"the core seats count widths", sched.SeatPool(11), true},
+		{"the core budget counts cores", sched.CoreBudget(12), false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: a unit one slot wide used three cores, as its history said.
+			out := &bytes.Buffer{}
+			r := costed("u", 10, 30, 3, true)
+
+			// Act
+			printUnitSummary(&run.Log{Out: out, Err: out}, []run.Result{r}, tt.plan, r.Start, r.End, 10)
+
+			// Assert
+			if got := strings.Contains(out.String(), "it is not pinned to its width"); got != tt.want {
+				t.Fatalf("the unpinned unit is named: %v, want %v, in:\n%s", got, tt.want, out)
+			}
+		})
+	}
+}
+
+func costed(id string, wall, cpu, cores float64, measured bool) run.Result {
+	at := time.Date(2026, 10, 2, 0, 0, 0, 0, time.UTC)
+	return run.Result{Spec: run.Spec{Unit: sched.Unit{ID: id, Suite: "s", Cores: cores}, CoresMeasured: measured},
+		Start: at, End: at.Add(time.Duration(wall * float64(time.Second))), Usage: run.Usage{CPU: cpu}}
+}
+
+func TestPrintMiscostedNamesTheUnitsFurthestOff(t *testing.T) {
+	// Arrange: twelve units each given a core too many, each longer than the
+	// one before, one unmeasured unit further off than all, and one costed
+	// right.
+	var results []run.Result
+	for i := range 12 {
+		wall := float64(10 + i)
+		results = append(results, costed(fmt.Sprintf("u%02d", i), wall, wall, 2, true))
+	}
+	results = append(results, costed("new", 100, 100, 4, false), costed("right", 50, 50, 1, true))
+	out := &bytes.Buffer{}
+
+	// Act
+	printMiscosted(&run.Log{Out: out, Err: out}, results)
+
+	// Assert
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	if len(lines) != 1+miscostedShown || !strings.Contains(lines[0], "core costs: 13 of 14 units used other cores than they were given; the furthest off:") {
+		t.Fatalf("log = %s; want the count and the %d furthest off", out, miscostedShown)
+	}
+	if !strings.Contains(lines[1], "unit new [s] used 1.0 cores on average (100.0s cpu in 100.0s) and was given 4.0 from the default, having no history") ||
+		!strings.Contains(lines[2], "unit u11 [s] used 1.0 cores on average (21.0s cpu in 21.0s) and was given 2.0 from its history") {
+		t.Fatalf("log = %s; want new, then u11", out)
+	}
+}
+
+func TestPrintMiscostedSaysNothingWhenEveryUnitUsedWhatItWasGiven(t *testing.T) {
+	// Arrange
+	out := &bytes.Buffer{}
+
+	// Act
+	printMiscosted(&run.Log{Out: out, Err: out}, []run.Result{costed("right", 50, 50, 1, true)})
+
+	// Assert
+	if out.Len() != 0 {
+		t.Fatalf("log = %s; want nothing", out)
 	}
 }
 
@@ -550,7 +656,7 @@ func newHarness(t *testing.T, exits map[string]int, buildErr map[string]error) h
 		At:          func(time.Time) <-chan time.Time { return nil },
 		GoCache:     untrimmed{},
 		Slots:       4,
-		PlanSlots:   4,
+		Plan:        sched.SeatPool(4),
 		Cores:       freeCores{},
 		HistoryPath: filepath.Join(root, "history.json"),
 		Roster:      roster.Lookup,
@@ -605,7 +711,7 @@ func TestRunPlansOnTheSeatsOpenToIt(t *testing.T) {
 	// Arrange: a pool of four seats, two of them withheld as the run starts,
 	// and a suite whose four equal items a plan cuts to one chunk a slot.
 	h := newHarness(t, nil, nil)
-	h.deps.Slots, h.deps.PlanSlots = 4, 2
+	h.deps.Slots, h.deps.Plan = 4, sched.SeatPool(2)
 	h.deps.Build = func(_ suites.Layout, s roster.Suite) (suites.Units, error) {
 		return suites.Units{Splits: []suites.Split{{Group: s.Name, Suite: s.Name, Items: []string{"a", "b", "c", "d"},
 			Chunk: func(id string, _ []string) run.Spec {
@@ -630,7 +736,7 @@ func TestRunOrdersItsUnitsAndReportsItsUseByTheSeatsOpenToIt(t *testing.T) {
 	// on the other. On two seats the eight leave the run 300s against the
 	// chain's 240; on four they would leave it 180.
 	h := newHarness(t, nil, nil)
-	h.deps.Slots, h.deps.PlanSlots = 4, 2
+	h.deps.Slots, h.deps.Plan = 4, sched.SeatPool(2)
 	h.deps.Build = func(_ suites.Layout, s roster.Suite) (suites.Units, error) {
 		unit := func(id string, deps ...string) run.Spec {
 			sp := run.Spec{Argv: []string{id}}
@@ -651,8 +757,34 @@ func TestRunOrdersItsUnitsAndReportsItsUseByTheSeatsOpenToIt(t *testing.T) {
 	if code != 0 || len(h.exec.ran) != 13 || h.exec.ran[0] != "fan" {
 		t.Fatalf("exit %d, ran %v; want all 13 units, fan first", code, h.exec.ran)
 	}
-	if want := "unit-seconds on 2 slots"; !strings.Contains(h.out.String(), want) {
+	if want := "13 units planned on 2 core slots"; !strings.Contains(h.out.String(), want) {
 		t.Fatalf("log = %s; want %q", h.out, want)
+	}
+}
+
+func TestRunPlansOnTheCoreBudget(t *testing.T) {
+	// Arrange: a budget of three cores, and a suite whose four equal items'
+	// chunks each use one and a half, by their history.
+	h := newHarness(t, nil, nil)
+	h.deps.Plan = sched.CoreBudget(3)
+	h.deps.Build = func(_ suites.Layout, s roster.Suite) (suites.Units, error) {
+		return suites.Units{Splits: []suites.Split{{Group: s.Name, Suite: s.Name, Items: []string{"a", "b", "c", "d"},
+			Chunk: func(id string, _ []string) run.Spec {
+				sp := run.Spec{Argv: []string{s.Name}}
+				sp.ID, sp.Suite = id, s.Name
+				return sp
+			}}}}, nil
+	}
+	if err := os.WriteFile(h.deps.HistoryPath, []byte(`{"version": 1, "entries": {"cores:testrun": {"seconds": 1.5, "samples": 3}}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	code := h.run(t, "--suites", "testrun")
+
+	// Assert
+	if want := "plan: 2 units on 3.0 cores"; code != 0 || !strings.Contains(h.out.String(), want) {
+		t.Fatalf("exit %d, log = %s; want %q", code, h.out, want)
 	}
 }
 
@@ -798,7 +930,7 @@ func TestRunRecordStagesEveryPassingSuiteWithoutTouchingTheCSV(t *testing.T) {
 	h := newHarness(t, nil, nil)
 	// One slot runs the units one after another, so the tick clock gives
 	// each exactly 1s.
-	h.deps.Slots, h.deps.PlanSlots = 1, 1
+	h.deps.Slots, h.deps.Plan = 1, sched.SeatPool(1)
 
 	// Act
 	code := h.run(t, "--record", "--record-out", h.recordOut, "--suites", "ert,daemon")
@@ -860,7 +992,7 @@ func TestRunRecordRefusesAMovedHeadAndStagesNothing(t *testing.T) {
 func TestFinishRecordAppendsStagedRowsAndReportsRegressions(t *testing.T) {
 	// Arrange: run --record stages, then finish-record commits.
 	h := newHarness(t, nil, nil)
-	h.deps.Slots, h.deps.PlanSlots = 1, 1
+	h.deps.Slots, h.deps.Plan = 1, sched.SeatPool(1)
 	if code := h.run(t, "--record", "--record-out", h.recordOut, "--suites", "ert,daemon"); code != 0 {
 		t.Fatalf("staging run exit = %d, stderr:\n%s", code, h.errOut)
 	}
@@ -888,7 +1020,7 @@ func TestFinishRecordAppendsStagedRowsAndReportsRegressions(t *testing.T) {
 func TestFinishRecordRefusesAMovedCommitAndRecordsNothing(t *testing.T) {
 	// Arrange: stage under one commit, then move it before finish-record runs.
 	h := newHarness(t, nil, nil)
-	h.deps.Slots, h.deps.PlanSlots = 1, 1
+	h.deps.Slots, h.deps.Plan = 1, sched.SeatPool(1)
 	if code := h.run(t, "--record", "--record-out", h.recordOut, "--suites", "ert"); code != 0 {
 		t.Fatalf("staging run exit = %d, stderr:\n%s", code, h.errOut)
 	}
@@ -2324,7 +2456,7 @@ func TestAPushCarriesEachUnitsAdmissionAndTheGovernorsDecisions(t *testing.T) {
 				},
 				IdleCapacity: 3 * time.Second,
 				Decisions: []cores.JournalEntry{{At: start, Kind: cores.EntryDecided, Cause: cores.CauseTick, Took: time.Millisecond, Since: time.Second,
-					Measured: true, HostCores: 6, TestsCores: 4, EndedCores: 1.5, Limits: "base", TargetCores: 5.6, CeilingCores: 8, Waiting: 1,
+					Measured: true, HostCores: 6, TestsCores: 4, EndedCores: 1.5, Limits: "base", TargetCores: 5.6, CeilingCores: 8, BudgetCores: 12, Waiting: 1,
 					HeldUnits: map[string]string{"x": cores.HoldTarget}}},
 			}, nil
 		},
@@ -2357,7 +2489,7 @@ func TestAPushCarriesEachUnitsAdmissionAndTheGovernorsDecisions(t *testing.T) {
 		t.Fatalf("units = %+v; want b's admission alone, and no gap for b", byID)
 	}
 	wantDecision := testtimes.Decision{At: start, Cause: cores.CauseTick, Took: 0.001, Since: 1, HasSince: true, Measured: true,
-		Host: 6, Tests: 4, Ended: 1.5, Other: 2, Limits: "base", Target: 5.6, Ceiling: 8, Waiting: 1, Held: map[string]int{cores.HoldTarget: 1}}
+		Host: 6, Tests: 4, Ended: 1.5, Other: 2, Limits: "base", Target: 5.6, Ceiling: 8, Budget: 12, Waiting: 1, Held: map[string]int{cores.HoldTarget: 1}}
 	if got.Run.IdleCapacitySeconds != 3 || len(got.Decisions) != 1 || !reflect.DeepEqual(got.Decisions[0], wantDecision) {
 		t.Fatalf("run %+v, decisions %+v; want 3s of idle capacity and the one decision", got.Run, got.Decisions)
 	}

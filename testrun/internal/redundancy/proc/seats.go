@@ -13,8 +13,8 @@ import (
 	"zettel/testrun/internal/cores"
 )
 
-// A MEASUREMENT'S PROCESSES HOLD THE HOST'S CORE SEATS, as a test run's units
-// do (cores.Host): each waits for its seats before it starts and gives them
+// A MEASUREMENT'S PROCESSES HOLD THE HOST'S CORES, as a test run's units
+// do (cores.Host): each waits for its cores before it starts and gives them
 // back as it ends, so a measurement and the test runs beside it together keep
 // to what the tests may use, and a merge gate, which outranks it, waits for
 // one process to end and no longer. Each carries a unit's two marks, by which
@@ -57,7 +57,7 @@ func (s *Seats) take(ctx context.Context, name string, procs int) (env []string,
 	}
 	asked, answers := s.Now(), make(chan answer, 1)
 	go func() {
-		release, err := s.Hold(id, width, cores.ExpectedCores(width, 0, false))
+		release, err := s.Hold(id, width, float64(procs))
 		answers <- answer{release, err}
 	}()
 	select {

@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -132,9 +133,17 @@ func (c *tickClock) Now() time.Time {
 // fakeCores is the host's core pool: free seats shared by every hold, a
 // hold blocking until enough are free.
 type fakeCores struct {
-	mu   sync.Mutex
-	cond *sync.Cond
-	free int
+	// leaves counts the times the run gave up its place, onLeave is called at
+	// each, and leaveErr is what each answers.
+	leaves   int
+	onLeave  func()
+	leaveErr error
+	// asks counts the asks; nextErr fails the first before any unit is known.
+	asks    int
+	nextErr error
+	mu      sync.Mutex
+	cond    *sync.Cond
+	free    int
 	// holdErr fails a unit's hold; releaseErr fails every release.
 	holdErr    map[string]error
 	releaseErr error
@@ -165,7 +174,36 @@ func newCores(free int) *fakeCores {
 	return c
 }
 
-func (c *fakeCores) Hold(id string, width int, cores float64) (func() error, error) {
+// Next hands out seats, as the host does while its CPU governor is on.
+func (c *fakeCores) Next(a cores.Ask) (cores.Grant, error) {
+	c.mu.Lock()
+	c.asks++
+	c.mu.Unlock()
+	if c.nextErr != nil {
+		err := c.nextErr
+		c.nextErr = nil
+		return cores.Grant{}, err
+	}
+	u, ok := a.Seats()
+	if !ok {
+		return cores.Grant{}, cores.ErrNoUnit
+	}
+	release, err := c.hold(u.ID, u.Width(), u.Cores)
+	return cores.Grant{Unit: u, Release: release}, err
+}
+
+// Leave counts, and fails with leaveErr.
+func (c *fakeCores) Leave() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.leaves++
+	if c.onLeave != nil {
+		c.onLeave()
+	}
+	return c.leaveErr
+}
+
+func (c *fakeCores) hold(id string, width int, cores float64) (func() error, error) {
 	if err := c.holdErr[id]; err != nil {
 		return nil, err
 	}
@@ -212,7 +250,7 @@ func newRunner(slots int, e *fakeExec) (*Runner, *bytes.Buffer, *bytes.Buffer) {
 
 func newRunnerOn(slots int, c *fakeCores, e *fakeExec) (*Runner, *bytes.Buffer, *bytes.Buffer) {
 	out, errOut := &bytes.Buffer{}, &bytes.Buffer{}
-	return &Runner{Slots: slots, PlanSlots: slots, Cores: c, Exec: e, Clock: &tickClock{}, At: never, GoCache: &fakeGoCache{e: e}, Log: &Log{Out: out, Err: errOut}}, out, errOut
+	return &Runner{Slots: slots, Plan: sched.SeatPool(slots), Cores: c, Exec: e, Clock: &tickClock{}, At: never, GoCache: &fakeGoCache{e: e}, Log: &Log{Out: out, Err: errOut}}, out, errOut
 }
 
 // epoch is when every fake Go cache guard fixes a unit's deadline from.
@@ -246,7 +284,7 @@ func (g *fakeGoCache) Deadline(_ context.Context, unit string, bound time.Durati
 }
 
 func spec(id, suite string, deps ...string) Spec {
-	return Spec{Unit: sched.Unit{ID: id, Suite: suite, Deps: deps, Est: 1}, Argv: []string{"x"}, Bound: time.Minute, Expected: time.Minute / BoundFactor, Cores: 1}
+	return Spec{Unit: sched.Unit{ID: id, Suite: suite, Deps: deps, Est: 1, Cores: 1}, Argv: []string{"x"}, Bound: time.Minute, Expected: time.Minute / BoundFactor}
 }
 
 // never is a timer that never fires: no unit reaches its time limit.
@@ -413,6 +451,10 @@ func TestRunNeverExceedsItsSlots(t *testing.T) {
 	if len(e.started) != 6 {
 		t.Fatalf("started %d units, want 6", len(e.started))
 	}
+	// One ask a unit, and at most one more each time a unit ends.
+	if asks := r.Cores.(*fakeCores).asks; asks > 12 {
+		t.Fatalf("the run asked for cores %d times for its 6 units; want none again until a unit ends", asks)
+	}
 }
 
 func TestRunOrdersItsUnitsByTheSlotsItWasPlannedOn(t *testing.T) {
@@ -440,7 +482,7 @@ func TestRunOrdersItsUnitsByTheSlotsItWasPlannedOn(t *testing.T) {
 			}
 			e := &fakeExec{}
 			r, _, _ := newRunner(4, e)
-			r.PlanSlots = tt.plan
+			r.Plan = sched.SeatPool(tt.plan)
 
 			// Act
 			_, _, err := r.Run(context.Background(), specs)
@@ -2074,7 +2116,7 @@ func TestAStoppedRunNamesTheUnitWaitingForItsCores(t *testing.T) {
 	err := <-result
 
 	// Assert
-	if want := "with 0 units still running: none; unit u waited for its core seats"; !errors.Is(err, context.Canceled) || !strings.Contains(err.Error(), want) || !strings.Contains(errOut.String(), want) {
+	if want := "with 0 units still running: none; unit u waited for its cores"; !errors.Is(err, context.Canceled) || !strings.Contains(err.Error(), want) || !strings.Contains(errOut.String(), want) {
 		t.Fatalf("Run error = %v, log %q; want %q", err, errOut, want)
 	}
 	if want := "unit u waited to start when the run was stopped, and never did"; !strings.Contains(out.String(), want) {
@@ -2120,24 +2162,33 @@ func (c *saidCut) Err() error {
 // cutCores cuts the run as a unit waits for its cores, and answers the hold
 // with err, or grants it for a nil one and records what was given back.
 type cutCores struct {
-	ctx      *saidCut
-	err      error
+	ctx *saidCut
+	err error
+	// unpicked fails the ask before a unit was picked.
+	unpicked bool
 	released []string
 }
 
-func (c *cutCores) Hold(id string, _ int, _ float64) (func() error, error) {
+func (c *cutCores) Leave() error { return nil }
+
+func (c *cutCores) Next(a cores.Ask) (cores.Grant, error) {
 	c.ctx.cut.Store(true)
-	if c.err != nil {
-		return nil, c.err
+	if c.unpicked {
+		return cores.Grant{}, c.err
 	}
-	return func() error { c.released = append(c.released, id); return nil }, nil
+	u, _ := a.Seats()
+	if c.err != nil {
+		return cores.Grant{Unit: u}, c.err
+	}
+	return cores.Grant{Unit: u, Release: func() error { c.released = append(c.released, u.ID); return nil }}, nil
 }
 
 func TestRunStartsNothingOnAnAnswerThatCameWithTheCut(t *testing.T) {
 	cutShort := fmt.Errorf("hold a seat for u: %w", seats.ErrCut)
 	tests := []struct {
-		name string
-		err  error
+		name     string
+		err      error
+		unpicked bool
 		// wantOut and wantErr are what the run's log and its error log say.
 		wantOut, wantErr string
 		wantReleased     []string
@@ -2145,7 +2196,10 @@ func TestRunStartsNothingOnAnAnswerThatCameWithTheCut(t *testing.T) {
 		{name: "the wait the cut ended", err: cutShort, wantOut: "unit u waited to start when the run was stopped, and never did: hold a seat for u: "},
 		{name: "the trim the cut ended", err: fmt.Errorf("trim the cache, as %w: %w", ErrStopped, errors.New("signal: killed")), wantOut: "unit u waited to start when the run was stopped, and never did: trim the cache, as the run was stopped: signal: killed"},
 		{name: "a failure beside the cut", err: errors.Join(cutShort, errors.New("ledger refused")), wantErr: "ERROR: unit u waited to start when the run was stopped, and its wait failed: hold a seat for u: "},
-		{name: "the seats themselves", wantOut: "unit u got its core seats as the run was stopped, so they go back and it never started", wantReleased: []string{"u"}},
+		{name: "the seats themselves", wantOut: "unit u got its cores as the run was stopped, so they go back and it never started", wantReleased: []string{"u"}},
+		{name: "a wait the cut ended with no unit picked", unpicked: true, err: cutShort},
+		{name: "a failure beside the cut with no unit picked", unpicked: true, err: errors.Join(cutShort, errors.New("ledger refused")), wantErr: "ERROR: the run's wait for cores failed as it was stopped: hold a seat for u: "},
+		{name: "no unit that may be asked for", unpicked: true, err: cores.ErrNoUnit},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -2153,14 +2207,14 @@ func TestRunStartsNothingOnAnAnswerThatCameWithTheCut(t *testing.T) {
 			ctx := &saidCut{Context: context.Background()}
 			e := &fakeExec{}
 			r, out, errOut := newRunner(1, e)
-			c := &cutCores{ctx: ctx, err: tc.err}
+			c := &cutCores{ctx: ctx, err: tc.err, unpicked: tc.unpicked}
 			r.Cores = c
 
 			// Act
 			results, _, err := r.Run(ctx, []Spec{spec("u", "s")})
 
 			// Assert
-			if want := "with 0 units still running: none; unit u waited for its core seats"; !errors.Is(err, context.Canceled) || !strings.Contains(err.Error(), want) {
+			if want := "with 0 units still running: none; unit u waited for its cores"; !errors.Is(err, context.Canceled) || !strings.Contains(err.Error(), want) {
 				t.Fatalf("Run error = %v, want the cancellation, %s", err, want)
 			}
 			if len(results) != 0 || len(e.started) != 0 {
@@ -2172,10 +2226,166 @@ func TestRunStartsNothingOnAnAnswerThatCameWithTheCut(t *testing.T) {
 			if !strings.Contains(out.String(), tc.wantOut) || !strings.Contains(errOut.String(), tc.wantErr) {
 				t.Fatalf("log = %q, errors %q; want %q and %q", out, errOut, tc.wantOut, tc.wantErr)
 			}
-			if got := strings.Contains(errOut.String(), "waited to start"); got != (tc.wantErr != "") {
+			if got := strings.Contains(errOut.String(), "waited to start") || strings.Contains(errOut.String(), "wait for cores failed"); got != (tc.wantErr != "") {
 				t.Fatalf("error log = %q; want a failed wait there, and only that", errOut)
 			}
 		})
+	}
+}
+
+// budgetCores hands out a budget of cores, as the host does while its CPU
+// governor is off, on a clock that stands still.
+type budgetCores struct {
+	mu     sync.Mutex
+	budget float64
+	held   map[string]sched.Holding
+	most   float64
+	// gone tells an ask that waits that cores were given back.
+	gone chan struct{}
+	// waits, when set, is told the head each time an ask begins to wait.
+	waits func(head string)
+}
+
+func newBudgetCores(budget float64) *budgetCores {
+	return &budgetCores{budget: budget, held: map[string]sched.Holding{}, gone: make(chan struct{}, 1)}
+}
+
+// put holds cores until give, for a unit of another run that states no end.
+func (c *budgetCores) put(id string, cores float64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.held[id] = sched.Holding{Cores: cores, Ends: math.Inf(1)}
+}
+
+func (c *budgetCores) give(id string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.held, id)
+	select {
+	case c.gone <- struct{}{}:
+	default:
+	}
+}
+
+func (c *budgetCores) pick(a cores.Ask) (sched.Unit, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	room := sched.Room{Budget: c.budget}
+	total := 0.0
+	for _, h := range c.held {
+		room.Held = append(room.Held, h)
+		total += h.Cores
+	}
+	u, _, ok := a.Budget(room, 0)
+	if ok {
+		c.held[u.ID] = sched.Holding{Cores: u.Cost(), Ends: u.Est}
+		c.most = max(c.most, total+u.Cost())
+	}
+	return u, ok
+}
+
+func (c *budgetCores) Leave() error { return nil }
+
+func (c *budgetCores) Next(a cores.Ask) (cores.Grant, error) {
+	for {
+		if u, ok := c.pick(a); ok {
+			return cores.Grant{Unit: u, Release: func() error { c.give(u.ID); return nil }}, nil
+		}
+		if c.waits != nil {
+			c.waits(a.Head())
+		}
+		select {
+		case <-c.gone:
+		case <-a.Changed:
+		}
+	}
+}
+
+func TestRunStartsWhatFitsTheBudgetWhateverItsSlots(t *testing.T) {
+	// Arrange: eight units of half a core and two slots each, on four cores
+	// and eleven slots, each running until all eight do.
+	var specs []Spec
+	scripts := map[string]script{}
+	together := make(chan struct{})
+	for i := range 8 {
+		s := spec(fmt.Sprintf("u%d", i), "s")
+		s.Slots, s.Unit.Cores = 2, 0.5
+		specs = append(specs, s)
+		scripts[s.ID] = script{hold: together}
+	}
+	e := &fakeExec{scripts: scripts}
+	var started atomic.Int32
+	e.onStart = func(string) {
+		if started.Add(1) == int32(len(specs)) {
+			close(together)
+		}
+	}
+	r, _, _ := newRunner(11, e)
+	c := newBudgetCores(4)
+	r.Cores, r.Plan = c, sched.CoreBudget(4)
+
+	// Act
+	results, _, err := r.Run(context.Background(), specs)
+
+	// Assert
+	if err != nil || len(results) != len(specs) || c.most != 4 {
+		t.Fatalf("Run = %d results, %v, %v cores at most; want all eight side by side on 4", len(results), err, c.most)
+	}
+}
+
+func TestRunWeighsAUnitThatBecameReadyWhileItsHeadWaits(t *testing.T) {
+	// Arrange: another run holds one of four cores, so "wide" cannot start,
+	// and "small" becomes ready only once "first" has ended.
+	wide, first, small := spec("wide", "s"), spec("first", "s"), spec("small", "s", "first")
+	wide.Est, wide.Unit.Cores = 100, 4
+	waiting := make(chan struct{})
+	e := &fakeExec{scripts: map[string]script{"first": {hold: waiting}}}
+	c := newBudgetCores(4)
+	c.put("theirs", 1)
+	var once sync.Once
+	c.waits = func(head string) {
+		if head == "wide" {
+			// The head waits with its first still running.
+			once.Do(func() { close(waiting) })
+		}
+	}
+	e.onStart = func(id string) {
+		if id == "small" {
+			c.give("theirs")
+		}
+	}
+	r, _, _ := newRunner(4, e)
+	r.Cores, r.Plan = c, sched.CoreBudget(4)
+
+	// Act
+	_, _, err := r.Run(context.Background(), []Spec{wide, first, small})
+
+	// Assert
+	if want := []string{"first", "small", "wide"}; err != nil || !slices.Equal(e.started, want) {
+		t.Fatalf("started %v, %v; want %v", e.started, err, want)
+	}
+}
+
+func TestRunFailsTheNextUnitOnAnAskThatFailedBeforeAnyWasPicked(t *testing.T) {
+	// Arrange
+	e := &fakeExec{}
+	r, _, errOut := newRunner(1, e)
+	r.Cores.(*fakeCores).nextErr = errors.New("the ledger's directory is gone")
+	first := spec("first", "a")
+	first.Est = 9
+
+	// Act
+	results, suites, err := r.Run(context.Background(), []Spec{first, spec("second", "b")})
+
+	// Assert
+	if err != nil || len(results) != 2 || !slices.Equal(e.started, []string{"second"}) {
+		t.Fatalf("results %+v, started %v, %v; want the first unit failed and the second run", results, e.started, err)
+	}
+	if suiteByName(suites, "a").Outcome != Failed || suiteByName(suites, "b").Outcome != Passed {
+		t.Fatalf("suites = %+v; want a failed and b passed", suites)
+	}
+	if !strings.Contains(errOut.String(), "the ledger's directory is gone") {
+		t.Fatalf("error log = %q; want the ask's failure", errOut)
 	}
 }
 
@@ -2199,5 +2409,39 @@ func TestKillUnitLetsAUnitsOwnEndStand(t *testing.T) {
 	// Assert
 	if got.timedOut || p.killed || got.output.String() != "ok\n" || errOut.Len() != 0 {
 		t.Fatalf("completion = %+v (%q), killed %v, errors %q; want the unit's own end", got, got.output, p.killed, errOut)
+	}
+}
+
+func TestARunWithNothingToAskForLeavesItsPlace(t *testing.T) {
+	// Arrange: the second unit waits for the first, which ends only once the run
+	// has given up its place.
+	first, second := spec("first", "s"), spec("second", "s")
+	second.Deps = []string{"first"}
+	left := make(chan struct{})
+	c := newCores(4)
+	c.onLeave = sync.OnceFunc(func() { close(left) })
+	r, _, _ := newRunnerOn(4, c, &fakeExec{scripts: map[string]script{"first": {hold: left}}})
+
+	// Act
+	results, _, err := r.Run(context.Background(), []Spec{first, second})
+
+	// Assert
+	if err != nil || len(results) != 2 || c.leaves < 2 {
+		t.Fatalf("Run = %d results, %v, leaving %d times; want both units, and the place given up as the first ran and at the end", len(results), err, c.leaves)
+	}
+}
+
+func TestAPlaceTheRunCannotLeaveIsSaidAndFailsNoUnit(t *testing.T) {
+	// Arrange
+	c := newCores(4)
+	c.leaveErr = errors.New("answered EIO")
+	r, _, errOut := newRunnerOn(4, c, &fakeExec{})
+
+	// Act
+	results, _, err := r.Run(context.Background(), []Spec{spec("u", "s")})
+
+	// Assert
+	if err != nil || len(results) != 1 || results[0].Outcome != Passed || !strings.Contains(errOut.String(), "the run could not leave the line for the host's cores, so others may wait until it ends: answered EIO") {
+		t.Fatalf("Run = %+v, %v with the error log %q; want u passed and the failure said", results, err, errOut)
 	}
 }

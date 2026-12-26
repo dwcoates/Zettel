@@ -1,15 +1,17 @@
-// Package cores is the host's test-CPU budget: every test run on the host,
-// however many overlap, together holds at most the pool of core seats, and
-// the CPU governor (governor.go) admits each unit only while the tests stay
-// within their target, a share of the host, and the whole host within its
-// ceiling, a larger one, both following the host's power (Limits)
+// Package cores is the cores the host gives its tests, shared by every test
+// run on it, however many overlap. One of two things holds them, as the user
+// has the CPU governor on or off. While it is off, a fixed budget of cores,
+// which the machine's setup sets (budget.go). While it is on, the pool of core
+// seats, and the governor (governor.go), which admits each unit only while the
+// tests stay within their target, a share of the host, and the whole host
+// within its ceiling, a larger one, both following the host's power (Limits)
 // (owner rulings 2026-10-20, 2026-10-23, 2026-10-26
 // and 2026-11-13: overlapping runs drove the whole host past 100%, a fixed
 // share of the cores still let the host pass 90% while the rest of it was
 // busy, and a cap on the whole host let the owner's other work eat the
 // tests' share).
 //
-// THE BUDGET IS A POOL OF CORE SEATS, ONE PER BUDGETED CORE, SHARED BY EVERY
+// THE GOVERNOR'S POOL IS OF CORE SEATS, ONE PER CORE, SHARED BY EVERY
 // RUN. A unit takes as many seats as it holds core slots (its width) before it
 // starts and gives them back when it exits, so the sum of the widths of every
 // running unit on the host never exceeds the pool. That is a property of the
@@ -21,11 +23,13 @@ package cores
 import (
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"strconv"
 	"strings"
 	"time"
 
+	"zettel/testrun/internal/sched"
 	"zettel/testrun/internal/seats"
 )
 
@@ -39,13 +43,13 @@ const DefaultDir = "/tmp/zettel-test-cores"
 // refuses that run instead.
 const NestedEnv = "ZETTEL_TEST_CORE_SEATS_HELD"
 
-// Budget is the host's pool of core seats: the highest target the tests may
+// PoolSeats is the size of the host's pool of core seats: the highest target the tests may
 // average (ClosedLidLimits) of numCPU rounded down, all a run may hold on an
 // otherwise idle host. The pool is sized once for every run sharing it, so
 // it is sized for the highest target, and the governor holds back the seats
 // the limits in force leave. A host too small to budget a single core is
 // refused, never adjusted.
-func Budget(numCPU int) (int, error) {
+func PoolSeats(numCPU int) (int, error) {
 	n := numCPU * ClosedLidLimits.Target / 100
 	if n < 1 {
 		return 0, fmt.Errorf("this host has %d cores; tests may hold %d%% of them, which is not one whole core", numCPU, ClosedLidLimits.Target)
@@ -83,59 +87,36 @@ func Rank(getenv func(string) string) (int, error) {
 
 // UngovernedEnv is the marker the daemon sets on a test run the user asked to
 // run ungoverned (the daemon's merge.TestUngovernedEnv, the same name): "1"
-// gives the run every core of the host from a pool of its own, with no CPU
-// governor. Any other value is refused, never read as unset.
+// gives the run a budget of every core of the host (WholeHost) in a pool of its
+// own, with no CPU governor. Any other value is refused, never read as unset.
 const UngovernedEnv = "ZETTEL_TEST_UNGOVERNED"
 
-// Plan is how one run holds the host's cores: how many seats its pool
-// holds (it is planned on OpenSeats of them), the directory its seat pool lives in, and whether a CPU governor holds its
-// units back.
+// Plan is how one run holds the host's cores: how many core seats its pool
+// has, the directory its cores are held in, and whether it shares them, and so
+// obeys the user's governor or budget.
 type Plan struct {
-	Budget   int
-	Dir      string
-	Governed bool
+	Seats  int
+	Dir    string
+	Shared bool
 }
 
-// PlanFor answers the run's Plan. A governed run shares SHAREDDIR's pool of
-// Budget(numCPU) seats with every other run on the host, held back by the
-// governor. An ungoverned one (UngovernedEnv) holds the whole host from
-// OWNDIR, a pool no other run shares, so neither another run's seats nor the
-// governor's withheld ones can wait it: one seat per UngovernedSeatCores
-// cores (governor.go). A seat per core oversubscribed the host by about 2.4
-// times (load average 38 on 16 cores, 2026-11-12), and a typecheck ran past
-// its time limit.
+// PlanFor answers the run's Plan. An ordinary run shares SHAREDDIR with every
+// other run on the host. An ungoverned one (UngovernedEnv) holds the whole host
+// from OWNDIR, which no other run shares, so nothing another run holds can wait
+// it.
 func PlanFor(getenv func(string) string, numCPU int, sharedDir, ownDir string) (Plan, error) {
+	seats, err := PoolSeats(numCPU)
+	if err != nil {
+		return Plan{}, err
+	}
 	switch v := getenv(UngovernedEnv); v {
 	case "":
-		budget, err := Budget(numCPU)
-		if err != nil {
-			return Plan{}, err
-		}
-		return Plan{Budget: budget, Dir: sharedDir, Governed: true}, nil
+		return Plan{Seats: seats, Dir: sharedDir, Shared: true}, nil
 	case "1":
-		seats := int(float64(numCPU) / UngovernedSeatCores)
-		if seats < 1 {
-			return Plan{}, fmt.Errorf("this host has %d cores; an ungoverned run holds one seat per %.0f of them, which is not one seat", numCPU, UngovernedSeatCores)
-		}
-		return Plan{Budget: seats, Dir: ownDir}, nil
+		return Plan{Seats: seats, Dir: ownDir}, nil
 	default:
 		return Plan{}, fmt.Errorf("%s=%q is not the \"1\" the daemon sets on an ungoverned run", UngovernedEnv, v)
 	}
-}
-
-// OpenSeats is how many of the plan's seats the tests may hold on a host of
-// numCPU cores, off being whether the user has turned the CPU governor off:
-// a governed run's pool then keeps the seats past OffSeats withheld for as
-// long as it is off, and every other pool opens them all. A run is planned on
-// these: planned on seats withheld for its whole length, it would cut and
-// order its units for a width it never has. Seats the governor holds back
-// while it is on are counted: how many is its answer to each second's CPU, so
-// no plan can know it.
-func (p Plan) OpenSeats(numCPU int, off bool) int {
-	if p.Governed && off {
-		return OffSeats(numCPU, p.Budget)
-	}
-	return p.Budget
 }
 
 // Logger is what Host says on.
@@ -144,53 +125,188 @@ type Logger interface {
 	Errorf(format string, args ...any)
 }
 
-// Host hands out the host's core seats.
+// Host hands out the host's cores.
 type Host struct {
+	// Pool is the core seats, which the units hold while the governor is on.
 	Pool seats.Pool
+	// InForce reads what holds the tests: the governor, or a budget of cores.
+	InForce func() (InForce, error)
 	// Rank is this run's (Rank).
 	Rank int
 	// Pid is this run's process, which names its units' tags (UnitTag).
 	Pid int
 	Log Logger
 	Now func() time.Time
-	// Cut closes once the run is cut: a wait for seats ends then, no seat is
-	// taken after it, and Hold answers seats.ErrCut. A nil Cut never closes.
+	// Cut closes once the run is cut: a wait for cores ends then, none are
+	// taken after it, and Next and Hold answer seats.ErrCut. A nil Cut never
+	// closes.
 	Cut <-chan struct{}
 	// WaitingForCPU, when set, is told a unit begins to wait while the CPU
 	// governor holds units back, and CPUWaitEnded when it has its seats.
 	WaitingForCPU func(id string, state CPUState)
 	CPUWaitEnded  func(id string, waited time.Duration)
-	ledger        *ledger
-	admitted      *admissions
+	// budget is the budget seats, held while the governor is off.
+	budget   seats.Pool
+	after    func(time.Duration) <-chan time.Time
+	hand     *budgetHand
+	ledger   *ledger
+	admitted *admissions
 }
 
-// NewHost is the host's core pool of budget seats under dir, taken at rank
-// by the run whose process is pid.
-func NewHost(dir string, budget, rank, pid int, log Logger) Host {
-	return Host{Pool: seats.Pool{Dir: dir, Prefix: "core", N: budget, What: "core"}, Rank: rank, Pid: pid, Log: log, Now: time.Now, ledger: &ledger{dir: dir}, admitted: &admissions{}}
+// NewHost is the cores of a host of numCPU cores held in p's directory, taken
+// at rank by the run whose process is pid, while inForce says what holds them.
+func NewHost(p Plan, numCPU, rank, pid int, inForce func() (InForce, error), log Logger) Host {
+	return Host{Pool: seats.Pool{Dir: p.Dir, Prefix: "core", N: p.Seats, What: "core"}, InForce: inForce, Rank: rank, Pid: pid, Log: log, Now: time.Now,
+		budget: budgetPool(p.Dir, numCPU), after: time.After, hand: &budgetHand{}, ledger: &ledger{dir: p.Dir}, admitted: &admissions{}}
 }
 
-// Hold takes width core seats for unit id, which is expected to use cores
-// (ExpectedCores), waiting while the host's budget is spent or the CPU
-// governor holds it back, and answers the function that gives them back. The
-// unit is on the ledger from before it asks until it gives its seats back
-// (ledger.go), and every change wakes the governor. A wait says whether it is
-// for the CPU.
+// Ask is a run's ask for the cores of its next unit, whichever that is once
+// there are cores for it.
+type Ask struct {
+	// Budget answers the unit that starts in room at now (sched.Queue.Pick),
+	// not ok when each must wait, and whether it goes ahead of one whose cores
+	// stay reserved. It is asked while no other taker on the host
+	// can take cores, and the unit it answers is taken.
+	Budget func(room sched.Room, now float64) (u sched.Unit, ahead, ok bool)
+	// Seats answers the unit that waits for its core seats next while the
+	// governor is on, false when none may until a unit of the run ends.
+	Seats func() (sched.Unit, bool)
+	// Head names the unit the ask is for as far as it is known, for the log.
+	Head func() string
+	// Lone is whether the ask is for one unit alone, which every answer is.
+	Lone bool
+	// Changed, when set, receives when Budget may answer otherwise with no
+	// cores given back.
+	Changed <-chan struct{}
+}
+
+// Grant is a unit that has its cores, and what gives them back.
+type Grant struct {
+	Unit    sched.Unit
+	Release func() error
+}
+
+// ErrNoUnit is an ask none of the run's units may be answered with until one of
+// them ends.
+var ErrNoUnit = errors.New("no unit of the run fits its own core seats")
+
+// Next takes the cores of the run's next unit, waiting until it has them, and
+// answers which it is. An error names the unit it was for when that was known
+// (Grant.Unit), whose cores nobody then holds. One goroutine calls it at a time.
+//
+// THE RUN KEEPS ITS PLACE BETWEEN ITS ASKS (seats.Place): a worse rank gets no
+// cores while the run has a unit to ask for, and no run of its rank takes the
+// cores reserved for one of its units, whichever of its smaller ones start
+// meanwhile. So a run with nothing to ask for leaves (Leave).
+func (h Host) Next(a Ask) (Grant, error) { return h.take(a, &h.hand.place) }
+
+// Leave gives up the place the run keeps between its asks, once it has no unit
+// to ask for.
+func (h Host) Leave() error {
+	if err := h.hand.place.Leave(); err != nil {
+		return fmt.Errorf("leave the line for the core budget: %w", err)
+	}
+	return nil
+}
+
+// Hold takes the cores of unit id, which is width core seats wide and expected
+// to use cores, as Next does but from a place of its own, and answers what gives
+// them back. While the governor is on, the unit is costed by its width alone, as
+// a unit with no history is.
 func (h Host) Hold(id string, width int, cores float64) (func() error, error) {
+	// Nobody says how long it will run.
+	u := sched.Unit{ID: id, Slots: width, Cores: cores, Est: math.Inf(1)}
+	a := askFor(u)
+	a.Seats = func() (sched.Unit, bool) {
+		seated := u
+		seated.Cores = ExpectedCores(width, 0, false)
+		return seated, true
+	}
+	var place seats.Place
+	g, err := h.take(a, &place)
+	if leaveErr := place.Leave(); leaveErr != nil {
+		err = errors.Join(err, fmt.Errorf("leave the line for the core budget after %s: %w", id, leaveErr))
+		if g.Release != nil {
+			err = errors.Join(err, g.Release())
+		}
+		return nil, err
+	}
+	return g.Release, err
+}
+
+// askFor is an ask for u alone.
+func askFor(u sched.Unit) Ask {
+	return Ask{
+		Budget: func(room sched.Room, _ float64) (sched.Unit, bool, bool) { return u, false, room.Fits(u) },
+		Seats:  func() (sched.Unit, bool) { return u, true },
+		Head:   func() string { return u.ID },
+		Lone:   true,
+	}
+}
+
+// take takes the cores a asks for from place.
+//
+// THE SWITCH IS READ AT EVERY CHECK, and an ask follows it both ways: one that
+// waits for the budget moves to the core seats once the governor is turned on,
+// and one that waited for core seats gives them back for the budget when the
+// governor was turned off meanwhile (holdSeats).
+func (h Host) take(a Ask, place *seats.Place) (Grant, error) {
 	asked := h.Now()
+	// chosen is the unit once it has had its core seats, which no other answer
+	// of a's may then replace.
+	var chosen sched.Unit
+	for {
+		g, err := h.nextOfBudget(a, asked, place)
+		if !errors.Is(err, errGoverned) {
+			if g.Unit.ID == "" {
+				g.Unit = chosen
+			}
+			return g, err
+		}
+		if err := errors.Join(seats.Beside(err, errGoverned), place.Leave()); err != nil {
+			return Grant{Unit: chosen}, fmt.Errorf("leave the line for the core budget, as the CPU governor is on: %w", err)
+		}
+		u, ok := a.Seats()
+		if !ok {
+			return Grant{}, ErrNoUnit
+		}
+		release, err := h.holdSeats(u.ID, u.Width(), u.Cores, asked)
+		if !errors.Is(err, errNotGoverned) {
+			return Grant{Unit: u, Release: release}, err
+		}
+		if err := seats.Beside(err, errNotGoverned); err != nil {
+			return Grant{Unit: u}, fmt.Errorf("give back unit %s's core seats, as the CPU governor is off: %w", u.ID, err)
+		}
+		chosen = u
+		if !a.Lone {
+			a = askFor(u)
+		}
+	}
+}
+
+// unlist takes unit id's record at path off the ledger once its cores are given
+// back, which answered err.
+func (h Host) unlist(id, path string, err error) error {
+	if rmErr := os.Remove(path); rmErr != nil {
+		err = errors.Join(err, fmt.Errorf("take unit %s off the core ledger: %w", id, rmErr))
+	}
+	h.wake(id)
+	return err
+}
+
+// holdSeats takes width core seats for unit id, asked for at asked and expected
+// to use cores, waiting while the pool is spent or the CPU governor holds it back, and answers
+// the function that gives them back. The unit is on the ledger from before it
+// asks until it gives its seats back (ledger.go), and every change wakes the
+// governor. A wait says whether it is for the CPU.
+func (h Host) holdSeats(id string, width int, cores float64, asked time.Time) (func() error, error) {
 	rec := UnitRecord{Unit: id, Rank: h.Rank, Width: width, Cores: cores, Tag: UnitTag(h.Pid, id), Asked: asked}
 	path, err := h.ledger.post(rec)
 	if err != nil {
 		return nil, fmt.Errorf("state unit %s on the core ledger: %w", id, err)
 	}
 	h.wake(id)
-	unlist := func(err error) error {
-		if rmErr := os.Remove(path); rmErr != nil {
-			err = errors.Join(err, fmt.Errorf("take unit %s off the core ledger: %w", id, rmErr))
-		}
-		h.wake(id)
-		return err
-	}
+	unlist := func(err error) error { return h.unlist(id, path, err) }
 	var start time.Time
 	waited, forCPU := false, false
 	var stateErr error
@@ -222,14 +338,26 @@ func (h Host) Hold(id string, width int, cores float64) (func() error, error) {
 	if err := writeRecord(path, rec); err != nil {
 		return nil, unlist(errors.Join(fmt.Errorf("state unit %s's start on the core ledger: %w", id, err), held.Release()))
 	}
+	if forCPU && h.CPUWaitEnded != nil {
+		h.CPUWaitEnded(id, h.Now().Sub(start))
+	}
+	// THE SWITCH IS READ AGAIN ONCE THE START IS STATED. A governor turned off
+	// lets every seat go, so a unit that waited for some gets them, whatever the
+	// budget holds by then. Read in this order, no unit starts uncounted: a taker
+	// of the budget reads the switch, then the ledger (Host.room), so one that
+	// found the governor off after this unit found it on finds its start too. A
+	// switch that cannot be read starts nothing: the unit asks anew.
+	f, err := h.InForce()
+	if err != nil {
+		h.Log.Errorf("core seats: unit %s gives its %d back and asks anew, since it cannot %v", id, width, err)
+	}
+	if err != nil || !f.Governed {
+		return nil, errors.Join(errNotGoverned, unlist(held.Release()))
+	}
 	h.wake(id)
 	h.admitted.add(Admission{Unit: id, Tag: rec.Tag, Asked: asked, Admitted: rec.Started})
 	if waited {
-		took := h.Now().Sub(start)
-		h.Log.Infof("core seats: unit %s took %d after %s", id, width, took.Round(time.Millisecond))
-		if forCPU && h.CPUWaitEnded != nil {
-			h.CPUWaitEnded(id, took)
-		}
+		h.Log.Infof("core seats: unit %s took %d after %s", id, width, h.Now().Sub(start).Round(time.Millisecond))
 	}
 	return func() error { return unlist(held.Release()) }, nil
 }

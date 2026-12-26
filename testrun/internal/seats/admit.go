@@ -37,9 +37,9 @@ import (
 //
 // A REFUSED TAKER WAKES ON A SEAT LET GO, OR ON A RECHECK. Every holder also
 // holds its seat's watch lock (<Prefix>-<i>.watch), exclusive, for as long as
-// it holds the seat; a refused or full-pool taker blocks, one goroutine per
-// held seat, on a shared lock of that watch, which the kernel grants the
-// moment the holder lets the seat go or dies. It also wakes on
+// it holds the seat; for a refused or full-pool taker its process blocks, one goroutine
+// per held seat (watches), on a shared lock of that watch, which the kernel
+// grants the moment the holder lets the seat go or dies. It also wakes on
 // Admission.Recheck, since what the check reads (the host's memory) changes
 // with no seat let go, and a seat let go and retaken by a smaller holder before
 // the taker's shared lock was granted leaves room with every watch still held.
@@ -56,6 +56,9 @@ type Holder struct {
 	// Size is what the holder's seat costs the host, in the pool's unit (a
 	// RAM disk's MiB).
 	Size int
+	// Ends is when the holder expects to let its seat go, in milliseconds of
+	// the Unix clock, or zero when it states none.
+	Ends int64
 	// Used is how much of Size the holder has already taken from the host,
 	// as it last published (Seat.Publish): zero when it published none. It
 	// is no part of the seat's record, which is written once; a survey reads
@@ -100,14 +103,19 @@ type Admission struct {
 	// Check decides, under the turnstile, whether the taker may take a free
 	// seat while held hold theirs: Granted, Full when the held seats leave no
 	// room for it, or Refused when the host itself does not. It is asked only
-	// while a seat is free and no better rank waits.
-	Check func(held []Holder) (Why, error)
+	// while a seat is free and no better rank waits. A taker that learns what
+	// it takes the seat for only as it is granted completes ME, the record
+	// written into the seat, whose pid and rank stay as they are.
+	Check func(held []Holder, me *Holder) (Why, error)
 	// Waiting is told each time the taker begins to wait, why, and who holds
 	// the seats; an error it answers ends the wait, and Admit answers it.
 	Waiting func(Wait) error
 	// Recheck answers a channel that fires when a taker waiting for room or
 	// for the host should check again with no seat let go.
 	Recheck func() <-chan time.Time
+	// Wake, when set, makes a taker waiting for room or for the host check
+	// again each time it receives: what it asks for has changed.
+	Wake <-chan struct{}
 	// Cut closes once the taker's run is cut: its wait ends with ErrCut and
 	// it takes no seat. A nil Cut never closes.
 	Cut <-chan struct{}
@@ -223,53 +231,113 @@ func (p Pool) heldNow(why Why) (Wait, error) {
 	return Wait{Why: why, Held: others, at: at}, nil
 }
 
+// usable is why a cannot be admitted to the pool whatever holds it, nil when it
+// can.
+func (p Pool) usable(a Admission) error {
+	if p.N < 1 {
+		return fmt.Errorf("the %s seat pool %s has %d seats; it needs at least one", p.What, p.Dir, p.N)
+	}
+	if a.Check == nil || a.Waiting == nil || a.Recheck == nil {
+		return fmt.Errorf("take a %s seat: an admission needs its Check, Waiting and Recheck", p.What)
+	}
+	if a.Me.Rank < 0 {
+		return fmt.Errorf("take a %s seat at rank %d: a rank is zero or more", p.What, a.Me.Rank)
+	}
+	return nil
+}
+
 // Admit takes one of the pool's seats once a.Check admits it, no better rank
 // waits, and every earlier taker of its rank has let it ask, waiting,
 // unbounded, until then. The caller lets the next one ask (Seat.LetNext).
 func (p Pool) Admit(a Admission) (*Seat, error) {
-	if p.N < 1 {
-		return nil, fmt.Errorf("the %s seat pool %s has %d seats; it needs at least one", p.What, p.Dir, p.N)
+	var place Place
+	seat, err := place.Admit(p, a)
+	if err != nil {
+		return nil, errors.Join(err, place.Leave())
 	}
-	if a.Check == nil || a.Waiting == nil || a.Recheck == nil {
-		return nil, fmt.Errorf("take a %s seat: an admission needs its Check, Waiting and Recheck", p.What)
+	seat.line, place.line = place.line, nil
+	if err := place.Leave(); err != nil {
+		return nil, errors.Join(err, seat.Release())
 	}
-	if a.Me.Rank < 0 {
-		return nil, fmt.Errorf("take a %s seat at rank %d: a rank is zero or more", p.What, a.Me.Rank)
+	return seat, nil
+}
+
+// Place is where a taker that asks for one seat after another stands among the
+// takers of a pool. The zero Place stands nowhere. It is one goroutine's.
+//
+// NOBODY COMES BETWEEN TWO ASKS OF ONE PLACE. A taker that left its lane with
+// each seat it took let the worse ranks in before its next ask, though it had
+// more to ask for all along; one that left its line had others of its rank take
+// what it had kept free for a taker too big for what was left. So a place keeps
+// its lane until it leaves (Leave), and its turn until it gives that up
+// (LetNext).
+type Place struct {
+	lane *os.File
+	line *ticket
+}
+
+// Admit is Pool.Admit from this place, which joins its lane and its rank's line
+// where it does not stand in them yet, and stays in both once it is the head of
+// its line, whatever it answers.
+// Every ask of a place is of one pool and one rank.
+func (l *Place) Admit(p Pool, a Admission) (*Seat, error) {
+	if err := p.usable(a); err != nil {
+		return nil, err
 	}
 	if err := os.MkdirAll(p.Dir, 0o755); err != nil {
 		return nil, fmt.Errorf("make the %s seats directory: %w", p.What, err)
 	}
-	lane, err := p.lock(p.lanePath(a.Me.Rank), syscall.LOCK_SH)
-	if err != nil {
-		return nil, err
+	var err error
+	if l.lane == nil {
+		if l.lane, err = p.lock(p.lanePath(a.Me.Rank), syscall.LOCK_SH); err != nil {
+			return nil, err
+		}
 	}
-	// Closing the lane's file drops the taker's share of it: the deferred
-	// close is the one release, on every path.
-	defer lane.Close()
-	line, err := p.joinLine(a.Me)
-	if err != nil {
-		return nil, err
+	if l.line == nil {
+		if l.line, err = p.joinLine(a.Me); err != nil {
+			return nil, err
+		}
+		if err := p.awaitHead(l.line, a); err != nil {
+			// A place that is not the head has no turn to keep.
+			return nil, errors.Join(err, l.LetNext())
+		}
 	}
-	if err := p.awaitHead(line, a); err != nil {
-		return nil, errors.Join(err, line.leave())
+	return p.admitNext(a)
+}
+
+// LetNext lets the next taker of the rank ask before this place does again.
+func (l *Place) LetNext() error {
+	if l.line == nil {
+		return nil
 	}
-	seat, err := p.admitNext(a)
-	if err != nil {
-		return nil, errors.Join(err, line.leave())
+	line := l.line
+	l.line = nil
+	return line.leave()
+}
+
+// Leave gives the place up, its turn and its lane.
+func (l *Place) Leave() error {
+	err := l.LetNext()
+	if l.lane == nil {
+		return err
 	}
-	seat.line = line
-	return seat, nil
+	lane := l.lane
+	l.lane = nil
+	// Closing the lane's file drops the taker's share of it.
+	if closeErr := lane.Close(); closeErr != nil {
+		err = errors.Join(err, fmt.Errorf("leave the lane %s: %w", lane.Name(), closeErr))
+	}
+	return err
 }
 
 // admitNext takes a seat for the one taker of its rank that may ask.
 func (p Pool) admitNext(a Admission) (*Seat, error) {
-	w := newWatcher(p)
 	for {
 		// Asked before the seats are, each time: a wait the kernel granted as
 		// the run was cut seats nobody either.
 		select {
 		case <-a.Cut:
-			return nil, w.cutShort()
+			return nil, p.cutShort()
 		default:
 		}
 		seat, wait, above, err := p.tryAdmit(a)
@@ -290,7 +358,7 @@ func (p Pool) admitNext(a Admission) (*Seat, error) {
 			// A FULL TAKER RECHECKS TOO. A seat let go may be retaken by a
 			// smaller holder before this taker's hold of its watch is
 			// granted: there is room then, and the watch still blocks.
-			err = w.untilLetGo(a.Cut, wait.at, a.Recheck())
+			err = p.untilLetGo(a, wait.at, a.Recheck())
 		}
 		if err != nil {
 			return nil, err
@@ -328,7 +396,8 @@ func (p Pool) tryAdmit(a Admission) (*Seat, Wait, int, error) {
 	if free == nil {
 		return nil, Wait{Why: Full, Held: others, at: at}, 0, let(nil)
 	}
-	why, err := a.Check(others)
+	me := a.Me
+	why, err := a.Check(others, &me)
 	if err == nil && (why != Granted && why != Full && why != Refused || why == Full && len(others) == 0) {
 		// Nothing would ever end such a wait.
 		err = fmt.Errorf("the %s seats' admission check answered %d with %d seats held: a check answers Granted or Refused, or Full while a seat is held", p.What, why, len(others))
@@ -343,13 +412,13 @@ func (p Pool) tryAdmit(a Admission) (*Seat, Wait, int, error) {
 	if err != nil {
 		return nil, Wait{}, 0, let(err)
 	}
-	if err := writeHolder(free.f, a.Me); err != nil {
+	if err := writeHolder(free.f, me); err != nil {
 		return nil, Wait{}, 0, errors.Join(let(err), watch.Close())
 	}
 	if err := turnstile.Close(); err != nil {
 		return nil, Wait{}, 0, errors.Join(fmt.Errorf("let the %s seats' turnstile go: %w", p.What, err), free.f.Close(), watch.Close())
 	}
-	return &Seat{Index: free.i, Held: others, lock: free.f, watch: watch, pool: p, pid: a.Me.Pid}, Wait{}, 0, nil
+	return &Seat{Index: free.i, Held: others, lock: free.f, watch: watch, pool: p, pid: me.Pid}, Wait{}, 0, nil
 }
 
 // freeSeat is the first free seat a survey found, held by the surveyor.
@@ -417,6 +486,9 @@ func holders(held []Holder) ([]Holder, []int) {
 // holder's record.
 func writeHolder(f *os.File, h Holder) error {
 	body := fmt.Sprintf("pid=%d\nworkspace=%s\nrank=%d\nsize=%d\n", h.Pid, strconv.Quote(h.Workspace), h.Rank, h.Size)
+	if h.Ends != 0 {
+		body += fmt.Sprintf("ends=%d\n", h.Ends)
+	}
 	if err := f.Truncate(0); err != nil {
 		return fmt.Errorf("empty the seat %s to name its holder: %w", f.Name(), err)
 	}
@@ -426,7 +498,8 @@ func writeHolder(f *os.File, h Holder) error {
 	return nil
 }
 
-// parseHolder reads a seat's record; every field must be there and read.
+// parseHolder reads a seat's record; every field must be there and read, but
+// for ends, which only a holder that states one writes.
 func parseHolder(raw string) (Holder, error) {
 	var h Holder
 	seen := map[string]bool{}
@@ -442,6 +515,11 @@ func parseHolder(raw string) (Holder, error) {
 			h.Rank, err = strconv.Atoi(v)
 		case "size":
 			h.Size, err = strconv.Atoi(v)
+		case "ends":
+			h.Ends, err = strconv.ParseInt(v, 10, 64)
+			if err == nil {
+				continue
+			}
 		default:
 			return Holder{}, fmt.Errorf("an unknown line %q", line)
 		}
@@ -456,74 +534,25 @@ func parseHolder(raw string) (Holder, error) {
 	return h, nil
 }
 
-// woken is a watched seat let go, or a watch that failed.
-type woken struct {
-	i   int
-	err error
-}
-
-// watcher keeps at most one goroutine per seat blocked on that seat's watch,
-// across every wait of one Admit.
-type watcher struct {
-	p        Pool
-	watching map[int]bool
-	woke     chan woken
-}
-
-func newWatcher(p Pool) *watcher {
-	return &watcher{p: p, watching: map[int]bool{}, woke: make(chan woken, p.N)}
-}
-
-// untilLetGo returns once any of the seats held is let go (or its holder
-// dies), or recheck fires (a nil recheck never does), or with ErrCut once cut
-// closes. A seat already watched from an earlier wait keeps its one goroutine.
-func (w *watcher) untilLetGo(cut <-chan struct{}, held []int, recheck <-chan time.Time) error {
-	for _, i := range held {
-		if w.watching[i] {
-			continue
-		}
-		w.watching[i] = true
-		watch := w.p.await(w.p.watchPath(i), syscall.LOCK_SH)
-		go func() {
-			got := <-watch
-			err := got.Err
-			if err == nil {
-				err = got.File.Close()
-			}
-			// woke holds one slot per seat, and a seat has one goroutine at a
-			// time, so the send never blocks, even after Admit has returned.
-			w.woke <- woken{i: i, err: err}
-		}()
+// untilLetGo returns once a held seat is let go (or its holder dies), or
+// recheck or a.Wake fires (a nil one never does), or with ErrCut once a.Cut
+// closes, joined with the failure of a watch that had failed by then.
+func (p Pool) untilLetGo(a Admission, held []int, recheck <-chan time.Time) error {
+	told := processWatches.join(p, held)
+	defer processWatches.leave(p, told)
+	select {
+	case err := <-told:
+		return err
+	case <-recheck:
+		return nil
+	case <-a.Wake:
+		return nil
+	case <-a.Cut:
 	}
 	select {
-	case got := <-w.woke:
-		delete(w.watching, got.i)
-		if got.err != nil {
-			return w.failed(got)
-		}
-	case <-recheck:
-	case <-cut:
-		return w.cutShort()
+	case err := <-told:
+		return errors.Join(p.cutShort(), err)
+	default:
+		return p.cutShort()
 	}
-	return nil
-}
-
-// cutShort is ErrCut, joined with every watch that had failed by the cut.
-func (w *watcher) cutShort() error {
-	err := w.p.cutShort()
-	for {
-		select {
-		case got := <-w.woke:
-			if got.err != nil {
-				err = errors.Join(err, w.failed(got))
-			}
-		default:
-			return err
-		}
-	}
-}
-
-// failed names the seat whose watch failed.
-func (w *watcher) failed(got woken) error {
-	return fmt.Errorf("watch the %s seat %d: %w", w.p.What, got.i, got.err)
 }

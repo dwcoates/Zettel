@@ -710,7 +710,7 @@ func TestEveryWaitMakesItsFileBeforeItWaits(t *testing.T) {
 		{name: "for the turnstile", path: Pool.turnstilePath, wait: func(p Pool) { DropOnArrival(p.AwaitTurnstile()) }},
 		{name: "for a role", path: func(p Pool) string { return filepath.Join(p.Dir, "core.governor") }, wait: func(p Pool) { DropOnArrival(p.AwaitExclusive("governor")) }},
 		{name: "for a lane", path: func(p Pool) string { return p.lanePath(1) }, wait: func(p Pool) { p.awaitLaneEmpty(closed, 1) }},
-		{name: "for a watched seat", path: func(p Pool) string { return p.watchPath(0) }, wait: func(p Pool) { newWatcher(p).untilLetGo(closed, []int{0}, nil) }},
+		{name: "for a watched seat", path: func(p Pool) string { return p.watchPath(0) }, wait: func(p Pool) { p.untilLetGo(Admission{Cut: closed}, []int{0}, nil) }},
 		{name: "for a seat", path: func(p Pool) string { return p.Path(0) }, wait: func(p Pool) { processWaits.leave(p, processWaits.join(p)) }},
 	}
 	for _, tc := range tests {
@@ -963,5 +963,18 @@ func TestAfterCutAnswersForWhatCameBeforeIt(t *testing.T) {
 				t.Fatal("the lock won before the cut was not given back")
 			}
 		})
+	}
+}
+
+func TestBesideIsWhatAnErrorSaysBesideItsTarget(t *testing.T) {
+	// Arrange
+	target, other := errors.New("the governor is on"), errors.New("refused")
+
+	// Act
+	alone, beside, cut := Beside(fmt.Errorf("ask: %w", target), target), Beside(errors.Join(target, other), target), Beside(ErrCut, target)
+
+	// Assert
+	if alone != nil || beside == nil || beside.Error() != "refused" || !errors.Is(cut, ErrCut) {
+		t.Fatalf("Beside = %v, %v and %v; want nothing, the failure and the cut", alone, beside, cut)
 	}
 }
