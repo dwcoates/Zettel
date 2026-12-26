@@ -2684,3 +2684,8 @@ func debugLogEnv() []string {
 		fmt.Sprintf("ZETTEL_LOG_LEVEL_UNTIL=%d", time.Now().Add(5*time.Minute).Unix()),
 	}
 }
+
+// AddrLine is the address a daemon.addr's content RAW names.
+func AddrLine(raw string) string {
+	return daemonaddr.ParseAdvertisement(raw).Address
+}

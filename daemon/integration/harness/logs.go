@@ -21,6 +21,8 @@ import (
 	"zettel/daemon/integration/grantedclock"
 
 	"google.golang.org/protobuf/proto"
+
+	workspacev1 "zettel/proto/workspace/v1"
 )
 
 // LogRecord is one JSONL record from a daemon log sink, per
@@ -938,4 +940,9 @@ func (d *Daemon) reportHolderTakes() {
 	if takes := holderTakes(d.sweptRecords()); len(takes) > 0 {
 		d.t.Logf("harness: holder takes %v ms (bound %d ms, sized from a measured %d ms)", takes, sockethold.TakeBound.Milliseconds(), sockethold.TakeMeasured.Milliseconds())
 	}
+}
+
+// ClientLogPath is the sink ClientLog persists a webview's records to.
+func ClientLogPath(ws *workspacev1.WorkspaceRef) string {
+	return WorkspaceLogPath(ws.GetDir(), "webapp")
 }
