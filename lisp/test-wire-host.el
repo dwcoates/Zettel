@@ -1238,7 +1238,8 @@ records a followed link as the user\='s interaction itself."
                    :gate nil
                    :ask nil
                    :composer-entries (:unanswered nil)
-                   :initial-prompt nil))))
+                   :initial-prompt nil
+                   :spare-page-allowed nil))))
 
 (ert-deftest zettel-workspace-test-wire-host-workspace-decodes-the-terminal-standing ()
   "A terminal session states whether reopening can rehydrate it."
