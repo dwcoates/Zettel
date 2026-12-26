@@ -10,9 +10,8 @@ with its own.
 
 | Owner | Carries as well |
 | --- | --- |
-| `perf-webapp-memory`, landing since 2026-12-26: a reload of the two standing views no longer keeps the old document | nothing |
-| `perf-daemon-state`, prompted 2026-12-26: the log-site tally, the leases of a handover, the registry checks | nothing |
-| `perf-logs-and-disk`, landing since 2026-12-26: five cuts to the records, and the staging of dead deploys | the sidecar's records |
+| `perf-daemon-state`, landing since 2026-12-26: the log-site tally and a handover's leases | nothing |
+| `perf-shim`, prompted 2026-12-26: a backup compared once across restarts, and what a live shim holds | nothing |
 | `ready-made-worktrees`, landing since 2026-12-26 on the user's word | nothing |
 | `perf-emacs`, prompted 2026-12-26: the false stall records, a reload of changed modules only, what is pending when input waits | nothing |
 
@@ -51,7 +50,7 @@ owns it, two workspaces at a time, in this order:
 2. `perf-webapp-memory`: under way, see above.
 3. `perf-daemon-state`: under way, see above.
 4. `perf-emacs`: under way, see above.
-5. `perf-shim`: remember across restarts that a backup was compared, up to 20 GB of reads in 6 hours.
+5. `perf-shim`: under way, see above.
 6. `perf-webapp-feed`: a longer rest between draws of a page nobody sees, and a row's length and kind in
    `page.stream-cost`.
 7. `perf-merge-and-tools`: time the steps of the queue's status read before changing it.
@@ -114,6 +113,10 @@ Zettel's own processes used 0.17 to 0.22 cores and 0.06 to 0.08 W, rising throug
 - `ready-made-worktrees`: the worktree step in `zettel_workspace_step_seconds`, `taken` beside `made`, after a day. Read
   too whether a filling at niceness 19 reaches its one-minute quiet limit under load: it writes an ERROR and drops the
   tree. Neither real git, real load nor two live daemons were tried before it landed.
+
+- `perf-daemon-state`: the state database's log-site tally, about 32 MB less within three deploys of its own; the
+  leases of a handover, no slow write of them on record. The registry stamp stays on the writer's connection, because
+  on a read connection a daemon's own writes would pass for another's.
 
 ## Checked after its deploy
 
