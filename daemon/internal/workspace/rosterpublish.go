@@ -7,7 +7,7 @@ import (
 	"sync"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/resolve/sidebar"
+	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/standdown"
 )
 
@@ -46,7 +46,7 @@ var errPublishWaitEnded = errors.New("the caller went away while it waited for t
 // are written before done is closed and only read after.
 type rosterPublish struct {
 	done chan struct{}
-	reg  sidebar.Registry
+	reg  sidebarapi.Registry
 	err  error
 	// abandoned says the caller that was to read went away, so the ones that
 	// joined it were served nothing and ask again.
@@ -61,7 +61,7 @@ type rosterPublish struct {
 // publish was called: this caller's own, or the one of a publish it waited
 // beside, which SHARED says. A run's failure is every caller's it served; CTX
 // ending ends only this caller's wait.
-func (p *rosterPublishes) publish(ctx context.Context, run func() (sidebar.Registry, error)) (reg sidebar.Registry, shared bool, err error) {
+func (p *rosterPublishes) publish(ctx context.Context, run func() (sidebarapi.Registry, error)) (reg sidebarapi.Registry, shared bool, err error) {
 	for {
 		publish, leads := p.join()
 		if leads {
@@ -71,7 +71,7 @@ func (p *rosterPublishes) publish(ctx context.Context, run func() (sidebar.Regis
 		select {
 		case <-publish.done:
 		case <-ctx.Done():
-			return sidebar.Registry{}, true, fmt.Errorf("%w: %w", errPublishWaitEnded, ctx.Err())
+			return sidebarapi.Registry{}, true, fmt.Errorf("%w: %w", errPublishWaitEnded, ctx.Err())
 		}
 		if publish.panicked != nil {
 			panic(publish.panicked)
@@ -103,14 +103,14 @@ func (p *rosterPublishes) begin() {
 }
 
 // lead waits for PUBLISH's turn and runs it, for every caller that joined it.
-func (p *rosterPublishes) lead(ctx context.Context, publish *rosterPublish, run func() (sidebar.Registry, error)) (sidebar.Registry, error) {
+func (p *rosterPublishes) lead(ctx context.Context, publish *rosterPublish, run func() (sidebarapi.Registry, error)) (sidebarapi.Registry, error) {
 	defer close(publish.done)
 	select {
 	case p.turn <- struct{}{}:
 	case <-ctx.Done():
 		p.begin()
 		publish.abandoned = true
-		return sidebar.Registry{}, fmt.Errorf("%w: %w", errPublishWaitEnded, ctx.Err())
+		return sidebarapi.Registry{}, fmt.Errorf("%w: %w", errPublishWaitEnded, ctx.Err())
 	}
 	defer func() { <-p.turn }()
 	p.begin()
@@ -147,7 +147,7 @@ const opRepublishRoster = "daemon.workspace.republish_roster"
 // did, with how long the caller waited and whether another's read served it.
 func (v *verbs) publishRoster(ctx context.Context, log dlog.Logger, operation string) error {
 	from := v.now()
-	reg, shared, err := v.publishes.publish(ctx, func() (sidebar.Registry, error) {
+	reg, shared, err := v.publishes.publish(ctx, func() (sidebarapi.Registry, error) {
 		return v.installRegistry(ctx, log, operation, v.deps.Sidebar.SetRegistry)
 	})
 	if errors.Is(err, errPublishWaitEnded) {
@@ -166,7 +166,7 @@ func (v *verbs) publishRoster(ctx context.Context, log dlog.Logger, operation st
 // changed the roster clients read — a select above all, whose switch otherwise
 // left no trace in an info-level log. It is one concise line per discrete
 // roster mutation, never a per-frame push, so it informs without spamming.
-func logRepublished(log dlog.Logger, operation string, reg sidebar.Registry) {
+func logRepublished(log dlog.Logger, operation string, reg sidebarapi.Registry) {
 	log.Info(operation, "republished the roster registry", dlog.Context{
 		"workspaces": len(reg.Workspaces), "repositories": len(reg.Repositories), "subsections": len(reg.Subsections),
 		"tasks": len(reg.Tasks), "sessions": len(reg.Sessions),

@@ -7,12 +7,12 @@ import (
 	"strings"
 	"testing"
 
+	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/resolve/sidebar"
 )
 
 func TestNewRefusesEveryMissingCollaborator(t *testing.T) {
@@ -455,7 +455,7 @@ func TestARegistryReadThatCannotStartIsReturned(t *testing.T) {
 	installed := false
 
 	// Act.
-	_, err := f.verbs.(*verbs).installRegistry(context.Background(), f.log.logger, "daemon.workspace.test", func(sidebar.Registry) { installed = true })
+	_, err := f.verbs.(*verbs).installRegistry(context.Background(), f.log.logger, "daemon.workspace.test", func(sidebarapi.Registry) { installed = true })
 
 	// Assert.
 	if !errors.Is(err, errFake) || installed {
@@ -613,7 +613,7 @@ func TestInstallUnlessOvertaken(t *testing.T) {
 			installed := false
 
 			// Act
-			got, _ := f.mutable(t).installUnlessOvertaken(f.log.logger, "daemon.workspace.test", tt.epoch, sidebar.Registry{}, func(sidebar.Registry) { installed = true })
+			got, _ := f.mutable(t).installUnlessOvertaken(f.log.logger, "daemon.workspace.test", tt.epoch, sidebarapi.Registry{}, func(sidebarapi.Registry) { installed = true })
 
 			// Assert
 			if got != tt.wantInstalled || installed != tt.wantInstalled {
@@ -628,7 +628,7 @@ func TestAnInstallThatPanicsLeavesTheSelectionLockFree(t *testing.T) {
 	f := newFixture(t)
 	raised := func() (r any) {
 		defer func() { r = recover() }()
-		f.mutable(t).installUnlessOvertaken(f.log.logger, "daemon.workspace.test", 0, sidebar.Registry{}, func(sidebar.Registry) { panic("a roster invariant") })
+		f.mutable(t).installUnlessOvertaken(f.log.logger, "daemon.workspace.test", 0, sidebarapi.Registry{}, func(sidebarapi.Registry) { panic("a roster invariant") })
 		return nil
 	}()
 

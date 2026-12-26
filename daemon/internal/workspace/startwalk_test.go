@@ -17,8 +17,8 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/pullrefs"
-	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/resolve/topbar"
+	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/startsteps"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/linkstate"
@@ -131,7 +131,7 @@ func walkEachAlone(t *testing.T, v *verbs) {
 			t.Fatalf("bring up %q: %v", ws.ID, err)
 		}
 	}
-	if _, err := v.installRegistry(ctx, log, opRegister, func(sidebar.Registry) {}); err != nil {
+	if _, err := v.installRegistry(ctx, log, opRegister, func(sidebarapi.Registry) {}); err != nil {
 		t.Fatalf("install the registry: %v", err)
 	}
 }

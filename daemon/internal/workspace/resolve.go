@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 
+	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -14,7 +15,6 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/sidebar"
 )
 
 // Resolve turns a client's echoed WorkspaceRef into a workspace. It keys on
@@ -65,9 +65,9 @@ func (v *verbs) Resolve(ctx context.Context, ref *workspacev1.WorkspaceRef) (wor
 // sidebarRegistry composes the roster's durable half. It lives beside Resolve
 // because both are pure translations of WSM facts into another package's
 // vocabulary.
-func sidebarRegistry(log dlog.Logger, arrangement viewstate.Arrangement, tasks []workspacestate.Task, sessions []sessionstate.Session, current *ids.WorkspaceID, view viewstate.SidebarView) sidebar.Registry {
+func sidebarRegistry(log dlog.Logger, arrangement viewstate.Arrangement, tasks []workspacestate.Task, sessions []sessionstate.Session, current *ids.WorkspaceID, view viewstate.SidebarView) sidebarapi.Registry {
 	repositories, workspaces, subsections, sessions := withoutGoneRepositories(log, arrangement, sessions)
-	return sidebar.Registry{
+	return sidebarapi.Registry{
 		Workspaces:   workspaces,
 		Repositories: repositories,
 		Subsections:  subsections,
@@ -150,7 +150,7 @@ func withoutGoneRepositories(log dlog.Logger, arrangement viewstate.Arrangement,
 
 // sessionRecords reads one durable session record per registered workspace.
 //
-// THE ROSTER CANNOT TELL A PARK FROM A FAULT WITHOUT THEM. sidebar.Registry
+// THE ROSTER CANNOT TELL A PARK FROM A FAULT WITHOUT THEM. sidebarapi.Registry
 // has carried a Sessions field since the resolver landed, and the status
 // precedence keys three of its answers on it -- `none` (an assertion that no
 // session has EVER existed), the receding of a killed row, and the idle arm a

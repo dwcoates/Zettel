@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 
+	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -192,7 +193,7 @@ func (v *verbs) place(ctx context.Context, op string, ws []ids.WorkspaceID, into
 
 // SidebarArrangement reads the repository grouping's arrangement from the
 // one registry read every roster is drawn from.
-func (v *verbs) SidebarArrangement(ctx context.Context) ([]sidebar.ArrangedRepository, error) {
+func (v *verbs) SidebarArrangement(ctx context.Context) ([]sidebarapi.ArrangedRepository, error) {
 	log := v.deps.Log.Global()
 	reg, err := v.readRegistry(ctx, log, opSidebarArrangement)
 	if err != nil {

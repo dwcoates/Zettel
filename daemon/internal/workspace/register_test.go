@@ -491,7 +491,7 @@ func TestPublishRegistryPublishesTheEmptyRoster(t *testing.T) {
 }
 
 // TestPublishRegistryCarriesEachWorkspacesSessionRecord pins the roster's
-// durable session half. sidebar.Registry.Sessions is what lets the roster tell
+// durable session half. sidebarapi.Registry.Sessions is what lets the roster tell
 // a PARK from a fault — a session carrying the idle sweep's `hibernated`
 // terminal keeps an idle arm rather than the link's `dead` — and for as long
 // as nothing populated it, every one of those answers was resolved from a nil

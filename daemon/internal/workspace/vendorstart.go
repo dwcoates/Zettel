@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"time"
 
+	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/viewstate"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -17,7 +18,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/netstate"
 	"zettel/daemon/internal/opentabs"
-	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/shimclient"
@@ -565,12 +565,12 @@ func (f *Fleet) endVendorRun(ctx context.Context, log dlog.Logger, ws ids.Worksp
 func (f *Fleet) noteRosterVendor(ws ids.WorkspaceID) {
 	f.mu.Lock()
 	run := f.vendorRunLocked(ws)
-	state := sidebar.VendorStartNone
+	state := sidebarapi.VendorStartNone
 	switch {
 	case run.retrying != "":
-		state = sidebar.VendorStartRetrying
+		state = sidebarapi.VendorStartRetrying
 	case run.terminal != "":
-		state = sidebar.VendorStartStopped
+		state = sidebarapi.VendorStartStopped
 	}
 	f.mu.Unlock()
 	f.deps.VendorStarts(ws, state)

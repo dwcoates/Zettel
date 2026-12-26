@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
@@ -23,7 +24,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/keyedmutex"
 	"zettel/daemon/internal/promptqueue"
-	"zettel/daemon/internal/resolve/sidebar"
 )
 
 // The operation names this package's records carry, one per verb.
@@ -98,7 +98,7 @@ type verbs struct {
 	// anything else calls the verbs, so nothing guards it.
 	startBound *startBindings
 	// installedRevision is the revision of the registry the roster holds
-	// (sidebar.Registry.Revision); guarded by selection.
+	// (sidebarapi.Registry.Revision); guarded by selection.
 	installedRevision int64
 	// publishes runs the whole-registry publishes one at a time, one read for
 	// all that wait together (rosterpublish.go).
@@ -232,14 +232,14 @@ func (v *verbs) owned(ctx context.Context, rpc string, ws ids.WorkspaceID) (work
 //
 // A READ OLDER THAN THE ROSTER'S IS LEFT OUT (installUnlessOvertaken). It
 // answers the registry it read, whose revision the roster then holds or is past.
-func (v *verbs) installRegistry(ctx context.Context, log dlog.Logger, operation string, install func(sidebar.Registry)) (sidebar.Registry, error) {
+func (v *verbs) installRegistry(ctx context.Context, log dlog.Logger, operation string, install func(sidebarapi.Registry)) (sidebarapi.Registry, error) {
 	for {
 		v.selection.Lock()
 		epoch := v.selectEpoch
 		v.selection.Unlock()
 		reg, err := v.readRegistry(ctx, log, operation)
 		if err != nil {
-			return sidebar.Registry{}, err
+			return sidebarapi.Registry{}, err
 		}
 		installed, overtaken := v.installUnlessOvertaken(log, operation, epoch, reg, install)
 		if installed {
@@ -264,7 +264,7 @@ func (v *verbs) installRegistry(ctx context.Context, log dlog.Logger, operation 
 // may finish in either order, and the older, installed last, took a change the
 // roster already drew back off it until some later publish. The newer one holds
 // every write the older one's caller made, so the older is settled by it.
-func (v *verbs) installUnlessOvertaken(log dlog.Logger, operation string, epoch uint64, reg sidebar.Registry, install func(sidebar.Registry)) (bool, uint64) {
+func (v *verbs) installUnlessOvertaken(log dlog.Logger, operation string, epoch uint64, reg sidebarapi.Registry, install func(sidebarapi.Registry)) (bool, uint64) {
 	v.selection.Lock()
 	defer v.selection.Unlock()
 	if v.selectEpoch != epoch {
@@ -300,14 +300,14 @@ func (v *verbs) selected() {
 // THE REGISTRY IS COMPOSED AFTER THE STORE IS LET GO, since composing it asks
 // the filesystem for every repository's directory, and a volume that does not
 // answer would hold a connection every other read of the store needs.
-func (v *verbs) readRegistry(ctx context.Context, log dlog.Logger, operation string) (sidebar.Registry, error) {
+func (v *verbs) readRegistry(ctx context.Context, log dlog.Logger, operation string) (sidebarapi.Registry, error) {
 	var parts registryParts
 	err := v.deps.DB.InOneRead(ctx, func(ctx context.Context) (err error) {
 		parts, err = v.readRegistryParts(ctx, log, operation)
 		return err
 	})
 	if err != nil {
-		return sidebar.Registry{}, err
+		return sidebarapi.Registry{}, err
 	}
 	return sidebarRegistry(log, parts.arrangement, parts.tasks, parts.sessions, parts.current, parts.view), nil
 }

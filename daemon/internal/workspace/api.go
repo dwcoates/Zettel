@@ -15,6 +15,7 @@ import (
 
 	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/mergelogs"
+	"zettel/daemon/internal/sidebarapi"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 
 	"zettel/daemon/internal/state/linkstate"
@@ -535,7 +536,7 @@ type Verbs interface {
 	PlaceWorkspacesByAgent(ctx context.Context, ws []ids.WorkspaceID, into *ids.SubsectionID, at viewstate.Anchor) error
 	// SidebarArrangement reads the repository grouping's arrangement, for an
 	// agent organizing it (GetSidebarArrangement).
-	SidebarArrangement(ctx context.Context) ([]sidebar.ArrangedRepository, error)
+	SidebarArrangement(ctx context.Context) ([]sidebarapi.ArrangedRepository, error)
 	// CreateTask records a new task.
 	CreateTask(ctx context.Context, title string) (workspacestate.Task, error)
 	// UpdateTask retitles, completes or reopens a task.

@@ -45,6 +45,7 @@ import (
 	"sync"
 	"time"
 
+	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state/noticestate"
 	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -55,7 +56,6 @@ import (
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/footer"
-	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/resolve/topbar"
 	"zettel/daemon/internal/textline"
 )
@@ -112,7 +112,7 @@ type Tracker struct {
 	// summaries are each workspace's summary.
 	summaries map[ids.WorkspaceID]workspacestate.WorkspaceSummary
 	// marks are each workspace's published status mark.
-	marks map[ids.WorkspaceID]sidebar.Mark
+	marks map[ids.WorkspaceID]sidebarapi.Mark
 	// columns are each workspace's shared columns, as its topbar draws
 	// them.
 	columns map[ids.WorkspaceID]topbar.SharedColumns
@@ -141,7 +141,7 @@ func New(deps Deps) *Tracker {
 	return &Tracker{deps: deps,
 		records: map[ids.WorkspaceID]workspacestate.Workspace{}, repos: map[ids.RepoID]workspacestate.Repository{},
 		removed: map[ids.WorkspaceID]time.Time{}, summaries: map[ids.WorkspaceID]workspacestate.WorkspaceSummary{},
-		marks: map[ids.WorkspaceID]sidebar.Mark{}, columns: map[ids.WorkspaceID]topbar.SharedColumns{}, withheld: map[ids.WorkspaceID]bool{}, drawn: map[ids.WorkspaceID]*frontendv1.FeedChild{},
+		marks: map[ids.WorkspaceID]sidebarapi.Mark{}, columns: map[ids.WorkspaceID]topbar.SharedColumns{}, withheld: map[ids.WorkspaceID]bool{}, drawn: map[ids.WorkspaceID]*frontendv1.FeedChild{},
 		open: map[ids.WorkspaceID][]footer.OpenChild{}, closed: map[ids.WorkspaceID][]topbar.ClosedChild{},
 		followings: map[ids.WorkspaceID]map[ids.WorkspaceID]time.Time{}, subscribed: map[ids.WorkspaceID][]footer.OpenChild{}}
 }
@@ -246,7 +246,7 @@ func (t *Tracker) redrawFollowersLocked(ws ids.WorkspaceID) {
 // SetRegistry takes the registry the roster just installed
 // (sidebar.RegistrySink). A child it no longer carries was removed now. A
 // workspace that became open, or stopped being open, is redrawn as a parent.
-func (t *Tracker) SetRegistry(reg sidebar.Registry) {
+func (t *Tracker) SetRegistry(reg sidebarapi.Registry) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	seen := map[ids.WorkspaceID]bool{}
@@ -303,7 +303,7 @@ func (t *Tracker) SetRegistry(reg sidebar.Registry) {
 }
 
 // SetMark takes WS's status mark move (sidebar.MarkSink).
-func (t *Tracker) SetMark(ws ids.WorkspaceID, mark sidebar.Mark) {
+func (t *Tracker) SetMark(ws ids.WorkspaceID, mark sidebarapi.Mark) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.marks[ws] = mark
@@ -551,7 +551,7 @@ func (t *Tracker) targetLocked(child workspacestate.Workspace) (string, bool) {
 }
 
 // markOf is MARK as the bubble's head carries it.
-func markOf(mark sidebar.Mark) *frontendv1.FeedChildMark {
+func markOf(mark sidebarapi.Mark) *frontendv1.FeedChildMark {
 	out := &frontendv1.FeedChildMark{Arm: &frontendv1.FeedChildMarkArm{Name: mark.Arm}}
 	if mark.OneShot {
 		out.OneShot = &frontendv1.FeedChildMarkOneShot{}

@@ -17,6 +17,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"zettel/daemon/internal/sessionapi"
+	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -43,7 +44,6 @@ import (
 	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/ladder"
-	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/resolve/topbar"
 	"zettel/daemon/internal/resolve/viewbind"
 	"zettel/daemon/internal/restarttiming"
@@ -204,7 +204,7 @@ type FleetDeps struct {
 	// whenever that changes (sidebar.Resolver.SetVendorStart): the roster
 	// draws a run being retried as the bring-up and a stopped one as
 	// start_failed.
-	VendorStarts func(ws ids.WorkspaceID, state sidebar.VendorStart)
+	VendorStarts func(ws ids.WorkspaceID, state sidebarapi.VendorStart)
 	// Feed carries the cold gate's row.
 	Feed feed.Resolver
 	// Footer carries the parked-session status a standing cold gate produces.

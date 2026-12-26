@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -14,7 +15,6 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/sidebar"
 )
 
 func subsectionID(id string) *ids.SubsectionID {
@@ -351,7 +351,7 @@ func TestSidebarArrangementReadsTheRegistrysArrangement(t *testing.T) {
 		t.Fatalf("SidebarArrangement: %v", err)
 	}
 	// The repository's lead is among its entries, as the store holds it.
-	if len(got) != 1 || len(got[0].Entries) != 2 || !slices.ContainsFunc(got[0].Entries, func(e sidebar.ArrangedEntry) bool {
+	if len(got) != 1 || len(got[0].Entries) != 2 || !slices.ContainsFunc(got[0].Entries, func(e sidebarapi.ArrangedEntry) bool {
 		return e.Subsection == nil && e.Workspace.Workspace.ID == "w1"
 	}) {
 		t.Fatalf("arrangement = %+v, want the repository's lead and the one workspace in its repository", got)

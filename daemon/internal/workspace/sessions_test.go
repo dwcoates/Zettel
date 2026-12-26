@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/sessionapi"
+	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/viewstate"
@@ -38,7 +39,6 @@ import (
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/lifecycle/remote"
 	"zettel/daemon/internal/opentabs"
-	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/resolve/topbar"
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/restarttiming/restarttimingtest"
@@ -919,7 +919,7 @@ type fleetFixture struct {
 	standing    Standing
 	standingErr error
 	// vendorStarts is every vendor-start state the roster was told, in order.
-	vendorStarts []sidebar.VendorStart
+	vendorStarts []sidebarapi.VendorStart
 	// steps are the bring-up steps the fleet reported, in order.
 	steps []opentabs.Step
 	// sessionsUp is every workspace the session-up hook was told about.
@@ -1121,7 +1121,7 @@ func newFleetFixtureBoundedAt(t *testing.T, adoptBound time.Duration) *fleetFixt
 		BringUps: func(ws ids.WorkspaceID, underWay bool) {
 			f.bringUps = append(f.bringUps, bringUpEdge{ws, underWay})
 		},
-		VendorStarts: func(_ ids.WorkspaceID, state sidebar.VendorStart) {
+		VendorStarts: func(_ ids.WorkspaceID, state sidebarapi.VendorStart) {
 			f.vendorStarts = append(f.vendorStarts, state)
 		},
 		Steps: func(ws ids.WorkspaceID, step opentabs.Step) {
@@ -1362,7 +1362,7 @@ func TestNewFleetRefusesMissingCollaborators(t *testing.T) {
 				DB: newFakeDB(), StoreHistory: &fakeStoreHistory{}, Instance: fixtureInstance, Accounts: &fakeAccounts{}, Supervisor: &fakeSupervisor{},
 				SocketPath: func(ids.WorkspaceID) string { return "" }, ShimBundle: &fakeBundle{build: "b"},
 				Log: dlog.NewTestSurfaces(), LockDir: "/run", BringUps: func(ids.WorkspaceID, bool) {},
-				SessionsUp: func(ids.WorkspaceID) {}, VendorStarts: func(ids.WorkspaceID, sidebar.VendorStart) {},
+				SessionsUp: func(ids.WorkspaceID) {}, VendorStarts: func(ids.WorkspaceID, sidebarapi.VendorStart) {},
 			},
 		},
 		{
@@ -1371,7 +1371,7 @@ func TestNewFleetRefusesMissingCollaborators(t *testing.T) {
 				DB: newFakeDB(), StoreHistory: &fakeStoreHistory{}, Instance: fixtureInstance, Accounts: &fakeAccounts{}, Supervisor: &fakeSupervisor{},
 				SocketPath: func(ids.WorkspaceID) string { return "" }, ShimBundle: &fakeBundle{build: "b"},
 				Log: dlog.NewTestSurfaces(), LockDir: "/run", BringUps: func(ids.WorkspaceID, bool) {},
-				SessionsUp: func(ids.WorkspaceID) {}, VendorStarts: func(ids.WorkspaceID, sidebar.VendorStart) {},
+				SessionsUp: func(ids.WorkspaceID) {}, VendorStarts: func(ids.WorkspaceID, sidebarapi.VendorStart) {},
 				Steps: func(ids.WorkspaceID, opentabs.Step) {},
 			},
 		},
@@ -1381,7 +1381,7 @@ func TestNewFleetRefusesMissingCollaborators(t *testing.T) {
 				DB: newFakeDB(), StoreHistory: &fakeStoreHistory{}, Instance: fixtureInstance, Accounts: &fakeAccounts{}, Supervisor: &fakeSupervisor{},
 				SocketPath: func(ids.WorkspaceID) string { return "" }, ShimBundle: &fakeBundle{build: "b"},
 				Log: dlog.NewTestSurfaces(), LockDir: "/run", BringUps: func(ids.WorkspaceID, bool) {},
-				SessionsUp: func(ids.WorkspaceID) {}, VendorStarts: func(ids.WorkspaceID, sidebar.VendorStart) {},
+				SessionsUp: func(ids.WorkspaceID) {}, VendorStarts: func(ids.WorkspaceID, sidebarapi.VendorStart) {},
 				Steps: func(ids.WorkspaceID, opentabs.Step) {}, Restarts: &restarttimingtest.Recorder{},
 			},
 		},
@@ -1391,7 +1391,7 @@ func TestNewFleetRefusesMissingCollaborators(t *testing.T) {
 				DB: newFakeDB(), Instance: fixtureInstance, Accounts: &fakeAccounts{}, Supervisor: &fakeSupervisor{},
 				SocketPath: func(ids.WorkspaceID) string { return "" }, ShimBundle: &fakeBundle{build: "b"},
 				Log: dlog.NewTestSurfaces(), LockDir: "/run", BringUps: func(ids.WorkspaceID, bool) {},
-				SessionsUp: func(ids.WorkspaceID) {}, VendorStarts: func(ids.WorkspaceID, sidebar.VendorStart) {},
+				SessionsUp: func(ids.WorkspaceID) {}, VendorStarts: func(ids.WorkspaceID, sidebarapi.VendorStart) {},
 				Steps: func(ids.WorkspaceID, opentabs.Step) {}, Restarts: &restarttimingtest.Recorder{},
 				ChatSystemPrompt: func() (string, error) { return "", nil },
 			},
@@ -1403,7 +1403,7 @@ func TestNewFleetRefusesMissingCollaborators(t *testing.T) {
 				PersistedBook: func(string) (string, bool, error) { return "", false, nil },
 				SocketPath:    func(ids.WorkspaceID) string { return "" }, ShimBundle: &fakeBundle{build: "b"},
 				Log: dlog.NewTestSurfaces(), LockDir: "/run", BringUps: func(ids.WorkspaceID, bool) {},
-				SessionsUp: func(ids.WorkspaceID) {}, VendorStarts: func(ids.WorkspaceID, sidebar.VendorStart) {},
+				SessionsUp: func(ids.WorkspaceID) {}, VendorStarts: func(ids.WorkspaceID, sidebarapi.VendorStart) {},
 				Steps: func(ids.WorkspaceID, opentabs.Step) {}, Restarts: &restarttimingtest.Recorder{}, ShimLife: &fakeShimLife{},
 				ChatSystemPrompt: func() (string, error) { return "", nil },
 				NetworkChanged:   func() <-chan struct{} { return nil },
@@ -1416,7 +1416,7 @@ func TestNewFleetRefusesMissingCollaborators(t *testing.T) {
 				PersistedBook: func(string) (string, bool, error) { return "", false, nil },
 				SocketPath:    func(ids.WorkspaceID) string { return "" }, ShimBundle: &fakeBundle{build: "b"},
 				Log: dlog.NewTestSurfaces(), LockDir: "/run", BringUps: func(ids.WorkspaceID, bool) {},
-				SessionsUp: func(ids.WorkspaceID) {}, VendorStarts: func(ids.WorkspaceID, sidebar.VendorStart) {},
+				SessionsUp: func(ids.WorkspaceID) {}, VendorStarts: func(ids.WorkspaceID, sidebarapi.VendorStart) {},
 				Steps: func(ids.WorkspaceID, opentabs.Step) {}, Restarts: &restarttimingtest.Recorder{}, ShimLife: &fakeShimLife{},
 				ChatSystemPrompt: func() (string, error) { return "", nil },
 				NetworkChanged:   func() <-chan struct{} { return nil },
@@ -1430,7 +1430,7 @@ func TestNewFleetRefusesMissingCollaborators(t *testing.T) {
 				PersistedBook: func(string) (string, bool, error) { return "", false, nil },
 				SocketPath:    func(ids.WorkspaceID) string { return "" }, ShimBundle: &fakeBundle{build: "b"},
 				Log: dlog.NewTestSurfaces(), LockDir: "/run", BringUps: func(ids.WorkspaceID, bool) {},
-				SessionsUp: func(ids.WorkspaceID) {}, VendorStarts: func(ids.WorkspaceID, sidebar.VendorStart) {},
+				SessionsUp: func(ids.WorkspaceID) {}, VendorStarts: func(ids.WorkspaceID, sidebarapi.VendorStart) {},
 				Steps: func(ids.WorkspaceID, opentabs.Step) {}, Restarts: &restarttimingtest.Recorder{}, ShimLife: &fakeShimLife{},
 				ChatSystemPrompt: func() (string, error) { return "", nil },
 				NetworkChanged:   func() <-chan struct{} { return nil },
@@ -1445,7 +1445,7 @@ func TestNewFleetRefusesMissingCollaborators(t *testing.T) {
 				PersistedBook: func(string) (string, bool, error) { return "", false, nil },
 				SocketPath:    func(ids.WorkspaceID) string { return "" }, ShimBundle: &fakeBundle{build: "b"},
 				Log: dlog.NewTestSurfaces(), LockDir: "/run", BringUps: func(ids.WorkspaceID, bool) {},
-				SessionsUp: func(ids.WorkspaceID) {}, VendorStarts: func(ids.WorkspaceID, sidebar.VendorStart) {},
+				SessionsUp: func(ids.WorkspaceID) {}, VendorStarts: func(ids.WorkspaceID, sidebarapi.VendorStart) {},
 				Steps: func(ids.WorkspaceID, opentabs.Step) {}, Restarts: &restarttimingtest.Recorder{}, ShimLife: &fakeShimLife{},
 				ChatSystemPrompt: func() (string, error) { return "", nil },
 				NetworkChanged:   func() <-chan struct{} { return nil },
@@ -1460,7 +1460,7 @@ func TestNewFleetRefusesMissingCollaborators(t *testing.T) {
 				DB: newFakeDB(), StoreHistory: &fakeStoreHistory{}, Instance: fixtureInstance, Accounts: &fakeAccounts{}, Supervisor: &fakeSupervisor{},
 				SocketPath: func(ids.WorkspaceID) string { return "" }, ShimBundle: &fakeBundle{build: "b"},
 				Log: dlog.NewTestSurfaces(), LockDir: "/run", BringUps: func(ids.WorkspaceID, bool) {},
-				VendorStarts: func(ids.WorkspaceID, sidebar.VendorStart) {},
+				VendorStarts: func(ids.WorkspaceID, sidebarapi.VendorStart) {},
 			},
 		},
 	}

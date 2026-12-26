@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/mergestate"
@@ -3984,7 +3985,7 @@ type fakeSidebar struct {
 	// mu guards every field: concurrent selects tell the roster things from
 	// several goroutines at once.
 	mu         sync.Mutex
-	registries []sidebar.Registry
+	registries []sidebarapi.Registry
 	// picked are the sections the roster was told the heading picked.
 	picked   []viewstate.ShownSection
 	selected []ids.WorkspaceID
@@ -4003,7 +4004,7 @@ type fakeSidebar struct {
 	// selections are the select changes SetSelection took, in order, and
 	// stamps every select stamp the roster was handed with a selection.
 	selections []viewstate.Selection
-	stamps     []sidebar.SelectStamp
+	stamps     []sidebarapi.SelectStamp
 	// refuseSelection makes SetSelection refuse every change.
 	refuseSelection bool
 	// drawn is the last push's revision, which each registry moves unless
@@ -4058,7 +4059,7 @@ type revivingEdge struct {
 	Reviving bool
 }
 
-func (s *fakeSidebar) SetRegistry(reg sidebar.Registry) {
+func (s *fakeSidebar) SetRegistry(reg sidebarapi.Registry) {
 	s.mu.Lock()
 	raise := s.panicOnce
 	s.panicOnce = nil
@@ -4084,7 +4085,7 @@ func (s *fakeSidebar) Revision() uint64 {
 	return s.drawn
 }
 
-func (s *fakeSidebar) SetRegistrySelected(reg sidebar.Registry, ws ids.WorkspaceID, stamp sidebar.SelectStamp) {
+func (s *fakeSidebar) SetRegistrySelected(reg sidebarapi.Registry, ws ids.WorkspaceID, stamp sidebarapi.SelectStamp) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.registries = append(s.registries, reg)
@@ -4095,7 +4096,7 @@ func (s *fakeSidebar) SetRegistrySelected(reg sidebar.Registry, ws ids.Workspace
 
 // SetSelection takes the select's change, or refuses it when
 // refuseSelection is set, as a roster holding no registry would.
-func (s *fakeSidebar) SetSelection(sel viewstate.Selection, stamp sidebar.SelectStamp) bool {
+func (s *fakeSidebar) SetSelection(sel viewstate.Selection, stamp sidebarapi.SelectStamp) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.refuseSelection {
@@ -4163,10 +4164,10 @@ func (s *fakeSidebar) SetReviving(ws ids.WorkspaceID, reviving bool) {
 // test reading them while another goroutine may still be writing.
 // snapshotRegistries is every registry the roster was handed, in order, read
 // under the fake's own lock.
-func (s *fakeSidebar) snapshotRegistries() []sidebar.Registry {
+func (s *fakeSidebar) snapshotRegistries() []sidebarapi.Registry {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return append([]sidebar.Registry(nil), s.registries...)
+	return append([]sidebarapi.Registry(nil), s.registries...)
 }
 
 func (s *fakeSidebar) snapshot() (calls []string, selected []ids.WorkspaceID, reviving []revivingEdge) {

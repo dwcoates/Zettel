@@ -9,6 +9,7 @@ import (
 	"slices"
 	"testing"
 
+	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -19,7 +20,6 @@ import (
 	"zettel/daemon/internal/gitclient"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/refusalarm"
-	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/rollout"
 )
 
@@ -112,7 +112,7 @@ func TestSetNameRecordsTheNameAndRepublishesEverySurface(t *testing.T) {
 }
 
 // registryNames reports whether REG holds WS under NAME.
-func registryNames(reg sidebar.Registry, ws ids.WorkspaceID, name string) bool {
+func registryNames(reg sidebarapi.Registry, ws ids.WorkspaceID, name string) bool {
 	for _, record := range reg.Workspaces {
 		if record.ID == ws {
 			return record.Name == name
