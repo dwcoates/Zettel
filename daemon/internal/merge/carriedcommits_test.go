@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/mergestate"
+	"zettel/shared/ids"
 )
 
 // replayedLast answers the patches the last rebase started of merge NAME replays.

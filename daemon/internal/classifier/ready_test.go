@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/headless"
-	"zettel/daemon/internal/ids"
 	"zettel/logging/clock/clocktest"
+	"zettel/shared/dlog"
+	"zettel/shared/headless"
+	"zettel/shared/ids"
 )
 
 // scriptedProcess is a waiting process that answers as scripted. It ends when

@@ -14,8 +14,8 @@ import (
 
 	// The probe TestTheTestLinksReachTheirSeams builds is made of these, so
 	// they are inputs of this package's run.
-	_ "zettel/daemon/internal/ghclient"
-	_ "zettel/daemon/internal/gnsclient"
+	_ "zettel/services/watcher/watcherfixture/ghclient"
+	_ "zettel/shared/gnsclient"
 )
 
 func TestMockedGitLinkNamesTheGitclientSeam(t *testing.T) {
@@ -23,7 +23,7 @@ func TestMockedGitLinkNamesTheGitclientSeam(t *testing.T) {
 	got := MockedGitLink("/tmp/x/git")
 
 	// Assert.
-	if got != "-X zettel/daemon/internal/gitclient.gitBinary=/tmp/x/git" {
+	if got != "-X zettel/shared/gitclient.gitBinary=/tmp/x/git" {
 		t.Fatalf("MockedGitLink = %q", got)
 	}
 }
@@ -48,9 +48,9 @@ func TestTheTestLinksReachTheirSeams(t *testing.T) {
 import (
 	"fmt"
 
-	"zettel/daemon/internal/ghclient"
-	"zettel/daemon/internal/gitclient"
-	"zettel/daemon/internal/gnsclient"
+	"zettel/services/watcher/watcherfixture/ghclient"
+	"zettel/shared/gitclient"
+	"zettel/shared/gnsclient"
 )
 
 func main() { fmt.Println(gitclient.Binary(), ghclient.Binary(), gnsclient.Binary()) }
@@ -136,7 +136,7 @@ func TestNoGitHubLinkNamesTheLeafsBinaryAndNoFile(t *testing.T) {
 	got := NoGitHubLink
 
 	// Assert
-	if got != "-X zettel/daemon/internal/ghclient.ghBinary=/dev/null/no-github-in-tests" {
+	if got != "-X zettel/services/watcher/internal/ghclient.ghBinary=/dev/null/no-github-in-tests" {
 		t.Fatalf("NoGitHubLink = %q", got)
 	}
 	if _, err := os.Stat("/dev/null/no-github-in-tests"); err == nil {
@@ -149,7 +149,7 @@ func TestNoSlackLinkNamesTheLeafsBinaryAndNoFile(t *testing.T) {
 	got := NoSlackLink
 
 	// Assert
-	if got != "-X zettel/daemon/internal/gnsclient.gnsBinary=/dev/null/no-slack-in-tests" {
+	if got != "-X zettel/shared/gnsclient.gnsBinary=/dev/null/no-slack-in-tests" {
 		t.Fatalf("NoSlackLink = %q", got)
 	}
 	if _, err := os.Stat("/dev/null/no-slack-in-tests"); err == nil {

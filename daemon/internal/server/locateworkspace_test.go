@@ -9,13 +9,13 @@ import (
 
 	"connectrpc.com/connect"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
+	"zettel/shared/ids"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // locateHarness is findHarness's registry with a backlogged workspace the

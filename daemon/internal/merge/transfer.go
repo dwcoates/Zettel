@@ -9,13 +9,13 @@ import (
 	"sync"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/landingbound"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/logging/logsite"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/inflight"
 )
 
 // This file is a merge MOVING WITH ITS WORKSPACE across a blue-green handover.

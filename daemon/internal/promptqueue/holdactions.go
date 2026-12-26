@@ -11,11 +11,11 @@ import (
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptorigin"
 	"zettel/daemon/internal/promptstage"
 	"zettel/daemon/internal/sessioncommand"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // The tombstone kinds a retired hold carries.

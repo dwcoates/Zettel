@@ -26,27 +26,27 @@ func TestSelectNarrowsByBlastRadius(t *testing.T) {
 		{
 			name:  "a brief change selects the daemon suite that composes and pins it, and the end-to-end suites",
 			paths: []string{"prompts/merge-test-failure-resolve.md"},
-			want:  []string{"daemon", "e2e"},
+			want:  []string{"daemon", "shared", "news-digest", "watcher", "e2e"},
 		},
 		{
 			name:  "a daemon change selects the daemon suite and the end-to-end suites",
 			paths: []string{"daemon/internal/merge/run.go"},
-			want:  []string{"daemon", "e2e-kit", "e2e", "repo-scans", "requirements-manifests-harness"},
+			want:  []string{"daemon", "resources", "watcher", "e2e-kit", "e2e", "repo-scans", "requirements-manifests-harness"},
 		},
 		{
 			name:  "a change to the config the daemon's binary carries selects the daemon's suites and the build harness",
 			paths: []string{"daemon/internal/builtconfig/builtconfig.go"},
-			want:  []string{"build-frontend-harness", "daemon", "e2e-kit", "e2e", "repo-scans", "requirements-manifests-harness"},
+			want:  []string{"build-frontend-harness", "daemon", "resources", "watcher", "e2e-kit", "e2e", "repo-scans", "requirements-manifests-harness"},
 		},
 		{
 			name:  "a change to the checkout the daemon's binary names selects the daemon's suites and the build harness",
 			paths: []string{"daemon/internal/checkout/checkout.go"},
-			want:  []string{"build-frontend-harness", "daemon", "e2e-kit", "e2e", "repo-scans", "requirements-manifests-harness"},
+			want:  []string{"build-frontend-harness", "daemon", "resources", "watcher", "e2e-kit", "e2e", "repo-scans", "requirements-manifests-harness"},
 		},
 		{
 			name:  "the shared logging module selects its consumers and the cross-system suite",
 			paths: []string{"agent-shim/logging/go/log.go"},
-			want:  []string{"daemon", "sidecar", "store", "lock", "vendor-holder", "sockethold", "learn", "testservice", "shim", "webapp", "webapp-rules", "webapp-webkit", "build-frontend-harness", "testrun", "logging", "logging-density", "e2e-kit", "e2e", "repo-scans", "personal-values-harness"},
+			want:  []string{"daemon", "sidecar", "store", "lock", "vendor-holder", "sockethold", "learn", "shared", "chessboard", "login", "news-digest", "resources", "watcher", "wifi", "testservice", "shim", "webapp", "webapp-rules", "webapp-webkit", "build-frontend-harness", "testrun", "logging", "logging-density", "e2e-kit", "e2e", "repo-scans", "personal-values-harness"},
 		},
 		{
 			name:  "an ordinary bin script selects the script harnesses",
@@ -91,7 +91,7 @@ func TestSelectNarrowsByBlastRadius(t *testing.T) {
 		{
 			name:  "several regions union their selections",
 			paths: []string{"webapp/src/App.tsx", "daemon/main.go"},
-			want:  []string{"build-frontend-harness", "requirements-manifests-harness", "daemon", "webapp", "webapp-rules", "webapp-webkit", "e2e-kit", "e2e", "repo-scans"},
+			want:  []string{"build-frontend-harness", "requirements-manifests-harness", "daemon", "resources", "watcher", "webapp", "webapp-rules", "webapp-webkit", "e2e-kit", "e2e", "repo-scans"},
 		},
 		{
 			name:  "the e2e harness selects the cross-system suite, and the scans of its sources",
@@ -115,8 +115,23 @@ func TestSelectNarrowsByBlastRadius(t *testing.T) {
 		},
 		{
 			name:  "learn selects its own suite and the scans",
-			paths: []string{"learn/main.go"},
+			paths: []string{"src/services/learn/main.go"},
 			want:  []string{"learn", "repo-scans", "requirements-manifests-harness"},
+		},
+		{
+			name:  "a service change selects its own suite, the daemon's and the end-to-end suites",
+			paths: []string{"src/services/login/main.go"},
+			want:  []string{"login", "daemon", "e2e-kit", "e2e", "repo-scans", "requirements-manifests-harness"},
+		},
+		{
+			name:  "a change to what the daemon and the services share selects every consumer's suite",
+			paths: []string{"src/shared/dlog/logger.go"},
+			want:  []string{"shared", "chessboard", "login", "news-digest", "resources", "watcher", "wifi", "daemon", "e2e-kit", "e2e", "repo-scans", "requirements-manifests-harness"},
+		},
+		{
+			name:  "the wifi helper selects the script harnesses, not the wifi service's suite",
+			paths: []string{"src/services/wifi/helper/build.sh"},
+			want:  append(append([]string(nil), scriptHarnessSuites...), "shellcheck", "repo-scans", "requirements-manifests-harness"),
 		},
 		{
 			name:  "the test service selects its own suite and the scans",
@@ -146,12 +161,12 @@ func TestSelectNarrowsByBlastRadius(t *testing.T) {
 		{
 			name:  "documentation beside a daemon change adds nothing to the daemon's selection",
 			paths: []string{"docs/anything.md", "daemon/main.go"},
-			want:  []string{"daemon", "e2e-kit", "e2e", "repo-scans", "requirements-manifests-harness"},
+			want:  []string{"daemon", "resources", "watcher", "e2e-kit", "e2e", "repo-scans", "requirements-manifests-harness"},
 		},
 		{
 			name:  "the license beside a daemon change adds nothing to the daemon's selection",
 			paths: []string{"LICENSE", "daemon/main.go"},
-			want:  []string{"daemon", "e2e-kit", "e2e", "repo-scans", "requirements-manifests-harness"},
+			want:  []string{"daemon", "resources", "watcher", "e2e-kit", "e2e", "repo-scans", "requirements-manifests-harness"},
 		},
 		{
 			name:  "a hook selects every harness whose scripts come from there, the scans and the manifests' harness",

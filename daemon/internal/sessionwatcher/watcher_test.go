@@ -13,18 +13,18 @@ import (
 	"time"
 
 	"zettel/daemon/internal/sessionwatcher/watchtest"
-	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/logging/clock/clocktest"
+	"zettel/shared/shimapi"
 
 	"connectrpc.com/connect"
 
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lockwatch"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 func TestWatcherStateTransitionsRecordTheirBeforeAndAfter(t *testing.T) {

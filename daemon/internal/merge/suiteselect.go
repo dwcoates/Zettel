@@ -14,9 +14,9 @@ import (
 
 	testrunv1 "zettel/proto/testrun/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/scriptrunner"
-	"zettel/daemon/internal/standdown"
+	"zettel/shared/dlog"
+	"zettel/shared/scriptrunner"
+	"zettel/shared/standdown"
 )
 
 // This file asks THE TREE UNDER TEST which suites its gate runs (its test

@@ -4,12 +4,12 @@ import (
 	"context"
 
 	"zettel/daemon/internal/bringup"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/inflight"
+	"zettel/shared/restarttiming"
 )
 
 // opBringUp is the operation a successor's session starts are recorded under.

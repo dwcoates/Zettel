@@ -20,14 +20,14 @@ import (
 	"zettel/daemon/internal/buildid"
 	"zettel/daemon/internal/deploy"
 	"zettel/daemon/internal/deployprogress"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/hotreload"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/restarttiming"
-	"zettel/daemon/internal/restarttiming/restarttimingtest"
-	"zettel/daemon/internal/stateroot"
 	"zettel/logging/zettelhome"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/restarttiming"
+	"zettel/shared/restarttiming/restarttimingtest"
+	"zettel/shared/stateroot"
 )
 
 func envOf(values map[string]string) func(string) string {

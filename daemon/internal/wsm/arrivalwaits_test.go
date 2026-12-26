@@ -9,8 +9,8 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/sqlrows"
+	"zettel/shared/dlog"
+	"zettel/shared/sqlrows"
 )
 
 const (

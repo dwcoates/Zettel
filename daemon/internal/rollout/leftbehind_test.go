@@ -8,14 +8,14 @@ import (
 	"sync"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/lastdaemon/lastdaemontest"
-	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/shimapi"
 )
 
 // leaseOf is a lease HOLDER took on WS in a process that has ended.

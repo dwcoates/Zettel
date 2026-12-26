@@ -12,7 +12,7 @@ import (
 )
 
 // internalHeadlessDir is the package these rules hold, under the daemon module's root.
-const internalHeadlessDir = "internal/headless"
+const internalHeadlessDir = "../src/shared/headless"
 
 // TestNoHandRolledValidatedAskLoop fails on a daemon file that loops over
 // Headless.Run attempts itself instead of calling AskValidated. The workspace
@@ -20,10 +20,10 @@ const internalHeadlessDir = "internal/headless"
 // attempts (the shorten brief), which AskValidated's one Request cannot.
 func TestNoHandRolledValidatedAskLoop(t *testing.T) {
 	sourcescan.InPackage(t, internalHeadlessDir)
-	root := filepath.Join("..", "..")
+	root := sourcescan.DaemonRoot(t)
 	loop := regexp.MustCompile(`for attempt := 1; attempt <=`)
-	allowed := map[string]bool{filepath.Join("internal", "workspace", "namecall.go"): true, filepath.Join("internal", "headless", "ask.go"): true}
-	err := repofiles.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+	allowed := map[string]bool{filepath.Join("internal", "workspace", "namecall.go"): true, filepath.Join("..", "src", "shared", "headless", "ask.go"): true}
+	err := sourcescan.WalkTrees(root, func(path string, d os.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return err
 		}
@@ -46,7 +46,7 @@ func TestNoHandRolledValidatedAskLoop(t *testing.T) {
 // trims and counts words by hand instead of through Words.
 func TestShortAnswersValidateThroughWords(t *testing.T) {
 	sourcescan.InPackage(t, internalHeadlessDir)
-	for _, file := range []string{"../chat/abbreviate.go"} {
+	for _, file := range []string{filepath.Join(sourcescan.DaemonRoot(t), "internal", "chat", "abbreviate.go")} {
 		t.Run(file, func(t *testing.T) {
 			body, err := repofiles.ReadFile(file)
 			if err != nil {

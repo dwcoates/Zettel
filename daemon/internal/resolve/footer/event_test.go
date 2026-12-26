@@ -6,7 +6,7 @@ import (
 
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // event is one event the footer recorded instead of drawing.

@@ -13,9 +13,9 @@ import (
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/bounce"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/restarttiming"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/restarttiming"
 )
 
 // carry is one unforced bounce of a shim whose session has a turn running.

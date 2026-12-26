@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // FakeInterjectMarker is the `-fake` judge's scripted interrupt trigger. A

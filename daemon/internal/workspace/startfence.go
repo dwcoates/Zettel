@@ -5,9 +5,9 @@ import (
 	"errors"
 	"fmt"
 
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/shimapi"
+	"zettel/shared/ids"
+	"zettel/shared/inflight"
+	"zettel/shared/shimapi"
 )
 
 // ErrWorkspaceForgotten is a start refused, or ended, because its workspace

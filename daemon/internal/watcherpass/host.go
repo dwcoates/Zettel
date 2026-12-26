@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"zettel/shared/standdown"
 
 	"connectrpc.com/connect"
 
@@ -21,12 +22,11 @@ import (
 
 	"zettel/daemon/internal/briefprompt"
 	"zettel/daemon/internal/creategate"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycleconfig"
-	"zettel/daemon/internal/untoldnotice"
-	"zettel/daemon/internal/watcherrpc"
 	"zettel/logging/logsite"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/untoldnotice"
 )
 
 // opHost is the operation every host call's record carries.
@@ -285,7 +285,7 @@ func (h *Host) CreateIntake(ctx context.Context, req *connect.Request[watcherv1.
 	admitted, release, err := h.deps.Creates.Admit(ctx)
 	if err != nil {
 		h.deps.Log.Info(opHost, "this daemon is standing down and admits no fired reaction's intake; the Watcher asks again", dlog.WithCause(fields, err))
-		return nil, watcherrpc.StandingDown(err)
+		return nil, standdown.HostCall(err)
 	}
 	defer release()
 	life, end := context.WithCancel(context.WithoutCancel(admitted))
@@ -301,7 +301,7 @@ func (h *Host) CreateIntake(ctx context.Context, req *connect.Request[watcherv1.
 			Cause: &watcherv1.CreateIntakeError_InvalidName{InvalidName: &watcherv1.CreateIntakeInvalidName{Detail: err.Error()}}}}}), nil
 	case err != nil && workspaceapi.HandedOver(err):
 		h.deps.Log.Info(opHost, "this daemon stood down before a fired reaction's intake was made; the Watcher asks again", dlog.WithCause(fields, err))
-		return nil, watcherrpc.StandingDown(err)
+		return nil, standdown.HostCall(err)
 	case err != nil && h.stillFailing(key):
 		h.deps.Log.Debug(opHost, "a fired reaction's intake still cannot be made; the Watcher asks again", dlog.WithCause(fields, err))
 		return nil, connect.NewError(connect.CodeInternal, err)

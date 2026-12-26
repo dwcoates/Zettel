@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // workspaceBookDDL is the layout-87 addition: the book each workspace's

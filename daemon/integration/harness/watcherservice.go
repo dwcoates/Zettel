@@ -6,11 +6,11 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/features"
-	"zettel/daemon/internal/shellword"
+	"zettel/shared/features"
+	"zettel/shared/shellword"
 )
 
-// A TEST'S WATCHER IS ITS OWN (cmd/zettel-watcher), never the owner's
+// A TEST'S WATCHER IS ITS OWN (src/services/watcher), never the owner's
 // ($ZETTEL_HOME/sock/watcher.sock), and only a test that scripts GitHub
 // (Opts.GitHub) starts one. Every other daemon's Watcher socket is a path no
 // service serves, so a passed-through call is answered Unavailable, as a

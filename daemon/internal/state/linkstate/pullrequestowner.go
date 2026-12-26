@@ -3,7 +3,7 @@ package linkstate
 import (
 	"fmt"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // PullRequestOwnedElsewhereError refuses storing a pull request owned while

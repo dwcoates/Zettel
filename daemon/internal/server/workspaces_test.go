@@ -26,10 +26,10 @@ import (
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/features"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/refusalarm"
+	"zettel/shared/dlog"
+	"zettel/shared/features"
+	"zettel/shared/ids"
 )
 
 // TestUnknownWorkspaceIsRefusedByArm pins that a ref naming an id the registry

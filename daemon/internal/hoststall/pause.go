@@ -5,7 +5,7 @@ import (
 	"syscall"
 	"time"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // A PAUSE IS A TICK THAT CAME LATE, and its record says which of three things

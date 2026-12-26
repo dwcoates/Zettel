@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/sqlrows"
+	"zettel/shared/dlog"
+	"zettel/shared/sqlrows"
 )
 
 // keepaliveOwingDDL is the layout-162 addition: whether the workspace owes

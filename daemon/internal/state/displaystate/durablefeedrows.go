@@ -1,7 +1,7 @@
 package displaystate
 
 import (
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // DurableFeedRow is one daemon-synthesized feed row a new daemon draws again:

@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"zettel/daemon/internal/mergefacts"
-	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/onscreenstate"
 	"zettel/daemon/internal/state/rowvalues"
@@ -14,12 +13,13 @@ import (
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/viewapi"
 	frontendv1 "zettel/proto/frontend/v1"
+	"zettel/shared/shimapi"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/repodivergence"
 	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/semver"
 	"zettel/daemon/internal/streamslot"
+	"zettel/shared/ids"
 )
 
 // wsState is one workspace's live session accumulation — the half of a row the

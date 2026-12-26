@@ -7,11 +7,11 @@ import (
 	"zettel/daemon/internal/account"
 	"zettel/daemon/internal/claudesettings"
 	"zettel/daemon/internal/ghrefs"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/startsteps"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/ids"
 )
 
 // viewFacts is everything a workspace's views are brought up from

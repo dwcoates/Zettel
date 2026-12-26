@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/promptstate"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // A TRY-NOW THE VENDOR TAKES AND THEN BLOCKS GOES BACK ON THE HOLD (owner

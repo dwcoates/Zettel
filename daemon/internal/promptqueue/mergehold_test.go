@@ -10,7 +10,7 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/classifier"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // TestSubmitHoldsUnderTheMergeLeaseUnclassified covers a prompt submitted

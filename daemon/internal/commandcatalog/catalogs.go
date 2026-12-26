@@ -20,7 +20,7 @@ import (
 
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // Catalogs is the per-workspace table. The zero value is not usable; build

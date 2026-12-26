@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"zettel/daemon/internal/sessionapi"
-	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state/faultstate"
 	"zettel/daemon/internal/state/promptstate"
@@ -24,6 +23,7 @@ import (
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/viewapi"
 	"zettel/logging/clock/clocktest"
+	"zettel/shared/shimapi"
 
 	"google.golang.org/protobuf/proto"
 
@@ -33,18 +33,18 @@ import (
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/account"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/headless"
 	"zettel/daemon/internal/health"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/lifecycle/remote"
 	"zettel/daemon/internal/opentabs"
-	"zettel/daemon/internal/restarttiming"
-	"zettel/daemon/internal/restarttiming/restarttimingtest"
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/shimsocket"
-	"zettel/daemon/internal/tempdirs/tempdirstest"
+	"zettel/shared/dlog"
+	"zettel/shared/headless"
+	"zettel/shared/ids"
+	"zettel/shared/inflight"
+	"zettel/shared/restarttiming"
+	"zettel/shared/restarttiming/restarttimingtest"
+	"zettel/shared/tempdirs/tempdirstest"
 )
 
 // fakeClient is a ShimClient whose StartSession answer the test

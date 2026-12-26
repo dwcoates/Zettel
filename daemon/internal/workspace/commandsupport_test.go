@@ -7,10 +7,10 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/health"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/prompts"
 	"zettel/daemon/internal/state/faultstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/ids"
+	"zettel/shared/prompts"
 )
 
 // addSupportBrief arranges the brief RequestCommandSupport composes from.

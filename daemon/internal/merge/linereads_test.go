@@ -5,12 +5,12 @@ import (
 	"errors"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/mergestate"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 func TestLayoutOwner(t *testing.T) {

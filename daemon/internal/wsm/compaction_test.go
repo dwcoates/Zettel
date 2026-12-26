@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/lastdaemon/lastdaemontest"
+	"zettel/shared/dlog"
 )
 
 // watchedQuerier is the compaction's connection with every statement shown to AT

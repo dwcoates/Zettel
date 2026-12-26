@@ -3,9 +3,9 @@ package promptqueue
 import (
 	"context"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/promptstate"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // A RUNNING TURN WHOSE KILL THE SHIM CONFIRMED IS STOPPING (2026-12-14,

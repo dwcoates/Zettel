@@ -5,15 +5,15 @@ import (
 
 	"zettel/daemon/internal/bringup"
 	"zettel/daemon/internal/desktopnotify"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/forkpeer"
-	"zettel/daemon/internal/h2cclient"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptroute"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/server"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/workspace"
+	"zettel/shared/dlog"
+	"zettel/shared/h2cclient"
+	"zettel/shared/ids"
 )
 
 // serverBanners is the desktop notifier as the server asks for it. The server

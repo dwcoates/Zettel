@@ -9,10 +9,10 @@ import (
 
 	"zettel/proto/zettel/v1/zettelv1connect"
 
-	"zettel/daemon/internal/h2cclient"
+	"zettel/shared/h2cclient"
 
-	"zettel/daemon/internal/daemonaddr"
-	"zettel/daemon/internal/stateroot"
+	"zettel/shared/daemonaddr"
+	"zettel/shared/stateroot"
 )
 
 // The verbs that CALL the serving daemon (deploy, merge-queue, call) share these two

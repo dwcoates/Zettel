@@ -12,7 +12,7 @@ import (
 )
 
 // internalSweepguardDir is the package these rules hold, under the daemon module's root.
-const internalSweepguardDir = "internal/sweepguard"
+const internalSweepguardDir = "../src/shared/sweepguard"
 
 // TestNoSweepHandRollsItsOwnGuard holds every daemon source to this guard: a
 // file that both TryLocks a mutex and takes a record lock is a sweep guarding
@@ -28,7 +28,7 @@ func TestNoSweepHandRollsItsOwnGuard(t *testing.T) {
 	var offenders []string
 
 	// Act
-	err = repofiles.WalkDir(internal, func(path string, d fs.DirEntry, err error) error {
+	err = sourcescan.WalkTrees(sourcescan.DaemonRoot(t), func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}

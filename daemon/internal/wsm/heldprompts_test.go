@@ -10,8 +10,8 @@ import (
 
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
+	"zettel/shared/dlog"
 )
 
 func TestPutHeldPromptRoundTripsTheWholeSubmission(t *testing.T) {

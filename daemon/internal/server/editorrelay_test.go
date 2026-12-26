@@ -21,10 +21,10 @@ import (
 	"zettel/proto/zettel/v1/zettelv1connect"
 	"zettel/protohelpers/carry"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/inflight"
 	"zettel/logging/clock/clocktest"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/inflight"
 )
 
 // ---- the two daemons of these tests ----

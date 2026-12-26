@@ -10,7 +10,7 @@ import (
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/health"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // statusEdges records every workspace the status edge was told, in order.

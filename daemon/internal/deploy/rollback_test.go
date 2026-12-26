@@ -12,7 +12,7 @@ import (
 	"zettel/logging/buildreport"
 
 	"zettel/daemon/internal/buildid"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // liveTree answers every file under the harness's live locations — the

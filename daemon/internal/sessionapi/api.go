@@ -5,8 +5,8 @@ import (
 	"sort"
 	"time"
 
-	"zettel/daemon/internal/ids"
 	conversationv1 "zettel/proto/conversation/v1"
+	"zettel/shared/ids"
 )
 
 // LiveWorkSet is the set of detached work items currently live on a session:

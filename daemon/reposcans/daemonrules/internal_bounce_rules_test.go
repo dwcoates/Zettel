@@ -23,13 +23,13 @@ const internalBounceDir = "internal/bounce"
 func TestDoneOutcomesAreClassifiedOnlyThroughOutcomeOf(t *testing.T) {
 	sourcescan.InPackage(t, internalBounceDir)
 	// Arrange.
-	root := filepath.Join("..", "..")
+	root := sourcescan.DaemonRoot(t)
 	handRolled := regexp.MustCompile(`errors\.Is\([^)]*bounce\.Err(Unregistered|HandedAcross|Deferred)\)`)
 	exempt := filepath.Join("internal", "promptqueue") + string(os.PathSeparator)
 	var offenders []string
 
 	// Act.
-	err := repofiles.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+	err := sourcescan.WalkTrees(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}

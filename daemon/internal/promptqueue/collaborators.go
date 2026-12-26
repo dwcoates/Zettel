@@ -3,10 +3,10 @@ package promptqueue
 import (
 	"time"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
+	"zettel/shared/ids"
 )
 
 // This file is what the package calls of the other components, each as an interface

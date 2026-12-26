@@ -11,9 +11,9 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"zettel/daemon/internal/contextcut"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptorigin"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // ---- the session's standing stream ----

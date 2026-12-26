@@ -11,8 +11,8 @@ import (
 	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/prompts"
+	"zettel/shared/dlog"
+	"zettel/shared/prompts"
 )
 
 func TestAPromptOpensWithTheTreeWrapNoteWhileAWidthIsSet(t *testing.T) {

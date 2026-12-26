@@ -10,10 +10,10 @@ import (
 	"zettel/daemon/internal/shimlife"
 
 	"zettel/daemon/internal/chat"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/prompts"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/prompts"
 )
 
 // A LEARN CHAT THREAD is a workspace with no repository, branch or worktree:

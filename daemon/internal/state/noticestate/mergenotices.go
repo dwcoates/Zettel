@@ -1,8 +1,8 @@
 package noticestate
 
 import (
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/mergestate"
+	"zettel/shared/ids"
 )
 
 // UntoldMergeNotice is a subscriber's latest notice of one queue that may not

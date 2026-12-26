@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"time"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/sessionstate"
+	"zettel/shared/ids"
 )
 
 // MergeLedgerEntry is one workspace's merge-lease ledger row: the lease and

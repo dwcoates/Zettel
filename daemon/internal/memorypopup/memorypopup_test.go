@@ -5,13 +5,13 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/pageheld"
 	"zettel/daemon/internal/resourcesclient"
-	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/sessionwhy"
 	"zettel/daemon/internal/state/onscreenstate"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/restarttiming"
 )
 
 type fakeProcesses struct {

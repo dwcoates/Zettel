@@ -116,7 +116,7 @@ func (h *holder) awaitExit(t *testing.T) int {
 
 // probeBusy answers what the DAEMON's probe would answer: true when
 // flock(LOCK_EX|LOCK_NB) is refused, which is the only thing that makes this
-// binary useful. It is the same call daemon/internal/sessionlock.Probe makes.
+// binary useful. It is the same call src/shared/sessionlock.Probe makes.
 func probeBusy(t *testing.T, lockPath string) bool {
 	t.Helper()
 	f, err := os.OpenFile(lockPath, os.O_RDWR|os.O_CREATE, 0o600)

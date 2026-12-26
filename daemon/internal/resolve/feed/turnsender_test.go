@@ -9,7 +9,7 @@ import (
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // senderWorkspace is the workspace whose agent sends the prompts these tests

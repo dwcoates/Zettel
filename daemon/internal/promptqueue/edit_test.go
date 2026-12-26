@@ -11,8 +11,8 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/classifier"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/replyquote"
+	"zettel/shared/dlog"
 )
 
 // editorUp is the probe of a workspace whose editor's host stream stands.

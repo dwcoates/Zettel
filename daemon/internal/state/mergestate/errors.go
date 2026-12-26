@@ -4,7 +4,7 @@ import (
 	"errors"
 	"fmt"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // ErrMergeLeaseGone refuses a merge hold recorded after the merge it waits on

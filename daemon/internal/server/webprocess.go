@@ -6,9 +6,9 @@ import (
 
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/stallbeat"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // StallBeat watches every web document's main-thread stalls for WebKit's

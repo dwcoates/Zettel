@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/faultstate"
+	"zettel/shared/ids"
 )
 
 // State is what the health surface asks of the daemon's durable state: the

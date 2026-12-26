@@ -12,8 +12,6 @@ import (
 
 	"zettel/daemon/internal/ctxend"
 	"zettel/daemon/internal/daemonpeers"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/promptroute"
 	"zettel/daemon/internal/workspaceapi"
@@ -21,6 +19,8 @@ import (
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 	"zettel/protohelpers/carry"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // ForwardedHeader marks a call one daemon forwarded to the daemon serving its

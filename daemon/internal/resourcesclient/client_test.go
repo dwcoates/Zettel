@@ -12,9 +12,9 @@ import (
 	rmv1 "zettel/proto/resourcemanager/v1"
 	"zettel/proto/resourcemanager/v1/resourcemanagerv1connect"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/h2cclient/h2ctest"
-	"zettel/daemon/internal/restarttiming"
+	"zettel/shared/dlog"
+	"zettel/shared/h2cclient/h2ctest"
+	"zettel/shared/restarttiming"
 )
 
 // fakeService is a scripted Resource Manager, recording what it was asked.

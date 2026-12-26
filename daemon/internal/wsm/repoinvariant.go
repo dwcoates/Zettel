@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // A WORKSPACE WHOSE `repo_id` NAMES NO REPOSITORY ROW IS AN INVARIANT

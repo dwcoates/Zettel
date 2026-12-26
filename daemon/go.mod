@@ -4,8 +4,8 @@ go 1.24.0
 
 require (
 	connectrpc.com/connect v1.17.0
-	github.com/creack/pty v1.1.24
-	github.com/godbus/dbus/v5 v5.2.4
+	github.com/creack/pty v1.1.24 // indirect
+	github.com/godbus/dbus/v5 v5.2.4 // indirect
 	github.com/google/uuid v1.6.0
 	github.com/prometheus/client_golang v1.23.2
 	github.com/tree-sitter/go-tree-sitter v0.25.0
@@ -58,3 +58,26 @@ replace zettel/testrun => ../testrun
 replace zettel/tldr => ../tree-sitter-tldr/tldr/src
 
 replace zettel/tldrprompt => ../tree-sitter-tldr/tldr_prompt/src
+
+require (
+	zettel/services/chessboard v0.0.0
+	zettel/services/login v0.0.0
+	zettel/services/news-digest v0.0.0
+	zettel/services/watcher v0.0.0
+	zettel/services/wifi v0.0.0
+	zettel/shared v0.0.0
+)
+
+replace zettel/shared => ../src/shared
+
+replace zettel/services/chessboard => ../src/services/chessboard
+
+replace zettel/services/login => ../src/services/login
+
+replace zettel/services/news-digest => ../src/services/news-digest
+
+replace zettel/services/resources => ../src/services/resources
+
+replace zettel/services/watcher => ../src/services/watcher
+
+replace zettel/services/wifi => ../src/services/wifi

@@ -10,7 +10,7 @@ Read `ARCHITECTURE.md` first: the package map, the seams, the conventions.
   (`zettel test run -go DIR[=TestA]`; the `zettel-tests` skill says
   how). The integration harness refuses a run the daemon did not start.
 - The unit suite: every package but `integration`. Measured 2.2s wall; slowest
-  package 1.21s (`internal/gitclient`), slowest test 0.19s
+  package 1.21s (`src/shared/gitclient`), slowest test 0.19s
   (`TestConfigDirForRouting`). Nothing in it is parallelized within a package,
   because at those figures per-test parallelism buys nothing measurable.
 - The integration suite: `integration`, built with `-tags integration` (a real
@@ -93,7 +93,7 @@ Read `ARCHITECTURE.md` first: the package map, the seams, the conventions.
   | the `harness.Daemon` context (`DefaultTimeout * runBudgetWaits`) | 35s | the WHOLE-RUN budget one daemon process's test shares, and the lifetime of every watch stream held across it | **it used to be `DefaultTimeout` itself**, so a test's whole run was as short as its single longest permitted wait, and the LAST call in a test answered `deadline_exceeded` for budget the earlier ones had spent. That is what made `TestHostRequestedStopLeavesNoProcessBehind` fail ~1 in 20 at ~5.09s on the stop -- a step measured at 9ms p50 and 15ms max across 104 runs. Sized as five `DefaultTimeout` waits (25s) plus one `drain.DefaultStandBound` stand-down (6s, now 7s) = 31s (32s), rounded up to the next whole multiple (7 x 5s = 35s); it is a MULTIPLE so an `Opts.Timeout` override widens the run in the same proportion it widens the wait |
   | `harness.HandoverChainTimeout` (`Opts.Timeout`) | 15s wait bound (3x default), 90s run budget | the handful of tests whose ONE daemon context must span an entire self-reload handover — a merge landing, the rollout trigger, a SECOND real `zettel`'s full boot and adoption, and the incumbent's orderly exit, all on the incumbent's own budget rather than a fresh one | structurally two real process lifecycles sharing one budget, not one; run 8 already saw this chain finish inside 1.7s, so 15s is headroom, not a measured need |
   | `harness.MergeChainTimeout` (`Opts.Timeout`) | 15s wait bound (3x default), 105s run budget | every daemon that runs a merge's test gate (a repository's checked-in `Repo.TestAllScript`) outside a handover: `mergeCleanRepo` and its siblings in `merge_test.go`, and `create_test.go`'s parent-target merge | one wait spans the WHOLE merge, a sequential chain of 36-52 subprocesses (fake git per call, plus the gate script), so its cost scales with process-spawn latency. MEASURED 2026-10-06 from the daemon logs, `-test.parallel=1 GOMAXPROCS=2` chunks: ~0.1s unloaded; 2.82s max under 24 chunks + `with-cpu-load.sh 24`; 4.22s passing max under 48 chunks + `with-cpu-load.sh 32`, where 16 runs were cut at 5s while still advancing (no record gap over 1.54s, target fast-forwarded at +3.9-4.95s). A bound under the healthy chain, not a stall; 15s is ~3.5x the passing max |
-  | `harness.Daemon.AwaitIdle` (the test barrier) | none: a latch, never a window | `harness.ExpectNoPush`, `harness.ExpectNoPushMatching`, `harness.Daemon.ExpectFileUnchanged`, the suite's `expectRPCCount`/`expectNoRPC` | a NEGATIVE assertion waits on the daemon's own report that nothing it started is still in flight (the `AwaitIdle` rpc, `internal/inflight`), then on its stream having read every frame the daemon wrote on it (the frame counts the barrier answers per `Zettel-Stream-Tag`), and then checks at once. It replaced `ProbeWindow`, a 500ms wait paid in full at every such site. Served only to a daemon the harness started (`ZETTEL_TEST_BARRIER=1`); its one wait is bounded by `DefaultTimeout`. WHAT IT COUNTS: every goroutine the daemon starts (`inflight.Go`, pinned), every value from enqueue to its consumer's ack (`publish.Mailbox`, stream pushes on `publish.StreamPushes`, addressed `elisp` pushes, `publish.Changes` wakes). WHAT IT DOES NOT, by contract: an EXTERNAL event before the daemon takes it -- a file change the kernel reports, a fake shim's frame still on the wire, a process exit -- because the daemon has not started that work yet; a test that caused one awaits the daemon's own record of taking it first. Standing loops (`inflight.Standing`) wait between events and are never counted, and a merge run is standing: a test waits on its records |
+  | `harness.Daemon.AwaitIdle` (the test barrier) | none: a latch, never a window | `harness.ExpectNoPush`, `harness.ExpectNoPushMatching`, `harness.Daemon.ExpectFileUnchanged`, the suite's `expectRPCCount`/`expectNoRPC` | a NEGATIVE assertion waits on the daemon's own report that nothing it started is still in flight (the `AwaitIdle` rpc, `src/shared/inflight`), then on its stream having read every frame the daemon wrote on it (the frame counts the barrier answers per `Zettel-Stream-Tag`), and then checks at once. It replaced `ProbeWindow`, a 500ms wait paid in full at every such site. Served only to a daemon the harness started (`ZETTEL_TEST_BARRIER=1`); its one wait is bounded by `DefaultTimeout`. WHAT IT COUNTS: every goroutine the daemon starts (`inflight.Go`, pinned), every value from enqueue to its consumer's ack (`publish.Mailbox`, stream pushes on `publish.StreamPushes`, addressed `elisp` pushes, `publish.Changes` wakes). WHAT IT DOES NOT, by contract: an EXTERNAL event before the daemon takes it -- a file change the kernel reports, a fake shim's frame still on the wire, a process exit -- because the daemon has not started that work yet; a test that caused one awaits the daemon's own record of taking it first. Standing loops (`inflight.Standing`) wait between events and are never counted, and a merge run is standing: a test waits on its records |
   | `shortTimeout` (integration/support_session_test.go) | 200ms | `TestSessionSurvivesADaemonRestart`-style old-PID-gone probes | a structural "is it already true" check that should fail fast rather than ride the whole test's deadline |
   | `loopJoinBound` (cmd/zettel/run.go) | 2s | the orderly exit's wait for the background loops, and for the prompt queue's own goroutines, to leave their cancelled serving context | NOT a shutdown budget: every loop is a ticker whose iteration is itself bounded, so this covers one in-flight iteration finishing. An overrun is reported at ERROR and the teardown proceeds, because an unbounded wait is a daemon that does not exit |
 
@@ -424,7 +424,7 @@ already stand:
   the store's writes answers only those writes, and `cmd/zettel/observedstate.go`
   puts them in front of the whole client (`wsm.Beneath`).
 - **A contract package imports only the foundation and other contracts, and does
-  no I/O, itself or through a foundation package it imports.** `internal/dlog` is
+  no I/O, itself or through a foundation package it imports.** `src/shared/dlog` is
   the one exception, for a value's fields in a log record. Components meet through contracts, so whatever one imports, every
   component that names it is rebuilt and retested for. The state database's row
   types are contracts (`internal/state/...`); the statements that read and write
@@ -433,11 +433,11 @@ already stand:
   `internal/state/filestate`.
   A component has one contract for the values its callers name, and its `doc.go`
   says what it holds: merges `internal/mergeapi`, prompts `internal/promptapi`,
-  sessions `internal/sessionapi`, shims `internal/shimapi`, the workspace verbs `internal/workspaceapi`, the
+  sessions `internal/sessionapi`, shims `src/shared/shimapi`, the workspace verbs `internal/workspaceapi`, the
   views `internal/viewapi` and the tab bar `internal/sidebarapi`, deploys
   `internal/deployapi`, the clients' reports `internal/metricsapi`, the Mac
   `internal/hostapi`, its network `internal/networkapi`, the persistent Wi-Fi
-  service `internal/wifiapi`, and the Watcher's messages `internal/watcherapi`.
+  service `src/shared/wifiapi`, and the Watcher's messages `internal/watcherapi`.
 - **A few names that many packages use leave a contract that few use whole**, for a
   small one that the contract's own component and every other user import: a
   merge's step and facts `internal/mergefacts`, what a failed turn means
@@ -831,11 +831,11 @@ ending row, live and on replay.
 | `ZETTEL_STORE_SOCKET` | contract | the store socket (a flag beats it) |
 | `ZETTEL_EXIT_PROFILE_DIR` | test only | a directory the daemon profiles its WHOLE LIFE into: a CPU profile starts at boot and is finished as `daemon-<pid>.cpu.pprof` when the daemon stops, or at a SIGWINCH, which the harness sends before it kills the daemon's group and waits on the finished file (`zettel/logging/profiling`, `Arm`; `daemon.profiling.exit_started`, then `exit_stopped` or `exit_taken`). Until then it is `daemon-<pid>.cpu.pprof.unfinished`. Every shim it spawns inherits it and writes `shim-<pid>.cpuprofile`. An auxiliary service started with it does the same as `zettel-<service>-<pid>.cpu.pprof` (`servicemain.Service.ProfileLife`). A daemon started with it arms no profiling session. A profiling test run sets it on every daemon a test starts (`integration/harness/profile.go`); see "Profiler labels" |
 | `MULTI_REPO_ROOT` | contract | a workspace whose main repo is under it uses the multi-repo account root |
-| `ZETTEL_TEMPORARY_REGISTRATION_TEST_ROOT` | test only | the ONE directory beneath which a test-run daemon may register directories inside a temporary root, which the registry otherwise refuses (owner ruling 2026-10-06, `internal/tempdirs`: `os.TempDir()`, `/tmp`, `/var/tmp`, `/var/folders`, canonicalized). It must lie strictly beneath a temporary root and not be one. It is honored ONLY with `ZETTEL_FORBID_VENDOR_CALLS` set; set without it, it is a BOOT REFUSAL. The integration harness names its run root and moves the daemon's `TMPDIR` to `<run root>/daemon-tmp`; unit-test binaries that open a real registry run through `tempdirstest.Main`. A test-run daemon that refuses a temporary folder with NO test root records ERROR `daemon.refusal.temporary_seam_missing`, so a launcher that forgot the seam fails its warning sweep instead of passing silently |
+| `ZETTEL_TEMPORARY_REGISTRATION_TEST_ROOT` | test only | the ONE directory beneath which a test-run daemon may register directories inside a temporary root, which the registry otherwise refuses (owner ruling 2026-10-06, `src/shared/tempdirs`: `os.TempDir()`, `/tmp`, `/var/tmp`, `/var/folders`, canonicalized). It must lie strictly beneath a temporary root and not be one. It is honored ONLY with `ZETTEL_FORBID_VENDOR_CALLS` set; set without it, it is a BOOT REFUSAL. The integration harness names its run root and moves the daemon's `TMPDIR` to `<run root>/daemon-tmp`; unit-test binaries that open a real registry run through `tempdirstest.Main`. A test-run daemon that refuses a temporary folder with NO test root records ERROR `daemon.refusal.temporary_seam_missing`, so a launcher that forgot the seam fails its warning sweep instead of passing silently |
 | `ZETTEL_TEST_TIMER_CENSUS_OUT` | test only | the file `clock.System` counts every timer that runs out into (`zettel/logging/clock/census`): the test runner names one per Go unit, and every daemon, store and sidecar the unit starts inherits it. Unset, nothing is counted; a file that cannot be opened ends the process as it starts |
 | `ZETTEL_HIBERNATE_IDLE_CUTOFF_MS` | test only | compresses the idle cutoff (the name predates the one park and is kept so an existing setting still holds) |
 | `ZETTEL_READY_WORKTREES` | operator | how many ready-made worktrees the daemon keeps for each repository in use (default 2; `0` keeps and takes none, and removes those standing). A malformed or negative value is a BOOT REFUSAL. The integration harness runs every daemon at `0`; the case whose subject is the pool sets its own. See "Ready-made worktrees" |
-| `ZETTEL_WORKTREE_REAP_IDLE` | operator | read by the Resource Manager service, not the daemon (`cmd/zettel-resources/reaper.go`), as are the other `ZETTEL_WORKTREE_REAP_*` knobs: the landed-worktree reaper's idle threshold (a Go duration; default `24h`): a worktree with any sign of activity newer than this is never judged. A malformed or non-positive value is a BOOT REFUSAL. See "The landed-worktree reaper" |
+| `ZETTEL_WORKTREE_REAP_IDLE` | operator | read by the Resource Manager service, not the daemon (`src/services/resources/reaper.go`), as are the other `ZETTEL_WORKTREE_REAP_*` knobs: the landed-worktree reaper's idle threshold (a Go duration; default `24h`): a worktree with any sign of activity newer than this is never judged. A malformed or non-positive value is a BOOT REFUSAL. See "The landed-worktree reaper" |
 | `ZETTEL_WORKTREE_REAP_EXPIRE` | operator | the reaper's expiry (a Go duration; default `168h`, 7 days): how long a worktree that never lands may exist over unbroken repository activity before it is preserved and removed. A malformed or non-positive value is a BOOT REFUSAL. See "The landed-worktree reaper" |
 | `ZETTEL_NEWS_DIGEST_SOURCES` | test only (read by the news digest service) | a JSON file of sources (`[{key, name, url, home, format}]`, format one of `atom`, `rss`, `npm`, `changelog`, `page`) that REPLACES the news digest's real sources; they are fetched unguarded, the real ones only when `ZETTEL_FORBID_VENDOR_CALLS` is unset. A missing or malformed file is a BOOT REFUSAL. See "The news digest" |
 | `ZETTEL_NEWS_DIGEST_START_DELAY` / `ZETTEL_NEWS_DIGEST_EVERY` / `ZETTEL_NEWS_DIGEST_RECHECK` | test only (read by the news digest service) | compress the news digest's schedule (defaults `2m` after start, `24h` from the previous run's end, a `15m` longest wait). A malformed or non-positive value is a BOOT REFUSAL |
@@ -848,7 +848,7 @@ ending row, live and on replay.
 | `ZETTEL_SAY_CMD` | operator/test | the banner speech program's binary (`internal/desktopnotify`, `Speech`); its argv (`-o FILE -- TEXT`, which renders the reading to a temporary AIFF file the chime's player then plays, so `ZETTEL_CHIME_CMD` overrides that player too) is unchanged. Unset: `/usr/bin/say` and `/usr/bin/afplay` on macOS; no other platform reads banners aloud, which is recorded once at INFO. A MADE BANNER IS READ ALOUD IF AND ONLY IF the daemon's persistent wifi mode is on AND the lid is heard closed (both from its controller's published standing; an open lid, no lid, or a lid not heard is silent) AND the current audio output is a private listening device (`desktopnotify.PrivateListeningDevice`, owner ruling 2026-11-18: only a kind macOS positively identifies as worn, the built-in headphone jack or a Bluetooth headphones or headset class such as AirPods; every speaker and every unidentifiable output is silent). It is read from the same made edge the chime rings from, so every kind of banner is read alike, after the banner is out; the render is bounded by the text's measured rendering time and the playback by the rendered audio's own length (read from the file's COMM chunk), and a step killed by its bound is recorded as that, naming the step; every decision is recorded at INFO with the condition that decided it (`decided_by`). The integration harness points it at a recorder, so no test speaks |
 | `ZETTEL_AUDIO_OUTPUT_CMD` | operator/test | the program the current audio output is read with; its argv (`audio-output`) is unchanged. Unset: this daemon binary's own `audio-output` verb, which prints CoreAudio's default output device, transport, UID and data source as one `audiooutput.Device` line, run as a child bounded at 240ms so a hung CoreAudio call never holds a daemon thread. A failed read is ERROR and the banner is not read aloud. The integration harness points it at a stand-in printing the built-in speakers |
 | `ZETTEL_BLUETOOTH_CMD` | operator/test | the program a Bluetooth output's device class is read with; its argv (`SPBluetoothDataType -json`) is unchanged. Unset: `/usr/sbin/system_profiler`, joined to the output on its address, bounded at 240ms. IOBluetooth is not used: a command-line process asking it for a device's class is killed by macOS's privacy check. A failed read is ERROR and the banner is not read aloud; a device the report does not show connected is unidentified, so silent. The integration harness points it at a stand-in printing no device |
-| `ZETTEL_CLAUDE_BIN` | test only | the `claude` binary every one of the daemon's OWN calls execs, and the Login service's login pty (its `--vendor-bin` beats it): the login pty, and `internal/headless`'s runs (the classifier's routing question and the workspace naming call). A fake script in tests. Naming it EXPLICITLY is also what makes those spawns legal under `ZETTEL_FORBID_VENDOR_CALLS`: the guard refuses only the bare default `claude`, since an explicit path is by definition not a call to the real CLI |
+| `ZETTEL_CLAUDE_BIN` | test only | the `claude` binary every one of the daemon's OWN calls execs, and the Login service's login pty (its `--vendor-bin` beats it): the login pty, and `src/shared/headless`'s runs (the classifier's routing question and the workspace naming call). A fake script in tests. Naming it EXPLICITLY is also what makes those spawns legal under `ZETTEL_FORBID_VENDOR_CALLS`: the guard refuses only the bare default `claude`, since an explicit path is by definition not a call to the real CLI |
 | `ZETTEL_DEPLOY_BUILDER` | test only | ONE executable a deploy runs as `<exe> --out <staging>` in place of the real build (`bin/build-frontend.sh proto`, then `bin/build-frontend.sh --out <staging> <target>` per target). The integration harness's fake stages what runs, a stale component, or a failure (`integration/harness/deploybuild.go`) |
 | `ZETTEL_LAUNCHCTL` | operator/test | the launchctl a deploy's store/sidecar restart drives (default: `launchctl` on PATH); the harness points it at a recorder so no test reaches launchd |
 | `ZETTEL_LAUNCH_AGENTS_DIR` | operator/test | where the services' plists are installed (default `~/Library/LaunchAgents`); a store restart bootstraps the sidecar back from it |
@@ -941,175 +941,16 @@ so it steers no later return to Emacs.
   and again after, and `Notifier.Close` cancels and joins them before the state
   client closes.
 
-## Persistent wifi is its own service (`cmd/zettel-wifi`, `internal/persistentwifi`, `internal/wifirpc`)
+## Each auxiliary service is documented beside its code
 
-- THE DAEMON DOES NOT RUN PERSISTENT WIFI. The lid and power-source watchers, the
-  `pmset` settings, the display sleep, the application freeze
-  (`internal/appfreeze`, with its thaw guard) and the Wi-Fi failover run in the
-  persistent-wifi service, `com.zettel.persistent-wifi` (`services/AGENTS.md`),
-  a command of this module, so a daemon restart or deploy never stops the
-  failover and a fault in the Wi-Fi code never takes the daemon down.
-  `docs/design/protobuf-design/persistent-wifi.md`, section 15, is the record.
-- THE SERVICE KEEPS THE ISOLATION CONTRACT: `persistentwifi.v1` holds both
-  directions in its own messages (`UpdatePersistentWifiMode*`, `PersistentWifi*`,
-  respelled one to one) and imports no core proto package, so the Go closure of
-  `cmd/zettel-wifi` reaches none. The daemon translates `zettel.v1` to them in
-  `internal/networkapi` (`RequestToService`) and from them in
-  `internal/wifitranslate` (a unit test per translation, and a
-  descriptor test that both packages keep one shape); `wifirpc` and
-  `persistentwifi` speak only `persistentwifi.v1`.
-  `TestNoServiceImportsACoreProtoPackage` (`reposcans/daemonrules`) refuses a core
-  proto package in the closure of every command under `cmd` but `zettel`.
-- THE DAEMON KEEPS THE API SURFACE AND ITS OWN REACTION. `UpdatePersistentWifiMode`
-  is validated by `wifiapi.ValidateUpdate` (the one validator, whose
-  `ValidUpdate` is the only request `persistentwifi.Controller.Update` takes) and
-  passed through `wifitranslate.Client.Update`; the standing the topbar and the Emacs
-  streams show is the one `wifirpc.Client` follows (`persistentwifi.v1.WatchStanding`)
-  on a socket a socket holder owns, so a connect queues until the service
-  accepts. The standing watch dials only once the boot's standalone step, which
-  ensures that holder, has returned (`afterGate` in `cmd/zettel`). The daemon moves its own view gate (`viewquiet`) from the quiet state
-  the standing carries (`wifiStandingReceiver`): its views stop and its page
-  views freeze while the lid is closed, as before.
-- A STANDING THE SERVICE DID NOT SERVE IS NEVER SHOWN. The client publishes
-  `zettel.v1.PersistentWifiState.service_unreachable` from daemon start until
-  the first connection serves, and the moment a serving connection ends, before
-  it reopens; that standing carries no quiet state, so the gate lifts. The boot
-  never waits on the service, and a service that is down is recorded, never
-  covered by a fallback.
-- THE SERVICE PROTECTS EVERY CONNECTED DAEMON'S TREE from its freeze: it reads each
-  connection's peer pid from the kernel (`LOCAL_PEERPID`, `SO_PEERCRED`) and
-  `appfreeze.Protection.Selves` names those pids with its own, so the daemon,
-  its shims and its agent sessions are never frozen while connected, and no
-  checkout path is configured.
-- THE QUIET STATE'S ORDER IS A CONTRACT: the standing carrying the quiet state is
-  published before the freeze and the display sleep, and the standing without
-  it before the display wakes, so the daemon's views stop first and lift first.
-- Every timeout in these packages is five times its measured expected time, with
-  the measurement and its date at the site (`servicewatch.FirstBound`,
-  `readHeaderTimeout`, `cmd/zettel-wifi`'s `shutdownGrace`, `probeTimeout`
-  and `stopGrace`).
+- The chess board service: `src/services/chessboard/AGENTS.md`.
+- The login service: `src/services/login/AGENTS.md`.
+- The news digest service: `src/services/news-digest/AGENTS.md`.
+- The Resource Manager service: `src/services/resources/AGENTS.md`.
+- The Watcher service: `src/services/watcher/AGENTS.md`.
+- The persistent-wifi service: `src/services/wifi/AGENTS.md`.
 
-## The Watcher is its own service (`cmd/zettel-watcher`, `internal/watcherpass`)
-
-- THE DAEMON WATCHES NO OUTSIDE SYSTEM. Pull requests, GitHub merge queues and
-  workflow runs (`internal/prwatch`) and Slack threads with the reaction
-  initiator (`internal/slackwatch`) run in the Watcher service,
-  `com.zettel.watcher` (`services/AGENTS.md`), a command of this module
-  that this binary does not link. `docs/design/protobuf-design/watcher.md` is the
-  record.
-- THE DAEMON IS THE PASSTHROUGH. Each agent API verb the Watcher owns is
-  validated and resolved here (a workspace's id and life, a `#<number>`, a
-  repository's origin), refused here when only the daemon can judge it, and
-  passed to the Watcher through `watcherpass.Client`; the answer is the
-  Watcher's, translated one to one (`watcherapi.Translate`, held field for
-  field by its descriptor-parity test) with every ref given its dir. A
-  Watcher that does not answer is recorded once at ERROR there and answered
-  `Unavailable`, never covered.
-- THE WATCHER REACHES WORKSPACES ONLY THROUGH THE HOST SERVICE
-  (`watcher.v1.WatcherHost`, `watcherpass.Host`, mounted on this daemon's own
-  listener): notices, supersedes, ended pull requests, intakes, link
-  redraws, deployments, comment banners and gate-check parsing. Every
-  state-changing call carries the Watcher's request id, which the daemon
-  stores in the same transaction as what it made (`service_requests`), so a
-  repeated request answers what the first made.
-- WHAT IS ABOUT THE DAEMON'S OWN WORKSPACES STAYS IN `wsm`: a workspace's life
-  (`workspaces.life`, raised at reopen), a pull request's owner
-  (`pull_request_owners`, written in the link's transaction), and the views
-  that read the Watcher's file through a read-only attach of each
-  connection (`wsm/watcherservice.go`). A link's store wakes the Watcher
-  (`ReconcileFollows`), which derives the owned and followed-workspace
-  follows from those tables; a lost wake delays a follow by one tick.
-
-## The login terminal is its own service (`cmd/zettel-login`, `internal/loginpty`, `internal/loginrpc`, `internal/loginroute`)
-
-- THE DAEMON DOES NOT RUN THE LOGIN PTY. The vendor's login terminal per account
-  root (the pty, its scrollback and its viewers) runs in the Login service,
-  `com.zettel.login` (`services/AGENTS.md`), a command of this module, so a
-  daemon restart or deploy never ends a login in progress and a change to the
-  daemon never rebuilds the service. `docs/design/protobuf-design/login.md` is the
-  record.
-- THE DAEMON IS A PASSTHROUGH. `loginroute.Router` routes a workspace to its
-  account root (the account resolver), and `internal/server/login.go`
-  translates `OpenLogin`, `SendLoginInput`, `CloseLogin` and `WatchLoginTerminal`
-  one to one into `login.v1` calls (`loginrpc.Client`). It holds no login logic,
-  and the mirrored messages are never a consolidation candidate.
-- THE SERVICE'S CLOSURE REACHES NO CORE PROTO: `go list -deps ./cmd/zettel-login | grep proto/`
-  shows `login.v1` alone. `internal/loginpty`, `internal/loginrpc` and every
-  package they import stay free of core protos; a core proto in that closure
-  rebuilds the service with every daemon change.
-- THE DAEMON FOLLOWS THE FLOWS; THE SERVICE NEVER CALLS IT. `loginrpc.Client.FollowFlows`
-  (the `login_flows` background loop, after the boot's standalone step) tells
-  `zettelsession.LoginWatch` each account root's opening and ending, from a
-  standing the service begins every connection with, so a flow lost with a
-  restarted service is told as ended. No event id or journal exists because no
-  event is lost.
-- A SERVICE THAT IS DOWN IS RECORDED, NEVER COVERED. `loginrpc.Client` records a
-  call it could not complete once, at ERROR, and answers it unavailable.
-
-## The chess boards are their own service (`cmd/zettel-chessboard`, `internal/chessboard`, `internal/chessboardrpc`)
-
-- THE DAEMON DOES NOT RUN THE CHESS BOARDS. Finding the explanation-engine
-  checkout, building the widget and `cee-webapp` from it, starting `cee-webapp`
-  through `gns cee debug webapp`, and asking it for a board's widget data and a
-  square's answer run in the chess board service, `com.zettel.chessboard`
-  (`services/AGENTS.md`), a command of this module, so a daemon restart or
-  deploy never rebuilds the widget or stops `cee-webapp`, and a fault in the
-  board code never takes the daemon down. `docs/design/protobuf-design/chessboard.md`
-  is the record.
-- ITS CLOSURE IS ITS OWN. `go list -deps ./cmd/zettel-chessboard | grep proto/`
-  names `chessboard/v1` and its Connect package and nothing else; its deploy stamp
-  is that closure (`bin/lib-deploy-stamp.sh`). `internal/chessboard` must never
-  import `frontend.v1`, `conversation.v1` or any core package.
-- THE DAEMON IS A PASSTHROUGH (`internal/chessboardrpc`). It translates each
-  `chessboard.v1.BoardState` one to one into `frontend.v1.FeedChessBoard`, composes
-  the heading, mints and reads the square token a frontend echoes back, relays
-  `InspectChessBoardSquare` to `ChessBoard.InspectSquare`, and serves the widget
-  bundle's `/chess-widget/` route by reading each file from the service
-  (`ReadBundleFile`), so the daemon shares no directory with it. The translation
-  messages mirror the service's on purpose.
-- A BOARD THE SERVICE DID NOT SERVE ON THE CONNECTION THE DAEMON HOLDS IS NEVER
-  SHOWN. The daemon caches the latest state of each drawn board. When the change
-  watch ends, every drawn board is recorded unavailable ("the service is
-  unreachable"); when the reopened watch sends `opened`, each is asked for again
-  (`GetBoard`). The asks follow `opened`, so no change falls between an ask and the
-  watch. A watch that ends before it opened ends the follow with an error, since
-  reopening it at once would only spin. The loop dials only once the boot's
-  standalone step, which ensures the service's socket holder, has returned
-  (`afterGate` in `cmd/zettel`). The boot never waits on the service.
-- THE SERVICE'S BOOT RECOVERY is `chessboard.Boards.RecoverBuilt`: it serves the
-  widget build the checkout already holds under its current stamp, so a bundle URL
-  drawn before a restart resolves before any board does. Boards themselves hold no
-  durable state; the daemon's re-ask rebuilds them.
-- The bounds on the daemon's asks (`chessboardrpc.DefaultAskBound`, `BundleBound`)
-  are not yet measured on a live deploy: each call records its `took_ms`, and the
-  bounds are re-sized from those records.
-
-## The Resource Manager is its own service (`cmd/zettel-resources`, `internal/resourcesrpc`, `internal/resourcesclient`)
-
-- THE DAEMON DOES NOT MEASURE OR SWEEP. The process collector and its restart
-  windows (`internal/procmetrics`), the web-content sampler
-  (`internal/webfootprint`), the storage sweep (`internal/storagesweep`) and the
-  landed-worktree reaper (`internal/worktreereap`) run in the Resource Manager,
-  `com.zettel.resources` (`services/AGENTS.md`), a command of this module.
-  `docs/design/protobuf-design/resource-manager.md` is the record.
-- ITS CLOSURE REACHES NO CORE PROTO: it reads the workspace and repository
-  records through `internal/wsrecord` (a read-only connection of its own over
-  named columns), never `internal/wsm`, and its own package is
-  `resourcemanager.v1`. `go list -deps ./cmd/zettel-resources | grep proto/`
-  names only `resourcemanager/v1`.
-- THE DAEMON IS A PASSTHROUGH. `PruneStorage` and `ReapWorktrees` are translated
-  one to one (`internal/server` `storage.go`, `reap.go`), the memory popups and
-  the stall beat read the service's `Snapshot` (`resourcesclient.Processes`,
-  `resourcesclient.Web`), and every restart window goes to the service
-  (`runtimemetrics.Surface.SetWindows`). The daemon serves the service one host
-  verb, `HostProcesses` (its pid and its standing Emacs, `resourcesclient.Host`),
-  on its Connect mux; the service asks it each sample at the address
-  `daemon.addr` advertises.
-- A SERVICE THAT IS DOWN IS RECORDED, never covered: a passthrough answers
-  `Unavailable`, a popup answers a failed measurement, and a window that could
-  not open is not measured, each recorded by `resourcesclient` at ERROR.
-
-## A network change is heard, never polled for (`internal/netwatch`)
+## A network change is heard, never polled for (`src/shared/netwatch`)
 
 The daemon owns the ONE watcher of the operating system's network events: a
 route socket on macOS, rtnetlink on Linux, read by a blocking read the kernel
@@ -3118,7 +2959,7 @@ profile splits by test.
 
 ## Logging
 
-`internal/dlog` owns the daemon's logging function and exposes `Logger.Debug`,
+`src/shared/dlog` owns the daemon's logging function and exposes `Logger.Debug`,
 `Logger.Info`, `Logger.Warn`, and `Logger.Error`. Every logical branch records
 `operation = daemon.<package>.<verb>` plus structured context, per
 `../docs/developer/logging-contract.md`. `ZETTEL_LOG_LEVEL` selects the minimum persisted
@@ -3190,7 +3031,7 @@ postcondition logged "still present after removal" at ERROR. The mark is taken
 in the directory's turn, which every sink open of it holds, so the race is
 closed, not narrowed.
 
-A SINK OPEN HOLDS NO LOCK ANOTHER WORKSPACE'S RECORD TAKES (`internal/dlog/turns.go`).
+A SINK OPEN HOLDS NO LOCK ANOTHER WORKSPACE'S RECORD TAKES (`src/shared/dlog/turns.go`).
 Every record of every workspace takes the surfaces' mutex, so under it there are
 only map lookups and installs. The stat, the id lookup (a state database read)
 and the file opens of one directory run in that directory's TURN: a second
@@ -3229,7 +3070,7 @@ link that no longer names the target.
 `logging_bypass_test.go` is the bypass lint. It fails any direct `fmt.Print*`,
 `log.Print*`, or `os.Stderr.Write*` call in production code outside the
 explicitly counted bootstrap, terminal-mirror self-report, and injected CLI
-reporting sites. New diagnostics go through `internal/dlog`, never by growing
+reporting sites. New diagnostics go through `src/shared/dlog`, never by growing
 that allowlist.
 
 Read daemon records and harvest run windows through `../bin/logs.sh`; the full
@@ -3429,7 +3270,7 @@ config. Four was the fastest of 1, 4, 8 and 16 on 2026-12-23.
 
 ## Every headless call states its kind
 
-Every `internal/headless` run states what it may do in
+Every `src/shared/headless` run states what it may do in
 `headless.Request.Kind`, and `headless.Client.Run` panics on a request that
 states none:
 
@@ -4279,166 +4120,6 @@ Rules that fall out of it, and that a change to any of these numbers must keep:
   `EscalationBound`. That derivation is separate and is not sized by the table
   above.
 
-## The storage sweep (`internal/storagesweep`)
-
-The Resource Manager service (`cmd/zettel-resources`, "The Resource
-Manager is its own service" above) deletes Zettel's own stored data once
-nothing will read it again; the daemon only passes `PruneStorage` through. One
-background loop (`storage_sweep` in the service's `main.go`): one sweep a day,
-kept across restarts ("A sweep keeps its day" below), under
-`internal/sweepguard` with `<lock dir>/storage-sweep.lock`. `zettel runtime prune-storage
-[-preview]` (`zettel.v1.PruneStorage`) runs one now; `-preview` judges
-exactly as a sweep does and deletes nothing. Beside it, on its own goroutine
-and under the same guard, the Go build cache is trimmed alone as it grows, and
-at least every `1h` (below).
-
-**A sweep keeps its day across restarts** (`internal/sweepguard`, `Timetable`).
-A deploy restarts the service 6 to 10 times a day, and a schedule counted from
-the start ran every daily sweep after each one (2026-12-23). So each schedule
-keeps the time its sweep last COMPLETED in a file under `<state root>/sweeps`
-(`storage-sweep.json`, `build-cache-trim.json`, `worktree-sweep.json`), and the
-next is due a full cadence after it, whichever process is up then. A start
-first looks after its start delay (`10m` for this sweep, `5m` for the
-worktrees', none for the build cache's trim), so nothing runs earlier.
-
-- Completed means run to its end, by the schedule or by a person's request. A
-  dry run, a sweep that was stopped, one that failed outright, a storage sweep
-  that had to skip a whole rule (the registry or a directory it judges could not
-  be read) and one refused because another was running are not.
-- A failed sweep is tried again a cadence later, or by the next start. A refused
-  one is judged again at the schedule's next look, by the record the other sweep
-  left.
-- No record is a first run. One that cannot be read is an ERROR, and one from
-  the future means the clock was set back, an INFO. Neither says when the sweep
-  is due, so the schedule goes by this process's own sweeps, and a start sweeps.
-- A schedule reads the time and the record again at least every hour
-  (`RecheckEvery`), because a timer stands still while the machine sleeps.
-- A sweep whose need the clock alone does not tell gives its timetable a second
-  reason (`Sooner`), asked every `CheckEvery`: the build cache's growth is the one
-  there is.
-
-**Shim state** (`<state root>/shim/<key>`, `sessionlock.WorkspaceKey` of the
-workspace directory, the shim's identity and transcript backups). The
-directory is listed BEFORE `wsm.ListWorkspaces` is read: the shim makes it
-only after the row exists, so a directory listed first always finds its row,
-and a workspace created mid-sweep is never taken for a forgotten one. Each
-directory is judged by every row keyed to it (a reused directory has
-several): any open row keeps it; no row deletes it (`no_workspace`: the
-workspace was forgotten); otherwise it is deleted no earlier than the latest
-deadline any row allows and no more than the least any allows:
-
-- closed by its own merge (`Closure.By == merge`): the whole directory, 3
-  days after the close (`landed`);
-- closed any other way: only `backups/`, 5 days after the close, so a
-  reopened workspace resumes as itself (`closed_backups`);
-- closed with no close record: as the line above, counted from the
-  directory's newest write.
-
-A registry that cannot be read, or a row whose key cannot be derived, deletes
-no shim state that sweep (ERROR).
-
-**Aged caches.** `$ZETTEL_HOME/profiles` (`ZETTEL_PROFILE_ROOT`,
-keeping `active`, `armed` and the session `active` names) and
-`$ZETTEL_HOME/test-passes` (`ZETTEL_TEST_PASSES`): an entry whose
-own modification time is over 5 days old is deleted (`aged`).
-
-**Dead deploys' staging** (`<state root>/deploy/staging`), by the same rule. A
-deploy holds a kernel lock on its own staging directory until it has removed
-it, so a directory nobody holds is one its deploy died in: it goes once over 5
-days old. A held one stays, and so does one that cannot be judged, at ERROR.
-
-**Logs of untouched workspaces** (`logs.go`). The writers' retention removes
-a log file 3 days after its LAST WRITE, and the daemon keeps writing a few
-records an hour into the log of a workspace nobody uses, so that rule never
-reaches such a file. The sweep reads the workspace's own record instead: a
-CLOSED workspace whose newest stamp (`workspacestate.Workspace.LastTouched`: created, last
-activity, last selection, merge, close) is over 5 days old loses every
-daemon-written log file it has under `<state root>/logs`
-(its `daemon`, `shim`, `webapp` and `sidecar` targets in every shape
-`dlog.ParseWorkspaceLogName` knows, their warnings files, generations and the file a cut-off roll left),
-(`untouched_logs`). An open workspace is never eligible, whatever its stamps
-(`open_workspace`): its runtimes hold or reopen those files. The removal is `dlog.Surfaces.DiscardWorkspace`:
-it releases the daemon's own descriptors and then, in the workspace's turn,
-which every open of its sinks holds, removes each family nobody else holds
-(`logging.RemoveFamilies`, the exclusive-flock proof `PruneDirectory` uses;
-a family a shim still holds is kept, `held_logs`), and removes each canonical
-link `<workspace>/.claude/emacs/<runtime>.log` that named a removed file, so
-the log reader sees a runtime that never wrote, never a lost log
-(`bin/logs-reader.go` `linkAgedOut`). The workspace's next record opens a
-fresh target and link. Emacs's own per-workspace files
-(`zettel-<id>-emacs-*.log`) are NOT touched: Emacs opens them per write
-and holds no lock, so nothing can prove them unheld, and Emacs ages them
-itself. A log of a workspace the registry does not know is left to the
-writers' retention.
-
-**The Go build cache** (`buildcache.go`, owner ruling 2026-11-12). The go
-command trims its cache only of entries unused for five days, and this host's
-grows about 17 GB an hour (measured 2026-11-12: 219 GB, 171 GB of it used
-inside 48 hours). Every entry file (`<hash>-a`, `<hash>-d`) under the cache's
-two-hex-digit subdirectories whose modification time is over 2 business days
-old is deleted, one file at a time (`unused_build_cache`); the modification
-time is the entry's last use, which the go command moves forward as it reads
-an entry. A business day is a weekday in the host's zone (`time.Local`), and
-the cutoff keeps the hour of the day: on a Monday it is the Thursday before
-at the same hour, and on a Saturday or a Sunday that same Thursday; holidays
-are not counted (`businessDaysBefore`). The cache is the one `go env GOCACHE`
-names, resolved at boot without running the go command (`goBuildCacheDir` in
-`cmd/zettel-resources/storagesweep.go`: the `GOCACHE` variable, else the go
-command's environment file, else `<user cache dir>/go-build`; `off` is a host
-with no cache). NEVER `go clean -cache` and never the directory itself:
-everything in it but those entry files stays. The whole sweep trims it, and
-so does the trim's own schedule (`Sweeper.TrimBuildCache`: an hour after the last
-one completed, or as soon as the cache may have grown to its bound, below),
-because a daily trim alone lets a day of entries past the window pile up; a trim
-that finds a sweep running leaves the cache to it, and a whole sweep counts as a
-trim. Every trim is one pass over the cache for both its rules
-(`Sweeper.trimCache`): the age rule, and right AFTER it the size bound (past 64
-GiB, down to 56 GiB, least recently used entries first, `over_bound`), so the
-bound measures and trims only what the age rule left.
-THE BOUND NEVER TAKES AN ENTRY A RUNNING BUILD MAY HOLD (`buildCacheInUse`, `1h8m`
-from the entry's time): cmd/go moves an entry's time on only once it is an hour
-old, so a younger entry may be in use without saying so, and a build opens what it
-found minutes later. A cache that took more than its target inside that span
-stays past it until its entries age, and the bound's record says so. On 2026-12-26
-a trim that took 52-minute-old entries failed a merge gate's daemon build.
-A trim is due before its hour once the cache may have reached its bound
-(`growth.go`). Each pass records the volume's free space and the ROOM it left
-under the bound, at least 4 GiB, and just that when part of the cache could not
-be read; every minute (`DefaultBuildCacheCheckEvery`) the
-free space is read again (one `statfs`), and once the volume has filled by that
-room the cache is trimmed. The record is kept in
-`<state root>/sweeps/build-cache-growth.json`, so a start counts what was written
-while no service ran, and one that finds none trims at once. Space something else
-frees moves the count's start up, so it hides no growth after the check that sees
-it. A volume that cannot be read is one ERROR until it can be read again, and
-leaves the trims to the hour. A trim that cannot take the sweep's lock is one
-ERROR, tried again once the volume has filled by 4 GiB. Why not the hour alone: on
-2026-12-23, with about 60 worktrees building, the cache reached 152 GiB between
-two trims.
-A TRIM READS ONLY WHAT IT DOES NOT KNOW (`cachememory.go`). It lists every
-subdirectory, but takes the size and time of an entry an earlier trim read from
-`<state root>/sweeps/build-cache.memory`: an entry's time only moves forward, so
-one kept by its remembered time is kept rightly. Nothing is deleted on what was
-remembered; an entry a rule is about to take is read again first. An entry a go
-command left cut short and a later build wrote whole counts for too little until
-then, so the bound can only delete too little. Reading all of them was the whole
-cost of a trim: measured 2026-12-24 with 240,000 entries, a trim that knew
-nothing read 507 MB from disk and used 6.6 CPU-seconds, and the next two read 59
-MB and used 0.8 (`docs/optimization/STARTUP-AND-SERVICES.md`, "Item 3").
-Each trim is one INFO record (`daemon.storagesweep.build_cache`) with its
-cutoff, entry count, bytes, kept count and how many entries it `read`, and one of the size bound
-(`daemon.storagesweep.bounded`) with its own; a subdirectory's failures are one
-ERROR record with their count and the first one's path and cause, and an
-entry already gone (the go command trims too) is no failure. The walk goes
-through `storagesweep.BuildCacheFS`, which the unit suite scripts, so no test
-touches a real cache.
-
-Worktrees are the reaper's (below), and every other log is its writer's own
-retention's; the sweep touches neither. Every deletion is INFO with its path
-(or, for logs, its workspace, file count and links; for the build cache, one
-record a trim), reason and bytes; every
-failure is ERROR and the sweep goes on.
-
 ## The state database's file is kept small (`internal/statespace`, `internal/wsm/compaction.go`)
 
 SQLite never shrinks a file by itself: what is deleted stays in it as free
@@ -4481,193 +4162,6 @@ pages. `internal/statespace` decides when the store gives them back, and
   the new ones next, its statements prepared again by SQLite itself. A standing
   reader only keeps the log from being emptied, which a later look does.
 - The metrics are `zettel_db_bytes` and `zettel_db_free_bytes`.
-
-## The landed-worktree reaper (`internal/worktreereap`)
-
-The merge queue retires the worktrees it merges. Agents also cut worktrees
-for themselves, and a branch can land by a squash or a cherry-pick the queue
-never saw, so the Resource Manager service (`cmd/zettel-resources`) sweeps
-for them itself; the daemon only passes `ReapWorktrees` through. The decision is
-PROGRAMMATIC; nothing about it is agentic. A live session is a running shim,
-read from each node process's argv (`procmetrics.LiveShims`); a process table
-that cannot be read ends the sweep at ERROR.
-
-**Schedule.** One background loop (`worktree_reaper` in the service's `main.go`): the
-closed workspaces' worktrees are swept AT ONCE when the daemon starts (below),
-then a full sweep runs once a day, never earlier than `5m` after a start, its
-day kept across restarts ("A sweep keeps its day across restarts" above). Time comes from an injected `Clock`; the unit suite fires
-the schedule by hand and never sleeps. **One sweep at a time**: in process a
-`TryLock` refuses a second (`ErrSweepRunning`), and across processes the sweep
-holds `<lock dir>/worktree-reap.lock` (`internal/recordlock`) for its whole run,
-so an incumbent and its handover successor never sweep together; the loser
-records INFO and sweeps nothing. Both locks are `internal/sweepguard`'s, which
-every background sweep runs under.
-
-**The start's sweep** (`Options.ClosedOnly`, owner ruling 2026-11-11). Every
-daemon start expires the closed workspaces' worktrees, on the reaper's own
-background goroutine, so startup never waits for it. It is its OWN sweep and
-not the first full sweep moved earlier: a daemon replaced before `5m` never
-reaches its first full sweep (on 2026-11-10, a day of back-to-back deploys,
-none did), while a full sweep at every start would run `git status` and a
-merge-tree in every idle worktree of every repository every few minutes. The
-closed-only sweep reads the registry first, skips a repository that has no
-closed workspace idle past the idle threshold before asking git anything, and
-otherwise judges only the worktrees closed workspaces name, by the same
-gates and rules as a full sweep; it skips the leftovers and the landed
-branches. It runs under the same guard and kernel lock, and its records read
-"the closed-workspace sweep finished", never "the sweep finished".
-
-**Which repositories.** Every row of `wsm.ListRepositories` -- the
-repositories the daemon registered for its workspaces. The "default branch"
-is whatever `gitclient.DefaultBranch` resolves for the repository at sweep
-time (never a hardcoded `master`); it is resolved ONCE per repository to a
-commit and its tree, and every worktree is judged against that pair.
-
-**The landed rule.** A worktree has landed iff `git merge-tree --write-tree
---no-messages <default commit> <HEAD>` exits 0 with EXACTLY the default
-commit's tree: merging the branch into the default branch would change
-nothing. It is about CHANGES, not commits, so a merge, a cherry-pick and a
-squash all count; a conflict (exit 1) or any other tree is not landed. It
-needs git >= 2.38.
-
-**The gates, in the order they are asked** (each keep is DEBUG
-`daemon.worktreereap.keep` with its `reason`, and counted in the summary):
-
-1. the main worktree (git's first listing entry, or the repository's own
-   dir) and a bare entry -- never judged;
-2. `locked` -- kept; `prunable` -- NOT removed: the repository gets one `git
-   worktree prune` (INFO `daemon.worktreereap.prune` naming every entry);
-3. the checkout of a registered workspace that is NOT CLOSED
-   (`open_workspace`), the checkout of any workspace the fleet holds a LIVE
-   SESSION for (`live_session`, `Fleet.Workspaces`), and a branch an open
-   workspace was cut from (`parent_of_open_workspace`: a nested workspace
-   merges into its parent's worktree);
-4. a linked worktree ON the default branch (removing it would delete the
-   default branch), an unborn HEAD, a directory that is not there;
-5. **the idle gate** (`recently_active`): the newest of the worktree's admin
-   files' mtimes (`<git dir>/worktrees/<name>/{HEAD,index,logs/HEAD}`, from
-   `rev-parse --absolute-git-dir`; HEAD is required, the other two may be
-   absent), the HEAD commit's COMMITTER time, and -- for a registered
-   workspace -- the record's stamps (`workspacestate.Workspace.Stamps`: `created_at`,
-   `last_activity_at`, `last_selected_at`, `merged_at` and the close), must
-   be older than the threshold (`ZETTEL_WORKTREE_REAP_IDLE`, default
-   `24h`). A record touched inside the threshold keeps its tree before git is
-   asked anything about it. The admin files move on
-   every checkout, add, commit, reset and rebase step; the committer time
-   covers a commit written elsewhere; the record covers the daemon's own
-   knowledge that somebody was there. The merge stamp is also what keeps a
-   worktree the merge queue is retiring out of the sweep: the queue stamps
-   `merged_at` before `closed` and before its own removal. Files in the tree
-   are not read: a tree only qualifies when it is clean, and a clean tree is
-   what its HEAD records. Activity is read BEFORE any probe, and
-   `gitclient.IsClean` runs `git --no-optional-locks status`, so nothing the
-   sweep runs can look like work;
-6. dirty (`git status --porcelain` non-empty: modified OR untracked; ignored
-   files do not count);
-7. the landed rule (`merge_conflicts`, `unlanded`);
-8. **the expiry rule** (`expiry.go`): a tree kept by 6 or 7 is EXPIRED once it
-   has existed for `ZETTEL_WORKTREE_REAP_EXPIRE` (default 7 days) of
-   UNBROKEN REPOSITORY ACTIVITY. Its clock starts at the later of its birth
-   (the mtime of `<git dir>/worktrees/<name>/commondir`, which `worktree add`
-   writes once) and the end of the repository's most recent full idle day
-   (`RepoIdleGap`, 24h with no activity anywhere in the repository): a
-   weekend or a holiday nobody worked restarts every clock, and a repository
-   idle for a day RIGHT NOW expires nothing. The repository's activity is
-   every reflog entry under its common dir (`logs/**` and every
-   `worktrees/*/logs/HEAD`) plus its registered workspaces' stamps, read once per
-   repository BEFORE the prune and every probe. A malformed reflog line, or
-   a reftable repository (whose logs this reader does not parse), is an
-   ERROR and the repository is not swept. The gates 1-5 run first, so an
-   open workspace's checkout, a live session's, a locked tree and a tree
-   touched in the last day never expire.
-
-9. **the closed-workspace rule** (owner ruling 2026-11-11): a tree kept by 6
-   or 7 that a CLOSED workspace names is EXPIRED once nobody has touched it
-   for `ZETTEL_WORKTREE_REAP_CLOSED_EXPIRE` (default 3 days, by the idle
-   gate's own reading, which counts the close), whatever the repository's
-   activity. Nobody works in a closed workspace without reopening it, and
-   `workspace.Open` restores a missing worktree from its kept branch and
-   records where the expiry preserved its content. A closed workspace's
-   LANDED tree still goes by the landed rule, branch and all. The worktree
-   is found from the registry row that names its directory, in every
-   registered repository; an open workspace's and a repository's main
-   worktree are kept by gates 1 and 3.
-
-**Removal.** `gitclient.RemoveCleanWorktree` -- the same door
-`RemoveWorktree` is (the log sinks are detached first, the prune runs, the
-postcondition decides) but WITHOUT `--force`, so a tree that became dirty
-after it was judged is refused by git and kept (and re-attached to its
-sinks). Only after the removal succeeds is the branch deleted, by
-`gitclient.DeleteBranchAt` -- `git update-ref -d refs/heads/<b> <judged
-head>`, git's compare-and-delete rather than `branch -D`, so a branch that
-moved after it was judged survives with the commit nobody judged. A registered
-workspace's row is left as it is (closed), exactly as the merge queue leaves
-the workspaces it merges.
-
-**Expiry.** NOTHING IS LOST: the tree is first preserved by
-`gitclient.PreserveWorktree` -- HEAD, staged and unstaged changes and
-untracked files (ignored files excepted) staged through a PRIVATE index into
-one commit on top of HEAD -- at a create-only ref:
-`refs/zettel/expired/<workspace id>/<UTC instant>` for a tree a workspace
-names (the id outlives the worktree, so the open that restores the worktree
-from its kept branch lists them with `worktreereap.PreservedRefs` and names
-them at INFO under `daemon.workspace.open`, reapplying none; an open with no
-branch left to restore from is refused, `OpenWorkspaceWorktreeUnrestorable`), `refs/zettel/reaped/<worktree name>/<UTC
-instant>` for a tree no workspace names (the name goes on with git's own id for
-the worktree when the two differ, as for one taken ready-made). The expiry's INFO record carries the
-workspace's id and name, the worktree, its branch, the rule
-(`expiry_rule`) and the ref. Only then is the tree
-removed: a tree judged clean through `RemoveCleanWorktree` (so one dirtied
-since is refused and kept), a tree judged dirty through `RemoveWorktree`
-(`--force`; its changes are in the preservation). Its BRANCH IS KEPT, since
-what it holds never landed. A failed preservation keeps the tree
-(`preserve_failed`); a failed removal keeps the tree and its preservation
-(`remove_failed`). Recover a reaped tree with `git worktree add <dir>
-<preserved ref>` (the snapshot commit) or by checking out its kept branch.
-
-**Leftovers** (`leftovers.go`). After its worktrees, each repository's
-worktrees directory (`workspace.WorktreeParent`: a main worktree's sibling
-`<repo>-worktrees`) is read, and every directory in it that git did NOT list
-and that holds NOTHING BUT LOG LINKS -- symlinks named `*.log` directly in
-`.claude/emacs` -- is removed (`os.RemoveAll`, which deletes the links and
-never their targets under the state root). That is what a runtime re-making
-its log link inside a worktree mid-removal left behind (eight under
-`~/.config/doom-worktrees` on 2026-10-25). A directory holding anything else,
-holding nothing, or named by an OPEN workspace is kept (`not_only_log_links`,
-`open_workspace`). INFO `daemon.worktreereap.leftover` per removal. The
-directory of ready-made worktrees (`worktreedir.ReadyDirName`) is passed over
-by name: `internal/readyworktrees` alone empties it.
-
-**On request** (`ReapWorktrees`, `zettel runtime reap-worktrees
-[-preview] [-force]`): `SweepWith` runs one sweep now under the same guard
-(`already_running`, `held_elsewhere`). A DRY RUN (`-preview`) judges exactly
-as a sweep does and removes, prunes, preserves and deletes nothing. FORCE
-skips the idle gate and the expiry window for the worktree of a CLOSED
-workspace: landed, it is removed and its branch deleted at once; unlanded,
-it is preserved and removed at once (listed `forced`, branch kept). An open
-workspace's worktree and a worktree no workspace names are judged exactly as
-without it.
-
-**Records.** INFO `daemon.worktreereap.expire` per expiry (worktree, branch,
-head, `unlanded_reason`, `born`, `repo_active_since`, `expiry_age`,
-`expire_after`, `preserved_ref`, `preserved_sha`); INFO `daemon.worktreereap.remove` per removal (worktree, branch,
-head, default branch and commit, `why`, `last_activity`,
-`last_activity_signal`, `idle_for`) and INFO `daemon.worktreereap.branch` per
-deleted branch; ERROR for any step that fails (`daemon.worktreereap.repo`,
-`.judge`, `.remove`, `.branch`, `.prune`, `.expire`), after which the sweep goes on with
-the next worktree or repository; INFO `daemon.worktreereap.sweep` for the
-start and the summary (repositories, worktrees judged, removed and their dirs,
-expired and their dirs, forced and their dirs, leftovers and their dirs,
-branches deleted, pruned, kept by reason, failures, `dry_run`). A git the daemon's own
-exit cancelled is INFO, never a failure. A registered repository whose main
-worktree is gone is INFO and skipped.
-
-**Priority.** The sweep takes no lock an interactive or prompt path takes: it
-reads the registry (two short queries) and the fleet's live set (one read-lock
-snapshot) once per sweep, and everything else is its own git children. Those
-children are NOT niced: the daemon has no idiom for lowering a child's
-priority (`bin/background.sh` is the test suites'), and git inherits the
-daemon's own.
 
 ## A landing child lands a branch while its parent stays open (`internal/workspace`, `internal/merge`, `internal/workspacesubs`)
 
@@ -4795,113 +4289,6 @@ merges all at once, and stands under Recently Merged.
 - The header's "N today" counts workspaces, so a batch of seven adds seven, at
   its landing.
 
-## The news digest is its own service (`cmd/zettel-newsdigest`, `internal/newsdigest`, `internal/newsdigestrpc`, `internal/newsdigeststore`, `internal/newsdigestfront`)
-
-A daily digest of Claude news (new features, and above all announced changes
-to the Agent SDK and Claude Code this backend runs on), drawn as one overlay
-over the feed in every webview until one of them dismisses it. Contract:
-`frontend.v1.NewsDigestOverlay`, `zettel.v1.NewsDigestStanding`
-(`WatchDaemonResponse.news_digest`), `DismissNewsDigest`,
-`RefreshNewsDigest`; design records `docs/design/protobuf-design/news-digest.md` and
-`docs/design/protobuf-design/news-digest-service.md`.
-
-- THE DAEMON DOES NOT MAKE THE DIGEST. The fetch, the condensing, the cadence
-  and the standing digest run in the news digest service,
-  `com.zettel.news-digest` (`services/AGENTS.md`), a command of this module
-  that imports no core proto (its closure holds `newsdigest.v1` alone, proved by
-  `go list -deps ./cmd/zettel-newsdigest | grep proto/`), so a daemon
-  restart or deploy never interrupts a run or loses the cadence.
-- THE DAEMON IS A PASSTHROUGH (`internal/newsdigestfront`). It follows
-  `newsdigest.v1.NewsDigest.WatchDigest` on a socket a socket holder owns and
-  translates each standing into `zettel.v1.NewsDigestStanding`, stating the
-  one fact the service does not know: the header's Agent SDK version
-  (`workspace.Fleet.SDKVersion`; the version drawn is the one known when the
-  digest is served). It passes the dismissal, the refresh and a new Emacs's
-  redisplay through. A standing the service did not serve is never drawn: the
-  client publishes `none` the moment a serving connection ends, and the
-  service's absence is recorded, never covered by a fallback. The watch dials
-  only after the boot's standalone step has ensured the holder (`afterGate`).
-- THE SERVICE'S STATE IS ITS OWN FILE, `<state root>/news-digest.db`
-  (`internal/newsdigeststore`). On its first start with an empty file it copies
-  the digest tables (`news_digest*`) the daemon's `wsm.db` held, once and
-  read-only; the daemon's tables stay in its add-only schema, unused. The stored
-  overlays decode across the two spellings because they share field numbers
-  (`newsdigestfront.TestDigestMirrorsFrontend` holds that).
-- Every model call is the service's own run of the vendor CLI
-  (`internal/headless`, free of core protos through `internal/vendorcall`), billed
-  to `CLAUDE_CONFIG_DIR` (`--config-dir`). Its calls are recorded in the
-  service's log (`daemon.newsdigest.service.spend`), not in the daemon's vendor
-  spend series.
-
-**Sources.** `newsdigest.DefaultSources`, the design record's eleven: Atom
-release feeds, the status RSS, the npm `time` map, the Claude Code
-`CHANGELOG.md` (`## ` headings), and five pages with no feed. A FEED entry is
-new when its id was not read before (on a source's first reading: dated after
-the previous digest's end, or one cadence ago); a PAGE's new text is the
-blocks its stored snapshot did not hold (a first reading is only the
-baseline). Each fetch has its own 20s bound. A source that fails is an INFO
-record and a `failed` source row, and the digest goes on; every source failing
-is ERROR and `no_source_read`. The real sources' fetches ask the vendor guard
-(`news_digest_fetch`), so no test reaches Anthropic.
-
-**Condensing.** Sonnet (`headless.ModelSonnet`, through `internal/headless`,
-billed to `--default-config-dir`), from the brief
-`prompts/news-digest-from-sources.md`. The answer is JSON validated HARD: an
-unknown field or kind, a repeated kind, an empty section, an item without a
-title, summary or link, a blank effective date, or a link that is not one of
-the URLs the sources gave each refuse the whole answer as `model_failed`
-(ERROR `daemon.newsdigest.model`); there is never a guessed digest. Sections
-are ordered backend first; their headings and the title are the daemon's. A
-digest nobody dismissed is handed to the next run's model to keep, and the
-new digest's period starts where it did. The same answer marks every item that
-could REGRESS Zettel with a one-line `risk` (blank or multi-line refuses
-the answer); the per-run sections on the wire carry no mark.
-
-**Since last week** (`week.go`, `NewsDigestOverlay.week`). Every digest-making
-run keeps all its items in the service's `news_digest_items` with their run's
-end and mark, pruning rows older than 14 days in the same transaction. The
-weekly section is the marked items of the runs that ended in the past 7 days
-plus this run's. Items of ONE run come from one answer that already merged
-them, so they are told as is; items spanning runs go to a second Sonnet call
-(`prompts/news-digest-week-risks.md`, site `news_digest_week`) that groups
-them by story: every item in exactly one group, a dated member's date kept
-verbatim, links composed by the daemon as the members' union, all validated
-HARD as `model_failed`. No marked item is the `quiet` arm, whose text names
-the history's start (`news_digest.history_since` in the service's file) when it began inside the
-week. A failed merge fails the run as a condensing failure does.
-
-**IPO outlook** (`ipo.go`, `NewsDigestOverlay.ipo`). Every digest-making run
-asks a third Sonnet call (`prompts/news-digest-ipo-outlook.md`, site
-`news_digest_ipo`) for the current best guess at when Anthropic and OpenAI go
-public. It is the one headless call given a tool (`headless.KindToolCalls`): `headless.Request.Tools`
-makes `WebSearch` alone available and pre-approved, because the watched
-sources carry no IPO reporting. The latest digest's outlook (wsm
-`latest_overlay`, so a dismissed one still counts) is handed to the call so a
-guess moves only when the reporting does. The answer is validated HARD (both
-companies, a one-line estimate, a basis, at least one link through
-`validLink`, the one https check every model-written link passes); its links
-come from the model's search, so they are not checked against the sources'
-set. A failure fails the run as `model_failed`; the outlook is INFO
-`daemon.newsdigest.ipo` with both estimates.
-
-**Cadence and exclusivity.** One run every 24h from the previous run's END,
-read from the service's file (`news_digest.last_run_end`) at every look, a look never more
-than 15m away (a sleeping machine does not advance the monotonic clock). A
-run with nothing new, or none worth reporting, stands nothing and is still
-recorded. A model failure or no source read records only the run's end, so
-the cadence moves but the same material is read again. One run at a time:
-`TryLock` in process, and `<state root>/news-digest.lock` (`internal/recordlock`)
-across processes; a scheduled run re-reads the cadence UNDER that lock and
-does not run (republishing the standing instead) when another process's run
-just ended. The service is one process, so no daemon handover decides who
-starts a scheduled run. A `RefreshNewsDigest` runs whatever the cadence and
-moves it.
-
-**Standing.** The standing overlay is stored encoded in the service's file
-until dismissed, republished at the service's start (so it survives restarts),
-and pushed on WEBVIEW `WatchDaemon` streams only. A dismiss naming the newest digest takes
-it down everywhere (twice is success); any other id is `unknown_digest`.
-
 ## Zettel's session (`internal/zettelsession`)
 
 The topbar's connectivity glyph opens a dropdown stating Zettel's SESSION
@@ -4959,7 +4346,7 @@ outlived every daemon generation and exhausted the kernel's network buffers
   already; prefer them.
 - A raw `unix.Open`/`unix.Socket`/`unix.Kqueue`/`syscall` descriptor is
   close-on-exec too: pass `O_CLOEXEC` where the call takes it
-  (`internal/dirpath/dirpath_darwin.go`); where it does not (`SOCK_CLOEXEC` and
+  (`src/shared/dirpath/dirpath_darwin.go`); where it does not (`SOCK_CLOEXEC` and
   `kqueue` have no flag on macOS), create the descriptor and call
   `unix.CloseOnExec` under `syscall.ForkLock.RLock()`, as
   `agent-shim/logging/go/kernelevent/exit_darwin.go` (`newQueue`) does, with a test reading
@@ -5008,7 +4395,7 @@ and its commit (or the open item). Test-performance lessons also go into the
 - The roster rendered whole on every fact told it, whether or not the fact moved anything drawn: a merge queue's change restates every waiting merge's facts, so with 71 waiting it cost 73 renders and 1.29 GB of allocations, and the sidebar's renders were 49.7 of the 61.0 GB the daemon allocated in ten minutes (2026-12-23). A fact is now compared by what the roster keeps of it (`internal/resolve/sidebar`: `footerDrawn`, `mergeDrawn`, `sameQueue`) and renders nothing when that is unchanged, a registry install among them (`diffRegistry` answers whether it moved anything), and a render keeps the Open tree and every row whose own inputs stand. What a new row draws of the footer or of a merge joins those structs, never a second reading; what a roster draws that the CLOCK moves notes its instant (`noteDue`), since a declined fact no longer redraws it by accident.
 - Each open page's mention stream drew every merged workspace's row for itself and kept them, to read four facts of each: 27 of 110 MB of live heap at 7 pages, made again for every page at every landing, under the roster's lock (one heap profile, 2026-12-26). The roster keeps those facts once per registry install (`MergedMentions`, `internal/resolve/sidebar/merged_window.go`), and one board holds the candidates every viewer resolves from (`internal/server/mentioncandidates.go`), whose messages are shared: a viewer keeps only the list of its own. What a stream derives from a shared topic is made once and settled per viewer, never made per viewer.
 - Tests: fake git hard-linked, not copied (~3GB per daemon suite, da3219969); test logs stay in files: the log pipe (49cfaafc6) was reverted (4e5d4c563) because one collector in the test process became the bottleneck under load, even with non-blocking daemon writes (see /zettel-tests pitfall 2); test state in memory unless a test restarts on the same root (DurableState); isZombie reads the kernel in process instead of spawning ps (409602c36).
-- Following files (`internal/pathfollow.Follow`, held by the state-root watch, the database watch, the held ingress and the rollout): every kernel report closed and reopened every followed path, so each write to a followed file cost an open of all of them (32% of the integration test binary's CPU, 2026-12-23). A `Follower` keeps each registration while its path names the same file; a plain write opens and looks up nothing, and only a change of names looks the paths up again (/zettel-tests pitfall 40).
+- Following files (`src/shared/pathfollow.Follow`, held by the state-root watch, the database watch, the held ingress and the rollout): every kernel report closed and reopened every followed path, so each write to a followed file cost an open of all of them (32% of the integration test binary's CPU, 2026-12-23). A `Follower` keeps each registration while its path names the same file; a plain write opens and looks up nothing, and only a change of names looks the paths up again (/zettel-tests pitfall 40).
 
 ## A workspace subscription tells the agent a workspace's outcomes, under the hood
 

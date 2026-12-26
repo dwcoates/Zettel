@@ -1,8 +1,8 @@
 package workspaceapi
 
 import (
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/ids"
 )
 
 const (

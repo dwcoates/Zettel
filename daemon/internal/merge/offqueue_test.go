@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // evicted queues the harness's own merge and evicts it, so its request

@@ -96,7 +96,7 @@ daemon/
                    queue-change reports and subscription records)
     gnsclient/     the daemon's one way to Slack: the user's own `gns` CLI (pipe streams, thread reads, posts,
                    searches, reaction lists), every one-shot call bounded, every failure recorded once here
-    slackwatch/    [the Watcher service's, cmd/zettel-watcher] Slack-thread subscriptions: one stream
+    slackwatch/    [the Watcher service's, src/services/watcher] Slack-thread subscriptions: one stream
                    worker per subscription over the channel's echo pipe, pending messages and cursor stored
                    together (watcherstore), one digest per quiet period submitted through the daemon's host
                    service (urgent = ordinary delivery, else deferred), posts with a nonce footer recorded
@@ -127,7 +127,7 @@ daemon/
                    workspace); the roster's `opening` arm
     worktreereap/  the landed-worktree reaper: a daily low-priority sweep that removes linked
                    worktrees whose changes landed on the default branch (see AGENTS.md)
-    newsdigest/    the news digest service's digest (cmd/zettel-newsdigest): reads the watched sources,
+    newsdigest/    the news digest service's digest (src/services/news-digest): reads the watched sources,
                    keeps what is new, has Sonnet condense it (through headless/), stands it until dismissed;
                    a durable daily cadence in its own file (newsdigeststore/), served over newsdigestrpc/;
                    the daemon's side is newsdigestfront/, a translating passthrough (see AGENTS.md)
@@ -171,7 +171,7 @@ prompthandler, promptqueue, classifier, merge, drain, rollout, workspace,
 health, intakegate  <  turnpath, heldingress, worktreereap, newsdigest, zettelsession  <  server, boot  <  cmd. The shim client and git
 client know no other daemon package. The prompt queue, merge orchestrator
 and drain controller never import each other; they meet at the contracts
-(`internal/shimapi`, `internal/state/...`) and `cmd/zettel` joins them.
+(`src/shared/shimapi`, `internal/state/...`) and `cmd/zettel` joins them.
 
 ## State root layout (`$ZETTEL_STATE_DIR`, default `$ZETTEL_HOME/state`)
 
@@ -204,7 +204,7 @@ and drain controller never import each other; they meet at the contracts
 - `sweeps/` — what the Resource Manager's sweeps keep between its lives: when
   each last completed, what the last trim of the Go build cache knew of it
   (`build-cache.memory`), and the room it left the cache to grow
-  (`build-cache-growth.json`). AGENTS.md "The storage sweep".
+  (`build-cache-growth.json`). `src/services/resources/AGENTS.md`, "The storage sweep".
 - `logs/zettel-<workspace-log-id>-<sink>-*.log` — the per-workspace durable
   sink TARGETS. The sinks themselves are symlinks at
   `<workspace>/.claude/emacs/{daemon,shim,webapp,sidecar}.log` per
@@ -347,7 +347,7 @@ type Stream[T any] interface{ Recv() (T, error); Close() }   // Recv returns io.
 Workflow verbs (GetWorkflow/WatchWorkflow/StopWorkflow) are NOT exposed this
 wave (kicked).
 
-### gitclient (`internal/gitclient`)
+### gitclient (`src/shared/gitclient`)
 
 ```go
 type Git interface {
@@ -374,9 +374,9 @@ Every invocation: `git -C dir ...`, inherited `GIT_DIR`/`GIT_WORK_TREE`/
 `GIT_ALTERNATE_OBJECT_DIRECTORIES` stripped; local only (never fetch/push).
 Failures carry the git stdout+stderr as evidence. Every process is counted and
 timed by operation and outcome (`zettel_git_process_seconds`,
-`internal/gitmetrics`).
+`src/shared/gitmetrics`).
 
-### publish (`internal/publish`)
+### publish (`src/shared/publish`)
 
 ```go
 type Topic[T any] struct{ ... }
@@ -545,7 +545,7 @@ What a deploy runs is its repository's `.zettel/lifecycle.yaml`
 Zettel's own is the one its daemon's binary carries, `internal/builtconfig`):
 pre-deploy hooks → the LOCAL MERGE, when the config has one → the deploy hook
 (skipped while the repository is held) → post-deploy hooks. Each hook is a
-script (`internal/scriptrunner`, from the main checkout root) or a prompt to
+script (`src/shared/scriptrunner`, from the main checkout root) or a prompt to
 the deploying workspace's own session, and a failed one fails the deploy. The
 local merge is ATTEMPTS, where one attempt is: the branch rebased onto the target's
 tip in its own worktree → conflicts (the merging workspace's session finishes the whole rebase in one turn)
@@ -760,7 +760,7 @@ UpdateAgent.stop / StopBash; all_agents → fan-wide), `AnswerPermission`,
   `daemon.refusal.unlanded_arm`. Collect every such site in
   `daemon/ERROR-ARMS.md` (rpc, arm name, condition) — the teamlead batches
   them to the project lead.
-- Logging: only `internal/dlog`. Every logical branch logs (DEBUG on the
+- Logging: only `src/shared/dlog`. Every logical branch logs (DEBUG on the
   ordinary path, WARN for warnings, ERROR for errors), with `operation`
   names of the form `daemon.<package>.<verb>` and structured `context`.
   Workspace-bound records go to the workspace sink; failing to resolve the

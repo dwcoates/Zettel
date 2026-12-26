@@ -4,10 +4,10 @@ import (
 	"context"
 	"fmt"
 
-	"zettel/daemon/internal/changesignal"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/logging/clock"
+	"zettel/shared/changesignal"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // Standing answers a workspace's serving standing on this daemon.

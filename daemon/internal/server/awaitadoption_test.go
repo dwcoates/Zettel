@@ -11,8 +11,8 @@ import (
 	"zettel/daemon/internal/workspaceapi"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // adoptionCases are the standings a page's call may find its workspace in when

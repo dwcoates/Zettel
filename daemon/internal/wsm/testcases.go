@@ -10,9 +10,9 @@ import (
 
 	testrunv1 "zettel/proto/testrun/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/sqlrows"
 	"zettel/daemon/internal/testcases"
+	"zettel/shared/dlog"
+	"zettel/shared/sqlrows"
 )
 
 // A WORKSPACE'S RECORDED TEST CASES (`zettel test run -rerun`): every

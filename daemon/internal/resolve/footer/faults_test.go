@@ -4,12 +4,12 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/faultstate"
 	frontendv1 "zettel/proto/frontend/v1"
+	"zettel/shared/shimapi"
 
 	"zettel/daemon/internal/health"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // faultOf is the fault the health package would hand the footer for one kind,

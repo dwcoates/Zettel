@@ -50,9 +50,9 @@ import (
 	"sync"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resourcesclient"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 const op = "daemon.webprocess.stall_beat"

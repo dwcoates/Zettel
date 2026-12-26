@@ -3,8 +3,8 @@ package sessionstate
 import (
 	"time"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/onscreenstate"
+	"zettel/shared/ids"
 )
 
 // Session is a workspace's session binding plus the facts that outlive one

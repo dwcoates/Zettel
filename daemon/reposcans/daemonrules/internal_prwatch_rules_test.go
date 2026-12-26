@@ -11,7 +11,7 @@ import (
 )
 
 // internalPrwatchDir is the package these rules hold, under the daemon module's root.
-const internalPrwatchDir = "internal/prwatch"
+const internalPrwatchDir = "../src/services/watcher/internal/prwatch"
 
 func TestEveryPollGroupsAndJudgesThroughTheSharedHelpers(t *testing.T) {
 	sourcescan.InPackage(t, internalPrwatchDir)

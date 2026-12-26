@@ -3,9 +3,9 @@ package sessionwatcher
 import (
 	"context"
 
-	"zettel/daemon/internal/shimapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
+	"zettel/shared/shimapi"
 )
 
 // This file is what the package calls of the other components, each as an interface

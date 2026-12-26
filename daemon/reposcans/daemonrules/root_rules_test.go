@@ -33,7 +33,7 @@ func TestNoDaemonSourceHandRollsAChangeBroadcast(t *testing.T) {
 
 	// Act
 	var handRolled []string
-	sourcescan.EachDaemonSource(t, root, []string{"internal/changesignal"}, func(fset *token.FileSet, file *ast.File) {
+	sourcescan.EachDaemonSource(t, root, []string{"../src/shared/changesignal"}, func(fset *token.FileSet, file *ast.File) {
 		ast.Inspect(file, func(n ast.Node) bool {
 			block, ok := n.(*ast.BlockStmt)
 			if !ok {
@@ -110,7 +110,7 @@ func TestNoDaemonSourceReadsAFenceByHand(t *testing.T) {
 	var sites []string
 
 	// Act.
-	sourcescan.EachDaemonSource(t, sourcescan.DaemonRoot(t), []string{"internal/mdfence"}, func(fset *token.FileSet, file *ast.File) {
+	sourcescan.EachDaemonSource(t, sourcescan.DaemonRoot(t), []string{"../src/shared/mdfence"}, func(fset *token.FileSet, file *ast.File) {
 		ast.Inspect(file, func(n ast.Node) bool {
 			call, ok := n.(*ast.CallExpr)
 			if !ok {
@@ -144,7 +144,7 @@ func TestNoDaemonSourceReadsAFenceByHand(t *testing.T) {
 
 // fieldsHome is the one package that may build a record's fields from other
 // fields: dlog.Merge and dlog.WithCause.
-const fieldsHome = "internal/dlog"
+const fieldsHome = "../src/shared/dlog"
 
 // fieldsBuilderExempt are the field builders outside dlog that are NOT copies
 // of its two, each with the reason it is its own convention.
@@ -571,29 +571,29 @@ func TestProductionDiagnosticsDoNotBypassDlog(t *testing.T) {
 		{path: "cmd/zettel/main.go", fn: "answerMigrationKind", callee: "fmt.Fprintln", count: 2, reason: "-migration-kind-from opens no log surfaces: its whole answer is `additive` or `breaking` on stdout for the deploy that asked, or the reason on stderr, which the asking deploy carries into its own ERROR record (deploy.askBinary)"},
 		{path: "cmd/zettel/main.go", fn: "main", callee: "fmt.Fprintln", count: 5, reason: "a run that boots no daemon opens no log surfaces: a command line parseFlags refuses is reported before any surface opens; -layout-version's whole answer is the layout number on stdout for the deploy that asked; -probe-boot-claim's whole answer is its exit status, with a claim held or undecided named on stderr; a -start-as-recorded that failed is its exit's own report, which can come before its log opens or say that it could not"},
 		{path: "cmd/zettel/rundaemon.go", fn: "runDaemon", callee: "fmt.Fprintln", count: 5, reason: "process bootstrap and final exit reporting exist before or after the durable surfaces, and go to the injected stderr: a launch without its account roots, a stable directory that cannot be entered and a home that cannot be exported are refused before the boot claim and before any surface opens; a lost boot claim and any other failed run are the exit's own report"},
-		{path: "internal/gitclient/fetchlock.go", fn: "helperFailed", callee: "fmt.Fprintf", count: 1, reason: "the fetch lock's helper is the daemon's child for one fetch and opens no log surface: its failure is its stderr, which the daemon carries into its own ERROR record of the git that failed (client.run)"},
-		{path: "internal/dlog/logger.go", fn: "emergency", callee: "os.Stderr.Write", count: 1, reason: "a durable sink cannot record its own write failure; the echo is itself a marshalled record, written raw because dlog is what just failed"},
-		{path: "cmd/zettel-wifi/freeze.go", fn: "runThawGuard", callee: "fmt.Fprintln", count: 1, reason: "the thaw-guard verb's bootstrap: without -state-dir there is no logs directory to open a surface in, so the refusal can only go to its stderr"},
-		{path: "cmd/zettel-wifi/freezeinstall.go", fn: "runFreezeConfig", callee: "fmt.Fprintf", count: 1, reason: "freeze-config and freeze-survey are the install skill's CLI verbs run by hand from a shell and open no log surface: their product is their injected stdout, and a refusal or failed sample is their injected stderr, which the install skill relays to the user"},
-		{path: "cmd/zettel-wifi/freezeinstall.go", fn: "runFreezeConfig", callee: "fmt.Fprintln", count: 1, reason: "freeze-config and freeze-survey are the install skill's CLI verbs run by hand from a shell and open no log surface: their product is their injected stdout, and a refusal or failed sample is their injected stderr, which the install skill relays to the user"},
-		{path: "cmd/zettel-wifi/freezeinstall.go", fn: "runFreezeSurvey", callee: "fmt.Fprintf", count: 5, reason: "freeze-config and freeze-survey are the install skill's CLI verbs run by hand from a shell and open no log surface: their product is their injected stdout, and a refusal or failed sample is their injected stderr, which the install skill relays to the user"},
-		{path: "cmd/zettel-wifi/hotspotdata.go", fn: "runHotspotData", callee: "fmt.Fprintf", count: 7, reason: "hotspot-data is the install skill's and bin/requirements.sh's CLI verb run from a shell and opens no log surface: its product is its injected stdout, and a refusal or failed tool is its injected stderr, which the installer relays to the user"},
-		{path: "cmd/zettel-wifi/hotspotdata.go", fn: "runHotspotData", callee: "fmt.Fprintln", count: 1, reason: "hotspot-data is the install skill's and bin/requirements.sh's CLI verb run from a shell and opens no log surface: its product is its injected stdout, and a refusal or failed tool is its injected stderr, which the installer relays to the user"},
-		{path: "cmd/zettel-wifi/hotspotdata.go", fn: "hotspotDataMain", callee: "fmt.Fprintf", count: 1, reason: "hotspot-data is the install skill's and bin/requirements.sh's CLI verb run from a shell and opens no log surface: its product is its injected stdout, and a refusal or failed tool is its injected stderr, which the installer relays to the user"},
-		{path: "cmd/zettel-watcher/main.go", fn: "main", callee: "fmt.Fprintf", count: 2, reason: "the Watcher service's bootstrap: the home directory or the state root could not be resolved, so there is no logs directory to open a surface in and the refusal can only go to its stderr"},
-		{path: "cmd/zettel-watcher/main.go", fn: "run", callee: "fmt.Fprintf", count: 1, reason: "the Watcher service's bootstrap: its log surface failed to open, so the reason can only go to its stderr"},
-		{path: "cmd/zettel-wifi/main.go", fn: "main", callee: "fmt.Fprintf", count: 2, reason: "the persistent-wifi service's bootstrap: the home directory or the state root could not be resolved, so there is no logs directory to open a surface in and the refusal can only go to its stderr"},
-		{path: "cmd/zettel-wifi/main.go", fn: "run", callee: "fmt.Fprintf", count: 1, reason: "the persistent-wifi service's bootstrap: its log surface failed to open, so the reason can only go to its stderr"},
-		{path: "cmd/zettel-login/main.go", fn: "main", callee: "fmt.Fprintf", count: 2, reason: "the login service's bootstrap: the home directory or the state root could not be resolved, so there is no logs directory to open a surface in and the refusal can only go to its stderr"},
-		{path: "cmd/zettel-login/main.go", fn: "run", callee: "fmt.Fprintf", count: 1, reason: "the login service's bootstrap: its log surface failed to open, so the reason can only go to its stderr"},
-		{path: "cmd/zettel-newsdigest/main.go", fn: "main", callee: "fmt.Fprintf", count: 2, reason: "the news digest service's bootstrap: the home directory or the state root could not be resolved, so there is no logs directory to open a surface in and the refusal can only go to its stderr"},
-		{path: "cmd/zettel-newsdigest/main.go", fn: "main", callee: "fmt.Fprintln", count: 1, reason: "the news digest service's bootstrap: a missing --prompts-dir is refused before any log surface opens, so the refusal can only go to its stderr"},
-		{path: "cmd/zettel-newsdigest/main.go", fn: "run", callee: "fmt.Fprintf", count: 1, reason: "the news digest service's bootstrap: its log surface failed to open, so the reason can only go to its stderr"},
-		{path: "cmd/zettel-resources/main.go", fn: "main", callee: "fmt.Fprintf", count: 2, reason: "the Resource Manager's bootstrap: the home directory or the state root could not be resolved, so there is no logs directory to open a surface in and the refusal can only go to its stderr"},
-		{path: "cmd/zettel-resources/main.go", fn: "run", callee: "fmt.Fprintf", count: 1, reason: "the Resource Manager's bootstrap: its log surface failed to open, so the reason can only go to its stderr"},
-		{path: "cmd/zettel-wifi/freeze.go", fn: "runThawGuard", callee: "fmt.Fprintf", count: 1, reason: "the thaw-guard verb's bootstrap: its log surface failed to open, so the reason can only go to its stderr"},
-		{path: "cmd/zettel-chessboard/main.go", fn: "main", callee: "fmt.Fprintf", count: 3, reason: "the chess board service's bootstrap: the home directory, Zettel's own home or the state root could not be resolved, so there is no logs directory to open a surface in and the refusal can only go to its stderr"},
-		{path: "cmd/zettel-chessboard/main.go", fn: "run", callee: "fmt.Fprintf", count: 1, reason: "the chess board service's bootstrap: its log surface failed to open, so the reason can only go to its stderr"},
+		{path: "../src/shared/gitclient/fetchlock.go", fn: "helperFailed", callee: "fmt.Fprintf", count: 1, reason: "the fetch lock's helper is the daemon's child for one fetch and opens no log surface: its failure is its stderr, which the daemon carries into its own ERROR record of the git that failed (client.run)"},
+		{path: "../src/shared/dlog/logger.go", fn: "emergency", callee: "os.Stderr.Write", count: 1, reason: "a durable sink cannot record its own write failure; the echo is itself a marshalled record, written raw because dlog is what just failed"},
+		{path: "../src/services/wifi/freeze.go", fn: "runThawGuard", callee: "fmt.Fprintln", count: 1, reason: "the thaw-guard verb's bootstrap: without -state-dir there is no logs directory to open a surface in, so the refusal can only go to its stderr"},
+		{path: "../src/services/wifi/freezeinstall.go", fn: "runFreezeConfig", callee: "fmt.Fprintf", count: 1, reason: "freeze-config and freeze-survey are the install skill's CLI verbs run by hand from a shell and open no log surface: their product is their injected stdout, and a refusal or failed sample is their injected stderr, which the install skill relays to the user"},
+		{path: "../src/services/wifi/freezeinstall.go", fn: "runFreezeConfig", callee: "fmt.Fprintln", count: 1, reason: "freeze-config and freeze-survey are the install skill's CLI verbs run by hand from a shell and open no log surface: their product is their injected stdout, and a refusal or failed sample is their injected stderr, which the install skill relays to the user"},
+		{path: "../src/services/wifi/freezeinstall.go", fn: "runFreezeSurvey", callee: "fmt.Fprintf", count: 5, reason: "freeze-config and freeze-survey are the install skill's CLI verbs run by hand from a shell and open no log surface: their product is their injected stdout, and a refusal or failed sample is their injected stderr, which the install skill relays to the user"},
+		{path: "../src/services/wifi/hotspotdata.go", fn: "runHotspotData", callee: "fmt.Fprintf", count: 7, reason: "hotspot-data is the install skill's and bin/requirements.sh's CLI verb run from a shell and opens no log surface: its product is its injected stdout, and a refusal or failed tool is its injected stderr, which the installer relays to the user"},
+		{path: "../src/services/wifi/hotspotdata.go", fn: "runHotspotData", callee: "fmt.Fprintln", count: 1, reason: "hotspot-data is the install skill's and bin/requirements.sh's CLI verb run from a shell and opens no log surface: its product is its injected stdout, and a refusal or failed tool is its injected stderr, which the installer relays to the user"},
+		{path: "../src/services/wifi/hotspotdata.go", fn: "hotspotDataMain", callee: "fmt.Fprintf", count: 1, reason: "hotspot-data is the install skill's and bin/requirements.sh's CLI verb run from a shell and opens no log surface: its product is its injected stdout, and a refusal or failed tool is its injected stderr, which the installer relays to the user"},
+		{path: "../src/services/watcher/main.go", fn: "main", callee: "fmt.Fprintf", count: 2, reason: "the Watcher service's bootstrap: the home directory or the state root could not be resolved, so there is no logs directory to open a surface in and the refusal can only go to its stderr"},
+		{path: "../src/services/watcher/main.go", fn: "run", callee: "fmt.Fprintf", count: 1, reason: "the Watcher service's bootstrap: its log surface failed to open, so the reason can only go to its stderr"},
+		{path: "../src/services/wifi/main.go", fn: "main", callee: "fmt.Fprintf", count: 2, reason: "the persistent-wifi service's bootstrap: the home directory or the state root could not be resolved, so there is no logs directory to open a surface in and the refusal can only go to its stderr"},
+		{path: "../src/services/wifi/main.go", fn: "run", callee: "fmt.Fprintf", count: 1, reason: "the persistent-wifi service's bootstrap: its log surface failed to open, so the reason can only go to its stderr"},
+		{path: "../src/services/login/main.go", fn: "main", callee: "fmt.Fprintf", count: 2, reason: "the login service's bootstrap: the home directory or the state root could not be resolved, so there is no logs directory to open a surface in and the refusal can only go to its stderr"},
+		{path: "../src/services/login/main.go", fn: "run", callee: "fmt.Fprintf", count: 1, reason: "the login service's bootstrap: its log surface failed to open, so the reason can only go to its stderr"},
+		{path: "../src/services/news-digest/main.go", fn: "main", callee: "fmt.Fprintf", count: 2, reason: "the news digest service's bootstrap: the home directory or the state root could not be resolved, so there is no logs directory to open a surface in and the refusal can only go to its stderr"},
+		{path: "../src/services/news-digest/main.go", fn: "main", callee: "fmt.Fprintln", count: 1, reason: "the news digest service's bootstrap: a missing --prompts-dir is refused before any log surface opens, so the refusal can only go to its stderr"},
+		{path: "../src/services/news-digest/main.go", fn: "run", callee: "fmt.Fprintf", count: 1, reason: "the news digest service's bootstrap: its log surface failed to open, so the reason can only go to its stderr"},
+		{path: "../src/services/resources/main.go", fn: "main", callee: "fmt.Fprintf", count: 2, reason: "the Resource Manager's bootstrap: the home directory or the state root could not be resolved, so there is no logs directory to open a surface in and the refusal can only go to its stderr"},
+		{path: "../src/services/resources/main.go", fn: "run", callee: "fmt.Fprintf", count: 1, reason: "the Resource Manager's bootstrap: its log surface failed to open, so the reason can only go to its stderr"},
+		{path: "../src/services/wifi/freeze.go", fn: "runThawGuard", callee: "fmt.Fprintf", count: 1, reason: "the thaw-guard verb's bootstrap: its log surface failed to open, so the reason can only go to its stderr"},
+		{path: "../src/services/chessboard/main.go", fn: "main", callee: "fmt.Fprintf", count: 3, reason: "the chess board service's bootstrap: the home directory, Zettel's own home or the state root could not be resolved, so there is no logs directory to open a surface in and the refusal can only go to its stderr"},
+		{path: "../src/services/chessboard/main.go", fn: "run", callee: "fmt.Fprintf", count: 1, reason: "the chess board service's bootstrap: its log surface failed to open, so the reason can only go to its stderr"},
 		{path: "cmd/zettel/deployverb.go", fn: "runDeployVerb", callee: "fmt.Fprintf", count: 7, reason: "the deploy verb is a CLI whose product is its output: every refusal is the verb's injected stderr, and the daemon logs every decision itself"},
 		{path: "cmd/zettel/deployverb.go", fn: "runDeployVerb", callee: "fmt.Fprintln", count: 1, reason: "the deploy verb prints each component's decision on its injected stdout"},
 		{path: "cmd/zettel/audiooutputverb.go", fn: "runAudioOutputVerb", callee: "fmt.Fprintln", count: 1, reason: "the audio-output verb is the daemon's child for one read and opens no log surface: a device that cannot be read is its stderr, which the daemon's Runner carries into the speech's own ERROR record of the failed read"},
@@ -615,9 +615,9 @@ func TestProductionDiagnosticsDoNotBypassDlog(t *testing.T) {
 		{path: "cmd/zettel/testredundancyfollow.go", fn: "refused", callee: "fmt.Fprintln", count: 1, reason: "the agent CLI is a command whose product is its output: the frame refusing a measurement is a line of its injected stdout, and the daemon logs the measurement it answers itself"},
 		{path: "cmd/zettel/testcli.go", fn: "streamTestRun", callee: "fmt.Fprintln", count: 1, reason: "the agent CLI is a command whose product is its output: each event of a test run is a line of its injected stdout, and the daemon logs the run it answers itself"},
 		{path: "cmd/zettel/roster.go", fn: "say", callee: "fmt.Fprintf", count: 1, reason: "the agent CLI is a command whose product is its output: its usage, its refusals and the daemon's answer are its injected stdout and stderr, and the daemon logs every rpc it answers itself"},
-		{path: "internal/recordlock/locktest/locktest.go", fn: "Hold", callee: "fmt.Printf", count: 1, reason: "a re-exec'd lock helper is a test process that opens no log surfaces: its ready line on stdout is its protocol with the test that started it, and its failure on stderr is carried into that test's output"},
-		{path: "internal/recordlock/locktest/locktest.go", fn: "fail", callee: "fmt.Fprintln", count: 1, reason: "a re-exec'd lock helper is a test process that opens no log surfaces: its ready line on stdout is its protocol with the test that started it, and its failure on stderr is carried into that test's output"},
-		{path: "internal/dlog/surfaces.go", fn: "write", callee: "fmt.Fprintf", count: 1, reason: "a request racing closed surfaces must be answered while the first dropped record is surfaced"},
+		{path: "../src/shared/recordlock/locktest/locktest.go", fn: "Hold", callee: "fmt.Printf", count: 1, reason: "a re-exec'd lock helper is a test process that opens no log surfaces: its ready line on stdout is its protocol with the test that started it, and its failure on stderr is carried into that test's output"},
+		{path: "../src/shared/recordlock/locktest/locktest.go", fn: "fail", callee: "fmt.Fprintln", count: 1, reason: "a re-exec'd lock helper is a test process that opens no log surfaces: its ready line on stdout is its protocol with the test that started it, and its failure on stderr is carried into that test's output"},
+		{path: "../src/shared/dlog/surfaces.go", fn: "write", callee: "fmt.Fprintf", count: 1, reason: "a request racing closed surfaces must be answered while the first dropped record is surfaced"},
 	}
 
 	// Arrange.
@@ -633,10 +633,13 @@ func TestProductionDiagnosticsDoNotBypassDlog(t *testing.T) {
 
 	// Act.
 	files := sourcescan.Files()
-	for _, root := range []string{"cmd", "internal"} {
+	for _, root := range []string{"cmd", "internal", "../src/shared", "../src/services"} {
 		err := repofiles.WalkDir(root, func(path string, entry fs.DirEntry, walkErr error) error {
 			if walkErr != nil {
 				return walkErr
+			}
+			if entry.IsDir() && path == filepath.Join("..", "src", "services", "learn") {
+				return filepath.SkipDir
 			}
 			if entry.IsDir() || filepath.Ext(path) != ".go" || strings.HasSuffix(path, "_test.go") {
 				return nil
@@ -829,7 +832,7 @@ func TestNoOtherDaemonSourceBuildsAPriorityByHand(t *testing.T) {
 	// Each proto package's priority has its one spelling site: the core's in
 	// prioritywire, and the Watcher's mirror in slackwatch's proto.go, since
 	// the Watcher links no core package and so no prioritywire.
-	home := map[string]string{"zettelv1": "internal/prioritywire/", "watcherv1": "internal/slackwatch/proto.go"}
+	home := map[string]string{"zettelv1": "internal/prioritywire/", "watcherv1": "../src/services/watcher/internal/slackwatch/proto.go"}
 	root := sourcescan.DaemonRoot(t)
 	sourcescan.EachDaemonSource(t, root, nil, func(fset *token.FileSet, file *ast.File) {
 		ast.Inspect(file, func(n ast.Node) bool {

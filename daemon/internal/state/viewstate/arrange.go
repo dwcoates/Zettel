@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"slices"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/ids"
 )
 
 // ErrUnknownSubsection is a subsection id no subsection carries. It wraps

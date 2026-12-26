@@ -8,16 +8,16 @@ import (
 
 	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/sessionapi"
-	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/faultstate"
 	"zettel/daemon/internal/viewapi"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	zettelv1 "zettel/proto/zettel/v1"
+	"zettel/shared/shimapi"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // AnswerPermission delivers a permission card's verdict to the agent that

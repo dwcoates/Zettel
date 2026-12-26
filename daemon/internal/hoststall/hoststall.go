@@ -34,9 +34,9 @@ import (
 	"sync"
 	"time"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ratewindow"
 	"zettel/logging/clock"
+	"zettel/shared/dlog"
 )
 
 // Period is how often the monitor ticks: its resolution, since a stall

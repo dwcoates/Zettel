@@ -3,7 +3,7 @@ package workspacestate
 import (
 	"fmt"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // ParentEdge is a workspace's recorded parent and whether that parent follows

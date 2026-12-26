@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"zettel/daemon/internal/mergefacts"
-	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/onscreenstate"
 	"zettel/daemon/internal/state/promptstate"
@@ -18,11 +17,12 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	"zettel/protohelpers/rosterwalk"
+	"zettel/shared/shimapi"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/state/workspacestate/workspacestatetest"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // visibilityName reads a row's visibility arm by name.

@@ -4,12 +4,12 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/shimapi"
 	conversationv1 "zettel/proto/conversation/v1"
+	"zettel/shared/shimapi"
 
 	"zettel/daemon/internal/health"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/ratelimittest"
+	"zettel/shared/ids"
 )
 
 // servesRecorder collects the vendor-serves edges the resolver tells.

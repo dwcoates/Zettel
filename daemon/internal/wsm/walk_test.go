@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // walkShape spells REPO's stored walk: an unsectioned root by its name, a

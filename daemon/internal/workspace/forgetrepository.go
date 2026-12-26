@@ -7,9 +7,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // opForgetRepository is the operation every record of a repository forget is

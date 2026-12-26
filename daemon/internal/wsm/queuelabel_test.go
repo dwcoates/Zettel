@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 var labelledAt = time.Date(2026, 12, 25, 16, 0, 0, 0, time.UTC)

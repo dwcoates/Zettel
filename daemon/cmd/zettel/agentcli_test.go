@@ -15,7 +15,6 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/noticestate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -25,6 +24,7 @@ import (
 	zettelv1 "zettel/proto/zettel/v1"
 	"zettel/proto/zettel/v1/zettelv1connect"
 	"zettel/protohelpers/rosterwalk"
+	"zettel/shared/ids"
 
 	"zettel/daemon/internal/agentverbs"
 	"zettel/daemon/internal/shimclient"

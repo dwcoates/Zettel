@@ -3,9 +3,9 @@ package main
 import (
 	"time"
 
-	"zettel/daemon/internal/daemonaddr"
-	"zettel/daemon/internal/dlog"
 	"zettel/logging/logsite"
+	"zettel/shared/daemonaddr"
+	"zettel/shared/dlog"
 )
 
 // opPredecessorDied is the operation a daemon files another's disorderly

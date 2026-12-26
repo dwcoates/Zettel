@@ -13,9 +13,9 @@ import (
 	"strings"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/recordlock"
-	"zettel/daemon/internal/stateroot"
+	"zettel/shared/dlog"
+	"zettel/shared/recordlock"
+	"zettel/shared/stateroot"
 )
 
 const opInstall = "daemon.deploy.install"
@@ -33,7 +33,7 @@ type Live struct {
 	// daemon RUNS from, or its staleness judgement would never converge.
 	Shim, Webapp string
 	// WifiApp is the installed Wi-Fi helper app the failover launches
-	// (persistentwifi.WifiAppIn); empty on a platform with no helper, where a
+	// (wifiapp.In); empty on a platform with no helper, where a
 	// deploy neither builds nor installs one.
 	WifiApp string
 	// Applications is the directory the launcher is installed in

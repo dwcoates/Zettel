@@ -6,8 +6,8 @@ import (
 	"zettel/daemon/internal/networkapi"
 	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/displaystate"
-	"zettel/daemon/internal/wifiapi"
 	"zettel/logging/logsite"
+	"zettel/shared/wifiapi"
 
 	"fmt"
 	"math"
@@ -22,7 +22,7 @@ import (
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/promptorigin"
-	"zettel/daemon/internal/slacklink"
+	"zettel/shared/slacklink"
 )
 
 // THE VALIDATION INVARIANT (ARCHITECTURE.md "Cross-cutting conventions"): one

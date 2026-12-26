@@ -14,11 +14,11 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/bounce"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/startslots"
 	"zettel/logging/logsite"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/inflight"
 )
 
 // opBounce is the bounce registry's operation. Every decision the registry

@@ -5,9 +5,9 @@ import (
 
 	frontendv1 "zettel/proto/frontend/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/protoarm"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/protoarm"
 )
 
 // CardText answers the card ROW names on any of WS's feeds, as last

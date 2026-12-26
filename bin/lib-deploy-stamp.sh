@@ -281,21 +281,14 @@ DEPLOY_STAMP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 # the shim's graph 0.11s, the webapp's 0.3s warm, `swift package describe`
 # 1.2s against a launcher build of 8-10s).
 
-# deploy_stamp_go_list_format [attributed] — the `go list -f` template that
-# prints every file a package's build reads, one absolute path a line. With
-# `attributed` it also says whose they are: `package IMPORT-PATH` before a
-# package's files, and for each package the listing was asked for `command PATH`
-# (its path as it was asked for: `.` or `./cmd/x`) and a `dep IMPORT-PATH` for
-# everything it imports.
+# deploy_stamp_go_list_format — the `go list -f` template that prints every
+# file a package's build reads, one absolute path a line.
 deploy_stamp_go_list_format() {
     local field format='{{if not .Standard}}{{$d := .Dir}}'
-    [ "${1:-}" != attributed ] || format="$format{{\"package \"}}{{.ImportPath}}{{\"\\n\"}}"
     for field in GoFiles CgoFiles CFiles CXXFiles MFiles HFiles FFiles SFiles SwigFiles SwigCXXFiles SysoFiles EmbedFiles IgnoredGoFiles IgnoredOtherFiles; do
         format="$format{{range .$field}}{{\$d}}/{{.}}{{\"\\n\"}}{{end}}"
     done
     format="$format{{with .Module}}{{.GoMod}}{{\"\\n\"}}{{if .Main}}{{.Dir}}/go.sum{{\"\\n\"}}{{end}}{{end}}"
-    [ "${1:-}" != attributed ] ||
-        format="$format{{if not .DepOnly}}{{\"command .\"}}{{slice .ImportPath (len .Module.Path)}}{{\"\\n\"}}{{range .Deps}}{{\"dep \"}}{{.}}{{\"\\n\"}}{{end}}{{end}}"
     format="$format{{end}}"
     printf '%s' "$format"
 }
@@ -340,85 +333,10 @@ DEPLOY_STAMP_AWK_INSIDE='
 # 1 (printing nothing) when `go list` fails, which callers treat as "source set
 # unknown".
 deploy_stamp_go_files() {
-    local repo="$1" dir="$2" package="$3" listing set
-    for set in ${DEPLOY_STAMP_GO_SETS[@]+"${DEPLOY_STAMP_GO_SETS[@]}"}; do
-        case "$set" in
-            "$dir $package"$'\n'*) printf '%s\n' "${set#*$'\n'}"; return ;;
-        esac
-    done
+    local repo="$1" dir="$2" package="$3" listing
     command -v go >/dev/null 2>&1 || return 1
     listing="$(cd "$dir" && GOWORK=off deploy_go list -deps -f "$(deploy_stamp_go_list_format)" "$package" 2>/dev/null)" || return 1
     printf '%s\n' "$listing" | deploy_stamp_relativize "$repo"
-}
-
-# DEPLOY_STAMP_GO_SETS — the source sets deploy_stamp_list_go_together listed,
-# one element each: `MODULE_DIR PACKAGE`, then its repo-relative files, one a
-# line. deploy_stamp_go_files answers from them before it asks go.
-DEPLOY_STAMP_GO_SETS=()
-
-# deploy_stamp_list_go_together REPO REL_ROOT NAME... — ask go ONCE for the
-# source sets of all the named systems that are commands of one module, and keep
-# them in DEPLOY_STAMP_GO_SETS. The daemon's module holds seven of the deployed
-# systems, whose closures mostly overlap: seven listings load the same packages
-# seven times.
-#
-# ONLY FOR A CALLER THAT BUILDS NOTHING. A kept set is not listed again, so a
-# script that generates or edits sources between two questions must ask each on
-# its own (build-frontend.sh does).
-#
-# A module whose joint listing fails keeps no set: one broken command fails the
-# listing of all of them, and which one it is only each command's own listing
-# can say, so deploy_stamp_go_files then asks for each.
-deploy_stamp_list_go_together() {
-    local repo="$1" rel="$2" mod name other dir listed=$'\n' packages
-    shift 2
-    mod="$repo"
-    [ -z "$rel" ] || mod="$repo/$rel"
-    for name in "$@"; do
-        deploy_stamp_go_target "$name" || continue
-        dir="$DEPLOY_STAMP_GO_DIR"
-        case "$listed" in *$'\n'"$dir"$'\n'*) continue ;; esac
-        listed="$listed$dir"$'\n'
-        packages=()
-        for other in "$@"; do
-            deploy_stamp_go_target "$other" || continue
-            [ "$DEPLOY_STAMP_GO_DIR" != "$dir" ] || packages+=("$DEPLOY_STAMP_GO_PACKAGE")
-        done
-        [ "${#packages[@]}" -gt 1 ] || continue
-        deploy_stamp_list_go_module "$repo" "$mod/$dir" "${packages[@]}" || continue
-    done
-}
-
-# deploy_stamp_list_go_module REPO MODULE_DIR PACKAGE... — add each package's
-# source set to DEPLOY_STAMP_GO_SETS from one listing. Returns 1, adding none,
-# when `go list` fails or answers for none of them.
-deploy_stamp_list_go_module() {
-    local repo="$1" dir="$2" listing physical
-    shift 2
-    command -v go >/dev/null 2>&1 || return 1
-    listing="$(cd "$dir" && GOWORK=off deploy_go list -deps -f "$(deploy_stamp_go_list_format attributed)" "$@" 2>/dev/null)" || return 1
-    physical="$(cd "$repo" && pwd -P)"
-    # A record separator between the sets, which no path holds.
-    listing="$(printf '%s\n' "$listing" | awk -v a="$repo/" -v b="$physical/" -v dir="$dir" "$DEPLOY_STAMP_AWK_INSIDE"'
-        /^\//          { if ((path = inside($0)) != "") file[package, ++files[package]] = path; next }
-        /^package /    { package = substr($0, 9); next }
-        /^command /    { commands[++n] = substr($0, 9); imported[n, ++imports[n]] = package; next }
-        /^dep /        { imported[n, ++imports[n]] = substr($0, 5) }
-        END {
-            for (c = 1; c <= n; c++) {
-                printf "%s%s %s", (c == 1 ? "" : "\036"), dir, commands[c]
-                for (i = 1; i <= imports[c]; i++) {
-                    package = imported[c, i]
-                    for (f = 1; f <= files[package]; f++) {
-                        if (!((c, file[package, f]) in printed)) printf "\n%s", file[package, f]
-                        printed[c, file[package, f]] = 1
-                    }
-                }
-            }
-        }')"
-    [ -n "$listing" ] || return 1
-    deploy_stamp_split $'\036' "$listing"
-    DEPLOY_STAMP_GO_SETS+=("${DEPLOY_STAMP_SPLIT[@]}")
 }
 
 # deploy_stamp_split SEPARATOR TEXT — leave TEXT's nonempty pieces in
@@ -467,9 +385,9 @@ deploy_stamp_proto_paths() {
 # directory (module-relative) in DEPLOY_STAMP_GO_DIR and the package its build
 # compiles in DEPLOY_STAMP_GO_PACKAGE; return 1 for any other name.
 #
-# A command of the daemon's module is its OWN package closure, never the
-# daemon's: a daemon, frontend or core proto change the service does not compile
-# from leaves the service running through a deploy.
+# An auxiliary service is a module of its own (src/services), so its closure is
+# never the daemon's: a daemon, frontend or core proto change the service does
+# not compile from leaves the service running through a deploy.
 DEPLOY_STAMP_GO_DIR=""
 DEPLOY_STAMP_GO_PACKAGE=""
 deploy_stamp_go_target() {
@@ -481,10 +399,14 @@ deploy_stamp_go_target() {
         shim-lock)           DEPLOY_STAMP_GO_DIR=agent-shim/shim-lock ;;
         vendor-holder)       DEPLOY_STAMP_GO_DIR=agent-shim/vendor-holder ;;
         sockethold)          DEPLOY_STAMP_GO_DIR=agent-shim/sockethold ;;
-        learn)               DEPLOY_STAMP_GO_DIR=learn ;;
+        learn)               DEPLOY_STAMP_GO_DIR=src/services/learn ;;
         zettel-tests)        DEPLOY_STAMP_GO_DIR=testservice ;;
-        zettel-wifi|zettel-watcher|zettel-login|zettel-chessboard|zettel-newsdigest|zettel-resources)
-                             DEPLOY_STAMP_GO_DIR=daemon; DEPLOY_STAMP_GO_PACKAGE="./cmd/$1" ;;
+        zettel-wifi)         DEPLOY_STAMP_GO_DIR=src/services/wifi ;;
+        zettel-watcher)      DEPLOY_STAMP_GO_DIR=src/services/watcher ;;
+        zettel-login)        DEPLOY_STAMP_GO_DIR=src/services/login ;;
+        zettel-chessboard)   DEPLOY_STAMP_GO_DIR=src/services/chessboard ;;
+        zettel-newsdigest)   DEPLOY_STAMP_GO_DIR=src/services/news-digest ;;
+        zettel-resources)    DEPLOY_STAMP_GO_DIR=src/services/resources ;;
         *) return 1 ;;
     esac
 }

@@ -14,9 +14,9 @@ import (
 	frontendv1 "zettel/proto/frontend/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/envc"
 	"zettel/daemon/internal/loginrpc"
+	"zettel/shared/dlog"
+	"zettel/shared/envc"
 )
 
 // TestOpenLoginAnswersTheConfigDir pins that the caller learns which account

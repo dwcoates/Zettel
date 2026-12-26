@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/mergestate"
+	"zettel/shared/dlog"
 )
 
 func TestTheHoldsSplitTheHeadFromSpeculativeWork(t *testing.T) {

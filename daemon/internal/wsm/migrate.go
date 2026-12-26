@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/lastdaemon"
+	"zettel/shared/dlog"
 )
 
 // THE WORKSPACE STATE DATABASE IS THE USER'S DATA, and it is carried FORWARD,

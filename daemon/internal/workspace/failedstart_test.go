@@ -6,13 +6,13 @@ import (
 	"fmt"
 	"testing"
 
-	"zettel/daemon/internal/shimapi"
 	shimv1 "zettel/proto/shim/v1"
+	"zettel/shared/shimapi"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/shimsocket"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // vendorStartFailed is the shim's own refusal of the start, which is the shape

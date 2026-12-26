@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/daemonaddr"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/scriptrunner"
+	"zettel/shared/daemonaddr"
+	"zettel/shared/dlog"
+	"zettel/shared/scriptrunner"
 )
 
 // write puts body in a file of a temporary directory and answers its path.

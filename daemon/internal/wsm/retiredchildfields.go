@@ -10,7 +10,7 @@ import (
 	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // LAYOUT 231 DROPS THE STORED CHILD BUBBLES' RETIRED GLYPH AND BORDER. A child

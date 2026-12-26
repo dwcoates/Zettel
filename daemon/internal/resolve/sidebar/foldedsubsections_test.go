@@ -4,9 +4,9 @@ import (
 	"slices"
 	"testing"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/onscreenstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/ids"
 )
 
 // TestDropIdleSubsections pins which subsections' headers a folded repository

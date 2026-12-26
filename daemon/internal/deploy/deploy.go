@@ -38,17 +38,17 @@ import (
 
 	"zettel/daemon/internal/buildid"
 	"zettel/daemon/internal/deployprogress"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/features"
-	"zettel/daemon/internal/gitclient"
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/holderensure"
 	"zettel/daemon/internal/hotreload"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/restarttiming"
-	"zettel/daemon/internal/sessionlock"
 	"zettel/logging/clock"
+	"zettel/shared/dlog"
+	"zettel/shared/features"
+	"zettel/shared/gitclient"
+	"zettel/shared/ids"
+	"zettel/shared/inflight"
+	"zettel/shared/restarttiming"
+	"zettel/shared/sessionlock"
 )
 
 // The deploy's operations. Every decision — built, stale, bounced now,
@@ -230,7 +230,7 @@ type Deps struct {
 	Services   Services
 	// StopWifiAsks stops the Wi-Fi helper's asks still running from the
 	// build an install just replaced, and reports whether one was
-	// (persistentwifi.StopAsks). REQUIRED when Live names a helper.
+	// (wifiapp.StopAsks). REQUIRED when Live names a helper.
 	StopWifiAsks func(ctx context.Context) (bool, error)
 	// Launcher reports whether the platform has the launcher (macOS), which
 	// is then built, installed, judged by its build report and restarted;
@@ -1033,7 +1033,7 @@ func (d *Deployer) install(ctx context.Context, s Staged, fresh builds, nonce st
 					return nil
 				}
 				// THE STOP IS TIMED, so every install records what its bound
-				// (persistentwifi.StopAsks) is measured against.
+				// (wifiapp.StopAsks) is measured against.
 				asking := d.deps.Clock.Now()
 				stopped, err := d.deps.StopWifiAsks(ctx)
 				took := d.deps.Clock.Now().Sub(asking)

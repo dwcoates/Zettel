@@ -5,11 +5,11 @@ import (
 	"errors"
 	"fmt"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/readyworktrees"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/workspacesteps"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // opSteps is the operation the step timing of a create and of an open is

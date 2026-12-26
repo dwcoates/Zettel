@@ -9,12 +9,12 @@ import (
 	"sync"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/faultstate"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/shimapi"
 )
 
 func TestTheReconciliationMatrixNamesEachDisposition(t *testing.T) {

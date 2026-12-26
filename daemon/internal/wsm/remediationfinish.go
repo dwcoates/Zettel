@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/semver"
-	"zettel/daemon/internal/sqlrows"
+	"zettel/shared/dlog"
+	"zettel/shared/sqlrows"
 )
 
 // remediationFinishesDDL is the layout-139 addition: the FINISH of a deploy

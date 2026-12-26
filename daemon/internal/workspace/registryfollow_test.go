@@ -9,14 +9,14 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/registryfollow"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
-	"zettel/daemon/internal/tempdirs/tempdirstest"
 	"zettel/daemon/internal/wsm"
 	"zettel/daemon/internal/wsm/wsmtest"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/tempdirs/tempdirstest"
 )
 
 // twoDaemons is one state file held by two daemons, as a handover's is: the

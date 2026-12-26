@@ -1,4 +1,4 @@
-<!-- used by: daemon/internal/newsdigest (the news digest's "Since last week" merge call); placeholders: {{items}} -->
+<!-- used by: src/services/news-digest/internal/newsdigest (the news digest's "Since last week" merge call); placeholders: {{items}} -->
 You keep the "Since last week" section of a daily Claude news digest for a
 developer whose tool, Zettel, drives Claude unattended through the Claude
 Agent SDK and the Claude Code CLI, signed in with a Claude subscription.

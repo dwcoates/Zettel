@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 func TestOnlyRetiredFailures(t *testing.T) {

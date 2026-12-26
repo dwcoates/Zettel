@@ -6,7 +6,7 @@ import (
 
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // THE CHAT SINK: a turn's prose, its concluded answer and its end, told to

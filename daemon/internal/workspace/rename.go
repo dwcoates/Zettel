@@ -14,9 +14,9 @@ import (
 	workspacev1 "zettel/proto/workspace/v1"
 
 	"zettel/daemon/internal/bounce"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/refusalarm"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // rpcSetName is the rpc a rename's refusals are spelled under.

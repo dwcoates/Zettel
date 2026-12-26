@@ -3,9 +3,9 @@ package sidebar
 import (
 	"slices"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/onscreenstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/ids"
 )
 
 // dropIdleSubsections answers SPACES without the subsection headers a folded

@@ -12,7 +12,7 @@ import (
 )
 
 // internalStanddownDir is the package these rules hold, under the daemon module's root.
-const internalStanddownDir = "internal/standdown"
+const internalStanddownDir = "../src/shared/standdown"
 
 // TestStandDownSitesShareCutShort fails a site that hand-rolls the stand-down
 // test instead of asking CutShort: CutShort's body is the one place the
@@ -20,9 +20,9 @@ const internalStanddownDir = "internal/standdown"
 func TestStandDownSitesShareCutShort(t *testing.T) {
 	sourcescan.InPackage(t, internalStanddownDir)
 	cases := []string{
-		"../desktopnotify/notifier.go",
-		"../desktopnotify/summary.go",
-		"../landingreports/landingreports.go",
+		"../../../daemon/internal/desktopnotify/notifier.go",
+		"../../../daemon/internal/desktopnotify/summary.go",
+		"../../../daemon/internal/landingreports/landingreports.go",
 	}
 	for _, file := range cases {
 		t.Run(file, func(t *testing.T) {

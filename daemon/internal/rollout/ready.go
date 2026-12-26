@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"time"
-	"zettel/daemon/internal/h2cclient"
+	"zettel/shared/h2cclient"
 
 	"connectrpc.com/connect"
 

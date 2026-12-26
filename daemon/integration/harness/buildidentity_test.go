@@ -7,7 +7,7 @@ import (
 
 	"zettel/daemon/integration/fakegit"
 	"zettel/daemon/internal/buildid"
-	"zettel/daemon/internal/gitlayout"
+	"zettel/shared/gitlayout"
 )
 
 // TestBuildIdentityEnvPinsOneString pins the invariant the whole suite depends

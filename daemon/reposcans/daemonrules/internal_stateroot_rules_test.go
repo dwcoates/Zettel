@@ -18,24 +18,24 @@ import (
 // beside it, and none of them runs on a path under the state root while the
 // daemon serves.
 var parentMakers = map[string]int{
-	"cmd/zettel/run.go":                       1, // the boot
-	"cmd/zettel-resources/main.go":            1, // the kernel-lock directory, not under the root
-	"internal/account/transcript.go":          2, // an account's config directory
-	"internal/deploy/install.go":              2, // the live install targets
-	"internal/dlog/runlog.go":                 1, // the run log, opened as its program starts
-	"internal/dlog/sink.go":                   1, // the link directory in a workspace's worktree
-	"internal/handovercheck/handovercheck.go": 4, // a check's own temporary tree
-	"internal/hotspotdata/hotspotdata.go":     1, // a command run with no daemon
-	"internal/merge/failingtests.go":          1, // a repository's git directory
-	"internal/readyworktrees/filler.go":       1, // the ready worktrees' home
-	"internal/readyworktrees/tree.go":         1, // the ready worktrees' home
-	"internal/runtimemetrics/countledger.go":  1, // the metrics root
-	"internal/sessionlock/api.go":             2, // the kernel-lock directory, not under the root
-	"internal/workspace/createproject.go":     1, // a new project's directory
-	"internal/workspace/open.go":              1, // a chat thread's directory, in the library
-	"internal/workspace/thread.go":            1, // a chat thread's directory, in the library
-	"internal/wsm/handoverprobe.go":           1, // a probe's own temporary tree
-	"internal/wsm/open.go":                    1, // the boot opens the database
+	"cmd/zettel/run.go":                                        1, // the boot
+	"../src/services/resources/main.go":                        1, // the kernel-lock directory, not under the root
+	"internal/account/transcript.go":                           2, // an account's config directory
+	"internal/deploy/install.go":                               2, // the live install targets
+	"../src/shared/dlog/runlog.go":                             1, // the run log, opened as its program starts
+	"../src/shared/dlog/sink.go":                               1, // the link directory in a workspace's worktree
+	"internal/handovercheck/handovercheck.go":                  4, // a check's own temporary tree
+	"../src/services/wifi/internal/hotspotdata/hotspotdata.go": 1, // a command run with no daemon
+	"internal/merge/failingtests.go":                           1, // a repository's git directory
+	"internal/readyworktrees/filler.go":                        1, // the ready worktrees' home
+	"internal/readyworktrees/tree.go":                          1, // the ready worktrees' home
+	"internal/runtimemetrics/countledger.go":                   1, // the metrics root
+	"../src/shared/sessionlock/api.go":                         2, // the kernel-lock directory, not under the root
+	"internal/workspace/createproject.go":                      1, // a new project's directory
+	"internal/workspace/open.go":                               1, // a chat thread's directory, in the library
+	"internal/workspace/thread.go":                             1, // a chat thread's directory, in the library
+	"internal/wsm/handoverprobe.go":                            1, // a probe's own temporary tree
+	"internal/wsm/open.go":                                     1, // the boot opens the database
 }
 
 // makesParents reports whether N calls something that makes missing parents.

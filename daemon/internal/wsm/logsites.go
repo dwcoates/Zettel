@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/sqlrows"
 	"zettel/daemon/internal/state/deploystate"
+	"zettel/shared/dlog"
+	"zettel/shared/sqlrows"
 )
 
 // THE LOG SITES THAT FIRED, PER DEPLOY (docs/developer/logging-contract.md "Log sites",

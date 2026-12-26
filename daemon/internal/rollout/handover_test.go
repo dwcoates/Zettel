@@ -21,9 +21,9 @@ import (
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/bounce"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/wsm"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // runHandover starts an unforced HandOver, waits for every workspace's

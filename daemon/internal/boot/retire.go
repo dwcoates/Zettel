@@ -7,9 +7,9 @@ import (
 	"io/fs"
 	"os"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // retireGoneRepositories retires every registered repository whose directory

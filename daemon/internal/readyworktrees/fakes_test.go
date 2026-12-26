@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/gitclient"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/clock/clocktest"
+	"zettel/shared/dlog"
+	"zettel/shared/gitclient"
 )
 
 // tip is what every ref of the fake git names until a test moves it.

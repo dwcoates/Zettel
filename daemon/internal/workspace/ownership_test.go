@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/deployapi"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // fakeRolloutStanding is a rollout.Controller answering only the standing.

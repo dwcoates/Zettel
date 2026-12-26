@@ -8,8 +8,8 @@ import (
 	"zettel/daemon/internal/state/workspacestate"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // The task verbs. Tasks are daemon-global — they belong to no workspace — so

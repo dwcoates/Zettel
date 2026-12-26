@@ -17,11 +17,11 @@ import (
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/ctxend"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/publish"
 	"zettel/daemon/internal/replyquote"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/publish"
 )
 
 // THE HOST VIEW. WatchHostWorkspace carries one STATE arm (`host`, whole-

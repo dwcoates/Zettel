@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/headless"
 	"zettel/logging/clock"
+	"zettel/shared/dlog"
+	"zettel/shared/headless"
 )
 
 // TestNewBuildsTheVendorJudge pins that the production constructor hands back

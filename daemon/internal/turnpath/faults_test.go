@@ -5,12 +5,12 @@ import (
 	"slices"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/state/faultstate"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // recordingFooter records the faults the sink drew on the footer.

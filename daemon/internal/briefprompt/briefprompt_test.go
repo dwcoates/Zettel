@@ -12,7 +12,7 @@ import (
 
 	"zettel/daemon/internal/briefprompt/briefprompttest"
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 type fakePrompts struct {

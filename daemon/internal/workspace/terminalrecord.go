@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/sessionstate"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // THE LIVE-SHIM INVARIANT: A WORKSPACE WHOSE SHIM IS LIVE IN THE FLEET CARRIES

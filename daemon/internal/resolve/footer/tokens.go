@@ -7,13 +7,13 @@ import (
 	"time"
 
 	"zettel/daemon/internal/apiresponses"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/figures"
 	"zettel/daemon/internal/freshinput"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/tokenusage"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // idleFigure is the cell's figure with no turn in flight. The daemon states it

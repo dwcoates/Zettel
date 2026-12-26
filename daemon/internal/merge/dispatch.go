@@ -10,8 +10,8 @@ import (
 	"zettel/daemon/internal/state/mergestate"
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // THE DISPATCH (owner rulings, 2026-11-14 and 2026-11-17). The deploy

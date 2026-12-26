@@ -3,7 +3,7 @@ package promptqueue
 import (
 	"context"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // refusalLevel answers the level a refusal about a STANDING CONDITION (a merge

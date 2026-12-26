@@ -5,8 +5,8 @@ import (
 	"database/sql"
 	"errors"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/sqlrows"
+	"zettel/shared/dlog"
+	"zettel/shared/sqlrows"
 )
 
 // zettelSessionDDL is Zettel's SESSION (owner ruling, 2026-10-06) as

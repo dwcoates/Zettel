@@ -6,8 +6,8 @@ import (
 	"slices"
 	"testing"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/promptstate"
+	"zettel/shared/ids"
 )
 
 // heldOnReconnect reports a standing entry on the after-reconnect hold.

@@ -9,7 +9,7 @@ import (
 )
 
 // internalKeyedmutexDir is the package these rules hold, under the daemon module's root.
-const internalKeyedmutexDir = "internal/keyedmutex"
+const internalKeyedmutexDir = "../src/shared/keyedmutex"
 
 // TestEveryPerKeyMutexIsASet fails on every production source outside
 // keyedmutex that declares a map whose values are *sync.Mutex: a per-key lock

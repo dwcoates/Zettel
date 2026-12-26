@@ -40,7 +40,7 @@ import (
 	"slices"
 	"sync"
 
-	"zettel/daemon/internal/inflight"
+	"zettel/shared/inflight"
 )
 
 // Writer writes the latest value of each key, a workspace's id, on a goroutine

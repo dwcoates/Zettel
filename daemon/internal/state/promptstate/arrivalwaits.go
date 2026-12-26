@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	"zettel/daemon/internal/ids"
 	conversationv1 "zettel/proto/conversation/v1"
+	"zettel/shared/ids"
 )
 
 // ArrivalWaitReason is why a prompt delivered on arrival cannot go yet, and so

@@ -5,8 +5,8 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/promptstate"
+	"zettel/shared/ids"
 )
 
 // A TURN AN EARLIER DAEMON OPENED IS DRAWN FROM ITS RECORD (openturns.go): its

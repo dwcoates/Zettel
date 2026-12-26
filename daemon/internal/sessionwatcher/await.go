@@ -3,10 +3,10 @@ package sessionwatcher
 import (
 	"context"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/inflight"
 	"zettel/logging/logsite"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/inflight"
 )
 
 // closedTurnMemory is how many just-ended turns a watcher remembers so an

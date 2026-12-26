@@ -1,7 +1,7 @@
 package sessionstate
 
 import (
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // PendingFork is a fork the create recorded and the bring-up has not made.

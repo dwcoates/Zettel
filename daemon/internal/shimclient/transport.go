@@ -10,8 +10,8 @@ import (
 	"net/http"
 	"sync"
 	"time"
-	"zettel/daemon/internal/h2cclient"
 	"zettel/logging/clock"
+	"zettel/shared/h2cclient"
 )
 
 // udsBaseURL is the base URL every shim connection uses. The authority is

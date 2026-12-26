@@ -3,8 +3,8 @@ package sessionwatcher
 import (
 	"sync"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/lockwatch"
+	"zettel/shared/dlog"
 )
 
 // THE ROSTER AND THE TOPBAR ARE TOLD OFF THE WATCHER'S LOCK.

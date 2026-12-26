@@ -4,7 +4,7 @@ import (
 	"errors"
 	"time"
 
-	idspkg "zettel/daemon/internal/ids"
+	idspkg "zettel/shared/ids"
 )
 
 // ErrQueueBypassHeld refuses a take while another workspace of the same

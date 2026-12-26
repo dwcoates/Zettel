@@ -2,7 +2,6 @@ package daemonrules
 
 import (
 	"io/fs"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -12,7 +11,7 @@ import (
 )
 
 // internalProtoarmDir is the package these rules hold, under the daemon module's root.
-const internalProtoarmDir = "internal/protoarm"
+const internalProtoarmDir = "../src/shared/protoarm"
 
 // TestNoSiteResolvesANamedOneofByHand holds every production site in the
 // daemon to the one shape: an arm of a oneof named in the source is read
@@ -20,11 +19,11 @@ const internalProtoarmDir = "internal/protoarm"
 func TestNoSiteResolvesANamedOneofByHand(t *testing.T) {
 	sourcescan.InPackage(t, internalProtoarmDir)
 	// Arrange
-	root := filepath.Join("..", "..")
+	root := sourcescan.DaemonRoot(t)
 	var offenders []string
 
 	// Act
-	err := repofiles.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+	err := sourcescan.WalkTrees(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -59,11 +58,11 @@ func TestNoSiteResolvesANamedOneofByHand(t *testing.T) {
 func TestNoSiteHandRollsARequiredOneofPanic(t *testing.T) {
 	sourcescan.InPackage(t, internalProtoarmDir)
 	// Arrange
-	root := filepath.Join("..", "..")
+	root := sourcescan.DaemonRoot(t)
 	var offenders []string
 
 	// Act
-	err := repofiles.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+	err := sourcescan.WalkTrees(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}

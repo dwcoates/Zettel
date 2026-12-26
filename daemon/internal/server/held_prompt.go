@@ -18,11 +18,11 @@ import (
 
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/chat"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/promptorigin"
 	"zettel/daemon/internal/replyquote"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/inflight"
 )
 
 const (

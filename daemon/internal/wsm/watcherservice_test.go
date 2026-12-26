@@ -9,10 +9,10 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/sqlrows"
-	"zettel/daemon/internal/stateroot"
-	"zettel/daemon/internal/watcherstore"
+	"zettel/services/watcher/watcherfixture/watcherstore"
+	"zettel/shared/dlog"
+	"zettel/shared/sqlrows"
+	"zettel/shared/stateroot"
 )
 
 // prKey is the pull request every owner and follow case names, at ownedURL.

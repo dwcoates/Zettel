@@ -3,11 +3,11 @@ package workspace
 import (
 	"context"
 
-	"zettel/daemon/internal/inflight"
+	"zettel/shared/inflight"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sessionapi"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // HISTORY IS REPLAYED ONLY WHEN A WORKSPACE IS OPENED OR A TRANSCRIPT IS

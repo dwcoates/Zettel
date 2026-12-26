@@ -9,10 +9,10 @@ import (
 	"syscall"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/recordlock"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/recordlock"
 )
 
 // makeDirGate makes the directory of WS's gate, as its holder does, and answers

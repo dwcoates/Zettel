@@ -4,7 +4,7 @@ import (
 	"errors"
 	"time"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // GatherID is a gather's daemon-minted identity.

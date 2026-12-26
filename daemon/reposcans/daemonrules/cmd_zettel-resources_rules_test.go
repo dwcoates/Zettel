@@ -9,7 +9,7 @@ import (
 )
 
 // cmdZettelResourcesDir is the package these rules hold, under the daemon module's root.
-const cmdZettelResourcesDir = "cmd/zettel-resources"
+const cmdZettelResourcesDir = "../src/services/resources"
 
 // TestTheWorktreeLockIsNamedThroughItsOneHelper fails a site that spells the
 // worktree lock's path by hand: two services sweep apart only while both

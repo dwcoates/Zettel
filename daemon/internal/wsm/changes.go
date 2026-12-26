@@ -8,9 +8,9 @@ import (
 	"path/filepath"
 	"sync"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/pathfollow"
+	"zettel/shared/dlog"
+	"zettel/shared/inflight"
+	"zettel/shared/pathfollow"
 )
 
 // Changes implements DB.

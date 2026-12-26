@@ -3,8 +3,8 @@ package sessionapi
 import (
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // ShimLive is the shim's own statement of work live in it, as this watcher

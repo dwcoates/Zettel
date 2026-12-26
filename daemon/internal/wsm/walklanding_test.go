@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // selectionWalkWorld is three workspaces selected in order: from (oldest), mid, and

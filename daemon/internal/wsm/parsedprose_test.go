@@ -9,8 +9,8 @@ import (
 	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/prose"
+	"zettel/shared/dlog"
 )
 
 // retiredTextBlock is a text block as a build before ParsedProse stored it:

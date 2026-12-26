@@ -3,9 +3,9 @@ package feed
 import (
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // RETIRED ENTRIES. The store retires a page line when the sidecar's conversion

@@ -15,29 +15,16 @@ import (
 	"zettel/daemon/internal/boot"
 	"zettel/daemon/internal/checkout"
 	"zettel/daemon/internal/ctxend"
-	"zettel/daemon/internal/daemonaddr"
 	"zettel/daemon/internal/deploy"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/envc"
-	"zettel/daemon/internal/features"
-	"zettel/daemon/internal/gitclient"
 	"zettel/daemon/internal/holderensure"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/lastdaemon"
-	"zettel/daemon/internal/powerlabels"
 	"zettel/daemon/internal/pprofsurface"
-	"zettel/daemon/internal/procmetrics"
 	"zettel/daemon/internal/resourcesclient"
-	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/runtimemetrics"
-	"zettel/daemon/internal/scriptrunner"
 	"zettel/daemon/internal/server"
 	"zettel/daemon/internal/startsteps"
 	"zettel/daemon/internal/state/workspacestate"
-	"zettel/daemon/internal/stateroot"
-	"zettel/daemon/internal/tempdirs"
 	"zettel/daemon/internal/wsm"
 	"zettel/logging"
 	"zettel/logging/clock"
@@ -46,6 +33,19 @@ import (
 	"zettel/logging/logsite"
 	"zettel/logging/sockethold"
 	"zettel/logging/zettelhome"
+	"zettel/shared/daemonaddr"
+	"zettel/shared/dlog"
+	"zettel/shared/envc"
+	"zettel/shared/features"
+	"zettel/shared/gitclient"
+	"zettel/shared/ids"
+	"zettel/shared/inflight"
+	"zettel/shared/powerlabels"
+	"zettel/shared/procmetrics"
+	"zettel/shared/restarttiming"
+	"zettel/shared/scriptrunner"
+	"zettel/shared/stateroot"
+	"zettel/shared/tempdirs"
 )
 
 // process is what the boot spine resolved before any component was built. It is
@@ -326,7 +326,7 @@ func run(ctx context.Context, opts options, h hooks) error {
 	if joining {
 		timedAs = restarttiming.BootSuccessor
 	}
-	// THE RESOURCE MANAGER (cmd/zettel-resources) measures every process
+	// THE RESOURCE MANAGER (src/services/resources) measures every process
 	// Zettel runs, this daemon included, so the restart windows go to
 	// it from the first one, the boot's own (docs/design/protobuf-design/resource-manager.md).
 	resources := resourcesclient.New(resourcesclient.Dial(opts.resourcesSocket), log)

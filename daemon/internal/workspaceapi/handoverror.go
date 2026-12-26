@@ -7,7 +7,7 @@ import (
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/sessionapi"
-	"zettel/daemon/internal/shimapi"
+	"zettel/shared/shimapi"
 )
 
 // StandingRefusal answers the serving standing a verb refused ERR on: its

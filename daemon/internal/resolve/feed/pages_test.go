@@ -13,8 +13,8 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/promptstate"
+	"zettel/shared/ids"
 )
 
 // The walk is PER READER and EPHEMERAL. The harness page size is 3, so five

@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // DroppedCommits are the commits a repairing turn declared its rebase drops on

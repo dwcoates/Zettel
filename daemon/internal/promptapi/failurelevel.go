@@ -3,7 +3,7 @@ package promptapi
 import (
 	"errors"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // FailureLevel is the level a prompt the DAEMON submits records its failure

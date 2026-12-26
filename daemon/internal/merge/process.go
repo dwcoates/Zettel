@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/promptstate"
@@ -15,12 +14,13 @@ import (
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
+	"zettel/shared/ids"
 
 	"zettel/daemon/internal/ctxend"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/gitclient"
 	"zettel/daemon/internal/lifecycleconfig"
-	"zettel/daemon/internal/shorthash"
+	"zettel/shared/dlog"
+	"zettel/shared/gitclient"
+	"zettel/shared/shorthash"
 )
 
 // This file is the Emacs-repo method: the process a merge goes through once it

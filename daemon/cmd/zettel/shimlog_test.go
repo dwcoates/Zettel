@@ -9,9 +9,9 @@ import (
 
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/deployapi"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 type fakeShimLogWorkspaceStore struct {

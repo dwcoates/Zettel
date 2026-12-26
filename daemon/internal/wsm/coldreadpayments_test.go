@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // paidAt is the instant every fixture payment was made.

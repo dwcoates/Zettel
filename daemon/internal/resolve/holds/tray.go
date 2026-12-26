@@ -10,9 +10,9 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/descriptorpb"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/holdfold"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // orderedHolds is the tray's display order: OLDEST FIRST, because the tray

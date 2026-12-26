@@ -1,7 +1,7 @@
 package noticestate
 
 import (
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // UntoldWorkspaceNotice is a subscriber's latest notice about one followed

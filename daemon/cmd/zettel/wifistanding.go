@@ -3,8 +3,8 @@ package main
 import (
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/hotspotpace"
 	"zettel/daemon/internal/viewquiet"
+	"zettel/shared/hotspotpace"
 )
 
 // persistentWifiTopbar is what takes the persistent-wifi standing for the

@@ -7,7 +7,7 @@ import (
 
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/restarttiming"
+	"zettel/shared/restarttiming"
 )
 
 func TestValidateEditorStartupAnswersTheMilestonesObservation(t *testing.T) {

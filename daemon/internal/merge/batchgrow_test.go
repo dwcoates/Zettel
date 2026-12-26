@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/mergestate"
+	"zettel/shared/ids"
 )
 
 // aBatch is the batch NAME, chosen at second AT, of MERGES, each "ws-NAME" and rebased

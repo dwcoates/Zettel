@@ -5,11 +5,11 @@ import (
 	"errors"
 	"fmt"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // opServing is the operation every serving claim the fleet makes is recorded

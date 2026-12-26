@@ -9,10 +9,10 @@ import (
 	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/protoarm"
 	"zettel/daemon/internal/resolve/ladder"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/protoarm"
 )
 
 // statusArm resolves the row's status arm by PROJECTING THE FOOTER'S STATUS.

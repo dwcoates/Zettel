@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // RetireRepository deletes a repository's record and every workspace record

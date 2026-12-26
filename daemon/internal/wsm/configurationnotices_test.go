@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // claim claims FEATURE for WS, failing the test on an error.

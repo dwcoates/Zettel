@@ -10,8 +10,8 @@ import (
 	"zettel/daemon/internal/hostapi"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // unfocusedEditor is the focus an Emacs stream in these tests connects with.

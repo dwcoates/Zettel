@@ -6,15 +6,15 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"zettel/daemon/internal/sessionapi"
-	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/accountstate"
 	frontendv1 "zettel/proto/frontend/v1"
+	"zettel/shared/shimapi"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/latestmodel"
 	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/resolve/viewbind"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // standing is one composed line plus the instant it began standing. Every

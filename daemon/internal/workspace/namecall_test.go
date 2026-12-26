@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/headless"
 	"zettel/daemon/internal/netstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/dlog"
+	"zettel/shared/headless"
 )
 
 // script points the fixture's naming call at a sequence of answers, one per
@@ -864,7 +864,7 @@ func TestCreateDoesNotDisambiguateASuppliedName(t *testing.T) {
 }
 
 // The headless-failure cause helper moved to the headless package as
-// headless.CauseOf; its tests live in internal/headless/api_test.go.
+// headless.CauseOf; its tests live in src/shared/headless/api_test.go.
 
 func TestFreeNameAgainstSkipsWhatElseHoldsAName(t *testing.T) {
 	cases := []struct {

@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"time"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/dlog"
 )
 
 // This file is EVERY LANDING'S RECORD: the one helper each landing site calls

@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"errors"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // This file is ONE OWNER PER PULL REQUEST: the workspace that owns a pull

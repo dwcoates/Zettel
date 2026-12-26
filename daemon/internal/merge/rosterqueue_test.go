@@ -8,12 +8,12 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/sessionstate"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 func TestTheOrchestratorWritesThroughTheRosterQueueDB(t *testing.T) {

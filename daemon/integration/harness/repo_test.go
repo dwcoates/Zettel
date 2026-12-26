@@ -14,7 +14,7 @@ import (
 	testrunv1 "zettel/proto/testrun/v1"
 
 	"zettel/daemon/integration/fakegit"
-	"zettel/daemon/internal/gitlayout"
+	"zettel/shared/gitlayout"
 )
 
 func TestReflogEntriesWritesOneGitShapedEntryPerInstant(t *testing.T) {

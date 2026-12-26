@@ -3,12 +3,12 @@ package turnpath
 import (
 	"sync"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/wsm"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // faultSurfaces is the health package's fault sink: every fault is drawn on

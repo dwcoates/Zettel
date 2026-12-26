@@ -19,13 +19,13 @@ import (
 
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/classifier"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lockwatch"
 	"zettel/daemon/internal/netstate"
 	"zettel/daemon/internal/promptstage"
 	"zettel/daemon/internal/resolve/holds"
 	"zettel/daemon/internal/startslots"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // noSession is the refusal of a workspace with no session, for CAUSE.

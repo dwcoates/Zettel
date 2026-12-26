@@ -20,8 +20,8 @@ func TestEachScheduleIsTheSharedOne(t *testing.T) {
 	for _, tc := range []struct{ dir, schedule string }{
 		{internalRepodivergenceDir, ".Pace.Loop("},
 		{internalWorktreereapDir, "timetable.Run("},
-		{"internal/storagesweep", "s.sweeps.Run("},
-		{"internal/storagesweep", "s.trims.Run("},
+		{"../src/services/resources/internal/storagesweep", "s.sweeps.Run("},
+		{"../src/services/resources/internal/storagesweep", "s.trims.Run("},
 	} {
 		dir := tc.dir
 		t.Run(dir+" "+tc.schedule, func(t *testing.T) {

@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/logging/clock/clocktest"
+	"zettel/shared/dlog"
 )
 
 // pruneCall is one prune a retentionStore was asked for.

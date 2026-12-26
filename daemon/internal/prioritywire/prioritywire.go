@@ -11,7 +11,7 @@ import (
 	"zettel/daemon/internal/state/workspacestate"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/watchkeys"
+	"zettel/shared/watchkeys"
 )
 
 // Of reads a contract priority, false when its level is unset.

@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/shimapi"
 	shimv1 "zettel/proto/shim/v1"
+	"zettel/shared/dlog"
+	"zettel/shared/shimapi"
 )
 
 func TestSetAutoCompaction(t *testing.T) {

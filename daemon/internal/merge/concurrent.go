@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/lifecycleconfig"
 	"zettel/daemon/internal/mergefacts"
+	"zettel/shared/dlog"
 )
 
 // This file is a deploy's CONCURRENT STAGES (repoconfig.v1.LifecycleConfig

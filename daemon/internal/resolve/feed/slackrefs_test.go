@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/prose"
+	"zettel/shared/dlog"
 )
 
 // fakeSlackChannels answers a fixed set of channel ids, counting asks.

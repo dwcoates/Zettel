@@ -6,9 +6,9 @@ import (
 	"reflect"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 func TestStoredOfReadsEveryWorkspaceInOneReadOfEachKind(t *testing.T) {

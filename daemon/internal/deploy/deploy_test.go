@@ -18,13 +18,13 @@ import (
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/deployprogress"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/features"
-	"zettel/daemon/internal/gitclient"
 	"zettel/daemon/internal/holderensure"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/recordlock"
-	"zettel/daemon/internal/restarttiming"
+	"zettel/shared/dlog"
+	"zettel/shared/features"
+	"zettel/shared/gitclient"
+	"zettel/shared/ids"
+	"zettel/shared/recordlock"
+	"zettel/shared/restarttiming"
 )
 
 // outcome answers one component's decision out of a result.

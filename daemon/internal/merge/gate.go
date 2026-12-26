@@ -14,8 +14,8 @@ import (
 	"zettel/daemon/internal/state/sessionstate"
 	frontendv1 "zettel/proto/frontend/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/inflight"
+	"zettel/shared/dlog"
+	"zettel/shared/inflight"
 
 	"zettel/testrun/runline"
 	"zettel/testrun/seatwait"

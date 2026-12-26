@@ -13,10 +13,10 @@ import (
 	"zettel/logging/logsite"
 
 	"zettel/daemon/internal/ctxend"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/opentabs"
 	"zettel/daemon/internal/shimlife"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // A WORKSPACE AT ITS COLD GATE RUNS NO SHIM until the user answers the gate

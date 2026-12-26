@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/shimapi"
+	"zettel/shared/ids"
+	"zettel/shared/shimapi"
 )
 
 // underWay runs a start of WS that holds the start gate, as a real start

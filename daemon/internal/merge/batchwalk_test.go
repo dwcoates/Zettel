@@ -4,8 +4,8 @@ import (
 	"reflect"
 	"testing"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/mergestate"
+	"zettel/shared/ids"
 )
 
 // broughtMember is a member brought in on BASE, its branch at head-WS and its

@@ -7,12 +7,12 @@ import (
 
 	"connectrpc.com/connect"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/workspacestate"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
+	"zettel/shared/ids"
 )
 
 // landingAt is a landing of HEAD by PATH at second AT.

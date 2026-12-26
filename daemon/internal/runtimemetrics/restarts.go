@@ -4,14 +4,14 @@ import (
 	"sort"
 	"sync"
 
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/powerlabels"
-	"zettel/daemon/internal/restarttiming"
+	"zettel/shared/ids"
+	"zettel/shared/powerlabels"
+	"zettel/shared/restarttiming"
 
 	"github.com/prometheus/client_golang/prometheus"
 )
 
-// The restart series (internal/restarttiming).
+// The restart series (src/shared/restarttiming).
 const (
 	// RestartName is the histogram every timed restart and restart phase
 	// lands in, labeled by `restart`, `phase`, `cause` and `outcome`.

@@ -25,9 +25,9 @@ import (
 
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/chat"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/refusalarm"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // TestSetResponseErrorSetsTheNamedArm pins the mapping's core: an arm the rpc's

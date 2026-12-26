@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/state/deploystate"
+	"zettel/shared/dlog"
 )
 
 // sinkRecord is a record of the durable log sink warning, the problem the

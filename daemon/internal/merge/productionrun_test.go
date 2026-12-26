@@ -13,9 +13,9 @@ import (
 	"zettel/daemon/internal/state/deploystate"
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/logsites"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // runTellings are the on-demand run briefs submitted to the lead.

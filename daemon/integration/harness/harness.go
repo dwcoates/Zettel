@@ -205,24 +205,24 @@ func mainIn(m *testing.M, module, root string) int {
 		// THE PERSISTENT-WIFI SERVICE EVERY DAEMON'S TOPBAR CHANGES THE MODE
 		// THROUGH (wifiservice.go): a real one over the fake host, never the
 		// owner's.
-		{&wifiBinary, programBuild{"zettel-wifi", "./cmd/zettel-wifi", "", false, nil}},
+		{&wifiBinary, programBuild{"zettel-wifi", ".", serviceModule(module, "wifi"), false, nil}},
 		// THE LOGIN SERVICE EVERY DAEMON'S LOGIN VERBS PASS THROUGH TO
 		// (loginservice.go): a real one over the fake vendor binary, never the
 		// owner's.
-		{&loginBinary, programBuild{"zettel-login", "./cmd/zettel-login", "", false, nil}},
+		{&loginBinary, programBuild{"zettel-login", ".", serviceModule(module, "login"), false, nil}},
 		// THE CHESS BOARD SERVICE EVERY DAEMON'S FEED BOARDS RUN ON
 		// (chessboardservice.go): a real one with no checkout to resolve,
 		// never the owner's.
-		{&chessboardBinary, programBuild{"zettel-chessboard", "./cmd/zettel-chessboard", "", false, nil}},
+		{&chessboardBinary, programBuild{"zettel-chessboard", ".", serviceModule(module, "chessboard"), false, nil}},
 		// THE NEWS DIGEST SERVICE EVERY DAEMON'S DIGEST COMES FROM
 		// (newsdigestservice.go): a real one over the test's own sources, never
 		// the owner's.
-		{&newsDigestBinary, programBuild{"zettel-newsdigest", "./cmd/zettel-newsdigest", "", false, nil}},
+		{&newsDigestBinary, programBuild{"zettel-newsdigest", ".", serviceModule(module, "news-digest"), false, nil}},
 		// THE RESOURCE MANAGER EVERY DAEMON'S MEASURES AND SWEEPS GO
 		// THROUGH (resourcesservice.go): a real one, never the owner's. Its
 		// reaper runs git, so it is linked to the mocked git as the daemon
 		// is: no PATH a test or a child sets can reach the host's git.
-		{&resourcesBinary, programBuild{"zettel-resources", "./cmd/zettel-resources", "", false, func() []string { return resourcesLinks(gitBinary) }}},
+		{&resourcesBinary, programBuild{"zettel-resources", ".", serviceModule(module, "resources"), false, func() []string { return resourcesLinks(gitBinary) }}},
 	} {
 		path, err := b.resolve(module, binDir)
 		if err != nil {
@@ -237,6 +237,12 @@ func mainIn(m *testing.M, module, root string) int {
 	// The template checkout is this process's own, and every daemon lays its
 	// own beside its state (newDaemonCheckout), so none is ever shared.
 	return runPinned(m, module, root)
+}
+
+// serviceModule is the Go module of the auxiliary service named, beside the
+// daemon's module in the checkout.
+func serviceModule(daemonModule, name string) string {
+	return filepath.Join(filepath.Dir(daemonModule), "src", "services", name)
 }
 
 // programBuild is how this process builds one program outside a test run.
@@ -522,9 +528,10 @@ func ResourcesServiceBinary(t testing.TB) string {
 // watcherProgram is the built Watcher service, resolved at the first ask: most
 // suites start none, so theirs need not build it.
 var watcherProgram = sync.OnceValues(func() (string, error) {
-	return programBuild{name: "zettel-watcher", pkg: "./cmd/zettel-watcher",
+	module := filepath.Join(checkoutRepo, "daemon")
+	return programBuild{name: "zettel-watcher", pkg: ".", dir: serviceModule(module, "watcher"),
 		links: watcherLinks,
-	}.resolve(filepath.Join(checkoutRepo, "daemon"), func() (string, error) { return newBinDir(runRoot) })
+	}.resolve(module, func() (string, error) { return newBinDir(runRoot) })
 })
 
 // WatcherServiceBinary is the built Watcher service.
@@ -585,11 +592,11 @@ func RepoRoot(t testing.TB) string {
 	return filepath.Dir(module)
 }
 
-// gitBinaryVar is the daemon's link-time git binary (internal/gitclient).
-const gitBinaryVar = "zettel/daemon/internal/gitclient.gitBinary"
+// gitBinaryVar is the daemon's link-time git binary (src/shared/gitclient).
+const gitBinaryVar = "zettel/shared/gitclient.gitBinary"
 
-// ghBinaryVar is the daemon's link-time `gh` binary (internal/ghclient).
-const ghBinaryVar = "zettel/daemon/internal/ghclient.ghBinary"
+// ghBinaryVar is the daemon's link-time `gh` binary (src/services/watcher/internal/ghclient).
+const ghBinaryVar = "zettel/services/watcher/internal/ghclient.ghBinary"
 
 // NoGitHubLink is the -X binding that makes a daemon build's `gh` a path no
 // file can hold, so a test daemon cannot reach GitHub by construction: a call
@@ -604,8 +611,8 @@ const scriptedGitHubName = "zettel-scripted-gh"
 // scriptedGitHubName as its `gh`.
 const ScriptedGitHubLink = "-X " + ghBinaryVar + "=" + scriptedGitHubName
 
-// gnsBinaryVar is the daemon's link-time `gns` binary (internal/gnsclient).
-const gnsBinaryVar = "zettel/daemon/internal/gnsclient.gnsBinary"
+// gnsBinaryVar is the daemon's link-time `gns` binary (src/shared/gnsclient).
+const gnsBinaryVar = "zettel/shared/gnsclient.gnsBinary"
 
 // NoSlackLink is the -X binding that makes a daemon build's `gns` a path no
 // file can hold, so a test daemon cannot reach Slack by construction. Every

@@ -1,5 +1,5 @@
 // Package chessboardrpc is the daemon's side of the chess board service
-// (cmd/zettel-chessboard, chessboard.v1.ChessBoard): the feed's chess
+// (src/services/chessboard, chessboard.v1.ChessBoard): the feed's chess
 // boards and the square clicks pass through it to the service.
 //
 // THE DAEMON HOLDS NO CHESS LOGIC. The service builds and runs cee-webapp and

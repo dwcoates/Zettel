@@ -5,12 +5,12 @@ import (
 	"fmt"
 
 	"zettel/daemon/internal/classifier"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/holdfold"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/holds"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/viewapi"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // A PROMPT IS JUDGED ONLY AGAINST THE ITEM IMMEDIATELY AHEAD OF IT (owner rule,

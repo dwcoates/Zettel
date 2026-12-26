@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/networkapi"
 	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
+	"zettel/shared/ids"
 
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/classifier"

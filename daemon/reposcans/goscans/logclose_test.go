@@ -40,7 +40,7 @@ type logOpener struct {
 }
 
 var logOpeners = []logOpener{
-	{importPath: "zettel/daemon/internal/dlog", name: "OpenSurfaces", method: true},
+	{importPath: "zettel/shared/dlog", name: "OpenSurfaces", method: true},
 	{importPath: "zettel/logging/recordlog", name: "Open", result: 1},
 	{importPath: loggingPath, name: "OpenRotatingPair", method: true},
 	{importPath: loggingPath, name: "OpenRotating", method: true},
@@ -244,7 +244,7 @@ func (p *mainPackage) at(n ast.Node) string {
 }
 
 func TestUnreportedCloses(t *testing.T) {
-	const head = "package main\nimport (\n\"zettel/logging\"\n\"zettel/logging/recordlog\"\n\"zettel/daemon/internal/dlog\"\n)\n"
+	const head = "package main\nimport (\n\"zettel/logging\"\n\"zettel/logging/recordlog\"\n\"zettel/shared/dlog\"\n)\n"
 	const handed = "func main() {\n_, done, _ := recordlog.Open()\nend(1, done)\n}\n"
 	tests := []struct {
 		name string

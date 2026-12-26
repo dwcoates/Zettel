@@ -11,7 +11,7 @@ import (
 )
 
 // internalH2cclientDir is the package these rules hold, under the daemon module's root.
-const internalH2cclientDir = "internal/h2cclient"
+const internalH2cclientDir = "../src/shared/h2cclient"
 
 // TestNoOtherDaemonPackageBuildsAnH2CTransport pins the extraction: every
 // daemon client of an h2c Connect peer goes through this package, so the
@@ -19,15 +19,15 @@ const internalH2cclientDir = "internal/h2cclient"
 func TestNoOtherDaemonPackageBuildsAnH2CTransport(t *testing.T) {
 	sourcescan.InPackage(t, internalH2cclientDir)
 	// Arrange
-	root := filepath.Join("..", "..")
+	root := sourcescan.DaemonRoot(t)
 	found := []string{}
 
 	// Act
-	err := repofiles.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+	err := sourcescan.WalkTrees(root, func(path string, d os.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		if d.IsDir() || filepath.Ext(path) != ".go" || strings.HasSuffix(path, "_test.go") || strings.Contains(path, "internal/h2cclient/") {
+		if d.IsDir() || filepath.Ext(path) != ".go" || strings.HasSuffix(path, "_test.go") || strings.Contains(path, filepath.FromSlash("src/shared/h2cclient/")) {
 			return nil
 		}
 		body, err := repofiles.ReadFile(path)

@@ -21,10 +21,10 @@ import (
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/account"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptstage"
 	"zettel/daemon/internal/refusalarm"
 	"zettel/daemon/internal/replyquote"
+	"zettel/shared/ids"
 )
 
 // submitRequest is one well-formed submission.

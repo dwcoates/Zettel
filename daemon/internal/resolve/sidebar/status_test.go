@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"zettel/daemon/internal/mergefacts"
-	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/rowvalues"
@@ -17,12 +16,13 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	"zettel/protohelpers/rosterwalk"
+	"zettel/shared/shimapi"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/ratelimittest"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/vocab"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // theWS is the workspace every status test drives facts into.

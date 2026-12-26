@@ -22,13 +22,13 @@ import (
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/deployprogress"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lockwatch"
-	"zettel/daemon/internal/publish"
 	"zettel/daemon/internal/resolve/viewbind"
 	"zettel/daemon/internal/viewquiet"
 	"zettel/daemon/internal/vocab"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/publish"
 )
 
 // Resolver is the footer's whole surface.

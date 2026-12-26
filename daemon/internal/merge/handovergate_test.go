@@ -11,12 +11,12 @@ import (
 	"sync"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/handovercheck"
 	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/promptapi"
-	"zettel/daemon/internal/scriptrunner"
 	"zettel/daemon/internal/state/deploystate"
+	"zettel/shared/dlog"
+	"zettel/shared/scriptrunner"
 )
 
 // daemonChange is a change the state probe builds from.

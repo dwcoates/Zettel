@@ -4,7 +4,7 @@ import (
 	"errors"
 	"fmt"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // THE PARENT AND THE MERGE TARGET ARE TWO FACTS, CHANGED TOGETHER. A

@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // THE REGISTRY'S REVISION is one number in the state file that moves with

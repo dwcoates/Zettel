@@ -14,8 +14,8 @@ import (
 	"zettel/proto/resourcemanager/v1/resourcemanagerv1connect"
 
 	"zettel/daemon/internal/daemonpeers"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // Emacs answers the pid of the Emacs whose WatchDaemon stream stands

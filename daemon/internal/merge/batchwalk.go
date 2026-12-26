@@ -5,8 +5,8 @@ import (
 	"context"
 	"fmt"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/mergestate"
+	"zettel/shared/ids"
 )
 
 // A BATCH IS RUN BY THE QUEUE'S ORDINARY ADMISSION, one merge after another:

@@ -17,10 +17,10 @@ import (
 	"zettel/daemon/internal/state/workspacestate"
 	shimv1 "zettel/proto/shim/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sessionwhy"
 	"zettel/daemon/internal/shimlife"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // backlogged registers one workspace with a live, free session, and hides it.

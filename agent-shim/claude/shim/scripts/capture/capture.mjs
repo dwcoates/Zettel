@@ -1048,7 +1048,7 @@ export function seedResumableSession(auth, accountRoot, seed) {
 /**
  * The environment variables that name Zettel's state root.
  *
- * `ZETTEL_STATE_DIR` is the daemon's own contract (daemon/internal/envc)
+ * `ZETTEL_STATE_DIR` is the daemon's own contract (src/shared/envc)
  * and what every in-repo producer of the command-file ingress honors;
  * `CLAUDE_REPL_STATE_DIR` is the older spelling the user-level workspace skill
  * still reads.

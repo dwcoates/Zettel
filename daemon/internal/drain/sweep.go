@@ -6,22 +6,22 @@ import (
 	"fmt"
 	"time"
 
-	"zettel/daemon/internal/shimapi"
-	"zettel/daemon/internal/sqlrows"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 	shimv1 "zettel/proto/shim/v1"
+	"zettel/shared/shimapi"
+	"zettel/shared/sqlrows"
 
 	"zettel/daemon/internal/bringup"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/hostshortage"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycle/ordinary"
 	"zettel/daemon/internal/sessionwhy"
 	"zettel/daemon/internal/shimlife"
 	"zettel/logging/clock"
+	"zettel/shared/dlog"
+	"zettel/shared/hostshortage"
+	"zettel/shared/ids"
 )
 
 // Sweep runs one pass of the idle sweep and reports what it parked.

@@ -16,8 +16,8 @@ import (
 	"zettel/proto/resourcemanager/v1/resourcemanagerv1connect"
 
 	"zettel/daemon/internal/daemonpeers"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 type standing struct {

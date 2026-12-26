@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"sync"
 
-	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/faultstate"
 	"zettel/daemon/internal/state/sessionstate"
@@ -14,15 +13,16 @@ import (
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
+	"zettel/shared/shimapi"
 
 	"zettel/daemon/internal/bounce"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/hotreload"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/restarttiming"
 	"zettel/logging/clock"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/inflight"
+	"zettel/shared/restarttiming"
 )
 
 // FaultRelaunchFailed is the fault kind a relaunch that could not resume

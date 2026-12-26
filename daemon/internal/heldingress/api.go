@@ -30,15 +30,15 @@ import (
 	"path/filepath"
 	"time"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/heldretry"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/intakegate"
 	"zettel/daemon/internal/promptapi"
-	"zettel/daemon/internal/recordlock"
 	"zettel/daemon/internal/resolve/holds"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/clock"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/recordlock"
 )
 
 // Ingress watches the held-prompt directory and ingests what it finds.

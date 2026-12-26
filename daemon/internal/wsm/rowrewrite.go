@@ -12,8 +12,8 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedorder"
+	"zettel/shared/dlog"
 )
 
 // THE ONE WAY A LAYOUT STEP EDITS STORED FEED ROWS: every row of

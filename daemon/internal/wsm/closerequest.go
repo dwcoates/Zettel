@@ -5,8 +5,8 @@ import (
 	"database/sql"
 	"fmt"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/sqlrows"
+	"zettel/shared/dlog"
+	"zettel/shared/sqlrows"
 )
 
 // closeRequestDDL is the layout-215 addition: the workspace's STANDING CLOSE

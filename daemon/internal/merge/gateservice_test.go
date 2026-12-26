@@ -10,10 +10,10 @@ import (
 	"sync"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/scriptrunner"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/testsclient"
+	"zettel/shared/dlog"
+	"zettel/shared/scriptrunner"
 
 	"zettel/testrun/gatephases"
 	"zettel/testrun/gatesuites"

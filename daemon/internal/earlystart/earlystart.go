@@ -17,7 +17,7 @@
 // so the pid bin/zettel-emacs hands Emacs is the daemon's own, and Emacs waits
 // on it as on a daemon it spawned. Two daemons can never serve one state root
 // whatever starts them: the kernel's lock on the boot claim holds that
-// (internal/daemonaddr).
+// (src/shared/daemonaddr).
 package earlystart
 
 import (
@@ -32,11 +32,11 @@ import (
 	"strings"
 	"time"
 
-	"zettel/daemon/internal/childproc"
-	"zettel/daemon/internal/daemonaddr"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/scriptrunner"
 	"zettel/daemon/internal/userenv"
+	"zettel/shared/childproc"
+	"zettel/shared/daemonaddr"
+	"zettel/shared/dlog"
+	"zettel/shared/scriptrunner"
 )
 
 // CheckBound is how long the recorded build check may take: three times its

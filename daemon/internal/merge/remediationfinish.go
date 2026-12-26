@@ -12,18 +12,18 @@ import (
 	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/workspacestate"
-	"zettel/daemon/internal/stateroot"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
+	"zettel/shared/stateroot"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/leadlanding"
 	"zettel/daemon/internal/lifecycleconfig"
-	"zettel/daemon/internal/recordlock"
-	"zettel/daemon/internal/scriptrunner"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/inflight"
+	"zettel/shared/recordlock"
+	"zettel/shared/scriptrunner"
 )
 
 // THE REMEDIATION'S FINISH (zettel.v1.FinishWorkspaceSuccess

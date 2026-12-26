@@ -17,8 +17,8 @@ import (
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/bounce"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptroute"
+	"zettel/shared/ids"
 )
 
 // adoptingOwnership is a workspace whose adoption is under way: it stands at

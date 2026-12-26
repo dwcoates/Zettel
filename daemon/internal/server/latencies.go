@@ -6,12 +6,12 @@ import (
 	"fmt"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/metricsapi"
-	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/workspaceapi"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/restarttiming"
 
 	"connectrpc.com/connect"
 

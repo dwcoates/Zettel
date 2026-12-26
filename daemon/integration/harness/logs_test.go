@@ -76,7 +76,7 @@ func TestUnexpectedWarningsIgnoresRecordsBelowAWarningLevel(t *testing.T) {
 	}
 }
 
-// adWorkspaceWithTargets lays out the on-disk shape internal/dlog/sink.go
+// adWorkspaceWithTargets lays out the on-disk shape src/shared/dlog/sink.go
 // produces: one uniquely named target per daemon runtime under the state
 // root's logs directory, and the workspace's canonical symlink pointing at
 // the LAST runtime's target.

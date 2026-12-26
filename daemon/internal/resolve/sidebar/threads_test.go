@@ -10,9 +10,9 @@ import (
 	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/logging/clock/clocktest"
+	"zettel/shared/ids"
 )
 
 // THE SIDEBAR'S APPS: the rail title's switcher, the thread section, and the

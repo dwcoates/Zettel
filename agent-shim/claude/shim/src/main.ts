@@ -748,7 +748,7 @@ export function keepaliveResetSignalHandler(
  * build sha, the state root, the store socket and the lock locations. What the
  * daemon DOES hand over is the socket path, and it names that socket after the
  * workspace: `<state>/sock/<workspace id>.sock`, with the rollout generation
- * appended as `.n<gen>` (`daemon/internal/stateroot` mints the first shape,
+ * appended as `.n<gen>` (`src/shared/stateroot` mints the first shape,
  * `daemon/internal/workspace/fleet_rollout.go` the second). So the id is read
  * back out of the basename, and `daemon/internal/wsm.IDLength` is why sixteen
  * hex characters is the shape rather than a guess.

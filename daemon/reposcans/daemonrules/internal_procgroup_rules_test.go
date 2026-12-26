@@ -12,7 +12,7 @@ import (
 )
 
 // internalProcgroupDir is the package these rules hold, under the daemon module's root.
-const internalProcgroupDir = "internal/procgroup"
+const internalProcgroupDir = "../src/shared/procgroup"
 
 // TestOnlyProcgroupReadsAProcessState pins that every read of one process's
 // kernel state in the daemon module goes through this package (ReadState,
@@ -24,7 +24,7 @@ func TestOnlyProcgroupReadsAProcessState(t *testing.T) {
 	var offenders []string
 
 	// Act
-	err := repofiles.WalkDir(filepath.Join("..", ".."), func(path string, d os.DirEntry, err error) error {
+	err := sourcescan.WalkTrees(sourcescan.DaemonRoot(t), func(path string, d os.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -61,7 +61,7 @@ func TestEveryDaemonProcFileIsParsedByProcstat(t *testing.T) {
 	var offenders []string
 
 	// Act
-	err := repofiles.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+	err := sourcescan.WalkTrees(root, func(path string, d os.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}

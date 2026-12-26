@@ -4,8 +4,8 @@ import (
 	"zettel/logging/logsite"
 	frontendv1 "zettel/proto/frontend/v1"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
+	"zettel/shared/dlog"
 )
 
 // A RESPONSE IS INTERIM ONCE A LATER ROW OF ITS TURN LANDS AFTER IT (owner

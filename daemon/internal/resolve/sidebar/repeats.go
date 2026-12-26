@@ -1,7 +1,7 @@
 package sidebar
 
 import (
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // THE ROSTER'S DECISION RECORDS ARE LOGGED WHEN THEY CHANGE, not on every

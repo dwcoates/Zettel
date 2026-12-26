@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 func TestSetWorkspaceColumnsAssignsEveryColumnTogether(t *testing.T) {

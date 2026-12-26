@@ -6,9 +6,9 @@ import (
 	"errors"
 	"fmt"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/sqlrows"
 	"zettel/logging/logsite"
+	"zettel/shared/dlog"
+	"zettel/shared/sqlrows"
 )
 
 // This file is the durable half of MERGE QUEUE SUBSCRIPTIONS

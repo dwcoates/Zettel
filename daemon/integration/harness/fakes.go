@@ -15,7 +15,7 @@ import (
 	"sync"
 	"testing"
 
-	"zettel/daemon/internal/shellword"
+	"zettel/shared/shellword"
 )
 
 // Recorder is a fake executable that appends its argv to a record file, so a

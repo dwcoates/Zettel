@@ -10,7 +10,7 @@ import (
 )
 
 // internalGitlayoutDir is the package these rules hold, under the daemon module's root.
-const internalGitlayoutDir = "internal/gitlayout"
+const internalGitlayoutDir = "../src/shared/gitlayout"
 
 // TestNoOtherDaemonSourceReadsAWorktreesGitFile pins the one home of the
 // linked-worktree read: no production source outside this package spells
@@ -19,7 +19,7 @@ func TestNoOtherDaemonSourceReadsAWorktreesGitFile(t *testing.T) {
 	sourcescan.InPackage(t, internalGitlayoutDir)
 	// Act
 	var sites []string
-	sourcescan.EachDaemonSource(t, sourcescan.DaemonRoot(t), []string{"internal/gitlayout"}, func(fset *token.FileSet, file *ast.File) {
+	sourcescan.EachDaemonSource(t, sourcescan.DaemonRoot(t), []string{"../src/shared/gitlayout"}, func(fset *token.FileSet, file *ast.File) {
 		ast.Inspect(file, func(n ast.Node) bool {
 			if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING && strings.Contains(lit.Value, "gitdir: ") {
 				sites = append(sites, fset.Position(lit.Pos()).String())

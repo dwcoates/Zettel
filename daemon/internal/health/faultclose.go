@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/faultstate"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // THE ONE DOOR A STANDING FAULT LEAVES BY. Every recovery edge closes through

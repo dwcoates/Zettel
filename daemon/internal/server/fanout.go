@@ -5,8 +5,8 @@ import (
 	"sync"
 	"time"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/ids"
 )
 
 // THE FAN-OUT CAP: AN AGENT NEVER BROADCASTS TO THE FLEET.

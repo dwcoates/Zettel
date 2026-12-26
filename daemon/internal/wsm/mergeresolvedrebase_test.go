@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // theResolvedRebase is the rebase a conflict repair worked on, as the merge

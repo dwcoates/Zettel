@@ -53,10 +53,10 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/textline"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // op is the operation every record of this package carries.

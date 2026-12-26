@@ -5,7 +5,7 @@ import (
 
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/protoarm"
+	"zettel/shared/protoarm"
 )
 
 func TestEachBuilderSetsItsOwnKindArm(t *testing.T) {

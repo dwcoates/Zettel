@@ -8,12 +8,12 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/pullrefs"
 	"zettel/daemon/internal/replyquote"
 	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
+	"zettel/shared/ids"
 )
 
 // saidWords is a prompt of TEXT alone.

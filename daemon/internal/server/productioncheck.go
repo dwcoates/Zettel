@@ -14,8 +14,8 @@ import (
 
 	"connectrpc.com/connect"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 func (s *requestLoggingServer) UpdateProductionCheck(

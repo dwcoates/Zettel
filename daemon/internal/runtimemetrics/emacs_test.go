@@ -3,7 +3,7 @@ package runtimemetrics
 import (
 	"testing"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 func TestTheMeasuredEmacsStandsWhileItsStreamDoes(t *testing.T) {

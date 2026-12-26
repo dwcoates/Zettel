@@ -12,7 +12,7 @@ import (
 	shimv1 "zettel/proto/shim/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // keepLiveHarness is a visible workspace whose cache was warmed ten minutes

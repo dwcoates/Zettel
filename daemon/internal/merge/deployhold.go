@@ -8,8 +8,8 @@ import (
 	"zettel/daemon/internal/mergefacts"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/lifecycleconfig"
+	"zettel/shared/dlog"
 )
 
 // A repository's DEPLOY HOLD (zettel.v1.UpdateDeployHold) skips its

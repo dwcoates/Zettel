@@ -7,9 +7,9 @@ import (
 	"path/filepath"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/recordlock"
 	"zettel/daemon/internal/state/mergestate"
+	"zettel/shared/dlog"
+	"zettel/shared/recordlock"
 )
 
 // This file is the MAIN CHECKOUT'S LOCK: every write this daemon makes to a

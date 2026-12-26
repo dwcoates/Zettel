@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/logging/logsite"
+	"zettel/shared/dlog"
 )
 
 // This file is the durable half of a workspace's STATUS CHANGE instant: when

@@ -9,8 +9,8 @@ import (
 	"fmt"
 
 	"zettel/daemon/internal/bounce"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // The session-act kinds, as the queue's one delivery path names them. They

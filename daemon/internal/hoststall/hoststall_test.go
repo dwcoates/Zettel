@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/logging/clock"
 	"zettel/logging/clock/clocktest"
+	"zettel/shared/dlog"
 )
 
 const period = 250 * time.Millisecond

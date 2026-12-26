@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/persistentwifi"
 	"zettel/daemon/internal/wifirpc"
+	"zettel/services/wifi/wififixture"
 )
 
 // EVERY DAEMON'S PERSISTENT WIFI RUNS ON A REAL PERSISTENT-WIFI SERVICE OF ITS
@@ -74,9 +74,9 @@ func ensureWifiService(t testing.TB, d *Daemon) string {
 			wifirpc.EnvSocket + "=" + socket,
 			"ZETTEL_LOG_LEVEL=debug",
 			"ZETTEL_PERSISTENT_WIFI_TOOLS_DIR=" + d.HostToolsDir,
-			persistentwifi.EnvHotspot + "=" + FakeHotspot,
-			persistentwifi.EnvLid + "=" + d.Lid.Path,
-			persistentwifi.EnvPowerSource + "=" + d.PowerSource.Path,
+			wififixture.EnvHotspot + "=" + FakeHotspot,
+			wififixture.EnvLid + "=" + d.Lid.Path,
+			wififixture.EnvPowerSource + "=" + d.PowerSource.Path,
 		},
 		stopBound: wifiServiceStopBound,
 	}, func() { wifiServices.Delete(d.StateDir) })

@@ -9,7 +9,7 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // compactionSubmitter records the one submission a compaction makes, or fails it.

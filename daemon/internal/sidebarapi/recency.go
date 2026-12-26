@@ -6,8 +6,8 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	"zettel/daemon/internal/ids"
 	frontendv1 "zettel/proto/frontend/v1"
+	"zettel/shared/ids"
 )
 
 // ErrNoEmacsStream is a recency reach reported with no Emacs WatchDaemon

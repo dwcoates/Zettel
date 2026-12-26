@@ -5,9 +5,9 @@ import (
 	"errors"
 	"fmt"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/dlog"
 )
 
 // The arm names a create's placement is refused under

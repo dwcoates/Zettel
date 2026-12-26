@@ -4,8 +4,8 @@ import (
 	"slices"
 	"testing"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/promptstate"
+	"zettel/shared/ids"
 )
 
 func TestTheTurnEdgesAreToldWhereTheyHappen(t *testing.T) {

@@ -24,13 +24,13 @@ import (
 	"sync"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/shimlife"
-	"zettel/daemon/internal/standdown"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/restarttiming"
+	"zettel/shared/standdown"
 )
 
 // StartFunc brings ONE workspace's session up. workspace.Fleet.Start is the

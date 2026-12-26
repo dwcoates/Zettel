@@ -3,9 +3,9 @@ package sessionwatcher
 import (
 	"context"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/promptstate"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // retryLink is where one promised failure's retry chain went: the turn that

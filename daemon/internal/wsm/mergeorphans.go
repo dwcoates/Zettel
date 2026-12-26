@@ -5,9 +5,9 @@ import (
 	"database/sql"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/sqlrows"
 	"zettel/daemon/internal/state/sessionstate"
+	"zettel/shared/dlog"
+	"zettel/shared/sqlrows"
 )
 
 // SweepOrphanedMergeState removes what a merge left behind once nothing of it

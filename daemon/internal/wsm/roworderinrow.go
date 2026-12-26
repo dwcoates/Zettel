@@ -7,7 +7,7 @@ import (
 
 	"zettel/logging/logsite"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // LAYOUT 229 RE-ENCODES EVERY STORED ROW WHOSE ORDER KEY DISAGREES WITH ITS

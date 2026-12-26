@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/logging/clock"
+	"zettel/shared/dlog"
 )
 
 // opRetainFaults is the operation the retention's passes are recorded under.

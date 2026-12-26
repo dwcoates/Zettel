@@ -8,7 +8,7 @@ import (
 	"sync"
 	"testing"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // leaseMoves is a state client that records which leases were handed off to a

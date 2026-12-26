@@ -4,7 +4,7 @@ import (
 	"errors"
 	"fmt"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // The fold's own refusals. The server maps each onto FoldHeldPromptError's arm

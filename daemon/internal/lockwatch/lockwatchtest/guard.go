@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/callstack"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // Guard fails its test at every call checked while its lock is held. It sees

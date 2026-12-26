@@ -3,7 +3,7 @@ package feed
 import (
 	"time"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // openingPhases is where one opening's time went, each wait and step summed

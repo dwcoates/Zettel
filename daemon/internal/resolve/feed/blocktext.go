@@ -7,8 +7,8 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/prose"
+	"zettel/shared/dlog"
 )
 
 // THE TEXT OF AN OPEN BLOCK, response and thinking alike, is kept here from two

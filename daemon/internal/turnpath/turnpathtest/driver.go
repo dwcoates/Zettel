@@ -18,7 +18,7 @@
 //
 // EVERY CALL OF THE DRIVER IS ONE STEP, and a step is over once everything it
 // caused is done: every frame it served is routed, and no work counted in
-// flight is left (internal/inflight, which the daemon's own idle barrier
+// flight is left (src/shared/inflight, which the daemon's own idle barrier
 // waits on). So a test reads a view straight after a call, and nothing here
 // waits on time: the clock (Outside.Clock) moves only when the test calls
 // Advance.
@@ -50,12 +50,12 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/turnpath"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/inflight"
 )
 
 // stepBound bounds one step. A step takes a few milliseconds of CPU (a frame

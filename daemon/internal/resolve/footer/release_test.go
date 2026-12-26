@@ -6,9 +6,9 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/viewbind"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 const opReleased = "daemon.footer.released_workspace"

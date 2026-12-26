@@ -12,8 +12,8 @@ import (
 	"zettel/daemon/internal/workspaceapi"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/refusalarm"
+	"zettel/shared/dlog"
 )
 
 // madeProject is the verb's answer for a project made at /work/fresh.

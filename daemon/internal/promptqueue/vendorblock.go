@@ -3,10 +3,10 @@ package promptqueue
 import (
 	"context"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/state/promptstate"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/inflight"
 )
 
 // A MID-SESSION VENDOR BLOCK HOLDS EVERY PROMPT AFTER RECONNECT, UNCLASSIFIED

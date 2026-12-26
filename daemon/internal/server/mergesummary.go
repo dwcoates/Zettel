@@ -9,8 +9,8 @@ import (
 	"zettel/daemon/internal/mergeapi"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/queuesummary"
+	"zettel/shared/dlog"
 )
 
 // GetMergeQueueSummary answers the merge queue's state as plain text

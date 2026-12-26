@@ -12,8 +12,8 @@ import (
 
 	"golang.org/x/text/unicode/norm"
 
-	"zettel/daemon/internal/dirpath"
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dirpath"
+	"zettel/shared/dlog"
 )
 
 // identityFile is the vendor CLI's own name for the file that records the

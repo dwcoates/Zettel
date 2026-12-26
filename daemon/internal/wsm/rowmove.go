@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // STORED FEED ROWS ARE MOVED TO A NEWER FORM IN THE BACKGROUND, once no older

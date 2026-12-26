@@ -3,10 +3,10 @@ package sidebarapi
 import (
 	"slices"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/onscreenstate"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/ids"
 )
 
 // Landing names which rule chose where the user lands when the workspace

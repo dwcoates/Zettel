@@ -3,7 +3,7 @@ package promptqueue
 import (
 	"testing"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 func TestTurnInFlightAnswersTheWatchersTurnInFlight(t *testing.T) {

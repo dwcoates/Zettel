@@ -6,9 +6,9 @@ import (
 	"fmt"
 
 	"zettel/daemon/internal/ctxend"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/lastdaemon"
 	"zettel/logging/logsite"
+	"zettel/shared/dlog"
 )
 
 // A NEW FORM OF STORED DATA IS WRITTEN ONLY ONCE NO BUILD FROM BEFORE IT CAN

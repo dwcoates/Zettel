@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // WorkspaceEvent is one lifecycle edge a workspace subscription may ask for

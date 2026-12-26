@@ -12,8 +12,8 @@ import (
 
 	kinds "zettel/daemon/internal/detachedkindtest"
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/storereader"
+	"zettel/shared/ids"
 )
 
 // loadThrough walks reader-1 from above its oldest held row (from the newest

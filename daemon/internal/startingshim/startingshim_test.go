@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/shimsocket"
 	"zettel/logging/clock/clocktest"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // testEpoch is the instant every clock here stands at, and testBound the bound of

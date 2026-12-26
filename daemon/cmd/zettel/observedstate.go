@@ -3,10 +3,10 @@ package main
 import (
 	"zettel/daemon/internal/cachelapse"
 	"zettel/daemon/internal/desktopnotify"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/runtimemetrics"
 	"zettel/daemon/internal/wsedges"
 	"zettel/daemon/internal/wsm"
+	"zettel/shared/dlog"
 )
 
 // THE STATE CLIENT BEHIND EACH OBSERVER OF ITS WRITES. An observer's package

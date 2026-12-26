@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"os"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 const opDeleteProject = "daemon.account.delete_project"

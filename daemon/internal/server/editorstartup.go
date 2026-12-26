@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"time"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/metricsapi"
-	"zettel/daemon/internal/procmetrics"
-	"zettel/daemon/internal/restarttiming"
+	"zettel/shared/dlog"
+	"zettel/shared/procmetrics"
+	"zettel/shared/restarttiming"
 
 	zettelv1 "zettel/proto/zettel/v1"
 )

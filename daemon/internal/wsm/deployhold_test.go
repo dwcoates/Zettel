@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 	"time"
-	"zettel/daemon/internal/sqlrows"
+	"zettel/shared/sqlrows"
 )
 
 func TestARepositoryWithNoHoldIsNotHeld(t *testing.T) {

@@ -1,8 +1,8 @@
 package feed
 
 import (
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // WHERE EVERY ROW LANDED IS RECORDED ONCE PER HOLD OF THE RESOLVER'S MUTEX.

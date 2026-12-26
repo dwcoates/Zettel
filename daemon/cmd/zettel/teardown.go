@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // teardownClock times the daemon's shutdown, step by step, and records it in

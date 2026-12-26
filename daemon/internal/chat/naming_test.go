@@ -8,7 +8,7 @@ import (
 	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // A THREAD'S NAME: its first question's abbreviation, applied off the lock in

@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/bounce"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 func TestExclusivelyRunsTheWorkOnce(t *testing.T) {

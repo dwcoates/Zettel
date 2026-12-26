@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 func TestTeardownReportNamesEveryStepInOrder(t *testing.T) {

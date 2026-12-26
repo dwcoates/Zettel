@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/state/workspacestate"
-	"zettel/daemon/internal/tempdirs"
+	"zettel/shared/tempdirs"
 )
 
 // insideTemp is the registry's refusal of a scratch folder, as the store

@@ -49,8 +49,8 @@ import (
 	"zettel/logging/logsite"
 	"zettel/logging/repeats"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/logging/clock"
+	"zettel/shared/dlog"
 )
 
 const opPass = "daemon.logsites.pass"

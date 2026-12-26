@@ -7,8 +7,8 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
+	"zettel/shared/dlog"
 )
 
 // vendorRetryScheduled is the shim stating its ATTEMPT-th retry at AT,

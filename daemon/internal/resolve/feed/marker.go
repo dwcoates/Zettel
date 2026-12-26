@@ -7,11 +7,11 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedmarker"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/resolve/turnfault"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // THE OUTCOME MARKER (owner ruling, 2026-10-06; feed.proto FeedOutcomeMarker):

@@ -74,8 +74,6 @@ import (
 	"time"
 
 	"zettel/daemon/internal/deployapi"
-	"zettel/daemon/internal/shimapi"
-	"zettel/daemon/internal/sqlrows"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/onscreenstate"
 	"zettel/daemon/internal/state/rowvalues"
@@ -85,15 +83,17 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 	zettelv1 "zettel/proto/zettel/v1"
+	"zettel/shared/shimapi"
+	"zettel/shared/sqlrows"
 
 	"zettel/daemon/internal/bringup"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/hostshortage"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycle"
 	"zettel/daemon/internal/netstate"
 	"zettel/daemon/internal/sessionwhy"
 	"zettel/logging/clock"
+	"zettel/shared/dlog"
+	"zettel/shared/hostshortage"
+	"zettel/shared/ids"
 )
 
 // The operations this package records under.

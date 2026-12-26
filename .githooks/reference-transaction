@@ -12,7 +12,7 @@
 #    phase a nonzero exit aborts the whole transaction.
 #    THE RULE, when the repository enforces it:
 #      - A transaction that moves refs/heads/master is refused unless the merge
-#        queue made it. The queue's fast-forward (daemon/internal/gitclient
+#        queue made it. The queue's fast-forward (src/shared/gitclient
 #        FastForward) runs git with ZETTEL_MERGE_QUEUE=1; nothing else sets it.
 #      - ZETTEL_OWNER_OVERRIDE=1 is the owner's escape hatch: the move goes
 #        through, and the hook says it bypassed the queue.

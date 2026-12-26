@@ -12,7 +12,7 @@ import (
 )
 
 // internalHeldlistenertestDir is the package these rules hold, under the daemon module's root.
-const internalHeldlistenertestDir = "internal/heldlistenertest"
+const internalHeldlistenertestDir = "../src/shared/heldlistenertest"
 
 // handRolledHeld matches a test's own held listener: a Close that only sets
 // the deadline, which every held socket must take from heldlistenertest
@@ -31,7 +31,7 @@ func TestEveryHeldSocketInTheDaemonIsHeldlistenertests(t *testing.T) {
 	var found []string
 
 	// Act
-	err := repofiles.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+	err := sourcescan.WalkTrees(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}

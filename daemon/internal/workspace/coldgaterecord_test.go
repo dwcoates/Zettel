@@ -10,13 +10,13 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/shimsocket"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/shimapi"
 )
 
 // recordedGate is the gate a shim judged for vendor-1, as recorded.

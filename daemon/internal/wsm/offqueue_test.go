@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/logging/clock/clocktest"
+	"zettel/shared/dlog"
 )
 
 // fullRequest is a request carrying every value a merge is asked for with,

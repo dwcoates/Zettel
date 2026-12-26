@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // MergeQueuePause is one repository's standing pause

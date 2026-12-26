@@ -9,9 +9,9 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/classifier"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/headless"
-	"zettel/daemon/internal/prompts"
+	"zettel/shared/dlog"
+	"zettel/shared/headless"
+	"zettel/shared/prompts"
 )
 
 // repoPromptsDir is the checked-in prompts directory: the rewrite brief every

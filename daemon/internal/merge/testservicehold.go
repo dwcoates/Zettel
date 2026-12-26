@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"sync"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // whyTestServiceRestart is why a gate's run the restart took off the service

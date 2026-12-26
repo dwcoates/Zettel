@@ -16,8 +16,8 @@ import (
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/integration/harness"
-	"zettel/daemon/internal/daemonaddr"
-	"zettel/daemon/internal/stateroot"
+	"zettel/shared/daemonaddr"
+	"zettel/shared/stateroot"
 )
 
 // THE 2026-09-27 INCIDENT'S RESTART, END TO END.

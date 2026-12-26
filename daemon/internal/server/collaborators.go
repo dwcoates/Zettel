@@ -12,12 +12,10 @@ import (
 
 	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/promptroute"
-	"zettel/daemon/internal/publish"
 	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/linkstate"
@@ -28,13 +26,15 @@ import (
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/viewapi"
-	"zettel/daemon/internal/watchkeys"
 	"zettel/daemon/internal/workspaceapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	shimv1 "zettel/proto/shim/v1"
 	testrunv1 "zettel/proto/testrun/v1"
 	zettelv1 "zettel/proto/zettel/v1"
+	"zettel/shared/ids"
+	"zettel/shared/publish"
+	"zettel/shared/watchkeys"
 )
 
 // PromptHandler is what submits a prompt into a workspace's session

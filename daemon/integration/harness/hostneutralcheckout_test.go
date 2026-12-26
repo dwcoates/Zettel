@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/chessboard"
+	"zettel/services/chessboard/chessboardfixture/chessboard"
 )
 
 func TestHostNeutralCheckoutEnvClearsTheEngineDir(t *testing.T) {

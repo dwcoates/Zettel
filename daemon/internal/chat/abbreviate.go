@@ -7,10 +7,10 @@ import (
 	"unicode/utf8"
 
 	"zettel/daemon/internal/account"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/headless"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/prompts"
+	"zettel/shared/dlog"
+	"zettel/shared/headless"
+	"zettel/shared/ids"
+	"zettel/shared/prompts"
 
 	learnv1 "zettel/proto/learn/v1"
 )

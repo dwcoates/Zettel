@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	idspkg "zettel/daemon/internal/ids"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
+	idspkg "zettel/shared/ids"
 )
 
 // rosterRow is a row of workspace ID drawn with the thinking status, or with

@@ -13,11 +13,11 @@ import (
 
 	"zettel/daemon/internal/account"
 	"zettel/daemon/internal/audiooutput"
-	"zettel/daemon/internal/daemonaddr"
 	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/state/filestate"
 	"zettel/daemon/internal/wsm"
 	"zettel/logging/zettelhome"
+	"zettel/shared/daemonaddr"
 )
 
 // TestEveryServiceSocketsPrecedence pins every service socket's precedence: the

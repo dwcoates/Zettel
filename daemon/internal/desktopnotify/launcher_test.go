@@ -16,7 +16,7 @@ import (
 	launcherv1 "zettel/proto/launcher/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // launcherTarget is the fixture's banner target.

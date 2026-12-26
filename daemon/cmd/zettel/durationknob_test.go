@@ -4,15 +4,15 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/durationknob"
+	"zettel/shared/durationknob"
 )
 
 // refusedValues are every way a set knob can be no positive duration.
 var refusedValues = []string{"soon", "0s", "-1s"}
 
 // TestEveryDurationKnobRefusesInTheSharedWords pins that the knobs actually go
-// through the one parse (internal/durationknob, which the Resource Manager's
-// knobs share: cmd/zettel-resources' knob_test.go), naming the daemon: a knob
+// through the one parse (src/shared/durationknob, which the Resource Manager's
+// knobs share: src/services/resources' knob_test.go), naming the daemon: a knob
 // that hand-rolled its own would refuse in words of its own, and this table
 // would catch the divergence.
 func TestEveryDurationKnobRefusesInTheSharedWords(t *testing.T) {

@@ -12,9 +12,9 @@ import (
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/workspaceapi"
+	"zettel/shared/ids"
 )
 
 // openBound is how long a test waits on one open's next frame: a small

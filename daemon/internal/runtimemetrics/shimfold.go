@@ -3,8 +3,8 @@ package runtimemetrics
 import (
 	"errors"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 
 	shimv1 "zettel/proto/shim/v1"
 )

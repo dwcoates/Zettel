@@ -90,7 +90,7 @@ test_the_module_manifest_names_the_identity() {
 # list.
 test_every_certificate_signer_asks_the_library() {
   local rel code bad=""
-  for rel in bin/build-launcher.sh wifi-helper/build.sh; do
+  for rel in bin/build-launcher.sh src/services/wifi/helper/build.sh; do
     code="$(grep -vE '^[[:space:]]*#' "$MODULE_DIR/$rel")"
     grep -qE 'codesign .*--sign [^-]' <<<"$code" || { bad="$bad $rel(no certificate signing)"; continue; }
     grep -qF 'local_signing_identity' <<<"$code" || bad="$bad $rel"
@@ -103,7 +103,7 @@ test_every_certificate_signer_asks_the_library() {
 # Services) and Zettel (Accessibility).
 test_every_permission_holding_app_is_signed_with_the_local_identity() {
   local build code bad=""
-  for build in wifi-helper/build.sh bin/build-launcher.sh; do
+  for build in src/services/wifi/helper/build.sh bin/build-launcher.sh; do
     code="$(grep -vE '^[[:space:]]*#' "$MODULE_DIR/$build")"
     if grep -qE 'codesign .*--sign -( |$)' <<<"$code" || ! grep -qE 'codesign .*--sign "\$identity"|codesign .*--sign "\$IDENTITY"' <<<"$code" \
       || ! grep -qF 'local_signing_identity' <<<"$code"; then

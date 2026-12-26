@@ -19,16 +19,16 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/gitclient"
-	"zettel/daemon/internal/headless"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/namingdigest"
-	"zettel/daemon/internal/prompts"
 	"zettel/daemon/internal/replyquote"
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/workspacesteps"
 	"zettel/logging/clock"
+	"zettel/shared/dlog"
+	"zettel/shared/gitclient"
+	"zettel/shared/headless"
+	"zettel/shared/ids"
+	"zettel/shared/prompts"
 )
 
 // UngatedPermissionModes are the permission modes that DISABLE the consent

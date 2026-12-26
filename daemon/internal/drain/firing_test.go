@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/hostshortage"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/dlog"
+	"zettel/shared/hostshortage"
+	"zettel/shared/ids"
 )
 
 // waitBound bounds each wait on the loop's goroutine. Every step it bounds

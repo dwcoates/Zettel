@@ -1,9 +1,9 @@
 package viewapi
 
 import (
-	"zettel/daemon/internal/ids"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
+	"zettel/shared/ids"
 )
 
 // RollbackTarget is what a rollback to just before one prompt drops.

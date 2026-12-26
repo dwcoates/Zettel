@@ -9,7 +9,7 @@ import (
 	"slices"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // hasOperation reports whether LOG holds a record under OPERATION.

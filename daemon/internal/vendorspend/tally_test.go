@@ -5,7 +5,7 @@ import (
 
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/vendorcall"
+	"zettel/shared/vendorcall"
 )
 
 func TestTally(t *testing.T) {

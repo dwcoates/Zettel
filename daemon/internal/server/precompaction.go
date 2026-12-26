@@ -9,8 +9,8 @@ import (
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/account"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/replyquote"
+	"zettel/shared/ids"
 )
 
 // quoteBubble is SAID replying to QUOTED, the root-feed bubble ROW names, in

@@ -4,10 +4,10 @@ import (
 	"context"
 	"errors"
 
-	"zettel/daemon/internal/daemonaddr"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/wsm"
+	"zettel/shared/daemonaddr"
+	"zettel/shared/dlog"
 )
 
 // eldersOperation is the records' operation about the older daemons a boot

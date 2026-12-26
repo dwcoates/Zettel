@@ -14,9 +14,9 @@ import (
 	"zettel/daemon/internal/viewapi"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/dirpath"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dirpath"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // OpenExternal opens a clicked link in the Chrome profile the session's

@@ -22,11 +22,11 @@ import (
 
 	"zettel/daemon/internal/chat"
 	"zettel/daemon/internal/ctxend"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/promptstage"
-	"zettel/daemon/internal/publish"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/inflight"
+	"zettel/shared/publish"
 )
 
 // THE CHAT VERBS: a learn chat thread's creation, its view and the gestures

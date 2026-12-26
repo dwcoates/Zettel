@@ -23,13 +23,13 @@ import (
 	"fmt"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/gitclient"
-	"zettel/daemon/internal/hotspotpace"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/textline"
 	"zettel/logging/clock"
+	"zettel/shared/dlog"
+	"zettel/shared/gitclient"
+	"zettel/shared/hotspotpace"
+	"zettel/shared/ids"
 
 	"zettel/logging/causelog"
 )

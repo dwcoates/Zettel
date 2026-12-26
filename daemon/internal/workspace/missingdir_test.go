@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/state/workspacestate/workspacestatetest"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // testMissingDirOp is the operation the tests' settlements are recorded under.

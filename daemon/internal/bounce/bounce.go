@@ -26,7 +26,7 @@ import (
 	"errors"
 	"fmt"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // Func performs a bounce once the workspace is drained: it replaces what

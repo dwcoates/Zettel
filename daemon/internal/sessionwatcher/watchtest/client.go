@@ -18,12 +18,12 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/shimapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
+	"zettel/shared/shimapi"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/proflabel"
+	"zettel/shared/ids"
 )
 
 // waitDeadline bounds every wait the fake makes on its test's behalf.

@@ -11,8 +11,8 @@ import (
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // THE PRODUCTION PAUSE (zettel.v1.UpdateProductionPause; the store's half

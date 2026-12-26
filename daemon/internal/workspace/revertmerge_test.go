@@ -7,14 +7,14 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/prompts"
+	"zettel/shared/dlog"
+	"zettel/shared/prompts"
 )
 
 // revertMessage is the record a queued merge-revert brief ends on.

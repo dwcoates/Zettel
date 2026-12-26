@@ -1,6 +1,6 @@
 package main
 
-import "zettel/daemon/internal/diskspace"
+import "zettel/shared/diskspace"
 
 // delivering is the part of the prompt queue that says whether it is sending
 // anything (promptqueue.StandDownGuard).

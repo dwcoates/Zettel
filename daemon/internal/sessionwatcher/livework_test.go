@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/shimapi"
 	conversationv1 "zettel/proto/conversation/v1"
+	"zettel/shared/shimapi"
 
 	"connectrpc.com/connect"
 )

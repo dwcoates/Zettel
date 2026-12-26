@@ -14,7 +14,7 @@ changes.
   `bin/logs.sh` (`references/structured-logs.md`). Each hotspot join records
   `address_came`, `address_ms`, `dhcp_state`, `dhcp_last_failure`, and, when no
   address came, `dhcp_log` (configd's DHCP lines). Source:
-  `daemon/internal/persistentwifi/change.go`.
+  `src/services/wifi/internal/persistentwifi/change.go`.
   The helper joins the hotspot itself (CoreWLAN `associate(to:password:)`)
   after the phone starts it, because macOS does not join it on its own; the
   record's `stage` says where a join ended (`joined`, `not_visible`,
@@ -34,7 +34,7 @@ changes.
 
 With the lid closed and the mode on, a saved network in range is given
 macOS's auto-join for 30 seconds before the hotspot is joined (source:
-`daemon/internal/persistentwifi/supersede.go`; design:
+`src/services/wifi/internal/persistentwifi/supersede.go`; design:
 `docs/design/protobuf-design/persistent-wifi.md` section 18). Zettel never joins
 a saved network itself: the saved passwords sit in the System keychain, which
 only airportd reads without an admin prompt, so a join asked with no password

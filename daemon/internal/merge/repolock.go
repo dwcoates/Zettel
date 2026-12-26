@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"zettel/daemon/internal/recordlock"
-	"zettel/daemon/internal/stateroot"
+	"zettel/shared/recordlock"
+	"zettel/shared/stateroot"
 )
 
 // This file holds the merge queue's REPO-SCOPED KERNEL LOCK.

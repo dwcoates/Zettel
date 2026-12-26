@@ -12,9 +12,9 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"zettel/daemon/internal/daemonaddr"
 	"zettel/daemon/internal/lastdaemon"
-	"zettel/daemon/internal/tempdirs/tempdirstest"
+	"zettel/shared/daemonaddr"
+	"zettel/shared/tempdirs/tempdirstest"
 )
 
 // lockProbeEnv names the database a re-executed test binary probes for

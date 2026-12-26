@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // treeWrapColumnsDDL is the layout-225 addition: tree_wrap_columns, the width a

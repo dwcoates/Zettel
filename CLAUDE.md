@@ -12,7 +12,9 @@ for working on it are in `AGENTS.md`, and each system's own directory has an
 - `daemon/`: the resident Go daemon and the `zettel` command.
 - `agent-shim/`: the shim that drives the Claude SDK, the store and the sidecar.
 - `webapp/`: the browser interface.
-- `learn/`: the knowledge graph service.
+- `src/services/`: the auxiliary services, one directory and Go module each
+  (the knowledge graph service is `src/services/learn/`).
+- `src/shared/`: the Go module the daemon and the services share.
 - `launcher/`: the macOS app.
 - `proto/`: the wire contract, and the code generated from it.
 - `testrun/`: the test runner. `e2e/`: the end-to-end suite.

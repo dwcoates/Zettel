@@ -5,9 +5,9 @@ import (
 	"errors"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/deploystate"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // Records of a finish the daemon's exit takes.

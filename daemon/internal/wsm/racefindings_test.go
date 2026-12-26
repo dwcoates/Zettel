@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/sqlrows"
+	"zettel/shared/dlog"
+	"zettel/shared/sqlrows"
 )
 
 var raceTest = RaceFindingRef{Suite: "e2e", Test: "TestLanding"}

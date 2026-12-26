@@ -6,9 +6,9 @@ import (
 	"slices"
 	"testing"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/mergestate"
+	"zettel/shared/ids"
 )
 
 // queueingDB is the slice of a state client ObserveMergeQueues wraps: the

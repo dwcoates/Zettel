@@ -20,7 +20,7 @@ import (
 	"zettel/proto/zettel/v1/zettelv1connect"
 	"zettel/protohelpers/rosterwalk"
 
-	"zettel/daemon/internal/stateroot"
+	"zettel/shared/stateroot"
 )
 
 func TestServingAddressAnswersTheAdvertisedAddress(t *testing.T) {

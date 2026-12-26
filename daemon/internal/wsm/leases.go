@@ -6,10 +6,10 @@ import (
 	"errors"
 	"fmt"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/lastdaemon"
-	"zettel/daemon/internal/sqlrows"
 	"zettel/logging/logsite"
+	"zettel/shared/dlog"
+	"zettel/shared/sqlrows"
 )
 
 // scanLease decodes one lease row all-or-nothing: an undeclared holder or

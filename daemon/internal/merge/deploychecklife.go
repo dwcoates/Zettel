@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"sync"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/sessionapi"
 	"zettel/logging/logsite"
+	"zettel/shared/dlog"
+	"zettel/shared/inflight"
 )
 
 // deployCheckLife is the lifetime of the deploy check's work in this

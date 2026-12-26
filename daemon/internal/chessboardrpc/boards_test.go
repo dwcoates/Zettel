@@ -16,11 +16,11 @@ import (
 	chessboardv1 "zettel/proto/chessboard/v1"
 	"zettel/proto/chessboard/v1/chessboardv1connect"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/h2cclient/h2cclienttest"
-	"zettel/daemon/internal/servicewatch"
-	"zettel/daemon/internal/tempdirs/tempdirstest"
 	"zettel/daemon/internal/unconfigured"
+	"zettel/shared/dlog"
+	"zettel/shared/h2cclient/h2cclienttest"
+	"zettel/shared/servicewatch"
+	"zettel/shared/tempdirs/tempdirstest"
 )
 
 func readyState(widget string) *chessboardv1.BoardState {

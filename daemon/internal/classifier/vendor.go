@@ -7,12 +7,12 @@ import (
 	"strings"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/envc"
-	"zettel/daemon/internal/headless"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/prompts"
 	"zettel/logging/clock"
+	"zettel/shared/dlog"
+	"zettel/shared/envc"
+	"zettel/shared/headless"
+	"zettel/shared/ids"
+	"zettel/shared/prompts"
 )
 
 // BriefRouting is the routing question's brief, read from the prompts
@@ -63,7 +63,7 @@ type runnerFunc func(ctx context.Context, question string) (string, error)
 
 // vendorRun is what every question to the vendor takes: the guard, the shared
 // headless runner, and the brief it is spliced from. The exec itself is
-// internal/headless's, so the guard, the binary resolution and the stdin
+// src/shared/headless's, so the guard, the binary resolution and the stdin
 // discipline are stated once.
 type vendorRun struct {
 	guard      envc.VendorGuard

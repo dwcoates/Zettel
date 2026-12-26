@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // SessionBegan is what began Zettel's session.

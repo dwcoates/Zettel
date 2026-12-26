@@ -8,7 +8,7 @@ import (
 	"zettel/daemon/internal/state/mergestate"
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // theDeclaration is the reason a conflict resolution gives for declaring the

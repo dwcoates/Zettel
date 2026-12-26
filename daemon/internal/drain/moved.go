@@ -2,8 +2,8 @@ package drain
 
 import (
 	"zettel/daemon/internal/deployapi"
-	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/deploystate"
+	"zettel/shared/shimapi"
 )
 
 const (

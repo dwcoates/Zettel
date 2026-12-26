@@ -8,10 +8,10 @@ import (
 	"sort"
 	"strings"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/state/mergestate"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // THE QUEUE'S BATCHING MODE (owner request, 2026-12-25). While it is on for a

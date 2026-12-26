@@ -6,8 +6,8 @@ import (
 	"errors"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/sqlrows"
+	"zettel/shared/dlog"
+	"zettel/shared/sqlrows"
 )
 
 // THE PRODUCTION PAUSE (zettel.v1.UpdateProductionPause). A repository's

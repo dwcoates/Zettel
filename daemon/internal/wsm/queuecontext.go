@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"errors"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // queueContextDDL is the layout-266 addition: which halves of the queue's

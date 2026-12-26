@@ -12,7 +12,7 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/classifier"
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // mergeSwitch is the awaited model switch a merge submits under its own lease,

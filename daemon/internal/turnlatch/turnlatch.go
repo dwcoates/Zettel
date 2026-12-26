@@ -11,9 +11,9 @@ package turnlatch
 import (
 	"sync"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/ids"
 )
 
 // Latches is the set of standing latches, keyed by workspace. It implements

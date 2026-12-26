@@ -17,13 +17,13 @@ import (
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptorigin"
 	"zettel/daemon/internal/promptroute"
 	"zettel/daemon/internal/promptstage"
 	"zettel/daemon/internal/refusalarm"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // HeldPrompts is what the held-prompt ingress is told of the prompts it does

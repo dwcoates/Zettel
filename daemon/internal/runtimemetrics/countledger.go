@@ -31,8 +31,8 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/recordlock"
+	"zettel/shared/ids"
+	"zettel/shared/recordlock"
 
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"

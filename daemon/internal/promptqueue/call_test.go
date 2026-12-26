@@ -14,7 +14,7 @@ import (
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/classifier"
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // The tests of call.go: no queue lock is held across a call to the shim, and

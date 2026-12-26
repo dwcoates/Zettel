@@ -7,7 +7,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"zettel/daemon/internal/prompts"
+	"zettel/shared/prompts"
 )
 
 func TestComposeListsTheRequestsOldestFirstUnderOneHeader(t *testing.T) {

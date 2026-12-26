@@ -3,13 +3,13 @@ package footer
 import (
 	"testing"
 
-	"zettel/daemon/internal/shimapi"
 	conversationv1 "zettel/proto/conversation/v1"
+	"zettel/shared/shimapi"
 
 	"zettel/daemon/internal/deployprogress"
 	kinds "zettel/daemon/internal/detachedkindtest"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
+	"zettel/shared/dlog"
 )
 
 // productionSubagent is the subagent whose own monitor and shell the owner saw

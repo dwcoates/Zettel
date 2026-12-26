@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/logging/clock/clocktest"
+	"zettel/shared/shimapi"
 
 	"google.golang.org/protobuf/reflect/protoreflect"
 
@@ -19,10 +19,10 @@ import (
 	frontendv1 "zettel/proto/frontend/v1"
 
 	kinds "zettel/daemon/internal/detachedkindtest"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/vocab"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // instant is the fixed clock every test starts from, so no assertion depends

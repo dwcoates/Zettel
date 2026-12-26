@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"time"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/faultstate"
 	"zettel/logging/logsite"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // A KEEPER THAT FAILS A WORKSPACE SAYS SO, LOUDLY (owner request,

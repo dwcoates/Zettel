@@ -5,12 +5,12 @@ import (
 	"errors"
 	"fmt"
 
-	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
+	"zettel/shared/shimapi"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // THE FEED'S PEER DELIVERY SOURCE (feed.PeerDeliverySource): which sessions

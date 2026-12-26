@@ -13,7 +13,6 @@ import (
 	"sync"
 
 	"zettel/daemon/internal/mergefacts"
-	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/onscreenstate"
 	"zettel/daemon/internal/state/rowvalues"
@@ -25,19 +24,20 @@ import (
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
+	"zettel/shared/shimapi"
 
 	"zettel/daemon/internal/deployedversion"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lockwatch"
-	"zettel/daemon/internal/protoarm"
-	"zettel/daemon/internal/publish"
 	"zettel/daemon/internal/repodivergence"
 	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/semver"
 	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/viewquiet"
 	"zettel/daemon/internal/vocab"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/protoarm"
+	"zettel/shared/publish"
 )
 
 // resolver is the roster resolver: a view of its one core. The view New

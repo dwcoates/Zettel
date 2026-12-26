@@ -8,16 +8,16 @@ import (
 
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/inflight"
 	"zettel/logging/clock"
+	"zettel/shared/dlog"
+	"zettel/shared/inflight"
 )
 
 // opAwaitIdle is the test barrier's record.
 const opAwaitIdle = "daemon.server.await_idle"
 
 // AwaitIdle is the test barrier: it answers once nothing the daemon counts
-// (internal/inflight) is in flight, with every standing stream's frames
+// (src/shared/inflight) is in flight, with every standing stream's frames
 // written, so a test can assert at once that nothing followed what it did.
 // A daemon no test harness started refuses it (Deps.TestBarrier).
 func (s *server) AwaitIdle(

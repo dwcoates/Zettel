@@ -28,8 +28,27 @@ import (
 // none of them.
 const foundationComponent = "foundation"
 
-// daemonImportRoot is the import path every daemon package starts with.
-const daemonImportRoot = "zettel/daemon/"
+// daemonImportRoot and sharedImportRoot are the import paths every daemon
+// package and every package of the shared module starts with. The map names a
+// daemon package by its path in the module ("internal/x") and a shared one
+// under sharedPrefix ("shared/x").
+const (
+	daemonImportRoot = "zettel/daemon/"
+	sharedImportRoot = "zettel/shared/"
+	sharedPrefix     = "shared/"
+)
+
+// mapName is the name the map gives the package at IMPORTED, and false for a
+// package of neither module.
+func mapName(imported string) (string, bool) {
+	if inside, ours := strings.CutPrefix(imported, daemonImportRoot); ours {
+		return inside, true
+	}
+	if inside, ours := strings.CutPrefix(imported, sharedImportRoot); ours {
+		return sharedPrefix + inside, true
+	}
+	return "", false
+}
 
 // componentMap is daemon/components.json.
 type componentMap struct {
@@ -111,7 +130,7 @@ type packageIO map[string][]string
 
 // contractLogger is the one foundation package that does I/O which a contract
 // may import: a value's fields in a log record are named with its types.
-const contractLogger = "internal/dlog"
+const contractLogger = "shared/dlog"
 
 // contractViolations answers every way IMPORTS and IO break MAP's contracts: a
 // contract that is no package, one that imports a package neither in the
@@ -285,11 +304,26 @@ func readComponentMap(root string) (componentMap, error) {
 }
 
 // readPackageImports reads the imports of every daemon package under ROOT
-// but reposcans, which is a module of its own.
+// but reposcans, which is a module of its own, and of every package of the
+// shared module beside it (src/shared), which the daemon's components are
+// partly made of.
 func readPackageImports(root string) (moduleImports, error) {
 	imports := moduleImports{all: packageImports{}, production: packageImports{}, io: packageIO{}}
+	for _, module := range []struct{ dir, prefix string }{
+		{root, ""},
+		{filepath.Join(filepath.Dir(root), "src", "shared"), sharedPrefix},
+	} {
+		if err := imports.read(module.dir, module.prefix); err != nil {
+			return imports, err
+		}
+	}
+	return imports, nil
+}
+
+// read adds the imports of the module at ROOT, its packages named under PREFIX.
+func (imports moduleImports) read(root, prefix string) error {
 	fset := token.NewFileSet()
-	err := repofiles.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+	return repofiles.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -310,7 +344,7 @@ func readPackageImports(root string) (moduleImports, error) {
 		if err != nil {
 			return err
 		}
-		pkg := filepath.ToSlash(filepath.Dir(rel))
+		pkg := prefix + filepath.ToSlash(filepath.Dir(rel))
 		isTest := strings.HasSuffix(path, "_test.go")
 		if _, seen := imports.all[pkg]; !seen {
 			imports.all[pkg] = nil
@@ -320,7 +354,7 @@ func readPackageImports(root string) (moduleImports, error) {
 			if err != nil {
 				return err
 			}
-			inside, ours := strings.CutPrefix(imported, daemonImportRoot)
+			inside, ours := mapName(imported)
 			if ours {
 				addImport(imports.all, pkg, inside)
 			}
@@ -333,7 +367,6 @@ func readPackageImports(root string) (moduleImports, error) {
 		}
 		return nil
 	})
-	return imports, err
 }
 
 // addImport records in TO that PKG imports IMPORTED, once.
@@ -514,7 +547,7 @@ func TestComponentViolations(t *testing.T) {
 func TestContractViolations(t *testing.T) {
 	var m componentMap
 	if err := json.Unmarshal([]byte(`{
-		"components": {"foundation": {"packages": ["internal/ids", "internal/dlog"]}, "state": {"packages": ["internal/state/a"]}},
+		"components": {"foundation": {"packages": ["internal/ids", "shared/dlog"]}, "state": {"packages": ["internal/state/a"]}},
 		"contracts": ["internal/state/a", "internal/state/b"]
 	}`), &m); err != nil {
 		t.Fatal(err)
@@ -553,8 +586,8 @@ func TestContractViolations(t *testing.T) {
 		},
 		{
 			name:    "the logger, which does I/O, passes",
-			imports: packageImports{"internal/state/a": {"internal/dlog"}, "internal/state/b": nil},
-			io:      packageIO{"internal/dlog": {"os"}},
+			imports: packageImports{"internal/state/a": {"shared/dlog"}, "internal/state/b": nil},
+			io:      packageIO{"shared/dlog": {"os"}},
 		},
 		{
 			name:    "a contract that is gone fails",
@@ -725,9 +758,10 @@ func TestReadComponentMapRefusesAnUnknownField(t *testing.T) {
 // a file that does not parse is an error.
 func TestReadPackageImportsReadsTestFilesAndNotReposcans(t *testing.T) {
 	// Arrange
-	root := t.TempDir()
-	write := func(path, body string) {
-		full := filepath.Join(root, path)
+	checkout := t.TempDir()
+	root := filepath.Join(checkout, "daemon")
+	writeIn := func(dir, path, body string) {
+		full := filepath.Join(dir, path)
 		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -735,6 +769,10 @@ func TestReadPackageImportsReadsTestFilesAndNotReposcans(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	write := func(path, body string) { writeIn(root, path, body) }
+	writeIn(filepath.Join(checkout, "src", "shared"), "d/d.go", "package d\nimport _ \"zettel/shared/e\"\n")
+	writeIn(filepath.Join(checkout, "src", "shared"), "e/e.go", "package e\n")
+	write("internal/f/f.go", "package f\nimport _ \"zettel/shared/d\"\n")
 	write("internal/a/a.go", "package a\nimport _ \"zettel/daemon/internal/b\"\nimport _ \"os\"\nimport _ \"zettel/proto/zettel/v1/zettelv1connect\"\nimport _ \"zettel/proto/zettel/v1\"\n")
 	write("internal/a/a_test.go", "package a\nimport _ \"zettel/daemon/internal/b\"\nimport _ \"zettel/daemon/internal/c\"\nimport _ \"net\"\n")
 	write("internal/b/b.go", "package b\n")
@@ -748,11 +786,11 @@ func TestReadPackageImportsReadsTestFilesAndNotReposcans(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := packageImports{"internal/a": {"internal/b", "internal/c"}, "internal/b": nil}
+	want := packageImports{"internal/a": {"internal/b", "internal/c"}, "internal/b": nil, "internal/f": {"shared/d"}, "shared/d": {"shared/e"}, "shared/e": nil}
 	if !maps.EqualFunc(got.all, want, slices.Equal[[]string]) {
 		t.Fatalf("got %v, want %v", got.all, want)
 	}
-	if want := (packageImports{"internal/a": {"internal/b"}}); !maps.EqualFunc(got.production, want, slices.Equal[[]string]) {
+	if want := (packageImports{"internal/a": {"internal/b"}, "internal/f": {"shared/d"}, "shared/d": {"shared/e"}}); !maps.EqualFunc(got.production, want, slices.Equal[[]string]) {
 		t.Fatalf("got production imports %v, want %v: a test file's import is not the package's", got.production, want)
 	}
 	if want := (packageIO{"internal/a": {"os", "zettel/proto/zettel/v1/zettelv1connect"}}); !maps.EqualFunc(got.io, want, slices.Equal[[]string]) {

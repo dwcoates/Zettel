@@ -15,9 +15,9 @@ import (
 
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptorigin"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // OnTurnEnded is the LifecycleSink's turn end: the interrupting status clears,

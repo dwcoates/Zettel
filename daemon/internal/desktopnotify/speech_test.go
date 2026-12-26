@@ -13,10 +13,10 @@ import (
 	"time"
 
 	"zettel/daemon/internal/audiooutput"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/unconfigured/unconfiguredtest"
 	zettelv1 "zettel/proto/zettel/v1"
+	"zettel/shared/dlog"
 )
 
 // fakeStanding answers one scripted persistent-wifi standing.

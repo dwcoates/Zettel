@@ -3,9 +3,9 @@ package mergeapi
 import (
 	"time"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/ids"
 )
 
 // DirectLanding is land-direct.sh's report of a landing it made.

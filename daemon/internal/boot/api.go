@@ -25,17 +25,17 @@ import (
 	"time"
 
 	"zettel/daemon/internal/deployapi"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lastdaemon"
-	"zettel/daemon/internal/restarttiming"
-	"zettel/daemon/internal/sessionlock"
-	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/shimsocket"
 	"zettel/daemon/internal/startingshim"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
-	"zettel/daemon/internal/stateroot"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/restarttiming"
+	"zettel/shared/sessionlock"
+	"zettel/shared/shimapi"
+	"zettel/shared/stateroot"
 )
 
 // DefaultAdoptBound is how long a surviving shim's adoption may take before

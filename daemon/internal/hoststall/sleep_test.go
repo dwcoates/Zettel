@@ -4,9 +4,9 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/logging/clock"
 	"zettel/logging/clock/clocktest"
+	"zettel/shared/dlog"
 )
 
 // twoClocks is a manual host: its running clock, which the monitor's now

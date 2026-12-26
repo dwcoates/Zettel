@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/pullrefs"
-	"zettel/daemon/internal/watchkeys"
+	"zettel/shared/watchkeys"
 )
 
 func TestParseURLNamesAGitHubPullRequest(t *testing.T) {

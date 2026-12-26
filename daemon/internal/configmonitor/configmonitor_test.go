@@ -17,10 +17,10 @@ import (
 
 	"zettel/daemon/internal/briefprompt"
 	"zettel/daemon/internal/briefprompt/briefprompttest"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/usersetup"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/usersetup"
 )
 
 const ws = ids.WorkspaceID("ws-1")

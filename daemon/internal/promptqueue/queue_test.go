@@ -15,9 +15,9 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/bounce"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lockwatch"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 func TestNewRefusesEachMissingCollaborator(t *testing.T) {

@@ -11,10 +11,10 @@ import (
 	"zettel/daemon/internal/state/workspacestate"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 
-	"zettel/daemon/internal/dirpath"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/lifecycleconfig"
 	"zettel/daemon/internal/workspacesteps"
+	"zettel/shared/dirpath"
+	"zettel/shared/dlog"
 )
 
 // creationStage is the creation stage one create runs: the repository's

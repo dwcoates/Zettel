@@ -3,9 +3,9 @@ package turnpath
 import (
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/sessionwatcher"
+	"zettel/shared/ids"
 )
 
 // signInRequester is the topbar's half of a needed sign-in: every strip

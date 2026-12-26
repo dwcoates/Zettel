@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 var now = time.Unix(1_700_000_000, 0)

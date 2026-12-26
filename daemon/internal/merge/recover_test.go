@@ -19,9 +19,9 @@ import (
 	"zettel/daemon/internal/state/sessionstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lastdaemon"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // TestRecoverReEnqueuesWaitingMergesInOrder covers the durable queue's whole

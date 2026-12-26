@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/logging/logsite"
+	"zettel/shared/dlog"
 )
 
 // TestRecordGoroutineDumpLandsAtError pins that the dump reaches the run log at

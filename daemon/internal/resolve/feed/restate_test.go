@@ -6,8 +6,8 @@ import (
 	"zettel/logging/logsite"
 	frontendv1 "zettel/proto/frontend/v1"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
+	"zettel/shared/dlog"
 )
 
 func TestRestateRowPublishesTheEditedSnapshotAndLeavesTheStoredRowAlone(t *testing.T) {

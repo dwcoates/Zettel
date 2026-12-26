@@ -9,15 +9,15 @@ import (
 
 	"connectrpc.com/connect"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/workspacestate"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
+	"zettel/shared/ids"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/metricsquery"
+	"zettel/shared/dlog"
 )
 
 // summaryOf asks for the summary of SCOPE over WINDOW.

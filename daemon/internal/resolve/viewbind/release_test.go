@@ -5,7 +5,7 @@ import (
 
 	"zettel/logging/logsite"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // TestReleased covers what each step of a release lets through: a watcher's

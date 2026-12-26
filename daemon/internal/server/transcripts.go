@@ -8,7 +8,7 @@ import (
 	"zettel/daemon/internal/workspaceapi"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // ListWorkspaceTranscripts answers every vendor conversation filed under a

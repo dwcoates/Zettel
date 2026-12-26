@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"zettel/daemon/internal/gitclient"
 	"zettel/daemon/internal/refusalarm"
+	"zettel/shared/gitclient"
 )
 
 // projectDir is where a project NAME of the personal kind is made in F.

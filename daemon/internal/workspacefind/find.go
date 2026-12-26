@@ -10,12 +10,12 @@ import (
 	"strings"
 	"time"
 
-	idspkg "zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/promptorigin"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
+	idspkg "zettel/shared/ids"
 )
 
 // Standing narrows a find to one standing. AnyStanding narrows nothing.

@@ -24,8 +24,15 @@ func systemTree(t *testing.T) Layout {
 		"agent-shim/vendor-holder":       "module zettel/vendor-holder\n",
 		"agent-shim/logging/go":          "module zettel/logging\n",
 		"proto/helpers/go":               "module zettel/protohelpers\n",
-		"learn":                          "module zettel/learn\n",
+		"src/services/learn":             "module zettel/services/learn\n",
 		"testservice":                    "module zettel/testservice\n",
+		"src/shared":                     "module zettel/shared\n",
+		"src/services/chessboard":        "module zettel/services/chessboard\n",
+		"src/services/login":             "module zettel/services/login\n",
+		"src/services/news-digest":       "module zettel/services/news-digest\n",
+		"src/services/resources":         "module zettel/services/resources\n",
+		"src/services/watcher":           "module zettel/services/watcher\n",
+		"src/services/wifi":              "module zettel/services/wifi\n",
 	}
 	for dir, body := range mods {
 		if err := os.MkdirAll(filepath.Join(root, dir), 0o755); err != nil {
@@ -93,6 +100,8 @@ func TestSystemModulesMapsEveryGoCoverageSystem(t *testing.T) {
 	want := map[string]string{
 		"zettel/daemon": "daemon", "zettel/shim-claude-sidecar": "sidecar", "zettel/shim-store": "store",
 		"zettel/shim-lock": "lock", "zettel/vendor-holder": "vendor-holder", "zettel/logging": "logging", "zettel/protohelpers": "protohelpers",
+		"zettel/shared": "shared", "zettel/services/chessboard": "chessboard", "zettel/services/login": "login", "zettel/services/news-digest": "news-digest",
+		"zettel/services/resources": "resources", "zettel/services/watcher": "watcher", "zettel/services/wifi": "wifi",
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("SystemModules = %v\nwant %v", got, want)

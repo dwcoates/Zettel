@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"time"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/mergestate"
 	frontendv1 "zettel/proto/frontend/v1"
+	"zettel/shared/ids"
 )
 
 // TurnSpent is what one main turn of a workspace spent, as the footer's token

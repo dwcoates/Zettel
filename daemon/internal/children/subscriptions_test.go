@@ -5,11 +5,11 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state/noticestate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/viewapi"
+	"zettel/shared/ids"
 )
 
 const followedWS = ids.WorkspaceID("ws-followed")

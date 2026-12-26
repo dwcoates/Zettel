@@ -6,9 +6,9 @@ import (
 	"os"
 	"path/filepath"
 
-	"zettel/daemon/internal/dirpath"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/dirpath"
+	"zettel/shared/dlog"
 )
 
 // opRegisterRepository is the operation every record this verb writes is filed

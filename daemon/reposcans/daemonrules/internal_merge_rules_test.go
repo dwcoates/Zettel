@@ -13,8 +13,8 @@ import (
 
 	"zettel/daemon/reposcans/internal/repofiles"
 
-	"zettel/daemon/internal/prompts"
 	"zettel/daemon/reposcans/internal/sourcescan"
+	"zettel/shared/prompts"
 )
 
 // internalMergeDir and internalMergeapiDir are the packages these rules hold, under

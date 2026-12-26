@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"path/filepath"
 	"time"
-	"zettel/daemon/internal/pathfollow"
 	"zettel/logging/logsite"
+	"zettel/shared/pathfollow"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // A RESTART OF THE TEST SERVICE TAKES EVERY MERGE GATE'S RUN OFF IT FIRST,

@@ -155,13 +155,18 @@ func DaemonRoot(t testing.TB) string {
 // the root; any other failed read is the answer.
 func daemonRootAbove(dir string, read func(string) ([]byte, error)) (string, error) {
 	for at := dir; ; at = filepath.Dir(at) {
-		body, err := read(filepath.Join(at, "go.mod"))
-		switch {
-		case err == nil && strings.HasPrefix(string(body), daemonModule):
-			return at, nil
-		case err != nil && !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, fs.ErrPermission):
-			return "", fmt.Errorf("sourcescan: look for the daemon module above %s: %w", dir, err)
-		case at == filepath.Dir(at):
+		// The directory itself, or the daemon module inside it: the shared
+		// module and the services stand beside the daemon, not inside it.
+		for _, root := range []string{at, filepath.Join(at, "daemon")} {
+			body, err := read(filepath.Join(root, "go.mod"))
+			switch {
+			case err == nil && strings.HasPrefix(string(body), daemonModule):
+				return root, nil
+			case err != nil && !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, fs.ErrPermission):
+				return "", fmt.Errorf("sourcescan: look for the daemon module above %s: %w", dir, err)
+			}
+		}
+		if at == filepath.Dir(at) {
 			return "", fmt.Errorf("sourcescan: no zettel go.mod above %s", dir)
 		}
 	}
@@ -171,6 +176,11 @@ func daemonRootAbove(dir string, read func(string) ([]byte, error)) (string, err
 // to VISIT with its file set: the daemon-wide counterpart of Production, for a
 // rule that holds across packages ("every child is built in childproc").
 //
+// The daemon's own root is walked together with the shared module and the
+// auxiliary services beside it (DaemonTrees), whose files a rule names by
+// their path from the daemon's root: "../src/shared/dlog/sink.go". Any other
+// ROOT, a rule's fixture, is walked alone.
+//
 // It skips tests, hidden directories, the integration and e2e harnesses
 // (they start the daemon under test, so nothing in them runs inside a serving
 // daemon), reposcans (the rule tests and their helpers), and every
@@ -178,7 +188,71 @@ func daemonRootAbove(dir string, read func(string) ([]byte, error)) (string, err
 // that owns the rule, the one place it is allowed to break it.
 func EachDaemonSource(t testing.TB, root string, skip []string, visit func(fset *token.FileSet, file *ast.File)) {
 	t.Helper()
-	err := repofiles.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+	trees, err := daemonTrees(root, repofiles.ReadFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tree := range trees {
+		eachSourceUnder(t, root, tree, skip, visit)
+	}
+}
+
+// DaemonTrees are the directories that hold the code of the daemon and of what
+// it is built beside: its own module at ROOT, the shared module and the
+// auxiliary services. A rule with a walk of its own walks each.
+func DaemonTrees(root string) []string {
+	beside := filepath.Join(filepath.Dir(root), "src")
+	return []string{root, filepath.Join(beside, "shared"), filepath.Join(beside, "services")}
+}
+
+// daemonTrees is the trees a scan of ROOT walks: all of DaemonTrees for the
+// daemon's module, ROOT alone for any other directory.
+func daemonTrees(root string, read func(string) ([]byte, error)) ([]string, error) {
+	body, err := read(filepath.Join(root, "go.mod"))
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return []string{root}, nil
+	case err != nil:
+		return nil, fmt.Errorf("sourcescan: read the go.mod of %s: %w", root, err)
+	case strings.HasPrefix(string(body), daemonModule):
+		return DaemonTrees(root), nil
+	}
+	return []string{root}, nil
+}
+
+// learnDir is the knowledge graph service, from the daemon's root: a program of
+// its own that no daemon rule holds.
+var learnDir = filepath.Join("..", "src", "services", "learn")
+
+// WalkTrees is repofiles.WalkDir over every tree a scan of ROOT walks: the
+// daemon's module with the shared module and the auxiliary services beside it
+// (DaemonTrees), or ROOT alone for any other directory. FN is handed each path
+// as filepath.WalkDir would, under its own tree.
+func WalkTrees(root string, fn fs.WalkDirFunc) error {
+	trees, err := daemonTrees(root, repofiles.ReadFile)
+	if err != nil {
+		return err
+	}
+	learn := filepath.Join(root, learnDir)
+	for _, tree := range trees {
+		err := repofiles.WalkDir(tree, func(path string, d fs.DirEntry, err error) error {
+			if err == nil && d.IsDir() && path == learn {
+				return filepath.SkipDir
+			}
+			return fn(path, d, err)
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// eachSourceUnder is EachDaemonSource over the one tree TREE, naming paths from
+// ROOT.
+func eachSourceUnder(t testing.TB, root, tree string, skip []string, visit func(fset *token.FileSet, file *ast.File)) {
+	t.Helper()
+	err := repofiles.WalkDir(tree, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -187,7 +261,7 @@ func EachDaemonSource(t testing.TB, root string, skip []string, visit func(fset 
 			return err
 		}
 		if d.IsDir() {
-			if rel == "integration" || rel == "e2e" || rel == "reposcans" || slices.Contains(skip, rel) || (rel != "." && strings.HasPrefix(d.Name(), ".")) {
+			if rel == "integration" || rel == "e2e" || rel == "reposcans" || rel == learnDir || slices.Contains(skip, rel) || (path != tree && strings.HasPrefix(d.Name(), ".")) {
 				return filepath.SkipDir
 			}
 			return nil

@@ -4,7 +4,7 @@ import (
 	"errors"
 	"fmt"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // FILING A WORKSPACE INTO A SPACE (stage 3 of the spaces plan, rulings B18

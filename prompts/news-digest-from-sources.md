@@ -1,4 +1,4 @@
-<!-- used by: daemon/internal/newsdigest (the daily Claude news digest's condensing call); placeholders: {{period}}, {{material}}, {{carried}} -->
+<!-- used by: src/services/news-digest/internal/newsdigest (the daily Claude news digest's condensing call); placeholders: {{period}}, {{material}}, {{carried}} -->
 You write a daily digest of Claude news for a developer whose tooling runs on
 the Claude Agent SDK and Claude Code, signed in with a Claude subscription.
 

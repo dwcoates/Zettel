@@ -220,7 +220,8 @@ make_tree() {
              "$root/agent-shim/shim-lock" \
              "$root/agent-shim/vendor-holder" \
              "$root/agent-shim/sockethold" \
-             "$root/learn" \
+             "$root/src/services/learn" "$root/src/services/wifi" "$root/src/services/watcher" "$root/src/services/login" \
+             "$root/src/services/chessboard" "$root/src/services/news-digest" "$root/src/services/resources" "$root/src/shared" \
              "$root/testservice" \
              "$root/testrun" \
              "$root/agent-shim/logging/go" \
@@ -228,7 +229,7 @@ make_tree() {
              "$root/proto/helpers/go" \
              "$root/webapp/src" "$root/webapp/dist" \
              "$root/tree-sitter-tldr" \
-             "$root/daemon/cmd/zettel" "$root/daemon/cmd/zettel-wifi" "$root/daemon/cmd/zettel-watcher" "$root/daemon/cmd/zettel-login" "$root/daemon/cmd/zettel-chessboard" "$root/daemon/cmd/zettel-newsdigest" "$root/daemon/cmd/zettel-resources" "$root/daemon/bin"
+             "$root/daemon/cmd/zettel" "$root/daemon/bin"
     cp "$SCRIPT_UNDER_TEST" "$root/bin/build-frontend.sh"
     cp "$THIS_DIR/lib-deploy-stamp.sh" "$root/bin/lib-deploy-stamp.sh"
     cp "$THIS_DIR/lib-node-store.sh" "$THIS_DIR/lib-home.sh" "$THIS_DIR/lib-bounded.sh" "$root/bin/"
@@ -239,18 +240,17 @@ make_tree() {
     echo "export const x = 1" > "$root/agent-shim/claude/shim/src/main.ts"
     echo "export const y = 1" > "$root/webapp/src/main.ts"
     echo "package main" > "$root/daemon/cmd/zettel/main.go"
-    echo "package main" > "$root/daemon/cmd/zettel-wifi/main.go"
-    echo "package main" > "$root/daemon/cmd/zettel-watcher/main.go"
-    echo "package main" > "$root/daemon/cmd/zettel-login/main.go"
-    echo "package main" > "$root/daemon/cmd/zettel-chessboard/main.go"
-    echo "package main" > "$root/daemon/cmd/zettel-newsdigest/main.go"
-    echo "package main" > "$root/daemon/cmd/zettel-resources/main.go"
+    local svc
+    for svc in wifi watcher login chessboard news-digest resources; do
+        echo "package main" > "$root/src/services/$svc/main.go"
+        printf 'module %s\nreplace zettel/logging => ../../../agent-shim/logging/go\nreplace zettel/proto => ../../../proto/gen/go\n' "$svc" > "$root/src/services/$svc/go.mod"
+    done
     echo "package main" > "$root/agent-shim/shim-store/main.go"
     echo "package main" > "$root/agent-shim/claude/shim-sidecar/main.go"
     echo "package main" > "$root/agent-shim/shim-lock/main.go"
     echo "package main" > "$root/agent-shim/vendor-holder/main.go"
     echo "package main" > "$root/agent-shim/sockethold/main.go"
-    echo "package main" > "$root/learn/main.go"
+    echo "package main" > "$root/src/services/learn/main.go"
     echo "package main" > "$root/testservice/main.go"
     echo "package main" > "$root/testrun/main.go"
     echo "package logging" > "$root/agent-shim/logging/go/timestamp.go"
@@ -270,7 +270,7 @@ make_tree() {
     printf 'module lock\nreplace zettel/logging => ../logging/go\n' > "$root/agent-shim/shim-lock/go.mod"
     printf 'module vendorholder\nreplace zettel/logging => ../logging/go\n' > "$root/agent-shim/vendor-holder/go.mod"
     printf 'module sockethold\nreplace zettel/logging => ../logging/go\n' > "$root/agent-shim/sockethold/go.mod"
-    printf 'module learn\nreplace zettel/logging => ../agent-shim/logging/go\n' > "$root/learn/go.mod"
+    printf 'module learn\nreplace zettel/logging => ../../../agent-shim/logging/go\n' > "$root/src/services/learn/go.mod"
     printf 'module testservice\nreplace zettel/logging => ../agent-shim/logging/go\nreplace zettel/proto => ../proto/gen/go\n' > "$root/testservice/go.mod"
     echo "module logging" > "$root/agent-shim/logging/go/go.mod"
     echo "module proto" > "$root/proto/gen/go/go.mod"

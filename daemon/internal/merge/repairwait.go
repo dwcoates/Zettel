@@ -3,10 +3,10 @@ package merge
 import (
 	"context"
 
-	"zettel/daemon/internal/changesignal"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/promptstate"
+	"zettel/shared/changesignal"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // This file is A MERGE'S WAIT ON A REPAIR ANOTHER WORKSPACE MAKES.

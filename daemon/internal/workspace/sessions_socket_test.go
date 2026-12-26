@@ -11,9 +11,9 @@ import (
 	"time"
 
 	"zettel/daemon/internal/health"
-	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/shimsocket"
 	"zettel/daemon/internal/state/faultstate"
+	"zettel/shared/shimapi"
 )
 
 // TestStartAdoptsASurvivorTheSocketReachesWhenTheLockReadsFree pins the run-9

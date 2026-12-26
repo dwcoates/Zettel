@@ -8,10 +8,10 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/holds"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // THE HELD SECTION (frontend.v1 FeedHeld, feed_held.proto): the part of a

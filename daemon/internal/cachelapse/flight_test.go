@@ -9,8 +9,8 @@ import (
 	"zettel/daemon/internal/state/onscreenstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // holdForPark asks for the park's hold, failing the test on an error.

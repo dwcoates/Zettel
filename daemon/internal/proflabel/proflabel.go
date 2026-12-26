@@ -19,7 +19,7 @@ import (
 	"context"
 	"runtime/pprof"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // Key is the profiler label naming the workspace a sample's work was for.

@@ -18,9 +18,7 @@
 #
 #   go list     the files of the module in the working directory, plus those of
 #               every module its go.mod `replace`s with a local path; test
-#               files are not part of a build and are left out. Asked whose
-#               each file is (deploy_stamp_go_list_format attributed), it says
-#               every package asked for reads all of them.
+#               files are not part of a build and are left out.
 #   node        source-files.mjs esbuild answers with the entries, every file
 #               under each entry directory, and the extras that exist; any
 #               other script runs under the real node.
@@ -47,23 +45,18 @@ module_files() {
     find "$1" -type f \( -name '*.go' -o -name go.mod -o -name go.sum \) ! -name '*_test.go' \
         ! -path '*/bin/*' ! -path '*/dist/*' ! -path '*/node_modules/*' ! -path '*/.fakegit/*'
 }
-format="" packages=()
 shift
 while [ $# -gt 0 ]; do
     case "$1" in
-        -f) format="$2"; shift ;;
-        -*) ;;
-        *) packages+=("$1") ;;
+        -f) shift ;;
     esac
     shift
 done
-case "$format" in *'{{"command .'*) attributed=1; echo "package fixture" ;; *) attributed=0 ;; esac
 module_files "$PWD"
 sed -n 's/^replace .* => \(\.\.*\/.*\)$/\1/p' "$PWD/go.mod" 2>/dev/null | while IFS= read -r rel; do
     target="$(cd "$PWD" && cd "$rel" 2>/dev/null && pwd)" || continue
     module_files "$target"
 done
-[ "$attributed" -eq 0 ] || printf 'command %s\n' "${packages[@]}"
 GOLIST
     cat > "$bindir/node" <<NODE
 #!/bin/bash

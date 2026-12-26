@@ -6,8 +6,8 @@ import (
 	"slices"
 	"sort"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/ids"
 )
 
 // ErrNoRepositoryBlock refuses a block move naming a block the parent does

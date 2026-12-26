@@ -9,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/mergestate"
@@ -17,9 +16,10 @@ import (
 	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
+	"zettel/shared/ids"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/lifecycleconfig"
+	"zettel/shared/dlog"
 )
 
 // finishScript is the finish-stage script hook the tests' configs name.

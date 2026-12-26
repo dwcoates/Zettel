@@ -18,8 +18,8 @@ import (
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/account"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/replyquote"
+	"zettel/shared/ids"
 )
 
 // openFeedLink clicks one feed link in the source row.

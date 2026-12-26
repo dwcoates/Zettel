@@ -19,11 +19,11 @@ import (
 	"fmt"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/workspaceapi"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // IdleAfter is how long a section's members go without a prompt from the

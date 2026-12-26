@@ -16,11 +16,11 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/pullrefs"
 	"zettel/daemon/internal/resolve/holds"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // state is stateOf for a test that has not released WS, which panics when it

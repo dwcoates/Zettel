@@ -5,9 +5,9 @@ import (
 	"time"
 
 	"zettel/daemon/internal/deployapi"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/state/promptstate"
+	"zettel/shared/ids"
 )
 
 // This file is what the package calls of the other components, each as an interface

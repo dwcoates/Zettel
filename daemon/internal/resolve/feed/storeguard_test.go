@@ -12,8 +12,8 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/pullrefs"
+	"zettel/shared/ids"
 )
 
 // THE RESOLVER NEVER HOLDS ITS MUTEX ACROSS A STATE-DATABASE CALL, nor across

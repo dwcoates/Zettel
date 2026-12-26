@@ -17,10 +17,10 @@ import (
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/bounce"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/forkpeer"
-	"zettel/daemon/internal/h2cclient"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/h2cclient"
+	"zettel/shared/ids"
 )
 
 func probePurpose() *zettelv1.HoldForkPointRequest {

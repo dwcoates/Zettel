@@ -19,10 +19,10 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 	testrunv1 "zettel/proto/testrun/v1"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/handovercheck"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/testcases"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // The main branch's tip before and after the remediation lands.

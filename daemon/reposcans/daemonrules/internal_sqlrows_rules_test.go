@@ -12,7 +12,7 @@ import (
 // Watcher's to the shared reads: neither declares its own row lister, write
 // judge or time encoding, so the two can never drift apart.
 func TestEveryStoreReadsRowsThroughSqlrows(t *testing.T) {
-	for _, dir := range []string{"internal/wsm", "internal/watcherstore"} {
+	for _, dir := range []string{"internal/wsm", "../src/services/watcher/internal/watcherstore"} {
 		t.Run(dir, func(t *testing.T) {
 			// Arrange
 			var own []string

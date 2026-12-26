@@ -9,17 +9,17 @@ import (
 	"sync"
 	"time"
 
-	"zettel/daemon/internal/sqlrows"
 	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/logging/logsite"
 	zettelv1 "zettel/proto/zettel/v1"
+	"zettel/shared/sqlrows"
 
 	"zettel/daemon/internal/ctxend"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/shimlife"
 	"zettel/logging/clock"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // The controller's operation names. Every logical branch records under one of

@@ -38,22 +38,22 @@ import (
 	"google.golang.org/protobuf/encoding/protodelim"
 	"google.golang.org/protobuf/proto"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/gitclient"
 	"zettel/daemon/internal/handovercheck"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/lastdaemon/lastdaemontest"
 	"zettel/daemon/internal/leadlanding"
 	"zettel/daemon/internal/lifecycleconfig"
 	"zettel/daemon/internal/logsites"
 	"zettel/daemon/internal/paint"
-	"zettel/daemon/internal/scriptrunner"
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/testcases"
 	"zettel/daemon/internal/wsm"
 	"zettel/daemon/internal/wsm/wsmtest"
+	"zettel/shared/dlog"
+	"zettel/shared/gitclient"
+	"zettel/shared/ids"
+	"zettel/shared/scriptrunner"
 )
 
 // This file holds the merge orchestrator's fakes.

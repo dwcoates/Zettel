@@ -12,7 +12,7 @@ import (
 	"sync"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // CARRYING A FILE FORWARD IS DONE ONCE PER FILE. A migration case arranges an

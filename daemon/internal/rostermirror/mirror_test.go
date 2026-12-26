@@ -17,10 +17,10 @@ import (
 	zettelv1 "zettel/proto/zettel/v1"
 	"zettel/protohelpers/rosterwalk"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/rostermirror/rostermirrortest"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // awaitBound bounds every wait on the mirror's goroutine. Each wait is for an

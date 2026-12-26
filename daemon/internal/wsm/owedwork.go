@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"strings"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // owedStartWorkDDL is the layout-123 addition: the work a queue-bypass switch

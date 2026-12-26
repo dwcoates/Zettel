@@ -9,7 +9,7 @@ import (
 
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 func readingOf(total, window int64) *conversationv1.SessionContextUsage {

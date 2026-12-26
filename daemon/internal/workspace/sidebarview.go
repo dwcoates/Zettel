@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/state/viewstate"
+	"zettel/shared/dlog"
 )
 
 // The operations UpdateSidebarView's records carry, one per change.

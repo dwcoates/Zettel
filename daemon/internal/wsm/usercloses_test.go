@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // userSubsectionPair registers workspaces a and b in a new repository and

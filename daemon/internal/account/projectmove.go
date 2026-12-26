@@ -6,7 +6,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // opMoveProject is the operation a project folder's move is recorded under.

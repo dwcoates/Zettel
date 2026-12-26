@@ -22,13 +22,13 @@ import (
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/classifier"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/netstate"
 	"zettel/daemon/internal/promptorigin"
 	"zettel/daemon/internal/promptstage"
 	"zettel/daemon/internal/resolve/holds"
 	"zettel/daemon/internal/shimlife"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // This file holds the prompt queue's fakes. No test spawns a process, calls

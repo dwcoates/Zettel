@@ -3,9 +3,9 @@ package chat
 import (
 	"errors"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/publish"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/publish"
 
 	frontendv1 "zettel/proto/frontend/v1"
 )

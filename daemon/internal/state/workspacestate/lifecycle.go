@@ -3,7 +3,7 @@ package workspacestate
 import (
 	"fmt"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // UnknownAnnouncedLinkError is a link set announcing a url the workspace does

@@ -11,8 +11,8 @@ import (
 	shimv1 "zettel/proto/shim/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // THE KEEP-LIVE VERB IS THE SCHEDULED BEAT, ASKED FOR NOW (owner request,

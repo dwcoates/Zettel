@@ -6,9 +6,9 @@ import (
 	"slices"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergefacts"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // steppedRun is a run of the harness workspace that publishes facts.

@@ -13,8 +13,8 @@ import (
 	"zettel/daemon/internal/state/sessionstate"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // deployingSince is when the harness's seeded landing began deploying.

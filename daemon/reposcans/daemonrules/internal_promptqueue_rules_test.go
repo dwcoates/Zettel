@@ -353,16 +353,13 @@ func closesARow(text string) bool {
 func TestNoProductionCodeClosesATurnOutsideTheDoor(t *testing.T) {
 	sourcescan.InPackage(t, internalPromptqueueDir)
 	// Arrange
-	root, err := filepath.Abs(filepath.Join("..", ".."))
-	if err != nil {
-		t.Fatalf("daemon root: %v", err)
-	}
+	root := sourcescan.DaemonRoot(t)
 	fset := sourcescan.Files()
 	var violations []string
 	scanned := 0
 
 	// Act
-	err = repofiles.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+	err := sourcescan.WalkTrees(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}

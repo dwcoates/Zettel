@@ -7,7 +7,7 @@ import (
 	"io/fs"
 	"os"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // opFileSpace is the operation a look at the file's space is recorded under.

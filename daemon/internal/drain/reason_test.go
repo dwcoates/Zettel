@@ -8,7 +8,7 @@ import (
 	"zettel/daemon/internal/state/deploystate"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 func TestEncodeReasonRoundTripsTheOperatorNote(t *testing.T) {

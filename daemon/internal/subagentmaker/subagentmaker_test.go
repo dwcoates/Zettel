@@ -7,10 +7,10 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/account"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // fixture is a registry of workspaces, each with a session and a sidecar dir,

@@ -3,7 +3,7 @@ package desktopnotify
 import (
 	"testing"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 func newMergeBanners() (*MergeBanners, *fakePoster, *dlog.TestLogger) {

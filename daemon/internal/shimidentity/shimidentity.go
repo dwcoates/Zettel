@@ -18,7 +18,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"zettel/daemon/internal/sessionlock"
+	"zettel/shared/sessionlock"
 )
 
 // fileName is the identity record's name inside the workspace's shim state

@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 	"time"
-	"zettel/daemon/internal/sqlrows"
+	"zettel/shared/sqlrows"
 )
 
 func TestTakeOwedPlacementNoteTakesAnOwedNoteOnce(t *testing.T) {

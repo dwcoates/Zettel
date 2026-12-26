@@ -212,7 +212,7 @@ which every runtime stops by itself.
 - **Interaction**: none; a debug window's cost.
 - **Budget**: background.
 - **Measured**: at debug, logging was 56% of a daemon's CPU over 30 register+open cycles (1.07s against 0.47s at info), 2026-10-12.
-- **Code paths**: daemon/internal/dlog (one write(2) per record, plus the terminal mirror).
+- **Code paths**: src/shared/dlog (one write(2) per record, plus the terminal mirror).
 - **Contributors**: record count (the sidebar's repeats above); one synchronous write per record.
 - **Status / next step**: open; the sidebar fix above cuts most of it.
 - **Flagged by**: found by profiling, 2026-10-12.

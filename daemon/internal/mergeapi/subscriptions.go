@@ -3,8 +3,8 @@ package mergeapi
 import (
 	"fmt"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/mergestate"
+	"zettel/shared/ids"
 )
 
 // MergeMode is how a merge in line was asked for, as the merge-queue skill

@@ -8,9 +8,9 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/workspaceapi"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // A WORKSPACE HANDED OVER FOR GOOD IS RELEASED. This daemon goes on running

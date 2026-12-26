@@ -5,10 +5,10 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/workspaceapi"
+	"zettel/shared/dlog"
 )
 
 func TestStartBackgroundCreateReportsOnItsOpAndSurvivesTheCallersContext(t *testing.T) {

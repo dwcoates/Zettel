@@ -9,7 +9,7 @@
     "agent-shim/vendor-holder/requirements.json",
     "agent-shim/shim-store/requirements.json",
     "agent-shim/claude/shim-sidecar/requirements.json",
-    "learn/requirements.json",
+    "src/services/learn/requirements.json",
     "testservice/requirements.json",
     "webapp/requirements.json",
     "e2e/requirements.json",
@@ -364,7 +364,7 @@
     {
       "id": "shasum",
       "kind": "program",
-      "why": "the scripts that digest a file use it where macOS's own /sbin/sha256sum is missing, and wifi-helper/build.sh always does; macOS ships it",
+      "why": "the scripts that digest a file use it where macOS's own /sbin/sha256sum is missing, and src/services/wifi/helper/build.sh always does; macOS ships it",
       "profile": "run",
       "platforms": [
         "darwin",
@@ -407,14 +407,14 @@
     {
       "id": "wifi-helper",
       "kind": "app_build",
-      "why": "persistent wifi's failover reads the joined and visible Wi-Fi networks' names, which macOS gives only to an app allowed Location Services (wifi-helper/, daemon/internal/persistentwifi/scan.go)",
+      "why": "persistent wifi's failover reads the joined and visible Wi-Fi networks' names, which macOS gives only to an app allowed Location Services (wifi-helper/, src/services/wifi/internal/persistentwifi/scan.go)",
       "profile": "run",
       "platforms": [
         "darwin"
       ],
       "app": "ZettelWifi.app",
       "build": {
-        "module": "wifi-helper/build.sh"
+        "module": "src/services/wifi/helper/build.sh"
       }
     },
     {
@@ -430,7 +430,7 @@
     {
       "id": "nmcli",
       "kind": "program",
-      "why": "persistent wifi on Linux reads, joins, leaves and scans Wi-Fi through NetworkManager (daemon/internal/persistentwifi/linuxhost.go)",
+      "why": "persistent wifi on Linux reads, joins, leaves and scans Wi-Fi through NetworkManager (src/services/wifi/internal/persistentwifi/linuxhost.go)",
       "profile": "run",
       "platforms": [
         "linux"
@@ -447,7 +447,7 @@
     {
       "id": "powerprofilesctl",
       "kind": "program",
-      "why": "persistent wifi's lid-closed quiet state on Linux sets the power-saver profile and restores the one in use (daemon/internal/persistentwifi/linuxhost.go)",
+      "why": "persistent wifi's lid-closed quiet state on Linux sets the power-saver profile and restores the one in use (src/services/wifi/internal/persistentwifi/linuxhost.go)",
       "profile": "run",
       "platforms": [
         "linux"
@@ -464,7 +464,7 @@
     {
       "id": "xset",
       "kind": "program",
-      "why": "persistent wifi's lid-closed quiet state on Linux sleeps and wakes the display through X11's DPMS (daemon/internal/persistentwifi/linuxhost.go)",
+      "why": "persistent wifi's lid-closed quiet state on Linux sleeps and wakes the display through X11's DPMS (src/services/wifi/internal/persistentwifi/linuxhost.go)",
       "profile": "run",
       "platforms": [
         "linux"
@@ -481,7 +481,7 @@
     {
       "id": "systemd-inhibit",
       "kind": "program",
-      "why": "persistent wifi on Linux keeps the machine awake with its lid closed through a logind inhibitor (daemon/internal/persistentwifi/linuxhost.go)",
+      "why": "persistent wifi on Linux keeps the machine awake with its lid closed through a logind inhibitor (src/services/wifi/internal/persistentwifi/linuxhost.go)",
       "profile": "run",
       "platforms": [
         "linux"
@@ -494,7 +494,7 @@
     {
       "id": "input-group",
       "kind": "group",
-      "why": "persistent wifi on Linux hears the lid from the kernel's lid switch device, which only the input group may read (daemon/internal/persistentwifi/lid_linux.go)",
+      "why": "persistent wifi on Linux hears the lid from the kernel's lid switch device, which only the input group may read (src/services/wifi/internal/persistentwifi/lid_linux.go)",
       "profile": "run",
       "platforms": [
         "linux"

@@ -12,8 +12,8 @@ import (
 	"sync"
 	"time"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ratewindow"
+	"zettel/shared/dlog"
 )
 
 // WRITES HAVE ONE CONNECTION, AND READS HAVE THEIR OWN. Every write of the daemon

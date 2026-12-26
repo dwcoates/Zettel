@@ -8,10 +8,10 @@ import (
 	"zettel/logging/logsite"
 	shimv1 "zettel/proto/shim/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/inflight"
 	"zettel/logging/clock"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/inflight"
 )
 
 // A PARKED CONVERSATION IS KEPT WARM IN TANDEM WITH THE ONE THE SESSION RUNS

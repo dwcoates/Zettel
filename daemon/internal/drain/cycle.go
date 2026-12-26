@@ -6,13 +6,13 @@ import (
 	"time"
 
 	"zettel/daemon/internal/bringup"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sessionwhy"
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/logging/logsite"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // opCycle is the operation a keep-alive cycle's stand-down records under.

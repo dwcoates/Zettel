@@ -6,10 +6,10 @@ import (
 	"sync"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/logging/clock"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // AN ACT ITS CALLER AWAITS ANSWERS ONCE THE SESSION HAS APPLIED IT

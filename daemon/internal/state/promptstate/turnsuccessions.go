@@ -3,7 +3,7 @@ package promptstate
 import (
 	"time"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // TurnSuccessionKind is how a prompt left its turn for another. ITS SPELLINGS

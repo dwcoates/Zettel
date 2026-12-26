@@ -23,8 +23,8 @@ import (
 
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/chat"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // The references a held prompt of these tests is held with.

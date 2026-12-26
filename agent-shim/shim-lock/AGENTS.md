@@ -7,7 +7,7 @@ its session and workspace claims.
 ## Why it exists
 
 The daemon PROBES the shim's claims with Go's
-`syscall.Flock(LOCK_EX|LOCK_NB)` (`daemon/internal/sessionlock`), so whatever
+`syscall.Flock(LOCK_EX|LOCK_NB)` (`src/shared/sessionlock`), so whatever
 holds one must be a real kernel flock ON THE SAME PATH. Node has no flock. The
 shim used to reach one through `open(2)`'s `O_EXLOCK`, which exists only on
 macOS/BSD — so on Linux the shim refused to start ANY session and every Linux

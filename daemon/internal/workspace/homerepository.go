@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // opHomeRepository is the operation every record EnsureHomeRepository writes

@@ -3,8 +3,8 @@ package server
 import (
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/publish"
+	"zettel/shared/ids"
+	"zettel/shared/publish"
 )
 
 // ComposerMentions is each workspace's record of the names its own final

@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/state/filestate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/dlog"
 
 	"zettel/logging"
 	"zettel/logging/causelog"

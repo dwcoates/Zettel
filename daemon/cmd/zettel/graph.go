@@ -16,8 +16,8 @@ import (
 	"time"
 
 	"zettel/daemon/internal/deployapi"
-	"zettel/daemon/internal/shimapi"
 	conversationv1 "zettel/proto/conversation/v1"
+	"zettel/shared/shimapi"
 
 	"zettel/daemon/internal/account"
 	"zettel/daemon/internal/boot"
@@ -35,35 +35,24 @@ import (
 	"zettel/daemon/internal/composerselections"
 	"zettel/daemon/internal/configmonitor"
 	"zettel/daemon/internal/creategate"
-	"zettel/daemon/internal/daemonaddr"
 	"zettel/daemon/internal/daemonpeers"
 	"zettel/daemon/internal/deployedversion"
 	"zettel/daemon/internal/deployprogress"
 	"zettel/daemon/internal/desktopnotify"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/drain"
 	"zettel/daemon/internal/editorinstance"
 	"zettel/daemon/internal/emacsapp"
-	"zettel/daemon/internal/envc"
 	"zettel/daemon/internal/externalbrowser"
-	"zettel/daemon/internal/features"
 	"zettel/daemon/internal/foldsweep"
 	"zettel/daemon/internal/forkpeer"
 	"zettel/daemon/internal/gather"
-	"zettel/daemon/internal/gitclient"
 	"zettel/daemon/internal/gnsauth"
-	"zettel/daemon/internal/gnsclient"
-	"zettel/daemon/internal/h2cclient"
 	"zettel/daemon/internal/handover"
 	"zettel/daemon/internal/handovercheck"
-	"zettel/daemon/internal/headless"
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/heldingress"
 	"zettel/daemon/internal/hoststall"
-	"zettel/daemon/internal/hotspotpace"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/imageorigin"
-	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/landingreports"
 	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/leadlanding"
@@ -79,16 +68,13 @@ import (
 	"zettel/daemon/internal/mergenotice"
 	"zettel/daemon/internal/metricsquery"
 	"zettel/daemon/internal/netstate"
-	"zettel/daemon/internal/netwatch"
 	"zettel/daemon/internal/newsdigestfront"
 	"zettel/daemon/internal/opentabs"
 	"zettel/daemon/internal/owedworktrees"
 	"zettel/daemon/internal/pageheld"
 	"zettel/daemon/internal/pagesupersede"
 	"zettel/daemon/internal/paint"
-	"zettel/daemon/internal/persistentwifi"
 	"zettel/daemon/internal/popuprelay"
-	"zettel/daemon/internal/procmetrics"
 	"zettel/daemon/internal/readyworktrees"
 	"zettel/daemon/internal/registryfollow"
 	"zettel/daemon/internal/watcherpass"
@@ -97,13 +83,25 @@ import (
 	"zettel/daemon/internal/wifitranslate"
 	"zettel/daemon/internal/zettelsession"
 	"zettel/logging/clock"
+	"zettel/shared/daemonaddr"
+	"zettel/shared/dlog"
+	"zettel/shared/envc"
+	"zettel/shared/features"
+	"zettel/shared/gitclient"
+	"zettel/shared/gnsclient"
+	"zettel/shared/h2cclient"
+	"zettel/shared/headless"
+	"zettel/shared/hotspotpace"
+	"zettel/shared/ids"
+	"zettel/shared/inflight"
+	"zettel/shared/netwatch"
+	"zettel/shared/procmetrics"
+	"zettel/shared/wifiapp"
 
 	"zettel/daemon/internal/learnclient"
 	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/promptroute"
-	"zettel/daemon/internal/prompts"
-	"zettel/daemon/internal/publish"
 	"zettel/daemon/internal/pullrefs"
 	"zettel/daemon/internal/repodivergence"
 	"zettel/daemon/internal/resolve/feed"
@@ -114,9 +112,7 @@ import (
 	"zettel/daemon/internal/revision"
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/rostermirror"
-	"zettel/daemon/internal/scriptrunner"
 	"zettel/daemon/internal/server"
-	"zettel/daemon/internal/sessionlock"
 	"zettel/daemon/internal/sessionwhy"
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/shimidentity"
@@ -132,7 +128,6 @@ import (
 	"zettel/daemon/internal/turnlatch"
 	"zettel/daemon/internal/turnpath"
 	"zettel/daemon/internal/userenv"
-	"zettel/daemon/internal/vendorcall"
 	"zettel/daemon/internal/vendorspend"
 	"zettel/daemon/internal/viewquiet"
 	"zettel/daemon/internal/vocab"
@@ -144,6 +139,11 @@ import (
 	"zettel/daemon/internal/wssummary"
 	"zettel/logging/testgovernor"
 	"zettel/logging/zettelhome"
+	"zettel/shared/prompts"
+	"zettel/shared/publish"
+	"zettel/shared/scriptrunner"
+	"zettel/shared/sessionlock"
+	"zettel/shared/vendorcall"
 )
 
 // THE COMPOSITION ROOT.
@@ -822,7 +822,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		// THE CHESS BOARDS are built before the feed that draws them: a board's
 		// body is the chess board service's state for it, and a change to it
 		// re-publishes the board's row (the chess_boards loop below). The service
-		// (cmd/zettel-chessboard) builds, starts and calls the CEE CLI's
+		// (src/services/chessboard) builds, starts and calls the CEE CLI's
 		// widget backend; the daemon only passes the boards through.
 		home, err = os.UserHomeDir()
 		if err != nil {
@@ -1384,14 +1384,14 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 
 	// ---- the persistent-wifi service's client ----
 	//
-	// The persistent-wifi service (cmd/zettel-wifi) owns the lid and power
+	// The persistent-wifi service (src/services/wifi) owns the lid and power
 	// watchers, the power settings, the display sleep, the application freeze
 	// and the Wi-Fi failover, so none of them stops with this daemon. The
 	// daemon passes the topbar's mode change through to it and follows the
 	// standing it publishes: the standing reaches the topbar's chip on every
 	// strip, and the lid-closed quiet state the standing carries stops the
 	// views (viewquiet) and, with them, every page view nobody can see.
-	wifiTools, err := persistentwifi.ToolsFromEnv(os.Getenv)
+	wifiTools, err := wifiapp.FromEnv(os.Getenv)
 	if err != nil {
 		return nil, fmt.Errorf("zettel: resolve the persistent-wifi tools: %w", err)
 	}
@@ -1856,7 +1856,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		return nil, fmt.Errorf("zettel: build the health reporter: %w", err)
 	}
 	healthRef.Bind(healthReporter)
-	// THE LOGIN SERVICE (cmd/zettel-login) owns the vendor's login terminal
+	// THE LOGIN SERVICE (src/services/login) owns the vendor's login terminal
 	// per account root. The daemon routes a workspace to its account root and
 	// passes the four login verbs through, and follows the service's flow
 	// watch, which tells loginWatch each opening and ending.
@@ -1876,7 +1876,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		return nil, fmt.Errorf("zettel: build the login router: %w", err)
 	}
 
-	// THE WATCHER IS ITS OWN SERVICE (cmd/zettel-watcher): every GitHub
+	// THE WATCHER IS ITS OWN SERVICE (src/services/watcher): every GitHub
 	// and Slack follow is passed through to it on a socket its holder keeps,
 	// and it reaches workspaces through the host service the daemon serves it
 	// (watcherpass.Host, mounted below). A Watcher that is down answers every
@@ -2122,7 +2122,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		return nil, fmt.Errorf("zettel: build the registry follower: %w", err)
 	}
 
-	// THE NEWS DIGEST IS ITS OWN SERVICE (cmd/zettel-newsdigest): the daily
+	// THE NEWS DIGEST IS ITS OWN SERVICE (src/services/news-digest): the daily
 	// fetch, the condensing and the cadence run there, across this daemon's
 	// restarts. The daemon follows the standing digest, translates it into the
 	// frontends' overlay, and passes the dismissal, the refresh and the

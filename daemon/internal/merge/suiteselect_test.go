@@ -11,7 +11,7 @@ import (
 	"zettel/daemon/internal/state/mergestate"
 	testrunv1 "zettel/proto/testrun/v1"
 
-	"zettel/daemon/internal/scriptrunner"
+	"zettel/shared/scriptrunner"
 )
 
 // dropSuite, renameSuite and the edit beside them in the table below change

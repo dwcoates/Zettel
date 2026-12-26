@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/state/faultstate"
+	"zettel/shared/dlog"
 )
 
 // opBriefFault is the operation a brief's own fault records carry.

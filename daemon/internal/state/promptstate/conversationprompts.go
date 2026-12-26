@@ -3,7 +3,7 @@ package promptstate
 import (
 	"time"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // ConversationPrompt is one prompt of a workspace's conversation as a reader of

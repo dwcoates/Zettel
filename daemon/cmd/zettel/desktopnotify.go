@@ -8,12 +8,12 @@ import (
 	"runtime"
 
 	"zettel/daemon/internal/desktopnotify"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/latebound"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/wsm"
 	zettelv1 "zettel/proto/zettel/v1"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // opDesktopNotify is the operation the notifier's boot records carry.

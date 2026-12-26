@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 func TestHoldTargetForSyncIsGrantedOnlyWithNoMergeInFlight(t *testing.T) {

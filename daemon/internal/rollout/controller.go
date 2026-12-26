@@ -3,12 +3,12 @@ package rollout
 import (
 	"sync"
 	"time"
-	"zettel/daemon/internal/changesignal"
+	"zettel/shared/changesignal"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/keyedmutex"
 	"zettel/daemon/internal/rostermirror"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/keyedmutex"
 )
 
 // The controller's operation names. Every logical branch records under one of

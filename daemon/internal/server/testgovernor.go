@@ -7,7 +7,7 @@ import (
 
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // TestGovernor is the switch of the host's test CPU governor

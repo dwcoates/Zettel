@@ -8,7 +8,7 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/integration/harness"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // adopted_turns_test.go: at EVERY adoption the daemon compares the

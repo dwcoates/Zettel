@@ -1,9 +1,9 @@
 package sidebar
 
 import (
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // Arranged answers the registry's arrangement for an agent: every repository

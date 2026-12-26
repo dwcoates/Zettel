@@ -7,12 +7,12 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/state/workspacestate/workspacestatetest"
 	"zettel/daemon/internal/workspaceapi"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 var now = time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC)

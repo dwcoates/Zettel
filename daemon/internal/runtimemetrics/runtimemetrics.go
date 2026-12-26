@@ -14,10 +14,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/gitmetrics"
-	"zettel/daemon/internal/powerlabels"
-	"zettel/daemon/internal/restarttiming"
+	"zettel/shared/dlog"
+	"zettel/shared/gitmetrics"
+	"zettel/shared/powerlabels"
+	"zettel/shared/restarttiming"
 
 	"zettel/logging/causelog"
 	"zettel/logging/metrics"

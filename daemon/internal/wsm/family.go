@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"slices"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/sqlrows"
+	"zettel/shared/dlog"
+	"zettel/shared/sqlrows"
 )
 
 // refuseRepositoryLead answers ErrRepositoryLeadStaysOpen when ID leads its

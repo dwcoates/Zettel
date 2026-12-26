@@ -5,8 +5,8 @@ import (
 
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sessionwatcher"
+	"zettel/shared/ids"
 )
 
 // terminalFooter records every terminal handed to the footer.

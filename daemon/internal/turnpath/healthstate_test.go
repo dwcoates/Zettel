@@ -6,10 +6,10 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/health"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/turnpath"
 	"zettel/daemon/internal/wsm"
+	"zettel/shared/ids"
 )
 
 // rowReads is a state client that answers one row, or REFUSAL.

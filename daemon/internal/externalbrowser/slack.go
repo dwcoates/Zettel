@@ -6,7 +6,7 @@ import (
 	"regexp"
 	"strings"
 
-	"zettel/daemon/internal/usersetup"
+	"zettel/shared/usersetup"
 )
 
 // A SLACK LINK OPENS IN THE SLACK APP, NEVER IN A BROWSER TAB.

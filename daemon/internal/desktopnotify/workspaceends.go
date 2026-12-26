@@ -3,8 +3,8 @@ package desktopnotify
 import (
 	"context"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/ids"
 )
 
 // BannerDropper lets go of one workspace's held banner (Notifier.Drop).

@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"slices"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/logging/logsite"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // EVERY BATCH BEHIND THE HEAD IS REBASED ONTO THE TARGET'S OWN TIP, never onto the

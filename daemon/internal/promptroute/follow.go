@@ -8,7 +8,7 @@ import (
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/followserving"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // ErrServedElsewhere is a call no daemon took: each one asked answered that

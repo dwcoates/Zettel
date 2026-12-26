@@ -62,7 +62,10 @@ unlisted entry to the root or directly to `docs/`.
 
 | Directory (as it is today) | Holds |
 |---|---|
-| `daemon/`, `agent-shim/`, `webapp/`, `lisp/`, `emacs/`, `doom/`, `launcher/`, `metrics/`, `learn/`, `wifi-helper/`, `proto/`, `tree-sitter-tldr/` | one system each, with its tests |
+| `daemon/`, `agent-shim/`, `webapp/`, `lisp/`, `emacs/`, `doom/`, `launcher/`, `metrics/`, `proto/`, `tree-sitter-tldr/` | one system each, with its tests |
+| `src/services/<name>/` | one auxiliary service behind the daemon each, a Go module of its own with its `AGENTS.md`: `chessboard`, `login`, `news-digest`, `resources`, `watcher`, `wifi` (its helper app in `wifi/helper/`), and `learn` |
+| `src/shared/` | the Go module the daemon and the services share |
+| `wifi-helper/` | only the forwarder an older daemon's deploy runs |
 | `agent-shim/` | the shim, the store, the sidecar and the processes beside them, one directory each |
 | `e2e/`, `testdata/` | the end-to-end suite, and the test data several systems share |
 | `testrun/`, `testservice/` | the test runner and the test service |
@@ -95,7 +98,7 @@ moves need a version deployed first.
 
 | Target | Holds |
 |---|---|
-| `src/` | one directory per system: `daemon`, `shim/{claude,lock,vendor-holder}`, `sidecar/claude`, `store`, `webapp`, `emacs/{lisp,init,doom}`, `launcher`, `metrics`, `sockethold`, `proto`, `logging`, `tree-sitter-tldr` |
+| `src/` | one directory per system (`src/services/` and `src/shared/` exist already): `daemon`, `shim/{claude,lock,vendor-holder}`, `sidecar/claude`, `store`, `webapp`, `emacs/{lisp,init,doom}`, `launcher`, `metrics`, `sockethold`, `proto`, `logging`, `tree-sitter-tldr` |
 | `src/services/` | the auxiliary services behind the daemon: `chessboard`, `login`, `news-digest`, `resources`, `watcher`, `wifi` (with `wifi/helper`), `learn` |
 | `tests/` | `e2e`, and `testdata` that belongs to no single system |
 | `tools/` | `build`, `deploy`, `install`, `diagnose`, `lint`, `test`, `lib` |

@@ -13,7 +13,7 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/classifier"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // sentOrigins answers every origin the fake shim was asked to start a turn with.

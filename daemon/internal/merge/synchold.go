@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // This file is the MAIN SYNC'S HOLD on a repository's target: the daemon's

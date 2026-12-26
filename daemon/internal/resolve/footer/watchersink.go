@@ -3,10 +3,10 @@ package footer
 import (
 	"time"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sessionapi"
-	"zettel/daemon/internal/shimapi"
 	conversationv1 "zettel/proto/conversation/v1"
+	"zettel/shared/ids"
+	"zettel/shared/shimapi"
 )
 
 // WatcherSink is what the session watcher tells the footer of one workspace's

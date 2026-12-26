@@ -5,12 +5,12 @@ import (
 	"errors"
 	"time"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/linkstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
+	"zettel/shared/ids"
 )
 
 // The typed refusals the read side answers with. Each is a fact about the
@@ -56,7 +56,7 @@ type Tail interface {
 	// start, in order — row upserts and removals, and on the root feed the held
 	// section's changes — closing only when ctx is cancelled. The reader acks
 	// each publication once it has written it: until then it counts as work
-	// in flight (internal/inflight).
+	// in flight (src/shared/inflight).
 	Publications(ctx context.Context) (<-chan Publication, func())
 	// Token is the watch token this tail answers to.
 	Token() *zettelv1.FeedWatchToken

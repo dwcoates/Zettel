@@ -3,8 +3,8 @@ package main
 import (
 	"fmt"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/logging/profiling"
+	"zettel/shared/dlog"
 )
 
 // startRuntimeProfiling arms the daemon's RUNTIME profiling: bin/profile-zettel.sh

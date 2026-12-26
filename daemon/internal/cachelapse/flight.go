@@ -10,8 +10,8 @@ import (
 	"zettel/daemon/internal/state"
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // NO PARK CUTS A KEEP-ALIVE IN FLIGHT, WHOEVER ASKS FOR IT. The shim refuses a

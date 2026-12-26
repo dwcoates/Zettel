@@ -1,8 +1,8 @@
 package mergeapi
 
 import (
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/mergestate"
+	"zettel/shared/ids"
 )
 
 // DeployJudgment is how the deploy that carried its landings ended.

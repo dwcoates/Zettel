@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/logging/logsite"
+	"zettel/shared/dlog"
 )
 
 func TestTheRedriveMarksAreReadAsTheyWereSet(t *testing.T) {

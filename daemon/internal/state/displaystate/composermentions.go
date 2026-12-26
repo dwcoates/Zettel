@@ -1,7 +1,7 @@
 package displaystate
 
 import (
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // ComposerMentionKind is what a composer mention names.

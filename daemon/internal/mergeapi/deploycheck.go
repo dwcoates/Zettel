@@ -3,8 +3,8 @@ package mergeapi
 import (
 	"fmt"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/deploystate"
+	"zettel/shared/ids"
 )
 
 const (

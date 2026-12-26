@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // oneShotsPlacement files a registered workspace as a one-shot the user

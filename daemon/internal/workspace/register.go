@@ -9,8 +9,6 @@ import (
 	"path/filepath"
 
 	"zettel/daemon/internal/account"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/nameprefix"
 	"zettel/daemon/internal/startsteps"
 	"zettel/daemon/internal/state"
@@ -18,6 +16,8 @@ import (
 	"zettel/daemon/internal/viewapi"
 	"zettel/daemon/internal/wssummary"
 	"zettel/logging/logsite"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // Register records a workspace Emacs announced. It is IDEMPOTENT by normalized

@@ -5,13 +5,13 @@ import (
 	"time"
 
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/state/displaystate"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/rowvalues"
 	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
+	"zettel/shared/ids"
 )
 
 // CreateSpec is a creation request, both forms. Every builder starts from

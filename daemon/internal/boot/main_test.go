@@ -4,7 +4,7 @@ import (
 	"os"
 	"testing"
 
-	"zettel/daemon/internal/tempdirs/tempdirstest"
+	"zettel/shared/tempdirs/tempdirstest"
 )
 
 // TestMain runs this package's tests under ONE exempt temporary root, so the

@@ -3,9 +3,9 @@ package sidebar
 import (
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // A MERGE QUEUE MEMBER'S TIMER COUNTS ITS LABEL (owner ruling, 2026-12-25):

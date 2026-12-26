@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"time"
 
-	"zettel/daemon/internal/ids"
 	zettelv1 "zettel/proto/zettel/v1"
+	"zettel/shared/ids"
 )
 
 // This file is the orchestrator's side of a merge OFF ITS QUEUE (owner

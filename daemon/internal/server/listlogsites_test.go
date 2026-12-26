@@ -14,8 +14,8 @@ import (
 
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/logsites"
+	"zettel/shared/dlog"
 )
 
 // fakeLogSites answers ListLogSites's windows as the test scripts, and

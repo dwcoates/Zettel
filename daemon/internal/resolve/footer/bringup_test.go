@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/health"
-	"zettel/daemon/internal/shimapi"
+	"zettel/shared/shimapi"
 )
 
 func TestABringUpOnARouteNeverSeenIsStarting(t *testing.T) {

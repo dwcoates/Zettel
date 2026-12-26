@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state/deploystate"
@@ -19,21 +18,22 @@ import (
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/visibilitystate"
 	"zettel/daemon/internal/state/workspacestate"
-	"zettel/daemon/internal/tempdirs/tempdirstest"
 	"zettel/daemon/internal/wsm/wsmtest"
 	"zettel/logging/clock/clocktest"
+	"zettel/shared/shimapi"
+	"zettel/shared/tempdirs/tempdirstest"
 
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/bringup"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycle"
 	"zettel/daemon/internal/lifecycle/ordinary"
 	"zettel/daemon/internal/lifecycle/remote"
 	"zettel/daemon/internal/wsm"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // instant is the fixed instant every test's arithmetic starts from: no test in

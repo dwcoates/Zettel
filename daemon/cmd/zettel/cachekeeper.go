@@ -8,8 +8,8 @@ import (
 	"zettel/daemon/internal/deployapi"
 	shimv1 "zettel/proto/shim/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // standDownsFunc adapts a function to the cache keeper's withheld

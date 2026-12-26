@@ -3,7 +3,7 @@ package feed
 import (
 	"testing"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // The accumulators hold exactly what the wire cannot restate. Each resolves on

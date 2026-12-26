@@ -44,24 +44,24 @@ const (
 	// ServiceTests is the test service, which runs every merge gate.
 	ServiceTests = "zettel-tests"
 	// ServicePersistentWifi is the persistent-wifi service
-	// (daemon/cmd/zettel-wifi), which holds the persistent-wifi mode.
+	// (src/services/wifi), which holds the persistent-wifi mode.
 	ServicePersistentWifi = "zettel-wifi"
-	// ServiceWatcher is the Watcher service (daemon/cmd/zettel-watcher),
+	// ServiceWatcher is the Watcher service (src/services/watcher),
 	// which follows GitHub and Slack for workspaces.
 	ServiceWatcher = "zettel-watcher"
-	// ServiceLogin is the Login service (daemon/cmd/zettel-login), which
+	// ServiceLogin is the Login service (src/services/login), which
 	// owns the vendor's login terminal per account root.
 	ServiceLogin = "zettel-login"
 	// ServiceChessboard is the chess board service
-	// (daemon/cmd/zettel-chessboard), which builds and runs the CEE CLI
+	// (src/services/chessboard), which builds and runs the CEE CLI
 	// webapp for the feed's chess boards.
 	ServiceChessboard = "zettel-chessboard"
 	// ServiceNewsDigest is the news digest service
-	// (daemon/cmd/zettel-newsdigest), which makes and stands the daily
+	// (src/services/news-digest), which makes and stands the daily
 	// Claude news digest.
 	ServiceNewsDigest = "zettel-newsdigest"
 	// ServiceResources is the Resource Manager service
-	// (daemon/cmd/zettel-resources): the process collector, the storage
+	// (src/services/resources): the process collector, the storage
 	// sweep and the landed-worktree reaper.
 	ServiceResources = "zettel-resources"
 	// ServiceLauncher is the launcher, Zettel.app (launcher/), which writes

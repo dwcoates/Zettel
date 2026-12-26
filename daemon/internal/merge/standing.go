@@ -4,10 +4,10 @@ import (
 	"context"
 	"time"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/logging/logsite"
+	"zettel/shared/dlog"
 )
 
 // opStanding is the operation every record of the queue's standing is filed

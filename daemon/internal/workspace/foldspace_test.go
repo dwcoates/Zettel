@@ -10,12 +10,12 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/state/workspacestate/workspacestatetest"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // foldRepository folds repository REPO's space through FoldSpace, naming its

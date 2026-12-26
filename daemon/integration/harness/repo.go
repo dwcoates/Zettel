@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"zettel/daemon/integration/fakegit"
-	"zettel/daemon/internal/shellword"
+	"zettel/shared/shellword"
 
 	"google.golang.org/protobuf/proto"
 

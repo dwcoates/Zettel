@@ -5,7 +5,7 @@ import (
 
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 func wrapWifi(v *zettelv1.PersistentWifiState) *zettelv1.WatchDaemonResponse {

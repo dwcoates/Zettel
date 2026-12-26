@@ -3,8 +3,8 @@ package sessionstate
 import (
 	"time"
 
-	"zettel/daemon/internal/ids"
 	conversationv1 "zettel/proto/conversation/v1"
+	"zettel/shared/ids"
 )
 
 // ProjectedColdGate is one workspace's projected cold gate.

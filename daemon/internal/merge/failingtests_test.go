@@ -18,8 +18,8 @@ import (
 	"zettel/daemon/internal/state/promptstate"
 	testrunv1 "zettel/proto/testrun/v1"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/testcases"
+	"zettel/shared/dlog"
 )
 
 // testWorktree is the worktree a test gate run tested, which every

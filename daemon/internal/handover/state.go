@@ -3,8 +3,8 @@ package handover
 import (
 	"context"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/sessionstate"
+	"zettel/shared/ids"
 )
 
 // IntakeStore is the hold on a workspace's intake, taken and let go. The state

@@ -3,7 +3,7 @@ package turnpathtest
 import (
 	"sync"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // Told is every edge the turn path told a component outside it, in the order

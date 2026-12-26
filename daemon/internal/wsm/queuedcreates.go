@@ -6,8 +6,8 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/sqlrows"
+	"zettel/shared/dlog"
+	"zettel/shared/sqlrows"
 )
 
 // queuedCreatesDDL is the layout-86 addition: every create held until the

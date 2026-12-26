@@ -3,8 +3,8 @@ package drain
 import (
 	"time"
 
-	"zettel/daemon/internal/backoff"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/backoff"
+	"zettel/shared/ids"
 )
 
 // ParkRetryCeiling caps the idle sweep's backoff for a workspace whose

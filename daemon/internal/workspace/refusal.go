@@ -8,10 +8,10 @@ import (
 	"zettel/daemon/internal/state/workspacestate"
 	workspacev1 "zettel/proto/workspace/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/envc"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/tempdirs"
+	"zettel/shared/dlog"
+	"zettel/shared/envc"
+	"zettel/shared/ids"
+	"zettel/shared/tempdirs"
 )
 
 // opRefusal is the operation a verb's typed refusal is logged under. A refusal

@@ -13,12 +13,12 @@ import (
 	watcherv1 "zettel/proto/watcher/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/features"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/slacklink"
 	"zettel/daemon/internal/watcherapi"
-	"zettel/daemon/internal/watchkeys"
+	"zettel/shared/dlog"
+	"zettel/shared/features"
+	"zettel/shared/ids"
+	"zettel/shared/slacklink"
+	"zettel/shared/watchkeys"
 )
 
 // The agent API's Slack follows: a workspace's subscription to a Slack

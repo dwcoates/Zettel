@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"zettel/daemon/internal/childproc"
+	"zettel/shared/childproc"
 )
 
 // stableDir is the working directory a serving daemon runs in.

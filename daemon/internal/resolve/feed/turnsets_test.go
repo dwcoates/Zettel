@@ -5,9 +5,9 @@ import (
 	"slices"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/logging/logsite"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // DURABLE TURN SETS (turnsets.go): every set loads through restoreTurnSet.

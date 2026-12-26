@@ -1,7 +1,7 @@
 package hostapi
 
 import (
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // Target is the workspace a banner is posted for: the id its group and its

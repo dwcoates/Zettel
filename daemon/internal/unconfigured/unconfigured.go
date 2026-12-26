@@ -8,7 +8,7 @@ package unconfigured
 import (
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // Gaps is told each unconfigured feature a site meets while it serves one

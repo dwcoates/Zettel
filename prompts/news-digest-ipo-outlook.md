@@ -1,4 +1,4 @@
-<!-- used by: daemon/internal/newsdigest (the news digest's IPO outlook call); placeholders: {{today}}, {{prior}} -->
+<!-- used by: src/services/news-digest/internal/newsdigest (the news digest's IPO outlook call); placeholders: {{today}}, {{prior}} -->
 You keep the "IPO outlook" at the top of a daily Claude news digest: the
 current best guess at when ANTHROPIC and OPENAI each hold their initial public
 offering.

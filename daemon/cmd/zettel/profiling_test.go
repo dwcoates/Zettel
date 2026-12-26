@@ -5,9 +5,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/logging"
 	"zettel/logging/profiling"
+	"zettel/shared/dlog"
 )
 
 func TestRecordProfilingEvent(t *testing.T) {

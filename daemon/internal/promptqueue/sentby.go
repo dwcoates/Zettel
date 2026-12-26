@@ -5,8 +5,8 @@ import (
 	"errors"
 	"fmt"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/state"
+	"zettel/shared/dlog"
 )
 
 // opSentBy is the operation every record of reading a prompt's sender carries.

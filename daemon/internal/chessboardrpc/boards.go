@@ -15,12 +15,12 @@ import (
 	"zettel/proto/chessboard/v1/chessboardv1connect"
 	frontendv1 "zettel/proto/frontend/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/h2cclient"
-	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/servicewatch"
 	"zettel/daemon/internal/unconfigured"
 	"zettel/logging/clock"
+	"zettel/shared/dlog"
+	"zettel/shared/h2cclient"
+	"zettel/shared/inflight"
+	"zettel/shared/servicewatch"
 )
 
 // EnvSocket overrides the service socket's default path, so a test harness
@@ -46,7 +46,7 @@ const (
 const DefaultAskBound = 5 * time.Second
 
 // InspectBound bounds one square click through the service: twice the
-// service's own two-minute bound on a CEE call (internal/chessboard's
+// service's own two-minute bound on a CEE call (src/services/chessboard/internal/chessboard's
 // callTimeout), which a click can spend after the service has started
 // cee-webapp.
 const InspectBound = 4 * time.Minute

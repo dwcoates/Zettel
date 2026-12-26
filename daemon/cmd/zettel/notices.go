@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"sync"
 
-	"zettel/daemon/internal/inflight"
+	"zettel/shared/inflight"
 )
 
 // noticeLifetime runs the notifiers' delivery loops (the merge queue's

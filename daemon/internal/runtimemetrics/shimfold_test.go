@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/powerlabels/powerlabelstest"
-	"zettel/daemon/internal/recordlock"
+	"zettel/shared/dlog"
+	"zettel/shared/powerlabels/powerlabelstest"
+	"zettel/shared/recordlock"
 
 	shimv1 "zettel/proto/shim/v1"
 )

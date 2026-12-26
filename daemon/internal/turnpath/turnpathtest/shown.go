@@ -13,7 +13,7 @@ import (
 	"zettel/protohelpers/rosterwalk"
 
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/protoarm"
+	"zettel/shared/protoarm"
 )
 
 // Shown is what a workspace's views show at one moment, in the words a test

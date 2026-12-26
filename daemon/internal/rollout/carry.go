@@ -12,15 +12,15 @@ import (
 
 	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/state/workspacestate"
-	"zettel/daemon/internal/stateroot"
 	conversationv1 "zettel/proto/conversation/v1"
+	"zettel/shared/stateroot"
 
 	"google.golang.org/protobuf/encoding/protojson"
 
-	"zettel/daemon/internal/atomicfile"
 	"zettel/daemon/internal/bounce"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/atomicfile"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // opCarry is the operation the handover carry records under.

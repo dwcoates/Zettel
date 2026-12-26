@@ -9,14 +9,14 @@ import (
 )
 
 // internalUsersetupDir is the package these rules hold, under the daemon module's root.
-const internalUsersetupDir = "internal/usersetup"
+const internalUsersetupDir = "../src/shared/usersetup"
 
 // TestPairsIsTheOnePairParser pins that every per-user pair variable is read
 // through Pairs: a reader that splits its own pairs would drift from the
 // shared error and trimming rules.
 func TestPairsIsTheOnePairParser(t *testing.T) {
 	sourcescan.InPackage(t, internalUsersetupDir)
-	for _, path := range []string{"../pullrefs/pullrefs.go", "../externalbrowser/slack.go"} {
+	for _, path := range []string{"../../../daemon/internal/pullrefs/pullrefs.go", "../../../daemon/internal/externalbrowser/slack.go"} {
 		t.Run(path, func(t *testing.T) {
 			// Arrange.
 			src, err := repofiles.ReadFile(path) //nolint:gosec // repository source

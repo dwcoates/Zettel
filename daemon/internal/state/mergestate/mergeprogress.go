@@ -3,7 +3,7 @@ package mergestate
 import (
 	"time"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // MergeProgress is one admitted merge's durable progress record.

@@ -5,9 +5,9 @@ import (
 	"errors"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/dlog"
 )
 
 // loggedAtError reports whether the fixture's log carries an ERROR record

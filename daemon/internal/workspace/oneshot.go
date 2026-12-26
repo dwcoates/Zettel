@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"strings"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/prompts"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/dlog"
+	"zettel/shared/prompts"
 )
 
 // The brief names the one-shot decoration reads from the prompts directory AT

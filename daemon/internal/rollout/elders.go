@@ -7,14 +7,14 @@ import (
 	"slices"
 	"sync"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/hostshortage"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/logging/logsite"
+	"zettel/shared/dlog"
+	"zettel/shared/hostshortage"
+	"zettel/shared/ids"
+	"zettel/shared/inflight"
 )
 
 // SEVERAL DAEMONS RUN AT ONCE when a deploy lands while an older daemon still

@@ -7,12 +7,12 @@ import (
 	"strconv"
 	"strings"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ghrefs"
-	"zettel/daemon/internal/headless"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/dlog"
+	"zettel/shared/headless"
+	"zettel/shared/ids"
 )
 
 // A WEB LINK A RESPONSE NAMES IS TITLED BY THE MODEL (owner ruling,

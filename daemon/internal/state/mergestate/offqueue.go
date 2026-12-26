@@ -3,7 +3,7 @@ package mergestate
 import (
 	"time"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // MergeLeftAdopted is the cause an adopted record carried: a merge workspace

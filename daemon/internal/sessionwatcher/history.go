@@ -3,7 +3,7 @@ package sessionwatcher
 import (
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // HISTORY IS LOADED ON A READER'S REQUEST, NEVER BY A WATCH (owner ruling,

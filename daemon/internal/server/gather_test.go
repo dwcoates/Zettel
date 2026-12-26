@@ -18,7 +18,7 @@ import (
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/gather"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // fakeGathers is the gather service: Create submits once to the harness

@@ -8,8 +8,8 @@ import (
 	"sync"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/state/displaystate"
+	"zettel/shared/dlog"
 )
 
 // fakeStore is the durable record, in memory, with injectable failures. The

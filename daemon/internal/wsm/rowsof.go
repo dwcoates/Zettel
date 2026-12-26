@@ -3,8 +3,8 @@ package wsm
 import (
 	"context"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/sqlrows"
+	"zettel/shared/dlog"
+	"zettel/shared/sqlrows"
 )
 
 // rowScanner is one row as a read decodes it: a single-row query's, or one of

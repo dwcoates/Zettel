@@ -9,12 +9,12 @@ import (
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/ctxend"
 	"zettel/daemon/internal/deployapi"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/shimlife"
 	"zettel/logging/clock"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/inflight"
+	"zettel/shared/shimapi"
 )
 
 // DefaultRestartStopBound bounds the ONE stop a restart asks of the shim before

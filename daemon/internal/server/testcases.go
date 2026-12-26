@@ -9,8 +9,8 @@ import (
 
 	testrunv1 "zettel/proto/testrun/v1"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/testcases"
+	"zettel/shared/dlog"
 )
 
 // testcases.go — the workspace's record of its test cases, which `zettel

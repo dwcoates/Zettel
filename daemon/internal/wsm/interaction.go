@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"time"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // This file is the durable half of the user's INTERACTION with a workspace:

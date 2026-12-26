@@ -3,7 +3,7 @@ package cachelapse
 import (
 	"fmt"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // A SMALL CONTEXT IS NOT KEPT WARM (owner requests, 2026-11-26 and

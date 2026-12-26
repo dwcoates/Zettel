@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"errors"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // queueDrainOwedDDL is the layout-94 addition: whether a repository owes the

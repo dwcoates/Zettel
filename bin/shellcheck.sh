@@ -38,6 +38,7 @@ ROOTS=(
     skills/
     tree-sitter-tldr/
     wifi-helper/
+    src/services/wifi/helper/
     agent-shim/claude/shim/test/integration-support/
     .githooks/
     .claude/

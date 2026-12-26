@@ -3,7 +3,7 @@ package mergelogs
 import (
 	"context"
 
-	"zettel/daemon/internal/scriptrunner"
+	"zettel/shared/scriptrunner"
 )
 
 // HookScriptRunner runs one script hook: argv in dir with the options' added

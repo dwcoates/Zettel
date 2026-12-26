@@ -8,10 +8,10 @@ import (
 	"zettel/daemon/internal/promptapi"
 	frontendv1 "zettel/proto/frontend/v1"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergetab"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // conflictHeld starts a merge whose rebase conflicts and holds it in its

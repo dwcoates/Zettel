@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"time"
 
-	"zettel/daemon/internal/restarttiming"
 	zettelv1 "zettel/proto/zettel/v1"
+	"zettel/shared/restarttiming"
 )
 
 // ValidateReportedLatency checks one latency a client reported, answering

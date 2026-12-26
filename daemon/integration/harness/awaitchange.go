@@ -8,11 +8,11 @@ import (
 	"testing"
 
 	"zettel/daemon/integration/grantedclock"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/hostshortage"
 	"zettel/logging/clock"
 	"zettel/logging/kernelevent"
 	"zettel/logging/kernelevent/awaittest"
+	"zettel/shared/dlog"
+	"zettel/shared/hostshortage"
 )
 
 // awaitChange answers true once check holds, checking now and again at every

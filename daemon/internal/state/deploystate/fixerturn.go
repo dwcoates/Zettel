@@ -3,7 +3,7 @@ package deploystate
 import (
 	"errors"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // FixerTurn is one brief the daemon gave a dispatched fixer: the turn it

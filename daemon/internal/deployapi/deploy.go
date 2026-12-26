@@ -5,8 +5,8 @@ import (
 	"fmt"
 
 	"zettel/daemon/internal/bounce"
-	"zettel/daemon/internal/ids"
 	zettelv1 "zettel/proto/zettel/v1"
+	"zettel/shared/ids"
 )
 
 // Component is a deployable part of the stack.

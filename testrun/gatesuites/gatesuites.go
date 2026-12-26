@@ -139,7 +139,20 @@ var lispSuites = []string{"ert", "ert-rules", byteCompile, compiledModules, repo
 var protoScriptSuites = append(append([]string(nil), scriptHarnessSuites...), testrunSuite, shellcheck, repoScans, "proto")
 
 // daemonSuites is what a change to daemon/ selects.
-var daemonSuites = []string{"daemon", "e2e-kit", "e2e", repoScans, manifestsHarness}
+// The resources and Watcher suites hold their services to the daemon's own
+// database schema, so a daemon change selects them too.
+var daemonSuites = []string{"daemon", "resources", "watcher", "e2e-kit", "e2e", repoScans, manifestsHarness}
+
+// serviceSuites is what a change to an auxiliary service of src/services
+// selects: its own suite, the daemon's (whose tests drive the service's real
+// program and server), and the end-to-end suites.
+func serviceSuites(service string) []string {
+	return []string{service, "daemon", "e2e-kit", "e2e", repoScans, manifestsHarness}
+}
+
+// sharedSuites is what a change to src/shared selects: the module's own suite
+// and every consumer's.
+var sharedSuites = []string{"shared", "chessboard", "login", "news-digest", "resources", "watcher", "wifi", "daemon", "e2e-kit", "e2e", repoScans, manifestsHarness}
 
 // daemonBuildSuites is what a change to the daemon's side of what
 // bin/build-frontend.sh puts into the daemon selects: daemon/'s own, and the
@@ -210,7 +223,17 @@ var suiteRules = []suiteRule{
 	{Kind: matchSubtree, Path: "agent-shim/claude/shim-sidecar/", Suites: []string{"sidecar", "e2e", repoScans, manifestsHarness}},
 	{Kind: matchSubtree, Path: "agent-shim/shim-store/", Suites: []string{"store", "e2e", repoScans, manifestsHarness}},
 	// learn, the knowledge graph service: its own suite.
-	{Kind: matchSubtree, Path: "learn/", Suites: []string{"learn", repoScans, manifestsHarness}},
+	{Kind: matchSubtree, Path: "src/services/learn/", Suites: []string{"learn", repoScans, manifestsHarness}},
+	// THE PERSISTENT WI-FI HELPER APP, which its build script's harnesses
+	// check, the signing library's included.
+	{Kind: matchSubtree, Path: "src/services/wifi/helper/", Suites: append(append([]string(nil), scriptHarnessSuites...), shellcheck, repoScans, manifestsHarness)},
+	{Kind: matchSubtree, Path: "src/services/chessboard/", Suites: serviceSuites("chessboard")},
+	{Kind: matchSubtree, Path: "src/services/login/", Suites: serviceSuites("login")},
+	{Kind: matchSubtree, Path: "src/services/news-digest/", Suites: serviceSuites("news-digest")},
+	{Kind: matchSubtree, Path: "src/services/resources/", Suites: serviceSuites("resources")},
+	{Kind: matchSubtree, Path: "src/services/watcher/", Suites: serviceSuites("watcher")},
+	{Kind: matchSubtree, Path: "src/services/wifi/", Suites: serviceSuites("wifi")},
+	{Kind: matchSubtree, Path: "src/shared/", Suites: sharedSuites},
 	// the test service, which runs every merge gate: its own suite.
 	{Kind: matchSubtree, Path: "testservice/", Suites: []string{"testservice", repoScans, manifestsHarness}},
 	// The shim's integration files, and the sidecar's mocked vendor, spawn the
@@ -226,7 +249,7 @@ var suiteRules = []suiteRule{
 	// sidecar, the lock helper, the vendor holder, the test runner, learn and the test service; its TS half is imported by the shim and the
 	// webapp (whose build harness builds the webapp).
 	{Kind: matchSubtree, Path: "agent-shim/logging/", Suites: []string{
-		"logging", "logging-density", "daemon", "store", "sidecar", "lock", "vendor-holder", "sockethold", "learn", "testservice", "shim", "webapp", "webapp-rules", "webapp-webkit", "build-frontend-harness", testrunSuite, "e2e-kit", "e2e", repoScans, personalValuesHarness}},
+		"logging", "logging-density", "daemon", "store", "sidecar", "lock", "vendor-holder", "sockethold", "learn", "shared", "chessboard", "login", "news-digest", "resources", "watcher", "wifi", "testservice", "shim", "webapp", "webapp-rules", "webapp-webkit", "build-frontend-harness", testrunSuite, "e2e-kit", "e2e", repoScans, personalValuesHarness}},
 	// The TLDR-tree grammars: their consumer, the daemon (which parses every
 	// drawn text with tldr through cgo, internal/prose, and holds its reading
 	// to tldr's golden answers), the end-to-end suites whose real daemon serves
@@ -241,10 +264,10 @@ var suiteRules = []suiteRule{
 
 	// THE BRIEFS ARE THE DAEMON'S INPUT, not prose: the daemon composes every
 	// merge and repair prompt from prompts/, its suite pins each brief's
-	// placeholders (internal/prompts), and its integration harness copies them
+	// placeholders (src/shared/prompts), and its integration harness copies them
 	// into every test daemon. A broken placeholder would land untested and then
 	// fail every merge's brief, so prompts/ selects the daemon suite.
-	{Kind: matchSubtree, Path: "prompts/", Suites: []string{"daemon", "e2e"}},
+	{Kind: matchSubtree, Path: "prompts/", Suites: []string{"daemon", "shared", "news-digest", "watcher", "e2e"}},
 
 	// DOCUMENTATION SELECTS ONLY THE REPO SCANS, which hold the root's and
 	// docs/'s entries to their approved list (reposcans/layout_test.go), so a

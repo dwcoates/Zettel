@@ -6,8 +6,8 @@ import (
 
 	frontendv1 "zettel/proto/frontend/v1"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/prose"
+	"zettel/shared/dlog"
 )
 
 // A RESPONSE'S ANSWERS are the prompts whose entries answer its tree's labels:

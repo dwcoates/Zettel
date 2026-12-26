@@ -9,15 +9,15 @@ import (
 
 	"connectrpc.com/connect"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/workspaceapi"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
+	"zettel/shared/ids"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/workspacefind"
+	"zettel/shared/dlog"
 )
 
 // FindWorkspaces answers the registry's agent workspaces, open or closed,

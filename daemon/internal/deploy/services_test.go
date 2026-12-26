@@ -14,17 +14,17 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/tempdirs/tempdirstest"
+	"zettel/shared/tempdirs/tempdirstest"
 
 	"zettel/logging/buildreport"
 	"zettel/logging/clock/clocktest"
 
 	"zettel/daemon/internal/deployprogress"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/features"
 	"zettel/daemon/internal/holderensure"
-	"zettel/daemon/internal/restarttiming"
-	"zettel/daemon/internal/restarttiming/restarttimingtest"
+	"zettel/shared/dlog"
+	"zettel/shared/features"
+	"zettel/shared/restarttiming"
+	"zettel/shared/restarttiming/restarttimingtest"
 )
 
 // fakeServiceManager scripts the service manager. NO TEST EVER REACHES A LIVE

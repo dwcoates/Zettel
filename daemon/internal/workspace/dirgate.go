@@ -8,9 +8,9 @@ import (
 	"os"
 	"path/filepath"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/recordlock"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/recordlock"
 )
 
 // directoryGatesDir is where the workspaces' directory gates are kept, under

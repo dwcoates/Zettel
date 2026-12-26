@@ -146,7 +146,7 @@ func main() { _ = logging.Log() + a.A + data }'
 import "testing"
 
 func TestMain(t *testing.T) {}'
-    write "$root" learn/go.mod 'module zettel/learn
+    write "$root" src/services/learn/go.mod 'module zettel/services/learn
 
 go 1.24.0
 
@@ -155,10 +155,10 @@ require (
 	zettel/proto v0.0.0
 )
 
-replace zettel/proto => ../proto/gen/go
+replace zettel/proto => ../../../proto/gen/go
 
-replace zettel/logging => ../agent-shim/logging/go'
-    write "$root" learn/main.go 'package main
+replace zettel/logging => ../../../agent-shim/logging/go'
+    write "$root" src/services/learn/main.go 'package main
 
 import (
 	"zettel/logging"
@@ -190,9 +190,9 @@ replace zettel/logging => ../logging/go'
 import "zettel/logging"
 
 func main() { _ = logging.Log() }'
-    # The daemon's module holds five commands: the daemon, the persistent-wifi
-    # service, the chess board and news digest services and the Resource
-    # Manager, each importing a package of its own.
+    # The daemon, and each auxiliary service a module of its own importing a
+    # package of its own. The persistent-wifi service also imports the shared
+    # module.
     write "$root" daemon/go.mod 'module zettel/daemon
 
 go 1.24.0'
@@ -201,55 +201,86 @@ go 1.24.0'
 import "zettel/daemon/internal/merge"
 
 func main() { _ = merge.M }'
-    write "$root" daemon/cmd/zettel-wifi/main.go 'package main
-
-import "zettel/daemon/internal/wifi"
-
-func main() { _ = wifi.W }'
-    write "$root" daemon/cmd/zettel-watcher/main.go 'package main
-
-import "zettel/daemon/internal/watch"
-
-func main() { _ = watch.W }'
-    write "$root" daemon/internal/watch/watch.go 'package watch
-
-var W = 1'
-    write "$root" daemon/cmd/zettel-login/main.go 'package main
-
-import "zettel/daemon/internal/loginpty"
-
-func main() { _ = loginpty.L }'
-    write "$root" daemon/internal/loginpty/loginpty.go 'package loginpty
-
-var L = 1'
-    write "$root" daemon/cmd/zettel-chessboard/main.go 'package main
-
-import "zettel/daemon/internal/chessboard"
-
-func main() { _ = chessboard.C }'
-    write "$root" daemon/cmd/zettel-newsdigest/main.go 'package main
-
-import "zettel/daemon/internal/newsdigest"
-
-func main() { _ = newsdigest.N }'
-    write "$root" daemon/internal/newsdigest/newsdigest.go 'package newsdigest
-
-var N = 1'
-    write "$root" daemon/cmd/zettel-resources/main.go 'package main
-
-import "zettel/daemon/internal/resources"
-
-func main() { _ = resources.R }'
     write "$root" daemon/internal/merge/merge.go 'package merge
 
 var M = 1'
-    write "$root" daemon/internal/wifi/wifi.go 'package wifi
+    write "$root" src/shared/go.mod 'module zettel/shared
+
+go 1.24.0'
+    write "$root" src/shared/used/used.go 'package used
+
+var U = 1'
+    write "$root" src/services/wifi/go.mod 'module zettel/services/wifi
+
+go 1.24.0
+
+require zettel/shared v0.0.0
+
+replace zettel/shared => ../../shared'
+    write "$root" src/services/wifi/main.go 'package main
+
+import (
+	"zettel/services/wifi/internal/wifi"
+	"zettel/shared/used"
+)
+
+func main() { _ = wifi.W + used.U }'
+    write "$root" src/services/wifi/internal/wifi/wifi.go 'package wifi
 
 var W = 1'
-    write "$root" daemon/internal/chessboard/chessboard.go 'package chessboard
+    write "$root" src/services/watcher/go.mod 'module zettel/services/watcher
+
+go 1.24.0'
+    write "$root" src/services/watcher/main.go 'package main
+
+import "zettel/services/watcher/internal/watch"
+
+func main() { _ = watch.W }'
+    write "$root" src/services/watcher/internal/watch/watch.go 'package watch
+
+var W = 1'
+    write "$root" src/services/login/go.mod 'module zettel/services/login
+
+go 1.24.0'
+    write "$root" src/services/login/main.go 'package main
+
+import "zettel/services/login/internal/loginpty"
+
+func main() { _ = loginpty.L }'
+    write "$root" src/services/login/internal/loginpty/loginpty.go 'package loginpty
+
+var L = 1'
+    write "$root" src/services/chessboard/go.mod 'module zettel/services/chessboard
+
+go 1.24.0'
+    write "$root" src/services/chessboard/main.go 'package main
+
+import "zettel/services/chessboard/internal/chessboard"
+
+func main() { _ = chessboard.C }'
+    write "$root" src/services/chessboard/internal/chessboard/chessboard.go 'package chessboard
 
 var C = 1'
-    write "$root" daemon/internal/resources/resources.go 'package resources
+    write "$root" src/services/news-digest/go.mod 'module zettel/services/news-digest
+
+go 1.24.0'
+    write "$root" src/services/news-digest/main.go 'package main
+
+import "zettel/services/news-digest/internal/newsdigest"
+
+func main() { _ = newsdigest.N }'
+    write "$root" src/services/news-digest/internal/newsdigest/newsdigest.go 'package newsdigest
+
+var N = 1'
+    write "$root" src/services/resources/go.mod 'module zettel/services/resources
+
+go 1.24.0'
+    write "$root" src/services/resources/main.go 'package main
+
+import "zettel/services/resources/internal/resources"
+
+func main() { _ = resources.R }'
+    write "$root" src/services/resources/internal/resources/resources.go 'package resources
 
 var R = 1'
     printf '.fakegit\n' > "$root/.gitignore"
@@ -335,8 +366,8 @@ test_go_change_in_an_embedded_file_or_the_module_files_changes_the_id() {
         "$root" shim-store proto/gen/go/go.mod
 }
 
-# THE PERSISTENT-WIFI SERVICE IS A COMMAND OF THE DAEMON'S MODULE, and its id
-# is its own package closure: a daemon change the service does not compile from
+# EACH AUXILIARY SERVICE IS A MODULE OF ITS OWN, and its id is its own package
+# closure: a daemon change the service does not compile from
 # must leave the service running through the deploy.
 test_the_persistent_wifi_service_id_is_its_own_closure_and_not_the_daemons() {
     local root; root="$(new_go_fixture)"
@@ -345,32 +376,40 @@ test_the_persistent_wifi_service_id_is_its_own_closure_and_not_the_daemons() {
     assert_edit_effect keeps "go: a change in the daemon's own command keeps the persistent-wifi service's id" \
         "$root" zettel-wifi daemon/cmd/zettel/main.go
     assert_edit_effect changes "go: a change in a package the persistent-wifi service imports changes its id" \
-        "$root" zettel-wifi daemon/internal/wifi/wifi.go
+        "$root" zettel-wifi src/services/wifi/internal/wifi/wifi.go
     assert_edit_effect changes "go: a change in the persistent-wifi service's own command changes its id" \
-        "$root" zettel-wifi daemon/cmd/zettel-wifi/main.go
+        "$root" zettel-wifi src/services/wifi/main.go
     assert_edit_effect keeps "go: a change in a daemon package the news digest service does not import keeps its id" \
         "$root" zettel-newsdigest daemon/internal/merge/merge.go
     assert_edit_effect changes "go: a change in a package the news digest service imports changes its id" \
-        "$root" zettel-newsdigest daemon/internal/newsdigest/newsdigest.go
+        "$root" zettel-newsdigest src/services/news-digest/internal/newsdigest/newsdigest.go
     assert_edit_effect changes "go: a change in the news digest service's own command changes its id" \
-        "$root" zettel-newsdigest daemon/cmd/zettel-newsdigest/main.go
+        "$root" zettel-newsdigest src/services/news-digest/main.go
 }
 
-# THE WATCHER SERVICE IS A COMMAND OF THE DAEMON'S MODULE too, on the same
+test_a_shared_package_redeploys_only_the_services_that_import_it() {
+    local root; root="$(new_go_fixture)"
+    assert_edit_effect changes "go: a change in a shared package a service imports changes its id" \
+        "$root" zettel-wifi src/shared/used/used.go
+    assert_edit_effect keeps "go: a change in a shared package a service does not import keeps its id" \
+        "$root" zettel-login src/shared/used/used.go
+}
+
+# THE WATCHER SERVICE IS A MODULE OF ITS OWN TOO, on the same
 # terms.
 test_the_watcher_service_id_is_its_own_closure_and_not_the_daemons() {
     local root; root="$(new_go_fixture)"
     assert_edit_effect keeps "go: a change in a daemon package the Watcher service does not import keeps its id" \
         "$root" zettel-watcher daemon/internal/merge/merge.go
     assert_edit_effect keeps "go: a change in another service's package keeps the Watcher service's id" \
-        "$root" zettel-watcher daemon/internal/wifi/wifi.go
+        "$root" zettel-watcher src/services/wifi/internal/wifi/wifi.go
     assert_edit_effect changes "go: a change in a package the Watcher service imports changes its id" \
-        "$root" zettel-watcher daemon/internal/watch/watch.go
+        "$root" zettel-watcher src/services/watcher/internal/watch/watch.go
     assert_edit_effect changes "go: a change in the Watcher service's own command changes its id" \
-        "$root" zettel-watcher daemon/cmd/zettel-watcher/main.go
+        "$root" zettel-watcher src/services/watcher/main.go
 }
 
-# THE LOGIN SERVICE IS A COMMAND OF THE DAEMON'S MODULE TOO, and its id is its
+# THE LOGIN SERVICE IS A MODULE OF ITS OWN TOO, and its id is its
 # own package closure: neither the daemon's code nor another service's command
 # redeploys it.
 test_the_login_service_id_is_its_own_closure_and_not_the_daemons() {
@@ -380,14 +419,14 @@ test_the_login_service_id_is_its_own_closure_and_not_the_daemons() {
     assert_edit_effect keeps "go: a change in the daemon's own command keeps the login service's id" \
         "$root" zettel-login daemon/cmd/zettel/main.go
     assert_edit_effect keeps "go: a change in the persistent-wifi service's package keeps the login service's id" \
-        "$root" zettel-login daemon/internal/wifi/wifi.go
+        "$root" zettel-login src/services/wifi/internal/wifi/wifi.go
     assert_edit_effect changes "go: a change in a package the login service imports changes its id" \
-        "$root" zettel-login daemon/internal/loginpty/loginpty.go
+        "$root" zettel-login src/services/login/internal/loginpty/loginpty.go
     assert_edit_effect changes "go: a change in the login service's own command changes its id" \
-        "$root" zettel-login daemon/cmd/zettel-login/main.go
+        "$root" zettel-login src/services/login/main.go
 }
 
-# THE CHESS BOARD SERVICE IS A COMMAND OF THE DAEMON'S MODULE TOO, and its id is
+# THE CHESS BOARD SERVICE IS A MODULE OF ITS OWN TOO, and its id is
 # its own package closure: a change to the daemon, the persistent-wifi service
 # or any package the chess board service does not compile from leaves it
 # running through the deploy.
@@ -396,16 +435,16 @@ test_the_chessboard_service_id_is_its_own_closure_and_not_the_daemons() {
     assert_edit_effect keeps "go: a change in a daemon package the chess board service does not import keeps its id" \
         "$root" zettel-chessboard daemon/internal/merge/merge.go
     assert_edit_effect keeps "go: a change in the persistent-wifi service's package keeps the chess board service's id" \
-        "$root" zettel-chessboard daemon/internal/wifi/wifi.go
+        "$root" zettel-chessboard src/services/wifi/internal/wifi/wifi.go
     assert_edit_effect keeps "go: a change in the daemon's own command keeps the chess board service's id" \
         "$root" zettel-chessboard daemon/cmd/zettel/main.go
     assert_edit_effect changes "go: a change in a package the chess board service imports changes its id" \
-        "$root" zettel-chessboard daemon/internal/chessboard/chessboard.go
+        "$root" zettel-chessboard src/services/chessboard/internal/chessboard/chessboard.go
     assert_edit_effect changes "go: a change in the chess board service's own command changes its id" \
-        "$root" zettel-chessboard daemon/cmd/zettel-chessboard/main.go
+        "$root" zettel-chessboard src/services/chessboard/main.go
 }
 
-# THE RESOURCE MANAGER IS A COMMAND OF THE DAEMON'S MODULE too, and its id is
+# THE RESOURCE MANAGER IS A MODULE OF ITS OWN TOO, and its id is
 # its own package closure: a daemon change the service does not compile from,
 # or a change in another service's command, leaves it running through the
 # deploy.
@@ -416,115 +455,16 @@ test_the_resource_manager_id_is_its_own_closure_and_not_the_daemons() {
     assert_edit_effect keeps "go: a change in the daemon's own command keeps the Resource Manager's id" \
         "$root" zettel-resources daemon/cmd/zettel/main.go
     assert_edit_effect keeps "go: a change in the persistent-wifi service's command keeps the Resource Manager's id" \
-        "$root" zettel-resources daemon/cmd/zettel-wifi/main.go
+        "$root" zettel-resources src/services/wifi/main.go
     assert_edit_effect changes "go: a change in a package the Resource Manager imports changes its id" \
-        "$root" zettel-resources daemon/internal/resources/resources.go
+        "$root" zettel-resources src/services/resources/internal/resources/resources.go
     assert_edit_effect changes "go: a change in the Resource Manager's own command changes its id" \
-        "$root" zettel-resources daemon/cmd/zettel-resources/main.go
-}
-
-# --- several commands of one module, listed together
-
-DAEMON_MODULE_SYSTEMS=(daemon zettel-wifi zettel-watcher zettel-login zettel-chessboard zettel-newsdigest zettel-resources)
-
-# source_sets ROOT REL NAME... — each system's source set, its files sorted.
-source_sets() {
-    local root="$1" rel="$2" name
-    shift 2
-    for name in "$@"; do
-        printf '== %s\n' "$name"
-        deploy_stamp_system_files "$name" "$root" "$rel" | sort || echo "no source set"
-    done
-}
-
-# forbid_go — from here on a call of go fails, and go_was_asked says there was one.
-forbid_go() { rm -f "$TMP/go-asked"; go() { : > "$TMP/go-asked"; return 1; }; }
-go_was_asked() { [ -e "$TMP/go-asked" ]; }
-
-test_go_commands_listed_together_have_the_sets_they_have_alone() {
-    local root rel alone together bad=""
-    for rel in "" module; do
-        root="$(mktemp -d "$TMP/together.XXXXXX")"
-        go_fixture "$root${rel:+/$rel}"
-        alone="$(source_sets "$root" "$rel" "${DAEMON_MODULE_SYSTEMS[@]}")"
-        together="$(deploy_stamp_list_go_together "$root" "$rel" shim webapp "${DAEMON_MODULE_SYSTEMS[@]}" shim-store
-            forbid_go
-            source_sets "$root" "$rel" "${DAEMON_MODULE_SYSTEMS[@]}")"
-        { [ "$(grep -c '^==' <<<"$alone")" -eq 7 ] && [ "$(grep -c 'internal/wifi/wifi.go' <<<"$alone")" -eq 1 ] && [ "$together" = "$alone" ] && ! go_was_asked; } ||
-            bad="$bad [module at '$rel': alone $alone together $together]"
-    done
-    if [ -z "$bad" ]; then
-        pass "go: commands listed together each have the source set they have alone, and go is not asked again"
-    else
-        fail "go: commands listed together each have the source set they have alone, and go is not asked again" "$bad"
-    fi
-}
-
-# Listed in the workspace, the joint listing would count every module as a main
-# one and give each command the go.sum of the modules it imports.
-test_go_commands_listed_together_in_a_workspace_have_the_sets_they_have_alone() {
-    local root alone together
-    root="$(new_go_fixture)"
-    write "$root" proto/gen/go/go.sum ''
-    write "$root" daemon/go.mod 'module zettel/daemon
-
-go 1.24.0
-
-require zettel/proto v0.0.0
-
-replace zettel/proto => ../proto/gen/go'
-    write "$root" daemon/internal/loginpty/loginpty.go 'package loginpty
-
-import "zettel/proto/a"
-
-var L = a.A'
-    alone="$(source_sets "$root" "" daemon zettel-login)"
-    write "$root" go.work 'go 1.24.0
-
-use (
-	./daemon
-	./proto/gen/go
-)'
-    together="$(unset GOWORK; export GOFLAGS=''
-        deploy_stamp_list_go_together "$root" "" daemon zettel-login
-        forbid_go
-        source_sets "$root" "" daemon zettel-login)"
-    if [ "$together" = "$alone" ] && ! go_was_asked && grep -q '^proto/gen/go/a/a.go$' <<<"$together"; then
-        pass "go: a workspace around the module changes no set of the commands listed together"
-    else
-        fail "go: a workspace around the module changes no set of the commands listed together" "alone: $alone" "together: $together"
-    fi
-}
-
-test_a_broken_command_costs_no_other_command_its_source_set() {
-    local root alone together
-    root="$(new_go_fixture)"
-    printf 'package main\n\nimport "zettel/does/not/exist"\n\nfunc main() { exist.X() }\n' > "$root/daemon/cmd/zettel-login/main.go"
-    alone="$(source_sets "$root" "" daemon zettel-login zettel-wifi 2>/dev/null)"
-    together="$(deploy_stamp_list_go_together "$root" "" daemon zettel-login zettel-wifi
-        source_sets "$root" "" daemon zettel-login zettel-wifi 2>/dev/null)"
-    if [ "$together" = "$alone" ] && grep -q 'internal/wifi/wifi.go' <<<"$together" && grep -q '^no source set$' <<<"$together"; then
-        pass "go: a command that cannot be listed leaves the others of its module their own sets"
-    else
-        fail "go: a command that cannot be listed leaves the others of its module their own sets" "alone: $alone" "together: $together"
-    fi
-}
-
-test_only_systems_that_share_a_module_are_listed_together() {
-    local root got
-    root="$(new_go_fixture)"
-    got="$(forbid_go; deploy_stamp_list_go_together "$root" "" daemon shim-store learn shim webapp launcher no-such-system
-        printf '%s' "${#DEPLOY_STAMP_GO_SETS[@]}")"
-    if [ "$got" = 0 ] && ! go_was_asked; then
-        pass "go: a system alone in its module is left to its own listing"
-    else
-        fail "go: a system alone in its module is left to its own listing" "got: $got"
-    fi
+        "$root" zettel-resources src/services/resources/main.go
 }
 
 test_go_target_whose_files_cannot_be_listed_has_no_source_set() {
     local root; root="$(new_go_fixture)"
-    printf 'package main\n\nimport "zettel/does/not/exist"\n\nfunc main() { exist.X() }\n' > "$root/learn/main.go"
+    printf 'package main\n\nimport "zettel/does/not/exist"\n\nfunc main() { exist.X() }\n' > "$root/src/services/learn/main.go"
     if deploy_stamp_system_files learn "$root" "" >/dev/null 2>&1; then
         fail "go: a package that does not build has no source set (the caller treats it as stale)"
     else

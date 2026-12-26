@@ -7,15 +7,15 @@ import (
 	"slices"
 	"testing"
 
-	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
+	"zettel/shared/shimapi"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/storereader"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // storePromptPage is a root page of one prompt AGENT was sent, as the store

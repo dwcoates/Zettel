@@ -9,8 +9,8 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sessionwatcher/watchtest"
+	"zettel/shared/ids"
 )
 
 // ---- a book that answers as shim.v1 says ----

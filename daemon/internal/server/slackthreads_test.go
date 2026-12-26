@@ -12,7 +12,7 @@ import (
 	watcherv1 "zettel/proto/watcher/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/features"
+	"zettel/shared/features"
 )
 
 const slackURL = "https://acme.slack.com/archives/C1/p1730000000123456"

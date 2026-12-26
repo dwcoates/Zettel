@@ -5,9 +5,9 @@ import (
 	"maps"
 	"slices"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/sessionstate"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // A JOINING SUCCESSOR WRITES NOTHING, AND WRITES WHAT IT WITHHELD AT ITS

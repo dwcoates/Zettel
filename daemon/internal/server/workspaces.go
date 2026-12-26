@@ -9,8 +9,8 @@ import (
 	"runtime/debug"
 	"strings"
 	"zettel/daemon/internal/creategate"
-	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/subagentmaker"
+	"zettel/shared/inflight"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
@@ -29,10 +29,10 @@ import (
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/holdfold"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/prioritywire"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // The workspace lifecycle verbs. Every one of them resolves the echoed ref,

@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // askedTogether stands one acquisition for each of WORKSPACES in S's line, as

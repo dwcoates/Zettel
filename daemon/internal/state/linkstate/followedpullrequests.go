@@ -1,7 +1,7 @@
 package linkstate
 
 import (
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // This file is how a FOLLOWER LEARNS ITS FOLLOWED WORKSPACE'S PULL REQUESTS:

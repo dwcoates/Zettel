@@ -19,7 +19,7 @@
 // NOTICES NEVER PILE UP: each subscriber holds at most one untold notice per
 // followed workspace, recorded durably (wsm UntoldWorkspaceNotice), and the
 // next edge supersedes it and says its changes again first
-// (internal/untoldnotice, the supersession the merge queue notifier shares).
+// (src/shared/untoldnotice, the supersession the merge queue notifier shares).
 // A busy subscriber was otherwise told each edge as its own turn, frozen at
 // its submission, long after the workspace moved on (2026-10-22: nine
 // standing for one subscriber, one telling a closed workspace "open, running
@@ -47,11 +47,11 @@ import (
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/briefprompt"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ghrefs"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/noticeloop"
-	"zettel/daemon/internal/untoldnotice"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/untoldnotice"
 )
 
 // op is the operation every record of this package carries.

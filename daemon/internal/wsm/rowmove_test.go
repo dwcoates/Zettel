@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // opTestMove is the operation these passes record under.

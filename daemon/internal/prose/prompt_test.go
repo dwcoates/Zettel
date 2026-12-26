@@ -7,7 +7,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 
 	frontendv1 "zettel/proto/frontend/v1"
 )

@@ -10,8 +10,8 @@ import (
 	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/prose"
+	"zettel/shared/dlog"
 )
 
 // retiredTextTag is frontend.v1.FeedTextBlock's retired `text` field: the raw

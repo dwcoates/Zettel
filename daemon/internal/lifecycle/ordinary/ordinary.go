@@ -18,7 +18,7 @@ import (
 
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // GateRaiser raises the cold gate of an ordinary workspace from the facts its

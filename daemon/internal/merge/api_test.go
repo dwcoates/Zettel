@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"zettel/daemon/internal/prompts"
+	"zettel/shared/prompts"
 )
 
 // TestBriefsFromIsLoudAboutAMissingBrief covers the brief contract: a missing

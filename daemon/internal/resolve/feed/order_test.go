@@ -14,7 +14,7 @@ import (
 
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/feedorder"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // ---- helpers: entries stated at a conversation place ----

@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // A MERGE WHOSE WORKSPACE STANDS AT ITS COLD GATE KEEPS ITS PLACE IN LINE

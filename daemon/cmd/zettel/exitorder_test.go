@@ -14,13 +14,13 @@ import (
 	"time"
 
 	"zettel/daemon/internal/boot"
-	"zettel/daemon/internal/daemonaddr"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/features"
 	"zettel/daemon/internal/holderensure"
 	"zettel/daemon/internal/server"
 	"zettel/daemon/internal/wsm"
 	"zettel/logging/profiling"
+	"zettel/shared/daemonaddr"
+	"zettel/shared/dlog"
+	"zettel/shared/features"
 )
 
 // theWholeExit is the daemon's exit written out a second time, by hand, so a

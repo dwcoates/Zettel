@@ -1,9 +1,9 @@
 package topbar
 
 import (
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/shimapi"
 	conversationv1 "zettel/proto/conversation/v1"
+	"zettel/shared/ids"
+	"zettel/shared/shimapi"
 )
 
 // WatcherSink is what the session watcher tells the topbar of one workspace's

@@ -653,7 +653,7 @@ func TestEveryCommitGoesThroughCommitted(t *testing.T) {
 // statement fails here. The follows a reconcile takes (the owned and the
 // followed-workspace ones) are the Watcher's, in watcherstore's follows.go.
 func TestPullRequestSubscriptionsAreInsertedIfAbsentThroughOneHelper(t *testing.T) {
-	sourcescan.InPackage(t, "internal/watcherstore")
+	sourcescan.InPackage(t, "../src/services/watcher/internal/watcherstore")
 	for _, file := range []string{"follows.go"} {
 		t.Run(file, func(t *testing.T) {
 			// Arrange
@@ -678,10 +678,7 @@ var handRolledRef = regexp.MustCompile(`WorkspaceRef\{Id: string\([\w.*()]+\.ID\
 func TestNoDaemonSourceComposesAWorkspaceRefByHand(t *testing.T) {
 	sourcescan.InPackage(t, internalWsmDir)
 	// Arrange: the daemon module's root, two levels above this package.
-	root, err := filepath.Abs(filepath.Join("..", ".."))
-	if err != nil {
-		t.Fatalf("Abs: %v", err)
-	}
+	root := sourcescan.DaemonRoot(t)
 	self, err := filepath.Abs(filepath.Join("..", "state", "workspacestate", "ref.go"))
 	if err != nil {
 		t.Fatalf("Abs: %v", err)
@@ -689,7 +686,7 @@ func TestNoDaemonSourceComposesAWorkspaceRefByHand(t *testing.T) {
 
 	// Act.
 	var found []string
-	err = repofiles.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+	err = sourcescan.WalkTrees(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -732,14 +729,11 @@ const lookupHome = "internal/state/workspacestate/repositoryfind.go"
 func TestNoProductionCodeHandRollsARepositoryLookup(t *testing.T) {
 	sourcescan.InPackage(t, internalWsmDir)
 	// Arrange: the daemon's module root, two directories up.
-	root, err := filepath.Abs(filepath.Join("..", ".."))
-	if err != nil {
-		t.Fatalf("resolve the module root: %v", err)
-	}
+	root := sourcescan.DaemonRoot(t)
 
 	// Act.
 	var offenders []string
-	err = repofiles.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+	err := sourcescan.WalkTrees(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -925,8 +919,8 @@ func TestOwedWorkIsSpelledOnlyByOwedField(t *testing.T) {
 	var offenders []string
 
 	// Act
-	err := repofiles.WalkDir("..", func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") || path == filepath.Join("..", "state", "sessionstate", "sessions.go") {
+	err := sourcescan.WalkTrees(sourcescan.DaemonRoot(t), func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") || path == filepath.Join(sourcescan.DaemonRoot(t), "internal", "state", "sessionstate", "sessions.go") {
 			return err
 		}
 		body, err := repofiles.ReadFile(path)
@@ -995,11 +989,11 @@ func TestNoStoreWriteExpandsASubsection(t *testing.T) {
 func TestNoCallSiteSpellsOutListedOpen(t *testing.T) {
 	sourcescan.InPackage(t, internalWsmDir)
 	// Arrange
-	root := filepath.Join("..", "..")
+	root := sourcescan.DaemonRoot(t)
 	var offenders []string
 
 	// Act
-	err := repofiles.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+	err := sourcescan.WalkTrees(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -1031,11 +1025,11 @@ func TestNoCallSiteSpellsOutListedOpen(t *testing.T) {
 func TestNoCallSiteSpellsOutMergeHidden(t *testing.T) {
 	sourcescan.InPackage(t, internalWsmDir)
 	// Arrange
-	root := filepath.Join("..", "..")
+	root := sourcescan.DaemonRoot(t)
 	var offenders []string
 
 	// Act
-	err := repofiles.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+	err := sourcescan.WalkTrees(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -1097,7 +1091,7 @@ func TestClassificationArmIsNamedOnlyByItsString(t *testing.T) {
 func handRolledNames(t *testing.T, selector string) []string {
 	t.Helper()
 	var offenders []string
-	err := repofiles.WalkDir(filepath.Join("..", ".."), func(path string, d fs.DirEntry, err error) error {
+	err := sourcescan.WalkTrees(sourcescan.DaemonRoot(t), func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -1194,7 +1188,7 @@ func TestNoSourceSpellsASettledMergeByHand(t *testing.T) {
 	var offenders []string
 
 	// Act
-	err := repofiles.WalkDir("..", func(path string, d fs.DirEntry, err error) error {
+	err := sourcescan.WalkTrees(sourcescan.DaemonRoot(t), func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}

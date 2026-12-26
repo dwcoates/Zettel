@@ -9,12 +9,12 @@ import (
 	"path/filepath"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/workspacestate"
-	"zettel/daemon/internal/worktreedir"
 	"zettel/logging/logsite"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/worktreedir"
 )
 
 // usedFile, in a repository's ready directory, is dated each time a workspace's

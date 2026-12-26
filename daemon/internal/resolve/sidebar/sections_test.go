@@ -13,11 +13,11 @@ import (
 	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/repodivergence"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/state/workspacestate/workspacestatetest"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 
 	"google.golang.org/protobuf/proto"
 )

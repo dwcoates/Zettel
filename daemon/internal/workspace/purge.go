@@ -13,9 +13,9 @@ import (
 	"zettel/logging/logsite"
 
 	"zettel/daemon/internal/ctxend"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/logging/clock"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 const opPurge = "daemon.workspace.purge"

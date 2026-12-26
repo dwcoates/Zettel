@@ -2,10 +2,10 @@ package merge
 
 import (
 	"fmt"
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 
-	"zettel/daemon/internal/ids"
 	"zettel/logging/logsite"
+	"zettel/shared/ids"
 )
 
 // This file holds the merge orchestrator's PRE-STATE refusals.

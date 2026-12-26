@@ -7,7 +7,7 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // THE INGRESS PROMPTS (frontend.v1 HeldIngressPrompt): prompts an editor wrote

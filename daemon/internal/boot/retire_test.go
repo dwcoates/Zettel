@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/ids"
+	"zettel/shared/shimapi"
 )
 
 const opRetire = "daemon.boot.retire_gone_repository"

@@ -1317,7 +1317,7 @@ check_app_build() {
 }
 
 # check_location_permission: the helper's own scan names its standing
-# (wifi-helper/main.swift); only "authorized" names networks.
+# (src/services/wifi/helper/main.swift); only "authorized" names networks.
 check_location_permission() {
   local e="$1" app out standing
   app="$(app_path "$e")"
@@ -1343,7 +1343,7 @@ check_location_permission() {
 # check_signing_identity: the login keychain holds a code-signing identity
 # named NAME. It is self-signed, so macOS never calls it valid; a signature
 # made with it still names its certificate, which is what keeps a rebuilt
-# app's Location Services permission (wifi-helper/build.sh). An identity the
+# app's Location Services permission (src/services/wifi/helper/build.sh). An identity the
 # user names (ZETTEL_SIGNING_IDENTITY, lib-signing.sh) is theirs, so a missing
 # one is never made.
 check_signing_identity() {

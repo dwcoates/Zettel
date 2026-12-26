@@ -5,8 +5,8 @@ import (
 	"database/sql"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/sqlrows"
+	"zettel/shared/dlog"
+	"zettel/shared/sqlrows"
 )
 
 // hiddenWithDDL is the layout-165 addition: workspaces.hidden_with, the

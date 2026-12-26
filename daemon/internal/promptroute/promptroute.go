@@ -32,10 +32,10 @@ import (
 	"zettel/proto/zettel/v1/zettelv1connect"
 
 	"zettel/daemon/internal/daemonpeers"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/protoarm"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/protoarm"
 )
 
 const op = "daemon.promptroute"

@@ -8,9 +8,9 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/audiooutput"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/unconfigured/unconfiguredtest"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // fakeBackend records each posted banner and its target, reports the banner

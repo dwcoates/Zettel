@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/gitlayout"
+	"zettel/shared/gitlayout"
 )
 
 // world builds a one-repository fixture rooted at a real directory, because the

@@ -4,8 +4,8 @@ import (
 	"reflect"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 func TestRolloutStateTransitionsRecordTheirBeforeAndAfter(t *testing.T) {

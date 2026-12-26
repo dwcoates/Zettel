@@ -10,13 +10,13 @@ import (
 	"sync"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/lastdaemon/lastdaemontest"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/wsm"
 	"zettel/daemon/internal/wsm/wsmtest"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 const releasedHold = "released a restart hold that no running daemon would have released"

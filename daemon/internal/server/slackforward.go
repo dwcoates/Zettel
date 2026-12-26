@@ -6,9 +6,9 @@ import (
 
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycleconfig"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // THE SLACK FORWARD (zettel.v1.SubmitPromptRequest.slack_forward): the

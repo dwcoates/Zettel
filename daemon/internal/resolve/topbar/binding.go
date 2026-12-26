@@ -3,9 +3,9 @@ package topbar
 import (
 	"zettel/logging/logsite"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/viewbind"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // logOf answers the workspace's logger: its own sink's, or the global sink

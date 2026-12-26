@@ -10,9 +10,7 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/classifier"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lockwatch"
 	"zettel/daemon/internal/paint"
 	"zettel/daemon/internal/promptqueue"
@@ -27,6 +25,8 @@ import (
 	"zettel/daemon/internal/vocab"
 	"zettel/daemon/internal/wsm"
 	"zettel/logging/clock"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // Deps is everything the turn path reaches outside itself. Every field is

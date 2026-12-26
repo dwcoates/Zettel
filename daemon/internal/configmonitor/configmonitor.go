@@ -37,12 +37,12 @@ import (
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/briefprompt"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/noticeloop"
 	"zettel/daemon/internal/unconfigured"
-	"zettel/daemon/internal/usersetup"
 	"zettel/logging/logsite"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/usersetup"
 )
 
 // op is the operation every record of this package carries.

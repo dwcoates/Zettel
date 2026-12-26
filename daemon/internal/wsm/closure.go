@@ -4,7 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"zettel/daemon/internal/sqlrows"
+	"zettel/shared/sqlrows"
 )
 
 // This file is the durable half of a workspace's FINISH RECORD

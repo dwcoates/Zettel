@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"testing"
 	"time"
-	"zettel/daemon/internal/sqlrows"
+	"zettel/shared/sqlrows"
 )
 
 func TestARepositoryWithNoDeployOwesNoDeployCheck(t *testing.T) {

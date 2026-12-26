@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/daemonaddr"
+	"zettel/shared/daemonaddr"
 )
 
 // withFakeGitBinary points the suite's fake git at a stand-in for one test.

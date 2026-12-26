@@ -1,8 +1,8 @@
 package sessionstate
 
 import (
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/rowvalues"
+	"zettel/shared/ids"
 )
 
 // OwedField is OWED as a record field: "none", "compact" or

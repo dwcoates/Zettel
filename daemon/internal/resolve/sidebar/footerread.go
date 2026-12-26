@@ -5,9 +5,9 @@ import (
 
 	frontendv1 "zettel/proto/frontend/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/ladder"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // THE ROSTER READS OF A FOOTER ONLY WHAT IT DRAWS (footerDrawn), in one place

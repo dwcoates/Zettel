@@ -5,9 +5,9 @@ import (
 	"errors"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/shimclient"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 func levelRecords(log *dlog.TestLogger, level string) int {

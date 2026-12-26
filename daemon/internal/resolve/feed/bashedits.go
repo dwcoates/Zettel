@@ -3,9 +3,9 @@ package feed
 import (
 	"fmt"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/linediff"
 	"zettel/daemon/internal/pyedit"
+	"zettel/shared/dlog"
 
 	frontendv1 "zettel/proto/frontend/v1"
 )

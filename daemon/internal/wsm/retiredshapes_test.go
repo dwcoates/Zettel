@@ -9,9 +9,9 @@ import (
 	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedmarker"
 	"zettel/daemon/internal/prose"
+	"zettel/shared/dlog"
 )
 
 // withRetiredBytes appends a length-delimited retired field NUM carrying V to

@@ -5,8 +5,8 @@ import (
 	"time"
 
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/ids"
 	conversationv1 "zettel/proto/conversation/v1"
+	"zettel/shared/ids"
 )
 
 // OutputAddress is where a turn's output lands: the feed resolver draws every

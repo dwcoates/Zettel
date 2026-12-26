@@ -15,18 +15,18 @@ import (
 	"zettel/daemon/internal/bringup"
 	"zettel/daemon/internal/ctxend"
 	"zettel/daemon/internal/deployapi"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lastdaemon"
-	"zettel/daemon/internal/restarttiming"
-	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/shimsocket"
 	"zettel/daemon/internal/startingshim"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/clock"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/restarttiming"
+	"zettel/shared/shimapi"
 )
 
 // sequence is the boot sequence.
@@ -450,7 +450,7 @@ func (s lastBoot) closeMissingDirs(ctx context.Context, log dlog.Logger, workspa
 			continue
 		}
 		// THE IDENTIFIERS GO IN THEIR OWN KEYS, which dlog promotes to
-		// top-level record fields (internal/dlog/record.go reservedKeys), so a
+		// top-level record fields (src/shared/dlog/record.go reservedKeys), so a
 		// reader joins on them rather than digging in context.
 		context := dlog.Context{
 			dlog.KeyWorkspaceID:  string(ws.ID),

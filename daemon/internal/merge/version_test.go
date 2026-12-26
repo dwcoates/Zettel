@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/refusalarm"
 	"zettel/daemon/internal/semver"
 	"zettel/daemon/internal/state/mergestate"
+	"zettel/shared/dlog"
 )
 
 // aSaidLine is a request's say about the version: a changelog line.

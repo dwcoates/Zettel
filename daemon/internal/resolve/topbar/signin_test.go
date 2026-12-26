@@ -3,7 +3,7 @@ package topbar
 import (
 	"testing"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // requestOf is the sign-in request the workspace's last view carries, "" for

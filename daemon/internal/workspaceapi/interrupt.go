@@ -3,7 +3,7 @@ package workspaceapi
 import (
 	"fmt"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // InterruptOutcome is what an interrupt did, which is an ANSWER in every case —

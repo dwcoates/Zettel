@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/onscreenstate"
+	"zettel/shared/ids"
 )
 
 func TestPageVerdict(t *testing.T) {

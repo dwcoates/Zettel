@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/promptapi"
+	"zettel/shared/dlog"
 )
 
 func TestFailureLevel(t *testing.T) {

@@ -17,12 +17,12 @@ import (
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/integration/fakeshim/shimfacts"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/opentabs"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/resolve/topbar"
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/turnpath"
+	"zettel/shared/ids"
 )
 
 // MainAgent is every shim's main agent.

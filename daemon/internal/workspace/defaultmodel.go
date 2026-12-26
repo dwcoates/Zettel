@@ -5,8 +5,8 @@ import (
 	"fmt"
 
 	"zettel/daemon/internal/account"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 const opSetDefaultModel = "daemon.workspace.set_default_model"

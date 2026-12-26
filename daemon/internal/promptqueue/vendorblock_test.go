@@ -7,9 +7,9 @@ import (
 	"time"
 
 	"zettel/daemon/internal/classifier"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
+	"zettel/shared/ids"
 )
 
 // newVendorBlockHarness is the harness whose delivered turns stand in flight

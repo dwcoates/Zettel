@@ -11,8 +11,8 @@ import (
 	"zettel/daemon/internal/state/workspacestate"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/ids"
 	"zettel/logging/clock"
+	"zettel/shared/ids"
 )
 
 // acceptHandedBound bounds an older daemon's announcement of a move to the

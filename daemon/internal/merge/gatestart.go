@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 
 	"zettel/testrun/gatephases"
 )

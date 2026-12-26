@@ -16,10 +16,10 @@ import (
 
 	"zettel/testrun/roster"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/leadlanding"
 	"zettel/daemon/internal/testcases"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // landingBubblesOf answers every landing bubble WS's feed was drawn, in order.

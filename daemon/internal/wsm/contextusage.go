@@ -10,7 +10,7 @@ import (
 
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // workspaceContextUsageDDL is the layout-109 addition: the topbar context

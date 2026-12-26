@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"strconv"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // THE STANDING-STREAM ACCEPTANCE RULE (ARCHITECTURE.md "Standing-stream

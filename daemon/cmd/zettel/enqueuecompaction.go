@@ -7,9 +7,9 @@ import (
 	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/latebound"
 	"zettel/daemon/internal/prompthandler"
+	"zettel/shared/ids"
 )
 
 // enqueuePrompts carries the merge orchestrator's enqueue compaction to the

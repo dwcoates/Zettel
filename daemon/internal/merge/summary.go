@@ -4,13 +4,13 @@ import (
 	"context"
 	"fmt"
 
-	"zettel/daemon/internal/dirpath"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/semver"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
+	"zettel/shared/dirpath"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // Summary implements Orchestrator: each scoped repository's SummaryFacts.

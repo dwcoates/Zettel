@@ -16,8 +16,8 @@ import (
 	"zettel/logging/sockethold"
 	"zettel/logging/sockethold/holdtest"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/server"
+	"zettel/shared/dlog"
 )
 
 // exchangeBound bounds one holder exchange against a holder this test runs,

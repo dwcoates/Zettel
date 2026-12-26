@@ -1,11 +1,11 @@
 package sidebar
 
 import (
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // THE SHOWN SECTION FOLLOWS THE SELECTION. The sidebar shows one of Open,

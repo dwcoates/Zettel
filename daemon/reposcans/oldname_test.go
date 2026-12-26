@@ -28,7 +28,7 @@ const oldNameExempt = "scripts/rename/"
 // may spell the old name: the constant the daemon knows the log files minted
 // under it by. The line is exempt only as written here and only in that file,
 // and the gate fails once it is gone, so the exemption cannot outlive it.
-const oldNameExemptFile = "daemon/internal/dlog/logname.go"
+const oldNameExemptFile = "src/shared/dlog/logname.go"
 
 var oldNameExemptLine = `const formerLogPrefix = "agent` + `-repl-"`
 
@@ -180,8 +180,8 @@ func TestOldNameSites(t *testing.T) {
 		{name: "the one exempt line is not a site", files: map[string]string{oldNameExemptFile: oldNameExemptLine + "\n"}, want: nil},
 		{name: "any other line of the exempt file is a site", files: map[string]string{oldNameExemptFile: "// " + old + "\n" + oldNameExemptLine + " // more\n"},
 			want: []string{oldNameExemptFile + ":1", oldNameExemptFile + ":2"}},
-		{name: "the exempt line in another file is a site", files: map[string]string{"daemon/internal/dlog/sink.go": oldNameExemptLine + "\n"},
-			want: []string{"daemon/internal/dlog/sink.go:1"}},
+		{name: "the exempt line in another file is a site", files: map[string]string{"src/shared/dlog/sink.go": oldNameExemptLine + "\n"},
+			want: []string{"src/shared/dlog/sink.go:1"}},
 		{name: "fetched packages are skipped", files: map[string]string{"node_modules/x/a.js": old + "\n"}, want: nil},
 		{name: "a binary file's bytes are not text", files: map[string]string{"a.bin": old + "\x00"}, want: nil},
 		{name: "a binary file's name is still judged", files: map[string]string{old + ".bin": "\x00"}, want: []string{old + ".bin"}},

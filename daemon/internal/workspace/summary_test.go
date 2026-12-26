@@ -6,8 +6,8 @@ import (
 	"reflect"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/dlog"
 )
 
 // footerSummary is a whole summary of the footer work.

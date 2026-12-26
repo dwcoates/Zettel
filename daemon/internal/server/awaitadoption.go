@@ -3,9 +3,9 @@ package server
 import (
 	"context"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/workspaceapi"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 const opAwaitAdoption = "daemon.server.await_adoption"

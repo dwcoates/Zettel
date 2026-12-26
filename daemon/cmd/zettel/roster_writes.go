@@ -5,12 +5,12 @@ import (
 	"errors"
 	"time"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/latestwrite"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/state/onscreenstate"
 	"zettel/daemon/internal/state/rowvalues"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/ids"
 )
 
 // rosterWrites makes the roster's durable writes off the roster's callers.

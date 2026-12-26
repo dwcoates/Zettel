@@ -5,10 +5,10 @@ import (
 	"os/signal"
 	"syscall"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/goroutinedump"
-	"zettel/daemon/internal/inflight"
 	"zettel/logging/logsite"
+	"zettel/shared/dlog"
+	"zettel/shared/inflight"
 )
 
 // recordGoroutineDump puts a goroutine dump into the run log at ERROR.

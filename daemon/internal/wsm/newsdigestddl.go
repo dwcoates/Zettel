@@ -2,7 +2,7 @@ package wsm
 
 // THE NEWS DIGEST'S TABLES ARE THE DAEMON'S NO LONGER. The digest's durable
 // state lives in the news digest service's own SQLite file
-// (internal/newsdigeststore), which imports these tables once, read-only, the
+// (src/services/news-digest/internal/newsdigeststore), which imports these tables once, read-only, the
 // first time the service starts. They stay in this schema, which is add-only
 // (AGENTS.md, "The wsm schema version goes up only for a breaking table
 // change"), and nothing of the daemon reads or writes them; the editor_instance

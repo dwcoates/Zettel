@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/daemonaddr"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/wsm"
 	"zettel/logging/zettelhome"
+	"zettel/shared/daemonaddr"
+	"zettel/shared/dlog"
 )
 
 // fakeProcessEnv is a process environment that reads GETENV's answers, and

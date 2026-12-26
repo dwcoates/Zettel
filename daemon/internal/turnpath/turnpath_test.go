@@ -25,9 +25,7 @@ import (
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/classifier"
 	"zettel/daemon/internal/commandcatalog/catalogtest"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lockwatch"
 	"zettel/daemon/internal/opentabs"
 	"zettel/daemon/internal/promptqueue"
@@ -42,6 +40,8 @@ import (
 	"zettel/daemon/internal/turnpath/turnpathtest"
 	"zettel/daemon/internal/viewquiet"
 	"zettel/daemon/internal/wsm"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // Each test below names one connection New makes and fails when it is gone.

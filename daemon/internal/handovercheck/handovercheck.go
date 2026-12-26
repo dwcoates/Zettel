@@ -25,11 +25,11 @@
 package handovercheck
 
 import (
-	"zettel/daemon/internal/childproc"
-	"zettel/daemon/internal/procgroup"
-	"zettel/daemon/internal/shorthash"
 	"zettel/logging/childgroup"
 	"zettel/logging/clock"
+	"zettel/shared/childproc"
+	"zettel/shared/procgroup"
+	"zettel/shared/shorthash"
 
 	"archive/tar"
 	"bufio"

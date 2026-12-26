@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"zettel/daemon/internal/envc"
+	"zettel/shared/envc"
 )
 
 func TestInMemoryFromEnv(t *testing.T) {

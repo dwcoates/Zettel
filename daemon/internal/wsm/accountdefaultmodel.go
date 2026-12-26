@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"strings"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // accountDefaultModelsDDL is the layout-84 addition: the model each LOGIN

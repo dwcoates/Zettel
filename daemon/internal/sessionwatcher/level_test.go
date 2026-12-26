@@ -3,8 +3,8 @@ package sessionwatcher
 import (
 	"testing"
 
-	"zettel/daemon/internal/dlog"
 	conversationv1 "zettel/proto/conversation/v1"
+	"zettel/shared/dlog"
 )
 
 // The live-work level (level.go): a shim stamped SESSION_CONTRACT_LIVE_WORK_LEVEL

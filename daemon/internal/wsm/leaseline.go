@@ -10,10 +10,10 @@ import (
 	"sync"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/sqlrows"
 	"zettel/logging/logsite"
+	"zettel/shared/dlog"
+	"zettel/shared/inflight"
+	"zettel/shared/sqlrows"
 )
 
 // LEASES ASKED FOR TOGETHER ARE TAKEN IN ONE TRANSACTION.

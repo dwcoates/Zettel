@@ -13,8 +13,8 @@ import (
 	"context"
 	"errors"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/logging/logsite"
+	"zettel/shared/dlog"
 )
 
 // Is reports whether err is a context ending: context.Canceled or

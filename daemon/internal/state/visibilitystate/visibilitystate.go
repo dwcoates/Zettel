@@ -3,7 +3,7 @@ package visibilitystate
 import (
 	"fmt"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // VisibilityInput is what one workspace's visibility is derived from.

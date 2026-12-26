@@ -8,8 +8,8 @@ import (
 
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/popuprelay"
+	"zettel/shared/dlog"
 )
 
 func popupShow(sidebar, key string) *zettelv1.SidebarPopupToPage {

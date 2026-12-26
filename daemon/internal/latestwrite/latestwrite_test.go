@@ -11,7 +11,7 @@ import (
 	"sync"
 	"testing"
 
-	"zettel/daemon/internal/inflight"
+	"zettel/shared/inflight"
 )
 
 // written is one write the Writer made.

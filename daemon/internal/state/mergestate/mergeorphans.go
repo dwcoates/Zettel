@@ -3,8 +3,8 @@ package mergestate
 import (
 	"time"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/sessionstate"
+	"zettel/shared/ids"
 )
 
 // OrphanedMergeState is what one sweep of the merge state no queue entry

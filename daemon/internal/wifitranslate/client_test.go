@@ -15,8 +15,8 @@ import (
 	"zettel/proto/persistentwifi/v1/persistentwifiv1connect"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/logging/clock/clocktest"
+	"zettel/shared/dlog"
 )
 
 // stubService is a persistent-wifi service whose answers are set by the test.

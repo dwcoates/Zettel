@@ -1,7 +1,7 @@
 package runtimemetrics
 
 import (
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // PageStallCulpritName is the histogram of the pages' main-thread stalls by

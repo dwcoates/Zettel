@@ -11,23 +11,23 @@ import (
 	"time"
 
 	"zettel/daemon/internal/deployapi"
-	"zettel/daemon/internal/shimapi"
-	"zettel/daemon/internal/tempdirs/tempdirstest"
 	"zettel/daemon/internal/wsm/wsmtest"
+	"zettel/shared/shimapi"
+	"zettel/shared/tempdirs/tempdirstest"
 
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/lastdaemon/lastdaemontest"
-	"zettel/daemon/internal/restarttiming/restarttimingtest"
 	"zettel/daemon/internal/shimsocket"
-	"zettel/daemon/internal/stateroot"
 	"zettel/daemon/internal/wsm"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/restarttiming/restarttimingtest"
+	"zettel/shared/stateroot"
 )
 
 // instant is the fixed instant every test stamps with: no test in this package

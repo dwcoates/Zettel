@@ -14,12 +14,12 @@ import (
 	"zettel/proto/zettel/v1/zettelv1connect"
 
 	"zettel/daemon/internal/daemonpeers"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/promptroute"
-	"zettel/daemon/internal/protoarm"
 	"zettel/logging/clock"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/inflight"
+	"zettel/shared/protoarm"
 )
 
 // errPredatesLinkFollowed is the refusal of a daemon whose build knows no

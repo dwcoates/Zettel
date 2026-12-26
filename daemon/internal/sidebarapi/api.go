@@ -4,10 +4,10 @@ import (
 	"strconv"
 	"time"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/ids"
 )
 
 // Registry is the WSM-derived half of the roster: everything the durable

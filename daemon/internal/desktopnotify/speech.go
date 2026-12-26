@@ -13,9 +13,9 @@ import (
 	"time"
 
 	"zettel/daemon/internal/audiooutput"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/standdown"
 	zettelv1 "zettel/proto/zettel/v1"
+	"zettel/shared/dlog"
+	"zettel/shared/standdown"
 )
 
 // opSpeak is the operation a banner's reading aloud carries.

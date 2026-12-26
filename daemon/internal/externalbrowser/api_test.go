@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/externalbrowser"
+	"zettel/shared/dlog"
 )
 
 func TestNewRejectsMissingLogger(t *testing.T) {

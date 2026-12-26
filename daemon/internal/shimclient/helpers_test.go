@@ -15,10 +15,10 @@ import (
 	"syscall"
 	"testing"
 	"time"
-	"zettel/daemon/internal/tempdirs/tempdirstest"
+	"zettel/shared/tempdirs/tempdirstest"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // The helper-process switches. A test spawns THIS test binary as the shim, so

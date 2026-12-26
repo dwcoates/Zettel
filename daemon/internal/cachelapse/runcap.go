@@ -4,11 +4,11 @@ import (
 	"context"
 	"fmt"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/vendorspend"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // A KEEP-ALIVE RUN STOPS AT ITS BREAK-EVEN (owner request, 2026-11-11). A

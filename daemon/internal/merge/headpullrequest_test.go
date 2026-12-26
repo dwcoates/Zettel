@@ -4,9 +4,9 @@ import (
 	"errors"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/linkstate"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // prURL is the url ownedPR stores for pull request N.

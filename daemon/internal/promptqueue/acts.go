@@ -14,10 +14,10 @@ import (
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/bounce"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/holdfold"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sessioncommand"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // SubmitSessionAct sends a session act down the ONE delivery path, so it cannot

@@ -13,9 +13,9 @@ import (
 	"strings"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/inflight"
 	"zettel/logging/clock"
+	"zettel/shared/dlog"
+	"zettel/shared/inflight"
 )
 
 // ErrNotLocal reports a refused bind: the profiling surface exposes goroutine

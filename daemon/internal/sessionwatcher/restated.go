@@ -3,8 +3,8 @@ package sessionwatcher
 import (
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // WHAT CHANGED WHILE NO WATCH STOOD COMES AS `restated` FRAMES (shim.v1

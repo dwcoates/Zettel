@@ -6,14 +6,14 @@ import (
 	"os"
 	"syscall"
 
-	"zettel/daemon/internal/daemonaddr"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/earlystart"
-	"zettel/daemon/internal/envc"
-	"zettel/daemon/internal/scriptrunner"
-	"zettel/daemon/internal/stateroot"
 	"zettel/daemon/internal/userenv"
 	"zettel/logging"
+	"zettel/shared/daemonaddr"
+	"zettel/shared/dlog"
+	"zettel/shared/envc"
+	"zettel/shared/scriptrunner"
+	"zettel/shared/stateroot"
 )
 
 // startAsRecorded becomes the daemon Emacs last recorded for this state root,

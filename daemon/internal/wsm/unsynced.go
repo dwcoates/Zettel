@@ -3,7 +3,7 @@ package wsm
 import (
 	"fmt"
 
-	"zettel/daemon/internal/envc"
+	"zettel/shared/envc"
 )
 
 // EnvTestUnsyncedWrites asks a TEST RUN's daemon to open its state database

@@ -10,8 +10,8 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/prompthandler"
+	"zettel/shared/ids"
 )
 
 // enqueueSubmitter is a prompt handler that answers one outcome and records

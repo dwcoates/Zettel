@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/pageheld"
 	"zettel/daemon/internal/sessionwhy"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // pagesCensus answers a census holding A working, K up for a keep-alive and

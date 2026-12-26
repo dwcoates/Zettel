@@ -5,14 +5,14 @@ import (
 	"errors"
 	"fmt"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/inflight"
 )
 
 // THE STANDING MEDIATORS. The merge queue lead (owner rulings, 2026-11-17):

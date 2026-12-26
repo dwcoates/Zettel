@@ -1,7 +1,7 @@
 package workspacestate
 
 import (
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // MayAct reports whether ASKER may act on the workspace's own work -- land

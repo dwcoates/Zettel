@@ -92,7 +92,7 @@ system_source_file() {
         webapp)                      printf 'webapp/src/main.ts' ;;
         agent-shim/claude/shim)      printf 'agent-shim/claude/shim/src/main.ts' ;;
         launcher)                    printf 'launcher/Sources/Zettel/main.swift' ;;
-        agent-shim/claude/shim-sidecar|agent-shim/shim-store|agent-shim/shim-lock|agent-shim/vendor-holder|learn)
+        agent-shim/claude/shim-sidecar|agent-shim/shim-store|agent-shim/shim-lock|agent-shim/vendor-holder|src/services/*)
                                      printf '%s/main.go' "$1" ;;
     esac
 }
@@ -121,7 +121,7 @@ make_repo() {
              "$root/agent-shim/shim-store" \
              "$root/agent-shim/claude/shim/dist" \
              "$root/agent-shim/claude/shim-sidecar" \
-             "$root/agent-shim/shim-lock" "$root/agent-shim/vendor-holder" "$root/learn" "$root/launcher" \
+             "$root/agent-shim/shim-lock" "$root/agent-shim/vendor-holder" "$root/src/services/learn" "$root/launcher" \
              "$root/webapp/dist" "$root/home/Zettel Home/bin"
     cp "$SCRIPT_UNDER_TEST" "$root/bin/readiness-report.sh"
     cp "$LIB_UNDER_TEST" "$root/bin/lib-deploy-stamp.sh"
@@ -138,7 +138,8 @@ make_repo() {
     # `replace` lines say which modules it compiles from, as the real ones do.
     for d in proto agent-shim/shim-store \
              agent-shim/claude/shim agent-shim/claude/shim-sidecar \
-             agent-shim/shim-lock agent-shim/vendor-holder learn launcher webapp daemon; do
+             agent-shim/shim-lock agent-shim/vendor-holder src/services/learn src/services/chessboard src/services/login src/services/news-digest \
+             src/services/resources src/services/watcher src/services/wifi launcher webapp daemon; do
         f="$(system_source_file "$d")"
         mkdir -p "$(dirname "$root/$f")"
         echo "rev0" > "$root/$f"
@@ -147,7 +148,7 @@ make_repo() {
             : > "$root/launcher/Package.swift"; : > "$root/launcher/Package.resolved"; : > "$root/launcher/Bundle/Info.plist"
         fi
         case "$d" in
-            daemon|agent-shim/shim-store|agent-shim/claude/shim-sidecar|learn)
+            daemon|agent-shim/shim-store|agent-shim/claude/shim-sidecar|src/services/*)
                 printf 'module m\nreplace zettel/proto => %s\n' "$(relpath_to "$d" proto/gen/go)" > "$root/$(go_module_dir "$d")/go.mod"
                 # Only the daemon compiles the test runner's roster in.
                 [ "$d" != daemon ] || printf 'replace zettel/testrun => %s\n' "$(relpath_to "$d" testrun)" >> "$root/daemon/go.mod" ;;
@@ -416,8 +417,8 @@ t_minutes_behind_is_timestamp_delta() {
           "$(git_c "$root" log -1 --format=%H -- webapp proto)"
     touch_system "$root" webapp "webapp change"
     run_report "$root"
-    # The webapp seed is the 6th of 7 seeds and the seeds are an hour apart, so
-    # the new commit (an hour past the 7th) sits exactly 2 hours after it.
+    # The webapp seed is the last but one and the seeds are an hour apart, so
+    # the new commit (an hour past the last) sits exactly 2 hours after it.
     if report_says 'sysmap["webapp"]["minutes_behind"]' "120"; then
         pass "minutes_behind is the commit-timestamp delta between deployed and source"
     else
@@ -483,27 +484,9 @@ t_proto_commit_stales_the_systems_that_compile_from_it() {
     rm -rf "$root"
 }
 
-# --- 7'. go is asked once for a module's commands ---------------------------
-t_go_is_asked_once_for_the_commands_of_one_module() {
-    local root asked; root="$(new_root)"
-    FAKE_GO_LOG="$root/go.log" run_report "$root"
-    asked="$(grep -c 'cmd/zettel' "$root/go.log" || true)"
-    if [ "$RC" -eq 0 ] && [ "$asked" -eq 1 ] &&
-           grep -qxF 'list -deps ./cmd/zettel ./cmd/zettel-wifi ./cmd/zettel-watcher ./cmd/zettel-login ./cmd/zettel-chessboard ./cmd/zettel-newsdigest ./cmd/zettel-resources' "$root/go.log"; then
-        pass "go is asked once for the seven systems that are commands of the daemon's module"
-    else
-        fail "go is asked once for the seven systems that are commands of the daemon's module" \
-             "rc=$RC asked: $(cat "$root/go.log") err: $(cat "$root/err.txt")"
-    fi
-    rm -rf "$root"
-}
-
 # --- 7a. the runner's roster is a daemon build input ------------------------
 # The daemon compiles testrun/roster in (the merge gate's suite selection), so
-# a roster commit stales the daemon and no other system (the fixture's `go list`
-# stub lists a module whole, so the persistent-wifi, Watcher, login and chess board services and the Resource Manager,
-# commands of the daemon's module, read the same here; their own package
-# closures are pinned in test-lib-deploy-stamp.sh). That the rest of
+# a roster commit stales the daemon and no other system. That the rest of
 # testrun/ is no system's input is the package-level closure `go list` makes,
 # pinned against real modules by test-lib-deploy-stamp.sh.
 t_runner_roster_commit_stales_only_the_daemon() {
@@ -1069,7 +1052,6 @@ readiness_group_build_distance() {
 }
 
 readiness_group_inputs() {
-    t_go_is_asked_once_for_the_commands_of_one_module
     t_proto_commit_stales_the_systems_that_compile_from_it
     t_runner_roster_commit_stales_only_the_daemon
     t_proto_review_artifact_commit_stales_nothing

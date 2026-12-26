@@ -4,15 +4,15 @@ import (
 	"context"
 	"fmt"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
+	"zettel/shared/ids"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/inflight"
+	"zettel/shared/dlog"
+	"zettel/shared/inflight"
 )
 
 // fixerStoppedSummary is what the user is told when the lead's fix turn

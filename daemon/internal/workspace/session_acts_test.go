@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/bounce"
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 func TestSetModelGoesThroughTheQueue(t *testing.T) {

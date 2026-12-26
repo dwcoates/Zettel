@@ -41,7 +41,7 @@ Each is stated in an AGENTS.md. This skill names them and points there.
 1. Inventory: the packages that move, their importers, their daemon imports, the tables they read and write, the API verbs that reach them, and their timeouts.
 2. Write the design in `docs/design/protobuf-design/<service>.md`: the service's own API, the host API the daemon serves to it, the public verbs the daemon passes through, the tables it reads or owns, and how it recovers at boot.
 3. Land the protos through `/create-or-update-protobufs`, in the service's own package.
-4. Move the code into `daemon/cmd/zettel-<service>` and its own internal packages. Remove every core proto import from the moved code, rewriting it against the service's own messages. The daemon keeps only the passthrough and its translation.
+4. Move the code into `src/services/<service>/`, a Go module of its own, with its packages under its `internal/`. What it shares with the daemon or another service goes in `src/shared/`. Remove every core proto import from the moved code, rewriting it against the service's own messages. The daemon keeps only the passthrough and its translation.
 5. Wire the service the way the persistent-wifi service is wired:
    - its entry under `services/`
    - its install requirement in `requirements.json` (through `/zettel-install`'s rule that the manifests change with what a machine needs)
@@ -57,10 +57,10 @@ Each is stated in an AGENTS.md. This skill names them and points there.
 ## Worked example
 
 - The persistent-wifi service is the example of the wiring in step 5:
-  - `daemon/cmd/zettel-wifi`
-  - `daemon/internal/persistentwifi`
-  - `daemon/internal/wifirpc`
+  - `src/services/wifi`
+  - `src/services/wifi/internal/persistentwifi`
+  - `daemon/internal/wifirpc` (the daemon's client) and `src/services/wifi/internal/wifirpc` (the server)
   - the record in `docs/design/protobuf-design/persistent-wifi.md` section 15
-  - `daemon/AGENTS.md` section "Persistent wifi is its own service"
-- Its closure still imports `zettel.v1` through `internal/persistentwifi` and `internal/wifirpc`, which breaks the proto contract. That is being fixed, so copy its wiring and not that import.
-- The chess board service is the example whose closure is clean (it imports only its own `chessboard.v1`), and the example of a service with a change watch: `daemon/cmd/zettel-chessboard`, `daemon/internal/chessboard`, the daemon's passthrough `daemon/internal/chessboardrpc`, and the record `docs/design/protobuf-design/chessboard.md`. What every service's command shares is `daemon/internal/servicemain` (listener, build report, metrics logging) and `daemon/internal/h2cserver` (the Connect server over h2c with its drain); a harness starts each over a socket it hands over through `startServiceOnSocket` (`daemon/integration/harness/serviceonsocket.go`).
+  - `src/services/wifi/AGENTS.md`
+- Its closure still imports `zettel.v1` through `src/services/wifi/internal/persistentwifi` and `src/services/wifi/internal/wifirpc`, which breaks the proto contract. That is being fixed, so copy its wiring and not that import.
+- The chess board service is the example whose closure is clean (it imports only its own `chessboard.v1`), and the example of a service with a change watch: `src/services/chessboard`, `src/services/chessboard/internal/chessboard`, the daemon's passthrough `daemon/internal/chessboardrpc`, and the record `docs/design/protobuf-design/chessboard.md`. What every service's command shares is `src/shared/servicemain` (listener, build report, metrics logging) and `src/shared/h2cserver` (the Connect server over h2c with its drain); a harness starts each over a socket it hands over through `startServiceOnSocket` (`daemon/integration/harness/serviceonsocket.go`).

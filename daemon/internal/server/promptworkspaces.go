@@ -11,8 +11,8 @@ import (
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/protoarm"
+	"zettel/shared/ids"
+	"zettel/shared/protoarm"
 )
 
 // PromptWorkspaces sends every named recipient one prompt from the sender's

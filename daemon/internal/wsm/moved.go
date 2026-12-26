@@ -1,8 +1,6 @@
 package wsm
 
 import (
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/sqlrows"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/accountstate"
 	"zettel/daemon/internal/state/deploystate"
@@ -19,6 +17,8 @@ import (
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/visibilitystate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/ids"
+	"zettel/shared/sqlrows"
 )
 
 type (

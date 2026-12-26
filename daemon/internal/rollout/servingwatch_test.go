@@ -6,8 +6,8 @@ import (
 	"sync"
 	"testing"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state"
+	"zettel/shared/ids"
 )
 
 // servingCountDB records every serving read the controller makes, and can

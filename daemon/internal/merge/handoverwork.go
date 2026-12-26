@@ -8,9 +8,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/recordlock"
-	"zettel/daemon/internal/stateroot"
+	"zettel/shared/dlog"
+	"zettel/shared/recordlock"
+	"zettel/shared/stateroot"
 )
 
 // This file is the WORK DIRECTORY of a handover check (handovergate.go), and

@@ -1,4 +1,4 @@
-<!-- used by: daemon/internal/slackwatch (reactions.go, the work directives a fired binding's intake hands its fork); placeholders: {{link}}, {{channel}}, {{ts}}, {{emoji}}, {{subscribed}}, {{pull_requests}}, {{one_shot}} -->
+<!-- used by: src/services/watcher/internal/slackwatch (reactions.go, the work directives a fired binding's intake hands its fork); placeholders: {{link}}, {{channel}}, {{ts}}, {{emoji}}, {{subscribed}}, {{pull_requests}}, {{one_shot}} -->
 These directives are addressed to the forked workspace: the workspace that does the work on a Slack-thread-triggered task. The originating message is {{link}} (channel {{channel}}, ts {{ts}}, trigger :{{emoji}}:).
 {{subscribed}}
 FIRST: make sure you understand the request. The turn you were forked from read the originating thread; read it again (`gns slack convo {{link}} --all --json`) whenever you need more of it.

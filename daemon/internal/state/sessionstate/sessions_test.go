@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 func TestByWorkspace(t *testing.T) {

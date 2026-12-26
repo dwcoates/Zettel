@@ -6,9 +6,9 @@ import (
 	"zettel/daemon/internal/state/displaystate"
 	frontendv1 "zettel/proto/frontend/v1"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // WHAT THIS DAEMON'S OWN WORK RECORDS FOR A WORKSPACE IT RELEASED IS STILL

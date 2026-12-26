@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/features"
+	"zettel/shared/features"
 )
 
 func TestTheWatcherSocketIsASiblingOfTheStateRoot(t *testing.T) {

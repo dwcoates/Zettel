@@ -6,10 +6,10 @@ import (
 	"slices"
 	"testing"
 
-	"zettel/daemon/internal/daemonaddr"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/lastdaemon/lastdaemontest"
+	"zettel/shared/daemonaddr"
+	"zettel/shared/dlog"
 )
 
 func TestEldersOfReadsWhatTheLookFound(t *testing.T) {

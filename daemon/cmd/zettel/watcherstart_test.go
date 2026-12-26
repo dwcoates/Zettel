@@ -7,13 +7,13 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/sessionwatcher"
-	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/workspace"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/shimapi"
 )
 
 // calls records what each party was told, in the order it was told.

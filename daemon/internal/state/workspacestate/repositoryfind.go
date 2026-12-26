@@ -1,7 +1,7 @@
 package workspacestate
 
 import (
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // RepositoryWithID answers the repository in repos whose id is id. It is the

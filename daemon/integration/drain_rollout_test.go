@@ -23,8 +23,8 @@ import (
 	"zettel/daemon/integration/harness"
 	"zettel/daemon/internal/daemonpeers"
 	"zettel/daemon/internal/rollout"
-	"zettel/daemon/internal/stateroot"
 	"zettel/daemon/internal/userenv"
+	"zettel/shared/stateroot"
 
 	"connectrpc.com/connect"
 )

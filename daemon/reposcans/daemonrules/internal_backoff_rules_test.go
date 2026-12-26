@@ -13,7 +13,7 @@ import (
 )
 
 // internalBackoffDir is the package these rules hold, under the daemon module's root.
-const internalBackoffDir = "internal/backoff"
+const internalBackoffDir = "../src/shared/backoff"
 
 // doublingByHand is a wait doubled in place, the shape backoff.Doubling
 // owns: a variable or field whose name says it is a wait. A doubled buffer
@@ -29,12 +29,13 @@ func TestNoDaemonSourceDoublesAWaitByHand(t *testing.T) {
 	var found []string
 
 	// Act
-	err := repofiles.WalkDir("../..", func(path string, entry fs.DirEntry, walkErr error) error {
+	root := sourcescan.DaemonRoot(t)
+	err := sourcescan.WalkTrees(root, func(path string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
 		}
 		if entry.IsDir() || filepath.Ext(path) != ".go" || strings.HasSuffix(path, "_test.go") ||
-			filepath.Dir(path) == filepath.Join("..", "..", internalBackoffDir) {
+			filepath.Dir(path) == filepath.Join(root, internalBackoffDir) {
 			return nil
 		}
 		src, err := repofiles.ReadFile(path)

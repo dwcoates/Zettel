@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/tempdirs/tempdirstest"
 	"zettel/daemon/internal/wsm"
+	"zettel/shared/tempdirs/tempdirstest"
 )
 
 func TestMain(m *testing.M) {

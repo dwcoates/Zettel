@@ -20,16 +20,16 @@ import (
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/chessboardrpc"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lockwatch"
 	"zettel/daemon/internal/paint"
-	"zettel/daemon/internal/publish"
 	"zettel/daemon/internal/pullrefs"
 	"zettel/daemon/internal/resolve/holds"
 	"zettel/daemon/internal/unconfigured"
 	"zettel/daemon/internal/viewquiet"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/publish"
 )
 
 // Resolver is the feed's whole surface: the watcher's sink, the daemon-fact

@@ -1,8 +1,8 @@
 package turnpath
 
 import (
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/opentabs"
+	"zettel/shared/ids"
 )
 
 // shimLoading tells the held section and the roster a bring-up began or

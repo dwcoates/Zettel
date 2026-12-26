@@ -7,8 +7,8 @@ import (
 	"sort"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/sqlrows"
+	"zettel/shared/dlog"
+	"zettel/shared/sqlrows"
 )
 
 // THE LAYOUT-241 STEP FILES EVERY WORKSPACE INTO THE SPACE TREE (stage 1 of

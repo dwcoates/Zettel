@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // This file is the cold mark (workspacestate.Workspace.CacheKnownCold): the turn clock at

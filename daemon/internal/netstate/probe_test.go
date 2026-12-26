@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/envc"
+	"zettel/shared/dlog"
+	"zettel/shared/envc"
 )
 
 func TestHTTPProber(t *testing.T) {

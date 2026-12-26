@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/state/mergestate"
+	"zettel/shared/dlog"
 )
 
 // Status implements Orchestrator.

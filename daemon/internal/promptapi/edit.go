@@ -3,8 +3,8 @@ package promptapi
 import (
 	"fmt"
 
-	"zettel/daemon/internal/ids"
 	conversationv1 "zettel/proto/conversation/v1"
+	"zettel/shared/ids"
 )
 
 // Edit is one standing held-prompt edit, as the host view and the tray state

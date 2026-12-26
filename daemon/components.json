@@ -44,7 +44,6 @@
         "internal/foldsweep",
         "internal/gather",
         "internal/intakegate",
-        "internal/landedbranch",
         "internal/namingdigest",
         "internal/noticeloop",
         "internal/owedworktrees",
@@ -55,18 +54,19 @@
         "internal/revision",
         "internal/signin",
         "internal/skillrefs",
-        "internal/slugrule",
         "internal/subagentmaker",
         "internal/unconfigured",
         "internal/unconfigured/unconfiguredtest",
-        "internal/untoldnotice",
         "internal/workspace",
         "internal/workspaceapi",
         "internal/workspacefind",
         "internal/workspacenotice",
         "internal/workspacesubs",
         "internal/wsedges",
-        "internal/wssummary"
+        "internal/wssummary",
+        "shared/landedbranch",
+        "shared/slugrule",
+        "shared/untoldnotice"
       ]
     },
     "views": {
@@ -87,7 +87,6 @@
         "internal/latestmodel",
         "internal/leadlanding",
         "internal/linediff",
-        "internal/mdfence",
         "internal/mdinline",
         "internal/memorypopup",
         "internal/mergestepword",
@@ -114,7 +113,8 @@
         "internal/tokenusage",
         "internal/viewapi",
         "internal/viewquiet",
-        "internal/vocab"
+        "internal/vocab",
+        "shared/mdfence"
       ]
     },
     "queue": {
@@ -129,10 +129,10 @@
         "internal/promptorigin",
         "internal/promptqueue",
         "internal/promptroute",
-        "internal/prompts",
         "internal/sessioncommand",
         "internal/startslots",
-        "internal/turnlatch"
+        "internal/turnlatch",
+        "shared/prompts"
       ]
     },
     "session": {
@@ -145,27 +145,27 @@
         "internal/detachedkindtest",
         "internal/effortlevel",
         "internal/failureclass",
-        "internal/headless",
         "internal/lifecycle",
         "internal/lifecycle/ordinary",
         "internal/lifecycle/remote",
         "internal/ratelimittest",
         "internal/sessionapi",
-        "internal/sessionlock",
         "internal/sessionwatcher",
         "internal/sessionwatcher/watchtest",
         "internal/sessionwhy",
-        "internal/shimapi",
         "internal/shimclient",
         "internal/shimidentity",
         "internal/shimlife",
         "internal/shimsocket",
-        "internal/standdown",
         "internal/startingshim",
         "internal/storereader",
-        "internal/transportcut",
-        "internal/vendorcall",
-        "internal/zettelsession"
+        "internal/zettelsession",
+        "shared/headless",
+        "shared/sessionlock",
+        "shared/shimapi",
+        "shared/standdown",
+        "shared/transportcut",
+        "shared/vendorcall"
       ]
     },
     "merge": {
@@ -192,7 +192,6 @@
         "internal/bounce",
         "internal/buildid",
         "internal/checkout",
-        "internal/daemonaddr",
         "internal/deploy",
         "internal/deployapi",
         "internal/deployedversion",
@@ -205,13 +204,13 @@
         "internal/lastdaemon/internal/proof",
         "internal/lastdaemon/lastdaemontest",
         "internal/reqmanifest",
-        "internal/rollout"
+        "internal/rollout",
+        "shared/daemonaddr"
       ]
     },
     "state": {
       "about": "The state database: its connection, layout and tables.",
       "packages": [
-        "internal/sqlrows",
         "internal/state",
         "internal/state/accountstate",
         "internal/state/deploystate",
@@ -230,7 +229,8 @@
         "internal/state/workspacestate",
         "internal/statespace",
         "internal/wsm",
-        "internal/wsm/wsmtest"
+        "internal/wsm/wsmtest",
+        "shared/sqlrows"
       ]
     },
     "metrics": {
@@ -242,14 +242,14 @@
         "internal/logsites",
         "internal/metricsapi",
         "internal/metricsquery",
-        "internal/powerlabels",
-        "internal/powerlabels/powerlabelstest",
         "internal/pprofsurface",
         "internal/proflabel",
-        "internal/restarttiming",
-        "internal/restarttiming/restarttimingtest",
         "internal/runtimemetrics",
-        "internal/vendorspend"
+        "internal/vendorspend",
+        "shared/powerlabels",
+        "shared/powerlabels/powerlabelstest",
+        "shared/restarttiming",
+        "shared/restarttiming/restarttimingtest"
       ]
     },
     "host": {
@@ -260,15 +260,14 @@
         "internal/desktopnotify",
         "internal/emacsapp",
         "internal/externalbrowser",
-        "internal/features",
         "internal/ghrefs",
         "internal/gnsauth",
         "internal/hostapi",
-        "internal/hotspotdata",
         "internal/learnclient",
         "internal/slackchannels",
         "internal/userenv",
-        "internal/usersetup"
+        "shared/features",
+        "shared/usersetup"
       ]
     },
     "adapters": {
@@ -278,9 +277,7 @@
         "internal/loginroute",
         "internal/loginrpc",
         "internal/newsdigestfront",
-        "internal/newsdigestrpc",
         "internal/resourcesclient",
-        "internal/resourcesrpc",
         "internal/watcherapi",
         "internal/watcherpass",
         "internal/watcherrpc",
@@ -291,125 +288,84 @@
     "network": {
       "about": "Whether the machine is online.",
       "packages": [
-        "internal/hotspotpace",
         "internal/netstate",
-        "internal/netwatch",
-        "internal/networkapi"
+        "internal/networkapi",
+        "shared/hotspotpace",
+        "shared/netwatch"
       ]
     },
     "foundation": {
       "about": "Leaves every component may import. Imports no component.",
       "packages": [
-        "internal/atomicfile",
-        "internal/backoff",
-        "internal/changesignal",
-        "internal/childproc",
         "internal/ctxend",
-        "internal/dirpath",
-        "internal/diskspace",
-        "internal/dlog",
-        "internal/durationknob",
-        "internal/envc",
         "internal/feedid",
-        "internal/gitclient",
-        "internal/gitlayout",
         "internal/goldenfile",
-        "internal/h2cclient",
-        "internal/h2cclient/h2cclienttest",
-        "internal/h2cclient/h2ctest",
-        "internal/h2cserver",
         "internal/hangup",
-        "internal/heldlistenertest",
-        "internal/hostshortage",
-        "internal/ids",
-        "internal/inflight",
-        "internal/keyedmutex",
         "internal/latebound",
         "internal/notimpl",
-        "internal/outputtext",
-        "internal/pathfollow",
-        "internal/proccpu",
-        "internal/procgroup",
         "internal/promptstage",
-        "internal/protoarm",
-        "internal/publish",
         "internal/ratewindow",
         "internal/recency",
-        "internal/recordlock",
-        "internal/recordlock/locktest",
-        "internal/runecap",
-        "internal/scriptrunner",
         "internal/semver",
-        "internal/servicemain",
-        "internal/shellword",
-        "internal/shorthash",
-        "internal/slacklink",
-        "internal/stateroot",
-        "internal/tempdirs",
-        "internal/tempdirs/tempdirstest",
         "internal/textline",
-        "internal/watchkeys",
-        "internal/worktreedir"
+        "shared/atomicfile",
+        "shared/backoff",
+        "shared/changesignal",
+        "shared/childproc",
+        "shared/dirpath",
+        "shared/diskspace",
+        "shared/dlog",
+        "shared/durationknob",
+        "shared/envc",
+        "shared/gitclient",
+        "shared/gitlayout",
+        "shared/h2cclient",
+        "shared/h2cclient/h2cclienttest",
+        "shared/h2cclient/h2ctest",
+        "shared/h2cserver",
+        "shared/heldlistenertest",
+        "shared/hostshortage",
+        "shared/ids",
+        "shared/inflight",
+        "shared/keyedmutex",
+        "shared/outputtext",
+        "shared/pathfollow",
+        "shared/proccpu",
+        "shared/procgroup",
+        "shared/protoarm",
+        "shared/publish",
+        "shared/recordlock",
+        "shared/recordlock/locktest",
+        "shared/runecap",
+        "shared/scriptrunner",
+        "shared/servicemain",
+        "shared/shellword",
+        "shared/shorthash",
+        "shared/slacklink",
+        "shared/stateroot",
+        "shared/tempdirs",
+        "shared/tempdirs/tempdirstest",
+        "shared/watchkeys",
+        "shared/worktreedir"
       ]
     },
     "service-watcher": {
       "about": "An auxiliary service's own packages.",
       "packages": [
-        "cmd/zettel-watcher",
-        "internal/ghclient",
-        "internal/gnsclient",
-        "internal/prwatch",
-        "internal/slackwatch",
-        "internal/watcherhost",
-        "internal/watcherhost/watcherhosttest",
-        "internal/watcherserver",
-        "internal/watcherstore",
-        "internal/watcherstore/watcherstoretest"
+        "shared/gnsclient"
       ]
     },
     "service-wifi": {
       "about": "An auxiliary service's own packages.",
       "packages": [
-        "cmd/zettel-wifi",
-        "internal/appfreeze",
-        "internal/persistentwifi",
-        "internal/wifiapi",
-        "internal/wifimetrics"
+        "shared/wifiapi"
       ]
     },
     "service-resources": {
       "about": "An auxiliary service's own packages.",
       "packages": [
-        "cmd/zettel-resources",
-        "internal/procmetrics",
-        "internal/storagesweep",
-        "internal/sweepguard",
-        "internal/webfootprint",
-        "internal/worktreereap",
-        "internal/wsrecord"
-      ]
-    },
-    "service-newsdigest": {
-      "about": "An auxiliary service's own packages.",
-      "packages": [
-        "cmd/zettel-newsdigest",
-        "internal/newsdigest",
-        "internal/newsdigeststore"
-      ]
-    },
-    "service-chessboard": {
-      "about": "An auxiliary service's own packages.",
-      "packages": [
-        "cmd/zettel-chessboard",
-        "internal/chessboard",
-        "internal/chessboardmetrics"
-      ]
-    },
-    "service-login": {
-      "about": "An auxiliary service's own packages.",
-      "packages": [
-        "cmd/zettel-login",
-        "internal/loginpty"
+        "shared/procmetrics",
+        "shared/sweepguard"
       ]
     }
   },
@@ -489,7 +445,6 @@
       "internal/turnpath/turnpathtest"
     ],
     "internal/turnpath/turnpathtest": [],
-    "internal/watcherstore/watcherstoretest": [],
     "internal/workspace": [
       "cmd/zettel",
       "integration/harness"
@@ -501,13 +456,13 @@
       "integration/harness",
       "internal/turnpath",
       "internal/turnpath/turnpathtest",
-      "internal/watcherstore/watcherstoretest",
-      "internal/wsm/wsmtest"
+      "internal/wsm/wsmtest",
+      "servicefixture/wsm"
     ],
     "internal/wsm/wsmtest": [
       "cmd/zettel",
       "internal/turnpath/turnpathtest",
-      "internal/watcherstore/watcherstoretest"
+      "servicefixture/wsmtest"
     ]
   },
   "closedButForTests": {
@@ -527,12 +482,6 @@
     "internal/turnpath/turnpathtest": [
       "internal/turnpath"
     ],
-    "internal/watcherstore/watcherstoretest": [
-      "internal/prwatch",
-      "internal/slackwatch",
-      "internal/watcherserver",
-      "internal/watcherstore"
-    ],
     "internal/wsm": [
       "internal/boot",
       "internal/drain",
@@ -541,8 +490,7 @@
       "internal/merge",
       "internal/promptqueue",
       "internal/rollout",
-      "internal/workspace",
-      "internal/wsrecord"
+      "internal/workspace"
     ],
     "internal/wsm/wsmtest": [
       "internal/boot",
@@ -552,8 +500,7 @@
       "internal/merge",
       "internal/promptqueue",
       "internal/rollout",
-      "internal/workspace",
-      "internal/wsrecord"
+      "internal/workspace"
     ]
   },
   "apart": [
@@ -603,7 +550,6 @@
         "internal/watcherpass",
         "internal/revision",
         "internal/bringup",
-        "internal/persistentwifi",
         "internal/netstate",
         "internal/wsm"
       ],
@@ -676,13 +622,13 @@
     "internal/networkapi",
     "internal/promptapi",
     "internal/refusalarm",
-    "internal/restarttiming",
-    "internal/restarttiming/restarttimingtest",
+    "shared/restarttiming",
+    "shared/restarttiming/restarttimingtest",
     "internal/sessionapi",
     "internal/sessioncommand",
-    "internal/shimapi",
+    "shared/shimapi",
     "internal/sidebarapi",
-    "internal/slugrule",
+    "shared/slugrule",
     "internal/state",
     "internal/state/accountstate",
     "internal/state/deploystate",
@@ -701,7 +647,7 @@
     "internal/state/workspacestate",
     "internal/viewapi",
     "internal/watcherapi",
-    "internal/wifiapi",
+    "shared/wifiapi",
     "internal/workspaceapi"
   ]
 }

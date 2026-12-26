@@ -10,9 +10,9 @@ import (
 
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/deployapi"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/shimapi"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/shimapi"
 )
 
 func TestRestartDelegatesToTheRelaunchEngine(t *testing.T) {

@@ -8,7 +8,7 @@ import (
 
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // ReadMergeTestsRunOutput answers the painted output of one settled run of a

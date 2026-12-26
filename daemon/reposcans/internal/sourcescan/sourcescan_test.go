@@ -444,3 +444,32 @@ func TestStringDeclsReadsEverySpelledStringOfThePackage(t *testing.T) {
 		t.Fatalf("StringDecls = %+v, want %+v", got, want)
 	}
 }
+
+func TestDaemonTreesWalksTheSharedModuleAndTheServicesBesideTheDaemon(t *testing.T) {
+	daemon := []string{filepath.Join("repo", "daemon"), filepath.Join("repo", "src", "shared"), filepath.Join("repo", "src", "services")}
+	alone := []string{filepath.Join("repo", "daemon")}
+	unreadable := errors.New("unreadable")
+	tests := []struct {
+		name    string
+		body    string
+		readErr error
+		want    []string
+		wantErr error
+	}{
+		{name: "the daemon's module is walked with what it is built beside", body: daemonModule, want: daemon},
+		{name: "another module is walked alone", body: "module other\n", want: alone},
+		{name: "a directory of no module is walked alone", readErr: fs.ErrNotExist, want: alone},
+		{name: "a go.mod that cannot be read is an error", readErr: unreadable, wantErr: unreadable},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			got, err := daemonTrees(filepath.Join("repo", "daemon"), func(string) ([]byte, error) { return []byte(tt.body), tt.readErr })
+
+			// Assert
+			if !errors.Is(err, tt.wantErr) || !slices.Equal(got, tt.want) {
+				t.Fatalf("daemonTrees = %v, %v; want %v, %v", got, err, tt.want, tt.wantErr)
+			}
+		})
+	}
+}

@@ -8,9 +8,9 @@ import (
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/claudesettings"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/effortlevel"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // THE EFFORT SELECTOR (topbar.proto TopbarEffortSelector; design record

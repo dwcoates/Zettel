@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/promptapi"
-	"zettel/daemon/internal/scriptrunner"
+	"zettel/shared/scriptrunner"
 )
 
 // This file holds the synchronization every fake in the package shares: the

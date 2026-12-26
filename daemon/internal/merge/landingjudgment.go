@@ -6,10 +6,10 @@ import (
 	"slices"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/mergestate"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // This file is HOW A LANDING'S DEPLOY ENDED, told to whoever waits for it. A

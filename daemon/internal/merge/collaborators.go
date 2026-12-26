@@ -11,7 +11,7 @@ import (
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // WHAT A MERGE ASKS OF THE PROMPT QUEUE AND THE VIEWS, each as the few methods

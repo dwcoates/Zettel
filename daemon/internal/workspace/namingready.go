@@ -5,9 +5,9 @@ import (
 	"errors"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/headless"
 	"zettel/logging/clock"
+	"zettel/shared/dlog"
+	"zettel/shared/headless"
 )
 
 // THE NAMING CALL IS READIED WHILE THE USER TYPES. An unnamed create waits for

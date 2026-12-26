@@ -19,8 +19,8 @@ const internalAccountDir = "internal/account"
 // (`SelectedConfigDir != ""`) instead of calling RootFor.
 func TestNoOtherSelectedConfigDirPrecedence(t *testing.T) {
 	sourcescan.InPackage(t, internalAccountDir)
-	root := filepath.Join("..", "..")
-	err := repofiles.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+	root := sourcescan.DaemonRoot(t)
+	err := sourcescan.WalkTrees(root, func(path string, d os.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return err
 		}
@@ -46,8 +46,8 @@ func TestNoOtherSelectedConfigDirPrecedence(t *testing.T) {
 // taking this one.
 func TestNoOtherWorkspaceConfigDirsInterface(t *testing.T) {
 	sourcescan.InPackage(t, internalAccountDir)
-	root := filepath.Join("..", "..")
-	err := repofiles.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+	root := sourcescan.DaemonRoot(t)
+	err := sourcescan.WalkTrees(root, func(path string, d os.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return err
 		}

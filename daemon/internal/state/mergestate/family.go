@@ -3,7 +3,7 @@ package mergestate
 import (
 	"slices"
 
-	idspkg "zettel/daemon/internal/ids"
+	idspkg "zettel/shared/ids"
 )
 
 // LandingCloses answers what a merge of this source closes once it lands,

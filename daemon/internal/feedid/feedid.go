@@ -14,7 +14,7 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // Feed addresses one feed within a workspace: the root feed, one agent's
@@ -36,7 +36,7 @@ type Feed struct {
 }
 
 // LeaseID is the merge lease a merge sub-feed belongs to — an alias of the
-// one spelling in internal/ids, which feedid and wsm share.
+// one spelling in src/shared/ids, which feedid and wsm share.
 type LeaseID = ids.LeaseID
 
 // ShellID is the detached work id a shell sub-feed belongs to — the handle the
@@ -55,7 +55,7 @@ type Ref struct {
 }
 
 // WorkspaceID is the workspace an addressed row belongs to — the same alias
-// of internal/ids that wsm exposes.
+// of src/shared/ids that wsm exposes.
 type WorkspaceID = ids.WorkspaceID
 
 // RowKind is the closed set of row kinds a FeedId can address.

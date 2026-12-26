@@ -6,9 +6,9 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/prose"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // RevisableFinalResponse answers the final response ROW names on the

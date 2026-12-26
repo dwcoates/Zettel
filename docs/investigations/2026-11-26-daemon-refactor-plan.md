@@ -203,6 +203,8 @@ Which core protos each candidate's closure pulls in today, from `go list -deps` 
 
 ### 5.1 Resource Manager (`resourcemanager.v1`) — LANDED
 
+MOVED 2026-12-26: every auxiliary service below now lives in `src/services/<name>/`, a Go module of its own, and what it shares with the daemon in `src/shared/`. The `daemon/cmd/...` paths in the landing records below are where each stood when it landed.
+
 LANDED 2026-11-27 as `daemon/cmd/zettel-resources` (`com.zettel.resources`); the record is `docs/design/protobuf-design/resource-manager.md`. What the inventory settled beyond the bullets below:
 
 - The API also carries the restart windows (`OpenWindow`, `CloseWindow`), since the process collector that measures them moved with it.
@@ -218,7 +220,7 @@ LANDED 2026-11-27 as `daemon/cmd/zettel-resources` (`com.zettel.resources`); the
 
 ### 5.2 Watcher (`watcher.v1`)
 
-LANDED 2026-11-29: `daemon/cmd/zettel-watcher`, `com.zettel.watcher`, behind its own socket holder. It holds `prwatch` (with the GitHub merge-queue and workflow-run follows) and `slackwatch`, keeps its tables in `watcher.db` (`internal/watcherstore`), and reaches the daemon only through `watcher.v1.WatcherHost` (`internal/watcherpass`). Its closure links no core proto, which `daemonrules.TestTheWatcherServiceLinksNoCoreProto` holds. The record is `docs/design/protobuf-design/watcher.md`; the daemon's side is `daemon/AGENTS.md`, "The Watcher is its own service".
+LANDED 2026-11-29: `daemon/cmd/zettel-watcher`, `com.zettel.watcher`, behind its own socket holder. It holds `prwatch` (with the GitHub merge-queue and workflow-run follows) and `slackwatch`, keeps its tables in `watcher.db` (`internal/watcherstore`), and reaches the daemon only through `watcher.v1.WatcherHost` (`internal/watcherpass`). Its closure links no core proto, which `daemonrules.TestTheWatcherServiceLinksNoCoreProto` holds. The record is `docs/design/protobuf-design/watcher.md`; the daemon's side is in `src/services/watcher/AGENTS.md`.
 The plan as first written follows.
 
 
@@ -249,7 +251,7 @@ LANDED 2026-11-27 as `daemon/cmd/zettel-chessboard` (`com.zettel.chessboard`). T
 
 ### 5.5 News digest (`newsdigest.v1`)
 
-Landed 2026-11-27 as `daemon/cmd/zettel-newsdigest` (record: `docs/design/protobuf-design/news-digest-service.md`; wiring: `daemon/AGENTS.md`, "The news digest is its own service").
+Landed 2026-11-27 as `daemon/cmd/zettel-newsdigest` (record: `docs/design/protobuf-design/news-digest-service.md`; wiring: `src/services/news-digest/AGENTS.md`).
 Its closure holds `newsdigest.v1` alone. Settled where the plan was open:
 
 - The service needs no host service: nothing it does reaches the daemon.

@@ -11,7 +11,7 @@ import (
 	"zettel/daemon/internal/viewapi"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // ListRollbackPrompts answers the prompts a rollback can reach, newest first,

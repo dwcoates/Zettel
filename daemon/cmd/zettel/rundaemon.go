@@ -7,8 +7,8 @@ import (
 	"io"
 	"os"
 
-	"zettel/daemon/internal/daemonaddr"
 	"zettel/logging/zettelhome"
+	"zettel/shared/daemonaddr"
 )
 
 // processEnv is what a boot reads and changes of the process it runs in, so a

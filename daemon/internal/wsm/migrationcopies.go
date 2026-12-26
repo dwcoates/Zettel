@@ -9,7 +9,7 @@ import (
 	"sort"
 	"time"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // PRE-MIGRATION COPIES ARE KEPT ONLY WHILE THEY COULD STILL BE RESTORED.

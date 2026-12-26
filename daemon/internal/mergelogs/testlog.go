@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"regexp"
 
-	"zettel/daemon/internal/stateroot"
 	"zettel/logging"
+	"zettel/shared/stateroot"
 )
 
 // This file is a merge's TEST LOG as a link: the token the tests tab serves,

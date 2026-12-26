@@ -14,9 +14,9 @@ import (
 	"zettel/logging/logsite"
 	"zettel/logging/repeats"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/wsm"
 	"zettel/daemon/internal/wsm/wsmtest"
+	"zettel/shared/dlog"
 )
 
 // t0 is the instant every fixture's clock starts at.

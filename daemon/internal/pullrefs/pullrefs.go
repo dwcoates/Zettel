@@ -18,9 +18,9 @@ import (
 	"regexp"
 	"strings"
 
-	"zettel/daemon/internal/dirpath"
 	"zettel/daemon/internal/mdinline"
-	"zettel/daemon/internal/usersetup"
+	"zettel/shared/dirpath"
+	"zettel/shared/usersetup"
 )
 
 // EnvOwners names the GitHub owner of each further account root, as

@@ -3,7 +3,7 @@ package deploystate
 import (
 	"time"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // UndeployedLanding is one landing waiting for the deploy that carries it.

@@ -28,12 +28,12 @@ import (
 	"path/filepath"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/pathfollow"
 	"zettel/daemon/internal/shimsocket"
 	"zettel/logging/clock"
 	"zettel/logging/kernelevent"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/pathfollow"
 )
 
 // Clock is this package's view of time; see zettel/logging/clock.

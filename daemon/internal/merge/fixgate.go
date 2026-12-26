@@ -9,9 +9,9 @@ import (
 	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/leadlanding"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // A MERGE QUEUE LEAD'S BRANCH AT ITS GATE (frontend.v1.FeedFixGate; owner

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"zettel/daemon/internal/mdfence"
+	"zettel/shared/mdfence"
 )
 
 // placeholderLabel is the label repairUnlabeledRoots writes in front of a root

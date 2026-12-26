@@ -14,9 +14,9 @@ import (
 	"zettel/proto/watcher/v1/watcherv1connect"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/watchkeys"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/watchkeys"
 )
 
 // opClient is the operation every failed call to the Watcher records under.

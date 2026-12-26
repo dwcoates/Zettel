@@ -14,9 +14,9 @@ import (
 	"zettel/daemon/internal/deployapi"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/protoarm"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/protoarm"
 )
 
 // Deployer is the daemon's deploy, as the Deploy rpc asks it.

@@ -9,7 +9,7 @@ import (
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/outputtext"
+	"zettel/shared/outputtext"
 )
 
 // The DAEMON-scope fault kinds, spelled exactly as DaemonFault's kind oneof

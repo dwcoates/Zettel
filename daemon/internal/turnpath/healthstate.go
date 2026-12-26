@@ -3,8 +3,8 @@ package turnpath
 import (
 	"context"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/wsm"
+	"zettel/shared/ids"
 )
 
 // HealthState is the state client as the health surface asks it (health.State),

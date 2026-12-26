@@ -15,7 +15,7 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
-	"zettel/daemon/internal/h2cclient/h2ctest"
+	"zettel/shared/h2cclient/h2ctest"
 )
 
 // fakeTests answers each call with what the test set.

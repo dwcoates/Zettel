@@ -5,9 +5,9 @@ import (
 	"errors"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/rowvalues"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // fakeResultWriter records SetResult calls and answers err.

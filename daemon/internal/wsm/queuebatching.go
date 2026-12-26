@@ -9,8 +9,8 @@ import (
 	"slices"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/sqlrows"
+	"zettel/shared/dlog"
+	"zettel/shared/sqlrows"
 )
 
 // queueBatchingDDL is the layout-268 addition: whether a repository's merge

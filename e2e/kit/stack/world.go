@@ -434,7 +434,7 @@ const artifactTailBytes = 2 << 20
 //
 // Every real sink file — the restart-scoped run log and each per-workspace
 // daemon/shim/webapp sink — is created under the state root's logs directory
-// (daemon internal/dlog/sink.go createTarget; the paths inside a workspace's
+// (daemon src/shared/dlog/sink.go createTarget; the paths inside a workspace's
 // .claude/emacs/ are symlinks INTO that directory). The state root is a
 // per-test temp dir the testing package deletes on the way out, so a failure
 // today leaves nothing to read and the next diagnosis has to re-run the test

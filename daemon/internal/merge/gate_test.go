@@ -19,8 +19,8 @@ import (
 	"zettel/testrun/roster"
 	"zettel/testrun/seatwait"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/lifecycleconfig"
+	"zettel/shared/dlog"
 )
 
 // streamingGate scripts one passing gate run that announces each suite.
