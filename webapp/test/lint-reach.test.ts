@@ -1,8 +1,11 @@
 // @vitest-environment node
 /** WHAT THE LINT HOLDS TO BE SEEN OF A FILE BY OTHERS (bin/lint-reach.mjs), one edit at a time. */
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import ts from "typescript";
-import { describe, expect, it } from "vitest";
-import { globalsOf, outsideOf, reached, type FileShape, type Shape } from "../bin/lint-reach.mjs";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { globalsOf, outsideOf, programOf, reached, type FileShape, type Shape } from "../bin/lint-reach.mjs";
 
 const parse = (text: string, name = "a.ts"): ts.SourceFile => ts.createSourceFile(name, text, ts.ScriptTarget.ES2022, true);
 const outside = (text: string, name?: string): string => outsideOf(parse(text, name));
@@ -131,5 +134,213 @@ describe("reached", () => {
 
     // Act / Assert
     expect([...reached(loop("o"), loop("p"), () => false)].sort()).toEqual(["a", "b"]);
+  });
+});
+
+/**
+ * WHAT AN EDIT REACHES IN A REAL PROGRAM: `reached` over the shapes `programOf`
+ * finds before and after it. In the package, `user.ts` calls `mid.ts`, which
+ * calls `leaf.ts`, and `alone.ts` imports nothing.
+ *
+ * Its program is typed over LIB alone, an installed package of a few lines, since
+ * parsing TypeScript's own library is nearly all a small program costs. That a
+ * reached file is then linted, and its error found through real types, is
+ * lint.test.ts's to show.
+ */
+describe("programOf and reached", () => {
+  const LIB = `interface Array<T> { length: number; [n: number]: T }
+interface Boolean {} interface CallableFunction {} interface Function {} interface IArguments {} interface NewableFunction {}
+interface Number {} interface Object {} interface RegExp {} interface String {} interface Promise<T> { then(done: (value: T) => void): void }
+interface Window { name: string }
+declare var window: Window & typeof globalThis;
+declare var Promise: { resolve<T>(value: T): Promise<T> };
+type Partial<T> = { [K in keyof T]?: T[K] };
+type Extract<T, U> = T extends U ? T : never;
+`;
+  const TSCONFIG = { compilerOptions: { target: "ES2022", module: "ESNext", moduleResolution: "Bundler", noLib: true, types: ["lib"], strict: true, noEmit: true }, include: ["src/**/*.ts"] };
+  let base: string;
+  let root: string;
+  const write = (file: string, text: string): void => {
+    mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+    writeFileSync(path.join(root, file), text);
+  };
+  const read = (file: string): string | undefined => {
+    try {
+      return readFileSync(file, "utf8");
+    } catch {
+      return undefined;
+    }
+  };
+  let before: Shape | undefined;
+  /** The files under src/ that what was written since the last call reaches: all of them at the first. */
+  const reach = (): string[] => {
+    const { shape, asksKeys } = programOf(root, read, before);
+    const names = [...reached(before, shape, asksKeys)].filter((name) => name.startsWith("src/")).sort();
+    before = shape;
+    return names;
+  };
+
+  beforeEach(() => {
+    base = mkdtempSync(path.join(tmpdir(), "webapp-lint-reach-"));
+    root = path.join(base, "webapp");
+    before = undefined;
+    write("tsconfig.json", JSON.stringify(TSCONFIG));
+    write("node_modules/@types/lib/index.d.ts", LIB);
+    write("src/leaf.ts", "export function go(): number { return 1; }\n");
+    write("src/mid.ts", 'import { go } from "./leaf";\nexport const relay = () => go();\n');
+    write("src/user.ts", 'import { relay } from "./mid";\nexport function use(): void { relay(); }\n');
+    write("src/alone.ts", "export const x = 1;\n");
+  });
+
+  afterEach(() => {
+    rmSync(base, { recursive: true });
+  });
+
+  const PACKAGE = ["src/alone.ts", "src/leaf.ts", "src/mid.ts", "src/user.ts"];
+
+  it("types the program over its installed library", () => {
+    // Act: a name LIB lacks would be an error of the program.
+    const { program } = programOf(root, read, undefined);
+
+    // Assert
+    expect(ts.getPreEmitDiagnostics(program).map((d) => ts.flattenDiagnosticMessageText(d.messageText, " "))).toEqual([]);
+  });
+
+  it("reaches every file at first, and none when nothing changed since", () => {
+    // Act / Assert
+    expect([reach(), reach()]).toEqual([PACKAGE, []]);
+  });
+
+  it.each<[string, Record<string, string>, string[]]>([
+    ["a changed file alone when what it declares stands", { "src/leaf.ts": "export function go(): number { return 2; }\n" }, ["src/leaf.ts"]],
+    ["a file two imports away when a type changed", { "src/leaf.ts": "export function go(): Promise<number> { return Promise.resolve(1); }\n" }, ["src/leaf.ts", "src/mid.ts", "src/user.ts"]],
+    ["a new file alone", { "src/new.ts": "export {};\n" }, ["src/new.ts"]],
+    ["every file from a new one that declares something global", { "src/script.ts": "var everywhere = 1;\n" }, ["src/alone.ts", "src/leaf.ts", "src/mid.ts", "src/script.ts", "src/user.ts"]],
+    ["every file from a change to the installed library", { "node_modules/@types/lib/index.d.ts": `${LIB}interface Date {}\n` }, PACKAGE],
+  ])("reaches %s", (_what, edit, names) => {
+    // Arrange
+    reach();
+    for (const [file, text] of Object.entries(edit)) write(file, text);
+
+    // Act / Assert
+    expect(reach()).toEqual(names);
+  });
+
+  it("reaches every file when a global is withdrawn from a file that stays", () => {
+    // Arrange
+    write("src/window.ts", "export {};\ndeclare global { interface Window { lintDeps: number } }\n");
+    reach();
+    write("src/window.ts", "export {};\n");
+
+    // Act / Assert
+    expect(reach()).toEqual([...PACKAGE, "src/window.ts"]);
+  });
+
+  /**
+   * What a file declares can stand while what is seen through it changes. In
+   * each case the reader is untouched, still compiles, and leaves a promise
+   * unhandled (or a method unbound, or a value untyped) only since the edit.
+   */
+  const HELD = (go: string): string => `export class Held {\n  private go = ${go};\n  run(): void { void this.go(); }\n}\n`;
+  const NUMBER = "() => 1";
+  const PROMISE = "() => Promise.resolve(1)";
+  it.each<{ how: string; first: Record<string, string>; reader: string; edit: Record<string, string | undefined> }>([
+    {
+      how: "through a file that only names the type",
+      first: { "src/deps.ts": "export interface Deps { go(): void }\n", "src/page.ts": 'import type { Deps } from "./deps";\nexport interface Page { deps: Deps }\n' },
+      reader: 'import type { Page } from "./page";\nexport function use(p: Page): void { p.deps.go(); }\n',
+      edit: { "src/deps.ts": "export interface Deps { go(): Promise<void> }\n" },
+    },
+    {
+      how: "through a private member read by name",
+      first: { "src/held.ts": HELD(NUMBER) },
+      reader: 'import { Held } from "./held";\nexport function use(held: Held): void { held["go"](); }\n',
+      edit: { "src/held.ts": HELD(PROMISE) },
+    },
+    {
+      how: "through a private member another file reads",
+      first: { "src/held.ts": HELD(NUMBER), "src/relay.ts": 'import type { Held } from "./held";\nexport const relay = (h: Held) => h["go"]();\n' },
+      reader: 'import { Held } from "./held";\nimport { relay } from "./relay";\nexport function use(held: Held): void { relay(held); }\n',
+      edit: { "src/held.ts": HELD(PROMISE) },
+    },
+    {
+      how: "through how a member of one type was initialized",
+      first: { "src/held.ts": "export class Held { go = (): void => {}; }\n" },
+      reader: 'import type { Held } from "./held";\nexport const use = (held: Held): (() => void) => held.go;\n',
+      edit: { "src/held.ts": "export class Held { go = function (): void {}; }\n" },
+    },
+    {
+      how: "through a type a global names",
+      first: { "src/deps.ts": "export interface Deps { go(): void }\n", "src/window.ts": 'import type { Deps } from "./deps";\ndeclare global { interface Window { lintDeps: Deps } }\n' },
+      reader: "export function use(win: Window): void { win.lintDeps.go(); }\n",
+      edit: { "src/deps.ts": "export interface Deps { go(): Promise<void> }\n" },
+    },
+    {
+      how: "through a global's keys, by a helper that names neither",
+      first: {
+        "src/deps.ts": "export interface Deps { go(): void }\n",
+        "src/window.ts": 'import type { Deps } from "./deps";\ndeclare global { interface Window { lintDeps: Deps } }\n',
+        "src/pick.ts": "export function pick<T>(from: T, key: Extract<keyof T, `lint${string}`>): T[Extract<keyof T, `lint${string}`>] { return from[key]; }\n",
+      },
+      reader: 'import { pick } from "./pick";\nexport function use(key: Extract<keyof Window, `lint${string}`>): void { pick(window, key).go(); }\n',
+      edit: { "src/deps.ts": "export interface Deps { go(): Promise<void> }\n" },
+    },
+    {
+      how: "through a file outside the package",
+      first: { "../shared.ts": "export interface Deps { go(): void }\n", "src/page.ts": 'import type { Deps } from "../../shared";\nexport interface Page { deps: Deps }\n' },
+      reader: 'import type { Page } from "./page";\nexport function use(p: Page): void { p.deps.go(); }\n',
+      edit: { "../shared.ts": "export interface Deps { go(): Promise<void> }\n" },
+    },
+    {
+      how: "through an import that another file now answers",
+      first: { "src/spot.ts": "export const go = (): number => 1;\n", "src/spot/index.ts": "export const go = (): Promise<number> => Promise.resolve(1);\n", "src/pass.ts": 'export { go } from "./spot";\n' },
+      reader: 'import { go } from "./pass";\nexport function use(): void { go(); }\n',
+      edit: { "src/spot.ts": undefined },
+    },
+    {
+      how: "through a file that is gone",
+      first: { "src/spot.ts": "export const go = (): number => 1;\n", "src/pass.ts": 'export { go } from "./spot";\n' },
+      reader: 'import { go } from "./pass";\nexport const use = (): number => go();\n',
+      edit: { "src/spot.ts": undefined },
+    },
+  ])("reaches an untouched file $how, and none that imports nothing", ({ how, first, reader, edit }) => {
+    // Arrange
+    for (const [file, text] of Object.entries(first)) write(file, text);
+    write("src/reader.ts", reader);
+    reach();
+    for (const [file, text] of Object.entries(edit)) {
+      if (text === undefined) rmSync(path.join(root, file));
+      else write(file, text);
+    }
+
+    // Act
+    const names = reach();
+
+    // Assert: a helper that takes a type parameter's keys may see the global from any file.
+    expect([names.includes("src/reader.ts"), names.includes("src/alone.ts")]).toEqual([true, how.includes("a global's keys")]);
+  });
+
+  /**
+   * `alone.ts` neither imports nor names what the global adds, so it is reached
+   * only when some file may see the global by its keys.
+   */
+  it.each([
+    ["not when no file asks for keys", "export type Keys = keyof { a: 1 };\n", false],
+    ["when one asks for those of a window", "export type Keys = keyof typeof window;\n", true],
+    ["when one asks for those of a type that wraps it", "export type Keys = keyof Partial<Window>;\n", true],
+    ["when one asks for those of a type that extends it", "interface Mine extends Window { a: 1 }\nexport type Keys = keyof Mine;\n", true],
+    ["when one asks for those of a type parameter", "export type Keys<T> = keyof T;\n", true],
+    ["when one asks for those of what wraps a type parameter", "export type Keys<T> = keyof Partial<T>;\n", true],
+    ["when one walks the keys of a type parameter", "export function walk<T extends object>(from: T): void { for (const key in from) void key; }\n", true],
+  ])("reaches every file from what a global names %s", (_when, keys, every) => {
+    // Arrange
+    write("src/deps.ts", "export interface Deps { go(): void }\n");
+    write("src/window.ts", 'import type { Deps } from "./deps";\ndeclare global { interface Window { lintDeps: Deps } }\n');
+    write("src/keys.ts", keys);
+    reach();
+    write("src/deps.ts", "export interface Deps { go(): Promise<void> }\n");
+
+    // Act / Assert
+    expect(reach().includes("src/alone.ts")).toBe(every);
   });
 });

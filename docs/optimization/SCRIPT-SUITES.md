@@ -684,10 +684,30 @@ The list:
    size outlived their files. The boot's teardown now ends its own, and each file
    starts from a page torn down.
 
-Measured and left alone: `test/lint.test.ts`, with `lint-reach`, uses 40.2 CPU-s in
-25.3 s, on 1.6 cores where its unit holds one (2026-12-24, load about 19). It runs
-again only when the lint's own scripts or settings change, which 3 of the last 316
-landings on master did.
+**`test/lint.test.ts` is cheap, and a change to a message reruns fewer webapp files
+(2026-12-26).** The file was measured and left alone at 40.2 CPU-s, on the expectation
+that it reran only when the lint's scripts or settings change, 3 of 316 landings. The
+gates showed 44 CPU-s in each of 3 runs in 4 hours.
+
+- Why it reran: its key held 4,065 messages, and it uses none. Of its last four
+  passes, two followed a change to messages alone, one a change to messages and to the
+  runner, and one a change to `eslint.config.js`. There were two causes.
+  - The runner counted a generated name in any input, comments included, and the
+    service is called `Zettel`: a comment naming the product keyed a file on all of it.
+    A name now counts only in a unit that reads the generated file declaring it.
+  - `test/setup.ts`, an input of every file, imported the feed's messages to reset the
+    fixtures' order keys. It now imports their registry alone (`test/order-keys.ts`).
+- After both, its key holds 9 messages, the client log's. The median of the 458 unit
+  files went from 4,075 to 117, and 229 hold fewer than 100, where none did (computed
+  from the import graphs, no run). The gates' figure is still to come.
+- What still moves every file's key: what the setup and the configs do import (the
+  logger and the link among them), and a webapp file added or removed, since vitest
+  lists the package's directories to run even one file.
+- What a run cost: nearly every case linted under the webapp's own config, each lint
+  typing its program over TypeScript's whole library. One case still does. What a change
+  reaches is shown on programs over a library of a few lines
+  (`test/lint-reach.test.ts`), and what the lint keeps and refuses under small configs.
+  Each of 39 faults put in by hand fails a case.
 
 **Where the next two pieces start (2026-12-25).**
 
