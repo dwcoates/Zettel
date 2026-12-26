@@ -17,7 +17,6 @@ import (
 	"zettel/daemon/internal/watcherhost/watcherhosttest"
 	"zettel/daemon/internal/watcherstore"
 	"zettel/daemon/internal/watcherstore/watcherstoretest"
-	"zettel/daemon/internal/wsm"
 	"zettel/logging/clock/clocktest"
 )
 
@@ -193,7 +192,7 @@ type rig struct {
 	// db is the Watcher's store under test; daemon is the daemon's store it
 	// attaches, which registers the rig's workspace.
 	db      *watcherstore.Store
-	daemon  wsm.DB
+	daemon  watcherstoretest.DaemonDB
 	gns     *fakeGNS
 	host    *watcherhosttest.Host
 	intakes *fakeIntakes

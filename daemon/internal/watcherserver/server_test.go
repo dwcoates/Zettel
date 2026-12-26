@@ -14,7 +14,6 @@ import (
 	"zettel/daemon/internal/slackwatch"
 	"zettel/daemon/internal/watcherstore"
 	"zettel/daemon/internal/watcherstore/watcherstoretest"
-	"zettel/daemon/internal/wsm"
 )
 
 // THE STORE IS THE WATCHER'S REAL ONE over the daemon's real one
@@ -119,7 +118,7 @@ func (f *fakeSlack) Status(context.Context) (slackwatch.Login, []watcherstore.Sl
 type rig struct {
 	s      *Server
 	store  *watcherstore.Store
-	daemon wsm.DB
+	daemon watcherstoretest.DaemonDB
 	prs    *fakePRs
 	slack  *fakeSlack
 	log    *dlog.TestLogger
