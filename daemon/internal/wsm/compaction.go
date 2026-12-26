@@ -7,7 +7,10 @@ import (
 	"fmt"
 	"time"
 
+	"zettel/logging/clock"
+
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/standdown"
 )
 
 // THE STATE DATABASE IS COMPACTED ONCE, AND KEPT SMALL FROM THEN ON. SQLite never
@@ -133,7 +136,7 @@ func (s *store) compactThrough(ctx context.Context, through func(connQuerier) co
 	defer closePass()
 	fields = dlog.Merge(fields, before.fields())
 	s.log.Info(opCompact, "compacting the state database; its writes wait until it is done", fields)
-	bounded, cancel := context.WithTimeout(ctx, CompactionBound)
+	bounded, cancel := clock.System{}.WithTimeout(ctx, CompactionBound)
 	defer cancel()
 	ended, err := pass.compactInTurn(bounded, fields, before, through)
 	fields["took_ms"] = s.now().Sub(started).Milliseconds()
@@ -150,7 +153,7 @@ func (s *store) compactThrough(ctx context.Context, through func(connQuerier) co
 	if ended.cut != nil {
 		fields["cut_after_commit"] = ended.cut.Error()
 	}
-	if ended.logErr != nil && ctx.Err() != nil {
+	if standdown.CutShort(ctx, ended.logErr) {
 		s.log.Info(opCompact, "the daemon ended once the compaction had committed; the write-ahead log still holds the new contents", withError(fields, ended.logErr))
 		return before, FileSpace{}, fmt.Errorf("wsm: compact the state database: %w", ended.logErr)
 	}
@@ -213,7 +216,7 @@ func (s *store) compactInTurn(ctx context.Context, fields dlog.Context, before F
 		_, err := s.takeConn(ctx, s.writer(s.current.Load()), asked, OperationWrite, opCompact, fields, func(ctx context.Context) error {
 			q := through(s.q(ctx))
 			deadline, _ := ctx.Deadline()
-			rebuilding, cancel := context.WithDeadline(ctx, deadline.Add(-emptyLogBound))
+			rebuilding, cancel := clock.System{}.WithDeadline(ctx, deadline.Add(-emptyLogBound))
 			defer cancel()
 			if err := rebuildIncremental(rebuilding, q); err != nil {
 				if before.Incremental || !vacuumsIncrementally(ctx, q) {
@@ -236,7 +239,7 @@ func (s *store) compactInTurn(ctx context.Context, fields dlog.Context, before F
 // incrementally now, though ctx may have ended. A file that cannot be asked
 // answers false: what ended the rebuild is then all that is known.
 func vacuumsIncrementally(ctx context.Context, q connQuerier) bool {
-	asking, cancel := context.WithTimeout(context.WithoutCancel(ctx), connHoldBudget)
+	asking, cancel := clock.System{}.WithTimeout(context.WithoutCancel(ctx), connHoldBudget)
 	defer cancel()
 	space, err := fileSpace(asking, q)
 	return err == nil && space.Incremental

@@ -166,7 +166,7 @@ func (c *stateCollector) collectWorkspaces(ch chan<- prometheus.Metric) {
 }
 
 func (c *stateCollector) collectFreeSpace(ch chan<- prometheus.Metric) {
-	ctx, cancel := context.WithTimeout(context.Background(), fileSpaceReadBound)
+	ctx, cancel := clock.System{}.WithTimeout(context.Background(), fileSpaceReadBound)
 	defer cancel()
 	space, err := c.store.FileSpace(ctx)
 	if !c.note("db_free", err) {
