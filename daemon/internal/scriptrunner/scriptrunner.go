@@ -27,6 +27,7 @@ import (
 
 	"zettel/daemon/internal/childproc"
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/procgroup"
 	"zettel/logging/clock"
 )
@@ -129,14 +130,7 @@ func (r *Runner) RunLinesMeasured(ctx context.Context, dir string, argv []string
 // RunLinesWith is RunLinesMeasured with Options: an environment added to the
 // script's, and a timeout the runner owns.
 func (r *Runner) RunLinesWith(ctx context.Context, dir string, argv []string, opts Options, onLine func(string)) (Run, error) {
-	if len(argv) == 0 {
-		err := fmt.Errorf("scriptrunner: argv is empty")
-		r.log.Error("daemon.scriptrunner.run", "refused an empty argv", dlog.Context{"dir": dir})
-		return Run{}, err
-	}
-	if strings.TrimSpace(dir) == "" {
-		err := fmt.Errorf("scriptrunner: dir is empty")
-		r.log.Error("daemon.scriptrunner.run", "refused an empty dir", dlog.Context{"script": argv[0]})
+	if err := r.refuseUnnamed(dir, argv); err != nil {
 		return Run{}, err
 	}
 
@@ -163,7 +157,7 @@ func (r *Runner) RunLinesWith(ctx context.Context, dir string, argv []string, op
 		}
 		return childgroup.KillGroup(cmd.Process.Pid)
 	}
-	cmd.Env = append(childgroup.ScrubRepositorySelectors(os.Environ()), opts.Env...)
+	cmd.Env = childEnv(opts.Env)
 	cmd.ExtraFiles = opts.ExtraFiles
 	// stdout and stderr are combined, in order, into one buffer: a caller
 	// painting a test gate's output or a deploy step's log wants what a
@@ -255,6 +249,98 @@ func (r *Runner) RunLinesWith(ctx context.Context, dir string, argv []string, op
 		"script": argv[0], "dir": dir, "cause": err.Error(),
 	})
 	return measured, fmt.Errorf("scriptrunner: run %s: %w", argv[0], err)
+}
+
+// refuseUnnamed refuses a run that names no script or no directory, before
+// anything is spawned.
+func (r *Runner) refuseUnnamed(dir string, argv []string) error {
+	if len(argv) == 0 {
+		err := fmt.Errorf("scriptrunner: argv is empty")
+		r.log.Error("daemon.scriptrunner.run", "refused an empty argv", dlog.Context{"dir": dir})
+		return err
+	}
+	if strings.TrimSpace(dir) == "" {
+		err := fmt.Errorf("scriptrunner: dir is empty")
+		r.log.Error("daemon.scriptrunner.run", "refused an empty dir", dlog.Context{"script": argv[0]})
+		return err
+	}
+	return nil
+}
+
+// childEnv is a script's environment: the daemon's own, scrubbed of every
+// repository-selecting git variable, with EXTRA over it.
+func childEnv(extra []string) []string {
+	return append(childgroup.ScrubRepositorySelectors(os.Environ()), extra...)
+}
+
+// Unattended is what a script nobody will ever end is started with.
+type Unattended struct {
+	// Env is Options.Env.
+	Env []string
+	// Output takes the script's standard output and error, as the script's own
+	// descriptor: a pipe would leave a script that outlives this process
+	// writing to nobody. REQUIRED.
+	Output *os.File
+	// ExtraFiles is Options.ExtraFiles, but the caller may close its own copies
+	// as soon as the script has started.
+	ExtraFiles []*os.File
+}
+
+// Exit is how an unattended script ended.
+type Exit struct {
+	// Code is its exit code, -1 when a signal ended it.
+	Code int
+	// Wall is how long it ran.
+	Wall time.Duration
+	// Err is why its end could not be read; nil when it was.
+	Err error
+}
+
+// StartUnattended starts argv in dir and answers what its exit is delivered
+// on, once. NOTHING HERE EVER SIGNALS IT: it takes no context and no timeout,
+// it leads a process group of its own, and it goes on when this process ends.
+// It is for a script that must not be cut midway. A script that could not be
+// started is the error.
+func (r *Runner) StartUnattended(dir string, argv []string, opts Unattended) (<-chan Exit, error) {
+	if err := r.refuseUnnamed(dir, argv); err != nil {
+		return nil, err
+	}
+	fields := dlog.Context{"script": argv[0], "dir": dir}
+	if opts.Output == nil {
+		err := fmt.Errorf("scriptrunner: %s is to run unattended with nowhere to write", argv[0])
+		r.log.Error("daemon.scriptrunner.run", "refused an unattended script with no output file", dlog.WithCause(fields, err))
+		return nil, err
+	}
+	cmd := childproc.Command(dir, argv[0], argv[1:]...)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Env = childEnv(opts.Env)
+	cmd.Stdout, cmd.Stderr = opts.Output, opts.Output
+	cmd.ExtraFiles = opts.ExtraFiles
+	began := time.Now()
+	if err := cmd.Start(); err != nil {
+		r.log.Error("daemon.scriptrunner.run", "unattended script could not be started", dlog.WithCause(fields, err))
+		return nil, fmt.Errorf("scriptrunner: start %s: %w", argv[0], err)
+	}
+	ended := make(chan Exit, 1)
+	// UNCOUNTED: the daemon's exit waits for no script it may leave running.
+	inflight.Standing(func() {
+		err := cmd.Wait()
+		ended <- r.unattendedExit(argv[0], cmd.ProcessState, err, time.Since(began), fields)
+	})
+	return ended, nil
+}
+
+// unattendedExit is the end of the unattended SCRIPT that ran for WALL: STATE's,
+// unless waiting for it failed with ERR for anything but how it exited.
+func (r *Runner) unattendedExit(script string, state *os.ProcessState, err error, wall time.Duration, fields dlog.Context) Exit {
+	var exitErr *exec.ExitError
+	if err != nil && !errors.As(err, &exitErr) {
+		r.log.Error("daemon.scriptrunner.run", "an unattended script's end could not be read", dlog.WithCause(fields, err))
+		return Exit{Code: -1, Wall: wall, Err: fmt.Errorf("scriptrunner: read the end of %s: %w", script, err)}
+	}
+	r.log.Debug("daemon.scriptrunner.run", "unattended script ended; its caller judges the exit", dlog.Merge(fields, dlog.Context{
+		"exit_code": state.ExitCode(), "wall_ms": wall.Milliseconds()}))
+	return Exit{Code: state.ExitCode(), Wall: wall}
 }
 
 // termPass is how long terminateGroup waits for a group to end before it sends

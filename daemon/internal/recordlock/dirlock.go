@@ -15,7 +15,7 @@ import (
 // says CTX ended first. standBy, once, is told the lock is held elsewhere and
 // the wait begins.
 //
-// A FLOCK, THE ONE THIS PACKAGE TAKES: a record lock needs a file open for
+// A FLOCK, LIKE HoldInheritable's: a record lock needs a file open for
 // writing, which a directory never is. It is for a lock whose holder need
 // only be the sole one eventually, since a child forked at the holder's death
 // may keep it until that child's exec (the package's own account above): a
@@ -26,13 +26,37 @@ func HoldDirectory(ctx context.Context, dir string, standBy func()) (release fun
 	if err != nil {
 		return nil, fmt.Errorf("recordlock: open the directory to lock: %w", err)
 	}
-	err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
-	if err == nil {
-		return func() { _ = f.Close() }, nil
-	}
-	if !errors.Is(err, syscall.EWOULDBLOCK) {
-		_ = f.Close()
+	held, err := awaitFlock(ctx, f, standBy)
+	if err != nil {
 		return nil, fmt.Errorf("recordlock: lock the directory %q: %w", dir, err)
+	}
+	if !held {
+		return nil, nil
+	}
+	return func() { _ = f.Close() }, nil
+}
+
+// tryFlock takes F's flock if it is free, answering false when it is held
+// elsewhere.
+func tryFlock(f *os.File) (bool, error) {
+	err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+	if errors.Is(err, syscall.EWOULDBLOCK) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// awaitFlock waits until F's flock is held, answering false when CTX ended
+// first. standBy, once, is told the lock is held elsewhere and the wait begins.
+// F is closed unless the lock is held.
+func awaitFlock(ctx context.Context, f *os.File, standBy func()) (bool, error) {
+	held, err := tryFlock(f)
+	if err != nil {
+		_ = f.Close()
+		return false, err
+	}
+	if held {
+		return true, nil
 	}
 	standBy()
 	taken := make(chan error, 1)
@@ -52,14 +76,14 @@ func HoldDirectory(ctx context.Context, dir string, standBy func()) (release fun
 	case err := <-taken:
 		if err != nil {
 			_ = f.Close()
-			return nil, fmt.Errorf("recordlock: wait for the directory %q: %w", dir, err)
+			return false, fmt.Errorf("wait for the lock: %w", err)
 		}
-		return func() { _ = f.Close() }, nil
+		return true, nil
 	case <-ctx.Done():
 		inflight.Standing(func() {
 			<-taken
 			_ = f.Close()
 		})
-		return nil, nil
+		return false, nil
 	}
 }

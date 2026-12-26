@@ -3,6 +3,7 @@ package scriptrunner
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -644,5 +645,149 @@ func TestACutScriptCleansUpOnlyWithinAGrace(t *testing.T) {
 				t.Fatalf("record levels = %q, want %q: %+v", got, tt.levels, log.Records())
 			}
 		})
+	}
+}
+
+// startUnattended starts a script of BODY unattended and answers its end and
+// what it wrote.
+func startUnattended(t *testing.T, body string, opts Unattended) (Exit, string) {
+	t.Helper()
+	dir := t.TempDir()
+	out, err := os.Create(filepath.Join(dir, "log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts.Output = out
+	ended, err := newRunner(t).StartUnattended(dir, []string{writeScript(t, dir, "s.sh", body)}, opts)
+	// THE CALLER'S OWN COPIES CLOSE as soon as the script has started.
+	for _, f := range append([]*os.File{out}, opts.ExtraFiles...) {
+		if closeErr := f.Close(); closeErr != nil {
+			t.Fatal(closeErr)
+		}
+	}
+	if err != nil {
+		t.Fatalf("StartUnattended: %v", err)
+	}
+	exit := <-ended
+	written, err := os.ReadFile(out.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return exit, string(written)
+}
+
+func TestStartUnattended(t *testing.T) {
+	tests := []struct {
+		name     string
+		body     string
+		env      []string
+		setenv   [2]string
+		wantCode int
+		wantOut  string
+	}{
+		{name: "both of its streams go to the file", body: "echo out\necho err >&2\n", wantOut: "out\nerr\n"},
+		{name: "its exit code is answered", body: "exit 5\n", wantCode: 5},
+		{name: "a signal of its own answers -1", body: "kill -KILL $$\n", wantCode: -1},
+		{name: "it has the environment added", body: "echo $ADDED\n", env: []string{"ADDED=yes"}, wantOut: "yes\n"},
+		{name: "it is not aimed at another repository", body: "echo git=${GIT_DIR:-unset}\n", setenv: [2]string{"GIT_DIR", "/elsewhere/.git"}, wantOut: "git=unset\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			if tt.setenv[0] != "" {
+				t.Setenv(tt.setenv[0], tt.setenv[1])
+			}
+
+			// Act.
+			exit, out := startUnattended(t, tt.body, Unattended{Env: tt.env})
+
+			// Assert.
+			if exit.Err != nil || exit.Code != tt.wantCode || out != tt.wantOut {
+				t.Fatalf("exit %+v having written %q, want code %d and %q", exit, out, tt.wantCode, tt.wantOut)
+			}
+		})
+	}
+}
+
+func TestStartUnattendedHandsTheScriptItsOpenFiles(t *testing.T) {
+	// Arrange.
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+
+	// Act: the script writes to the first file it was handed.
+	exit, _ := startUnattended(t, "echo held >&3\n", Unattended{ExtraFiles: []*os.File{w}})
+
+	// Assert.
+	got, err := io.ReadAll(r)
+	if exit.Code != 0 || err != nil || string(got) != "held\n" {
+		t.Fatalf("exit %+v, read %q (%v); want the script to hold the file", exit, got, err)
+	}
+}
+
+func TestStartUnattendedRefusesWhatItCannotStart(t *testing.T) {
+	dir := t.TempDir()
+	out, err := os.Create(filepath.Join(dir, "log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer out.Close()
+	tests := []struct {
+		name    string
+		dir     string
+		argv    []string
+		output  *os.File
+		message string
+	}{
+		{name: "no script", dir: dir, output: out},
+		{name: "no directory", argv: []string{"s.sh"}, output: out},
+		{name: "nowhere to write", dir: dir, argv: []string{"s.sh"}, message: "refused an unattended script with no output file"},
+		{name: "a script that is absent", dir: dir, argv: []string{filepath.Join(dir, "absent.sh")}, output: out, message: "unattended script could not be started"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			log := dlog.NewTestLogger()
+			r, err := New(log)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			// Act.
+			ended, err := r.StartUnattended(tt.dir, tt.argv, Unattended{Output: tt.output})
+
+			// Assert.
+			if err == nil || ended != nil {
+				t.Fatalf("StartUnattended = (%v, %v), want it refused", ended, err)
+			}
+			record, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "error", Operation: "daemon.scriptrunner.run"})
+			if !ok || (tt.message != "" && record.Message != tt.message) {
+				t.Fatalf("record %+v (found %v), want the refusal %q at ERROR", record, ok, tt.message)
+			}
+		})
+	}
+}
+
+func TestAnUnattendedScriptWhoseEndCannotBeReadIsAnError(t *testing.T) {
+	// Arrange.
+	log := dlog.NewTestLogger()
+	r, err := New(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unread := errors.New("wait: no child processes")
+
+	// Act.
+	exit := r.unattendedExit("s.sh", nil, unread, time.Second, dlog.Context{"script": "s.sh"})
+
+	// Assert.
+	if !errors.Is(exit.Err, unread) || exit.Code != -1 || exit.Wall != time.Second {
+		t.Fatalf("exit = %+v, want the failed wait and no exit code", exit)
+	}
+	record, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "error", Operation: "daemon.scriptrunner.run", Message: "an unattended script's end could not be read"})
+	if !ok || record.Context["script"] != "s.sh" {
+		t.Fatalf("record %+v (found %v), want the script named at ERROR", record, ok)
 	}
 }

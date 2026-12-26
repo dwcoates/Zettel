@@ -22,6 +22,10 @@
 // when its owning process exits, whatever descriptors its children still
 // hold. So a dead daemon holds nothing, structurally.
 //
+// TWO LOCKS OF THIS PACKAGE ARE FLOCKS on purpose: a directory's (HoldDirectory),
+// which no record lock can be taken on, and one a child is meant to inherit
+// (Inheritable).
+//
 // THE TWO KINDS EXCLUDE EACH OTHER ON DARWIN, which is what keeps a rolling
 // deploy safe across the build that changes the kind: an incumbent holding a
 // flock refuses a successor's record lock, and the reverse (measured
