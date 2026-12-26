@@ -107,7 +107,7 @@ func (r *reporter) Daemon(ctx context.Context) (*zettelv1.DaemonHealthResponse, 
 func (r *reporter) Session(ctx context.Context, ws ids.WorkspaceID) (*zettelv1.SessionHealthResponse, error) {
 	log := r.log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 
-	record, err := r.db.Workspace(ctx, ws)
+	dir, err := r.db.WorkspaceDir(ctx, ws)
 	if err != nil {
 		log.Error(opSession, "unknown workspace", dlog.Context{"cause": err.Error()})
 		return nil, fmt.Errorf("health: unknown workspace %q: %w", ws, err)
@@ -118,7 +118,7 @@ func (r *reporter) Session(ctx context.Context, ws ids.WorkspaceID) (*zettelv1.S
 	// worktree -- still gets its records, on the central sink and carrying
 	// `unroutable_workspace'. Answering a workspace's HEALTH must not fail over
 	// where the answer is WRITTEN.
-	wsLog := r.log.WorkspaceOrCentral(record.Dir)
+	wsLog := r.log.WorkspaceOrCentral(dir)
 
 	var faults []*zettelv1.SessionFault
 
@@ -239,14 +239,14 @@ func (r *reporter) openedFaultLog(ctx context.Context, f faultstate.Fault, globa
 	if f.Workspace == nil {
 		return global
 	}
-	record, err := r.db.Workspace(ctx, *f.Workspace)
+	dir, err := r.db.WorkspaceDir(ctx, *f.Workspace)
 	if err != nil {
 		global.Error(opOpenFault, "could not resolve the fault's workspace for its record", dlog.Context{
 			"kind": f.Kind, "cause": err.Error(),
 		})
 		return global
 	}
-	return r.log.WorkspaceOrCentral(record.Dir)
+	return r.log.WorkspaceOrCentral(dir)
 }
 
 // EnvironmentKind reports a fault kind that records THIS MACHINE'S

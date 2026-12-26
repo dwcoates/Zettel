@@ -9,7 +9,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/faultstate"
-	"zettel/daemon/internal/state/workspacestate"
 )
 
 // errStub is what every unstubbed fake call answers with, so a test that
@@ -24,7 +23,7 @@ var errStub = errors.New("health test: unstubbed call")
 type stubDB struct {
 	State
 
-	workspaces   map[ids.WorkspaceID]workspacestate.Workspace
+	dirs         map[ids.WorkspaceID]string
 	workspaceErr error
 
 	faults    []faultstate.Fault
@@ -40,15 +39,15 @@ type stubDB struct {
 	closeErr error
 }
 
-func (d *stubDB) Workspace(_ context.Context, id ids.WorkspaceID) (workspacestate.Workspace, error) {
+func (d *stubDB) WorkspaceDir(_ context.Context, id ids.WorkspaceID) (string, error) {
 	if d.workspaceErr != nil {
-		return workspacestate.Workspace{}, d.workspaceErr
+		return "", d.workspaceErr
 	}
-	w, ok := d.workspaces[id]
+	dir, ok := d.dirs[id]
 	if !ok {
-		return workspacestate.Workspace{}, errors.New("no such workspace")
+		return "", errors.New("no such workspace")
 	}
-	return w, nil
+	return dir, nil
 }
 
 func (d *stubDB) OpenFaults(_ context.Context, scope faultstate.FaultScope) ([]faultstate.Fault, error) {

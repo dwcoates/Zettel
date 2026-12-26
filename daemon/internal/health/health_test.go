@@ -12,7 +12,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/faultstate"
-	"zettel/daemon/internal/state/workspacestate"
 )
 
 func TestNewRefusesMissingCollaborators(t *testing.T) {
@@ -207,7 +206,7 @@ func TestDaemonSelfCheckAnswersUnhealthyWhenStateUnreadable(t *testing.T) {
 
 func TestSessionUnknownWorkspaceIsAnError(t *testing.T) {
 	// Arrange: an unknown workspace has no health to report.
-	db := &stubDB{workspaces: map[ids.WorkspaceID]workspacestate.Workspace{}}
+	db := &stubDB{dirs: map[ids.WorkspaceID]string{}}
 	r := newReporter(t, db, alwaysLive, newStubSurfaces())
 
 	// Act.
@@ -221,7 +220,7 @@ func TestSessionUnknownWorkspaceIsAnError(t *testing.T) {
 
 func TestSessionHealthyWhenLiveConnectedAndFaultless(t *testing.T) {
 	// Arrange.
-	db := &stubDB{workspaces: map[ids.WorkspaceID]workspacestate.Workspace{"w1": {ID: "w1", Dir: "/w1"}}}
+	db := &stubDB{dirs: map[ids.WorkspaceID]string{"w1": "/w1"}}
 	r := newReporter(t, db, alwaysLive, newStubSurfaces())
 
 	// Act.
@@ -238,7 +237,7 @@ func TestSessionHealthyWhenLiveConnectedAndFaultless(t *testing.T) {
 
 func TestSessionAbsentSessionIsAnUnhealthyAnswer(t *testing.T) {
 	// Arrange.
-	db := &stubDB{workspaces: map[ids.WorkspaceID]workspacestate.Workspace{"w1": {ID: "w1", Dir: "/w1"}}}
+	db := &stubDB{dirs: map[ids.WorkspaceID]string{"w1": "/w1"}}
 	r := newReporter(t, db, alwaysLive, newStubSurfaces())
 	rr := r.(*reporter)
 	rr.live = func(ids.WorkspaceID) (bool, bool) { return false, false }
@@ -264,7 +263,7 @@ func TestSessionAbsentSessionIsAnUnhealthyAnswer(t *testing.T) {
 
 func TestSessionSeveredLinkIsAnUnhealthyAnswer(t *testing.T) {
 	// Arrange.
-	db := &stubDB{workspaces: map[ids.WorkspaceID]workspacestate.Workspace{"w1": {ID: "w1", Dir: "/w1"}}}
+	db := &stubDB{dirs: map[ids.WorkspaceID]string{"w1": "/w1"}}
 	r := newReporter(t, db, func(ids.WorkspaceID) (bool, bool) { return true, false }, newStubSurfaces())
 
 	// Act.
@@ -284,8 +283,8 @@ func TestSessionReportsTheWorkspaceScopedFaults(t *testing.T) {
 	// Arrange.
 	ws := ids.WorkspaceID("w1")
 	db := &stubDB{
-		workspaces: map[ids.WorkspaceID]workspacestate.Workspace{ws: {ID: ws, Dir: "/w1"}},
-		faults:     []faultstate.Fault{{Kind: "store_unreachable", Detail: "dial refused", Workspace: &ws}},
+		dirs:   map[ids.WorkspaceID]string{ws: "/w1"},
+		faults: []faultstate.Fault{{Kind: "store_unreachable", Detail: "dial refused", Workspace: &ws}},
 	}
 	r := newReporter(t, db, alwaysLive, newStubSurfaces())
 
@@ -312,8 +311,8 @@ func TestSessionReportsAnArmedWorkspaceScopedFault(t *testing.T) {
 	// Arrange.
 	ws := ids.WorkspaceID("w1")
 	db := &stubDB{
-		workspaces: map[ids.WorkspaceID]workspacestate.Workspace{ws: {ID: ws, Dir: "/w1"}},
-		faults:     []faultstate.Fault{{Kind: KindShimDied, Detail: "exited", Workspace: &ws}},
+		dirs:   map[ids.WorkspaceID]string{ws: "/w1"},
+		faults: []faultstate.Fault{{Kind: KindShimDied, Detail: "exited", Workspace: &ws}},
 	}
 	r := newReporter(t, db, alwaysLive, newStubSurfaces())
 
@@ -332,7 +331,7 @@ func TestSessionReportsAnArmedWorkspaceScopedFault(t *testing.T) {
 
 func TestSessionScopesTheFaultQueryToTheWorkspace(t *testing.T) {
 	// Arrange.
-	db := &stubDB{workspaces: map[ids.WorkspaceID]workspacestate.Workspace{"w1": {ID: "w1", Dir: "/w1"}}}
+	db := &stubDB{dirs: map[ids.WorkspaceID]string{"w1": "/w1"}}
 	r := newReporter(t, db, alwaysLive, newStubSurfaces())
 
 	// Act.
@@ -355,7 +354,7 @@ func TestSessionScopesTheFaultQueryToTheWorkspace(t *testing.T) {
 // durable sink routes to the central sink carrying `unroutable_workspace'.
 func TestSessionAnswersEvenWhenTheWorkspaceOwnsNoSink(t *testing.T) {
 	// Arrange.
-	db := &stubDB{workspaces: map[ids.WorkspaceID]workspacestate.Workspace{"w1": {ID: "w1", Dir: "/w1"}}}
+	db := &stubDB{dirs: map[ids.WorkspaceID]string{"w1": "/w1"}}
 	log := newStubSurfaces()
 	log.workspaceErr = errors.New("symlink target missing")
 	r := newReporter(t, db, alwaysLive, log)
@@ -710,7 +709,7 @@ func TestSessionLevelsACallerCancelledFaultReadAtDebug(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange.
 			log := newStubSurfaces()
-			db := &stubDB{faultsErr: context.Canceled, workspaces: map[ids.WorkspaceID]workspacestate.Workspace{"w1": {ID: "w1", Dir: "/w1"}}}
+			db := &stubDB{faultsErr: context.Canceled, dirs: map[ids.WorkspaceID]string{"w1": "/w1"}}
 			r := newReporter(t, db, alwaysLive, log)
 
 			// Act.
@@ -737,7 +736,7 @@ func TestOpenFaultRecordsAWorkspacesFaultOnThatWorkspacesSink(t *testing.T) {
 	// Arrange.
 	ws := ids.WorkspaceID("w1")
 	log := newStubSurfaces()
-	db := &stubDB{openedID: "f1", workspaces: map[ids.WorkspaceID]workspacestate.Workspace{ws: {ID: ws, Dir: "/repo/w1"}}}
+	db := &stubDB{openedID: "f1", dirs: map[ids.WorkspaceID]string{ws: "/repo/w1"}}
 	r := newReporter(t, db, alwaysLive, log)
 
 	// Act.
