@@ -18,7 +18,6 @@ import (
 	"zettel/logging/clock/clocktest"
 	"zettel/logging/logsite"
 	"zettel/logging/repeats"
-	"zettel/logging/repeats/repeatstest"
 	"zettel/logging/rolltest"
 )
 
@@ -1587,16 +1586,16 @@ func TestTheLevelWindowsRecordsAreKeyedWhereTheirNotesAreWritten(t *testing.T) {
 }
 
 // driven puts L on a clock the test advances.
-func driven(l *Logger) *repeatstest.Clock {
-	clock := repeatstest.NewClock(time.Date(2026, 12, 24, 10, 0, 0, 0, time.UTC))
-	l.now, l.afterFunc = clock.Now, clock.AfterFunc
+func driven(t *testing.T, l *Logger) *clocktest.Fake {
+	clock := clocktest.NewFake(t, time.Date(2026, 12, 24, 10, 0, 0, 0, time.UTC))
+	l.now, l.scheduler = clock.Now, clock
 	return clock
 }
 
 func TestRepeatsInTheGlobalFileAreOneCountRecord(t *testing.T) {
 	// Arrange.
 	l, stderr, file := sinks(t, false)
-	clock := driven(l)
+	clock := driven(t, l)
 	log := l.With(Context{Operation: "rescan", RequestID: "r1"}).Measuring("took_ms").With(Context{Path: "/p"})
 	say := func(took int) { log.Log("walked {path} in {took_ms} ms", Values{"took_ms": took}) }
 
@@ -1634,7 +1633,7 @@ func TestRepeatsInTheGlobalFileAreOneCountRecord(t *testing.T) {
 func TestOnlyInfoRecordsAreFoldedAndNoEmergency(t *testing.T) {
 	// Arrange.
 	l, stderr, file := sinks(t, true)
-	clock := driven(l)
+	clock := driven(t, l)
 
 	// Act.
 	for range 2 {
@@ -1648,8 +1647,8 @@ func TestOnlyInfoRecordsAreFoldedAndNoEmergency(t *testing.T) {
 	if got := len(windowRecords(t, file.String())); got != 6 {
 		t.Errorf("file records = %d, want 6", got)
 	}
-	if got := len(windowRecords(t, stderr.String())); got != 8 || clock.Pending() != 0 {
-		t.Errorf("terminal records = %d with %d windows open, want 8 and none", got, clock.Pending())
+	if got := len(windowRecords(t, stderr.String())); got != 8 || len(clock.Armed()) != 0 {
+		t.Errorf("terminal records = %d with %d windows open, want 8 and none", got, len(clock.Armed()))
 	}
 }
 
@@ -1657,7 +1656,7 @@ func TestForwardedRepeatsAreOneForwardedCount(t *testing.T) {
 	// Arrange.
 	forwarder := &recordingForwarder{address: "127.0.0.1:8123"}
 	l, _, global := forwardingSinks(t, true, forwarder)
-	clock := driven(l)
+	clock := driven(t, l)
 	say := func(workspace string) {
 		l.With(Context{Operation: "tail", WorkspaceDir: "/" + workspace, WorkspaceID: workspace, ClaudeSessionID: "c1"}).
 			Log("read {n} lines", Values{"n": 1})
@@ -1695,7 +1694,7 @@ func TestTheClosingQueueDrainsTheForwardedCounts(t *testing.T) {
 	// Arrange.
 	forwarder := &recordingForwarder{address: "127.0.0.1:8123"}
 	l, _, _ := forwardingSinks(t, false, forwarder)
-	clock := driven(l)
+	clock := driven(t, l)
 	log := l.With(Context{Operation: "tail", WorkspaceDir: "/w", WorkspaceID: "w1"})
 	log.Log("said", nil)
 	log.Log("said", nil)
@@ -1708,8 +1707,8 @@ func TestTheClosingQueueDrainsTheForwardedCounts(t *testing.T) {
 	if !drained || len(records) != 2 || records[1].Context["repeats"] != 1 {
 		t.Errorf("drained = %v, forwarded = %v; want the record and its count", drained, records)
 	}
-	if clock.Pending() != 0 {
-		t.Errorf("%d windows still open", clock.Pending())
+	if len(clock.Armed()) != 0 {
+		t.Errorf("%d windows still open", len(clock.Armed()))
 	}
 }
 
@@ -1733,7 +1732,7 @@ func TestAFileLetGoOfHoldsItsCounts(t *testing.T) {
 			defer file.Close()
 			terminal := &bytes.Buffer{}
 			l := NewDurableOnly(terminal, file)
-			clock := driven(l)
+			clock := driven(t, l)
 			l.With(Context{Operation: "op"}).Log("said", nil)
 			l.With(Context{Operation: "op"}).Log("said", nil)
 
@@ -1751,8 +1750,8 @@ func TestAFileLetGoOfHoldsItsCounts(t *testing.T) {
 			if len(records) != 2 || records[1].Context["repeats"] != 1.0 {
 				t.Errorf("records = %v, want the record and its count", records)
 			}
-			if clock.Pending() != 0 || terminal.Len() != 0 {
-				t.Errorf("%d windows open, terminal %q; want nothing left", clock.Pending(), terminal.String())
+			if len(clock.Armed()) != 0 || terminal.Len() != 0 {
+				t.Errorf("%d windows open, terminal %q; want nothing left", len(clock.Armed()), terminal.String())
 			}
 		})
 	}
@@ -1787,7 +1786,7 @@ func TestARefusedCountPoisonsTheSinkAsARecordDoes(t *testing.T) {
 			// Arrange.
 			file, terminal := &fillingFile{}, &bytes.Buffer{}
 			l := NewDurableOnly(terminal, file)
-			clock := driven(l)
+			clock := driven(t, l)
 			l.With(Context{Operation: "op"}).Log("said", nil)
 			l.With(Context{Operation: "op"}).Log("said", nil)
 			file.full, l.poisoned = tt.full, tt.poisoned
@@ -1845,13 +1844,13 @@ func openCounts(l *Logger, operations ...string) {
 func TestAPoisonedSinkLeavesNoCountUnsaid(t *testing.T) {
 	tests := []struct {
 		name string
-		act  func(l *Logger, clock *repeatstest.Clock)
+		act  func(l *Logger, clock *clocktest.Fake)
 		// target is the operation of the refused record.
 		target string
 	}{
-		{"a refused count", func(_ *Logger, clock *repeatstest.Clock) { clock.Advance(repeats.Window) }, "one"},
-		{"a refused record", func(l *Logger, _ *repeatstest.Clock) { l.With(Context{Operation: "new"}).Log("said", nil) }, "new"},
-		{"a refused record of the forwarder's", func(l *Logger, clock *repeatstest.Clock) {
+		{"a refused count", func(_ *Logger, clock *clocktest.Fake) { clock.Advance(repeats.Window) }, "one"},
+		{"a refused record", func(l *Logger, _ *clocktest.Fake) { l.With(Context{Operation: "new"}).Log("said", nil) }, "new"},
+		{"a refused record of the forwarder's", func(l *Logger, clock *clocktest.Fake) {
 			l.writeGlobal(record{Operation: "sidecar.logging.forward-failure"}, clock.Now(), "tail")
 		}, "tail"},
 	}
@@ -1860,7 +1859,7 @@ func TestAPoisonedSinkLeavesNoCountUnsaid(t *testing.T) {
 			// Arrange.
 			file, terminal := &fillingFile{}, &bytes.Buffer{}
 			l := NewDurableOnly(terminal, file)
-			clock := driven(l)
+			clock := driven(t, l)
 			openCounts(l, "one", "two", "three")
 			file.full = true
 
@@ -1883,8 +1882,8 @@ func TestAPoisonedSinkLeavesNoCountUnsaid(t *testing.T) {
 			if said[3].Operation != "sidecar.logging.sink-failure" || said[3].Context["target_operation"] != tt.target {
 				t.Errorf("terminal ends with %+v, want the sink's failure naming %s", said[3], tt.target)
 			}
-			if clock.Pending() != 0 {
-				t.Errorf("%d timers are set for counts already said", clock.Pending())
+			if len(clock.Armed()) != 0 {
+				t.Errorf("%d timers are set for counts already said", len(clock.Armed()))
 			}
 			for _, operation := range []string{"one", tt.target} {
 				if got := panicOf(func() { l.With(Context{Operation: operation}).Log("said", nil) }); !strings.Contains(got, "previously failed: disk full") {
@@ -1899,7 +1898,7 @@ func TestAPoisonedSinkLeavesNoForwardedCountUnsaid(t *testing.T) {
 	// Arrange: a file-scoped record repeats, and the global file fills.
 	forwarder := &recordingForwarder{address: "127.0.0.1:8123"}
 	l, terminal, _ := forwardingSinks(t, false, forwarder)
-	clock := driven(l)
+	clock := driven(t, l)
 	log := l.With(Context{Operation: "tail", WorkspaceDir: "/w", WorkspaceID: "w1"})
 	log.Log("said", nil)
 	log.Log("said", nil)
@@ -1907,7 +1906,7 @@ func TestAPoisonedSinkLeavesNoForwardedCountUnsaid(t *testing.T) {
 
 	// Act.
 	got := panicOf(func() { l.With(Context{Operation: "new"}).Log("said", nil) })
-	pending := clock.Pending()
+	pending := len(clock.Armed())
 	log.Log("said", nil)
 	l.Close()
 
@@ -1928,7 +1927,7 @@ func TestCountsNeitherSinkTakesAreInThePanic(t *testing.T) {
 	// Arrange.
 	file := &fillingFile{}
 	l := NewDurableOnly(refusingWriter{errors.New("terminal gone")}, file)
-	driven(l)
+	driven(t, l)
 	openCounts(l, "one", "two")
 	file.full = true
 
@@ -1947,7 +1946,7 @@ func TestACountRefusedOnTheTerminalTooIsInThePanic(t *testing.T) {
 	// Arrange.
 	file := &fillingFile{}
 	l := NewDurableOnly(refusingWriter{errors.New("terminal gone")}, file)
-	clock := driven(l)
+	clock := driven(t, l)
 	l.With(Context{Operation: "op"}).Log("said", nil)
 	l.With(Context{Operation: "op"}).Log("said", nil)
 	file.full = true
@@ -1979,7 +1978,7 @@ func TestCountsRefusedAsTheFileIsLetGoOfAreOnTheTerminal(t *testing.T) {
 	// Arrange.
 	file, terminal := &heldFile{}, &bytes.Buffer{}
 	l := NewDurableOnly(terminal, file)
-	clock := driven(l)
+	clock := driven(t, l)
 	for _, operation := range []string{"one", "two", "one", "two"} {
 		l.With(Context{Operation: operation}).Log("said", nil)
 	}
@@ -1995,8 +1994,8 @@ func TestCountsRefusedAsTheFileIsLetGoOfAreOnTheTerminal(t *testing.T) {
 	if len(said) != 2 || said[0].Operation != "one" || said[1].Operation != "two" || said[1].Context["repeats"] != 1.0 {
 		t.Errorf("terminal = %v, want both counts", said)
 	}
-	if clock.Pending() != 0 {
-		t.Errorf("%d timers are set for counts already said", clock.Pending())
+	if len(clock.Armed()) != 0 {
+		t.Errorf("%d timers are set for counts already said", len(clock.Armed()))
 	}
 }
 
@@ -2011,7 +2010,7 @@ func TestMeasuringOnANilLoggerPanics(t *testing.T) {
 
 // fullLog is a rotating log at its cap under a logger whose window on "said" is
 // open.
-func fullLog(t *testing.T, terminal io.Writer) (*sharedlogging.RotatingFile, *Logger, *repeatstest.Clock) {
+func fullLog(t *testing.T, terminal io.Writer) (*sharedlogging.RotatingFile, *Logger, *clocktest.Fake) {
 	t.Helper()
 	file, err := sharedlogging.OpenRotating(filepath.Join(t.TempDir(), "sidecar.log"), rolltest.Cap, 2)
 	if err != nil {
@@ -2019,7 +2018,7 @@ func fullLog(t *testing.T, terminal io.Writer) (*sharedlogging.RotatingFile, *Lo
 	}
 	t.Cleanup(func() { _ = file.Close() })
 	l := NewDurableOnly(terminal, file)
-	clock := driven(l)
+	clock := driven(t, l)
 	l.With(Context{Operation: "op"}).Log("said", nil)
 	l.With(Context{Operation: "op"}).Log("said", nil)
 	rolltest.Fill(t, file, file.Size())
@@ -2041,15 +2040,15 @@ func TestWhatCameOfARollIsRecordedAfterTheWriteThatNeededIt(t *testing.T) {
 	}
 	writes := []struct {
 		name string
-		act  func(t *testing.T, file *sharedlogging.RotatingFile, l *Logger, clock *repeatstest.Clock)
+		act  func(t *testing.T, file *sharedlogging.RotatingFile, l *Logger, clock *clocktest.Fake)
 	}{
-		{"a record", func(_ *testing.T, _ *sharedlogging.RotatingFile, l *Logger, _ *repeatstest.Clock) {
+		{"a record", func(_ *testing.T, _ *sharedlogging.RotatingFile, l *Logger, _ *clocktest.Fake) {
 			l.With(Context{Operation: "other", RequestID: "r1"}).Log("said", nil)
 		}},
-		{"a count", func(_ *testing.T, _ *sharedlogging.RotatingFile, _ *Logger, clock *repeatstest.Clock) {
+		{"a count", func(_ *testing.T, _ *sharedlogging.RotatingFile, _ *Logger, clock *clocktest.Fake) {
 			clock.Advance(repeats.Window)
 		}},
-		{"an expiry", func(t *testing.T, file *sharedlogging.RotatingFile, l *Logger, _ *repeatstest.Clock) {
+		{"an expiry", func(t *testing.T, file *sharedlogging.RotatingFile, l *Logger, _ *clocktest.Fake) {
 			// The file held ages, which another process may have renamed.
 			held, err := file.File().Stat()
 			if err != nil {

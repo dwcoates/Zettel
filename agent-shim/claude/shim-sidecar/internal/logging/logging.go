@@ -305,8 +305,8 @@ type Logger struct {
 	mu                    sync.Mutex
 	now                   func() time.Time
 	pid                   func() int
-	// afterFunc ends the window of a record's repeats.
-	afterFunc repeats.AfterFunc
+	// scheduler ends the window of a record's repeats.
+	scheduler clock.Scheduler
 	// fileRepeats counts the repeats among the records of file, and
 	// forwardRepeats those among the records handed to the daemon.
 	fileRepeats, forwardRepeats *repeats.Folder
@@ -400,7 +400,7 @@ func newLogger(stderr, file io.Writer, threshold *sharedlogging.Window) *Logger 
 		file:      file,
 		now:       time.Now,
 		pid:       os.Getpid,
-		afterFunc: repeats.SystemAfterFunc,
+		scheduler: clock.System{},
 		threshold: threshold,
 		files:     map[string]Context{},
 	}
@@ -408,7 +408,7 @@ func newLogger(stderr, file io.Writer, threshold *sharedlogging.Window) *Logger 
 		return repeats.New(repeats.Options{
 			Write:     write,
 			Now:       func() time.Time { return l.now() },
-			AfterFunc: func(d time.Duration, f func()) func() bool { return l.afterFunc(d, f) },
+			Scheduler: func() clock.Scheduler { return l.scheduler },
 		})
 	}
 	l.fileRepeats, l.forwardRepeats = folder(l.writeCount), folder(l.forwardCount)

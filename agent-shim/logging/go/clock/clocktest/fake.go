@@ -182,6 +182,14 @@ func (f *Fake) Advance(d time.Duration) {
 	f.moveTo(f.now.Add(d))
 }
 
+// run runs w's callback with mu let go, and takes mu again however the callback
+// ends: one that panics leaves the panic, never a mutex unlocked twice.
+func (f *Fake) run(w *wait) {
+	f.mu.Unlock()
+	defer f.mu.Lock()
+	w.run()
+}
+
 // AdvanceTo is Advance to the instant at, which is not before Now.
 func (f *Fake) AdvanceTo(at time.Time) {
 	f.mu.Lock()
@@ -209,9 +217,7 @@ func (f *Fake) moveTo(target time.Time) {
 			w.c.send(f.now)
 			continue
 		}
-		f.mu.Unlock()
-		w.run()
-		f.mu.Lock()
+		f.run(w)
 	}
 	if target.After(f.now) {
 		f.now = target

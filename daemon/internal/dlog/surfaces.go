@@ -48,8 +48,8 @@ type surfaces struct {
 	window *logging.Window
 	pid    int
 	now    func() time.Time
-	// afterFunc ends the window of a record's repeats (folding.go).
-	afterFunc repeats.AfterFunc
+	// scheduler ends the window of a record's repeats (folding.go).
+	scheduler clock.Scheduler
 
 	// dirTurns and idTurns order the work on one directory's sinks, and on one
 	// workspace's log files (turns.go).
@@ -259,7 +259,7 @@ func openSurfacesWindow(runLogPath string, window *logging.Window, terminal inte
 		window:      window,
 		pid:         os.Getpid(),
 		now:         time.Now,
-		afterFunc:   repeats.SystemAfterFunc,
+		scheduler:   clock.System{},
 		workspaces:  make(map[string]*workspaceSinks),
 		targets:     make(map[string]string),
 		detached:    make(map[string]struct{}),

@@ -138,14 +138,6 @@ type Count struct {
 	Context map[string]any
 }
 
-// AfterFunc runs f once after d, unless the stop it answers is called first.
-type AfterFunc func(d time.Duration, f func()) (stop func() bool)
-
-// SystemAfterFunc is the one production AfterFunc.
-func SystemAfterFunc(d time.Duration, f func()) (stop func() bool) {
-	return clock.System{}.AfterFunc(d, f).Stop
-}
-
 // Options are a Folder's collaborators. All are required.
 type Options struct {
 	// Write writes one count. It takes the lock its sink is written and let
@@ -157,8 +149,9 @@ type Options struct {
 	// Now is the clock the records are stamped by. It is called with the
 	// Folder's lock held.
 	Now func() time.Time
-	// AfterFunc schedules the end of the windows open.
-	AfterFunc AfterFunc
+	// Scheduler answers what schedules the end of the windows open. It is
+	// asked at each arming, so a test drives a writer it has already made.
+	Scheduler func() clock.Scheduler
 }
 
 // Verdict is what is to become of a record.
@@ -185,7 +178,7 @@ type Ticket struct {
 type Folder struct {
 	write     func(take func() (Count, bool))
 	now       func() time.Time
-	afterFunc AfterFunc
+	scheduler func() clock.Scheduler
 	seed      maphash.Seed
 
 	// mu is a leaf. What is called with it held is the clock, Flush's own
@@ -231,10 +224,10 @@ type slot struct {
 
 // New answers an empty Folder.
 func New(o Options) *Folder {
-	if o.Write == nil || o.Now == nil || o.AfterFunc == nil {
-		panic("repeats: New needs a writer, a clock and an AfterFunc")
+	if o.Write == nil || o.Now == nil || o.Scheduler == nil {
+		panic("repeats: New needs a writer, a clock and a Scheduler")
 	}
-	return &Folder{write: o.Write, now: o.Now, afterFunc: o.AfterFunc, seed: maphash.MakeSeed()}
+	return &Folder{write: o.Write, now: o.Now, scheduler: o.Scheduler, seed: maphash.MakeSeed()}
 }
 
 // Admit answers what is to become of the record of ID and FIELDS, stamped AT.
@@ -457,7 +450,7 @@ func (f *Folder) armLocked(now time.Time, d time.Duration) {
 	f.timers++
 	timer := f.timers
 	f.timer, f.due = timer, now.Add(d)
-	f.stop = f.afterFunc(d, func() { f.expire(timer) })
+	f.stop = f.scheduler().AfterFunc(d, func() { f.expire(timer) }).Stop
 }
 
 // expire is what the timer runs: it ends every window that is over, and sets

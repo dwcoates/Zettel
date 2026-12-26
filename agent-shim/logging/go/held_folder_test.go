@@ -11,8 +11,9 @@ import (
 	"time"
 
 	"zettel/logging"
+	"zettel/logging/clock"
+	"zettel/logging/clock/clocktest"
 	"zettel/logging/repeats"
-	"zettel/logging/repeats/repeatstest"
 )
 
 // folded is a log whose repeated records a real repeats.Folder counts, wired as
@@ -21,7 +22,7 @@ type folded struct {
 	t      *testing.T
 	file   *logging.RotatingFile
 	folder *repeats.Folder
-	clock  *repeatstest.Clock
+	clock  *clocktest.Fake
 }
 
 func newFolded(t *testing.T, path string, capBytes int64) *folded {
@@ -31,12 +32,12 @@ func newFolded(t *testing.T, path string, capBytes int64) *folded {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = file.Close() })
-	l := &folded{t: t, file: file, clock: repeatstest.NewClock(time.Date(2026, 12, 24, 10, 0, 0, 0, time.UTC))}
+	l := &folded{t: t, file: file, clock: clocktest.NewFake(t, time.Date(2026, 12, 24, 10, 0, 0, 0, time.UTC))}
 	line := func(c repeats.Count) []byte {
 		return fmt.Appendf(nil, "%s repeated %v\n", c.Identity.Operation, c.Context[repeats.FieldRepeats])
 	}
 	l.folder = repeats.New(repeats.Options{
-		Now: l.clock.Now, AfterFunc: l.clock.AfterFunc,
+		Now: l.clock.Now, Scheduler: func() clock.Scheduler { return l.clock },
 		Write: func(take func() (repeats.Count, bool)) {
 			if err := logging.WriteHeld(file, func() []byte {
 				if c, ok := take(); ok {

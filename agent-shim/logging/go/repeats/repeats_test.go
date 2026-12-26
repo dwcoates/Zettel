@@ -8,15 +8,15 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"zettel/logging"
+	"zettel/logging/clock"
+	"zettel/logging/clock/clocktest"
 	"zettel/logging/logsite"
-	"zettel/logging/repeats/repeatstest"
 )
 
 var began = time.Date(2026, 12, 24, 10, 0, 0, 0, time.UTC)
@@ -24,13 +24,28 @@ var began = time.Date(2026, 12, 24, 10, 0, 0, 0, time.UTC)
 // sink is a Folder on a driven clock, and what its counts were written as.
 type sink struct {
 	*Folder
-	clock  *repeatstest.Clock
+	clock  *clocktest.Fake
 	counts []Count
+	// jumped is how far what the clock reads stands from the clock its
+	// windows wait on: a host that slept, or a clock that was set.
+	jumped time.Duration
+	// now is what the sink's clock reads.
+	now func() time.Time
 }
 
-func newSink() *sink {
-	s := &sink{clock: repeatstest.NewClock(began)}
-	s.Folder = New(Options{Now: s.clock.Now, AfterFunc: s.clock.AfterFunc, Write: func(take func() (Count, bool)) {
+// jump moves what the sink's clock reads by d, forward or back, and runs
+// nothing: each window still waits as long as before.
+func (s *sink) jump(d time.Duration) { s.jumped += d }
+
+// on schedules every window on clock.
+func on(c *clocktest.Fake) func() clock.Scheduler {
+	return func() clock.Scheduler { return c }
+}
+
+func newSink(t *testing.T) *sink {
+	s := &sink{clock: clocktest.NewFake(t, began)}
+	s.now = func() time.Time { return s.clock.Now().Add(s.jumped) }
+	s.Folder = New(Options{Now: s.now, Scheduler: on(s.clock), Write: func(take func() (Count, bool)) {
 		if c, ok := take(); ok {
 			s.counts = append(s.counts, c)
 		}
@@ -44,7 +59,7 @@ func info(template string) Identity {
 
 // admits hands the sink a record now, and answers whether it is written.
 func (s *sink) admits(id Identity, fields map[string]any, measuring ...string) bool {
-	_, verdict := s.Admit(id, s.clock.Now(), fields, measuring)
+	_, verdict := s.Admit(id, s.now(), fields, measuring)
 	return verdict == Full
 }
 
@@ -54,8 +69,8 @@ func (s *sink) holdsNothing(t *testing.T) {
 	if s.heads != nil || s.oldest != nil || s.newest != nil || s.open != 0 || s.held != 0 {
 		t.Errorf("the table holds %d records of %d bytes and a map of %d, want nothing", s.open, s.held, len(s.heads))
 	}
-	if s.clock.Pending() != 0 || s.stop != nil {
-		t.Errorf("%d timers are set for a table that holds nothing", s.clock.Pending())
+	if len(s.clock.Armed()) != 0 || s.stop != nil {
+		t.Errorf("%d timers are set for a table that holds nothing", len(s.clock.Armed()))
 	}
 }
 
@@ -126,7 +141,7 @@ func TestTheVocabularyNamesWhatThisWriterWrites(t *testing.T) {
 	}
 	var never []string
 	for _, level := range []string{"debug", "info", "warn", "error"} {
-		s := newSink()
+		s := newSink(t)
 		id := info("said")
 		id.Level = level
 		if s.admits(id, nil); s.admits(id, nil) {
@@ -146,7 +161,7 @@ func TestTheVocabularysCases(t *testing.T) {
 	for _, tc := range v.Cases {
 		t.Run(tc.Name, func(t *testing.T) {
 			// Arrange
-			clock := repeatstest.NewClock(began)
+			clock := clocktest.NewFake(t, began)
 			var got []string
 			record := func(message string, context map[string]any) {
 				encoded, err := json.Marshal(context)
@@ -155,7 +170,7 @@ func TestTheVocabularysCases(t *testing.T) {
 				}
 				got = append(got, fmt.Sprintf("%d %s %s", clock.Now().Sub(began).Milliseconds(), message, encoded))
 			}
-			f := New(Options{Now: clock.Now, AfterFunc: clock.AfterFunc, Write: func(take func() (Count, bool)) {
+			f := New(Options{Now: clock.Now, Scheduler: on(clock), Write: func(take func() (Count, bool)) {
 				if c, ok := take(); ok {
 					record(c.Message, c.Context)
 				}
@@ -198,7 +213,7 @@ func TestEveryPartOfTheIdentityMustMatch(t *testing.T) {
 	for i := range kind.NumField() {
 		t.Run(kind.Field(i).Name, func(t *testing.T) {
 			// Arrange
-			s := newSink()
+			s := newSink(t)
 			first := info("said")
 			other := first
 			if field := reflect.ValueOf(&other).Elem().Field(i); field.Kind() == reflect.Int {
@@ -221,7 +236,7 @@ func TestEveryPartOfTheIdentityMustMatch(t *testing.T) {
 }
 
 func TestAFieldOnlyOneRecordHoldsKeepsThemApart(t *testing.T) {
-	s := newSink()
+	s := newSink(t)
 	s.admits(info("said"), map[string]any{"a": 1})
 
 	if !s.admits(info("said"), map[string]any{"a": 1, "took_ms": 1}, "took_ms") {
@@ -231,7 +246,7 @@ func TestAFieldOnlyOneRecordHoldsKeepsThemApart(t *testing.T) {
 
 func TestACountsTemplateMayNameTheRecordsIdentity(t *testing.T) {
 	// Arrange
-	s := newSink()
+	s := newSink(t)
 	id := info("{workspace_id} in {workspace_dir}: {zettel_session_id} {claude_session_id} {request_id}")
 	id.WorkspaceID, id.WorkspaceDir, id.ZettelSessionID, id.ClaudeSessionID, id.RequestID = "w1", "/w", "z1", "c1", ""
 	s.admits(id, nil)
@@ -248,7 +263,7 @@ func TestACountsTemplateMayNameTheRecordsIdentity(t *testing.T) {
 
 func TestACountWhoseTemplateNamesNothingPanics(t *testing.T) {
 	// Arrange: a writer that did not render its record first.
-	s := newSink()
+	s := newSink(t)
 	s.admits(info("lost {gone}"), nil)
 	s.admits(info("lost {gone}"), nil)
 	defer func() {
@@ -264,7 +279,7 @@ func TestACountWhoseTemplateNamesNothingPanics(t *testing.T) {
 
 func TestAMessageHandedOverIsPartOfTheRecordAndItsCount(t *testing.T) {
 	// Arrange
-	s := newSink()
+	s := newSink(t)
 	id := info("drew {rows} rows")
 	id.Message = "drew 3 rows"
 	other := id
@@ -287,7 +302,7 @@ func TestAMessageHandedOverIsPartOfTheRecordAndItsCount(t *testing.T) {
 
 func TestAWindowEndsWhereItBeganNotAtItsFirstRepeat(t *testing.T) {
 	// Arrange
-	s := newSink()
+	s := newSink(t)
 	s.admits(info("said"), nil)
 	s.clock.Advance(50 * time.Second)
 	s.admits(info("said"), nil)
@@ -306,11 +321,11 @@ func TestAWindowEndsWhereItBeganNotAtItsFirstRepeat(t *testing.T) {
 
 func TestAQuietSinkHoldsNothing(t *testing.T) {
 	// Arrange: a full table, and then never another record.
-	s := newSink()
+	s := newSink(t)
 	for n := range TableSize {
 		s.admits(info("said {n}"), map[string]any{"n": n})
 	}
-	full, timers := s.open, s.clock.Pending()
+	full, timers := s.open, len(s.clock.Armed())
 
 	// Act
 	s.clock.Advance(Window)
@@ -327,7 +342,7 @@ func TestAQuietSinkHoldsNothing(t *testing.T) {
 
 func TestEachRecordLeavesAsItsOwnWindowEnds(t *testing.T) {
 	// Arrange
-	s := newSink()
+	s := newSink(t)
 	for _, template := range []string{"first", "second", "third"} {
 		s.admits(info(template), nil)
 		s.clock.Advance(20 * time.Second)
@@ -336,10 +351,10 @@ func TestEachRecordLeavesAsItsOwnWindowEnds(t *testing.T) {
 	for _, left := range [][]string{{"second", "third"}, {"third"}, nil} {
 		// Act and assert
 		if got := s.openTemplates(); !reflect.DeepEqual(got, left) {
-			t.Errorf("open = %v at %v, want %v", got, s.clock.Now().Sub(began), left)
+			t.Errorf("open = %v at %v, want %v", got, s.now().Sub(began), left)
 		}
-		if want := min(len(left), 1); s.clock.Pending() != want {
-			t.Errorf("%d timers for %d open records, want %d", s.clock.Pending(), len(left), want)
+		if want := min(len(left), 1); len(s.clock.Armed()) != want {
+			t.Errorf("%d timers for %d open records, want %d", len(s.clock.Armed()), len(left), want)
 		}
 		s.clock.Advance(20 * time.Second)
 	}
@@ -348,7 +363,7 @@ func TestEachRecordLeavesAsItsOwnWindowEnds(t *testing.T) {
 
 func TestOneFiringEndsEveryWindowThatIsOver(t *testing.T) {
 	// Arrange: a quiet record between two that repeat, all of one instant.
-	s := newSink()
+	s := newSink(t)
 	for _, template := range []string{"first", "quiet", "last", "first", "last", "last"} {
 		s.admits(info(template), nil)
 	}
@@ -373,10 +388,10 @@ func TestOneFiringEndsEveryWindowThatIsOver(t *testing.T) {
 func TestAClockSetBackHoldsNoRecordPastOneMoreWindow(t *testing.T) {
 	// Arrange: the clock goes back by less than a window, so the record's own
 	// window seems longer than it is.
-	s := newSink()
+	s := newSink(t)
 	s.admits(info("early"), nil)
 	s.clock.Advance(10 * time.Second)
-	s.clock.Jump(-50 * time.Second)
+	s.jump(-50 * time.Second)
 	s.admits(info("late"), nil)
 
 	// Act: the timer set at the start would fire now, with neither window over.
@@ -393,20 +408,19 @@ func TestAClockSetBackHoldsNoRecordPastOneMoreWindow(t *testing.T) {
 
 func TestNoTimerIsSetForLongerThanAWindow(t *testing.T) {
 	// Arrange: the clock goes back to before the record as its window ends.
-	clock := repeatstest.NewClock(began)
-	var waits []time.Duration
-	f := New(Options{Now: clock.Now, Write: func(func() (Count, bool)) {}, AfterFunc: func(d time.Duration, f func()) func() bool {
-		waits = append(waits, d)
-		return clock.AfterFunc(d, f)
-	}})
+	clock := clocktest.NewFake(t, began)
+	jumped := time.Duration(0)
+	now := func() time.Time { return clock.Now().Add(jumped) }
+	f := New(Options{Now: now, Write: func(func() (Count, bool)) {}, Scheduler: on(clock)})
 	f.Admit(info("said"), began, nil, nil)
 	clock.Advance(Window - 1)
-	clock.Jump(-Window - 20*time.Second)
+	jumped = -Window - 20*time.Second
 
 	// Act
 	clock.Advance(1)
 
 	// Assert
+	waits := clock.Asked()
 	if want := []time.Duration{Window, Window}; !reflect.DeepEqual(waits, want) {
 		t.Errorf("timers were set for %v, want %v", waits, want)
 	}
@@ -425,21 +439,16 @@ func TestARecordStampedInThePastLeavesAsItsOwnWindowEnds(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange: a timer is set for an earlier record.
-			s := newSink()
-			var waits []time.Duration
-			s.afterFunc = func(d time.Duration, f func()) func() bool {
-				waits = append(waits, d)
-				return s.clock.AfterFunc(d, f)
-			}
+			s := newSink(t)
 			s.admits(info("early"), nil)
 			s.clock.Advance(5 * time.Second)
 
 			// Act
 			for range 2 {
-				s.Admit(info("said"), s.clock.Now().Add(-tt.ago), nil, nil)
+				s.Admit(info("said"), s.now().Add(-tt.ago), nil, nil)
 			}
-			timers := s.clock.Pending()
-			set := slices.Clone(waits)
+			timers := len(s.clock.Armed())
+			set := s.clock.Asked()
 			s.clock.Advance(Window - tt.ago)
 
 			// Assert
@@ -458,7 +467,7 @@ func TestARecordStampedInThePastLeavesAsItsOwnWindowEnds(t *testing.T) {
 func TestATimerThatFiresAsItIsStoppedDoesNothing(t *testing.T) {
 	// Arrange: the firing is under way when a flush empties the table and a
 	// new record opens it again.
-	s := newSink()
+	s := newSink(t)
 	s.admits(info("said"), nil)
 	stale := s.timer
 	s.Flush(func(Count) {})
@@ -469,18 +478,18 @@ func TestATimerThatFiresAsItIsStoppedDoesNothing(t *testing.T) {
 	s.expire(stale)
 
 	// Assert
-	if s.open != 1 || s.clock.Pending() != 1 {
-		t.Errorf("open = %d with %d timers, want the new record and its one", s.open, s.clock.Pending())
+	if s.open != 1 || len(s.clock.Armed()) != 1 {
+		t.Errorf("open = %d with %d timers, want the new record and its one", s.open, len(s.clock.Armed()))
 	}
 }
 
 func TestARecordPastAWindowWhoseTimerIsLateWritesTheCountFirst(t *testing.T) {
 	// Arrange: the host slept, so the clock is past the window and the timer
 	// has not fired.
-	s := newSink()
+	s := newSink(t)
 	s.admits(info("said"), nil)
 	s.admits(info("said"), nil)
-	s.clock.Jump(time.Hour)
+	s.jump(time.Hour)
 
 	// Act
 	written := s.admits(info("said"), nil)
@@ -489,15 +498,15 @@ func TestARecordPastAWindowWhoseTimerIsLateWritesTheCountFirst(t *testing.T) {
 	if !written || len(s.counts) != 1 {
 		t.Errorf("written = %v with %d counts, want the record in full after one count", written, len(s.counts))
 	}
-	if s.clock.Pending() != 1 {
-		t.Errorf("%d timers are set, want the new record's alone", s.clock.Pending())
+	if len(s.clock.Armed()) != 1 {
+		t.Errorf("%d timers are set, want the new record's alone", len(s.clock.Armed()))
 	}
 }
 
 func TestAClockSetFarBackStartsANewWindow(t *testing.T) {
-	s := newSink()
+	s := newSink(t)
 	s.admits(info("said"), nil)
-	s.clock.Jump(-Window)
+	s.jump(-Window)
 
 	if !s.admits(info("said"), nil) {
 		t.Error("a record from before the window was counted in it")
@@ -506,7 +515,7 @@ func TestAClockSetFarBackStartsANewWindow(t *testing.T) {
 
 func TestAClosedFolderSaysSoAndStillGivesUpItsCounts(t *testing.T) {
 	// Arrange
-	s := newSink()
+	s := newSink(t)
 	s.admits(info("said"), nil)
 	s.admits(info("said"), nil)
 
@@ -529,7 +538,7 @@ func TestAClosedFolderSaysSoAndStillGivesUpItsCounts(t *testing.T) {
 
 func TestRepeatsStampedOutOfOrderKeepTheirEnds(t *testing.T) {
 	// Arrange
-	s := newSink()
+	s := newSink(t)
 	s.admits(info("said"), nil)
 
 	// Act
@@ -549,7 +558,7 @@ func TestRepeatsStampedOutOfOrderKeepTheirEnds(t *testing.T) {
 
 func TestAFullTableWritesOutItsOldest(t *testing.T) {
 	// Arrange
-	s := newSink()
+	s := newSink(t)
 	s.admits(info("said {n}"), map[string]any{"n": 0})
 	s.admits(info("said {n}"), map[string]any{"n": 0})
 	for n := 1; n < TableSize; n++ {
@@ -577,7 +586,7 @@ func TestAFullTableWritesOutItsOldest(t *testing.T) {
 
 func TestALargeRecordMakesRoomByWhatItSays(t *testing.T) {
 	// Arrange
-	s := newSink()
+	s := newSink(t)
 	s.admits(info("said"), nil)
 	s.admits(info("said"), nil)
 
@@ -598,7 +607,7 @@ func TestALargeRecordMakesRoomByWhatItSays(t *testing.T) {
 }
 
 func TestADroppedRecordsBufferPassesOnOnlyWhenItIsSmall(t *testing.T) {
-	s := newSink()
+	s := newSink(t)
 	for _, tt := range []struct {
 		size   int
 		reused bool
@@ -618,7 +627,7 @@ func TestADroppedRecordsBufferPassesOnOnlyWhenItIsSmall(t *testing.T) {
 
 func TestRecordsOfOneHashStayApart(t *testing.T) {
 	// Arrange: three keys, all of one hash.
-	s := newSink()
+	s := newSink(t)
 	insert := func(key string) *slot { return s.insertLocked(nil, info(key), began, 7, []byte(key)).slot }
 	a, b, c := insert("a"), insert("b"), insert("c")
 
@@ -643,7 +652,7 @@ func TestRecordsOfOneHashStayApart(t *testing.T) {
 
 func TestARefusedRecordIsNeverRepeated(t *testing.T) {
 	// Arrange
-	s := newSink()
+	s := newSink(t)
 	ticket, _ := s.Admit(info("said"), began, nil, nil)
 
 	// Act
@@ -661,7 +670,7 @@ func TestARefusedRecordIsNeverRepeated(t *testing.T) {
 }
 
 func TestRepeatsOfARefusedRecordAreStillCounted(t *testing.T) {
-	s := newSink()
+	s := newSink(t)
 	ticket, _ := s.Admit(info("said"), began, nil, nil)
 	s.admits(info("said"), nil)
 
@@ -674,7 +683,7 @@ func TestRepeatsOfARefusedRecordAreStillCounted(t *testing.T) {
 
 func TestFlushWritesEveryOpenCountOldestFirst(t *testing.T) {
 	// Arrange
-	s := newSink()
+	s := newSink(t)
 	for _, n := range []int{1, 2, 3, 1, 3, 3} {
 		s.admits(info("said {n}"), map[string]any{"n": n})
 	}
@@ -713,7 +722,7 @@ func TestFlushIntoTriesEveryCountAndHandsOverTheRefused(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			s := newSink()
+			s := newSink(t)
 			for _, n := range []int{1, 2, 3, 1, 2, 3} {
 				s.admits(info("said {n}"), map[string]any{"n": n})
 			}
@@ -742,7 +751,7 @@ func TestFlushIntoTriesEveryCountAndHandsOverTheRefused(t *testing.T) {
 
 func TestGiveUpAnswersEveryOpenCountAndClosesTheFolder(t *testing.T) {
 	// Arrange
-	s := newSink()
+	s := newSink(t)
 	for _, template := range []string{"one", "two", "once", "one", "two"} {
 		s.admits(info(template), nil)
 	}
@@ -798,8 +807,8 @@ func TestWriteEachTriesEveryLine(t *testing.T) {
 
 func TestAWriterThatLeavesItsCountPanics(t *testing.T) {
 	// Arrange
-	clock := repeatstest.NewClock(began)
-	f := New(Options{Now: clock.Now, AfterFunc: clock.AfterFunc, Write: func(func() (Count, bool)) {}})
+	clock := clocktest.NewFake(t, began)
+	f := New(Options{Now: clock.Now, Scheduler: on(clock), Write: func(func() (Count, bool)) {}})
 	f.Admit(info("said"), began, nil, nil)
 	f.Admit(info("said"), began, nil, nil)
 	defer func() {
@@ -814,14 +823,14 @@ func TestAWriterThatLeavesItsCountPanics(t *testing.T) {
 }
 
 func TestNewRefusesAMissingCollaborator(t *testing.T) {
-	whole := Options{Write: func(func() (Count, bool)) {}, Now: time.Now, AfterFunc: SystemAfterFunc}
+	whole := Options{Write: func(func() (Count, bool)) {}, Now: time.Now, Scheduler: func() clock.Scheduler { return clock.System{} }}
 	for _, tt := range []struct {
 		name string
 		drop func(*Options)
 	}{
 		{"writer", func(o *Options) { o.Write = nil }},
 		{"clock", func(o *Options) { o.Now = nil }},
-		{"timer", func(o *Options) { o.AfterFunc = nil }},
+		{"timer", func(o *Options) { o.Scheduler = nil }},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
@@ -841,7 +850,7 @@ func TestNewRefusesAMissingCollaborator(t *testing.T) {
 }
 
 func TestSystemAfterFuncStops(t *testing.T) {
-	stop := SystemAfterFunc(time.Hour, func() { t.Error("a stopped function ran") })
+	stop := clock.System{}.AfterFunc(time.Hour, func() { t.Error("a stopped function ran") }).Stop
 	if !stop() {
 		t.Error("stop = false for a function that had not run")
 	}
@@ -857,8 +866,8 @@ func TestEveryRecordIsWrittenOrCountedOnceUnderConcurrentWriters(t *testing.T) {
 	var mu sync.Mutex
 	total := 0
 	add := func(n int) { mu.Lock(); total += n; mu.Unlock() }
-	clock := repeatstest.NewClock(began)
-	f := New(Options{Now: clock.Now, AfterFunc: clock.AfterFunc, Write: func(take func() (Count, bool)) {
+	clock := clocktest.NewFake(t, began)
+	f := New(Options{Now: clock.Now, Scheduler: on(clock), Write: func(take func() (Count, bool)) {
 		if c, ok := take(); ok {
 			add(c.Context[FieldRepeats].(int))
 		}
@@ -898,8 +907,8 @@ func TestEveryRecordIsWrittenOrCountedOnceUnderConcurrentWriters(t *testing.T) {
 	wg.Wait()
 
 	// Assert: with no flush since the close, so nothing was opened behind it.
-	if f.open != 0 || clock.Pending() != 0 {
-		t.Errorf("%d records are open and %d timers set after the close, want none", f.open, clock.Pending())
+	if f.open != 0 || len(clock.Armed()) != 0 {
+		t.Errorf("%d records are open and %d timers set after the close, want none", f.open, len(clock.Armed()))
 	}
 	if total != writers*each {
 		t.Errorf("records written and counted = %d, want %d", total, writers*each)
@@ -908,7 +917,7 @@ func TestEveryRecordIsWrittenOrCountedOnceUnderConcurrentWriters(t *testing.T) {
 
 func TestARecordThatDoesNotFoldAllocatesNothing(t *testing.T) {
 	// Arrange: a table already full, as a busy sink's is.
-	s := newSink()
+	s := newSink(t)
 	id := info("said {n}")
 	fields := map[string]any{"n": "", "s": "text", "i": 1, "b": true, "l": []string{"a"}, "d": time.Second, "p": point{1, "a"}}
 	values := make([]any, 2*TableSize+200)
@@ -955,11 +964,11 @@ func BenchmarkQuietSinks(b *testing.B) {
 	}
 	var full, quiet uint64
 	for range b.N {
-		clock := repeatstest.NewClock(began)
+		clock := clocktest.NewFake(b, began)
 		before := live()
 		folders := make([]*Folder, sinks)
 		for i := range folders {
-			folders[i] = New(Options{Now: clock.Now, AfterFunc: clock.AfterFunc, Write: func(take func() (Count, bool)) { take() }})
+			folders[i] = New(Options{Now: clock.Now, Scheduler: on(clock), Write: func(take func() (Count, bool)) { take() }})
 			for _, v := range values {
 				fields["n"] = v
 				folders[i].Admit(info("said {n} of {path}"), began, fields, nil)

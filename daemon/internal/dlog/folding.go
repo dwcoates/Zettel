@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"zettel/logging"
+	"zettel/logging/clock"
 	"zettel/logging/repeats"
 )
 
@@ -96,7 +97,7 @@ func (s *surfaces) reopening(attempt func() (lineFile, error)) error {
 func (s *surfaces) newFolder(file lineFile, write func(take func() (repeats.Count, bool)) (*repeats.Count, []byte, error)) *repeats.Folder {
 	return repeats.New(repeats.Options{
 		Now:       func() time.Time { return s.now() },
-		AfterFunc: func(d time.Duration, f func()) func() bool { return s.afterFunc(d, f) },
+		Scheduler: func() clock.Scheduler { return s.scheduler },
 		Write: func(take func() (repeats.Count, bool)) {
 			if c, line, err := write(take); c != nil {
 				s.countWritten(c, line, err)

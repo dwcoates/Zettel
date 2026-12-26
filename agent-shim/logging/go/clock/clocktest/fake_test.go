@@ -1071,3 +1071,21 @@ func TestFakeAwaitStoppedFailsItsTestWhenNothingIsStopped(t *testing.T) {
 		t.Fatalf("said = %q, want the missing stop named", said)
 	}
 }
+
+func TestFakeAdvanceCarriesACallbacksPanicToItsCaller(t *testing.T) {
+	// Arrange.
+	c := NewFake(t, epoch)
+	c.AfterFunc(time.Second, func() { panic("boom") })
+	var got any
+
+	// Act.
+	func() {
+		defer func() { got = recover() }()
+		c.Advance(time.Second)
+	}()
+
+	// Assert: the clock is still usable.
+	if got != "boom" || !c.Now().Equal(epoch.Add(time.Second)) {
+		t.Fatalf("recovered %v at %s, want the callback's panic at its instant", got, c.Now())
+	}
+}

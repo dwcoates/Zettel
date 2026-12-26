@@ -28,6 +28,7 @@ import (
 	"time"
 
 	sharedlogging "zettel/logging"
+	"zettel/logging/clock"
 	"zettel/logging/logsite"
 	"zettel/logging/repeats"
 )
@@ -240,8 +241,8 @@ type Logger struct {
 	state     *sinkState
 	clock     func() time.Time
 	pid       func() int
-	// afterFunc ends the window of a record's repeats.
-	afterFunc repeats.AfterFunc
+	// scheduler ends the window of a record's repeats.
+	scheduler clock.Scheduler
 }
 
 // LevelWindow is the process's live threshold, shared by every With copy: a
@@ -286,14 +287,14 @@ func newLogger(file, stderr io.Writer, threshold *sharedlogging.Window) *Logger 
 		state:     &sinkState{},
 		clock:     time.Now,
 		pid:       os.Getpid,
-		afterFunc: repeats.SystemAfterFunc,
+		scheduler: clock.System{},
 	}
 	// THE LOGGER'S OWN METHODS WRITE THE COUNTS, so what a constructor sets
 	// on it after this (terminalEmergencyOnly) holds for them too.
 	l.state.folder = repeats.New(repeats.Options{
 		Write:     l.writeCount,
 		Now:       func() time.Time { return l.clock() },
-		AfterFunc: func(d time.Duration, f func()) func() bool { return l.afterFunc(d, f) },
+		Scheduler: func() clock.Scheduler { return l.scheduler },
 	})
 	sharedlogging.BeforeRelease(file, func(file io.Writer) error {
 		return l.state.folder.FlushInto(

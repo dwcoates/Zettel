@@ -7,17 +7,21 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"zettel/logging"
+	"zettel/logging/clock/clocktest"
 	"zettel/logging/recordlog"
 )
+
+var start = time.Date(2026, 12, 24, 10, 0, 0, 0, time.UTC)
 
 // capturedLogger answers a real folding writer whose file is a Capture. It
 // says "said" when SAY is called.
 func capturedLogger(t *testing.T) (c *Capture, say func()) {
 	t.Helper()
 	c = &Capture{}
-	log := recordlog.New("tests", c, io.Discard, logging.FixedWindow(logging.LevelDebug), NewClock(start).Now)
+	log := recordlog.New("tests", c, io.Discard, logging.FixedWindow(logging.LevelDebug), clocktest.NewFake(t, start).Now)
 	return c, func() { log.Info("tests.op", "said", nil) }
 }
 
