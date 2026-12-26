@@ -280,7 +280,7 @@ func TestAProcessIsChargedWhatTheEndedOnesOfItsKindUsed(t *testing.T) {
 		}, []string{"1 2", "1 2", "1 2", "2 4"}},
 		{"one program told to do other work is another kind", []ran{
 			usedFor(1, 2).of(2, "npx", "vitest", "run"), usedFor(1, 2).of(2, "npx", "vitest", "run"), usedFor(1, 2).of(2, "npx", "vitest", "run"),
-			usedFor(1, 2).of(2, "npx", "stryker", "run"),
+			usedFor(1, 2).of(2, "npx", "eslint", "."),
 		}, []string{"1 2", "1 2", "1 2", "1 2"}},
 		{"what flags alone tell a program is no other kind", []ran{
 			usedFor(1, 2).of(2, "shop.test", "-test.run=^A$"), usedFor(1, 2).of(2, "shop.test", "-test.run=^B$"), usedFor(1, 2).of(2, "shop.test"),

@@ -11,6 +11,5 @@
     "src/control.ts": ["duplicates"],
     "src/draw-pace.ts": ["duplicates"],
     "src/rpc/refuse.ts": ["duplicates"]
-  },
-  "ignoreDependencies": ["@stryker-mutator/core", "@stryker-mutator/vitest-runner"]
+  }
 }

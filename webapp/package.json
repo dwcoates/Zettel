@@ -29,8 +29,6 @@
   "devDependencies": {
     "@connectrpc/connect-node": "^2.1.2",
     "@eslint/js": "10.0.1",
-    "@stryker-mutator/core": "10.1.1",
-    "@stryker-mutator/vitest-runner": "10.1.1",
     "@types/markdown-it": "^14.1.2",
     "@types/node": "^22.10.0",
     "@types/react": "^19.2.0",

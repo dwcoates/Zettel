@@ -91,7 +91,7 @@ NODE_STORE_INSTALL_SECS="${ZETTEL_NODE_INSTALL_SECS:-50}"
 #   .vitest-cache  vitest's default module cache; no config here uses it any
 #                  more, but a branch from before 2026-12-24 still does
 # A name added here reaches only the trees locked after it.
-# eslint, typescript, esbuild, stryker and tree-sitter write nothing here, nor
+# eslint, typescript, esbuild and tree-sitter write nothing here, nor
 # do `npm ls` and `npm run`. vitest writes .vitest only when it cannot write the
 # user's own data directory, which has never happened to a tree of the store.
 NODE_STORE_WRITABLE_DIRS=(.cache .vite .vite-temp .vitest-cache)
