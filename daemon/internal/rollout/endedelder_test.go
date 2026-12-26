@@ -16,6 +16,10 @@ import (
 // anotherElder is the older daemon that outlives elderInstance.
 const anotherElder = ids.InstanceID("another")
 
+// tookEndedMerges is the record of an ended daemon's merges taken here, the last
+// act of taking over what it served.
+const tookEndedMerges = "took the merges of what a daemon that has ended still served, once its shims were adopted"
+
 // leftDB is a state database whose reads and writes of what an ended daemon
 // left can fail.
 type leftDB struct {
@@ -195,7 +199,7 @@ func TestWhatAnElderStillServedIsTakenOverAtItsEndWhileAnotherRuns(t *testing.T)
 
 	// Act
 	end()
-	awaitRecord(t, h, opReleaseGone, releasedHold)
+	awaitRecord(t, h, opReleaseGone, tookEndedMerges)
 
 	// Assert
 	wantServing(t, h, left, selfInstance)
@@ -469,7 +473,7 @@ func TestAnEndedDaemonsMergesAreTakenOnceItsShimIsAdopted(t *testing.T) {
 			leftToTheAdoption := <-adopting
 			before := h.merges.called()
 			close(adopt)
-			awaitRecord(t, h, opReleaseGone, "took the merges of what a daemon that has ended still served, once its shims were adopted")
+			awaitRecord(t, h, opReleaseGone, tookEndedMerges)
 
 			// Assert
 			if !leftToTheAdoption || slices.Contains(before, "adopt "+string(left)) {
@@ -479,6 +483,37 @@ func TestAnEndedDaemonsMergesAreTakenOnceItsShimIsAdopted(t *testing.T) {
 				t.Fatalf("merge calls = %v, want the workspace's merges taken once its shim was adopted", got)
 			}
 		})
+	}
+}
+
+// A queue review running while an ended daemon's merges are being taken leaves
+// them to that take: taken up by both, an admitted merge is resumed twice.
+func TestAnEndedDaemonsMergesAreLeftOutOfAReviewWhileTheyAreTaken(t *testing.T) {
+	// Arrange: the take is held inside AdoptWorkspace.
+	h := newHarness(t)
+	left := servedBy(t, h, elderInstance)
+	h.c.mu.Lock()
+	h.c.markRecoveringLocked(left, elderInstance)
+	h.c.mu.Unlock()
+	h.merges.adopting = make(chan ids.WorkspaceID, 1)
+	h.merges.release = make(chan struct{})
+	release := sync.OnceFunc(func() { close(h.merges.release) })
+	t.Cleanup(release)
+	taken := make(chan struct{})
+
+	// Act
+	go func() {
+		defer close(taken)
+		h.c.takeOverEnded(lastdaemontest.Ended(t, string(elderInstance)), nil)
+	}()
+	<-h.merges.adopting
+	during := h.c.adoptionHandsMerges(left)
+	release()
+	<-taken
+
+	// Assert
+	if !during || h.c.adoptionHandsMerges(left) {
+		t.Fatalf("left out of a review while taken = %v and after = %v, want true and false", during, h.c.adoptionHandsMerges(left))
 	}
 }
 

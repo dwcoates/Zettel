@@ -317,19 +317,25 @@ func (c *controller) markRecoveringLocked(ws ids.WorkspaceID, ended ids.Instance
 	c.recovering[ws] = ended
 }
 
-// endRecovering clears every mark the recovery of ENDED held, answering its
-// workspaces.
-func (c *controller) endRecovering(ended ids.InstanceID) []ids.WorkspaceID {
+// recoveringFrom answers the workspaces whose merges wait on the recovery of
+// what ENDED left.
+func (c *controller) recoveringFrom(ended ids.InstanceID) []ids.WorkspaceID {
 	c.mu.Lock()
 	defer c.unlock()
 	var marked []ids.WorkspaceID
 	for ws, instance := range c.recovering {
 		if instance == ended {
-			delete(c.recovering, ws)
 			marked = append(marked, ws)
 		}
 	}
 	return marked
+}
+
+// endRecovering clears WS's mark, once its merges are handed (handMerges).
+func (c *controller) endRecovering(ws ids.WorkspaceID) {
+	c.mu.Lock()
+	defer c.unlock()
+	delete(c.recovering, ws)
 }
 
 // takeOverEnded releases every serving row still naming ENDED, a daemon that
@@ -409,13 +415,18 @@ func (c *controller) endEveryRecovering() {
 
 // handRecovered takes the merges the recovery of what ENDED left held back, once
 // that recovery is over.
+//
+// EACH MARK STANDS UNTIL ITS WORKSPACE'S MERGES ARE HANDED. Cleared before, it
+// left a moment in which a queue review running beside this one read the merges
+// as nobody's to hand and took them up too.
 func (c *controller) handRecovered(ctx context.Context, ended ids.InstanceID, fields dlog.Context) {
-	recovered := c.endRecovering(ended)
+	recovered := c.recoveringFrom(ended)
 	if len(recovered) == 0 {
 		return
 	}
 	for _, ws := range recovered {
 		c.handMerges(ctx, ws, dlog.Merge(fields, dlog.Context{dlog.KeyWorkspaceID: string(ws)}))
+		c.endRecovering(ws)
 	}
 	c.log.Info(opReleaseGone, "took the merges of what a daemon that has ended still served, once its shims were adopted", dlog.Merge(fields, dlog.Context{"workspaces": ids.Strings(recovered)}))
 }
