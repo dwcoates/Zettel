@@ -280,9 +280,9 @@ func TestEachTestCarriesTheDigestOfTheInputsItReads(t *testing.T) {
 	}{
 		{name: "a confined unit's tests carry its digest", res: digested(result("u", run.Passed, unitout.Test{Name: "A", Outcome: unitout.Pass}), "abc"), want: []string{"abc"}},
 		{name: "a batch's tests carry their files' digests, never the batch's", res: batch(result("u", run.Failed,
-			unitout.Test{Name: "a.test.ts > x", File: "a.test.ts", Outcome: unitout.Fail},
+			unitout.Test{Name: "a.test.ts > x", File: "a.test.ts", Outcome: unitout.Fail, Failure: &unitout.Failure{Why: unitout.NothingSaid}},
 			unitout.Test{Name: "b.test.ts > y", File: "b.test.ts", Outcome: unitout.Pass})), want: []string{"da", "db"}},
-		{name: "a batch's test that names no file carries no digest", res: batch(result("u", run.Failed, unitout.Test{Name: "crashed", Outcome: unitout.Fail})), want: []string{""}},
+		{name: "a batch's test that names no file carries no digest", res: batch(result("u", run.Failed, unitout.Test{Name: "crashed", Outcome: unitout.Fail, Failure: &unitout.Failure{Why: unitout.NothingSaid}})), want: []string{""}},
 		{name: "an unconfined unit's tests carry no digest", res: result("u", run.Passed, unitout.Test{Name: "A", File: "a.test.ts", Outcome: unitout.Pass}), want: []string{""}},
 	}
 	for _, tc := range cases {
