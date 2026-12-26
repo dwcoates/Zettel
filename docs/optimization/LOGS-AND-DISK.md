@@ -121,23 +121,24 @@ the sizes `du` prints overstate what a deletion frees.
   Emacs can still write to three of them, so the daemon may not. `perf-emacs` is
   adding their name to Emacs's own sweep.
 
-- **Eleven programs drop the error of closing their log.** `roll-survives-failure`
-  makes a close answer a failed roll nobody recorded, so dropping it now loses a
-  failure. They are `daemon/cmd/zettel/run.go`, `zettel-login`, `zettel-watcher`,
-  `zettel-wifi` (`main.go` and `freeze.go`), `zettel-resources`,
-  `zettel-chessboard`, `zettel-newsdigest`, `learn/main.go`,
-  `testservice/main.go` and `agent-shim/vendor-holder/main.go`. Each takes one
-  line, `logging.CloseReporting`, from the file's owner once that branch has
-  landed.
+- **Ten programs dropped the error of closing their log.** Done in
+  `logs-age-and-close`. A close answers a failed roll nobody recorded, so dropping
+  it lost a failure. The daemon, `zettel-login`, `zettel-watcher`, `zettel-wifi`
+  and its thaw guard, `zettel-resources`, `zettel-chessboard`, `zettel-newsdigest`,
+  `learn`, `testservice` and `vendor-holder` now close through
+  `logging.CloseReporting`, and a rule scan
+  (`daemon/reposcans/goscans/logclose_test.go`) refuses a program that does not.
 
-- **A writer that ages its own generations can remove a younger one.**
-  `RotatingFile.expireGenerationsLocked` (`agent-shim/logging/go/retention.go`)
-  looks at a slot and then removes the file at that path, holding no lock. While
-  two daemons hold one log during a handover, the other's roll between the two
-  steps shifts a younger generation into the slot, and that one goes. Found by
-  reading. The fix is to hold the lock of the roll's replacement while a writer
-  ages its generations, because every roll holds it, so the two can never overlap.
-  `roll-survives-failure` makes it as its next change, once its first has landed.
+- **A writer that aged its own generations could remove a younger one.** Done in
+  `logs-age-and-close`. `RotatingFile.expireGenerationsLocked`
+  (`agent-shim/logging/go/retention.go`) looked at a slot and then removed the file
+  at that path, holding no lock. While two daemons held one log during a handover,
+  the other's roll between the two steps could shift a younger generation into the
+  slot, and that one went. Found by reading. A writer now holds the lock of the
+  roll's replacement while it ages its generations. Every roll holds that lock, so
+  the two never overlap, and a writer that finds it taken removes nothing until its
+  next pass. It also leaves a generation that a process still writes: a second
+  daemon that had yet to find the log rolled lost what it wrote to a removed file.
 
 ## Next: folding in Emacs's log writer
 
