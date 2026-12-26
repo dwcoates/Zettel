@@ -518,6 +518,27 @@ func ResourcesServiceBinary(t testing.TB) string {
 	return resourcesBinary
 }
 
+// watcherProgram is the built Watcher service, resolved at the first ask: most
+// suites start none, so theirs need not build it.
+var watcherProgram = sync.OnceValues(func() (string, error) {
+	return programBuild{name: "zettel-watcher", pkg: "./cmd/zettel-watcher",
+		links: func() []string { return []string{ScriptedGitHubLink, NoSlackLink} },
+	}.resolve(filepath.Join(checkoutRepo, "daemon"), func() (string, error) { return newBinDir(runRoot) })
+})
+
+// WatcherServiceBinary is the built Watcher service.
+func WatcherServiceBinary(t testing.TB) string {
+	t.Helper()
+	if checkoutRepo == "" {
+		t.Fatal("harness: the suite's TestMain must call harness.Main")
+	}
+	path, err := watcherProgram()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
 // FakeGitBinary is the built scripted `git`.
 func FakeGitBinary(t testing.TB) string {
 	t.Helper()
@@ -573,6 +594,14 @@ const ghBinaryVar = "zettel/daemon/internal/ghclient.ghBinary"
 // file can hold, so a test daemon cannot reach GitHub by construction: a call
 // fails as the leaf's unreachable failure. Every test build carries it.
 const NoGitHubLink = "-X " + ghBinaryVar + "=/dev/null/no-github-in-tests"
+
+// scriptedGitHubName is the `gh` the test build of the Watcher runs: a name no
+// host holds, found only where ScriptedGitHub wrote it on the Watcher's PATH.
+const scriptedGitHubName = "zettel-scripted-gh"
+
+// ScriptedGitHubLink is the -X binding that makes the Watcher run
+// scriptedGitHubName as its `gh`.
+const ScriptedGitHubLink = "-X " + ghBinaryVar + "=" + scriptedGitHubName
 
 // gnsBinaryVar is the daemon's link-time `gns` binary (internal/gnsclient).
 const gnsBinaryVar = "zettel/daemon/internal/gnsclient.gnsBinary"

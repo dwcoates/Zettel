@@ -93,6 +93,19 @@ func (d *Daemon) ResourcesRunLog() []LogRecord {
 	return d.serviceRunLog(d.ResourcesRunLogPath())
 }
 
+// WatcherRunLogPath is the Watcher's run log, under the state root's logs
+// directory beside the daemon's.
+func (d *Daemon) WatcherRunLogPath() string {
+	return filepath.Join(d.StateDir, "logs", "watcher.run.log")
+}
+
+// WatcherRunLog reads every record the Watcher wrote to its run log
+// (serviceRunLog); none for a test that starts no Watcher.
+func (d *Daemon) WatcherRunLog() []LogRecord {
+	d.t.Helper()
+	return d.serviceRunLog(d.WatcherRunLogPath())
+}
+
 // serviceRunLog reads every record one of the daemon's services wrote to its
 // run log at PATH, none when it wrote no log. A service outlives the daemons
 // over its state root, so unlike the daemon's run log it is not scoped to one

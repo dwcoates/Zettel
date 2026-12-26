@@ -808,3 +808,45 @@ func TestAWaitOnWorkspaceTargetsFollowsTheirWarningsFiles(t *testing.T) {
 		})
 	}
 }
+
+// TestASweepReadsEveryServicesRunLog pins that a warning any of the daemon's
+// services wrote fails its test, the Watcher's included.
+func TestASweepReadsEveryServicesRunLog(t *testing.T) {
+	tests := []struct {
+		name string
+		path func(*Daemon) string
+	}{
+		{"the persistent-wifi service", (*Daemon).WifiRunLogPath},
+		{"the Resource Manager", (*Daemon).ResourcesRunLogPath},
+		{"the Watcher", (*Daemon).WatcherRunLogPath},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			owner := newOwnerForViews(t, t)
+			appendRecords(t, owner, LogRecord{Operation: "daemon.a"})
+			appendRecordsTo(t, tt.path(owner), LogRecord{Operation: "service.booted"}, warnFor("", "service.warned"))
+
+			// Act
+			swept := operations(owner.sweptRecords())
+
+			// Assert
+			if want := []string{"daemon.a", "service.booted", "service.warned"}; !slices.Equal(swept, want) {
+				t.Fatalf("the sweep read %v, want %v", swept, want)
+			}
+		})
+	}
+}
+
+func TestAServiceThatWroteNoRunLogSweepsNothing(t *testing.T) {
+	// Arrange
+	owner := newOwnerForViews(t, t)
+
+	// Act
+	got := owner.WatcherRunLog()
+
+	// Assert
+	if len(got) != 0 {
+		t.Fatalf("WatcherRunLog = %v, want none", got)
+	}
+}

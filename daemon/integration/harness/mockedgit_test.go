@@ -2,11 +2,14 @@ package harness
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+
 	"zettel/testrun/roster"
 )
 
@@ -73,24 +76,50 @@ func main() { fmt.Print(gitclient.Binary()) }
 	}
 }
 
-// TestTheRunsDaemonProgramLinksTheMockedGitAsThisHarnessDoes pins the one link
-// a test run builds the daemon with (roster.Programs) to MockedGitLink, so a
-// daemon built once for the run runs the mocked git exactly as one this
-// harness builds itself.
-func TestTheRunsDaemonProgramLinksTheMockedGitAsThisHarnessDoes(t *testing.T) {
-	// Arrange.
-	program, ok := roster.LookupProgram("zettel")
-	if !ok || len(program.Links) != 1 {
-		t.Fatalf("roster program zettel = %+v, %v; want one link", program, ok)
+// TestARunLinksEachProgramAsThisHarnessDoes pins the links a test run builds
+// each program with (roster.Programs) to the ones this harness gives its own
+// build, so neither kind of run reaches a host's git, gh or gns.
+func TestARunLinksEachProgramAsThisHarnessDoes(t *testing.T) {
+	git := MockedGitLink(filepath.Join("/programs", "git"))
+	tests := []struct {
+		program string
+		want    []string
+	}{
+		{"zettel", []string{git, NoGitHubLink, NoSlackLink}},
+		{"zettel-resources", []string{git}},
+		{"zettel-watcher", []string{ScriptedGitHubLink, NoSlackLink}},
 	}
-	link := program.Links[0]
+	for _, tt := range tests {
+		t.Run(tt.program, func(t *testing.T) {
+			// Arrange
+			program, ok := roster.LookupProgram(tt.program)
+			if !ok {
+				t.Fatalf("the roster holds no program %s", tt.program)
+			}
 
-	// Act.
-	got := "-X " + link.Var + "=" + filepath.Join("/programs", link.Program)
+			// Act
+			var got []string
+			for _, link := range program.Links {
+				got = append(got, link.Flag("/programs"))
+			}
 
-	// Assert.
-	if want := MockedGitLink(filepath.Join("/programs", "git")); got != want || link.Program != "git" {
-		t.Fatalf("the run links %q, the harness %q", got, want)
+			// Assert
+			if !slices.Equal(got, tt.want) {
+				t.Fatalf("the run links %q, the harness %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// TestTheScriptedGitHubIsOnNoHost pins that a Watcher given no script reaches
+// nothing: the name it runs is on no PATH but one the harness wrote it to.
+func TestTheScriptedGitHubIsOnNoHost(t *testing.T) {
+	// Act
+	path, err := exec.LookPath(scriptedGitHubName)
+
+	// Assert
+	if !errors.Is(err, exec.ErrNotFound) {
+		t.Fatalf("LookPath(%s) = %q, %v; want none found", scriptedGitHubName, path, err)
 	}
 }
 

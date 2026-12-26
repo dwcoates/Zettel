@@ -3,6 +3,7 @@ package harness
 import (
 	"context"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -369,7 +370,7 @@ func (d *Daemon) leaveClaim() {
 // no view claimed.
 func (d *Daemon) sweptRecords() []LogRecord {
 	d.t.Helper()
-	all := append(append(append(d.RunLog(), d.WifiRunLog()...), d.ResourcesRunLog()...), d.recordsOf(d.sweptTargets())...)
+	all := slices.Concat(d.RunLog(), d.WifiRunLog(), d.ResourcesRunLog(), d.WatcherRunLog(), d.recordsOf(d.sweptTargets()))
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	out := make([]LogRecord, 0, len(all))
