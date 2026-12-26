@@ -89,7 +89,7 @@ func (d *leftDB) ForeignLeases(ctx context.Context) ([]wsm.Lease, error) {
 		return nil, d.foreignErr
 	}
 	if d.foreign != nil {
-		return d.foreign, nil
+		return slices.Clone(d.foreign), nil
 	}
 	return d.DB.ForeignLeases(ctx)
 }
