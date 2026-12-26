@@ -103,6 +103,13 @@ func (h *hub[T]) count() int {
 	return len(h.subs)
 }
 
+// servedTo reports whether a WatchAgent stream of TARGET serves F: a stream
+// serves its own agent's book and no other, as the real shim's does, and the
+// main agent's is the one a request or a push naming no agent means (bookAgent).
+func (f agentFrame) servedTo(target string) bool {
+	return bookAgent(f.agent) == bookAgent(target)
+}
+
 // agentFrame is one pushed HISTORY ENTRY addressed to an agent stream. The
 // entry has two arms and the fake pushes both: an agent frame, and the user
 // prompt the vendor lays down when a turn's prompt is delivered. Modelled as
@@ -871,7 +878,7 @@ func (s *server) WatchAgent(ctx context.Context, req *connect.Request[shimv1.Wat
 			if !ok {
 				return connect.NewError(connect.CodeUnavailable, errors.New("fakeshim: agent stream dropped"))
 			}
-			if f.agent != "" && target != "" && f.agent != target {
+			if !f.servedTo(target) {
 				continue
 			}
 			if f.retired != nil {
