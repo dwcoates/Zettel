@@ -16,6 +16,7 @@ import { FRAME_MS, installAnimationFrames } from "../animation-frames.js";
 import { FakeLatencyEnv } from "../fake-latency-env.js";
 import { captureLogRecords, type LogCapture } from "../log-capture.js";
 import { createWebhostPresses, type WebhostPressSource } from "../../src/webhost-pressed.js";
+import { createKeptLayers, type KeptLayersSource } from "../../src/host/kept-layers.js";
 import { createSidebarOffset, type SidebarOffsetSource } from "../../src/host/sidebar-offset.js";
 import { responseHighlightWords } from "../../src/feed/response-highlight.js";
 import { notedWork } from "../noted-work.js";
@@ -32,6 +33,7 @@ let focusLeft: FocusLeftSource;
 let slots: number[];
 let admissions: boolean[] = [];
 let sidebarOffset: SidebarOffsetSource;
+let keptLayers: KeptLayersSource;
 let webhostPresses: WebhostPressSource;
 let presses: number;
 let leftFor: string[];
@@ -90,6 +92,7 @@ function connect(win: Window): HostLink | null {
     gateAdmitted: (admitted) => admissions.push(admitted),
     sidebarOffset,
     firstPaint,
+    keptLayers,
   });
 }
 
@@ -113,6 +116,7 @@ beforeEach(() => {
   admissions = [];
   sidebarOffset = createSidebarOffset();
   firstPaint = undefined;
+  keptLayers = createKeptLayers();
   webhostPresses = createWebhostPresses();
   presses = 0;
   webhostPresses.onPressed(() => {
@@ -238,6 +242,43 @@ describe("presence", () => {
 
     // Assert
     expect(presence.shown()).toBe(true);
+  });
+
+  it("keeps its layers before it hears the hide that lets it, so the hide already knows", () => {
+    // Arrange
+    fromHost({ channel: HOST_CHANNEL, kind: "presence", shown: true });
+    const heard: boolean[] = [];
+    presence.onChange(() => heard.push(keptLayers.kept()));
+
+    // Act
+    fromHost({ channel: HOST_CHANNEL, kind: "presence", shown: false, keepsLayers: true });
+
+    // Assert
+    expect(heard).toEqual([true]);
+  });
+
+  it("keeps its layers no more once a hide says nothing of them", () => {
+    // Arrange
+    fromHost({ channel: HOST_CHANNEL, kind: "presence", shown: false, keepsLayers: true });
+
+    // Act
+    fromHost({ channel: HOST_CHANNEL, kind: "presence", shown: false });
+
+    // Assert
+    expect(keptLayers.kept()).toBe(false);
+  });
+
+  it("takes a show as saying nothing of its layers, which it is about to paint", () => {
+    // Arrange
+    fromHost({ channel: HOST_CHANNEL, kind: "presence", shown: false, keepsLayers: true });
+    const told: boolean[] = [];
+    keptLayers.onChange((kept) => told.push(kept));
+
+    // Act
+    fromHost({ channel: HOST_CHANNEL, kind: "presence", shown: true });
+
+    // Assert
+    expect(told).toEqual([]);
   });
 
   it("hands the presence the start of the switch that showed it", () => {

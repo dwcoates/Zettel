@@ -69,6 +69,12 @@ interface PresenceMessage {
    * on every message but the one its hello replays.
    */
   readonly downtimeStartedAtMs?: number;
+  /**
+   * True while a page not shown is one of the few left last, whose drawn
+   * layers it keeps (kept-layers.ts). ABSENT on every other page, on a shown
+   * one, and from a host of a build before it: the page then keeps none.
+   */
+  readonly keepsLayers?: true;
 }
 
 /** host -> page: close every overlay over the feed (overlay/dismiss.ts): RET or escape in Emacs's composer, a sent prompt, an answered gate, or a dismiss key outside the page. */
@@ -314,6 +320,7 @@ export function parseHostToPage(data: unknown): HostToPage | null {
       const reloadStartedAtMs = instant(data.reloadStartedAtMs);
       const downtimeStartedAtMs = instant(data.downtimeStartedAtMs);
       if (switchStartedAtMs === null || reloadStartedAtMs === null || downtimeStartedAtMs === null) return null;
+      if (data.keepsLayers !== undefined && data.keepsLayers !== true) return null;
       return {
         channel: HOST_CHANNEL,
         kind: "presence",
@@ -321,6 +328,7 @@ export function parseHostToPage(data: unknown): HostToPage | null {
         ...(switchStartedAtMs === undefined ? {} : { switchStartedAtMs }),
         ...(reloadStartedAtMs === undefined ? {} : { reloadStartedAtMs }),
         ...(downtimeStartedAtMs === undefined ? {} : { downtimeStartedAtMs }),
+        ...(data.keepsLayers === undefined ? {} : { keepsLayers: data.keepsLayers }),
       };
     }
     case "paintAwaited":

@@ -2770,7 +2770,99 @@ sidebar offset."
     (zettel-workspace-webhost-show "beta")
     ;; Assert
     (should (equal (zettel-workspace-test-wh--posts "alpha")
-                   '((:channel "zettel-workspace-host" :kind "presence" :shown nil))))))
+                   '((:channel "zettel-workspace-host" :kind "presence" :shown nil :keepsLayers t))))))
+
+(defun zettel-workspace-test-wh--show-in-turn (&rest workspaces)
+  "Hold a page for each of WORKSPACES and show them in order."
+  (dolist (ws workspaces)
+    (zettel-workspace-webhost-ensure-page ws 'shown)
+    (zettel-workspace-webhost-show ws)))
+
+(defun zettel-workspace-test-wh--last-presence (ws)
+  "The last presence told to WS's page, as a parsed plist."
+  (car (last (seq-filter (lambda (m) (equal (plist-get m :kind) "presence"))
+                         (zettel-workspace-test-wh--posts ws)))))
+
+(ert-deftest zettel-workspace-test-wh-the-pages-left-last-keep-their-layers ()
+  "Each page left is told it keeps its layers while few enough were left since."
+  (zettel-workspace-test-wh--with-host
+    (let ((zettel-workspace-webhost-kept-layers 2))
+      ;; Act
+      (zettel-workspace-test-wh--show-in-turn "alpha" "beta" "gamma")
+      ;; Assert
+      (should (equal zettel-workspace--webhost-left '("id-beta" "id-alpha")))
+      (should (equal (mapcar (lambda (ws) (plist-get (zettel-workspace-test-wh--last-presence ws) :keepsLayers))
+                             '("alpha" "beta"))
+                     '(t t))))))
+
+(ert-deftest zettel-workspace-test-wh-a-page-too-many-left-since-keeps-its-layers-no-more ()
+  "The page left longest ago is told it is still hidden and keeps nothing."
+  (zettel-workspace-test-wh--with-host
+    (let ((zettel-workspace-webhost-kept-layers 2))
+      (zettel-workspace-test-wh--show-in-turn "alpha" "beta" "gamma")
+      ;; Act
+      (zettel-workspace-test-wh--show-in-turn "delta")
+      ;; Assert
+      (should (equal zettel-workspace--webhost-left '("id-gamma" "id-beta")))
+      (should (equal (zettel-workspace-test-wh--last-presence "alpha")
+                     '(:channel "zettel-workspace-host" :kind "presence" :shown nil))))))
+
+(ert-deftest zettel-workspace-test-wh-a-page-shown-again-is-left-no-longer ()
+  "Going back to a page takes it off the pages left, and makes no page one too many."
+  (zettel-workspace-test-wh--with-host
+    (let ((zettel-workspace-webhost-kept-layers 2))
+      (zettel-workspace-test-wh--show-in-turn "alpha" "beta" "gamma")
+      (zettel-workspace-test-wh--hello "alpha")
+      ;; Act
+      (zettel-workspace-webhost-show "alpha")
+      ;; Assert
+      (should (equal zettel-workspace--webhost-left '("id-gamma" "id-beta")))
+      (should (equal (zettel-workspace-test-wh--last-presence "alpha")
+                     '(:channel "zettel-workspace-host" :kind "presence" :shown t)))
+      (should (plist-get (zettel-workspace-test-wh--last-presence "beta") :keepsLayers)))))
+
+(ert-deftest zettel-workspace-test-wh-the-page-shown-is-told-before-a-page-too-many ()
+  "The page the user waits on hears of its show first."
+  (zettel-workspace-test-wh--with-host
+    (let ((zettel-workspace-webhost-kept-layers 1))
+      (zettel-workspace-test-wh--show-in-turn "alpha" "beta")
+      (zettel-workspace-webhost-ensure-page "gamma" 'shown)
+      (zettel-workspace-test-wh--hello "gamma")
+      (setq zettel-workspace-test-wh--calls nil)
+      ;; Act
+      (zettel-workspace-webhost-show "gamma")
+      ;; Assert
+      (let ((told (mapcar (lambda (call) (nth 2 call)) (reverse zettel-workspace-test-wh--calls))))
+        (should (< (seq-position told (zettel-workspace-test-wh--view-xw "gamma"))
+                   (seq-position told (zettel-workspace-test-wh--view-xw "alpha"))))))))
+
+(ert-deftest zettel-workspace-test-wh-a-removed-page-is-left-no-longer ()
+  "A page dropped gives its place among the pages left last to another."
+  (zettel-workspace-test-wh--with-host
+    (zettel-workspace-test-wh--show-in-turn "alpha" "beta" "gamma")
+    ;; Act
+    (zettel-workspace-webhost-remove "beta")
+    ;; Assert
+    (should (equal zettel-workspace--webhost-left '("id-alpha")))))
+
+(ert-deftest zettel-workspace-test-wh-a-page-never-left-is-told-it-keeps-nothing ()
+  "A page loaded and not shown yet is told on its hello that it keeps no layers."
+  (zettel-workspace-test-wh--with-host
+    (zettel-workspace-webhost-ensure-page "alpha" 'slot)
+    ;; Act
+    (zettel-workspace-test-wh--hello "alpha")
+    ;; Assert
+    (should-not (plist-member (zettel-workspace-test-wh--last-presence "alpha") :keepsLayers))))
+
+(ert-deftest zettel-workspace-test-wh-a-page-left-last-is-told-so-again-on-its-hello ()
+  "A page left before it said hello learns then that it keeps its layers."
+  (zettel-workspace-test-wh--with-host
+    (zettel-workspace-test-wh--show-in-turn "alpha" "beta")
+    (setq zettel-workspace-test-wh--calls nil)
+    ;; Act
+    (zettel-workspace-test-wh--hello "alpha")
+    ;; Assert
+    (should (plist-get (zettel-workspace-test-wh--last-presence "alpha") :keepsLayers))))
 
 (ert-deftest zettel-workspace-test-wh-a-show-tells-a-listening-page-its-switch ()
   "A page that said hello is told at once that it is shown, with the switch's

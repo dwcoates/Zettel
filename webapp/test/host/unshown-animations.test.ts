@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   PAGE_SKIPPED_ATTRIBUTE,
   PAGE_UNSHOWN_ATTRIBUTE,
+  SKIP_AFTER_MS,
   animatedElements,
   insertedElements,
   liveUnshownAnimationsEnv,
@@ -17,6 +18,7 @@ import {
 } from "../../src/host/unshown-animations.js";
 import { PSEUDO_DELAY } from "../../src/animation-delays.js";
 import { createPresence, type PresenceSource } from "../../src/presence.js";
+import { createKeptLayers, type KeptLayersSource } from "../../src/host/kept-layers.js";
 import { frameQueue } from "../frame-queue.js";
 import { captureLogRecords, forwardedRecord } from "../log-capture.js";
 
@@ -39,11 +41,19 @@ class FakeAnimated implements AnimatedElement {
 /** A page whose clock, animated elements and insertions the test drives. */
 interface Page {
   presence: PresenceSource;
+  /** Whether the page keeps its layers while hidden: it does, until a test says otherwise. */
+  layers: KeptLayersSource;
+  /** How many follow whether the page keeps its layers. */
+  layerFollowers(): number;
   clock: { ms: number };
   animated: FakeAnimated[];
   flushes: number;
   /** Render COUNT frames at the clock's time, running what each was asked to run. */
   render(count: number): void;
+  /** Let the time a page stays hidden before it is skipped pass. */
+  stayHidden(): void;
+  /** How long each wait asked for and not cancelled is, in ms. */
+  waits(): number[];
   /** A fresh animated element, not yet in the page. */
   make(): FakeAnimated;
   /** Report ELEMENTS inserted, as the observer would. */
@@ -65,13 +75,26 @@ afterEach(() => {
 function start(shown: boolean, count = 0): Page {
   const presence = createPresence(document, true);
   if (shown) presence.setShown(true);
+  const layers = createKeptLayers();
+  layers.set(true);
   let observer: ((inserted: Iterable<Element>) => void) | null = null;
+  let layerFollowers = 0;
   const queue = frameQueue();
+  const waiting = new Set<{ fn: () => void; ms: number }>();
   const p: Page = {
+    stayHidden: () => {
+      for (const wait of [...waiting]) {
+        waiting.delete(wait);
+        wait.fn();
+      }
+    },
+    waits: () => [...waiting].map((wait) => wait.ms),
     render: (times) => {
       for (let i = 0; i < times; i++) queue.run();
     },
     presence,
+    layers,
+    layerFollowers: () => layerFollowers,
     clock: { ms: 1000 },
     animated: [],
     flushes: 0,
@@ -87,6 +110,17 @@ function start(shown: boolean, count = 0): Page {
   const env: UnshownAnimationsEnv = {
     doc: document,
     presence,
+    layers: {
+      kept: () => layers.kept(),
+      onChange: (listener) => {
+        layerFollowers++;
+        const stop = layers.onChange(listener);
+        return () => {
+          layerFollowers--;
+          stop();
+        };
+      },
+    },
     now: () => p.clock.ms,
     frameTime: () => p.clock.ms,
     animated: () => [...p.animated],
@@ -94,6 +128,11 @@ function start(shown: boolean, count = 0): Page {
       p.flushes += 1;
     },
     frame: queue.frame,
+    after: (fn, ms) => {
+      const wait = { fn, ms };
+      waiting.add(wait);
+      return () => waiting.delete(wait);
+    },
     observe: (fn) => {
       observer = fn;
       return () => {
@@ -174,7 +213,7 @@ describe("pausing a page the webhost does not show", () => {
 const skipped = (): boolean => document.documentElement.hasAttribute(PAGE_SKIPPED_ATTRIBUTE);
 
 describe("skipping a page the webhost does not show", () => {
-  it("skips nothing before a frame has rendered under the pause", () => {
+  it("waits for nothing before a frame has rendered under the pause", () => {
     // Arrange
     const p = start(true);
     p.presence.setShown(false);
@@ -183,16 +222,96 @@ describe("skipping a page the webhost does not show", () => {
     p.render(1);
 
     // Assert
-    expect(skipped()).toBe(false);
+    expect(p.waits()).toEqual([]);
   });
 
-  it("skips the body's rendering once a frame has rendered under the pause", () => {
+  it("keeps the body rendered when a page has just been left, so a switch back paints at once", () => {
     // Arrange
     const p = start(true);
     p.presence.setShown(false);
 
     // Act
     p.render(2);
+
+    // Assert
+    expect([skipped(), p.waits()]).toEqual([false, [SKIP_AFTER_MS]]);
+  });
+
+  it("skips at once the body of a page that keeps no layers", () => {
+    // Arrange
+    const p = start(true);
+    p.layers.set(false);
+    p.presence.setShown(false);
+
+    // Act
+    p.render(2);
+
+    // Assert
+    expect([skipped(), p.waits()]).toEqual([true, []]);
+  });
+
+  it("skips the body no sooner than a frame has rendered under the pause, though it keeps no layers", () => {
+    // Arrange
+    const p = start(true);
+    p.presence.setShown(false);
+    p.render(1);
+
+    // Act
+    p.layers.set(false);
+    const before = skipped();
+    p.render(1);
+
+    // Assert: the frame that lands the pause skips it, with nothing waited for.
+    expect([before, skipped(), p.waits()]).toEqual([false, true, []]);
+  });
+
+  it("skips the body, and waits for nothing more, the moment the page may keep its layers no longer", () => {
+    // Arrange
+    const p = start(true);
+    p.presence.setShown(false);
+    p.render(2);
+
+    // Act
+    p.layers.set(false);
+
+    // Assert
+    expect([skipped(), p.waits()]).toEqual([true, []]);
+  });
+
+  it("leaves a shown page's body rendered, whatever is said of its layers", () => {
+    // Arrange
+    const p = start(true);
+    p.presence.setShown(false);
+    p.render(2);
+    p.presence.setShown(true);
+
+    // Act
+    p.layers.set(false);
+
+    // Assert
+    expect(skipped()).toBe(false);
+  });
+
+  it("follows its layers no longer once stopped", () => {
+    // Arrange
+    const p = start(true);
+    const before = p.layerFollowers();
+
+    // Act
+    p.stop();
+
+    // Assert
+    expect([before, p.layerFollowers()]).toEqual([1, 0]);
+  });
+
+  it("skips the body's rendering once the page has stayed hidden", () => {
+    // Arrange
+    const p = start(true);
+    p.presence.setShown(false);
+    p.render(2);
+
+    // Act
+    p.stayHidden();
 
     // Assert
     expect(skipped()).toBe(true);
@@ -202,6 +321,7 @@ describe("skipping a page the webhost does not show", () => {
     // Arrange
     const p = start(false);
     p.render(2);
+    p.stayHidden();
 
     // Act
     p.presence.setShown(true);
@@ -210,7 +330,7 @@ describe("skipping a page the webhost does not show", () => {
     expect(skipped()).toBe(false);
   });
 
-  it("skips nothing for a page shown before its frame rendered", () => {
+  it("waits for nothing on a page shown before its frame rendered", () => {
     // Arrange
     const p = start(true);
     p.presence.setShown(false);
@@ -220,7 +340,20 @@ describe("skipping a page the webhost does not show", () => {
     p.render(2);
 
     // Assert
-    expect(skipped()).toBe(false);
+    expect(p.waits()).toEqual([]);
+  });
+
+  it("drops the skip of a page shown while it waits", () => {
+    // Arrange
+    const p = start(true);
+    p.presence.setShown(false);
+    p.render(2);
+
+    // Act
+    p.presence.setShown(true);
+
+    // Assert
+    expect(p.waits()).toEqual([]);
   });
 
   it("waits for its own frame when hidden again before an earlier hide's arrived", () => {
@@ -235,13 +368,14 @@ describe("skipping a page the webhost does not show", () => {
     p.render(1);
 
     // Assert
-    expect(skipped()).toBe(false);
+    expect(p.waits()).toEqual([]);
   });
 
   it("renders the body again when stopped", () => {
     // Arrange
     const p = start(false);
     p.render(2);
+    p.stayHidden();
 
     // Act
     p.stop();
@@ -495,6 +629,38 @@ describe("what the pause and the resume record", () => {
     }).toEqual({ level: "info", animated: 2, hiddenMs: 1234, took: "number" });
   });
 
+  it.each([
+    ["a page skipped while hidden", true],
+    ["a page shown before it was skipped", false],
+  ])("records whether the show found the body skipped: %s", async (_label, stayed) => {
+    // Arrange
+    const capture = captureLogRecords();
+    const p = start(false);
+    p.render(2);
+    if (stayed) p.stayHidden();
+
+    // Act
+    show(p);
+
+    // Assert
+    const record = await forwardedRecord(capture, "page.animations-resumed");
+    expect(record.context?.["skipped"]).toBe(stayed);
+  });
+
+  it("records the skip at debug", async () => {
+    // Arrange
+    const capture = captureLogRecords("debug");
+    const p = start(false);
+    p.render(2);
+
+    // Act
+    p.stayHidden();
+
+    // Assert
+    const record = await forwardedRecord(capture, "page.rendering-skipped");
+    expect(record.level.case).toBe("debug");
+  });
+
   it("records the pause at debug", async () => {
     // Arrange
     const capture = captureLogRecords("debug");
@@ -547,7 +713,7 @@ describe("the live page's frame time", () => {
     Object.defineProperty(doc, "timeline", { value: { currentTime: time } });
     const presence = createPresence(document, false);
     presence.dispose();
-    return liveUnshownAnimationsEnv(doc, presence);
+    return liveUnshownAnimationsEnv(doc, presence, createKeptLayers());
   };
 
   it("is the document timeline's", () => {

@@ -775,7 +775,239 @@ describe("caughtUp", () => {
   });
 });
 
+describe("a piece", () => {
+  /** Ask H's pace for a piece that notes each draw in DREW as NAME, up to MOST of them, each taking MS. */
+  function piece(h: ReturnType<typeof paced>, drew: string[], most = 1, ms = 0, name = "piece"): () => void {
+    return h.pace.nextPiece((spent) => {
+      for (let i = 0; i < most; i += 1) {
+        drew.push(name);
+        h.advance(ms);
+        if (spent()) return;
+      }
+    });
+  }
+
+  /** PASS draws one push taking MS once it is admitted, noted in DREW. */
+  function push(h: ReturnType<typeof paced>, pass: DrawPass, drew: string[], ms = 0): void {
+    pass.filled(1);
+    void pass.admitted().then(() => {
+      drew.push("push");
+      h.advance(ms);
+      pass.ranDry();
+    });
+  }
+
+  it("draws nothing in the turn it was asked in", async () => {
+    // Arrange
+    const h = paced();
+    const drew: string[] = [];
+    // Act
+    piece(h, drew);
+    await settle();
+    // Assert
+    expect(drew).toEqual([]);
+  });
+
+  it("draws at the next frame, once", async () => {
+    // Arrange
+    const h = paced();
+    const drew: string[] = [];
+    piece(h, drew);
+    // Act
+    await h.frames.runApart();
+    await h.frames.runApart();
+    // Assert
+    expect(drew).toEqual(["piece"]);
+  });
+
+  it("draws after the pushes of its frame, though it was asked first", async () => {
+    // Arrange: the turn has drawn the queue dry, so its next push waits for the frame.
+    const h = paced();
+    const pass = h.pace.pass();
+    const drew: string[] = [];
+    await drawOne(pass);
+    piece(h, drew);
+    push(h, pass, drew);
+    // Act
+    await h.frames.runApart();
+    // Assert
+    expect(drew).toEqual(["push", "piece"]);
+  });
+
+  it("draws on with what the pushes left of the budget", async () => {
+    // Arrange
+    const h = paced();
+    const pass = h.pace.pass();
+    const drew: string[] = [];
+    await drawOne(pass);
+    piece(h, drew, 10, 2);
+    push(h, pass, drew, DRAW_BUDGET_MS - 4);
+    // Act
+    await h.frames.runApart();
+    // Assert
+    expect(drew).toEqual(["push", "piece", "piece"]);
+  });
+
+  it("draws one thing in a frame whose pushes spent the budget", async () => {
+    // Arrange
+    const h = paced();
+    const pass = h.pace.pass();
+    const drew: string[] = [];
+    await drawOne(pass);
+    piece(h, drew, 10);
+    push(h, pass, drew, DRAW_BUDGET_MS);
+    // Act
+    await h.frames.runApart();
+    // Assert
+    expect(drew).toEqual(["push", "piece"]);
+  });
+
+  it("spends the budget of the pushes that come after it in its turn", async () => {
+    // Arrange
+    const h = paced();
+    piece(h, [], 1, DRAW_BUDGET_MS);
+    await h.frames.runApart();
+    const admitted = ask(h.pace.pass());
+    // Act
+    const inItsTurn = await admitted();
+    h.frames.run();
+    // Assert
+    expect([inItsTurn, await admitted()]).toEqual([false, true]);
+  });
+
+  it("draws one a frame when each asks for the next", async () => {
+    // Arrange
+    const h = paced();
+    const drew: number[] = [];
+    let frame = 0;
+    const next = (): void => {
+      h.pace.nextPiece(() => {
+        drew.push(frame);
+        next();
+      });
+    };
+    next();
+    // Act
+    for (frame = 1; frame <= 3; frame += 1) await h.frames.runApart();
+    // Assert
+    expect(drew).toEqual([1, 2, 3]);
+  });
+
+  it("draws nothing once it is taken back", async () => {
+    // Arrange
+    const h = paced();
+    const drew: string[] = [];
+    const takeBack = piece(h, drew);
+    // Act
+    takeBack();
+    await h.frames.runApart();
+    // Assert
+    expect(drew).toEqual([]);
+  });
+
+  it("draws in the task after its turn's end when no frame comes", async () => {
+    // Arrange
+    const h = paced();
+    const drew: string[] = [];
+    piece(h, drew);
+    // Act
+    h.pass(FRAME_FALLBACK_MS);
+    const atTheEnd = [...drew];
+    await h.tasks.runApart();
+    // Assert
+    expect([atTheEnd, drew]).toEqual([[], ["piece"]]);
+  });
+
+  it("draws by tasks on a page nobody is shown", async () => {
+    // Arrange
+    const h = paced({ shown: false });
+    const drew: string[] = [];
+    piece(h, drew);
+    // Act: the first task ends the turn, the second is the piece's own.
+    await h.tasks.runApart();
+    await h.tasks.runApart();
+    // Assert
+    expect(drew).toEqual(["piece"]);
+  });
+
+  it("draws at a frame when the page is shown before its turn's task", async () => {
+    // Arrange
+    const h = paced({ shown: false });
+    const drew: string[] = [];
+    piece(h, drew);
+    // Act: the first frame paints what the show drew, and the turn begun in it
+    // is over a frame later.
+    h.show(true);
+    await h.frames.runApart();
+    const atTheFirst = [...drew];
+    await h.frames.runApart();
+    await h.frames.runApart();
+    // Assert
+    expect([atTheFirst, drew]).toEqual([[], ["piece"]]);
+  });
+
+  it("draws by a task when the page is hidden before its frame", async () => {
+    // Arrange
+    const h = paced();
+    const drew: string[] = [];
+    piece(h, drew);
+    // Act
+    h.show(false);
+    await h.tasks.runApart();
+    // Assert
+    expect(drew).toEqual(["piece"]);
+  });
+
+  it("leaves a show's first frame to what the show drew", async () => {
+    // Arrange: the show's own turn drew a push, and the piece was asked in it.
+    const h = paced({ shown: false });
+    h.show(true);
+    await h.pace.pass().admitted();
+    const drew: string[] = [];
+    piece(h, drew);
+    // Act
+    await h.frames.runApart();
+    const atTheFirst = [...drew];
+    await h.frames.runApart();
+    // Assert
+    expect([atTheFirst, drew]).toEqual([[], ["piece"]]);
+  });
+
+  it("keeps no page behind", () => {
+    // Arrange
+    const h = paced();
+    // Act
+    piece(h, []);
+    // Assert
+    expect(h.pace.behind()).toBe(false);
+  });
+});
+
 describe("a disposed pace", () => {
+  it("draws no piece it was asked for", async () => {
+    // Arrange
+    const h = paced();
+    const drew: string[] = [];
+    h.pace.nextPiece(() => drew.push("piece"));
+    // Act
+    h.pace.dispose();
+    await h.frames.runApart();
+    // Assert
+    expect(drew).toEqual([]);
+  });
+
+  it("takes no piece and begins no turn for one", async () => {
+    // Arrange
+    const h = paced();
+    const drew: string[] = [];
+    h.pace.dispose();
+    // Act
+    h.pace.nextPiece(() => drew.push("piece"))();
+    await h.frames.runApart();
+    // Assert
+    expect([drew, h.timers.size, h.frames.asked()]).toEqual([[], 0, 0]);
+  });
+
   it("draws nothing more in the page that ended", async () => {
     // Arrange
     const h = paced();

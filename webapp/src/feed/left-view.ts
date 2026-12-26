@@ -21,12 +21,11 @@
  * is no scroll at all. The watcher's `onDetached` hears it instead, every time,
  * and nothing is reported as left.
  *
- * A HIDDEN SCROLL BOX IS NOT A DEPARTURE. Switching away from a workspace
- * hides its page, so its scroll box has no layout and the observer reports
- * every watched element not intersecting. The reader scrolled nothing, so a
- * report whose `rootBounds` is null or empty is dropped, the element keeps
- * its seen state, and the next report with a laid-out box (the workspace
- * shown again) decides.
+ * A HIDDEN SCROLL BOX IS NOT A DEPARTURE. The reader who switches away from a
+ * workspace scrolled nothing, so nothing is reported on a page not shown
+ * (sight-observer.ts), each element keeps its seen state, and the look taken
+ * when the workspace is shown again decides. A report whose `rootBounds` is
+ * null or empty is of a box with no layout, and is dropped the same.
  *
  * "OUT OF VIEW" IS ANY PART: the observer's threshold is 0, so an element is
  * in view while a single pixel of it intersects the box, and has left only
@@ -35,7 +34,7 @@
  * Absent `IntersectionObserver` (a bare jsdom), there is no watch at all
  * (null).
  */
-import { pageIntersectionObserver } from "../dom.js";
+import { pageSightObserver } from "../sight-observer.js";
 import { asWork } from "../work-ledger.js";
 
 /** What a watcher hears about the one element it watches. */
@@ -66,7 +65,7 @@ interface Watched {
 
 /** Build the watch rooted on the feed's scroll BOX, or null with no observer. */
 export function createLeftViewWatch(box: HTMLElement): LeftViewWatch | null {
-  const Ctor = pageIntersectionObserver();
+  const Ctor = pageSightObserver();
   if (Ctor === null) return null;
   const watched = new Map<Element, Watched>();
   const observer = new Ctor(

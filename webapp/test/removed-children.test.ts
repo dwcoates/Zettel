@@ -134,15 +134,15 @@ describe("releaseRemovedChildren", () => {
     expect(document.getElementById("box")).not.toBeNull();
   });
 
-  it("leaves a tree outside the document to the engine, which frees what it drops", () => {
+  it.each(writes)("$name removes each child on its own from an element outside the document too", ({ write }) => {
     // Arrange
     const window = makeWindow();
     const box = boxOf(window);
     box.remove();
     // Act
-    const mutations = mutationsOf(window, box, () => box.replaceChildren());
+    const mutations = mutationsOf(window, box, () => write(box, window));
     // Assert
-    expect(mutations).toEqual([[3, 0]]);
+    expect(mutations.slice(0, 3)).toEqual([[1, 0], [1, 0], [1, 0]]);
   });
 
   it("changes nothing when it is called again on one window", () => {

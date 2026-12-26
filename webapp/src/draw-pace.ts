@@ -40,6 +40,12 @@
  *
  * ONE QUEUE DRAWS AT A TIME, in the order they asked, so the budget is read
  * again after every row whichever queue drew it, and no queue starves another.
+ *
+ * A PIECE IS DRAWING NO PUSH ASKED FOR (`nextPiece`): the older rows of a page
+ * already open at its tail (feed/feed-view.ts, `placeNextPiece`). It draws in
+ * the turn after the one it was asked in, once that turn's queues have drawn
+ * what they may, and with what they left of the same budget. A piece always
+ * draws at least once, so pushes that fill every turn never hold it up.
  */
 import { pageFrame } from "./frame.js";
 import { createListeners, type Listeners } from "./listeners.js";
@@ -130,6 +136,12 @@ export interface DrawPace {
   drawsUnseen(): boolean;
   /** Draw everything waiting now, resting for none of it, and resolve once it is drawn. */
   caughtUp(): Promise<void>;
+  /**
+   * Run DRAW once in the next turn, after the queues' draws of that turn.
+   * SPENT says whether the turn's budget is gone: DRAW draws one thing whatever
+   * it answers, and asks before each one more. Answers how to take it back.
+   */
+  nextPiece(draw: (spent: () => boolean) => void): () => void;
   /** End the page's pace: nothing waiting is drawn any more. */
   dispose(): void;
 }
@@ -313,6 +325,48 @@ export function createDrawPace(env: DrawPaceEnv): DrawPace {
     return begun;
   };
 
+  /** Whether TURN's budget is gone. */
+  const spent = (of: Turn): boolean => env.now() - of.startedAt >= DRAW_BUDGET_MS;
+
+  /**
+   * AFTER THE QUEUES BY CONSTRUCTION. The end of a turn wakes every queue, and
+   * they draw in the microtasks of the callback that ended it. The piece is a
+   * callback of its own, asked for after that one: the same frame's next one
+   * (`currentTurn` asks for its frame first), or the task after the turn's end
+   * where no frame comes. Microtasks run out between two callbacks.
+   */
+  const nextPiece = (draw: (spent: () => boolean) => void): (() => void) => {
+    if (disposed) return () => undefined;
+    let over = false;
+    let askedIn: Turn;
+    /** Have RUN called once the turn standing now is over. */
+    const arm = (): void => {
+      const standing = currentTurn();
+      askedIn = standing;
+      if (standing.byFrame) env.frame(run);
+      standing.waiting.add(() => {
+        if (!painted || framesStopped) env.task(run);
+        else if (!standing.byFrame) env.frame(run);
+      });
+    };
+    const run = (): void => {
+      if (over || disposed) return;
+      // A show's first frame ends no turn, and paints before anything more is drawn.
+      if (turn === askedIn || owesFirstFrame) {
+        arm();
+        return;
+      }
+      over = true;
+      const own = currentTurn();
+      draw(() => spent(own));
+      own.awaitFrame();
+    };
+    arm();
+    return () => {
+      over = true;
+    };
+  };
+
   const createPass = (): HeldPass => {
     let behind = false;
     let depth = 0;
@@ -398,7 +452,7 @@ export function createDrawPace(env: DrawPaceEnv): DrawPace {
             await waitIn(inLine);
             continue;
           }
-          if (env.now() - standing.startedAt >= DRAW_BUDGET_MS) {
+          if (spent(standing)) {
             await waitIn(standing.waiting);
             continue;
           }
@@ -460,6 +514,7 @@ export function createDrawPace(env: DrawPaceEnv): DrawPace {
         ),
       );
     },
+    nextPiece,
     dispose() {
       stopFollowing();
       // A PAGE THAT ENDED DRAWS NOTHING (page-teardown.ts), so every wait is

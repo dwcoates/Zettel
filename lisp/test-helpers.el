@@ -894,6 +894,7 @@ re-routes their frontend resolution instead."
          (zettel-workspace--webhost-buffer nil)
          (zettel-workspace--webhost-pages (make-hash-table :test 'equal))
          (zettel-workspace--webhost-shown nil)
+         (zettel-workspace--webhost-left nil)
          (zettel-workspace--webhost-views (make-hash-table :test 'equal))
          (zettel-workspace--webhost-incoming (make-hash-table :test 'equal))
          (zettel-workspace--webhost-chrome-selection nil)

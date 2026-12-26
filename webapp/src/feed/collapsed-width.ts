@@ -21,7 +21,7 @@
  * FIT"). Narrowing never re-wraps a visible line, since each one already fits.
  * Only the hidden lines below re-wrap, and they are hidden.
  *
- * The measurer is bubble-more.ts's `refreshHasMore`, which already runs at
+ * The measurer is bubble-more.ts's `refreshAllHasMore`, which already runs at
  * every moment a bubble's collapsed face can change: the draw, a re-wrap, the
  * expand toggle. `followContainingWidth` adds the one moment it cannot see: a
  * column that widens around a fitted bubble moves its cap without resizing it.
@@ -126,18 +126,20 @@ export function clearCollapsedWidth(box: HTMLElement): void {
 }
 
 /**
- * Fit BOX, a collapsed bubble's box at its natural width
- * (`clearCollapsedWidth`) that hides content, to the lines its BODY shows.
- * ELLIPSIS says whether its clamp writes a `…` after them. PREVIOUS is the
- * width it wore before it was cleared, so only a change is recorded.
+ * The width, px, that fits BOX, a collapsed bubble's box at its natural width
+ * (`clearCollapsedWidth`) that hides content, to the lines its BODY shows, or
+ * null when it needs all of its natural width. ELLIPSIS says whether its clamp
+ * writes a `…` after them. PREVIOUS is the width it wore before it was
+ * cleared, so only a change is recorded. It only reads, so a pass over many
+ * boxes measures them all on one layout (bubble-more.ts).
  */
-export function applyCollapsedWidth(
+export function measureCollapsedWidth(
   box: HTMLElement,
   body: HTMLElement,
   ellipsis: boolean,
   previous: string,
   geometry: CollapsedGeometry = domCollapsedGeometry,
-): void {
+): number | null {
   const boxWidth = geometry.boxWidth(box);
   const lines = geometry.visibleLines(box, body);
   // A box that shows no line (a zero-line cap: a peer message's face is its
@@ -152,19 +154,29 @@ export function applyCollapsedWidth(
           geometry.floats(box, body),
           ellipsis ? geometry.ellipsisWidth(body) : 0,
         );
-  const next = width === null ? "" : `${String(width)}px`;
+  const next = worn(width);
   if (next !== previous) {
     log.debug("a collapsed bubble's width follows the text it shows", {
       operation: COLLAPSED_WIDTH_FITTED,
       context: { natural_px: boxWidth, fitted: next === "" ? "natural" : next, previous: previous === "" ? "natural" : previous },
     });
   }
+  return width;
+}
+
+/** WIDTH as a box wears it: "" for its natural width. */
+function worn(width: number | null): string {
+  return width === null ? "" : `${String(width)}px`;
+}
+
+/** Give BOX the width measured for it (`measureCollapsedWidth`); null leaves it natural. */
+export function wearCollapsedWidth(box: HTMLElement, width: number | null): void {
   if (width === null) return;
-  box.style.setProperty(COLLAPSED_WIDTH_PROPERTY, next);
+  box.style.setProperty(COLLAPSED_WIDTH_PROPERTY, worn(width));
   box.classList.add(COLLAPSED_FIT_CLASS);
 }
 
-/** The width BOX wears now, as `applyCollapsedWidth`'s PREVIOUS: "" when natural. */
+/** The width BOX wears now, as `measureCollapsedWidth`'s PREVIOUS: "" when natural. */
 export function collapsedWidthOf(box: HTMLElement): string {
   return box.style.getPropertyValue(COLLAPSED_WIDTH_PROPERTY);
 }
@@ -195,12 +207,22 @@ export const domCollapsedGeometry: CollapsedGeometry = {
         if (r.width > 0 && r.top < bottom) lines.push({ right: r.right, top: r.top, bottom: r.bottom });
       }
     };
-    const walker = doc.createTreeWalker(body, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+    // A BLOCK THAT BEGINS PAST THE CLIP SHOWS NO LINE, so nothing in it is
+    // read: a collapsed bubble shows a few lines of a body that may hold
+    // thousands of elements.
+    const below = (el: Element): boolean => {
+      const rect = el.getBoundingClientRect();
+      return rect.height > 0 && rect.top >= bottom;
+    };
+    const inline = (el: Element): boolean => view.getComputedStyle(el).display === "inline";
+    const walker = doc.createTreeWalker(body, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, (node) =>
+      node instanceof Element && below(node) && !inline(node) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
+    );
     for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
       if (node.nodeType === Node.TEXT_NODE) {
         range.selectNodeContents(node);
         take(range.getClientRects());
-      } else if (node instanceof HTMLImageElement || view.getComputedStyle(node as Element).display === "inline") {
+      } else if (node instanceof HTMLImageElement || inline(node as Element)) {
         // An inline element's padding and border (inline code's) sit past
         // its text's edge, and a line ending in one needs them too. An image
         // the collapsed face shows (src/bubble/collapsed-thumbnail.ts) has no
@@ -231,15 +253,17 @@ export const domCollapsedGeometry: CollapsedGeometry = {
 };
 
 /**
- * Refresh the box BODY hangs in whenever the bubble's CONTAINING BLOCK changes
- * width. A fitted box keeps its width when the column grows around it, so no
+ * Ask REFRESH for the box BODY hangs in whenever the bubble's CONTAINING BLOCK
+ * changes width. A fitted box keeps its width when the column grows around it, so no
  * observer on the box or the body sees the cap move, and a visible line the old
  * cap wrapped would stay wrapped. The column is followed through the one
  * observer of a bubble's column (`observeContainingBlock`), armed afresh every
  * time the body joins the document (a tool-group re-arrange moves the row), and
  * the box is the one holding the body when the width moves (a keep-scroll morph
  * hands a body to a box it was not drawn in). A height change alone (the row
- * growing) moves no cap and refreshes nothing.
+ * growing) moves no cap and refreshes nothing. The column's first report says
+ * only where it stands, and is asked for all the same: whether the box was
+ * measured in a column of that width is the measurer's to know.
  */
 export function followContainingWidth(body: BubbleBody, refresh: (box: HTMLElement) => void): void {
   let observer: ResizeObserver | null = null;

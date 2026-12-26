@@ -1,7 +1,8 @@
 /**
  * The page removed-children.mjs loads into the system's own WebKit: it empties
- * one element COUNT times by one of the DOM's bulk ways, so the program can
- * count which of the dropped children the engine kept.
+ * two elements, one in the document and one outside it, COUNT times between
+ * them by one of the DOM's bulk ways, so the program can count which of the
+ * dropped children the engine kept.
  */
 import { releaseRemovedChildren } from "../../src/removed-children";
 
@@ -46,14 +47,15 @@ function nextTask(): Promise<void> {
  */
 export const HELD = 7;
 
-/** Empty an element COUNT times by WAY, with src/removed-children.ts installed when RELEASED, and hold HELD more. */
+/** Empty the two elements by turns, COUNT times in all, by WAY, with src/removed-children.ts installed when RELEASED, and hold HELD more. */
 export async function run(way: string, released: boolean, count: number): Promise<void> {
   const empty = WAYS[way];
   if (empty === undefined) throw new Error(`no way of emptying a node is called ${way}`);
   if (released) releaseRemovedChildren(window);
-  const box = document.createElement("div");
-  document.body.append(box);
+  const [inDocument, outside] = [document.createElement("div"), document.createElement("div")];
+  document.body.append(inDocument);
   for (let i = 0; i < count; i++) {
+    const box = i % 2 === 0 ? inDocument : outside;
     box.append(child());
     empty(box);
     if (i % 50 === 0) await nextTask();

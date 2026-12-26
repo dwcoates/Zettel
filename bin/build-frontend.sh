@@ -587,10 +587,11 @@ looks_fresh() {
         fi
     else
         # A page or shim bundle takes in the shared TypeScript beside its
-        # package, and the page the shared images and its configuration's helpers.
+        # package, and the page the shared images and the JavaScript helpers
+        # of bin/, some of which its configurations import.
         outputs+=(-o -name coverage -o -name .vite-cache -o -name .typecheck-cache)
         sources+=("$PROTO_DIR/ts" "$PROTO_DIR/gen/ts" "$PROTO_DIR/vocab" "$ROOT/agent-shim/logging/ts")
-        [ "$1" != webapp ] || sources+=("$ROOT/images" "$THIS_DIR/vite-server.mjs" "$THIS_DIR/vite-server.d.mts" "$THIS_DIR/require-background.mjs")
+        [ "$1" != webapp ] || sources+=("$ROOT/images" "$THIS_DIR"/*.mjs "$THIS_DIR"/*.mts)
     fi
     [ -e "$artifact" ] && [ -s "$stamp" ] || return 1
     # A source that is gone fails find, and is a reason to build.

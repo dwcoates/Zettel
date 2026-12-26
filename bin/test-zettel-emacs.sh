@@ -341,7 +341,7 @@ prepared_case() {
 (provide (quote doom-themes))' >"$dir/doom-themes/doom-themes.el"
   echo ";;; -*- lexical-binding: t -*-
 (require 'doom-themes)
-(message \"AT the theme's %s\" (file-name-extension load-file-name))
+(message \"AT the theme as %s\" (file-name-extension load-file-name))
 (def-doom-theme doom-tomorrow-night)" >"$dir/doom-themes/themes/doom-tomorrow-night-theme.el"
   cat >>"$dir/stand-in/stand-in-autoloads.el" <<'EOF'
 (fmakunbound 'evil-mode)
@@ -371,7 +371,7 @@ test_a_prepared_start_loads_the_same_in_the_same_order() {
   prepared_case; run_init "$PREPARED_INIT"
   if [ "$PREPARE_RC" -eq 0 ] && [ "$RC" -eq 0 ] && has "PREPARED t, ahead t, stub t" && [ "$(grep '^AT' <<<"$OUT")" = "AT packages, SHELL_SAYS=hi
 AT a package of mine
-AT the theme's elc
+AT the theme as elc
 AT config.el, theme (doom-tomorrow-night)
 AT custom.el
 AT zettel, leader M-SPC SPC" ]; then pass "a prepared start runs what was prepared, in the order init.el gives"; else fail "prepared start" "prepare rc=$PREPARE_RC" "$PREPARE_OUT" "rc=$RC" "$OUT"; fi
@@ -393,9 +393,9 @@ echo '(message "AT new defaults")' >>"the checkout/emacs/zettel-defaults.el"|AT 
 echo '(message "AT new keys")' >>"the checkout/lisp/keys.el"|AT new keys
 echo '(message "AT new autoloads")' >>"the home/emacs/packages/stand-in/stand-in-autoloads.el"|AT new autoloads
 echo '(message "AT new theme")' >>"the home/emacs/packages/doom-themes/themes/doom-tomorrow-night-theme.el"|AT new theme
-mkdir "the home/emacs/packages/stand-in/.git"; echo another >"the home/emacs/packages/stand-in/.git/zettel-built"|AT the theme's el
-rm "the home/emacs/prepared/"*/keys.elc|AT the theme's el
-rm "the home/config/packages.json"|AT the theme's el
+mkdir "the home/emacs/packages/stand-in/.git"; echo another >"the home/emacs/packages/stand-in/.git/zettel-built"|AT the theme as el
+rm "the home/emacs/prepared/"*/keys.elc|AT the theme as el
+rm "the home/config/packages.json"|AT the theme as el
 CASES
   if [ -z "$bad" ]; then pass "a start whose files changed runs the files, never what was prepared from others"; else fail "stale start" "$bad"; fi
 }

@@ -37,6 +37,7 @@ import type { EditorNotices } from "../footer/editor-notice.js";
 import type { HeldIngressWireEntry } from "./protocol.js";
 import type { WebhostPressSource } from "../webhost-pressed.js";
 import type { SidebarOffsetSource } from "./sidebar-offset.js";
+import type { KeptLayersSource } from "./kept-layers.js";
 import { onResponseHighlightWords } from "../feed/response-highlight.js";
 import { asWork, pageWork } from "../work-ledger.js";
 
@@ -92,6 +93,8 @@ export interface EmbedEnv {
   readonly sidebarOffset: SidebarOffsetSource;
   /** What times the startup's first paint, when Emacs asks for it (`paintAwaited`); the page's own frames and clock when absent. */
   readonly firstPaint?: FirstPaintEnv;
+  /** Whether the page keeps its drawn layers while not shown, which Emacs tells with each hide. */
+  readonly keptLayers: KeptLayersSource;
 }
 
 /** What the page hands Emacs at `window.zettelPage`. */
@@ -127,7 +130,7 @@ function isTextField(element: Element | null): boolean {
 
 /** Connect the page in ENV to Emacs; null when the page is in no Emacs web view. */
 export function connectToHost(env: EmbedEnv): HostLink | null {
-  const { doc, win, presence, quiet, levelWindow, editorIngress, editorNotices, focusLeft, webhostPresses, gateSlot, gateAdmitted, sidebarOffset } = env;
+  const { doc, win, presence, quiet, levelWindow, editorIngress, editorNotices, focusLeft, webhostPresses, gateSlot, gateAdmitted, sidebarOffset, keptLayers } = env;
   const firstPaint = env.firstPaint ?? { frame: pageFrame("first-paint"), wallNow: () => Date.now(), monoNow: () => performance.now() };
   const handler = emacsMessageHandler(win);
   if (handler === undefined) return null;
@@ -152,6 +155,9 @@ export function connectToHost(env: EmbedEnv): HostLink | null {
         // THE RELOAD FIRST, so a show it rides with already knows it.
         if (message.reloadStartedAtMs !== undefined) presence.setReloadStartedAt(message.reloadStartedAtMs);
         if (message.downtimeStartedAtMs !== undefined) presence.setDowntimeStartedAt(message.downtimeStartedAtMs);
+        // A HIDE SAYS WHETHER THE LAYERS ARE KEPT, first, so what the hide sets
+        // off already knows; a show says nothing of them.
+        if (!message.shown) keptLayers.set(message.keepsLayers === true);
         presence.setShown(message.shown, message.switchStartedAtMs ?? null);
         return;
       case "paintAwaited":

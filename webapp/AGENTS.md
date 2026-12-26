@@ -357,10 +357,11 @@ hand any more:
   `querySelectorAll`. `querySelector`, `getElementsByClassName` and
   `getElementsByTagName` do not leave such an answer and stay allowed.
 - **EVERY DOCUMENT FREES WHAT IT REDRAWS OVER** (src/removed-children.ts;
-  measured 2026-12-24 on WebKit 21623.1.14, macOS 26.2). An element in the
-  document that is emptied by `replaceChildren`, or by a write to
-  `textContent`, `innerHTML` or `innerText`, keeps every child it dropped for
-  the page's whole life, with their listeners and what those close over.
+  measured 2026-12-24 on WebKit 21623.1.14, macOS 26.2). An element, in the
+  document or outside it, that is emptied by `replaceChildren`, or by a write to
+  `textContent`, `innerHTML` or `innerText`, keeps up to 100,000 of the nodes it
+  dropped, with their listeners and what those close over, for as long as the
+  page's window is not the active one.
   `main.ts` calls `releaseRemovedChildren` before any document draws, which
   makes those four remove the children one at a time first, and those are
   freed. So all four stay allowed, in our code and in a library's. A new
@@ -422,6 +423,31 @@ hand any more:
   and a following reader stays at the tail. Every fixture row carries a key
   (`test/feed-order.ts`: minted per id on first build, reset before each test;
   a test about order states its keys with `withOrder`).
+- **A PAGE THAT OPENS AT ITS TAIL IS PLACED IN PIECES, AND NOTHING ELSE MAY
+  MEET HALF OF IT** (2026-12-24). In front of a reader (`opensTailFirst`: the
+  feed scrolls, no row is selected, the page is seen) the newest rows that fill
+  the view stand in the first frame, and the rest of the same daemon page land
+  above them over later frames (`PageRest` in `src/feed/feed-view.ts`; which
+  rows and where a page may be cut, `src/feed/tail-first.ts`). Until then the
+  waiting rows are not in the feed: not in `rows()`, not drawn, not in the
+  order. So a new consumer either goes through `serializeWalk`, which waits for
+  them, or places them at once first (`placeWaiting`), as a push that touches
+  them (it is for one, sorts among them, names one as its container or its
+  turn's answer, or is a separation), a selection or jump naming one, and a page
+  that stops being seen do;
+  "load previous page" is offered only once the page stands whole. Each piece
+  lands as a page of the walk does (`landAbove`), in a turn of the page's draw
+  pace after its pushes (`nextPiece`, `src/draw-pace.ts`). A row holding a tree
+  ends its landing: a tree is drawn as its row enters the document, not when
+  the row is drawn, so only a budget read after the landing counts it. A row whose body
+  cannot be read stands as its failure in its place, as in any feed. A failure
+  that leaves a row's draw (a crash, or a bubble whose head cannot be read)
+  gives up the rows not standing: the walk's edge moves to the oldest row that
+  stands and ERROR `feed.page-rest-given-up` names the row. `feed.page-placed`
+  says how many rows the first pass places (`first_pass_rows`),
+  `feed.page-painted` how many stood in the first frame (`first_rows`), and
+  INFO `feed.page-whole` when the rest stood, in how many `pieces` and
+  `placed_by` what.
 - **THE ONE EXCEPTION TO IT: THE CLIENT'S LINK VERDICT** (owner ruling,
   2026-09-13, `docs/REALTEST-JUDGEMENT-CALLS.md`, "webapp-side failures reach
   the footer"). When a call to the daemon fails at THIS end, no daemon can push
@@ -1238,7 +1264,8 @@ and its commit (or the open item). Test-performance lessons also go into the
 - A queue read in one chain of microtasks holds the page until it is empty, however small each draw: a live page drew about 330 pushes of one growing response in a single block of 4,351ms, and 82% of the feed's drawing was on pages the host was not showing (2026-12-23). A waiting push of a response still arriving is now replaced by a newer one of its row, once its draw is proven to refuse nothing; the page draws for 8ms and yields to the next frame, and an unshown page rests a second between draws (src/draw-pace.ts, src/feed/feed-delivery.ts). Measured in headless WebKit, once each, load average about 35 (2026-12-24): 300 queued pushes of one response went from 300 draws, 379ms of drawing and a longest block of 469ms to 2 draws, 29ms and 78ms. A show with 120 rows waiting painted its first frame at 9ms and drew the last of them at 356ms, with no block above 21ms. The proof costs 0.003ms a push of prose and 0.03ms a push of a 78-branch tree.
 - First show of a hidden page: switch -> painted p50 679ms, p90 1,477ms, max 2,619ms, mostly the push backlog replayed before the page shows (first-switch investigation).
 - Most of the webhost's CPU is the rendering update, not the streams' JavaScript: a 10s native sample with the sidebar drawn once read 61% of the main thread's busy time in `updateRendering`, 33% in style recalculation, 7% in JavaScript (2026-10-13, docs/investigations/2026-10-13-page-cost-by-component.md). A page hidden with `visibility: hidden` keeps its CSS animations running, so every working workspace's loops forced a style pass a frame; a page now pauses every animation while the webhost does not show it, and moves each on by its frozen time when shown (src/host/unshown-animations.ts). Each show logs `page.animations-resumed` with the count, `hidden_ms` and `took_ms`, and `page.shown-frame` with the `ms` from the show to the frame after the first painted one (src/host/shown-edge.ts); re-sample the webhost's WebKit process to measure the saving.
-- An unshown page's iframe keeps its graphics layers and backing stores however the webhost hides it: `visibility: hidden`, `display: none` and `content-visibility: hidden` on the iframe all left WebKit's layer counts unchanged (Emacs web view, 2026-11-30). Only the page's own content letting go of its rendering frees them, so an unshown page skips its body's rendering (`html[data-page-unshown] body { content-visibility: hidden }`, src/styles.css): about 22MB of graphics per 2,500-row page, for a first frame 48-57ms after the show against 7-15ms. Never `display: none` on the page's own body, which loses its scroll positions and its layout reads.
+- An unshown page's iframe keeps its graphics layers and backing stores however the webhost hides it: `visibility: hidden`, `display: none` and `content-visibility: hidden` on the iframe all left WebKit's layer counts unchanged (Emacs web view, 2026-11-30). Only the page's own content letting go of its rendering frees them, so a page unshown for three minutes skips its body's rendering (`html[data-page-skipped] body { content-visibility: hidden }`, src/styles.css; `SKIP_AFTER_MS`, src/host/unshown-animations.ts): about 22MB of graphics per 2,500-row page, for a first frame 48-57ms after the show against 7-15ms. It waits because 84% of the switches back to a page come within three minutes of its hide (1,820 switches over two weeks), and a page skipped at once drew its first frame 54ms after its show against 32ms (p50 of 24 switches, test/switch-bench, 2026-12-23). Only the four pages left last wait (`zettel-workspace-webhost-kept-layers`, lisp/webhost.el, told to the page as `keepsLayers`): of the 75% of returns that come within three minutes, 91% are to one of those four (1,806 returns over 10 days, read 2026-12-23), and three minutes alone kept up to 18 pages' layers at once. Every other page, one never shown among them, is skipped at once. A page not skipped yet is styled, laid out and painted by its own pushes, its `ResizeObserver`s run, and WebKit's `IntersectionObserver` reports there as on a shown page. So every viewport watch goes through `pageSightObserver` (src/sight-observer.ts), which reports nothing while the page is not shown and looks at every element afresh when it is; `rules/dom.rules.test.ts` refuses one of its own. Never `display: none` on the page's own body, which loses its scroll positions and its layout reads.
+- A bubble measured alone lays the page out alone: each box of the feed had its own `ResizeObserver` and cleared, measured, fitted and measured again in turn, so a page of 41 to 58 boxes made 97 to 136 measurements as it opened, 42 to 269ms between its rows and its first frame (three served pages in a WKWebView, 2026-12-23). The boxes now share one observer and one pass, all its writes together and all its reads together (`refreshAllHasMore`, src/feed/bubble-more.ts), and a box that stands as it was last measured is skipped. Measure many elements this way: one observer for the page, never one each.
 - The system WebKit never frees a CSS animation that script has asked for: a `getAnimations()` call gives each animation a JS wrapper, and on the installed WebKit (21623.1.14.11.9, macOS 26.2) a cancelled CSS animation's wrapper is never collected, so the `CSSAnimation`, its keyframes and the detached element it animated stay alive for the document's life. Measured 2026-11-18: the sidebar's web process held 14,237 retained `CSSAnimation`s and gained about 45 a minute; the pages' process about 2,850, while the pages' censuses counted 0 to 20 running. WebKit fixed it upstream on 2026-07-15 (commit 02706b24eb, 317227@main, https://bugs.webkit.org/show_bug.cgi?id=318856), but Emacs's web view runs the system WebKit, which only a macOS update replaces. So production code calls `getAnimations()` nowhere: it reads and moves a CSS animation through `src/animation-delays.ts`, by its computed style and its `animation-delay` (a pseudo-element's through a custom property on its element), and `test/animation-delays.test.ts` fails any source that calls it. When a macOS release ships 317227@main, check `heap <WebContent pid> | grep CSSAnimation` stays flat, and only then may a `getAnimations()` call come back.
 - The test suite paid every module's transform once per vitest process: vitest 2 kept no transform across processes, so each of a run's batches re-transformed the graph every other batch had. On vitest 5 with its module cache in `.vite-cache/vitest-modules` (`vite-cache.ts`), the suite's units summed 176.3 CPU-s against 269.3 on vitest 2 (2026-11-20, `/zettel-tests` pitfall 21).
 - A file's first paint assertion paid jsdom's cold parse of `src/styles.css` (about 490KB) and its first cascade over it: 168ms and 35ms, against 23-26ms and 3-6ms warm (jsdom 29.1.1, quiet host, 2026-12-07). Every install re-parses (jsdom parses a `<style>` again on each attach and ignores a sheet's `disabled`), so only the first parse is cold. Under a loaded host `test/sidebar/folded-strike.test.ts`'s first case took 1628ms, past the unit suite's 850ms bound. `test/stylesheet.ts` now parses and cascades once at its top level (`coldParseRules`), which vitest runs while it collects the file, outside every case's and hook's bound. Profiled run: that first case went from 233ms to 36ms (d6d8b5198b).

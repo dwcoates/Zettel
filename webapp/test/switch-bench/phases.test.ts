@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PageRecord } from "../retention/serve";
-import { FIRST_PHASES, formatPhases, formatTimes, phaseTimes, REPEAT_PHASES, type SwitchMark } from "./phases";
+import { FIRST_PHASES, formatIdleSpares, formatPhases, formatTimes, idleSparesOf, phaseTimes, REPEAT_PHASES, switchesOf, type IdleSpare, type SwitchMark } from "./phases";
 
 /** WS's record of OPERATION at AT. */
 function record(ws: string, operation: string, at: number): PageRecord {
@@ -88,9 +88,12 @@ describe("phaseTimes", () => {
 describe("formatTimes", () => {
   it.each([
     ["no value", [], "-"],
-    ["one value", [41.6], "42 / 42 (1)"],
-    ["an odd count, out of order", [90, 10, 50], "50 / 90 (3)"],
-    ["an even count, by the lower middle", [40, 10, 30, 20], "20 / 40 (4)"],
+    ["one value", [41.6], "42 / - / 42 (1)"],
+    ["an odd count, out of order", [90, 10, 50], "50 / - / 90 (3)"],
+    ["an even count, by the lower middle", [40, 10, 30, 20], "20 / - / 40 (4)"],
+    ["no 95th percentile one value short of it", Array.from({ length: 19 }, (_, i) => i + 1), "10 / - / 19 (19)"],
+    ["the 95th percentile from the fewest values that hold one", Array.from({ length: 20 }, (_, i) => i + 1), "10 / 19 / 20 (20)"],
+    ["the 95th percentile below the largest", Array.from({ length: 40 }, (_, i) => i + 1), "20 / 38 / 40 (40)"],
   ])("states %s", (_, values, said) => {
     // Act / Assert
     expect(formatTimes(values)).toBe(said);
@@ -107,10 +110,26 @@ describe("formatPhases", () => {
 
     // Assert
     expect(table.split("\n")).toEqual([
-      "| p50 / max (n), ms | before | after |",
+      "| p50 / p95 / max (n), ms | before | after |",
       "| --- | --- | --- |",
-      "| boot | 200 / 200 (1) | 100 / 100 (1) |",
-      "| draw | 300 / 300 (1) | - |",
+      "| boot | 200 / - / 200 (1) | 100 / - / 100 (1) |",
+      "| draw | 300 / - / 300 (1) | - |",
     ]);
+  });
+});
+
+describe("the lines of a bench with a spare", () => {
+  const idle: IdleSpare = { spare: "idle", footprint_bytes: 60 * 1024 * 1024, cpu_ms: 5, watched_ms: 10_000 };
+  const { mark } = firstSwitch("sb0", 1_000);
+
+  it("are told apart as switches and idle spares", () => {
+    // Act / Assert
+    expect(switchesOf([idle, mark])).toEqual([mark]);
+    expect(idleSparesOf([idle, mark])).toEqual([idle]);
+  });
+
+  it("state an idle spare's memory and its processor time a second", () => {
+    // Act / Assert
+    expect(formatIdleSpares("spare ready", [idle])).toBe("spare ready, idle: 60 MB, 0.5 ms of processor time a second");
   });
 });

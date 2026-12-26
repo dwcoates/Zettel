@@ -18,10 +18,15 @@
  * leaves nothing behind for the next test to fire into.
  */
 
+/** The slice of an entry the app reads: whose box it is. */
+type Entry = Pick<ResizeObserverEntry, "target">;
+
 /** What each observer is: its callback, and the elements it watches. */
 interface Registration {
-  callback: () => void;
+  callback: (entries: Entry[]) => void;
   targets: Set<Element>;
+  /** The elements it began to watch and has not reported: a browser reports each in its next resize step. */
+  begun: Set<Element>;
 }
 
 const registrations = new Set<Registration>();
@@ -39,21 +44,26 @@ export function installResizeObserver(): void {
   class StubResizeObserver {
     private readonly registration: Registration;
 
-    constructor(callback: () => void) {
-      this.registration = { callback, targets: new Set() };
+    constructor(callback: (entries: Entry[]) => void) {
+      this.registration = { callback, targets: new Set(), begun: new Set() };
       registrations.add(this.registration);
     }
 
     observe(target: Element): void {
+      // Observing an element already watched is no new beginning (WebKit).
+      if (this.registration.targets.has(target)) return;
       this.registration.targets.add(target);
+      this.registration.begun.add(target);
     }
 
     unobserve(target: Element): void {
       this.registration.targets.delete(target);
+      this.registration.begun.delete(target);
     }
 
     disconnect(): void {
       this.registration.targets.clear();
+      this.registration.begun.clear();
       registrations.delete(this.registration);
     }
   }
@@ -73,5 +83,20 @@ export function fireResize(target: Element): void {
   if (watching.length === 0) {
     throw new Error("fireResize: no ResizeObserver is watching that element");
   }
-  for (const registration of watching) registration.callback();
+  for (const registration of watching) {
+    registration.begun.delete(target);
+    registration.callback([{ target }]);
+  }
+}
+
+/**
+ * Run a frame's resize step for what each observer newly watches: every such
+ * element reported to it, all in one call, as a browser does.
+ */
+export function fireBegun(): void {
+  for (const registration of [...registrations]) {
+    const entries = [...registration.begun].map((target) => ({ target }));
+    registration.begun.clear();
+    if (entries.length > 0) registration.callback(entries);
+  }
 }

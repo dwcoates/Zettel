@@ -15,6 +15,27 @@ export interface SwitchMark {
   at_ms: number;
 }
 
+/** What a spare page cost while it stood idle, as the bench prints it. */
+export interface IdleSpare {
+  spare: "idle";
+  footprint_bytes: number;
+  cpu_ms: number;
+  watched_ms: number;
+}
+
+/** A line the bench prints. */
+export type BenchLine = SwitchMark | IdleSpare;
+
+/** The switches among LINES. */
+export function switchesOf(lines: readonly BenchLine[]): SwitchMark[] {
+  return lines.filter((line): line is SwitchMark => "switch" in line);
+}
+
+/** The idle spares among LINES. */
+export function idleSparesOf(lines: readonly BenchLine[]): IdleSpare[] {
+  return lines.filter((line): line is IdleSpare => "spare" in line);
+}
+
 /** One phase: the records it runs between, FROM null being the switch itself. */
 export interface Phase {
   name: string;
@@ -70,20 +91,34 @@ export function phaseTimes(
   );
 }
 
-/** VALUES as `p50 / max (n)` in whole ms, or `-` for none. */
+/** The fewest values whose nearest-rank 95th percentile is not simply the largest. */
+const P95_VALUES = 20;
+
+/**
+ * VALUES as `p50 / p95 / max (n)` in whole ms, or `-` for none. The p95 is the
+ * nearest rank, and `-` over fewer than P95_VALUES.
+ */
 export function formatTimes(values: readonly number[]): string {
   if (values.length === 0) return "-";
   const sorted = [...values].sort((a, b) => a - b);
   const p50 = sorted[Math.floor((sorted.length - 1) / 2)];
-  return `${p50.toFixed(0)} / ${sorted[sorted.length - 1].toFixed(0)} (${String(sorted.length)})`;
+  const p95 = sorted.length < P95_VALUES ? "-" : sorted[Math.ceil(sorted.length * 0.95) - 1].toFixed(0);
+  return `${p50.toFixed(0)} / ${p95} / ${sorted[sorted.length - 1].toFixed(0)} (${String(sorted.length)})`;
 }
 
-/** The report: a markdown table of every phase, one column of `p50 / max (n)` ms a bundle. */
+/** The report: a markdown table of every phase, one column of `p50 / p95 / max (n)` ms a bundle. */
 export function formatPhases(bundles: readonly { name: string; times: ReadonlyMap<string, readonly number[]> }[]): string {
   const names = [...new Set(bundles.flatMap((bundle) => [...bundle.times.keys()]))];
   return [
-    `| p50 / max (n), ms | ${bundles.map((b) => b.name).join(" | ")} |`,
+    `| p50 / p95 / max (n), ms | ${bundles.map((b) => b.name).join(" | ")} |`,
     `| --- |${" --- |".repeat(bundles.length)}`,
     ...names.map((name) => `| ${name} | ${bundles.map((b) => formatTimes(b.times.get(name) ?? [])).join(" | ")} |`),
   ].join("\n");
+}
+
+/** Each idle spare in NAME's runs, as a line a reading: its memory, and the processor time it took a second. */
+export function formatIdleSpares(name: string, spares: readonly IdleSpare[]): string {
+  return spares
+    .map((s) => `${name}, idle: ${(s.footprint_bytes / (1 << 20)).toFixed(0)} MB, ${((s.cpu_ms * 1000) / s.watched_ms).toFixed(1)} ms of processor time a second`)
+    .join("\n");
 }

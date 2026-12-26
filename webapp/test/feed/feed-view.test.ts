@@ -56,6 +56,7 @@ import {
   agentPromptRow,
   countingTicker,
   feedId,
+  finalResponseRow,
   harness,
   toolCallRow,
   type CountingTicker,
@@ -72,6 +73,9 @@ import {
   userPromptRow,
   type Harness,
 } from "./harness.js";
+import { createListeners } from "../../src/listeners.js";
+import { FEED_BODY_CLASS } from "../../src/feed/row-id.js";
+import type { PresenceCause } from "../../src/presence.js";
 import { captureLogRecords, forwardedRecord, forwardedRecords } from "../log-capture.js";
 import { fireIntersection } from "../intersection-observer.js";
 import { FEED_LOAD_MORE_LABEL, WALK_LOADING_ATTRIBUTE, WALK_SPINNER_CLASS } from "../../src/feed/walk-control.js";
@@ -92,7 +96,8 @@ import { drawFeedResponse, responseCapLines } from "../../src/feed/cards/respons
 import { EXPANDED_CLASS } from "../../src/expand.js";
 import { selectable } from "../selectable.js";
 import { sentTo } from "./addresses.js";
-import { plainProse } from "../prose.js";
+import { plainProse, treeProse } from "../prose.js";
+import { markdownSlot } from "../../src/bubble/body.js";
 import { cascadedValue, inDocument } from "../stylesheet.js";
 import { settle } from "../settled.js";
 
@@ -5725,5 +5730,1002 @@ describe("createFeedController: the empty-feed prompt", () => {
     });
     controller.applyPage(page([]), "replace");
     expect(prompt(host)).toBeNull();
+  });
+});
+
+// A PAGE THAT OPENS AT ITS TAIL places the newest rows that fill the view, and
+// the rest above them over the frames after the first (`PageRest`).
+describe("createFeedController: a page that opens at its tail", () => {
+  /** Every row stands this tall, and the view is three of them: eight rows stand in the first frame. */
+  const ROW_PX = 100;
+  const VIEW_PX = 300;
+  const FIRST = 8;
+  /** Prose holding a tree, which is drawn only once its row stands in the document. */
+  const TREE = ["Response (✏️ changes made)", "", "1 🔧 Fixed it", "├── 1.1 Detail", "└── 1.2 More"].join("\n");
+
+  /** The ids `r00` up to row N - 1. */
+  const idsUpTo = (n: number): string[] => Array.from({ length: n }, (_, i) => `r${String(i).padStart(2, "0")}`);
+  /** N plain rows, oldest first. */
+  const rowsUpTo = (n: number): FeedRow[] => idsUpTo(n).map((id) => responseRow(id));
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /** A feed laid out `ROW_PX` a row, whose pace and presence the test moves by hand. */
+  function opening(
+    opts: {
+      viewPx?: number;
+      seen?: boolean;
+      response?: NonNullable<Parameters<typeof stubRenderers>[0]>["response"];
+      /** The bubble row whose head cannot be read. */
+      unreadableHead?: string;
+      h?: Harness;
+    } = {},
+  ) {
+    const h = opts.h ?? harness();
+    const host = document.createElement("div");
+    document.body.replaceChildren(host);
+    const measured = { body: 0 };
+    /** Whether the feed's body fails before it lays anything out. */
+    const layout = { fails: false };
+    let scrollTop = 0;
+    const box = {
+      get scrollTop() {
+        return scrollTop;
+      },
+      set scrollTop(to: number) {
+        scrollTop = Math.max(0, Math.min(to, this.scrollHeight - this.clientHeight));
+      },
+      get scrollHeight() {
+        return drawnIds(host).length * ROW_PX;
+      },
+      clientHeight: opts.viewPx ?? VIEW_PX,
+      getBoundingClientRect: () => scriptedRect({ top: 0, height: opts.viewPx ?? VIEW_PX }),
+    };
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      if (this.classList.contains(FEED_BODY_CLASS)) {
+        measured.body += 1;
+        return scriptedRect({ top: -scrollTop, height: box.scrollHeight });
+      }
+      const at = drawnIds(host).indexOf(this.getAttribute("data-feed-row") ?? "");
+      return scriptedRect({ top: Math.max(0, at) * ROW_PX - scrollTop, height: ROW_PX });
+    });
+    const tail = new TailFollow(box);
+    const presenceListeners = createListeners<[boolean, PresenceCause]>();
+    const presence = { seen: opts.seen ?? true };
+    const asked: Array<(spent: () => boolean) => void> = [];
+    const bubbles = new Map<string, ReturnType<typeof stubBubble>>();
+    const controller = createFeedController({
+      ctx: h.ctx,
+      host,
+      feed: "root",
+      renderers: stubRenderers({
+        response:
+          opts.response ??
+          ((unit) => {
+            const el = document.createElement("div");
+            el.className = "bubble assistant tool-card tool-fold";
+            el.textContent = unit.finalAnswer ? "final" : "interim";
+            return el;
+          }),
+      }),
+      body: (mount, view, rc) => {
+        const onChange: typeof view.onChange = (fn) =>
+          view.onChange(() => {
+            if (layout.fails) throw new Error("no layout");
+            fn();
+          });
+        return defaultBubbleBody(mount, { ...view, onChange }, rc);
+      },
+      revealRow: async () => false,
+      bubble: (row) => {
+        if (row.id?.value === opts.unreadableHead) throw new MalformedView("FeedDetachedSubagent.test", "unreadable");
+        const bubble = stubBubble(row);
+        bubbles.set(row.id?.value ?? "", bubble);
+        return bubble;
+      },
+      bodyContext: { ctx: h.ctx, arrival: "page", feed: "root", row: create(FeedRowSchema, {}), revealRow: async () => false },
+      scroll: { box, tail, hold: inertHold() },
+      presence: { seen: () => presence.seen, onChange: (fn) => presenceListeners.add(fn) },
+      pace: {
+        nextPiece: (draw) => {
+          asked.push(draw);
+          return () => {
+            const at = asked.indexOf(draw);
+            if (at >= 0) asked.splice(at, 1);
+          };
+        },
+      },
+    });
+    /** One turn of the page's pace, whose budget lasts CUTS cuts. */
+    const turn = (cuts = 1): void => {
+      let drawn = 0;
+      asked.shift()?.(() => (drawn += 1) >= cuts);
+    };
+    return {
+      h,
+      host,
+      controller,
+      bubbles,
+      box,
+      tail,
+      measured,
+      layout,
+      asked,
+      presenceListeners,
+      turn,
+      /** Let the two turns pass that place nothing, so the next one places a piece. */
+      firstFrames: (): void => {
+        turn();
+        turn();
+      },
+      /** The page starts or stops being seen. */
+      see: (seen: boolean): void => {
+        presence.seen = seen;
+        presenceListeners.notify(seen, "host");
+      },
+      /** Where row ID stands in the view. */
+      topOf: (id: string): number => drawnIds(host).indexOf(id) * ROW_PX - scrollTop,
+      control: (): Element | null => host.querySelector("[data-load-more]"),
+      row: (id: string): HTMLElement | null => host.querySelector<HTMLElement>(`[data-feed-row="${id}"]`),
+    };
+  }
+
+  /** A response renderer that cannot draw row BAD, throwing ERR. */
+  const refusing =
+    (bad: string, err: Error) =>
+    (_unit: FeedResponse, rc: RowContext): HTMLElement => {
+      if (rc.row.id?.value === bad) throw err;
+      return document.createElement("div");
+    };
+
+  describe("its first frame", () => {
+    it("holds the newest rows that fill the view, and a little more", () => {
+      // Arrange
+      const feed = opening();
+      // Act
+      feed.controller.applyPage(page(rowsUpTo(20)), "replace");
+      // Assert
+      expect(drawnIds(feed.host)).toEqual(idsUpTo(20).slice(-FIRST));
+    });
+
+    it("stands at the tail", () => {
+      // Arrange
+      const feed = opening();
+      // Act
+      feed.controller.applyPage(page(rowsUpTo(20)), "replace");
+      // Assert
+      expect(feed.topOf("r19")).toBe(VIEW_PX - ROW_PX);
+    });
+
+    it("is measured again after each tree, so it draws no more of them than fill the view", () => {
+      // Arrange
+      const feed = opening({ response: () => markdownSlot("prose", treeProse(TREE)) });
+      // Act
+      feed.controller.applyPage(page(rowsUpTo(20)), "replace");
+      // Assert: four rows stand 400px tall, and the fifth passes the 450px wanted.
+      expect(drawnIds(feed.host)).toEqual(idsUpTo(20).slice(-5));
+    });
+
+    it("is measured once a pass, never once a row", () => {
+      // Arrange
+      const feed = opening();
+      // Act
+      feed.controller.applyPage(page(rowsUpTo(20)), "replace");
+      // Assert: four rows fall short of the view, and eight fill it.
+      expect(feed.measured.body).toBe(2);
+    });
+
+    it("holds a page that fits whole, and asks for no piece", () => {
+      // Arrange
+      const feed = opening();
+      // Act
+      feed.controller.applyPage(page(rowsUpTo(3)), "replace");
+      // Assert
+      expect([drawnIds(feed.host), feed.asked.length]).toEqual([idsUpTo(3), 0]);
+    });
+
+    it("holds a page whole that a second pass completes, and asks for no piece", () => {
+      // Arrange
+      const feed = opening();
+      // Act
+      feed.controller.applyPage(page(rowsUpTo(6)), "replace");
+      // Assert
+      expect([drawnIds(feed.host), feed.asked.length]).toEqual([idsUpTo(6), 0]);
+    });
+
+    it.each([
+      ["nobody sees the page", { seen: false }],
+      ["the feed has no height", { viewPx: 0 }],
+    ])("holds the whole page when %s", (_why, opts) => {
+      // Arrange
+      const feed = opening(opts);
+      // Act
+      feed.controller.applyPage(page(rowsUpTo(20)), "replace");
+      // Assert
+      expect(drawnIds(feed.host)).toEqual(idsUpTo(20));
+    });
+
+    it("holds the whole page while a row is selected", () => {
+      // Arrange
+      const feed = opening();
+      feed.controller.applyPage(page([responseRow("r00")]), "replace");
+      feed.controller.applySelection(selectionOf({ response: "r00" }));
+      // Act
+      feed.controller.applyPage(page(rowsUpTo(20)), "replace");
+      // Assert
+      expect(drawnIds(feed.host)).toEqual(idsUpTo(20));
+    });
+
+    it("holds the whole page of a feed that does not scroll", () => {
+      // Arrange
+      const { controller, host } = fixture();
+      // Act
+      controller.applyPage(page(rowsUpTo(20)), "replace");
+      // Assert
+      expect(drawnIds(host)).toEqual(idsUpTo(20));
+    });
+
+    it("offers no older page while rows wait, though it says more history remains", () => {
+      // Arrange
+      const feed = opening();
+      // Act
+      feed.controller.applyPage(page(rowsUpTo(20), { hasMore: true }), "replace");
+      // Assert
+      expect([feed.control(), feed.controller.hasMoreHistory()]).toEqual([null, true]);
+    });
+  });
+
+  describe("the rest of it", () => {
+    it("waits for the two turns that measure the first frame", () => {
+      // Arrange
+      const feed = opening();
+      feed.controller.applyPage(page(rowsUpTo(20)), "replace");
+      // Act
+      feed.firstFrames();
+      // Assert
+      expect(drawnIds(feed.host)).toHaveLength(FIRST);
+    });
+
+    it("lands above the first rows, the newest first", () => {
+      // Arrange
+      const feed = opening();
+      feed.controller.applyPage(page(rowsUpTo(20)), "replace");
+      feed.firstFrames();
+      // Act
+      feed.turn();
+      // Assert
+      expect(drawnIds(feed.host)).toEqual(idsUpTo(20).slice(-FIRST - 1));
+    });
+
+    it("draws on for as long as the turn's budget lasts", () => {
+      // Arrange
+      const feed = opening();
+      feed.controller.applyPage(page(rowsUpTo(20)), "replace");
+      feed.firstFrames();
+      // Act
+      feed.turn(5);
+      // Assert
+      expect(drawnIds(feed.host)).toHaveLength(FIRST + 5);
+    });
+
+    it("ends in the page's own order, asking for nothing more", () => {
+      // Arrange
+      const feed = opening();
+      feed.controller.applyPage(page(rowsUpTo(20)), "replace");
+      feed.firstFrames();
+      // Act
+      for (let i = 0; i < 20 - FIRST; i += 1) feed.turn();
+      // Assert
+      expect([drawnIds(feed.host), feed.asked.length, feed.presenceListeners.size]).toEqual([idsUpTo(20), 0, 0]);
+    });
+
+    it("asks again how much it may draw once a tree has landed, since its landing draws it", () => {
+      // Arrange: every row holds a tree nothing has drawn yet, and the clock moves only as rows land.
+      const feed = opening({ response: () => markdownSlot("prose", treeProse(TREE)) });
+      feed.controller.applyPage(page(rowsUpTo(20)), "replace");
+      feed.firstFrames();
+      const draw = feed.asked.shift();
+      // Act: the budget is spent once three rows more have landed.
+      draw?.(() => drawnIds(feed.host).length >= FIRST + 3);
+      // Assert
+      expect(drawnIds(feed.host)).toHaveLength(FIRST + 3);
+    });
+
+    it("lands rows that hold no tree at once, laying the feed out once", () => {
+      // Arrange
+      const feed = opening();
+      feed.controller.applyPage(page(rowsUpTo(20)), "replace");
+      feed.firstFrames();
+      const landings: number[] = [];
+      feed.controller.onChange(() => landings.push(drawnIds(feed.host).length));
+      // Act
+      feed.turn(5);
+      // Assert
+      expect(landings).toEqual([FIRST + 5]);
+    });
+
+    it("draws each row once", () => {
+      // Arrange
+      const drawn: string[] = [];
+      const feed = opening({
+        response: (_unit, rc) => {
+          drawn.push(rc.row.id?.value ?? "");
+          return document.createElement("div");
+        },
+      });
+      feed.controller.applyPage(page(rowsUpTo(20)), "replace");
+      feed.firstFrames();
+      // Act
+      feed.turn(20);
+      // Assert
+      expect(drawn.sort()).toEqual(idsUpTo(20));
+    });
+
+    it("lands a group of tool cards in one piece", () => {
+      // Arrange
+      const feed = opening();
+      const group = ["g1", "g2", "g3"].map((id, i) => withOrder(toolCallRow(id, "returned", { turn: "t" }), `a${i}`));
+      const newest = idsUpTo(FIRST).map((id, i) => withOrder(responseRow(id), `b${i}`));
+      feed.controller.applyPage(page([...group, ...newest]), "replace");
+      feed.firstFrames();
+      // Act
+      feed.turn();
+      // Assert
+      expect(["g1", "g2", "g3"].map((id) => Boolean(feed.row(id)?.closest(".feed-group")))).toEqual([true, true, true]);
+    });
+
+    it("offers the older page once every row stands", () => {
+      // Arrange
+      const feed = opening();
+      feed.controller.applyPage(page(rowsUpTo(20), { hasMore: true }), "replace");
+      feed.firstFrames();
+      // Act
+      feed.turn(20);
+      // Assert
+      expect(feed.control()).not.toBeNull();
+    });
+
+    it("says no more history remains once the oldest page stands whole", () => {
+      // Arrange
+      const feed = opening();
+      feed.controller.applyPage(page(rowsUpTo(20)), "replace");
+      const waiting = feed.controller.hasMoreHistory();
+      feed.firstFrames();
+      // Act
+      feed.turn(20);
+      // Assert
+      expect([waiting, feed.controller.hasMoreHistory()]).toEqual([true, false]);
+    });
+
+    it("keeps a reader at the tail there", () => {
+      // Arrange
+      const feed = opening();
+      feed.controller.applyPage(page(rowsUpTo(20)), "replace");
+      feed.firstFrames();
+      const tops: number[] = [];
+      // Act
+      while (feed.asked.length > 0) {
+        feed.turn(3);
+        tops.push(feed.topOf("r19"));
+      }
+      // Assert
+      expect(tops).toEqual([200, 200, 200, 200]);
+    });
+
+    it("keeps a reader who scrolled up where they are", () => {
+      // Arrange
+      const feed = opening();
+      feed.controller.applyPage(page(rowsUpTo(20)), "replace");
+      feed.firstFrames();
+      feed.tail.onInput("wheel");
+      feed.box.scrollTop = 150;
+      feed.tail.onScroll();
+      const read = feed.topOf("r14");
+      const tops: number[] = [];
+      // Act
+      while (feed.asked.length > 0) {
+        feed.turn(3);
+        tops.push(feed.topOf("r14"));
+      }
+      // Assert
+      expect(tops).toEqual([read, read, read, read]);
+    });
+
+    it("marks the newest prompt when it is one of them", () => {
+      // Arrange
+      const feed = opening();
+      const prompt = withOrder(userPromptRow("ask", "hi", "t"), "a");
+      feed.controller.applyPage(page([prompt, ...rowsUpTo(20)]), "replace");
+      feed.firstFrames();
+      // Act
+      feed.turn(30);
+      // Assert
+      expect(feed.host.querySelector("[data-latest-prompt]")).toBe(feed.row("ask"));
+    });
+
+    it("leaves the mark on a newer prompt that already stands", () => {
+      // Arrange
+      const feed = opening();
+      const older = withOrder(userPromptRow("older", "hi", "t"), "a");
+      const newer = withOrder(userPromptRow("newer", "hi", "u"), "z");
+      feed.controller.applyPage(page([older, ...rowsUpTo(20), newer]), "replace");
+      feed.firstFrames();
+      // Act
+      feed.turn(30);
+      // Assert
+      expect(feed.host.querySelector("[data-latest-prompt]")).toBe(feed.row("newer"));
+    });
+
+    it("reopens the folds the reader had open", () => {
+      // Arrange
+      const feed = opening({ seen: false });
+      feed.controller.applyPage(page(rowsUpTo(20)), "replace");
+      feed.row("r00")?.querySelector(".tool-fold")?.classList.add(EXPANDED_CLASS);
+      feed.see(true);
+      feed.controller.applyPage(page(rowsUpTo(20)), "replace");
+      feed.firstFrames();
+      // Act
+      feed.turn(20);
+      // Assert
+      expect(feed.row("r00")?.querySelector(".tool-fold")?.classList.contains(EXPANDED_CLASS)).toBe(true);
+    });
+
+    it("reopens the merge bubble the reader had open, once", () => {
+      // Arrange
+      const feed = opening({ seen: false });
+      const rows = [withOrder(mergeRow("m"), "a"), ...rowsUpTo(20)];
+      feed.controller.applyPage(page(rows), "replace");
+      const before = feed.bubbles.get("m");
+      if (before === undefined) throw new Error("the merge bubble is not drawn");
+      before.element.setAttribute("data-merge-bubble", "");
+      before.isExpanded = () => true;
+      before.isHeldOpenByReader = () => true;
+      feed.see(true);
+      feed.controller.applyPage(page(rows), "replace");
+      feed.firstFrames();
+      // Act
+      feed.turn(30);
+      // Assert
+      expect(feed.bubbles.get("m")?.expands).toBe(1);
+    });
+
+    it("prompts for nothing though every row that stood is removed", () => {
+      // Arrange
+      const feed = opening();
+      feed.controller.applyPage(page(rowsUpTo(20)), "replace");
+      // Act
+      for (const id of idsUpTo(20).slice(-FIRST)) feed.controller.upsert(removedRow(id));
+      // Assert
+      expect(feed.host.querySelector(".feed-empty-prompt")).toBeNull();
+    });
+  });
+
+  describe("what cannot meet half of it", () => {
+    /** A feed showing the first frame of 20 rows, with 12 waiting. */
+    const halfOpen = (opts: Parameters<typeof opening>[0] = {}) => {
+      const feed = opening(opts);
+      feed.controller.applyPage(page(rowsUpTo(20), { hasMore: true }), "replace");
+      return feed;
+    };
+
+    it("leaves the rest waiting for a push to a row that stands", () => {
+      // Arrange
+      const feed = halfOpen();
+      // Act
+      feed.controller.upsert(finalResponseRow("r15"));
+      // Assert
+      expect([drawnIds(feed.host).length, feed.row("r15")?.textContent]).toEqual([FIRST, "final"]);
+    });
+
+    it("leaves the rest waiting for a row appended at the tail", () => {
+      // Arrange
+      const feed = halfOpen();
+      // Act
+      feed.controller.upsert(responseRow("new"));
+      // Assert
+      expect(drawnIds(feed.host)).toEqual([...idsUpTo(20).slice(-FIRST), "new"]);
+    });
+
+    it("draws a push for a waiting row over the page's own copy of it", () => {
+      // Arrange
+      const feed = halfOpen();
+      // Act
+      feed.controller.upsert(finalResponseRow("r03"));
+      // Assert
+      expect([drawnIds(feed.host), feed.row("r03")?.textContent]).toEqual([idsUpTo(20), "final"]);
+    });
+
+    it("draws a new row at its place among the waiting ones", () => {
+      // Arrange
+      const feed = halfOpen();
+      const between = `${orderFor("r03").key}x`;
+      // Act
+      feed.controller.upsert(withOrder(responseRow("late"), between));
+      // Assert
+      expect(drawnIds(feed.host).slice(3, 6)).toEqual(["r03", "late", "r04"]);
+    });
+
+    it("nests a new row in the waiting container it names, with nothing recorded above INFO", async () => {
+      // Arrange
+      const capture = captureLogRecords();
+      const feed = halfOpen();
+      // Act
+      feed.controller.upsert(responseRow("nested", "hi", "r03"));
+      // Assert
+      const alarms = (await forwardedRecords(capture)).filter((r) => r.level.case !== "info" && r.level.case !== "debug");
+      expect([feed.row("r03")?.contains(feed.row("nested")), drawnIds(feed.host), alarms]).toEqual([true, idsUpTo(20), []]);
+    });
+
+    it("marks the waiting answer that a turn's end names", () => {
+      // Arrange
+      const feed = halfOpen();
+      // Act
+      feed.controller.upsert(turnEndedRow("end", "t", "concluded", "r03"));
+      // Assert
+      expect([feed.row("r03")?.hasAttribute("data-final-answer"), drawnIds(feed.host)]).toEqual([true, [...idsUpTo(20), "end"]]);
+    });
+
+    it("leaves the rest waiting for a new row that names one that stands", () => {
+      // Arrange
+      const feed = halfOpen();
+      // Act
+      feed.controller.upsert(responseRow("nested", "hi", "r15"));
+      // Assert
+      expect([feed.row("r15")?.contains(feed.row("nested")), drawnIds(feed.host).length]).toEqual([true, FIRST]);
+    });
+
+    it("draws a new row when no row stands any more", () => {
+      // Arrange
+      const feed = halfOpen();
+      for (const id of idsUpTo(20).slice(-FIRST)) feed.controller.upsert(removedRow(id));
+      // Act
+      feed.controller.upsert(responseRow("new"));
+      // Assert
+      expect(drawnIds(feed.host)).toEqual([...idsUpTo(20 - FIRST), "new"]);
+    });
+
+    it("draws no waiting row whose removal arrives", () => {
+      // Arrange
+      const feed = halfOpen();
+      // Act
+      feed.controller.upsert(removedRow("r03"));
+      // Assert
+      expect(drawnIds(feed.host)).toEqual(idsUpTo(20).filter((id) => id !== "r03"));
+    });
+
+    it("draws nothing above a separation that arrives", () => {
+      // Arrange
+      const feed = halfOpen();
+      // Act
+      feed.controller.upsert(separationRow("cut"));
+      // Assert
+      expect([drawnIds(feed.host), feed.asked.length]).toEqual([["cut"], 0]);
+    });
+
+    it("stands whole for a jump", () => {
+      // Arrange
+      const feed = halfOpen();
+      // Act
+      feed.controller.placeWaitingRows();
+      // Assert
+      expect([drawnIds(feed.host), feed.asked.length]).toEqual([idsUpTo(20), 0]);
+    });
+
+    it("changes nothing for a jump on a page that stands whole", () => {
+      // Arrange
+      const feed = halfOpen();
+      feed.controller.placeWaitingRows();
+      const measured = feed.measured.body;
+      // Act
+      feed.controller.placeWaitingRows();
+      // Assert
+      expect([drawnIds(feed.host), feed.measured.body]).toEqual([idsUpTo(20), measured]);
+    });
+
+    it("draws and marks a waiting row that is selected", () => {
+      // Arrange
+      const feed = halfOpen();
+      // Act
+      feed.controller.applySelection(selectionOf({ response: "r03" }));
+      // Assert
+      expect(feed.row("r03")?.querySelector(`.${SELECTED_ENTRY_CLASS}`)).not.toBeNull();
+    });
+
+    it("leaves the rest waiting for a selection of a row that stands", () => {
+      // Arrange
+      const feed = halfOpen();
+      // Act
+      feed.controller.applySelection(selectionOf({ response: "r15" }));
+      // Assert
+      expect(drawnIds(feed.host)).toHaveLength(FIRST);
+    });
+
+    it("stands whole once nobody sees the page", () => {
+      // Arrange
+      const feed = halfOpen();
+      feed.firstFrames();
+      feed.turn();
+      // Act
+      feed.see(false);
+      // Assert
+      expect([drawnIds(feed.host), feed.asked.length]).toEqual([idsUpTo(20), 0]);
+    });
+
+    it("leaves the rest waiting when the page's presence changes and it is still seen", () => {
+      // Arrange
+      const feed = halfOpen();
+      // Act
+      feed.see(true);
+      // Assert
+      expect(drawnIds(feed.host)).toHaveLength(FIRST);
+    });
+
+    it("draws nothing more once the feed is disposed", () => {
+      // Arrange
+      const feed = halfOpen();
+      feed.firstFrames();
+      feed.turn();
+      // Act
+      feed.controller.dispose();
+      feed.turn();
+      // Assert
+      expect([drawnIds(feed.host), feed.asked.length, feed.presenceListeners.size]).toEqual([[], 0, 0]);
+    });
+
+    it("stands whole before an older page lands above it", () => {
+      // Arrange
+      const feed = halfOpen();
+      // Act
+      feed.controller.applyPage(page([withOrder(responseRow("older"), "a")]), "prepend");
+      // Assert
+      expect(drawnIds(feed.host)).toEqual(["older", ...idsUpTo(20)]);
+    });
+
+    it("gives way to a page that replaces it, and opens that one's tail first", () => {
+      // Arrange
+      const feed = halfOpen();
+      // Act
+      feed.controller.applyPage(page(rowsUpTo(20).slice(0, 15)), "replace");
+      // Assert
+      expect([drawnIds(feed.host), feed.asked.length]).toEqual([idsUpTo(15).slice(-FIRST), 1]);
+    });
+
+    it("holds a step of the walk until it stands whole", async () => {
+      // Arrange
+      const h = harness({ getFeedPage: () => newestPageAnswer(rowsUpTo(20)) });
+      const feed = halfOpen({ h });
+      const freed = feed.controller.freeOlderThanNewestPage();
+      await settle();
+      const whileWaiting = h.calls.getFeedPage.length;
+      feed.firstFrames();
+      // Act
+      feed.turn(20);
+      await settle();
+      await freed;
+      // Assert
+      expect([whileWaiting, h.calls.getFeedPage.length]).toEqual([0, 1]);
+    });
+
+    it("lets go of a step of the walk when the feed is disposed", async () => {
+      // Arrange
+      const h = harness({ getFeedPage: () => newestPageAnswer(rowsUpTo(20)) });
+      const feed = halfOpen({ h });
+      const freed = feed.controller.freeOlderThanNewestPage();
+      await settle();
+      // Act
+      feed.controller.dispose();
+      // Assert
+      await expect(freed).resolves.toBeUndefined();
+    });
+  });
+
+  describe("a row of it whose draw crashes", () => {
+    /** A feed whose row BAD crashes as it is drawn, its first frame drawn and measured. */
+    function broken(bad: string, h: Harness = harness()) {
+      const feed = opening({ h, response: refusing(bad, new Error("a bug")) });
+      feed.controller.applyPage(page(rowsUpTo(20)), "replace");
+      feed.firstFrames();
+      return feed;
+    }
+
+    /** Place every row that waits in FEED, up to the crash. */
+    const placeAll = (feed: ReturnType<typeof opening>): void => {
+      expect(() => feed.turn(20)).toThrow("a bug");
+    };
+
+    it("keeps the newer rows of its piece, and takes back the row", () => {
+      // Arrange
+      const feed = broken("r07");
+      // Act
+      placeAll(feed);
+      // Assert
+      expect(drawnIds(feed.host)).toEqual(idsUpTo(20).slice(8));
+    });
+
+    it("leaves the rows above to the walk, and stops placing them", () => {
+      // Arrange
+      const feed = broken("r07");
+      // Act
+      placeAll(feed);
+      // Assert
+      expect([feed.control() !== null, feed.controller.hasMoreHistory(), feed.asked.length]).toEqual([true, true, 0]);
+    });
+
+    it("is recorded at ERROR with the row and how many were given up", async () => {
+      // Arrange
+      const capture = captureLogRecords();
+      const feed = broken("r07");
+      // Act
+      placeAll(feed);
+      // Assert
+      const record = await forwardedRecord(capture, "feed.page-rest-given-up");
+      expect({ level: record.level.case, message: record.message, context: record.context }).toEqual({
+        level: "error",
+        message: expect.stringContaining("8 of its rows") as unknown,
+        context: expect.objectContaining({ row: "r07", page_rows: 20, held: 12, pieces: 1 }) as unknown,
+      });
+    });
+
+    it("records no whole page", async () => {
+      // Arrange
+      const capture = captureLogRecords();
+      const feed = broken("r07");
+      // Act
+      placeAll(feed);
+      // Assert
+      expect((await forwardedRecords(capture)).some((r) => r.operation === "feed.page-whole")).toBe(false);
+    });
+
+    it("has a push above it judged as unloaded history", () => {
+      // Arrange
+      const feed = broken("r07");
+      placeAll(feed);
+      // Act
+      feed.controller.upsert(finalResponseRow("r03"));
+      // Assert
+      expect(drawnIds(feed.host)).toEqual(idsUpTo(20).slice(8));
+    });
+
+    it("lets go of a step of the walk", async () => {
+      // Arrange
+      const h = harness({ getFeedPage: () => newestPageAnswer(rowsUpTo(20)) });
+      const feed = broken("r07", h);
+      const freed = feed.controller.freeOlderThanNewestPage();
+      // Act
+      placeAll(feed);
+      await settle();
+      await freed;
+      // Assert
+      expect(h.calls.getFeedPage).toHaveLength(1);
+    });
+
+    it("leaves the first rows standing and the rest to the walk when it is needed for the first frame", () => {
+      // Arrange
+      const feed = opening({ response: refusing("r14", new Error("a bug")) });
+      // Act
+      const act = (): void => feed.controller.applyPage(page(rowsUpTo(20)), "replace");
+      // Assert
+      expect(act).toThrow("a bug");
+      expect([drawnIds(feed.host), feed.controller.hasMoreHistory(), feed.asked.length]).toEqual([
+        idsUpTo(20).slice(15),
+        true,
+        0,
+      ]);
+    });
+
+    it("offers the walk when it is one of the newest rows", () => {
+      // Arrange
+      const feed = opening({ response: refusing("r18", new Error("a bug")) });
+      // Act
+      const act = (): void => feed.controller.applyPage(page(rowsUpTo(20)), "replace");
+      // Assert
+      expect(act).toThrow("a bug");
+      expect([feed.controller.hasMoreHistory(), feed.asked.length]).toEqual([true, 0]);
+    });
+  });
+
+  // A plain row that cannot be read is drawn as its failure in its place
+  // (`drawBody`), so it is a row like any other to the page it is in.
+  describe("a row of it that cannot be read", () => {
+    /** A feed whose row r07 cannot be read, every row of its page placed. */
+    function placed() {
+      const feed = opening({ response: refusing("r07", new MalformedView("FeedResponse.test", "unreadable")) });
+      feed.controller.applyPage(page(rowsUpTo(20)), "replace");
+      feed.firstFrames();
+      feed.turn(20);
+      return feed;
+    }
+
+    it("stands in its place as its failure, among every other row", () => {
+      // Act
+      const feed = placed();
+      // Assert
+      expect([drawnIds(feed.host), feed.row("r07")?.querySelector(".row-malformed") !== null]).toEqual([
+        idsUpTo(20),
+        true,
+      ]);
+    });
+
+    it("is filed as undecodable, once", () => {
+      // Act
+      const feed = placed();
+      // Assert
+      expect(feed.h.sink.reported).toEqual(["frameUndecodable"]);
+    });
+  });
+
+  // A bubble draws its own head and has no failure to stand for it, so its
+  // refusal leaves the row's draw.
+  describe("a bubble row of it whose head cannot be read", () => {
+    /** A feed whose bubble row r07 cannot be read, its first frame drawn and measured. */
+    function broken() {
+      const feed = opening({ unreadableHead: "r07" });
+      feed.controller.applyPage(
+        page(idsUpTo(20).map((id) => (id === "r07" ? subagentRow(id) : responseRow(id)))),
+        "replace",
+      );
+      feed.firstFrames();
+      return feed;
+    }
+
+    it("keeps the newer rows, the rest left to the walk", () => {
+      // Arrange
+      const feed = broken();
+      // Act
+      feed.turn(20);
+      // Assert
+      expect([drawnIds(feed.host), feed.controller.hasMoreHistory()]).toEqual([idsUpTo(20).slice(8), true]);
+    });
+
+    it("is filed as undecodable, once", () => {
+      // Arrange
+      const feed = broken();
+      // Act
+      feed.turn(20);
+      // Assert
+      expect(feed.h.sink.reported).toEqual(["frameUndecodable"]);
+    });
+
+    it("still lets a push go on that had it placed", () => {
+      // Arrange
+      const feed = broken();
+      // Act: r10 stands once the rest was tried, so its push is drawn.
+      feed.controller.upsert(toolCallRow("r10", "returned"));
+      // Assert
+      expect(feed.row("r10")?.querySelector(".stub-simpleToolCall") ?? null).not.toBeNull();
+    });
+  });
+
+  it("gives up the rows of a piece that is drawn but cannot be laid out", async () => {
+    // Arrange
+    const capture = captureLogRecords();
+    const feed = opening();
+    feed.controller.applyPage(page(rowsUpTo(20)), "replace");
+    feed.firstFrames();
+    feed.layout.fails = true;
+    // Act
+    const act = (): void => feed.turn(3);
+    // Assert
+    expect(act).toThrow("no layout");
+    const record = await forwardedRecord(capture, "feed.page-rest-given-up");
+    expect({ drawn: drawnIds(feed.host), more: feed.controller.hasMoreHistory(), context: record.context }).toEqual({
+      drawn: idsUpTo(20).slice(-FIRST),
+      more: true,
+      context: expect.objectContaining({ row: "none", held: FIRST }) as unknown,
+    });
+  });
+
+  it("keeps the rows of a piece that is laid out when whoever hears of it fails", () => {
+    // Arrange
+    const feed = opening();
+    feed.controller.applyPage(page(rowsUpTo(20)), "replace");
+    feed.firstFrames();
+    feed.controller.onChange(() => {
+      throw new Error("a listener failed");
+    });
+    // Act
+    const act = (): void => feed.turn(3);
+    // Assert
+    expect(act).toThrow("a listener failed");
+    expect([drawnIds(feed.host), feed.controller.hasMoreHistory(), feed.asked.length]).toEqual([
+      idsUpTo(20).slice(-FIRST - 3),
+      true,
+      0,
+    ]);
+  });
+
+  it("gives up nothing twice when a row and the layout of its piece both fail", async () => {
+    // Arrange
+    const capture = captureLogRecords();
+    const feed = opening({ response: refusing("r07", new Error("a bug")) });
+    feed.controller.applyPage(page(rowsUpTo(20)), "replace");
+    feed.firstFrames();
+    feed.layout.fails = true;
+    // Act
+    const act = (): void => feed.turn(20);
+    // Assert: r07 and the seven above it, then the four that were drawn and never laid out.
+    expect(act).toThrow("no layout");
+    const given = (await forwardedRecords(capture)).filter((r) => r.operation === "feed.page-rest-given-up");
+    expect([given.map((r) => /(\d+) of its rows/.exec(r.message)?.[1]), drawnIds(feed.host)]).toEqual([
+      ["8", "4"],
+      idsUpTo(20).slice(-FIRST),
+    ]);
+  });
+
+  describe("its records", () => {
+    it("say before anything is drawn how many rows the first pass places", async () => {
+      // Arrange
+      const capture = captureLogRecords();
+      const feed = opening();
+      // Act
+      feed.controller.applyPage(page(rowsUpTo(20)), "replace");
+      // Assert
+      const record = await forwardedRecord(capture, "feed.page-placed");
+      expect(record.context).toMatchObject({ rows: 20, first_pass_rows: 4 });
+    });
+
+    it("say how many rows stood in the frame that painted", async () => {
+      // Arrange
+      const queued: FrameRequestCallback[] = [];
+      vi.stubGlobal("requestAnimationFrame", (fn: FrameRequestCallback) => queued.push(fn));
+      const capture = captureLogRecords();
+      const feed = opening();
+      feed.controller.applyPage(page(rowsUpTo(20)), "replace");
+      // Act
+      queued.shift()?.(0);
+      queued.shift()?.(0);
+      // Assert
+      const record = await forwardedRecord(capture, "feed.page-painted");
+      vi.unstubAllGlobals();
+      expect(record.context).toMatchObject({ rows: 20, first_rows: FIRST });
+    });
+
+    it.each([
+      ["frames", 2, (feed: ReturnType<typeof opening>) => [feed.turn(6), feed.turn(6)]],
+      ["unseen", 1, (feed: ReturnType<typeof opening>) => feed.see(false)],
+      ["push", 1, (feed: ReturnType<typeof opening>) => feed.controller.upsert(finalResponseRow("r03"))],
+      ["selection", 1, (feed: ReturnType<typeof opening>) => feed.controller.applySelection(selectionOf({ response: "r03" }))],
+      ["jump", 1, (feed: ReturnType<typeof opening>) => feed.controller.placeWaitingRows()],
+      ["page", 1, (feed: ReturnType<typeof opening>) => feed.controller.applyPage(page([]), "prepend")],
+    ] as const)("say the page stands whole, placed by %s in %i pieces", async (by, pieces, act) => {
+      // Arrange
+      const capture = captureLogRecords();
+      const feed = opening();
+      feed.controller.applyPage(page(rowsUpTo(20)), "replace");
+      feed.firstFrames();
+      // Act
+      act(feed);
+      // Assert
+      const whole = (await forwardedRecords(capture)).filter((r) => r.operation === "feed.page-whole");
+      expect(whole.map((r) => [r.level.case, r.context])).toEqual([
+        ["info", expect.objectContaining({ feed: "root", rows: 20, first_rows: FIRST, pieces, placed_by: by })],
+      ]);
+    });
+
+    it("say nothing of a whole page later than its first frame when it stood whole in it", async () => {
+      // Arrange
+      const capture = captureLogRecords();
+      const feed = opening();
+      // Act
+      feed.controller.applyPage(page(rowsUpTo(3)), "replace");
+      // Assert
+      expect((await forwardedRecords(capture)).some((r) => r.operation === "feed.page-whole")).toBe(false);
+    });
+
+    it("count the responses of every piece in one record", async () => {
+      // Arrange
+      const capture = captureLogRecords();
+      const feed = opening({ response: drawFeedResponse });
+      feed.controller.applyPage(page(rowsUpTo(20)), "replace");
+      feed.firstFrames();
+      // Act
+      feed.turn(6);
+      feed.turn(6);
+      // Assert
+      const drawn = (await forwardedRecords(capture)).filter((r) => r.operation === "feed.page-drawn");
+      expect(drawn.map((r) => r.context)).toEqual([expect.objectContaining({ responses: 20 })]);
+    });
   });
 });

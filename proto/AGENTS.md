@@ -289,4 +289,4 @@ and its commit (or the open item). Test-performance lessons also go into the
 `/zettel-tests` skill; runtime profiling and the perf-sensitive list live in
 `/zettel-profile`.
 
-- protobuf-es re-walks every booted dependency's closure for each file it boots; the build-time registry guard (proto/ts/registry-guard.mjs, 2ab3f843f) cut the shim's start from ~108ms to ~70ms and the webapp's 153-file boot from 0.20s to 0.13s of CPU.
+- protobuf-es re-walks every booted dependency's closure for each file it boots; the build-time registry guard (proto/ts/registry-guard.mjs, 2ab3f843f) cut the shim's start from ~108ms to ~70ms and the webapp's 153-file boot from 0.20s to 0.13s of CPU. Building each file's descriptors only when one is first read was tried for both and not kept, since it only moved the work. The shim: 221ms from spawn to a started session either way (p50 of 14 starts, 2026-12-23). A workspace page's first switch, beside the guard, p50 of 20 on served pages (2026-12-25): its boot came about 20ms sooner, its rows were placed and painted about 20ms later, and the whole was 312 against 321ms, no faster on 10 of the 20.

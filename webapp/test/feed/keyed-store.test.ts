@@ -35,6 +35,18 @@ describe("createKeyedStore", () => {
     expect(create).not.toHaveBeenCalled();
   });
 
+  it("answers every entry it holds, and none it forgot", () => {
+    // Arrange: b is used in the pass that drops a.
+    const store = createKeyedStore<ReturnType<typeof entry>>();
+    store.use("a", entry);
+    store.prune();
+    const b = store.use("b", entry);
+    // Act
+    store.prune();
+    // Assert
+    expect([...store.values()]).toEqual([b]);
+  });
+
   it("keeps an entry used since the previous prune", () => {
     // Arrange
     const store = createKeyedStore<ReturnType<typeof entry>>();

@@ -1,6 +1,6 @@
 /**
  * The page module the bubble measurer's WebKit suites bundle: the REAL
- * `refreshHasMore` (src/feed/bubble-more.ts, which places a clamp's `…`
+ * `refreshHasMore` and `installHasMore` (src/feed/bubble-more.ts, which places a clamp's `…`
  * through src/feed/ellipsis-trim.ts and fits a collapsed bubble's width
  * through src/feed/collapsed-width.ts), under the webapp's own logger,
  * exposed on `window.BubbleMore`, the one name its suites bundle it under,
@@ -9,7 +9,7 @@
  * the cut.
  */
 import { installPageLogger } from "./page-log";
-import { refreshHasMore } from "../../src/feed/bubble-more.js";
+import { bubbleBodyOf, installHasMore, refreshHasMore } from "../../src/feed/bubble-more.js";
 import { domClampGeometry } from "../../src/feed/ellipsis-trim.js";
 
 installPageLogger("bubble-more");
@@ -26,4 +26,4 @@ function firstLine(clamp: HTMLElement): { ch: string; right: number }[] {
   return line;
 }
 
-export { firstLine, refreshHasMore };
+export { bubbleBodyOf, firstLine, installHasMore, refreshHasMore };

@@ -132,6 +132,17 @@ describe("pageIntersectionObserver", () => {
     // Assert: only the helper's own module.
     expect(rolled).toEqual(["dom.ts"]);
   });
+
+  it("is asked by the sight observer alone, so no watch reports on a page nobody is shown", () => {
+    // Arrange: every source file under src, less the helper's own module.
+    const src = join(__dirname, "../src");
+    // Act: the raw observer is reached through the helper or by its own name.
+    const raw = [...codeUnder(src)]
+      .filter(([file, code]) => file !== "dom.ts" && /pageIntersectionObserver\(|new IntersectionObserver\(/.test(code))
+      .map(([file]) => file);
+    // Assert: only the observer that answers to the page's presence.
+    expect(raw).toEqual(["sight-observer.ts"]);
+  });
 });
 
 describe("nodeLabel", () => {

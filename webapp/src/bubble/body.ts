@@ -41,7 +41,7 @@ import {
   type TreeMeasureItem,
   type TreeMeasureOf,
 } from "../metaprompt-tree.js";
-import { computedPx, pageFontsArrived, pageIntersectionObserver, pageResizeObserver, placeChildren, queryAll, scrollbarWidthPx } from "../dom.js";
+import { computedPx, pageFontsArrived, pageResizeObserver, placeChildren, queryAll, scrollbarWidthPx } from "../dom.js";
 import { onDiscard, stopTicking } from "../feed/ticking.js";
 import { drawEntryTreeRows, readEntryTree } from "../feed/entry-tree.js";
 import { RESPONSE_RUN_CLASS } from "../feed/response-run.js";
@@ -57,6 +57,7 @@ import {
 } from "../feed/feed-text-scale.js";
 import { oncePerFrame, viewFrame } from "../frame.js";
 import { perDocument } from "../per-document.js";
+import { pageSightObserver } from "../sight-observer.js";
 import { asWork } from "../work-ledger.js";
 
 const log = createLogger("webapp.bubble.body");
@@ -1233,7 +1234,7 @@ const viewWatches = new WeakMap<Element, (inView: boolean) => void>();
  */
 const pageViewObserver = perDocument(
   (): IntersectionObserver => {
-    const Observer = pageIntersectionObserver();
+    const Observer = pageSightObserver();
     if (Observer === null) invariant("the page has no IntersectionObserver to see which trees are in view", {});
     return new Observer(asWork("observer", "bubble-in-view", (entries: IntersectionObserverEntry[]) => {
       for (const entry of entries) viewWatches.get(entry.target)?.(entry.isIntersecting);

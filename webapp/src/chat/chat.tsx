@@ -29,6 +29,7 @@ import type { AppContext } from "../rpc/context.js";
 import { sendGesture } from "../rpc/gesture.js";
 import { requireMessage } from "../rpc/strict.js";
 import { watchStream, type StreamHandle } from "../rpc/streams.js";
+import { pageSightObserver } from "../sight-observer.js";
 import { pageTimers } from "../timers.js";
 import { asWork } from "../work-ledger.js";
 import { ChatStream, type ChatActions } from "./chat-view.js";
@@ -46,17 +47,6 @@ export const SIGHTING_BATCH_MS = 1000;
 export interface ChatDeps {
   /** The scroll box the chat draws in, kept at its end while the end is shown. */
   scroll: HTMLElement;
-  /** Whether the page is on screen: an answer on a hidden page is not seen. */
-  shown(): boolean;
-  /** The observer that reports an answer fully on screen (a seam for tests). */
-  observe?: (onSeen: (element: Element) => void) => AnswerObserver;
-}
-
-/** The slice of IntersectionObserver the chat uses. */
-export interface AnswerObserver {
-  observe(element: Element): void;
-  unobserve(element: Element): void;
-  disconnect(): void;
 }
 
 /** The mounted chat. */
@@ -65,9 +55,20 @@ export interface ChatHandle {
   dispose(): void;
 }
 
-/** The production observer: an answer counts once it is wholly in view. */
-function intersectionObserver(onSeen: (element: Element) => void): AnswerObserver {
-  return new IntersectionObserver(
+/**
+ * Tell ONSEEN each answer watched once it is wholly in view, on a page being
+ * shown: an answer on a page nobody is shown is not read (sight-observer.ts).
+ */
+function answerObserver(onSeen: (element: Element) => void): IntersectionObserver {
+  const Observer = pageSightObserver();
+  if (Observer === null) {
+    // Every page a chat is drawn in is a WebKit page, which has one.
+    log.error("the chat cannot tell which answers were read: the page has no IntersectionObserver", {
+      operation: "chat.sightings.unsupported",
+    });
+    throw new Error("the chat's page has no IntersectionObserver");
+  }
+  return new Observer(
     asWork("observer", "chat-answers", (entries: IntersectionObserverEntry[]) => {
       for (const entry of entries) if (entry.isIntersecting && entry.intersectionRatio >= 1) onSeen(entry.target);
     }),
@@ -124,9 +125,7 @@ function revealedExchange(host: HTMLElement, reveal: ChatReveal): HTMLElement {
 /** Mount the chat into HOST. */
 export function mountChat(host: HTMLElement, ctx: AppContext, deps: ChatDeps): ChatHandle {
   log.info("mounting the chat", { operation: "chat.mount" });
-  const root: Root = createRoot(host);
   const thread = ctx.workspace;
-  const releaseOverscroll = installChatOverscroll(deps.scroll, host);
 
   // ---- sightings ----
   const nodeOf = new Map<Element, string>();
@@ -146,12 +145,14 @@ export function mountChat(host: HTMLElement, ctx: AppContext, deps: ChatDeps): C
       ReportChatSightingsResponseSchema,
     );
   };
-  const observer = (deps.observe ?? intersectionObserver)((element) => {
+  const observer = answerObserver((element) => {
     const node = nodeOf.get(element);
-    if (node === undefined || !deps.shown()) return;
+    if (node === undefined) return;
     seen.push(node);
     if (flushTimer === 0) flushTimer = sightingTimers.setTimeout(flush, SIGHTING_BATCH_MS);
   });
+  const root: Root = createRoot(host);
+  const releaseOverscroll = installChatOverscroll(deps.scroll, host);
 
   const actions: ChatActions = {
     switchSibling(node, way) {

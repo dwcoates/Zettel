@@ -5,8 +5,9 @@
  */
 import { installPageLogger } from "./page-log";
 import { liveUnshownAnimationsEnv, pauseAnimationsWhileUnshown } from "../../src/host/unshown-animations.js";
+import { createKeptLayers } from "../../src/host/kept-layers.js";
 import { createPresence } from "../../src/presence.js";
 
 installPageLogger("unshown-animations");
 
-export { createPresence, liveUnshownAnimationsEnv, pauseAnimationsWhileUnshown };
+export { createKeptLayers, createPresence, liveUnshownAnimationsEnv, pauseAnimationsWhileUnshown };

@@ -55,6 +55,8 @@ export function installIntersectionObserver(): void {
     }
 
     observe(target: Element): void {
+      // A disconnected observer that watches again is an observer again.
+      registrations.add(this.registration);
       this.registration.targets.add(target);
     }
 
@@ -81,8 +83,8 @@ export function intersectionObservers(): readonly IntersectionRegistration[] {
 }
 
 /**
- * Report that TARGET entered or left the root — into it when INTERSECTING is true, out
- * of it when false — to every observer watching it.
+ * Report that TARGET entered or left the root — wholly into it when INTERSECTING
+ * is true, out of it when false — to every observer watching it.
  *
  * ROOTBOUNDS is the root's laid-out box the report carries: the default is a
  * shown box, and null or an empty size is a hidden one (a switched-away workspace).
@@ -102,7 +104,12 @@ export function fireIntersection(
     throw new Error("fireIntersection: no IntersectionObserver is watching that element");
   }
   for (const registration of watching) {
-    const entry = { target, isIntersecting: intersecting, rootBounds } as IntersectionObserverEntry;
+    const entry = {
+      target,
+      isIntersecting: intersecting,
+      intersectionRatio: intersecting ? 1 : 0,
+      rootBounds,
+    } as IntersectionObserverEntry;
     registration.callback([entry], registration.observer);
   }
 }

@@ -44,7 +44,7 @@ import {
   TITLE_FOLD_OPEN_SELECTOR,
   TITLE_FOLD_STANDALONE_CLASS,
   installHasMore,
-  refreshHasMore,
+  refreshAllHasMore,
 } from "./bubble-more.js";
 
 const log = createLogger("webapp.feed.title-fold");
@@ -85,7 +85,7 @@ export function foldTitle(title: HTMLElement, owner: TitleFoldOwner, rc: RowCont
     });
     return title;
   }
-  installHasMore(title, refreshTitle);
+  installHasMore(title, { beforeMeasure: checkOwned });
   return title;
 }
 
@@ -97,20 +97,15 @@ export function foldTitle(title: HTMLElement, owner: TitleFoldOwner, rc: RowCont
 export function refreshTitleFolds(root: Element): void {
   const titles = [...queryAll<HTMLElement>(root, `.${TITLE_FOLD_CLASS}`)];
   if (root instanceof HTMLElement && root.classList.contains(TITLE_FOLD_CLASS)) titles.unshift(root);
-  for (const title of titles) refreshTitle(title);
+  for (const title of titles) checkOwned(title);
+  refreshAllHasMore(titles);
 }
 
 /**
- * One title's re-measure: `has-more` follows its overflow and its owner's fold,
- * and a card-owned title that sits in no card fold is reported — it would be
- * capped at one line with nothing on the page able to open it.
+ * Report a connected, card-owned title that no card fold holds, before each
+ * measurement of it: it would be capped at one line with nothing on the page
+ * able to open it.
  */
-function refreshTitle(title: HTMLElement): void {
-  checkOwned(title);
-  refreshHasMore(title);
-}
-
-/** Report a connected, card-owned title that no card fold holds. */
 function checkOwned(title: HTMLElement): void {
   if (!title.isConnected || title.classList.contains(TITLE_FOLD_STANDALONE_CLASS)) return;
   if (title.closest(CARD_FOLD_SELECTOR) !== null) return;

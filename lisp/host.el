@@ -121,7 +121,7 @@
 ;; blink (whose cadence is frontend.v1 `RosterRowAttention''s), frontend.el
 ;; owns the webview, popup.el owns the one shared editor popup.
 (declare-function zettel-workspace-webhost-downtime-start "webhost" (ws))
-(declare-function zettel-workspace-latency-report-editor "latency-report" (kind seconds))
+(declare-function zettel-workspace-latency-report-editor-since "latency-report" (kind started))
 (declare-function zettel-workspace--now-unix-ms "core" ())
 (declare-function zettel-workspace-frontend-reload-webapp "frontend" (ws build))
 (declare-function zettel-workspace-popup-open "popup" (path &optional line))
@@ -2428,12 +2428,12 @@ back with the page kept and Emacs measures it here
 
 (defun zettel-workspace-host--measure-downtime (ws trigger started)
   "Report WS\='s outage from STARTED (epoch ms, or nil) to now.
-No page loaded to carry STARTED, so Emacs measures it."
+No page loaded to carry STARTED, so Emacs measures it.  A clock set back
+past STARTED leaves its length unknown, and nothing is reported."
   (when started
-    (let ((seconds (/ (- (zettel-workspace--now-unix-ms) started) 1000.0)))
+    (when-let ((seconds (zettel-workspace-latency-report-editor-since :viewed-reattach (/ started 1000.0))))
       (zettel-workspace--info ws "elisp.host.downtime-measured ws={ws} trigger={trigger} seconds={seconds}"
-                        :ws ws :trigger trigger :seconds (format "%.3f" seconds))
-      (zettel-workspace-latency-report-editor :viewed-reattach seconds))))
+                        :ws ws :trigger trigger :seconds (format "%.3f" seconds)))))
 
 (defun zettel-workspace-host--reattached (ws new ref trigger)
   "Finish WS\='s reattach onto NEW with REF: move the stream, then say so.

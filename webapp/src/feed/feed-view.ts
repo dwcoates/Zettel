@@ -25,6 +25,12 @@
  *    a prepend is anchored so the reader is not moved by content arriving above
  *    them. The control loads its page when it scrolls into view, and shows a
  *    spinner while a walk is in flight (walk-control.ts).
+ *  - THE OPENING. A page that opens at the tail places only the newest rows
+ *    that fill the view before its first frame, and the rest of the same page
+ *    above them over the frames after it (`PageRest`, tail-first.ts). Nothing
+ *    else ever meets half a page: a step of the walk waits for the rest, and a
+ *    push, a selection or a jump that touches a waiting row has the rest placed
+ *    at once.
  *
  * WHAT IT DOES NOT OWN. It draws no card itself beyond the four row kinds the
  * feed core is responsible for; every other arm goes to an injected renderer,
@@ -75,7 +81,7 @@ import { reportClientFailure } from "../rpc/link.js";
 import { assertNoUnknownFields } from "../rpc/strict.js";
 import { LoadFeedThroughResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_load_feed_through_pb.js";
 import { ConnectError } from "@connectrpc/connect";
-import { guardMalformed } from "../rpc/guard.js";
+import { guardMalformed, guardMalformedNow } from "../rpc/guard.js";
 import { frameUndecodable } from "../failure/sink.js";
 import { TOPBAR_TONES, toneClass, type Color } from "../vocab.js";
 import { centerTarget, elementsSpan, type ScrollPosition, type TailFollow, type VerticalSpan, type WalkHold } from "../scroll.js";
@@ -135,6 +141,11 @@ import { FEED_BODY_CLASS, FEED_ROW_ATTRIBUTE, feedRowId } from "./row-id.js";
 import { orderKeyOf } from "./order-key.js";
 import { applyRevealedNode } from "./revealed-node.js";
 import { ResponseDraws } from "./response-draws.js";
+import { MARKDOWN_SLOT_ATTRIBUTE, slotTextLength } from "../bubble/body.js";
+import { errorCause } from "../error-cause.js";
+import { pagePresence, type Presence } from "../presence.js";
+import { pageDrawPace, type DrawPace } from "../draw-pace.js";
+import { OPENING_ROWS, WaitingRows, namedBy, rowsMissing, type PageRow } from "./tail-first.js";
 
 const log = createLogger("webapp.feed.feed-view");
 
@@ -210,6 +221,13 @@ export interface FeedControllerOptions {
     hold: WalkHold;
   };
   /**
+   * Whether the reader can see the page, and its changes: a page nobody sees
+   * opens whole (`opensTailFirst`). The page's own presence when omitted.
+   */
+  presence?: Pick<Presence, "seen" | "onChange">;
+  /** What the rows after the first frame are drawn at: the page's own pace when omitted (draw-pace.ts). */
+  pace?: Pick<DrawPace, "nextPiece">;
+  /**
    * Runs after the selection expands or collapses a governed bubble's box
    * (`applySelection`), with the box and the state it landed in, so the host
    * re-measures what it draws exactly as it does after a click's toggle.
@@ -242,6 +260,46 @@ interface RowState {
   readonly arrival: RowArrival;
 }
 
+/**
+ * What had the rest of a page placed: the frames after its first, or at once
+ * for what could not wait (the page stopped being seen, a push touched a
+ * waiting row, a selection named one, a jump began, another page landed).
+ */
+type RestPlacedBy = "frames" | "unseen" | "push" | "selection" | "jump" | "page";
+
+/**
+ * THE ROWS OF AN OPENING PAGE THAT ARE NOT PLACED YET, while there are any.
+ * They sort before every row held, and they are no part of the feed until they
+ * are placed: not drawn, not in the order, not in `rows()`.
+ */
+interface PageRest {
+  readonly waiting: WaitingRows;
+  /** The merge bubbles the replaced page left open, opened again as each is placed. */
+  readonly keptOpen: readonly string[];
+  /** Every response the page draws, over all its pieces: the page has one record. */
+  readonly draws: ResponseDraws;
+  readonly opening: OpeningRecord;
+  /** How many pieces have been placed after the first frame's rows. */
+  pieces: number;
+  /** Resolves once no row waits: placed, given up, or the feed disposed. */
+  readonly settled: Promise<void>;
+  readonly settle: () => void;
+  /** Stop following the page's presence. */
+  readonly unfollow: () => void;
+  /** Take back the piece asked of the page's pace. */
+  takeBack: () => void;
+}
+
+/** What an opening page's records say of it. */
+interface OpeningRecord {
+  /** How many rows the page holds. */
+  readonly rows: number;
+  /** When its first rows were placed. */
+  readonly placedAt: number;
+  /** How many rows stand in the first frame, once they do. */
+  firstRows: number;
+}
+
 /** How a `LoadFeedThrough` walk ended: the target is loaded, or it is not. */
 export type LoadThroughOutcome = "reached" | "failed";
 
@@ -250,10 +308,16 @@ export interface FeedController extends Handle {
   /** Paint a page: the newest page from OpenFeed, or an older one prepended. */
   applyPage(page: FeedPage, placement: "replace" | "prepend"): void;
   /**
-   * Whether older pages remain unloaded above the oldest held row (the last
-   * page's edge). False until a page has landed.
+   * Whether older rows remain above the oldest held row: rows of the opening
+   * page still waiting, or older pages (the last page's edge). False until a
+   * page has landed.
    */
   hasMoreHistory(): boolean;
+  /**
+   * Place at once every row of the opening page that still waits, for a jump:
+   * the row it names may be one of them. A feed with none waiting does nothing.
+   */
+  placeWaitingRows(): void;
   /**
    * Bring TARGET into the loaded pages through `LoadFeedThrough`, prepending
    * each streamed page as `loadOlder` prepends its `next` page. The
@@ -376,6 +440,10 @@ export function createFeedController(
   // THE RESPONSES DRAWN FOR THE PAGE BEING PLACED (response-draws.ts), set
   // only while its rows are drawn (`countPageDraws`).
   let pageDraws: ResponseDraws | undefined;
+  // THE ROWS OF THE OPENING PAGE STILL WAITING, null while the page stands whole.
+  let rest: PageRest | null = null;
+  const presence = opts.presence ?? pagePresence();
+  const pace = opts.pace ?? pageDrawPace();
 
   opts.host.setAttribute(
     "data-feed",
@@ -408,7 +476,8 @@ export function createFeedController(
   const controller: FeedController = {
     element: opts.host,
     applyPage,
-    hasMoreHistory: () => walkEdge === "hasMore",
+    hasMoreHistory: () => rest !== null || walkEdge === "hasMore",
+    placeWaitingRows: () => placeWaiting("jump"),
     loadThrough,
     freeOlderThanNewestPage: () => serializeWalk(freeBelowNewestPage),
     upsert,
@@ -471,7 +540,7 @@ export function createFeedController(
   }
 
   function syncEmptyPrompt(): void {
-    const empty = opts.feed === "root" && pageArrived && order.length === 0;
+    const empty = opts.feed === "root" && pageArrived && order.length === 0 && rest === null;
     if (empty) opts.host.append(emptyPrompt);
     else emptyPrompt.remove();
   }
@@ -549,7 +618,6 @@ export function createFeedController(
    */
   function applyPage(page: FeedPage, placement: "replace" | "prepend"): void {
     const result = requireCase(page.result, "FeedPage.result");
-    let keptOpen: readonly string[] = [];
     log.debug("applying a {placement} page as {case}", {
       operation: "feed.apply-page",
       context: { feed: feedName(), arm: result.case },
@@ -559,8 +627,9 @@ export function createFeedController(
         // EVERY ROW'S KEY IS READ BEFORE ANYTHING CHANGES: a page with one row
         // the daemon did not place is refused whole, and the rows already on
         // screen stay as they were rather than giving way to half a page.
-        const incoming = result.value.rows;
-        const keys = incoming.map(orderKeyOf);
+        const incoming = result.value.rows.map(pageRowOf);
+        // A PAGE LANDS ON A WHOLE FEED, never on one still opening.
+        placeWaiting("page");
         replaceTicking(errorSlot);
         applyEdge(result.value);
         crumbs = requireMessage(
@@ -572,34 +641,34 @@ export function createFeedController(
         // this page loaded never stands over them, so its face never asks for
         // another page. The tail's own removal of it then finds nothing.
         for (const removed of result.value.removed) remove(removed.value);
-        const above = placement === "prepend" ? sampleFirstRow() : null;
-        if (placement === "replace") {
-          // OWNER RULING (2026-09-18): A REDRAW NEVER UN-TOGGLES, WHATEVER ITS
-          // SHAPE. A fold the reader opened survives a full page replace
-          // exactly as it survives a single-card upsert, so the expansions are
-          // snapshotted by row id here, across the teardown.
-          carriedFolds = snapshotExpanded(
-            [...states].flatMap(([id, state]) =>
-              state.body === null
-                ? []
-                : [[id, state.body] as [string, HTMLElement]],
-            ),
-          );
-          keptOpen = openMergeBubbles();
-          clearRows();
+        if (placement === "prepend") {
+          const draws = new ResponseDraws();
+          landAbove(draws, () => {
+            adoptRows(incoming);
+            pageArrived = true;
+            logPagePlaced(placement, incoming, incoming.length);
+          });
+          logPageDrawn(draws);
+          return;
         }
-        for (let i = 0; i < incoming.length; i += 1)
-          adoptPageRow(incoming[i], keys[i]);
-        if (placement === "replace") reopenMergeBubbles(keptOpen);
-        logPagePlaced(placement, keys);
-        pageArrived = true;
-        // A ROW THE REPLACE DID NOT SERVE AGAIN IS GONE: its keys drop rather
-        // than linger for a row that will never be drawn.
-        if (placement === "replace")
-          retainRows(carriedFolds, new Set(states.keys()));
-        logPageDrawn(countPageDraws(announce));
-        if (placement === "replace") placeAfterReplace();
-        else keepPlaceAbovePrepend(above);
+        // OWNER RULING (2026-09-18): A REDRAW NEVER UN-TOGGLES, WHATEVER ITS
+        // SHAPE. A fold the reader opened survives a full page replace
+        // exactly as it survives a single-card upsert, so the expansions are
+        // snapshotted by row id here, across the teardown.
+        carriedFolds = snapshotExpanded(
+          [...states].flatMap(([id, state]) =>
+            state.body === null
+              ? []
+              : [[id, state.body] as [string, HTMLElement]],
+          ),
+        );
+        // A ROW THE REPLACE DOES NOT SERVE AGAIN IS GONE: its keys drop rather
+        // than linger for a row that will never be drawn. The page's own ids
+        // say which, since some of its rows may be placed after the first frame.
+        retainRows(carriedFolds, new Set(incoming.map((placed) => placed.id)));
+        const keptOpen = openMergeBubbles();
+        clearRows();
+        placeOpening(incoming, keptOpen);
         return;
       }
       case "error":
@@ -614,9 +683,278 @@ export function createFeedController(
   /** Take a page's EDGE as the walk's: whether "load previous page" is offered. */
   function applyEdge(success: FeedPageSuccess): void {
     const edge = requireCase(success.edge, "FeedPageSuccess.edge");
-    if (edge.case === "hasMore") opts.host.prepend(loadMore);
-    else loadMore.remove();
     walkEdge = edge.case;
+    offerWalk();
+  }
+
+  /**
+   * Offer "load previous page" when older pages remain above rows that all
+   * stand. While rows of the opening page wait it is not offered: a sighting of
+   * it would ask for a page above rows the reader has not been given yet.
+   */
+  function offerWalk(): void {
+    if (walkEdge === "hasMore" && rest === null) opts.host.prepend(loadMore);
+    else loadMore.remove();
+  }
+
+  /** Place ROWS, each at its key, in the order they are given. */
+  function adoptRows(rows: readonly PageRow[]): void {
+    for (const { row, key } of rows) adoptPageRow(row, key);
+  }
+
+  /**
+   * THE ONE WAY A PAGE'S ROWS LAND ABOVE THOSE HELD: a page the walk loaded,
+   * and each piece of an opening page's rest. PLACE puts them in the order;
+   * they are then drawn, their responses counted in DRAWS, and the reader is
+   * kept where they were (`keepPlaceAbovePrepend`).
+   */
+  function landAbove(draws: ResponseDraws, place: () => void): void {
+    const above = sampleFirstRow();
+    countPageDraws(draws, () => {
+      place();
+      announce();
+    });
+    keepPlaceAbovePrepend(above);
+  }
+
+  // ---- the opening page -------------------------------------------------
+
+  /**
+   * Whether a page replacing the feed's rows OPENS AT THE TAIL IN FRONT OF A
+   * READER, so its newest rows are drawn before the others: the feed scrolls
+   * and has a height, no selection holds another place in it, and the reader
+   * sees the page. Nothing waits for the first frame of a page nobody sees, and
+   * WebKit runs no frames there to place the rest in, so it is placed whole.
+   */
+  function opensTailFirst(): boolean {
+    return opts.scroll !== undefined && opts.scroll.box.clientHeight > 0 && selectedRow === null && presence.seen();
+  }
+
+  /**
+   * PLACE A PAGE THAT REPLACES THE FEED'S ROWS, landing it at its tail: whole,
+   * or, when it opens in front of a reader (`opensTailFirst`), its newest rows
+   * until they fill the view (`rowsMissing`), the rest waiting for the frames
+   * after the first.
+   */
+  function placeOpening(page: readonly PageRow[], keptOpen: readonly string[]): void {
+    const waiting = new WaitingRows(page);
+    const first = waiting.takeNewest(opensTailFirst() ? OPENING_ROWS : page.length);
+    const draws = new ResponseDraws();
+    const opening: OpeningRecord = { rows: page.length, placedAt: performance.now(), firstRows: first.length };
+    if (waiting.size > 0) rest = beginRest(waiting, keptOpen, draws, opening);
+    offerWalk();
+    try {
+      adoptRows(first);
+      reopenMergeBubbles(keptOpen.filter((id) => states.has(id)));
+      logPagePlaced("replace", page, first.length);
+      logPagePainted(opening);
+      pageArrived = true;
+      countPageDraws(draws, announce);
+      placeAfterReplace();
+    } catch (err) {
+      if (rest !== null) giveUpRest(rest, err, "none", 0);
+      throw err;
+    }
+    while (rest !== null) {
+      const missing = viewMissing();
+      if (missing === 0) break;
+      const from = order.length;
+      landRest(rest, () => order.length - from >= missing);
+      opening.firstRows = order.length;
+    }
+    if (rest === null) logPageDrawn(draws);
+    else placeRestAfterFirstFrame(rest);
+  }
+
+  /** How many more rows the first frame needs, read off the layout once (`rowsMissing`). */
+  function viewMissing(): number {
+    const view = opts.scroll?.box.clientHeight ?? 0;
+    return rowsMissing(view, bodyMount.getBoundingClientRect().height, order.length);
+  }
+
+  /** The rest of a page whose newest rows are being placed. */
+  function beginRest(
+    waiting: WaitingRows,
+    keptOpen: readonly string[],
+    draws: ResponseDraws,
+    opening: OpeningRecord,
+  ): PageRest {
+    let settle!: () => void;
+    const settled = new Promise<void>((resolve) => {
+      settle = resolve;
+    });
+    // A PAGE THAT STOPS BEING SEEN PLACES THE REST AT ONCE: WebKit stops its
+    // frames, and a walk or a reopen waiting for the rest would wait as long.
+    const unfollow = presence.onChange(() => {
+      if (presence.seen()) return;
+      placeWaiting("unseen");
+    });
+    return { waiting, keptOpen, draws, opening, pieces: 0, settled, settle, unfollow, takeBack: () => undefined };
+  }
+
+  /**
+   * Place the rest in pieces, one a turn of the page's pace, from the third
+   * turn on: whatever measures the first frame (the painted record, the
+   * conversation's drawn mark, a switch's end) runs in the two before it. The
+   * pace says how much a piece draws and lets the frame's pushes draw first
+   * (draw-pace.ts, `nextPiece`), and its turns end where no frame comes too.
+   */
+  function placeRestAfterFirstFrame(of: PageRest): void {
+    waitATurn(of, () => {
+      waitATurn(of, () => placeNextPiece(of));
+    });
+  }
+
+  /** Run FN in the page's next turn, while OF is still the rest being placed. */
+  function waitATurn(of: PageRest, fn: (spent: () => boolean) => void): void {
+    of.takeBack = pace.nextPiece(fn);
+  }
+
+  /** Place one piece in the next turn, and go on until no row waits. */
+  function placeNextPiece(of: PageRest): void {
+    waitATurn(of, (spent) => {
+      placePiece(of, spent, "frames");
+      if (rest === of) placeNextPiece(of);
+    });
+  }
+
+  /**
+   * Place at once every row still waiting, BY saying what could not wait for
+   * the frames. A waiting row whose refusal leaves its draw (`landRest`) is filed
+   * here, as one placed by the frames is: whatever asked (a push, a selection, a
+   * jump, a page) names another row or is newer, and still goes on.
+   */
+  function placeWaiting(by: RestPlacedBy): void {
+    const of = rest;
+    if (of === null) return;
+    placePiece(of, () => false, by);
+  }
+
+  /**
+   * Place one piece of OF until ENOUGH, recording the whole page BY once none
+   * waits. ENOUGH is asked again after each landing, which draws the trees it
+   * lands (`landRest`).
+   */
+  function placePiece(of: PageRest, enough: () => boolean, by: RestPlacedBy): void {
+    guardMalformedNow(opts.ctx, "feed.page-rest", () => {
+      of.pieces += 1;
+      do landRest(of, enough);
+      while (rest === of && !enough());
+      if (rest === null) logPageWhole(of, by);
+    });
+  }
+
+  /**
+   * LAND THE NEWEST OF THE WAITING ROWS above those held, whole cuts at a time
+   * (tail-first.ts) and at least one, until ENOUGH or none waits. One landing
+   * lays the feed out once.
+   *
+   * A CUT WHOSE TREES WAIT FOR THE DOCUMENT ENDS ITS LANDING (`drawsOnLanding`):
+   * they are drawn as it lands, each at the cost of many plain rows and of a
+   * layout of its own, so whoever asked for the rows judges what they cost, and
+   * how tall they stand, before any more land.
+   *
+   * A FAILURE THAT LEAVES A ROW'S DRAW ENDS THE OPENING. A row's unreadable body
+   * does not: it is drawn as its failure in its place (`drawBody`). A crash
+   * does, and so does a bubble whose head cannot be read, which has no such
+   * stand-in. The rows of its cut are taken back, the ones already drawn still
+   * land, and every row that did not is given up (`giveUpRest`) before the
+   * failure travels on to the caller.
+   */
+  function landRest(of: PageRest, enough: () => boolean): void {
+    const landing: PageRow[] = [];
+    const failures: unknown[] = [];
+    try {
+      landAbove(of.draws, () => {
+        let trees = false;
+        do {
+          const cut = of.waiting.takeNewest(1);
+          let at = cut[0].id;
+          try {
+            for (const placed of cut) {
+              at = placed.id;
+              adoptPageRow(placed.row, placed.key);
+            }
+            reopenMergeBubbles(of.keptOpen.filter((id) => cut.some((placed) => placed.id === id)));
+            for (const placed of cut) {
+              at = placed.id;
+              trees = drawsOnLanding(drawRow(placed.row)) || trees;
+            }
+          } catch (err) {
+            failures.push(err);
+            giveUpRest(of, err, at, takeBackRows(cut));
+            return;
+          }
+          landing.push(...cut);
+        } while (of.waiting.size > 0 && !trees && !enough());
+        if (of.waiting.size === 0) endRest(of);
+      });
+    } catch (err) {
+      // THE ROWS WERE DRAWN BUT NOT LAID OUT: whichever is not in the document
+      // is not standing, and the walk must ask for it again.
+      const undrawn = takeBackRows(landing.filter((placed) => states.get(placed.id)?.element.isConnected !== true));
+      giveUpRest(of, err, "none", undrawn);
+      throw err;
+    }
+    if (failures.length === 0) return;
+    logPageDrawn(of.draws);
+    throw failures[0];
+  }
+
+  /** Take back the held ones of ROWS, which did not come to stand; answers how many rows were asked for. */
+  function takeBackRows(rows: readonly PageRow[]): number {
+    for (const { id } of rows) {
+      const state = states.get(id);
+      if (state === undefined) continue;
+      discardRow(state);
+      states.delete(id);
+      order.splice(order.indexOf(id), 1);
+    }
+    return rows.length;
+  }
+
+  /** No row of the page waits any more: the walk is offered, and whatever waited for the page goes on. */
+  function endRest(of: PageRest): void {
+    rest = null;
+    of.unfollow();
+    of.takeBack();
+    offerWalk();
+    of.settle();
+  }
+
+  /**
+   * ROWS THAT WILL NOT BE PLACED ARE UNLOADED HISTORY: the edge is moved to the
+   * oldest row that stands, in the step that gives them up, so "load previous
+   * page" brings them and a push above that row is judged by the true edge.
+   * TAKENBACK of them had already been taken from those waiting. ROW is the one
+   * whose draw failed, "none" when no single row was at fault.
+   */
+  function giveUpRest(of: PageRest, err: unknown, row: string, takenBack: number): void {
+    const rows = of.waiting.drop() + takenBack;
+    if (rows > 0) walkEdge = "hasMore";
+    // The rows of the last piece may fail once none waits any more.
+    if (rest === of) endRest(of);
+    else offerWalk();
+    log.error("the rest of an opening page could not be drawn, so {rows} of its rows are left to the walk: {cause}", {
+      operation: "feed.page-rest-given-up",
+      context: { feed: feedName(), row, page_rows: of.opening.rows, held: order.length, pieces: of.pieces },
+    }, { rows, cause: errorCause(err) });
+  }
+
+  /** One INFO record of an opening page standing whole after its first frame's rows, and its responses' record. */
+  function logPageWhole(of: PageRest, by: RestPlacedBy): void {
+    log.info("the whole opening page stands, the rest of its rows placed", {
+      operation: "feed.page-whole",
+      context: {
+        feed: feedName(),
+        rows: of.opening.rows,
+        first_rows: of.opening.firstRows,
+        pieces: of.pieces,
+        placed_by: by,
+        ms: Math.round((performance.now() - of.opening.placedAt) * 10) / 10,
+      },
+    });
+    logPageDrawn(of.draws);
   }
 
   /**
@@ -761,7 +1099,8 @@ export function createFeedController(
       : [...states].filter(([id, state]) => !standing.has(id) && state.key >= spanStart).map(([id]) => id);
     for (const removed of result.value.removed) remove(removed.value);
     for (const id of left) remove(id);
-    const draws = countPageDraws(() => {
+    const draws = new ResponseDraws();
+    countPageDraws(draws, () => {
       for (let i = 0; i < incoming.length; i += 1) {
         const row = incoming[i];
         const id = requireMessage(row.id, "FeedRow.id").value;
@@ -786,10 +1125,32 @@ export function createFeedController(
     if (left.length > 0 || result.value.removed.length > 0) announce();
   }
 
+  /**
+   * WHETHER A PUSH TOUCHES THE OPENING PAGE'S WAITING ROWS, so it must meet them
+   * placed. The page's copy of a waiting row is older than the push, and drawn
+   * later it would stand over it; a new row sorting above those held may belong
+   * among the waiting ones, where nothing would ever bring it again; a
+   * separation drops the rows above it, the waiting ones with them; and a row
+   * naming a waiting one (`namedBy`: the container it nests in, the answer its
+   * turn ended on) finds it only once it is drawn.
+   */
+  function touchesWaiting(row: FeedRow, id: string, key: string): boolean {
+    if (rest === null) return false;
+    const { waiting } = rest;
+    return (
+      waiting.holds(id) ||
+      namedBy(row).some((named) => waiting.holds(named)) ||
+      order.length === 0 ||
+      key < keyAt(0) ||
+      separationBoundsFeed(row)
+    );
+  }
+
   /** One live upsert: replace in place if seen, insert at its key if new. */
   function upsert(row: FeedRow): void {
     const id = requireMessage(row.id, "FeedRow.id").value;
     const key = orderKeyOf(row);
+    if (touchesWaiting(row, id, key)) placeWaiting("push");
     const held = states.get(id);
     // A REMOVAL is the DUAL of an upsert, delivered on the same tail: the
     // daemon retired the row it keys, so drop it live rather than replace it.
@@ -918,11 +1279,10 @@ export function createFeedController(
   }
 
   /**
-   * Run DRAW, which draws a page's rows, and answer the responses it drew. A
-   * draw that throws has what it did draw recorded on its way out.
+   * Run DRAW, which draws a page's rows, counting the responses it draws in
+   * DRAWS. A draw that throws has what it did draw recorded on its way out.
    */
-  function countPageDraws(draw: () => void): ResponseDraws {
-    const draws = new ResponseDraws();
+  function countPageDraws(draws: ResponseDraws, draw: () => void): void {
     pageDraws = draws;
     try {
       draw();
@@ -932,7 +1292,6 @@ export function createFeedController(
     } finally {
       pageDraws = undefined;
     }
-    return draws;
   }
 
   /**
@@ -948,10 +1307,16 @@ export function createFeedController(
     });
   }
 
-  /** One INFO record per page placed: how many rows, and the keys they span. */
+  /**
+   * One INFO record per page placed, written before its rows are drawn: how
+   * many rows, the keys they span, and how many of them the FIRSTPASS places.
+   * How many stand in the first frame is known only once they are drawn, so it
+   * is on `feed.page-painted`.
+   */
   function logPagePlaced(
     placement: "replace" | "prepend",
-    keys: readonly string[],
+    page: readonly PageRow[],
+    firstPass: number,
   ): void {
     log.info(
       "placed a {placement} page of {length} rows by their keys",
@@ -959,15 +1324,14 @@ export function createFeedController(
         operation: "feed.page-placed",
         context: {
           feed: feedName(),
-          
-          rows: keys.length,
-          first_key: keys[0] ?? "none",
-          last_key: keys[keys.length - 1] ?? "none",
+          rows: page.length,
+          first_pass_rows: firstPass,
+          first_key: page[0]?.key ?? "none",
+          last_key: page[page.length - 1]?.key ?? "none",
           held: order.length,
         },
-      }, { placement, length: keys.length },
+      }, { placement, length: page.length },
     );
-    if (placement === "replace") logPagePainted(keys.length);
   }
 
   /**
@@ -976,14 +1340,18 @@ export function createFeedController(
    * (the same measure as `page.shown-frame`). A page loaded for a switch has no
    * shown edge to end on, so this is where its switch ends, as the user sees it.
    */
-  function logPagePainted(rows: number): void {
-    const placedAt = performance.now();
+  function logPagePainted(opening: OpeningRecord): void {
     const paintedFrame = pageFrame("page-painted");
     paintedFrame(() => {
       paintedFrame(() => {
         log.info("the replaced page's rows painted", {
           operation: "feed.page-painted",
-          context: { feed: feedName(), rows, ms: Math.round((performance.now() - placedAt) * 10) / 10 },
+          context: {
+            feed: feedName(),
+            rows: opening.rows,
+            first_rows: opening.firstRows,
+            ms: Math.round((performance.now() - opening.placedAt) * 10) / 10,
+          },
         });
       });
     });
@@ -1304,6 +1672,10 @@ export function createFeedController(
    * on a re-open, the same row pushed again -- moves nothing.
    */
   function applySelection(selection: FeedSelection): void {
+    // A SELECTION NAMING A WAITING ROW HAS THE REST PLACED FIRST, so the row it
+    // marks, expands and centers is drawn. A malformed one is refused below.
+    const named = selection.selection.case === "none" ? undefined : selection.selection.value?.row?.value;
+    if (named !== undefined && rest?.waiting.holds(named) === true) placeWaiting("selection");
     // THE NODE A PROMPT'S ENTRY REVEALS stands boxed while its selection does
     // (revealed-node.ts).
     applyRevealedNode(document, selection);
@@ -2280,9 +2652,13 @@ export function createFeedController(
    * an older page, a walk to a row, a re-read of the edge at a compaction, a
    * reopen — are ever in flight together, and each asks from the oldest row the one
    * before it left held.
+   *
+   * EVERY STEP STARTS ON A WHOLE PAGE: one asked while rows of the opening page
+   * wait starts once they stand, so none can ask from, resume from or trim to
+   * the middle of a page.
    */
   function serializeWalk<T>(step: () => Promise<T>): Promise<T> {
-    const run = throughTail.then(step);
+    const run = throughTail.then(() => (rest === null ? step() : rest.settled.then(step)));
     throughTail = run.then(
       () => undefined,
       () => undefined,
@@ -2491,6 +2867,8 @@ export function createFeedController(
   function dispose(): void {
     if (disposed) return;
     disposed = true;
+    // THE WAITING ROWS GO WITH THE FEED, and what waited for them goes on.
+    if (rest !== null) endRest(rest);
     walkFaces.dispose();
     bodyHandle.dispose();
     clearRows();
@@ -2509,6 +2887,20 @@ export function discardRow(state: { bubble: BubbleLike | null; element: HTMLElem
   state.bubble?.dispose();
   stopTicking(state.element);
   state.element.remove();
+}
+
+/**
+ * Whether ROW, drawn but not in the document yet, draws more as it lands: a tree
+ * wraps to its bubble's width, so its first paint waits for one
+ * (bubble/body.ts, `armPainter`).
+ */
+function drawsOnLanding(row: HTMLElement): boolean {
+  return queryAll<HTMLElement>(row, `[${MARKDOWN_SLOT_ATTRIBUTE}]`).some((slot) => slotTextLength(slot) === undefined);
+}
+
+/** ROW as a page places it: refused when it names no id or no place. */
+function pageRowOf(row: FeedRow): PageRow {
+  return { row, id: requireMessage(row.id, "FeedRow.id").value, key: orderKeyOf(row) };
 }
 
 /** Whether ROW is a prompt, a person's or an agent's. */

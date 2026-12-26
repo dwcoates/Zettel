@@ -1,5 +1,5 @@
 /** The one esbuild configuration every Node bundle of this package shares. */
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -24,13 +24,53 @@ describe("bundleOptions", () => {
     expect((options.plugins as unknown[]).length).toBe(2);
   });
 
-  it.each(["build.mjs", "test/fakes/build-store-server.mjs"])("%s builds through it", (script) => {
+  // Each script is named as a URL, which is how the test runner learns that
+  // this file reads it (testrun/internal/reuse/tsimports.go).
+  it.each([
+    ["build.mjs", new URL("../build.mjs", import.meta.url)],
+    ["scripts/run-smoke.mjs", new URL("../scripts/run-smoke.mjs", import.meta.url)],
+    ["test/fakes/build-store-server.mjs", new URL("./fakes/build-store-server.mjs", import.meta.url)],
+  ])("%s builds through it", (_, script) => {
     // Act.
-    const source = readFileSync(path.join(root, script), "utf8");
+    const source = readFileSync(script, "utf8");
 
     // Assert: the shared options, and no esbuild configuration of its own.
     expect(source).toContain("...bundleOptions(");
     expect(source).not.toMatch(/nodePaths\s*:/);
+  });
+});
+
+describe("the protobuf runtime of a bundle", () => {
+  it("is this package's one copy, though another stands beside the generated code", async () => {
+    // Arrange: generated code importing every part of the library, with a copy
+    // of its own above it, as proto/node_modules is above proto/gen.
+    const dir = mkdtempSync(path.join(os.tmpdir(), "shim-one-protobuf-"));
+    const parts = ["", "/codegenv2", "/reflect", "/wire", "/wkt"];
+    const second = path.join(dir, "node_modules/@bufbuild/protobuf");
+    mkdirSync(second, { recursive: true });
+    writeFileSync(path.join(second, "second.js"), "export const second = 1;\n");
+    writeFileSync(
+      path.join(second, "package.json"),
+      JSON.stringify({
+        name: "@bufbuild/protobuf",
+        type: "module",
+        exports: Object.fromEntries(parts.map((part) => [`.${part}`, "./second.js"])),
+      }),
+    );
+    const entry = path.join(dir, "gen", "entry.js");
+    mkdirSync(path.dirname(entry));
+    writeFileSync(entry, parts.map((part, i) => `export * as part${i} from "@bufbuild/protobuf${part}";\n`).join(""));
+
+    // Act.
+    const { metafile } = await build({ ...bundleOptions(entry, path.join(dir, "bundle.mjs")), metafile: true, logLevel: "silent" });
+
+    // Assert: esbuild names a file by its real path, and node_modules may be a
+    // link.
+    const own = path.dirname(realpathSync(path.join(root, "node_modules")));
+    const libraries = Object.keys(metafile.inputs)
+      .filter((input) => input.includes("node_modules/@bufbuild/protobuf/"))
+      .map((input) => path.resolve(input).split("/node_modules/@bufbuild/protobuf/")[0]);
+    expect([...new Set(libraries)]).toEqual([own]);
   });
 });
 
