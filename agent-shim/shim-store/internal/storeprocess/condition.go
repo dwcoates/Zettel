@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"zettel/logging/clock"
 )
 
 // ErrExited is Await's answer when the process exited first.
@@ -47,11 +49,11 @@ func Await(w Wait) (Outcome, error) {
 		}
 		return cpu - startCPU, nil
 	}
-	guard := time.NewTimer(w.Guard)
+	guard := clock.System{}.NewTimer(w.Guard)
 	defer guard.Stop()
-	ticker := time.NewTicker(2 * time.Millisecond)
+	ticker := clock.System{}.NewTicker(2 * time.Millisecond)
 	defer ticker.Stop()
-	cpuCheck := time.NewTicker(50 * time.Millisecond)
+	cpuCheck := clock.System{}.NewTicker(50 * time.Millisecond)
 	defer cpuCheck.Stop()
 
 	for {

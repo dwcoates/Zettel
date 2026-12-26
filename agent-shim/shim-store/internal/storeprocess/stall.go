@@ -7,6 +7,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"zettel/logging/clock"
 )
 
 // LogRecord mirrors the store's JSONL record. A test reads the log as the
@@ -42,7 +44,7 @@ func DumpOnStall(store *os.Process, exited <-chan struct{}, bound time.Duration)
 	select {
 	case <-exited:
 		return "SIGQUIT sent; the Go runtime's goroutine dump is in the stderr below"
-	case <-time.After(bound):
+	case <-clock.System{}.After(bound):
 		return fmt.Sprintf("SIGQUIT sent for a goroutine dump, but the store did not exit within %s", bound)
 	}
 }
