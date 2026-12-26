@@ -14,14 +14,13 @@
 package main
 
 import (
-	"errors"
-	"io/fs"
 	"os"
 	"sort"
 
 	"zettel/logging/logsite"
 	storev1 "zettel/proto/store/v1"
 	"zettel/shim-claude-sidecar/internal/discover"
+	"zettel/shim-claude-sidecar/internal/disk"
 	"zettel/shim-claude-sidecar/internal/handler"
 	"zettel/shim-claude-sidecar/internal/logging"
 	"zettel/shim-claude-sidecar/internal/storeclient"
@@ -633,7 +632,7 @@ func (s *sidecar) applyNotified(taskID, path string) {
 		// A READER THAT JOINED THE SPOOL PAST ITS START holds none of what it said
 		// before, and its terminal may replace a LOST one that carries it.
 		if err := sink.ResumeOutput(w.tailer.Context(), w.tailer.Offset()); err != nil {
-			if !errors.Is(err, fs.ErrNotExist) {
+			if !disk.Gone(err) {
 				level := "debug"
 				if s.newlyUnsaid(taskID, err) {
 					level = "error"
@@ -722,7 +721,7 @@ func (s *sidecar) applyNotifiedUnread(taskID string) {
 			bound.With(logging.Context{Path: spool}).LogVerbose("the notified run's spool exists and is claimed on the next turn; its terminal is written at the spool's end", nil)
 			return
 		}
-		if !errors.Is(err, fs.ErrNotExist) {
+		if !disk.Gone(err) {
 			level := "debug"
 			if s.newlyUnsaid(taskID, err) {
 				level = "warn"

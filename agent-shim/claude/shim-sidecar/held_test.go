@@ -1079,3 +1079,39 @@ func TestARescanWithNoNewlyHeldSpoolStatesNoCount(t *testing.T) {
 	// Assert: the first rescan's record alone.
 	h.requireOnce(t, "hold-spool-summary", "")
 }
+
+// TestATranscriptThatReturnsWithItsDirectoryIsFound: a file stood where its
+// directory was when it was looked for, and the directory was not looked at then.
+func TestATranscriptThatReturnsWithItsDirectoryIsFound(t *testing.T) {
+	// Arrange.
+	h := newHarness(t, &fakeStore{})
+	path := h.unresolvableTranscript(t, "90000000-0000-4000-8000-000000000009")
+	dir := filepath.Dir(path)
+	h.begin(t)
+	h.forget()
+	if err := os.Rename(dir, dir+".away"); err != nil {
+		t.Fatalf("rename: %v", err)
+	}
+	if err := os.WriteFile(dir, nil, 0o644); err != nil {
+		t.Fatalf("writing a file in the directory's place: %v", err)
+	}
+	h.report(t, path)
+	h.settle(t)
+	h.requireOnce(t, "resolve-transcript-workspace", "info")
+
+	// Act: the directory comes back, and is first looked at then.
+	if err := os.Remove(dir); err != nil {
+		t.Fatalf("remove: %v", err)
+	}
+	if err := os.Rename(dir+".away", dir); err != nil {
+		t.Fatalf("rename: %v", err)
+	}
+	h.add(t, path, `{"cwd":"/work/repo","type":"user"}`)
+	h.report(t, dir)
+	h.settle(t)
+
+	// Assert.
+	if _, watched := h.sc.watchers[path]; !watched {
+		t.Fatal("the transcript is not read before the next rescan")
+	}
+}

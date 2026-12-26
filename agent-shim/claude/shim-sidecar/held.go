@@ -475,8 +475,8 @@ func sessionKey(target discover.Target) string {
 // to open, if it says that: the one attribution reads, which for a workflow's
 // journal is the session's transcript and not the journal.
 func (s *sidecar) forgetUnopened(err error) {
-	var at *fs.PathError
-	if errors.Is(err, fs.ErrNotExist) && errors.As(err, &at) {
+	var at *os.PathError
+	if disk.Gone(err) && errors.As(err, &at) {
 		s.disc.Forget(at.Path)
 	}
 }
