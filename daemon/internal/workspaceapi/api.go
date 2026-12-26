@@ -418,3 +418,10 @@ func (h SelectionHistory) String() string {
 	}
 	panic(fmt.Sprintf("workspace: unknown SelectionHistory %d", int(h)))
 }
+
+// TurnEnds answers latches on workspaces' turn ends (turnlatch.Latches).
+type TurnEnds interface {
+	// Next answers a latch closed when a turn of WS next ends, or when WS
+	// closes.
+	Next(ws ids.WorkspaceID) <-chan struct{}
+}

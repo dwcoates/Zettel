@@ -255,3 +255,7 @@ var (
 	finishBlockedProto     = workspaceapi.FinishBlockedProto
 	standingNames          = workspaceapi.StandingNames
 )
+
+type (
+	TurnEnds = workspaceapi.TurnEnds
+)

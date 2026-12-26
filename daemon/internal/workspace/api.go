@@ -941,13 +941,6 @@ type Network interface {
 	Restored() <-chan struct{}
 }
 
-// TurnEnds answers latches on workspaces' turn ends (turnlatch.Latches).
-type TurnEnds interface {
-	// Next answers a latch closed when a turn of WS next ends, or when WS
-	// closes.
-	Next(ws ids.WorkspaceID) <-chan struct{}
-}
-
 // CacheLapses is the backlogged workspaces' cache keeper (cachelapse.Keeper),
 // told of every hide and show once it is recorded, and of every cold gate
 // answered before its re-open starts, so the session the answer brings up

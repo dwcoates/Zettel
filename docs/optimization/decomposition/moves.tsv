@@ -1484,3 +1484,4 @@ internal/workspace	ownershipView	internal/workspaceapi
 internal/workspace	prefixShape	internal/workspaceapi
 internal/workspace	slugShaped	internal/workspaceapi
 internal/workspace	standingNames	internal/workspaceapi
+internal/workspace	TurnEnds	internal/workspaceapi
