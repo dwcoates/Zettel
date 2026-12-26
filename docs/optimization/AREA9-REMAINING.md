@@ -12,11 +12,11 @@ with its own.
 | --- | --- |
 | `app-open-timing`, queued 2026-12-25 | `perf-startup-and-services`, `sweeps-keep-their-day` |
 | `slack-reaction-workspace-missing`, queued 2026-12-26 | nothing |
-| `store-fewer-checkpoints`, queued 2026-12-25 | `store-ledger-numbers`, and these documents |
 | `last-daemon-proof`, queued 2026-12-26 | nothing |
-| `refused-prompt-keeps-retry`, queued 2026-12-26 | nothing |
 | `handover-edges`, queued 2026-12-26 | nothing |
 | `feed-page-tail-first`, queued 2026-12-26 | `perf-webapp-memory`, `perf-switching` |
+| `store-file-rewrite`, begun 2026-12-26 | nothing |
+| `store-live-fragments`, begun 2026-12-26 | nothing |
 | `logs-age-and-close`, queued 2026-12-26: the ageing race, and programs that drop a log's close error | the documents of `perf-logs-and-disk` |
 | `settled-subagent-start`, queued 2026-12-26: finished subagents the page refuses to draw | nothing |
 
@@ -31,8 +31,6 @@ Nothing. An agent may prompt three workspaces an hour that are not its own child
 | `view-locks-watched`, with `feed-restored-when-read` and `perf-daemon-views` | `release-handed-over-views`, `roster-renders-on-change` |
 | `registry-follow-revision`, with `followed-link-serving-daemon` | `state-reads-own-connections`, `roster-renders-on-change`. Layout step 269 is taken on master |
 | `state-database-compaction` | `state-reads-own-connections` |
-| `store-file-rewrite` | the deploy of `store-fewer-checkpoints` |
-| `store-live-fragments` | that deploy, and `store-outage-feed-recovery` (`test-tier-moves`) |
 
 `perf-switching` is ready at 12f273c976, reviewed and tested on 2026-12-25. Its bench, p50
 and p95: a first switch from 461 and 535 ms to 321 and 419, a repeated one from 52 and 72 to
