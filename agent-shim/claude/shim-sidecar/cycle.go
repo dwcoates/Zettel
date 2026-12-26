@@ -2268,6 +2268,14 @@ func (s *sidecar) storeWrite(what string, batch *storev1.EntryBatch) ([]storecli
 	}
 	ctx, cancel := s.rpcContext()
 	defer cancel()
+	if err := ctx.Err(); err != nil {
+		// THE SIGNAL CAME FIRST, so the store is never asked and there is no
+		// unknown answer to state: the batch is certainly not committed, and the
+		// next boot reads its bytes again from the cursor the store holds.
+		s.log.With(logging.Context{Operation: "shutdown"}).LogVerbose(
+			"a write asked for after the termination signal was never sent; the next boot reads it again from the cursor the store holds ({what}, {batch_entries_length} record(s))", logging.Values{"what": what, "batch_entries_length": len(batch.GetEntries())})
+		return nil, err
+	}
 	skipped, err := s.store.WriteBatch(ctx, batch, shapes)
 	if s.interrupted(err) {
 		// NOT AN OUTAGE AND NOT SWALLOWED: the error still returns, but the

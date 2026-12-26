@@ -22,14 +22,22 @@ const SINK: FailureSink = { report: () => {}, retract: () => {} };
 /** The reveal pace every live draw carries: the daemon's thinking default. */
 export const PACE = { minCharsPerSecond: 45, maxCharsPerSecond: 55, bankLimitMs: 1500 };
 
+/**
+ * The client every row context carries, whose service answers no verb. It holds
+ * no state, and building its router for each of a growing response's draws took
+ * a sixth of those tests' time (2026-12-26).
+ */
+const CLIENT = createZettelClient(
+  createRouterTransport(({ service }) => {
+    service(Zettel, {});
+  }),
+);
+
 /** A row context on a page SEEN says; the response card calls no verb of its own. */
 export function rowContext(previous?: HTMLElement, seen: PageSeen = fakePageSeen()): RowContext {
-  const transport = createRouterTransport(({ service }) => {
-    service(Zettel, {});
-  });
   return {
     ctx: testAppContext({
-      client: createZettelClient(transport),
+      client: CLIENT,
       workspace: create(WorkspaceRefSchema, { id: "ws-1", dir: "/w" }),
       ticker: createTicker(1000),
       failures: SINK,

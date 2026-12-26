@@ -368,6 +368,30 @@ func TestNothingStartsOnceTheShutdownHasBegun(t *testing.T) {
 	}
 }
 
+// TestAWriteAskedForAfterTheSignalIsStatedAsNeverSent holds the two shutdown
+// records apart: a write the store never saw has no unknown answer to state.
+func TestAWriteAskedForAfterTheSignalIsStatedAsNeverSent(t *testing.T) {
+	// Arrange.
+	store := &fakeStore{}
+	h := newHarness(t, store)
+	shutdown, stop := context.WithCancel(context.Background())
+	stop()
+	h.sc.shutdown = shutdown
+
+	// Act.
+	_, err := h.sc.storeWrite("subject", &storev1.EntryBatch{CursorAdvance: &storev1.CursorState{FileId: "1:1", Offset: 512}})
+
+	// Assert.
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("storeWrite = %v, want the shutdown's cancellation", err)
+	}
+	if store.writeCalls != 0 {
+		t.Errorf("write calls = %d, want none after the signal", store.writeCalls)
+	}
+	h.requireNone(t, "shutdown", "info")
+	h.requireOnce(t, "shutdown", "debug")
+}
+
 func TestACallAskedForAfterTheSignalHasEndedAlready(t *testing.T) {
 	// Arrange.
 	h := newHarness(t, &fakeStore{})

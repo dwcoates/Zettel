@@ -34,7 +34,8 @@
  *     a gutter), SCROLLBOXPX less SCROLLBARPX as its `clientWidth`, so the
  *     measured scrollbar gutter is SCROLLBARPX (a negative one stages an
  *     impossible measurement); an uncapped box measures no gutter.
- * Every other read passes through to jsdom untouched.
+ * Every other read passes through to jsdom untouched, a face read (`FACE`)
+ * remembered for as long as nothing it is computed from differs (`faceKey`).
  */
 import { afterEach, beforeEach } from "vitest";
 import { visibleWidth, type TreeMeasure } from "../src/metaprompt-tree.js";
@@ -78,6 +79,25 @@ const LENGTHS = new Set([
   "marginLeft",
   "marginRight",
 ]);
+
+/** The face a tree is measured in, which every draw of one reads. */
+const FACE = new Set(["fontFamily", "fontWeight", "fontStyle", "fontStretch", "fontSize", "letterSpacing", "wordSpacing"]);
+
+/**
+ * All that EL's computed face hangs on when the page holds no stylesheet: the
+ * tag and the inline style of EL and of each ancestor it inherits from. Null
+ * on a page with a stylesheet, whose rules may read anything.
+ *
+ * jsdom matches its whole default sheet up the ancestors to compute one face,
+ * and a test of a tree growing push by push reads the face twice a push: a
+ * third of its time (2026-12-26).
+ */
+function faceKey(el: Element): string | null {
+  if (el.ownerDocument.styleSheets.length > 0) return null;
+  const chain: [string, string | null][] = [];
+  for (let at: Element | null = el; at !== null; at = at.parentElement) chain.push([at.tagName, at.getAttribute("style")]);
+  return JSON.stringify(chain);
+}
 
 function rect(width: number): DOMRect {
   return boxRect({ width });
@@ -138,6 +158,15 @@ export function installTreeLayout(overrides: Partial<TreeLayout> = {}): {
   // Captured to be ASSIGNED back on teardown; the stub calls it bound.
   // eslint-disable-next-line @typescript-eslint/unbound-method -- see above
   const originalStyle = window.getComputedStyle;
+  const faces = new Map<string, unknown>();
+  /** NAME of EL's face, read by READ the first time EL's `faceKey` is met. */
+  const faceValue = (el: Element, name: string, read: () => unknown): unknown => {
+    const key = faceKey(el);
+    if (key === null) return read();
+    const named = `${name} ${key}`;
+    if (!faces.has(named)) faces.set(named, read());
+    return faces.get(named);
+  };
   window.getComputedStyle = (el: Element, pseudo?: string | null): CSSStyleDeclaration => {
     const real = originalStyle.call(window, el, pseudo);
     return new Proxy(real, {
@@ -162,6 +191,15 @@ export function installTreeLayout(overrides: Partial<TreeLayout> = {}): {
             const real = target.getPropertyValue(name);
             return name === "--feed-text-scale" && real === "" ? "1" : real;
           };
+        }
+        if ((pseudo ?? "") === "" && el.isConnected) {
+          if (typeof property === "string" && FACE.has(property)) {
+            return faceValue(el, property, () => Reflect.get(target, property));
+          }
+          if (property === "getPropertyValue") {
+            return (name: string): unknown =>
+              name.startsWith("--") ? faceValue(el, name, () => target.getPropertyValue(name)) : target.getPropertyValue(name);
+          }
         }
         const value: unknown = Reflect.get(target, property);
         return typeof value === "function" ? (value as (...args: unknown[]) => unknown).bind(target) : value;

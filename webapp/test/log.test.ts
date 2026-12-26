@@ -474,9 +474,10 @@ describe("a record the daemon could not take is held, then resent", () => {
     const h = install(daemon.sink);
     vi.spyOn(console, "error").mockImplementation(() => {});
     for (let i = 0; i <= CLIENT_LOG_HELD_BOUND; i += 1) {
+      // An error is forwarded as it is written, so one turn settles them all.
       log.error("while down {i}", { operation: `test.held-${String(i)}` }, { i });
-      await flushAndSettle(h);
     }
+    await flushAndSettle(h);
     daemon.down(false);
     // ACT
     log.error("back", { operation: "test.back" });
