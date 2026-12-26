@@ -1707,3 +1707,7 @@ internal/bringup	ErrServedElsewhere	internal/sessionapi
 internal/bringup	ErrWorkspaceClosed	internal/sessionapi
 internal/bringup	ErrWorkspaceDisabled	internal/sessionapi
 internal/bringup	IsStandDown	internal/sessionapi
+internal/sessionlock	State	internal/shimapi
+internal/sessionlock	StateFree	internal/shimapi
+internal/sessionlock	StateHeld	internal/shimapi
+internal/sessionlock	StateUnknown	internal/shimapi

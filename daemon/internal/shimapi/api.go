@@ -112,3 +112,33 @@ const standBoundMargin = 500 * time.Millisecond
 // `KillSession(..., false)`) is the one that pays the grace, and it is the one
 // this is sized for.
 const DefaultStandBound = shimTeardownWorstCase + GracefulKillBound + standBoundMargin
+
+// State is what a probe could determine.
+type State int
+
+// The probe states. "Could not tell" is never read as free.
+const (
+	// StateUnknown means the probe failed for a reason other than the lock
+	// being held — a missing directory, a permission error. Never read as
+	// free.
+	StateUnknown State = iota
+	// StateFree means the probe took and released the lock: no live shim holds
+	// this conversation.
+	StateFree
+	// StateHeld means the probe got EWOULDBLOCK: a live shim holds it. A fresh
+	// daemon boot reads this as "a surviving shim owns this conversation",
+	// even before that shim dials in.
+	StateHeld
+)
+
+// String names the state for a log record.
+func (s State) String() string {
+	switch s {
+	case StateFree:
+		return "free"
+	case StateHeld:
+		return "held"
+	default:
+		return "unknown"
+	}
+}
