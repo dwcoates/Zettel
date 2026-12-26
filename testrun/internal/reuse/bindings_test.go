@@ -635,14 +635,77 @@ func TestANameCountsOnlyInAUnitThatReadsItsGeneratedFile(t *testing.T) {
 			k := bindingKey(t, root, set, b)
 
 			// Assert
-			var got []string
-			for _, entry := range sortedKeys(k.Manifest) {
-				if full, ok := strings.CutPrefix(entry, "@proto "); ok {
-					got = append(got, full)
+			if got := symbolsIn(k); !slices.Equal(got, tt.want) {
+				t.Fatalf("the key holds %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+// symbolsIn is the full names of the symbols K holds, sorted.
+func symbolsIn(k Key) []string {
+	var out []string
+	for _, entry := range sortedKeys(k.Manifest) {
+		if full, ok := strings.CutPrefix(entry, "@proto "); ok {
+			out = append(out, full)
+		}
+	}
+	return out
+}
+
+// Only what a compiler acts on names a symbol in a Go file. Every row's text says
+// Outer or walks the registry, and wants names whether the key holds Outer.
+func TestANameInAGoCommentNamesNothing(t *testing.T) {
+	tests := []struct {
+		name, file, text string
+		want             bool
+	}{
+		{name: "a line comment", file: "use.go", text: "package src\n\n// An Outer is drawn.\nvar x int // Outer\n"},
+		{name: "a block comment", file: "use.go", text: "package src\n\n/* An Outer\nis an Outer. */\nvar x int\n"},
+		{name: "a comment that ends the file", file: "use.go", text: "package src // Outer"},
+		{name: "a comment whose lines end in a carriage return", file: "use.go", text: "package src\r\n\r\n/* Outer\r\nOuter\r\n*/\r\n// Outer\r\nvar x int\r\n"},
+		{name: "a registry walk in a comment", file: "use.go", text: "package src\n\n// Not protoregistry.GlobalFiles.\n"},
+		{name: "a file's imports walked in a comment", file: "use.go", text: "package src\n\n// Not File_a_proto.Imports().\n"},
+		{name: "code after a comment", file: "use.go", text: "package src\n\n/* prose */ var o xv1.Outer // prose\n", want: true},
+		{name: "code after a comment whose lines end in a carriage return", file: "use.go", text: "package src\r\n/* a\r\nb\r\nc\r\n*/var o xv1.Outer\r\n", want: true},
+		{name: "code a comment parts", file: "use.go", text: "package src\n\nvar/**/Outer/**/int\n", want: true},
+		{name: "a string holding //", file: "use.go", text: "package src\n\nvar u = \"http://host/Outer\"\n", want: true},
+		{name: "a raw string holding a comment", file: "use.go", text: "package src\n\nvar u = `\n// Outer\n/* a */`\n", want: true},
+		{name: "a quote in a comment before code", file: "use.go", text: "package src\n\n// it's \"open\nvar o xv1.Outer\n", want: true},
+		{name: "a linkname directive", file: "use.go", text: "package src\n\n//go:linkname local zettel/proto/x/v1.Outer\nfunc local()\n", want: true},
+		{name: "an export directive", file: "use.go", text: "package src\n\n//export Outer\nfunc f() {}\n", want: true},
+		{name: "a line directive", file: "use.go", text: "package src\n\n//line Outer.go:1\nvar x int\n", want: true},
+		{name: "a line directive in a block comment", file: "use.go", text: "package src\n\n/*line Outer.go:1*/ var x int\n", want: true},
+		{name: "the C of a file that imports it", file: "use.go", text: "package src\n\n// struct Outer { int x; };\nimport \"C\"\n", want: true},
+		{name: "the C of a file that imports it in backquotes", file: "use.go", text: "package src\n\n// struct Outer { int x; };\nimport `C`\n", want: true},
+		{name: "a file whose string does not end", file: "use.go", text: "package src\n\n// Outer\nvar u = \"open\n", want: true},
+		{name: "a file whose comment does not end", file: "use.go", text: "package src\n\n// Outer\n/*", want: true},
+		{name: "a TypeScript comment", file: "use.ts", text: "// An Outer is drawn.\n", want: true},
+		{name: "an elisp comment", file: "use.el", text: ";; An Outer is drawn.\n", want: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			root := confinetest.WriteTree(t, map[string]string{"gen/go/x/v1/x.pb.go": "package xv1\n", "src/" + tt.file: tt.text})
+			set := confine.NewInputSet()
+			for _, tree := range []string{"gen", "src"} {
+				if err := set.AddTree(tree); err != nil {
+					t.Fatal(err)
 				}
 			}
-			if !slices.Equal(got, tt.want) {
-				t.Fatalf("the key holds %v, want %v", got, tt.want)
+			b := mustBindings(t, bindingSet("id"))
+			before := bindingKey(t, root, set, b)
+
+			// Act
+			write(t, root, "src/"+tt.file, tt.text+"\n")
+			after := bindingKey(t, root, set, b)
+
+			// Assert
+			if got := slices.Contains(symbolsIn(before), "x.v1.Outer"); got != tt.want {
+				t.Errorf("the key holds %v, want x.v1.Outer among them: %v", symbolsIn(before), tt.want)
+			}
+			if before.Digest == after.Digest {
+				t.Error("an edit to the file did not move the key")
 			}
 		})
 	}

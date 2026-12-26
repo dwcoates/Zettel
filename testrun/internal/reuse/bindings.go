@@ -5,6 +5,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"go/scanner"
+	"go/token"
 	"os"
 	"regexp"
 	"slices"
@@ -30,18 +32,24 @@ import (
 // THE NAMING IS OVER-APPROXIMATED, NEVER UNDER. A symbol is named when any
 // identifier of a unit's non-generated input is one of its generated names,
 // or begins with one followed by "_" (a oneof arm, a nested type, an enum
-// value), so a mention in a comment counts. Code that names a whole
-// generated file (its File_ or file_ descriptor) names every symbol of the
-// file, and code that walks the global registry names every symbol the unit
-// links -- that of every generated file it reads, which is all a registry
-// holds. A symbol is only ever reached downward: code handed one message can
-// reach another its text never names through the file that declares both, so
-// what reaches a file's descriptor counts as a registry walk (globalTokens).
+// value), so a mention in a string counts, and outside Go one in a comment
+// (namingText). Code that names a whole generated file (its File_ or file_
+// descriptor) names every symbol of the file, and code that walks the global
+// registry names every symbol the unit links -- that of every generated file
+// it reads, which is all a registry holds. A symbol is only ever reached
+// downward: code handed one message can reach another its text never names
+// through the file that declares both, so what reaches a file's descriptor
+// counts as a registry walk (globalTokens).
 //
 // A NAME COUNTS ONLY IN A UNIT THAT READS THE GENERATED FILE DECLARING IT, since
-// no code uses a symbol it never loads. The whole service is called Zettel, and
-// until 2026-12-26 a comment naming the product keyed its unit on every message
-// the service takes or answers: 4,065 symbols, for a webapp test that uses none.
+// no code uses a symbol it never loads. The main service is called Zettel, as the
+// product is, and until 2026-12-26 a comment naming the product keyed its unit on
+// every message the service takes or answers: 4,065 symbols, for a webapp test
+// that uses none.
+//
+// A NAME IN A GO COMMENT NAMES NOTHING, since no code uses a symbol through one
+// (withoutComments says which comments a compiler acts on). The comment is in the
+// key all the same: the file that holds it is keyed by its bytes.
 //
 // A SYMBOL'S FINGERPRINT HOLDS WHAT ITS FILE SAYS OF IT TOO: the syntax or
 // edition and the file's options decide how a field is read and what code is
@@ -303,6 +311,61 @@ func (b *Bindings) Bound(rel string) bool {
 	return false
 }
 
+// namingText is what of file P's content DATA names symbols: a Go file's text
+// less its comments (withoutComments), and any other file's whole.
+func namingText(p string, data []byte) []byte {
+	if strings.HasSuffix(p, ".go") {
+		return withoutComments(data)
+	}
+	return data
+}
+
+// withoutComments is the Go source SRC with a space in place of each comment the
+// compiler does not act on (isDirective). A file that imports "C", whose
+// comments hold the C it compiles, and one that does not scan are answered
+// whole.
+func withoutComments(src []byte) []byte {
+	file := token.NewFileSet().AddFile("", -1, len(src))
+	var s scanner.Scanner
+	s.Init(file, src, func(token.Position, string) {}, scanner.ScanComments)
+	var out []byte
+	kept := 0
+	for {
+		pos, tok, lit := s.Scan()
+		switch {
+		case s.ErrorCount > 0:
+			return src
+		case tok == token.EOF:
+			return append(out, src[kept:]...)
+		case tok == token.STRING && (lit == `"C"` || lit == "`C`"):
+			return src
+		case tok == token.COMMENT && !isDirective(lit):
+			// The scanner drops carriage returns from LIT, so the comment's end
+			// is found in SRC.
+			from := file.Offset(pos)
+			to := len(src)
+			if strings.HasPrefix(lit, "/*") {
+				to = from + 2 + bytes.Index(src[from+2:], []byte("*/")) + 2
+			} else if n := bytes.IndexByte(src[from:], '\n'); n >= 0 {
+				to = from + n
+			}
+			out = append(append(out, src[kept:from]...), ' ')
+			kept = to
+		}
+	}
+}
+
+// isDirective reports whether the Go comment LIT is one the compiler or cgo acts
+// on: //go: (//go:linkname names a symbol), //export, and a line directive.
+func isDirective(lit string) bool {
+	for _, d := range []string{"//go:", "//export ", "//line ", "/*line "} {
+		if strings.HasPrefix(lit, d) {
+			return true
+		}
+	}
+	return false
+}
+
 // identifier is one identifier of source text.
 var identifier = regexp.MustCompile(`[A-Za-z_][A-Za-z0-9_]*`)
 
@@ -447,7 +510,7 @@ func (h hasher) noteNamed(p string, info os.FileInfo) error {
 	named, err := cachedRead(h, p, info, func(c *cachedDigest) (namedSymbols, bool) { return c.named, c.namedRead },
 		func(c *cachedDigest, v namedSymbols) { c.named, c.namedRead = v, true },
 		func(data []byte) namedSymbols {
-			ids, global := h.bindings.Named(data)
+			ids, global := h.bindings.Named(namingText(p, data))
 			return namedSymbols{ids: ids, global: global}
 		})
 	if err != nil {
