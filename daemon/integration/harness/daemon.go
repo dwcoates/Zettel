@@ -822,6 +822,10 @@ func StartDaemon(t testing.TB, opts Opts) *Daemon {
 		mainJS = opts.ShimMain
 	}
 	fakeBin := filepath.Join(root, "bin")
+	watcher := ""
+	if opts.GitHub != nil {
+		watcher = WatcherServiceBinary(t)
+	}
 	d.Deploy = NewFakeDeployBuilder(t, fakeBin, DeploySources{
 		ShimMain: mainJS, WebappDist: d.WebappDir,
 		Store: opts.ServiceBinaries.Store, Sidecar: opts.ServiceBinaries.Sidecar,
@@ -831,6 +835,7 @@ func StartDaemon(t testing.TB, opts Opts) *Daemon {
 		Chessboard: ChessboardServiceBinary(t),
 		NewsDigest: NewsDigestServiceBinary(t),
 		Resources:  ResourcesServiceBinary(t),
+		Watcher:    watcher,
 	})
 	fakeClaude := NewFakeClaude(t, fakeBin)
 	d.LoginSocket = ensureLoginService(t, d, fakeClaude)

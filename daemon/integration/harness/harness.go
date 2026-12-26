@@ -197,7 +197,7 @@ func mainIn(m *testing.M, module, root string) int {
 		// THE DAEMON RUNS THE MOCKED GIT BY CONSTRUCTION: it is linked in as
 		// the daemon's git binary, so no PATH a test or a child sets can
 		// reach the host's git.
-		{&daemonBinary, programBuild{"zettel", "./cmd/zettel", "", true, func() []string { return []string{MockedGitLink(gitBinary), NoGitHubLink, NoSlackLink} }}},
+		{&daemonBinary, programBuild{"zettel", "./cmd/zettel", "", true, func() []string { return daemonLinks(gitBinary) }}},
 		// THE TEST SERVICE EVERY DAEMON'S MERGE GATES RUN ON (testservice.go):
 		// a real one, as our own system, never the owner's.
 		{&testsBinary, programBuild{"zettel-tests", ".", filepath.Join(filepath.Dir(module), "testservice"), false, nil}},
@@ -221,7 +221,7 @@ func mainIn(m *testing.M, module, root string) int {
 		// THROUGH (resourcesservice.go): a real one, never the owner's. Its
 		// reaper runs git, so it is linked to the mocked git as the daemon
 		// is: no PATH a test or a child sets can reach the host's git.
-		{&resourcesBinary, programBuild{"zettel-resources", "./cmd/zettel-resources", "", false, func() []string { return []string{MockedGitLink(gitBinary)} }}},
+		{&resourcesBinary, programBuild{"zettel-resources", "./cmd/zettel-resources", "", false, func() []string { return resourcesLinks(gitBinary) }}},
 	} {
 		path, err := b.resolve(module, binDir)
 		if err != nil {
@@ -522,7 +522,7 @@ func ResourcesServiceBinary(t testing.TB) string {
 // suites start none, so theirs need not build it.
 var watcherProgram = sync.OnceValues(func() (string, error) {
 	return programBuild{name: "zettel-watcher", pkg: "./cmd/zettel-watcher",
-		links: func() []string { return []string{ScriptedGitHubLink, NoSlackLink} },
+		links: watcherLinks,
 	}.resolve(filepath.Join(checkoutRepo, "daemon"), func() (string, error) { return newBinDir(runRoot) })
 })
 
@@ -616,6 +616,16 @@ const NoSlackLink = "-X " + gnsBinaryVar + "=/dev/null/no-slack-in-tests"
 func MockedGitLink(gitPath string) string {
 	return "-X " + gitBinaryVar + "=" + gitPath
 }
+
+// daemonLinks, resourcesLinks and watcherLinks are the bindings of each program
+// a test build links, GIT being the mocked one.
+func daemonLinks(git string) []string {
+	return []string{MockedGitLink(git), NoGitHubLink, NoSlackLink}
+}
+
+func resourcesLinks(git string) []string { return []string{MockedGitLink(git)} }
+
+func watcherLinks() []string { return []string{ScriptedGitHubLink, NoSlackLink} }
 
 // writeManifestWithoutIncludes writes the root requirements manifest at FROM
 // to TO with its `includes` removed and every other field kept.

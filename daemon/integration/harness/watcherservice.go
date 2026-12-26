@@ -76,7 +76,8 @@ func watcherEnv(d *Daemon, home, ghDir string) []string {
 
 // startWatcherService starts the Watcher of the daemons over d's state root,
 // its GitHub answering ANSWERS. A daemon started over the same root later
-// dials the same socket. The service ends with the test that started it.
+// dials the same socket, and its sweep reads the Watcher's log, but only D's
+// waits end at the Watcher's fault. The service ends with the test that started it.
 func startWatcherService(t testing.TB, d *Daemon, home string, answers GitHubAnswers) {
 	t.Helper()
 	if d.inMemoryState {

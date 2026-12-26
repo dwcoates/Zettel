@@ -579,7 +579,7 @@ var Suites = []Suite{
 		Reuse: &Reuse{Units: daemonUnitInputs,
 			// The mocked git's link is tested on a main package that only the
 			// build's overlay holds, and go looks for its directory on disk
-			// (integration/harness, TestTheMockedGitLinkReachesTheSeam).
+			// (integration/harness, TestTheTestLinksReachTheirSeams).
 			Lookups: []string{"daemon/seamprobe"}}},
 	{Name: "sidecar", Kind: GoModule, Path: "agent-shim/claude/shim-sidecar", TestParallel: map[string]Parallel{"integration": {Tests: 8, Slots: 2}},
 		Programs: map[string][]string{"integration": {"shim-claude-sidecar"}},

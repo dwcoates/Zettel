@@ -120,6 +120,10 @@ type DeploySources struct {
 	// runs (resourcesservice.go), staged the way Tests is. Unset, the staged
 	// service is a placeholder whose report the harness states itself.
 	Resources string
+	// Watcher, when set, is the Watcher binary the world really runs
+	// (watcherservice.go), staged the way Tests is. Unset, the staged service
+	// is a placeholder whose report the harness states itself.
+	Watcher string
 }
 
 // realServices reports whether the staged services are real binaries.
@@ -127,17 +131,17 @@ func (s DeploySources) realServices() bool { return s.Store != "" }
 
 // placeholderServices are the cache-bin services this build stages as
 // placeholder bytes, whose reports the harness states itself
-// (Daemon.StateServiceBuilds): learn and the Watcher service always (no
-// test daemon's world runs a Watcher), the store and the sidecar when the
-// world runs no real ones, and the test service, the persistent-wifi service
-// and the news digest service and the Resource Manager, each when it runs
-// none.
+// (Daemon.StateServiceBuilds): learn always, the store and the sidecar when the
+// world runs no real ones, and every other service when it runs none.
 func (s DeploySources) placeholderServices() []string {
 	var out []string
 	if !s.realServices() {
 		out = append(out, buildreport.ServiceStore, buildreport.ServiceSidecar)
 	}
-	out = append(out, buildreport.ServiceLearn, buildreport.ServiceWatcher)
+	out = append(out, buildreport.ServiceLearn)
+	if s.Watcher == "" {
+		out = append(out, buildreport.ServiceWatcher)
+	}
 	if s.Tests == "" {
 		out = append(out, buildreport.ServiceTests)
 	}
@@ -221,7 +225,7 @@ func NewFakeDeployBuilder(t testing.TB, dir string, src DeploySources) *DeployBu
   ` + service(buildreport.ServiceLearn, "") + `
   ` + service(buildreport.ServiceTests, src.Tests) + `
   ` + service(buildreport.ServicePersistentWifi, src.Wifi) + `
-  ` + service(buildreport.ServiceWatcher, "") + `
+  ` + service(buildreport.ServiceWatcher, src.Watcher) + `
   ` + service(buildreport.ServiceLogin, src.Login) + `
   ` + service(buildreport.ServiceChessboard, src.Chessboard) + `
   ` + service(buildreport.ServiceNewsDigest, src.NewsDigest) + `
