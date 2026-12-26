@@ -24,7 +24,7 @@ var start = time.Date(2026, 12, 24, 0, 57, 0, 0, time.UTC)
 type schedule struct {
 	t     *testing.T
 	table Timetable
-	clock *clocktest.Scripted
+	clock *clocktest.Fake
 	log   *dlog.TestLogger
 	// sweeps receives every sweep's instant, and answer is what each answers.
 	sweeps chan time.Time
@@ -35,7 +35,7 @@ type schedule struct {
 
 func newSchedule(t *testing.T) *schedule {
 	t.Helper()
-	c := clocktest.New(start)
+	c := clocktest.NewFake(t, start)
 	s := &schedule{t: t, clock: c, log: dlog.NewTestLogger(), sweeps: make(chan time.Time, 16)}
 	s.table = Timetable{
 		Name: "the test sweep", Op: op, RecordPath: filepath.Join(t.TempDir(), "sweeps", "test.json"),
@@ -68,14 +68,14 @@ func (s *schedule) run() time.Duration {
 		})
 	}()
 	s.t.Cleanup(func() { cancel(); <-finished })
-	return <-s.clock.Asked
+	return s.clock.NextAsked()
 }
 
-// wake ends the wait in flight at at, and answers the next wait.
+// wake moves the clock to at, which ends the wait in flight, and answers the
+// next wait.
 func (s *schedule) wake(at time.Time) time.Duration {
-	s.clock.Set(at)
-	s.clock.Fire <- at
-	return <-s.clock.Asked
+	s.clock.AdvanceTo(at)
+	return s.clock.NextAsked()
 }
 
 func (s *schedule) records(level string) []dlog.Record {
@@ -211,8 +211,7 @@ func TestASweepCutOffByAStopRunsAgainAtTheNextStart(t *testing.T) {
 	s := newSchedule(t)
 	s.answer = func() error { s.cancel(); return context.Canceled }
 	s.run()
-	s.clock.Set(start.Add(delay))
-	s.clock.Fire <- start
+	s.clock.AdvanceTo(start.Add(delay))
 	err := <-s.done
 	<-s.sweeps
 
@@ -231,10 +230,12 @@ func TestAClockSetBackAfterASweepDoesNotHoldTheNextOff(t *testing.T) {
 	// Arrange: the sweep ran while the clock stood a year ahead.
 	s := newSchedule(t)
 	s.run()
-	s.wake(start.AddDate(1, 0, 0))
+	wait := s.wake(start.AddDate(1, 0, 0))
 	<-s.sweeps
 
-	// Act.
+	// Act: the clock is set back, and the wait in flight ends an hour after
+	// the start.
+	s.clock.SetBack(start.Add(time.Hour).Add(-wait))
 	s.wake(start.Add(time.Hour))
 
 	// Assert.

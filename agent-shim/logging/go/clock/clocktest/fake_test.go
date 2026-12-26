@@ -75,6 +75,43 @@ func TestFakeAdvanceNeverRunsBackwards(t *testing.T) {
 	}
 }
 
+func TestFakeSetBackKeepsWhatEveryWaitHasLeft(t *testing.T) {
+	// Arrange.
+	c := NewFake(t, epoch)
+	ended := c.After(time.Minute)
+	back := epoch.Add(-time.Hour)
+
+	// Act.
+	c.SetBack(back)
+	c.Advance(time.Minute - time.Nanosecond)
+	_, early := received(ended)
+	c.Advance(time.Nanosecond)
+
+	// Assert.
+	at, fired := received(ended)
+	if early || !fired || !at.Equal(back.Add(time.Minute)) {
+		t.Fatalf("fired early %v, then %v at %s; want only at %s", early, fired, at, back.Add(time.Minute))
+	}
+}
+
+func TestFakeSetBackRefusesAnInstantThatIsNotEarlier(t *testing.T) {
+	for name, at := range map[string]time.Time{"the same": epoch, "a later one": epoch.Add(time.Second)} {
+		t.Run(name, func(t *testing.T) {
+			// Arrange.
+			c := NewFake(t, epoch)
+			defer func() {
+				// Assert.
+				if recover() == nil {
+					t.Fatalf("SetBack took %s", at)
+				}
+			}()
+
+			// Act.
+			c.SetBack(at)
+		})
+	}
+}
+
 func TestFakeAdvanceToEndsWhatFallsDueByThen(t *testing.T) {
 	// Arrange.
 	c := NewFake(t, epoch)

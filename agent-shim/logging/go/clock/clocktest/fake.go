@@ -200,6 +200,22 @@ func (f *Fake) AdvanceTo(at time.Time) {
 	f.moveTo(at)
 }
 
+// SetBack sets the clock back to the instant at, which is before Now, as a
+// machine's wall clock is set back. Every wait standing keeps the time it has
+// left, as a real timer counts it on the monotonic clock.
+func (f *Fake) SetBack(at time.Time) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !at.Before(f.now) {
+		panic(fmt.Sprintf("clocktest: a clock is set back only to an earlier instant, asked to set %s back to %s", f.now, at))
+	}
+	back := f.now.Sub(at)
+	for _, w := range f.waits {
+		w.at = w.at.Add(-back)
+	}
+	f.now = at
+}
+
 // moveTo ends every wait due by the instant target and leaves the clock there,
 // or where it stands when that is later. The caller holds mu, which is let go
 // around each callback.
