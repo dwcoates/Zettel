@@ -4344,6 +4344,8 @@ describe("WatchBash's failure arms", () => {
         Promise.resolve({
           async *[Symbol.asyncIterator](): AsyncIterator<conversationv1.AgentBash> {
             yield* frames;
+            // The cancel may come before this is reached, and an abort is told once.
+            if (options?.signal?.aborted === true) return;
             await new Promise<void>((resolve) => {
               options?.signal?.addEventListener("abort", () => {
                 resolve();

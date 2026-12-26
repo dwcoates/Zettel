@@ -3630,17 +3630,22 @@ describe("taskCall", () => {
   it("is the one lookup the restatement, the agent ask and the conversion share", () => {
     // Arrange: every reader in convert/detached.ts resolves a task's call through
     // it: the restatement, the agent ask, the commission wait's ask, and the
-    // conversion.
+    // conversion. The remembered call is read in two places alone: taskCall, and
+    // taskAgentKnowledge, which is asked of a task with no call to compare.
     const source = readFileSync(
       join(dirname(fileURLToPath(import.meta.url)), "../../src/convert/detached.ts"),
       "utf8",
     );
 
     // Act.
-    const handRolled = source.split("\n").filter((line) => line.includes("?? taskKinds.callOf(")).length;
+    const readers = source
+      .split(/^(?=export function |function )/m)
+      .filter((body) => body.includes("taskKinds.callOf("))
+      .map((body) => /function (\w+)/.exec(body)?.[1]);
 
     // Assert.
-    expect([handRolled, (source.match(/taskCall\(taskId, toolUseId, taskKinds, calls\)/g) ?? []).length]).toEqual([1, 4]);
+    expect(readers).toEqual(["taskCall", "taskAgentKnowledge"]);
+    expect(source.match(/taskCall\(taskId, toolUseId, taskKinds, calls\)/g)).toHaveLength(4);
   });
 });
 
