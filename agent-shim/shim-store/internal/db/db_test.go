@@ -2216,6 +2216,33 @@ func TestCloseReportsAWALIndexDescriptorThatWillNotClose(t *testing.T) {
 
 // ---- the in-place tables ----
 
+// TestEveryTableHasARowid reads the schema production creates: a row that
+// changes is told apart from the others by its rowid (inPlaceTables).
+func TestEveryTableHasARowid(t *testing.T) {
+	// Arrange
+	d, _ := newStore(t)
+
+	// Act
+	listed, err := d.scanStrings(ctx(), `SELECT name FROM pragma_table_list WHERE schema = 'main' AND type = 'table'`)
+	if err != nil {
+		t.Fatalf("listing the tables: %v", err)
+	}
+	without, err := d.scanStrings(ctx(), `SELECT name FROM pragma_table_list WHERE schema = 'main' AND type = 'table' AND wr = 1`)
+	if err != nil {
+		t.Fatalf("listing the tables without a rowid: %v", err)
+	}
+
+	// Assert
+	for _, table := range schemaTables {
+		if !contains(listed, table) {
+			t.Errorf("the listing %v lacks %s, so it proves nothing about it", listed, table)
+		}
+	}
+	if len(without) != 0 {
+		t.Errorf("tables without a rowid = %v, want none", without)
+	}
+}
+
 // preConversionDatabase writes a database carrying SchemaVersion's tables and
 // one entry row but NOT cursor_conversion — the shape the owner's events.db had
 // before the conversion heal — and returns its path, closed.

@@ -19,6 +19,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 
 	"zettel/shim-claude-sidecar/internal/stale"
+	"zettel/shim-claude-sidecar/internal/storeclient/settlementtest"
 )
 
 // typed is a prompt a person typed, numbered so a subject can name it in what
@@ -404,14 +405,15 @@ func TestASpoolIsReadOnTheTurnThatClaimsIt(t *testing.T) {
 }
 
 func TestAClaimedSpoolThatCannotBeExaminedIsStated(t *testing.T) {
-	// Arrange: the path of a spool whose directory is a file.
+	// Arrange: a spool in a directory that may not be searched.
 	h := newHarness(t, &fakeStore{})
 	h.begin(t)
-	plain := filepath.Join(h.base, "plain")
-	h.write(t, plain, "")
+	spool := filepath.Join(h.base, "closed", "b1.output")
+	h.write(t, spool, "")
+	h.unlistable(t, filepath.Dir(spool))
 
 	// Act.
-	h.sc.offerSpool("b1", filepath.Join(plain, "b1.output"))
+	h.sc.offerSpool("b1", spool)
 
 	// Assert.
 	if rec := h.requireOnce(t, "spool-claim", "warn"); !strings.Contains(rec.Message, "could not be read") {
@@ -419,6 +421,29 @@ func TestAClaimedSpoolThatCannotBeExaminedIsStated(t *testing.T) {
 	}
 	if len(h.sc.offered) != 0 {
 		t.Fatalf("offered = %v, want nothing", h.sc.offered)
+	}
+}
+
+func TestAClaimedSpoolThatIsNotThereIsNotOffered(t *testing.T) {
+	for name, output := range map[string]string{
+		"nothing is at the path":  filepath.Join("nowhere", "b1.output"),
+		"its directory is a file": filepath.Join("plain", "b1.output"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t, &fakeStore{})
+			h.begin(t)
+			h.write(t, filepath.Join(h.base, "plain"), "")
+
+			// Act.
+			h.sc.offerSpool("b1", filepath.Join(h.base, output))
+
+			// Assert: it is found as it is made, so nothing is said.
+			h.requireNone(t, "spool-claim", "warn")
+			if len(h.sc.offered) != 0 {
+				t.Fatalf("offered = %v, want nothing", h.sc.offered)
+			}
+		})
 	}
 }
 
@@ -438,7 +463,7 @@ func TestANotifiedShellEndsOnTheTurnThatReportsIt(t *testing.T) {
 	ended := false
 	for _, batch := range h.store.writes {
 		for _, entry := range batch.GetEntries() {
-			if _, terminal := terminalRunOf(entry); terminal {
+			if _, terminal := settlementtest.EndedBy(entry); terminal {
 				ended = true
 			}
 		}

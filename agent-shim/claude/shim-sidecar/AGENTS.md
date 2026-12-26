@@ -282,18 +282,51 @@ which the proto documents as never switched on.
 - Inferred records (the LOST sweep, a cancelled terminal) name no file
   position, so there is no tailer to park; an `invalid_request` for one is
   stated as the same producer defect and simply not restated.
+  Where one write concludes many runs (a LOST sweep, the shells from before the
+  boot), a refused batch is written again in halves until the refused run is
+  alone, so one run's defect never keeps the others open
+  (`writeLostTerminals`).
 
 ## Restart correctness: the boot rewind
 
-Per file per BOOT, exactly once — PER FILE MEANING PER `file_id`, so a rename
-does not buy the same file a second scan — `tail.RewindToTurnStart` moves the
-RESTORED cursor back to the first record of the in-progress turn — ONE bounded backward
-scan (`tail.DefaultRewindWindow`) ending at the committed offset, targeting the
-last user-prompt record within it.
+Every watch that RESTORES a cursor is rewound, once, before its first read:
+`tail.RewindToTurnStart` moves the restored cursor back to the first record of
+the in-progress turn — ONE bounded backward scan (`tail.DefaultRewindWindow`)
+ending at the committed offset, targeting the last user-prompt record within it.
+The scan reads from the cursor back, 64 KiB first and then as much again as it has
+read, and stops at that record, so a turn that began close by costs one piece.
 
 - WHY: the cursor is exactly-once for BYTES, but the converter's joins are
-  in-memory. A tool result whose call was converted before the restart has no
-  open call to settle. Re-reading the in-progress turn re-warms those joins.
+  in-memory. A tool result whose call was converted by an earlier converter has
+  no open call to settle. Re-reading the in-progress turn re-warms those joins.
+- IT BELONGS TO THE WATCH, NOT TO THE FILE OR THE PROCESS. `watch()` builds a new
+  tailer and a new converter every time: at a restart, after a store outage
+  (`suspend` drops every watcher), at a renamed file's new path, and when a
+  dropped file is watched again. Until 2026-12-24 a mark by `file_id` kept it to
+  one rewind per process, so every later watch of a file in mid-turn started
+  cold and the result of a call read before then was stored as
+  `orphan_tool_result` residue: the settle was lost.
+- WHAT AN OUTAGE READS AGAIN, at most, for each transcript that is not at rest
+  (below): one backward scan, of the whole `tail.DefaultRewindWindow` (4 MiB)
+  only where the prompt is far back or not in it, and the
+  bytes from the prompt found in it to the cursor, so 4 MiB more. A transcript at
+  rest costs one `stat`. The next outage starts from the committed cursor again,
+  so repeated outages never reach further back. (A prompt line over 1 MiB can be
+  the exception: a batch bound may cut it, and the next rewind then finds the
+  prompt before it.)
+- A FACT READ AGAIN IN ONE PROCESS IS THE SAME FACT. A launch, a stop and a
+  conclusion are remembered by task id and a settled run is never tracked again.
+- A SHELL'S TASK NOTIFICATION READ AGAIN NEVER REPLACES THE RUN'S TERMINAL, in
+  this process or the next. The vendor may have removed the spool since, so the
+  notification would look like the run's whole account. The store is asked first
+  (`commitNotified`, `GetRunSettlements`), and a run it holds as ended ON
+  EVIDENCE is left as it is. One it holds as LOST gets the notification's
+  terminal: LOST says only that the reader stopped seeing the run. A store that
+  says neither (`RunSettlement.ending` unset, an older one) is answered as for
+  LOST, at WARN, never as if it had said "on evidence".
+- SO A HEAL DOES NOT RE-DERIVE A TERMINAL MINTED FROM A NOTIFICATION ALONE: the
+  record holds that run as ended on evidence, and its row stays as the older
+  conversion wrote it.
 - WHY IT IS FREE: every record mints a DETERMINISTIC `write_id` from its source
   coordinates, so the re-emitted records are absorbed as the same success arm
   rather than duplicated.
@@ -320,6 +353,10 @@ none of.
   bytes this reader never converted ARE the half-converted turn, however old the
   file is — and the window is REUSED, not duplicated: "an agent has stopped
   working on this" is a bound this process already owns (`Tracker.Windows()`).
+- WHAT THE WINDOW GETS WRONG: a call that waits longer than `AgentSilence` with
+  nothing written (a permission nobody answers, a long foreground subagent)
+  leaves its transcript at rest in mid-turn. If its watch is replaced meanwhile,
+  the result that comes later settles nothing.
 - A FILE WHOSE mtime AND SIZE CANNOT BE READ IS REWOUND, and the refusal to read
   them is stated. Nothing there can prove the file cold.
 - DISCOVERY IS NOT NARROWED BY ANY OF THIS. Every file is still enumerated,
@@ -328,7 +365,10 @@ none of.
   to obfuscate inefficiency" (owner's standing rule) and nothing here does.
 - THE SHAPE OF THE WALK IS STATED ONCE. Both per-file decisions are verbose, so
   one INFO `boot-rewind-summary` at the catch-up edge carries the two counts —
-  rewound, and at-rest — beside the other summaries the walk owes.
+  rewound, and at-rest — beside the other summaries the walk owes. Each
+  transcript counts once, by `file_id` and its latest decision, though an outage
+  or a rename had the walk watch it twice. A rewind after the edge is in no
+  count; each states its own `boot-rewind` record.
 
 ## A conversion change heals the store
 
@@ -413,7 +453,9 @@ offset, so a restart re-reads it too.
 - AN OUT-OF-BATCH `HeldOffset` REJECTS THE BATCH (`tail.ErrHoldOutOfBatch`,
   ERROR record) as a producer defect. Obeying it would rewind over already
   converted records or park the cursor ahead of the frame it claims to hold,
-  and each of those loses or duplicates records.
+  and each of those loses or duplicates records. The batch begins where the
+  carried bytes do, so a held line that began in the carry is inside it, and the
+  cursor goes back to that line's first byte.
 - DEFERRING IS NOT SKIPPING, and the bound is what keeps that true.
 
 ## A drained file stays dropped until it is owed something again
@@ -1105,8 +1147,16 @@ record MEANS.
     after it, so a terminator the vendor wrote before notifying always wins,
     and only a spool that carried none ends on the notification. A run whose
     spool will never be read (none named, or none on disk) ends on the notice
-    at once. Every ending clears the LOST tracker, which is the one "already
-    ended" latch every later ending (a stop, a notice, a sweep) checks.
+    at once. A notice that could not be applied, or whose spool vanished while it
+    waited for the spool's end, is applied by a later look or sweep
+    (`applyOwedNotices`). One whose terminal the store refuses as an
+    `invalid_request` is stated once (`producer-defect`) and minted no more, as
+    R-S2 asks. Either way the store is asked first, and the notice
+    adds nothing to a run it holds as ended on evidence (`commitNotified`). Every
+    ending settles
+    the run in the LOST tracker, the "already ended" latch a stop and a sweep
+    check; a notice does not, since the tracker does not say which runs were
+    settled as LOST.
   - `NotifiedTerminal(taskID, run, ownerAgentID, status string, settledAtMs int64) []*storev1.StoreEntry`
     — the spool handler spells that notice as the run's terminal, carrying the
     bytes read so far: `completed`/`failed` → completed with no termination
@@ -2072,13 +2122,38 @@ and lost the bit across a restart. Now:
   a compaction beside a keep-alive is served: the conversation really was
   compacted, and the shim clears its rewind anchor on it for that reason.
 
-A RESTART LOSES NOTHING. A tailer hands a `tail.Primer` handler the file's
-bytes before the first frame it delivers, once, before the first `Handle`; the
-session transcript handler seeds the converter from them with the same rule
-(`SeedKeepalive`, DEBUG `keepalive-seed`). The boot rewind alone is not enough:
-it stops at the LAST turn start, which is another prompt whenever one landed
-between the keep-alive's prompt and its reply. A failed prefix read fails the
-poll, which commits nothing and primes again next time.
+A RESTART LOSES NOTHING. A resumed tailer primes its `tail.Primer` handler with
+what the file said before the first frame it delivers, before the first
+`Handle`; the session transcript handler seeds the converter from it with the
+same rule (DEBUG `keepalive-seed`). The boot rewind alone is not enough: it
+stops at the LAST turn start, which is another prompt whenever one landed
+between the keep-alive's prompt and its reply. A failed read fails the poll,
+which commits nothing and primes again next time.
+
+A RESTART READS ONLY THE KEEP-ALIVE LINES (`internal/tail/keepalivelines.go`).
+Every advance of a session transcript's cursor states where the keep-alive lines
+before it begin, or that they are unchanged (`store.v1.CursorKeepalive`), and a
+resumed tailer hands its handler those lines alone (`Primer.PrimeLines`,
+`SeedKeepaliveLines`). Only a line a keep-alive produced ever changes the rule's
+sets, so the answers are the ones the whole prefix gives.
+
+- UNKNOWN IS NOT EMPTY. A cursor served without the message costs one read of
+  the whole prefix (`Primer.Prime`), and the set is stated from then on, empty
+  or not. A file that starts over at 0 starts from the known, empty set.
+- A STATED LINE THAT CANNOT BE ONE is a violated invariant (past the resume
+  point, out of order, or no keep-alive record): one ERROR `keepalive-lines`
+  with the file, the offset and the cause, and the whole prefix is read. A read
+  that fails says nothing about the set and is retried like any other.
+- EVERY WRITTEN CURSOR STATES WHAT IS KNOWN. `Poll` does it for a result that
+  changes something; `healShort` writes one that does not, so it calls
+  `StateLines` itself. Only a tailer that resumed without the set and has read
+  nothing since says nothing.
+- "UNCHANGED" IS SAID ONLY OF A SET THIS TAILER HAD COMMITTED ITSELF, so its
+  first advance always states the set whole. The cursor it was handed may have
+  come from an earlier spelling of the file's identity, and the store keeps the
+  set under that one.
+- `Commit` puts the set itself on the committed cursor, as the store would serve
+  it, because the reader resumes a dropped file from that cursor.
 
 ### Context lifecycle, and the one legitimate hold
 
@@ -2183,8 +2258,14 @@ the bytes only the spool holds. A stop for a spool not yet claimed is held as on
 pending value per task and applied on claim; it is retired only on a durable
 write, and untracks the run at the same moment.
 
-The LOST terminal shares the exited terminal's write identity, so a late LOST
-verdict is absorbed rather than appended beside an observed exit.
+Every terminal takes the run's one row (`bash:<run>:terminal`). The LOST one and the
+notification's have write identities of their own (discriminators `bash_lost` and
+`bash_notified`, every other `bash_terminal`): a quiet spool is LOST at the same
+position its notification is later minted from, and a terminator may begin where the
+notification's was minted, so sharing an identity had the store absorb the true
+ending or the exit status. A LOST after an
+observed ending is refused by the store (`lost_over_settled`), and the sidecar
+asks before it mints one.
 
 A non-zero shell exit is COMPLETED, not a failure arm; empty search results are
 SUCCESS with an empty answer.
@@ -2248,9 +2329,10 @@ first of a file by this process at INFO: it says that the file is read at all.
 - EVERY DELAY IS IN `zettel_sidecar_pickup_seconds`: from the vendor's timestamp on
   the last record of a batch that carries one to the store's answer. Read it for a
   latency; the records name the file.
-- A record from before the process began producing and a re-derivation are in the
-  burst and not in the histogram: neither waited for this reader. A spool's bytes
-  carry no timestamp.
+- A record from before the process began producing, a re-derivation, and what a
+  rewound watch reads again (`watched.readTo`) are in the burst and not in the
+  histogram: none of them waited for this reader. A spool's bytes carry no
+  timestamp.
 - To see each pickup, or to await one in a test, raise the level
   (`ZETTEL_LOG_LEVEL=debug`).
 

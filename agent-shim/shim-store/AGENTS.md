@@ -245,6 +245,20 @@ overwrites their real `shim-store.build.json`.
   reads as version 0. It is an IN-PLACE table (`inPlaceTables`), built on a
   matching database the way the lineage indexes are, never by a version bump.
 
+- `cursor_keepalive` (`file_id` PK, `lines`) and `cursor_keepalive_through`
+  (`file_id` PK, `through`): where the keep-alive lines of a cursor's file begin
+  (`store.v1.CursorKeepalive`), and the offset that set is complete to
+  (`internal/db/cursorkeepalive.go`, both in-place tables). A restarted sidecar
+  reads those lines alone instead of everything before its position.
+  - **THE SET IS SERVED ONLY WHILE `through` EQUALS THE CURSOR'S OFFSET.** An
+    advance that states `lines` puts it there. One that states `unchanged` moves
+    it there only from the offset the cursor had before, so an incomplete set is
+    never declared complete. One that states neither leaves it behind, as does a
+    store build that does not know the tables, and the cursor is then served
+    with `keepalive` UNSET.
+  - The lines sit apart from `through` so an ordinary advance never rewrites
+    them. Foreign keys remove both rows with the cursor's.
+
 `agent`/`workflow`/`detached_work` are UNPACKED to columns because the store
 filters and joins on them; `entry`'s frame stays a BLOB because activity
 vocabulary is content, and unpacking it would drag every `conversation.v1`
@@ -308,7 +322,8 @@ in the comment at the top of `internal/db/prune.go`:
   discriminator, so only the same bytes at the same offset of the same file ever
   mint the same id.
 - It re-reads sent bytes in exactly two ways. THE BOOT REWIND
-  (`tail.RewindToTurnStart`, once per file per boot) moves the restored cursor
+  (`tail.RewindToTurnStart`, once each time the sidecar restores a file's
+  cursor: a restart, a store outage, a rename) moves the restored cursor
   back at most `tail.DefaultRewindWindow` — 4 MB — from the committed cursor, in
   ONE bounded backward scan that cannot reach further. THE HOLD advances the
   cursor short of what was read, and the held frame is by definition not yet
@@ -1104,6 +1119,11 @@ and not something this change touches.
   (the row's `origin_unit`). A run is answered only when EVERY row its origin
   unit locates has ended, with the latest `ended_at_ms`; a run absent from the
   answer is NOT settled (no row yet, or a row still live), never an error.
+  Each answer says whether that ending is LOST or on evidence, read off the
+  row's `terminal` (`recordedEnding`); one that cannot be read is answered with
+  neither, at ERROR, and refuses nothing. An activity's settle closes its run's
+  row and replaces an ending that is LOST, never another one
+  (`closeDetachedByOrigin`).
   Empty `run_ids` or an empty id is refused (`run_id_empty`). Design record:
   `../../docs/protobuf-design/run-settlements.md`.
 - **`GetDetachedWork` IS ONE UNIT'S KIND AND END, BY UNIT AND UNSCOPED**
@@ -1151,7 +1171,7 @@ arms are derived from, and each one is logged once with `refusal_site`.
 
 `producer_empty`, `batch_missing`, `batch_empty`, `entry_plane_unset`,
 `entry_write_id_empty`, `entry_upsert_key_empty`, `entry_arm_unset`,
-`cursor_file_id_empty`, `agent_id_empty`, `pointer_empty`,
+`cursor_file_id_empty`, `cursor_keepalive_invalid`, `agent_id_empty`, `pointer_empty`,
 `token_empty`, `unknown_watch_token`, `watch_token_previous_life`, `file_id_empty`, `run_empty`,
 `unknown_bash_run`, `store_refused_request`, `upsert_changes_identity`,
 `keepalive_retired`, `bash_tail_over_cap`,

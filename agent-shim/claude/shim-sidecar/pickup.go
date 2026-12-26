@@ -19,8 +19,9 @@ package main
 //
 // A RESTART'S BACKLOG IS NO DELAY. A record from before this process began
 // producing was waiting for a reader and not for this one, and a re-derivation
-// (heal.go) reads again what was read long ago. Neither is counted or timed; both
-// are in their file's burst.
+// (heal.go) reads again what was read long ago, as does a watch that starts over at
+// its turn's first record (rewindOnce). None of them is counted or timed; all are
+// in their file's burst.
 //
 // DURING STARTUP CATCH-UP every pickup is INFO, which the catch-up window levels
 // and tallies (catchupOperations), and the bursts so far are stated as the window
@@ -80,10 +81,12 @@ func newPickups(log *logging.Bound) *pickups {
 }
 
 // notePickup accounts for one batch the store has just taken. healing says it was
-// part of a re-derivation.
+// part of a re-derivation. A batch that ends where an earlier watch had read to
+// holds nothing new, and its last record's time says nothing of this read.
 func (s *sidecar) notePickup(path string, w *watched, result tail.PollResult, answered time.Time, healing bool) {
 	var recordAt time.Time
-	if ms := convert.ParseInstant(result.LastTimestamp); ms != 0 && !healing && !s.isBacklog(ms) {
+	again := result.Next.GetOffset() <= w.readTo
+	if ms := convert.ParseInstant(result.LastTimestamp); ms != 0 && !healing && !again && !s.isBacklog(ms) {
 		recordAt = time.UnixMilli(ms)
 	}
 	s.pickups.note(path, w, result, answered, recordAt, !s.catchupEnded)

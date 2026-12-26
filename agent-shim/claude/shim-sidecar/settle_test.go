@@ -320,6 +320,233 @@ func TestAConclusionWhoseLostIsDurableIsSettled(t *testing.T) {
 	}
 }
 
+// answerLostWrites makes the fake answer each write by the runs it ends:
+// refused as an invalid_request when it holds a LOST terminal of `defective`, a
+// storage failure when it holds one of `unstored`, taken otherwise.
+func answerLostWrites(store *fakeStore, defective, unstored string) {
+	store.onWrite = func() {
+		last := store.writes[len(store.writes)-1:]
+		store.writeFail, store.writeInvalidField = "", ""
+		switch {
+		case lostTerminalsFor(last, defective) > 0:
+			store.writeFail, store.writeInvalidField = "the entry can never be stored", "batch.entries[0].agent_update"
+		case lostTerminalsFor(last, unstored) > 0:
+			store.writeFail = "disk full"
+		}
+	}
+}
+
+// sweepOfThree is three claimed spools read to their ends, with a sweep due that
+// concludes each LOST. It answers their paths, by run.
+func sweepOfThree(t *testing.T, store *fakeStore) (*harness, map[string]string) {
+	t.Helper()
+	h := newHarness(t, store)
+	spools := map[string]string{}
+	for _, letter := range []string{"a", "b", "c"} {
+		task, run := "b1"+letter, "toolu_"+letter
+		spools[run] = h.spoolFile(t, task, "work\n")
+		h.sc.TaskSpawned(task, run, "", spools[run], false, "/workspace", "workspace-id", "session-1", noLaunch)
+	}
+	beginOrFail(t, h)
+	h.readAll()
+	h.advance(24 * time.Hour)
+	return h, spools
+}
+
+func TestARefusedLostTerminalCostsNoOtherRunOfTheSweepItsOwn(t *testing.T) {
+	for _, defective := range []string{"toolu_a", "toolu_b", "toolu_c"} {
+		t.Run(defective, func(t *testing.T) {
+			// Arrange.
+			store := &fakeStore{}
+			h, spools := sweepOfThree(t, store)
+			answerLostWrites(store, defective, "")
+
+			// Act.
+			h.sc.sweep()
+
+			// Assert.
+			for run, spool := range spools {
+				stored := run != defective
+				if got := lostTerminalsFor(store.accepted(), run) == 1; got != stored {
+					t.Errorf("a LOST terminal is stored for %s = %v, want %v", run, got, stored)
+				}
+				if got := h.sc.tracker.Settled(spool); got != stored {
+					t.Errorf("%s is settled = %v, want %v", run, got, stored)
+				}
+			}
+			rec := h.requireOnce(t, "producer-defect", "error")
+			if got := ctxString(t, rec, "activity_id"); got != defective {
+				t.Errorf("activity_id = %q, want the refused run %q", got, defective)
+			}
+			if got := ctxString(t, rec, "path"); got != spools[defective] {
+				t.Errorf("path = %q, want the refused run's spool %q", got, spools[defective])
+			}
+			if h.sc.cursors == nil {
+				t.Error("one run's defect suspended production")
+			}
+		})
+	}
+}
+
+func TestAStorageFailureAfterARefusedLostTerminalLeavesTheUnwrittenRunsUnsettled(t *testing.T) {
+	// Arrange: the sweep's batch is refused for toolu_a, and the store then fails
+	// on the half that holds toolu_b and toolu_c.
+	store := &fakeStore{}
+	h, spools := sweepOfThree(t, store)
+	answerLostWrites(store, "toolu_a", "toolu_c")
+
+	// Act.
+	h.sc.sweep()
+
+	// Assert.
+	for run, spool := range spools {
+		if h.sc.tracker.Settled(spool) {
+			t.Errorf("%s is settled though the store holds no terminal of it", run)
+		}
+	}
+	h.requireOnce(t, "producer-defect", "error")
+	requireMessageOnce(t, h.records(t), "store-write", "error", "2 LOST terminal(s) of the lost sweep were not written")
+	if h.sc.cursors != nil {
+		t.Error("production was not suspended by a store that could not write")
+	}
+}
+
+func TestARunStoredBeforeTheStoreFailedIsSettled(t *testing.T) {
+	// Arrange: the batch is refused for toolu_b, whose half fails after the half
+	// that holds toolu_a is stored.
+	store := &fakeStore{}
+	h, spools := sweepOfThree(t, store)
+	answerLostWrites(store, "toolu_b", "")
+	refuse := store.onWrite
+	store.onWrite = func() {
+		refuse()
+		if store.writeFail == "" {
+			return
+		}
+		if last := store.writes[len(store.writes)-1:]; lostTerminalsFor(last, "toolu_a") == 0 {
+			store.writeFail, store.writeInvalidField = "disk full", ""
+		}
+	}
+
+	// Act.
+	h.sc.sweep()
+
+	// Assert.
+	for run, stored := range map[string]bool{"toolu_a": true, "toolu_b": false, "toolu_c": false} {
+		if got := h.sc.tracker.Settled(spools[run]); got != stored {
+			t.Errorf("%s is settled = %v, want %v", run, got, stored)
+		}
+	}
+	requireMessageOnce(t, h.records(t), "store-write", "error", "2 LOST terminal(s) of the lost sweep were not written")
+}
+
+func TestASweepAsksTheStoreNothingMoreOnceItCouldNotAnswer(t *testing.T) {
+	// Arrange: a run to conclude, and the record not yet asked for the shells of
+	// before the boot.
+	store := &fakeStore{}
+	h, _ := sweepOfThree(t, store)
+	h.sc.bootTimeMs = func() int64 { return bootMs }
+	h.sc.preBootAsked, h.sc.fullScans = false, 1
+	asked := len(store.liveShellsAsked)
+	store.settlementsFail = "database is locked"
+
+	// Act.
+	h.sc.sweep()
+
+	// Assert.
+	if h.sc.cursors != nil {
+		t.Fatal("precondition: the store's failure did not suspend production")
+	}
+	if got := len(store.liveShellsAsked) - asked; got != 0 {
+		t.Fatalf("questions about the shells of before the boot = %d, want none of a store that is not answering", got)
+	}
+}
+
+func TestASweepConcludesNoPreBootShellOnceTheRecordCouldNotNameThem(t *testing.T) {
+	// Arrange: one shell from before the boot is due, and the store fails when
+	// it is asked which others there are.
+	store := &fakeStore{liveShellsFail: "database is locked"}
+	h := prebootHarness(t, store)
+	h.sc.TaskSpawned("b1boot", "toolu_boot", "agent-1", "", false, "/workspace", "workspace-id", "session-1", launchAt(beforeBoot))
+	h.sc.rescan()
+	asked := len(store.settlementsAsked)
+
+	// Act.
+	h.sc.sweep()
+
+	// Assert.
+	if h.sc.cursors != nil {
+		t.Fatal("precondition: the store's failure did not suspend production")
+	}
+	if got := len(store.settlementsAsked) - asked; got != 0 {
+		t.Fatalf("questions about the shell's ending = %d, want none of a store that is not answering", got)
+	}
+	if _, held := h.sc.preBoot["toolu_boot"]; !held {
+		t.Fatal("the shell is no longer held for the next sweep")
+	}
+}
+
+// TestAParkedRunIsConcludedLostOnceItIsSilent: nothing will read a parked spool
+// again, so no byte of it is one the sweep can wait for.
+func TestAParkedRunIsConcludedLostOnceItIsSilent(t *testing.T) {
+	tests := []struct {
+		name  string
+		after func(t *testing.T, h *harness, spool string)
+	}{
+		{name: "the store went away and came back", after: func(t *testing.T, h *harness, _ string) { h.outage(t) }},
+		{name: "the spool grew after it was parked", after: func(t *testing.T, h *harness, spool string) {
+			h.add(t, spool, "more output")
+			h.readAll()
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: the batch with the spool's terminator is refused.
+			store := &fakeStore{}
+			h, spools := sweepOfThree(t, store)
+			spool := spools["toolu_a"]
+			h.add(t, spool, "[exited with code 0]")
+			store.writeFail, store.writeInvalidField = "the entry can never be stored", "batch.entries[0].agent_update"
+			h.readAll()
+			store.writeFail, store.writeInvalidField = "", ""
+			if !h.sc.parked[spool] {
+				t.Fatal("precondition: the refused spool is not parked")
+			}
+			tt.after(t, h, spool)
+
+			// Act.
+			h.advance(48 * time.Hour)
+			h.sc.sweep()
+
+			// Assert.
+			if got := lostTerminalsFor(store.accepted(), "toolu_a"); got != 1 {
+				t.Fatalf("LOST terminals stored for the parked run = %d, want 1", got)
+			}
+		})
+	}
+}
+
+func TestATerminalInARefusedBatchNeverSettlesItsRun(t *testing.T) {
+	// Arrange: the batch that carries one spool's terminator is refused.
+	store := &fakeStore{}
+	h, spools := sweepOfThree(t, store)
+	h.add(t, spools["toolu_a"], "[exited with code 0]")
+	store.writeFail, store.writeInvalidField = "the entry can never be stored", "batch.entries[0].agent_update"
+	h.readAll()
+	h.requireOnce(t, "producer-defect", "error")
+	store.writeFail, store.writeInvalidField = "", ""
+
+	// Act: another file's batch commits.
+	h.add(t, spools["toolu_b"], "more work")
+	h.readAll()
+
+	// Assert.
+	if h.sc.tracker.Settled(spools["toolu_a"]) {
+		t.Fatal("a run whose terminal the store refused was settled by another file's write")
+	}
+	h.requireNone(t, "run-settled", "")
+}
+
 // ---- the regression: a settled run, then a fresh sidecar, then nothing ----
 
 func TestAFreshSidecarNeverTracksOrLosesARunThatSettledBeforeIt(t *testing.T) {

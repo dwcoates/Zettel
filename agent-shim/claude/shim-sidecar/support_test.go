@@ -5,6 +5,7 @@ import (
 	"crypto/md5"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -19,11 +20,13 @@ import (
 	"zettel/logging/clock/clocktest"
 	storev1 "zettel/proto/store/v1"
 	"zettel/proto/store/v1/storev1connect"
+	"zettel/protohelpers/keepalivelines/keepalivelinestest"
 	"zettel/shim-claude-sidecar/internal/convert"
 	"zettel/shim-claude-sidecar/internal/discover"
 	"zettel/shim-claude-sidecar/internal/handler"
 	"zettel/shim-claude-sidecar/internal/livelock"
 	"zettel/shim-claude-sidecar/internal/logging"
+	"zettel/shim-claude-sidecar/internal/storeclient/settlementtest"
 
 	"connectrpc.com/connect"
 )
@@ -67,7 +70,10 @@ type fakeStore struct {
 	// illegal shape: writeKindless.
 	writeInvalidField string
 	writeKindless     bool
-	writes            []*storev1.EntryBatch
+	// writes is every batch sent, and refused which of them this fake did not
+	// take; accepted answers the rest.
+	writes  []*storev1.EntryBatch
+	refused map[*storev1.EntryBatch]bool
 	// onWrite runs as each batch is taken, before it is answered.
 	onWrite    func()
 	writeCalls int
@@ -96,13 +102,17 @@ type fakeStore struct {
 	claimsFail  string
 	claimsAsked [][]string
 
-	// settled is every run the record holds as ended beyond the ones this
-	// fake's own writes ended (see GetRunSettlements); settlementsFail,
-	// non-empty, answers the failure arm; settlementsAsked is every id list
-	// asked.
-	settled          map[string]int64
-	settlementsFail  string
-	settlementsAsked [][]string
+	// settled is every run the record holds as ended on evidence beyond the
+	// ones this fake's own writes ended (see GetRunSettlements);
+	// settlementsFail, non-empty, answers the failure arm; endingUnstated
+	// answers as a store that does not say what an ending rests on;
+	// settlementsAsked is every id list asked.
+	settled         map[string]int64
+	settlementsFail string
+	endingUnstated  bool
+	// settlementsWedged is writeWedged on this verb; entered is closed for it too.
+	settlementsWedged bool
+	settlementsAsked  [][]string
 
 	// liveShells is what GetLiveShellRunsAnnouncedBefore answers; liveShellsFail,
 	// non-empty, answers the failure arm; liveShellsAsked is every instant asked.
@@ -131,8 +141,11 @@ func (f *fakeStore) GetLiveShellRunsAnnouncedBefore(_ context.Context, request *
 // terminal for it is on record. The record here is every batch this fake
 // accepted plus `settled`, so a FRESH sidecar pointed at the same fake sees
 // exactly what an earlier one made durable.
-func (f *fakeStore) GetRunSettlements(_ context.Context, request *connect.Request[storev1.GetRunSettlementsRequest]) (*connect.Response[storev1.GetRunSettlementsResponse], error) {
+func (f *fakeStore) GetRunSettlements(ctx context.Context, request *connect.Request[storev1.GetRunSettlementsRequest]) (*connect.Response[storev1.GetRunSettlementsResponse], error) {
 	f.settlementsAsked = append(f.settlementsAsked, request.Msg.GetRunIds())
+	if f.settlementsWedged {
+		return nil, f.wedge(ctx)
+	}
 	if f.settlementsFail != "" {
 		return connect.NewResponse(&storev1.GetRunSettlementsResponse{
 			Result: &storev1.GetRunSettlementsResponse_Failure{Failure: &storev1.GetRunSettlementsFailure{
@@ -141,46 +154,28 @@ func (f *fakeStore) GetRunSettlements(_ context.Context, request *connect.Reques
 			}},
 		}), nil
 	}
-	ended := map[string]int64{}
-	for run, ms := range f.settled {
-		ended[run] = ms
+	var landed []*storev1.StoreEntry
+	for _, batch := range f.accepted() {
+		landed = append(landed, batch.GetEntries()...)
 	}
-	if f.writeFail == "" {
-		for _, batch := range f.writes {
-			for _, entry := range batch.GetEntries() {
-				if run, ok := terminalRunOf(entry); ok {
-					ended[run] = 1
-				}
-			}
+	ended := settlementtest.Ended(landed)
+	for run, ms := range f.settled {
+		if _, wrote := ended[run]; !wrote {
+			ended[run] = settlementtest.OnEvidence(run, ms)
 		}
 	}
 	var settled []*storev1.RunSettlement
 	for _, run := range request.Msg.GetRunIds() {
-		if ms, ok := ended[run]; ok {
-			settled = append(settled, &storev1.RunSettlement{RunId: run, EndedAtMs: ms})
+		if settlement, ok := ended[run]; ok {
+			if f.endingUnstated {
+				settlement.Ending = nil
+			}
+			settled = append(settled, settlement)
 		}
 	}
 	return connect.NewResponse(&storev1.GetRunSettlementsResponse{
 		Result: &storev1.GetRunSettlementsResponse_Success{Success: &storev1.GetRunSettlementsSuccess{Settled: settled}},
 	}), nil
-}
-
-// terminalRunOf names the run an entry ENDS, the way the store's detached_work
-// row is ended: a detached shell's terminal bash frame, or a spawn activity
-// that settled (a backgrounded subagent's settle, whose activity id is the run).
-func terminalRunOf(entry *storev1.StoreEntry) (string, bool) {
-	if bash := entry.GetAgentUpdate().GetBash(); bash != nil {
-		if bash.GetFrame().GetSuccess() != nil || bash.GetFrame().GetFailure() != nil {
-			return bash.GetRun().GetValue(), true
-		}
-		return "", false
-	}
-	activity := entry.GetAgentUpdate().GetServeableFrame().GetAgentItem().GetAgentFrame().GetUpdate().GetActivity()
-	subagent := activity.GetSubagent()
-	if subagent.GetSuccess() != nil || subagent.GetFailure() != nil {
-		return activity.GetActivityId().GetValue(), true
-	}
-	return "", false
 }
 
 func (f *fakeStore) GetShellRunClaims(_ context.Context, request *connect.Request[storev1.GetShellRunClaimsRequest]) (*connect.Response[storev1.GetShellRunClaimsResponse], error) {
@@ -232,6 +227,27 @@ func (f *fakeStore) GetSidecarCursors(ctx context.Context, _ *connect.Request[st
 	}), nil
 }
 
+// wedge hangs until the CALL's context is cancelled, and answers its error.
+func (f *fakeStore) wedge(ctx context.Context) error {
+	if f.entered != nil {
+		close(f.entered)
+		f.entered = nil
+	}
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+// accepted is every batch this fake took, in order.
+func (f *fakeStore) accepted() []*storev1.EntryBatch {
+	var out []*storev1.EntryBatch
+	for _, batch := range f.writes {
+		if !f.refused[batch] {
+			out = append(out, batch)
+		}
+	}
+	return out
+}
+
 func (f *fakeStore) WriteBatch(ctx context.Context, request *connect.Request[storev1.WriteBatchRequest]) (*connect.Response[storev1.WriteBatchResponse], error) {
 	f.writeCalls++
 	f.writes = append(f.writes, request.Msg.GetBatch())
@@ -239,13 +255,14 @@ func (f *fakeStore) WriteBatch(ctx context.Context, request *connect.Request[sto
 	if f.onWrite != nil {
 		f.onWrite()
 	}
-	if f.writeWedged {
-		if f.entered != nil {
-			close(f.entered)
-			f.entered = nil
+	if f.writeWedged || f.writeFail != "" {
+		if f.refused == nil {
+			f.refused = map[*storev1.EntryBatch]bool{}
 		}
-		<-ctx.Done()
-		return nil, ctx.Err()
+		f.refused[request.Msg.GetBatch()] = true
+	}
+	if f.writeWedged {
+		return nil, f.wedge(ctx)
 	}
 	if f.writeFail != "" {
 		failure := &storev1.WriteBatchFailure{Detail: f.writeFail}
@@ -569,16 +586,37 @@ func (h *harness) restart(t testing.TB) {
 // rememberCursors has the store answer every cursor it was handed so far, as the
 // real one's GetSidecarCursors would.
 func (h *harness) rememberCursors() {
-	cursors := map[string]*storev1.CursorState{}
-	for _, batch := range h.store.writes {
+	h.store.cursors = h.store.cursorsAfterWrites(nil)
+}
+
+// outage is the store going away and coming back with everything it held, to
+// the SAME process: every watch is replaced, from the cursors the store kept.
+func (h *harness) outage(t testing.TB) {
+	t.Helper()
+	h.store.cursors = h.store.cursorsAfterWrites(h.store.cursors)
+	h.sc.suspend("test", errors.New("the store went away"))
+	if err := h.sc.beginCycle(); err != nil {
+		t.Fatalf("beginCycle: %v", err)
+	}
+}
+
+// cursorsAfterWrites is what the store serves once every batch it accepted has
+// moved the cursors it held.
+func (f *fakeStore) cursorsAfterWrites(held []*storev1.CursorState) []*storev1.CursorState {
+	byFile := map[string]*storev1.CursorState{}
+	for _, cursor := range held {
+		byFile[cursor.GetFileId()] = cursor
+	}
+	for _, batch := range f.accepted() {
 		if cursor := batch.GetCursorAdvance(); cursor != nil {
-			cursors[cursor.GetFileId()] = cursor
+			byFile[cursor.GetFileId()] = keepalivelinestest.Kept(byFile[cursor.GetFileId()], cursor)
 		}
 	}
-	h.store.cursors = nil
-	for _, cursor := range cursors {
-		h.store.cursors = append(h.store.cursors, cursor)
+	var served []*storev1.CursorState
+	for _, cursor := range byFile {
+		served = append(served, cursor)
 	}
+	return served
 }
 
 // workspaceKeyOf is the fixture's workspace key for a session: eight hex digits,
@@ -698,12 +736,19 @@ func (h *harness) inactiveTranscript(t testing.TB, session string, lines ...stri
 	t.Helper()
 	path := filepath.Join(h.rootA, "projects", "proj", session+".jsonl")
 	h.write(t, path, strings.Join(lines, "\n")+"\n")
+	h.attribute(t, "proj", session)
+	return normalized(path)
+}
+
+// attribute makes a session's transcript in a project folder the fixture
+// workspace's.
+func (h *harness) attribute(t testing.TB, project, session string) {
+	t.Helper()
 	workspaceID, err := sharedlogging.WorkspaceID(h.workspace)
 	if err != nil {
 		t.Fatalf("derive fixture workspace id: %v", err)
 	}
-	h.sc.workspaceBySession[discover.Normalize(h.rootA)+"\x00proj\x00"+session] = workspaceAttribution{dir: h.workspace, id: workspaceID}
-	return normalized(path)
+	h.sc.workspaceBySession[discover.Normalize(h.rootA)+"\x00"+project+"\x00"+session] = workspaceAttribution{dir: h.workspace, id: workspaceID}
 }
 
 // spoolFile writes a task spool and returns its resolved path.
@@ -712,6 +757,18 @@ func (h *harness) spoolFile(t *testing.T, taskID, content string) string {
 	path := filepath.Join(h.spool, "claude-501", "proj", "runtime-sess", "tasks", taskID+".output")
 	h.write(t, path, content)
 	return normalized(path)
+}
+
+// fileInPlaceOf removes a directory and everything in it, and puts a file at its
+// path, so nothing can exist beneath it.
+func fileInPlaceOf(t testing.TB, dir string) {
+	t.Helper()
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatalf("removing %s: %v", dir, err)
+	}
+	if err := os.WriteFile(dir, nil, 0o644); err != nil {
+		t.Fatalf("writing a file in its place: %v", err)
+	}
 }
 
 func (h *harness) write(t testing.TB, path, content string) {

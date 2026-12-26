@@ -59,3 +59,10 @@ func (OS) ReadNames(path string) ([]string, error) {
 func Gone(err error) bool {
 	return errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR)
 }
+
+// NoDir reports that a Stat's answer says no directory is at the path: nothing
+// is there, or something that is no directory. A stat that failed for any other
+// reason says neither.
+func NoDir(info fs.FileInfo, err error) bool {
+	return Gone(err) || err == nil && !info.IsDir()
+}

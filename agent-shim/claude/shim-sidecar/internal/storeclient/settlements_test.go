@@ -6,13 +6,14 @@ import (
 	"testing"
 
 	storev1 "zettel/proto/store/v1"
+	"zettel/shim-claude-sidecar/internal/storeclient/settlementtest"
 )
 
 func TestRunSettlementsReturnsTheSettledRunsAnswered(t *testing.T) {
 	// Arrange.
 	store := &fakeStore{settlements: &storev1.GetRunSettlementsResponse{
 		Result: &storev1.GetRunSettlementsResponse_Success{Success: &storev1.GetRunSettlementsSuccess{
-			Settled: []*storev1.RunSettlement{{RunId: "call-1", EndedAtMs: 42}},
+			Settled: []*storev1.RunSettlement{settlementtest.OnEvidence("call-1", 42)},
 		}},
 	}}
 	client := serve(t, store)
@@ -24,8 +25,8 @@ func TestRunSettlementsReturnsTheSettledRunsAnswered(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RunSettlements returned %v, want success", err)
 	}
-	if len(got) != 1 || got[0].GetRunId() != "call-1" || got[0].GetEndedAtMs() != 42 {
-		t.Fatalf("RunSettlements = %v, want call-1 ended at 42", got)
+	if len(got) != 1 || got[0].GetRunId() != "call-1" || got[0].GetEndedAtMs() != 42 || got[0].GetOnEvidence() == nil {
+		t.Fatalf("RunSettlements = %v, want call-1 ended at 42 on evidence", got)
 	}
 	if ids := store.lastSettleReq.GetRunIds(); len(ids) != 2 || ids[0] != "call-1" || ids[1] != "call-2" {
 		t.Fatalf("asked %v, want [call-1 call-2]", ids)

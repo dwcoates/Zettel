@@ -498,13 +498,48 @@ func TestTailerFrameBoundCountsOnlyTheFramesItKept(t *testing.T) {
 
 // ---- the Primer: the bytes before the first delivered frame ----
 
+// keepaliveMark is what makes a line a keep-alive's to primerHandler.
+const keepaliveMark = `"ka":true`
+
 // primerHandler is a stubHandler that records every prime and the order of
-// primes and handles, and can be told to fail its prime.
+// primes and handles, and can be told to fail its primes. It names every line
+// holding keepaliveMark as a keep-alive's, wherever it is handed one.
 type primerHandler struct {
 	stubHandler
-	primes  []string
+	primes []string
+	// lines is what each PrimeLines was handed.
+	lines   [][]string
 	events  []string
 	failure error
+	// onRestart runs at each Restart, which is after a poll has read its bytes
+	// and before it primes.
+	onRestart func()
+}
+
+func (p *primerHandler) Restart() {
+	if p.onRestart != nil {
+		p.onRestart()
+	}
+}
+
+func (p *primerHandler) PrimeLines(offsets []int64, line func(int64) ([]byte, error), _ *Context) error {
+	p.events = append(p.events, "lines")
+	if p.failure != nil {
+		return p.failure
+	}
+	var read []string
+	for _, offset := range offsets {
+		b, err := line(offset)
+		if err != nil {
+			return err
+		}
+		if !strings.Contains(string(b), keepaliveMark) {
+			return &StatedLineError{Offset: offset, Cause: errors.New("not a keep-alive's")}
+		}
+		read = append(read, string(b))
+	}
+	p.lines = append(p.lines, read)
+	return nil
 }
 
 func (p *primerHandler) Prime(prefix io.Reader, ctx *Context) error {
@@ -517,11 +552,23 @@ func (p *primerHandler) Prime(prefix io.Reader, ctx *Context) error {
 		return err
 	}
 	p.primes = append(p.primes, string(b))
+	var offset int64
+	for _, line := range strings.SplitAfter(string(b), "\n") {
+		if strings.Contains(line, keepaliveMark) {
+			ctx.KeepaliveLines = append(ctx.KeepaliveLines, offset)
+		}
+		offset += int64(len(line))
+	}
 	return nil
 }
 
 func (p *primerHandler) Handle(fr []Frame, ctx *Context) []*storev1.StoreEntry {
 	p.events = append(p.events, "handle")
+	for _, f := range fr {
+		if strings.Contains(string(f.Raw), keepaliveMark) {
+			ctx.KeepaliveLines = append(ctx.KeepaliveLines, f.Offset)
+		}
+	}
 	return p.stubHandler.Handle(fr, ctx)
 }
 
@@ -769,6 +816,13 @@ func TestRekey(t *testing.T) {
 			name: "a path that no longer exists is not re-keyed",
 			stored: func(t *testing.T, path string) (string, string) {
 				return "4294967295:" + inodeOfPath(t, path), path + ".gone"
+			},
+			wantOK: false,
+		},
+		{
+			name: "a path beneath a file is not re-keyed",
+			stored: func(t *testing.T, path string) (string, string) {
+				return "4294967295:" + inodeOfPath(t, path), filepath.Join(path, "t.jsonl")
 			},
 			wantOK: false,
 		},

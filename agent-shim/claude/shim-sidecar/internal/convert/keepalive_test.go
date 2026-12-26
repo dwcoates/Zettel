@@ -7,6 +7,9 @@ package convert
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
+	"math/rand/v2"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -475,7 +478,10 @@ func TestSeedKeepaliveTalliesWhatItRead(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SeedKeepalive: %v", err)
 	}
-	if want := (KeepaliveSeed{Lines: 4, KeepaliveRecords: 2, KeepalivePrompts: 1}); seed != want {
+	lines := strings.SplitAfter(prefix, "\n")
+	first := int64(len(lines[0]) + len(lines[1]))
+	want := KeepaliveSeed{Lines: 4, KeepaliveRecords: 2, KeepalivePrompts: 1, Offsets: []int64{first, first + int64(len(lines[2]))}}
+	if !reflect.DeepEqual(seed, want) {
 		t.Fatalf("seed = %+v, want %+v", seed, want)
 	}
 }
@@ -565,5 +571,200 @@ func TestTheSeedAndTheLivePathReadTheSameFacts(t *testing.T) {
 				t.Fatalf("seed facts %+v != live facts %+v", seeded, live)
 			}
 		})
+	}
+}
+
+// ---- the seed from the keep-alive lines alone ----
+
+// generatedTranscript is a transcript of random turns, some of them
+// keep-alives, whose records interleave: each next record continues a random open
+// turn, opens one off a random earlier record, or belongs to a compaction.
+func generatedTranscript(t *testing.T, seed uint64) []string {
+	t.Helper()
+	random := rand.New(rand.NewPCG(seed, 17))
+	type turn struct{ prompt, last string }
+	var turns []turn
+	var uuids, lines []string
+	const records = 40
+	for i := range records {
+		uuid := fmt.Sprintf("u%d", i)
+		parent := ""
+		if len(uuids) > 0 {
+			parent = uuids[random.IntN(len(uuids))]
+		}
+		if len(turns) == 0 || random.IntN(4) == 0 {
+			text, prompt := "a question", fmt.Sprintf("p%d", i)
+			if random.IntN(2) == 0 {
+				text = ka
+			}
+			if random.IntN(5) == 0 {
+				prompt = ""
+			}
+			lines = append(lines, kaPrompt(t, uuid, parent, prompt, text))
+			turns = append(turns, turn{prompt: prompt, last: uuid})
+		} else {
+			at := &turns[random.IntN(len(turns))]
+			switch random.IntN(7) {
+			case 0:
+				lines = append(lines, kaMeta(t, uuid, at.last, at.prompt, "reminder"))
+			case 1:
+				lines = append(lines, kaCall(t, uuid, at.last, "msg"+uuid, "toolu"+uuid))
+			case 2:
+				lines = append(lines, kaResult(t, uuid, at.last, at.prompt, "toolu"+uuid))
+			case 3:
+				lines = append(lines, kaAttachment(t, uuid, at.last))
+			case 4:
+				lines = append(lines, kaBoundary(t, uuid))
+			case 5:
+				lines = append(lines, kaSummary(t, uuid, at.last))
+			default:
+				lines = append(lines, kaReply(t, uuid, at.last, "msg"+uuid, "an answer"))
+			}
+			at.last = uuid
+		}
+		uuids = append(uuids, uuid)
+	}
+	return lines
+}
+
+// TestSeedingFromTheLinesClassifiesEveryLaterRecordAsThePrefixDoes joins each
+// generated transcript at every line, once seeded from the whole prefix and once
+// from its keep-alive lines, and asks both of every record after the join.
+func TestSeedingFromTheLinesClassifiesEveryLaterRecordAsThePrefixDoes(t *testing.T) {
+	keepalives := 0
+	for seed := range uint64(12) {
+		// Arrange: what one reader that starts at byte 0 says of every line.
+		lines := generatedTranscript(t, seed)
+		starts := make([]int64, len(lines))
+		offsets := []int64{}
+		text := ""
+		live := newTestConverter(t)
+		for i, line := range lines {
+			starts[i] = int64(len(text))
+			text += line + "\n"
+			live.Line(decode(t, line), testAttribution(starts[i]), nil)
+			if live.LastLineWasKeepalive() {
+				offsets = append(offsets, starts[i])
+			}
+		}
+		keepalives += len(offsets)
+		for join := range lines {
+			// Act.
+			whole, stated := newTestConverter(t), newTestConverter(t)
+			found, err := whole.SeedKeepalive(strings.NewReader(text[:starts[join]]))
+			if err != nil {
+				t.Fatalf("transcript %d joined at line %d: SeedKeepalive: %v", seed, join, err)
+			}
+			before := offsets[:0:0]
+			for _, offset := range offsets {
+				if offset < starts[join] {
+					before = append(before, offset)
+				}
+			}
+			if _, err := stated.SeedKeepaliveLines(before, func(offset int64) ([]byte, error) {
+				return []byte(text[offset : offset+int64(strings.IndexByte(text[offset:], '\n'))+1]), nil
+			}); err != nil {
+				t.Fatalf("transcript %d joined at line %d: SeedKeepaliveLines: %v", seed, join, err)
+			}
+
+			// Assert.
+			if !slices.Equal(found.Offsets, before) {
+				t.Fatalf("transcript %d joined at line %d: the prefix holds the lines %v, the reader that wrote them said %v", seed, join, found.Offsets, before)
+			}
+			for i := join; i < len(lines); i++ {
+				whole.Line(decode(t, lines[i]), testAttribution(starts[i]), nil)
+				stated.Line(decode(t, lines[i]), testAttribution(starts[i]), nil)
+				if want := slices.Contains(offsets, starts[i]); whole.LastLineWasKeepalive() != want || stated.LastLineWasKeepalive() != want {
+					t.Fatalf("transcript %d joined at line %d: line %d is a keep-alive's = %t, from the prefix %t, from the lines %t: %s",
+						seed, join, i, want, whole.LastLineWasKeepalive(), stated.LastLineWasKeepalive(), lines[i])
+				}
+			}
+		}
+	}
+	if keepalives < 50 {
+		t.Fatalf("the transcripts held %d keep-alive line(s), too few to prove anything", keepalives)
+	}
+}
+
+func TestSeedKeepaliveLinesRefusesALineThatIsNoKeepalives(t *testing.T) {
+	cases := []struct {
+		name string
+		// lines are the ones to seed from; the last is the one refused.
+		lines []string
+	}{
+		{name: "an ordinary record", lines: []string{kaReply(t, "r1", "r0", "msg_r", "hi")}},
+		{name: "a line that does not decode", lines: []string{`{"type":"user" :keepalive`}},
+		{name: "a record whose own keep-alive prompt was left out", lines: []string{
+			kaPrompt(t, "k1", "", "pk", ka), kaReply(t, "k3", "k2", "msg_k", "."),
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			c := newTestConverter(t)
+			offsets := make([]int64, len(tc.lines))
+			for i := range offsets {
+				offsets[i] = int64(i)
+			}
+
+			// Act.
+			_, err := c.SeedKeepaliveLines(offsets, func(offset int64) ([]byte, error) { return []byte(tc.lines[offset]), nil })
+
+			// Assert.
+			var refused *KeepaliveLineError
+			if !errors.As(err, &refused) || refused.Offset != offsets[len(offsets)-1] {
+				t.Fatalf("error = %v, want the line at %d refused", err, offsets[len(offsets)-1])
+			}
+		})
+	}
+}
+
+func TestSeedKeepaliveLinesSurfacesAReadFailure(t *testing.T) {
+	// Arrange.
+	c := newTestConverter(t)
+
+	// Act.
+	_, err := c.SeedKeepaliveLines([]int64{7}, func(int64) ([]byte, error) { return nil, errPrefixRead })
+
+	// Assert.
+	if !errors.Is(err, errPrefixRead) {
+		t.Fatalf("error = %v, want it to wrap the read failure", err)
+	}
+	var refused *KeepaliveLineError
+	if errors.As(err, &refused) {
+		t.Fatalf("error = %v, want a failed read never taken for a wrong line", err)
+	}
+}
+
+func TestSeedKeepaliveLinesRefusesAConverterThatAlreadyJoined(t *testing.T) {
+	// Arrange.
+	c := newTestConverter(t)
+	entriesPerLine(t, c, 5000, kaReply(t, "x1", "", "msg_x", "already reading"))
+
+	// Act.
+	_, err := c.SeedKeepaliveLines(nil, nil)
+
+	// Assert.
+	if err == nil || !strings.Contains(err.Error(), "joined the file at offset 5000") {
+		t.Fatalf("error = %v, want a refusal naming the join offset", err)
+	}
+}
+
+func TestRestartKeepaliveForgetsTheKeepalivesAndAllowsANewSeed(t *testing.T) {
+	// Arrange: a keep-alive this converter has read.
+	c := newTestConverter(t)
+	entriesPerLine(t, c, 0, kaPrompt(t, "k1", "", "pk", ka))
+
+	// Act.
+	c.RestartKeepalive()
+	_, err := c.SeedKeepalive(strings.NewReader(""))
+	c.Line(decode(t, kaReply(t, "k2", "k1", "msg_k", ".")), testAttribution(0), nil)
+
+	// Assert.
+	if err != nil {
+		t.Fatalf("SeedKeepalive after the restart: %v", err)
+	}
+	if c.LastLineWasKeepalive() {
+		t.Fatal("the reply still follows a prompt the converter was told to forget")
 	}
 }

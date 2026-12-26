@@ -88,6 +88,17 @@ export function activityUpsertKey(unit: conversationv1.AgentActivityId): string 
 }
 
 /**
+ * A SUBAGENT'S RUN, spawned or resumed: every frame of it, from its first
+ * running beat to its terminal, whoever writes it.
+ *
+ * `unit` is the call the run detached from. A spawn's run is that call's own
+ * unit; a resumed run (`isResumedRun`) is a fact apart from the send's card.
+ */
+export function subagentRunUpsertKey(unit: conversationv1.AgentActivityId, resumed: boolean): string {
+  return resumed ? resumedRunUpsertKey(unit) : activityUpsertKey(unit);
+}
+
+/**
  * The turn's prompt row.
  *
  * R15: this is the ONE served prompt row. The sidecar classifies the vendor's

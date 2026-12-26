@@ -146,6 +146,39 @@ func TestTailerRedeliversAHeldFrameOnTheNextPoll(t *testing.T) {
 	}
 }
 
+func TestTailerHoldsAFrameThatBeganInTheCarry(t *testing.T) {
+	// Arrange: the committed cursor stands inside the second line, which the
+	// handler defers the first time it is delivered whole.
+	first, second := `{"a":1}`+"\n", `{"b":2}`+"\n"
+	held := false
+	tr, h, _, path := newHoldTailer(t, first+second[:3], func(fr []Frame) (int64, bool) {
+		last := fr[len(fr)-1]
+		if held || last.Offset != int64(len(first)) {
+			return 0, false
+		}
+		held = true
+		return last.Offset, true
+	})
+	tr.Commit(polled(t, tr))
+	appendFile(t, path, second[3:])
+
+	// Act
+	deferred := polled(t, tr)
+	tr.Commit(deferred)
+	redelivered := polled(t, tr)
+
+	// Assert
+	if got := deferred.Next; got.GetOffset() != int64(len(first)) || len(got.GetCarry()) != 0 || deferred.Records != 1 {
+		t.Errorf("the hold left the cursor at %v after %d record(s), want the held line's first byte %d, no carry and 1", got, deferred.Records, len(first))
+	}
+	if !h.lastCtx.HoldForced || len(redelivered.Entries) != 1 || redelivered.Records != 2 {
+		t.Errorf("the redelivery: forced=%t entries=%d records=%d, want it forced, 1 and 2", h.lastCtx.HoldForced, len(redelivered.Entries), redelivered.Records)
+	}
+	if got := redelivered.Next.GetOffset(); got != int64(len(first)+len(second)) {
+		t.Errorf("the redelivery ends at offset %d, want the file's end %d", got, len(first)+len(second))
+	}
+}
+
 func TestTailerRejectsABatchWhoseHoldIsOutsideIt(t *testing.T) {
 	tests := []struct {
 		name string

@@ -9,6 +9,28 @@ import { describe, expect, it } from "vitest";
 import { conversationv1 } from "../../src/proto.js";
 import * as ids from "../../src/convert/ids.js";
 
+describe("isResumedRun", () => {
+  const agentNamed = (value: string): conversationv1.AgentId => create(conversationv1.AgentIdSchema, { value });
+  const cases: readonly { readonly name: string; readonly agent: conversationv1.AgentId | undefined; readonly resumed: boolean }[] = [
+    { name: "the agent the call mints", agent: agentNamed("toolu_call"), resumed: false },
+    { name: "another agent", agent: agentNamed("toolu_spawn"), resumed: true },
+    { name: "no agent", agent: undefined, resumed: false },
+    { name: "an empty agent", agent: agentNamed(""), resumed: false },
+  ];
+
+  for (const testCase of cases) {
+    it(`answers ${String(testCase.resumed)} for a run of ${testCase.name}`, () => {
+      // Act, Assert.
+      expect(ids.isResumedRun("toolu_call", testCase.agent)).toBe(testCase.resumed);
+    });
+  }
+
+  it("refuses an empty call id", () => {
+    // Arrange, Act, Assert.
+    expect(() => ids.isResumedRun("", agentNamed("toolu_spawn"))).toThrow(/vendor agent id is empty/);
+  });
+});
+
 describe("mainAgentId", () => {
   it("is the conversation's ORIGINAL vendor session id", () => {
     // Arrange, Act.

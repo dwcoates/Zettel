@@ -77,13 +77,13 @@ package main
 // (Scan and ScanChanged).
 
 import (
-	"errors"
 	"fmt"
 	"io/fs"
 	"sort"
 	"time"
 
 	"zettel/shim-claude-sidecar/internal/discover"
+	"zettel/shim-claude-sidecar/internal/disk"
 	"zettel/shim-claude-sidecar/internal/logging"
 	"zettel/shim-claude-sidecar/internal/tail"
 )
@@ -177,7 +177,7 @@ func (s *sidecar) owedAgain(ended drainingConversation, target discover.Target) 
 		return true
 	}
 	fileID, info, err := tail.Examine(path)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if err != nil && !disk.Gone(err) {
 		s.stateOwedFailure(target, err)
 		return true
 	}
@@ -469,7 +469,7 @@ func (s *sidecar) drained(path string, w *watched, now time.Time) (*drainedFile,
 	}
 	fileID, info, err := tail.Examine(path)
 	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
+		if disk.Gone(err) {
 			return nil, true
 		}
 		s.stateDrainFailure(path, err)
@@ -509,7 +509,7 @@ func (s *sidecar) stateDrainFailure(path string, err error) {
 // drop stops watching one drained file and keeps it dormant, so a later
 // activation reads it again from the cursor the store holds.
 func (s *sidecar) drop(path string, w *watched) {
-	s.unwatch(path, w)
+	s.unwatch(path)
 	s.dormant[path] = w.target
 	s.log.With(logging.Context{
 		Operation: "watch-drop", Path: path, TaskID: w.target.TaskID, FileID: w.tailer.FileID(),
@@ -518,13 +518,9 @@ func (s *sidecar) drop(path string, w *watched) {
 }
 
 // unwatch ends a file's watch.
-func (s *sidecar) unwatch(path string, w *watched) {
+func (s *sidecar) unwatch(path string) {
 	delete(s.watchers, path)
 	s.pickups.state(path)
-	// THE BOOT REWIND IS ONCE PER WATCH. A re-watched file gets its own at-rest
-	// decision, because the tailer and the converter's in-memory joins it would
-	// re-warm are new.
-	delete(s.rewound, w.tailer.FileID())
 }
 
 // forgetWatched forgets a watched file that is gone and that no open run waits on.
@@ -532,7 +528,7 @@ func (s *sidecar) unwatch(path string, w *watched) {
 // lives. A file that comes back is found by its directory's change and read on
 // from the cursor the store holds.
 func (s *sidecar) forgetWatched(path string, w *watched) {
-	s.unwatch(path, w)
+	s.unwatch(path)
 	s.forgetDormant(path)
 	s.log.With(logging.Context{
 		Operation: "watch-vanished", Path: path, TaskID: w.target.TaskID, FileID: w.tailer.FileID(),

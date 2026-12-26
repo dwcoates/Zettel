@@ -1138,6 +1138,40 @@ func TestADrainedFileWhoseSizeCannotBeReadIsWarnedOnce(t *testing.T) {
 	}
 }
 
+func TestADrainedFileWhoseDirectoryIsAFileNowIsForgottenAsGone(t *testing.T) {
+	// Arrange.
+	h := newHarness(t, &fakeStore{})
+	spool := drainedSpoolBesideAnOpenRun(t, h)
+	target := h.sc.dormant[spool]
+	fileInPlaceOf(t, filepath.Dir(spool))
+
+	// Act.
+	h.sc.admits(target)
+
+	// Assert.
+	h.requireNone(t, "watch-admit", "warn")
+	if at, dropped := h.sc.draining["session-1"].drained[spool]; dropped {
+		t.Fatalf("the drop is still on record as %+v, want it forgotten with the file", at)
+	}
+}
+
+func TestAWatchedFileWhoseDirectoryIsAFileNowIsOwedNothing(t *testing.T) {
+	// Arrange.
+	h := newHarness(t, &fakeStore{})
+	path := h.transcript(t, "sess-1", promptLine)
+	h.begin(t)
+	fileInPlaceOf(t, filepath.Dir(path))
+
+	// Act.
+	at, drained := h.sc.drained(path, h.sc.watchers[path], h.sc.now())
+
+	// Assert.
+	if at != nil || !drained {
+		t.Fatalf("drained = %+v, %t, want a gone file dropped with no standing", at, drained)
+	}
+	h.requireNone(t, "watch-drop", "warn")
+}
+
 func TestADrainedFileReadableAgainAndUnchangedStaysDropped(t *testing.T) {
 	// Arrange: the drop is still on record after a check that failed.
 	h := newHarness(t, &fakeStore{})

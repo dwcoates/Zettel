@@ -96,6 +96,23 @@ func TestHeld(t *testing.T) {
 	}
 }
 
+func TestALockBeneathAFileIsNotHeld(t *testing.T) {
+	// Arrange: the lock's directory is a file.
+	dir := filepath.Join(t.TempDir(), "locks")
+	if err := os.WriteFile(dir, nil, 0o600); err != nil {
+		t.Fatalf("creating %s: %v", dir, err)
+	}
+	path := filepath.Join(dir, "workspace-k.lock")
+
+	// Act.
+	held, errs := Held([]string{path})
+
+	// Assert.
+	if locked, answered := held[path]; errs[path] != nil || !answered || locked {
+		t.Fatalf("Held(%s) = %t (answered %t), %v; want a lock nobody can hold", path, locked, answered, errs[path])
+	}
+}
+
 func TestTheProbeDoesNotTakeTheLock(t *testing.T) {
 	// Arrange.
 	path := filepath.Join(t.TempDir(), "workspace-k.lock")

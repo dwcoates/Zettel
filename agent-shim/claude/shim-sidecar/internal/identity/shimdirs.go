@@ -239,7 +239,7 @@ func (i *Index) stampsOf(dir string) (own, links filestamp.Stamp, err error) {
 // at the path, which is not an error.
 func (i *Index) stampOf(path string) (filestamp.Stamp, error) {
 	info, err := i.files.Stat(path)
-	if disk.Gone(err) || err == nil && !info.IsDir() {
+	if disk.NoDir(info, err) {
 		return filestamp.Stamp{}, nil
 	}
 	if err != nil {

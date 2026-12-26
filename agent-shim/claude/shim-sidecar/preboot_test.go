@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	conversationv1 "zettel/proto/conversation/v1"
@@ -36,11 +37,16 @@ func prebootHarness(t *testing.T, store *fakeStore) *harness {
 func TestAPreBootShellWithNoSpoolIsConcludedLostAtTheSweep(t *testing.T) {
 	cases := []struct {
 		name   string
-		output func(h *harness) string
+		output func(t *testing.T, h *harness) string
 	}{
-		{name: "the launch named no spool", output: func(*harness) string { return "" }},
-		{name: "the launch named a spool the boot wiped", output: func(h *harness) string {
+		{name: "the launch named no spool", output: func(*testing.T, *harness) string { return "" }},
+		{name: "the launch named a spool the boot wiped", output: func(_ *testing.T, h *harness) string {
 			return filepath.Join(h.spool, "claude-501", "proj", "sess", "tasks", "b1gone.output")
+		}},
+		{name: "the launch named a spool whose directory is a file now", output: func(t *testing.T, h *harness) string {
+			dir := filepath.Join(h.base, "plain")
+			h.write(t, dir, "")
+			return filepath.Join(dir, "b1gone.output")
 		}},
 	}
 	for _, tc := range cases {
@@ -48,7 +54,7 @@ func TestAPreBootShellWithNoSpoolIsConcludedLostAtTheSweep(t *testing.T) {
 			// Arrange
 			store := &fakeStore{}
 			h := prebootHarness(t, store)
-			h.sc.TaskSpawned("b1gone", "toolu_gone", "agent-1", tc.output(h), false, "/workspace", "workspace-id", "session-1", launchAt(beforeBoot))
+			h.sc.TaskSpawned("b1gone", "toolu_gone", "agent-1", tc.output(t, h), false, "/workspace", "workspace-id", "session-1", launchAt(beforeBoot))
 			h.sc.rescan()
 
 			// Act
@@ -158,6 +164,24 @@ func TestAPreBootShellAnotherFactEndsGetsNoLost(t *testing.T) {
 	}
 }
 
+func TestAPreBootShellWhoseNotificationWasRefusedIsConcludedLost(t *testing.T) {
+	// Arrange: the run's notification mints a terminal the store never accepts,
+	// so nothing but the pre-boot conclusion will end it.
+	store := &fakeStore{}
+	h := prebootHarness(t, store)
+	h.sc.TaskSpawned("b1refusednote", "toolu_refusednote", "agent-1", "", false, "/workspace", "workspace-id", "session-1", launchAt(beforeBoot))
+	h.sc.notified["b1refusednote"] = shellNotice{status: "completed", atMs: 1700, refused: true}
+	h.sc.rescan()
+
+	// Act
+	h.sc.concludePreBoot()
+
+	// Assert
+	if got := lostTerminalsFor(store.writes, "toolu_refusednote"); got != 1 {
+		t.Fatalf("LOST terminals = %d, want one for a run its notification can never end: %s", got, h.logText())
+	}
+}
+
 func TestAPreBootShellStaysHeldWhileTheStoreCannotSaySettled(t *testing.T) {
 	// Arrange
 	store := &fakeStore{settlementsFail: "disk I/O error"}
@@ -190,6 +214,78 @@ func TestAPreBootShellStaysHeldWhenItsTerminalIsNotCommitted(t *testing.T) {
 		t.Fatalf("held = %d, want the run held for the next sweep", len(h.sc.preBoot))
 	}
 	h.requireOnce(t, "preboot-run", "error")
+}
+
+func TestARefusedPreBootTerminalCostsNoOtherShellItsOwn(t *testing.T) {
+	runs := []string{"toolu_a", "toolu_b", "toolu_c", "toolu_d", "toolu_e"}
+	for _, defective := range []string{"toolu_a", "toolu_c", "toolu_e"} {
+		t.Run(defective, func(t *testing.T) {
+			// Arrange
+			store := &fakeStore{}
+			h := prebootHarness(t, store)
+			for i, run := range runs {
+				h.sc.TaskSpawned(fmt.Sprintf("b%d", i), run, "agent-1", "", false, "/workspace", "workspace-id", "session-1", launchAt(beforeBoot))
+			}
+			h.sc.rescan()
+			answerLostWrites(store, defective, "")
+
+			// Act
+			h.sc.concludePreBoot()
+			sent := len(store.writes)
+			h.sc.concludePreBoot()
+
+			// Assert
+			for _, run := range runs {
+				want := 1
+				if run == defective {
+					want = 0
+				}
+				if got := lostTerminalsFor(store.accepted(), run); got != want {
+					t.Errorf("LOST terminals stored for %s = %d, want %d", run, got, want)
+				}
+			}
+			if len(h.sc.preBoot) != 0 || len(store.writes) != sent {
+				t.Errorf("held = %d, writes of the second sweep = %d; want none of either", len(h.sc.preBoot), len(store.writes)-sent)
+			}
+			rec := h.requireOnce(t, "producer-defect", "error")
+			if got := ctxString(t, rec, "activity_id"); got != defective {
+				t.Errorf("activity_id = %q, want the refused run %q", got, defective)
+			}
+			if ids, ok := rec.Context["write_ids"].([]any); !ok || len(ids) != 1 {
+				t.Errorf("write_ids = %v, want the refused terminal's", rec.Context["write_ids"])
+			}
+		})
+	}
+}
+
+func TestAStorageFailureAfterARefusedPreBootTerminalHoldsOnlyTheUnwrittenShells(t *testing.T) {
+	// Arrange: the batch is refused for toolu_a, and the store then fails on the
+	// half that holds toolu_c and toolu_d.
+	store := &fakeStore{}
+	h := prebootHarness(t, store)
+	for i, run := range []string{"toolu_a", "toolu_b", "toolu_c", "toolu_d"} {
+		h.sc.TaskSpawned(fmt.Sprintf("b%d", i), run, "agent-1", "", false, "/workspace", "workspace-id", "session-1", launchAt(beforeBoot))
+	}
+	h.sc.rescan()
+	answerLostWrites(store, "toolu_a", "toolu_d")
+
+	// Act
+	h.sc.concludePreBoot()
+
+	// Assert
+	if got := lostTerminalsFor(store.accepted(), "toolu_b"); got != 1 {
+		t.Errorf("LOST terminals stored for toolu_b = %d, want 1", got)
+	}
+	_, heldC := h.sc.preBoot["toolu_c"]
+	_, heldD := h.sc.preBoot["toolu_d"]
+	if len(h.sc.preBoot) != 2 || !heldC || !heldD {
+		t.Errorf("held = %v, want toolu_c and toolu_d alone", h.sc.preBoot)
+	}
+	h.requireOnce(t, "producer-defect", "error")
+	rec := h.requireOnce(t, "preboot-run", "error")
+	if want := "2 pre-boot shell LOST terminal(s) were not committed"; !strings.Contains(rec.Message, want) {
+		t.Errorf("message = %q, want it to count the two still held", rec.Message)
+	}
 }
 
 func TestPreBootSettlementsAreAskedInBatches(t *testing.T) {

@@ -188,6 +188,26 @@ func (r *RunOutput) Absorb(ctx *Context, at int64, raw []byte) error {
 	return nil
 }
 
+// ResumeOutput makes a handler that has read nothing of the run's file, because
+// this process joined it at offset `through`, hold what the file says before
+// that offset, and stand at the coordinates a handler that read it would. A
+// handler that has read a batch already holds it, and is left alone.
+//
+// It answers an error only when the file could not be read, and then the handler
+// is as unread as it was.
+func (r *RunOutput) ResumeOutput(ctx *Context, through int64) error {
+	if r.read || through == 0 {
+		return nil
+	}
+	if err := r.reseed(ctx, through); err != nil {
+		return err
+	}
+	r.read = true
+	r.through = through
+	r.coords = fileCoords{Path: ctx.Path, FileID: ctx.FileID, Offset: through}
+	return nil
+}
+
 // reseed rebuilds the window from the file's first `at` bytes: the window is a
 // pure function of the file's prefix, so reading that prefix again is what
 // makes a restarted or re-read tail identical to the one it supersedes.

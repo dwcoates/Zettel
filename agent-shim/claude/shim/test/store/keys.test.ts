@@ -74,6 +74,16 @@ describe("resumedRunUpsertKey", () => {
   });
 });
 
+describe("subagentRunUpsertKey", () => {
+  it.each([
+    { name: "a spawn's run under the spawn's own unit", resumed: false, key: "activity:toolu_call" },
+    { name: "a resumed run apart from the send's card", resumed: true, key: "resumed-run:toolu_call" },
+  ])("files $name", ({ resumed, key }) => {
+    // Act, Assert.
+    expect(keys.subagentRunUpsertKey(activityId("toolu_call"), resumed)).toBe(key);
+  });
+});
+
 describe("promptUpsertKey", () => {
   it("keys the one served prompt row by its daemon-minted turn id", () => {
     // Arrange.

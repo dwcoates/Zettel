@@ -9,6 +9,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	conversationv1 "zettel/proto/conversation/v1"
 	storev1 "zettel/proto/store/v1"
+	"zettel/protohelpers/storewrite"
 	"zettel/shim-store/internal/logging"
 )
 
@@ -1107,6 +1108,9 @@ func validateCursorState(c *storev1.CursorState) error {
 	if c.GetOffset() < 0 {
 		return invalidFieldf("cursor_advance.offset", "cursor_advance.offset is negative (file_id=%q offset=%d)", c.GetFileId(), c.GetOffset())
 	}
+	if ref := storewrite.ValidateCursorKeepalive(c, "cursor_advance"); ref != nil {
+		return invalidSitef(ref.Site, ref.Field, "%s", ref.Detail)
+	}
 	return validateCursorConversion(c)
 }
 
@@ -1153,6 +1157,11 @@ func (d *DB) upsertCursor(ctx context.Context, tx *sql.Tx, c *storev1.CursorStat
 	  ON CONFLICT(file_id) DO UPDATE SET
 	    path = excluded.path, offset = excluded.offset,
 	    carry = excluded.carry, updated_at_ms = excluded.updated_at_ms`
+	// BEFORE THE OFFSET MOVES, because it is judged against the offset the
+	// cursor has until now.
+	if err := d.carryCursorKeepalive(ctx, tx, c); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, upsertSQL, c.GetFileId(), c.GetPath(), c.GetOffset(), c.GetCarry(), now); err != nil {
 		return storagef(err, "advancing cursor file_id=%q", c.GetFileId())
 	}
@@ -1166,6 +1175,9 @@ func (d *DB) upsertCursor(ctx context.Context, tx *sql.Tx, c *storev1.CursorStat
 	if _, err := tx.ExecContext(ctx, upsertConversionSQL, c.GetFileId(), c.GetConversion().GetVersion(), through); err != nil {
 		return storagef(err, "recording the conversion of cursor file_id=%q", c.GetFileId())
 	}
+	if err := storeCursorKeepalive(ctx, tx, c); err != nil {
+		return err
+	}
 	offset := c.GetOffset()
 	d.log.LogVerbose(logging.Fields{
 		Operation: "store.db.write-batch", Table: "cursor", FileID: c.GetFileId(), Path: c.GetPath(), Offset: &offset,
@@ -1176,10 +1188,13 @@ func (d *DB) upsertCursor(ctx context.Context, tx *sql.Tx, c *storev1.CursorStat
 
 // upsertConversionSQL binds (file id, conversion version, healing_through or
 // NULL). At package scope so the suite EXPLAINs the production text.
+// An advance that leaves the conversion as it stands, which is nearly every one,
+// writes no page of this table.
 const upsertConversionSQL = `INSERT INTO cursor_conversion (file_id, version, healing_through)
   VALUES (?, ?, ?)
   ON CONFLICT(file_id) DO UPDATE SET
-    version = excluded.version, healing_through = excluded.healing_through`
+    version = excluded.version, healing_through = excluded.healing_through
+  WHERE version IS NOT excluded.version OR healing_through IS NOT excluded.healing_through`
 
 // fileTerminalHeld reports whether r is a stream-plane bash TERMINAL arriving
 // at a row that already holds a file-plane terminal. That is the one

@@ -238,12 +238,18 @@ func (d *DB) Cursors(ctx context.Context, fileID *string) ([]*storev1.CursorStat
 	for rows.Next() {
 		c := &storev1.CursorState{}
 		var carry []byte
-		var version, through sql.NullInt64
-		if err := rows.Scan(&c.FileId, &c.Path, &c.Offset, &carry, &version, &through); err != nil {
+		var version, through, keepaliveThrough sql.NullInt64
+		var keepaliveLines []byte
+		if err := rows.Scan(&c.FileId, &c.Path, &c.Offset, &carry, &version, &through, &keepaliveThrough, &keepaliveLines); err != nil {
 			return nil, d.refuse(base, storagef(err, "scanning a cursor row"))
 		}
 		c.Carry = carry
 		c.Conversion = cursorConversion(version, through)
+		if keepaliveThrough.Valid {
+			if c.Keepalive, err = servedCursorKeepalive(keepaliveLines); err != nil {
+				return nil, d.refuse(base, storagef(err, "decoding the keep-alive lines of cursor file_id=%q", c.GetFileId()))
+			}
+		}
 		out = append(out, c)
 	}
 	if err := rows.Err(); err != nil {
@@ -255,10 +261,15 @@ func (d *DB) Cursors(ctx context.Context, fileID *string) ([]*storev1.CursorStat
 	return out, nil
 }
 
-// cursorsSQL is the cursor listing with its conversion bookkeeping. The WHERE
-// and ORDER BY clauses are appended by Cursors.
-const cursorsSQL = `SELECT c.file_id, c.path, c.offset, c.carry, v.version, v.healing_through
-  FROM cursor c LEFT JOIN cursor_conversion v ON v.file_id = c.file_id`
+// cursorsSQL is the cursor listing with its conversion bookkeeping and its
+// keep-alive lines. The WHERE and ORDER BY clauses are appended by Cursors.
+//
+// THE LINES ARE JOINED ONLY WHERE THEY ARE COMPLETE TO THE CURSOR'S OFFSET
+// (cursorkeepalive.go), so a set that lacks any line is never read at all.
+const cursorsSQL = `SELECT c.file_id, c.path, c.offset, c.carry, v.version, v.healing_through, t.through, k.lines
+  FROM cursor c LEFT JOIN cursor_conversion v ON v.file_id = c.file_id
+  LEFT JOIN cursor_keepalive_through t ON t.file_id = c.file_id AND t.through = c.offset
+  LEFT JOIN cursor_keepalive k ON k.file_id = t.file_id`
 
 // cursorConversion rebuilds a cursor's CursorConversion from its row, or nil
 // for a cursor stored before conversion versions existed.

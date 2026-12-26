@@ -464,6 +464,118 @@ func TestPrimeReturnsAPrefixReadFailure(t *testing.T) {
 	}
 }
 
+// ---- the keep-alive prime from the stated lines ----
+
+// ordinaryPrompt is a turn of a person's own, chained onto the keep-alive.
+const ordinaryPrompt = `{"type":"user","uuid":"q-1","parentUuid":"k-2","promptId":"p-q","isSidechain":false,"entrypoint":"sdk-cli",` +
+	`"timestamp":"2026-07-21T20:14:07.040Z","message":{"role":"user","content":[{"type":"text","text":"a question"}]}}`
+
+// linesIn reads the line that begins at an offset of text.
+func linesIn(text string) func(int64) ([]byte, error) {
+	return func(offset int64) ([]byte, error) {
+		rest := text[offset:]
+		return []byte(rest[:strings.IndexByte(rest, '\n')+1]), nil
+	}
+}
+
+func TestAHandlerPrimedFromTheStatedLinesStoresNothingOfTheKeepalive(t *testing.T) {
+	// Arrange.
+	h := NewSessionTranscriptHandler(testLogger(t))
+	ctx := sessionContext("/p/s.jsonl", "s")
+	prefix := ordinaryPrompt + "\n" + keepalivePrompt + "\n"
+	if err := h.PrimeLines([]int64{int64(len(ordinaryPrompt) + 1)}, linesIn(prefix), ctx); err != nil {
+		t.Fatalf("PrimeLines: %v", err)
+	}
+
+	// Act.
+	entries := h.Handle(framesAt(t, int64(len(prefix)), keepaliveReply), ctx)
+
+	// Assert.
+	if len(entries) != 0 {
+		t.Fatalf("entries = %d, want 0: the reply belongs to the keep-alive the stated line opened", len(entries))
+	}
+}
+
+func TestPrimeLinesReportsALineThatIsNoKeepalivesAsAStatedLineError(t *testing.T) {
+	// Arrange.
+	h := NewSessionTranscriptHandler(testLogger(t))
+	text := keepalivePrompt + "\n" + ordinaryPrompt + "\n"
+	wrong := int64(len(keepalivePrompt) + 1)
+
+	// Act.
+	err := h.PrimeLines([]int64{0, wrong}, linesIn(text), sessionContext("/p/s.jsonl", "s"))
+
+	// Assert.
+	var impossible *tail.StatedLineError
+	if !errors.As(err, &impossible) || impossible.Offset != wrong {
+		t.Fatalf("PrimeLines error = %v, want the line at %d refused", err, wrong)
+	}
+}
+
+func TestPrimeLinesReturnsAReadFailureAsItIs(t *testing.T) {
+	// Arrange.
+	h := NewSessionTranscriptHandler(testLogger(t))
+
+	// Act.
+	err := h.PrimeLines([]int64{0}, func(int64) ([]byte, error) { return nil, errPrime }, sessionContext("/p/s.jsonl", "s"))
+
+	// Assert.
+	var impossible *tail.StatedLineError
+	if !errors.Is(err, errPrime) || errors.As(err, &impossible) {
+		t.Fatalf("PrimeLines error = %v, want the read failure and no claim about the line", err)
+	}
+}
+
+func TestTheHandlerNamesTheKeepaliveLinesItMeets(t *testing.T) {
+	text := ordinaryPrompt + "\n" + keepalivePrompt + "\n" + keepaliveReply + "\n"
+	first := int64(len(ordinaryPrompt) + 1)
+	want := []int64{first, first + int64(len(keepalivePrompt)+1)}
+	cases := []struct {
+		name string
+		meet func(t *testing.T, h *SessionTranscriptHandler, ctx *Context)
+	}{
+		{name: "in a batch", meet: func(t *testing.T, h *SessionTranscriptHandler, ctx *Context) {
+			h.Handle(framesFrom(t, text), ctx)
+		}},
+		{name: "in the prefix", meet: func(t *testing.T, h *SessionTranscriptHandler, ctx *Context) {
+			if err := h.Prime(strings.NewReader(text), ctx); err != nil {
+				t.Fatalf("Prime: %v", err)
+			}
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			h := NewSessionTranscriptHandler(testLogger(t))
+			ctx := sessionContext("/p/s.jsonl", "s")
+
+			// Act.
+			tc.meet(t, h, ctx)
+
+			// Assert.
+			if !slices.Equal(ctx.KeepaliveLines, want) {
+				t.Fatalf("lines named = %v, want %v", ctx.KeepaliveLines, want)
+			}
+		})
+	}
+}
+
+func TestARestartedHandlerForgetsTheKeepalive(t *testing.T) {
+	// Arrange.
+	h := NewSessionTranscriptHandler(testLogger(t))
+	ctx := sessionContext("/p/s.jsonl", "s")
+	h.Handle(framesFrom(t, keepalivePrompt), ctx)
+
+	// Act.
+	h.Restart()
+	entries := h.Handle(framesFrom(t, keepaliveReply), ctx)
+
+	// Assert.
+	if len(entries) == 0 {
+		t.Fatal("entries = 0, want the reply converted: the file it is in never held the prompt")
+	}
+}
+
 // notification is a task notification the old conversion minted a prompt for;
 // the current one never does.
 const notification = `{"type":"user","uuid":"n-1","isSidechain":false,"entrypoint":"cli","origin":{"kind":"task-notification"},` +

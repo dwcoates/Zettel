@@ -11,7 +11,7 @@ import { logRecordsSince, logSinkMark } from "../log-records.js";
 import { create } from "@bufbuild/protobuf";
 import { conversationv1, storev1 } from "../../src/proto.js";
 import { createStoreClient, type StoreClient } from "../../src/store/client.js";
-import { producerId } from "../../src/store/keys.js";
+import { producerId, subagentRunUpsertKey } from "../../src/store/keys.js";
 import { PersistenceError, type PersistEntry } from "../../src/store/persistence.js";
 import {
   closingAbandonedAsk,
@@ -22,17 +22,20 @@ import {
   bashUnitsWithoutCommand,
   createReconciler,
   findAnnouncedKind,
+  findRunItem,
   groupRunsByOwner,
   ownedRunsOf,
   revivalFate,
   findUnit,
   holdsUnitRow,
   reconciledCoordinate,
+  recordedSubagentRun,
   resumedAgentAnnouncement,
   resumedRecipient,
   stoppedBashTerminal,
 } from "../../src/store/reconcile.js";
 import { detachedWorkKind } from "../../src/convert/detached.js";
+import { subagentId } from "../../src/convert/ids.js";
 import { createPersistence } from "../../src/store/writer.js";
 import { startFakeStore, type FakeStore } from "../fakes/store-server.js";
 import { agent, readEntry, socketPathForTest, spawnEntry, unit } from "./persistence-fixtures.js";
@@ -94,6 +97,65 @@ function recordedSpawnBeat(): conversationv1.AgentSubagent {
         prompt: create(conversationv1.AgentSubagentPromptSchema, { text: "keep going" }),
       }),
     },
+  });
+}
+
+/** RUN's own announcement, naming the agent its spawn mints. */
+function spawnAnnouncement(): conversationv1.HistoryEntryAt {
+  return create(conversationv1.HistoryEntryAtSchema, {
+    at: create(conversationv1.HistoryPointerSchema, { value: "2" }),
+    entry: create(conversationv1.HistoryEntrySchema, {
+      entry: {
+        case: "agentFrame",
+        value: create(conversationv1.AgentFrameSchema, {
+          agentId: BOOK,
+          result: {
+            case: "detachedWork",
+            value: create(conversationv1.AgentDetachedWorkSchema, {
+              work: create(conversationv1.DetachedWorkIdSchema, { value: RUN.value }),
+              kind: detachedWorkKind({ kind: "subagent", agent: subagentId(RUN.value), commission: undefined }),
+            }),
+          },
+        }),
+      },
+    }),
+  });
+}
+
+/** The closing of RUN over a book whose one row of it is `recorded`, as the engine makes it. */
+function closeRecorded(
+  plane: Awaited<ReturnType<typeof reconciler>>["reconciler"],
+  recorded: conversationv1.AgentSubagent,
+): PersistEntry {
+  const book = [
+    create(conversationv1.HistoryEntryAtSchema, {
+      at: create(conversationv1.HistoryPointerSchema, { value: "1" }),
+      entry: create(conversationv1.HistoryEntrySchema, {
+        entry: {
+          case: "agentFrame",
+          value: create(conversationv1.AgentFrameSchema, {
+            agentId: BOOK,
+            result: {
+              case: "update",
+              value: create(conversationv1.AgentUpdateSchema, {
+                update: {
+                  case: "activity",
+                  value: create(conversationv1.AgentActivitySchema, {
+                    activityId: RUN,
+                    item: { case: "subagent", value: recorded },
+                  }),
+                },
+              }),
+            },
+          }),
+        },
+      }),
+    }),
+  ];
+  const run = recordedSubagentRun(book, RUN);
+  return plane.closingSubagentTerminal(BOOK, RUN, subagentRunUpsertKey(RUN, run.resumed), {
+    agent: run.agent ?? subagentId(RUN.value),
+    prompt: run.prompt,
   });
 }
 
@@ -545,7 +607,7 @@ describe("closingAgentTerminal", () => {
   it("closes the SPAWN unit too, since the spawn bubble is a second row", async () => {
     const { reconciler: plane } = await reconciler("close-spawn");
 
-    const entry = plane.closingSubagentTerminal(BOOK, RUN, recordedSpawnStart());
+    const entry = closeRecorded(plane, recordedSpawnStart());
 
     expect(closedSpawn(entry).cause.case).toBe("lost");
   });
@@ -553,7 +615,7 @@ describe("closingAgentTerminal", () => {
   it("restates the prompt the record holds for the spawn", async () => {
     const { reconciler: plane } = await reconciler("close-spawn-prompt");
 
-    const entry = plane.closingSubagentTerminal(BOOK, RUN, recordedSpawnStart());
+    const entry = closeRecorded(plane, recordedSpawnStart());
 
     expect(closedSpawn(entry).prompt?.description).toBe("tidy the docs");
   });
@@ -561,7 +623,7 @@ describe("closingAgentTerminal", () => {
   it("restates the created agent the recorded start names", async () => {
     const { reconciler: plane } = await reconciler("close-spawn-created");
 
-    const entry = plane.closingSubagentTerminal(BOOK, RUN, recordedSpawnStart());
+    const entry = closeRecorded(plane, recordedSpawnStart());
 
     expect(closedSpawn(entry).createdAgentId?.value).toBe("agent-created");
   });
@@ -569,7 +631,7 @@ describe("closingAgentTerminal", () => {
   it("restates the minting rule's created agent when the record holds only a running beat", async () => {
     const { reconciler: plane } = await reconciler("close-spawn-beat");
 
-    const entry = plane.closingSubagentTerminal(BOOK, RUN, recordedSpawnBeat());
+    const entry = closeRecorded(plane, recordedSpawnBeat());
 
     expect(closedSpawn(entry).createdAgentId?.value).toBe(RUN.value);
   });
@@ -577,15 +639,40 @@ describe("closingAgentTerminal", () => {
   it("restates the beat's prompt when the record holds only a running beat", async () => {
     const { reconciler: plane } = await reconciler("close-spawn-beat-prompt");
 
-    const entry = plane.closingSubagentTerminal(BOOK, RUN, recordedSpawnBeat());
+    const entry = closeRecorded(plane, recordedSpawnBeat());
 
     expect(closedSpawn(entry).prompt?.text).toBe("keep going");
+  });
+
+  it("closes the row it is told to, under one deterministic source", async () => {
+    // Arrange.
+    const { reconciler: plane } = await reconciler("close-spawn-key");
+
+    // Act.
+    const entry = plane.closingSubagentTerminal(BOOK, RUN, "resumed-run:toolu_send", {
+      agent: agent("agent-resumed"),
+      prompt: undefined,
+    });
+
+    // Assert.
+    expect([entry.upsertKey, entry.source.vendorUuid]).toEqual(["resumed-run:toolu_send", `reconcile:${RUN.value}`]);
+  });
+
+  it("restates an empty prompt when the record states none", async () => {
+    // Arrange.
+    const { reconciler: plane } = await reconciler("close-spawn-no-prompt");
+
+    // Act.
+    const entry = plane.closingSubagentTerminal(BOOK, RUN, "activity:run", { agent: agent("a"), prompt: undefined });
+
+    // Assert.
+    expect(closedSpawn(entry).prompt?.text).toBe("");
   });
 
   it("stamps the closed spawn unit with the stands-alone contract", async () => {
     const { reconciler: plane } = await reconciler("close-spawn-contract");
 
-    const entry = plane.closingSubagentTerminal(BOOK, RUN, recordedSpawnStart());
+    const entry = closeRecorded(plane, recordedSpawnStart());
 
     const frame = entry.item.kind === "frame" ? entry.item.frame : undefined;
     const activity = (frame?.result.value as conversationv1.AgentUpdate).update
@@ -1093,6 +1180,15 @@ describe("the unit's own row beside the run a send resumed", () => {
   const beat = (): conversationv1.HistoryEntryAt =>
     subagentRow("3", { case: "update", value: create(conversationv1.AgentSubagentUpdateSchema, {}) });
 
+  const beatNaming = (created: string): conversationv1.HistoryEntryAt =>
+    subagentRow("3", {
+      case: "update",
+      value: create(conversationv1.AgentSubagentUpdateSchema, {
+        createdAgentId: agent(created),
+        prompt: create(conversationv1.AgentSubagentPromptSchema, { text: "the beat's prompt" }),
+      }),
+    });
+
   const settledNaming = (created: string): conversationv1.HistoryEntryAt =>
     subagentRow("3", {
       case: "success",
@@ -1116,15 +1212,34 @@ describe("the unit's own row beside the run a send resumed", () => {
       }),
     });
 
-  /** The handle's own announcement, naming `named` as the agent it runs. */
-  const announcing = (named: string): conversationv1.HistoryEntryAt =>
+  /** The handle's own announcement, stating `kind`. */
+  const announcingKind = (kind: conversationv1.DetachedWorkKind): conversationv1.HistoryEntryAt =>
     frameAt("2", {
       case: "detachedWork",
       value: create(conversationv1.AgentDetachedWorkSchema, {
         work: create(conversationv1.DetachedWorkIdSchema, { value: SEND.value }),
-        kind: detachedWorkKind({ kind: "subagent", agent: agent(named), commission: undefined }),
+        kind,
       }),
     });
+
+  /** The handle's own announcement, naming `named` as the agent it runs. */
+  const announcing = (named: string, commission?: string): conversationv1.HistoryEntryAt =>
+    announcingKind(
+      detachedWorkKind({
+        kind: "subagent",
+        agent: agent(named),
+        commission:
+          commission === undefined ? undefined : create(conversationv1.AgentSubagentPromptSchema, { text: commission }),
+      }),
+    );
+
+  /** An announcement of a subagent that names no agent. */
+  const announcingNobody = (): conversationv1.HistoryEntryAt =>
+    announcingKind(
+      create(conversationv1.DetachedWorkKindSchema, {
+        kind: { case: "subagent", value: create(conversationv1.DetachedWorkKindSubagentSchema, {}) },
+      }),
+    );
 
   const cases: readonly {
     readonly name: string;
@@ -1134,7 +1249,11 @@ describe("the unit's own row beside the run a send resumed", () => {
   }[] = [
     { name: "a run's beat served before the send", book: [beat(), sendRow()], own: "sendMessage", settled: true },
     { name: "a beat alone, which nothing shows to be a run's", book: [beat()], own: "subagent", settled: true },
-    { name: "a settle stating an agent the minting rule would not", book: [settledNaming("toolu_spawn")], own: "subagent", settled: true },
+    { name: "a settle naming another agent, with no announcement in the pages", book: [settledNaming("toolu_spawn")], own: undefined, settled: false },
+    { name: "a beat naming another agent, with no announcement in the pages", book: [beatNaming("toolu_spawn")], own: undefined, settled: false },
+    { name: "a beat naming the unit's own agent, with no announcement in the pages", book: [beatNaming("toolu_send")], own: "subagent", settled: true },
+    { name: "a row naming another agent whose announcement names the unit", book: [beatNaming("toolu_spawn"), announcing("toolu_send")], own: "subagent", settled: true },
+    { name: "a row naming another agent whose announcement names no agent", book: [beatNaming("toolu_spawn"), announcingNobody()], own: "subagent", settled: true },
     { name: "a run's beat whose announcement names the agent it resumed", book: [beat(), announcing("toolu_spawn")], own: undefined, settled: false },
     { name: "a run's settle whose announcement names the agent it resumed", book: [settledNaming("toolu_spawn"), announcing("toolu_spawn")], own: undefined, settled: false },
     { name: "a spawn's beat whose announcement names the unit", book: [beat(), announcing("toolu_send")], own: "subagent", settled: true },
@@ -1155,6 +1274,51 @@ describe("the unit's own row beside the run a send resumed", () => {
     it(`${testCase.settled ? "holds" : "does not yet hold"} the unit's own row, given ${testCase.name}`, () => {
       // Act, Assert.
       expect(holdsUnitRow(testCase.book, SEND)).toBe(testCase.settled);
+    });
+  }
+
+  // What the closing of the run behind the handle reads out of the same book.
+  const runs: readonly {
+    readonly name: string;
+    readonly book: readonly conversationv1.HistoryEntryAt[];
+    readonly resumed: boolean;
+    readonly agent: string | undefined;
+    readonly prompt: string | undefined;
+  }[] = [
+    { name: "a send with no row of its run", book: [sendRow()], resumed: true, agent: undefined, prompt: undefined },
+    { name: "a send and an announcement naming the agent", book: [announcing("toolu_spawn", "commissioned"), sendRow()], resumed: true, agent: "toolu_spawn", prompt: "commissioned" },
+    { name: "a send and an announcement naming the send itself", book: [announcing("toolu_send"), sendRow()], resumed: true, agent: undefined, prompt: undefined },
+    { name: "a send and its run's beat", book: [beatNaming("toolu_spawn"), sendRow()], resumed: true, agent: "toolu_spawn", prompt: "the beat's prompt" },
+    { name: "a run's beat over an announcement naming the agent and another prompt", book: [beatNaming("toolu_spawn"), announcing("toolu_spawn", "commissioned"), sendRow()], resumed: true, agent: "toolu_spawn", prompt: "the beat's prompt" },
+    { name: "a beat naming no agent beside an announcement that does", book: [beat(), announcing("toolu_spawn", "commissioned")], resumed: true, agent: "toolu_spawn", prompt: "commissioned" },
+    { name: "a run's beat in a book that ends with no announcement", book: [beatNaming("toolu_spawn")], resumed: true, agent: "toolu_spawn", prompt: "the beat's prompt" },
+    { name: "an announcement alone naming another agent", book: [announcing("toolu_spawn")], resumed: true, agent: "toolu_spawn", prompt: undefined },
+    { name: "an announcement alone naming the unit's agent", book: [announcing("toolu_send", "commissioned")], resumed: false, agent: "toolu_send", prompt: "commissioned" },
+    { name: "an announcement alone naming no agent", book: [announcingNobody()], resumed: false, agent: undefined, prompt: undefined },
+    { name: "a spawn's beat naming no agent", book: [beat()], resumed: false, agent: undefined, prompt: undefined },
+    { name: "a spawn's start", book: [startNaming("toolu_send")], resumed: false, agent: "toolu_send", prompt: undefined },
+  ];
+
+  for (const testCase of runs) {
+    it(`reads the subagent run behind the handle, given ${testCase.name}`, () => {
+      // Act.
+      const run = recordedSubagentRun(testCase.book, SEND);
+
+      // Assert.
+      expect([run.resumed, run.agent?.value, run.prompt?.text]).toEqual([testCase.resumed, testCase.agent, testCase.prompt]);
+    });
+  }
+
+  const ranAs: readonly { readonly name: string; readonly book: readonly conversationv1.HistoryEntryAt[]; readonly item: string | undefined }[] = [
+    { name: "the unit's own row beside the run's", book: [beatNaming("toolu_spawn"), sendRow()], item: "sendMessage" },
+    { name: "the resumed run's row alone", book: [beatNaming("toolu_spawn")], item: "subagent" },
+    { name: "no row of the handle", book: [announcing("toolu_spawn")], item: undefined },
+  ];
+
+  for (const testCase of ranAs) {
+    it(`judges where the run ran by ${testCase.item ?? "nothing"}, given ${testCase.name}`, () => {
+      // Act, Assert.
+      expect(findRunItem(testCase.book, SEND)?.case).toBe(testCase.item);
     });
   }
 
@@ -1298,8 +1462,8 @@ describe("announceLiveWork for the non-shell kinds", () => {
       }),
     });
 
-    // Act.
-    const kind = announceLiveWork([entry], [HANDLE], BOOK)[0]?.kind?.kind;
+    // Act: the announcement is what shows the row to be the spawn's own.
+    const kind = announceLiveWork([entry, spawnAnnouncement()], [HANDLE], BOOK)[0]?.kind?.kind;
 
     // Assert.
     expect(kind?.case === "subagent" ? kind.value.agentId?.value : "").toBe("toolu_spawn");
@@ -1461,8 +1625,8 @@ describe("announceLiveWork for a unit whose row moved past its start", () => {
       }),
     };
 
-    // Act.
-    const work = startOf(announceLiveWork([recordedAt(settled)], [HANDLE], BOOK));
+    // Act: the announcement is what shows the row to be the spawn's own.
+    const work = startOf(announceLiveWork([recordedAt(settled), spawnAnnouncement()], [HANDLE], BOOK));
 
     // Assert.
     const start = work?.case === "subagent" && work.value.result.case === "start" ? work.value.result.value : undefined;

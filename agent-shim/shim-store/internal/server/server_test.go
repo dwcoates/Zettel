@@ -2469,6 +2469,42 @@ func TestGetRunSettlementsServesEachSettledRunWithItsEndInstant(t *testing.T) {
 	}
 }
 
+func TestGetRunSettlementsSaysWhatEachEndingRestsOn(t *testing.T) {
+	tests := []struct {
+		name         string
+		ending       db.RunEnding
+		wantEvidence bool
+		wantLost     bool
+	}{
+		{name: "on evidence", ending: db.RunEndingOnEvidence, wantEvidence: true},
+		{name: "lost", ending: db.RunEndingLost, wantLost: true},
+		{name: "a terminal the store could not read states neither", ending: db.RunEndingUnread},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			// Arrange.
+			store := newFakeStore()
+			store.settled = []db.SettledRun{{RunID: "toolu_1", EndedAtMs: 42, Ending: test.ending}}
+			h := newHarness(t, store, 0)
+
+			// Act.
+			res, err := h.client.GetRunSettlements(context.Background(), connect.NewRequest(settlementsRequest()))
+
+			// Assert.
+			if err != nil {
+				t.Fatalf("GetRunSettlements = %v, want nil", err)
+			}
+			settled := res.Msg.GetSuccess().GetSettled()
+			if len(settled) != 1 {
+				t.Fatalf("settled = %v, want one run", settled)
+			}
+			if evidence, lost := settled[0].GetOnEvidence() != nil, settled[0].GetLost() != nil; evidence != test.wantEvidence || lost != test.wantLost {
+				t.Errorf("ending = %v, want on_evidence %v and lost %v", settled[0].GetEnding(), test.wantEvidence, test.wantLost)
+			}
+		})
+	}
+}
+
 func TestGetRunSettlementsServesAnEmptySuccessWhenNothingSettled(t *testing.T) {
 	// Arrange.
 	store := newFakeStore()

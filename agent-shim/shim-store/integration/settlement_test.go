@@ -63,6 +63,32 @@ func bashLostFrame() *conversationv1.AgentBash {
 	}}}
 }
 
+func TestALostRunIsAnsweredLostUntilItsEndingArrives(t *testing.T) {
+	// Arrange.
+	store := startStore(t, storeOptions{})
+	ctx, cancel := callContext(t)
+	defer cancel()
+	cli := store.client()
+	sidecar := fileProducer(cli)
+	sidecar.write(ctx, t,
+		sidecar.agentEntry("w-quiet-lost", "bash:run-quiet:terminal", bashRun(nil, "run-quiet", bashLostFrame())))
+
+	// Act.
+	before := runSettlements(ctx, t, cli, "run-quiet")
+	sidecar.write(ctx, t,
+		sidecar.agentEntry("w-quiet-end", "bash:run-quiet:terminal", bashRun(nil, "run-quiet", bashSuccess("make", 0))))
+	after := runSettlements(ctx, t, cli, "run-quiet")
+
+	// Assert.
+	if len(before) != 1 || before[0].GetLost() == nil {
+		t.Errorf("before its ending arrived = %v, want lost", before)
+	}
+	if len(after) != 1 || after[0].GetOnEvidence() == nil {
+		t.Errorf("after its ending arrived = %v, want on_evidence", after)
+	}
+	store.assertNoErrorRecords()
+}
+
 func TestALostTerminalOverAnEndedRunIsRefusedAndRecordedOnceAtError(t *testing.T) {
 	// Arrange: the run ended on its spool's own terminator.
 	store := startStore(t, storeOptions{})

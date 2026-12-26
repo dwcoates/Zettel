@@ -542,7 +542,7 @@ func TestATerminalForAReadSpoolIsIdentifiedByTheFileItWasReadFrom(t *testing.T) 
 	// Assert.
 	want := convert.WriteID(convert.Attribution{
 		FileID: ctx.FileID, Offset: ctx.BytesObserved,
-	}, "bash_terminal")
+	}, "bash_lost")
 	if got := entries[0].GetWriteId(); got != want {
 		t.Fatalf("write id = %q, want the digest of the coordinates it was read at (%q)", got, want)
 	}

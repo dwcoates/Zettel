@@ -15,7 +15,7 @@ import path from "node:path";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { logRecordsDuring, logRecordsSince, logSinkMark, untilLogged } from "../log-records.js";
 import { holds, untilPushed } from "../until-pushed.js";
-import { create } from "@bufbuild/protobuf";
+import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { Code } from "@connectrpc/connect";
 import { conversationv1, shimv1, storev1 } from "../../src/proto.js";
 import { recordAgentBinaryVersion, resetAgentBinaryVersionForTest } from "../../src/build-identity.js";
@@ -8885,6 +8885,41 @@ describe("GetLiveWork reconciliation", () => {
     expect(activity?.item.case === "monitor" ? activity.item.value.result.case : undefined).toBe("ended");
   });
 
+  it("closes an item its announcement states is a monitor with its ended arm, with no unit row in the book", async () => {
+    // Arrange.
+    const h = revivedOver("toolu_mon", [
+      recordedAnnouncement("toolu_mon", { case: "monitor", value: create(conversationv1.DetachedWorkKindMonitorSchema, {}) }),
+    ]);
+
+    // Act.
+    await started(h);
+
+    // Assert.
+    const closing = h.persistence.buffered.find((entry) => entry.upsertKey === "activity:toolu_mon");
+    const frame = closing?.item.kind === "frame" ? closing.item.frame : undefined;
+    const activity = frame?.result.case === "update" && frame.result.value.update.case === "activity" ? frame.result.value.update.value : undefined;
+    expect(activity?.item.case === "monitor" ? activity.item.value.result.case : activity?.item.case).toBe("ended");
+  });
+
+  it("records at ERROR a subagent run it closes though nothing in the book names its agent", async () => {
+    // Arrange.
+    const h = revivedOver("toolu_sub", [
+      recordedAnnouncement("toolu_sub", { case: "subagent", value: create(conversationv1.DetachedWorkKindSubagentSchema, {}) }),
+    ]);
+    const before = logSinkMark();
+
+    // Act.
+    await started(h);
+
+    // Assert.
+    const message =
+      "a live subagent run the record names no agent for is closed as its spawn's, under the agent the minting rule names";
+    expect([
+      logLevelFor(before, message),
+      h.persistence.buffered.some((entry) => entry.upsertKey === "activity:toolu_sub"),
+    ]).toEqual(["error", true]);
+  });
+
   it("closes an item its announcement states is a subagent, with no unit row in the book", async () => {
     // Arrange.
     const h = revivedOver("toolu_sub", [
@@ -8898,7 +8933,9 @@ describe("GetLiveWork reconciliation", () => {
     await started(h);
 
     // Assert.
-    expect(h.persistence.buffered.some((entry) => entry.upsertKey === "activity:toolu_sub")).toBe(true);
+    expect(
+      h.persistence.buffered.map((entry) => entry.upsertKey).filter((key) => key.endsWith(":toolu_sub")),
+    ).toEqual(["activity:toolu_sub"]);
   });
 
   it("leaves live an item its announcement states is a shell, with no unit row in the book", async () => {
@@ -18457,12 +18494,36 @@ describe("a subagent resumed by a send whose spawn this process never saw", () =
     await started(h);
 
     // Assert.
-    const closing = h.persistence.buffered.find((entry) => entry.upsertKey === "activity:toolu_send");
-    const frame = closing?.item.kind === "frame" ? closing.item.frame : undefined;
-    const activity = frame?.result.case === "update" && frame.result.value.update.case === "activity" ? frame.result.value.update.value : undefined;
-    const failure =
-      activity?.item.case === "subagent" && activity.item.value.result.case === "failure" ? activity.item.value.result.value : undefined;
+    const failure = runClosing(h);
     expect([failure?.cause.case, failure?.createdAgentId?.value]).toEqual(["lost", "toolu_spawn"]);
+  });
+
+  it("restates the commission the store holds when neither the run's row nor its announcement does", async () => {
+    // Arrange.
+    const h = restoredHarness();
+    h.persistence.vendorTasks.set(LOCATOR, {
+      kind: "found",
+      agent: SPAWN,
+      commission: create(conversationv1.AgentSubagentPromptSchema, { text: "sweep the docs" }),
+    });
+
+    // Act.
+    await started(h);
+
+    // Assert.
+    expect(runClosing(h)?.prompt?.text).toBe("sweep the docs");
+  });
+
+  it("leaves the send's own card alone when it closes the run the send resumed", async () => {
+    // Arrange.
+    const h = restoredHarness();
+    h.persistence.vendorTasks.set(LOCATOR, { kind: "found", agent: SPAWN, commission: undefined });
+
+    // Act.
+    await started(h);
+
+    // Assert.
+    expect(h.persistence.buffered.filter((entry) => entry.upsertKey === "activity:toolu_send")).toEqual([]);
   });
 
   it("does not re-adopt the send-resumed run at StartSession", async () => {
@@ -18499,13 +18560,15 @@ describe("a subagent resumed by a send whose spawn this process never saw", () =
   });
 
   /** The run the send woke, as its own row: a running beat under the send's id, placed after the send. */
-  function resumedRunBeat(): conversationv1.HistoryEntryAt {
+  function resumedRunBeat(
+    stated: MessageInitShape<typeof conversationv1.AgentSubagentUpdateSchema> = {},
+  ): conversationv1.HistoryEntryAt {
     return bookUnit("3", "toolu_send", {
       case: "subagent",
       value: create(conversationv1.AgentSubagentSchema, {
         result: {
           case: "update",
-          value: create(conversationv1.AgentSubagentUpdateSchema, {}),
+          value: create(conversationv1.AgentSubagentUpdateSchema, stated),
         },
       }),
     });
@@ -18534,9 +18597,12 @@ describe("a subagent resumed by a send whose spawn this process never saw", () =
     });
   }
 
-  /** The failure the closing of `activity:toolu_send` settles with, or undefined. */
-  function sendClosing(h: Harness): conversationv1.AgentSubagentFailure | undefined {
-    const closing = h.persistence.buffered.find((entry) => entry.upsertKey === "activity:toolu_send");
+  /** What a current shim's beat states: the agent it runs, and what it was asked. */
+  const STATED_BEAT = { createdAgentId: SPAWN, prompt: { text: "sweep the docs" } };
+
+  /** The failure the closing of the run filed under `upsertKey` settles with, or undefined. */
+  function runClosing(h: Harness, upsertKey = "resumed-run:toolu_send"): conversationv1.AgentSubagentFailure | undefined {
+    const closing = h.persistence.buffered.find((entry) => entry.upsertKey === upsertKey);
     const frame = closing?.item.kind === "frame" ? closing.item.frame : undefined;
     const activity = frame?.result.case === "update" && frame.result.value.update.case === "activity" ? frame.result.value.update.value : undefined;
     return activity?.item.case === "subagent" && activity.item.value.result.case === "failure" ? activity.item.value.result.value : undefined;
@@ -18556,7 +18622,7 @@ describe("a subagent resumed by a send whose spawn this process never saw", () =
     await started(h);
 
     // Assert.
-    expect(sendClosing(h)?.createdAgentId?.value).toBe("toolu_spawn");
+    expect(runClosing(h)?.createdAgentId?.value).toBe("toolu_spawn");
   });
 
   it("reads past the run's own row to the send on an older page", async () => {
@@ -18573,7 +18639,7 @@ describe("a subagent resumed by a send whose spawn this process never saw", () =
     await started(h);
 
     // Assert.
-    expect([h.persistence.olderPageAfter.length, sendClosing(h)?.createdAgentId?.value]).toEqual([1, "toolu_spawn"]);
+    expect([h.persistence.olderPageAfter.length, runClosing(h)?.createdAgentId?.value]).toEqual([1, "toolu_spawn"]);
   });
 
   it("closes a send-resumed run the store names no agent for under the send's own id, at ERROR", async () => {
@@ -18588,8 +18654,82 @@ describe("a subagent resumed by a send whose spawn this process never saw", () =
     const message = "the agent a send resumed could not be named; its run is closed under the send's own id";
     expect([
       logLevelFor(before, message),
-      h.persistence.buffered.some((entry) => entry.upsertKey === "activity:toolu_send"),
-    ]).toEqual(["error", true]);
+      runClosing(h)?.createdAgentId?.value,
+    ]).toEqual(["error", "toolu_send"]);
+  });
+
+  it("restates the prompt and the agent of the run's own row, asking the store nothing", async () => {
+    // Arrange.
+    const h = restoredHarness();
+    const book = resumedBook();
+    h.persistence.page = create(conversationv1.HistoryPageSchema, {
+      ...book,
+      entries: [resumedRunBeat(STATED_BEAT), sendAnnouncement(), ...book.entries],
+    });
+
+    // Act.
+    await started(h);
+
+    // Assert.
+    const failure = runClosing(h);
+    expect([failure?.prompt?.text, failure?.createdAgentId?.value, h.persistence.vendorTaskLookups]).toEqual([
+      "sweep the docs",
+      "toolu_spawn",
+      [],
+    ]);
+  });
+
+  it("names the agent from the announcement, recording no error, when the store pairs none", async () => {
+    // Arrange: neither the run's row nor the store names the agent.
+    const h = restoredHarness();
+    const book = resumedBook();
+    h.persistence.page = create(conversationv1.HistoryPageSchema, { ...book, entries: [sendAnnouncement(), ...book.entries] });
+    const before = logSinkMark();
+
+    // Act.
+    await started(h);
+
+    // Assert.
+    expect([
+      runClosing(h)?.createdAgentId?.value,
+      logRecordsSince(before).filter((record) => record.level === "error"),
+    ]).toEqual(["toolu_spawn", []]);
+  });
+
+  it("closes the run on its own row when the beat and the announcement stand on two pages", async () => {
+    // Arrange: the newest page ends between the run's beat and its announcement.
+    const h = restoredHarness();
+    const book = resumedBook();
+    h.persistence.page = create(conversationv1.HistoryPageSchema, {
+      entries: [resumedRunBeat(STATED_BEAT)],
+      boundary: { case: "more", value: create(conversationv1.HistoryMoreSchema, {}) },
+    });
+    h.persistence.olderPages = [create(conversationv1.HistoryPageSchema, { ...book, entries: [sendAnnouncement(), ...book.entries] })];
+
+    // Act.
+    await started(h);
+
+    // Assert.
+    expect([
+      h.persistence.olderPageAfter.length,
+      runClosing(h)?.prompt?.text,
+      runClosing(h, "activity:toolu_send"),
+    ]).toEqual([1, "sweep the docs", undefined]);
+  });
+
+  it("closes a resumed run on its own row when the book ends with neither its announcement nor its send", async () => {
+    // Arrange.
+    const h = restoredHarness();
+    h.persistence.page = create(conversationv1.HistoryPageSchema, {
+      entries: [resumedRunBeat(STATED_BEAT)],
+      boundary: { case: "floor", value: create(conversationv1.HistoryFloorSchema, {}) },
+    });
+
+    // Act.
+    await started(h);
+
+    // Assert.
+    expect([runClosing(h)?.createdAgentId?.value, runClosing(h, "activity:toolu_send")]).toEqual(["toolu_spawn", undefined]);
   });
 });
 

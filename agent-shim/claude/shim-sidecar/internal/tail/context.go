@@ -131,6 +131,12 @@ type Context struct {
 	// re-read of bytes an older conversion produced has anything to retire.
 	Retired []string
 
+	// KeepaliveLines is where the lines a keep-alive produced begin, ascending:
+	// the ones Handle converted, or the ones Prime found in the prefix. The
+	// TAILER clears it before each of the two, and reads it only for a Primer
+	// (keepalivelines.go).
+	KeepaliveLines []int64
+
 	// --- the hold ------------------------------------------------------------
 	//
 	// A record can be UNSETTLED at the end of a batch: its meaning depends on
@@ -178,9 +184,22 @@ type Handler interface {
 // Handle, so the handler knows what it would have known had it read the file
 // from byte 0.
 //
+// A PRIMER ALSO SAYS WHERE ITS KEEP-ALIVE LINES ARE (Context.KeepaliveLines),
+// and the tailer states them on the cursor. A restarted reader whose cursor
+// carries them is primed from those lines alone (PrimeLines).
+//
 // AN ERROR FAILS THE POLL. The prefix is read from the same file the poll is
 // about to read, so a failure is the same failure a read would be: nothing is
-// handled, nothing is committed, and the next poll primes again.
+// handled, nothing is committed, and the next poll primes again. The one
+// exception is a StatedLineError, which says the stated lines are wrong: the
+// tailer then primes from the whole prefix.
 type Primer interface {
+	// Restart forgets everything the handler knows of the file's keep-alives.
+	// The tailer calls it before every prime, and when the file starts over.
+	Restart()
+	// Prime reads the whole prefix, to its end.
 	Prime(prefix io.Reader, ctx *Context) error
+	// PrimeLines leaves the handler as Prime would, from the keep-alive lines
+	// alone. `line` reads the line that begins at one of `offsets`.
+	PrimeLines(offsets []int64, line func(offset int64) ([]byte, error), ctx *Context) error
 }

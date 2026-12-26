@@ -475,6 +475,76 @@ func TestAbsorbAnswersTheReseedsFailure(t *testing.T) {
 	}
 }
 
+func TestResumeOutputHoldsWhatTheFileSaidBefore(t *testing.T) {
+	const file = "before the restart\nafter\n"
+	const joined = int64(19)
+	tests := []struct {
+		name     string
+		read     bool // the handler has read the batch past `joined` itself
+		through  int64
+		failure  error
+		wantSeen string
+		wantRead bool
+		wantAt   fileCoords
+		wantErr  bool
+	}{
+		{name: "a handler that read nothing", through: joined, wantSeen: "before the restart\n", wantRead: true,
+			wantAt: fileCoords{Path: "/tmp/b1.output", FileID: "1:2", Offset: joined}},
+		{name: "a handler that read a batch", read: true, through: int64(len(file)), failure: errors.New("read twice"), wantSeen: file, wantRead: true,
+			wantAt: fileCoords{Path: "/tmp/b1.output", FileID: "1:2", Offset: int64(len(file))}},
+		{name: "a file joined at its start", failure: errors.New("nothing to read"), wantSeen: ""},
+		{name: "a file that cannot be read", through: joined, failure: errors.New("disk said no"), wantErr: true},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			// Arrange.
+			r := NewRunOutput(testLogger(t))
+			r.readPrefix = prefixOf(file)
+			ctx := runOutputCtx("/tmp/b1.output", "1:2", int64(len(file)))
+			if test.read {
+				r.RememberCoords(ctx)
+				if err := r.Absorb(ctx, joined, []byte(file[joined:])); err != nil {
+					t.Fatalf("absorb: %v", err)
+				}
+			}
+			if test.failure != nil {
+				r.readPrefix = func(string, int64, func([]byte)) error { return test.failure }
+			}
+
+			// Act.
+			err := r.ResumeOutput(ctx, test.through)
+
+			// Assert.
+			if (err != nil) != test.wantErr || (test.wantErr && !errors.Is(err, test.failure)) {
+				t.Fatalf("ResumeOutput = %v, want an error: %t", err, test.wantErr)
+			}
+			if seen, _ := r.Seen(); seen != test.wantSeen || r.Read() != test.wantRead || r.coords != test.wantAt {
+				t.Errorf("seen=%q read=%t at=%+v, want %q %t %+v", seen, r.Read(), r.coords, test.wantSeen, test.wantRead, test.wantAt)
+			}
+		})
+	}
+}
+
+func TestABatchAfterAResumedOutputContinuesIt(t *testing.T) {
+	// Arrange.
+	const file = "before the restart\nafter\n"
+	r := NewRunOutput(testLogger(t))
+	r.readPrefix = prefixOf(file)
+	ctx := runOutputCtx("/tmp/b1.output", "1:2", int64(len(file)))
+	if err := r.ResumeOutput(ctx, 19); err != nil {
+		t.Fatalf("ResumeOutput: %v", err)
+	}
+	r.readPrefix = func(string, int64, func([]byte)) error { return errors.New("the prefix was read twice") }
+
+	// Act.
+	err := r.Absorb(ctx, 19, []byte("after\n"))
+
+	// Assert.
+	if seen, _ := r.Seen(); err != nil || seen != file {
+		t.Fatalf("absorb = %v with %q held, want the whole file once", err, seen)
+	}
+}
+
 func TestReadFilePrefixStreamsExactlyThePrefix(t *testing.T) {
 	// Arrange. A prefix longer than one chunk, so the loop is exercised.
 	path := filepath.Join(t.TempDir(), "b1.output")

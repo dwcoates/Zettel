@@ -12,6 +12,7 @@ import (
 	"time"
 
 	storev1 "zettel/proto/store/v1"
+	"zettel/protohelpers/keepalivelines"
 	"zettel/shim-claude-sidecar/internal/convert"
 	"zettel/shim-claude-sidecar/internal/discover"
 	"zettel/shim-claude-sidecar/internal/tail"
@@ -545,5 +546,146 @@ func TestHealDebtOfAFileWhoseIdentityCannotBeRead(t *testing.T) {
 				t.Fatalf("owes = %t, want %t", got, tt.want)
 			}
 		})
+	}
+}
+
+// healKeepaliveLine opens a keep-alive turn: nothing of it converts, and a
+// cursor past it states where it begins.
+const healKeepaliveLine = `{"type":"user","uuid":"heal-k1","promptId":"heal-kp1","message":{"role":"user","content":"<!--zettel:keepalive-->cache ping"}}`
+
+// statingLines puts on a cursor the keep-alive lines that begin at offsets.
+func statingLines(t *testing.T, cursor *storev1.CursorState, offsets ...int64) *storev1.CursorState {
+	t.Helper()
+	lines, err := keepalivelines.Encode(offsets)
+	if err != nil {
+		t.Fatalf("Encode: %v", err)
+	}
+	cursor.Keepalive = &storev1.CursorKeepalive{Statement: &storev1.CursorKeepalive_Lines{Lines: lines}}
+	return cursor
+}
+
+// statedLines is where the set a cursor carries says the lines begin.
+func statedLines(t *testing.T, cursor *storev1.CursorState) []int64 {
+	t.Helper()
+	if cursor.GetKeepalive().GetLines() == nil {
+		t.Fatalf("the cursor carries no set of keep-alive lines: %v", cursor)
+	}
+	offsets, err := keepalivelines.Decode(cursor.GetKeepalive().GetLines(), cursor.GetOffset())
+	if err != nil {
+		t.Fatalf("Decode: %v", err)
+	}
+	return offsets
+}
+
+// firstAdvance is the cursor of the first batch the store was handed.
+func firstAdvance(t *testing.T, store *fakeStore) *storev1.CursorState {
+	t.Helper()
+	if len(store.writes) == 0 {
+		t.Fatal("nothing was written")
+	}
+	return store.writes[0].GetCursorAdvance()
+}
+
+func TestAFreshHealForgetsTheStatedKeepaliveLines(t *testing.T) {
+	// Arrange: the older conversion's cursor states a line that is no
+	// keep-alive's. The re-derivation reads the file from its start, so it learns
+	// the lines itself.
+	h := newHarness(t, &fakeStore{})
+	path := h.transcript(t, "sess-heal", promptLine, healKeepaliveLine, promptLine)
+	h.store.cursors = []*storev1.CursorState{statingLines(t, preVersioning(t, path, fileSizeOf(t, path)), 0)}
+	if err := h.sc.beginCycle(); err != nil {
+		t.Fatalf("beginCycle: %v", err)
+	}
+
+	// Act.
+	h.sc.healStep()
+
+	// Assert.
+	want := []int64{int64(len(promptLine) + 1)}
+	if got := statedLines(t, firstAdvance(t, h.store)); !slices.Equal(got, want) {
+		t.Errorf("the first advance states lines at %v, want %v", got, want)
+	}
+	h.requireNone(t, "keepalive-lines", "error")
+}
+
+func TestAResumedHealKeepsTheStatedKeepaliveLines(t *testing.T) {
+	// Arrange: a restart found the heal stored past a keep-alive line, and the
+	// boot rewind goes back no further than the turn after it.
+	h := newHarness(t, &fakeStore{})
+	path := h.transcript(t, "sess-heal", healKeepaliveLine, promptLine, assistantLine, promptLine, assistantLine)
+	through := fileSizeOf(t, path)
+	cursor := statingLines(t, preVersioning(t, path, int64(len(healKeepaliveLine+"\n"+promptLine+"\n"+assistantLine+"\n"))), 0)
+	cursor.Conversion = &storev1.CursorConversion{Version: convert.ConversionVersion, State: &storev1.CursorConversion_Healing{
+		Healing: &storev1.CursorConversionHealing{Through: through},
+	}}
+	h.store.cursors = []*storev1.CursorState{cursor}
+	if err := h.sc.beginCycle(); err != nil {
+		t.Fatalf("beginCycle: %v", err)
+	}
+	if h.sc.watchers[path].tailer.Offset() == 0 {
+		t.Fatal("precondition: the heal resumed at byte 0, where it needs no stated line")
+	}
+
+	// Act.
+	h.sc.healStep()
+
+	// Assert.
+	if got := statedLines(t, firstAdvance(t, h.store)); !slices.Equal(got, []int64{0}) {
+		t.Errorf("the first advance states lines at %v, want the stored one at 0", got)
+	}
+	h.requireNone(t, "keepalive-lines", "error")
+}
+
+func TestAResumedHealIsRewoundAfterAnOutage(t *testing.T) {
+	// Arrange: a heal stored in the middle of a turn, already rewound once in
+	// this process.
+	h := newHarness(t, &fakeStore{})
+	path := h.transcript(t, "sess-heal", promptLine, assistantLine, promptLine, assistantLine, assistantLine)
+	turn := int64(len(promptLine + "\n" + assistantLine + "\n"))
+	cursor := preVersioning(t, path, 2*turn)
+	cursor.Conversion = &storev1.CursorConversion{Version: convert.ConversionVersion, State: &storev1.CursorConversion_Healing{
+		Healing: &storev1.CursorConversionHealing{Through: fileSizeOf(t, path)},
+	}}
+	h.store.cursors = []*storev1.CursorState{cursor}
+	if err := h.sc.beginCycle(); err != nil {
+		t.Fatalf("beginCycle: %v", err)
+	}
+
+	// Act.
+	h.outage(t)
+
+	// Assert.
+	w := h.sc.watchers[path]
+	if w.heal == nil || !w.heal.resumed {
+		t.Fatalf("precondition: the re-derivation was not resumed after the outage: %+v", w.heal)
+	}
+	if got := w.tailer.Offset(); got != turn {
+		t.Errorf("the re-derivation resumes at offset %d, want its turn's first record at %d", got, turn)
+	}
+}
+
+func TestAHealEndedShortStillStatesTheKeepaliveLines(t *testing.T) {
+	// Arrange: the older conversion had read further than the file now reaches.
+	h := newHarness(t, &fakeStore{})
+	path := h.transcript(t, "sess-heal", healKeepaliveLine, promptLine)
+	h.store.cursors = []*storev1.CursorState{preVersioning(t, path, fileSizeOf(t, path)+1000)}
+	if err := h.sc.beginCycle(); err != nil {
+		t.Fatalf("beginCycle: %v", err)
+	}
+
+	// Act: the heal ends short, then the file grows by another keep-alive.
+	h.sc.healStep()
+	ended := h.store.writes[len(h.store.writes)-1].GetCursorAdvance()
+	second := fileSizeOf(t, path)
+	h.write(t, path, strings.Join([]string{healKeepaliveLine, promptLine, healKeepaliveLine, ""}, "\n"))
+	h.readAll()
+
+	// Assert.
+	if ended.GetConversion().GetCurrent() == nil || ended.GetKeepalive().GetUnchanged() == nil {
+		t.Errorf("the advance that ends the heal is %v, want it current with the lines unchanged", ended)
+	}
+	grown := h.store.writes[len(h.store.writes)-1].GetCursorAdvance()
+	if got := statedLines(t, grown); !slices.Equal(got, []int64{0, second}) {
+		t.Errorf("the next advance states lines at %v, want %v", got, []int64{0, second})
 	}
 }

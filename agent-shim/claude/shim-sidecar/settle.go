@@ -31,9 +31,11 @@ import (
 	"sort"
 	"time"
 
+	storev1 "zettel/proto/store/v1"
 	"zettel/shim-claude-sidecar/internal/discover"
 	"zettel/shim-claude-sidecar/internal/logging"
 	"zettel/shim-claude-sidecar/internal/stale"
+	"zettel/shim-claude-sidecar/internal/storeclient"
 )
 
 // trackDetached queues the LOST policy's clock for a file that IS a detached
@@ -94,20 +96,20 @@ func (s *sidecar) settleRun(path string) bool {
 }
 
 // askSettlements asks the store which of runs the record holds as ended,
-// answering each one's end instant. A run absent from the answer has not
+// answering each one's settlement. A run absent from the answer has not
 // settled. An error is returned as is; storeclient owns its causal record.
-func (s *sidecar) askSettlements(runs []string) (map[string]int64, error) {
+func (s *sidecar) askSettlements(runs []string) (map[string]*storev1.RunSettlement, error) {
 	ctx, cancel := s.rpcContext()
 	defer cancel()
 	settled, err := s.store.RunSettlements(ctx, runs)
 	if err != nil {
 		return nil, err
 	}
-	endedAt := make(map[string]int64, len(settled))
+	ended := make(map[string]*storev1.RunSettlement, len(settled))
 	for _, run := range settled {
-		endedAt[run.GetRunId()] = run.GetEndedAtMs()
+		ended[run.GetRunId()] = run
 	}
-	return endedAt, nil
+	return ended, nil
 }
 
 // resolvePendingTracking asks the store, in one read, whether each run awaiting
@@ -135,7 +137,7 @@ func (s *sidecar) resolvePendingTracking(now time.Time) {
 	}
 	sort.Strings(paths)
 	sort.Strings(runs)
-	endedAt, err := s.askSettlements(runs)
+	ended, err := s.askSettlements(runs)
 	if err != nil {
 		if s.interrupted(err) {
 			s.log.With(logging.Context{Operation: "run-settlements", Repeat: logging.Repeat(len(paths))}).
@@ -149,7 +151,8 @@ func (s *sidecar) resolvePendingTracking(now time.Time) {
 	for _, path := range paths {
 		work := s.trackPending[path]
 		delete(s.trackPending, path)
-		ms, settled := endedAt[work.RunActivityID]
+		settlement, settled := ended[work.RunActivityID]
+		ms := settlement.GetEndedAtMs()
 		switch {
 		case settled && s.tracker.Open(path):
 			// It was tracked before an outage, and ended on record during it: by
@@ -178,8 +181,10 @@ func (s *sidecar) resolvePendingTracking(now time.Time) {
 // concluded. A store that cannot answer mints nothing: production is suspended
 // like any store failure, and the next cycle re-derives the conclusions.
 //
-// A CONCLUSION SETTLES ONLY ONCE ITS TERMINAL IS DURABLE. A write that failed
-// leaves the run unsettled, so the next cycle restates it.
+// A CONCLUSION SETTLES ONLY ONCE ITS TERMINAL IS DURABLE. A write the store
+// could not take leaves the run unsettled, so the next cycle restates it. A
+// terminal the store can never accept is stated and not restated, and costs no
+// other run of the sweep its own (writeLostTerminals).
 func (s *sidecar) concludeLost(what string, conclusions []stale.Lost) {
 	if len(conclusions) == 0 {
 		return
@@ -193,7 +198,7 @@ func (s *sidecar) concludeLost(what string, conclusions []stale.Lost) {
 		}
 	}
 	sort.Strings(runs)
-	endedAt := map[string]int64{}
+	ended := map[string]*storev1.RunSettlement{}
 	if len(runs) > 0 {
 		answered, err := s.askSettlements(runs)
 		if err != nil {
@@ -204,11 +209,11 @@ func (s *sidecar) concludeLost(what string, conclusions []stale.Lost) {
 			s.noteStoreErr("run-settlements", err)
 			return
 		}
-		endedAt = answered
+		ended = answered
 	}
 	var minting []stale.Lost
 	for _, lost := range conclusions {
-		ms, settled := endedAt[lost.RunActivityID]
+		settlement, settled := ended[lost.RunActivityID]
 		if !settled {
 			minting = append(minting, lost)
 			continue
@@ -217,12 +222,93 @@ func (s *sidecar) concludeLost(what string, conclusions []stale.Lost) {
 		s.log.With(logging.Context{
 			Operation: "lost-terminal-settled", Path: lost.Path, TaskID: lost.TaskID,
 			AgentID: lost.OwnerAgentID, ActivityID: lost.RunActivityID, Reason: string(lost.Reason),
-		}).Log("no LOST terminal for this run: the record already holds it as ended (ended_at_ms={ms}), so it settled rather than went unseen (reason={lost_reason})", logging.Values{"ms": ms, "lost_reason": string(lost.Reason)})
+		}).Log("no LOST terminal for this run: the record already holds it as ended (ended_at_ms={ms}), so it settled rather than went unseen (reason={lost_reason})", logging.Values{"ms": settlement.GetEndedAtMs(), "lost_reason": string(lost.Reason)})
 	}
-	if !s.emit(what, s.lostEntries(minting)) {
+	var minted []lostTerminal
+	var unspelled []string
+	for _, lost := range minting {
+		entries := s.lostEntries([]stale.Lost{lost})
+		if len(entries) == 0 {
+			// lostEntries stated why.
+			unspelled = append(unspelled, lost.Path)
+			continue
+		}
+		minted = append(minted, lostTerminal{taskID: lost.TaskID, run: lost.RunActivityID, path: lost.Path, entries: entries})
+	}
+	unanswered := len(minted)
+	err := s.writeLostTerminals("inferred "+what, minted, func(one lostTerminal, stored bool) {
+		unanswered--
+		if stored {
+			s.settleRun(one.path)
+		}
+	})
+	if err != nil {
+		if !s.interrupted(err) {
+			s.log.With(logging.Context{Operation: "store-write", Level: "error", Repeat: logging.Repeat(unanswered)}).
+				Log("{unanswered} LOST terminal(s) of the {what} were not written; production is suspended and the conclusions are restated on the next cycle: {cause}", logging.Values{"unanswered": unanswered, "what": what, "cause": err.Error()})
+		}
 		return
 	}
-	for _, lost := range minting {
-		s.settleRun(lost.Path)
+	for _, path := range unspelled {
+		s.settleRun(path)
 	}
+}
+
+// lostTerminal is one run's LOST terminal. Its run was concluded and not read to
+// an end, so it names no file position, and a write of it advances no cursor.
+type lostTerminal struct {
+	taskID, run string
+	// path is the file the run was tracked by, empty for one that has none.
+	path    string
+	entries []*storev1.StoreEntry
+}
+
+// writeLostTerminals writes these runs' LOST terminals, and hands answered each
+// run the store answered for: one whose terminal is stored, or one whose
+// terminal it can never accept. Any other error ends the write, and the runs not
+// handed over are the caller's still.
+//
+// ONE RUN'S REFUSED TERMINAL COSTS NO OTHER RUN ITS OWN. The store refuses a
+// batch whole for one entry it can never accept, so a refused batch is written
+// again in halves until the refused run is alone, and its defect is stated once.
+func (s *sidecar) writeLostTerminals(what string, lost []lostTerminal, answered func(one lostTerminal, stored bool)) error {
+	if len(lost) == 0 {
+		return nil
+	}
+	var entries []*storev1.StoreEntry
+	for _, one := range lost {
+		entries = append(entries, one.entries...)
+	}
+	skips, err := s.storeWrite(what, &storev1.EntryBatch{Entries: entries})
+	if err == nil {
+		// Inferred records name no file, so a skip here is never catch-up
+		// backlog: it is unexpected, and warned per entry.
+		s.warnUnexpectedSkips(what, skips)
+		for _, one := range lost {
+			answered(one, true)
+		}
+		return nil
+	}
+	field, invalid := storeclient.InvalidRequest(err)
+	if !invalid {
+		return err
+	}
+	if len(lost) == 1 {
+		s.log.With(logging.Context{
+			Operation: "producer-defect", Level: "error", Path: lost[0].path,
+			TaskID: lost[0].taskID, ActivityID: lost[0].run,
+			RefusalKind: string(storeclient.RefusalInvalidRequest),
+			RefusalSite: storeclient.WriteBatchSite,
+			Field:       field, WriteIDs: writeIDsOf(entries),
+		}).Log("the store refused this run's LOST terminal as an invalid_request ({what}), so the record of the run stays as it is; a retry of the same terminal cannot help: {cause}", logging.Values{"what": what, "cause": err.Error()})
+		answered(lost[0], false)
+		return nil
+	}
+	half := len(lost) / 2
+	for _, part := range [][]lostTerminal{lost[:half], lost[half:]} {
+		if err := s.writeLostTerminals(what, part, answered); err != nil {
+			return err
+		}
+	}
+	return nil
 }

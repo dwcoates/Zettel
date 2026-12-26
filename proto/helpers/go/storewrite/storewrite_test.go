@@ -27,6 +27,13 @@ func shape() *storev1.ShapeObservation {
 	return &storev1.ShapeObservation{ShapeHash: "h", Kind: "k", KeyStructure: "s", SeenMs: 1}
 }
 
+// cursorStating is a cursor at offset whose keep-alive lines begin at deltas.
+func cursorStating(offset int64, deltas ...uint64) *storev1.CursorState {
+	return &storev1.CursorState{FileId: "f", Offset: offset, Keepalive: &storev1.CursorKeepalive{
+		Statement: &storev1.CursorKeepalive_Lines{Lines: &storev1.CursorKeepaliveLines{OffsetDeltas: deltas}},
+	}}
+}
+
 func TestValidateWriteBatchRequest(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -52,6 +59,14 @@ func TestValidateWriteBatchRequest(t *testing.T) {
 		{name: "an entry with no upsert key", req: request(&storev1.EntryBatch{Entries: []*storev1.StoreEntry{func() *storev1.StoreEntry { e := entry(); e.UpsertKey = ""; return e }()}}), wantSite: SiteEntryUpsertKeyEmpty, wantField: "entries[0].upsert_key"},
 		{name: "an entry with no arm", req: request(&storev1.EntryBatch{Entries: []*storev1.StoreEntry{func() *storev1.StoreEntry { e := entry(); e.Entry = nil; return e }()}}), wantSite: SiteEntryArmUnset, wantField: "entries[0].entry"},
 		{name: "a nil entry", req: request(&storev1.EntryBatch{Entries: []*storev1.StoreEntry{nil}}), wantSite: SiteEntryArmUnset, wantField: "entries[0]"},
+		{name: "a cursor stating its keep-alive lines", req: request(&storev1.EntryBatch{CursorAdvance: cursorStating(10, 0, 9)})},
+		{name: "a cursor whose keep-alive lines are unchanged", req: request(&storev1.EntryBatch{CursorAdvance: &storev1.CursorState{FileId: "f", Keepalive: &storev1.CursorKeepalive{
+			Statement: &storev1.CursorKeepalive_Unchanged{Unchanged: &storev1.CursorKeepaliveUnchanged{}},
+		}}})},
+		{name: "a cursor whose keep-alive message says nothing", req: request(&storev1.EntryBatch{CursorAdvance: &storev1.CursorState{FileId: "f", Keepalive: &storev1.CursorKeepalive{}}}),
+			wantSite: SiteCursorKeepaliveInvalid, wantField: "cursor_advance.keepalive.statement"},
+		{name: "a cursor stating a keep-alive line at its own offset", req: request(&storev1.EntryBatch{CursorAdvance: cursorStating(10, 10)}),
+			wantSite: SiteCursorKeepaliveInvalid, wantField: "cursor_advance.keepalive.lines.offset_deltas"},
 		{name: "a cursor naming no file", req: request(&storev1.EntryBatch{CursorAdvance: &storev1.CursorState{}}), wantSite: SiteCursorFileIDEmpty, wantField: "cursor_advance.file_id"},
 		{name: "an unset shape", req: func() *storev1.WriteBatchRequest {
 			r := request(&storev1.EntryBatch{})

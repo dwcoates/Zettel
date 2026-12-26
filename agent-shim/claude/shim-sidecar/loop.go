@@ -569,7 +569,7 @@ func (s *sidecar) listRecordDirs() {
 		// all the same: the kernel's own refusal is stated and asked about again
 		// every second (watches.go).
 		links := filepath.Join(dir, linksDir)
-		if info, err := os.Stat(links); os.IsNotExist(err) || err == nil && !info.IsDir() {
+		if disk.NoDir(os.Stat(links)) {
 			continue
 		}
 		dirs = append(dirs, links)
@@ -741,7 +741,7 @@ func (s *sidecar) offerSpool(taskID, output string) {
 	if path == "" {
 		return
 	}
-	if err := s.offerIfThere(path); err != nil && !os.IsNotExist(err) {
+	if err := s.offerIfThere(path); err != nil && !disk.Gone(err) {
 		s.log.With(logging.Context{Operation: "spool-claim", Path: path, TaskID: taskID, Level: "warn"}).Log(
 			"whether this claimed spool exists could not be read, so it is read once the next rescan finds it: {cause}", logging.Values{"cause": err.Error()})
 	}

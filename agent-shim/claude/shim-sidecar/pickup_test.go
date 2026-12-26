@@ -270,6 +270,49 @@ func TestWhichDelaysAreCounted(t *testing.T) {
 	}
 }
 
+// TestWhatAReplacedWatchReadsAgainIsNoDelay asserts that the turn an outage has
+// read again is timed for what was not read before, and for nothing else.
+func TestWhatAReplacedWatchReadsAgainIsNoDelay(t *testing.T) {
+	tests := []struct {
+		name string
+		// next writes something new, two seconds before it is read.
+		next func(t *testing.T, h *harness, path string)
+	}{
+		{name: "and the next line is one", next: func(t *testing.T, h *harness, path string) {
+			h.add(t, path, typedAt(3, h.clock))
+		}},
+		{name: "and so is what a file that was cut short holds", next: func(t *testing.T, h *harness, path string) {
+			h.write(t, path, typedAt(4, h.clock)+"\n")
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: a line read a second after it was written.
+			h := newHarness(t, &fakeStore{})
+			path := h.transcript(t, "sess-1", typedAt(1, h.clock.Add(-time.Hour)))
+			h.begin(t)
+			h.readLine(t, path, 2, time.Second)
+			requireDelays(t, h, 1, 1)
+
+			// Act: the line is read again a minute later.
+			h.advance(time.Minute)
+			h.outage(t)
+			if at, end := h.sc.watchers[path].tailer.Offset(), fileSizeOf(t, path); at >= end {
+				t.Fatalf("precondition: the watch resumes at %d of %d, so nothing is read again", at, end)
+			}
+			h.readAll()
+
+			// Assert.
+			requireDelays(t, h, 1, 1)
+			tt.next(t, h, path)
+			h.advance(2 * time.Second)
+			h.report(t, path)
+			h.sc.turn()
+			requireDelays(t, h, 2, 3)
+		})
+	}
+}
+
 func TestADelayIsFromTheRecordToTheStoresAnswer(t *testing.T) {
 	// Arrange: the store takes half a second over the batch.
 	h := newHarness(t, &fakeStore{})

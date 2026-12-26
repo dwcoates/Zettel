@@ -275,6 +275,24 @@ func TestAnUnreadableOpeningIsHeldAndWarned(t *testing.T) {
 	}
 }
 
+func TestATranscriptWhoseDirectoryIsAFileNowIsNotHeld(t *testing.T) {
+	// Arrange.
+	h := newHarness(t, &fakeStore{})
+	recordedSibling(t, h)
+	path := h.inactiveTranscript(t, bookRotated, clearLine)
+	target := scannedTarget(t, h, path)
+	fileInPlaceOf(t, filepath.Dir(path))
+
+	// Act.
+	held := h.sc.awaitsRotationLink(target)
+
+	// Assert.
+	if held {
+		t.Error("a transcript that is gone was held for its rotation's link")
+	}
+	h.requireNone(t, "rotation-hold", "warn")
+}
+
 // TestAHoldWhoseOpeningCouldNotBeReadIsExaminedEverySecond: nothing reports that
 // a file can be read again, so the look asks, and stops once it was read.
 func TestAHoldWhoseOpeningCouldNotBeReadIsExaminedEverySecond(t *testing.T) {

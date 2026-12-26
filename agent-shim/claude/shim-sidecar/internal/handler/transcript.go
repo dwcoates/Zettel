@@ -13,6 +13,7 @@ package handler
 // prompt, so only the stream plane owns turn lifecycle.
 
 import (
+	"errors"
 	"io"
 
 	storev1 "zettel/proto/store/v1"
@@ -74,10 +75,29 @@ func (h *SessionTranscriptHandler) Prime(prefix io.Reader, ctx *Context) error {
 	if err != nil {
 		return err
 	}
+	ctx.KeepaliveLines = append(ctx.KeepaliveLines, seed.Offsets...)
 	h.log.With(handleCtx("keepalive-seed", ctx)).LogVerbose(
 		"classified the {seed_lines} line(s) before the first delivered frame for the keep-alive rule: {seed_keepalive_records} keep-alive record(s) under {seed_keepalive_prompts} keep-alive prompt(s)", logging.Values{"seed_lines": seed.Lines, "seed_keepalive_records": seed.KeepaliveRecords, "seed_keepalive_prompts": seed.KeepalivePrompts})
 	return nil
 }
+
+// PrimeLines implements tail.Primer: Prime from the keep-alive lines alone.
+func (h *SessionTranscriptHandler) PrimeLines(offsets []int64, line func(offset int64) ([]byte, error), ctx *Context) error {
+	seed, err := h.conv.SeedKeepaliveLines(offsets, line)
+	if err != nil {
+		var notKeepalive *convert.KeepaliveLineError
+		if errors.As(err, &notKeepalive) {
+			return &tail.StatedLineError{Offset: notKeepalive.Offset, Cause: err}
+		}
+		return err
+	}
+	h.log.With(handleCtx("keepalive-seed", ctx)).LogVerbose(
+		"classified the {seed_keepalive_records} stated keep-alive line(s) before the first delivered frame, under {seed_keepalive_prompts} keep-alive prompt(s)", logging.Values{"seed_keepalive_records": seed.KeepaliveRecords, "seed_keepalive_prompts": seed.KeepalivePrompts})
+	return nil
+}
+
+// Restart implements tail.Primer.
+func (h *SessionTranscriptHandler) Restart() { h.conv.RestartKeepalive() }
 
 // convertFrames runs the converter over a batch, turning an unreadable line into
 // durable evidence rather than a silent drop.
@@ -97,6 +117,9 @@ func convertFrames(conv *convert.Converter, log *logging.Bound, frames []tail.Fr
 		converted := conv.Line(frame.Obj, at, objs[i+1:])
 		logResidue(log, ctx, frame.Offset, converted)
 		out = append(out, converted...)
+		if conv.LastLineWasKeepalive() {
+			ctx.KeepaliveLines = append(ctx.KeepaliveLines, frame.Offset)
+		}
 		// WHAT THIS RECORD NO LONGER CONVERTS TO, for a re-read of bytes an
 		// older conversion produced. Computed for every record, sent only by a
 		// reader that is re-deriving (cycle.go writeBatch).

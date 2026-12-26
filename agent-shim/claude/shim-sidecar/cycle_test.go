@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -191,24 +192,36 @@ func TestAFileTheStoreHoldsNoCursorForStartsAtZero(t *testing.T) {
 	}
 }
 
-func TestTheBootRewindHappensOncePerFile(t *testing.T) {
-	// Arrange.
-	h := newHarness(t, &fakeStore{})
-	turn := promptLine + "\n" + assistantLine + "\n"
-	path := h.transcript(t, "sess-1", promptLine, assistantLine, promptLine, assistantLine)
-	h.store.cursors = []*storev1.CursorState{{FileId: identityOf(t, path), Path: path, Offset: int64(2 * len(turn)), Conversion: currentConversion()}}
+func TestAReadThatSuspendedProductionWritesNothing(t *testing.T) {
+	// Arrange: the store takes writes, but cannot answer the question that
+	// converting this transcript asks it: whether a notified shell ended.
+	store := &fakeStore{settlementsFail: "disk I/O error"}
+	h := newHarness(t, store)
+	h.transcript(t, "sess-1", promptLine,
+		`{"type":"assistant","uuid":"a-sh","message":{"id":"m-sh","role":"assistant","content":[{"type":"tool_use","id":"toolu_sh","name":"Bash","input":{"command":"make","run_in_background":true}}]}}`,
+		`{"type":"user","uuid":"u-sh","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_sh","content":"started"}]},"toolUseResult":{"stdout":"","backgroundTaskId":"b1sh"}}`,
+		`{"type":"attachment","uuid":"n-sh","timestamp":"2026-07-21T15:36:10.000Z","attachment":{"type":"queued_command","prompt":"<task-notification><task-id>b1sh</task-id><tool-use-id>toolu_sh</tool-use-id><status>completed</status></task-notification>"}}`,
+	)
 	if err := h.sc.beginCycle(); err != nil {
 		t.Fatalf("beginCycle: %v", err)
 	}
 
-	// Act: a reconnect rebuilds the tailer from the same stored cursor.
-	h.sc.suspend("test", nil)
+	// Act.
+	h.readAll()
+	refused := store.writeCalls
+	store.settlementsFail = ""
 	if err := h.sc.beginCycle(); err != nil {
-		t.Fatalf("second beginCycle: %v", err)
+		t.Fatalf("beginCycle after the store answers again: %v", err)
 	}
+	h.readAll()
 
-	// Assert: one bounded backward scan per file per boot, not per reconnect.
-	h.requireOnce(t, "boot-rewind", "info")
+	// Assert: the next cycle reads the same bytes, and the run ends.
+	if refused != 0 {
+		t.Errorf("%d batch(es) were written by a read that suspended production", refused)
+	}
+	if got := terminalsFor(store.writes, "toolu_sh"); len(got) != 1 {
+		t.Errorf("terminals = %d, want one once the store answers", len(got))
+	}
 }
 
 func TestRescanWithoutCursorsPanics(t *testing.T) {
@@ -899,12 +912,7 @@ func TestAFileWhoseDirectoryIsAFileNowHasVanished(t *testing.T) {
 	if err := h.sc.beginCycle(); err != nil {
 		t.Fatalf("beginCycle: %v", err)
 	}
-	if err := os.RemoveAll(filepath.Dir(spool)); err != nil {
-		t.Fatalf("removing the spool's directory: %v", err)
-	}
-	if err := os.WriteFile(filepath.Dir(spool), nil, 0o644); err != nil {
-		t.Fatalf("writing a file in its place: %v", err)
-	}
+	fileInPlaceOf(t, filepath.Dir(spool))
 
 	// Act.
 	h.readAll()
@@ -1477,33 +1485,110 @@ func TestAFileIsNotWatchedWhenTheStoreCannotSayWhereItIs(t *testing.T) {
 	}
 }
 
-// TestTheBootRewindIsOncePerIdentityNotPerPath asserts the rewind's bound is a
-// statement about a FILE: a renamed file is the same file, and re-reading its
-// in-progress turn a second time is the re-conversion the bound exists to stop.
-func TestTheBootRewindIsOncePerIdentityNotPerPath(t *testing.T) {
-	// Arrange.
-	store := &fakeStore{}
-	h := newHarness(t, store)
-	turn := promptLine + "\n" + assistantLine + "\n"
-	path := h.transcript(t, "sess-1", promptLine, assistantLine, promptLine, assistantLine)
-	store.cursors = []*storev1.CursorState{{
-		FileId: identityOf(t, path), Path: path, Offset: int64(2 * len(turn)), Conversion: currentConversion(),
-	}}
+const (
+	readCallLine   = `{"type":"assistant","uuid":"a-call","message":{"id":"m-call","role":"assistant","content":[{"type":"tool_use","id":"toolu_read","name":"Read","input":{"file_path":"/f"}}]}}`
+	readResultLine = `{"type":"user","uuid":"u-result","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_read","content":"c"}]},"toolUseResult":{"type":"text","file":{"filePath":"/f","content":"c","numLines":1,"totalLines":1}}}`
+)
+
+// readSettles counts the settled frames written for readCallLine's call.
+func readSettles(store *fakeStore) int {
+	settled := 0
+	for _, batch := range store.writes {
+		for _, entry := range batch.GetEntries() {
+			activity := entry.GetAgentUpdate().GetServeableFrame().GetAgentItem().GetAgentFrame().GetUpdate().GetActivity()
+			if activity.GetActivityId().GetValue() == "toolu_read" && activity.GetRead().GetSuccess() != nil {
+				settled++
+			}
+		}
+	}
+	return settled
+}
+
+// TestAToolResultSettlesTheCallReadBeforeItsWatchWasReplaced asserts the rewind
+// belongs to the WATCH: whatever replaced it in this process, its converter is
+// new and has to read the turn in progress again to know the call.
+func TestAToolResultSettlesTheCallReadBeforeItsWatchWasReplaced(t *testing.T) {
+	tests := []struct {
+		name string
+		// replace replaces the watch in the middle of the turn and answers where
+		// the transcript is afterwards.
+		replace func(t *testing.T, h *harness, path string) string
+	}{
+		{
+			name: "by a store outage",
+			replace: func(t *testing.T, h *harness, path string) string {
+				h.outage(t)
+				return path
+			},
+		},
+		{
+			name: "by a rename",
+			replace: func(t *testing.T, h *harness, path string) string {
+				moved := filepath.Join(h.rootA, "projects", "proj-moved", filepath.Base(path))
+				if err := os.MkdirAll(filepath.Dir(moved), 0o755); err != nil {
+					t.Fatalf("creating %s: %v", filepath.Dir(moved), err)
+				}
+				if err := os.Rename(path, moved); err != nil {
+					t.Fatalf("rename %s: %v", path, err)
+				}
+				h.attribute(t, "proj-moved", "sess-1")
+				h.sc.rescan()
+				return normalized(moved)
+			},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange: the call is read, and one outage has already had this file
+			// rewound in this process.
+			h := newHarness(t, &fakeStore{})
+			path := h.transcript(t, "sess-1", promptLine, readCallLine)
+			if err := h.sc.beginCycle(); err != nil {
+				t.Fatalf("beginCycle: %v", err)
+			}
+			h.readAll()
+			h.outage(t)
+			h.readAll()
+
+			// Act.
+			path = tc.replace(t, h, path)
+			if h.sc.watchers[path] == nil {
+				t.Fatal("precondition: the transcript is not watched after its watch was replaced")
+			}
+			h.write(t, path, strings.Join([]string{promptLine, readCallLine, readResultLine, ""}, "\n"))
+			h.readAll()
+
+			// Assert.
+			if got := readSettles(h.store); got != 1 {
+				t.Fatalf("the call was settled %d time(s), want once: %s", got, h.logText())
+			}
+			h.requireNone(t, "orphan-tool-result", "debug")
+		})
+	}
+}
+
+func TestAFileAtRestIsNotReadAgainAfterAnOutage(t *testing.T) {
+	// Arrange: a transcript read to its end that last grew hours ago.
+	h := newHarness(t, &fakeStore{})
+	path := h.transcript(t, "sess-1", promptLine, assistantLine)
 	if err := h.sc.beginCycle(); err != nil {
 		t.Fatalf("beginCycle: %v", err)
 	}
+	h.readAll()
+	h.advance(4 * time.Hour)
+	written := h.store.writeCalls
 
-	// Act: the vendor renames the file, and it is discovered at its new path.
-	renamed := filepath.Join(filepath.Dir(path), "sess-2.jsonl")
-	if err := os.Rename(path, renamed); err != nil {
-		t.Fatalf("rename %s: %v", path, err)
-	}
-	delete(h.sc.watchers, path)
-	h.sc.rescan()
+	// Act.
+	h.outage(t)
+	restored := h.sc.watchers[path].tailer.Offset()
+	h.readAll()
 
 	// Assert.
-	if got := strings.Count(h.logText(), `"message":"rewound the restored cursor`); got != 1 {
-		t.Fatalf("rewind ran %d times across a rename, want once per file per boot", got)
+	if want := fileSizeOf(t, path); restored != want {
+		t.Errorf("the file at rest resumes at offset %d, want its cursor at %d", restored, want)
+	}
+	if h.store.writeCalls != written {
+		t.Errorf("the file at rest was written again in %d batch(es)", h.store.writeCalls-written)
 	}
 }
 
@@ -2186,7 +2271,9 @@ func TestOnlyTypedEntriesReachTheStore(t *testing.T) {
 			h := newHarness(t, store)
 
 			// Act.
-			h.sc.emit("subject", []*storev1.StoreEntry{tc.entry})
+			if _, err := h.sc.storeWrite("subject", &storev1.EntryBatch{Entries: []*storev1.StoreEntry{tc.entry}}); err != nil {
+				t.Fatalf("storeWrite: %v", err)
+			}
 
 			// Assert.
 			written := 0
@@ -2210,9 +2297,11 @@ func TestABatchOfOnlyResidueIsSentCarryingOnlyItsShapes(t *testing.T) {
 	h := newHarness(t, store)
 
 	// Act.
-	h.sc.emit("subject", []*storev1.StoreEntry{
+	if _, err := h.sc.storeWrite("subject", &storev1.EntryBatch{Entries: []*storev1.StoreEntry{
 		convert.VendorSpecificEntry(residueAttribution(), "attachment/hook_success", map[string]any{}),
-	})
+	}}); err != nil {
+		t.Fatalf("storeWrite: %v", err)
+	}
 
 	// Assert.
 	if store.writeCalls != 1 {
@@ -2234,7 +2323,9 @@ func TestABatchOfNothingIsNotSentToTheStore(t *testing.T) {
 	h := newHarness(t, store)
 
 	// Act.
-	h.sc.emit("subject", nil)
+	if _, err := h.sc.storeWrite("subject", &storev1.EntryBatch{}); err != nil {
+		t.Fatalf("storeWrite: %v", err)
+	}
 
 	// Assert.
 	if store.writeCalls != 0 {
@@ -2277,9 +2368,11 @@ func TestTheWithheldRecordAnnouncesNoRow(t *testing.T) {
 	h := newHarness(t, store)
 
 	// Act.
-	h.sc.emit("subject", []*storev1.StoreEntry{
+	if _, err := h.sc.storeWrite("subject", &storev1.EntryBatch{Entries: []*storev1.StoreEntry{
 		convert.UnknownEntry(residueAttribution(), "a_new_line_type", "type", map[string]any{}),
-	})
+	}}); err != nil {
+		t.Fatalf("storeWrite: %v", err)
+	}
 
 	// Assert.
 	rec := h.requireOnce(t, "residue-drop", "debug")
@@ -2802,6 +2895,93 @@ func TestTheBootRewindStatesWhatTheWalkReRead(t *testing.T) {
 	record := h.requireOnce(t, "boot-rewind-summary", "info")
 	if got := ctxInt(t, record, "repeat_count"); got != 2 {
 		t.Fatalf("boot-rewind-summary repeat_count = %d, want both transcripts counted", got)
+	}
+}
+
+func TestAnOutageInTheBootWalkCountsNoTranscriptTwice(t *testing.T) {
+	// Arrange: one transcript at rest and one mid-turn, each with a cursor, and
+	// a walk that has decided both.
+	h := newHarness(t, &fakeStore{})
+	turn := int64(len(promptLine + "\n" + assistantLine + "\n"))
+	cold := h.transcript(t, "sess-cold", promptLine, assistantLine)
+	warm := h.transcript(t, "sess-warm", promptLine, assistantLine)
+	aged := h.clock.Add(-4 * time.Hour)
+	if err := os.Chtimes(cold, aged, aged); err != nil {
+		t.Fatalf("stamping %s: %v", cold, err)
+	}
+	h.store.cursors = []*storev1.CursorState{
+		{FileId: identityOf(t, cold), Path: cold, Offset: turn, Conversion: currentConversion()},
+		{FileId: identityOf(t, warm), Path: warm, Offset: turn, Conversion: currentConversion()},
+	}
+	if err := h.sc.beginCycle(); err != nil {
+		t.Fatalf("beginCycle: %v", err)
+	}
+
+	// Act: the store goes away before the walk drains, and the walk is repeated.
+	h.outage(t)
+	h.readAll()
+	h.sc.endCatchupOnFirstDrainedPass()
+
+	// Assert.
+	record := h.requireOnce(t, "boot-rewind-summary", "info")
+	if got := ctxInt(t, record, "repeat_count"); got != 2 {
+		t.Errorf("boot-rewind-summary repeat_count = %d, want each transcript once", got)
+	}
+	if !strings.Contains(record.Message, "scanned 1 transcript(s)") || !strings.Contains(record.Message, "; 1 more were at rest") {
+		t.Errorf("the summary says %q, want one scanned and one at rest", record.Message)
+	}
+}
+
+func TestATranscriptTheBootWalkRewoundStaysCountedOnceItIsAtRest(t *testing.T) {
+	// Arrange: a transcript rewound at the boot, whose watch an outage replaces
+	// when it has been silent for hours.
+	h := newHarness(t, &fakeStore{})
+	path := h.transcript(t, "sess-1", promptLine, assistantLine)
+	h.store.cursors = []*storev1.CursorState{{
+		FileId: identityOf(t, path), Path: path, Offset: fileSizeOf(t, path), Conversion: currentConversion(),
+	}}
+	if err := h.sc.beginCycle(); err != nil {
+		t.Fatalf("beginCycle: %v", err)
+	}
+	h.advance(4 * time.Hour)
+
+	// Act.
+	h.outage(t)
+	h.readAll()
+	h.sc.endCatchupOnFirstDrainedPass()
+
+	// Assert.
+	record := h.requireOnce(t, "boot-rewind-summary", "info")
+	if !strings.Contains(record.Message, "scanned 1 transcript(s)") || !strings.Contains(record.Message, "; 0 more were at rest") {
+		t.Errorf("the summary says %q, want the one transcript scanned", record.Message)
+	}
+}
+
+func TestAnOutageAfterTheBootWalkAddsNothingToItsSummary(t *testing.T) {
+	// Arrange: the walk is over and its summary stated.
+	h := newHarness(t, &fakeStore{})
+	path := h.transcript(t, "sess-1", promptLine, assistantLine)
+	h.store.cursors = []*storev1.CursorState{{
+		FileId: identityOf(t, path), Path: path, Offset: fileSizeOf(t, path), Conversion: currentConversion(),
+	}}
+	if err := h.sc.beginCycle(); err != nil {
+		t.Fatalf("beginCycle: %v", err)
+	}
+	h.readAll()
+	h.sc.endCatchupOnFirstDrainedPass()
+
+	// Act.
+	h.outage(t)
+	h.readAll()
+	h.sc.endCatchupOnFirstDrainedPass()
+
+	// Assert: the file was rewound again, and no walk is counted for it.
+	if got := len(h.opsAt(t, "boot-rewind", "info")); got != 2 {
+		t.Errorf("the file was rewound %d time(s), want at the boot and after the outage", got)
+	}
+	record := h.requireOnce(t, "boot-rewind-summary", "info")
+	if got := ctxInt(t, record, "repeat_count"); got != 1 {
+		t.Errorf("boot-rewind-summary repeat_count = %d, want the boot walk's one transcript", got)
 	}
 }
 
@@ -3336,5 +3516,33 @@ func TestACursorUnderAnEarlierSpellingOfItsFileIdentity(t *testing.T) {
 				t.Fatalf("the tailer holds identity %q, want the file's current %q", got, identityOf(t, path))
 			}
 		})
+	}
+}
+
+// TestARekeyedCursorsKeepaliveLinesAreStatedUnderTheNewIdentity: the store keeps
+// a set under the identity that stated it, so the first advance under the new one
+// states the whole set, and never that it is unchanged.
+func TestARekeyedCursorsKeepaliveLinesAreStatedUnderTheNewIdentity(t *testing.T) {
+	// Arrange.
+	h := newHarness(t, &fakeStore{})
+	path := h.transcript(t, "sess-1", healKeepaliveLine, promptLine, assistantLine)
+	h.store.cursors = []*storev1.CursorState{statingLines(t, &storev1.CursorState{
+		FileId: earlierSpelling(t, path, 0), Path: path, Offset: fileSizeOf(t, path), Conversion: currentConversion(),
+	}, 0)}
+	if err := h.sc.beginCycle(); err != nil {
+		t.Fatalf("beginCycle: %v", err)
+	}
+	h.write(t, path, strings.Join([]string{healKeepaliveLine, promptLine, assistantLine, assistantLine, ""}, "\n"))
+
+	// Act.
+	h.readAll()
+
+	// Assert.
+	advance := firstAdvance(t, h.store)
+	if advance.GetFileId() != identityOf(t, path) {
+		t.Errorf("the first advance names identity %q, want the current %q", advance.GetFileId(), identityOf(t, path))
+	}
+	if got := statedLines(t, advance); !slices.Equal(got, []int64{0}) {
+		t.Errorf("the first advance states lines at %v, want the carried one at 0", got)
 	}
 }

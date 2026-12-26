@@ -56,6 +56,20 @@ export function subagentId(vendorAgentId: string): conversationv1.AgentId {
 }
 
 /**
+ * Whether the run behind a handle is one a SEND RESUMED, told by the agent it
+ * runs: `call` is the handle (the id of the call the run detached from), and a
+ * spawn's id IS the id of the agent it created, so a run whose agent is another
+ * was not created by that call.
+ *
+ * NEVER BY TOOL NAME, and an agent nothing names proves no resume: `agent`
+ * undefined or empty is a spawn's run, whose agent the call itself mints.
+ */
+export function isResumedRun(call: string, agent: conversationv1.AgentId | undefined): boolean {
+  if (agent === undefined || agent.value === "") return false;
+  return agent.value !== subagentId(call).value;
+}
+
+/**
  * A tool call's unit: the vendor `tool_use_id`, verbatim.
  *
  * The call's own identity is used rather than a minted one so the tool RESULT,

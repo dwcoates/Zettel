@@ -997,12 +997,25 @@ func (s *Server) GetRunSettlements(ctx context.Context, req *connect.Request[sto
 	}
 	success := &storev1.GetRunSettlementsSuccess{Settled: make([]*storev1.RunSettlement, 0, len(settled))}
 	for _, run := range settled {
-		success.Settled = append(success.Settled, &storev1.RunSettlement{RunId: run.RunID, EndedAtMs: run.EndedAtMs})
+		success.Settled = append(success.Settled, runSettlement(run))
 	}
 	log.LogVerbose(logging.Fields{Operation: "store.rpc.get-run-settlements"}, "answering settled={settled}", logging.Values{"settled": len(success.Settled)})
 	return connect.NewResponse(&storev1.GetRunSettlementsResponse{
 		Result: &storev1.GetRunSettlementsResponse_Success{Success: success},
 	}), nil
+}
+
+// runSettlement is one settled run on the wire. An ending the store could not
+// read leaves the arm unset: the contract's "the store does not say".
+func runSettlement(run db.SettledRun) *storev1.RunSettlement {
+	settlement := &storev1.RunSettlement{RunId: run.RunID, EndedAtMs: run.EndedAtMs}
+	switch run.Ending {
+	case db.RunEndingOnEvidence:
+		settlement.Ending = &storev1.RunSettlement_OnEvidence{OnEvidence: &storev1.RunSettlementOnEvidence{}}
+	case db.RunEndingLost:
+		settlement.Ending = &storev1.RunSettlement_Lost{Lost: &storev1.RunSettlementLost{}}
+	}
+	return settlement
 }
 
 // runSettlementsFailure has TWO arms: the request was malformed, or the

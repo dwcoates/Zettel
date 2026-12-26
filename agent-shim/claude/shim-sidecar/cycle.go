@@ -149,6 +149,10 @@ type watched struct {
 	// nil when it owes none (heal.go). While it is set readChanged leaves the
 	// file to healStep.
 	heal *healState
+	// readTo is how far this file had been read when it was watched: its
+	// restored cursor, from before any rewind. A batch that ends at or before it
+	// only reads again (pickup.go). Zero once the file has started over.
+	readTo int64
 	// readState is when the file is read next (loop.go).
 	readState
 }
@@ -277,6 +281,13 @@ type sidecar struct {
 	// after the notification (applyNotified), so a terminator the spool carries
 	// always wins over the notification's weaker account.
 	notified map[string]shellNotice
+	// noticeInterrupted says the shutdown withdrew a notified run's question or
+	// its terminal. A batch being converted then may be the one that reported the
+	// notification, and must not be written: past its cursor the next boot would
+	// not read the notification. One withdrawn at the spool's end or by the sweep
+	// was reported by a batch already written, and the next boot reads it only if
+	// it belongs to its transcript's turn in progress.
+	noticeInterrupted bool
 	// preBoot holds, by spawning call, each detached shell run launched before
 	// the machine last booted that no spool accounts for (preboot.go); the
 	// sweep concludes them once a full scan has found no spool for them either.
@@ -343,24 +354,19 @@ type sidecar struct {
 	// the rescan zeroes it as its first act, so what it reports is always the
 	// rescan's own tally.
 	watchedThisPass int
-	// rewound remembers which files have had their one boot rewind, so the
-	// bounded backward scan happens once per file per process rather than on
-	// every reconnect.
-	//
-	// KEYED BY THE FILE'S IDENTITY, NOT ITS PATH. "Once per file per boot" is a
-	// statement about a FILE, and the vendor may rename one under us at any
-	// moment: keyed by path, a rename bought the same file a second rewind and
-	// a second re-read of its in-progress turn.
-	rewound map[string]bool
-	// rewindWalked and rewindSkipped count what the boot rewind DID with the
-	// corpus: how many transcripts could still have been carrying a turn in
-	// flight and were scanned backward, and how many were at rest and were
-	// watched from their cursor with no backward scan and no re-read. They are
+	// bootRewinds is what the boot walk DID with each transcript, by the file's
+	// identity: true for one that could still have been carrying a turn in
+	// flight and was scanned backward, false for one that was at rest and was
+	// watched from its cursor with no backward scan and no re-read. They are
 	// stated as one INFO summary at the catch-up edge, beside the other
 	// summaries the boot walk owes, because the per-file decision is verbose
 	// and thousands of verbose lines say nothing about the SHAPE of the walk.
-	rewindWalked  int
-	rewindSkipped int
+	//
+	// IT ONLY COUNTS; IT NEVER DECIDES A REWIND. It is keyed by identity so that
+	// a file the walk watched twice (a store outage inside the walk, a rename)
+	// is one transcript in the summary, under its latest decision. It is nil
+	// once the summary is stated.
+	bootRewinds map[string]bool
 	// Workspace attribution is read once per session's main transcript. Many
 	// sidechain files can share it, so rediscovery reuses the proven identity.
 	workspaceBySession map[string]workspaceAttribution
@@ -468,7 +474,7 @@ func newSidecar(options Options, log *logging.Bound) *sidecar {
 		shapeCatalogued:    map[string]bool{},
 		newShapes:          map[string]int{},
 		defects:            map[string]*fileDefect{},
-		rewound:            map[string]bool{},
+		bootRewinds:        map[string]bool{},
 		workspaceBySession: map[string]workspaceAttribution{},
 		workspaceFailures:  map[string]string{},
 		firstCWDPending:    map[string]time.Time{},
@@ -774,6 +780,9 @@ func (s *sidecar) noteStoreErr(operation string, err error) {
 // at — so all three ride dedicated keys rather than prose.
 func (s *sidecar) park(path string, w *watched, result tail.PollResult, field string, cause error) {
 	s.parked[path] = true
+	// A TERMINAL IN THE REFUSED BATCH WAS NEVER STORED, so the next batch another
+	// file commits must not settle its run.
+	delete(s.settling, path)
 	count, state := s.countDefect(result.Next.GetFileId(), path, field)
 	if !state {
 		return
@@ -1237,6 +1246,7 @@ func (s *sidecar) watch(target discover.Target, identity string, cursor *storev1
 	s.rememberBookAttribution(target, ctx.MainAgentID)
 	tailer := tail.New(target.Path, target.Codec(), s.newHandler(target.Kind, bound), ctx, bound)
 	heal := healOwed(target.Kind, cursor)
+	readTo := cursor.GetOffset()
 	switch {
 	case heal != nil:
 		s.beginHeal(target, identity, tailer, cursor, heal, now)
@@ -1249,7 +1259,7 @@ func (s *sidecar) watch(target discover.Target, identity string, cursor *storev1
 		s.rewindOnce(target, identity, tailer, now)
 	}
 	s.watchers[target.Path] = &watched{
-		target: target, tailer: tailer, ctx: ctx, heal: heal,
+		target: target, tailer: tailer, ctx: ctx, heal: heal, readTo: readTo,
 		readState: readState{changed: true, first: true, batch: s.batch},
 	}
 	delete(s.dormant, target.Path)
@@ -1489,16 +1499,24 @@ func (s *sidecar) bookFor(target discover.Target) string {
 	return run
 }
 
-// rewindOnce applies the boot rewind: ONE bounded backward scan per file per
-// process, moving a restored cursor back to the first record of the in-progress
-// turn so the converter's in-memory joins re-warm over one re-read turn.
+// rewindOnce applies the boot rewind to the tailer a watch just restored: ONE
+// bounded backward scan, moving the restored cursor back to the first record of
+// the in-progress turn so the converter's in-memory joins re-warm over one
+// re-read turn.
+//
+// EVERY WATCH THAT RESTORES A CURSOR IS REWOUND, never only a file's first. The
+// joins belong to the converter, and every watch builds a new one: after a store
+// outage, a rename or a workspace's return just as after a restart. A rewind
+// kept to once per file per process left those converters cold in the middle of
+// a turn, and a tool result whose call was read before then settled nothing.
 //
 // THE REWIND IS FOR FILES THAT CAN CARRY A TURN IN FLIGHT, NOT FOR THE CORPUS.
 // The joins it re-warms exist only for a turn this reader was half-way through
-// when it stopped. A transcript that last grew hours ago, whose restored cursor
-// already sits at its end, cannot be holding one: nothing has been appended
-// since long before this process existed, and there is no half-converted turn
-// to re-read. Rewinding it anyway bought nothing and cost the whole boot walk —
+// when its last watch ended. A transcript that last grew hours ago, whose
+// restored cursor already sits at its end, is taken to hold none: nothing has
+// been appended for longer than an agent at work stays silent. (A call that
+// itself waits longer than that is the exception: its result finds the call
+// unread.) Rewinding it anyway bought nothing and cost the whole boot walk —
 // realtest 9, sweep rt-run37: 1353 transcripts rewound and re-read, 1132 of them
 // last grown over 108 hours earlier, a startup catch-up that ran 2m24s, and a
 // new workspace's answer rows reaching the store a minute after its turn ended.
@@ -1511,10 +1529,6 @@ func (s *sidecar) bookFor(target discover.Target) string {
 // Spools are never rewound: they carry no turns, and their deltas are already
 // offset-carrying.
 func (s *sidecar) rewindOnce(target discover.Target, identity string, tailer *tail.Tailer, now time.Time) {
-	if s.rewound[identity] {
-		return
-	}
-	s.rewound[identity] = true
 	switch target.Kind {
 	case tail.KindSessionTranscript, tail.KindAgentTranscript:
 	default:
@@ -1523,13 +1537,24 @@ func (s *sidecar) rewindOnce(target discover.Target, identity string, tailer *ta
 		return
 	}
 	if reason, atRest := s.atRest(target.Path, tailer.Offset(), now); atRest {
-		s.rewindSkipped++
+		s.noteBootRewind(identity, false)
 		s.log.With(logging.Context{Operation: "boot-rewind", Path: target.Path}).LogVerbose(
 			"no rewind: {reason}, so no turn of it can be in flight; it is watched from its cursor and not re-read", logging.Values{"reason": reason})
 		return
 	}
-	s.rewindWalked++
+	s.noteBootRewind(identity, true)
 	tailer.RewindToTurnStart(tail.DefaultRewindWindow, tail.IsUserPromptRecord)
+}
+
+// noteBootRewind records one transcript's rewind decision for the boot walk's
+// summary. A decision taken after the walk is no part of it. A transcript the
+// walk rewound stays counted as rewound, though it be at rest by the time an
+// outage has the walk decide it again.
+func (s *sidecar) noteBootRewind(identity string, scanned bool) {
+	if s.catchupEnded {
+		return
+	}
+	s.bootRewinds[identity] = scanned || s.bootRewinds[identity]
 }
 
 // atRest answers whether a transcript can be ruled out as carrying a turn in
@@ -1595,12 +1620,14 @@ func (s *sidecar) pollOnce(path string, w *watched, nowMs int64) (more, abandon 
 	result, err := w.tailer.Poll()
 	if err != nil {
 		s.pollFailed(path, w, err, nowMs)
-		return false, false
+		return false, s.cursors == nil
 	}
-	if s.cursors == nil {
-		// A record of the batch ended another run, and the store refused that
-		// terminal. The batch goes with its cycle: written now, it would advance a
-		// cursor this cycle no longer holds.
+	if s.cursors == nil || s.noticeInterrupted {
+		// A RECORD OF THE BATCH ENDED ANOTHER RUN, and the store could not say
+		// whether that run already ended, or refused its terminal: production was
+		// suspended, or the process is going away. The batch goes with its cycle:
+		// written now, it would advance a cursor this cycle no longer holds. The
+		// next cycle, or the next boot, reads the same bytes and asks again.
 		return false, true
 	}
 	if !result.Changed {
@@ -1613,6 +1640,11 @@ func (s *sidecar) pollOnce(path string, w *watched, nowMs int64) (more, abandon 
 			s.applyNotified(w.target.TaskID, path)
 		}
 		return false, s.cursors == nil
+	}
+	if result.From < w.tailer.Offset() || result.Next.GetFileId() != w.tailer.FileID() {
+		// THE FILE STARTED OVER, replaced or cut short, so what it holds now was
+		// never read.
+		w.readTo = 0
 	}
 	healing := w.heal != nil
 	began := s.now()
@@ -1681,7 +1713,9 @@ func (s *sidecar) pollOnce(path string, w *watched, nowMs int64) (more, abandon 
 	}
 	s.tracker.Activity(path, fileActivityMs(path, nowMs))
 	s.notePickup(path, w, result, answered, healing)
-	return result.More, false
+	// A terminal the store could not take suspended production just above, and
+	// every watch went with it.
+	return result.More, s.cursors == nil
 }
 
 // endCatchupOnFirstDrainedPass closes the startup catch-up window the first time
@@ -1719,16 +1753,25 @@ func (s *sidecar) endCatchupOnFirstDrainedPass() {
 // transcript, which on the owner's machine is over a thousand lines — so nothing
 // at normal verbosity would otherwise say whether the walk re-read two files or
 // two thousand. That number is the whole cost of the walk, and it is the first
-// thing to look at when a restart is slow. A process that rewound nothing and
-// skipped nothing states nothing, exactly as every other catch-up summary does.
+// thing to look at when a restart is slow. Each transcript counts once, however
+// many times the walk watched it. A process that rewound nothing and skipped
+// nothing states nothing, exactly as every other catch-up summary does.
 func (s *sidecar) stateBootRewindSummary() {
-	if s.rewindWalked == 0 && s.rewindSkipped == 0 {
+	walked := 0
+	for _, scanned := range s.bootRewinds {
+		if scanned {
+			walked++
+		}
+	}
+	decided := len(s.bootRewinds)
+	s.bootRewinds = nil
+	if decided == 0 {
 		return
 	}
 	s.log.With(logging.Context{
-		Operation: "boot-rewind-summary", Repeat: logging.Repeat(s.rewindWalked + s.rewindSkipped),
+		Operation: "boot-rewind-summary", Repeat: logging.Repeat(decided),
 	}).Log(
-		"the boot rewind scanned {rewind_walked} transcript(s) that could still be carrying a turn in flight; {rewind_skipped} more were at rest — last grown beyond the {agent_silence} agent-silence window with the cursor already at their end — and were watched from their cursor without a backward scan or a re-read", logging.Values{"rewind_walked": s.rewindWalked, "rewind_skipped": s.rewindSkipped, "agent_silence": s.tracker.Windows().AgentSilence.String()})
+		"the boot rewind scanned {rewind_walked} transcript(s) that could still be carrying a turn in flight; {rewind_skipped} more were at rest — last grown beyond the {agent_silence} agent-silence window with the cursor already at their end — and were watched from their cursor without a backward scan or a re-read", logging.Values{"rewind_walked": walked, "rewind_skipped": decided - walked, "agent_silence": s.tracker.Windows().AgentSilence.String()})
 }
 
 // summarizeWithheldResidue states ONE INFO record per file for the residue the
@@ -1909,6 +1952,15 @@ func (s *sidecar) pollFailed(path string, w *watched, err error, nowMs int64) {
 		reason := vanishReason(path, w)
 		s.tracker.MarkVanished(path, nowMs, reason)
 		if w.vanished {
+			if w.target.TaskID != "" {
+				// NOTHING MORE WILL BE READ OF IT, so this is the spool's end for a
+				// notification that waited for one, and its reader still holds the
+				// output it read.
+				s.applyNotified(w.target.TaskID, path)
+				if s.cursors == nil {
+					return
+				}
+			}
 			if !s.tracking(path) {
 				s.forgetWatched(path, w)
 				return
@@ -1993,20 +2045,37 @@ func agentLocators(target discover.Target) []*storev1.AgentLocator {
 	}}
 }
 
-// sweep states the LOST conclusions whose windows expired and writes their
-// terminals.
+// sweep ends the runs whose notification is still owed their terminal, then
+// states the LOST conclusions whose windows expired and writes their terminals.
 func (s *sidecar) sweep() {
 	s.requireCursors("sweep")
+	s.applyOwedNotices()
+	if s.cursors == nil {
+		return
+	}
 	s.concludeLost("lost sweep", s.tracker.Sweep(s.bootTimeMs(), s.now().UnixMilli(), s.unseenBytes))
+	if s.cursors == nil {
+		// The store could not answer, so nothing more is asked of it until the
+		// next cycle.
+		return
+	}
 	s.askRecordForPreBoot()
+	if s.cursors == nil {
+		return
+	}
 	s.concludePreBoot()
 }
 
 // unseenBytes answers whether a file holds bytes the reader has not yet seen:
 // its size now is past the size the reader's last poll of it observed, or the
 // reader has never polled it at all. A file that cannot be stated is the vanish
-// policy's, not the silence policy's, and answers false.
+// policy's, not the silence policy's, and answers false. So does a parked one:
+// nothing will read its bytes, so a conclusion that waited for them would leave
+// its run open for good.
 func (s *sidecar) unseenBytes(path string) bool {
+	if s.parked[path] {
+		return false
+	}
 	info, err := os.Stat(path)
 	if err != nil {
 		return false
@@ -2017,44 +2086,6 @@ func (s *sidecar) unseenBytes(path string) bool {
 	}
 	seen, sized := w.tailer.LastSize()
 	return !sized || info.Size() > seen
-}
-
-// emit writes inferred records as a single CURSOR-LESS batch: they were not
-// read at a file position, so there is no reader position that becomes durable
-// with them and nothing that could advance one wrongly. It answers whether
-// every record is durable, which an empty batch trivially is.
-func (s *sidecar) emit(what string, entries []*storev1.StoreEntry) bool {
-	if len(entries) == 0 {
-		return true
-	}
-	skips, err := s.storeWrite(what, &storev1.EntryBatch{Entries: entries})
-	if err != nil {
-		if s.interrupted(err) {
-			// storeWrite already stated the shutdown; there is no outage here.
-			return false
-		}
-		if field, invalid := storeclient.InvalidRequest(err); invalid {
-			// These conclusions name no file position — they were inferred, not
-			// read — so there is no tailer to park. The defect is stated and
-			// they are simply not restated, because re-minting the same
-			// rejected records on the next sweep is the identical loop R-S2
-			// forbids.
-			s.log.With(logging.Context{
-				Operation: "producer-defect", Level: "error",
-				RefusalKind: string(storeclient.RefusalInvalidRequest),
-				RefusalSite: storeclient.WriteBatchSite,
-				Field:       field, WriteIDs: writeIDsOf(entries),
-			}).Log("the store refused {entries_length} inferred {what} record(s) as an invalid_request; a retry of the same records cannot help: {cause}", logging.Values{"entries_length": len(entries), "what": what, "cause": err.Error()})
-			return false
-		}
-		s.log.With(logging.Context{Operation: "store-write", Level: "error"}).
-			Log("{what} write failed for {entries_length} record(s); production is suspended and the conclusions are restated on the next cycle: {cause}", logging.Values{"what": what, "entries_length": len(entries), "cause": err.Error()})
-		return false
-	}
-	// The write was durable. Inferred records name no file, so a skip here is
-	// never catch-up backlog: it is unexpected and warned per entry.
-	s.warnUnexpectedSkips("inferred "+what, skips)
-	return true
 }
 
 // rpcContext bounds one store call by rpcTimeout AND ties it to the process's
@@ -2090,6 +2121,13 @@ func (s *sidecar) rpcContext() (context.Context, context.CancelFunc) {
 		case <-done:
 			return
 		case <-parent.Done():
+		}
+		select {
+		case <-done:
+			// The call answered before the signal and only this goroutine is
+			// late: it has nothing to settle.
+			return
+		default:
 		}
 		settle := s.timers.NewTimer(shutdownSettle)
 		defer settle.Stop()

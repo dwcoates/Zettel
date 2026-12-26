@@ -8,6 +8,7 @@ import (
 	"fmt"
 
 	storev1 "zettel/proto/store/v1"
+	"zettel/protohelpers/keepalivelines"
 )
 
 // The refusal sites this validation names. Each is a stable machine name the
@@ -22,11 +23,14 @@ const (
 	SiteEntryUpsertKeyEmpty = "entry_upsert_key_empty"
 	SiteEntryArmUnset       = "entry_arm_unset"
 	SiteCursorFileIDEmpty   = "cursor_file_id_empty"
-	SiteShapeUnset          = "shape_unset"
-	SiteShapeHashEmpty      = "shape_hash_empty"
-	SiteShapeKindEmpty      = "shape_kind_empty"
-	SiteShapeStructureEmpty = "shape_structure_empty"
-	SiteShapeSeenMsUnset    = "shape_seen_ms_unset"
+	// The keep-alive lines of a cursor (store.v1 CursorKeepalive) state nothing,
+	// or state lines the file cannot hold before the cursor's offset.
+	SiteCursorKeepaliveInvalid = "cursor_keepalive_invalid"
+	SiteShapeUnset             = "shape_unset"
+	SiteShapeHashEmpty         = "shape_hash_empty"
+	SiteShapeKindEmpty         = "shape_kind_empty"
+	SiteShapeStructureEmpty    = "shape_structure_empty"
+	SiteShapeSeenMsUnset       = "shape_seen_ms_unset"
 )
 
 // Refusal is one malformed write: the site it is recorded under, the field at
@@ -134,7 +138,30 @@ func ValidateCursorState(c *storev1.CursorState, what string) *Refusal {
 	if c.GetFileId() == "" {
 		return refuse(SiteCursorFileIDEmpty, what+".file_id", "%s: a CursorState with no file_id keys no row", what)
 	}
-	return nil
+	return ValidateCursorKeepalive(c, what)
+}
+
+// ValidateCursorKeepalive refuses a statement about a file's keep-alive lines
+// that says nothing, or names a line the file cannot hold before the offset. No
+// statement at all is legal: it is how a writer that classifies no keep-alives
+// says so. The storage layer refuses with this function too.
+func ValidateCursorKeepalive(c *storev1.CursorState, what string) *Refusal {
+	if c.GetKeepalive() == nil {
+		return nil
+	}
+	switch statement := c.GetKeepalive().GetStatement().(type) {
+	case *storev1.CursorKeepalive_Unchanged:
+		return nil
+	case *storev1.CursorKeepalive_Lines:
+		if _, err := keepalivelines.Decode(statement.Lines, c.GetOffset()); err != nil {
+			return refuse(SiteCursorKeepaliveInvalid, what+".keepalive.lines.offset_deltas",
+				"%s (file_id=%q): %v", what, c.GetFileId(), err)
+		}
+		return nil
+	default:
+		return refuse(SiteCursorKeepaliveInvalid, what+".keepalive.statement",
+			"%s (file_id=%q): keepalive sets neither lines nor unchanged", what, c.GetFileId())
+	}
 }
 
 // ValidateShapeObservation refuses a catalog observation that names no shape.

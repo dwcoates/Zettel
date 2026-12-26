@@ -33,6 +33,34 @@ func TestGone(t *testing.T) {
 	}
 }
 
+func TestNoDir(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "f")
+	if err := os.WriteFile(file, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	refused := &fs.PathError{Op: "stat", Path: dir, Err: syscall.EACCES}
+	tests := []struct {
+		name string
+		stat func() (fs.FileInfo, error)
+		want bool
+	}{
+		{name: "a directory", stat: func() (fs.FileInfo, error) { return os.Stat(dir) }},
+		{name: "a file", stat: func() (fs.FileInfo, error) { return os.Stat(file) }, want: true},
+		{name: "nothing at the path", stat: func() (fs.FileInfo, error) { return os.Stat(file + "-missing") }, want: true},
+		{name: "a path beneath a file", stat: func() (fs.FileInfo, error) { return os.Stat(filepath.Join(file, "below")) }, want: true},
+		{name: "a refused stat", stat: func() (fs.FileInfo, error) { return nil, refused }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act and Assert.
+			if got := NoDir(tt.stat()); got != tt.want {
+				t.Fatalf("NoDir = %t, want %t", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestReadNamesAnswersEveryNameInOrder(t *testing.T) {
 	// Arrange.
 	dir := t.TempDir()

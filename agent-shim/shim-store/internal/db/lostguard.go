@@ -3,6 +3,8 @@ package db
 import (
 	"context"
 	"database/sql"
+
+	conversationv1 "zettel/proto/conversation/v1"
 )
 
 // lostguard.go — a LOST terminal never lands on a run whose ending is on
@@ -29,17 +31,32 @@ func lostTerminalRun(r routed) (string, bool) {
 		return "", false
 	}
 	if r.kind == kindBash {
-		interrupted := r.bashRow.GetFrame().GetSuccess().GetInterrupted()
-		if interrupted.GetLost() == nil {
+		if !bashIsLost(r.bashRow.GetFrame()) {
 			return "", false
 		}
 		return r.bashRow.GetRun().GetValue(), true
 	}
 	activity := pageLineActivity(r.pageLine)
-	if activity.GetSubagent().GetFailure().GetLost() == nil {
+	if !activityIsLost(activity) {
 		return "", false
 	}
 	return activity.GetActivityId().GetValue(), true
+}
+
+// bashIsLost reports whether a shell run's frame concludes it LOST.
+func bashIsLost(bash *conversationv1.AgentBash) bool {
+	return bash.GetSuccess().GetInterrupted().GetLost() != nil
+}
+
+// activityIsLost reports whether a spawn activity concludes its subagent LOST.
+func activityIsLost(activity *conversationv1.AgentActivity) bool {
+	return activity.GetSubagent().GetFailure().GetLost() != nil
+}
+
+// settlesLost reports whether an activity's settle concludes its run LOST, be the
+// run a subagent or a shell.
+func settlesLost(activity *conversationv1.AgentActivity) bool {
+	return activityIsLost(activity) || bashIsLost(activity.GetBash())
 }
 
 // refuseLostOverSettled refuses a file-plane LOST terminal for a run whose

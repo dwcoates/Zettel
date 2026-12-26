@@ -304,6 +304,26 @@ var readGuards = []struct {
 	}},
 }
 
+func TestAFileWhoseDirectoryIsAFileNowIsGoneAndNoFailedRead(t *testing.T) {
+	for _, guard := range readGuards {
+		t.Run(guard.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t, &fakeStore{})
+			spool := h.spoolFile(t, "a1", "x\n")
+			fileInPlaceOf(t, filepath.Dir(spool))
+
+			// Act.
+			guard.ask(h.sc, discover.Target{Path: spool, Kind: tail.KindAgentTranscript, TaskID: "a1"})
+
+			// Assert.
+			h.requireNone(t, guard.operation, "warn")
+			if len(h.sc.held.unexamined)+len(h.sc.held.unidentified) != 0 {
+				t.Fatalf("failed reads = %v and %v, want none", h.sc.held.unexamined, h.sc.held.unidentified)
+			}
+		})
+	}
+}
+
 // setMode changes one path's permissions.
 func setMode(t *testing.T, path string, mode os.FileMode) {
 	t.Helper()
@@ -762,6 +782,23 @@ func TestATranscriptGoneBeforeItsFirstByteIsStatedNotWarned(t *testing.T) {
 	}
 }
 
+func TestATranscriptWhoseDirectoryIsAFileNowIsStatedNotWarned(t *testing.T) {
+	// Arrange.
+	h := newHarness(t, &fakeStore{})
+	target := h.vanishedTranscript("90000000-0000-4000-8000-000000000006")
+	h.write(t, filepath.Dir(target.Path), "")
+
+	// Act.
+	h.sc.resolveTranscriptWorkspace(target)
+
+	// Assert.
+	h.requireNone(t, "resolve-transcript-workspace", "warn")
+	rec := h.requireOnce(t, "resolve-transcript-workspace", "info")
+	if got := ctxString(t, rec, "reason"); got != reasonTranscriptVanished {
+		t.Fatalf("the record's reason = %q, want %q", got, reasonTranscriptVanished)
+	}
+}
+
 func TestATranscriptGoneBeforeItsFirstByteIsStatedOncePerFile(t *testing.T) {
 	// Arrange: a rescan re-checks every discovered transcript each pass.
 	h := newHarness(t, &fakeStore{})
@@ -1041,4 +1078,40 @@ func TestARescanWithNoNewlyHeldSpoolStatesNoCount(t *testing.T) {
 
 	// Assert: the first rescan's record alone.
 	h.requireOnce(t, "hold-spool-summary", "")
+}
+
+// TestATranscriptThatReturnsWithItsDirectoryIsFound: a file stood where its
+// directory was when it was looked for, and the directory was not looked at then.
+func TestATranscriptThatReturnsWithItsDirectoryIsFound(t *testing.T) {
+	// Arrange.
+	h := newHarness(t, &fakeStore{})
+	path := h.unresolvableTranscript(t, "90000000-0000-4000-8000-000000000009")
+	dir := filepath.Dir(path)
+	h.begin(t)
+	h.forget()
+	if err := os.Rename(dir, dir+".away"); err != nil {
+		t.Fatalf("rename: %v", err)
+	}
+	if err := os.WriteFile(dir, nil, 0o644); err != nil {
+		t.Fatalf("writing a file in the directory's place: %v", err)
+	}
+	h.report(t, path)
+	h.settle(t)
+	h.requireOnce(t, "resolve-transcript-workspace", "info")
+
+	// Act: the directory comes back, and is first looked at then.
+	if err := os.Remove(dir); err != nil {
+		t.Fatalf("remove: %v", err)
+	}
+	if err := os.Rename(dir+".away", dir); err != nil {
+		t.Fatalf("rename: %v", err)
+	}
+	h.add(t, path, `{"cwd":"/work/repo","type":"user"}`)
+	h.report(t, dir)
+	h.settle(t)
+
+	// Assert.
+	if _, watched := h.sc.watchers[path]; !watched {
+		t.Fatal("the transcript is not read before the next rescan")
+	}
 }

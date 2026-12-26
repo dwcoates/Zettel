@@ -38,13 +38,11 @@ package main
 // store one run at a time would be a store call per historical launch.
 
 import (
-	"errors"
-	"io/fs"
 	"os"
 	"sort"
 
-	storev1 "zettel/proto/store/v1"
 	"zettel/shim-claude-sidecar/internal/discover"
+	"zettel/shim-claude-sidecar/internal/disk"
 	"zettel/shim-claude-sidecar/internal/handler"
 	"zettel/shim-claude-sidecar/internal/logging"
 	"zettel/shim-claude-sidecar/internal/stale"
@@ -91,7 +89,7 @@ func (s *sidecar) holdPreBoot(taskID, run, owner, output string, backgrounded bo
 			// concludes it from the file.
 			return
 		}
-		if !errors.Is(err, fs.ErrNotExist) {
+		if !disk.Gone(err) {
 			bound.With(logging.Context{Level: "warn"}).Log(
 				"whether this pre-boot shell's spool exists could not be established, so it is not concluded LOST now: {cause}", logging.Values{"cause": err.Error()})
 			return
@@ -171,8 +169,7 @@ func (s *sidecar) concludePreBootBatch(runs []string) bool {
 		s.noteStoreErr("run-settlements", err)
 		return false
 	}
-	var entries []*storev1.StoreEntry
-	var minted []string
+	var minted []lostTerminal
 	settled := 0
 	for _, run := range runs {
 		hold := s.preBoot[run]
@@ -181,7 +178,9 @@ func (s *sidecar) concludePreBootBatch(runs []string) bool {
 		ends := wasEnded
 		if task != "" {
 			_, concluded := s.concluded[task]
-			_, notified := s.notified[task]
+			notice, notified := s.notified[task]
+			// One the store can never accept ends nothing.
+			notified = notified && !notice.refused
 			_, stopped := s.stopped[task]
 			ends = ends || concluded || notified || stopped
 		}
@@ -196,26 +195,32 @@ func (s *sidecar) concludePreBootBatch(runs []string) bool {
 			// seamTerminal stated why it refused; the run stays held.
 			continue
 		}
-		entries = append(entries, lost...)
-		minted = append(minted, run)
+		minted = append(minted, lostTerminal{taskID: task, run: run, entries: lost})
 	}
-	if len(entries) > 0 {
-		skips, err := s.storeWrite("pre-boot LOST terminals", &storev1.EntryBatch{Entries: entries})
-		if err != nil {
-			if !s.interrupted(err) {
-				s.log.With(logging.Context{Operation: "preboot-run", Level: "error", Repeat: logging.Repeat(len(minted))}).Log(
-					"{minted_length} pre-boot shell LOST terminal(s) were not committed; they stay held for the next sweep: {cause}", logging.Values{"minted_length": len(minted), "cause": err.Error()})
-			}
-			return false
+	written, refused := 0, 0
+	err = s.writeLostTerminals("pre-boot LOST terminals", minted, func(one lostTerminal, stored bool) {
+		// A refused one goes too: every later sweep would mint the same terminal
+		// (R-S2).
+		delete(s.preBoot, one.run)
+		if stored {
+			written++
+		} else {
+			refused++
 		}
-		s.warnUnexpectedSkips("pre-boot LOST terminals", skips)
-		for _, run := range minted {
-			delete(s.preBoot, run)
+	})
+	if err != nil {
+		if !s.interrupted(err) {
+			uncommitted := len(minted) - written - refused
+			s.log.With(logging.Context{Operation: "preboot-run", Level: "error", Repeat: logging.Repeat(uncommitted)}).Log(
+				"{minted_length} pre-boot shell LOST terminal(s) were not committed; they stay held for the next sweep: {cause}", logging.Values{"minted_length": uncommitted, "cause": err.Error()})
+		}
+		if written == 0 {
+			return false
 		}
 	}
 	s.log.With(logging.Context{Operation: "preboot-run"}).Log(
-		"pre-boot shells concluded: {minted_length} LOST terminal(s) written, {settled} already ended on record", logging.Values{"minted_length": len(minted), "settled": settled})
-	return true
+		"pre-boot shells concluded: {minted_length} LOST terminal(s) written, {settled} already ended on record", logging.Values{"minted_length": written, "settled": settled})
+	return err == nil
 }
 
 // askRecordForPreBoot asks the record, once per process and only after the
