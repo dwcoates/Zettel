@@ -300,8 +300,30 @@ func GoDebugEnv() string {
 // command line (gobuild.CompileFlags), stand over both.
 func goFlagsEnv(packages int) string {
 	parts := append([]string{gobuild.NoDWARF}, strings.Fields(os.Getenv("GOFLAGS"))...)
-	parts = append(parts, fmt.Sprintf("-p=%d", packages), "-trimpath")
+	parts = append(parts, fmt.Sprintf("-p=%d", packages), trimpath)
 	return "GOFLAGS=" + strings.Join(parts, " ")
+}
+
+// trimpath is the flag that keeps a checkout's own path out of what a build
+// compiles (the package comment).
+const trimpath = "-trimpath"
+
+// CallersGoFlags is the GOFLAGS value inherited without the flags goFlagsEnv
+// gives every go command whatever it inherits: what the caller asks for beyond
+// them. A NoDWARF that follows another -gcflags stays, for the last one
+// matching a package wins: there it undoes the caller's, and goFlagsEnv's own,
+// which stands first, would not.
+func CallersGoFlags(inherited string) string {
+	var kept []string
+	compileFlags := false
+	for _, flag := range strings.Fields(inherited) {
+		if flag == trimpath || flag == gobuild.NoDWARF && !compileFlags {
+			continue
+		}
+		compileFlags = compileFlags || strings.HasPrefix(strings.TrimLeft(flag, "-"), "gcflags=")
+		kept = append(kept, flag)
+	}
+	return strings.Join(kept, " ")
 }
 
 // WidePinnedEnv is PinnedEnv for a go command holding slots slots: it builds

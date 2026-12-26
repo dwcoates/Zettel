@@ -490,6 +490,9 @@ unit".
   run is no input; it was the only changed input of 807 of 3,511 missed daemon
   units (2026-12-18 to 2026-12-22). A tool outside that list is not found, and
   the inherited `PATH` is never searched.
+- **The runner's own flags are dropped from an inherited `GOFLAGS`** with it
+  (`reuse.UseCanonicalEnv`), so a run started from an agent's shell, whose
+  session carries them, keys every unit as the tests service's runs do.
 - **Every tool the suites run is keyed by resolved path and version**
   (`hostTools`, `testrun/internal/reuse/toolchain.go`), with `sw_vers`'s
   system build standing for the system programs that print no version, and
@@ -1285,6 +1288,11 @@ The rules:
   names its own workspace (`GOWORK=<file>`) or none (`GOWORK=off`).
 - The go command refuses `-mod=mod` in a workspace: change a requirement with
   `GOWORK=off go get` or `go mod tidy` in its module.
+- A Go command an agent runs by hand reuses what the test runs and deploys
+  compiled: `.claude/settings.json` gives every session their compile flags in
+  `GOFLAGS` (`-trimpath -gcflags=all=-dwarf=false`), so never pass them yourself.
+  - A panic then names module paths, not full file paths, and a debugger finds no
+    symbols. For a build to debug, clear them: `GOFLAGS= go build ...`.
 
 ### The metaprompt is Zettel's rules, then the user's
 

@@ -1,1 +1,1 @@
-{}
+{"env": {"GOFLAGS": "-trimpath -gcflags=all=-dwarf=false"}}

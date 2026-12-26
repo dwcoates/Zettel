@@ -252,8 +252,8 @@ func runWatched(log *run.Log, files *hostfiles.Watch, argv []string) int {
 	if err := fdcap.Apply(); err != nil {
 		return aborted("%v", err)
 	}
-	// Before anything is started: the run's PATH is the runner's own.
-	if err := reuse.UseCanonicalPath(args.Module); err != nil {
+	// Before anything is started: the run's PATH and GOFLAGS are the runner's own.
+	if err := reuse.UseCanonicalEnv(args.Module); err != nil {
 		return aborted("%v", err)
 	}
 	self, err := os.Executable()
@@ -885,8 +885,8 @@ func planCmd(log *run.Log, argv []string) int {
 		log.Errorf("testrun plan prints one plan, and a run with --first makes one for each of its phases: name each phase's suites with --suites alone")
 		return 2
 	}
-	// A plan resolves tools as the run it describes does.
-	if err := reuse.UseCanonicalPath(args.Module); err != nil {
+	// A plan resolves tools, and keys units, as the run it describes does.
+	if err := reuse.UseCanonicalEnv(args.Module); err != nil {
 		log.Errorf("%v", err)
 		return 2
 	}

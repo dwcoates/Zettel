@@ -16,22 +16,6 @@ Each entry:
     - Waits on the answer: what is held
     - Goes ahead without it: what is not
 
-## May agents' own Go commands in this repository build as the test runs do?
-- Raised by: area 6 Builds, `test-builds`, 2026-12-23
-- What it is about: a Go command an agent runs by hand stores its results under
-  its worktree's own path, so every worktree keeps its own copy. That was about
-  a quarter of the 110 GB Go build cache on 2026-12-23. Test runs and deploys
-  pass `-trimpath` and `-gcflags=all=-dwarf=false` and share one copy.
-- Options:
-  - Set `GOFLAGS=-trimpath -gcflags=all=-dwarf=false` under `env` in the
-    repository's `.claude/settings.json`. Recommended: hand-run commands then reuse what the
-    gates compiled. Panics in hand-run programs show module paths instead of full
-    file paths, and a debugger on such a build has no symbols.
-  - Leave it. The cache stays within its bound, but useful entries are pushed
-    out of it sooner.
-- Waits on the answer: that one setting, because it is Claude Code's own config.
-- Goes ahead without it: everything else in the area.
-
 ## May the page skip an unreadable row that a newer push replaced before it was drawn?
 - Raised by: area 9, `perf-webapp-feed` (change `feed-draw-newest-only`), 2026-12-23
 - What changes: the page will draw a row only in its newest state. A row that its card
