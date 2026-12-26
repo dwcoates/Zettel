@@ -8,7 +8,7 @@
  * because an unresolved `canUseTool` wedges the vendor process outright.
  */
 import { NESTED_SPAWN_RECORD_BOUND_MS, NESTED_SPAWN_RECORD_MEASURED_MS } from "../../src/store/locator.js";
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { nextPush } from "../next-push.js";
 import { testTempDir } from "../temp-dir.js";
 import path from "node:path";
@@ -39,7 +39,7 @@ import { compactionPrompt } from "../../src/engine/compaction.js";
 import { SUMMARY_PART_CHARS } from "../../src/engine/conversation-text.js";
 import { agentIdPath, vendorLinkPath } from "../../src/engine/identity.js";
 import { settleable } from "../../src/engine/settleable.js";
-import { backupPath } from "../../src/engine/backup.js";
+import { backupPath, comparedPath } from "../../src/engine/backup.js";
 import { LockHeldError, LockHolderUnavailableError, workspaceLockKey, type LockRelease } from "../../src/locks.js";
 import { textSaid } from "../../src/engine/turn.js";
 import { saidContent } from "../../src/engine/said-content.js";
@@ -7913,6 +7913,70 @@ describe("a vendor that exits under an ordered stand-down", () => {
       logLevelFor(before, "the vendor child had already ended"),
       logLevelFor(before, "refused the interrupt during teardown"),
     ]).toEqual(["info", undefined]);
+  });
+});
+
+describe("the last backup of a session that stands down", () => {
+  /** A session one turn long, whose vendor child is running, and the files its backup is made of. */
+  async function backedUp(options: Parameters<typeof harness>[0] = {}): Promise<{ h: Harness; id: string; transcript: string; copy: string; record: string }> {
+    const h = harness({ drainPrompts: [], ...options });
+    await started(h);
+    const spec = (await untilQuery(h, 0)).spec;
+    const id = freshSessionId(spec);
+    spec.onChildSpawn?.();
+    writeTranscript(h.configDir, h.cwd, id, [assistantLine()]);
+    await realTurn(h, "turn-1", [assistantMessage("a1")]);
+    const key = workspaceLockKey(h.cwd);
+    return { h, id, transcript: transcriptPath(h.configDir, h.cwd, id), copy: backupPath(h.stateDir, key, id), record: comparedPath(h.stateDir, key, id) };
+  }
+
+  const kill = (h: Harness): Promise<shimv1.KillSessionResponse> => h.engine.killSession(create(shimv1.KillSessionRequestSchema, {}));
+
+  it("holds the line the vendor writes as it closes, and is taken before the claims are given back", async () => {
+    // Arrange.
+    const { h, transcript, copy, record } = await backedUp();
+
+    // Act: the child writes its last line and exits only after the close.
+    const killed = kill(h);
+    await drainTurns();
+    const before = { released: h.released.length, recorded: existsSync(record) };
+    appendFileSync(transcript, "cost\n");
+    h.queries[0]?.spec.onChildExit?.({ code: 0, signal: null });
+    await killed;
+
+    // Assert.
+    expect(before).toEqual({ released: 0, recorded: false });
+    expect([readFileSync(copy, "utf8"), existsSync(record)]).toEqual([readFileSync(transcript, "utf8"), true]);
+  });
+
+  it("is what the next shim's backups go on from", async () => {
+    // Arrange.
+    const { h, id, record } = await backedUp();
+    h.queries[0]?.spec.onChildExit?.({ code: 0, signal: null });
+    await kill(h);
+    const mark = logSinkMark();
+    const next = harness({ over: { stateDir: h.stateDir, configDir: h.configDir } });
+
+    // Act.
+    const pending = next.engine.startSession(resumeRequest(id));
+    (await untilQuery(next, 0)).query.emit(initMessage({ sessionId: id }));
+    await pending;
+
+    // Assert.
+    expect(logContextFor(mark, "the transcript and its backup are as the last shim left them; the backups go on from there")?.file).toBe(record);
+  });
+
+  it("is not taken, and the stand-down goes on, when the child outlives its bound", async () => {
+    // Arrange.
+    const { h, record } = await backedUp({ vendorExitBoundMs: 1 });
+    const mark = logSinkMark();
+
+    // Act.
+    const response = await kill(h);
+
+    // Assert.
+    const warned = "the closed vendor child did not exit in time for a last backup; the next shim compares the whole";
+    expect([response.result.case, existsSync(record), logLevelFor(mark, warned), logContextFor(mark, warned)?.bound_ms]).toEqual(["success", false, "warn", 1]);
   });
 });
 

@@ -17,6 +17,7 @@ import {
   writeCarry,
   type SessionCarry,
 } from "../../src/engine/carry.js";
+import { TranscriptBackups } from "../../src/engine/backup.js";
 import { compactionTracker } from "../../src/convert/session-updates.js";
 import { createCallRegistry } from "../../src/convert/tool-calls.js";
 import { createHookRegistry } from "../../src/convert/hooks.js";
@@ -258,7 +259,6 @@ const OWNERS: readonly Owner[] = [
       titleTail: "a cache over the transcript, read again from its start",
       transcriptIndex: "a cache over the transcript, read again from its start",
       readLiveEnd: "a cache over the transcript, read again from its start",
-      backupTranscript: "a cache over the transcript's backup, whose first step compares the whole copy",
       skillReload: "skillWatch hands on the skills as last loaded, so the next shim finds and loads every difference",
       OWNED_ARMS: "constant",
       childRecord: "the file's, not this process's",
@@ -353,6 +353,7 @@ const OWNERS: readonly Owner[] = [
       starting: `a running StartTurn: ${BLOCKS}`,
     },
   },
+  { file: "engine/backup.ts", name: "TranscriptBackups" },
   { file: "engine/identity.ts", name: "SessionIdentity" },
   { file: "convert/session-updates.ts", name: "compactionTracker" },
   { file: "convert/stream-events.ts", name: "StreamBlocks" },
@@ -412,6 +413,7 @@ describe("an owner takes over exactly what the last one handed on", () => {
     RemoteControl: () => new RemoteControl(),
     PeerAdmissions: () => new PeerAdmissions(),
     SessionPushes: () => new SessionPushes(() => 0, "sha"),
+    TranscriptBackups: () => new TranscriptBackups(() => 0),
     StreamBlocks: () => new StreamBlocks(),
     createCallRegistry,
     createHookRegistry,
