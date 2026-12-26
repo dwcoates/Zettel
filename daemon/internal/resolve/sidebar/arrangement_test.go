@@ -77,40 +77,6 @@ func TestTheRepositorySectionDrawsSubsectionsWithNoSlotBelowItsRows(t *testing.T
 	}
 }
 
-func TestASubsectionCarriesItsKeyAndCount(t *testing.T) {
-	// Arrange
-	r, _ := newResolver(t)
-
-	// Act
-	r.SetRegistry(arrangedRegistry())
-
-	// Assert
-	later := rosterwalk.MemberSpaces(latest(t, r).GetRepository().GetSpaces()[0])[1]
-	if got := later.GetSpace().GetSubsection().GetKey().GetSubsectionId(); got != "sub-later" {
-		t.Fatalf("key = %q, want sub-later", got)
-	}
-	if got := spaceCount(later).GetWorkspaces(); got != 1 {
-		t.Fatalf("count = %d, want 1", got)
-	}
-}
-
-func TestTheRepositorySectionsCountsCoverItsSubsections(t *testing.T) {
-	// Arrange
-	r, _ := newResolver(t)
-
-	// Act
-	r.SetRegistry(arrangedRegistry())
-
-	// Assert
-	roster := latest(t, r)
-	if got := roster.GetRepository().GetOpenCount().GetWorkspaces(); got != 3 {
-		t.Fatalf("section count = %d, want 3", got)
-	}
-	if got := roster.GetRepository().GetOpenCount().GetWorkspaces(); got != 3 {
-		t.Fatalf("open count = %d, want 3", got)
-	}
-}
-
 func TestTheTabBarPutsASubsectionWithNoSlotsWorkspacesAfterTheUnsectionedOnes(t *testing.T) {
 	// Arrange -- the owner's example: the first workspace, dragged into a
 	// subsection at the bottom of its repository, becomes the last tab.
@@ -126,21 +92,6 @@ func TestTheTabBarPutsASubsectionWithNoSlotsWorkspacesAfterTheUnsectionedOnes(t 
 	}
 	if !equal(ids, []string{"w2", "w3", "w1"}) {
 		t.Fatalf("tabs = %v, want [w2 w3 w1]", ids)
-	}
-}
-
-func TestTheTabBarWalksSubsectionsInTheirPlace(t *testing.T) {
-	// Arrange
-	a, b := subsection("sub-a", "a", 2), subsection("sub-b", "b", 1)
-	reg := registry(in(placed(workspace("w1", "one"), 1), a), in(placed(workspace("w2", "two"), 2), b))
-	reg.Subsections = []wsm.Subsection{a, b}
-
-	// Act
-	got := sidebar.Tabs(withSpaceLeads(reg), dlog.NewTestLogger())
-
-	// Assert
-	if len(got) != 2 || got[0].Workspace.ID != "w2" || got[1].Workspace.ID != "w1" {
-		t.Fatalf("tabs = %+v, want w2 (subsection b) then w1 (subsection a)", got)
 	}
 }
 
@@ -200,16 +151,6 @@ func TestSetRegistryRefusesAnArrangementItCannotDraw(t *testing.T) {
 				return registry(in(placed(workspace("w1", "one"), 1), subsection("sub-gone", "gone", 1)))
 			},
 			message: "a workspace names a subsection the registry does not carry",
-		},
-		{
-			name: "a workspace in another repository's subsection",
-			reg: func() sidebar.Registry {
-				reg := registry(in(placed(workspace("w1", "one"), 1), foreign))
-				reg.Repositories = append(reg.Repositories, otherRepo)
-				reg.Subsections = []wsm.Subsection{foreign}
-				return reg
-			},
-			message: "a workspace sits in another repository's subsection",
 		},
 		{
 			name: "a child of another repository in its own repository's subsection, not its family's",
@@ -279,67 +220,6 @@ func TestTheTabBarKeepsAFamilyContiguous(t *testing.T) {
 	}
 }
 
-func TestTheTabBarPutsAClosedParentsChildrenInItsPlace(t *testing.T) {
-	// Arrange: the sidebar hoists a closed parent's live child into its place.
-	parent := placed(workspace("w-p", "parent"), 1)
-	parent.Finished = true
-	sibling := placed(workspace("w-s", "sibling"), 2)
-	child := placed(workspace("w-k", "child"), 3)
-	child.Parent = &parent.ID
-
-	// Act
-	got := sidebar.Tabs(withSpaceLeads(registry(parent, sibling, child)), dlog.NewTestLogger())
-
-	// Assert
-	if len(got) != 2 || got[0].Workspace.ID != "w-k" || got[1].Workspace.ID != "w-s" {
-		t.Fatalf("tabs = %+v, want the hoisted child before the sibling", got)
-	}
-}
-
-func TestTheTabBarMatchesTheSidebarsRowOrder(t *testing.T) {
-	// Arrange: a family split across the registry, in a subsection too.
-	later := subsection("sub-later", "later", 1)
-	parent := placed(workspace("w-p", "parent"), 4)
-	child := placed(workspace("w-k", "child"), 1)
-	child.Parent = &parent.ID
-	other := placed(workspace("w-o", "other"), 2)
-	moved := in(placed(workspace("w-m", "moved"), 3), later)
-	reg := registry(parent, child, other, moved)
-	reg.Subsections = []wsm.Subsection{later}
-	r, _ := newResolver(t)
-
-	// Act
-	r.SetRegistry(reg)
-
-	// Assert
-	rows, numbers := openRowsAndNumbers(latest(t, r))
-	if want := []string{"w-o", "w-p", "w-k", "w-m"}; !equal(rows, want) || !equal(numbers, []string{"1", "2", "3", "4"}) {
-		t.Fatalf("open rows %v numbered %v, want %v numbered 1..4", rows, numbers, want)
-	}
-}
-
-func TestArrangedListsEachRunsFamiliesInDrawnOrder(t *testing.T) {
-	// Arrange
-	later := subsection("sub-later", "later", 1)
-	parent := placed(workspace("w-p", "parent"), 1)
-	child := placed(workspace("w-k", "child"), 2)
-	child.Parent = &parent.ID
-	moved := in(placed(workspace("w-m", "moved"), 3), later)
-	reg := registry(child, moved, parent)
-	reg.Subsections = []wsm.Subsection{later}
-
-	// Act
-	got := sidebar.Arranged(reg, dlog.NewTestLogger())
-
-	// Assert
-	if len(got) != 1 {
-		t.Fatalf("repositories = %+v, want one", got)
-	}
-	if shape, want := arrangedShape(got[0]), []string{"lead-repo-1", "w-p(w-k)", "[sub-later: w-m]"}; !equal(shape, want) {
-		t.Fatalf("entries = %v, want %v", shape, want)
-	}
-}
-
 // arrangedShape spells an arranged repository's entries: a family as
 // root(child child), a subsection as [id: family family].
 func arrangedShape(repo sidebar.ArrangedRepository) []string {
@@ -368,22 +248,6 @@ func arrangedShape(repo sidebar.ArrangedRepository) []string {
 		out = append(out, "["+strings.Join(parts, " ")+"]")
 	}
 	return out
-}
-
-func TestArrangedListsTheRowsBeforeASubsection(t *testing.T) {
-	// Arrange -- w1, [later: w-m], w3 by place: the subsection's member
-	// between two rows.
-	later := subsection("sub-later", "later", 1)
-	reg := registry(placed(workspace("w1", "one"), 1), in(placed(workspace("w-m", "moved"), 2), later), placed(workspace("w3", "three"), 3))
-	reg.Subsections = []wsm.Subsection{later}
-
-	// Act
-	got := sidebar.Arranged(reg, dlog.NewTestLogger())
-
-	// Assert
-	if shape, want := arrangedShape(got[0]), []string{"lead-repo-1", "w1", "w3", "[sub-later: w-m]"}; !equal(shape, want) {
-		t.Fatalf("entries = %v, want %v", shape, want)
-	}
 }
 
 func TestArrangedListsAnEmptySubsection(t *testing.T) {
@@ -417,69 +281,6 @@ func TestArrangedLeavesOutClosedAndMergedWorkspacesAndHoistsAClosedParentsChildr
 	// Assert
 	if ids := arrangedShape(got[0]); !equal(ids, []string{"lead-repo-1", "w-k", "w-h"}) {
 		t.Fatalf("listed = %v, want the hoisted child and the backlogged one", ids)
-	}
-}
-
-// interleavedRegistry is an order an earlier build stored: subsection
-// members' places among the rows' (a, d, b, e, c, g), subsection bar (place
-// 1) holding the last of them and foo (place 2) the others.
-func interleavedRegistry() sidebar.Registry {
-	bar := subsection("sub-bar", "bar", 1)
-	foo := subsection("sub-foo", "foo", 2)
-	reg := registry(
-		placed(workspace("w-a", "a"), 1),
-		in(placed(workspace("w-d", "d"), 2), foo),
-		placed(workspace("w-b", "b"), 3),
-		in(placed(workspace("w-e", "e"), 4), foo),
-		placed(workspace("w-c", "c"), 5),
-		in(placed(workspace("w-g", "g"), 6), bar),
-	)
-	reg.Subsections = []wsm.Subsection{foo, bar}
-	return reg
-}
-
-func TestTheRepositorySectionDrawsAStoredInterleavedOrderRowsFirst(t *testing.T) {
-	// Arrange
-	r, _ := newResolver(t)
-
-	// Act
-	r.SetRegistry(interleavedRegistry())
-
-	// Assert -- the rows first, then the subsections, each kind in its order.
-	section := latest(t, r).GetRepository().GetSpaces()[0]
-	if got, want := entryShape(section), []string{"a", "b", "c", "[bar: g]", "[foo: d e]"}; !equal(got, want) {
-		t.Fatalf("entries = %v, want %v", got, want)
-	}
-}
-
-func TestTheTabBarWalksTheRowsBeforeTheSubsections(t *testing.T) {
-	// Arrange
-	reg := interleavedRegistry()
-
-	// Act
-	got := sidebar.Tabs(withSpaceLeads(reg), dlog.NewTestLogger())
-
-	// Assert
-	var ids []string
-	for _, tab := range got {
-		ids = append(ids, string(tab.Workspace.ID))
-	}
-	if !equal(ids, []string{"w-a", "w-b", "w-c", "w-g", "w-d", "w-e"}) {
-		t.Fatalf("tabs = %v, want [w-a w-b w-c w-g w-d w-e]", ids)
-	}
-}
-
-func TestTheSidebarNumbersTheRowsBeforeTheSubsections(t *testing.T) {
-	// Arrange
-	r, _ := newResolver(t)
-
-	// Act
-	r.SetRegistry(interleavedRegistry())
-
-	// Assert
-	rows, numbers := openRowsAndNumbers(latest(t, r))
-	if want := []string{"w-a", "w-b", "w-c", "w-g", "w-d", "w-e"}; !equal(rows, want) || !equal(numbers, []string{"1", "2", "3", "4", "5", "6"}) {
-		t.Fatalf("open rows %v numbered %v, want %v numbered 1..6", rows, numbers, want)
 	}
 }
 
@@ -674,25 +475,6 @@ func TestSettingAndClearingTheMarkLeavesTheRowWhereItIsArranged(t *testing.T) {
 				t.Fatalf("entries = %v, want %v", got, want)
 			}
 		})
-	}
-}
-
-func TestTheTabBarWalksAOneShotWhereItIsArranged(t *testing.T) {
-	// Arrange
-	later := subsection("sub-later", "later", 1)
-	reg := registry(marked(placed(workspace("w1", "one"), 1)), in(placed(workspace("w2", "two"), 2), later), placed(workspace("w3", "three"), 3))
-	reg.Subsections = []wsm.Subsection{later}
-
-	// Act
-	got := sidebar.Tabs(withSpaceLeads(reg), dlog.NewTestLogger())
-
-	// Assert
-	var order []string
-	for _, tab := range got {
-		order = append(order, string(tab.Workspace.ID))
-	}
-	if !equal(order, []string{"w1", "w3", "w2"}) {
-		t.Fatalf("tabs = %v, want [w1 w3 w2]", order)
 	}
 }
 

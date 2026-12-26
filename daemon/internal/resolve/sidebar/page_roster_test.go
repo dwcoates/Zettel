@@ -167,22 +167,6 @@ func TestAVisitThatFirstViewedTheWorkspaceKeepsItsPageForTheFirstViewGrace(t *te
 	}
 }
 
-func TestAWorkspaceThatIsNotVisibleHoldsNoPage(t *testing.T) {
-	// Arrange: a collapsed section folds an idle, read workspace away.
-	reg := foldedOne()
-	r := arrange(t)
-	r.SetRegistry(reg)
-	liveRegistry(r, reg)
-
-	// Act
-	row := onlyRow(t, r)
-
-	// Assert
-	if got := pageName(row); got != "unloaded" {
-		t.Fatalf("page = %s, want unloaded: a workspace that is not visible never holds one", got)
-	}
-}
-
 func TestAFoldedUnreadWorkspaceKeepsItsPageWhileItsHopIsDown(t *testing.T) {
 	// Arrange: a folded workspace kept visible, page and all, by its unread
 	// result.

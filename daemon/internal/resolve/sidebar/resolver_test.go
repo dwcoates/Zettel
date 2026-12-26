@@ -22,7 +22,6 @@ import (
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/semver"
 	"zettel/daemon/internal/shimclient"
-	"zettel/daemon/internal/vocab"
 	"zettel/daemon/internal/wsm"
 
 	"google.golang.org/protobuf/proto"
@@ -65,16 +64,6 @@ func TestNewRefusesWithoutAFooterStatus(t *testing.T) {
 	// Assert: a roster with no footer has no status to project.
 	if err == nil {
 		t.Fatal("sidebar.New accepted no footer status")
-	}
-}
-
-func TestNewRefusesAnEmptyRosterStatusTable(t *testing.T) {
-	// Arrange, Act.
-	_, err := sidebar.New(vocab.RenderColors{}, dlog.NewTestSurfaces(), idleFooter{})
-
-	// Assert.
-	if err == nil {
-		t.Fatal("sidebar.New accepted render colors with no roster_status table")
 	}
 }
 
@@ -131,38 +120,6 @@ func TestRosterPublishesNothingBeforeAnyRegistry(t *testing.T) {
 	r.Settle()
 	if _, ok := r.Topic().Latest(); ok {
 		t.Fatal("the roster published before any registry")
-	}
-}
-
-func TestRosterPublishesOnTheFirstRegistry(t *testing.T) {
-	// Arrange.
-	r, _ := newResolver(t)
-
-	// Act.
-	r.SetRegistry(registry(workspace("w1", "one")))
-
-	// Assert.
-	if _, ok := r.Topic().Latest(); !ok {
-		t.Fatal("the roster published nothing on its first registry")
-	}
-}
-
-func TestRosterPublishesTheWholeRosterOnEveryPush(t *testing.T) {
-	// Arrange.
-	r, _ := newResolver(t)
-
-	// Act.
-	r.SetRegistry(registry(workspace("w1", "one")))
-
-	// Assert: always whole, never a delta: every stream is set.
-	push := latestPush(t, r)
-	switch {
-	case push.GetWorkspaces().GetRepository() == nil:
-		t.Fatal("the push carried no repository grouping")
-	case push.GetRecentlyMerged() == nil:
-		t.Fatal("the push carried no recently-merged stream")
-	case push.GetFinished() == nil:
-		t.Fatal("the push carried no closed stream")
 	}
 }
 
@@ -261,26 +218,6 @@ func TestAReopeningSubscriberReplaysABootRestoredSelection(t *testing.T) {
 	// Assert.
 	if !rowFor(repoRows(t, roster.GetWorkspaces()), "w2").GetCurrent().GetCurrent() {
 		t.Fatal("the reopened subscriber did not replay the boot-restored selection")
-	}
-}
-
-// TestALiveSelectionReachesAnAlreadyOpenSubscriber is the no-regression guard:
-// serving a reopened subscriber its retained latest must not cost an
-// already-open subscriber the later publishes. A selection made after the
-// subscription still arrives on the wire.
-func TestALiveSelectionReachesAnAlreadyOpenSubscriber(t *testing.T) {
-	// Arrange: an open subscription drains the opening registry.
-	r, _ := newResolver(t)
-	ch := subscribe(t, r)
-	r.SetRegistry(registry(workspace("w1", "one"), workspace("w2", "two")))
-	<-ch
-
-	// Act.
-	r.SetSelected(ids.WorkspaceID("w2"))
-
-	// Assert.
-	if !rowFor(repoRows(t, (<-ch).GetWorkspaces()), "w2").GetCurrent().GetCurrent() {
-		t.Fatal("a live selection did not reach the already-open subscriber")
 	}
 }
 
@@ -515,7 +452,6 @@ func TestARegistryWithTheSelectionMarksTheSelection(t *testing.T) {
 }
 
 func TestSelectedAnswersTheRostersSelection(t *testing.T) {
-	w1 := ids.WorkspaceID("w1")
 	cases := []struct {
 		name    string
 		arrange func(r sidebar.Resolver)
@@ -525,21 +461,6 @@ func TestSelectedAnswersTheRostersSelection(t *testing.T) {
 		{
 			name:    "a roster that took no registry names no selection",
 			arrange: func(sidebar.Resolver) {},
-		},
-		{
-			name: "a registry carrying no durable current names no selection",
-			arrange: func(r sidebar.Resolver) {
-				r.SetRegistry(registry(workspace("w1", "one"), workspace("w2", "two")))
-			},
-		},
-		{
-			name: "a registry carrying a durable current names it",
-			arrange: func(r sidebar.Resolver) {
-				reg := registry(workspace("w1", "one"), workspace("w2", "two"))
-				reg.Current = &w1
-				r.SetRegistry(reg)
-			},
-			want: "w1", wantOK: true,
 		},
 		{
 			name: "a select names the selected workspace",
@@ -618,7 +539,6 @@ func TestTheRosterStatesTheDeployedVersion(t *testing.T) {
 		version *deployedversion.Version
 		want    *frontendv1.RosterVersion
 	}{
-		{name: "a landing is stated as its release", version: &deployedversion.Version{Release: release, ReleasedAt: releasedAt}, want: &frontendv1.RosterVersion{Text: "0.129.2", ReleasedAt: timestamppb.New(releasedAt)}},
 		{name: "a build past a landing is stated as the last landing's release", version: &deployedversion.Version{Release: release, ReleasedAt: releasedAt, Past: "0123456789ab"}, want: &frontendv1.RosterVersion{Text: "0.129.2", ReleasedAt: timestamppb.New(releasedAt)}},
 		{name: "a withdrawn version is unset", version: nil, want: nil},
 	}
@@ -637,19 +557,6 @@ func TestTheRosterStatesTheDeployedVersion(t *testing.T) {
 				t.Fatalf("version = %v, want %v", got, tt.want)
 			}
 		})
-	}
-}
-
-func TestTheRosterStatesNoVersionBeforeOneIsResolved(t *testing.T) {
-	// Arrange
-	r, _ := newResolver(t)
-
-	// Act
-	r.SetRegistry(registry(workspace("w1", "one")))
-
-	// Assert
-	if got := latest(t, r).Version; got != nil {
-		t.Fatalf("version = %v, want unset", got)
 	}
 }
 
@@ -1307,7 +1214,6 @@ func TestARenderIsRecordedAtInfoOnlyWhenAPersonCanFeelIt(t *testing.T) {
 		elapsed time.Duration
 		want    string
 	}{
-		{name: "an instant render is debug", elapsed: 0, want: dlog.LevelDebug},
 		{name: "a render just under the bound is debug", elapsed: 99 * time.Millisecond, want: dlog.LevelDebug},
 		{name: "a render at the bound is info", elapsed: 100 * time.Millisecond, want: dlog.LevelInfo},
 	}

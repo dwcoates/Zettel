@@ -2,13 +2,21 @@ package sidebar
 
 import (
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/wsm"
 )
 
 // RenderLevel exposes renderLevel, the level a render's timing record is
 // written at.
 var RenderLevel = renderLevel
+
+// SortWorkspaces exposes sortWorkspaces to the external test package.
+var SortWorkspaces = sortWorkspaces
+
+// SortRepositories exposes sortRepositories to the external test package.
+var SortRepositories = sortRepositories
+
+// SortSubsections exposes sortSubsections to the external test package.
+var SortSubsections = sortSubsections
 
 // SortMergedNewestFirst exposes sortMergedNewestFirst to the external test
 // package.
@@ -72,30 +80,12 @@ func UnrenderedRegistry(reg Registry) Resolver {
 	return c.commitView()
 }
 
-// IndexedRecord answers rosterState.record for WS in a roster holding REG.
-func IndexedRecord(reg Registry, ws ids.WorkspaceID) (*wsm.Workspace, bool) {
-	state := newRosterState()
-	state.reg, state.index = reg, indexRegistry(reg)
-	return state.record(ws)
-}
-
 // ClickOf exports clickOf, what a click on a workspace's row does.
 var ClickOf = clickOf
 
 // NarrowTabs exposes narrowTabs, so its invariant failure is tested on a
 // hand-built tree.
 var NarrowTabs = narrowTabs
-
-// OnQueueFiles files ENTRIES of a queue held by PAUSE under REPO, one onQueue
-// per entry, and answers the pause and the line REPO's queue then holds.
-func OnQueueFiles(repo ids.RepoID, pause *wsm.MergeQueuePause, entries []QueueEntry) (*wsm.MergeQueuePause, []QueueEntry) {
-	out := map[ids.RepoID]repoQueue{}
-	q := mergeQueue{pause: pause}
-	for _, entry := range entries {
-		onQueue(out, repo, q, func(rq *repoQueue) { rq.line = append(rq.line, entry) })
-	}
-	return out[repo].pause, out[repo].line
-}
 
 // HiddenOf exports hiddenOf, the one subtraction of a hidden count.
 var HiddenOf = hiddenOf

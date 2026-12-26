@@ -49,29 +49,6 @@ func live(t *testing.T, r sidebarResolver) sidebarResolver {
 	return r
 }
 
-func TestRowIsNoneBeforeAnySession(t *testing.T) {
-	// Arrange, Act.
-	r := arrange(t)
-
-	// Assert: an assertion that the resolver looked, not an absent oneof.
-	if got := statusName(onlyRow(t, r)); got != "none" {
-		t.Fatalf("status = %q, want none", got)
-	}
-}
-
-func TestRowIsInitWhileTheRouteIsBeingEstablished(t *testing.T) {
-	// Arrange.
-	r := arrange(t)
-
-	// Act.
-	r.OnLink(theWS, shimclient.LinkDialing)
-
-	// Assert.
-	if got := statusName(onlyRow(t, r)); got != "init" {
-		t.Fatalf("status = %q, want init", got)
-	}
-}
-
 func TestRowIsReadyOnceTheLinkConnectsEvenBeforeSessionStarted(t *testing.T) {
 	// Arrange.
 	r := arrange(t)
@@ -87,29 +64,6 @@ func TestRowIsReadyOnceTheLinkConnectsEvenBeforeSessionStarted(t *testing.T) {
 	// old `!s.started` guard held the row blue forever.
 	if got := statusName(onlyRow(t, r)); got != "ready" {
 		t.Fatalf("status = %q, want ready: a connected route is proven, not a link fault", got)
-	}
-}
-
-func TestRowIsReadyOnceTheSessionIsProvenAndIdle(t *testing.T) {
-	// Arrange, Act.
-	r := live(t, arrange(t))
-
-	// Assert.
-	if got := statusName(onlyRow(t, r)); got != "ready" {
-		t.Fatalf("status = %q, want ready", got)
-	}
-}
-
-func TestRowIsSeveredWhileTheLinkRedials(t *testing.T) {
-	// Arrange.
-	r := live(t, arrange(t))
-
-	// Act.
-	r.OnLink(theWS, shimclient.LinkRedialing)
-
-	// Assert.
-	if got := statusName(onlyRow(t, r)); got != "severed" {
-		t.Fatalf("status = %q, want severed", got)
 	}
 }
 
@@ -174,33 +128,6 @@ func TestRowIsDegradedWithAnOpenDegradedWindow(t *testing.T) {
 	}
 }
 
-func TestRowIsSubmittingBeforeTheFirstActivity(t *testing.T) {
-	// Arrange.
-	r := live(t, arrange(t))
-
-	// Act.
-	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
-
-	// Assert.
-	if got := statusName(onlyRow(t, r)); got != "submitting" {
-		t.Fatalf("status = %q, want submitting", got)
-	}
-}
-
-func TestRowIsThinkingOnceTheTurnProducesActivity(t *testing.T) {
-	// Arrange.
-	r := live(t, arrange(t))
-	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
-
-	// Act.
-	r.OnActivity(theWS, agent("a1"), &conversationv1.AgentActivity{})
-
-	// Assert.
-	if got := statusName(onlyRow(t, r)); got != "thinking" {
-		t.Fatalf("status = %q, want thinking", got)
-	}
-}
-
 func TestRowIsThinkingWhileAFinalResponseIsUpdating(t *testing.T) {
 	// Arrange: the reviser tells only the footer, as the daemon wires it.
 	r := live(t, arrange(t))
@@ -211,32 +138,6 @@ func TestRowIsThinkingWhileAFinalResponseIsUpdating(t *testing.T) {
 	// Assert.
 	if got := statusName(onlyRow(t, r)); got != "thinking" {
 		t.Fatalf("status = %q, want thinking", got)
-	}
-}
-
-func TestRowIsClearingWhileAClearRuns(t *testing.T) {
-	// Arrange.
-	r := live(t, arrange(t))
-
-	// Act.
-	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActClear})
-
-	// Assert.
-	if got := statusName(onlyRow(t, r)); got != "clearing" {
-		t.Fatalf("status = %q, want clearing", got)
-	}
-}
-
-func TestRowIsCompactingWhileACompactionRuns(t *testing.T) {
-	// Arrange.
-	r := live(t, arrange(t))
-
-	// Act.
-	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActCompact})
-
-	// Assert.
-	if got := statusName(onlyRow(t, r)); got != "compacting" {
-		t.Fatalf("status = %q, want compacting", got)
 	}
 }
 
@@ -252,19 +153,6 @@ func TestRowIsCompactingOnAVendorInitiatedCompaction(t *testing.T) {
 	// Assert.
 	if got := statusName(onlyRow(t, r)); got != "compacting" {
 		t.Fatalf("status = %q, want compacting", got)
-	}
-}
-
-func TestRowIsPermissionWhileAGateIsOpen(t *testing.T) {
-	// Arrange.
-	r := live(t, arrange(t))
-
-	// Act.
-	r.OnPermission(theWS, agent("a1"), permissionAsk("p1"))
-
-	// Assert.
-	if got := statusName(onlyRow(t, r)); got != "permission" {
-		t.Fatalf("status = %q, want permission", got)
 	}
 }
 
@@ -294,21 +182,6 @@ func TestRowStaysOnPermissionUntilEveryGateIsDecided(t *testing.T) {
 	// Assert: two gated calls must both be answered.
 	if got := statusName(onlyRow(t, r)); got != "permission" {
 		t.Fatalf("status = %q, want permission while a second gate stands", got)
-	}
-}
-
-func TestRowIsIdleAsyncWithDetachedWorkAndNoTurn(t *testing.T) {
-	// Arrange: the turn completed with detached work still running.
-	r := live(t, arrange(t))
-	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
-	r.OnDetachedWork(theWS, agent("a1"), detachedWork("work-1"))
-
-	// Act.
-	r.SetTurnEnded(theWS, wsm.CloseCompleted)
-
-	// Assert: the background outranks the turn end at once.
-	if got := statusName(onlyRow(t, r)); got != "idle_async" {
-		t.Fatalf("status = %q, want idle_async", got)
 	}
 }
 
@@ -353,23 +226,6 @@ func TestAQueryDeathDoesNotBlockTheRow(t *testing.T) {
 	// Assert.
 	if got := statusName(onlyRow(t, r)); got != "ready" {
 		t.Fatalf("status = %q, want ready", got)
-	}
-}
-
-func TestRowIsVendorBlockedWhenTheVendorRejectedTheAllowance(t *testing.T) {
-	// Arrange.
-	r := live(t, arrange(t))
-
-	// Act.
-	r.OnSessionUpdate(theWS, &conversationv1.SessionUpdate{
-		Update: &conversationv1.SessionUpdate_RateLimitStatus{
-			RateLimitStatus: &conversationv1.SessionRateLimitStatus{
-				Status: &conversationv1.SessionRateLimitStatus_Rejected{
-					Rejected: &conversationv1.SessionRateLimitRejected{}}}}})
-
-	// Assert.
-	if got := statusName(onlyRow(t, r)); got != "vendor_blocked" {
-		t.Fatalf("status = %q, want vendor_blocked", got)
 	}
 }
 
@@ -558,26 +414,6 @@ func TestRowIsInactiveWhenClosedWithItsSessionParked(t *testing.T) {
 	}
 }
 
-func TestRowIsNotInactiveWhenOpenWithItsSessionParked(t *testing.T) {
-	// Arrange: an open workspace's park is one a prompt brings back.
-	open := workspace(string(theWS), "one")
-	r := live(t, arrange(t, open))
-	r.OnLink(theWS, shimclient.LinkDead)
-	reg := registry(open)
-	reg.Sessions = []wsm.Session{{
-		Workspace: theWS,
-		Terminal:  &wsm.SessionTerminal{Kind: wsm.TerminalParked, At: epoch},
-	}}
-
-	// Act
-	r.SetRegistry(reg)
-
-	// Assert
-	if got := statusName(onlyRow(t, r)); got == "inactive" {
-		t.Fatal("an open workspace's parked session read inactive")
-	}
-}
-
 func TestMergeStateNoneLeavesTheSessionLifecycleStanding(t *testing.T) {
 	// Arrange.
 	r := live(t, arrange(t))
@@ -702,6 +538,8 @@ func TestVendorBlockedDominatesAnOpenPermission(t *testing.T) {
 	}
 }
 
+// A running turn that waits on a permission draws the gate's own arm, never
+// thinking (owner ruling, 2026-10-08).
 func TestAnOpenPermissionDominatesTheRunningTurn(t *testing.T) {
 	// Arrange.
 	r := live(t, arrange(t))
@@ -743,24 +581,6 @@ func TestIdleAsyncStandsWhileTheLiveWorkSetIsNotEmpty(t *testing.T) {
 	// Act: the watcher states a live item the roster never saw announced.
 	r.OnLiveWorkChanged(theWS, sidebar.LiveWorkSet{
 		Shells: []*conversationv1.DetachedWorkId{{Value: "work-1"}}})
-
-	// Assert.
-	if got := statusName(onlyRow(t, r)); got != "idle_async" {
-		t.Fatalf("status = %q, want idle_async", got)
-	}
-}
-
-func TestDetachedWorkDominatesTheTurnsTerminal(t *testing.T) {
-	// Arrange.
-	r := live(t, arrange(t))
-	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
-	r.OnDetachedWork(theWS, agent("a1"), detachedWork("work-1"))
-
-	r.SetTurnEnded(theWS, wsm.CloseKilled)
-
-	// Act: once the interruption is read, work happening NOW outranks how the
-	// last turn ended.
-	r.SetInteracted(theWS, afterTurnEnd)
 
 	// Assert.
 	if got := statusName(onlyRow(t, r)); got != "idle_async" {
@@ -832,22 +652,6 @@ func TestANewTurnRetiresThePreviousTurnsDetachedWork(t *testing.T) {
 	// Assert.
 	if got := statusName(onlyRow(t, r)); got != "done" {
 		t.Fatalf("status = %q, want done", got)
-	}
-}
-
-func TestANewTurnRetiresAStandingVendorBlock(t *testing.T) {
-	// Arrange.
-	r := live(t, arrange(t))
-	r.OnSessionUpdate(theWS, &conversationv1.SessionUpdate{
-		Update: &conversationv1.SessionUpdate_QueryDied{
-			QueryDied: &conversationv1.SessionQueryDied{}}})
-
-	// Act.
-	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
-
-	// Assert.
-	if got := statusName(onlyRow(t, r)); got != "submitting" {
-		t.Fatalf("status = %q, want submitting", got)
 	}
 }
 
@@ -1653,7 +1457,6 @@ func TestARunningTurnFoundAtAttachDrawsThinking(t *testing.T) {
 		startedAt *time.Time
 	}{
 		{name: "with its row's start", startedAt: at(0)},
-		{name: "with no row", startedAt: nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1758,20 +1561,6 @@ func prose() *conversationv1.AgentActivity {
 	return &conversationv1.AgentActivity{Item: &conversationv1.AgentActivity_Response{Response: &conversationv1.AgentResponse{}}}
 }
 
-func TestRowIsApiRetryingWhileTheVendorRetriesTheTurnsCall(t *testing.T) {
-	// Arrange.
-	r := live(t, arrange(t))
-	r.SetTurn(theWS, &footer.TurnStarted{At: epoch})
-
-	// Act.
-	r.OnApiError(theWS, agent("main"), apiRetry())
-
-	// Assert.
-	if got := statusName(onlyRow(t, r)); got != "api_retrying" {
-		t.Fatalf("status = %q, want api_retrying", got)
-	}
-}
-
 func TestARetryWithNoTurnInFlightDoesNotBlockTheRow(t *testing.T) {
 	// Arrange.
 	r := live(t, arrange(t))
@@ -1782,36 +1571,6 @@ func TestARetryWithNoTurnInFlightDoesNotBlockTheRow(t *testing.T) {
 	// Assert.
 	if got := statusName(onlyRow(t, r)); got == "api_retrying" {
 		t.Fatalf("status = api_retrying with no turn in flight")
-	}
-}
-
-func TestTheRetriedAgentsAnswerEndsApiRetrying(t *testing.T) {
-	// Arrange.
-	r := live(t, arrange(t))
-	r.SetTurn(theWS, &footer.TurnStarted{At: epoch})
-	r.OnApiError(theWS, agent("main"), apiRetry())
-
-	// Act.
-	r.OnActivity(theWS, agent("main"), prose())
-
-	// Assert.
-	if got := statusName(onlyRow(t, r)); got != "thinking" {
-		t.Fatalf("status = %q, want thinking once the retried call is answered", got)
-	}
-}
-
-func TestAnotherAgentsAnswerDoesNotEndApiRetrying(t *testing.T) {
-	// Arrange.
-	r := live(t, arrange(t))
-	r.SetTurn(theWS, &footer.TurnStarted{At: epoch})
-	r.OnApiError(theWS, agent("main"), apiRetry())
-
-	// Act.
-	r.OnActivity(theWS, agent("sub-1"), prose())
-
-	// Assert.
-	if got := statusName(onlyRow(t, r)); got != "api_retrying" {
-		t.Fatalf("status = %q, want api_retrying while the main agent's call is still retried", got)
 	}
 }
 
@@ -1885,7 +1644,6 @@ func TestTheVendorStartRunDrawsTheVendorFault(t *testing.T) {
 		link  shimclient.LinkState
 	}{
 		{"retrying over a connected link", sidebar.VendorStartRetrying, shimclient.LinkConnected},
-		{"stopped over a connected link", sidebar.VendorStartStopped, shimclient.LinkConnected},
 		{"stopped over the dead link its stop left", sidebar.VendorStartStopped, shimclient.LinkDead},
 	}
 	for _, tt := range tests {
@@ -1902,33 +1660,6 @@ func TestTheVendorStartRunDrawsTheVendorFault(t *testing.T) {
 				t.Fatalf("status = %q, want vendor_fault", got)
 			}
 		})
-	}
-}
-
-func TestARedialingLinkOutranksARetriedVendorStart(t *testing.T) {
-	// Arrange.
-	r := live(t, arrange(t))
-	r.SetVendorStart(theWS, sidebar.VendorStartRetrying)
-
-	// Act.
-	r.OnLink(theWS, shimclient.LinkRedialing)
-
-	// Assert.
-	if got := statusName(onlyRow(t, r)); got != "severed" {
-		t.Fatalf("status = %q, want severed: Zettel's own fault outranks the vendor's", got)
-	}
-}
-
-func TestANetworkFaultDrawsTheNetworkArm(t *testing.T) {
-	// Arrange.
-	r := live(t, arrange(t))
-
-	// Act.
-	r.NetworkFaultOpened(theWS, "net-1")
-
-	// Assert.
-	if got := statusName(onlyRow(t, r)); got != "network_fault" {
-		t.Fatalf("status = %q, want network_fault", got)
 	}
 }
 

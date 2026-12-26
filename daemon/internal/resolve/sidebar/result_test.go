@@ -45,10 +45,8 @@ func TestARestoredResultDrawsTheRowAsItStood(t *testing.T) {
 		stored     *wsm.TurnResult
 		wantStatus string
 	}{
-		{name: "a done is done", stored: &wsm.TurnResult{End: wsm.TurnResultDone}, wantStatus: "done"},
 		{name: "an interrupted is interrupted", stored: &wsm.TurnResult{End: wsm.TurnResultInterrupted}, wantStatus: "interrupted"},
 		{name: "a failed turn is turn_failed", stored: &wsm.TurnResult{End: wsm.TurnResultFailed}, wantStatus: "turn_failed"},
-		{name: "no stored result is ready", stored: nil, wantStatus: "ready"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -165,21 +163,6 @@ func TestARestoredViewedFactDrawsTheRowViewedWhateverItsArm(t *testing.T) {
 	}
 }
 
-func TestTheViewedFactIsReportedWhenSetAndWhenATurnClearsIt(t *testing.T) {
-	// Arrange.
-	r, reports := viewedResolver(t, &wsm.TurnResult{End: wsm.TurnResultDone}, "")
-
-	// Act: the user interacts, then a new turn starts.
-	r.SetInteracted(theWS, afterTurnEnd)
-	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
-
-	// Assert.
-	want := []viewedReport{{ws: theWS, arm: "done"}, {ws: theWS, arm: ""}}
-	if !slices.Equal(*reports, want) {
-		t.Fatalf("viewed reports = %+v, want %+v", *reports, want)
-	}
-}
-
 func TestLeavingADraftLowersTheViewedFactAndReportsIt(t *testing.T) {
 	// Arrange.
 	r, reports := viewedResolver(t, &wsm.TurnResult{End: wsm.TurnResultDone}, "")
@@ -222,21 +205,6 @@ func TestInteractingAgainAfterLeavingADraftViewsTheRowAgain(t *testing.T) {
 
 	// Assert.
 	want := []viewedReport{{ws: theWS, arm: "done"}, {ws: theWS, arm: ""}, {ws: theWS, arm: "done"}}
-	if !slices.Equal(*reports, want) {
-		t.Fatalf("viewed reports = %+v, want %+v", *reports, want)
-	}
-}
-
-func TestARepeatedInteractionReportsTheViewedFactOnce(t *testing.T) {
-	// Arrange.
-	r, reports := viewedResolver(t, &wsm.TurnResult{End: wsm.TurnResultDone}, "")
-	r.SetInteracted(theWS, afterTurnEnd)
-
-	// Act.
-	r.SetInteracted(theWS, afterTurnEnd.Add(time.Second))
-
-	// Assert: the durable record already holds the arm.
-	want := []viewedReport{{ws: theWS, arm: "done"}}
 	if !slices.Equal(*reports, want) {
 		t.Fatalf("viewed reports = %+v, want %+v", *reports, want)
 	}

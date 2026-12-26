@@ -11,7 +11,6 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
-	"zettel/protohelpers/rosterwalk"
 
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/sidebar"
@@ -55,23 +54,6 @@ func recentOf(summary *frontendv1.RosterMergedRepoGroupSummary) []string {
 		out = append(out, fmt.Sprintf("%s:%s", epoch.Sub(time.UnixMilli(m.GetMergedAtMs())), commits))
 	}
 	return out
-}
-
-func TestTheMergedStreamCarriesNoRow(t *testing.T) {
-	// Arrange.
-	r, _ := newResolver(t)
-
-	// Act.
-	r.SetRegistry(registry(mergedAt("m", time.Hour), workspace("o", "open")))
-
-	// Assert: the merged workspace is in no stream, only the summary.
-	push := latestPush(t, r)
-	if row := rowFor(rosterwalk.AllRows(push), "m"); row != nil {
-		t.Fatalf("a stream carries the merged workspace's row: %v", row)
-	}
-	if got := summaryOf(t, r).GetCount().GetMerges(); got != 1 {
-		t.Fatalf("summary count = %d, want 1", got)
-	}
 }
 
 func TestTheMergedSummary(t *testing.T) {

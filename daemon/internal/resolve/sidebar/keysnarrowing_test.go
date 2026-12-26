@@ -83,7 +83,6 @@ func TestTheNarrowingAppliesOnlyWhileItHoldsTheSelectionUnfoldedWithMembers(t *t
 		folded   bool
 		selected ids.WorkspaceID
 	}{
-		{name: "no narrowing", selected: "w2"},
 		{name: "the selection is outside the narrowed space", narrowed: narrowedTo("sub-1"), selected: "w1"},
 		{name: "the narrowed space is folded", narrowed: narrowedTo("sub-1"), folded: true, selected: "sub-1"},
 		{name: "the narrowed workspace has no members", narrowed: narrowedTo("w1"), selected: "w1"},

@@ -105,21 +105,6 @@ func TestLeavingTheQuietStatePublishesTheCurrentRosterOnce(t *testing.T) {
 	}
 }
 
-func TestLeavingAQuietStateThatSkippedNothingPublishesNothing(t *testing.T) {
-	// Arrange
-	r, gate, _, _, _ := quietResolver(t)
-	before := latestPush(t, r).GetRevision()
-	gate.Set(true)
-
-	// Act
-	gate.Set(false)
-
-	// Assert
-	if got := latestPush(t, r).GetRevision(); got != before {
-		t.Fatalf("revision = %d, want %d: nothing moved", got, before)
-	}
-}
-
 func TestAQuietRosterPublishesARowMovingOntoADepartureArm(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -153,24 +138,6 @@ func TestAQuietRosterPublishesARowMovingOntoADepartureArm(t *testing.T) {
 				t.Fatalf("no daemon.sidebar.quiet_departure record: %v", surfaces.Records())
 			}
 		})
-	}
-}
-
-func TestAQuietRosterHoldsBackAMergeThatHasNotStarted(t *testing.T) {
-	// Arrange
-	r, gate, _, _, surfaces := quietResolver(t)
-	before := latestPush(t, r).GetRevision()
-	gate.Set(true)
-
-	// Act: the merge is only queued, so no worktree is leaving yet.
-	r.SetMerge(theWS, mergeStates["queued"])
-
-	// Assert
-	if got := latestPush(t, r).GetRevision(); got != before {
-		t.Fatalf("revision = %d, want %d: a queued merge is not a departure", got, before)
-	}
-	if _, ok := dlog.FindRecord(surfaces.Records(), dlog.RecordQuery{Operation: "daemon.sidebar.quiet_departure"}); ok {
-		t.Fatal("a queued merge was recorded as a departure")
 	}
 }
 

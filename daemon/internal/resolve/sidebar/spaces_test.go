@@ -54,61 +54,6 @@ func spaceKindName(row *frontendv1.RosterOpenRow) string {
 	}
 }
 
-func TestTheRepositorysLeadIsDrawnAsItsHeader(t *testing.T) {
-	// Arrange
-	r, _ := newResolver(t)
-
-	// Act
-	r.SetRegistry(registry(workspace("w1", "one")))
-
-	// Assert
-	space := latest(t, r).GetRepository().GetSpaces()[0]
-	if got := rosterwalk.RowID(space.GetRow()); got != string(repositoryLeadID(repo)) {
-		t.Fatalf("the repository's row is %q's, want its lead's", got)
-	}
-	if got := spaceKindName(space); got != "repository" {
-		t.Fatalf("the header's kind = %s, want repository", got)
-	}
-	if got := space.GetSpace().GetName().GetText(); got != repo.Name {
-		t.Fatalf("the header's name = %q, want the repository's %q, never the lead's own", got, repo.Name)
-	}
-	if got := space.GetSpace().GetRepository().GetKey().GetRepository().GetId(); got != string(repo.ID) {
-		t.Fatalf("the header's key = %q, want %q", got, repo.ID)
-	}
-	if space.GetSpace().GetRepository().GetDivergence() == nil {
-		t.Fatal("the repository's header carries no divergence, want the pending arm at least")
-	}
-}
-
-func TestASpacesHeaderTakesNoTab(t *testing.T) {
-	// Arrange
-	r, _ := newResolver(t)
-	later := subsection("sub-later", "later", 1)
-	reg := registry(placed(workspace("w1", "one"), 1), in(placed(workspace("w2", "two"), 2), later))
-	reg.Subsections = []wsm.Subsection{later}
-
-	// Act
-	r.SetRegistry(reg)
-
-	// Assert: both headers are untabbed and uncovered, and the members number
-	// from 1 with no gap.
-	roster := latest(t, r)
-	for _, id := range []ids.WorkspaceID{repositoryLeadID(repo), "sub-later"} {
-		header := openRowOf(t, roster, id)
-		if header.GetTab().GetUntabbed() == nil {
-			t.Errorf("%s's header tab = %v, want untabbed", id, header.GetTab())
-		}
-		if got := foldCoverName(header); got != "uncovered" {
-			t.Errorf("%s's header cover = %s, want uncovered", id, got)
-		}
-	}
-	for id, want := range map[ids.WorkspaceID]uint32{"w1": 1, "w2": 2} {
-		if got := openRowOf(t, roster, id).GetTab().GetNumbered().GetNumber(); got != want {
-			t.Errorf("%s's tab = %d, want %d", id, got, want)
-		}
-	}
-}
-
 func TestTheTabBarHoldsNoLead(t *testing.T) {
 	// Arrange
 	later := subsection("sub-later", "later", 1)
@@ -399,22 +344,6 @@ func TestARepositoryWithNoLeadFailsHard(t *testing.T) {
 	sidebar.Tabs(reg, log.Global())
 }
 
-func TestTheOpenCountLeavesOutTheHeaders(t *testing.T) {
-	// Arrange
-	r, _ := newResolver(t)
-	later := subsection("sub-later", "later", 1)
-	reg := registry(workspace("w1", "one"), in(workspace("w2", "two"), later))
-	reg.Subsections = []wsm.Subsection{later}
-
-	// Act
-	r.SetRegistry(reg)
-
-	// Assert
-	if got := latest(t, r).GetRepository().GetOpenCount().GetWorkspaces(); got != 2 {
-		t.Fatalf("open count = %d, want 2 workspaces, no header among them", got)
-	}
-}
-
 func TestTheOneShotsSpaceStandsAtTheBottomOfItsRepository(t *testing.T) {
 	// Arrange: the one-shots space arranged first, a subsection and a row after it.
 	r, _ := newResolver(t)
@@ -463,7 +392,6 @@ func TestASubsectionsHeaderCountsItsHiddenWorkspaces(t *testing.T) {
 		working []ids.WorkspaceID
 		want    uint32
 	}{
-		{name: "an empty subsection counts none", members: func(bool) []wsm.Workspace { return nil }},
 		{
 			name:    "an unfolded subsection whose members are all drawn counts none",
 			members: func(f bool) []wsm.Workspace { return []wsm.Workspace{member("wa", f), member("wb", f)} },
@@ -475,24 +403,6 @@ func TestASubsectionsHeaderCountsItsHiddenWorkspaces(t *testing.T) {
 				return []wsm.Workspace{member("wa", f), member("wb", f), member("wc", f)}
 			},
 			want: 3,
-		},
-		{
-			name:   "a folded subsection does not count the members it still draws",
-			folded: true,
-			members: func(f bool) []wsm.Workspace {
-				return []wsm.Workspace{member("wa", f), member("wb", f), member("wc", f), member("wd", f), member("we", f)}
-			},
-			working: []ids.WorkspaceID{"wa", "wb"},
-			want:    3,
-		},
-		{
-			name:   "a folded subsection counts the hidden children of a member it draws",
-			folded: true,
-			members: func(f bool) []wsm.Workspace {
-				return []wsm.Workspace{member("wa", f), child("wa-kid", "wa", f), member("wb", f)}
-			},
-			working: []ids.WorkspaceID{"wa"},
-			want:    2,
 		},
 		{
 			name:   "an unfolded subsection counts what a folded member hides",
@@ -535,7 +445,6 @@ func TestTheOneShotsHeaderCountsItsHiddenWorkspaces(t *testing.T) {
 		folded bool
 		want   uint32
 	}{
-		{name: "an unfolded one-shots space counts none", want: 0},
 		{name: "a folded one-shots space counts its hidden members", folded: true, want: 2},
 	}
 	for _, tt := range tests {

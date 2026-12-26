@@ -65,26 +65,47 @@ merges, read from the metrics store on 2026-12-23.
 | 13 | Every other package, largest first | the rest | | |
 
 The first to be measured are small ones that judge the measure itself:
-`deploy`, `sidebar` and `sessionwatcher`. The order below them holds only until
-their numbers are in.
+`deploy`, `sidebar` (pruned, see "Packages pruned") and `sessionwatcher`. The
+order below them holds only until their numbers are in.
 
 `wsm`'s tests of anything but the file share a schema built once. About 130 open a
 new file and create its whole schema each time, which a copied file would save.
 That fix does not wait for the measurement.
 
-## What the measure cannot do yet
+## Packages pruned
 
-`resolve/sidebar` is the first package measured. Its numbers are from the
-journal of 2026-12-24, whose last stage had not ended: 666 tests, 15,846 lines
-of them, 14,259 faults run, 5,642 of them caught.
+What the tool proposed is measured. What went is what a reader and a reviewer
+left of it.
+
+| Package | Measured | Before | Proposed | Gone |
+| --- | --- | --- | --- | --- |
+| `daemon/internal/resolve/sidebar` | 2026-12-24, 4h45m of CPU | 666 tests, 16,059 lines, 6.4 s | 251 tests, 4,894 lines, 1.5 s; and 119 rows, 312 lines | 128 tests, 2,270 lines, 0.7 s; and 52 rows, 130 lines; 2,622 lines with the helpers and comments only they had |
+
+In `sidebar` 123 of the proposed tests and 67 of the rows stayed:
+
+- Most of them alone state a rule. Their faults are caught by tests of something
+  else, which fail only because the row or the push they read is wrong. The test
+  a report names for a fault is often such a one.
+- No fault changes the order of statements or of cases. So the numbers say
+  nothing about which of two statuses wins when both stand, which list a workspace
+  belongs in when two would take it, or that something does not happen.
+- Twins are proposed together. When two tests check one rule, both can go by the
+  numbers, because each fault is caught by accident elsewhere. The reader keeps
+  one.
+- Judged one by one, several tests can each name a stand-in and still lose a rule
+  together. The reviewer put back 15 tests and 7 rows, most of them because their
+  stand-ins leaned on each other or checked half of the rule. So check a finished
+  list once more as a whole, by rule.
+- Master changed parts of the package after the measurement. A test whose rule
+  lives in a changed function stayed, unless a kept test plainly checks the rule.
+
+## What the measure cannot do yet
 
 ### Which rows of a table are needed
 
 The measure keeps or removes whole top-level tests. A quarter of the daemon's
-tests, 40% of their lines, are tables. In `sidebar` a cover of the faults caught
-so far keeps 129 tables with 593 rows, and 287 of those rows would catch every
-fault their table stands for. Cutting the rest saves about 1,900 lines, 12% of
-the package's tests, beyond the tests that go whole.
+tests, 40% of their lines, are tables. In `sidebar` it proposed 119 rows of 51
+tables, 312 lines.
 
 The step follows the proof (`testrun/internal/redundancy/measure/rows.go`), for
 each kept test with more than one subtest:

@@ -169,26 +169,6 @@ func TestAnEdgeAboutOneWorkspaceRendersOnlyThatWorkspace(t *testing.T) {
 	}
 }
 
-func TestAnEdgeKeepsTheLastPushsClosedList(t *testing.T) {
-	// Arrange
-	r, _ := newResolver(t)
-	r.SetRegistry(registry(realisticRegistry()...))
-	before := latestPush(t, r)
-
-	// Act
-	r.OnLink("ws0000", shimclient.LinkConnected)
-	r.Settle()
-
-	// Assert
-	after := latestPush(t, r)
-	if after == before {
-		t.Fatal("the link edge published no new push")
-	}
-	if after.Finished != before.Finished {
-		t.Fatal("the push carries a new closed list though no closed row changed, want the last push's own")
-	}
-}
-
 func TestARegistryInstallRendersWhatItChanged(t *testing.T) {
 	parent := workspace("parent", "parent")
 	kid := workspace("kid", "kid")
@@ -344,32 +324,6 @@ func TestARowsLogSinkIsResolvedAgainOnlyForAnOpenWorkspaceThatFellBack(t *testin
 			// Assert
 			if got := surfaces.resolves() - before; (got > 0) != tc.again {
 				t.Fatalf("the edge resolved %d sinks, want resolving again %v", got, tc.again)
-			}
-		})
-	}
-}
-
-func TestARecordIsTheRegistrysOwnThroughItsIndex(t *testing.T) {
-	// Arrange
-	reg := registry(workspace("one", "one"), workspace("two", "two"))
-
-	cases := []struct {
-		name  string
-		ws    ids.WorkspaceID
-		want  *wsm.Workspace
-		found bool
-	}{
-		{name: "a carried workspace answers the registry's own record", ws: "two", want: &reg.Workspaces[1], found: true},
-		{name: "a workspace the registry does not carry answers none", ws: "three", want: nil, found: false},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			// Act
-			got, found := sidebar.IndexedRecord(reg, tc.ws)
-
-			// Assert
-			if found != tc.found || got != tc.want {
-				t.Fatalf("record(%s) = %p, %v, want %p, %v", tc.ws, got, found, tc.want, tc.found)
 			}
 		})
 	}
