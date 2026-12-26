@@ -2218,6 +2218,11 @@ func (f *fakeMerge) ChooseBatch(_ context.Context, ws ids.WorkspaceID, names []s
 	return f.batchErr
 }
 
+func (f *fakeMerge) AddToBatch(_ context.Context, ws ids.WorkspaceID, batch string, names []string, why string) error {
+	f.batchCalls = append(f.batchCalls, fmt.Sprintf("add %s %s %v %s", ws, batch, names, why))
+	return f.batchErr
+}
+
 func (f *fakeMerge) DropFromBatch(_ context.Context, ws ids.WorkspaceID, merge, why string) error {
 	f.batchCalls = append(f.batchCalls, fmt.Sprintf("drop %s %s %s", ws, merge, why))
 	return f.batchErr

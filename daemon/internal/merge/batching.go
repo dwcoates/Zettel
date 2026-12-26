@@ -57,7 +57,9 @@ const (
 type BatchRefusal struct {
 	NotAsked bool
 	// Name is why the mediator's name cannot be taken.
-	Name   string
+	Name string
+	// Closed is why the batch takes no more merges.
+	Closed string
 	Merges []RefusedBatchMerge
 }
 
@@ -73,7 +75,7 @@ type RefusedBatchMerge struct {
 
 // refuseBatch refuses the word of lead WS as WHY says.
 func refuseBatch(ws ids.WorkspaceID, why BatchRefusal) error {
-	reason := cmp.Or(why.Name, "the queue waits for no batch now: it was chosen already, or none is asked for")
+	reason := cmp.Or(why.Name, why.Closed, "the queue waits for no batch now: it was chosen already, or none is asked for")
 	if len(why.Merges) > 0 {
 		said := make([]string, 0, len(why.Merges))
 		for _, m := range why.Merges {

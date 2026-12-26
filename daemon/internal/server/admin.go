@@ -165,6 +165,8 @@ func (s *server) UpdateMergeQueue(
 		switch word := batch.GetWord().(type) {
 		case *zettelv1.UpdateMergeQueueBatch_Choose:
 			err = s.deps.Merge.ChooseBatch(ctx, lead, word.Choose.GetMerges(), word.Choose.GetName(), word.Choose.GetWhy())
+		case *zettelv1.UpdateMergeQueueBatch_Add:
+			err = s.deps.Merge.AddToBatch(ctx, lead, word.Add.GetBatch(), word.Add.GetMerges(), word.Add.GetWhy())
 		case *zettelv1.UpdateMergeQueueBatch_Drop:
 			err = s.deps.Merge.DropFromBatch(ctx, lead, word.Drop.GetMerge(), word.Drop.GetWhy())
 		default:
@@ -250,6 +252,8 @@ func (s *server) batchRefused(resp *zettelv1.UpdateMergeQueueResponse, refused *
 		out.Cause = &zettelv1.UpdateMergeQueueBatchRefused_NotAsked{NotAsked: &zettelv1.UpdateMergeQueueBatchRefusedNotAsked{}}
 	case why.Name != "":
 		out.Cause = &zettelv1.UpdateMergeQueueBatchRefused_Name{Name: &zettelv1.UpdateMergeQueueBatchRefusedName{Why: why.Name}}
+	case why.Closed != "":
+		out.Cause = &zettelv1.UpdateMergeQueueBatchRefused_Closed{Closed: &zettelv1.UpdateMergeQueueBatchRefusedClosed{Why: why.Closed}}
 	default:
 		merges := &zettelv1.UpdateMergeQueueBatchRefusedMerges{}
 		for _, m := range why.Merges {

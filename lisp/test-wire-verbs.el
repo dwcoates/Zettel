@@ -3752,7 +3752,21 @@ at."
   (should (equal (sort (zettel-workspace-test--generated-oneof-arms
                         "zettel/v1/endpoint_update_merge_queue.pb.go" "UpdateMergeQueueBatchRefused")
                        #'string<)
-                 '("merges" "notAsked"))))
+                 '("closed" "merges" "name" "notAsked"))))
+
+(ert-deftest zettel-workspace-test-wire-verbs-merge-queue-error-batch-refused-name ()
+  "A batch refused for its mediator's name decodes why."
+  (zettel-workspace-test-wire-verbs--with-common
+    (should (equal (zettel-workspace-wire-decode-update-merge-queue-error
+                    (zettel-workspace-test-wire-verbs--parse "{\"batchRefused\":{\"name\":{\"why\":\"taken\"}}}"))
+                   '(:cause (:arm :batch-refused :value (:cause (:arm :name :value (:why "taken")))))))))
+
+(ert-deftest zettel-workspace-test-wire-verbs-merge-queue-error-batch-refused-closed ()
+  "Merges refused by a batch that takes no more decode why."
+  (zettel-workspace-test-wire-verbs--with-common
+    (should (equal (zettel-workspace-wire-decode-update-merge-queue-error
+                    (zettel-workspace-test-wire-verbs--parse "{\"batchRefused\":{\"closed\":{\"why\":\"begun\"}}}"))
+                   '(:cause (:arm :batch-refused :value (:cause (:arm :closed :value (:why "begun")))))))))
 
 (ert-deftest zettel-workspace-test-wire-verbs-merge-queue-error-batch-refused-merges ()
   "A batch refused for its merges decodes each with its reason and closest names."

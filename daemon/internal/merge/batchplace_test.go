@@ -197,6 +197,23 @@ func TestAFixedBatchTakesTheHeadFromOneThatHasNotBegunItsTests(t *testing.T) {
 	}
 }
 
+func TestABatchUnderTestIsClosedToMoreMerges(t *testing.T) {
+	// Arrange: the batch's tests fail, and its repair waits for the case to run it.
+	b := batching(t, "alpha", "beta")
+	b.repairs = "alpha"
+	b.runner.script(b.dirs["ws-alpha"], failingSuiteRun)
+	b.chooses(t, "alpha")
+
+	// Act
+	b.settle(t)
+
+	// Assert
+	mode := b.mode(t)
+	if batch := mode.BatchOf("ws-alpha"); batch == nil || !batch.Tested {
+		t.Fatalf("batch %+v, want one whose tests are recorded as begun", batch)
+	}
+}
+
 func TestTakesOver(t *testing.T) {
 	batch := func(name string, repaired bool) wsm.QueueBatch {
 		return wsm.QueueBatch{Repaired: repaired, Members: []wsm.BatchMember{{Workspace: ids.WorkspaceID("ws-" + name), Name: name}}}

@@ -552,8 +552,9 @@ func (o *orchestrator) giveHeadToFixed(ctx context.Context, repo wsm.RepoKey, mo
 }
 
 // giveWayBeforeTests ends the pass of R, the last merge of its batch and about to
-// begin its tests, when a fixed batch takes the head (giveHeadToFixed): its rebase
-// stands, and its batch comes back to it.
+// begin its tests, when a fixed batch takes the head (giveHeadToFixed), or when
+// merges were added behind it (AddToBatch): its rebase stands, and its batch comes
+// back to it. Otherwise the batch's tests begin, which closes it to more merges.
 func (r *run) giveWayBeforeTests(ctx context.Context) error {
 	if r.batch == nil {
 		return nil
@@ -567,11 +568,28 @@ func (r *run) giveWayBeforeTests(ctx context.Context) error {
 		return err
 	}
 	if takesOver(mode, entries) < 0 {
-		return nil
+		return r.closeBatch(ctx, entries)
 	}
 	r.o.log(ctx, r.ws).Info(opBatching, "a batch whose tests were fixed waits for the head; this one gives way before its tests begin", dlog.Context{
 		"repo": string(r.repo), dlog.KeyWorkspaceID: string(r.ws)})
 	return errNotItsTurn
+}
+
+// closeBatch records that the tests of R's batch begin, given the queue's stored
+// ENTRIES. A merge added behind R until now ends R's pass instead: R is no longer
+// the last merge, the one that tests.
+func (r *run) closeBatch(ctx context.Context, entries []wsm.MergeQueueEntry) error {
+	_, err := r.o.updateBatching(ctx, r.repo, func(m *wsm.QueueBatching) error {
+		if !m.Batch.Has(r.ws) {
+			return errNotItsTurn
+		}
+		if members := batchMembersIn(*m.Batch, entries); members[len(members)-1].Workspace != r.ws {
+			return errNotItsTurn
+		}
+		m.Batch.Tested = true
+		return nil
+	})
+	return err
 }
 
 // batchBack undoes batchAside for WS's merge, which stays at the head.

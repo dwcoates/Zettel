@@ -5512,6 +5512,8 @@ func TestQueueBatchSaysTheLeadsWord(t *testing.T) {
 	}{
 		{name: "the next batch", args: []string{"b", "a", "-name", "lisp-fixes", "-why", "one subsystem"},
 			want: &zettelv1.UpdateMergeQueueBatch{Word: &zettelv1.UpdateMergeQueueBatch_Choose{Choose: &zettelv1.UpdateMergeQueueBatchChoose{Merges: []string{"b", "a"}, Name: "lisp-fixes", Why: "one subsystem"}}}},
+		{name: "merges added to a batch", args: []string{"-add", "c", "d", "-to", "lisp-fixes", "-why", "same files"},
+			want: &zettelv1.UpdateMergeQueueBatch{Word: &zettelv1.UpdateMergeQueueBatch_Add{Add: &zettelv1.UpdateMergeQueueBatchAdd{Batch: "lisp-fixes", Merges: []string{"c", "d"}, Why: "same files"}}}},
 		{name: "a dropped merge", args: []string{"-drop", "a", "-why", "it undoes b"},
 			want: &zettelv1.UpdateMergeQueueBatch{Word: &zettelv1.UpdateMergeQueueBatch_Drop{Drop: &zettelv1.UpdateMergeQueueBatchDrop{Merge: "a", Why: "it undoes b"}}}},
 	}
@@ -5548,6 +5550,10 @@ func TestQueueBatchingAndBatchRefuseAnUnclearCommand(t *testing.T) {
 		{name: "a drop with no reason", args: []string{"batch", "-drop", "a"}},
 		{name: "a choice and a drop at once", args: []string{"batch", "a", "-drop", "b", "-name", "n", "-why", "x"}},
 		{name: "a choice with no name", args: []string{"batch", "a", "-why", "x"}},
+		{name: "merges added to no batch", args: []string{"batch", "-add", "a", "-why", "x"}},
+		{name: "no merge added", args: []string{"batch", "-add", "-to", "n", "-why", "x"}},
+		{name: "a batch to add to without adding", args: []string{"batch", "a", "-to", "n", "-name", "m", "-why", "x"}},
+		{name: "merges added with a new name", args: []string{"batch", "-add", "a", "-to", "n", "-name", "m", "-why", "x"}},
 		{name: "a drop with a name", args: []string{"batch", "-drop", "a", "-name", "n", "-why", "x"}},
 	}
 	for _, tt := range tests {

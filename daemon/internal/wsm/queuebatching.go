@@ -168,6 +168,8 @@ type QueueBatch struct {
 	// fixed. Once fixed it takes the head from a batch that is not Repaired
 	// itself and has not begun its tests.
 	Repaired bool `json:"repaired,omitempty"`
+	// Tested is whether its tests have begun, from when on it takes no more merges.
+	Tested bool `json:"tested,omitempty"`
 	// Target is the checkout the batch lands in, empty for the repository's main
 	// one.
 	Target string `json:"target,omitempty"`

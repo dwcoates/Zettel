@@ -238,6 +238,8 @@ func describeBatchRefused(r *zettelv1.UpdateMergeQueueBatchRefused) (string, err
 		return "the queue waits for no batch now: it was chosen already, or none is asked for", nil
 	case *zettelv1.UpdateMergeQueueBatchRefused_Name:
 		return "nothing was changed; the batch cannot have that -name: " + why.Name.GetWhy(), nil
+	case *zettelv1.UpdateMergeQueueBatchRefused_Closed:
+		return "nothing was changed; the batch takes no more merges: " + why.Closed.GetWhy(), nil
 	case *zettelv1.UpdateMergeQueueBatchRefused_Merges:
 		lines := []string{"nothing was changed; correct these merges and send the whole command again:"}
 		for _, m := range why.Merges.GetRefused() {

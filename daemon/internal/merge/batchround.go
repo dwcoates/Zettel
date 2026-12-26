@@ -781,7 +781,7 @@ func (o *orchestrator) ChooseBatch(ctx context.Context, ws ids.WorkspaceID, name
 		if err != nil {
 			return err
 		}
-		chosen, wrong := chooseFrom(line, mode, names)
+		chosen, wrong := chooseFrom(line, mode, nil, names)
 		if len(wrong) > 0 {
 			return refuseBatch(ws, BatchRefusal{Merges: wrong})
 		}
@@ -821,8 +821,9 @@ func (o *orchestrator) ChooseBatch(ctx context.Context, ws ids.WorkspaceID, name
 // chooseFrom answers the merges of LINE that NAMES chooses, in its order, or
 // every one it got WRONG: a name no merge a batch may take has, one given twice,
 // one put ahead of the merge it lands after, and one left out that MODE or the
-// line requires.
-func chooseFrom(line waitingLine, mode wsm.QueueBatching, names []string) (chosen []waitingMerge, wrong []RefusedBatchMerge) {
+// line requires. They are chosen for a new batch, or to go behind those of the
+// batch INTO, which owes nothing to a merge passed over.
+func chooseFrom(line waitingLine, mode wsm.QueueBatching, into *wsm.QueueBatch, names []string) (chosen []waitingMerge, wrong []RefusedBatchMerge) {
 	at := map[string]waitingMerge{}
 	for _, m := range line.merges {
 		at[m.name] = m
@@ -831,6 +832,11 @@ func chooseFrom(line waitingLine, mode wsm.QueueBatching, names []string) (chose
 		return nil, []RefusedBatchMerge{{Why: "a batch has at least one merge"}}
 	}
 	taken := map[ids.WorkspaceID]bool{}
+	if into != nil {
+		for _, member := range into.Members {
+			taken[member.Workspace] = true
+		}
+	}
 	ordinary := ""
 	for _, name := range names {
 		m, found := at[name]
@@ -841,7 +847,7 @@ func chooseFrom(line waitingLine, mode wsm.QueueBatching, names []string) (chose
 		case taken[m.entry.Workspace]:
 			wrong = append(wrong, RefusedBatchMerge{Name: name, Why: "it is named twice"})
 			continue
-		case m.target != "" && len(names) > 1:
+		case m.target != "" && (into != nil || len(names) > 1):
 			wrong = append(wrong, RefusedBatchMerge{Name: name, Why: "it does not land on the main branch, so it is a batch of its own"})
 		case m.entry.HeldBehind() && !taken[m.entry.WaitsOn]:
 			wrong = append(wrong, RefusedBatchMerge{Name: name, Why: fmt.Sprintf("it lands only after %s, which must come before it in the batch", m.entry.WaitsOnName)})
@@ -859,10 +865,69 @@ func chooseFrom(line waitingLine, mode wsm.QueueBatching, names []string) (chose
 			}
 		}
 	}
-	if first, found := line.firstAlone(); found && !taken[first.entry.Workspace] && mode.PassedOver[first.entry.Workspace] >= batchPassOverLimit {
+	if first, found := line.firstAlone(); into == nil && found && !taken[first.entry.Workspace] && mode.PassedOver[first.entry.Workspace] >= batchPassOverLimit {
 		wrong = append(wrong, RefusedBatchMerge{Name: first.name, Why: fmt.Sprintf("it was passed over at the front of the line %d times, so this batch must take it", mode.PassedOver[first.entry.Workspace])})
 	}
 	return chosen, wrong
+}
+
+// AddToBatch implements Orchestrator.
+//
+// ONLY THE BATCH AT THE HEAD, BEFORE ITS TESTS BEGIN, takes more merges: what it has
+// brought in stands, and no test run is thrown away for them.
+func (o *orchestrator) AddToBatch(ctx context.Context, ws ids.WorkspaceID, batch string, names []string, why string) error {
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "batch": batch, "merges": strings.Join(names, ","), "why": why}
+	return o.asBatchLead(ws, false, fields, func(ctx context.Context, q checkedQueue) error {
+		mode, err := o.deps.DB.QueueBatchingOf(ctx, q.key)
+		if err != nil {
+			return err
+		}
+		if closed := closedToMerges(mode, batch); closed != "" {
+			return refuseBatch(ws, BatchRefusal{Closed: closed})
+		}
+		line, err := o.waitingLine(ctx, q, mode)
+		if err != nil {
+			return err
+		}
+		chosen, wrong := chooseFrom(line, mode, mode.Batch, names)
+		if len(wrong) > 0 {
+			return refuseBatch(ws, BatchRefusal{Merges: wrong})
+		}
+		_, err = o.updateBatching(ctx, q.key, func(m *wsm.QueueBatching) error {
+			// ITS TESTS MAY HAVE BEGUN since the read above.
+			if closed := closedToMerges(*m, batch); closed != "" {
+				return refuseBatch(ws, BatchRefusal{Closed: closed})
+			}
+			for _, merge := range chosen {
+				if m.BatchOf(merge.entry.Workspace) == nil {
+					m.Batch.Members = append(m.Batch.Members, merge.member())
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+		o.deps.Log.Global().Info(opBatching, "the merge queue lead added merges to the batch at the head", withField(fields, "repo", string(q.key)))
+		o.kick(q.key)
+		return nil
+	})
+}
+
+// closedToMerges says why the batch called NAME takes no more merges in MODE, empty
+// when it does.
+func closedToMerges(mode wsm.QueueBatching, name string) string {
+	switch {
+	case !mode.Enabled || mode.Batch == nil:
+		return "no batch is at the head of the queue"
+	case mode.Batch.Name != name:
+		return fmt.Sprintf("it is not the batch at the head of the queue, which is %s", cmp.Or(mode.Batch.Name, "one without a name"))
+	case mode.Batch.Target != "":
+		return "it does not land on the main branch, so it is a batch of its own"
+	case mode.Batch.Tested || mode.Batch.Repaired:
+		return "its tests have begun"
+	}
+	return ""
 }
 
 // asBatchLead runs ACT for lead WS on its queue, in the deploy checks' lifetime:
