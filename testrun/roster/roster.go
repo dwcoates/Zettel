@@ -735,12 +735,10 @@ var Suites = []Suite{
 	// (2026-12-24).
 	{Name: "webapp", Kind: Vitest, Path: "webapp", IntegrationConfig: "vitest.integration.config.ts",
 		Batch: &Batching{Max: 72, Min: 24},
-		Reuse: &Reuse{Inputs: []string{
-			// The glyph pictures its tests read as data. What it imports, from
-			// inside its package or out, the vocabulary's files among them, is
-			// each file's import graph.
-			"images/",
-		},
+		// What a file imports, or names by a URL, from inside the package or out,
+		// is its import graph: the vocabulary's files and the glyph pictures
+		// among them.
+		Reuse: &Reuse{
 			// THE BUILT DIST IS AN OUTPUT, built from the hashed sources (by
 			// bin/build-frontend.sh) and read by no webapp test. Hashed, a run
 			// that rebuilt a stale dist after keying the suite refused to
@@ -803,9 +801,8 @@ var Suites = []Suite{
 	// `npm run test:integration` always has. The bundle is compiled from
 	// build.mjs's entry src/main.ts, so each integration file reads both
 	// graphs (IntegrationEntries), and build.mjs reads the carry's shape
-	// through scripts/carry-shape.mjs; the helpers are built from
-	// agent-shim/shim-lock/, agent-shim/vendor-holder/ and
-	// agent-shim/logging/go/, among the suite's Inputs.
+	// through scripts/carry-shape.mjs; each helper is an input of the one
+	// file that runs it (shimUnitInputs).
 	{Name: "shim", Kind: Vitest, Path: "agent-shim/claude/shim", IntegrationConfig: "vitest.integration.config.ts",
 		// Without the deps' check of `pretest:integration`: the runner made
 		// them satisfy the lockfile when it listed the suite's files.
@@ -815,13 +812,12 @@ var Suites = []Suite{
 		// adds is a process start and one loading of that graph: about 2.4 of
 		// the 3.4 CPU-seconds a batch of 19 files cost (2026-12-23).
 		Batch: &Batching{Max: 256, Min: 64},
-		Reuse: &Reuse{Inputs: append([]string{
-			// The helpers its integration build compiles with the logging module
-			// they import, and the metaprompt its suite reads back. What it
-			// imports, or names by a URL, the vocabulary's files among them, is
-			// each file's import graph.
-			"agent-shim/shim-lock/", "agent-shim/vendor-holder/", "agent-shim/logging/go/", "testdata/",
-		}, metapromptFiles...), Generated: []string{"agent-shim/claude/shim/node_modules/", "agent-shim/claude/shim/.vite-cache/", "agent-shim/claude/shim/dist/", "agent-shim/claude/shim/.typecheck-cache/"},
+		// What a file imports, or names by a URL, is its import graph: the
+		// vocabulary's files and the shared testdata among them. The metaprompt,
+		// and the helpers the integration build compiles, are declared under the
+		// files that read them, so the build, which reads them all, is confined
+		// to every file's (SuiteInputs).
+		Reuse: &Reuse{Generated: []string{"agent-shim/claude/shim/node_modules/", "agent-shim/claude/shim/.vite-cache/", "agent-shim/claude/shim/dist/", "agent-shim/claude/shim/.typecheck-cache/"},
 			// knip takes package.json's "main", dist/main.js, back to its source
 			// by the tsconfig's outDir and rootDir. The rootDir is the checkout,
 			// so it looks for that source at the checkout's root.
@@ -1068,8 +1064,8 @@ var webappUnitInputs = func() map[string][]string {
 		out[f] = append(out[f], "webapp/index.html")
 	}
 	// The vite config's check builds the app from the page's entry, with the
-	// vocabulary the app's sources import.
-	out["test/vite-config.test.ts"] = append(out["test/vite-config.test.ts"], "webapp/src/", "proto/vocab/", "proto/gen/ts/", "proto/ts/", "agent-shim/logging/ts/")
+	// vocabulary and the pictures the app's sources import.
+	out["test/vite-config.test.ts"] = append(out["test/vite-config.test.ts"], "webapp/src/", "images/", "proto/vocab/", "proto/gen/ts/", "proto/ts/", "agent-shim/logging/ts/")
 	return out
 }()
 
@@ -1131,13 +1127,23 @@ var shimUnitInputs = func() map[string][]string {
 	// The engine's tests that read one recorded vendor stream each.
 	out["test/engine/subagent-output.test.ts"] = []string{captures + "subagent-sync-nested-activity/"}
 	out["test/engine/vendor-spend.test.ts"] = []string{captures + "write-created-and-updated/stream.jsonl"}
-	// The integration files that start the lock helper's stand-in.
+	// The metaprompts, by the test that reads the committed files back.
+	out["test/metaprompt.test.ts"] = metapromptFiles
+	// The integration files that start a shim, which composes each session's
+	// metaprompt from the files and takes its lock through the helper's stand-in.
 	for _, f := range []string{"test/integration/detached.test.ts", "test/integration/process.test.ts", "test/integration/record.test.ts",
 		"test/integration/session.test.ts", "test/integration/transport.test.ts", "test/integration/turn.test.ts",
 		"test/integration/gate.test.ts", "test/integration/task-board.test.ts", "test/integration/hosted-shim.test.ts",
 		"test/integration/scenario-frames.test.ts"} {
-		out[f] = []string{standIn}
+		out[f] = append([]string{standIn}, metapromptFiles...)
 	}
+	// The files that run a helper the integration build compiles from its own
+	// module and the logging module it imports. The module that names a helper
+	// names both (test/integration-support/helper-binary.ts), so any file that
+	// comes to run it is keyed on them. The build reads them by these entries.
+	const logging = "agent-shim/logging/go/"
+	out["test/integration/process.test.ts"] = append(out["test/integration/process.test.ts"], "agent-shim/shim-lock/", logging)
+	out["test/integration/held-child.test.ts"] = []string{"agent-shim/vendor-holder/", logging}
 	return out
 }()
 
@@ -1248,8 +1254,9 @@ var e2eInputs = append([]string{
 }, metapromptFiles...)
 
 // metapromptFiles are every metaprompt file the shim composes a session's
-// metaprompt from (agent-shim/claude/shim/src/metaprompt.ts): its suite reads
-// each back, so each is an input of the shim's and a region every run reads.
+// metaprompt from (agent-shim/claude/shim/src/metaprompt.ts): a test reads each
+// back, so each is an input of the shim's files that read them
+// (shimUnitInputs) and a region every run reads.
 var metapromptFiles = []string{"metaprompt.md", "metaprompt-merge-queue.md", "metaprompt-queue-bypass.md", "metaprompt-lead.md"}
 
 // AlwaysRunRegions are the parts of the repository placed as a whole rather
@@ -1276,9 +1283,9 @@ var AlwaysRunRegions = append([]string{
 	"tree-sitter-tldr/",
 	// The logging module's TS half, which the Vitest suites import.
 	"agent-shim/logging/",
-	// The Doom module files and the init directory the ERT suite loads, the metaprompt the shim
-	// suite reads, the requirement manifest
-	// and timing history the harnesses read.
+	// The Doom module files and the init directory the ERT suite loads, the
+	// metaprompts the shim suite reads, and the requirement manifest and timing
+	// history the harnesses read.
 	"config.el", "doctor.el", "packages.el", "emacs/", "doom/",
 	"requirements.json", "test_time.csv",
 	// The hooks and the .claude scripts each have their harness.

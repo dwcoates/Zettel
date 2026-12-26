@@ -1,10 +1,16 @@
 package reuse
 
 import (
+	"os"
 	"path"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
+	"zettel/testrun/internal/run"
+	"zettel/testrun/internal/suites"
+	"zettel/testrun/internal/testdir"
 	"zettel/testrun/roster"
 )
 
@@ -111,6 +117,80 @@ func TestAChangeToARealInputMovesTheKeyOfAHarnessThatWasNeverReused(t *testing.T
 			// Assert
 			if after := key(t, f); after.Digest != before.Digest {
 				t.Fatalf("a change to %s moved %s's key: %v", tt.stays, tt.suite, after.Manifest.Changed(before.Manifest))
+			}
+		})
+	}
+}
+
+// TestASmallVitestFilesKeyHoldsNoFileItDoesNotRead reads the keys off the
+// checkout itself. From 2026-12-14 to 2026-12-26 every test file of these suites
+// was keyed on its whole package, documentation included, while every test over a
+// made-up package passed.
+func TestASmallVitestFilesKeyHoldsNoFileItDoesNotRead(t *testing.T) {
+	const web, shim = "webapp/", "agent-shim/claude/shim/"
+	tests := []struct {
+		suite, file string
+		// holds are files the test reads, lacks files of the checkout it does not.
+		holds, lacks []string
+	}{
+		{suite: "webapp", file: "test/count-noun.test.ts",
+			holds: []string{web + "test/count-noun.test.ts", web + "src/count-noun.ts", web + "test/setup.ts", web + "vitest.config.ts", web + "package.json"},
+			lacks: []string{web + "AGENTS.md", web + "test/AGENTS.md", web + "src/format.ts", web + "src/main.ts", web + "test/format.test.ts"}},
+		{suite: "webapp-webkit", file: "test/webkit/browser-server.webkit.test.ts",
+			holds: []string{web + "test/webkit/browser-server.webkit.test.ts", web + "test/webkit/browser-server.ts", web + "vitest.webkit.config.ts"},
+			lacks: []string{web + "AGENTS.md", web + "src/styles.css", web + "src/main.ts", web + "test/setup.ts"}},
+		{suite: "shim", file: "test/api-usage.test.ts",
+			holds: []string{shim + "test/api-usage.test.ts", shim + "src/api-usage.ts", shim + "test/setup.ts", shim + "vitest.config.ts"},
+			lacks: []string{shim + "AGENTS.md", shim + "src/main.ts", shim + "test/home.test.ts", "agent-shim/shim-lock/main.go",
+				"agent-shim/vendor-holder/main.go", "agent-shim/logging/go/go.mod", "testdata/corpus/MANIFEST.md", "metaprompt.md"}},
+	}
+	repo := testdir.RepoRoot(t)
+	for _, tt := range tests {
+		t.Run(tt.suite, func(t *testing.T) {
+			// Arrange
+			s, ok := roster.Lookup(tt.suite)
+			if !ok {
+				t.Fatalf("the roster holds no suite %s", tt.suite)
+			}
+			for _, p := range append(slices.Clone(tt.holds), tt.lacks...) {
+				if info, err := os.Stat(filepath.Join(repo, p)); err != nil || !info.Mode().IsRegular() {
+					t.Fatalf("%s is no file of the checkout (%v), so its absence from a key would say nothing", p, err)
+				}
+			}
+			d := newFixture(t).d
+			d.Repo, d.DenyRoots = repo, []string{repo}
+			// The runner's own packages, but none of the files the fake makes up
+			// for them: the runner's code is not this test's subject.
+			d.GoList = func(dir, tags string, tests bool, patterns ...string) ([]GoPackage, error) {
+				pkgs, err := fakeGoList(dir, tags, tests, patterns...)
+				for i := range pkgs {
+					pkgs[i].GoFiles = nil
+				}
+				return pkgs, err
+			}
+			units := suites.Units{Splits: []suites.Split{{Group: tt.suite + "/one", Items: []string{tt.file}, Chunk: func(id string, _ []string) run.Spec {
+				sp := spec(id)
+				sp.Argv = append(sp.Argv, "--config", s.UnitConfig())
+				return sp
+			}}}}
+
+			// Act
+			su, err := derive(d, s, units, false)
+
+			// Assert
+			if err != nil {
+				t.Fatal(err)
+			}
+			key := mustKey(t, repo, unitsByName(su)["one"].MemberSets[tt.file], Facts{Suite: tt.suite})
+			for _, p := range tt.holds {
+				if _, ok := key.Manifest[p]; !ok {
+					t.Errorf("the key does not hold %s", p)
+				}
+			}
+			for _, p := range tt.lacks {
+				if _, ok := key.Manifest[p]; ok {
+					t.Errorf("the key holds %s, which the file does not read", p)
+				}
 			}
 		})
 	}
