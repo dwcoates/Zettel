@@ -2,8 +2,9 @@
 
 You lead one area, or one team in an area, of the program in `PLAN.md` beside
 this file. Read `README.md`, the overview, first: what each area did, and what was
-tried and dropped. Then read `PLAN.md` in full: it holds the owner's rulings. This brief is what you must follow and pass on to everyone who
-works for you, in their prompts.
+tried and dropped. Then read `PLAN.md` in full: it holds the owner's rulings. This
+brief is what you must follow and pass on to everyone who works for you, in their
+prompts.
 
 ## The standard
 
