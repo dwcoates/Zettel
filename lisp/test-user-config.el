@@ -82,11 +82,11 @@
 (ert-deftest zettel-test-user-config-report-without-a-logger-writes-the-central-warnings-file ()
   "Zettel's logger missing, the failure still reaches the central warnings file."
   (zettel-workspace-test--with-temp-dir dir "zettel-user-config"
-    (let ((zettel-user-config-errors '(("/h/config/config.el" error "one")))
+    (let ((zettel-user-config-errors '(("/h/config/packages.json" error "one")))
           (process-environment (cons (concat "ZETTEL_STATE_DIR=" dir) process-environment)))
       (cl-letf (((symbol-function 'zettel-workspace--emit-log-record) nil))
         (zettel-user-config-report))
-      (should (string-search "/h/config/config.el did not load"
+      (should (string-search "/h/config/packages.json did not load"
                              (with-temp-buffer
                                (insert-file-contents (expand-file-name "logs/emacs.central.warn.log" dir))
                                (buffer-string)))))))

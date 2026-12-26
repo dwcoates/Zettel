@@ -25,6 +25,7 @@
 (zettel-workspace--load-module "deferred-quit")
 (zettel-workspace--load-module "log-repeats")
 (zettel-workspace--load-module "core")
+(zettel-workspace--load-module "warning-route")
 (zettel-workspace--load-module "keys")
 (zettel-workspace--load-module "stall-culprit")
 (zettel-workspace--load-module "collect")

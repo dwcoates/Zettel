@@ -192,6 +192,15 @@ when a window or a *Warnings* buffer appears."
     (display-warning 'alpha "once")
     (should (= (length (funcall records)) 1))))
 
+(ert-deftest zettel-test-warnings-a-taken-server-name-is-one-record-naming-it ()
+  "init.el's taken server name is one `warn' record that names the server."
+  (zettel-test-warnings--with records
+    (zettel-warnings-record-server-taken "a-name")
+    (let ((all (funcall records)))
+      (should (= (length all) 1))
+      (should (equal (alist-get 'level (car all)) "warn"))
+      (should (equal (zettel-test-warnings--field (car all) 'server) "a-name")))))
+
 (provide 'test-warning-route)
 
 ;;; test-warning-route.el ends here

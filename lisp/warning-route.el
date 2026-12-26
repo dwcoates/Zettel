@@ -178,6 +178,14 @@ scope, the workspace in scope when nil."
           "this Emacs is not Zettel's build, so Zettel is not loaded; run Zettel Emacs, or zettel-emacs in a shell")
    '(:zettel-workspace-central "the editor itself")))
 
+(defun zettel-warnings-record-server-taken (name)
+  "Record that another Emacs already serves the server NAME, for init.el."
+  (zettel-warnings-record
+   'warn (zettel-workspace--log-msg
+          "another Emacs already serves {server}, so emacsclient does not reach this one"
+          :server name)
+   '(:zettel-workspace-central "the server is process-wide")))
+
 ;;;; ---- Holding, releasing, installing ----
 
 (defun zettel-warnings-hold ()

@@ -32,7 +32,7 @@
 (declare-function zettel-user-config-load "user-config" (name))
 (declare-function zettel-user-config-report "user-config" ())
 (declare-function zettel-user-config-try "user-config" (name read))
-(declare-function zettel-warnings-record "warning-route" (level message &optional scope))
+(declare-function zettel-warnings-record-server-taken "warning-route" (name))
 (declare-function zettel-warnings-release "warning-route" ())
 
 (defconst zettel-init-collect-limit (1- (* 256 1024 1024))
@@ -78,12 +78,7 @@ limit is known for this file's own.")
             (unless noninteractive
               (require 'server)
               (if (server-running-p)
-                  (zettel-warnings-record
-                   'warn
-                   (zettel-workspace--log-msg
-                    "another Emacs already serves {server}, so emacsclient does not reach this one"
-                    :server server-name)
-                   '(:zettel-workspace-central "the server is process-wide"))
+                  (zettel-warnings-record-server-taken server-name)
                 (server-start))))
         ;; However far it came, an index that could not be read is reported.
         (zettel-prepared-finish)))

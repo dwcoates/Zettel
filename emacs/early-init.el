@@ -13,6 +13,11 @@
   (file-name-directory (directory-file-name (file-name-directory (file-truename load-file-name))))
   "The checkout of Zettel this Emacs runs, as a directory name.")
 
+(declare-function zettel-home "home" (&optional path))
+(declare-function zettel-warnings-hold "warning-route" ())
+(declare-function zettel-warnings-install "warning-route" ())
+(declare-function zettel-warnings-release "warning-route" ())
+
 ;; NO WARNING IS EVER SHOWN.  From here on each is held until the logger is up,
 ;; and written to the central sink's files when it never is (warning-route.el).
 ;; Loaded by path, so nothing raised before the load path is set is missed.
