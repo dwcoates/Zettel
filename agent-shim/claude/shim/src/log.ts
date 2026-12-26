@@ -97,7 +97,7 @@ export interface ShimLogConfiguration {
    * ever carries.
    *
    * It is the daemon's minted identity for the workspace, not a function of
-   * the path: `bin/logs.sh --workspace` and the realtest harvest group records
+   * the path: `bin/logs.sh --workspace` and `--harvest` group records
    * by it, so a shim that answered with an id of its own devising was filed
    * under a workspace nothing else in the fleet had ever heard of. The shim
    * does not mint it and cannot derive it from the workspace directory -- it

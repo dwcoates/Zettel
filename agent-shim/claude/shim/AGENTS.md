@@ -649,7 +649,7 @@ at build time and is not a vendor import site.
   `zettel_session_id` is the process's own `shim-<workspace id>-<pid>`,
   which joins the daemon's own records for the same workspace.
 - **`workspace_id` IS THE DAEMON'S 16-HEX WORKSPACE ID, and nothing else.**
-  `bin/logs.sh --workspace` and the realtest harvest group records by it, so a
+  `bin/logs.sh --workspace` and `--harvest` group records by it, so a
   shim that answered with an id of its own devising filed its records under a
   workspace nothing else in the fleet ever wrote to. No spawn argument or
   environment variable carries it; what the daemon does hand over is the listen

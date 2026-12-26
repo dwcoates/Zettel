@@ -124,8 +124,7 @@ unexpected error: disk write failed
 heartbeat skipped this cycle
 EOF
 
-# A captured Emacs *Messages* snapshot, read the same way
-# e2e/realtest/messages.go scrapes it: only lines matching a known severity
+# A captured Emacs *Messages* snapshot: only lines matching a known severity
 # shape become records, everything else is prose and is skipped.
 messages_file="$runtime_tmp/Messages.txt"
 cat >"$messages_file" <<'EOF'

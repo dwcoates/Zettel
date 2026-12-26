@@ -1155,7 +1155,7 @@ func TestAnAdoptedClientReadsTheSupervisorsLatch(t *testing.T) {
 }
 
 // TestAnAdoptedClientsOrderedDepartureIsNotADeath carries that wiring through
-// to the record the realtest harvest reads: the adopted client of a shim this
+// to the record it writes: the adopted client of a shim this
 // daemon ordered away must not report `daemon.shimclient.exit` ERROR "shim
 // died", which it did eight times over one `UpdateShutdownSchedule{now}`.
 func TestAnAdoptedClientsOrderedDepartureIsNotADeath(t *testing.T) {

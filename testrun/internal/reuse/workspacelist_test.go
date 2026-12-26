@@ -342,7 +342,7 @@ func TestListedModulesAreTheGoSuitesByTheirTags(t *testing.T) {
 	all := []roster.Suite{
 		{Name: "d", Kind: roster.GoModule, Path: "daemon", IntegrationTags: "integration", Reuse: &roster.Reuse{}},
 		{Name: "again", Kind: roster.GoModule, Path: "daemon", Reuse: &roster.Reuse{}},
-		{Name: "e", Kind: roster.E2E, Path: "e2e", VetTags: []string{"perf", "realtest"}, Reuse: &roster.Reuse{}},
+		{Name: "e", Kind: roster.E2E, Path: "e2e", VetTags: []string{"perf", "soak"}, Reuse: &roster.Reuse{}},
 		{Name: "never", Kind: roster.GoModule, Path: "never", NeverReused: "why"},
 		{Name: "s", Kind: roster.Script, Path: "bin/s.sh", Reuse: &roster.Reuse{}},
 	}
@@ -351,7 +351,7 @@ func TestListedModulesAreTheGoSuitesByTheirTags(t *testing.T) {
 	got := listedModules(all)
 
 	// Assert
-	want := map[string][]string{"": {"daemon", "e2e"}, "integration": {"daemon"}, "perf": {"e2e"}, "realtest": {"e2e"}}
+	want := map[string][]string{"": {"daemon", "e2e"}, "integration": {"daemon"}, "perf": {"e2e"}, "soak": {"e2e"}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("listedModules = %v, want %v", got, want)
 	}

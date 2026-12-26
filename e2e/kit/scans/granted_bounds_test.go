@@ -22,8 +22,6 @@ import (
 // A bound on something OUTSIDE this binary's processes (an external engine
 // answering) is the one exception, declared where it is taken by a comment
 // block directly above it that opens `// wall-clock:` and says why.
-// realtest/ drives the owner's real editor on the host, where wall time is the
-// subject, and is not scanned.
 func TestNoE2EWaitIsBoundOnWallTime(t *testing.T) {
 	t.Parallel()
 	// Arrange: the e2e package, and the harness code that moved out of it

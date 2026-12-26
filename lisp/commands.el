@@ -1901,8 +1901,8 @@ THE RECORD IS `info', NOT `debug'.  A step is an action a PERSON took, and
 the durable threshold is `info' by default, so on the debug rung every switch
 the user made left nothing on disk: realtest 4 drove four real chords, every
 one switched correctly, and not one could be read back afterwards.  A routine
-action is never promoted to `warn' to make it easier to find -- the realtest
-harvest fails a run on every warning.
+action is never promoted to `warn' to make it easier to find -- every warning
+is a defect somebody must remediate.
 
 IT NAMES ITS PRESS by the instant of it, so that each press leaves its own
 record: one that said what another said within a minute would be counted

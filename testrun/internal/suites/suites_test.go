@@ -1038,7 +1038,7 @@ func TestEveryVetTagGetsItsOwnVetUnit(t *testing.T) {
 			l := Layout{Repo: module, Work: t.TempDir()}
 
 			// Act
-			u, err := units(l, roster.Suite{Name: "m", VetTags: []string{"perf", "realtest"}}, module, []string{"p"})
+			u, err := units(l, roster.Suite{Name: "m", VetTags: []string{"perf", "soak"}}, module, []string{"p"})
 
 			// Assert
 			if err != nil {
@@ -1051,7 +1051,7 @@ func TestEveryVetTagGetsItsOwnVetUnit(t *testing.T) {
 				}
 			}
 			sort.Strings(got)
-			if want := []string{"m:vet", "m:vet[perf]", "m:vet[realtest]"}; !reflect.DeepEqual(got, want) {
+			if want := []string{"m:vet", "m:vet[perf]", "m:vet[soak]"}; !reflect.DeepEqual(got, want) {
 				t.Fatalf("vet units = %v, want %v", got, want)
 			}
 		})

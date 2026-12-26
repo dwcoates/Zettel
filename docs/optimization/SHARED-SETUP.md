@@ -83,7 +83,7 @@ samples). The rows overlap.
    `ExpectNoPush` and `ExpectNoPushMatching`, the one sanctioned way to assert
    that nothing came, and `AwaitLogRecordAfter`, the ordered wait
    `daemon/AGENTS.md` names. The `e2e` module uses the harness too, so a helper
-   is unused only when `e2e` vets without it, also under `perf` and `realtest`.
+   is unused only when `e2e` vets without it, also under `perf`.
 
 ## What a serving test daemon costs, 2026-12-26
 

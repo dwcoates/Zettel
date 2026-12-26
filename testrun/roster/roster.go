@@ -133,7 +133,7 @@ type Suite struct {
 	// under these tags, so the module's ordinary pass never sees them.
 	IntegrationTags string
 	// VetTags names build tags whose files no unit of the suite compiles
-	// otherwise (a perf phase, the realtests); each gets its own vet unit, so a
+	// otherwise (a perf phase); each gets its own vet unit, so a
 	// tagged file that stopped compiling fails the run instead of rotting.
 	VetTags []string
 	// IntegrationPackages is the `go list` pattern (relative to Path) the
@@ -524,7 +524,6 @@ var Suites = []Suite{
 	{Name: "personal-values-harness", Kind: Script, Path: "bin/test-check-personal-values.sh", Harness: true,
 		// The check run over the module's own files is repo-scans' checkoutscans.
 		Reuse: &Reuse{Scripts: moduleScripts, Imports: []string{"bin/check-personal-values.mjs"}}},
-	{Name: "realtest-harness", Kind: Script, Path: "bin/test-realtest.sh", Harness: true, Reuse: scripts(moduleScripts, "e2e/realtest/")},
 	{Name: "byte-compile-harness", Kind: Script, Path: "bin/test-byte-compile.sh", Harness: true, Reuse: scripts(moduleScripts, "bin/compiled-modules.el", "lisp/home.el", "lisp/elisp-cache.el")},
 	{Name: "shellcheck-harness", Kind: Script, Path: "bin/test-shellcheck.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "doctor-harness", Kind: Script, Path: "scripts/test-agent-shim-doctor.sh", Reuse: scripts([]string{"scripts/", "bin/"})},
@@ -703,13 +702,6 @@ var Suites = []Suite{
 				"daemon/internal/worktreereap/reaper.go", "skills/zettel-runtime/SKILL.md", "skills/zettel-workspaces/",
 				"proto/src/zettel/v1/endpoint_prune_storage.proto", "proto/src/zettel/v1/endpoint_reap_worktrees.proto",
 				"metrics/store.json", "metrics/requirements.json", "metrics/scrape.yml",
-				// The realtests' declared list and every file it names.
-				"e2e/realtest/relies.json", "emacs/zettel-defaults.el", "lisp/commands.el", "lisp/connect.el",
-				"lisp/daemon.el", "lisp/host.el", "lisp/input.el", "lisp/keybindings.el", "lisp/open-tabs.el",
-				"lisp/panels.el", "lisp/roster.el", "lisp/startup.el", "lisp/status.el", "lisp/webhost.el",
-				"lisp/workspace.el", "daemon/internal/promptqueue/deliver.go",
-				"agent-shim/claude/shim/src/engine/turn.ts", "agent-shim/claude/shim/src/fake/scenarios/prose.ts",
-				"webapp/src/feed/cards/response.ts", "webapp/src/feed/rows/turn-ended.ts",
 			},
 			// Emacs's decoders, held to the schema the package links, and the
 			// file its helpers find the repository's root by.
@@ -917,7 +909,7 @@ var Suites = []Suite{
 				"daemon/cmd/zettel/", "daemon/integration/", "daemon/internal/",
 				"agent-shim/claude/shim-sidecar/internal/", "agent-shim/claude/shim/test/"},
 		}}},
-	{Name: "e2e", Kind: E2E, Path: "e2e", TestParallel: map[string]Parallel{".": {Tests: 8, Slots: 2}}, VetTags: []string{"perf", "realtest"},
+	{Name: "e2e", Kind: E2E, Path: "e2e", TestParallel: map[string]Parallel{".": {Tests: 8, Slots: 2}}, VetTags: []string{"perf"},
 		Programs: map[string][]string{".": {"zettel", "fakeshim", "git", "shim-store", "shim-claude-sidecar", "shim-lock", "learn", "zettel-tests", "zettel-wifi", "zettel-login", "zettel-chessboard", "zettel-newsdigest", "zettel-resources"}},
 		// THE WHOLE SUITE IS ONE REUSE UNIT, keyed on the build graphs of the
 		// e2e module and of its Programs, and on what its worlds read beyond
@@ -1310,9 +1302,9 @@ var ReadByNoSuite = []string{
 
 // NotSuites is every test-named script that is deliberately NOT a suite, with
 // why. A harness file the roster neither runs nor lists here fails
-// TestEveryHarnessScriptIsRosteredOrExcluded: test-realtest.sh and
-// test-e2e-coverage.sh ran nowhere in the full run until 2026-10-06, and
-// nothing said so. Paths are spelled as Suite.Path is.
+// TestEveryHarnessScriptIsRosteredOrExcluded: two harnesses ran nowhere in the
+// full run until 2026-10-06, test-e2e-coverage.sh one of them, and nothing said
+// so. Paths are spelled as Suite.Path is.
 var NotSuites = map[string]string{
 	// The scheduler itself: it runs the roster, it is not in it.
 	"bin/test-all.sh": "the runner every suite runs under",

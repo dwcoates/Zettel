@@ -740,7 +740,7 @@ export function keepaliveResetSignalHandler(
  * THE DAEMON'S WORKSPACE ID, read off the socket it told this shim to serve.
  *
  * WHY THE SOCKET IS THE SOURCE. `workspace_id` on a log record is the fleet's
- * grouping key -- `bin/logs.sh --workspace` and the realtest harvest both
+ * grouping key -- `bin/logs.sh --workspace` and `--harvest` both
  * attribute by it -- so it has to be the DAEMON's minted 16-hex identity and
  * nothing the shim invents. No spawn argument or environment variable carries
  * it: the spawn contract is `--listen`, `--store-socket`, `--log-fd` and
