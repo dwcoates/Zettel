@@ -150,9 +150,8 @@ code faster.
 - Where research feeds a decision, such as whether a test is redundant, a
   cheaper model may gather the evidence. An Opus 5.6 agent checks the evidence
   and decides.
-- Workspaces: pass `-model opus -effort high` to `zettel workspace create`, so
-  the first turn already runs at both. `zettel workspace status WS` confirms
-  them.
+- Workspaces: `LEAD-BRIEF.md` says how to create one so that its first turn
+  already runs on Opus at high effort, and how to confirm both.
 - The owner's instruction here is the permission to choose the model and effort
   for every workspace and subagent, at every depth. Nobody asks for it again.
 - Subagents: set the model and effort explicitly. Do not use the predefined
@@ -232,6 +231,12 @@ What belongs there:
 - Reading, auditing and designing can run very wide.
 - Test runs and profiling share one CPU budget, and landings go one at a time, so
   this workspace coordinates them across areas and keeps landings coherent.
+- On 2026-12-23 about 60 workspaces started within 25 minutes. The load reached
+  157 on 16 cores, and creating workspaces began to fail. Implementers therefore
+  start in waves: this workspace tells each lead how many may be at work at once,
+  aiming at a load near the number of cores, and changes the numbers as landings
+  free the machine. This paces workspaces. It is not a limit on tests, and nobody
+  builds one in the governor's place.
 - Each area owns named directories or files, so two workspaces never edit the
   same harness.
 
@@ -276,14 +281,14 @@ any other file.
 
 | Area | Lead | Owns |
 | --- | --- | --- |
-| 1 Admission | `test-admission` | `testrun/internal/{cores,sched,seats,run,plan}` |
+| 1 Admission | `test-admission` | `testrun/internal/{cores,sched,seats,run,plan,cli}`, `testrun/main.go` |
 | 2 Pruning | `test-pruning` | `testrun/internal/redundancy`; unit tests in every Go module |
 | 3 Shared setup | `test-shared-setup` | the harnesses: `daemon/integration/harness`, `fakeshim`, `fakegit`, the e2e stack, the store's and sidecar's harnesses, `testrun/testenv` |
 | 4 Waits | `test-waits` | clocks and waiting in production Go code, and what tests wait on |
 | 5 Tier moves | `test-tier-moves` | which Go integration and e2e tests exist, and the unit tests that replace them |
 | 6 Builds | `test-builds` | `testrun/internal/{gobuild,gocache,typecheck}`, build and vet units, protobuf generation |
 | 7 Reuse precision | `test-reuse` | `testrun/internal/reuse`, `testrun/roster`, `daemon/reposcans` |
-| 8 Elisp, TypeScript and shell suites | `script-suites` | tests of `lisp`, `webapp` and `agent-shim`, and the shell harnesses: areas 2 to 5 for them |
+| 8 Elisp, TypeScript and shell suites | `script-suites` | tests of `lisp`, `webapp` and `agent-shim`, the shell harnesses, `testrun/ert`, `testrun/vitest`, and the ERT and vitest files of `testrun/internal/suites`: areas 2 to 5 for them |
 | 9 Production performance | `production-performance` | production code of every system |
 | 10 Daemon decomposition | `daemon-decomposition` | the daemon's package layout and import rules |
 
