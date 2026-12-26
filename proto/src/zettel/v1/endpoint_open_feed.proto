@@ -13,6 +13,7 @@ package zettel.v1;
 import "workspace/v1/workspace.proto";
 import "frontend/v1/feed.proto";
 import "frontend/v1/feed_held.proto";
+import "frontend/v1/workspace_mention.proto";
 import "zettel/v1/feed_token.proto";
 
 option go_package = "zettel/proto/zettel/v1;zettelv1";
@@ -88,6 +89,18 @@ message OpenFeedSuccess {
   // them. An empty `page.rows` means nothing is newer. UNSET on a first open,
   // whose `page` is the whole newest page.
   optional OpenFeedResumed resumed = 4;
+  // The workspaces the feed's text links by name, as they stand at this
+  // answer, so a page draws its first rows with their links in them instead
+  // of drawing those rows again once WatchWorkspaceMentions first pushes. The
+  // same set, resolved for the same viewer, as that stream's: the stream stays
+  // the one source of every later change, and a page that already holds a set
+  // of the stream's keeps it, since this one may be older.
+  //
+  // SET on a first open of the workspace's own root feed. UNSET on a resumed
+  // open, whose reader holds a set already, on every sub-feed, whose page
+  // holds the root feed's, and while the daemon has resolved no roster yet:
+  // the page then links the names when the stream brings them.
+  optional frontend.v1.WorkspaceMentionTargets mentions = 5;
 }
 
 // How a resumed open's answer stands against what the reader holds.

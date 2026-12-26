@@ -99,6 +99,7 @@ import {
 import type { AppContext } from "../rpc/context.js";
 import type { ZettelClient } from "../rpc/client.js";
 import { FEED_STREAM, describeFeedPush, feedDelivery } from "./feed-delivery.js";
+import type { WorkspaceMentionTargets } from "../../../proto/gen/ts/frontend/v1/workspace_mention_pb";
 import { buildOpenFeedRequest, buildWatchFeedRequest } from "./requests.js";
 import { mountBubble, type SharedFeed, type WireFold } from "./bubble.js";
 import { isMergeBubble } from "./merge-bubble.js";
@@ -179,6 +180,12 @@ export interface FeedDeps {
    * in a fixture rendering the feed on its own, which then draws no overlay.
    */
   imageOverlay?: Pick<ImageOverlayHandle, "apply">;
+  /**
+   * Takes the workspace names the root feed's first open carried, called
+   * before a row of its page is placed, so the rows are drawn linked
+   * (workspace-mentions.ts). Absent in a fixture that links none.
+   */
+  takeMentions?: (targets: WorkspaceMentionTargets) => void;
 }
 
 export interface FeedHandle extends Handle {
@@ -632,7 +639,11 @@ export function mountFeed(
         operation: "feed.open-answered",
         context: { rpc_ms: Math.round(performance.now() - askedAt) },
       });
-      return disposed || signal.aborted ? null : answer;
+      if (disposed || signal.aborted) return null;
+      if (answer.result.case === "success" && answer.result.value.mentions !== undefined) {
+        deps.takeMentions?.(answer.result.value.mentions);
+      }
+      return answer;
     });
     if (response === null) return;
     const result = requireCase(response.result, "OpenFeedResponse.result");

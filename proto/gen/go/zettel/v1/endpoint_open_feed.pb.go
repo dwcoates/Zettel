@@ -318,7 +318,19 @@ type OpenFeedSuccess struct {
 	// the reader places them among the rows it holds rather than replacing
 	// them. An empty `page.rows` means nothing is newer. UNSET on a first open,
 	// whose `page` is the whole newest page.
-	Resumed       *OpenFeedResumed `protobuf:"bytes,4,opt,name=resumed,proto3,oneof" json:"resumed,omitempty"`
+	Resumed *OpenFeedResumed `protobuf:"bytes,4,opt,name=resumed,proto3,oneof" json:"resumed,omitempty"`
+	// The workspaces the feed's text links by name, as they stand at this
+	// answer, so a page draws its first rows with their links in them instead
+	// of drawing those rows again once WatchWorkspaceMentions first pushes. The
+	// same set, resolved for the same viewer, as that stream's: the stream stays
+	// the one source of every later change, and a page that already holds a set
+	// of the stream's keeps it, since this one may be older.
+	//
+	// SET on a first open of the workspace's own root feed. UNSET on a resumed
+	// open, whose reader holds a set already, on every sub-feed, whose page
+	// holds the root feed's, and while the daemon has resolved no roster yet:
+	// the page then links the names when the stream brings them.
+	Mentions      *v11.WorkspaceMentionTargets `protobuf:"bytes,5,opt,name=mentions,proto3,oneof" json:"mentions,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -377,6 +389,13 @@ func (x *OpenFeedSuccess) GetHeld() *v11.FeedHeld {
 func (x *OpenFeedSuccess) GetResumed() *OpenFeedResumed {
 	if x != nil {
 		return x.Resumed
+	}
+	return nil
+}
+
+func (x *OpenFeedSuccess) GetMentions() *v11.WorkspaceMentionTargets {
+	if x != nil {
+		return x.Mentions
 	}
 	return nil
 }
@@ -839,7 +858,7 @@ var File_zettel_v1_endpoint_open_feed_proto protoreflect.FileDescriptor
 
 const file_zettel_v1_endpoint_open_feed_proto_rawDesc = "" +
 	"\n" +
-	"\"zettel/v1/endpoint_open_feed.proto\x12\tzettel.v1\x1a\x1cworkspace/v1/workspace.proto\x1a\x16frontend/v1/feed.proto\x1a\x1bfrontend/v1/feed_held.proto\x1a\x1azettel/v1/feed_token.proto\"\xc1\x01\n" +
+	"\"zettel/v1/endpoint_open_feed.proto\x12\tzettel.v1\x1a\x1cworkspace/v1/workspace.proto\x1a\x16frontend/v1/feed.proto\x1a\x1bfrontend/v1/feed_held.proto\x1a#frontend/v1/workspace_mention.proto\x1a\x1azettel/v1/feed_token.proto\"\xc1\x01\n" +
 	"\x0fOpenFeedRequest\x128\n" +
 	"\tworkspace\x18\x01 \x01(\v2\x1a.workspace.v1.WorkspaceRefR\tworkspace\x12,\n" +
 	"\x04feed\x18\x02 \x01(\v2\x13.frontend.v1.FeedIdH\x00R\x04feed\x88\x01\x01\x122\n" +
@@ -855,15 +874,17 @@ const file_zettel_v1_endpoint_open_feed_proto_rawDesc = "" +
 	"\x10OpenFeedResponse\x126\n" +
 	"\asuccess\x18\x01 \x01(\v2\x1a.zettel.v1.OpenFeedSuccessH\x00R\asuccess\x120\n" +
 	"\x05error\x18\x02 \x01(\v2\x18.zettel.v1.OpenFeedErrorH\x00R\x05errorB\b\n" +
-	"\x06result\"\xed\x01\n" +
+	"\x06result\"\xc1\x02\n" +
 	"\x0fOpenFeedSuccess\x12)\n" +
 	"\x04page\x18\x01 \x01(\v2\x15.frontend.v1.FeedPageR\x04page\x12/\n" +
 	"\x05watch\x18\x02 \x01(\v2\x19.zettel.v1.FeedWatchTokenR\x05watch\x12.\n" +
 	"\x04held\x18\x03 \x01(\v2\x15.frontend.v1.FeedHeldH\x00R\x04held\x88\x01\x01\x129\n" +
-	"\aresumed\x18\x04 \x01(\v2\x1a.zettel.v1.OpenFeedResumedH\x01R\aresumed\x88\x01\x01B\a\n" +
+	"\aresumed\x18\x04 \x01(\v2\x1a.zettel.v1.OpenFeedResumedH\x01R\aresumed\x88\x01\x01\x12E\n" +
+	"\bmentions\x18\x05 \x01(\v2$.frontend.v1.WorkspaceMentionTargetsH\x02R\bmentions\x88\x01\x01B\a\n" +
 	"\x05_heldB\n" +
 	"\n" +
-	"\b_resumed\"B\n" +
+	"\b_resumedB\v\n" +
+	"\t_mentions\"B\n" +
 	"\x0fOpenFeedResumed\x12/\n" +
 	"\bstanding\x18\x01 \x03(\v2\x13.frontend.v1.FeedIdR\bstanding\"\x9a\x04\n" +
 	"\rOpenFeedError\x12R\n" +
@@ -919,6 +940,7 @@ var file_zettel_v1_endpoint_open_feed_proto_goTypes = []any{
 	(*v11.FeedPage)(nil),                 // 16: frontend.v1.FeedPage
 	(*FeedWatchToken)(nil),               // 17: zettel.v1.FeedWatchToken
 	(*v11.FeedHeld)(nil),                 // 18: frontend.v1.FeedHeld
+	(*v11.WorkspaceMentionTargets)(nil),  // 19: frontend.v1.WorkspaceMentionTargets
 }
 var file_zettel_v1_endpoint_open_feed_proto_depIdxs = []int32{
 	13, // 0: zettel.v1.OpenFeedRequest.workspace:type_name -> workspace.v1.WorkspaceRef
@@ -933,18 +955,19 @@ var file_zettel_v1_endpoint_open_feed_proto_depIdxs = []int32{
 	17, // 9: zettel.v1.OpenFeedSuccess.watch:type_name -> zettel.v1.FeedWatchToken
 	18, // 10: zettel.v1.OpenFeedSuccess.held:type_name -> frontend.v1.FeedHeld
 	5,  // 11: zettel.v1.OpenFeedSuccess.resumed:type_name -> zettel.v1.OpenFeedResumed
-	14, // 12: zettel.v1.OpenFeedResumed.standing:type_name -> frontend.v1.FeedId
-	7,  // 13: zettel.v1.OpenFeedError.unknown_workspace:type_name -> zettel.v1.OpenFeedUnknownWorkspace
-	8,  // 14: zettel.v1.OpenFeedError.workspace_ref_mismatch:type_name -> zettel.v1.OpenFeedWorkspaceRefMismatch
-	9,  // 15: zettel.v1.OpenFeedError.transferring_away:type_name -> zettel.v1.OpenFeedTransferringAway
-	10, // 16: zettel.v1.OpenFeedError.not_yet_adopted:type_name -> zettel.v1.OpenFeedNotYetAdopted
-	11, // 17: zettel.v1.OpenFeedError.feed_undecodable:type_name -> zettel.v1.OpenFeedFeedUndecodable
-	12, // 18: zettel.v1.OpenFeedError.feed_not_in_workspace:type_name -> zettel.v1.OpenFeedFeedNotInWorkspace
-	19, // [19:19] is the sub-list for method output_type
-	19, // [19:19] is the sub-list for method input_type
-	19, // [19:19] is the sub-list for extension type_name
-	19, // [19:19] is the sub-list for extension extendee
-	0,  // [0:19] is the sub-list for field type_name
+	19, // 12: zettel.v1.OpenFeedSuccess.mentions:type_name -> frontend.v1.WorkspaceMentionTargets
+	14, // 13: zettel.v1.OpenFeedResumed.standing:type_name -> frontend.v1.FeedId
+	7,  // 14: zettel.v1.OpenFeedError.unknown_workspace:type_name -> zettel.v1.OpenFeedUnknownWorkspace
+	8,  // 15: zettel.v1.OpenFeedError.workspace_ref_mismatch:type_name -> zettel.v1.OpenFeedWorkspaceRefMismatch
+	9,  // 16: zettel.v1.OpenFeedError.transferring_away:type_name -> zettel.v1.OpenFeedTransferringAway
+	10, // 17: zettel.v1.OpenFeedError.not_yet_adopted:type_name -> zettel.v1.OpenFeedNotYetAdopted
+	11, // 18: zettel.v1.OpenFeedError.feed_undecodable:type_name -> zettel.v1.OpenFeedFeedUndecodable
+	12, // 19: zettel.v1.OpenFeedError.feed_not_in_workspace:type_name -> zettel.v1.OpenFeedFeedNotInWorkspace
+	20, // [20:20] is the sub-list for method output_type
+	20, // [20:20] is the sub-list for method input_type
+	20, // [20:20] is the sub-list for extension type_name
+	20, // [20:20] is the sub-list for extension extendee
+	0,  // [0:20] is the sub-list for field type_name
 }
 
 func init() { file_zettel_v1_endpoint_open_feed_proto_init() }

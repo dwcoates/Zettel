@@ -215,6 +215,17 @@ func (s *server) mentionTracker(viewer string) *mentionTargetsTracker {
 	return &mentionTargetsTracker{viewer: viewer, now: s.now, mergedRows: s.deps.Sidebar.MergedRows}
 }
 
+// mentionTargetsNow answers VIEWER's mention targets as the roster stands, or
+// nil while the sidebar has published none: the set a page's first open
+// carries, resolved as its mention stream resolves every later one.
+func (s *server) mentionTargetsNow(viewer string) *frontendv1.WorkspaceMentionTargets {
+	merged, push, ok := s.deps.Sidebar.MergedRows()
+	if !ok {
+		return nil
+	}
+	return mentionTargets(push, merged, viewer, s.now())
+}
+
 // next resolves ROSTER's targets, and whether they differ from the last set
 // next answered (the first set always does).
 func (t *mentionTargetsTracker) next(roster *frontendRoster) (*frontendv1.WorkspaceMentionTargets, bool) {

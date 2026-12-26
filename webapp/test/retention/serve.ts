@@ -30,6 +30,7 @@ import { GetFeedPageResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpo
 import type { FeedPage, FeedRow } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import parsedProse from "../fixtures/parsed-prose.json";
 import { ENTRY_SCRIPT_SRC_PATTERN } from "../../src/webapp-build";
+import { mentionTargets, openTarget } from "../feed/mention-targets";
 import { createFakeDaemon, ROOT_FEED, type FakeDaemon } from "../integration/fake-daemon";
 import {
   activityRow,
@@ -218,6 +219,14 @@ export interface RetentionServerOptions {
   openDelayMs?: number;
   /** A served feed page (`zettel.v1.GetFeedPageResponse`, protojson) per workspace, in place of the built rows. */
   servedPages?: Readonly<Record<string, JsonValue>>;
+  /** The workspaces every page links by name in its text; none when omitted. */
+  mentions?: readonly MentionedWorkspace[];
+}
+
+/** A workspace a page's text may name: its name, and the id a link carries. */
+export interface MentionedWorkspace {
+  readonly name: string;
+  readonly id: string;
 }
 
 /** A running retention server. */
@@ -303,6 +312,7 @@ function proxyToDaemon(fake: FakeDaemon, req: IncomingMessage, res: ServerRespon
  */
 export async function startRetentionServer(options: RetentionServerOptions): Promise<RetentionServer> {
   const fake = createFakeDaemon({ webappBuild: options.webappBuild });
+  fake.setMentions(mentionTargets(...(options.mentions ?? []).map(({ name, id }) => openTarget(name, id))));
   await fake.start();
   for (const id of options.workspaces) {
     const served = options.servedPages?.[id];

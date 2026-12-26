@@ -36,6 +36,13 @@
  *   - a push that changes only standings changes no name, and touches nothing:
  *     the click reads the standing from the targets.
  *
+ * THE FIRST ROWS ARE DRAWN WITH THEIR LINKS. The feed's first open carries the
+ * targets as they stand (`OpenFeedSuccess.mentions`), and the page takes them
+ * before it places a row (`takeOpeningMentionTargets`), so the stream's first
+ * push, the same set, changes nothing. Drawn without them, a page drew most of
+ * its first texts twice: 74 ms of a page's first minute (2026-12-26, 107
+ * pages), and a line that reflowed as its links came.
+ *
  * A PAGE THE HOST DOES NOT SHOW HOLDS THE NEWEST TARGETS (newest-while-unshown.ts)
  * and takes them when it is shown or a moment later. Until then every paint
  * links with the targets it has, so a drawn mention still names one of them.
@@ -124,7 +131,7 @@ interface Targets {
 
 const NO_TARGETS: Targets = { byName: new Map(), byId: new Map(), scan: nameScanner([]) };
 
-/** This page's targets: none until the first push. */
+/** This page's targets: none until the feed's open or the stream brings some. */
 let current: Targets = NO_TARGETS;
 
 /**
@@ -327,6 +334,16 @@ function drawAgain(scope: Element, targets: Targets): number {
  */
 export function applyMentionTargets(targets: WorkspaceMentionTargets, live: () => Iterable<Element>): void {
   takeTargets(readMentionTargets(targets), live);
+}
+
+/**
+ * Take the TARGETS a feed's open carried, unless the page holds a set already:
+ * the stream's may be newer than the answer, and it is never sent again. LIVE is
+ * what `applyMentionTargets` draws again, which on a first open is nothing.
+ */
+export function takeOpeningMentionTargets(targets: WorkspaceMentionTargets, live: () => Iterable<Element>): void {
+  if (current !== NO_TARGETS) return;
+  applyMentionTargets(targets, live);
 }
 
 /** `applyMentionTargets`, with the targets read. */

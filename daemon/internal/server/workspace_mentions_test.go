@@ -670,6 +670,60 @@ func TestAPageCarriesItsWorkspaceMentions(t *testing.T) {
 	}
 }
 
+// TestAFirstOpenOfThePagesOwnFeedCarriesItsMentionTargets pins which opens
+// carry the names the page links: the first open of the workspace's own root
+// feed, once the sidebar has published a roster, and no other.
+func TestAFirstOpenOfThePagesOwnFeedCarriesItsMentionTargets(t *testing.T) {
+	tests := []struct {
+		name    string
+		request *zettelv1.OpenFeedRequest
+		roster  bool
+		// want are the names carried; nil for an open carrying no set.
+		want []string
+	}{
+		{name: "a first open of the root feed", request: &zettelv1.OpenFeedRequest{Workspace: ref()}, roster: true, want: []string{"alpha=a", "gone=g (closed)"}},
+		{name: "before the sidebar has published", request: &zettelv1.OpenFeedRequest{Workspace: ref()}},
+		{name: "a resumed open", request: &zettelv1.OpenFeedRequest{Workspace: ref(), Resume: &zettelv1.FeedResume{}}, roster: true},
+		{name: "a child's root feed in its bubble", request: &zettelv1.OpenFeedRequest{Workspace: ref(), Feed: childRowID("ws-child")}, roster: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t)
+			registerChild(h, "ws-child", testWorkspaceID)
+			h.Feed.page = page()
+			h.Feed.token = &zettelv1.FeedWatchToken{Value: "ft-1", Instance: string(testInstance)}
+			if tt.roster {
+				// The harness's server reads the real clock, so the row closed just now.
+				gone := closedRow("g", "gone", 0)
+				gone.Finish.AtMs = time.Now().UnixMilli()
+				h.Sidebar.merged = []*frontendv1.RosterRow{gone}
+				h.Sidebar.topic.Publish(pushWith(mentionRoster([]*frontendv1.RosterOpenRow{
+					mentionRow(string(testWorkspaceID), "viewer"), mentionRow("a", "alpha"),
+				}), 1))
+			}
+
+			// Act.
+			resp, err := h.Client.OpenFeed(context.Background(), connect.NewRequest(tt.request))
+
+			// Assert.
+			if err != nil {
+				t.Fatalf("OpenFeed: %v", err)
+			}
+			success := resp.Msg.GetSuccess()
+			if success == nil {
+				t.Fatalf("result = %v, want a success", resp.Msg.GetResult())
+			}
+			if carried := success.Mentions != nil; carried != (tt.want != nil) {
+				t.Fatalf("carried a set = %v, want %v", carried, tt.want != nil)
+			}
+			if got := targetNames(success.GetMentions()); !slices.Equal(got, tt.want) {
+				t.Fatalf("targets = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
 // receiveHostMentionTargets reads the host stream up to its next
 // mention_targets push, skipping every other arm.
 func receiveHostMentionTargets(

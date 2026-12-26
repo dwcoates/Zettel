@@ -47,6 +47,7 @@ import type { FooterView } from "../../../proto/gen/ts/frontend/v1/footer_pb";
 import type { TopbarView } from "../../../proto/gen/ts/frontend/v1/topbar_pb";
 import type { RosterPush } from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
 import { ListMergedWorkspacesResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_list_merged_workspaces_pb";
+import { WorkspaceMentionTargetsSchema, type WorkspaceMentionTargets } from "../../../proto/gen/ts/frontend/v1/workspace_mention_pb";
 import type { FeedHeld } from "../../../proto/gen/ts/frontend/v1/feed_held_pb";
 import type { DrainReason } from "../../../proto/gen/ts/zettel/v1/drain_reason_pb";
 import {
@@ -299,6 +300,8 @@ export interface FakeDaemon {
    * live root feed tail.
    */
   setHeld(workspace: string, held: FeedHeld, rows?: FeedRow[]): void;
+  /** Every workspace's mention targets: what each viewer's stream and first root-feed open carry. None until set. */
+  setMentions(targets: WorkspaceMentionTargets): void;
   setHostWorkspace(workspace: string, push: WatchHostWorkspaceResponse): void;
 
   // --- the feed universe --------------------------------------------------
@@ -798,6 +801,7 @@ export function createFakeDaemon(options: FakeDaemonOptions = {}): FakeDaemon {
   const footers = new Map<string, FooterView>();
   const topbars = new Map<string, TopbarView>();
   const helds = new Map<string, FeedHeld>();
+  let mentions = create(WorkspaceMentionTargetsSchema);
   const hosts = new Map<string, WatchHostWorkspaceResponse>();
   const pages = new Map<string, FeedPage>();
   const nextPages = new Map<string, FeedPage>();
@@ -1076,7 +1080,7 @@ export function createFakeDaemon(options: FakeDaemonOptions = {}): FakeDaemon {
     return iterate();
   };
 
-  /** The page's mention targets: none, so no fake response's tree links a workspace. */
+  /** The page's mention targets, `setMentions`': none by default, so no fake response's tree links a workspace. */
   const workspaceMentionsSource = (
     request: WatchWorkspaceMentionsRequest,
     signal: AbortSignal,
@@ -1088,7 +1092,7 @@ export function createFakeDaemon(options: FakeDaemonOptions = {}): FakeDaemon {
     channel.push(
       taint(
         "watchWorkspaceMentions",
-        create(WatchWorkspaceMentionsResponseSchema, { push: { case: "targets", value: { targets: [] } } }),
+        create(WatchWorkspaceMentionsResponseSchema, { push: { case: "targets", value: mentions } }),
       ),
     );
     return iterate();
@@ -1367,6 +1371,8 @@ export function createFakeDaemon(options: FakeDaemonOptions = {}): FakeDaemon {
                 watch: create(FeedWatchTokenSchema, { value: token }),
                 // The ROOT feed's open states its held section; a sub-feed's none.
                 ...(feed === ROOT_FEED ? { held: helds.get(workspace) ?? emptyHeld() } : {}),
+                // A first open of it states the names its text links.
+                ...(feed === ROOT_FEED && request.resume === undefined ? { mentions } : {}),
               },
             },
           });
@@ -2005,6 +2011,9 @@ export function createFakeDaemon(options: FakeDaemonOptions = {}): FakeDaemon {
         undefined,
         create(WatchWorkspaceRosterResponseSchema, { push: { case: "streams", value: wholeWire(next) } }),
       );
+    },
+    setMentions(targets) {
+      mentions = targets;
     },
     setHeld(workspace, held, rows = []) {
       helds.set(workspace, held);

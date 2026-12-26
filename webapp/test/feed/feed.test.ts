@@ -66,6 +66,7 @@ import {
   type Harness,
   pagedRowContext,
 } from "./harness.js";
+import { mentionTargets, openTarget } from "./mention-targets.js";
 import { fireResize } from "../resize-observer.js";
 import {
   fireIntersection,
@@ -147,6 +148,35 @@ describe("mountFeed: opening the root feed", () => {
     const { host } = mount(h);
     await settle();
     expect(host.querySelector('[data-feed-row="p1"]')).not.toBeNull();
+  });
+
+  it("hands over the names the open carried before it draws a row", async () => {
+    // Arrange
+    const carried = mentionTargets(openTarget("alpha"));
+    const answer = openSuccess(page([userPromptRow("p1", "hello")]), "tok:root");
+    if (answer.result.case === "success") answer.result.value.mentions = carried;
+    const { scroll, host } = scrollHost();
+    const taken: unknown[] = [];
+    // Act
+    mountFeed(host, harness({ openFeed: () => answer }).ctx, {
+      renderers: stubRenderers(),
+      scrollBox: scroll,
+      takeMentions: (targets) => taken.push([targets.targets[0]?.name?.text, host.querySelector("[data-feed-row]")]),
+    });
+    await settle();
+    // Assert
+    expect([taken, host.querySelector('[data-feed-row="p1"]') !== null]).toEqual([[["alpha", null]], true]);
+  });
+
+  it("hands over no names when the open carried none", async () => {
+    // Arrange
+    const { scroll, host } = scrollHost();
+    const takeMentions = vi.fn();
+    // Act
+    mountFeed(host, harness().ctx, { renderers: stubRenderers(), scrollBox: scroll, takeMentions });
+    await settle();
+    // Assert
+    expect(takeMentions).not.toHaveBeenCalled();
   });
 
   it("tails the token the open minted", async () => {
