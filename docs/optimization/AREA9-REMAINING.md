@@ -10,9 +10,7 @@ with its own.
 
 | Owner | Carries as well |
 | --- | --- |
-| `store-file-rewrite`, queued 2026-12-26 | nothing |
 | `perf-switching`, enabled and prompted 2026-12-26: the spare page, `SPARE-PAGE.md` | nothing |
-| `store-live-fragments`, queued 2026-12-26 | nothing |
 | `registry-follow-revision`, queued 2026-12-26 | `followed-link-serving-daemon` |
 
 ## Free to start
@@ -23,7 +21,7 @@ Nothing. An agent may prompt three workspaces an hour that are not its own child
 
 | Work | Waits for |
 | --- | --- |
-| Write large frames compressed, and compress the old rows in the file rewrite. The reader has been on master since 2026-12-26 05:55, so a rollback can read them | `store-file-rewrite` and `store-live-fragments`: it changes the writer and the rewrite both |
+| Write large frames compressed, and compress the old rows in the file rewrite. The reader has been on master since 2026-12-26 05:55, so a rollback can read them | the deploy of `store-file-rewrite` and `store-live-fragments`, landed 2026-12-26 08:59. Goes to `perf-store` |
 | Fewer index pages, and keep-alive offsets | the same two |
 | Hidden pages out of their window, by `perf-webapp-memory` | the spare page: both change how Emacs keeps its pages |
 
