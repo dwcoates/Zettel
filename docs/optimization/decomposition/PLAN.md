@@ -334,6 +334,33 @@ The component groups of section 6 still form one import cycle, through small
 packages filed under one component that others use as leaves, such as
 `internal/promptorigin`, `internal/health` and `internal/netstate`.
 
+**The measure of a cut (owner ruling, 2026-12-26).** Parts are separated so that a
+change to one does not rebuild and retest the others. A change to a part's API
+should reach only the parts that call it, whatever process each runs in. A part
+becomes a process once its changes mostly stay inside it, not before.
+
+Measured that day over four weeks of landings, on the layout of step e:
+
+- 74% of the landings that edit the merge queue edit another component's code
+  too, and 37% of its single commits. For most other components it is about 90% of
+  landings. The queue's database code is in the state component, its request
+  handlers in the server and its section of the sidebar in the views.
+- The replay left protobuf out. A test is keyed on the messages its code names and
+  on what holds them, not on whole packages, so splitting a protobuf package saves
+  no test. Counting them raises the mean from 30.4 test packages to 42.6 and from
+  107.8 CPU-seconds to 126.6.
+- Of that, 5.4 CPU-seconds are the word "Zettel" in comments, which names the
+  service and so every request. `test-reuse` has it.
+- What else spreads a message is a shared package that names a wide one.
+  `internal/feedid` names `frontend.v1.FeedRow`, so a change to any message of the
+  feed reruns 93 test packages through it. `state/promptstate` does it with the
+  prompt's messages (91) and `state/mergestate` with the test output's (81).
+
+**Step f, next: shared packages carry only what their users need.** Those ties, the
+rows of the workspace by subject, and the logger. **Step g** gives the merge queue
+its own storage, request handlers and sidebar section, and is judged by the share
+of its landings that stay inside it.
+
 Three steps were weighed again the same day and do not go ahead as planned:
 
 - **Component suites (step 3) are dropped.** `test-tier-moves` left about 45
