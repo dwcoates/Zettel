@@ -16,7 +16,7 @@ import (
 
 func quietLog() (*run.Log, *bytes.Buffer) {
 	var out bytes.Buffer
-	return &run.Log{Out: &out, Err: &out}, &out
+	return &run.Log{Out: &out, Err: &out, Now: time.Now}, &out
 }
 
 func writeModule(t *testing.T, files map[string]string) string {

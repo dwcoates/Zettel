@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"zettel/testrun/internal/redundancy"
 	"zettel/testrun/internal/redundancy/measure"
@@ -183,7 +184,7 @@ func TestCompare(t *testing.T) {
 			}
 
 			// Act
-			differ, err := compare(&run.Log{Out: &out, Err: &out}, tests, []measure.FaultResult{tc.measured}, ask)
+			differ, err := compare(&run.Log{Out: &out, Err: &out, Now: time.Now}, tests, []measure.FaultResult{tc.measured}, ask)
 
 			// Assert
 			if err != nil || differ != len(tc.want) {
@@ -232,7 +233,7 @@ func TestCompareAProofBySeveral(t *testing.T) {
 			found := measure.FaultResult{Fault: redundancy.Fault{ID: 1}, Status: measure.Killed, Killers: []int{1}, Proof: &measure.Proof{Test: -1, Together: []int{0, 1}}}
 
 			// Act
-			differ, err := compare(&run.Log{Out: &out, Err: &out}, []measure.TestResult{{Name: kept, Keep: true}, {Name: removed, Keep: true}, {Name: third, Keep: true}}, []measure.FaultResult{found}, ask)
+			differ, err := compare(&run.Log{Out: &out, Err: &out, Now: time.Now}, []measure.TestResult{{Name: kept, Keep: true}, {Name: removed, Keep: true}, {Name: third, Keep: true}}, []measure.FaultResult{found}, ask)
 
 			// Assert
 			if !errors.Is(err, tc.err) || differ != tc.differ || !strings.Contains(out.String()+fmt.Sprint(err), tc.want) {
@@ -254,7 +255,7 @@ func TestCompareWhereNoTestIsKept(t *testing.T) {
 	found := measure.FaultResult{Fault: redundancy.Fault{ID: 1}, Status: measure.Killed, Killers: []int{1}}
 
 	// Act
-	differ, err := compare(&run.Log{Out: &out, Err: &out}, []measure.TestResult{{Name: kept}, {Name: removed}}, []measure.FaultResult{found}, ask)
+	differ, err := compare(&run.Log{Out: &out, Err: &out, Now: time.Now}, []measure.TestResult{{Name: kept}, {Name: removed}}, []measure.FaultResult{found}, ask)
 
 	// Assert
 	if err != nil || differ != 1 || !strings.Contains(out.String(), "LOST: no test is kept") {
@@ -298,7 +299,7 @@ func TestCompareRefuses(t *testing.T) {
 			tests := []measure.TestResult{{Name: kept, Keep: true}, {Name: removed}}
 
 			// Act
-			_, err := compare(&run.Log{Out: &out, Err: &out}, tests, []measure.FaultResult{{Fault: redundancy.Fault{ID: 1}}}, ask)
+			_, err := compare(&run.Log{Out: &out, Err: &out, Now: time.Now}, tests, []measure.FaultResult{{Fault: redundancy.Fault{ID: 1}}}, ask)
 
 			// Assert
 			if err == nil || !strings.Contains(err.Error(), tc.wantText) {

@@ -46,7 +46,7 @@ func TestSamplerKeepsEachOfThisRunsUnitsIntervals(t *testing.T) {
 		{"7/a": {CPU: 1}, "7/b": {CPU: 0.5}, "8/x": {CPU: 3}},
 		{"7/a": {CPU: 0.25}, "7/b": {CPU: 0}},
 	}}
-	s := newSampler(r, &run.Log{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}})
+	s := newSampler(r, &run.Log{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}, Now: time.Now})
 
 	// Act
 	for range r.growth {
@@ -80,7 +80,7 @@ func TestSamplerCountsAFailedReadsIntervalInTheNextAndLogsIt(t *testing.T) {
 		errs:   []error{nil, errors.New("proc_info answered EIO"), nil},
 	}
 	errOut := &bytes.Buffer{}
-	s := newSampler(r, &run.Log{Out: &bytes.Buffer{}, Err: errOut})
+	s := newSampler(r, &run.Log{Out: &bytes.Buffer{}, Err: errOut, Now: time.Now})
 
 	// Act
 	for range r.growth {
@@ -113,7 +113,7 @@ func TestSamplerRunReadsAtEveryTickUntilItsContextEnds(t *testing.T) {
 	t0 := time.Unix(1_800_000_000, 0)
 	r := &reads{now: t0, growth: []map[string]cores.MarkGrowth{{}, {"7/a": {CPU: 1}}, {"7/a": {CPU: 1}}}}
 	ticks := make(chan time.Time)
-	s := newSampler(r, &run.Log{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}})
+	s := newSampler(r, &run.Log{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}, Now: time.Now})
 	s.Ticks = ticks
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -140,7 +140,7 @@ func TestSamplerKeepsTheProcessesEachIntervalStarted(t *testing.T) {
 		{"7/a": {CPU: 1, Started: 2}},
 		{"7/a": {Started: 1}},
 	}}
-	s := newSampler(r, &run.Log{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}})
+	s := newSampler(r, &run.Log{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}, Now: time.Now})
 
 	// Act
 	for range r.growth {
@@ -164,7 +164,7 @@ func TestSamplerFoldsEachIntervalsProgramsIntoTheirLabels(t *testing.T) {
 		{},
 		{"7/a": {CPU: 3, Programs: map[string]float64{"zettel": 1, "git": 0.5, "_.test": 1, "integration.test": 0.5}}},
 	}}
-	s := newSampler(r, &run.Log{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}})
+	s := newSampler(r, &run.Log{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}, Now: time.Now})
 
 	// Act
 	for range r.growth {
@@ -187,7 +187,7 @@ func TestMeterAnswersTheCPUAUnitUsedInAll(t *testing.T) {
 		{"7/a": {CPU: 1, Alive: 1}, "7/b": {CPU: 0.5, Alive: 1}},
 		{"7/a": {CPU: 2.25, Alive: 1}, "8/x": {CPU: 3, Alive: 1}},
 	}}
-	m := &Meter{Read: r.read, Now: func() time.Time { return r.now }, Log: &run.Log{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}}, Pid: 7}
+	m := &Meter{Read: r.read, Now: func() time.Time { return r.now }, Log: &run.Log{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}, Now: time.Now}, Pid: 7}
 
 	// Act
 	for range r.growth {
@@ -211,7 +211,7 @@ func TestMeterCountsAFallOfAUnitsCPUAsWork(t *testing.T) {
 	r := &reads{now: time.Unix(1_800_000_000, 0), growth: []map[string]cores.MarkGrowth{
 		{"7/a": {CPU: 6, Alive: 1}}, {"7/a": {CPU: -4, Alive: 1}}, {"7/a": {CPU: 4, Alive: 1}},
 	}}
-	m := &Meter{Read: r.read, Now: func() time.Time { return r.now }, Log: &run.Log{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}}, Pid: 7}
+	m := &Meter{Read: r.read, Now: func() time.Time { return r.now }, Log: &run.Log{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}, Now: time.Now}, Pid: 7}
 
 	// Act
 	for range r.growth {
@@ -243,7 +243,7 @@ func TestMeterCountsOnlyTheTimeAUnitWasSeen(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange: a read a second.
 			r := &reads{now: time.Unix(1_800_000_000, 0), growth: tc.growth, errs: tc.errs}
-			m := &Meter{Read: r.read, Now: func() time.Time { return r.now }, Log: &run.Log{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}}, Pid: 7}
+			m := &Meter{Read: r.read, Now: func() time.Time { return r.now }, Log: &run.Log{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}, Now: time.Now}, Pid: 7}
 
 			// Act: an hour then passes with no read.
 			for range tc.growth {
@@ -267,7 +267,7 @@ func TestMeterRefusesToAnswerAfterAFailedReadAndLogsIt(t *testing.T) {
 		errs:   []error{nil, errors.New("proc_info answered EIO")},
 	}
 	var errOut bytes.Buffer
-	m := &Meter{Read: r.read, Now: func() time.Time { return r.now }, Log: &run.Log{Out: &bytes.Buffer{}, Err: &errOut}, Pid: 7}
+	m := &Meter{Read: r.read, Now: func() time.Time { return r.now }, Log: &run.Log{Out: &bytes.Buffer{}, Err: &errOut, Now: time.Now}, Pid: 7}
 
 	// Act
 	m.read()

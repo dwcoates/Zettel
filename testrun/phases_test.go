@@ -36,7 +36,7 @@ func TestARunCutWhileItMakesTheCheckoutReadyGoesNoFurther(t *testing.T) {
 	var out bytes.Buffer
 
 	// Act
-	_, err := readyPhases(ctx, cli.Args{Module: repo, Selected: []string{"webapp"}}, time.Now, &run.Log{Out: &out, Err: &out})
+	_, err := readyPhases(ctx, cli.Args{Module: repo, Selected: []string{"webapp"}}, time.Now, &run.Log{Out: &out, Err: &out, Now: time.Now})
 
 	// Assert
 	if !errors.Is(err, stopped) || !strings.Contains(err.Error(), "the run was cut while it made the checkout ready") {
@@ -65,7 +65,7 @@ func TestTheTimeTheCheckoutIsMadeReadyInCountsFromItsStart(t *testing.T) {
 	clock := func() time.Time { now = now.Add(time.Second); return now }
 
 	// Act
-	phases, err := readyPhases(context.Background(), cli.Args{Module: repo, Selected: []string{"store"}}, clock, &run.Log{Out: io.Discard, Err: io.Discard})
+	phases, err := readyPhases(context.Background(), cli.Args{Module: repo, Selected: []string{"store"}}, clock, &run.Log{Out: io.Discard, Err: io.Discard, Now: time.Now})
 
 	// Assert
 	if err != nil || !phases.Began.Equal(began) {
@@ -82,7 +82,7 @@ func TestTheTimeTheCheckoutIsMadeReadyInCountsFromItsStart(t *testing.T) {
 func TestAPlanOfTwoPhasesIsRefused(t *testing.T) {
 	// Arrange
 	var errOut bytes.Buffer
-	log := &run.Log{Out: io.Discard, Err: &errOut}
+	log := &run.Log{Out: io.Discard, Err: &errOut, Now: time.Now}
 
 	// Act
 	code := planCmd(log, []string{"--module", t.TempDir(), "--first", "store"})

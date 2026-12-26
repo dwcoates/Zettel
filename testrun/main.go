@@ -72,7 +72,7 @@ import (
 )
 
 func main() {
-	log := &run.Log{Out: os.Stdout, Err: os.Stderr}
+	log := &run.Log{Out: os.Stdout, Err: os.Stderr, Now: time.Now}
 	if len(os.Args) < 2 {
 		log.Errorf("usage: testrun run|select|finish-record|cover-report|roster ...")
 		os.Exit(2)
@@ -207,7 +207,7 @@ func eventsStream(fd int) (*os.File, error) {
 
 // runnerCmd runs the suites, leading the run's session.
 func runnerCmd(argv []string) int {
-	log := life.CutLog(os.Getenv(ramdisk.EnvRunLog))
+	log := life.CutLog(os.Getenv(ramdisk.EnvRunLog), time.Now)
 	// THE HOST'S FILE TABLE IS WATCHED FOR THE WHOLE RUN, from before its RAM
 	// disk to past its release: a run that failed while it was full exits as
 	// a host fault, never as failed tests (hostfiles).
@@ -337,7 +337,7 @@ func cutBeforePlanning(ctx context.Context, log *run.Log, emitter *events.Emitte
 // wardenCmd watches the runner's lifeline and, if the runner dies without
 // releasing its run, reaps and releases it (internal/life).
 func wardenCmd(argv []string) int {
-	log := life.CutLog(os.Getenv(ramdisk.EnvRunLog))
+	log := life.CutLog(os.Getenv(ramdisk.EnvRunLog), time.Now)
 	a, err := cli.ParseWardenArgs(argv)
 	if err != nil {
 		log.Errorf("%v", err)
@@ -769,7 +769,7 @@ func redundancySentinelCmd(log *run.Log, argv []string) int {
 // running with nothing to end it. The runner reads the cut on its lifeline,
 // reaps its session and removes its scratch.
 func redundancyRunnerCmd(argv []string) int {
-	log := life.CutLog(os.Getenv(ramdisk.EnvRunLog))
+	log := life.CutLog(os.Getenv(ramdisk.EnvRunLog), time.Now)
 	// The role is this process's alone, as runnerCmd's is.
 	if err := os.Unsetenv(life.EnvRole); err != nil {
 		log.Errorf("unset %s: %v", life.EnvRole, err)
@@ -903,7 +903,7 @@ func planCmd(log *run.Log, argv []string) int {
 	}
 	defer os.RemoveAll(work)
 	// The plan's own notes go to stderr, so --json leaves stdout one document.
-	quiet := &run.Log{Out: os.Stderr, Err: os.Stderr}
+	quiet := &run.Log{Out: os.Stderr, Err: os.Stderr, Now: time.Now}
 	// A PLAN'S LISTINGS ARE TEST LOAD as a run's are: they hold the host's
 	// cores (reuse.HeldGoList).
 	rank, err := cores.Rank(os.Getenv)

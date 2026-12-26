@@ -32,6 +32,7 @@ import (
 	"os/signal"
 	"sync"
 	"syscall"
+	"time"
 
 	"zettel/testrun/internal/run"
 )
@@ -106,8 +107,8 @@ func (w *FallbackWriter) Write(p []byte) (int, error) {
 // It takes SIGPIPE, so a write to the broken relay answers
 // EPIPE instead of ending the process before its cleanup; a handler, unlike
 // SIG_IGN, is not inherited by the units.
-func CutLog(path string) *run.Log {
+func CutLog(path string, now func() time.Time) *run.Log {
 	signal.Notify(make(chan os.Signal, 1), syscall.SIGPIPE)
 	w := &FallbackWriter{Primary: os.Stdout, Path: path}
-	return &run.Log{Out: w, Err: w}
+	return &run.Log{Out: w, Err: w, Now: now}
 }
