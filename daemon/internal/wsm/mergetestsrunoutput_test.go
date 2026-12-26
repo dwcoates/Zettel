@@ -483,8 +483,8 @@ func TestNoStoredRowIsMarkedUntilTheLastOlderDaemonEnds(t *testing.T) {
 	if err := db.RecordAlone(ctx, lastdaemontest.Last(t, "self")); err != nil {
 		t.Fatalf("RecordAlone: %v", err)
 	}
-	if err := db.MoveMergeTestsRunOutputs(ctx); err != nil {
-		t.Fatalf("MoveMergeTestsRunOutputs: %v", err)
+	if err := db.MoveStoredRows(ctx); err != nil {
+		t.Fatalf("MoveStoredRows: %v", err)
 	}
 	requireMarked("alone", map[string]bool{"before": true, "held": true, "beside": true})
 }

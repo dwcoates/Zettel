@@ -592,7 +592,7 @@ func TestADaemonHandingOverReleasesNoHoldOnAWorkspaceNobodyServes(t *testing.T) 
 	}()
 	<-adopting
 	<-widened
-	slot, err := h.c.claimHandover()
+	slot, err := h.c.claimHandover(context.Background())
 	if err != nil {
 		t.Fatalf("claimHandover: %v", err)
 	}

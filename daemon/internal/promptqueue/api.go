@@ -1146,6 +1146,11 @@ type StandDownGuard interface {
 	// bounce never both act on one free workspace: the one that came second
 	// stands aside for the first.
 	Bouncing(ws ids.WorkspaceID) bool
+	// AnyDelivering reports whether this queue is at work on any workspace's
+	// prompt: a shim call of its own stands (a prompt being sent, a turn being
+	// started), or it is bringing up the session a prompt waits for. It is a look
+	// at one instant, and holds nothing back.
+	AnyDelivering() bool
 }
 
 // HeldRollback is the stop key's take-back of a held prompt: the one part of

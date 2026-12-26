@@ -206,6 +206,10 @@ type run struct {
 	// wait for the workspace to fall free is simply let go. Guarded by the
 	// orchestrator's mutex, the same lock a restart's ask is read under.
 	executing bool
+	// endLanding ends the run's count among the landings under way
+	// (underlanding.go), nil while it is not one. Only the run's own goroutine
+	// touches it.
+	endLanding func()
 	// stopAtBoundary is a restart's ask that this run stop at its next STEP
 	// BOUNDARY (owner ruling, 2026-10-10): the step in flight -- a test run, a
 	// repair turn, a rebase -- finishes, the next step's record is written,
@@ -971,6 +975,7 @@ func roundKey(kind string, round int) string { return fmt.Sprintf("%s/%d", kind,
 // execute runs the method the source and the target select, and lands
 // whatever end it reaches on the one terminal path.
 func (r *run) execute(ctx context.Context) error {
+	defer r.landsNoMore()
 	// THE STEPS BEGIN HERE, and a restart that asked before them is answered
 	// here: the record already stands at the queue, which is the boundary.
 	if r.beginSteps() {
@@ -1133,6 +1138,12 @@ func (r *run) method(ctx context.Context) (outcome, error) {
 				return outcome{}, err
 			}
 		}
+		// A RUN RESUMED PAST ITS COMMIT HAS ITS DEPLOY STILL TO ASK FOR, so its
+		// landing is under way again. A merge that landed with its batch has none
+		// to ask for: the batch's last merge asks for it (underlanding.go).
+		if out.landed != "" && out.alreadyOn == "" && !out.inBatch {
+			r.lands()
+		}
 	}
 	if !out.inBatch && !r.resumingPast(TabDeploy) {
 		if err := r.awaitTurnFor(ctx, lifecycleconfig.StageDeploy); err != nil {
@@ -1194,6 +1205,7 @@ func (r *run) recordedLanding(ctx context.Context) (outcome, error) {
 // run waits for that same turn's end.
 func (r *run) configuredPrompt(ctx context.Context, kind string, step footer.MergeStep, i int, text, submitted string,
 	origin conversationv1.PromptOrigin, landed *outcomeDoc) (tabRound, wsm.TurnClose, error) {
+	defer r.setLandingAside()()
 	if res, ok := r.resumingAt(kind); ok {
 		if i < res.PromptIndex {
 			return tabRound{}, 0, nil

@@ -122,13 +122,18 @@ func (o *orchestrator) landingOutput(logPath string, fields dlog.Context) string
 // (startRemediationFinish), and one starts right after. IT WAITS FOR R TOO,
 // since a run still registered would swallow that start.
 func (o *orchestrator) leaveLanding(r *finishRun, f wsm.RemediationFinish, ended <-chan scriptrunner.Exit, fields dlog.Context) {
+	over := make(chan struct{})
 	o.mu.Lock()
-	o.landingsLeft[f.Workspace] = true
+	o.landingsLeft[f.Workspace] = over
 	o.mu.Unlock()
 	// UNCOUNTED: the daemon's exit leaves this landing running as well.
 	inflight.Standing(func() {
+		defer close(over)
 		exit := <-ended
 		<-r.ended
+		// THE TARGET MAY HAVE MOVED, and the run below records it: one landing
+		// from the script's end into that run.
+		defer o.beginLanding()()
 		o.mu.Lock()
 		delete(o.landingsLeft, f.Workspace)
 		o.mu.Unlock()
@@ -143,7 +148,9 @@ func (o *orchestrator) leaveLanding(r *finishRun, f wsm.RemediationFinish, ended
 
 // landingLeftLocked reports whether a landing of WS's finish this daemon stopped
 // waiting for still runs. Callers hold o.mu.
-func (o *orchestrator) landingLeftLocked(ws ids.WorkspaceID) bool { return o.landingsLeft[ws] }
+func (o *orchestrator) landingLeftLocked(ws ids.WorkspaceID) bool {
+	return o.landingsLeft[ws] != nil
+}
 
 // landingBound is landDirectBound, or a test's own.
 func (o *orchestrator) landingBound() time.Duration {

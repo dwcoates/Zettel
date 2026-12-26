@@ -150,6 +150,10 @@ type controller struct {
 	// successor that would not stop keeps the slot claimed, which is what makes
 	// two successors unrepresentable: nothing spawns while the slot is held.
 	handover *handoverSlot
+	// held is non-nil while the slot is held against every rollout
+	// (HoldRollouts), and closes when its holder gives it back. It is never
+	// set beside handover.
+	held chan struct{}
 	// staleChecks counts the staleness judgements ShimReported dispatched off
 	// its caller's lock, so a caller (a test, the orderly exit) joins them
 	// rather than guessing with a delay. None of them WAITS on a workspace:

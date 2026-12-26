@@ -1504,15 +1504,31 @@ type DB interface {
 	// answers whether it did: while an older build can still read the file it
 	// does not, and the run keeps its output inline (mergetestsrunoutput.go).
 	PutMergeTestsRunOutput(ctx context.Context, id WorkspaceID, rowID string, output *frontendv1.FeedMergeTestsRunPaintedOutput) (stored bool, err error)
-	// MoveMergeTestsRunOutputs moves the output of the runs stored before the
-	// file was this build's alone out of their rows, once.
-	MoveMergeTestsRunOutputs(ctx context.Context) error
-	// MoveRetiredLandingCards carries the gate and hot-reload cards stored
-	// before the file was this build's alone into landings, once
-	// (retiredlandingcards.go).
-	MoveRetiredLandingCards(ctx context.Context) error
+	// MoveStoredRows moves the feed rows stored before the file was this build's
+	// alone to the forms it writes, once (rowmove.go): the runs' output out of
+	// their rows, and the gate and hot-reload cards into landings.
+	MoveStoredRows(ctx context.Context) error
 	// MergeTestsRunOutput reads one run's stored output, false when none is.
 	MergeTestsRunOutput(ctx context.Context, id WorkspaceID, rowID string) (*frontendv1.FeedMergeTestsRunPaintedOutput, bool, error)
+
+	// FileSpace answers how large the state database's file and its
+	// write-ahead log are, and how much of the file is free (filespace.go).
+	FileSpace(ctx context.Context) (FileSpace, error)
+	// StoredRowMoves answers how far this daemon's background moves of
+	// the stored rows have come (rowmove.go).
+	StoredRowMoves() StoredRowMoves
+	// Compact rebuilds the file without its free pages and turns incremental
+	// vacuuming on, answering its space before and after. Every write waits
+	// meanwhile, for seconds, so only internal/statespace asks for it. It is
+	// refused until the Alone latch has closed (compaction.go).
+	Compact(ctx context.Context) (before, after FileSpace, err error)
+	// ReturnFreePages gives free pages back to the disk in short transactions
+	// until no more than FreeSpaceKept is free, answering how many it gave
+	// back.
+	ReturnFreePages(ctx context.Context) (freed int64, err error)
+	// ResetLog empties a write-ahead log grown past LogBytesKept, false when a
+	// reader stood in the way.
+	ResetLog(ctx context.Context) (reset bool, err error)
 
 	// PutFeedTextScale persists the single daemon-global feed text zoom.
 	PutFeedTextScale(ctx context.Context, scale float64) error

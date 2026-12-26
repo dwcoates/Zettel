@@ -3,6 +3,7 @@ package wsm
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"zettel/daemon/internal/dlog"
@@ -160,16 +161,70 @@ func TestMoveDurableRowsLeavesARowThatDoesNotDecodeAndMovesTheRest(t *testing.T)
 	}
 }
 
+func TestMoveStoredRowsSaysHowItsMovesEnded(t *testing.T) {
+	const torn = `INSERT INTO durable_feed_rows (workspace_id, row_id, plane, order_key, row) VALUES (?, 'a-torn', 2, '2.b', x'ff')`
+	// refuseWrite fails one move: the first at what it writes beside a row, the
+	// second at the note that it finished.
+	refuseWrite := func(on, when string) func(*testing.T, *store, WorkspaceID) {
+		return func(t *testing.T, s *store, _ WorkspaceID) {
+			corrupt(t, s, `CREATE TRIGGER refuse_move BEFORE INSERT ON `+on+` `+when+` BEGIN SELECT RAISE(ABORT, 'no room'); END`)
+		}
+	}
+	tests := []struct {
+		name    string
+		arrange func(t *testing.T, s *store, ws WorkspaceID)
+		runs    int
+		want    StoredRowMoves
+		// finished is how many of the two moves are recorded finished.
+		finished int
+	}{
+		{name: "it has not run", want: StoredRowsMoving},
+		{name: "it moved every row", runs: 1, want: StoredRowsMoved, finished: 2},
+		{name: "an earlier run had finished it", runs: 2, want: StoredRowsMoved, finished: 2},
+		{name: "it refused a row", runs: 1, want: StoredRowsMoved, arrange: func(t *testing.T, s *store, ws WorkspaceID) {
+			execRaw(t, s.path, torn, ws)
+		}},
+		{name: "the first failed, which holds up no other", runs: 1, want: StoredRowMoveFailed, finished: 1,
+			arrange: refuseWrite("merge_tests_run_outputs", "")},
+		{name: "the last failed", runs: 1, want: StoredRowMoveFailed, finished: 1,
+			arrange: refuseWrite("stored_row_moves", fmt.Sprintf("WHEN NEW.layout = %d", landingLayout))},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			s, _ := fileStore(t)
+			ws := testWorkspace(t, s)
+			storedInline(t, s, ws.ID, "run-1", "2.a", "FAIL a")
+			if tt.arrange != nil {
+				tt.arrange(t, s, ws.ID)
+			}
+
+			// Act
+			for range tt.runs {
+				_ = s.MoveStoredRows(context.Background())
+			}
+
+			// Assert
+			if got := s.StoredRowMoves(); got != tt.want {
+				t.Fatalf("StoredRowMoves = %v, want %v", got, tt.want)
+			}
+			if got := scalar[int](t, s, `SELECT COUNT(*) FROM stored_row_moves`); got != tt.finished {
+				t.Fatalf("%d moves are recorded finished, want %d", got, tt.finished)
+			}
+		})
+	}
+}
+
 func TestMoveDurableRowsOnAReadOnlyHandleIsRefused(t *testing.T) {
 	// Arrange
 	ro, _, log := readOnlyDurableStore(t)
 
 	// Act
-	err := ro.MoveMergeTestsRunOutputs(context.Background())
+	err := ro.MoveStoredRows(context.Background())
 
 	// Assert
 	if !errors.Is(err, ErrReadOnly) {
-		t.Fatalf("MoveMergeTestsRunOutputs = %v, want ErrReadOnly", err)
+		t.Fatalf("MoveStoredRows = %v, want ErrReadOnly", err)
 	}
 	if _, ok := recordFor(log, "daemon.wsm.move_merge_tests_run_outputs", "error", "a read-only handle was asked to move stored feed rows; none is moved"); !ok {
 		t.Fatalf("records = %v, want the refusal at ERROR", log.Records())

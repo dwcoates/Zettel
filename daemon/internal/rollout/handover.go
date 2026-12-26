@@ -170,9 +170,14 @@ type handoverSlot struct {
 // session it moves, which a drain waiting for that workspace read as quiet:
 // it stopped the daemon with seven workspaces not yet transferred
 // (2026-12-23). A daemon already exiting for a schedule claims nothing.
-func (c *controller) claimHandover() (*handoverSlot, error) {
+//
+// A SLOT HELD AGAINST ROLLOUTS IS WAITED FOR (HoldRollouts), never refused: its
+// holder gives it back within seconds, and a refused deploy would not run again.
+func (c *controller) claimHandover(ctx context.Context) (*handoverSlot, error) {
 	slot := &handoverSlot{}
-	c.mu.Lock()
+	if err := c.lockUnheld(ctx); err != nil {
+		return nil, err
+	}
 	if c.handover != nil {
 		err := &ErrAlreadyRollingOut{WaitingOn: c.waitingLocked()}
 		c.unlock()
@@ -259,12 +264,15 @@ func (c *controller) fixServed(slot *handoverSlot, successor string, workspaces,
 // it lets the slot go.
 func (c *controller) beginHandover(ctx context.Context, ask Ask) (*handoverPlan, error) {
 	force := ask.Force
-	slot, err := c.claimHandover()
+	slot, err := c.claimHandover(ctx)
 	if err != nil {
 		// INFO, NOT WARN: the refusal is the contract's own answer to a caller
-		// that asked twice, and nothing about it is wrong with this daemon.
-		c.log.Info(opHandover, "refused a handover while one is already in flight",
-			dlog.WithCause(dlog.Context{"self_address": c.deps.SelfAddress}, err))
+		// that asked twice, and nothing about it is wrong with this daemon. A
+		// wait for a held slot recorded its own end.
+		if !errors.Is(err, ErrRolloutsHeld) {
+			c.log.Info(opHandover, "refused a handover while one is already in flight",
+				dlog.WithCause(dlog.Context{"self_address": c.deps.SelfAddress}, err))
+		}
 		return nil, err
 	}
 	fields := dlog.Context{"self_address": c.deps.SelfAddress, "forced": force}

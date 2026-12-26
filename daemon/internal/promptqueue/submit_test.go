@@ -2268,6 +2268,51 @@ func TestDeliveringAnswersAShimCallStanding(t *testing.T) {
 	}
 }
 
+// TestAnyDeliveringAnswersAShimCallOnAnyWorkspace pins AnyDelivering: false
+// before any submission, true while one's StartTurn stands, false once it has
+// settled.
+func TestAnyDeliveringAnswersAShimCallOnAnyWorkspace(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	looks := []bool{h.q.AnyDelivering()}
+	h.sender.startHook = func() { looks = append(looks, h.q.AnyDelivering()) }
+
+	// Act
+	if _, err := h.q.Submit(context.Background(), submission("t1", "go")); err != nil {
+		t.Fatalf("Submit: %v", err)
+	}
+	looks = append(looks, h.q.AnyDelivering())
+
+	// Assert
+	if want := []bool{false, true, false}; !reflect.DeepEqual(looks, want) {
+		t.Fatalf("AnyDelivering before, during and after the call = %v, want %v", looks, want)
+	}
+}
+
+// TestAnyDeliveringAnswersASessionComingUpForAPrompt pins that a prompt whose
+// session is still being brought up is at work, though no call of it stands yet.
+func TestAnyDeliveringAnswersASessionComingUpForAPrompt(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.noSession = true
+	during := false
+	h.reviveHook = func() {
+		during = h.q.AnyDelivering()
+		h.noSession = false
+	}
+
+	// Act
+	if _, err := h.q.Submit(context.Background(), submission("t1", "go")); err != nil {
+		t.Fatalf("Submit: %v", err)
+	}
+	h.waitRevivals()
+
+	// Assert
+	if after := h.q.AnyDelivering(); !during || after {
+		t.Fatalf("AnyDelivering during the bring-up = %v and after it = %v, want true and false", during, after)
+	}
+}
+
 // TestDeliveringAnswersFalseWithNothingDelivered pins that a workspace no
 // submission has reached has no delivery under way.
 func TestDeliveringAnswersFalseWithNothingDelivered(t *testing.T) {

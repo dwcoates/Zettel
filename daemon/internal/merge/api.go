@@ -373,6 +373,12 @@ type Orchestrator interface {
 	// A ref that names no live agentic tab of a merge drawn in REQUESTER's
 	// feed is refused (not_merge_tab).
 	InterruptTab(ctx context.Context, requester ids.WorkspaceID, tab feedid.Ref) (bool, error)
+	// AnyLanding reports whether a merge lands now, in any queue: from the step
+	// that moves its target until the landing is recorded and its deploy asked
+	// for, a merge queue lead's own landing included and the turn of a landing's
+	// own prompt hook left out. A landing made outside the daemon is not seen. It
+	// is a look at one instant, and holds nothing back.
+	AnyLanding() bool
 	// Facts reports a workspace's merge facts for the footer and the roster;
 	// the bool is false when the workspace has no merge.
 	Facts(ws ids.WorkspaceID) (MergeFacts, bool)

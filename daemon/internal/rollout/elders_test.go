@@ -378,7 +378,7 @@ func TestADaemonHandingOverNeverAdoptsWhatItAnnounced(t *testing.T) {
 // sealedFor puts H in a handover that has sealed its adoptions.
 func sealedFor(t *testing.T, h *harness) *handoverSlot {
 	t.Helper()
-	slot, err := h.c.claimHandover()
+	slot, err := h.c.claimHandover(context.Background())
 	if err != nil {
 		t.Fatalf("claimHandover: %v", err)
 	}
@@ -446,7 +446,7 @@ func TestSealingWaitsForTheAdoptionsUnderWay(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	claimAdoption(h)
-	slot, err := h.c.claimHandover()
+	slot, err := h.c.claimHandover(context.Background())
 	if err != nil {
 		t.Fatalf("claimHandover: %v", err)
 	}
@@ -472,7 +472,7 @@ func TestSealingEndsWithItsCaller(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	claimAdoption(h)
-	slot, err := h.c.claimHandover()
+	slot, err := h.c.claimHandover(context.Background())
 	if err != nil {
 		t.Fatalf("claimHandover: %v", err)
 	}

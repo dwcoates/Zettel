@@ -129,7 +129,7 @@ func TestTheStepsLeaveAStoredLandingCardForTheOlderBuild(t *testing.T) {
 	if got := rawScalar[[]byte](t, path, `SELECT row FROM durable_feed_rows WHERE row_id = 'gate'`); !bytes.Equal(got, card) {
 		t.Fatal("a step rewrote the stored card, which an older build may still read")
 	}
-	if err := handle.MoveRetiredLandingCards(context.Background()); err == nil {
+	if err := handle.MoveStoredRows(context.Background()); err == nil {
 		t.Fatal("the cards were moved before the file was this build's alone")
 	}
 }

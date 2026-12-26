@@ -2742,6 +2742,9 @@ file never held stops at the first.
   at each of its hundreds of `ALTER TABLE` statements. So a step left out of the
   snapshot is missing from every new database, and
   `TestTheFreshSchemaIsWhatTheReplayProduces` fails until it is regenerated.
+  Before it, `Open` turns incremental vacuuming on in the empty file, which no
+  statement after the first table can ("The state database's file is kept
+  small", below).
 - **A merge conflict in `freshschema.sql` is never resolved by hand**: resolve
   `schemaDDL` and `migrations`, then regenerate. A merge with no conflict there
   is held to the same test.
@@ -2868,7 +2871,9 @@ ERROR: nothing is handed over or restarted on a guess.
 The restart:
 
 1. the one rollout slot is claimed (a handover in flight refuses it, and vice
-   versa), the intent manifest written (no successor), and a PLAIN BOUNCE
+   versa; one held for the state database's compaction is waited for, as a
+   handover waits for it too, `internal/rollout/hold.go`), the intent manifest
+   written (no successor), and a PLAIN BOUNCE
    announced (`shutdown_announced`, cause `self_merge_rollout`, no address);
 2. every served workspace's serving stands down through the bounce registry at
    `bounce.GateDispatchQuiet`, NEVER at freeness (owner ruling, 2026-09-30:
@@ -4156,6 +4161,49 @@ retention's; the sweep touches neither. Every deletion is INFO with its path
 (or, for logs, its workspace, file count and links; for the build cache, one
 record a trim), reason and bytes; every
 failure is ERROR and the sweep goes on.
+
+## The state database's file is kept small (`internal/statespace`, `internal/wsm/compaction.go`)
+
+SQLite never shrinks a file by itself: what is deleted stays in it as free
+pages. `internal/statespace` decides when the store gives them back, and
+`wsm` does it, each time on a connection of its own (`wsm/passstore.go`).
+
+- **One compaction per file, never per boot.** A file that does not vacuum
+  incrementally is rebuilt once (`wsm.DB.Compact`), which turns that on; the
+  file remembers it. A file this build creates has it from the start.
+- **Every write waits for the compaction, for seconds, and no read does.** So it
+  runs only when each of these holds, and waits, saying why at INFO every ten
+  minutes, until they do:
+  - this daemon has stated that it is alone on the file (`wsm.DB.Alone`);
+  - every move of the stored rows to a newer form is over
+    (`wsm.DB.MoveStoredRows`); a row one had to refuse is not waited for;
+  - three times the live data is free on the volumes of the state root and of
+    the temporary directory;
+  - no prompt is being sent (`promptqueue.StandDownGuard.AnyDelivering`), no
+    session starts, whoever asked for it (`workspace.Fleet.AnyStartUnderWay`),
+    and no merge is landing (`merge.Orchestrator.AnyLanding`): from the step
+    that moves its target until the landing is recorded and its deploy asked
+    for. A gate, a rebase or a turn under way, that of a landing's own prompt
+    hook included, is no reason to wait. A landing made outside the daemon
+    (`land-direct.sh` by hand) is not seen;
+  - it holds the one rollout slot (`rollout.Controller.HoldRollouts`), which is
+    refused while a rollout or an adoption is under way. A deploy asked for
+    meanwhile waits for it, within `rollout.HoldBound`.
+- **From then on** free pages past 16 MiB go back 256 at a time
+  (`wsm.DB.ReturnFreePages`), each step a turn of its own to write and ended
+  early once it has used half of the 50 ms one may hold. A write-ahead log whose
+  file outgrew 16 MiB is emptied (`wsm.DB.ResetLog`).
+- **`PRAGMA incremental_vacuum(N)` is a QUERY, read to its end.** It answers one
+  row per page it frees and works no further than it is read, so through `Exec`
+  it frees one page and reports success.
+- **A failure leaves the file as it was**, is recorded at ERROR, and is not tried
+  again until the daemon next starts. A compaction whose commit went through has
+  succeeded, though it was cut or its log could not be emptied after that: the
+  file says so by its mode, and a later look empties the log.
+- What another process sees: a reader keeps the contents it began with and reads
+  the new ones next, its statements prepared again by SQLite itself. A standing
+  reader only keeps the log from being emptied, which a later look does.
+- The metrics are `zettel_db_bytes` and `zettel_db_free_bytes`.
 
 ## The landed-worktree reaper (`internal/worktreereap`)
 

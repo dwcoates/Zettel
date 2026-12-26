@@ -326,11 +326,11 @@ func TestTheFreshSchemaIsWhatTheReplayProduces(t *testing.T) {
 }
 
 // TestAFreshFileHoldsWhatTheReplayProduces holds the file Open creates, not
-// the snapshot's text, to the replay and the layout stamp the creation itself
-// writes.
+// the snapshot's text, to the replay, the vacuum mode and the layout stamp the
+// creation itself writes.
 func TestAFreshFileHoldsWhatTheReplayProduces(t *testing.T) {
 	// Arrange
-	want, err := createdBy(t, schemaDDL+fmt.Sprintf(`INSERT INTO layout (id, version, alone_through) VALUES (1, %d, %d);`, LayoutVersion, LayoutVersion))
+	want, err := createdBy(t, `PRAGMA auto_vacuum = INCREMENTAL;`+schemaDDL+fmt.Sprintf(`INSERT INTO layout (id, version, alone_through) VALUES (1, %d, %d);`, LayoutVersion, LayoutVersion))
 	if err != nil {
 		t.Fatalf("replay schemaDDL: %v", err)
 	}
