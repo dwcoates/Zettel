@@ -60,6 +60,7 @@ import (
 	"zettel/daemon/internal/imageorigin"
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/landingreports"
+	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/leadlanding"
 	"zettel/daemon/internal/lifecycle"
 	"zettel/daemon/internal/lifecycleconfig"
@@ -298,12 +299,8 @@ type graph struct {
 	StandDownDisabled func(ctx context.Context) error
 	// SettleBoot ends a FRESH boot once its bring-up has run: every live shim
 	// is judged against the installed build, and every owed landing report is
-	// paid. A joining successor has none; its takeover does the same.
+	// paid. A daemon that joins has none; its takeover does the same.
 	SettleBoot func(ctx context.Context)
-	// StateAlone waits until no other daemon runs on the state root and then
-	// says in the state database that this one is alone on it. A joining
-	// successor has none; its takeover does the same.
-	StateAlone func(ctx context.Context)
 }
 
 // backgroundLoop is one long-running loop the daemon runs for its whole
@@ -393,8 +390,8 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		return nil, fmt.Errorf("zettel: build the git client: %w", err)
 	}
 	// THE OWED WORKTREES ARE MADE ONLY BY THE STATE ROOT'S LAST DAEMON
-	// (internal/owedworktrees): a fresh boot has no older daemon, and a
-	// joining successor waits until none runs (the rollout controller's
+	// (internal/owedworktrees): a boot proven the last has no older daemon, and
+	// one that joins waits until none runs (the rollout controller's
 	// elders-gone signal, bound below once the controller exists).
 	var lastDaemon func() <-chan struct{}
 	owedWorktrees, err := owedworktrees.New(owedworktrees.Deps{
@@ -1452,12 +1449,20 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	if err != nil {
 		return nil, err
 	}
-	// A DEATH A WAIT FOR ANOTHER DAEMON'S EXIT REAPS is recorded and checked as a
-	// boot's is.
+	// THE TAKEOVER PROVES WHICH DAEMONS HAVE ENDED, and a death it or a wait
+	// for another daemon's exit reaps is
+	// recorded and checked as a boot's is (deathsReaped): a daemon that died
+	// while this one ran is reaped here, and only here, once.
 	recordDeath := func(death daemonaddr.Death) {
 		deathsReaped(p.Layout.LogsDir(), deployCheck, log, p.HostBoot, death)
 	}
-	rolloutController, err := rollout.New(rollout.Deps{
+	prover, err := lastdaemon.New(p.Layout.DaemonAddr(), string(p.Instance), recordDeath)
+	if err != nil {
+		return nil, fmt.Errorf("zettel: build the proof of which daemons have ended: %w", err)
+	}
+	primed := make(chan struct{})
+	var rolloutController rollout.Controller
+	rolloutController, err = rollout.New(rollout.Deps{
 		HotReload:               hotReload,
 		Creates:                 creates,
 		Restarts:                p.Metrics,
@@ -1471,7 +1476,8 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		PublishHost:             relay.PublishHostWorkspace,
 		SelfExe:                 selfExe,
 		SelfAddress:             p.Claim.Address(),
-		IncumbentAddress:        p.Opts.joining,
+		IncumbentAddress:        p.Elders.Incumbent,
+		Beside:                  p.Elders.Beside,
 		SharedAddress:           p.Shared.address,
 		Instance:                p.Instance,
 		StateDir:                p.Layout.Dir(),
@@ -1509,9 +1515,8 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		// takeover runs them here.
 		ServingSettled: func(ctx context.Context) {
 			drainController.ResumeFolded(ctx)
-			if deployCheck.servingSettled() && p.Opts.joining != "" {
-				deployCheck.rounds()
-			}
+			takeoverSettled(p.Elders, deployCheck, standingFinishes)
+			holdStandingShutdown(ctx, p.Elders, drainController)
 		},
 		PublishViews: views.PublishViews,
 		StateUnreported: func(ws ids.WorkspaceID, unreported bool) {
@@ -1520,27 +1525,17 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		},
 		// THE METRICS TARGET FOLLOWS THE ADDRESS (publishOwnership).
 		WriteDaemonAddr: func(context.Context) error { return publishOwnership(p.Claim, p.Metrics, p.Shared) },
-		AwaitBootClaim:  p.Claim.AwaitBootClaim,
+		AwaitBootClaim:  afterPrimed(p.Elders.Beside, primed, p.Claim.AwaitBootClaim),
 		YieldBootClaim:  func() error { return yieldBootClaim(p.Claim, p.Shared) },
 		NewestDaemon: func() (string, error) {
 			ad, err := daemonaddr.ReadAdvertisement(p.Layout.DaemonAddr())
 			return ad.Daemon(), err
 		},
 		AnnounceHanded: announceHanded,
-		// A DEATH THE ELDERS' REAPS FIND IS RECORDED AND CHECKED as a boot's
-		// is (deathsReaped): a daemon that died while this one ran is reaped
-		// here, and only here, once.
-		LiveElders: func() ([]string, error) {
-			live, deaths, err := daemonaddr.LiveOthers(p.Layout.DaemonAddr(), string(p.Instance))
-			deathsReaped(p.Layout.LogsDir(), deployCheck, log, p.HostBoot, deaths...)
-			return live, err
-		},
-		AwaitElders: func(ctx context.Context, elders []string) error {
-			return daemonaddr.AwaitGone(ctx, p.Layout.DaemonAddr(), elders, recordDeath)
-		},
-		ShimBuild: shimBundle.Build,
-		ColdGate:  fleet.RaiseColdGate,
-		Progress:  deployEdges,
+		LastDaemon:     prover,
+		ShimBuild:      shimBundle.Build,
+		ColdGate:       fleet.RaiseColdGate,
+		Progress:       deployEdges,
 		// The drain controller is built after this one, so it is read at the
 		// call.
 		StandDrainAside: func() error { return drainController.StandAside() },
@@ -1583,13 +1578,13 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	// THE OTHER LIVE DAEMONS: Emacs is stood on each, and each is asked for
 	// what it alone holds of the workspaces it serves.
 	peers := daemonpeers.New(daemonpeers.Deps{
-		Elders: p.Elders, InstanceAddress: addressOf, SuccessorAddress: rolloutController.SuccessorAddress, Log: log,
+		Elders: p.Running, InstanceAddress: addressOf, SuccessorAddress: rolloutController.SuccessorAddress, Log: log,
 	})
 	// ONLY THE DAEMON THAT SERVES A SUBSCRIBER RETIRES ITS WAITING NOTICE.
 	servedHolds := promptroute.NewHolds(queue, rolloutController, log)
 	holdsRef.Bind(servedHolds)
 	lastDaemon = func() <-chan struct{} {
-		if p.Opts.joining == "" {
+		if !p.Elders.joins() {
 			return noElders
 		}
 		return rolloutController.EldersGone()
@@ -1631,7 +1626,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		Workspace:        fleet.Workspaces,
 		Progress:         deployEdges,
 		Faults:           p.DB,
-		Joining:          p.Opts.joining != "",
+		Joining:          p.Elders.joins(),
 		Getenv:           os.Getenv,
 		Deployed:         deployedVersion.Kick,
 		Restarts:         p.Metrics,
@@ -1699,6 +1694,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 			topbarResolver.SetParked(ws, parked)
 		},
 		EldersGone: lastDaemon,
+		Serves:     rolloutController.KnownServed,
 		Exit:       orderlyExit(func() { p.Exit(standDownOrderly) }),
 		// A WITHHELD WORKSPACE'S STAND-DOWN runs on the fleet's detached
 		// lifetime, which the exit ends and joins.
@@ -2336,20 +2332,21 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 			Merge:                  mergeOrchestrator,
 			Rollout:                rolloutController,
 			RunDir:                 paths.RunDir,
-			JoiningAddress:         p.Opts.joining,
+			Last:                   p.Elders.Last,
+			JoiningAddress:         p.Elders.Incumbent,
 			Adopted:                fleet.Install,
 			SessionAdopted:         fleet.NoteAdoptedSession,
 			StartSession:           fleet.Start,
-			EnsureServices:         services.step(bootServiceStep(p.Opts.joining != "", restarter.EnsureLoaded, sidecar.storeCurrent(restarter.EnsureStoreCurrent))),
+			EnsureServices:         services.step(bootServiceStep(p.Elders.joins(), restarter.EnsureLoaded, sidecar.storeCurrent(restarter.EnsureStoreCurrent))),
 			EnsureSidecar:          sidecar.run,
-			EnsureStandalones:      standalones.step(bootServiceStep(p.Opts.joining != "", restarter.EnsureStandalonesLoaded, restarter.EnsureStandalonesCurrent)),
+			EnsureStandalones:      standalones.step(bootServiceStep(p.Elders.joins(), restarter.EnsureStandalonesLoaded, restarter.EnsureStandalonesCurrent)),
 			Unserved:               fleet.MarkUnserved,
 			BringingUp:             path.BringingUp,
 			Log:                    p.Surfaces,
 		},
 		Prime: func(ctx context.Context) error {
-			return prime(ctx, primeSteps{
-				Joining:              p.Opts.joining != "",
+			if err := prime(ctx, primeSteps{
+				Joining:              p.Elders.joins(),
 				Version:              deployedVersion.Prime,
 				Registry:             verbs.PublishOpeningViews,
 				QueuedCreates:        verbs.RecoverQueuedCreates,
@@ -2359,7 +2356,11 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 				SidebarTextScale:     p.DB.SidebarTextScale,
 				SeedSidebarTextScale: pushes.SeedSidebarTextScale,
 				PersistentWifi:       wifi.Start,
-			})
+			}); err != nil {
+				return err
+			}
+			close(primed)
+			return nil
 		},
 		Bind: func(srv server.Server) {
 			createProgress.Bind(srv)
@@ -2386,8 +2387,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		StopShims:         stopEveryShim(fleet, supervisor, rootLossShimStopBound),
 		AwaitCreates:      awaitCreatesAtExit(creates, holdoutWarnEvery, clock.System{}.After, log),
 		StandDownDisabled: verbs.StandDownDisabled,
-		SettleBoot:        settleThenCheck(freshBootSettle(p.Opts.joining != "", rolloutController), deployCheck, standingFinishes),
-		StateAlone:        freshBootAlone(p.Opts.joining != "", rolloutController),
+		SettleBoot:        settleThenCheck(freshBootSettle(p.Elders.joins(), rolloutController), deployCheck, standingFinishes),
 	}
 	_, compacts := enqueueCompactions.Load()
 	_, tellsMerges := mergeMover.Load()
@@ -2400,7 +2400,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		return nil, err
 	}
 	log.Debug(graphOperation, "the component graph is built", dlog.Context{
-		"joining": p.Opts.joining != "",
+		"joining": p.Elders.joins(),
 	})
 	return built, nil
 }
@@ -2756,7 +2756,7 @@ func resumeKind(kind promptqueue.ResumeKind) opentabs.ResumeKind {
 }
 
 // freshBootSettle answers the boot's settle: the rollout's for a fresh boot,
-// none for a joining successor, whose takeover judges and pays instead.
+// none for a daemon that joins, whose takeover judges and pays instead.
 func freshBootSettle(joining bool, controller rollout.Controller) func(ctx context.Context) {
 	if joining {
 		return nil
@@ -2764,14 +2764,55 @@ func freshBootSettle(joining bool, controller rollout.Controller) func(ctx conte
 	return controller.SettleBoot
 }
 
-// freshBootAlone answers what states that a fresh boot's daemon is alone on the
-// state database: the rollout's, none for a joining successor, whose takeover
-// states it instead.
-func freshBootAlone(joining bool, controller rollout.Controller) func(ctx context.Context) {
-	if joining {
-		return nil
+// afterPrimed answers how the rollout waits for the boot claim. A daemon that
+// boots BESIDE older ones holds the claim already, so its takeover would begin
+// in the middle of its own boot, before the surfaces it pushes into are bound;
+// it waits for PRIMED, closed once the opening views are drawn. A successor's
+// wait is the kernel's for its incumbent's exit, and begins at once.
+func afterPrimed(beside bool, primed <-chan struct{}, await func(context.Context) error) func(context.Context) error {
+	if !beside {
+		return await
 	}
-	return controller.StateAlone
+	return func(ctx context.Context) error {
+		select {
+		case <-primed:
+			return await(ctx)
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+}
+
+// takeoverSettled does what follows this daemon's serving settling, beyond
+// what the rollout does itself. A proven last daemon's boot does it from its
+// settle (settleThenCheck). A successor runs the deploy checks owed; and a boot
+// beside older daemons, which followed a daemon that ended, also judges the
+// standing close requests that one may have been cut short on.
+func takeoverSettled(standing elders, deployCheck *deployCheckHook, closes allReconsiderer) {
+	owed := deployCheck.servingSettled()
+	switch {
+	case standing.Beside:
+		deployCheck.rounds()
+		closes.ReconsiderAll()
+	case standing.joins() && owed:
+		deployCheck.rounds()
+	}
+}
+
+// shutdownHolder takes the standing shutdown's hold on what this daemon serves
+// (drain.Controller.HoldStanding).
+type shutdownHolder interface {
+	HoldStanding(ctx context.Context)
+}
+
+// holdStandingShutdown has a boot beside older daemons hold what a standing
+// scheduled shutdown covers, once its takeover has settled what it serves. Its
+// boot held nothing an older daemon might serve, and a last daemon's boot held
+// everything itself.
+func holdStandingShutdown(ctx context.Context, standing elders, shutdown shutdownHolder) {
+	if standing.Beside {
+		shutdown.HoldStanding(ctx)
+	}
 }
 
 // settleThenCheck is a fresh boot's settle, followed by the rounds of every
@@ -3142,8 +3183,8 @@ const opGNSAuth = "daemon.gnsauth.compose"
 // gnsEnv is the GNS environment the daemon keeps signed in.
 const gnsEnv = "production"
 
-// noElders is the last-daemon latch of a daemon that never joined: no older
-// daemon of its state root runs, so it is closed from the start.
+// noElders is the last-daemon latch of a daemon its boot proved the last: no
+// older daemon of its state root runs, so it is closed from the start.
 var noElders = func() <-chan struct{} {
 	closed := make(chan struct{})
 	close(closed)

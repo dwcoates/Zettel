@@ -23,6 +23,8 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/hotreload"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/lastdaemon"
+	"zettel/daemon/internal/lastdaemon/lastdaemontest"
 	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/restarttiming/restarttimingtest"
@@ -705,7 +707,13 @@ type fakeFleet struct {
 	// onTakeUp, when set, runs inside every TakeUp, where the fresh shim's
 	// own reports arrive.
 	onTakeUp func(ws ids.WorkspaceID)
-	mu       sync.Mutex
+	// onHoldStarts, when set, runs as a workspace's starts are held: a test
+	// changes there what the holder reads once it holds them.
+	onHoldStarts func(ws ids.WorkspaceID)
+	// startEnds, when set, is a start holding every workspace until it closes.
+	// Set before the act.
+	startEnds <-chan struct{}
+	mu        sync.Mutex
 	// db is where RecordEndedUnlessHeld records an end, as the fleet does;
 	// terminalErr fails that write.
 	db          wsm.DB
@@ -1016,8 +1024,25 @@ func (f *fakeFleet) Install(_ context.Context, ws ids.WorkspaceID, c shimclient.
 }
 
 func (f *fakeFleet) HoldStarts(ws ids.WorkspaceID) func() {
+	if f.startEnds != nil {
+		<-f.startEnds
+	}
 	f.order.record("hold_starts")
+	if f.onHoldStarts != nil {
+		f.onHoldStarts(ws)
+	}
 	return func() { f.order.record("release_starts") }
+}
+
+func (f *fakeFleet) TryHoldStarts(ws ids.WorkspaceID) (func(), bool) {
+	if f.startEnds != nil {
+		select {
+		case <-f.startEnds:
+		default:
+			return nil, false
+		}
+	}
+	return f.HoldStarts(ws), true
 }
 
 func (f *fakeFleet) Adopt(_ context.Context, ws ids.WorkspaceID) (shimclient.Client, error) {
@@ -1629,6 +1654,7 @@ func newHarnessOn(t *testing.T, onFile bool, adjust ...func(*Deps)) *harness {
 		SelfExe:               filepath.Join(state, "zettel"),
 		SelfAddress:           "127.0.0.1:7777",
 		Instance:              selfInstance,
+		LastDaemon:            lastdaemontest.Prover(t, string(selfInstance), lastdaemontest.Locks{}),
 		StateDir:              state,
 		IntentManifest:        filepath.Join(state, "intent", "manifest.json"),
 		DB:                    db,
@@ -2053,8 +2079,33 @@ type fakeMoves struct {
 	mu       sync.Mutex
 	applied  []ids.WorkspaceID
 	applyErr error
-	owed     map[ids.WorkspaceID]bool
-	owedErr  error
+	// onApplied, when set, runs as a move ends: a test takes the move off what
+	// it says is owed.
+	onApplied func(ws ids.WorkspaceID)
+	owed      map[ids.WorkspaceID]bool
+	owedErr   error
+	// settledLeft counts the settles of the directories left alone.
+	settledLeft int
+	// onSettled, when set, runs as each of those ends.
+	onSettled func()
+}
+
+func (f *fakeMoves) SettleLeftDirectories(context.Context) {
+	f.order.record("settle_left_directories")
+	f.mu.Lock()
+	f.settledLeft++
+	f.mu.Unlock()
+	if f.onSettled != nil {
+		f.onSettled()
+	}
+}
+
+// ran answers the moves applied, in order, and how often the directories left
+// alone were settled.
+func (f *fakeMoves) ran() ([]ids.WorkspaceID, int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]ids.WorkspaceID(nil), f.applied...), f.settledLeft
 }
 
 func (f *fakeMoves) ApplyOwedMove(_ context.Context, ws ids.WorkspaceID) error {
@@ -2062,6 +2113,9 @@ func (f *fakeMoves) ApplyOwedMove(_ context.Context, ws ids.WorkspaceID) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.applied = append(f.applied, ws)
+	if f.applyErr == nil && f.onApplied != nil {
+		f.onApplied(ws)
+	}
 	return f.applyErr
 }
 
@@ -2147,6 +2201,13 @@ func (f *fakeMerges) ServingWidened(context.Context) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, "serving_widened")
+}
+
+func (f *fakeMerges) RecoverDisplaced(_ context.Context, last lastdaemon.Last) {
+	f.order.record("recover_displaced")
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, fmt.Sprintf("displaced proven=%v", last.Proven()))
 }
 
 func (f *fakeMerges) ReviewQueues(_ context.Context, handedLater func(ids.WorkspaceID) bool) error {

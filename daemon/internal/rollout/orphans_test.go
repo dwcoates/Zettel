@@ -11,6 +11,8 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/lastdaemon"
+	"zettel/daemon/internal/lastdaemon/lastdaemontest"
 	"zettel/daemon/internal/sessionlock"
 	"zettel/daemon/internal/wsm"
 )
@@ -483,7 +485,7 @@ func TestTheTakeoverSettlesNoHandedOverRow(t *testing.T) {
 func TestATakeoverWithAnElderRunningSettlesNoRowUntilTheOrphanPassDecidesIt(t *testing.T) {
 	// Arrange
 	release := make(chan struct{})
-	h := newHarness(t, withElder(release))
+	h := newHarness(t, withElder(t, release))
 	ws := orphan(t, h)
 	lockOf(t, h, ws, sessionlock.StateFree)
 	h.c.deps.DB = coldGatedDB{DB: h.db, gated: []wsm.WorkspaceID{ws}}
@@ -525,14 +527,20 @@ func TestARowTheOrphanPassWillNotDecideIsSettledOnTheEventThatSaysSo(t *testing.
 		},
 		{
 			name: "a takeover whose wait for the older daemons fails",
-			deps: func(d *Deps) {
-				d.LiveElders = func() ([]string, error) { return []string{"elder"}, nil }
-				d.AwaitElders = func(context.Context, []string) error {
+			deps: withLocks(t, lastdaemontest.Locks{
+				LivingFunc: func() ([]string, error) { return []string{"elder"}, nil },
+				AwaitFunc: func(context.Context, []string) error {
 					return errors.New("arranged: the life locks could not be watched")
-				}
-			},
+				},
+			}),
 			arrange: func(*harness) {},
 			record:  "the wait for the older daemons failed",
+		},
+		{
+			name:    "a takeover that cannot read which older daemons run",
+			deps:    withLocks(t, unreadableLocks(nil)),
+			arrange: func(*harness) {},
+			record:  "which older daemons still run could not be read",
 		},
 	}
 	for _, tc := range cases {
@@ -766,7 +774,7 @@ type failingReleaseDB struct {
 	wsm.DB
 }
 
-func (failingReleaseDB) ReleaseOthersServing(context.Context, wsm.InstanceID) ([]wsm.ServingRelease, error) {
+func (failingReleaseDB) ReleaseOthersServing(context.Context, lastdaemon.Last) ([]wsm.ServingRelease, error) {
 	return nil, errors.New("rollout test: the release failed")
 }
 

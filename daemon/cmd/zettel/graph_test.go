@@ -795,6 +795,43 @@ func TestTheWorkRootIsChessComsOnlyWhileTheChesscomFeaturesAreOn(t *testing.T) {
 	}
 }
 
+func TestTheTakeoverOfABootBesideOlderDaemonsWaitsForItsOwnBoot(t *testing.T) {
+	held := errors.New("the boot claim's own answer")
+	tests := []struct {
+		name string
+		// beside is whether the daemon boots beside older ones; primed whether
+		// its opening views are drawn; ended whether its lifetime has ended.
+		beside, primed, ended bool
+		want                  error
+	}{
+		{name: "a successor waits for the claim at once", want: held},
+		{name: "a boot beside older daemons asks once its views are drawn", beside: true, primed: true, want: held},
+		{name: "a boot that ends before its views are drawn takes nothing over", beside: true, ended: true, want: context.Canceled},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			if tt.ended {
+				cancel()
+			}
+			primed := make(chan struct{})
+			if tt.primed {
+				close(primed)
+			}
+
+			// Act
+			err := afterPrimed(tt.beside, primed, func(context.Context) error { return held })(ctx)
+
+			// Assert
+			if !errors.Is(err, tt.want) {
+				t.Fatalf("the wait answered %v, want %v", err, tt.want)
+			}
+		})
+	}
+}
+
 // defaultHome is a user's home at the platform's own place.
 func defaultHome(t *testing.T) zettelhome.Home {
 	t.Helper()

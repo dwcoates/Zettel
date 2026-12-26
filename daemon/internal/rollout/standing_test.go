@@ -574,6 +574,42 @@ func TestWhoServesNamesTheDaemonServingAWorkspace(t *testing.T) {
 	}
 }
 
+// WHAT MAY BE ANOTHER DAEMON'S IS NOT KNOWN TO BE SERVED HERE, though Standing
+// answers owned for it.
+func TestKnownServed(t *testing.T) {
+	ws := ids.WorkspaceID("ws-1")
+	tests := []struct {
+		name    string
+		arrange func(c *controller)
+		want    bool
+	}{
+		{name: "a workspace this daemon holds", arrange: func(*controller) {}, want: true},
+		{name: "one an older daemon serves", arrange: func(c *controller) { c.elderServed = map[ids.WorkspaceID]ids.InstanceID{ws: elderInstance} }},
+		{name: "one whose server could not be read", arrange: func(c *controller) { c.servedUnknown = true }},
+		{name: "one adopted here, others unknown", arrange: func(c *controller) { c.servedUnknown, c.owned = true, map[ids.WorkspaceID]bool{ws: true} }, want: true},
+		{name: "one created here, others unknown", arrange: func(c *controller) { c.servedUnknown, c.created = true, map[ids.WorkspaceID]bool{ws: true} }, want: true},
+		{name: "any while this daemon joins", arrange: func(c *controller) { c.joiningMode = true }},
+		{name: "one handed to a successor", arrange: func(c *controller) { c.transferred = map[ids.WorkspaceID]string{ws: "successor"} }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			h.c.mu.Lock()
+			tt.arrange(h.c)
+			h.c.mu.Unlock()
+
+			// Act
+			got := h.c.KnownServed(ws)
+
+			// Assert
+			if got != tt.want {
+				t.Fatalf("KnownServed = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestAnAnswerLatchClosesOnlyOnAChange(t *testing.T) {
 	tests := []struct {
 		name       string

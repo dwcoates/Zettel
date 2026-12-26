@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/lastdaemon"
 )
 
 // THE WORKSPACE STATE DATABASE IS THE USER'S DATA, and it is carried FORWARD,
@@ -983,37 +984,104 @@ func onlyContracts(pending []migration) bool {
 }
 
 // migrateForward carries an existing file from its stamp up to this build's
-// layout, one transaction per step, and records which steps ran.
+// layout by every step that leaves the builds before it working, one
+// transaction per step, and records which steps ran. The deferred steps stay
+// owed until this daemon is proven the last one (finishWritingOpen).
+//
+// A FILE THAT NEEDS A BREAKING STEP is the one that must be proven alone before
+// it is stamped at all, since that step breaks an older daemon the instant it
+// runs. Nothing can open the file between that look and the stamp: a daemon
+// opens it only holding the boot claim, which this one holds, or beside a
+// living incumbent, which the look finds. With no proof the file is refused and
+// left as found.
 //
 // The file is COPIED ASIDE first, so a migration that fails halfway through a
 // step leaves both the original file (rolled back, untouched) and a copy of it
-// as it stood before any step ran. Every refusal here names that copy.
-func (s *store) migrateForward(ctx context.Context, from layoutStamp) error {
-	return s.migrateSteps(ctx, from, from.pending())
+// as it stood before any step ran. Every refusal here names that copy, and the
+// answer does, empty when no step ran.
+func (s *store) migrateForward(ctx context.Context, from layoutStamp) (copied string, err error) {
+	if _, ok := planMigrations(from.Version); !ok {
+		return "", s.refuseUnreachable(from)
+	}
+	plan, owed, refusal := joinable(from.pending())
+	switch {
+	case refusal != "":
+		if found := s.lookLast(ctx, claimHeld{}); !found.Last().Proven() {
+			return "", s.refuseLayout(from.Version, unprovenReason(refusal, found))
+		}
+		plan = from.pending()
+	case len(plan) == 0:
+		return "", nil
+	case len(owed) > 0:
+		s.log.Info("daemon.wsm.open", "running every step that is no contract; the contract steps wait for the look for other daemons", dlog.Context{
+			"path": s.path, "file_layout": from.Version, "additive_through": from.AdditiveThrough, "additive": len(plan), "contracts": len(owed),
+		})
+	}
+	if copied, err = s.copyAside(ctx, from); err != nil {
+		return "", err
+	}
+	return copied, s.migrateSteps(ctx, from, plan, copied)
 }
 
-// migrateSteps applies PLAN, steps pending on a file at FROM, as
-// migrateForward says. A file no chain of this build reaches is refused.
-func (s *store) migrateSteps(ctx context.Context, from layoutStamp, plan []migration) error {
-	const op = "daemon.wsm.open"
-	if _, ok := planMigrations(from.Version); !ok {
-		refusal := &LayoutError{
-			Path:   s.path,
-			File:   from.Version,
-			Binary: LayoutVersion,
-			Reason: "no migration in this build leads from it to this build's layout",
-		}
-		s.log.Error(op, "refused a state database this build cannot migrate", dlog.Context{
-			"path": s.path, "file_layout": from.Version, "binary_layout": LayoutVersion, "error": refusal.Error(),
-		})
-		return refusal
+// claimHeld is the file a look before a breaking step is for: the boot claim,
+// not the stamp, keeps an older daemon from opening it (migrateForward).
+type claimHeld struct{}
+
+// ConfirmOlderRefused implements lastdaemon.File.
+func (claimHeld) ConfirmOlderRefused(context.Context) error { return nil }
+
+// unprovenReason says why a file that needs the breaking step REFUSAL names is
+// refused on what FOUND found.
+func unprovenReason(refusal string, found lastdaemon.Found) string {
+	switch {
+	case found.Err() != nil:
+		return fmt.Sprintf("%s, and whether another daemon runs could not be read: %v", refusal, found.Err())
+	case len(found.Living()) > 0:
+		return fmt.Sprintf("%s, and other daemons still run on it: %s", refusal, strings.Join(found.Living(), ", "))
 	}
+	return refusal + ", and this daemon is not proven the only one"
+}
+
+// refuseUnreachable records and answers the refusal of a file no chain of this
+// build reaches.
+func (s *store) refuseUnreachable(from layoutStamp) error {
+	refusal := &LayoutError{
+		Path:   s.path,
+		File:   from.Version,
+		Binary: LayoutVersion,
+		Reason: "no migration in this build leads from it to this build's layout",
+	}
+	s.log.Error("daemon.wsm.open", "refused a state database this build cannot migrate", dlog.Context{
+		"path": s.path, "file_layout": from.Version, "binary_layout": LayoutVersion, "error": refusal.Error(),
+	})
+	return refusal
+}
+
+// copyAside is copyAsideBeforeMigrating, its failure recorded.
+func (s *store) copyAside(ctx context.Context, from layoutStamp) (string, error) {
 	backup, err := s.copyAsideBeforeMigrating(ctx, from)
 	if err != nil {
-		s.log.Error(op, "the state database could not be copied aside before migrating", dlog.Context{
+		s.log.Error("daemon.wsm.open", "the state database could not be copied aside before migrating", dlog.Context{
 			"path": s.path, "file_layout": from.Version, "additive_through": from.AdditiveThrough, "error": err.Error(),
 		})
-		return err
+	}
+	return backup, err
+}
+
+// migrateSteps applies PLAN, steps pending on a file at FROM, one transaction
+// per step. BACKUP is the copy already taken of the file before any step of
+// this open ran, empty to take it here. A file no chain of this build reaches is
+// refused.
+func (s *store) migrateSteps(ctx context.Context, from layoutStamp, plan []migration, backup string) error {
+	const op = "daemon.wsm.open"
+	if _, ok := planMigrations(from.Version); !ok {
+		return s.refuseUnreachable(from)
+	}
+	if backup == "" {
+		var err error
+		if backup, err = s.copyAside(ctx, from); err != nil {
+			return err
+		}
 	}
 	applied := make([]string, 0, len(plan))
 	for _, m := range plan {

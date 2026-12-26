@@ -8,6 +8,7 @@ import (
 	frontendv1 "zettel/proto/frontend/v1"
 	testrunv1 "zettel/proto/testrun/v1"
 
+	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/pullrefs"
 
 	// The daemon's SQLite driver. Registered here because wsm is the sole
@@ -38,13 +39,17 @@ type DB interface {
 	// a joining successor withheld while read-only is written on that wake
 	// rather than hoped for at some later moment.
 	Promoted() <-chan struct{}
-	// ApplyContracts applies the contract steps a joining open left, once the
-	// daemon serves alone (MigrationContract).
-	ApplyContracts(ctx context.Context) error
-	// RecordAlone states that this daemon is the only one on the file, so no
-	// build from before its layout reads it again (alone.go). Alone answers
-	// the latch it closes.
-	RecordAlone(ctx context.Context) error
+	// ConfirmOlderRefused answers nil once every build older than this one is
+	// refused the file: what a look for other daemons confirms first
+	// (lastdaemon.File).
+	ConfirmOlderRefused(ctx context.Context) error
+	// ApplyContracts applies the contract steps an open left, once LAST proves
+	// that this daemon is the only one (MigrationContract).
+	ApplyContracts(ctx context.Context, last lastdaemon.Last) error
+	// RecordAlone states that this daemon is the only one on the file, as LAST
+	// proves, so no build from before its layout reads it again (alone.go).
+	// Alone answers the latch it closes.
+	RecordAlone(ctx context.Context, last lastdaemon.Last) error
 	Alone() <-chan struct{}
 	// Changes reports every commit to the database, by this process or any
 	// other daemon on the same file, until ctx ends or the stop it answers is
@@ -428,10 +433,15 @@ type DB interface {
 	// each of them is an orphan whose owning process is gone.
 	ForeignLeases(ctx context.Context) ([]Lease, error)
 	// ReleaseStrandedHold releases a restart hold another daemon left on a
-	// workspace daemon serves (or, with unserved, one no daemon serves),
-	// answering whether it did. Whose hold it is and who serves the workspace
-	// are decided in the transaction that releases it.
-	ReleaseStrandedHold(ctx context.Context, hold LeaseID, daemon InstanceID, unserved bool) (bool, error)
+	// workspace daemon serves, answering whether it did. gone, when not nil,
+	// proves the daemons that could be handing the workspace over have ended, and
+	// releases one on a workspace no daemon serves too. Whose hold it is and who
+	// serves the workspace are decided in the transaction that releases it.
+	ReleaseStrandedHold(ctx context.Context, hold LeaseID, daemon InstanceID, gone lastdaemon.Departed) (bool, error)
+	// ReleaseForeignLease releases a lease this handle did not acquire, which
+	// PROOF covers: every daemon that could have taken it has ended. It answers
+	// whether it did: one this handle took meanwhile, or already gone, is left.
+	ReleaseForeignLease(ctx context.Context, lease Lease, proof lastdaemon.Departed) (bool, error)
 	// HandOffLease leaves a lease this handle took for the process a handover
 	// gives it to: Close no longer releases it.
 	HandOffLease(id LeaseID)
@@ -1578,11 +1588,11 @@ type DB interface {
 	// daemon: what ReleaseOthersServing would clear.
 	ServedByOthers(ctx context.Context, daemon InstanceID) ([]ServingRelease, error)
 	// ReleaseOthersServing clears every serving row naming an instance other
-	// than daemon and answers the rows it cleared. Only a daemon that runs
-	// alone on the host calls it: every other instance a row names is gone.
-	ReleaseOthersServing(ctx context.Context, daemon InstanceID) ([]ServingRelease, error)
-	// ReleaseEndedServing clears every serving row naming ended, a daemon
-	// instance that no longer runs, and answers the rows it cleared. The rows
-	// of every other instance stand.
-	ReleaseEndedServing(ctx context.Context, ended InstanceID) ([]ServingRelease, error)
+	// than the daemon LAST proves the last one, and answers the rows it
+	// cleared.
+	ReleaseOthersServing(ctx context.Context, last lastdaemon.Last) ([]ServingRelease, error)
+	// ReleaseEndedServing clears every serving row naming the daemon ENDED
+	// proves gone, and answers the rows it cleared. The rows of every other
+	// instance stand.
+	ReleaseEndedServing(ctx context.Context, ended lastdaemon.Ended) ([]ServingRelease, error)
 }

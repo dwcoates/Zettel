@@ -20,6 +20,8 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/lastdaemon"
+	"zettel/daemon/internal/lastdaemon/lastdaemontest"
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/sessionlock"
@@ -555,7 +557,7 @@ func TestAFailedMergeRecoveryFailsTheBoot(t *testing.T) {
 // workspace by workspace through the rollout's rendezvous.
 func TestAJoiningDaemonRunsTheJoin(t *testing.T) {
 	// Arrange.
-	h := newHarness(t, func(d *Deps, _ *harness) { d.JoiningAddress = "127.0.0.1:41111" })
+	h := newHarness(t, func(d *Deps, _ *harness) { joins(d) })
 
 	// Act.
 	if _, err := h.seq.Run(context.Background()); err != nil {
@@ -574,17 +576,21 @@ func TestAJoiningDaemonRunsTheJoin(t *testing.T) {
 func TestAJoiningDaemonTellsTheRosterTheMergeQueuesBeforeItJoins(t *testing.T) {
 	cases := []struct {
 		name          string
-		joining       string
+		joining       bool
 		wantPublished int
 		wantAtJoin    int
 	}{
-		{name: "a joining daemon publishes the queues before the join", joining: "127.0.0.1:41111", wantPublished: 1, wantAtJoin: 1},
-		{name: "an incumbent publishes none at boot", joining: "", wantPublished: 0, wantAtJoin: 0},
+		{name: "a joining daemon publishes the queues before the join", joining: true, wantPublished: 1, wantAtJoin: 1},
+		{name: "an incumbent publishes none at boot", joining: false, wantPublished: 0, wantAtJoin: 0},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange.
-			h := newHarness(t, func(d *Deps, _ *harness) { d.JoiningAddress = tc.joining })
+			h := newHarness(t, func(d *Deps, _ *harness) {
+				if tc.joining {
+					joins(d)
+				}
+			})
 
 			// Act.
 			if _, err := h.seq.Run(context.Background()); err != nil {
@@ -605,7 +611,7 @@ func TestAJoiningDaemonTellsTheRosterTheMergeQueuesBeforeItJoins(t *testing.T) {
 func TestAFailedRosterQueuePublicationFailsTheJoin(t *testing.T) {
 	// Arrange.
 	h := newHarness(t, func(d *Deps, h *harness) {
-		d.JoiningAddress = "127.0.0.1:41111"
+		joins(d)
 		h.merge.publishErr = errBoom
 	})
 
@@ -640,7 +646,7 @@ func TestAnIncumbentDoesNotJoin(t *testing.T) {
 func TestAFailedJoinFailsTheBoot(t *testing.T) {
 	// Arrange.
 	h := newHarness(t, func(d *Deps, h *harness) {
-		d.JoiningAddress = "127.0.0.1:41111"
+		joins(d)
 		h.rollout.joinErr = errBoom
 	})
 
@@ -653,28 +659,42 @@ func TestAFailedJoinFailsTheBoot(t *testing.T) {
 	}
 }
 
-// TestJoiningReportsTheSuccessorFlag pins that the joining answer comes from
-// the explicit argument, never from a race that was lost elsewhere.
-func TestJoiningReportsTheSuccessorFlag(t *testing.T) {
+// TestOnlyAProofThatItIsTheLastMakesABootReconcile pins that the joining
+// answer comes from the proof, never from the absence of a joining argument: a
+// daemon started after a successor died alone was given none, and an older one
+// still serves beside it.
+func TestOnlyAProofThatItIsTheLastMakesABootReconcile(t *testing.T) {
 	// Arrange.
 	tests := []struct {
 		name    string
+		last    bool
 		address string
 		want    bool
 	}{
-		{name: "an incumbent has no incumbent to join", address: "", want: false},
-		{name: "a successor was spawned with one", address: "127.0.0.1:41111", want: true},
+		{name: "the proven last daemon joins nothing", last: true, want: false},
+		{name: "a successor joins the daemon it was given", address: "127.0.0.1:41111", want: true},
+		{name: "a daemon given no incumbent and no proof joins", want: true},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			h := newHarness(t, func(d *Deps, _ *harness) { d.JoiningAddress = test.address })
+			h := newHarness(t, func(d *Deps, _ *harness) {
+				d.Last, d.JoiningAddress = lastdaemon.Last{}, test.address
+				if test.last {
+					d.Last = lastdaemontest.Last(t, string(testInstance))
+				}
+			})
 
 			// Act.
-			got := h.seq.Joining()
+			joining := h.seq.Joining()
+			_, err := h.seq.Run(context.Background())
 
 			// Assert.
-			if got != test.want {
-				t.Fatalf("Joining() = %v, want %v", got, test.want)
+			if err != nil {
+				t.Fatalf("Run: %v", err)
+			}
+			if joining != test.want || (h.merge.recoveries() == 0) != test.want || (h.rollout.joinCalls() == 1) != test.want {
+				t.Fatalf("Joining() = %v with %d merge recoveries and %d joins, want joining %v and the reconciliation only when it is not",
+					joining, h.merge.recoveries(), h.rollout.joinCalls(), test.want)
 			}
 		})
 	}
@@ -1267,6 +1287,58 @@ func TestAnAlreadyClosedMissingDirectoryIsNeverRecreated(t *testing.T) {
 	// Assert.
 	if len(h.restoreAsked) != 0 {
 		t.Fatalf("the restorer was asked about %v, want nothing for a closed row", h.restoreAsked)
+	}
+}
+
+// THE REPORT SAYS WHAT THE ROW SAYS: a settlement that closed nothing is not
+// counted as a close.
+func TestAGoneDirectorysWorkspaceLeftOpenIsReportedAsLeft(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.settleLeavesOpen = true
+	dir := t.TempDir()
+	ws := h.register(t, dir, sessionlock.StateFree)
+	mustRemove(t, dir)
+
+	// Act
+	report, err := h.seq.Run(context.Background())
+
+	// Assert
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if !slices.Contains(report.MissingDirLeft, ws.ID) || slices.Contains(report.MissingDirClosed, ws.ID) {
+		t.Fatalf("left %v, closed %v; want %s left alone", report.MissingDirLeft, report.MissingDirClosed, ws.ID)
+	}
+}
+
+// settledRowUnreadable is a state client whose workspace reads fail once a gone
+// directory has been settled.
+type settledRowUnreadable struct {
+	wsm.DB
+	h *harness
+}
+
+func (d settledRowUnreadable) Workspace(ctx context.Context, id ids.WorkspaceID) (wsm.Workspace, error) {
+	if len(d.h.settleAsked) != 0 {
+		return wsm.Workspace{}, errBoom
+	}
+	return d.DB.Workspace(ctx, id)
+}
+
+func TestASettledRowThatCannotBeReadFailsTheBoot(t *testing.T) {
+	// Arrange
+	h := newHarness(t, func(d *Deps, h *harness) { d.DB = settledRowUnreadable{DB: d.DB, h: h} })
+	dir := t.TempDir()
+	h.register(t, dir, sessionlock.StateFree)
+	mustRemove(t, dir)
+
+	// Act
+	_, err := h.seq.Run(context.Background())
+
+	// Assert
+	if !errors.Is(err, errBoom) || !h.hasRecord("error", "daemon.boot.close_missing_dir") {
+		t.Fatalf("Run = %v, want the failed read, recorded at ERROR", err)
 	}
 }
 
@@ -2648,7 +2720,7 @@ func TestAMainWorktreeEnsureFailureFailsTheBoot(t *testing.T) {
 
 func TestAJoiningDaemonEnsuresNoMainWorktree(t *testing.T) {
 	// Arrange
-	h := newHarness(t, func(d *Deps, _ *harness) { d.JoiningAddress = "127.0.0.1:41111" })
+	h := newHarness(t, func(d *Deps, _ *harness) { joins(d) })
 
 	// Act
 	if _, err := h.seq.Run(context.Background()); err != nil {
@@ -2772,7 +2844,7 @@ func TestTheBootKeepsALeaseItsOwnLiveOperationHolds(t *testing.T) {
 // the incumbent that spawned it is alive and owns its leases.
 func TestAJoiningBootReleasesNoLease(t *testing.T) {
 	// Arrange
-	h := newFileHarness(t, func(d *Deps, _ *harness) { d.JoiningAddress = "127.0.0.1:41111" })
+	h := newFileHarness(t, func(d *Deps, _ *harness) { joins(d) })
 	ws := h.register(t, t.TempDir(), sessionlock.StateFree)
 	incumbents := h.previousProcessLease(t, ws.ID, wsm.HolderRestart)
 
@@ -2804,6 +2876,24 @@ func TestTheBootFailsWhenAnOrphanLeaseCannotBeReleased(t *testing.T) {
 	// Assert
 	if !errors.Is(err, errBoom) {
 		t.Fatalf("Run = %v, want the release failure", err)
+	}
+}
+
+func TestABootReportsNoLeaseTheStoreDidNotRelease(t *testing.T) {
+	// Arrange
+	h := newFileHarness(t, func(d *Deps, _ *harness) { d.DB = failingRelease{DB: d.DB} })
+	ws := h.register(t, t.TempDir(), sessionlock.StateFree)
+	h.previousProcessLease(t, ws.ID, wsm.HolderRestart)
+
+	// Act
+	report, err := h.seq.Run(context.Background())
+
+	// Assert
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if len(report.OrphanLeases) != 0 || h.hasRecord("error", "daemon.boot.orphan_leases") {
+		t.Fatalf("released leases = %+v, want none reported", report.OrphanLeases)
 	}
 }
 
@@ -2857,7 +2947,7 @@ func TestABootAloneReleasesTheServingRowsOfGoneDaemons(t *testing.T) {
 func TestAJoiningBootReleasesNoServingRow(t *testing.T) {
 	// Arrange
 	ctx := context.Background()
-	h := newHarness(t, func(d *Deps, _ *harness) { d.JoiningAddress = "127.0.0.1:41111" })
+	h := newHarness(t, func(d *Deps, _ *harness) { joins(d) })
 	ws := h.registerNeverStarted(t, t.TempDir(), sessionlock.StateFree)
 	incumbent := wsm.NewInstanceID()
 	if err := h.db.ClaimServing(ctx, ws.ID, incumbent); err != nil {
@@ -3140,7 +3230,7 @@ func TestAThreadOpenFailureFailsTheBoot(t *testing.T) {
 
 func TestAJoiningDaemonOpensNoThread(t *testing.T) {
 	// Arrange
-	h := newHarness(t, func(d *Deps, _ *harness) { d.JoiningAddress = "127.0.0.1:41111" })
+	h := newHarness(t, func(d *Deps, _ *harness) { joins(d) })
 
 	// Act
 	if _, err := h.seq.Run(context.Background()); err != nil {
@@ -3206,7 +3296,7 @@ func TestAnOwedNukeSweepFailureFailsTheBoot(t *testing.T) {
 // nothing, leaves the owed nukes to the incumbent's next boot.
 func TestAJoiningDaemonFinishesNoOwedNuke(t *testing.T) {
 	// Arrange
-	h := newHarness(t, func(d *Deps, _ *harness) { d.JoiningAddress = "127.0.0.1:41111" })
+	h := newHarness(t, func(d *Deps, _ *harness) { joins(d) })
 
 	// Act
 	if _, err := h.seq.Run(context.Background()); err != nil {
@@ -3327,7 +3417,7 @@ func TestAMovingMovesFailureFailsTheBoot(t *testing.T) {
 // nothing, leaves the moving moves to the incumbent's next boot.
 func TestAJoiningDaemonFinishesNoMovingMove(t *testing.T) {
 	// Arrange
-	h := newHarness(t, func(d *Deps, _ *harness) { d.JoiningAddress = "127.0.0.1:41111" })
+	h := newHarness(t, func(d *Deps, _ *harness) { joins(d) })
 
 	// Act
 	if _, err := h.seq.Run(context.Background()); err != nil {

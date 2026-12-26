@@ -11,6 +11,8 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/lastdaemon"
+	"zettel/daemon/internal/lastdaemon/lastdaemontest"
 	"zettel/daemon/internal/wsm"
 	"zettel/daemon/internal/wsm/wsmtest"
 )
@@ -97,7 +99,10 @@ func TestOnlyAHoldNoRunningDaemonWillReleaseIsReleased(t *testing.T) {
 			if tt.elders {
 				h.c.elderServed = map[ids.WorkspaceID]ids.InstanceID{ws: elderInstance}
 			}
-			of := holdsOf{unserved: tt.unserved}
+			var of holdsOf
+			if tt.unserved {
+				of.gone = lastdaemontest.Last(t, string(selfInstance))
+			}
 			if tt.others {
 				of.only = []ids.WorkspaceID{"another"}
 			}
@@ -131,7 +136,7 @@ func TestAHoldThisDaemonTookIsNeverStranded(t *testing.T) {
 	}
 
 	// Act
-	h.c.releaseStrandedHolds(context.Background(), holdsOf{unserved: true}, nil)
+	h.c.releaseStrandedHolds(context.Background(), holdsOf{gone: lastdaemontest.Last(t, string(selfInstance))}, nil)
 
 	// Assert
 	wantHold(t, h, ws, own.ID)
@@ -179,7 +184,7 @@ func TestATakeoverReleasesTheHoldsLeftOnWhatItServes(t *testing.T) {
 		{name: "beside an older daemon that runs on", opts: func(t *testing.T) []func(*Deps) {
 			running := make(chan struct{})
 			t.Cleanup(func() { close(running) })
-			return []func(*Deps){withElder(running)}
+			return []func(*Deps){withElder(t, running)}
 		}},
 	}
 	for _, tt := range tests {
@@ -203,7 +208,7 @@ func TestATakeoverReleasesTheHoldsLeftOnWhatItServes(t *testing.T) {
 func TestATakeoverLeavesTheHoldsOfARunningOlderDaemon(t *testing.T) {
 	// Arrange
 	running := make(chan struct{})
-	h := newFileHarness(t, withElder(running))
+	h := newFileHarness(t, withElder(t, running))
 	t.Cleanup(func() { close(running) })
 	served, unserved := servedBy(t, h, elderInstance), servedBy(t, h, elderInstance)
 	if err := h.db.ReleaseServing(context.Background(), unserved, elderInstance); err != nil {
@@ -223,7 +228,7 @@ func TestATakeoverLeavesTheHoldsOfARunningOlderDaemon(t *testing.T) {
 func TestTheLastDaemonReleasesAHoldOnAWorkspaceNobodyServesOnceTheLastElderEnds(t *testing.T) {
 	// Arrange
 	ended := make(chan struct{})
-	h := newFileHarness(t, withElder(ended))
+	h := newFileHarness(t, withElder(t, ended))
 	ws := servedBy(t, h, elderInstance)
 	if err := h.db.ReleaseServing(context.Background(), ws, elderInstance); err != nil {
 		t.Fatalf("ReleaseServing: %v", err)
@@ -450,11 +455,11 @@ func TestARelaunchFailsOnAHoldThatIsNotStranded(t *testing.T) {
 // it, as a takeover's own release does beside a relaunch.
 type releasingDB struct{ wsm.DB }
 
-func (d *releasingDB) ReleaseStrandedHold(ctx context.Context, hold ids.LeaseID, daemon ids.InstanceID, unserved bool) (bool, error) {
-	if _, err := d.DB.ReleaseStrandedHold(ctx, hold, daemon, unserved); err != nil {
+func (d *releasingDB) ReleaseStrandedHold(ctx context.Context, hold ids.LeaseID, daemon ids.InstanceID, gone lastdaemon.Departed) (bool, error) {
+	if _, err := d.DB.ReleaseStrandedHold(ctx, hold, daemon, gone); err != nil {
 		return false, err
 	}
-	return d.DB.ReleaseStrandedHold(ctx, hold, daemon, unserved)
+	return d.DB.ReleaseStrandedHold(ctx, hold, daemon, gone)
 }
 
 func TestARelaunchTakesAWorkspaceWhoseStrandedHoldWasReleasedMeanwhile(t *testing.T) {
@@ -568,7 +573,6 @@ func TestARegistrationsClaimLeavesNoHold(t *testing.T) {
 func TestADaemonHandingOverReleasesNoHoldOnAWorkspaceNobodyServes(t *testing.T) {
 	// Arrange: a straggler's adoption runs while the handover begins.
 	h := newFileHarness(t)
-	h.c.deps.AwaitElders = func(context.Context, []string) error { return nil }
 	straggler, _ := h.workspace(t)
 	if err := h.db.ReleaseServing(context.Background(), straggler, selfInstance); err != nil {
 		t.Fatalf("ReleaseServing: %v", err)
@@ -584,7 +588,7 @@ func TestADaemonHandingOverReleasesNoHoldOnAWorkspaceNobodyServes(t *testing.T) 
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		h.c.afterElders([]string{string(elderInstance)}, true, nil)
+		h.c.afterElders(foundBesideElder(t, nil), true, nil)
 	}()
 	<-adopting
 	<-widened
@@ -603,7 +607,7 @@ func TestADaemonHandingOverReleasesNoHoldOnAWorkspaceNobodyServes(t *testing.T) 
 
 	// Act
 	close(finish)
-	awaitRecord(t, h, opAdopt, "this daemon is handing over itself, so the holds left on workspaces nobody serves are the newest daemon's to release")
+	awaitRecord(t, h, opAdopt, "this daemon began handing over itself while it did the last daemon's work, so the rest of it is the newest daemon's")
 
 	// Assert
 	wantServing(t, h, straggler, selfInstance)

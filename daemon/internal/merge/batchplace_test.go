@@ -477,7 +477,7 @@ func TestABatchCutByTheDaemonsExitIsLandedWholeByTheNext(t *testing.T) {
 			}
 
 			// Act
-			if err := b.h.o.Recover(context.Background()); err != nil {
+			if err := b.h.o.Recover(context.Background(), provenLast(t)); err != nil {
 				t.Fatalf("Recover: %v", err)
 			}
 			b.settle(t)

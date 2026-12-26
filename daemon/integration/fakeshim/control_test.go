@@ -94,6 +94,16 @@ func TestParseCommandAcceptsWellFormedOps(t *testing.T) {
 			line: `{"op":"await_agent_watch"}`,
 			want: Command{Op: OpAwaitAgentWatch},
 		},
+		{
+			name: "hold_turns takes no arguments",
+			line: `{"op":"hold_turns"}`,
+			want: Command{Op: OpHoldTurns},
+		},
+		{
+			name: "release_turns takes no arguments",
+			line: `{"op":"release_turns"}`,
+			want: Command{Op: OpReleaseTurns},
+		},
 	}
 
 	for _, tc := range tests {

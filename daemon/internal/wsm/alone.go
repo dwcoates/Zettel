@@ -5,7 +5,10 @@ import (
 	"database/sql"
 	"fmt"
 
+	"zettel/daemon/internal/ctxend"
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/lastdaemon"
+	"zettel/logging/logsite"
 )
 
 // A NEW FORM OF STORED DATA IS WRITTEN ONLY ONCE NO BUILD FROM BEFORE IT CAN
@@ -23,14 +26,11 @@ import (
 // form layout N introduced reads the statement INSIDE its own transaction
 // (readsOnlyFrom) and writes the older form until it reaches N.
 //
-// It is stated by a daemon that knows it is the last (RecordAlone), and that
-// looked for others only AFTER it had stamped the file: a successor once its
-// older daemons have ended, and an ordinary boot once every daemon it finds
-// running has (rollout.StateAlone). No open states it, because an older daemon
-// can open the file between a look made before the stamp and the stamp itself.
-// A daemon that cannot tell states nothing, the older form stands, and the next
-// daemon states it. A file this build creates holds no older form, so it is
-// created with the statement.
+// It is stated by a daemon that holds the proof that it is the last
+// (RecordAlone, package lastdaemon), whose look came AFTER it had stamped the
+// file. No open states it: a boot does once it serves. A daemon with no proof
+// states nothing, the older form stands, and the next daemon states it. A file
+// this build creates holds no older form, so it is created with the statement.
 
 // aloneThroughLayout is the layout that gave the file the statement.
 const aloneThroughLayout = 271
@@ -43,8 +43,8 @@ const aloneThroughDDL = `ALTER TABLE layout ADD COLUMN alone_through INTEGER;`
 const opAlone = "daemon.wsm.alone"
 
 // RecordAlone states that this daemon is the only one on the file: no build
-// from before this one's layout runs on it, and none can open it again. The
-// caller knows it to be so. The statement never goes down: a file that
+// from before this one's layout runs on it, and none can open it again, as
+// LAST proves. The statement never goes down: a file that
 // already states a newer layout keeps it. Once it stands, the Alone latch
 // closes.
 //
@@ -52,7 +52,10 @@ const opAlone = "daemon.wsm.alone"
 // by the stamp's two numbers alone (refuseLayout), so on a file whose last steps
 // are contracts that failed to run, the builds between the stamp and this one
 // can still open it, and the statement stops at the stamp.
-func (s *store) RecordAlone(ctx context.Context) error {
+func (s *store) RecordAlone(ctx context.Context, last lastdaemon.Last) error {
+	if err := s.requireProof(opAlone, last); err != nil {
+		return err
+	}
 	fields := dlog.Context{"path": s.path, "layout": LayoutVersion}
 	if s.ReadOnly() {
 		s.log.Error(opAlone, "a read-only handle was asked to state that this daemon is alone on the file; nothing is stated", withError(fields, ErrReadOnly))
@@ -88,6 +91,23 @@ func (s *store) RecordAlone(ctx context.Context) error {
 	}
 	s.aloneOnce.Do(func() { close(s.alone) })
 	return nil
+}
+
+// AloneRecorder is the part of the state client StateAlone uses.
+type AloneRecorder interface {
+	RecordAlone(ctx context.Context, last lastdaemon.Last) error
+}
+
+// StateAlone has DB state that this daemon is the only one on the file, which
+// LAST proves, for the two that do so once they serve: a boot that found no
+// other daemon, and a takeover whose older daemons have ended. A statement that
+// fails is recorded under OP with FIELDS and changes nothing else: the older
+// forms stand until a later daemon states it.
+func StateAlone(ctx context.Context, db AloneRecorder, last lastdaemon.Last, log dlog.Logger, op string, fields dlog.Context) {
+	if err := db.RecordAlone(ctx, last); err != nil {
+		ctxend.Log(err, log, dlog.LevelInfo, op, logsite.Msg("the daemon's lifetime ended before it stated that it is the only one on the state database; the next daemon states it"),
+			logsite.Msg("could not state that this daemon is the only one on the state database; stored data keeps the forms older builds read until a later daemon states it"), dlog.WithCause(fields, err))
+	}
 }
 
 // Alone answers the latch that closes once THIS handle has stated that its

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/lastdaemon/lastdaemontest"
 )
 
 // dirBehind is where moveBehind moves a workspace.
@@ -148,12 +149,12 @@ func TestAWriteThatCanMoveADirectoryIsFollowed(t *testing.T) {
 			}
 		}},
 		{name: "every other instance's release", write: func(t *testing.T, s *store, ws Workspace, _ InstanceID) {
-			if released, err := s.ReleaseOthersServing(ctx, NewInstanceID()); err != nil || len(released) != 1 {
+			if released, err := s.ReleaseOthersServing(ctx, lastdaemontest.Last(t, string(NewInstanceID()))); err != nil || len(released) != 1 {
 				t.Fatalf("ReleaseOthersServing = %v, %v; want the workspace's row released", released, err)
 			}
 		}},
 		{name: "the release of its instance once that ended", write: func(t *testing.T, s *store, ws Workspace, by InstanceID) {
-			if released, err := s.ReleaseEndedServing(ctx, by); err != nil || len(released) != 1 {
+			if released, err := s.ReleaseEndedServing(ctx, lastdaemontest.Ended(t, string(by))); err != nil || len(released) != 1 {
 				t.Fatalf("ReleaseEndedServing = %v, %v; want the workspace's row released", released, err)
 			}
 		}},

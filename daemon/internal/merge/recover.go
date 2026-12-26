@@ -16,6 +16,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/wsm"
@@ -39,8 +40,17 @@ import (
 // Recover puts back the turns a merge displaced and never resubmitted, then
 // resumes or loudly fails every in-flight merge and re-enqueues the waiting
 // ones.
-func (o *orchestrator) Recover(ctx context.Context) error {
+//
+// IT TAKES THE PROOF THAT THIS DAEMON IS THE LAST. It adopts or releases every
+// merge lease and sweeps every merge worktree the store holds, so beside an
+// older daemon it would take a running merge out from under it. Such a boot
+// takes each merge with its workspace instead (AdoptWorkspace, ReviewQueues).
+func (o *orchestrator) Recover(ctx context.Context, last lastdaemon.Last) error {
 	const op = "daemon.merge.recover"
+	if !last.Proven() {
+		o.deps.Log.Global().Error(op, "refused to recover the merges with no proof that this daemon is the last", nil)
+		return fmt.Errorf("merge: recover the merges: %w", lastdaemon.ErrUnproven)
+	}
 	// THE DISPLACED TURNS GO FIRST, before a recovered merge can be admitted
 	// again: the sweep is then reading a settled set of marks rather than
 	// racing a fresh run's own capture.
@@ -230,10 +240,7 @@ func (o *orchestrator) releaseWaitingRebaseLease(ctx context.Context, repo wsm.R
 	// A RUN OF THIS DAEMON'S OWN holds it while it runs (registerBackground),
 	// and gives it back itself: only a lease no live run here holds is a dead
 	// process's.
-	o.mu.Lock()
-	live := o.runsByWorkspace[ws] != nil
-	o.mu.Unlock()
-	if live {
+	if o.runsHere(ws) {
 		return nil
 	}
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "repo": string(repo), "lease": string(lease.ID),
@@ -586,19 +593,39 @@ func (o *orchestrator) recoverRemediating(ctx context.Context, repo wsm.RepoKey,
 	return nil
 }
 
-// resumedMergeOwns reports whether a displaced turn belongs to a merge this
-// boot resumes: one whose progress record, under the lease still held, names
-// that turn.
+// resumedMergeOwns reports whether a displaced turn is a merge's to put back at
+// its own end: one whose progress record names that turn, and which either
+// still holds the lease the record was written under or waits back in line from
+// its repair, which holds none.
+//
+// IT ONLY READS. The record of a lease that is gone is dropped by the merge's
+// own take-back (loadProgress); dropped here, a merge back in line lost the step
+// it resumes from.
 func (o *orchestrator) resumedMergeOwns(ctx context.Context, t wsm.Turn) (bool, error) {
+	const op = "daemon.merge.recover_displaced"
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(t.Workspace), "turn": string(t.ID)}
 	lease, held, err := o.deps.DB.Lease(ctx, t.Workspace)
 	if err != nil {
+		o.deps.Log.Global().Error(op, "could not read whether a merge holds the workspace of a displaced turn", withField(fields, "error", err.Error()))
 		return false, fmt.Errorf("merge: read the lease of %q: %w", t.Workspace, err)
 	}
-	doc, recorded, err := o.loadProgress(ctx, t.Workspace, lease, held)
-	if err != nil || !recorded {
-		return false, err
+	stored, found, err := o.deps.DB.MergeProgressOf(ctx, t.Workspace)
+	if err != nil {
+		o.deps.Log.Global().Error(op, "could not read the progress of the merge that may put a displaced turn back", withField(fields, "error", err.Error()))
+		return false, fmt.Errorf("merge: read the progress of %q: %w", t.Workspace, err)
 	}
-	return doc.Displaced != nil && doc.Displaced.Turn == string(t.ID), nil
+	if !found {
+		return false, nil
+	}
+	doc, err := decodeProgress(stored)
+	if err != nil {
+		o.deps.Log.Global().Error(op, "the progress record of the merge that may put a displaced turn back will not decode", withField(withField(fields, "lease", string(stored.Lease)), "error", err.Error()))
+		return false, fmt.Errorf("merge: read which turn the merge of %q displaced: %w", t.Workspace, err)
+	}
+	if doc.Displaced == nil || doc.Displaced.Turn != string(t.ID) {
+		return false, nil
+	}
+	return doc.BackInLine || (held && stored.Lease == lease.ID), nil
 }
 
 // sweepTrees removes every scratch tree -- and, unless keepBranch, the branch
@@ -633,6 +660,54 @@ func (o *orchestrator) sweepTrees(ctx context.Context, ws wsm.WorkspaceID, repoD
 	}
 }
 
+// RecoverDisplaced implements Orchestrator: recoverDisplaced for a daemon that
+// became the last one after it began to serve. Each failure is recorded where it
+// happened.
+func (o *orchestrator) RecoverDisplaced(ctx context.Context, last lastdaemon.Last) {
+	if !last.Proven() {
+		o.deps.Log.Global().Error("daemon.merge.recover_displaced", "refused to put back the turns merges displaced with no proof that this daemon is the last",
+			dlog.Context{"error": lastdaemon.ErrUnproven.Error()})
+		return
+	}
+	_ = o.recoverDisplaced(ctx)
+}
+
+// runsHere reports whether a merge runs in WS on this daemon now.
+func (o *orchestrator) runsHere(ws ids.WorkspaceID) bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.runsByWorkspace[ws] != nil
+}
+
+// mergePutsBack reports whether T, a displaced turn, is a merge's to put back at
+// its own end: the merge running here that displaced it, or one that resumes
+// from its record (resumedMergeOwns).
+//
+// A MERGE THAT ONLY RUNS IN T'S WORKSPACE DOES NOT OWN T. One whose first run
+// died before its first record runs again from the start and displaces nothing,
+// so its end puts nothing back.
+//
+// THE RUN IS ASKED BEFORE THE RECORD: a resuming run holds its turn before its
+// record can go.
+func (o *orchestrator) mergePutsBack(ctx context.Context, t wsm.Turn) (bool, error) {
+	defer o.displacements.Lock(t.Workspace)()
+	o.mu.Lock()
+	r := o.runsByWorkspace[t.Workspace]
+	o.mu.Unlock()
+	if r != nil && r.hasDisplaced(t.ID) {
+		return true, nil
+	}
+	return o.resumedMergeOwns(ctx, t)
+}
+
+// hasDisplaced reports whether TURN is the one this run displaced and has still
+// to put back.
+func (r *run) hasDisplaced(turn ids.TurnID) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.displaced != nil && r.displaced.Turn == turn
+}
+
 // recoverDisplaced puts back every turn a merge took the session away from and
 // never resubmitted, EXACTLY ONCE across every boot.
 //
@@ -659,6 +734,9 @@ func (o *orchestrator) sweepTrees(ctx context.Context, ws wsm.WorkspaceID, repoD
 // whose session refuses a turn is not a reason to leave every other user's
 // displaced turn unrecovered. A DURABLE READ OR CLAIM that fails fails the
 // boot, as every other recovery step's does.
+//
+// No merge runs yet at a boot; at a takeover (RecoverDisplaced) this daemon's
+// do, and each keeps the turn it displaced (mergePutsBack).
 func (o *orchestrator) recoverDisplaced(ctx context.Context) error {
 	const op = "daemon.merge.recover_displaced"
 	displaced, err := o.deps.DB.AllDisplacedTurns(ctx)
@@ -673,12 +751,12 @@ func (o *orchestrator) recoverDisplaced(ctx context.Context) error {
 		"turns": len(displaced)})
 	for _, t := range displaced {
 		fields := dlog.Context{dlog.KeyWorkspaceID: string(t.Workspace), "turn": string(t.ID)}
-		// A TURN DISPLACED BY A MERGE THAT RESUMES IS THAT MERGE'S TO PUT BACK,
-		// at its own end, exactly as if the restart had never happened.
-		if owned, err := o.resumedMergeOwns(ctx, t); err != nil {
+		// A TURN DISPLACED BY A MERGE THAT RUNS OR RESUMES IS THAT MERGE'S TO PUT
+		// BACK, at its own end, exactly as if the restart had never happened.
+		if owned, err := o.mergePutsBack(ctx, t); err != nil {
 			return err
 		} else if owned {
-			o.deps.Log.Global().Debug(op, "a displaced turn waits for the resumed merge that displaced it", fields)
+			o.deps.Log.Global().Debug(op, "a displaced turn waits for the merge that displaced it", fields)
 			continue
 		}
 		again := wsm.NewTurnID()

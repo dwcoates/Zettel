@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/lastdaemon"
 	"zettel/logging/logsite"
 )
 
@@ -207,35 +208,33 @@ type ServingRelease struct {
 }
 
 // ReleaseOthersServing clears every serving row naming an instance other
-// than daemon, in one transaction, and answers the rows it cleared.
+// than the daemon LAST names, in one transaction, and answers the rows it
+// cleared.
 //
-// IT IS FOR THE ONE DAEMON ON THE HOST: a daemon that boots holding the boot
-// claim and joins no handover runs alone, so every other instance a row names
+// IT IS FOR THE LAST DAEMON, as LAST proves: every other instance a row names
 // is gone and serves nothing. A row left naming one made the next handover's
 // successor refuse the workspace's page calls (2026-12-22, fb8cff6ef3444e8b:
 // its row named a9ed572f9cb44eb9, which had died with the host).
-func (s *store) ReleaseOthersServing(ctx context.Context, daemon InstanceID) ([]ServingRelease, error) {
+func (s *store) ReleaseOthersServing(ctx context.Context, last lastdaemon.Last) ([]ServingRelease, error) {
 	const op = "daemon.wsm.release_others_serving"
-	fields := dlog.Context{"instance": string(daemon)}
-	if err := s.requireInstance(op, fields, daemon, logsite.Msg("refused a release of the other instances' serving rows with no instance")); err != nil {
+	if err := s.requireProof(op, last); err != nil {
 		return nil, err
 	}
-	return s.releaseServingWhere(ctx, op, fields, servedByOther, daemon)
+	return s.releaseServingWhere(ctx, op, dlog.Context{"instance": last.Instance()}, servedByOther, InstanceID(last.Instance()))
 }
 
-// ReleaseEndedServing clears every serving row naming ENDED, a daemon instance
-// that no longer runs, in one transaction, and answers the rows it cleared.
+// ReleaseEndedServing clears every serving row naming the daemon ENDED proves
+// gone, in one transaction, and answers the rows it cleared.
 //
 // IT IS FOR A DAEMON THAT DOES NOT RUN ALONE: ReleaseOthersServing would clear
 // the rows of the other daemons still running, so each ended one's are cleared
 // by its name.
-func (s *store) ReleaseEndedServing(ctx context.Context, ended InstanceID) ([]ServingRelease, error) {
+func (s *store) ReleaseEndedServing(ctx context.Context, ended lastdaemon.Ended) ([]ServingRelease, error) {
 	const op = "daemon.wsm.release_ended_serving"
-	fields := dlog.Context{"instance": string(ended)}
-	if err := s.requireInstance(op, fields, ended, logsite.Msg("refused a release of an ended daemon's serving rows with no instance")); err != nil {
+	if err := s.requireProof(op, ended); err != nil {
 		return nil, err
 	}
-	return s.releaseServingWhere(ctx, op, fields, servedByNamed, ended)
+	return s.releaseServingWhere(ctx, op, dlog.Context{"instance": ended.Instance()}, servedByNamed, InstanceID(ended.Instance()))
 }
 
 // The two sets of serving rows a release clears, each a condition taking one

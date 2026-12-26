@@ -7,6 +7,10 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/lastdaemon"
+	"zettel/daemon/internal/lastdaemon/lastdaemontest"
 )
 
 // statedAlone answers the layout the file at PATH says a daemon was last alone
@@ -89,7 +93,7 @@ func TestRecordAloneAfterATakeoverStatesItOnce(t *testing.T) {
 
 	// Act
 	for range 2 {
-		if err := db.RecordAlone(context.Background()); err != nil {
+		if err := db.RecordAlone(context.Background(), lastdaemontest.Last(t, "self")); err != nil {
 			t.Fatalf("RecordAlone: %v", err)
 		}
 	}
@@ -106,7 +110,7 @@ func TestRecordAloneNeverLowersTheStatement(t *testing.T) {
 	execRaw(t, s.path, `UPDATE layout SET alone_through = ?`, LayoutVersion+1)
 
 	// Act
-	err := s.RecordAlone(context.Background())
+	err := s.RecordAlone(context.Background(), lastdaemontest.Last(t, "self"))
 
 	// Assert
 	if got := statedAlone(t, s.path); err != nil || got != LayoutVersion+1 {
@@ -119,7 +123,7 @@ func TestRecordAloneOnAReadOnlyHandleIsRefused(t *testing.T) {
 	ro, _, log := readOnlyDurableStore(t)
 
 	// Act
-	err := ro.RecordAlone(context.Background())
+	err := ro.RecordAlone(context.Background(), lastdaemontest.Last(t, "self"))
 
 	// Assert
 	if !errors.Is(err, ErrReadOnly) || latched(ro.Alone()) {
@@ -141,7 +145,7 @@ func TestRecordAloneThatFailsLeavesTheLatchOpen(t *testing.T) {
 	execRaw(t, path, `CREATE TRIGGER refuse_stamp BEFORE UPDATE ON layout BEGIN SELECT RAISE(ABORT, 'no room'); END`)
 
 	// Act
-	err = db.RecordAlone(context.Background())
+	err = db.RecordAlone(context.Background(), lastdaemontest.Last(t, "self"))
 
 	// Assert
 	if err == nil || latched(db.Alone()) {
@@ -168,7 +172,7 @@ func TestRecordAloneStatesNoMoreThanTheStampRefuses(t *testing.T) {
 			execRaw(t, s.path, `UPDATE layout SET version = ?, additive_through = ?, alone_through = NULL`, tt.version, tt.additiveThrough)
 
 			// Act
-			err := s.RecordAlone(context.Background())
+			err := s.RecordAlone(context.Background(), lastdaemontest.Last(t, "self"))
 
 			// Assert
 			if got := statedAlone(t, s.path); err != nil || got != tt.want {
@@ -234,5 +238,48 @@ func TestAnOlderBuildRefusesANewerFileAndLeavesItUntouched(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// aloneAnswer is a state client whose statement that its daemon is alone
+// answers err.
+type aloneAnswer struct{ err error }
+
+func (a aloneAnswer) RecordAlone(context.Context, lastdaemon.Last) error { return a.err }
+
+func TestStateAloneRecordsWhyItCouldNotBeStated(t *testing.T) {
+	tests := []struct {
+		name string
+		err  error
+		// wantLevel is the level of the one record written, "" for none.
+		wantLevel, wantMessage string
+	}{
+		{name: "a statement made is the store's to record"},
+		{name: "a failure is an error", err: errors.New("disk full"),
+			wantLevel: dlog.LevelError, wantMessage: "could not state that this daemon is the only one"},
+		{name: "one the exit cut is no fault", err: context.Canceled,
+			wantLevel: dlog.LevelInfo, wantMessage: "the daemon's lifetime ended before it stated"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			log := dlog.NewTestLogger()
+
+			// Act
+			StateAlone(context.Background(), aloneAnswer{err: tt.err}, lastdaemontest.Last(t, "self"), log, "daemon.test.alone", dlog.Context{"asked_by": "test"})
+
+			// Assert
+			records := log.Records()
+			if tt.wantLevel == "" {
+				if len(records) != 0 {
+					t.Fatalf("records = %+v, want none", records)
+				}
+				return
+			}
+			if len(records) != 1 || records[0].Level != tt.wantLevel || records[0].Operation != "daemon.test.alone" ||
+				records[0].Context["asked_by"] != "test" || !strings.Contains(records[0].Message, tt.wantMessage) {
+				t.Fatalf("records = %+v, want one %s of the caller's operation and fields saying %q", records, tt.wantLevel, tt.wantMessage)
+			}
+		})
 	}
 }

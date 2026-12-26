@@ -17,6 +17,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -33,7 +34,7 @@ func TestRecoverReEnqueuesWaitingMergesInOrder(t *testing.T) {
 	}
 
 	// Act.
-	if err := h.o.Recover(context.Background()); err != nil {
+	if err := h.o.Recover(context.Background(), provenLast(t)); err != nil {
 		t.Fatalf("Recover failed: %v", err)
 	}
 
@@ -43,6 +44,30 @@ func TestRecoverReEnqueuesWaitingMergesInOrder(t *testing.T) {
 		if entry.Workspace != order[i] {
 			t.Fatalf("after recovery the queue is %+v, want %v", entries, order)
 		}
+	}
+}
+
+// TestRecoverRefusesNoProofThatThisDaemonIsTheLast pins that a boot with an
+// older daemon beside it can recover nothing: that daemon still runs the merges
+// the store holds.
+func TestRecoverRefusesNoProofThatThisDaemonIsTheLast(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	enqueue(t, h)
+	leaveLease(h, staleRebaseLease)
+
+	// Act.
+	err := h.o.Recover(context.Background(), lastdaemon.Last{})
+
+	// Assert.
+	if !errors.Is(err, lastdaemon.ErrUnproven) {
+		t.Fatalf("Recover = %v, want ErrUnproven", err)
+	}
+	if _, held, leaseErr := h.db.Lease(context.Background(), theWorkspace); leaseErr != nil || !held {
+		t.Fatalf("the merge's lease stands = %v (%v), want it untouched", held, leaseErr)
+	}
+	if _, recorded := h.recordFor("error", "daemon.merge.recover"); !recorded {
+		t.Fatal("the refusal was not recorded at ERROR")
 	}
 }
 
@@ -56,7 +81,7 @@ func TestRecoverResumesAnInFlightMergeOverACleanTarget(t *testing.T) {
 	h.git.clean = true
 
 	// Act.
-	if err := h.o.Recover(context.Background()); err != nil {
+	if err := h.o.Recover(context.Background(), provenLast(t)); err != nil {
 		t.Fatalf("Recover failed: %v", err)
 	}
 
@@ -80,7 +105,7 @@ func TestRecoverReleasesTheStuckLease(t *testing.T) {
 	interruptMerge(t, h)
 
 	// Act.
-	if err := h.o.Recover(context.Background()); err != nil {
+	if err := h.o.Recover(context.Background(), provenLast(t)); err != nil {
 		t.Fatalf("Recover failed: %v", err)
 	}
 
@@ -104,7 +129,7 @@ func TestRecoverRequeuesARecordlessMergeWhateverItsTargetHolds(t *testing.T) {
 	h.git.clean = false
 
 	// Act.
-	if err := h.o.Recover(context.Background()); err != nil {
+	if err := h.o.Recover(context.Background(), provenLast(t)); err != nil {
 		t.Fatalf("Recover failed: %v", err)
 	}
 
@@ -123,7 +148,7 @@ func TestRecoverNeverReadsTheTargetsStatus(t *testing.T) {
 	interruptMerge(t, h)
 
 	// Act.
-	if err := h.o.Recover(context.Background()); err != nil {
+	if err := h.o.Recover(context.Background(), provenLast(t)); err != nil {
 		t.Fatalf("Recover failed: %v", err)
 	}
 
@@ -145,7 +170,7 @@ func TestRecoverLoudlyFailsWhenTheGeometryIsGone(t *testing.T) {
 	h.db.mu.Unlock()
 
 	// Act.
-	if err := h.o.Recover(context.Background()); err != nil {
+	if err := h.o.Recover(context.Background(), provenLast(t)); err != nil {
 		t.Fatalf("Recover failed: %v", err)
 	}
 
@@ -167,7 +192,7 @@ func TestRecoverNeverLeavesAMergeInFlight(t *testing.T) {
 	h.git.clean = false
 
 	// Act.
-	if err := h.o.Recover(context.Background()); err != nil {
+	if err := h.o.Recover(context.Background(), provenLast(t)); err != nil {
 		t.Fatalf("Recover failed: %v", err)
 	}
 
@@ -219,7 +244,7 @@ func TestRecoverRefusesACorruptCreationJobRatherThanFailingTheMerge(t *testing.T
 	h.db.mu.Unlock()
 
 	// Act.
-	err := h.o.Recover(context.Background())
+	err := h.o.Recover(context.Background(), provenLast(t))
 
 	// Assert.
 	if err == nil {
@@ -263,7 +288,7 @@ func TestRecoverAbandonsAWaitingMergeItCannotRequeueWithTheShutdownAsTheCause(t 
 	}
 
 	// Act.
-	if err := fresh.Recover(context.Background()); err != nil {
+	if err := fresh.Recover(context.Background(), provenLast(t)); err != nil {
 		t.Fatalf("Recover failed: %v", err)
 	}
 
@@ -288,7 +313,7 @@ func TestRecoverTakesAnUnrequeueableMergeOffItsQueue(t *testing.T) {
 	}
 
 	// Act.
-	if err := fresh.Recover(context.Background()); err != nil {
+	if err := fresh.Recover(context.Background(), provenLast(t)); err != nil {
 		t.Fatalf("Recover failed: %v", err)
 	}
 
@@ -315,7 +340,7 @@ func TestRecoverRefusesTheBootWhenAWaitingMergesJobRowWillNotDecode(t *testing.T
 	}
 
 	// Act.
-	recoverErr := fresh.Recover(context.Background())
+	recoverErr := fresh.Recover(context.Background(), provenLast(t))
 
 	// Assert.
 	var decodeErr *wsm.DecodeError
@@ -336,7 +361,7 @@ func TestRecoverResubmitsATurnAMergeDisplacedAndNeverPutBack(t *testing.T) {
 	h.displaceTurn("carry on with the refactor")
 
 	// Act.
-	if err := h.o.Recover(context.Background()); err != nil {
+	if err := h.o.Recover(context.Background(), provenLast(t)); err != nil {
 		t.Fatalf("Recover failed: %v", err)
 	}
 
@@ -355,7 +380,7 @@ func TestRecoverResubmitsTheDisplacedTurnsOwnText(t *testing.T) {
 	h.displaceTurn(text)
 
 	// Act.
-	if err := h.o.Recover(context.Background()); err != nil {
+	if err := h.o.Recover(context.Background(), provenLast(t)); err != nil {
 		t.Fatalf("Recover failed: %v", err)
 	}
 
@@ -377,7 +402,7 @@ func TestASecondBootDoesNotResubmitADisplacedTurnAgain(t *testing.T) {
 	// Arrange: one displaced turn, already recovered by a first boot.
 	h := newHarness(t)
 	h.displaceTurn("carry on with the refactor")
-	if err := h.o.Recover(context.Background()); err != nil {
+	if err := h.o.Recover(context.Background(), provenLast(t)); err != nil {
 		t.Fatalf("the first Recover failed: %v", err)
 	}
 
@@ -386,7 +411,7 @@ func TestASecondBootDoesNotResubmitADisplacedTurnAgain(t *testing.T) {
 	if err != nil {
 		t.Fatalf("building the successor: %v", err)
 	}
-	if err := second.Recover(context.Background()); err != nil {
+	if err := second.Recover(context.Background(), provenLast(t)); err != nil {
 		t.Fatalf("the second Recover failed: %v", err)
 	}
 
@@ -406,7 +431,7 @@ func TestRecoverClaimsADisplacedTurnEvenWhenTheResubmissionFails(t *testing.T) {
 	h.queue.err = errors.New("the session is gone")
 
 	// Act.
-	if err := h.o.Recover(context.Background()); err != nil {
+	if err := h.o.Recover(context.Background(), provenLast(t)); err != nil {
 		t.Fatalf("Recover failed: %v", err)
 	}
 
@@ -418,6 +443,215 @@ func TestRecoverClaimsADisplacedTurnEvenWhenTheResubmissionFails(t *testing.T) {
 	}
 }
 
+// deadMergeOf leaves theWorkspace the record of a dead merge that displaced
+// TURN, shaped by MUTATE, under a lease that stands when HELD.
+func deadMergeOf(t *testing.T, h *harness, turn wsm.TurnID, held bool, mutate func(*progressDoc)) {
+	t.Helper()
+	if held {
+		if _, err := h.db.AcquireLeaseAs(context.Background(), theWorkspace, deadLease, wsm.HolderMerge, wsm.PolicyHold); err != nil {
+			t.Fatalf("taking the lease: %v", err)
+		}
+	}
+	doc := progressDoc{Version: progressVersion, Displaced: &displacedDoc{Turn: string(turn), Text: "hi"}}
+	if mutate != nil {
+		mutate(&doc)
+	}
+	putDeadProgress(t, h, doc)
+}
+
+// A DAEMON THAT BECAME THE LAST ONE WHILE IT SERVED puts back only the turns no
+// merge will: the one that displaced a turn, running here or resuming from its
+// record, owns it.
+func TestADisplacedTurnIsPutBackOnlyWhenNoMergeWill(t *testing.T) {
+	tests := []struct {
+		name    string
+		arrange func(t *testing.T, h *harness, turn wsm.TurnID)
+		want    int
+	}{
+		{name: "no merge has a record", arrange: func(*testing.T, *harness, wsm.TurnID) {}, want: 1},
+		{name: "a merge running here displaced it", arrange: func(t *testing.T, h *harness, turn wsm.TurnID) {
+			liveRun(t, h, theWorkspace).displaced = &Displaced{Turn: turn}
+		}},
+		{name: "a merge running here displaced none", arrange: func(t *testing.T, h *harness, _ wsm.TurnID) {
+			liveRun(t, h, theWorkspace)
+		}, want: 1},
+		{name: "a merge running here displaced another turn", arrange: func(t *testing.T, h *harness, _ wsm.TurnID) {
+			liveRun(t, h, theWorkspace).displaced = &Displaced{Turn: "another-turn"}
+		}, want: 1},
+		{name: "a dead merge that still holds its lease resumes", arrange: func(t *testing.T, h *harness, turn wsm.TurnID) {
+			deadMergeOf(t, h, turn, true, nil)
+		}},
+		{name: "a dead merge back in line holds no lease and resumes", arrange: func(t *testing.T, h *harness, turn wsm.TurnID) {
+			deadMergeOf(t, h, turn, false, func(d *progressDoc) { d.BackInLine = true })
+		}},
+		{name: "a dead merge whose lease is gone never resumes", arrange: func(t *testing.T, h *harness, turn wsm.TurnID) {
+			deadMergeOf(t, h, turn, false, nil)
+		}, want: 1},
+		{name: "the dead merge displaced another turn", arrange: func(t *testing.T, h *harness, _ wsm.TurnID) {
+			deadMergeOf(t, h, "another-turn", true, nil)
+		}, want: 1},
+		{name: "the dead merge displaced none", arrange: func(t *testing.T, h *harness, turn wsm.TurnID) {
+			deadMergeOf(t, h, turn, true, func(d *progressDoc) { d.Displaced = nil })
+		}, want: 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t)
+			h.displaceTurn("carry on with the refactor")
+			tt.arrange(t, h, h.displaced.Turn)
+			_, recorded, _ := h.db.MergeProgressOf(context.Background(), theWorkspace)
+
+			// Act.
+			h.o.RecoverDisplaced(context.Background(), provenLast(t))
+
+			// Assert.
+			if n := h.queue.countOrigin(conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_DISPLACED_TURN_RESUME); n != tt.want {
+				t.Fatalf("the displaced turn was resubmitted %d times, want %d", n, tt.want)
+			}
+			if _, still, _ := h.db.MergeProgressOf(context.Background(), theWorkspace); still != recorded {
+				t.Fatalf("the merge's record stands = %v, want it left as it was, %v", still, recorded)
+			}
+		})
+	}
+}
+
+func TestDisplacedTurnsArePutBackOnlyOnAProof(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	h.displaceTurn("carry on with the refactor")
+
+	// Act.
+	h.o.RecoverDisplaced(context.Background(), lastdaemon.Last{})
+
+	// Assert.
+	if n := h.queue.countOrigin(conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_DISPLACED_TURN_RESUME); n != 0 {
+		t.Fatalf("the displaced turn was resubmitted %d times, want none", n)
+	}
+	if rec, found := recordWith(h, "error", "daemon.merge.recover_displaced"); !found || !strings.Contains(rec.Message, "no proof") || rec.Context["error"] != lastdaemon.ErrUnproven.Error() {
+		t.Fatalf("record = %+v (%v), want the refusal at ERROR", rec, found)
+	}
+}
+
+// A MERGE THAT CANNOT BE READ MAY OWN THE TURN, so the turn is not put back.
+func TestADisplacedTurnWhoseMergeCannotBeReadIsLeftAndRecorded(t *testing.T) {
+	unreadable := errors.New("disk I/O error")
+	tests := []struct {
+		name    string
+		arrange func(t *testing.T, h *harness, turn wsm.TurnID)
+		message string
+	}{
+		{name: "the lease", arrange: func(_ *testing.T, h *harness, _ wsm.TurnID) { h.db.leaseReadErr = unreadable },
+			message: "could not read whether a merge holds the workspace of a displaced turn"},
+		{name: "the progress record", arrange: func(_ *testing.T, h *harness, _ wsm.TurnID) { h.db.progressReadErr = unreadable },
+			message: "could not read the progress of the merge that may put a displaced turn back"},
+		{name: "a record that will not decode", arrange: func(t *testing.T, h *harness, turn wsm.TurnID) {
+			deadMergeOf(t, h, turn, true, func(d *progressDoc) { d.Version = progressVersion + 1 })
+		}, message: "the progress record of the merge that may put a displaced turn back will not decode"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t)
+			h.displaceTurn("carry on with the refactor")
+			tt.arrange(t, h, h.displaced.Turn)
+
+			// Act.
+			h.o.RecoverDisplaced(context.Background(), provenLast(t))
+
+			// Assert.
+			if rec, found := recordWith(h, "error", "daemon.merge.recover_displaced"); !found || rec.Message != tt.message || rec.Context["workspace"] != string(theWorkspace) {
+				t.Fatalf("record = %+v (%v), want %q at ERROR", rec, found, tt.message)
+			}
+			if len(h.db.retired) != 0 || len(h.queue.submissions) != 0 {
+				t.Fatalf("claimed %v and submitted %+v, want the turn left marked", h.db.retired, h.queue.submissions)
+			}
+		})
+	}
+}
+
+// judgedDB is a state database that says when the recovery reads whose lease
+// holds a displaced turn's workspace.
+type judgedDB struct {
+	wsm.DB
+	judging func()
+}
+
+func (d judgedDB) Lease(ctx context.Context, ws wsm.WorkspaceID) (wsm.Lease, bool, error) {
+	d.judging()
+	return d.DB.Lease(ctx, ws)
+}
+
+// A RUN'S CAPTURE OF A TURN AND THE RECOVERY'S JUDGMENT OF IT NEVER OVERLAP: the
+// turn's mark is durable before the run can hold the turn, so a judgment between
+// the two would put back a turn the run also puts back.
+func TestACaptureAndTheJudgmentOfWhoseATurnIsTakeTurns(t *testing.T) {
+	tests := []struct {
+		name string
+		act  func(t *testing.T, h *harness, during func())
+	}{
+		{name: "the capture", act: func(t *testing.T, h *harness, during func()) {
+			r := liveRun(t, h, theWorkspace)
+			capture := h.o.deps.CaptureDisplaced
+			h.o.deps.CaptureDisplaced = func(ctx context.Context, ws ids.WorkspaceID) (Displaced, bool, error) {
+				during()
+				return capture(ctx, ws)
+			}
+			if err := r.captureDisplaced(context.Background()); err != nil {
+				t.Fatalf("captureDisplaced: %v", err)
+			}
+			if !r.hasDisplaced(h.displaced.Turn) {
+				t.Fatal("the run does not hold the turn it captured")
+			}
+		}},
+		{name: "the judgment", act: func(t *testing.T, h *harness, during func()) {
+			h.o.deps.DB = judgedDB{DB: h.o.deps.DB, judging: during}
+			h.o.RecoverDisplaced(context.Background(), provenLast(t))
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t)
+			h.displaceTurn("carry on with the refactor")
+			ran, free := false, false
+			lock := h.o.displacements.For(theWorkspace)
+
+			// Act.
+			tt.act(t, h, func() {
+				ran = true
+				if lock.TryLock() {
+					free = true
+					lock.Unlock()
+				}
+			})
+
+			// Assert.
+			if !ran || free {
+				t.Fatalf("ran %v with the workspace's displacements free %v, want them held", ran, free)
+			}
+		})
+	}
+}
+
+func TestACaptureThatFailsLeavesTheRunNoTurn(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	failed := errors.New("the turn would not end")
+	r := liveRun(t, h, theWorkspace)
+	h.o.deps.CaptureDisplaced = func(context.Context, ids.WorkspaceID) (Displaced, bool, error) {
+		return Displaced{Turn: "half"}, true, failed
+	}
+
+	// Act.
+	err := r.captureDisplaced(context.Background())
+
+	// Assert.
+	if !errors.Is(err, failed) || r.hasDisplaced("half") {
+		t.Fatalf("captureDisplaced = %v, held %v; want the failure and no turn", err, r.hasDisplaced("half"))
+	}
+}
+
 // TestRecoverWithNoDisplacedTurnsResubmitsNothing covers the ordinary boot,
 // where no merge ever took a turn.
 func TestRecoverWithNoDisplacedTurnsResubmitsNothing(t *testing.T) {
@@ -425,7 +659,7 @@ func TestRecoverWithNoDisplacedTurnsResubmitsNothing(t *testing.T) {
 	h := newHarness(t)
 
 	// Act.
-	if err := h.o.Recover(context.Background()); err != nil {
+	if err := h.o.Recover(context.Background(), provenLast(t)); err != nil {
 		t.Fatalf("Recover failed: %v", err)
 	}
 
@@ -453,7 +687,7 @@ func TestRecoverSweepsTheQueueTreesADeadRunLeft(t *testing.T) {
 	}
 
 	// Act.
-	if err := h.o.Recover(context.Background()); err != nil {
+	if err := h.o.Recover(context.Background(), provenLast(t)); err != nil {
 		t.Fatalf("Recover failed: %v", err)
 	}
 
@@ -475,7 +709,7 @@ func TestRecoverSweepsTheHandoverWorkADeadRunLeft(t *testing.T) {
 	dead := aDeadChecksWork(t, h, string(h.leaseID(t)))
 
 	// Act
-	if err := h.o.Recover(context.Background()); err != nil {
+	if err := h.o.Recover(context.Background(), provenLast(t)); err != nil {
 		t.Fatalf("Recover failed: %v", err)
 	}
 
@@ -496,7 +730,7 @@ func TestRecoverReArmsARequestStillWaitingForItsTurn(t *testing.T) {
 	}
 
 	// Act.
-	if err := h.o.Recover(context.Background()); err != nil {
+	if err := h.o.Recover(context.Background(), provenLast(t)); err != nil {
 		t.Fatalf("Recover: %v", err)
 	}
 
@@ -528,7 +762,7 @@ func TestRecoverKeepsAResumedMergesSource(t *testing.T) {
 	interruptMerge(t, h)
 
 	// Act.
-	if err := h.o.Recover(context.Background()); err != nil {
+	if err := h.o.Recover(context.Background(), provenLast(t)); err != nil {
 		t.Fatalf("Recover: %v", err)
 	}
 
@@ -584,7 +818,7 @@ func TestRecoverSweepsTheMergeStateNoQueueEntryNames(t *testing.T) {
 	h := newHarness(t)
 
 	// Act
-	if err := h.o.Recover(context.Background()); err != nil {
+	if err := h.o.Recover(context.Background(), provenLast(t)); err != nil {
 		t.Fatalf("Recover: %v", err)
 	}
 
@@ -600,7 +834,7 @@ func TestRecoverRecordsWhatTheSweepRemoved(t *testing.T) {
 	h.db.swept = wsm.OrphanedMergeState{ProgressRecords: 1, ClosedRounds: []wsm.AbandonedRound{{Lease: "lease-1", Workspace: theWorkspace, Round: 1, Kind: "tests"}}}
 
 	// Act
-	if err := h.o.Recover(context.Background()); err != nil {
+	if err := h.o.Recover(context.Background(), provenLast(t)); err != nil {
 		t.Fatalf("Recover: %v", err)
 	}
 
@@ -635,7 +869,7 @@ func TestRecoverRecordsEachRoundTheSweepSettledWithItsLedgerAndHold(t *testing.T
 			h.db.swept = wsm.OrphanedMergeState{ClosedRounds: []wsm.AbandonedRound{tt.round}}
 
 			// Act
-			if err := h.o.Recover(context.Background()); err != nil {
+			if err := h.o.Recover(context.Background(), provenLast(t)); err != nil {
 				t.Fatalf("Recover: %v", err)
 			}
 
@@ -663,7 +897,7 @@ func TestRecoverGoesOnWhenTheSweepFailsAndSaysSoAtError(t *testing.T) {
 	h.db.sweepErr = errors.New("disk full")
 
 	// Act
-	err := h.o.Recover(context.Background())
+	err := h.o.Recover(context.Background(), provenLast(t))
 
 	// Assert
 	if err != nil {
@@ -684,7 +918,7 @@ func TestRecoverRecordsEachMergeLeaseTheSweepReleasedWithItsWorkspaceAndTellsThe
 	h.db.mu.Unlock()
 
 	// Act.
-	if err := h.o.Recover(context.Background()); err != nil {
+	if err := h.o.Recover(context.Background(), provenLast(t)); err != nil {
 		t.Fatalf("Recover: %v", err)
 	}
 
@@ -771,7 +1005,7 @@ func TestRecoverUnderAPausedQueueRecordsThatTheMergeStaysSuspended(t *testing.T)
 	h.db.mu.Unlock()
 
 	// Act.
-	if err := h.o.Recover(context.Background()); err != nil {
+	if err := h.o.Recover(context.Background(), provenLast(t)); err != nil {
 		t.Fatalf("Recover: %v", err)
 	}
 
@@ -789,7 +1023,7 @@ func TestRecoverUnderARunningQueueRecordsThatTheMergeResumes(t *testing.T) {
 	interruptedAt(t, h, atStep(TabTests, 1))
 
 	// Act.
-	if err := h.o.Recover(context.Background()); err != nil {
+	if err := h.o.Recover(context.Background(), provenLast(t)); err != nil {
 		t.Fatalf("Recover: %v", err)
 	}
 
@@ -810,7 +1044,7 @@ func TestRecoverRefusesTheBootWhenTheQueuesPauseCannotBeRead(t *testing.T) {
 	h.db.mu.Unlock()
 
 	// Act.
-	err := h.o.Recover(context.Background())
+	err := h.o.Recover(context.Background(), provenLast(t))
 
 	// Assert: the boot is refused, recorded, and nothing was taken.
 	if err == nil || !strings.Contains(err.Error(), "database is locked") {
@@ -836,7 +1070,7 @@ func TestRecoverPutsARecordlessHeadBackAtItsOwnPlace(t *testing.T) {
 	interruptMerge(t, h)
 
 	// Act.
-	if err := h.o.Recover(context.Background()); err != nil {
+	if err := h.o.Recover(context.Background(), provenLast(t)); err != nil {
 		t.Fatalf("Recover failed: %v", err)
 	}
 
@@ -866,7 +1100,7 @@ func leaveLease(h *harness, lease wsm.Lease) {
 // a boot's recovery, or a takeover's review of the queues.
 type takeBack struct {
 	name string
-	call func(o *orchestrator) error
+	call func(t *testing.T, o *orchestrator) error
 }
 
 // nothingHanded is a takeover's review with no adoption still handing a
@@ -874,8 +1108,10 @@ type takeBack struct {
 func nothingHanded(ids.WorkspaceID) bool { return false }
 
 var takeBacks = []takeBack{
-	{name: "a boot's recovery", call: func(o *orchestrator) error { return o.Recover(context.Background()) }},
-	{name: "a successor's takeover", call: func(o *orchestrator) error { return o.ReviewQueues(context.Background(), nothingHanded) }},
+	{name: "a boot's recovery", call: func(t *testing.T, o *orchestrator) error {
+		return o.Recover(context.Background(), provenLast(t))
+	}},
+	{name: "a successor's takeover", call: func(_ *testing.T, o *orchestrator) error { return o.ReviewQueues(context.Background(), nothingHanded) }},
 }
 
 // successorOf builds the daemon that takes the harness's queue over from a
@@ -903,7 +1139,7 @@ func TestTakeBackReleasesTheLeaseADeadBackgroundRebaseLeftOnAWaitingMerge(t *tes
 			fresh := successorOf(t, h)
 
 			// Act.
-			if err := tb.call(fresh); err != nil {
+			if err := tb.call(t, fresh); err != nil {
 				t.Fatalf("take-back: %v", err)
 			}
 
@@ -928,7 +1164,7 @@ func TestTakeBackRecordsTheReleasedRebaseLeaseAndTellsTheQueue(t *testing.T) {
 	fresh := successorOf(t, h)
 
 	// Act.
-	if err := fresh.Recover(context.Background()); err != nil {
+	if err := fresh.Recover(context.Background(), provenLast(t)); err != nil {
 		t.Fatalf("Recover: %v", err)
 	}
 
@@ -1043,7 +1279,7 @@ func TestARestartTakesAWaitingReturnerBackToResumeAtItsPlace(t *testing.T) {
 	c.wire(c.h.o)
 
 	// Act
-	if err := c.h.o.Recover(context.Background()); err != nil {
+	if err := c.h.o.Recover(context.Background(), provenLast(t)); err != nil {
 		t.Fatalf("Recover: %v", err)
 	}
 
@@ -1127,7 +1363,7 @@ func TestTakingBackAWaitingSyncMergeAsksForTheParkOfItsSession(t *testing.T) {
 		name string
 		take func(h *harness) error
 	}{
-		{name: "the boot", take: func(h *harness) error { return h.o.Recover(context.Background()) }},
+		{name: "the boot", take: func(h *harness) error { return h.o.Recover(context.Background(), provenLast(t)) }},
 		{name: "a takeover", take: func(h *harness) error { return h.o.AdoptWorkspace(context.Background(), theWorkspace) }},
 	}
 	for _, tt := range tests {
@@ -1162,7 +1398,7 @@ func TestRecoverAsksNoParkForAnAdmittedMerge(t *testing.T) {
 	h.parksAsked()
 
 	// Act.
-	if err := h.o.Recover(context.Background()); err != nil {
+	if err := h.o.Recover(context.Background(), provenLast(t)); err != nil {
 		t.Fatalf("Recover failed: %v", err)
 	}
 

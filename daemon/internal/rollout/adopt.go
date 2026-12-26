@@ -23,6 +23,7 @@ import (
 	"zettel/daemon/internal/hostshortage"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
+	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/rostermirror"
 	"zettel/daemon/internal/sessionlock"
@@ -79,6 +80,21 @@ func (c *controller) Join(ctx context.Context) error {
 	}
 	inflight.Standing(func() { c.awaitIncumbentExit(lifetime) })
 	c.startRosterMirror(lifetime)
+	if c.deps.Beside {
+		// NOTHING HERE WAITS ON THE OLDER DAEMON. Each headless workspace a
+		// manifest it left names is adopted only once that daemon lets it go,
+		// which can take hours: waited on here, the boot would never serve. So
+		// the read runs off this call.
+		//
+		// THE MANIFEST IS READ ONCE. One the older daemon left is there already,
+		// and it writes none for this daemon, which it did not spawn: it hands
+		// each workspace over by announcing it here (AcceptHanded). Watched for,
+		// the next manifest to land would be this daemon's own.
+		carries, stopCarries := c.handoverChanges(lifetime)
+		inflight.Standing(func() { c.followCarries(lifetime, carries, stopCarries) })
+		inflight.Standing(func() { c.joinFromLeftManifest(lifetime) })
+		return nil
+	}
 	// THE CARRY FOLLOWER'S WATCH IS TAKEN BEFORE THE MANIFEST IS READ below,
 	// so a transfer that re-states a workspace after that read is reported to
 	// it, and the read itself is the follower's first look. THE FOLLOWER
@@ -166,6 +182,20 @@ func (c *controller) awaitManifest(ctx context.Context) {
 	}
 }
 
+// joinFromLeftManifest joins from the manifest an older daemon left, when it
+// left one, reading it again only while the host is short of open files. Any
+// other failure is recorded by the read (joinFromManifest).
+func (c *controller) joinFromLeftManifest(ctx context.Context) {
+	found := false
+	if err := hostshortage.Do(ctx, c.deps.Clock, c.log, opJoin, "the left intent manifest's read", func() (err error) {
+		found, err = c.joinFromManifest(ctx)
+		return err
+	}); err != nil {
+		return
+	}
+	c.log.Debug(opJoin, "looked for the intent manifest an older daemon may have left", dlog.Context{"path": c.deps.IntentManifest, "found": found})
+}
+
 // joinFromManifest arms the rendezvous from the intent manifest and adopts
 // every headless workspace. It reports whether a manifest was there to read. Its
 // one failure is that read, before anything is changed; one a host shortage
@@ -181,6 +211,9 @@ func (c *controller) joinFromManifest(ctx context.Context) (bool, error) {
 	}
 	if !found {
 		return false, nil
+	}
+	if c.ownManifest(m) {
+		return true, nil
 	}
 	c.recordForcedTakeover(m.Forced)
 	c.recordDeployTakeover(m)
@@ -587,23 +620,30 @@ func (c *controller) rendezvousSize() int {
 	return len(c.rendezvous)
 }
 
+// ownManifest reports whether this daemon wrote M, which then arms nothing: a
+// daemon is never its own successor. An incumbent that took a refused workspace
+// back still has its manifest on disk, and a participant calling it then
+// re-read that manifest, armed the workspace for a self-adoption, and retried
+// it until the real successor's adoption made it fail (2026-11-24,
+// TestADaemonArmsNothingFromTheManifestItWrote).
+func (c *controller) ownManifest(m Manifest) bool {
+	if m.Daemon != c.deps.Instance {
+		return false
+	}
+	c.log.Debug(opJoin, "the intent manifest is this daemon's own; a daemon adopts nothing from itself", dlog.Context{"workspaces": len(m.Sessions)})
+	return true
+}
+
 // armFromManifest arms the rendezvous from the intent manifest as it stands
-// NOW, adding what is not already armed and touching nothing that is.
-//
-// A MANIFEST THIS DAEMON WROTE ARMS NOTHING: a daemon is never its own
-// successor. An incumbent that took a refused workspace back still has its
-// manifest on disk, and a participant calling it then re-read that manifest,
-// armed the workspace for a self-adoption, and retried it until the real
-// successor's adoption made it fail (2026-11-24,
-// TestADaemonArmsNothingFromTheManifestItWrote). The workspace is served here,
-// and the caller is told no transfer was announced to this daemon.
+// NOW, adding what is not already armed and touching nothing that is. This
+// daemon's own arms nothing (ownManifest): the workspace is served here, and
+// the caller is told no transfer was announced to this daemon.
 func (c *controller) armFromManifest() error {
 	m, found, err := ReadManifest(c.deps.IntentManifest)
 	if err != nil || !found {
 		return err
 	}
-	if m.Daemon == c.deps.Instance {
-		c.log.Debug(opJoin, "the intent manifest is this daemon's own; a daemon adopts nothing from itself", dlog.Context{"workspaces": len(m.Sessions)})
+	if c.ownManifest(m) {
 		return nil
 	}
 	c.recordForcedTakeover(m.Forced)
@@ -1480,7 +1520,15 @@ const advertiseRefusedBound = 30 * time.Second
 // written -- is not the incumbent departing and will not fix itself, so it is
 // an ERROR and nothing is retried. It once retried every failure every 25ms
 // forever.
+//
+// A DAEMON STARTED BESIDE AN OLDER ONE NEVER ADVERTISES HERE. It holds the boot
+// claim already, so nothing would hold this write back until its boot has
+// finished; its takeover writes the address then (awaitIncumbentExit).
 func (c *controller) advertise(ctx context.Context, fields dlog.Context) {
+	if c.deps.Beside {
+		c.log.Debug(opAdopt, "every workspace handed here is owned; this daemon's own takeover writes daemon.addr", fields)
+		return
+	}
 	wrote, err := c.writeDaemonAddrOnce(ctx, fields)
 	if !wrote && err == nil {
 		return
@@ -1563,13 +1611,16 @@ func (c *controller) becomeIncumbent(fields dlog.Context) {
 	// ended left a moment with neither, in which the incumbent still served
 	// and a not_yet_adopted named no address to act on it at (merge gate
 	// 2026-11-19, TestHandoverTransfersAFreeWorkspaceThroughTheAdoptionRendezvous).
-	elders, eldersKnown := c.probeElders(fields)
-	served := c.readElderServed(elders, fields)
+	found := c.lookForElders(fields)
+	last := found.Last()
+	elders, eldersKnown := c.knownElders(found, fields)
+	served, servedKnown := c.readElderServed(elders, fields)
 	c.mu.Lock()
 	was := c.joiningMode
-	if was && len(elders) > 0 {
+	if was && !last.Proven() {
 		c.eldersRunning = true
 		c.holdElderServedLocked(served)
+		c.servedUnknown = !eldersKnown || !servedKnown
 	}
 	c.joiningMode = false
 	if !was {
@@ -1605,16 +1656,21 @@ func (c *controller) becomeIncumbent(fields dlog.Context) {
 	// 2026-11-16): the outgoing daemon yields at the end of its transfer pass
 	// and keeps its holdouts until each is free. What only the last daemon
 	// may do waits for every one of them to end (afterElders).
-	if len(elders) == 0 {
+	if last.Proven() {
+		if promoted {
+			c.releaseDeadLeases(c.lifetime(context.Background()), last, fields)
+		}
 		c.closeEldersGone()
-		c.lastDaemonsDuties(promoted, eldersKnown, &c.stragglerAdoptions, fields)
+		c.lastDaemonsDuties(last, promoted, &c.stragglerAdoptions, fields)
 	} else {
-		c.log.Info(opAdopt, "older daemons still serve workspaces busy on them; this daemon takes over now, and does what only the last daemon may once they have ended",
+		c.log.Info(opAdopt, "older daemons may still serve workspaces busy on them; this daemon takes over now, and does what only the last daemon may once they have ended",
 			dlog.Merge(fields, dlog.Context{"elders": elders}))
-		c.followElders(elders, fields)
+		// WHAT EARLIER DAEMONS LEFT IS MARKED BEFORE ANYTHING CAN REVIEW THE
+		// QUEUES (recovering), which following the elders does.
 		if promoted {
 			c.takeOverEarlierEnded(elders, fields)
 		}
+		c.followElders(elders, fields)
 	}
 	c.bounceStaleAdopted(fields)
 	// THE QUEUES ARE READ AGAIN NOW THAT ONE DAEMON WRITES THEM. While both
@@ -1636,7 +1692,7 @@ func (c *controller) becomeIncumbent(fields dlog.Context) {
 	// THE CREATES THE OUTGOING DAEMON HELD FOR THE NETWORK ARE THIS DAEMON'S
 	// NOW: it is gone, so none of them can run there, and each resumes here on
 	// the network's restoration under its own key and pending ref.
-	if len(elders) == 0 {
+	if last.Proven() {
 		c.recoverQueuedCreates(fields)
 	}
 	// THE LANDING REPORTS THE HANDOVER'S DEPLOY COVERED ARE PAID NOW, after
@@ -1645,9 +1701,15 @@ func (c *controller) becomeIncumbent(fields dlog.Context) {
 	// before it delivers anything queued. So a report reaches its requester on
 	// the build that carries the landing it reports.
 	c.deps.Reports.DeployEnded(c.lifetime(context.Background()), true, nil)
-	c.settleTakeover(promoted, len(elders) == 0, fields)
-	if len(elders) > 0 {
-		inflight.Standing(func() { c.afterElders(elders, promoted, fields) })
+	c.settleTakeover(last, promoted, fields)
+	switch {
+	case last.Proven():
+	case found.Err() != nil:
+		// NO WAIT CAN PROVE IT: the look names no daemon to wait for. It was
+		// recorded at ERROR (lookForElders), and the next daemon looks again.
+		c.settleUndecided("which older daemons still run could not be read", fields)
+	default:
+		inflight.Standing(func() { c.afterElders(found, promoted, fields) })
 	}
 }
 
@@ -1660,36 +1722,37 @@ func (c *controller) reviewQueues(failed logsite.Message, fields dlog.Context) {
 	}
 }
 
-// probeElders answers the daemons older than this one still running, nil
-// when none does or none is wired, and whether that is known. A probe that
-// fails is recorded and read as no elders: the life locks are the only record
-// of them, and the takeover then runs as it always has, but for the one duty
-// that must be certain of it (lastDaemonsDuties).
-func (c *controller) probeElders(fields dlog.Context) (elders []string, known bool) {
-	if c.deps.LiveElders == nil {
-		return nil, true
+// lookForElders takes the takeover's one look for daemons older than this one
+// (package lastdaemon). One a host shortage refused is taken again. Any other
+// failure is recorded and proves nothing: what only the last daemon may do is
+// then the next daemon's.
+//
+// NO LATER LOOK IS TAKEN. Until this takeover settles this daemon has no
+// successor, so no daemon the look finds is one; a later look could find this
+// daemon's own, which waits for this one to end. (A daemon the look finds is
+// older, or another that joined one that has died: package lastdaemon.)
+func (c *controller) lookForElders(fields dlog.Context) lastdaemon.Found {
+	lifetime := c.lifetime(context.Background())
+	var found lastdaemon.Found
+	if err := hostshortage.Do(lifetime, c.deps.Clock, c.log, opAdopt, "the look for older daemons", func() error {
+		found = c.deps.LastDaemon.Look(lifetime, c.deps.DB)
+		return found.Err()
+	}); err != nil {
+		ctxend.Log(err, c.log, dlog.LevelDebug, opAdopt, logsite.Msg("the daemon's lifetime ended while it looked for older daemons"),
+			logsite.Msg("could not read which older daemons still run; the contract steps, orphan recovery and held creates wait for the next daemon"), dlog.WithCause(fields, err))
 	}
-	elders, err := c.deps.LiveElders()
-	if err != nil {
-		c.log.Error(opAdopt, "could not read which older daemons still run; the takeover runs as if none did", dlog.WithCause(fields, err))
-		return nil, false
-	}
-	return elders, true
+	return found
 }
 
 // lastDaemonsDuties is what only the last daemon of a state root may do,
 // run at the takeover when no older daemon runs and otherwise once the last
 // of them has ended (afterElders): the roster mirror stops, the contract
-// steps the join left run, the workspaces no daemon serves are adopted (on
-// WG), the adoptions still in flight are watched to their end (on WG too, so
-// a failed one's merges are handed), and the shims nothing adopted are
-// recovered.
-//
-// KNOWN says the older daemons are known to have ended, rather than unreadable
-// (probeElders). Only then does this daemon state in the file that it is alone
-// on it: stored data then takes forms an older build refuses, which no later
-// start undoes, so an unread elder leaves it to the next daemon.
-func (c *controller) lastDaemonsDuties(promoted, known bool, wg *sync.WaitGroup, fields dlog.Context) {
+// steps the join left run, the moves a dead daemon left part way are finished,
+// the workspaces no daemon serves are adopted (on WG), the adoptions still in
+// flight are watched to their end (on WG too, so a failed one's merges are
+// handed), and the shims nothing adopted are recovered (on WG as well). LAST is
+// the proof, which each of them takes.
+func (c *controller) lastDaemonsDuties(last lastdaemon.Last, promoted bool, wg *sync.WaitGroup, fields dlog.Context) {
 	// THE HANDOVER IS OVER, AND THE MIRROR WITH IT: every row is this
 	// daemon's own from here on.
 	c.stopRosterMirror("no older daemon serves anything; this daemon took over")
@@ -1698,63 +1761,25 @@ func (c *controller) lastDaemonsDuties(promoted, known bool, wg *sync.WaitGroup,
 	// that fails leaves the file as it was, rolled back and recorded by the
 	// store; this daemon serves on the shapes it reads either way.
 	if promoted {
-		if err := c.deps.DB.ApplyContracts(c.lifetime(context.Background())); err != nil {
+		if err := c.deps.DB.ApplyContracts(c.lifetime(context.Background()), last); err != nil {
 			ctxend.Log(err, c.log, dlog.LevelInfo, opAdopt, logsite.Msg("the daemon's lifetime ended before the contract steps the join left were applied; they are applied at the next boot"),
 				logsite.Msg("the contract steps the join left could not be applied; they are applied at the next boot"), dlog.WithCause(fields, err))
 		}
 	}
 	// APART FROM THE CONTRACT STEPS: a file that owes none, or whose step
 	// failed, is this daemon's alone all the same.
-	if promoted && known {
-		c.recordAlone(c.lifetime(context.Background()), opAdopt, fields)
+	if promoted {
+		wsm.StateAlone(c.lifetime(context.Background()), c.deps.DB, last, c.log, opAdopt, fields)
+		// BEFORE ANY ADOPTION BELOW READS A DIRECTORY.
+		c.finishInterruptedMoves(c.lifetime(context.Background()), last, fields)
 	}
-	c.adoptStragglers(wg, fields)
+	c.adoptStragglers(last, wg, fields)
 	if !promoted {
 		c.settleUndecided("the state handle could not be promoted to writing", fields)
 		return
 	}
-	c.releaseGoneServing(fields)
-	c.recoverOrphans(fields)
-}
-
-// recordAlone states in the state database that this daemon is the only one on
-// it, under operation OP. A statement that fails is recorded and changes
-// nothing else.
-func (c *controller) recordAlone(ctx context.Context, op string, fields dlog.Context) {
-	if err := c.deps.DB.RecordAlone(ctx); err != nil {
-		ctxend.Log(err, c.log, dlog.LevelInfo, op, logsite.Msg("the daemon's lifetime ended before it stated that it is the only one on the state database; the next daemon states it"),
-			logsite.Msg("could not state that this daemon is the only one on the state database; stored data keeps the forms older builds read until a later daemon states it"), dlog.WithCause(fields, err))
-	}
-}
-
-// StateAlone states that a fresh boot's daemon is alone on the state database,
-// once every daemon it finds running has ended.
-//
-// A FRESH BOOT CAN HAVE ANOTHER DAEMON BESIDE IT: one that handed over and
-// serves what is busy on it, its successor dead. THE LOOK COMES AFTER THE OPEN,
-// which stamped the file: a daemon takes its life lock before it opens the
-// file, so an older one that opened it before the stamp is found here, and one
-// that comes after is refused by the stamp.
-func (c *controller) StateAlone(ctx context.Context) {
-	const op = "daemon.rollout.state_alone"
-	var elders []string
-	if c.deps.LiveElders != nil {
-		var err error
-		if elders, err = c.deps.LiveElders(); err != nil {
-			c.log.Error(op, "could not read which other daemons run beside this fresh boot; stored data keeps the forms older builds read until a later daemon is known to be alone", dlog.WithCause(nil, err))
-			return
-		}
-	}
-	fields := dlog.Context{"elders": elders}
-	if len(elders) > 0 {
-		c.log.Info(op, "other daemons still run beside this fresh boot; stored data keeps the forms older builds read until they have ended", fields)
-		if err := c.deps.AwaitElders(ctx, elders); err != nil {
-			ctxend.Log(err, c.log, dlog.LevelDebug, op, logsite.Msg("the daemon's lifetime ended while other daemons still ran beside it"),
-				logsite.Msg("could not wait for the other daemons to end; stored data keeps the forms older builds read until a later daemon is known to be alone"), dlog.WithCause(fields, err))
-			return
-		}
-	}
-	c.recordAlone(ctx, op, fields)
+	c.releaseGoneServing(last, fields)
+	c.recoverOrphans(last, wg, fields)
 }
 
 // opReleaseGone is the operation the release of what daemons that no longer
@@ -1773,9 +1798,9 @@ const opReleaseGone = "daemon.rollout.release_gone_serving"
 // watched before the release wakes it (awaitServingRelease), and it claims
 // the row no daemon could otherwise release. A release that fails is
 // recorded and the takeover goes on: the rows stand as they were.
-func (c *controller) releaseGoneServing(fields dlog.Context) {
+func (c *controller) releaseGoneServing(last lastdaemon.Last, fields dlog.Context) {
 	fields = dlog.Merge(fields, dlog.Context{"instance": string(c.deps.Instance)})
-	released, err := c.deps.DB.ReleaseOthersServing(c.lifetime(context.Background()), c.deps.Instance)
+	released, err := c.deps.DB.ReleaseOthersServing(c.lifetime(context.Background()), last)
 	if err != nil {
 		c.log.Error(opReleaseGone, "could not release the serving rows naming daemons that no longer run; the takeover goes on", dlog.WithCause(fields, err))
 		return
@@ -1798,14 +1823,19 @@ func (c *controller) recoverQueuedCreates(fields dlog.Context) {
 	}
 }
 
-// afterElders waits for ELDERS, the older daemons still running at the
+// afterElders waits for the older daemons FOUND names, which still ran at the
 // takeover, to end, then does what only the last daemon may. Each of them
 // moved here every workspace it held, so whatever is still unadopted when
 // the last one ends is a straggler no daemon serves. A wait that fails is
 // recorded, and nothing it guards runs: an older build may still be reading.
-func (c *controller) afterElders(elders []string, promoted bool, fields dlog.Context) {
+func (c *controller) afterElders(found lastdaemon.Found, promoted bool, fields dlog.Context) {
 	lifetime := c.lifetime(context.Background())
-	if err := c.deps.AwaitElders(lifetime, elders); err != nil {
+	elders := found.Living()
+	var last lastdaemon.Last
+	if err := hostshortage.Do(lifetime, c.deps.Clock, c.log, opAdopt, "the wait for the older daemons to end", func() (err error) {
+		last, err = found.AwaitLast(lifetime)
+		return err
+	}); err != nil {
 		if lifetime.Err() != nil {
 			c.log.Debug(opAdopt, "the daemon's lifetime ended while older daemons still ran", fields)
 			return
@@ -1831,8 +1861,11 @@ func (c *controller) afterElders(elders []string, promoted bool, fields dlog.Con
 		c.log.Debug(opAdopt, "the daemon's lifetime ended before it was the last daemon", dlog.WithCause(fields, err))
 		return
 	}
+	if promoted {
+		c.releaseDeadLeases(lifetime, last, fields)
+	}
 	var stragglers sync.WaitGroup
-	c.lastDaemonsDuties(promoted, true, &stragglers, fields)
+	c.lastDaemonsDuties(last, promoted, &stragglers, fields)
 	c.endClaimed()
 	// THE STRAGGLERS JUST MARKED OWNED ARE TOLD TO THE MERGE QUEUE, as the
 	// takeover tells it of the rest (becomeIncumbent): one whose adoption
@@ -1840,22 +1873,25 @@ func (c *controller) afterElders(elders []string, promoted bool, fields dlog.Con
 	c.deps.Merges.ServingWidened(lifetime)
 	c.recoverQueuedCreates(fields)
 	stragglers.Wait()
+	// ADMITTED AGAIN, NOT STILL: a handover that began meanwhile waits for every
+	// claim admitted, while the adoptions just waited out had to be admitted
+	// themselves.
+	if err := c.admitClaims(logsite.Msg("this daemon began handing over itself while it did the last daemon's work, so the rest of it is the newest daemon's"), fields); err != nil {
+		c.log.Debug(opAdopt, "the daemon's lifetime ended before it had done all the last daemon's work", dlog.WithCause(fields, err))
+		return
+	}
+	defer c.endClaimed()
+	if promoted {
+		c.finishAsLast(lifetime, last, fields)
+	}
+	c.endEveryRecovering()
+	// NO MERGE IS ANOTHER DAEMON'S ANY MORE, nor waits on an adoption, so
+	// whatever this one still does not hold is taken up now.
+	c.reviewQueues(logsite.Msg("the merge queues could not be read again once every older daemon had ended; a merge one of them left waits for its queue's next change"), fields)
 	c.mu.Lock()
 	c.eldersRunning = false
 	c.unlock()
 	c.closeEldersGone()
-	if !promoted {
-		return
-	}
-	// ADMITTED AGAIN, because a handover of this daemon's own may have begun
-	// since: its successor may be moving a workspace on, whose row then names
-	// nobody and whose hold is that move's.
-	if err := c.admitClaims(logsite.Msg("this daemon is handing over itself, so the holds left on workspaces nobody serves are the newest daemon's to release"), fields); err != nil {
-		c.log.Debug(opReleaseGone, "the daemon's lifetime ended before it released the holds left on workspaces nobody serves", dlog.WithCause(fields, err))
-		return
-	}
-	defer c.endClaimed()
-	c.releaseStrandedHolds(lifetime, holdsOf{unserved: true}, fields)
 }
 
 // eldersGoneSignalLocked answers the channel that closes once no older
@@ -1909,19 +1945,25 @@ func (c *controller) enterJoiningLocked() {
 // in flight has ended, a failed one's merges handed (adoptStragglers watches
 // each on stragglerAdoptions). Every Add to those counts was
 // made above, on this goroutine, before the join below starts, so the join
-// cannot race an Add. PROMOTED says this daemon writes, so the restart holds
-// other daemons left on what it serves are let go before the latch closes,
-// whatever older daemons run (releaseStrandedHolds); LAST says none does, so
-// those on a workspace nobody serves are too.
-func (c *controller) settleTakeover(promoted, last bool, fields dlog.Context) {
+// cannot race an Add.
+//
+// PROMOTED says this daemon writes, so before the latch closes the last daemon
+// does what is left of its work (finishAsLast), when LAST proves this one is
+// it. Any other lets go of the restart holds other daemons left on what it
+// serves, whatever older daemons run (releaseStrandedHolds).
+func (c *controller) settleTakeover(last lastdaemon.Last, promoted bool, fields dlog.Context) {
 	c.mu.Lock()
 	latch := c.settled
 	c.unlock()
 	inflight.Go(func() {
 		c.stragglerAdoptions.Wait()
 		c.bringUps.Wait()
-		if promoted {
-			c.releaseStrandedHolds(c.lifetime(context.Background()), holdsOf{unserved: last}, fields)
+		switch {
+		case !promoted:
+		case last.Proven():
+			c.finishAsLast(c.lifetime(context.Background()), last, fields)
+		default:
+			c.releaseStrandedHolds(c.lifetime(context.Background()), holdsOf{}, fields)
 		}
 		c.log.Info(opAdopt, "the takeover settled: every adoption and session bring-up it started has finished", fields)
 		close(latch)
@@ -2039,7 +2081,11 @@ func (c *controller) hasHandedMerges(ws ids.WorkspaceID) bool {
 // daemon: WS is one the intent manifest named (joining) and no adoption of it
 // has handed its merges yet (AdoptWorkspace), or an older daemon still serves
 // it (elderServed), whose merges are that daemon's until it moves WS here or
-// lets it go, when the queues are reviewed again (awaitElderRelease). Taken up
+// lets it go, when the queues are reviewed again (awaitElderRelease), or it is
+// one an ended daemon left whose shim is still being adopted (recovering), when
+// that recovery's end hands them (takeOverEnded), or it may be any of an older
+// daemon's because which those are could not be read (servedUnknown), when the
+// review that follows every older daemon's end takes them. Taken up
 // while the older daemon served them, four merges had their workspaces'
 // sessions started here, which was refused, and their prompts were held
 // (2026-12-24T03:47). The takeover's queue review leaves such a
@@ -2051,7 +2097,8 @@ func (c *controller) adoptionHandsMerges(ws ids.WorkspaceID) bool {
 	c.mu.Lock()
 	defer c.unlock()
 	_, elder := c.elderServed[ws]
-	return (elder || c.joining[ws]) && !c.mergesHanded[ws]
+	_, recovering := c.recovering[ws]
+	return (elder || recovering || c.ownerUnknownLocked(ws) || c.joining[ws]) && !c.mergesHanded[ws]
 }
 
 // adoptStragglers takes every workspace that was being handed over but never
@@ -2082,11 +2129,16 @@ func (c *controller) adoptionHandsMerges(ws ids.WorkspaceID) bool {
 // failed straggler adoption does; a run that ended having handed them needs
 // nothing (merge gate, TestAFailedStragglerAdoptionStillHandsTheWorkspacesMerges,
 // whose join-time adoption was still in flight at the takeover).
-func (c *controller) adoptStragglers(wg *sync.WaitGroup, fields dlog.Context) {
+//
+// LAST PROVES THE INCUMBENT GONE, and with it every other daemon.
+func (c *controller) adoptStragglers(last lastdaemon.Last, wg *sync.WaitGroup, fields dlog.Context) {
+	if !c.proven(last, fields) {
+		return
+	}
 	c.mu.Lock()
 	// NO OLDER DAEMON SERVES ANYTHING ANY MORE, so what one served and never
 	// moved is this daemon's too.
-	c.elderServed = nil
+	c.elderServed, c.servedUnknown = nil, false
 	var stragglers []ids.WorkspaceID
 	midAdoption := map[ids.WorkspaceID]*adoptionRun{}
 	if c.owned == nil {

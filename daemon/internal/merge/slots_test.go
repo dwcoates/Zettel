@@ -221,7 +221,7 @@ func TestARestartDrawsAMergeBackInLineWaiting(t *testing.T) {
 	c.wire(c.h.o)
 
 	// Act
-	if err := c.h.o.Recover(context.Background()); err != nil {
+	if err := c.h.o.Recover(context.Background(), provenLast(t)); err != nil {
 		t.Fatalf("Recover: %v", err)
 	}
 

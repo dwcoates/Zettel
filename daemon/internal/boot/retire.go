@@ -35,7 +35,7 @@ import (
 // state, is KEPT and stated at WARN:
 // a live workspace under a repository that is not there is an inconsistency
 // worth seeing, and retiring it would delete what a user can still act on.
-func (s *sequence) retireGoneRepositories(ctx context.Context, log dlog.Logger, report *Report) error {
+func (s lastBoot) retireGoneRepositories(ctx context.Context, log dlog.Logger, report *Report) error {
 	const op = "daemon.boot.retire_gone_repository"
 	repositories, err := s.deps.DB.ListRepositories(ctx)
 	if err != nil {

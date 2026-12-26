@@ -22,6 +22,8 @@ import (
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/hostshortage"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/lastdaemon"
+	"zettel/daemon/internal/lastdaemon/lastdaemontest"
 	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/rostermirror"
 	"zettel/daemon/internal/rostermirror/rostermirrortest"
@@ -1533,6 +1535,25 @@ func TestAdvertiseDoesNotRetryAFailureThatIsNotAHeldClaim(t *testing.T) {
 	}
 }
 
+// A DAEMON BESIDE AN OLDER ONE HOLDS THE BOOT CLAIM FROM ITS START, so an
+// adoption that finished during its boot would write daemon.addr before it can
+// serve what it announces.
+func TestADaemonBesideAnOlderOneDoesNotAdvertiseFromAnAdoption(t *testing.T) {
+	// Arrange
+	h := newHarness(t, func(d *Deps) { d.Beside = true })
+
+	// Act
+	h.c.advertise(context.Background(), nil)
+
+	// Assert
+	if got := h.addrWritesSoFar(); got != 0 {
+		t.Fatalf("daemon.addr written %d times, want none before its own takeover", got)
+	}
+	if !hasRecord(h, opAdopt, "debug", "every workspace handed here is owned; this daemon's own takeover writes daemon.addr") {
+		t.Fatalf("records = %+v, want why nothing was written", records(h.log, opAdopt))
+	}
+}
+
 // TestADaemonStandingDownRecordsThatItPublishedNothing pins the incident of
 // 2026-11-22: a successor whose adoption finished after it began standing
 // down logged "wrote daemon.addr". Its claim refuses (ErrDeparted), and each
@@ -1733,7 +1754,7 @@ func TestAWorkspaceMidAdoptionAtTheTakeoverIsOwnedAtOnce(t *testing.T) {
 	h.c.unlock()
 
 	// Act
-	h.c.adoptStragglers(&h.c.stragglerAdoptions, nil)
+	h.c.adoptStragglers(lastdaemontest.Last(t, string(selfInstance)), &h.c.stragglerAdoptions, nil)
 	// The claimed run ends as driveAdoption ends it, so the takeover's watch
 	// of it ends too.
 	h.c.mu.Lock()
@@ -3406,9 +3427,12 @@ type contractsDB struct {
 	aloneErr error
 }
 
-func (d *contractsDB) RecordAlone(ctx context.Context) error {
+func (d *contractsDB) RecordAlone(_ context.Context, last lastdaemon.Last) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if !last.Proven() {
+		return lastdaemon.ErrUnproven
+	}
 	d.alone++
 	return d.aloneErr
 }
@@ -3420,9 +3444,12 @@ func (d *contractsDB) statedAlone() int {
 	return d.alone
 }
 
-func (d *contractsDB) ApplyContracts(ctx context.Context) error {
+func (d *contractsDB) ApplyContracts(_ context.Context, last lastdaemon.Last) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if !last.Proven() {
+		return lastdaemon.ErrUnproven
+	}
 	d.applied++
 	return d.err
 }
@@ -3467,30 +3494,57 @@ func TestATakeoverWhoseContractStepsFailSaysSoAndGoesOn(t *testing.T) {
 
 // withElder wires one older daemon, "elder", still running at the takeover,
 // which ends when RELEASE closes.
-func withElder(release <-chan struct{}) func(d *Deps) {
-	return withElderNamed(elderInstance, release)
+func withElder(t *testing.T, release <-chan struct{}) func(d *Deps) {
+	t.Helper()
+	return withElderNamed(t, elderInstance, release)
 }
 
 // withElderNamed is withElder for the older daemon ELDER.
-func withElderNamed(elder ids.InstanceID, release <-chan struct{}) func(d *Deps) {
-	return func(d *Deps) {
-		d.LiveElders = func() ([]string, error) { return []string{string(elder)}, nil }
-		d.AwaitElders = func(ctx context.Context, elders []string) error {
+func withElderNamed(t *testing.T, elder ids.InstanceID, release <-chan struct{}) func(d *Deps) {
+	t.Helper()
+	return withLocks(t, lastdaemontest.Locks{
+		LivingFunc: func() ([]string, error) { return []string{string(elder)}, nil },
+		AwaitFunc: func(ctx context.Context, elders []string) error {
 			select {
 			case <-release:
 				return nil
 			case <-ctx.Done():
 				return ctx.Err()
 			}
-		}
+		},
+	})
+}
+
+// withLocks wires the prover over LOCKS.
+func withLocks(t *testing.T, locks lastdaemontest.Locks) func(d *Deps) {
+	t.Helper()
+	return func(d *Deps) { d.LastDaemon = lastdaemontest.Prover(t, string(selfInstance), locks) }
+}
+
+// unreadableLocks are life locks no look can read, whose own questions answer
+// RUNNING.
+func unreadableLocks(running func(string) (bool, error)) lastdaemontest.Locks {
+	return lastdaemontest.Locks{
+		LivingFunc:  func() ([]string, error) { return nil, errors.New("the life locks' directory is unreadable") },
+		RunningFunc: running,
 	}
+}
+
+// foundBesideElder is a look that found one older daemon, whose end WAITED
+// answers.
+func foundBesideElder(t *testing.T, waited error) lastdaemon.Found {
+	t.Helper()
+	return lastdaemontest.Prover(t, string(selfInstance), lastdaemontest.Locks{
+		LivingFunc: func() ([]string, error) { return []string{string(elderInstance)}, nil },
+		AwaitFunc:  func(context.Context, []string) error { return waited },
+	}).Look(context.Background(), lastdaemontest.StampedFile{})
 }
 
 func TestATakeoverWithAnElderRunningDefersWhatOnlyTheLastDaemonMayDo(t *testing.T) {
 	// Arrange
 	release := make(chan struct{})
 	var db *contractsDB
-	h := newHarness(t, withElder(release), func(d *Deps) {
+	h := newHarness(t, withElder(t, release), func(d *Deps) {
 		db = &contractsDB{DB: d.DB}
 		d.DB = db
 	})
@@ -3527,7 +3581,7 @@ func TestATakeoverWithAnElderRunningLeavesItsHoldoutsTheElders(t *testing.T) {
 	// and still serves it, so this daemon's adoption of it waits for the
 	// elder's release.
 	release := make(chan struct{})
-	h := newHarness(t, withElderNamed(previousInstance, release))
+	h := newHarness(t, withElderNamed(t, previousInstance, release))
 	first, _ := joinedWithOneOfTwoServedBy(t, h, previousInstance)
 
 	// Act
@@ -3561,26 +3615,73 @@ func TestATakeoverWithAnElderRunningLeavesItsHoldoutsTheElders(t *testing.T) {
 	}
 }
 
-func TestATakeoverWhoseEldersCannotBeReadRunsAsIfNoneRan(t *testing.T) {
-	// Arrange
-	var db *contractsDB
-	h := newHarness(t, func(d *Deps) {
-		d.LiveElders = func() ([]string, error) { return nil, errors.New("the life locks' directory is unreadable") }
-		db = &contractsDB{DB: d.DB}
+// A LOOK THAT FAILS IS NO PROOF. The takeover once read it as "none runs", and
+// removed what an older build still read.
+func TestATakeoverWhoseEldersCannotBeReadLeavesTheLastDaemonsWork(t *testing.T) {
+	// Arrange: one row names a daemon that ended, one a daemon that runs, and one
+	// a daemon whose own lock cannot be read either.
+	running := func(instance string) (bool, error) {
+		switch ids.InstanceID(instance) {
+		case elderInstance:
+			return true, nil
+		case anotherElder:
+			return false, errors.New("the life lock is unreadable")
+		}
+		return false, nil
+	}
+	locks := unreadableLocks(running)
+	locks.AwaitFunc = func(ctx context.Context, _ []string) error { <-ctx.Done(); return ctx.Err() }
+	lifetime, end := context.WithCancel(context.Background())
+	t.Cleanup(end)
+	db := &contractsDB{}
+	h := newHarness(t, withLocks(t, locks), func(d *Deps) {
+		db.DB = d.DB
 		d.DB = db
+		d.Lifetime = lifetime
 	})
+	ended, live, unread := servedBy(t, h, "a-dead-instance"), servedBy(t, h, elderInstance), servedBy(t, h, anotherElder)
 
 	// Act
 	takeOver(h)
 
 	// Assert
 	db.mu.Lock()
-	defer db.mu.Unlock()
-	if db.applied != 1 {
-		t.Fatalf("contracts applied %d, want once at the takeover", db.applied)
+	applied := db.applied
+	db.mu.Unlock()
+	if applied != 0 || db.statedAlone() != 0 || h.queuedCreates.count() != 0 {
+		t.Fatalf("contracts applied %d, alone stated %d, held creates taken %d; want none without a proof", applied, db.statedAlone(), h.queuedCreates.count())
 	}
-	if !hasRecord(h, opAdopt, "error", "could not read which older daemons still run; the takeover runs as if none did") {
+	if !hasRecord(h, opAdopt, "error", "could not read which older daemons still run; the contract steps, orphan recovery and held creates wait for the next daemon") {
 		t.Fatal("the unreadable elders were not recorded at ERROR")
+	}
+	wantServing(t, h, ended, selfInstance)
+	wantServing(t, h, live, elderInstance)
+	wantServing(t, h, unread, anotherElder)
+	if got := h.c.Standing(live); got != StandingNotYetAdopted {
+		t.Fatalf("standing = %v, want the running daemon's workspace left to it", got)
+	}
+}
+
+func TestALookAHostShortageRefusedIsTakenAgain(t *testing.T) {
+	// Arrange
+	looks := 0
+	h := newHarness(t, withLocks(t, lastdaemontest.Locks{LivingFunc: func() ([]string, error) {
+		if looks++; looks == 1 {
+			return nil, fmt.Errorf("open the life lock: %w", syscall.EMFILE)
+		}
+		return nil, nil
+	}}))
+	done := make(chan lastdaemon.Found, 1)
+
+	// Act
+	go func() { done <- h.c.lookForElders(nil) }()
+	h.clock.awaitArmed(t, hostshortage.Backoff(1))
+	h.clock.Fire(hostshortage.Backoff(1))
+	found := <-done
+
+	// Assert
+	if looks != 2 || !found.Last().Proven() {
+		t.Fatalf("%d looks, proven %v; want the second look's proof", looks, found.Last().Proven())
 	}
 }
 
@@ -3593,9 +3694,7 @@ func TestATakeoverStatesItIsAloneOnlyOnceTheOlderDaemonsAreKnownToHaveEnded(t *t
 	}{
 		{name: "no older daemon runs", elder: func(d *Deps) {}, want: 1},
 		{name: "a contract step fails", elder: func(d *Deps) {}, contractErr: errors.New("rolled back"), want: 1},
-		{name: "whether one runs cannot be read", elder: func(d *Deps) {
-			d.LiveElders = func() ([]string, error) { return nil, errors.New("the life locks' directory is unreadable") }
-		}},
+		{name: "whether one runs cannot be read", elder: withLocks(t, unreadableLocks(nil))},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -3621,7 +3720,7 @@ func TestATakeoverBesideARunningElderDoesNotStateItIsAlone(t *testing.T) {
 	// Arrange
 	release := make(chan struct{})
 	db := &contractsDB{}
-	h := newHarness(t, withElder(release), func(d *Deps) {
+	h := newHarness(t, withElder(t, release), func(d *Deps) {
 		db.DB = d.DB
 		d.DB = db
 	})
@@ -3644,11 +3743,10 @@ func TestAFailedWaitForTheOlderDaemonsDoesNotStateItIsAlone(t *testing.T) {
 	h := newHarness(t, func(d *Deps) {
 		db.DB = d.DB
 		d.DB = db
-		d.AwaitElders = func(context.Context, []string) error { return errors.New("the life lock cannot be watched") }
 	})
 
 	// Act
-	h.c.afterElders([]string{"elder"}, true, nil)
+	h.c.afterElders(foundBesideElder(t, errors.New("the life lock cannot be watched")), true, nil)
 
 	// Assert
 	if got := db.statedAlone(); got != 0 {
@@ -3686,7 +3784,7 @@ func TestADaemonEndingAsItsEldersDoRecordsNoFailure(t *testing.T) {
 			name: "its lifetime ends before the last elder does",
 			end: func(h *harness, cancel context.CancelFunc) {
 				cancel()
-				h.c.afterElders([]string{"elder"}, true, nil)
+				h.c.afterElders(foundBesideElder(t, nil), true, nil)
 			},
 			want: "every older daemon has ended, and so has this daemon's lifetime; the next daemon does what only the last may",
 		},
@@ -3694,7 +3792,7 @@ func TestADaemonEndingAsItsEldersDoRecordsNoFailure(t *testing.T) {
 			name: "its lifetime ends under the contract steps",
 			end: func(h *harness, cancel context.CancelFunc) {
 				cancel()
-				h.c.lastDaemonsDuties(true, true, &sync.WaitGroup{}, nil)
+				h.c.lastDaemonsDuties(lastdaemontest.Last(t, string(selfInstance)), true, &sync.WaitGroup{}, nil)
 			},
 			want: "the daemon's lifetime ended before it stated that it is the only one on the state database; the next daemon states it",
 		},
@@ -3707,7 +3805,6 @@ func TestADaemonEndingAsItsEldersDoRecordsNoFailure(t *testing.T) {
 			h := newHarness(t, func(d *Deps) {
 				d.Lifetime = lifetime
 				d.DB = &contractsDB{DB: d.DB, err: context.Canceled, aloneErr: context.Canceled}
-				d.AwaitElders = func(context.Context, []string) error { return nil }
 			})
 
 			// Act
@@ -3735,7 +3832,7 @@ func TestATakeoverThatDidNotPromoteItsHandleDoesNotStateItIsAlone(t *testing.T) 
 	})
 
 	// Act
-	h.c.lastDaemonsDuties(false, true, &sync.WaitGroup{}, nil)
+	h.c.lastDaemonsDuties(lastdaemontest.Last(t, string(selfInstance)), false, &sync.WaitGroup{}, nil)
 
 	// Assert
 	if got := db.statedAlone(); got != 0 {
@@ -3743,84 +3840,125 @@ func TestATakeoverThatDidNotPromoteItsHandleDoesNotStateItIsAlone(t *testing.T) 
 	}
 }
 
-// --- a fresh boot beside daemons that still run ------------------------------
+// A DAEMON BESIDE AN OLDER ONE JOINS WITHOUT WAITING FOR IT: a manifest left by
+// that daemon names headless workspaces it may not let go for hours.
+func TestAJoinBesideAnOlderDaemonWaitsForNoneOfItsWorkspaces(t *testing.T) {
+	// Arrange
+	lifetime, end := context.WithCancel(context.Background())
+	t.Cleanup(end)
+	h := newHarness(t, func(d *Deps) { d.Beside, d.Lifetime = true, lifetime })
+	ws, _ := h.workspace(t)
+	if err := h.db.ClaimServing(context.Background(), ws, previousInstance); err != nil {
+		t.Fatalf("ClaimServing: %v", err)
+	}
+	writeHandoverManifest(t, h, ws, Participants{})
 
-func TestAFreshBootStatesItIsAloneOnlyOnceNoOtherDaemonRuns(t *testing.T) {
-	unreadable := errors.New("the life locks' directory is unreadable")
+	// Act: the join answers while the older daemon still serves the workspace.
+	err := h.c.Join(context.Background())
+
+	// Assert
+	if err != nil {
+		t.Fatalf("Join: %v", err)
+	}
+	awaitRecord(t, h, opAdopt, "waiting for the incumbent to release serving ownership at freeness")
+	wantServing(t, h, ws, previousInstance)
+	if err := h.db.ReleaseServing(context.Background(), ws, previousInstance); err != nil {
+		t.Fatalf("ReleaseServing: %v", err)
+	}
+	awaitStanding(t, h, ws, StandingOwned)
+}
+
+// THE LEFT MANIFEST IS READ ONCE AND NEVER WATCHED FOR: no older daemon writes
+// one for a daemon it did not spawn, and the next would be this daemon's own.
+func TestAJoinBesideAnOlderDaemonReadsTheLeftManifestOnce(t *testing.T) {
 	tests := []struct {
-		name    string
-		elders  []string
-		readErr error
-		waitErr error
-		want    int
-		// level and record are what the boot says of a wait, none when empty.
-		level, record string
+		name      string
+		arrange   func(t *testing.T, h *harness, ws ids.WorkspaceID)
+		wantArmed int
+		// ended is the record that ends the one read.
+		ended     string
+		wantError bool
 	}{
-		{name: "none runs", want: 1},
-		{name: "one runs and ends", elders: []string{"elder"}, want: 1,
-			level: "info", record: "other daemons still run beside this fresh boot; stored data keeps the forms older builds read until they have ended"},
-		{name: "whether one runs cannot be read", readErr: unreadable,
-			level: "error", record: "could not read which other daemons run beside this fresh boot; stored data keeps the forms older builds read until a later daemon is known to be alone"},
-		{name: "the wait fails", elders: []string{"elder"}, waitErr: errors.New("the life lock cannot be watched"),
-			level: "error", record: "could not wait for the other daemons to end; stored data keeps the forms older builds read until a later daemon is known to be alone"},
-		{name: "this daemon ends first", elders: []string{"elder"}, waitErr: context.Canceled,
-			level: "debug", record: "the daemon's lifetime ended while other daemons still ran beside it"},
+		{name: "none was left", arrange: func(*testing.T, *harness, ids.WorkspaceID) {}, ended: "looked for the intent manifest an older daemon may have left"},
+		{name: "one was left", arrange: func(t *testing.T, h *harness, ws ids.WorkspaceID) {
+			writeHandoverManifest(t, h, ws, Participants{Host: true})
+		}, wantArmed: 1, ended: "looked for the intent manifest an older daemon may have left"},
+		{name: "it cannot be read", arrange: func(_ *testing.T, h *harness, _ ids.WorkspaceID) {
+			h.c.readManifest = func(string) (Manifest, bool, error) { return Manifest{}, false, errFake }
+		}, ended: "could not read the intent manifest", wantError: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			db := &contractsDB{}
-			var waited []string
-			h := newHarness(t, func(d *Deps) {
-				db.DB = d.DB
-				d.DB = db
-				d.LiveElders = func() ([]string, error) { return tt.elders, tt.readErr }
-				d.AwaitElders = func(_ context.Context, elders []string) error {
-					if db.statedAlone() != 0 {
-						t.Error("stated that it is alone before the others had ended")
-					}
-					waited = elders
-					return tt.waitErr
-				}
-			})
+			h := newHarness(t, func(d *Deps) { d.Beside = true })
+			ws, _ := h.workspace(t)
+			tt.arrange(t, h, ws)
 
-			// Act
-			h.c.StateAlone(context.Background())
+			// Act: the read ends, so nothing waits for a manifest to land.
+			err := h.c.Join(context.Background())
 
 			// Assert
-			if got := db.statedAlone(); got != tt.want || !slices.Equal(waited, tt.elders) {
-				t.Fatalf("stated %d times and waited for %v, want %d and %v", got, waited, tt.want, tt.elders)
+			if err != nil {
+				t.Fatalf("Join: %v", err)
 			}
-			if tt.record != "" && !hasRecord(h, "daemon.rollout.state_alone", tt.level, tt.record) {
-				t.Fatalf("records = %+v, want %q at %s", h.log.Records(), tt.record, tt.level)
+			awaitRecord(t, h, opJoin, tt.ended)
+			if got := h.c.rendezvousSize(); got != tt.wantArmed {
+				t.Fatalf("workspaces armed = %d, want %d", got, tt.wantArmed)
+			}
+			if got := loggedErrorWith(h.log, opJoin, "could not read the intent manifest", errFake.Error()); got != tt.wantError {
+				t.Fatalf("recorded the failed read = %v, want %v", got, tt.wantError)
 			}
 		})
 	}
 }
 
-func TestAFreshBootThatCannotStateItIsAloneSaysWhy(t *testing.T) {
-	tests := []struct {
-		name, level, record string
-		err                 error
-	}{
-		{name: "the write fails", err: errors.New("database is locked"), level: "error",
-			record: "could not state that this daemon is the only one on the state database; stored data keeps the forms older builds read until a later daemon states it"},
-		{name: "the daemon ends", err: context.Canceled, level: "info",
-			record: "the daemon's lifetime ended before it stated that it is the only one on the state database; the next daemon states it"},
+func TestTheLeftManifestsReadOutlivesAShortage(t *testing.T) {
+	// Arrange: the read is refused once, then answers the manifest left.
+	h := newHarness(t, func(d *Deps) { d.Beside = true })
+	ws, _ := h.workspace(t)
+	writeHandoverManifest(t, h, ws, Participants{Host: true})
+	refused := false
+	h.c.readManifest = func(path string) (Manifest, bool, error) {
+		if !refused {
+			refused = true
+			return Manifest{}, false, &os.PathError{Op: "open", Path: path, Err: syscall.ENFILE}
+		}
+		return ReadManifest(path)
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Arrange
-			h := newHarness(t, func(d *Deps) { d.DB = &contractsDB{DB: d.DB, aloneErr: tt.err} })
+	done := make(chan struct{})
 
-			// Act
-			h.c.StateAlone(context.Background())
+	// Act
+	go func() { defer close(done); h.c.joinFromLeftManifest(context.Background()) }()
+	h.clock.awaitArmed(t, hostshortage.Backoff(1))
+	h.clock.Fire(hostshortage.Backoff(1))
+	<-done
 
-			// Assert
-			if !hasRecord(h, "daemon.rollout.state_alone", tt.level, tt.record) {
-				t.Fatalf("records = %+v, want %q at %s", h.log.Records(), tt.record, tt.level)
-			}
-		})
+	// Assert
+	if got := h.c.rendezvousSize(); got != 1 {
+		t.Fatalf("workspaces armed = %d, want the manifest's one", got)
+	}
+}
+
+// A daemon's own manifest arms nothing: one that found none at its join still
+// watches for one when it hands over itself.
+func TestADaemonJoinsNothingFromItsOwnManifest(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	ws, _ := h.workspace(t)
+	if err := h.c.writeManifest(context.Background(), Manifest{Daemon: selfInstance, WrittenAt: instant,
+		Sessions: []ManifestSession{{Workspace: ws, Intent: IntentPreserve}}}); err != nil {
+		t.Fatalf("writeManifest: %v", err)
+	}
+
+	// Act
+	found, err := h.c.joinFromManifest(context.Background())
+
+	// Assert
+	if err != nil || !found {
+		t.Fatalf("joinFromManifest = %v, %v; want the manifest found, which ends the wait for one", found, err)
+	}
+	if got := h.c.rendezvousSize(); got != 0 {
+		t.Fatalf("%d workspaces armed, want none from this daemon's own manifest", got)
 	}
 }
 
@@ -3896,8 +4034,9 @@ func TestTheIncumbentIsNamedAtEveryMomentOfATakeoverAnElderOutlives(t *testing.T
 		elders func(d *Deps)
 		want   string
 	}{
-		{name: "an elder still runs", elders: withElder(make(chan struct{})), want: "127.0.0.1:7788"},
-		{name: "no elder runs", elders: func(d *Deps) { d.LiveElders = func() ([]string, error) { return nil, nil } }, want: ""},
+		{name: "an elder still runs", elders: withElder(t, make(chan struct{})), want: "127.0.0.1:7788"},
+		{name: "no elder runs", elders: func(*Deps) {}, want: ""},
+		{name: "whether one runs cannot be read", elders: withLocks(t, unreadableLocks(nil)), want: "127.0.0.1:7788"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -3992,7 +4131,7 @@ func TestTheTakeoverTellsTheMergeQueueOfWhatItMadeOwnedOnceItIsOwned(t *testing.
 			release := make(chan struct{})
 			var opts []func(*Deps)
 			if tt.elder {
-				opts = append(opts, withElder(release))
+				opts = append(opts, withElder(t, release))
 			}
 			h := newHarness(t, opts...)
 			first, second := joinedWithOneOfTwo(t, h)

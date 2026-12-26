@@ -495,8 +495,13 @@ type Verbs interface {
 	// it does, or closed by the daemon when there is nothing to restore from.
 	// It answers whether the tree was recreated, and an error only when the
 	// close could not be written. Every outcome is recorded under op, the
-	// step that asked.
+	// step that asked. One another daemon still serves, or a rename is moving,
+	// is left alone.
 	SettleMissingDirectory(ctx context.Context, op string, ws wsm.Workspace, statErr error) (bool, error)
+	// SettleLeftDirectories settles what SettleMissingDirectory left alone,
+	// once no other daemon runs and every interrupted move is finished. Every
+	// failure is recorded there.
+	SettleLeftDirectories(ctx context.Context)
 	// Create materializes a new workspace: slug from the initial prompt by the
 	// naming rule, branch, worktree, layout facts recorded, and REGISTRATION
 	// ONLY AFTER MATERIALIZATION. It is EnterCreate then RunCreate. A create

@@ -221,6 +221,9 @@ type server struct {
 	// answered with.
 	liveNow    []*conversationv1.AgentDetachedWork
 	liveNowSet bool
+	// turnsHeld, while it is set, leaves every StartTurn unanswered until it
+	// closes (holdTurns).
+	turnsHeld chan struct{}
 	// onSessionStarted is called once a vendor session id is assigned, so the
 	// process can take the session kernel lock inside StartSession.
 	onSessionStarted func(vendorSessionID string)
@@ -259,6 +262,41 @@ func newServer(rec *Recorder, p Profile, log *logSink) *server {
 		answers:         map[string][]scriptedAnswer{},
 		bashStarts:      map[string]*conversationv1.AgentBash{},
 		openPermissions: map[string]openPermission{},
+	}
+}
+
+// holdTurns leaves every StartTurn from now on unanswered until releaseTurns.
+func (s *server) holdTurns() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.turnsHeld == nil {
+		s.turnsHeld = make(chan struct{})
+	}
+}
+
+// releaseTurns lets the held turns, and every later one, start.
+func (s *server) releaseTurns() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.turnsHeld != nil {
+		close(s.turnsHeld)
+		s.turnsHeld = nil
+	}
+}
+
+// awaitTurnsReleased waits out holdTurns, or ends with the caller.
+func (s *server) awaitTurnsReleased(ctx context.Context) error {
+	s.mu.Lock()
+	held := s.turnsHeld
+	s.mu.Unlock()
+	if held == nil {
+		return nil
+	}
+	select {
+	case <-held:
+		return nil
+	case <-ctx.Done():
+		return connect.NewError(connect.CodeDeadlineExceeded, ctx.Err())
 	}
 }
 
@@ -880,6 +918,9 @@ func (s *server) WatchBash(ctx context.Context, req *connect.Request[shimv1.Watc
 
 func (s *server) StartTurn(ctx context.Context, req *connect.Request[shimv1.StartTurnRequest]) (*connect.Response[shimv1.StartTurnResponse], error) {
 	s.enter(RPCStartTurn, req.Msg)
+	if err := s.awaitTurnsReleased(ctx); err != nil {
+		return nil, err
+	}
 	// THE FIRST TURN IS WHAT LAYS THE TRANSCRIPT DOWN under
 	// NoTranscriptUntilTurn, exactly as the vendor does.
 	s.mu.Lock()

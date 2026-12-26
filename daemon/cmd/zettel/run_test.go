@@ -1872,18 +1872,128 @@ func runLogRecord(t *testing.T, root, operation, level string) map[string]any {
 // graph owes the merge queue lead a check of (deployCheckHook.deathReaped).
 func runCapturingDeaths(t *testing.T, root string, adjust ...func(*options)) []predecessorDeath {
 	t.Helper()
+	return runCapturingProcess(t, root, adjust...).Died
+}
+
+// runCapturingProcess runs the spine against ROOT, as runIn does, and answers
+// what the boot handed its graph.
+func runCapturingProcess(t *testing.T, root string, adjust ...func(*options)) process {
+	t.Helper()
 	th := newTestHooks()
-	var died []predecessorDeath
+	var handed process
 	reached := false
 	th.hooks.Graph = func(_ context.Context, p process) (*graph, error) {
-		died, reached = p.Died, true
+		handed, reached = p, true
 		return nil, errServed
 	}
 	_ = runHooksIn(t, root, th.hooks, adjust...)
 	if !reached {
 		t.Fatal("the spine never reached its graph")
 	}
-	return died
+	return handed
+}
+
+// holdElder holds the life lock of an older daemon of ROOT, with ADDRESS as its
+// private one, for the test's life.
+func holdElder(t *testing.T, root, instance, address string) {
+	t.Helper()
+	life, err := daemonaddr.HoldLife(filepath.Join(root, "daemon.addr"), instance, time.Time{})
+	if err != nil {
+		t.Fatalf("hold the older daemon's life lock: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := life.Release(); err != nil {
+			t.Errorf("release the older daemon's life lock: %v", err)
+		}
+	})
+	if err := life.RecordAddress(address); err != nil {
+		t.Fatalf("record the older daemon's address: %v", err)
+	}
+}
+
+// TestABootStandsToOlderDaemonsAsItsLookFound pins that an ordinary boot is the
+// last daemon only when it found no other running, and otherwise joins the one
+// it found.
+func TestABootStandsToOlderDaemonsAsItsLookFound(t *testing.T) {
+	const address = "127.0.0.1:41111"
+	tests := []struct {
+		name        string
+		arrange     func(t *testing.T, root string)
+		wantJoins   bool
+		wantAddress string
+	}{
+		{name: "a boot with no other daemon is the last", arrange: func(*testing.T, string) {}},
+		{name: "a boot beside a living daemon joins it", arrange: func(t *testing.T, root string) { holdElder(t, root, "elder", address) },
+			wantJoins: true, wantAddress: address},
+		{name: "a boot beside a life lock it cannot read is not the last", arrange: func(t *testing.T, root string) {
+			lock := daemonaddr.LifePath(filepath.Join(root, "daemon.addr"), "sealed")
+			if err := os.MkdirAll(filepath.Dir(lock), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(lock, nil, 0); err != nil {
+				t.Fatal(err)
+			}
+		}, wantJoins: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			root := shortRoot(t)
+			tt.arrange(t, root)
+
+			// Act
+			got := runCapturingProcess(t, root).Elders
+
+			// Assert
+			if got.joins() != tt.wantJoins || got.Beside != tt.wantJoins || got.Incumbent != tt.wantAddress {
+				t.Fatalf("elders = %+v (joins %v), want joins and beside %v at %q", got, got.joins(), tt.wantJoins, tt.wantAddress)
+			}
+		})
+	}
+}
+
+// TestABootBesideAnOlderDaemonRefusesTheInMemoryFlag pins that a daemon never
+// serves from memory a state root whose rows another daemon holds in a file.
+func TestABootBesideAnOlderDaemonRefusesTheInMemoryFlag(t *testing.T) {
+	// Arrange
+	root := shortRoot(t)
+	t.Setenv(wsm.EnvTestStateInMemory, "1")
+	holdElder(t, root, "elder", "127.0.0.1:41111")
+
+	// Act
+	got := runIn(t, root)
+
+	// Assert
+	if got == nil || !strings.Contains(got.Error(), "beside another daemon") {
+		t.Fatalf("run error = %v, want the in-memory state refused beside another daemon", got)
+	}
+	if record := runLogRecord(t, root, "daemon.cmd.state", dlog.LevelError); record == nil {
+		t.Fatal("no ERROR daemon.cmd.state record, want the refusal")
+	}
+}
+
+// TestTheLifeLockIsHeldAroundTheStateDatabaseAndInsideTheBootClaim pins the
+// order the proof of the last daemon rests on: a daemon's lock is let go after
+// it can no longer touch the state database, and before the claim that lets the
+// next daemon start and look.
+func TestTheLifeLockIsHeldAroundTheStateDatabaseAndInsideTheBootClaim(t *testing.T) {
+	// Arrange
+	root := shortRoot(t)
+
+	// Act
+	_ = runIn(t, root)
+
+	// Assert
+	record := runLogRecord(t, root, "daemon.cmd.teardown", dlog.LevelInfo)
+	if record == nil {
+		t.Fatal("no daemon.cmd.teardown record")
+	}
+	context, _ := record["context"].(map[string]any)
+	steps, _ := context["steps"].(string)
+	at := func(step string) int { return strings.Index(steps, step+"=") }
+	if at("state_close") < 0 || at("state_close") > at("life_release") || at("life_release") > at("claim_close") {
+		t.Fatalf("teardown steps = %q, want state_close, then life_release, then claim_close", steps)
+	}
 }
 
 // TestABootReadsALeftoverLifeLockOfAnEarlierHostBootAsADeathWithTheHost pins

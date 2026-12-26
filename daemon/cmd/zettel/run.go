@@ -24,6 +24,7 @@ import (
 	"zettel/daemon/internal/holderensure"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
+	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/powerlabels"
 	"zettel/daemon/internal/pprofsurface"
 	"zettel/daemon/internal/procmetrics"
@@ -82,6 +83,9 @@ type process struct {
 	// minted once per process: an instance id that changed mid-run would let a
 	// daemon fail to recognize the workspaces it claimed itself.
 	Instance ids.InstanceID
+	// Elders is how this daemon stands to the ones older than it: whether it
+	// is proven the last, and the one it joins when it is not.
+	Elders elders
 	// Exit ends the serving lifetime. It is the daemon's ORDERLY exit — the
 	// drain's deadline and the handover's last transfer both leave through it
 	// — and it is handed to the graph rather than taken by it, because only
@@ -92,9 +96,10 @@ type process struct {
 	// otherwise. The boot owes the merge queue lead a check of those that
 	// did not die with the host (anyCrash).
 	Died []predecessorDeath
-	// Elders are the daemons that ran when this one booted, by instance
-	// (daemonaddr.LiveOthers).
-	Elders []string
+	// Running are the daemons that ran when this one booted, by instance
+	// (daemonaddr.LiveOthers): whom the editor is told of (daemonpeers). It
+	// proves nothing about the ones it does not name; Elders does.
+	Running []string
 	// HostBoot is the host's boot instant this daemon runs under, zero when
 	// the host would not say; the life lock names it, and a reap compares a
 	// death's against it.
@@ -367,36 +372,6 @@ func run(ctx context.Context, opts options, h hooks) error {
 			return c, joiningVerdict, err
 		}
 	}
-	// THE LIFE LOCK IS TAKEN FIRST AND LET GO LAST, so for the whole of this
-	// process every newer daemon of the state root sees it running: what only
-	// the last daemon may do (a contract migration, recovering shims no
-	// daemon owns) waits in the kernel for it (daemonaddr.LiveOthers,
-	// docs/investigations/2026-11-16-several-daemons-plan.md).
-	// THE LOCK NAMES THE HOST'S BOOT, so a boot after the host restarts
-	// reads this daemon's death with the host as such and not as a crash
-	// (readPredecessorDeath). A host that will not say its boot instant is
-	// recorded, and this daemon's death is then read as a crash whatever
-	// ends it.
-	hostBoot, err := hostboot.Time()
-	if err != nil {
-		hostBoot = time.Time{}
-		log.Error("daemon.cmd.life", "the host's boot instant could not be read; a death of this daemon with the host will be read as a crash", dlog.Context{
-			"state_dir": layout.Dir(), "error": err.Error()})
-	}
-	instance := wsm.NewInstanceID()
-	life, err := daemonaddr.HoldLife(layout.DaemonAddr(), string(instance), hostBoot)
-	if err != nil {
-		log.Error("daemon.cmd.life", "this daemon's life lock could not be held", dlog.Context{
-			"state_dir": layout.Dir(), "instance": string(instance), "error": err.Error()})
-		return fmt.Errorf("zettel: hold the life lock: %w", err)
-	}
-	defer teardown.step("life_release", func() {
-		if err := life.Release(); err != nil {
-			log.Error("daemon.cmd.life", "this daemon's life lock could not be released; the kernel frees it with this process", dlog.Context{
-				"state_dir": layout.Dir(), "instance": string(instance), "error": err.Error()})
-		}
-	})
-
 	leaveStep()
 	leaveStep = steps.Enter("claim")
 	claimStart := time.Now()
@@ -432,6 +407,43 @@ func run(ctx context.Context, opts options, h hooks) error {
 	}
 	defer teardown.step("claim_close", func() { claim.Close() })
 	bootTimer.Reached(restarttiming.BootClaim)
+	// THE LIFE LOCK IS HELD FROM BEFORE THE STATE DATABASE OPENS UNTIL AFTER IT
+	// CLOSES, so every newer daemon of the state root sees this one running for
+	// as long as it can touch the file: what only the last daemon may do (a
+	// contract migration, recovering shims no daemon owns) waits in the kernel
+	// for it (package lastdaemon,
+	// docs/investigations/2026-11-16-several-daemons-plan.md).
+	//
+	// IT IS TAKEN INSIDE THE BOOT CLAIM: after the claim is won and, on the way
+	// out, let go before it. A daemon still waiting for the claim, or refused
+	// it, has touched nothing and is no older daemon to wait for; and the next
+	// daemon, which starts the moment this claim is free, finds no lock of a
+	// daemon that has already finished. A successor binds without the claim,
+	// and takes its life lock at the same point.
+	// THE LOCK NAMES THE HOST'S BOOT, so a boot after the host restarts
+	// reads this daemon's death with the host as such and not as a crash
+	// (readPredecessorDeath). A host that will not say its boot instant is
+	// recorded, and this daemon's death is then read as a crash whatever
+	// ends it.
+	hostBoot, err := hostboot.Time()
+	if err != nil {
+		hostBoot = time.Time{}
+		log.Error("daemon.cmd.life", "the host's boot instant could not be read; a death of this daemon with the host will be read as a crash", dlog.Context{
+			"state_dir": layout.Dir(), "error": err.Error()})
+	}
+	instance := wsm.NewInstanceID()
+	life, err := daemonaddr.HoldLife(layout.DaemonAddr(), string(instance), hostBoot)
+	if err != nil {
+		log.Error("daemon.cmd.life", "this daemon's life lock could not be held", dlog.Context{
+			"state_dir": layout.Dir(), "instance": string(instance), "error": err.Error()})
+		return fmt.Errorf("zettel: hold the life lock: %w", err)
+	}
+	defer teardown.step("life_release", func() {
+		if err := life.Release(); err != nil {
+			log.Error("daemon.cmd.life", "this daemon's life lock could not be released; the kernel frees it with this process", dlog.Context{
+				"state_dir": layout.Dir(), "instance": string(instance), "error": err.Error()})
+		}
+	})
 	// THE PRIVATE ADDRESS IS RECORDED BESIDE THE LIFE LOCK, so a daemon that
 	// accepts a call for a workspace this one serves can forward it here
 	// (docs/investigations/2026-11-18-stable-sockets-design.md, D1).
@@ -502,9 +514,9 @@ func run(ctx context.Context, opts options, h hooks) error {
 	// A lock that cannot be probed is recorded at ERROR, never read as no
 	// death; the deaths reaped beside it are still recorded.
 	var died []predecessorDeath
-	elders, deaths, err := daemonaddr.LiveOthers(layout.DaemonAddr(), string(instance))
+	running, deaths, err := daemonaddr.LiveOthers(layout.DaemonAddr(), string(instance))
 	if err != nil {
-		log.Error("daemon.cmd.life", "the other daemons' life locks could not all be judged at boot; a death among them is recorded by the next reap, and one still running is not counted among this daemon's elders", dlog.Context{
+		log.Error("daemon.cmd.life", "the other daemons' life locks could not all be judged at boot; a death among them is recorded by the next reap, and one still running is not told of the editor by this one", dlog.Context{
 			"state_dir": layout.Dir(), "instance": string(instance), "deaths_reaped": len(deaths), "error": err.Error()})
 	}
 	for _, death := range deaths {
@@ -634,8 +646,29 @@ func run(ctx context.Context, opts options, h hooks) error {
 		})
 	}
 
+	// THE OPEN LOOKS FOR OLDER DAEMONS ITSELF, once the file is stamped against
+	// their builds, and applies what only the last daemon may on the proof
+	// alone (wsm.WithLastDaemon). What it found decides how the rest of this
+	// boot goes: a boot that is not proven the last joins what runs. A
+	// successor asks at its takeover instead, since its incumbent runs.
+	prover, err := lastdaemon.New(layout.DaemonAddr(), string(instance), func(death daemonaddr.Death) {
+		died = append(died, readPredecessorDeath(layout.LogsDir(), death, hostBoot, log))
+	})
+	if err != nil {
+		log.Error("daemon.cmd.state", "the look for older daemons could not be built", dlog.Context{
+			"instance": string(instance), "error": err.Error()})
+		return fmt.Errorf("zettel: build the look for older daemons: %w", err)
+	}
+	standing := elders{Incumbent: opts.joining}
+	look := func(ctx context.Context, file lastdaemon.File) lastdaemon.Found {
+		found := prover.Look(ctx, file)
+		standing = eldersOf(found, func(instances []string) (string, error) {
+			return daemonaddr.NewestAddress(layout.DaemonAddr(), instances)
+		}, log)
+		return found
+	}
 	leaveStep = steps.Enter("open_state")
-	db, err := openState(ctx, layout, log, joining, temporary, unsynced, memory, metricsSurface)
+	db, err := openState(ctx, layout, log, joining, temporary, unsynced, memory, look, metricsSurface)
 	leaveStep()
 	if err != nil {
 		return err
@@ -657,6 +690,15 @@ func run(ctx context.Context, opts options, h hooks) error {
 			})
 		}
 	})
+	// A STATE DATABASE IN MEMORY IS THIS PROCESS'S ALONE, so a daemon keeping
+	// one beside an older daemon would serve a state root it cannot read: the
+	// older one's serving rows are in a file this one never opens.
+	if memory.Enabled() && standing.joins() {
+		err := fmt.Errorf("zettel: %s=1 cannot hold beside another daemon of the state root: its rows are not in this process's memory", wsm.EnvTestStateInMemory)
+		log.Error("daemon.cmd.state", "a test run's in-memory state was refused beside another daemon", dlog.Context{
+			"env": wsm.EnvTestStateInMemory, "incumbent": standing.Incumbent, "error": err.Error()})
+		return err
+	}
 	// THE METRICS SURFACE CLOSES BEFORE THE STATE CLIENT. Its close pushes
 	// every series one last time, the state collector's workspace counts
 	// among them, and they are read from this client; closed after it, the
@@ -696,7 +738,7 @@ func run(ctx context.Context, opts options, h hooks) error {
 	leaveStep = steps.Enter("graph")
 	built, err := h.Graph(serving, process{
 		Died:       died,
-		Elders:     elders,
+		Running:    running,
 		HostBoot:   hostBoot,
 		Opts:       opts,
 		Contracts:  contracts,
@@ -709,6 +751,7 @@ func run(ctx context.Context, opts options, h hooks) error {
 		Resources:  resources,
 		Reconnects: reconnects,
 		Instance:   instance,
+		Elders:     standing,
 		Exit: func(reason standDownReason) {
 			ended.record(reason, nil)
 			stopServing()
@@ -781,6 +824,7 @@ func run(ctx context.Context, opts options, h hooks) error {
 		"orphans_closed":       len(report.Orphaned),
 		"missing_dir_closed":   len(report.MissingDirClosed),
 		"missing_dir_restored": len(report.MissingDirRestored),
+		"missing_dir_left":     len(report.MissingDirLeft),
 		"repositories_retired": len(report.RetiredRepositories),
 		"holds_restored":       report.HoldsRestored,
 		"pending_bring_up":     len(report.PendingBringUp),
@@ -845,18 +889,12 @@ func run(ctx context.Context, opts options, h hooks) error {
 			built.SettleBoot(serving)
 		}
 	})
-	// AN ORDINARY BOOT SAYS WHETHER IT IS ALONE ON THE STATE DATABASE, which it
-	// opened and stamped above: another daemon can still run beside a boot that
-	// joins nothing, one that handed over and serves what is busy on it, its
-	// successor dead. A successor says so from its takeover.
-	loops.Go("state_alone", func() {
-		if built.StateAlone != nil {
-			built.StateAlone(serving)
-		}
-	})
+	// A BOOT PROVEN THE LAST DAEMON SAYS IT IS ALONE ON THE STATE DATABASE. Any
+	// other says so from its takeover, once every older daemon has ended.
+	loops.Go("state_alone", func() { stateAlone(serving, db, standing.Last, log) })
 	// THE RUNS STORED WITH THEIR TEST OUTPUT INLINE ARE MOVED once this daemon
-	// is alone on the state database: at once after an ordinary boot, and after
-	// a takeover once the last older daemon has ended. It joins with the loops,
+	// is alone on the state database: at once after a boot proven the last, and
+	// otherwise once the last older daemon has ended. It joins with the loops,
 	// so an orderly exit cuts it between two rows and never under one.
 	loops.Go("move_stored_rows", func() { moveStoredRows(serving, db) })
 	// AND THE STATE ROOT IS WATCHED FOR AS LONG AS IT IS SERVED. A loss ends
@@ -1021,15 +1059,18 @@ func reconcile(ctx context.Context, log dlog.Logger, sequence boot.Sequence, bou
 // memory is the test run's in-memory seam (wsm.InMemoryFromEnv), already
 // proved by the boot and refused for a joining daemon.
 //
+// look is the ordinary open's question whether this daemon is the last one
+// (wsm.WithLastDaemon); a joining open never asks it.
+//
 // meter times every operation of the client (runtimemetrics.Surface).
-func openState(ctx context.Context, layout stateroot.Layout, log dlog.Logger, joining bool, temporary tempdirs.Guard, unsynced bool, memory wsm.InMemoryTestRun, meter wsm.OperationMeter) (wsm.DB, error) {
+func openState(ctx context.Context, layout stateroot.Layout, log dlog.Logger, joining bool, temporary tempdirs.Guard, unsynced bool, memory wsm.InMemoryTestRun, look func(context.Context, lastdaemon.File) lastdaemon.Found, meter wsm.OperationMeter) (wsm.DB, error) {
 	open := wsm.Open
 	if joining {
 		open = wsm.OpenJoining
 	}
 	// THE WATCHER'S FILE beside the daemon's is attached read-only by every
 	// connection, for what the links draw (wsm, watcherservice.go).
-	opts := []wsm.Option{wsm.WithLogger(log), wsm.WithTemporaryGuard(temporary), wsm.WithWatcherFile(layout.WatcherDB()), wsm.WithOperationMeter(meter)}
+	opts := []wsm.Option{wsm.WithLogger(log), wsm.WithTemporaryGuard(temporary), wsm.WithWatcherFile(layout.WatcherDB()), wsm.WithLastDaemon(look), wsm.WithOperationMeter(meter)}
 	if unsynced {
 		opts = append(opts, wsm.WithUnsyncedWrites())
 	}

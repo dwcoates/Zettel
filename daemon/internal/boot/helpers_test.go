@@ -16,6 +16,8 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/lastdaemon"
+	"zettel/daemon/internal/lastdaemon/lastdaemontest"
 	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/restarttiming/restarttimingtest"
@@ -193,9 +195,12 @@ func (m *fakeMerge) publications() int {
 	return m.published
 }
 
-func (m *fakeMerge) Recover(context.Context) error {
+func (m *fakeMerge) Recover(_ context.Context, last lastdaemon.Last) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if !last.Proven() {
+		return lastdaemon.ErrUnproven
+	}
 	m.recovered++
 	return m.err
 }
@@ -358,6 +363,9 @@ type harness struct {
 	restoreAsked []ids.WorkspaceID
 	settleAsked  []settleAsk
 	settleErr    error
+	// settleLeavesOpen has the settlement close nothing, as it does while an
+	// interrupted move of the workspace stands.
+	settleLeavesOpen bool
 	// repoDir is the repository every registered workspace belongs to. It is
 	// a directory of its own that outlives every workspace directory a test
 	// removes: a worktree's removal is not its repository's, and a
@@ -529,7 +537,7 @@ func newHarnessOn(t *testing.T, onFile bool, adjust ...func(*Deps, *harness)) *h
 			}
 			// A repository's lead stays open, its checkout gone or not, as
 			// workspace.Verbs.SettleMissingDirectory leaves it.
-			if ws.Leads == wsm.SpaceRepository {
+			if ws.Leads == wsm.SpaceRepository || h.settleLeavesOpen {
 				return false, nil
 			}
 			return false, db.MarkFinished(ctx, ws.ID, wsm.Finish{At: time.Now(), By: wsm.FinishByDaemon, Outcome: wsm.OutcomeAbandoned})
@@ -537,6 +545,7 @@ func newHarnessOn(t *testing.T, onFile bool, adjust ...func(*Deps, *harness)) *h
 		Layout:     layout,
 		DB:         db,
 		Instance:   testInstance,
+		Last:       lastdaemontest.Last(t, string(testInstance)),
 		Supervisor: h.supervisor,
 		Queue:      h.queue,
 		Merge:      h.merge,
@@ -765,17 +774,26 @@ func (h *harness) previousProcessLease(t *testing.T, ws wsm.WorkspaceID, holder 
 	return lease
 }
 
-// failingRelease is a state client whose lease release fails, which is how a
-// boot fails to clear a hold nobody owns.
+// failingRelease is a state client that releases no foreign lease: it fails with
+// ERR, which is how a boot fails to clear a hold nobody owns, or answers, with
+// none, that no other daemon left the lease.
 type failingRelease struct {
 	wsm.DB
 	err error
 }
 
-func (d failingRelease) ReleaseLease(context.Context, wsm.LeaseID) error { return d.err }
+func (d failingRelease) ReleaseForeignLease(context.Context, wsm.Lease, lastdaemon.Departed) (bool, error) {
+	return false, d.err
+}
 
 // testInstance is the instance every harness's boot runs as.
 const testInstance = ids.InstanceID("daemon-under-test")
+
+// joins makes a boot one with an older daemon beside it: the address of the
+// daemon it takes over from, and no proof that it is the last.
+func joins(d *Deps) {
+	d.Last, d.JoiningAddress = lastdaemon.Last{}, "127.0.0.1:41111"
+}
 
 // failingOthersServing is a state client that cannot release the serving
 // rows naming other instances.
@@ -784,7 +802,7 @@ type failingOthersServing struct {
 	err error
 }
 
-func (d failingOthersServing) ReleaseOthersServing(context.Context, wsm.InstanceID) ([]wsm.ServingRelease, error) {
+func (d failingOthersServing) ReleaseOthersServing(context.Context, lastdaemon.Last) ([]wsm.ServingRelease, error) {
 	return nil, d.err
 }
 

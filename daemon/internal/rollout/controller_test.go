@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zettel/daemon/internal/lastdaemon"
+	"zettel/daemon/internal/lastdaemon/lastdaemontest"
 )
 
 func TestNewRefusesWithoutLogSurfaces(t *testing.T) {
@@ -316,6 +318,34 @@ func TestNewRefusesAJoiningDaemonWithoutItsRosterMirror(t *testing.T) {
 			// Assert
 			if err == nil || !strings.Contains(err.Error(), "roster dial, the arms sink and the next roster publication's notice") {
 				t.Fatalf("New = %v, want the joining daemon's missing mirror refused", err)
+			}
+		})
+	}
+}
+
+func TestNewRefusesAControllerWithNoProverOfItsOwn(t *testing.T) {
+	tests := []struct {
+		name   string
+		prover func(t *testing.T) *lastdaemon.Prover
+		want   string
+	}{
+		{name: "none", prover: func(*testing.T) *lastdaemon.Prover { return nil }, want: "the last-daemon prover is required"},
+		{name: "another daemon's", prover: func(t *testing.T) *lastdaemon.Prover {
+			return lastdaemontest.Prover(t, "another", lastdaemontest.Locks{})
+		}, want: `speaks for daemon "another"`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			deps := newHarness(t).c.deps
+			deps.LastDaemon = tt.prover(t)
+
+			// Act
+			_, err := New(deps)
+
+			// Assert
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("New = %v, want an error holding %q", err, tt.want)
 			}
 		})
 	}

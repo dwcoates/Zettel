@@ -129,7 +129,13 @@ type verbs struct {
 	// views (open.go). A finish holds it from just before its record until
 	// its worktree is gone (finish.go leaveTreeBehind), so no step acts on a
 	// tree that is being removed.
+	//
+	// A rename's move holds it too (ApplyOwedMove): no settle reads a directory
+	// half moved, and a second run of one move finds it done.
 	dirGates keyedmutex.Set[ids.WorkspaceID]
+	// leftDirs are the gone directories left to another daemon or to a move
+	// (missingdir.go).
+	leftDirs leftDirs
 	// repoTreeRemovals serialize, per repository directory, the removals of
 	// finished workspaces' worktrees (linkedtree.go removeLinkedTree).
 	repoTreeRemovals keyedmutex.Set[string]

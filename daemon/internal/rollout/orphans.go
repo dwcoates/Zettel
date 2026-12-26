@@ -5,10 +5,12 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"sync"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
+	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/sessionlock"
 	"zettel/daemon/internal/wsm"
 	"zettel/logging/logsite"
@@ -31,9 +33,8 @@ const opOrphans = "daemon.rollout.orphans"
 // WHY AT THE TAKEOVER. A COLD boot already adopts every held lock
 // (boot.sequence.adopt), but a JOINING successor reconciles nothing and adopts
 // only what the manifest names. The takeover is the one instant this daemon
-// knows no other daemon serves anything -- daemon.addr was written, so the
-// incumbent's boot claim is gone -- so a held lock with no client here is a
-// shim nobody serves, and it is this daemon's.
+// is PROVEN the last (package lastdaemon), so a held lock with no client here is
+// a shim nobody serves, and it is this daemon's.
 //
 // ADOPTED, NEVER KILLED. The shim is healthy and holds its conversation; the
 // adoption goes through the fleet's ordinary adopt (dial, install, watches),
@@ -58,8 +59,11 @@ const opOrphans = "daemon.rollout.orphans"
 // workspace in remote control never parks, and its standing could not be read
 // with one recorded. A retire that fails is logged and the pass goes on; the
 // session start of each such workspace retires its own park again.
-func (c *controller) recoverOrphans(fields dlog.Context) {
-	if c.deps.LockProbe == nil || c.deps.Shims == nil {
+//
+// THE ADOPTIONS AND STAND-DOWNS IT STARTS ARE COUNTED ON WG, so the last
+// daemon's remaining work follows them (finishAsLast).
+func (c *controller) recoverOrphans(last lastdaemon.Last, wg *sync.WaitGroup, fields dlog.Context) {
+	if !c.proven(last, fields) || c.deps.LockProbe == nil || c.deps.Shims == nil {
 		return
 	}
 	lifetime := c.lifetime(context.Background())
@@ -106,7 +110,7 @@ func (c *controller) recoverOrphans(fields dlog.Context) {
 	}
 	left, ok := c.bringUpSessionless(sessionless, dlog.Merge(fields, dlog.Context{"source": "orphans", "lock": sessionlock.StateFree.String()}))
 	if ok {
-		c.standDownWithheldInert(lifetime, left, fields)
+		c.standDownWithheldInert(lifetime, left, wg, fields)
 	}
 	// WHAT THE TAKEOVER DOES NOT START IS SETTLED NOW: nothing more will be
 	// established for it. A split that could not be read decided nothing,
@@ -125,9 +129,9 @@ func (c *controller) recoverOrphans(fields dlog.Context) {
 	c.log.Info(opOrphans, "adopting the shims a gone daemon left running that nothing adopted",
 		dlog.Merge(fields, dlog.Context{"workspaces": len(orphans)}))
 	for _, ws := range orphans {
-		c.stragglerAdoptions.Add(1)
+		wg.Add(1)
 		inflight.Go(func() {
-			defer c.stragglerAdoptions.Done()
+			defer wg.Done()
 			defer c.deps.FactsSettled(ws)
 			wsFields := dlog.Merge(fields, dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 			if err := c.admitAdoption(ws, wsFields); err != nil {
@@ -135,7 +139,7 @@ func (c *controller) recoverOrphans(fields dlog.Context) {
 				return
 			}
 			defer c.endClaimed()
-			c.recoverOrphan(lifetime, ws, wsFields)
+			c.recoverOrphan(lifetime, last, ws, wsFields)
 		})
 	}
 }
@@ -189,10 +193,14 @@ func (c *controller) orphanVerdict(ws wsm.Workspace, fields dlog.Context) orphan
 	}
 }
 
-// recoverOrphan adopts one unadopted shim and claims its workspace. Both
+// recoverOrphan adopts one unadopted shim and claims its workspace, PROOF
+// covering the daemon that left it. Both
 // failures are that workspace's own loud error; the shim is left running
 // either way, because a live conversation is never ended to tidy a record.
-func (c *controller) recoverOrphan(ctx context.Context, ws ids.WorkspaceID, fields dlog.Context) {
+func (c *controller) recoverOrphan(ctx context.Context, proof lastdaemon.Departed, ws ids.WorkspaceID, fields dlog.Context) {
+	if !c.proven(proof, fields) {
+		return
+	}
 	client, err := c.deps.Shims.Adopt(ctx, ws)
 	if err != nil {
 		c.log.Error(opOrphans, "a shim nothing adopted could not be adopted; it is left running unserved", dlog.WithCause(fields, err))
@@ -208,20 +216,23 @@ func (c *controller) recoverOrphan(ctx context.Context, ws ids.WorkspaceID, fiel
 	if _, err := c.checkStale(ctx, ws, false, judgedForOrphan); err != nil {
 		c.log.Error(opStaleness, "an adopted orphan could not be judged against the installed build", dlog.WithCause(fields, err))
 	}
+	// A MOVE A RENAME OWES IT is taken up as every other adoption's is.
+	c.TakeUpOwedMove(ctx, ws)
 }
 
-// standDownWithheldInert stands down, off the caller's goroutine, the inert
+// standDownWithheldInert stands down, off the caller's goroutine and counted on
+// WG, the inert
 // survivor of every one of WITHHELD, the workspaces the takeover does not
 // bring up (bringUpSessionless's left: its shim was not up when the last
 // daemon stopped), whose lock reads free while a shim still
 // listens. No bring-up reaches such a shim, so without this it would run on
 // served by no daemon at all (2026-10-23: three shims parked since 17:50).
-func (c *controller) standDownWithheldInert(ctx context.Context, withheld []wsm.Workspace, fields dlog.Context) {
+func (c *controller) standDownWithheldInert(ctx context.Context, withheld []wsm.Workspace, wg *sync.WaitGroup, fields dlog.Context) {
 	for _, ws := range withheld {
-		c.stragglerAdoptions.Add(1)
+		wg.Add(1)
 		inflight.Go(func() {
 			ws := ws.ID
-			defer c.stragglerAdoptions.Done()
+			defer wg.Done()
 			c.standDownInert(ctx, ws, dlog.Merge(fields, dlog.Context{dlog.KeyWorkspaceID: string(ws)}))
 		})
 	}

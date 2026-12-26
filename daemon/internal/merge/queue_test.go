@@ -1684,7 +1684,7 @@ func pendingResume(t *testing.T) *harness {
 	t.Helper()
 	h := newHarness(t)
 	interruptedAt(t, h, atStep(TabTests, 1))
-	if err := h.o.Recover(context.Background()); err != nil {
+	if err := h.o.Recover(context.Background(), provenLast(t)); err != nil {
 		t.Fatalf("Recover: %v", err)
 	}
 	return h
@@ -2758,7 +2758,7 @@ func TestARestartKeepsAMergeHeldBehindTheMergeItWasPlacedBehind(t *testing.T) {
 	h := newHarness(t)
 	requestHeld(t, h)
 	h.restart(t)
-	if err := h.o.Recover(context.Background()); err != nil {
+	if err := h.o.Recover(context.Background(), provenLast(t)); err != nil {
 		t.Fatalf("Recover: %v", err)
 	}
 

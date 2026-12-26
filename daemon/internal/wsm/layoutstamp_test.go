@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zettel/daemon/internal/lastdaemon/lastdaemontest"
 )
 
 // rawStamp reads the file's layout stamp without opening it through a store.
@@ -340,7 +341,7 @@ func TestApplyContractsRefusesAFileThatOwesMoreThanContracts(t *testing.T) {
 	corrupt(t, s, `UPDATE layout SET version = ?, additive_through = ?`, LayoutVersion-1, LayoutVersion-1)
 
 	// Act
-	err := s.ApplyContracts(context.Background())
+	err := s.ApplyContracts(context.Background(), lastdaemontest.Last(t, "self"))
 
 	// Assert
 	var refusal *LayoutError
@@ -554,7 +555,7 @@ func handoverFrom(t *testing.T, layout int) handover {
 	defer joining.Close()
 	done := handover{joined: schemaOf(t, path)}
 	if done.failed = joining.Promote(context.Background()); done.failed == nil {
-		done.failed = joining.ApplyContracts(context.Background())
+		done.failed = joining.ApplyContracts(context.Background(), lastdaemontest.Last(t, "self"))
 	}
 	if done.failed == nil {
 		done.takenOver, done.stamp = schemaOf(t, path), rawStamp(t, path)

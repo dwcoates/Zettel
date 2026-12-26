@@ -53,6 +53,12 @@ type Controller interface {
 	// once the push surface exists and before anything is served; nothing
 	// scheduled is not a refusal here — the boot simply has nothing to say.
 	Republish(ctx context.Context) error
+	// HoldStanding takes the standing schedule's hold on every workspace this
+	// daemon serves and does not hold yet: a daemon started beside an older one
+	// serves some only after its boot republished the schedule. What it leaves,
+	// because an older daemon may serve it or a handover decides this daemon's
+	// exit, Run holds once no older daemon runs and no handover does.
+	HoldStanding(ctx context.Context)
 	// EndSpentSchedule clears the schedule this daemon fired and is exiting
 	// for, so the next daemon serves instead of shutting down for it again
 	// (2026-12-23: every daemon started after a scheduled shutdown did). It is
@@ -231,6 +237,10 @@ type Deps struct {
 	EldersGone func() <-chan struct{}
 	// Exit performs the daemon's orderly exit once the drain is quiet.
 	Exit ExitFunc
+	// Serves reports whether this daemon is known to serve a workspace now: the
+	// schedule holds the intake of no other. REQUIRED: a hold on a workspace an older
+	// daemon serves stops that daemon's prompts, and refuses its own holds.
+	Serves func(ws ids.WorkspaceID) bool
 	// LeaseChanged tells the prompt queue that a workspace's lease set changed,
 	// so the holds taken against the departed lease are re-evaluated. Without
 	// it a prompt held during a stand-down stays held forever: the release
@@ -500,6 +510,9 @@ func New(deps Deps) (Controller, error) {
 	}
 	if deps.Exit == nil {
 		return nil, errors.New("drain: an exit is required")
+	}
+	if deps.Serves == nil {
+		return nil, errors.New("drain: the serving test is required; a schedule's hold on a workspace another daemon serves stops that daemon's prompts")
 	}
 	if deps.EldersGone == nil {
 		return nil, errors.New("drain: the elders-gone answer is required; a schedule fired while an older daemon serves leaves it no successor")

@@ -7,10 +7,12 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/wsm"
 	"zettel/daemon/internal/wsm/wsmtest"
 )
@@ -129,6 +131,147 @@ func TestSettleMissingDirectoryLeavesAWorkspaceThatOwesANuke(t *testing.T) {
 	}
 	if _, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: testMissingDirOp, Message: "the workspace directory is gone because a nuke is under way; it is left for the nuke to finish"}); !ok {
 		t.Fatalf("records = %+v, want the owed nuke recorded", f.log.logger.Records())
+	}
+}
+
+// What another daemon may still hold is neither recreated nor finished: a
+// daemon that joined an older one draws the workspaces that one is working in.
+func TestSettleMissingDirectoryLeavesWhatAnotherDaemonMayHold(t *testing.T) {
+	moving := map[ids.WorkspaceID]wsm.OwedMove{"w1": {Workspace: "w1", Moving: true, To: wsm.MoveTarget{Branch: "to", Dir: "/to"}}}
+	tests := []struct {
+		name    string
+		arrange func(f *fixture)
+		level   string
+		message string
+	}{
+		{name: "an older daemon serves it", arrange: func(f *fixture) { f.fleet.elders = map[ids.WorkspaceID]ids.InstanceID{"w1": "elder"} },
+			level: dlog.LevelInfo, message: "the workspace directory is gone and another daemon still serves the workspace; it is left to that daemon"},
+		{name: "a rename is moving it", arrange: func(f *fixture) { f.db.owedMoves = moving },
+			level: dlog.LevelInfo, message: "the workspace directory is gone because a rename is moving it; it is left for the move to end"},
+		{name: "whether a rename is moving it cannot be read", arrange: func(f *fixture) { f.db.owedMoveErr = errors.New("database locked") },
+			level: dlog.LevelError, message: "could not tell whether another daemon holds the workspace whose directory is gone; it is left as it is"},
+		{name: "who serves it cannot be read", arrange: func(f *fixture) { f.fleet.elderErr = errors.New("no life lock") },
+			level: dlog.LevelError, message: "could not tell whether another daemon holds the workspace whose directory is gone; it is left as it is"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			f := newFixture(t)
+			ws := goneWorkspace(t, f)
+			withBranch(f, ws)
+			tt.arrange(f)
+
+			// Act.
+			restored, err := f.verbs.SettleMissingDirectory(context.Background(), testMissingDirOp, ws, errGone)
+
+			// Assert.
+			if err != nil || restored {
+				t.Fatalf("SettleMissingDirectory = (%v, %v), want (false, nil)", restored, err)
+			}
+			wantUntouched(t, f)
+			if _, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: tt.level, Operation: testMissingDirOp, Message: tt.message}); !ok {
+				t.Fatalf("records = %+v, want %q", f.log.logger.Records(), tt.message)
+			}
+		})
+	}
+}
+
+// wantUntouched fails unless w1 was neither restored nor finished.
+func wantUntouched(t *testing.T, f *fixture) {
+	t.Helper()
+	if closures := f.db.closures["w1"]; len(closures) != 0 {
+		t.Fatalf("closures = %+v, want none", closures)
+	}
+	for _, call := range f.git.gitCalls {
+		if strings.HasPrefix(call, "restore ") {
+			t.Fatalf("git calls = %v, want no restore", f.git.gitCalls)
+		}
+	}
+}
+
+func TestSettleLeftDirectoriesSettlesWhatWasLeftOnce(t *testing.T) {
+	// Arrange: w1's directory is gone while an older daemon serves it.
+	f := newFixture(t)
+	ws := goneWorkspace(t, f)
+	withBranch(f, ws)
+	f.fleet.elders = map[ids.WorkspaceID]ids.InstanceID{"w1": "elder"}
+	if _, err := f.verbs.SettleMissingDirectory(context.Background(), testMissingDirOp, ws, errGone); err != nil {
+		t.Fatalf("SettleMissingDirectory: %v", err)
+	}
+	wantUntouched(t, f)
+
+	// Act: that daemon ends.
+	f.fleet.elders = nil
+	f.verbs.SettleLeftDirectories(context.Background())
+	settled := len(f.git.gitCalls)
+	f.verbs.SettleLeftDirectories(context.Background())
+
+	// Assert.
+	if _, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: opRegister, Message: "the workspace directory was gone; its worktree was recreated from its branch"}); !ok {
+		t.Fatalf("records = %+v, want the left directory recreated", f.log.logger.Records())
+	}
+	if len(f.git.gitCalls) != settled {
+		t.Fatalf("git calls = %v, want a second settle to find nothing left", f.git.gitCalls)
+	}
+}
+
+// A move can end, and the directories left alone be settled after it, while a
+// judgement that read the move as under way is still going: the settle finds it.
+func TestADirectoryLeftToAMoveThatEndsMeanwhileIsSettledByItsEnd(t *testing.T) {
+	// Arrange: the settle after the move begins once the move was read.
+	f := newFixture(t)
+	ws := goneWorkspace(t, f)
+	withBranch(f, ws)
+	f.db.owedMoves = map[ids.WorkspaceID]wsm.OwedMove{"w1": {Workspace: "w1", Moving: true, To: wsm.MoveTarget{Branch: "to", Dir: "/to"}}}
+	settled := make(chan struct{})
+	f.db.onOwedMoveRead = sync.OnceFunc(func() {
+		f.db.owedMoves = nil
+		go func() {
+			defer close(settled)
+			f.verbs.SettleLeftDirectories(context.Background())
+		}()
+	})
+
+	// Act
+	restored, err := f.verbs.SettleMissingDirectory(context.Background(), testMissingDirOp, ws, errGone)
+	<-settled
+
+	// Assert
+	if err != nil || restored {
+		t.Fatalf("SettleMissingDirectory = (%v, %v), want (false, nil) while the move was under way", restored, err)
+	}
+	if _, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: opRegister, Message: "the workspace directory was gone; its worktree was recreated from its branch"}); !ok {
+		t.Fatalf("records = %+v, want the directory judged again after the move", f.log.logger.Records())
+	}
+}
+
+func TestSettleLeftDirectoriesGoesOnPastAWorkspaceItCannotRead(t *testing.T) {
+	tests := []struct {
+		name  string
+		err   error
+		level string
+		want  string
+	}{
+		{name: "forgotten meanwhile", err: wsm.ErrNotFound, level: dlog.LevelDebug, want: "a workspace whose gone directory was left alone was forgotten meanwhile"},
+		{name: "the read fails", err: errors.New("database locked"), level: dlog.LevelError, want: "could not read a workspace whose gone directory was left alone; the next boot settles it"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			f := newFixture(t)
+			goneWorkspace(t, f)
+			f.verbs.(*verbs).leftDirs.add("w1")
+			f.db.workspaceErr = tt.err
+
+			// Act.
+			f.verbs.SettleLeftDirectories(context.Background())
+
+			// Assert.
+			wantUntouched(t, f)
+			if _, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: tt.level, Operation: opRegister, Message: tt.want}); !ok {
+				t.Fatalf("records = %+v, want %q", f.log.logger.Records(), tt.want)
+			}
+		})
 	}
 }
 

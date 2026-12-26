@@ -8,6 +8,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -36,12 +37,12 @@ import (
 // own, and never one on a workspace another daemon serves.
 
 // holdsOf selects the workspaces whose stranded holds are released: every one
-// when only is nil, and one no daemon serves when unserved says so. Only a
-// caller that knows no running daemon is handing such a workspace over may: the
-// last daemon, or the one taking over from the ended daemon the row named.
+// when only is nil, and one no daemon serves when gone proves that the daemons
+// which could be handing such a workspace over have ended: the last daemon's
+// proof, or that of the ended daemon the row named (takeOverEnded).
 type holdsOf struct {
-	only     []ids.WorkspaceID
-	unserved bool
+	only []ids.WorkspaceID
+	gone lastdaemon.Departed
 }
 
 // releaseStrandedHolds releases the restart holds left on the workspaces OF
@@ -52,6 +53,9 @@ type holdsOf struct {
 // hold read on a workspace this daemon already serves came with the row, so the
 // adoption bringing it, if there is one, is armed by the time it is looked for.
 func (c *controller) releaseStrandedHolds(ctx context.Context, of holdsOf, fields dlog.Context) {
+	if of.gone != nil && !c.proven(of.gone, fields) {
+		return
+	}
 	leases, err := c.deps.DB.ForeignLeases(ctx)
 	if err != nil {
 		c.log.Error(opReleaseGone, "could not read the holds other daemons may have left; a workspace under one takes no prompt until it is restarted or the next takeover", dlog.WithCause(fields, err))
@@ -74,11 +78,11 @@ func (c *controller) releaseStrandedHolds(ctx context.Context, of holdsOf, field
 	}
 	for _, lease := range leases {
 		owner := owners[lease.Workspace]
-		if (owner == nil && !of.unserved) || (owner != nil && *owner != c.deps.Instance) || c.holdIsAwaited(lease.Workspace, lease.ID, fields) {
+		if (owner == nil && of.gone == nil) || (owner != nil && *owner != c.deps.Instance) || c.holdIsAwaited(lease.Workspace, lease.ID, fields) {
 			continue
 		}
 		// A failure is recorded by the release, and the other holds are not its.
-		_, _ = c.releaseStrandedHold(ctx, lease.Workspace, lease.ID, of.unserved, fields)
+		_, _ = c.releaseStrandedHold(ctx, lease.Workspace, lease.ID, of.gone, fields)
 	}
 }
 
@@ -133,9 +137,9 @@ func (c *controller) holdIsAwaited(ws ids.WorkspaceID, hold ids.LeaseID, fields 
 
 // releaseStrandedHold releases HOLD on WS when the state database judges it
 // stranded, answering whether it did, and tells the queue and the composer.
-func (c *controller) releaseStrandedHold(ctx context.Context, ws ids.WorkspaceID, hold ids.LeaseID, unserved bool, fields dlog.Context) (bool, error) {
+func (c *controller) releaseStrandedHold(ctx context.Context, ws ids.WorkspaceID, hold ids.LeaseID, gone lastdaemon.Departed, fields dlog.Context) (bool, error) {
 	fields = dlog.Merge(fields, dlog.Context{dlog.KeyWorkspaceID: string(ws), "lease": string(hold)})
-	released, err := c.deps.DB.ReleaseStrandedHold(ctx, hold, c.deps.Instance, unserved)
+	released, err := c.deps.DB.ReleaseStrandedHold(ctx, hold, c.deps.Instance, gone)
 	if err != nil {
 		c.log.Error(opReleaseGone, "could not release a hold no running daemon will release; the workspace takes no prompt until it is restarted or the next takeover", dlog.WithCause(fields, err))
 		return false, fmt.Errorf("rollout: release the stranded hold %s of %q: %w", hold, ws, err)
@@ -167,7 +171,7 @@ func (c *controller) drainAdopted(ctx context.Context, ws ids.WorkspaceID, hold 
 	if !held || lease.Holder != wsm.HolderRestart {
 		return nil
 	}
-	_, err = c.releaseStrandedHold(ctx, ws, lease.ID, false, fields)
+	_, err = c.releaseStrandedHold(ctx, ws, lease.ID, nil, fields)
 	return err
 }
 
@@ -188,7 +192,7 @@ func (c *controller) takeRestartHold(ctx context.Context, ws ids.WorkspaceID, fi
 			return taken, err
 		}
 		judged = held.Lease
-		if _, releaseErr := c.releaseStrandedHold(ctx, ws, held.Lease, false, fields); releaseErr != nil {
+		if _, releaseErr := c.releaseStrandedHold(ctx, ws, held.Lease, nil, fields); releaseErr != nil {
 			return wsm.Lease{}, errors.Join(err, releaseErr)
 		}
 	}

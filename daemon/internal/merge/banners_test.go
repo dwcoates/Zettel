@@ -211,7 +211,7 @@ func TestAMergeTheRestartCouldNotResumeRaisesTheFailedBanner(t *testing.T) {
 	h.db.mu.Unlock()
 
 	// Act
-	if err := h.o.Recover(context.Background()); err != nil {
+	if err := h.o.Recover(context.Background(), provenLast(t)); err != nil {
 		t.Fatalf("Recover failed: %v", err)
 	}
 
@@ -233,7 +233,7 @@ func TestAWaitingMergeTheRestartCouldNotRequeueRaisesTheAbandonedBanner(t *testi
 	}
 
 	// Act
-	if err := fresh.Recover(context.Background()); err != nil {
+	if err := fresh.Recover(context.Background(), provenLast(t)); err != nil {
 		t.Fatalf("Recover failed: %v", err)
 	}
 

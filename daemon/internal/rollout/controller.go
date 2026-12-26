@@ -202,6 +202,15 @@ type controller struct {
 	// this daemon's takeover that no manifest handed here, the daemon serving
 	// it (elders.go). Guarded by mu.
 	elderServed map[ids.WorkspaceID]ids.InstanceID
+	// servedUnknown is true from a takeover that could not read which
+	// workspaces older daemons serve until this daemon is the last: a workspace
+	// not known to be this daemon's may be one of theirs (adoptionHandsMerges).
+	// Guarded by mu.
+	servedUnknown bool
+	// recovering names, for each workspace an ended daemon left serving, that
+	// daemon, while its shims are adopted here: its merges are handed once they
+	// are (takeOverEnded). Guarded by mu.
+	recovering map[ids.WorkspaceID]ids.InstanceID
 	// takeoverOwned marks that a becomeIncumbent call has flipped joining
 	// mode off and so OWNS the takeover: it alone closes tookOver, once its
 	// takeover has run. Two boot-claim waiters (awaitIncumbentExit,

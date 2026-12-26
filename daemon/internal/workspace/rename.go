@@ -321,45 +321,59 @@ func (v *verbs) requestMove(ctx context.Context, log dlog.Logger, ws ids.Workspa
 // each skipped when neither its source nor its destination exists. The
 // records move last, in one write (wsm.CompleteMove), and every surface that
 // draws the workspace's directory is republished.
+//
+// ONE MOVE RUNS ONCE. It runs under the workspace's directory gate and reads the
+// owed move there, so a bounce's run and the finish of an interrupted move that
+// meet do the steps once: the second finds none owed.
 func (v *verbs) ApplyOwedMove(ctx context.Context, ws ids.WorkspaceID) error {
 	log := v.deps.Log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(ws)})
+	moved, err := v.moveUnderGate(ctx, log, ws)
+	if err != nil || !moved {
+		return err
+	}
+	v.republishRegistry(ctx, log, opRenameMove)
+	v.deps.Host.PublishHostWorkspace(ws)
+	return nil
+}
+
+// moveUnderGate is ApplyOwedMove's move, answering whether one was owed.
+func (v *verbs) moveUnderGate(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID) (bool, error) {
+	defer v.dirGates.Lock(ws)()
 	m, owed, err := v.deps.DB.OwedMoveOf(ctx, ws)
 	if err != nil {
 		log.Error(opRenameMove, "could not read the move owed the workspace", dlog.Context{"cause": err.Error()})
-		return fmt.Errorf("move %q: %w", ws, err)
+		return false, fmt.Errorf("move %q: %w", ws, err)
 	}
 	if !owed {
 		log.Debug(opRenameMove, "no move is owed the workspace", nil)
-		return nil
+		return false, nil
 	}
 	fields := dlog.Context{"from_branch": m.From.Branch, "from_dir": m.From.Dir, "to_branch": m.To.Branch, "to_dir": m.To.Dir}
 	if !m.Moving {
 		if _, err := v.deps.DB.MarkMoving(ctx, ws); err != nil {
 			log.Error(opRenameMove, "could not record that the move begins; nothing is moved", dlog.WithCause(fields, err))
-			return fmt.Errorf("move %q: %w", ws, err)
+			return false, fmt.Errorf("move %q: %w", ws, err)
 		}
 	}
 	record, err := v.deps.DB.Workspace(ctx, ws)
 	if err != nil {
 		log.Error(opRenameMove, "could not read the workspace to move", dlog.WithCause(fields, err))
-		return fmt.Errorf("move %q: %w", ws, err)
+		return false, fmt.Errorf("move %q: %w", ws, err)
 	}
 	repoDir, err := v.repoDirOf(ctx, record)
 	if err != nil {
 		log.Error(opRenameMove, "could not resolve the repository of the workspace to move", dlog.WithCause(fields, err))
-		return fmt.Errorf("move %q: %w", ws, err)
+		return false, fmt.Errorf("move %q: %w", ws, err)
 	}
 	if err := v.moveOnDisk(ctx, log, repoDir, m, fields); err != nil {
-		return fmt.Errorf("move %q: %w", ws, err)
+		return false, fmt.Errorf("move %q: %w", ws, err)
 	}
 	if _, _, err := v.deps.DB.CompleteMove(ctx, ws); err != nil {
 		log.Error(opRenameMove, "the branch and directory moved but the records could not take them; the next boot finishes the move", dlog.WithCause(fields, err))
-		return fmt.Errorf("move %q: %w", ws, err)
+		return false, fmt.Errorf("move %q: %w", ws, err)
 	}
 	log.Info(opRenameMove, "moved the workspace's branch and directory", fields)
-	v.republishRegistry(ctx, log, opRenameMove)
-	v.deps.Host.PublishHostWorkspace(ws)
-	return nil
+	return true, nil
 }
 
 // moveOnDisk moves M's worktree, branch and vendor project folder from

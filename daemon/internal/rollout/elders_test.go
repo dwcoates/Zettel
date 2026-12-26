@@ -10,6 +10,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/lastdaemon/lastdaemontest"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -63,7 +64,7 @@ func awaitStanding(t *testing.T, h *harness, ws ids.WorkspaceID, want Standing) 
 func TestAWorkspaceAnElderServesIsTheEldersThoughNoManifestNamedIt(t *testing.T) {
 	// Arrange
 	release := make(chan struct{})
-	h := newHarness(t, withElder(release))
+	h := newHarness(t, withElder(t, release))
 	t.Cleanup(func() { close(release) })
 
 	// Act
@@ -85,7 +86,7 @@ func TestAWorkspaceAnElderServesIsNeverThisDaemonsFromTheFirstAdoptionToTheTakeo
 	// Arrange: a joining successor owns the one workspace it was handed, so its
 	// queue runs, and knows of no elder yet.
 	release := make(chan struct{})
-	h := newHarness(t, withElder(release))
+	h := newHarness(t, withElder(t, release))
 	t.Cleanup(func() { close(release) })
 	handed, _ := h.workspace(t)
 	elders, _ := h.workspace(t)
@@ -134,9 +135,9 @@ func TestAnElderServedWorkspaceIsThisDaemonsOnceTheElderIsDoneWithIt(t *testing.
 			// Arrange: another elder outlives this one, so no end of them all
 			// answers for it.
 			another, ended := make(chan struct{}), make(chan struct{})
-			h := newHarness(t, func(d *Deps) {
-				d.LiveElders = func() ([]string, error) { return []string{string(elderInstance), "another"}, nil }
-				d.AwaitElders = func(ctx context.Context, elders []string) error {
+			h := newHarness(t, withLocks(t, lastdaemontest.Locks{
+				LivingFunc: func() ([]string, error) { return []string{string(elderInstance), "another"}, nil },
+				AwaitFunc: func(ctx context.Context, elders []string) error {
 					gone := another
 					if len(elders) == 1 && elders[0] == string(elderInstance) {
 						gone = ended
@@ -147,8 +148,8 @@ func TestAnElderServedWorkspaceIsThisDaemonsOnceTheElderIsDoneWithIt(t *testing.
 					case <-ctx.Done():
 						return ctx.Err()
 					}
-				}
-			})
+				},
+			}))
 			t.Cleanup(func() { close(another) })
 			ws := tookOverBesideAnElder(t, h)
 			if got := h.c.Standing(ws); got != StandingNotYetAdopted {
@@ -169,7 +170,7 @@ func TestATakeoverThatCannotReadWhoServesWhatSaysSo(t *testing.T) {
 	// Arrange
 	release := make(chan struct{})
 	db := &servingDB{servingErr: errors.New("the rows are unreadable")}
-	h := newHarness(t, withElder(release), func(d *Deps) {
+	h := newHarness(t, withElder(t, release), func(d *Deps) {
 		db.DB = d.DB
 		d.DB = db
 	})
@@ -187,17 +188,77 @@ func TestATakeoverThatCannotReadWhoServesWhatSaysSo(t *testing.T) {
 	}
 }
 
+// A MERGE THAT MAY BE AN OLDER DAEMON'S IS NOT TAKEN UP: which workspaces those
+// daemons serve could not be read, so none is told from this daemon's own.
+func TestATakeoverThatCannotReadWhoServesWhatTakesUpNoMergeOfAnElders(t *testing.T) {
+	tests := []struct {
+		name string
+		// locks and db are how the takeover fails to read it.
+		locks func(t *testing.T, end <-chan struct{}) func(*Deps)
+		db    func(real wsm.DB) wsm.DB
+		// known is whether the look named the elder, so its end answers.
+		known bool
+	}{
+		{name: "the workspaces the elder serves", locks: func(t *testing.T, end <-chan struct{}) func(*Deps) { return withElder(t, end) },
+			db: func(real wsm.DB) wsm.DB { return &servingDB{DB: real, servingErr: errFake} }, known: true},
+		{name: "which daemons run, nor which the rows name", locks: func(t *testing.T, _ <-chan struct{}) func(*Deps) { return withLocks(t, unreadableLocks(nil)) },
+			db: func(real wsm.DB) wsm.DB { return &leftDB{DB: real, othersErr: errFake} }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			end := make(chan struct{})
+			endElder := sync.OnceFunc(func() { close(end) })
+			t.Cleanup(endElder)
+			h := newHarness(t, tt.locks(t, end), func(d *Deps) { d.DB = tt.db(d.DB) })
+
+			// Act
+			ws := tookOverBesideAnElder(t, h)
+
+			// Assert
+			handed, reviewed := h.merges.handedLater()
+			if !reviewed || !handed(ws) {
+				t.Fatalf("reviewed %v; want the takeover's review to leave the workspace's merges", reviewed)
+			}
+			h.c.mu.Lock()
+			h.c.created[ws] = true
+			h.c.mu.Unlock()
+			if handed(ws) {
+				t.Fatal("the merges of a workspace created here are left to an older daemon")
+			}
+			h.c.mu.Lock()
+			delete(h.c.created, ws)
+			h.c.mu.Unlock()
+			if !tt.known {
+				return
+			}
+
+			// Act
+			endElder()
+			<-h.c.eldersGoneSignal()
+
+			// Assert
+			if handed(ws) {
+				t.Fatal("the merges are still left to a daemon that has ended")
+			}
+		})
+	}
+}
+
 func TestAnElderWhoseEndCannotBeAwaitedIsRecorded(t *testing.T) {
 	// Arrange
-	h := newHarness(t, func(d *Deps) {
-		d.AwaitElders = func(context.Context, []string) error { return errors.New("the life lock is unreadable") }
-	})
+	h := newHarness(t, withLocks(t, lastdaemontest.Locks{
+		AwaitFunc: func(context.Context, []string) error { return errors.New("the life lock is unreadable") },
+	}))
 	gone := make(chan struct{})
 
 	// Act
-	h.c.awaitElderEnd(elderInstance, gone)
+	ended, ok := h.c.awaitElderEnd(elderInstance, gone)
 
 	// Assert
+	if ok || ended.Proven() {
+		t.Fatalf("awaitElderEnd = %+v, %v; want no proof", ended, ok)
+	}
 	select {
 	case <-gone:
 		t.Fatal("the elder reads as ended though its end could not be awaited")
@@ -460,7 +521,7 @@ func TestAnElderServedWorkspacesMergesWaitForTheElder(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			end := make(chan struct{})
-			h := newHarness(t, withElder(end))
+			h := newHarness(t, withElder(t, end))
 			t.Cleanup(func() { close(end) })
 			ws := tookOverBesideAnElder(t, h)
 			handed, reviewed := h.merges.handedLater()

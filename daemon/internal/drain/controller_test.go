@@ -907,6 +907,241 @@ func TestRepublishRetakesTheIntakeHoldTheStandingScheduleOwns(t *testing.T) {
 	}
 }
 
+// A WORKSPACE ANOTHER DAEMON SERVES IS NOT HELD: that daemon's prompts would be
+// refused by a hold it cannot release.
+func TestAScheduleHoldsOnlyTheWorkspacesServedHere(t *testing.T) {
+	tests := []struct {
+		name string
+		act  func(h *harness, s wsm.DrainSchedule) error
+	}{
+		{name: "as it is taken", act: func(h *harness, s wsm.DrainSchedule) error { return h.c.Schedule(context.Background(), s) }},
+		{name: "as a boot republishes it", act: func(h *harness, s wsm.DrainSchedule) error {
+			return errors.Join(h.db.PutDrainSchedule(context.Background(), s), h.c.Republish(context.Background()))
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			here, elsewhere := h.workspace(t, instant), h.workspace(t, instant)
+			h.serves = func(ws ids.WorkspaceID) bool { return ws == here }
+
+			// Act
+			err := tt.act(h, wsm.DrainSchedule{Reason: deployReason(t), Deadline: instant.Add(time.Hour), SetAt: instant})
+
+			// Assert
+			if err != nil {
+				t.Fatalf("schedule: %v", err)
+			}
+			wantDrainHeld(t, h, here, true)
+			wantDrainHeld(t, h, elsewhere, false)
+		})
+	}
+}
+
+// wantDrainHeld asserts whether the drain holds WS.
+func wantDrainHeld(t *testing.T, h *harness, ws ids.WorkspaceID, want bool) {
+	t.Helper()
+	lease, held, err := h.db.Lease(context.Background(), ws)
+	if err != nil {
+		t.Fatalf("Lease: %v", err)
+	}
+	if got := held && lease.Holder == wsm.HolderDrain; got != want {
+		t.Fatalf("lease of %s = %+v (held %v), want the drain's hold %v", ws, lease, held, want)
+	}
+}
+
+func TestAStandingScheduleHoldsWhatThisDaemonCameToServe(t *testing.T) {
+	tests := []struct {
+		name string
+		// arrange sets the schedule up on H, before HoldStanding.
+		arrange func(t *testing.T, h *harness)
+		want    bool
+	}{
+		{name: "the schedule stands", arrange: putSchedule, want: true},
+		{name: "none stands", arrange: func(*testing.T, *harness) {}},
+		{name: "a handover decides this daemon's exit", arrange: func(t *testing.T, h *harness) {
+			putSchedule(t, h)
+			if err := h.c.StandAside(); err != nil {
+				t.Fatalf("StandAside: %v", err)
+			}
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			ws := h.workspace(t, instant)
+			tt.arrange(t, h)
+
+			// Act
+			h.c.HoldStanding(context.Background())
+
+			// Assert
+			wantDrainHeld(t, h, ws, tt.want)
+		})
+	}
+}
+
+// putSchedule leaves a schedule another process armed.
+func putSchedule(t *testing.T, h *harness) {
+	t.Helper()
+	if err := h.db.PutDrainSchedule(context.Background(), wsm.DrainSchedule{
+		Reason: deployReason(t), Deadline: instant.Add(time.Hour), SetAt: instant,
+	}); err != nil {
+		t.Fatalf("PutDrainSchedule: %v", err)
+	}
+}
+
+func TestAStandingScheduleHoldsAWorkspaceOnceItIsServedHere(t *testing.T) {
+	// Arrange: one workspace held already, one another daemon serves.
+	h := newHarness(t)
+	here, later := h.workspace(t, instant), h.workspace(t, instant)
+	h.serves = func(ws ids.WorkspaceID) bool { return ws == here }
+	putSchedule(t, h)
+	h.c.HoldStanding(context.Background())
+	first, _, err := h.db.Lease(context.Background(), here)
+	if err != nil {
+		t.Fatalf("Lease: %v", err)
+	}
+	h.serves = nil
+
+	// Act
+	h.c.HoldStanding(context.Background())
+
+	// Assert: the first hold is the same lease, and cancelling frees both.
+	wantDrainHeld(t, h, later, true)
+	if again, _, err := h.db.Lease(context.Background(), here); err != nil || again.ID != first.ID {
+		t.Fatalf("lease = %q, %v; want the hold taken before, %q", again.ID, err, first.ID)
+	}
+	if err := h.c.Cancel(context.Background()); err != nil {
+		t.Fatalf("Cancel: %v", err)
+	}
+	wantDrainHeld(t, h, here, false)
+	wantDrainHeld(t, h, later, false)
+}
+
+func TestAStandingScheduleThatCannotBeReadIsRecorded(t *testing.T) {
+	// Arrange
+	var db shortOnceDB
+	h := newHarness(t, func(d *Deps) {
+		db = newShortOnceDB(d.DB)
+		d.DB = db
+	})
+	ws := h.workspace(t, instant)
+	putSchedule(t, h)
+	db.schedule.Store(true)
+
+	// Act
+	h.c.HoldStanding(context.Background())
+
+	// Assert
+	wantDrainHeld(t, h, ws, false)
+	rec, found := dlog.FindRecord(h.log.Records(), dlog.RecordQuery{Operation: opSchedule, Level: dlog.LevelError,
+		Message: "could not read the standing schedule to hold the workspaces served since; their prompts are delivered until the drain loop reads it"})
+	if !found || rec.Context["cause"] == nil {
+		t.Fatalf("record = %+v (%v), want the failed read at ERROR with its cause", rec, found)
+	}
+
+	// Act: the drain loop reads the schedule.
+	runLoop(t, h, func() { awaited(t, h.clock.asked, "the loop's first wait") })
+
+	// Assert
+	wantDrainHeld(t, h, ws, true)
+}
+
+// unwoken takes the wake an arranged schedule left for the loop, so the loop's
+// second wait comes only after what the test does next.
+func unwoken(h *harness) {
+	select {
+	case <-h.c.rearm:
+	default:
+	}
+}
+
+// A SCHEDULE HOLDS EVERY WORKSPACE IN THE END: what it left, the drain loop
+// holds once nothing else may serve it.
+func TestTheDrainLoopHoldsWhatAScheduleLeft(t *testing.T) {
+	tests := []struct {
+		name string
+		// arrange leaves WS unheld, and end is what lets it be held.
+		arrange func(t *testing.T, h *harness, ws ids.WorkspaceID)
+		end     func(h *harness)
+	}{
+		{name: "a schedule taken while an older daemon served one", arrange: func(t *testing.T, h *harness, ws ids.WorkspaceID) {
+			h.elders = make(chan struct{})
+			h.serves = func(id ids.WorkspaceID) bool { return id != ws || h.c.eldersGone() == nil }
+			if err := h.c.Schedule(context.Background(), wsm.DrainSchedule{Reason: deployReason(t), Deadline: instant.Add(time.Hour), SetAt: instant}); err != nil {
+				t.Fatalf("Schedule: %v", err)
+			}
+		}, end: func(h *harness) { close(h.elders) }},
+		{name: "a standing one whose hold a handover put off", arrange: func(t *testing.T, h *harness, _ ids.WorkspaceID) {
+			putSchedule(t, h)
+			if err := h.c.StandAside(); err != nil {
+				t.Fatalf("StandAside: %v", err)
+			}
+			h.c.HoldStanding(context.Background())
+		}, end: func(h *harness) { h.c.StandBack() }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			ws := h.workspace(t, instant)
+			tt.arrange(t, h, ws)
+			unwoken(h)
+			runLoop(t, h, func() { awaited(t, h.clock.asked, "the loop's wait while the workspace is left") })
+			wantDrainHeld(t, h, ws, false)
+
+			// Act
+			tt.end(h)
+
+			// Assert: the loop's next wait comes after its hold.
+			awaited(t, h.clock.asked, "the loop's next wait")
+			wantDrainHeld(t, h, ws, true)
+		})
+	}
+}
+
+// A SUCCESSOR'S REPUBLISH OWES NO HOLD: it holds only what it serves then, as it
+// always has.
+func TestARepublishedScheduleOwesNoLaterHold(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.elders = make(chan struct{})
+	h.serves = func(ids.WorkspaceID) bool { return h.c.eldersGone() == nil }
+	ws := h.workspace(t, instant)
+	putSchedule(t, h)
+	if err := h.c.Republish(context.Background()); err != nil {
+		t.Fatalf("Republish: %v", err)
+	}
+	unwoken(h)
+	runLoop(t, h, func() { awaited(t, h.clock.asked, "the loop's wait while an elder serves") })
+
+	// Act
+	close(h.elders)
+
+	// Assert
+	awaited(t, h.clock.asked, "the loop's next wait")
+	wantDrainHeld(t, h, ws, false)
+}
+
+func TestNewRefusesWithoutAServingAnswer(t *testing.T) {
+	// Arrange
+	var deps Deps
+	newHarness(t, func(d *Deps) { deps = *d })
+	deps.Serves = nil
+	deps.Log = dlog.NewTestSurfaces()
+
+	// Act
+	_, err := New(deps)
+
+	// Assert
+	if err == nil || !strings.Contains(err.Error(), "serving test") {
+		t.Fatalf("New = %v, want the missing answer refused", err)
+	}
+}
+
 func TestRepublishRefusesAPersistedScheduleWhoseReasonWillNotDecode(t *testing.T) {
 	// Arrange: a row whose reason is not a decodable DrainReason.
 	h := newHarness(t)

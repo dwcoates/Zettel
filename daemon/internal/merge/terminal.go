@@ -1238,11 +1238,14 @@ func terminalCause(out outcome) string {
 // displaced turn was ended when the merge took the session away from it, so its
 // record is no longer open by the time the lease is released.
 func (r *run) resubmitDisplaced(ctx context.Context) {
-	if r.displaced == nil {
+	r.mu.Lock()
+	taken := r.displaced
+	r.displaced = nil
+	r.mu.Unlock()
+	if taken == nil {
 		return
 	}
-	displaced := *r.displaced
-	r.displaced = nil
+	displaced := *taken
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "turn": string(displaced.Turn)}
 	// THE CLAIM GOES DOWN BEFORE THE SUBMISSION, AND THE DATABASE ARBITRATES
 	// IT. Clearing the durable mark is what tells the boot recovery's sweep

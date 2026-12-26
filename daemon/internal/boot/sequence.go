@@ -17,6 +17,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/sessionlock"
@@ -43,10 +44,29 @@ type sequence struct {
 	starting startingshim.Waiter
 }
 
-// Joining reports whether this daemon was spawned as a successor. The
-// distinguishing fact is the explicit joining argument, never a race: an
-// unflagged second daemon lost the address claim before it ever got here.
-func (s *sequence) Joining() bool { return s.deps.JoiningAddress != "" }
+// Joining reports whether this daemon takes ownership workspace by workspace:
+// it was spawned as a successor, or it was started beside an older daemon that
+// still runs. Only the proof that no other daemon runs says otherwise, never
+// the absence of a joining argument: a daemon started after a successor died
+// alone joins nothing and has an older one beside it (package lastdaemon).
+func (s *sequence) Joining() bool { return !s.deps.Last.Proven() }
+
+// lastBoot is the reconciliation of the last daemon, with its proof. EVERY STEP
+// THAT TOUCHES WHAT ANOTHER DAEMON MAY HOLD IS A METHOD OF IT, and asLast makes
+// one only from a proven Last, so no boot can take such a step without one.
+type lastBoot struct {
+	*sequence
+	last lastdaemon.Last
+}
+
+// asLast answers the last daemon's reconciliation, when this daemon is proven
+// to be the last.
+func (s *sequence) asLast() (lastBoot, bool) {
+	if !s.deps.Last.Proven() {
+		return lastBoot{}, false
+	}
+	return lastBoot{sequence: s, last: s.deps.Last}, true
+}
 
 // Run performs the whole reconciliation in the settled order: adopt the shims
 // that outlived the last daemon, reconcile the intent manifest, restore the
@@ -76,9 +96,10 @@ func (s *sequence) Run(ctx context.Context) (Report, error) {
 		return Report{}, fmt.Errorf("boot: bind the workspaces' views: %w", err)
 	}
 	// A NUKE THAT STOPPED PART WAY IS FINISHED BEFORE THE REGISTRY IS READ,
-	// so no step below reads a row it forgets. A joining daemon writes
-	// nothing, so it leaves them to the incumbent's next boot.
-	if !s.Joining() {
+	// so no step below reads a row it forgets. A daemon with an older one
+	// beside it leaves them to a boot that is the last.
+	last, isLast := s.asLast()
+	if isLast {
 		if err := s.deps.FinishOwedPurges(ctx); err != nil {
 			log.Error("daemon.boot.run", "the owed nukes could not be finished", dlog.Context{
 				"error": err.Error(),
@@ -103,65 +124,65 @@ func (s *sequence) Run(ctx context.Context) (Report, error) {
 		return Report{}, fmt.Errorf("boot: read the workspace registry: %w", err)
 	}
 
-	// A JOINING DAEMON RECONCILES NOTHING. It owns no workspace yet -- the
-	// incumbent still does, and is still writing -- so its state handle is
-	// READ-ONLY and every reconciliation step here is a write it must not
-	// make: adopting a shim the incumbent is serving, closing turns the
-	// incumbent's sessions are still running, recovering a merge the incumbent
-	// is still driving. Each workspace's state is reconciled as it is
-	// TRANSFERRED, which is the rendezvous the join arms below.
-	if !s.Joining() {
+	// ONLY THE LAST DAEMON RECONCILES. Any other owns no workspace yet: an
+	// older daemon still does, and is still writing, so every reconciliation
+	// step here is a write this one must not make: adopting a shim the older
+	// one is serving, closing turns its sessions are still running, recovering
+	// a merge it is still driving. Each workspace's state is reconciled as it
+	// is TRANSFERRED, which is the rendezvous the join arms below, or once the
+	// daemon that held it has ended (rollout's takeover).
+	if isLast {
 		// THE MISSING DIRECTORIES ARE CLOSED FIRST, because every step below
 		// asks something of a workspace that is still open, and a workspace
 		// whose worktree is gone can answer none of it.
-		if err := s.closeMissingDirs(ctx, log, workspaces, &report); err != nil {
+		if err := last.closeMissingDirs(ctx, log, workspaces, &report); err != nil {
 			return Report{}, err
 		}
-		if err := s.releaseClosedServing(ctx, log, workspaces, &report); err != nil {
+		if err := last.releaseClosedServing(ctx, log, workspaces, &report); err != nil {
 			return Report{}, err
 		}
-		if err := s.releaseGoneServing(ctx, log, &report); err != nil {
+		if err := last.releaseGoneServing(ctx, log, &report); err != nil {
 			return Report{}, err
 		}
-		clientless, err := s.adopt(ctx, log, workspaces, &report)
+		clientless, err := last.adopt(ctx, log, workspaces, &report)
 		if err != nil {
 			return Report{}, err
 		}
-		s.sweepStaleSockets(log, &report)
-		if err := s.reconcileManifest(ctx, log, &report); err != nil {
+		last.sweepStaleSockets(log, &report)
+		if err := last.reconcileManifest(ctx, log, &report); err != nil {
 			return Report{}, err
 		}
-		s.adoptedAttachedHealthy(ctx, log, &report)
-		if err := s.restoreHolds(ctx, log, &report); err != nil {
+		last.adoptedAttachedHealthy(ctx, log, &report)
+		if err := last.restoreHolds(ctx, log, &report); err != nil {
 			return Report{}, err
 		}
 		// THE CARRIES ARE TAKEN UP BEFORE THE OUTGOING DAEMON'S HOLDS ARE
 		// RELEASED (releaseOrphanLeases): the release drains the intake, and the
 		// drain is what runs the carried queue memory ahead of the held prompts.
-		if err := s.takeUpCarries(ctx, log, &report); err != nil {
+		if err := last.takeUpCarries(ctx, log, &report); err != nil {
 			return Report{}, err
 		}
 		// A SURVIVOR WITH NO SESSION HAS ITS HOLDS SETTLED once its carried
 		// gate stands (takeUpCarries raised it): a prompt waiting on a session
 		// parked at its cold gate is held at the gate, and the gate's answer
 		// delivers it (2026-10-10).
-		s.settleSessionlessHolds(log, &report)
-		if err := s.closeOrphans(ctx, log, clientless, &report); err != nil {
+		last.settleSessionlessHolds(log, &report)
+		if err := last.closeOrphans(ctx, log, clientless, &report); err != nil {
 			return Report{}, err
 		}
-		if err := s.recoverMerges(ctx, log, workspaces, &report); err != nil {
+		if err := last.recoverMerges(ctx, log, workspaces, &report); err != nil {
 			return Report{}, err
 		}
 		// THE ORPHANED LEASES GO LAST, after the merge recovery has resolved
 		// the merge leases it owns the reading of.
-		if err := s.releaseOrphanLeases(ctx, log, &report); err != nil {
+		if err := last.releaseOrphanLeases(ctx, log, &report); err != nil {
 			return Report{}, err
 		}
 		// THE GONE REPOSITORIES ARE RETIRED AFTER EVERY OTHER STEP, so the
 		// judgement reads the reconciled registry: closeMissingDirs has
 		// closed what lost its directory, the merges are recovered and the
 		// orphaned leases released, and nothing below reads a workspace row.
-		if err := s.retireGoneRepositories(ctx, log, &report); err != nil {
+		if err := last.retireGoneRepositories(ctx, log, &report); err != nil {
 			return Report{}, err
 		}
 		// ZETTEL'S OWN REPOSITORY IS ALWAYS KNOWN (owner ruling,
@@ -251,6 +272,7 @@ func (s *sequence) Run(ctx context.Context) (Report, error) {
 		"orphans_closed":       len(report.Orphaned),
 		"missing_dir_closed":   len(report.MissingDirClosed),
 		"missing_dir_restored": len(report.MissingDirRestored),
+		"missing_dir_left":     len(report.MissingDirLeft),
 		"repositories_retired": len(report.RetiredRepositories),
 		"holds_restored":       report.HoldsRestored,
 		"merges_recovered":     len(report.MergesRecovered),
@@ -266,8 +288,8 @@ func (s *sequence) Run(ctx context.Context) (Report, error) {
 // (shimclient publishExit) only when a daemon saw it go, so a crash, a
 // SIGKILL or a daemon that died first leaves the file behind for good.
 //
-// IT RUNS ONLY ON AN INCUMBENT'S BOOT, AFTER ADOPTION, because that is where
-// nothing else can be starting a shim: no predecessor serves, the listener
+// IT RUNS ONLY ON THE LAST DAEMON'S BOOT, AFTER ADOPTION, because that is where
+// nothing else can be starting a shim: no other daemon runs, the listener
 // does not accept yet, every survivor has been adopted (its socket probes
 // live and is left alone), and a shim that may still bind a path is a
 // workspace adoption left UNDETERMINED, whose sockets are not touched.
@@ -275,7 +297,7 @@ func (s *sequence) Run(ctx context.Context) (Report, error) {
 // IT NEVER FAILS THE BOOT. Unlike the reconciliation around it, nothing here
 // is state the daemon must know to serve: a path that cannot be judged or
 // unlinked is recorded at ERROR and kept, and the boot goes on.
-func (s *sequence) sweepStaleSockets(log dlog.Logger, report *Report) {
+func (s lastBoot) sweepStaleSockets(log dlog.Logger, report *Report) {
 	const op = "daemon.boot.sweep_sockets"
 	dir := s.deps.Layout.SockDir()
 	entries, err := os.ReadDir(dir)
@@ -326,7 +348,7 @@ func (s *sequence) sweepStaleSockets(log dlog.Logger, report *Report) {
 // such a row is an invariant violation a leaked close path left behind — it is
 // repaired through that same helper and stated at ERROR. Left alone, every
 // later handover transferred it (2026-09-27, 498b3b658c074bf4).
-func (s *sequence) releaseClosedServing(ctx context.Context, log dlog.Logger, workspaces []wsm.Workspace, report *Report) error {
+func (s lastBoot) releaseClosedServing(ctx context.Context, log dlog.Logger, workspaces []wsm.Workspace, report *Report) error {
 	const op = "daemon.boot.release_closed_serving"
 	for _, ws := range workspaces {
 		if !ws.Finished {
@@ -364,9 +386,9 @@ func (s *sequence) releaseClosedServing(ctx context.Context, log dlog.Logger, wo
 }
 
 // releaseGoneServing clears every serving row naming a daemon other than
-// this one. A boot that joins no handover holds the boot claim alone, so
-// every other instance a row names is gone and serves nothing; this daemon
-// claims each workspace it brings up or registers after this.
+// this one. This daemon is proven the last, so every other instance a row
+// names has ended and serves nothing; this daemon claims each workspace it
+// brings up or registers after this.
 //
 // A workspace this daemon brings up takes its row at the bring-up, so only
 // the rows of the workspaces it does NOT bring up were left naming the gone
@@ -374,9 +396,9 @@ func (s *sequence) releaseClosedServing(ctx context.Context, log dlog.Logger, wo
 // (2026-12-22, fb8cff6ef3444e8b: its row named a9ed572f9cb44eb9, which had
 // died with the host 13 hours earlier). A release that fails fails the boot:
 // the rows it would leave name a daemon no call can be forwarded to.
-func (s *sequence) releaseGoneServing(ctx context.Context, log dlog.Logger, report *Report) error {
+func (s lastBoot) releaseGoneServing(ctx context.Context, log dlog.Logger, report *Report) error {
 	const op = "daemon.boot.release_gone_serving"
-	released, err := s.deps.DB.ReleaseOthersServing(ctx, s.deps.Instance)
+	released, err := s.deps.DB.ReleaseOthersServing(ctx, s.last)
 	if err != nil {
 		log.Error(op, "could not release the serving rows naming daemons that no longer run", dlog.Context{
 			"instance": string(s.deps.Instance), "error": err.Error(),
@@ -414,7 +436,7 @@ func (s *sequence) releaseGoneServing(ctx context.Context, log dlog.Logger, repo
 // reason an unreadable lock is never read as free: "could not tell" is not the
 // answer this step needs, and closing a workspace on it would tear down the
 // editor state of a workspace that is merely unreachable this instant.
-func (s *sequence) closeMissingDirs(ctx context.Context, log dlog.Logger, workspaces []wsm.Workspace, report *Report) error {
+func (s lastBoot) closeMissingDirs(ctx context.Context, log dlog.Logger, workspaces []wsm.Workspace, report *Report) error {
 	for i := range workspaces {
 		ws := &workspaces[i]
 		// A WORKSPACE THAT OWES ITS WORKTREE HAS NO DIRECTORY YET, and none is
@@ -451,10 +473,22 @@ func (s *sequence) closeMissingDirs(ctx context.Context, log dlog.Logger, worksp
 			report.MissingDirRestored = append(report.MissingDirRestored, ws.ID)
 			continue
 		}
-		// The LOCAL row is closed with the durable one, so every step below
-		// this reads the workspace as the closed row it now is.
+		// THE SETTLEMENT MAY HAVE LEFT THE ROW OPEN: a move that could not be
+		// finished keeps its workspace for the next boot, and a repository's lead
+		// is never closed. Only the row says which.
+		settled, err := s.deps.DB.Workspace(ctx, ws.ID)
+		if err != nil {
+			log.Error("daemon.boot.close_missing_dir", "could not read whether the workspace whose directory is gone was closed", dlog.Merge(context, dlog.Context{"cause": err.Error()}))
+			return fmt.Errorf("boot: read the settled missing-directory workspace %q: %w", ws.ID, err)
+		}
+		// THE LOCAL ROW READS CLOSED EITHER WAY: no step below this can work in
+		// a workspace with no directory.
 		ws.Finished = true
-		report.MissingDirClosed = append(report.MissingDirClosed, ws.ID)
+		if settled.Finished {
+			report.MissingDirClosed = append(report.MissingDirClosed, ws.ID)
+		} else {
+			report.MissingDirLeft = append(report.MissingDirLeft, ws.ID)
+		}
 	}
 	return nil
 }
@@ -494,7 +528,7 @@ type survivor struct {
 // Everything that touches the report or the state root stays on this
 // goroutine and in workspace order, so the boot's outcome does not depend on
 // which dial answered first.
-func (s *sequence) adopt(ctx context.Context, log dlog.Logger, workspaces []wsm.Workspace, report *Report) ([]wsm.Workspace, error) {
+func (s lastBoot) adopt(ctx context.Context, log dlog.Logger, workspaces []wsm.Workspace, report *Report) ([]wsm.Workspace, error) {
 	var clientless []wsm.Workspace
 	var survivors []*survivor
 	for _, ws := range workspaces {
@@ -717,7 +751,7 @@ func (s *sequence) dialSurvivors(ctx context.Context, survivors []*survivor) {
 // dispositions a manifest leads to as faults; PRESERVED, ROLLED, DIED and
 // UNKNOWN are never collapsed, because WHICH sessions silently died is the
 // whole point. With no manifest, a session this boot adopted is logged alone.
-func (s *sequence) reconcileManifest(ctx context.Context, log dlog.Logger, report *Report) error {
+func (s lastBoot) reconcileManifest(ctx context.Context, log dlog.Logger, report *Report) error {
 	dispositions, err := s.deps.Rollout.Reconcile(ctx, rollout.Survivors{
 		Adopted:   report.AdoptedSessions,
 		Unadopted: report.UnadoptedSessions,
@@ -750,7 +784,7 @@ func (s *sequence) reconcileManifest(ctx context.Context, log dlog.Logger, repor
 // reconcile writes can outlive it. A fault the edge cannot close is ERROR in
 // health.CloseOnEdge and stands; the boot goes on, because a standing fault
 // is a line on a strip, not a workspace that cannot be served.
-func (s *sequence) adoptedAttachedHealthy(ctx context.Context, log dlog.Logger, report *Report) {
+func (s lastBoot) adoptedAttachedHealthy(ctx context.Context, log dlog.Logger, report *Report) {
 	for _, ws := range report.Adopted {
 		workspace := ws
 		health.CloseOnEdge(ctx, s.deps.DB, log.With(dlog.Context{"workspace_id": string(ws)}),
@@ -763,7 +797,7 @@ func (s *sequence) adoptedAttachedHealthy(ctx context.Context, log dlog.Logger, 
 // the carry is the one record of what its queue held in memory. A carry that
 // cannot be read fails the boot, as every step does: the daemon would not know
 // what the queue held.
-func (s *sequence) takeUpCarries(ctx context.Context, log dlog.Logger, report *Report) error {
+func (s lastBoot) takeUpCarries(ctx context.Context, log dlog.Logger, report *Report) error {
 	if err := s.deps.Rollout.TakeUpCarries(ctx, report.Adopted); err != nil {
 		log.Error("daemon.boot.take_up_carries", "the outgoing daemon's carries could not be taken up", dlog.Context{
 			"error": err.Error(),
@@ -776,7 +810,7 @@ func (s *sequence) takeUpCarries(ctx context.Context, log dlog.Logger, report *R
 // restoreHolds reloads every standing hold. It is ALL-OR-NOTHING: a corrupt
 // record restores nothing and fails the boot, because a partial set silently
 // loses what users typed.
-func (s *sequence) restoreHolds(ctx context.Context, log dlog.Logger, report *Report) error {
+func (s lastBoot) restoreHolds(ctx context.Context, log dlog.Logger, report *Report) error {
 	if err := s.deps.Queue.RestoreHolds(ctx); err != nil {
 		log.Error("daemon.boot.restore_holds", "the held prompts could not be restored; nothing was loaded", dlog.Context{
 			"error": err.Error(),
@@ -818,7 +852,7 @@ func (s *sequence) restoreHolds(ctx context.Context, log dlog.Logger, report *Re
 // drew as a classification nothing was running (doom, 2026-10-10). The queue's
 // release holds each entry under what it waits on -- the cold gate, or the
 // session coming up -- and the session coming up delivers it.
-func (s *sequence) settleSessionlessHolds(log dlog.Logger, report *Report) {
+func (s lastBoot) settleSessionlessHolds(log dlog.Logger, report *Report) {
 	for _, ws := range report.AdoptedInert {
 		s.deps.Queue.ReleaseReconnectHolds(ws)
 	}
@@ -831,7 +865,7 @@ func (s *sequence) settleSessionlessHolds(log dlog.Logger, report *Report) {
 // got a terminal in a workspace nothing is serving. An ADOPTED workspace is
 // deliberately absent: its turns are still running and the sessionwatcher the
 // adoption installed re-opens them.
-func (s *sequence) closeOrphans(ctx context.Context, log dlog.Logger, clientless []wsm.Workspace, report *Report) error {
+func (s lastBoot) closeOrphans(ctx context.Context, log dlog.Logger, clientless []wsm.Workspace, report *Report) error {
 	at := s.now()
 	for _, ws := range clientless {
 		orphans, err := s.deps.Queue.CloseOrphans(ctx, ws.ID, at, wsm.ResumeCut)
@@ -855,12 +889,12 @@ func (s *sequence) closeOrphans(ctx context.Context, log dlog.Logger, clientless
 // in-flight merge resumes from the step its progress record names, under the
 // lease it already held (adopted by this process) and in the bubble it
 // already had; one that never took a step runs again from the queue.
-func (s *sequence) recoverMerges(ctx context.Context, log dlog.Logger, workspaces []wsm.Workspace, report *Report) error {
+func (s lastBoot) recoverMerges(ctx context.Context, log dlog.Logger, workspaces []wsm.Workspace, report *Report) error {
 	inFlight, err := s.mergeLeases(ctx, log, workspaces)
 	if err != nil {
 		return err
 	}
-	if err := s.deps.Merge.Recover(ctx); err != nil {
+	if err := s.deps.Merge.Recover(ctx, s.last); err != nil {
 		log.Error("daemon.boot.recover_merges", "the in-flight merges could not be recovered", dlog.Context{
 			"error": err.Error(),
 		})
@@ -877,10 +911,10 @@ func (s *sequence) recoverMerges(ctx context.Context, log dlog.Logger, workspace
 //
 // NO LEASE OUTLIVES ITS OWNER. A lease is owned by the process whose state
 // handle took it, and that handle's orderly close releases it (wsm Close).
-// This boot is an INCUMBENT'S -- it holds the boot claim, which the kernel
-// releases only when the previous incumbent's process ends, and a joining
-// successor never reaches this step -- so a lease its own handle did not
-// take has no living owner. Left standing it is read as a live hold for
+// This daemon is proven the last (package lastdaemon), so a lease its own
+// handle did not take has no living owner. Holding the boot claim proves no
+// such thing: an outgoing daemon gives the claim up at its handover and goes
+// on serving, with its leases. Left standing it is read as a live hold for
 // ever: after the 2026-09-27 handover whose successor died at boot, five
 // workspaces kept the handover's quiesce leases through a later fresh boot,
 // the composer drew `restarting` from them, and Emacs refused every prompt.
@@ -895,7 +929,7 @@ func (s *sequence) recoverMerges(ctx context.Context, log dlog.Logger, workspace
 // intake the lease held drains. A release that fails fails the boot: a daemon
 // that cannot clear a hold nobody owns would serve a workspace that refuses
 // every prompt.
-func (s *sequence) releaseOrphanLeases(ctx context.Context, log dlog.Logger, report *Report) error {
+func (s lastBoot) releaseOrphanLeases(ctx context.Context, log dlog.Logger, report *Report) error {
 	const op = "daemon.boot.orphan_leases"
 	foreign, err := s.deps.DB.ForeignLeases(ctx)
 	if err != nil {
@@ -912,16 +946,21 @@ func (s *sequence) releaseOrphanLeases(ctx context.Context, log dlog.Logger, rep
 			"policy":       lease.Policy.String(),
 			"acquired_at":  lease.AcquiredAt,
 		}
-		if err := s.deps.DB.ReleaseLease(ctx, lease.ID); err != nil {
+		released, err := s.deps.DB.ReleaseForeignLease(ctx, lease, s.last)
+		if err != nil {
 			fields["error"] = err.Error()
 			log.Error(op, "a lease whose owning process is gone could not be released", fields)
 			return fmt.Errorf("boot: release the orphaned lease %s of %s: %w", lease.ID, lease.Workspace, err)
+		}
+		if !released {
+			// The store recorded why it was not another process's to release.
+			continue
 		}
 		log.Error(op, "released a lease that outlived the process that took it; that process died without releasing it", fields)
 		s.deps.Queue.OnLeaseChanged(lease.Workspace)
 		report.OrphanLeases = append(report.OrphanLeases, lease)
 	}
-	log.Debug(op, "no lease is left without a living owner", dlog.Context{"released": len(foreign)})
+	log.Debug(op, "no lease is left without a living owner", dlog.Context{"released": len(report.OrphanLeases)})
 	return nil
 }
 
@@ -947,14 +986,15 @@ func (s *sequence) mergeLeases(ctx context.Context, log dlog.Logger, workspaces 
 	return inFlight, nil
 }
 
-// join runs the successor's half of a handover: read the intent manifest, arm
+// join runs the half of a handover that receives, for a successor and for a
+// daemon started beside an older one alike: read the intent manifest, arm
 // the rendezvous, and start each headless adoption without a participant call.
 // Adoption itself remains behind the incumbent's serving release at freeness.
 // A daemon that is not joining owns its workspaces already and does nothing
 // here.
 func (s *sequence) join(ctx context.Context, log dlog.Logger) error {
 	if !s.Joining() {
-		log.Debug("daemon.boot.join", "this daemon is the incumbent; nothing to join", nil)
+		log.Debug("daemon.boot.join", "this daemon is the last one; nothing to join", nil)
 		return nil
 	}
 	// THE ROSTER KNOWS EVERY MERGE QUEUE BEFORE THE FIRST ADOPTION: a row
