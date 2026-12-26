@@ -1,6 +1,7 @@
 package feed
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"maps"
@@ -108,6 +109,16 @@ func (f *fakeDurableRows) recorded(ws ids.WorkspaceID, id string) (viewstate.Dur
 	defer f.mu.Unlock()
 	row, ok := f.rows[ws][id]
 	return row, ok
+}
+
+// decodeAsStored is a Deps.DecodeStoredRow that reads a row's bytes as they
+// are: every row these tests record has today's shape.
+func decodeAsStored(stored []byte) (*frontendv1.FeedRow, []byte, error) {
+	row := &frontendv1.FeedRow{}
+	if err := proto.Unmarshal(stored, row); err != nil {
+		return nil, nil, err
+	}
+	return row, stored, nil
 }
 
 // daemonOver builds a resolver standing for one daemon over the durable
@@ -539,15 +550,24 @@ func TestARedrawnMergeTabOfARetiredKindIsNotDrawn(t *testing.T) {
 	}
 }
 
-func TestARedrawnMergeHeadWithItsRetiredLabelIsDrawnWithItsBranchLine(t *testing.T) {
+// A row of a retired shape is drawn as Deps.DecodeStoredRow reads it, never
+// from the bytes it was stored as. What the store's own decode carries onto
+// today's shape is internal/wsm's TestDecodeDurableFeedRow.
+func TestARedrawnRowIsDrawnAsItsDecoderReadsIt(t *testing.T) {
 	// Arrange: a merge head recorded before its branch line, carrying the
-	// whole line as the retired label (2), at the key a daemon recorded it at.
+	// whole line as the retired label (2), at the key a daemon recorded it at,
+	// and a decoder that reads those bytes as a head with its branch line.
 	store := newFakeDurableRows()
 	first, _ := daemonOver(t, store)
 	row := mergeHeadRow("")
 	first.UpsertDurable(testWorkspace, rootFeed(), row)
 	recorded := store.rows[testWorkspace][row.GetId().GetValue()]
 	row = proto.Clone(row).(*frontendv1.FeedRow)
+	today := proto.Clone(row).(*frontendv1.FeedRow)
+	today.GetActivity().GetMerge().GetHead().BranchLine = &frontendv1.FeedMergeBranchLine{
+		Source: &frontendv1.FeedMergeBranchLineSource{Text: "feature"},
+		Target: &frontendv1.FeedMergeBranchLineTarget{Text: "master"},
+	}
 	row.GetActivity().GetMerge().GetHead().BranchLine = nil
 	label, err := proto.Marshal(&frontendv1.FeedFixGateLabel{Text: "feature → master"})
 	if err != nil {
@@ -564,13 +584,20 @@ func TestARedrawnMergeHeadWithItsRetiredLabelIsDrawnWithItsBranchLine(t *testing
 	}); err != nil {
 		t.Fatalf("PutDurableFeedRow: %v", err)
 	}
+	carried := func(stored []byte) (*frontendv1.FeedRow, []byte, error) {
+		if !bytes.Equal(stored, raw) {
+			t.Errorf("decoded %x, want the bytes on record %x", stored, raw)
+		}
+		out, err := proto.Marshal(today)
+		return proto.Clone(today).(*frontendv1.FeedRow), out, err
+	}
 
 	// Act
-	r, log := daemonOver(t, store)
+	r, log := daemonOverWith(t, store, func(d *Deps) { d.DecodeStoredRow = carried })
 	rows := feedRows(r, rootFeed())
 
-	// Assert: drawn with the line split into its source and target, and
-	// nothing refused.
+	// Assert: drawn with the line the decoder split into its source and
+	// target, and nothing refused.
 	if len(rows) != 1 {
 		t.Fatalf("rows = %+v (records %+v), want the head drawn", rows, log.Records())
 	}

@@ -582,6 +582,12 @@ type Deps struct {
 	// nil records nothing, which is what a test that is not about a new
 	// daemon wants. Production always wires it.
 	DurableRows DurableRows
+	// DecodeStoredRow decodes the bytes of one recorded row, and answers the
+	// row beside the bytes it decoded. It is the store's own reader
+	// (wsm.DecodeDurableFeedRow), which carries a shape since retired onto
+	// today's first, so a row no layout step has reached yet is drawn rather
+	// than refused. Required beside DurableRows.
+	DecodeStoredRow func(stored []byte) (*frontendv1.FeedRow, []byte, error)
 	// Now is the resolver's clock, injected so tests never sleep. Defaults to
 	// time.Now.
 	Now func() time.Time

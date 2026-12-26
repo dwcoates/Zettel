@@ -291,8 +291,9 @@ func New(deps Deps) (*Path, error) {
 		// A TURN AN EARLIER DAEMON OPENED is drawn live from its record.
 		OpenTurns: state.OpenTurns,
 		// A MERGE'S BUBBLE is drawn again by a new daemon from this record.
-		DurableRows: state,
-		Faults:      state,
+		DurableRows:     state,
+		DecodeStoredRow: wsm.DecodeDurableFeedRow,
+		Faults:          state,
 		// A ROLLED-BACK TURN STAYS ROLLED BACK across a restart.
 		RolledBack: state,
 		SignedIn:   state,

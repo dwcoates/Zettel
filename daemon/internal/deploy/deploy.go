@@ -49,7 +49,6 @@ import (
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/sessionlock"
-	"zettel/daemon/internal/wsm"
 	"zettel/logging/clock"
 )
 
@@ -404,8 +403,8 @@ type Deps struct {
 	// running layout up to its own mean for the running build; nil is
 	// BinaryMigrationKind, which asks the binary itself.
 	MigrationKind func(ctx context.Context, bin string, from int) (filestate.MigrationKind, error)
-	// RunningLayout is the state layout THIS process writes; zero is
-	// wsm.LayoutVersion, which is what this binary was built with.
+	// RunningLayout is the state layout THIS process writes
+	// (wsm.LayoutVersion, which is what this binary was built with). Required.
 	RunningLayout int
 	Clock         Clock
 	// Progress is where the deploy states each phase it enters: the footer's
@@ -507,6 +506,8 @@ func New(deps Deps) (*Deployer, error) {
 		return nil, errors.New("deploy: the restart recorder is required; every deploy phase is timed")
 	case deps.DaemonBuild == "":
 		return nil, errors.New("deploy: this daemon's own build is required")
+	case deps.RunningLayout == 0:
+		return nil, errors.New("deploy: the state layout this daemon writes is required")
 	case deps.StagingRoot == "" || deps.ReportDir == "":
 		return nil, errors.New("deploy: the staging root and the report directory are required")
 	case deps.Live.WifiApp != "" && deps.StopWifiAsks == nil:
@@ -523,9 +524,6 @@ func New(deps Deps) (*Deployer, error) {
 	}
 	if deps.MigrationKind == nil {
 		deps.MigrationKind = BinaryMigrationKind
-	}
-	if deps.RunningLayout == 0 {
-		deps.RunningLayout = wsm.LayoutVersion
 	}
 	return &Deployer{deps: deps, log: deps.Log.Global(), standalones: StandalonesFor(deps.Features)}, nil
 }

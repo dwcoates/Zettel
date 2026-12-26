@@ -730,6 +730,9 @@ func newResolver(deps Deps) (*resolver, error) {
 	if deps.TurnAddresses == nil {
 		return nil, errors.New("feed: Deps.TurnAddresses is required")
 	}
+	if deps.DurableRows != nil && deps.DecodeStoredRow == nil {
+		return nil, errors.New("feed: Deps.DecodeStoredRow is required beside Deps.DurableRows")
+	}
 	if deps.EntryPlaced == nil {
 		return nil, errors.New("feed: Deps.EntryPlaced is required")
 	}

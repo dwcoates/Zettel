@@ -11,6 +11,7 @@ import (
 
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/wsm"
 	"zettel/logging/buildreport"
 	"zettel/logging/sockethold"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -359,16 +360,17 @@ func buildDeployer(ctx context.Context, p deployerParams) (*deploy.Deployer, *de
 		}.Register
 	}
 	deployer, err := deploy.New(deploy.Deps{
-		Features:    p.Features,
-		Restarts:    p.Restarts,
-		Reconnects:  p.Reconnects,
-		Live:        live,
-		StagingRoot: filepath.Join(deployDir, "staging"),
-		Builder:     builder,
-		Bundle:      p.Bundle,
-		DaemonBuild: selfBuild,
-		Rollout:     p.Rollout,
-		Reports:     p.Reports,
+		Features:      p.Features,
+		Restarts:      p.Restarts,
+		Reconnects:    p.Reconnects,
+		Live:          live,
+		StagingRoot:   filepath.Join(deployDir, "staging"),
+		Builder:       builder,
+		Bundle:        p.Bundle,
+		DaemonBuild:   selfBuild,
+		RunningLayout: wsm.LayoutVersion,
+		Rollout:       p.Rollout,
+		Reports:       p.Reports,
 		Workspaces: func(context.Context) ([]ids.WorkspaceID, error) {
 			return p.Workspace(), nil
 		},
