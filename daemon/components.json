@@ -405,6 +405,45 @@
     ],
     "internal/server": [
       "cmd/zettel"
+    ],
+    "internal/wsm": [
+      "cmd/zettel",
+      "cmd/zettel-wsm-probe",
+      "integration",
+      "integration/harness",
+      "internal/turnpath",
+      "internal/turnpath/turnpathtest",
+      "internal/watcherstore/watcherstoretest",
+      "internal/wsm/wsmtest"
+    ],
+    "internal/wsm/wsmtest": [
+      "cmd/zettel",
+      "internal/turnpath/turnpathtest",
+      "internal/watcherstore/watcherstoretest"
+    ]
+  },
+  "closedButForTests": {
+    "internal/wsm": [
+      "internal/boot",
+      "internal/drain",
+      "internal/gather",
+      "internal/logsites",
+      "internal/merge",
+      "internal/promptqueue",
+      "internal/rollout",
+      "internal/workspace",
+      "internal/wsrecord"
+    ],
+    "internal/wsm/wsmtest": [
+      "internal/boot",
+      "internal/drain",
+      "internal/gather",
+      "internal/logsites",
+      "internal/merge",
+      "internal/promptqueue",
+      "internal/rollout",
+      "internal/workspace",
+      "internal/wsrecord"
     ]
   },
   "apart": [

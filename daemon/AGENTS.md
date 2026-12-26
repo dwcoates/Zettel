@@ -403,6 +403,15 @@ already stand:
 - **A closed package is imported only by the packages listed beside it.** Take
   what you need from the component's contract package, or through an interface
   you declare yourself. Never add an importer to the list to get past the rule.
+  The packages of `closedButForTests` may import it in their tests alone, each a
+  tie that costs less than what would replace it. That list only shrinks.
+- **Only the composition imports `internal/wsm`.** A package declares the methods
+  of the state client it calls in its own `state.go`, and lists there or embeds
+  what a constructor it passes the client on to asks for. A test's fake embeds that
+  interface. A constant or function of the store reaches the package through its
+  `Deps` (`merge.Deps.DecodeStoredRow`, `deploy.Deps.RunningLayout`). An observer of
+  the store's writes answers only those writes, and `cmd/zettel/observedstate.go`
+  puts them in front of the whole client (`wsm.Beneath`).
 - **A contract package imports only the foundation and other contracts, and does
   no I/O, itself or through a foundation package it imports.** `internal/dlog` is
   the one exception, for a value's fields in a log record. Components meet through contracts, so whatever one imports, every
