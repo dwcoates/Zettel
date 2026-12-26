@@ -11,7 +11,7 @@ with its own.
 | Owner | Carries as well |
 | --- | --- |
 | `perf-store`, enabled and prompted 2026-12-26: large frames compressed, fewer index pages, and the check of the first file rewrite | nothing |
-| `perf-switching`, enabled and prompted 2026-12-26: the spare page, `SPARE-PAGE.md` | nothing |
+| `perf-switching`, queued 2026-12-26: the spare page. After its deploy compare `switch_first_spare` with `switch_first`: its last bench ran with the screen locked and has no painting. What to look at in a live Emacs is in the message of "docs: the spare page's idle cost in whole lines" | nothing |
 | `registry-follow-revision`, queued 2026-12-26 | `followed-link-serving-daemon` |
 
 ## Free to start
