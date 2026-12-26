@@ -851,7 +851,7 @@ func startHarnessFeed(t *testing.T, session Session, prep func(*watchtest.Client
 	}
 	// A test that states no opening is a workspace's first opening: the
 	// watcher every test before the replay rule was written against.
-	if session.Opening.validate() != nil {
+	if session.Opening.Validate() != nil {
 		session.Opening = WorkspaceOpened()
 	}
 

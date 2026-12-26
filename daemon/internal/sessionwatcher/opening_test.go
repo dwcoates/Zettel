@@ -26,7 +26,7 @@ func TestOpeningStatesWhetherItReplays(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange in the table. Act.
-			replays, name, err := tt.opening.Replays(), tt.opening.String(), tt.opening.validate()
+			replays, name, err := tt.opening.Replays(), tt.opening.String(), tt.opening.Validate()
 
 			// Assert.
 			if replays != tt.wantReplays {

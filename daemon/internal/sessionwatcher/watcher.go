@@ -594,7 +594,7 @@ func start(ctx context.Context, ws ids.WorkspaceID, client shimclient.Client, se
 	if sinks.Clock == nil {
 		return nil, errors.New("sessionwatcher: a clock is required: the waits a turn's watchers record are stamped with it")
 	}
-	if err := session.Opening.validate(); err != nil {
+	if err := session.Opening.Validate(); err != nil {
 		log.Error("daemon.sessionwatcher.start_refused", "a watcher was started without deciding whether it replays or resumes", dlog.Context{
 			"workspace_id": string(ws),
 		})

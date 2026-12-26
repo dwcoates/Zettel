@@ -1584,14 +1584,6 @@ func (w *watcher) watchRunningSpawnOnPageLocked(act *conversationv1.AgentActivit
 	w.watchCreatedAgentLocked(created, act.GetActivityId().GetValue())
 }
 
-// SubagentUpdateNamesItsAgent reports whether act's producer restates the
-// created agent on a spawn's running update: contract revision 4
-// (SUBAGENT_UPDATE_NAMES_ITS_AGENT) and later. Below it the update upserted its
-// start's row naming no agent, so such a row lacks it as expected old data.
-func SubagentUpdateNamesItsAgent(act *conversationv1.AgentActivity) bool {
-	return act.GetContract() >= conversationv1.AgentActivityContract_AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT
-}
-
 // routeTerminalLocked routes how one agent's stream ended, and reaps the watch
 // it was carried on. Exactly one of success and failure is set.
 func (w *watcher) routeTerminalLocked(a *agentWatch, agent *conversationv1.AgentId, stamp *conversationv1.TurnId, place *conversationv1.ConversationPlace, success *conversationv1.AgentSuccess, failure *conversationv1.AgentFailure) {
@@ -2307,28 +2299,6 @@ func (w *watcher) recordActivityLocked(act *conversationv1.AgentActivity) {
 	}
 }
 
-// SpawnCreatedAgent is the agent a spawn frame names as the one it created, nil
-// when the frame names none. ONE PLACE: every consumer that learns a spawn's
-// created agent from its frames reads it here, so an arm that comes to restate
-// the agent is read by all of them at once.
-//
-// A START, A RUNNING UPDATE AND BOTH SETTLES each name it. The update does from
-// contract revision 4 (SUBAGENT_UPDATE_NAMES_ITS_AGENT): it upserts its start's
-// row, so a replay of a run still going serves the update and no start.
-func SpawnCreatedAgent(spawn *conversationv1.AgentSubagent) *conversationv1.AgentId {
-	switch frame := spawn.GetResult().(type) {
-	case *conversationv1.AgentSubagent_Start:
-		return frame.Start.GetCreatedAgentId()
-	case *conversationv1.AgentSubagent_Update:
-		return frame.Update.GetCreatedAgentId()
-	case *conversationv1.AgentSubagent_Success:
-		return frame.Success.GetCreatedAgentId()
-	case *conversationv1.AgentSubagent_Failure:
-		return frame.Failure.GetCreatedAgentId()
-	}
-	return nil
-}
-
 // ActivityToolName names the tool a unit called, empty for units that are not
 // tool calls (prose, thinking, injected context). ONE PLACE: every consumer of
 // a tool name reads it from here -- this package's routing facts and permission
@@ -2564,20 +2534,6 @@ func instantOf(atMS int64) time.Time {
 // is false while the main agent is unnamed: attribution is never guessed.
 func (w *watcher) isMainAgent(agent *conversationv1.AgentId) bool {
 	return w.mainAgent != nil && agent.GetValue() != "" && agent.GetValue() == w.mainAgent.GetValue()
-}
-
-// PageAgent answers the agent the first row of a page that names one states:
-// a prompt's recipient or a frame's own agent.
-func PageAgent(page *conversationv1.HistoryPage) *conversationv1.AgentId {
-	for _, entry := range page.GetEntries() {
-		if agent := entry.GetEntry().GetUserPrompt().GetAgent(); agent.GetValue() != "" {
-			return agent
-		}
-		if agent := entry.GetEntry().GetAgentFrame().GetAgentId(); agent.GetValue() != "" {
-			return agent
-		}
-	}
-	return nil
 }
 
 // watchAgentLocked is the identity a watch's frames belong to: its target, or

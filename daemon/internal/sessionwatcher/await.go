@@ -2,23 +2,12 @@ package sessionwatcher
 
 import (
 	"context"
-	"fmt"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
 	"zettel/logging/logsite"
 )
-
-// ErrClosedBeforeTurn is what a turn wait answers when the watcher closed
-// while it waited on a turn this watcher NEVER HAD IN HAND (hadTurnLocked): no
-// caller recorded the turn as going to the shim through it, or every start of
-// it failed, and no stream or session fact named it. Every path that sends a turn to the shim records it
-// here first, under the watcher's lock, so the close proves the turn was not
-// delivered through this watcher -- a turn held for a session still coming up
-// is one the NEXT watcher may run. It wraps ErrWatcherClosed, so a caller that
-// only asks whether the watcher closed still reads that.
-var ErrClosedBeforeTurn = fmt.Errorf("%w before the turn waited on reached it", ErrWatcherClosed)
 
 // closedTurnMemory is how many just-ended turns a watcher remembers so an
 // AwaitTurnEnd that arrives AFTER the terminal still gets its answer. The

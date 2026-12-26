@@ -88,27 +88,6 @@ func (w *watcher) statedIdleLocked() bool {
 	return len(w.level) == 0 && !w.vendorBusy
 }
 
-// ShimLive is the shim's own statement of work live in it, as this watcher
-// holds it.
-type ShimLive struct {
-	// Turn is the turn in flight the shim named; nil when it named none.
-	Turn *ids.TurnID
-	// LiveWork is how many detached items the shim named live.
-	LiveWork int
-	// VendorBusy is whether the shim stated its vendor busy. A statement from
-	// a shim whose contract predates SESSION_CONTRACT_VENDOR_ACTIVITY_LEVEL
-	// names no activity, and its vendor is read as idle.
-	VendorBusy bool
-	// KeepaliveAlone is whether the shim named an unanswered keep-alive as all
-	// that is live in it: no turn, no detached work, nothing else of the
-	// vendor's.
-	KeepaliveAlone bool
-	// At is when this watcher took the statement.
-	At time.Time
-	// Source names the statement: a stand-down refusal, or a re-announcement.
-	Source string
-}
-
 // The sources a ShimLive is taken from.
 const (
 	shimLiveRefusal     = "stand_down_refused"
@@ -125,14 +104,6 @@ func shimLiveOf(turn *conversationv1.TurnId, liveWork int, activity *conversatio
 	stated.VendorBusy = activity != nil && vendorBusyOf(activity)
 	stated.KeepaliveAlone = stated.Turn == nil && liveWork == 0 && keepaliveAloneOf(activity)
 	return stated
-}
-
-// context is the statement's record fields.
-func (s ShimLive) context() dlog.Context {
-	return dlog.Context{
-		"shim_turn_in_flight": ids.Optional(s.Turn), "shim_live_work": s.LiveWork,
-		"shim_vendor_busy": s.VendorBusy, "shim_source": s.Source,
-	}
 }
 
 // ShimLive implements Watcher.
@@ -164,7 +135,7 @@ func (w *watcher) OnStandDownRefusedLive(live *conversationv1.SessionLive) {
 	ask := w.standDownAsk
 	w.standDownAsk = nil
 	if w.outlivedLocked(ask, stated) {
-		w.log.Info("daemon.sessionwatcher.shim_live_outlived", "the work the shim refused a stand-down over ended before its refusal was handed over; the refusal holds nothing", dlog.Merge(stated.context(), dlog.Context{
+		w.log.Info("daemon.sessionwatcher.shim_live_outlived", "the work the shim refused a stand-down over ended before its refusal was handed over; the refusal holds nothing", dlog.Merge(stated.Context(), dlog.Context{
 			"turn_in_flight": ids.Optional(w.turn), "vendor_busy": w.vendorBusy,
 		}))
 		return
@@ -179,7 +150,7 @@ func (w *watcher) OnStandDownRefusedLive(live *conversationv1.SessionLive) {
 // answers, nil for a re-announcement.
 func (w *watcher) takeShimLiveLocked(stated ShimLive, ask *standDownAsk) {
 	w.shimLive = &stated
-	fields := dlog.Merge(stated.context(), dlog.Context{
+	fields := dlog.Merge(stated.Context(), dlog.Context{
 		"turn_in_flight": ids.Optional(w.turn), "live_work": len(w.liveWorkLocked().Names()), "vendor_busy": w.vendorBusy,
 	})
 	if stated.Source == shimLiveReannounced {
@@ -205,7 +176,7 @@ func (w *watcher) disagreementLocked(stated ShimLive, ask *standDownAsk) {
 		return
 	}
 	if shim == "" && ask != nil && own != ids.Optional(ask.turn) {
-		w.log.Debug("daemon.sessionwatcher.shim_live_overtaken", "a turn stood up after the stand-down was asked, so the shim's refusal naming none is older than it", dlog.Merge(stated.context(), dlog.Context{
+		w.log.Debug("daemon.sessionwatcher.shim_live_overtaken", "a turn stood up after the stand-down was asked, so the shim's refusal naming none is older than it", dlog.Merge(stated.Context(), dlog.Context{
 			"turn_in_flight": own, "turn_at_ask": ids.Optional(ask.turn),
 		}))
 		return
@@ -218,7 +189,7 @@ func (w *watcher) disagreementLocked(stated ShimLive, ask *standDownAsk) {
 		return
 	}
 	w.disagreedTurns[ids.TurnID(named)] = struct{}{}
-	w.log.Error("daemon.sessionwatcher.shim_live_disagreement", "the shim and this daemon disagree about the turn in flight; the shim's statement holds", dlog.Merge(stated.context(), dlog.Context{
+	w.log.Error("daemon.sessionwatcher.shim_live_disagreement", "the shim and this daemon disagree about the turn in flight; the shim's statement holds", dlog.Merge(stated.Context(), dlog.Context{
 		"invariant_violation": "shim_and_daemon_disagree_on_turn_in_flight",
 		"shim_turn_in_flight": shim, "turn_in_flight": own,
 	}))
@@ -233,7 +204,7 @@ func (w *watcher) clearShimLiveLocked(why string) bool {
 	}
 	cleared := *w.shimLive
 	w.shimLive = nil
-	w.log.Info("daemon.sessionwatcher.shim_live_cleared", "the shim stated a change to the work it refused a stand-down over; its statement no longer holds the workspace busy", dlog.Merge(cleared.context(), dlog.Context{
+	w.log.Info("daemon.sessionwatcher.shim_live_cleared", "the shim stated a change to the work it refused a stand-down over; its statement no longer holds the workspace busy", dlog.Merge(cleared.Context(), dlog.Context{
 		"why": why,
 	}))
 	w.signalFreenessLocked()
@@ -294,6 +265,6 @@ func (w *watcher) reannouncedShimLiveLocked(started *conversationv1.SessionStart
 		w.clearShimLiveLocked("reannounced_free")
 	default:
 		w.shimLive = &stated
-		w.log.Info("daemon.sessionwatcher.shim_live_restated", "the shim's re-announcement restates the work live in it; its statement replaces the one held", stated.context())
+		w.log.Info("daemon.sessionwatcher.shim_live_restated", "the shim's re-announcement restates the work live in it; its statement replaces the one held", stated.Context())
 	}
 }
