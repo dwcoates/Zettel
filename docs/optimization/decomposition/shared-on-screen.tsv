@@ -1,0 +1,11 @@
+# Whether a workspace is on screen, for daemon/reposcans/movedecls -spec: every row
+# reader takes it, and the rule that decides it, which changes, had them all rerun.
+internal/state/visibilitystate	Visibility	internal/state/onscreenstate
+internal/state/visibilitystate	NotVisible	internal/state/onscreenstate
+internal/state/visibilitystate	UnselectedVisible	internal/state/onscreenstate
+internal/state/visibilitystate	Selected	internal/state/onscreenstate
+internal/state/visibilitystate	Withholding	internal/state/onscreenstate
+internal/state/visibilitystate	Drawn	internal/state/onscreenstate
+internal/state/visibilitystate	WithheldBacklogged	internal/state/onscreenstate
+internal/state/visibilitystate	WithheldCollapsed	internal/state/onscreenstate
+internal/state/visibilitystate	ShimHold	internal/state/onscreenstate

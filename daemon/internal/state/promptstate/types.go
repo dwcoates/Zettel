@@ -9,32 +9,6 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 )
 
-// TurnResult is the roster's durable read of a workspace's last turn result.
-type TurnResult struct {
-	// End is the turn-end arm the last turn resolved to.
-	End TurnResultEnd
-}
-
-// TurnResultEnd is a turn-end arm, spelled as the roster's status arm.
-type TurnResultEnd string
-
-// The turn-end arms a result can stand on. A closed set: a stored value
-// outside it is a corrupt row.
-const (
-	TurnResultDone        TurnResultEnd = "done"
-	TurnResultInterrupted TurnResultEnd = "interrupted"
-	TurnResultFailed      TurnResultEnd = "turn_failed"
-)
-
-// Valid reports whether an end is one of the declared arms.
-func (e TurnResultEnd) Valid() bool {
-	switch e {
-	case TurnResultDone, TurnResultInterrupted, TurnResultFailed:
-		return true
-	}
-	return false
-}
-
 // OutputAddress is where a turn's output lands: the feed resolver draws every
 // row of a turn recorded with it (Turn.Address) at it. A lease holder stands
 // one for the turns it starts itself; every other turn has none and draws on

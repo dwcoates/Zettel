@@ -1,4 +1,4 @@
-package promptstate
+package rowvalues
 
 // OwedStartWork is the work the next start of a workspace's conversation owes.
 // Exactly one of its fields is set.

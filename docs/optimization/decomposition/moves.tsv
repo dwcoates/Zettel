@@ -1789,3 +1789,11 @@ internal/sessionwatcher	replayTranscriptSelected	internal/sessionapi
 internal/sessionwatcher	replayWorkspaceOpened	internal/sessionapi
 internal/sessionwatcher	Session	internal/sessionapi
 internal/shimclient	Detail	internal/transportcut
+internal/state/mergestate	LandingEffects	internal/state/rowvalues
+internal/state/promptstate	OwedStartWork	internal/state/rowvalues
+internal/state/promptstate	TurnResult	internal/state/rowvalues
+internal/state/promptstate	TurnResultDone	internal/state/rowvalues
+internal/state/promptstate	TurnResultEnd	internal/state/rowvalues
+internal/state/promptstate	TurnResultFailed	internal/state/rowvalues
+internal/state/promptstate	TurnResultInterrupted	internal/state/rowvalues
+internal/state/sessionstate	CacheLapse	internal/state/rowvalues

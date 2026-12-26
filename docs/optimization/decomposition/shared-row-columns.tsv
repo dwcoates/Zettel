@@ -1,0 +1,11 @@
+# The single values a workspace's or a session's row holds that another subject's
+# rows name too, for daemon/reposcans/movedecls -spec: the workspace's row, and all
+# that reads it, linked the merge queue's, the prompts' and the session's rows for them.
+internal/state/mergestate	LandingEffects	internal/state/rowvalues
+internal/state/promptstate	TurnResult	internal/state/rowvalues
+internal/state/promptstate	TurnResultEnd	internal/state/rowvalues
+internal/state/promptstate	TurnResultDone	internal/state/rowvalues
+internal/state/promptstate	TurnResultInterrupted	internal/state/rowvalues
+internal/state/promptstate	TurnResultFailed	internal/state/rowvalues
+internal/state/promptstate	OwedStartWork	internal/state/rowvalues
+internal/state/sessionstate	CacheLapse	internal/state/rowvalues
