@@ -1241,9 +1241,10 @@ func (o *orchestrator) submitThen(ctx context.Context, ws ids.WorkspaceID, turn 
 // THE GATE IS PASSED BEFORE THAT SWITCH, which a workspace parked at its gate
 // refuses, and read again after it, before the submission.
 func (o *orchestrator) handOff(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID, text string, origin conversationv1.PromptOrigin) error {
-	// THE MERGE QUEUE LEAD REPAIRING A BATCH keeps its own model and its
-	// conversation, which holds what it knows of the merges.
-	repairsBatch, err := o.repairsBatch(ctx, ws)
+	// WHO REPAIRS A BATCH, its mediator or the lead, keeps its own model and its
+	// conversation, which holds what it knows of the merges. The read is never cut:
+	// a prompt is handed over whole though its run ended (the submission below).
+	repairsBatch, err := o.repairsBatch(context.WithoutCancel(ctx), ws)
 	if err != nil {
 		return err
 	}

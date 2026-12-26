@@ -126,18 +126,26 @@ message UpdateMergeQueueBatching {
 message UpdateMergeQueueBatchingOn {}
 // Batching off. No fields.
 message UpdateMergeQueueBatchingOff {}
-// The merge queue lead's word on a batch.
+// The word on a batch of the merge queue lead, or, for `drop` alone, of the
+// batch's own mediator.
 message UpdateMergeQueueBatch {
-  // REQUIRED. THE ARM IS WHAT THE LEAD SAYS.
+  // REQUIRED. THE ARM IS WHAT IS SAID.
   oneof word {
-    // The next batch, answering the daemon's request for one.
+    // The next batch, answering the daemon's request for one. The daemon makes
+    // the batch's MEDIATOR with it: a workspace of its own, the lead's child,
+    // whose session resolves the batch's conflicts and fixes its tests, and which
+    // closes once the batch's deploy is approved.
     UpdateMergeQueueBatchChoose choose = 1;
     // One merge leaves its batch, which has not landed, and the queue with it,
     // because it cannot be landed as it is. The batch goes on without it.
     UpdateMergeQueueBatchDrop drop = 3;
+    // Merges that joined the queue since the batch at its head was chosen go into
+    // it, behind the ones it holds. Only the merge queue lead says it, and only
+    // while the batch's tests have not begun. (Added 2026-12-25.)
+    UpdateMergeQueueBatchAdd add = 4;
   }
   // Tag 2 is RETIRED (2026-12-25): a batch's repair is done when the turn it was
-  // handed to the lead in ends, as any merge's is.
+  // handed over in ends, as any merge's is.
   reserved 2;
   reserved "repaired";
 }
@@ -148,8 +156,21 @@ message UpdateMergeQueueBatchChoose {
   repeated string merges = 1;
   // REQUIRED, never blank. Why these land together, in a sentence.
   string why = 2;
+  // REQUIRED, never blank. The name of the batch's mediator, by the rules of any
+  // workspace's name (CreateWorkspace). One that cannot be taken refuses the
+  // whole choice (UpdateMergeQueueBatchRefused.name). (Added 2026-12-25.)
+  string name = 3;
 }
 // One merge leaves the batch and the queue.
+message UpdateMergeQueueBatchAdd {
+  // REQUIRED, never blank. The batch, by its name (UpdateMergeQueueBatchChoose.name).
+  string batch = 1;
+  // REQUIRED, at least one. The merges in landing order, each by the name the
+  // queue lists it under. One that cannot be taken refuses them all.
+  repeated string merges = 2;
+  // REQUIRED, never blank. Why they land with the batch, in a sentence.
+  string why = 3;
+}
 message UpdateMergeQueueBatchDrop {
   // REQUIRED. The merge, by the name the queue lists it under.
   string merge = 1;
@@ -688,6 +709,12 @@ message UpdateMergeQueueBatchRefused {
     // must be: every one of them, so the lead corrects them all at once. Or the
     // drop of a merge no batch holds.
     UpdateMergeQueueBatchRefusedMerges merges = 2;
+    // A choice whose mediator cannot be named as asked: the name is no
+    // workspace's name, or another workspace or branch has it.
+    UpdateMergeQueueBatchRefusedName name = 5;
+    // Merges added to a batch that takes none: its tests have begun, or it is not
+    // the batch at the head of the queue.
+    UpdateMergeQueueBatchRefusedClosed closed = 6;
   }
   // Tags 3-4 are RETIRED (2026-12-25) with the word they refused, `repaired`.
   reserved 3, 4;
@@ -695,6 +722,16 @@ message UpdateMergeQueueBatchRefused {
 }
 // No choice is asked. No fields.
 message UpdateMergeQueueBatchRefusedNotAsked {}
+// The batch takes no more merges.
+message UpdateMergeQueueBatchRefusedClosed {
+  // Why it takes none, in a sentence.
+  string why = 1;
+}
+// The mediator's name cannot be taken.
+message UpdateMergeQueueBatchRefusedName {
+  // What is wrong with it, in a sentence.
+  string why = 1;
+}
 // The merges the lead's word got wrong, never empty.
 message UpdateMergeQueueBatchRefusedMerges {
   repeated UpdateMergeQueueBatchRefusedMerge refused = 1;

@@ -2369,24 +2369,32 @@ func validateRowLabel(field string, row *frontendv1.FeedId, label, why string) *
 	return nil
 }
 
-// validateMergeQueueBatch checks the merge queue lead's word on a batch: a
-// workspace says it, and it is whole.
+// validateMergeQueueBatch checks the word on a batch: a workspace says it, and it is
+// whole.
 func validateMergeQueueBatch(req *zettelv1.UpdateMergeQueueRequest, batch *zettelv1.UpdateMergeQueueBatch) *connect.Error {
 	if requesterID(req.GetRequester()) == nil {
-		return invalid("requester", "only a repository's merge queue lead speaks for a batch")
+		return invalid("requester", "only a merge queue lead, or a batch's mediator, speaks for a batch")
 	}
 	switch word := batch.GetWord().(type) {
 	case *zettelv1.UpdateMergeQueueBatch_Choose:
-		if len(word.Choose.GetMerges()) == 0 {
-			return invalid("batch.choose.merges", "a batch names at least one merge")
-		}
-		for i, name := range word.Choose.GetMerges() {
-			if strings.TrimSpace(name) == "" {
-				return invalid(fmt.Sprintf("batch.choose.merges[%d]", i), "a merge's name is not blank")
-			}
+		if refused := validateBatchMerges("batch.choose.merges", word.Choose.GetMerges()); refused != nil {
+			return refused
 		}
 		if strings.TrimSpace(word.Choose.GetWhy()) == "" {
 			return invalid("batch.choose.why", "a batch says why its merges land together")
+		}
+		if strings.TrimSpace(word.Choose.GetName()) == "" {
+			return invalid("batch.choose.name", "a batch names its mediator")
+		}
+	case *zettelv1.UpdateMergeQueueBatch_Add:
+		if strings.TrimSpace(word.Add.GetBatch()) == "" {
+			return invalid("batch.add.batch", "the batch the merges are added to is named")
+		}
+		if refused := validateBatchMerges("batch.add.merges", word.Add.GetMerges()); refused != nil {
+			return refused
+		}
+		if strings.TrimSpace(word.Add.GetWhy()) == "" {
+			return invalid("batch.add.why", "merges added to a batch say why they land with it")
 		}
 	case *zettelv1.UpdateMergeQueueBatch_Drop:
 		if strings.TrimSpace(word.Drop.GetMerge()) == "" {
@@ -2396,7 +2404,21 @@ func validateMergeQueueBatch(req *zettelv1.UpdateMergeQueueRequest, batch *zette
 			return invalid("batch.drop.why", "a merge taken out of its batch is told why")
 		}
 	default:
-		return invalid("batch.word", "the word is a choice or a dropped merge")
+		return invalid("batch.word", "the word is a choice, merges added or a dropped merge")
+	}
+	return nil
+}
+
+// validateBatchMerges checks the merges NAMES a word on a batch puts into it, in
+// FIELD: at least one, and none blank.
+func validateBatchMerges(field string, names []string) *connect.Error {
+	if len(names) == 0 {
+		return invalid(field, "a batch names at least one merge")
+	}
+	for i, name := range names {
+		if strings.TrimSpace(name) == "" {
+			return invalid(fmt.Sprintf("%s[%d]", field, i), "a merge's name is not blank")
+		}
 	}
 	return nil
 }

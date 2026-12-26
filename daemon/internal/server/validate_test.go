@@ -699,6 +699,21 @@ func TestEachRequestValidatorNamesTheFieldItRefusesWithTargetsAndSources(t *test
 		{name: "a batch with no reason", check: func() *connect.Error {
 			return validateUpdateMergeQueueRequest(&zettelv1.UpdateMergeQueueRequest{Requester: workspaceRequester(ref()), Action: &zettelv1.UpdateMergeQueueRequest_Batch{Batch: &zettelv1.UpdateMergeQueueBatch{Word: &zettelv1.UpdateMergeQueueBatch_Choose{Choose: &zettelv1.UpdateMergeQueueBatchChoose{Merges: []string{"a"}}}}}})
 		}, field: "batch.choose.why"},
+		{name: "a batch with no name", check: func() *connect.Error {
+			return validateUpdateMergeQueueRequest(&zettelv1.UpdateMergeQueueRequest{Requester: workspaceRequester(ref()), Action: &zettelv1.UpdateMergeQueueRequest_Batch{Batch: &zettelv1.UpdateMergeQueueBatch{Word: &zettelv1.UpdateMergeQueueBatch_Choose{Choose: &zettelv1.UpdateMergeQueueBatchChoose{Merges: []string{"a"}, Why: "x", Name: " "}}}}})
+		}, field: "batch.choose.name"},
+		{name: "merges added to no batch", check: func() *connect.Error {
+			return validateUpdateMergeQueueRequest(&zettelv1.UpdateMergeQueueRequest{Requester: workspaceRequester(ref()), Action: &zettelv1.UpdateMergeQueueRequest_Batch{Batch: &zettelv1.UpdateMergeQueueBatch{Word: &zettelv1.UpdateMergeQueueBatch_Add{Add: &zettelv1.UpdateMergeQueueBatchAdd{Merges: []string{"a"}, Why: "x"}}}}})
+		}, field: "batch.add.batch"},
+		{name: "no merge added", check: func() *connect.Error {
+			return validateUpdateMergeQueueRequest(&zettelv1.UpdateMergeQueueRequest{Requester: workspaceRequester(ref()), Action: &zettelv1.UpdateMergeQueueRequest_Batch{Batch: &zettelv1.UpdateMergeQueueBatch{Word: &zettelv1.UpdateMergeQueueBatch_Add{Add: &zettelv1.UpdateMergeQueueBatchAdd{Batch: "b", Why: "x"}}}}})
+		}, field: "batch.add.merges"},
+		{name: "a blank merge added", check: func() *connect.Error {
+			return validateUpdateMergeQueueRequest(&zettelv1.UpdateMergeQueueRequest{Requester: workspaceRequester(ref()), Action: &zettelv1.UpdateMergeQueueRequest_Batch{Batch: &zettelv1.UpdateMergeQueueBatch{Word: &zettelv1.UpdateMergeQueueBatch_Add{Add: &zettelv1.UpdateMergeQueueBatchAdd{Batch: "b", Merges: []string{" "}, Why: "x"}}}}})
+		}, field: "batch.add.merges[0]"},
+		{name: "merges added with no reason", check: func() *connect.Error {
+			return validateUpdateMergeQueueRequest(&zettelv1.UpdateMergeQueueRequest{Requester: workspaceRequester(ref()), Action: &zettelv1.UpdateMergeQueueRequest_Batch{Batch: &zettelv1.UpdateMergeQueueBatch{Word: &zettelv1.UpdateMergeQueueBatch_Add{Add: &zettelv1.UpdateMergeQueueBatchAdd{Batch: "b", Merges: []string{"a"}}}}}})
+		}, field: "batch.add.why"},
 		{name: "a drop of no merge", check: func() *connect.Error {
 			return validateUpdateMergeQueueRequest(&zettelv1.UpdateMergeQueueRequest{Requester: workspaceRequester(ref()), Action: &zettelv1.UpdateMergeQueueRequest_Batch{Batch: &zettelv1.UpdateMergeQueueBatch{Word: &zettelv1.UpdateMergeQueueBatch_Drop{Drop: &zettelv1.UpdateMergeQueueBatchDrop{Why: "x"}}}}})
 		}, field: "batch.drop.merge"},

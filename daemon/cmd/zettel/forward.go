@@ -568,6 +568,52 @@ func (p productionChildren) Close(ctx context.Context, ws ids.WorkspaceID) error
 	return verbs.Finish(ctx, ws, wsm.FinishByDaemon, wsm.OutcomeAbandoned, wsm.ChildrenHold)
 }
 
+// batchMediators is the merge queue's reach into its batches' mediators
+// (merge.Deps.BatchMediators), read out of the verbs. What the verbs refuse is
+// answered in the merge queue's own words for it.
+type batchMediators struct{ f *verbsForwarder }
+
+func (m batchMediators) Create(ctx context.Context, repoDir string, lead ids.WorkspaceID, name string, agent *repoconfigv1.LeadAgent) (wsm.Workspace, error) {
+	verbs, err := m.f.bound("the merge queue made a batch's mediator")
+	if err != nil {
+		return wsm.Workspace{}, err
+	}
+	made, err := verbs.CreateBatchMediator(ctx, repoDir, lead, name, agent)
+	return made, mediatorNameError(err)
+}
+
+func (m batchMediators) Undo(ctx context.Context, ws ids.WorkspaceID) error {
+	verbs, err := m.f.bound("the merge queue took back a batch's mediator")
+	if err != nil {
+		return err
+	}
+	return verbs.UndoCreation(ctx, ws)
+}
+
+func (m batchMediators) Close(ctx context.Context, ws ids.WorkspaceID) error {
+	verbs, err := m.f.bound("the merge queue closed a batch's mediator")
+	if err != nil {
+		return err
+	}
+	return mediatorBusyError(verbs.CloseBatchMediator(ctx, ws))
+}
+
+// mediatorNameError is ERR, of a mediator's create, as the merge queue reads it.
+func mediatorNameError(err error) error {
+	if refused, ok := workspace.AsRefusal(err); ok && workspace.IsNameRefusal(err) {
+		return &merge.MediatorNameError{Why: refused.Reason}
+	}
+	return err
+}
+
+// mediatorBusyError is ERR, of a mediator's close, as the merge queue reads it.
+func mediatorBusyError(err error) error {
+	if workspace.IsFinishRefusal(err) {
+		return &merge.MediatorBusyError{Why: err.Error()}
+	}
+	return err
+}
+
 func (d deployChecks) Reopen(ctx context.Context, ws ids.WorkspaceID) error {
 	verbs, err := d.f.bound("the merge queue restored a deploy remediation")
 	if err != nil {

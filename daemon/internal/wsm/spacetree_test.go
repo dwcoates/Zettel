@@ -71,6 +71,25 @@ func TestTheSpaceTreeReadsAsItWasDrawnBefore(t *testing.T) {
 	}
 }
 
+func TestAQuietChildOfTheMergeQueuesLeadReadsUnderIt(t *testing.T) {
+	// Arrange: a batch's mediator, the lead's child it does not follow.
+	s, _ := testStore(t)
+	f := newParentFamily(t, s, "mediator")
+	lead := scalar[string](t, s, `SELECT id FROM workspaces WHERE leads = 'merge_queue'`)
+	corrupt(t, s, `UPDATE workspaces SET parent_id = ?, parent_follows = 0 WHERE id = ?`, lead, *f.id("mediator"))
+
+	// Act
+	got, err := s.Workspace(context.Background(), *f.id("mediator"))
+
+	// Assert
+	if err != nil {
+		t.Fatalf("Workspace: %v", err)
+	}
+	if got.Parent == nil || string(*got.Parent) != lead || got.ParentFollows {
+		t.Fatalf("Parent = %v (follows %v), want the merge queue's lead %s, not following", got.Parent, got.ParentFollows, lead)
+	}
+}
+
 func TestARootStoringItsSubsectionStillReadsIt(t *testing.T) {
 	// Arrange: today's shape, a root that stores its subsection.
 	s, _ := testStore(t)

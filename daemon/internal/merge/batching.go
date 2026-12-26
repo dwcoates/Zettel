@@ -1,6 +1,7 @@
 package merge
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -25,9 +26,10 @@ import (
 //     method (process.go). Each is rebased onto the one before it and gets its own
 //     merge commit, version and landing; the last one tests and lands them all
 //     (batchplace.go).
-//   - WHAT FAILS GOES TO THE LEAD, never to a merge's own workspace: a conflict
-//     and a failing suite, by the ordinary repairs (fixer). A batch whose suite
-//     failed steps aside while the lead fixes it, and the next one runs
+//   - WHAT FAILS GOES TO THE BATCH'S MEDIATOR, a workspace made for the batch
+//     (batchmediator.go), never to a merge's own workspace: a conflict and a
+//     failing suite, by the ordinary repairs (fixer). A batch whose suite failed
+//     steps aside while it is fixed, and the next one the lead chooses runs
 //     meanwhile (stepAside); it goes back to the head, ahead of any new batch,
 //     once it is fixed.
 //   - THE DAEMON SCHEDULES NOTHING: every merge that lands waits for the lead to
@@ -54,7 +56,11 @@ const (
 // BatchRefusalField.
 type BatchRefusal struct {
 	NotAsked bool
-	Merges   []RefusedBatchMerge
+	// Name is why the mediator's name cannot be taken.
+	Name string
+	// Closed is why the batch takes no more merges.
+	Closed string
+	Merges []RefusedBatchMerge
 }
 
 // BatchRefusalField names the refusal's place in RefusalError.Fields.
@@ -69,7 +75,7 @@ type RefusedBatchMerge struct {
 
 // refuseBatch refuses the word of lead WS as WHY says.
 func refuseBatch(ws ids.WorkspaceID, why BatchRefusal) error {
-	reason := "the queue waits for no batch now: it was chosen already, or none is asked for"
+	reason := cmp.Or(why.Name, why.Closed, "the queue waits for no batch now: it was chosen already, or none is asked for")
 	if len(why.Merges) > 0 {
 		said := make([]string, 0, len(why.Merges))
 		for _, m := range why.Merges {
@@ -121,7 +127,7 @@ func (o *orchestrator) SetBatching(ctx context.Context, scope RepositoryScope, o
 		if m.Enabled == on {
 			return nil
 		}
-		*m = wsm.QueueBatching{Enabled: on, Batch: standing.Batch, Repairing: standing.Repairing, Landed: m.Landed, Bases: m.Bases}
+		*m = wsm.QueueBatching{Enabled: on, Batch: standing.Batch, Repairing: standing.Repairing, Landed: m.Landed, Bases: m.Bases, Mediators: m.Mediators, Making: m.Making}
 		return nil
 	}); err != nil {
 		return err
@@ -188,6 +194,16 @@ func (o *orchestrator) batchEntries(ctx context.Context, repo wsm.RepoKey, mode 
 	}
 	if _, found, _ := nextInLine(ends, o.awayOf); found || mode.Batch == nil {
 		return ends, nil
+	}
+	// ITS MEDIATOR MAY BE HANDED ITS NEXT REPAIR, so none of the batch runs while
+	// another daemon serves it; taking it on here offers the queue again
+	// (adoptWorkspace).
+	if ws := mode.Batch.Mediator; ws != "" {
+		if at, gone := o.servedAway(ws); gone {
+			o.deps.Log.Global().Info(opBatching, "the batch waits for its mediator, which this daemon does not serve", dlog.Context{
+				"repo": string(repo), "mediator": string(ws), "daemon": at.daemon})
+			return nil, nil
+		}
 	}
 	walk, found, err := o.walkOf(ctx, repo, *mode.Batch, entries)
 	if err != nil || !found {
@@ -279,10 +295,9 @@ type BatchStage int
 const (
 	// BatchTesting: its merges are brought together and tested, or land.
 	BatchTesting BatchStage = iota + 1
-	// BatchResolvingConflicts: the lead resolves a conflict of one of its merges.
+	// BatchResolvingConflicts: a conflict of one of its merges is resolved.
 	BatchResolvingConflicts
-	// BatchFixingTests: the lead fixes the tests it failed, or it waits for the
-	// lead to.
+	// BatchFixingTests: the tests it failed are fixed, or wait to be.
 	BatchFixingTests
 	// BatchLanded: it landed; its deploy is checked and its merges conclude.
 	BatchLanded
@@ -302,7 +317,7 @@ type BatchingStatus struct {
 	// nil for neither.
 	Batch *BatchStatus
 	// Repairing are the batches behind the one at the head: at BatchFixingTests
-	// while the lead fixes one's tests, and at BatchWaiting otherwise.
+	// while one's tests are fixed, and at BatchWaiting otherwise.
 	Repairing []BatchStatus
 }
 
@@ -311,7 +326,10 @@ type BatchStatus struct {
 	Merges []string
 	Why    string
 	Stage  BatchStage
-	// Resolving names the merge whose conflict the lead resolves, at
+	// Mediator names the workspace that repairs the batch, empty for the merge
+	// queue lead.
+	Mediator string
+	// Resolving names the merge whose conflict is resolved, at
 	// BatchResolvingConflicts; Landed is the commit it landed as, at BatchLanded.
 	Resolving, Landed string
 }
@@ -330,7 +348,7 @@ func (o *orchestrator) batchingStatusOf(ctx context.Context, repo wsm.RepoKey) (
 		out.AskedAt, out.Unanswered = mode.Request.AskedAt, mode.Request.Unanswered
 	}
 	status := func(b wsm.QueueBatch, stage BatchStage) BatchStatus {
-		return BatchStatus{Merges: batchNames(b), Why: b.Why, Stage: stage, Landed: b.LandedHead}
+		return BatchStatus{Merges: batchNames(b), Why: b.Why, Mediator: b.Name, Stage: stage, Landed: b.LandedHead}
 	}
 	switch {
 	case mode.Batch != nil:
@@ -359,7 +377,7 @@ func (o *orchestrator) batchingStatusOf(ctx context.Context, repo wsm.RepoKey) (
 }
 
 // batchStageOf answers where BATCH, at the head, stands, by the step of the merge
-// of it that runs, and the merge whose conflict the lead resolves.
+// of it that runs, and the merge whose conflict is resolved.
 func (o *orchestrator) batchStageOf(batch wsm.QueueBatch) (stage BatchStage, resolving string) {
 	for _, m := range batch.Members {
 		r, running := o.runFor(m.Workspace)
@@ -376,13 +394,24 @@ func (o *orchestrator) batchStageOf(batch wsm.QueueBatch) (stage BatchStage, res
 	return BatchTesting, ""
 }
 
-// rosterBatches answers where the batch of each merge in one stands as the sidebar
-// draws it, given MODE and the queue's stored ENTRIES.
-func rosterBatches(mode wsm.QueueBatching, entries []wsm.MergeQueueEntry) map[ids.WorkspaceID]sidebar.BatchStep {
-	out := map[ids.WorkspaceID]sidebar.BatchStep{}
+// rosterBatch is the batch of a merge in one as the sidebar draws it.
+type rosterBatch struct {
+	step     sidebar.BatchStep
+	mediator ids.WorkspaceID
+}
+
+// rosterBatches answers the batch of each merge in one as the sidebar draws it,
+// given MODE and the queue's stored ENTRIES. A LANDED BATCH'S MERGES ARE DRAWN IN
+// LINE, under no mediator: they wait only to conclude.
+func rosterBatches(mode wsm.QueueBatching, entries []wsm.MergeQueueEntry) map[ids.WorkspaceID]rosterBatch {
+	out := map[ids.WorkspaceID]rosterBatch{}
 	mark := func(b wsm.QueueBatch, step sidebar.BatchStep) {
 		for _, m := range b.Members {
-			out[m.Workspace] = step
+			drawn := rosterBatch{step: step, mediator: b.Mediator}
+			if step == sidebar.BatchLanded {
+				drawn.mediator = ""
+			}
+			out[m.Workspace] = drawn
 		}
 	}
 	for _, b := range mode.Landed {

@@ -42,6 +42,7 @@ import {
   queuePausedValue,
   queueSwitchOf,
   renumberWaiting,
+  QUEUE_IDLE_WORD_CLASS,
   QUEUE_LAST_MERGE_AGE_CLASS,
   QUEUE_LAST_MERGE_CLASS,
   QUEUE_MERGES_TODAY_CLASS,
@@ -146,6 +147,18 @@ describe("drawRosterRowQueue", () => {
 
     // Assert
     expect({ place: parts.place?.textContent ?? undefined, word: parts.word?.textContent ?? undefined, waiting: parts.waiting }).toEqual(want);
+  });
+
+  it.each([
+    ["a merge at work", active("testing"), false],
+    ["a merge the queue does nothing for now", awaitingRepair(), true],
+    ["an evicted merge", evicted(), false],
+  ])("marks idle only the word of what the queue does nothing for: %s", (_name, u, idle) => {
+    // Act
+    const { word } = drawRosterRowQueue(u, "ready", sidebarContext(), () => undefined, "q");
+
+    // Assert
+    expect(word?.classList.contains(QUEUE_IDLE_WORD_CLASS)).toBe(idle);
   });
 
   it("gives an evicted merge its re-enqueue control and its discard", () => {
@@ -792,6 +805,20 @@ describe("a paused queue's ink", () => {
       word: cascadedValue(member.querySelector(`[${QUEUE_WORD_ATTRIBUTE}]`) as Element, "color"),
     }));
   }
+
+  it.each([
+    ["purple for a merge at work", active("testing"), "var(--blocked)"],
+    ["grey for a merge the queue does nothing for now", awaitingRepair(), "var(--muted)"],
+  ])("inks a member's word %s", (_name, standing, ink) => {
+    // Arrange
+    const member = drawRosterRow(queued("w-1", standing), sidebarContext(), "R");
+
+    // Act
+    const color = inRail(member, () => cascadedValue(member.querySelector(`[${QUEUE_WORD_ATTRIBUTE}]`) as Element, "color"));
+
+    // Assert
+    expect(color).toBe(ink);
+  });
 
   it("names its word on every queue word", () => {
     expect(drawRosterRowQueue(active("testing"), "merging", sidebarContext(), () => {}, "q").word?.getAttribute(QUEUE_WORD_ATTRIBUTE)).toBe("testing");

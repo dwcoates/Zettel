@@ -35,8 +35,9 @@ The settled rulings and their reasons are in
 - THE MERGE QUEUE IS A SPACE (stage 6; `queue-space.ts`): a merge standing on
   its queue is the merge queue lead's member, drawn in that space alone with
   the standard row, in the order the daemon sends (the lead's own workspaces,
-  then the merges at work, then the waiting ones by place, then the evicted
-  ones). What the queue adds is on the row (`RosterRow.queue`: a waiting
+  then the merges at work, then the waiting ones by place). A batch stands there
+  as its mediator's row, with its merges beneath it. An evicted merge stands
+  with its own family. What the queue adds is on the row (`RosterRow.queue`: a waiting
   merge's place before its name, an active or evicted one's one word after
   it, an evicted one's re-enqueue control and its discard in the row menu)
   and on the header (`RosterOpenRowSpaceMergeQueue`: the glyph that pauses

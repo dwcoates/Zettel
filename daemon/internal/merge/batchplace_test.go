@@ -71,7 +71,7 @@ func TestTheRosterIsToldABatchsMergesLandedAsItLands(t *testing.T) {
 	}
 }
 
-func TestAConflictInABatchIsTheLeadsToResolve(t *testing.T) {
+func TestAConflictInABatchIsItsMediatorsToResolve(t *testing.T) {
 	// Arrange
 	b := batching(t, "alpha", "beta")
 	b.git.conflict("beta1", "alpha1", "lisp/a.el")
@@ -82,18 +82,18 @@ func TestAConflictInABatchIsTheLeadsToResolve(t *testing.T) {
 
 	// Assert
 	if got := b.briefs(); !slices.Equal(got, []string{BriefBatchChoose, BriefBatchRepair}) {
-		t.Fatalf("briefs %v, want the conflict handed to the lead", got)
+		t.Fatalf("briefs %v, want the conflict handed over", got)
 	}
 	values := b.lastBrief(t, BriefBatchRepair)
-	if values["merge"] != "beta" || values["worktree_dir"] != b.dirs["ws-beta"] || values["merges"] != "alpha, beta" || values["choose"] != "" || !strings.HasPrefix(values["repair"], BriefConflictResolve) {
-		t.Fatalf("brief values %v, want the ordinary conflict in beta's worktree, with no batch asked for", values)
+	if values["merge"] != "beta" || values["worktree_dir"] != b.dirs["ws-beta"] || values["merges"] != "alpha, beta" || !strings.HasPrefix(values["repair"], BriefConflictResolve) {
+		t.Fatalf("brief values %v, want the ordinary conflict in beta's worktree", values)
 	}
 	if got := b.landed(t); !slices.Equal(got, []string{"alpha", "beta"}) {
 		t.Fatalf("landed %v, want both once resolved", got)
 	}
 	for _, sub := range b.h.queue.submissions {
-		if sub.WS == "ws-alpha" || sub.WS == "ws-beta" {
-			t.Fatalf("a merge's own workspace %s was prompted: %s", sub.WS, submittedText(sub))
+		if repair := strings.HasPrefix(submittedText(sub), BriefBatchRepair); sub.WS != "ws-fixer" && sub.WS != "mediator-batch-1" || repair && sub.WS != "mediator-batch-1" {
+			t.Fatalf("%s was prompted: %s, want the repair in the batch's mediator alone", sub.WS, submittedText(sub))
 		}
 	}
 }
@@ -110,7 +110,7 @@ func TestABatchWithNoMergeBehindItFixesItsTestsAtTheHead(t *testing.T) {
 
 	// Assert
 	if got := b.briefs(); !slices.Equal(got, []string{BriefBatchChoose, BriefBatchRepair}) {
-		t.Fatalf("briefs %v, want the failing tests handed to the lead", got)
+		t.Fatalf("briefs %v, want the failing tests handed over", got)
 	}
 	if got := b.landed(t); !slices.Equal(got, []string{"alpha", "beta"}) || b.gates() != 2 || b.git.tree("master") != "alpha1+base+beta1+fix" {
 		t.Fatalf("landed %v holding %s after %d test runs, want both with the fix after two", got, b.git.tree("master"), b.gates())
@@ -123,30 +123,18 @@ func TestTheNextBatchRunsWhileAFailedOnesTestsAreFixed(t *testing.T) {
 	b := batching(t, "alpha", "beta", "gamma", "delta")
 	b.repairs = "beta"
 	b.runner.script(b.dirs["ws-beta"], failingSuiteRun)
-	b.chooses(t, "alpha beta")
-	b.settle(t)
-	if mode := b.mode(t); mode.Batch != nil || len(mode.Repairing) != 1 || mode.Request == nil || !mode.Request.Repairing {
-		t.Fatalf("mode %+v, want the failed batch aside and the next one asked for with its repair", mode)
-	}
+	b.chooses(t, "alpha beta", "gamma")
 
-	// Act: the lead chooses at the start of the turn that fixes them, and what it
-	// chose begins its tests, and lands, before that turn ends.
-	var between wsm.QueueBatching
-	b.acts[BriefBatchRepair] = []func(){func() {
-		b.choose(t, "gamma")()
-		between = b.mode(t)
-		b.settle(t)
-	}}
+	// Act: the batch the lead chooses next lands before the failed one is fixed.
+	b.settle(t)
+	between := b.mode(t)
+	landedFirst := b.landed(t)
 	b.fixed(t, "beta")
-	values := b.lastBrief(t, BriefBatchRepair)
 	b.settle(t)
 
 	// Assert
-	if !strings.Contains(values["choose"], BriefBatchChoose) || !strings.HasPrefix(values["repair"], BriefTestFailureResolve) || values["worktree_dir"] != b.dirs["ws-beta"] {
-		t.Fatalf("brief values %v, want the next batch asked for and then beta's worktree repaired", values)
-	}
-	if between.Batch == nil || !slices.Equal(batchNames(*between.Batch), []string{"gamma"}) {
-		t.Fatalf("mode %+v, want gamma at the head while the repair goes on", between)
+	if len(between.Repairing) != 1 || between.Repairing[0].Mediator != "mediator-batch-1" || !slices.Equal(landedFirst, []string{"gamma"}) {
+		t.Fatalf("landed %v with mode %+v, want gamma landed while the first batch's mediator repairs it", landedFirst, between)
 	}
 	if len(b.git.landings) != 2 || b.git.tree(b.git.landings[0]) != "base+gamma1" {
 		t.Fatalf("landings %v, the first holding %s; want the batch that ran meanwhile first, and the fixed one", b.git.landings, b.git.tree(b.git.landings[0]))
@@ -154,8 +142,8 @@ func TestTheNextBatchRunsWhileAFailedOnesTestsAreFixed(t *testing.T) {
 	if got := b.landed(t); !slices.Equal(got, []string{"alpha", "beta", "gamma"}) || b.git.tree("master") != "alpha1+base+beta1+fix+gamma1" {
 		t.Fatalf("landed %v holding %s, want the fixed batch next, ahead of any new one", got, b.git.tree("master"))
 	}
-	if got := b.briefs(); !slices.Equal(got[:3], []string{BriefBatchChoose, BriefBatchRepair, BriefBatchChoose}) {
-		t.Fatalf("briefs %v, want no batch asked for apart from the repair until the fixed one landed", got)
+	if n := b.prompts("mediator-batch-1", fixOrigin); n != 1 {
+		t.Fatalf("the failed batch's mediator was handed %d repairs, want one", n)
 	}
 	b.promptedOwn(t)
 }
@@ -172,7 +160,7 @@ func TestAFixedBatchTakesTheHeadFromOneThatHasNotBegunItsTests(t *testing.T) {
 			b.fixed(t, "beta")
 		}},
 		{name: "as its last merge is about to be tested", fixedAt: func(t *testing.T, b *batched) {
-			// beta's repair ends while the lead resolves delta's conflict with gamma.
+			// beta's repair ends while the other mediator resolves delta's conflict with gamma.
 			b.git.conflict("delta1", "gamma1", "x.go")
 			b.acts[BriefBatchRepair] = []func(){func() { b.fixed(t, "beta") }, func() {}}
 			b.choose(t, "gamma delta")()
@@ -206,6 +194,23 @@ func TestAFixedBatchTakesTheHeadFromOneThatHasNotBegunItsTests(t *testing.T) {
 			}
 			b.promptedOwn(t)
 		})
+	}
+}
+
+func TestABatchUnderTestIsClosedToMoreMerges(t *testing.T) {
+	// Arrange: the batch's tests fail, and its repair waits for the case to run it.
+	b := batching(t, "alpha", "beta")
+	b.repairs = "alpha"
+	b.runner.script(b.dirs["ws-alpha"], failingSuiteRun)
+	b.chooses(t, "alpha")
+
+	// Act
+	b.settle(t)
+
+	// Assert
+	mode := b.mode(t)
+	if batch := mode.BatchOf("ws-alpha"); batch == nil || !batch.Tested {
+		t.Fatalf("batch %+v, want one whose tests are recorded as begun", batch)
 	}
 }
 
@@ -262,7 +267,7 @@ func TestABatchThatCannotBeRepairedLeavesItsMergesInLineAndIsToldToTheLead(t *te
 	if !slices.Equal(got, []string{"alpha", "beta"}) || len(b.landed(t)) != 0 {
 		t.Fatalf("queue %v with %v landed, want both merges still in line", got, b.landed(t))
 	}
-	if n := b.prompts("ws-fixer", fixOrigin); n != MaxFixAttempts {
+	if n := b.prompts("mediator-batch-1", fixOrigin); n != MaxFixAttempts {
 		t.Fatalf("%d repairs, want %d", n, MaxFixAttempts)
 	}
 	if ended := b.lastBrief(t, BriefBatchChoose)["ended"]; !strings.HasPrefix(ended, "alpha, beta: ") {

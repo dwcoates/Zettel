@@ -9,7 +9,8 @@ package wsm
 //
 //   - a quiet child of a space's lead reads as having no parent
 //     (readParentColumn): it is a root of its repository, or of the
-//     subsection whose lead it sits under;
+//     subsection whose lead it sits under (the merge queue's lead keeps its
+//     quiet children, memberOfSpaceW);
 //   - a root's subsection is the one whose lead it sits under
 //     (rootSubsectionColumn), the lead's id being its subsection's.
 //
@@ -27,9 +28,12 @@ const (
 )
 
 // memberOfSpaceW is whether the row aliased `w` sits in a space as a member:
-// a quiet child of a workspace that leads a space, over its family edge.
+// a quiet child of a workspace that leads a space, over its family edge. NOTHING
+// IS FILED IN THE MERGE QUEUE'S SPACE (its members are the merges that stand on it,
+// queuemembers.go), so a workspace whose family parent is that lead is its child,
+// followed or not: a batch's mediator is a quiet one.
 // Every read below selects its row as `w`, so the rule is stated once.
-const memberOfSpaceW = `(` + familyFollowsW + ` = 0 AND EXISTS (SELECT 1 FROM workspaces AS lead WHERE lead.id = ` + familyParentW + ` AND lead.leads <> ''))`
+const memberOfSpaceW = `(` + familyFollowsW + ` = 0 AND EXISTS (SELECT 1 FROM workspaces AS lead WHERE lead.id = ` + familyParentW + ` AND lead.leads NOT IN ('', 'merge_queue')))`
 
 // readParentColumn is THE ONE READ of a workspace's parent, as a column of a
 // statement over `workspaces` unaliased: its family parent, or none for a

@@ -1353,3 +1353,33 @@ func TestABoundForkPeersForwarderPassesEveryCallOn(t *testing.T) {
 		t.Fatalf("calls = %v, want %v", peers.calls, want)
 	}
 }
+
+func TestAMediatorsRefusalsAreTheMergeQueuesOwn(t *testing.T) {
+	failed := errors.New("the disk is full")
+	tests := []struct {
+		name        string
+		err         error
+		taken, busy bool
+	}{
+		{name: "nothing refused"},
+		{name: "a failure", err: failed},
+		{name: "a name that cannot be taken", err: &workspace.Refusal{Arm: workspace.ArmNameHeld, Reason: "taken"}, taken: true, busy: true},
+		{name: "a finish that must wait", err: &workspace.Refusal{Arm: "blocked", Reason: "a turn runs"}, busy: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			named, closed := mediatorNameError(tt.err), mediatorBusyError(tt.err)
+
+			// Assert
+			var name *merge.MediatorNameError
+			var busy *merge.MediatorBusyError
+			if errors.As(named, &name) != tt.taken || errors.As(closed, &busy) != tt.busy {
+				t.Fatalf("name error %v, busy error %v; want a refused name %v and a wait %v", named, closed, tt.taken, tt.busy)
+			}
+			if !tt.taken && named != tt.err || !tt.busy && closed != tt.err {
+				t.Fatalf("answered %v and %v, want every other error as it is", named, closed)
+			}
+		})
+	}
+}

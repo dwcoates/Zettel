@@ -272,7 +272,7 @@ var cliNouns = map[string]map[string]cliCommand{
 		"resume":             {usage: "resume -repository here|DIR|all", run: queuePause(false)},
 		"context":            {usage: "context on|off -repository here|DIR [-only compaction|model-switch]", run: queueContext},
 		"batching":           {usage: "batching on|off -repository here|DIR", run: queueBatching},
-		"batch":              {usage: "batch MERGE... -why TEXT | batch -drop MERGE -why TEXT (the merge queue lead's word on a batch)", run: queueBatch},
+		"batch":              {usage: "batch MERGE... -name NAME -why TEXT (the merge queue lead's choice of the next batch) | batch -add MERGE... -to NAME -why TEXT (the lead's, before the batch's tests begin) | batch -drop MERGE -why TEXT (the lead's, or the batch's mediator's)", run: queueBatch},
 		"release-escalation": {usage: "release-escalation -repository here|DIR", run: queueReleaseEscalation},
 		"give-up":            {usage: "give-up -reason TEXT", run: queueGiveUp},
 		"already-landed":     {usage: "already-landed -reason TEXT", run: queueAlreadyLanded},
@@ -3192,11 +3192,15 @@ func queueBatching(c *cliCall, args []string) int {
 	return c.updateMergeQueue("", &zettelv1.UpdateMergeQueueRequest{Action: &zettelv1.UpdateMergeQueueRequest_Batching{Batching: change}})
 }
 
-// queueBatch is the merge queue lead's word on a batch: the merges of the next
-// one, or that a merge leaves its batch.
+// queueBatch is the word on a batch: the merges of the next one with the name of the
+// workspace made to repair it, more merges for the one at the head, or that a merge
+// leaves its batch.
 func queueBatch(c *cliCall, args []string) int {
 	fs, stateDir := c.flags()
-	why := fs.String("why", "", "why these merges land together, or why the dropped one cannot land (required for both)")
+	why := fs.String("why", "", "why these merges land together, or why the dropped one cannot land (always required)")
+	name := fs.String("name", "", "the name of the workspace made to repair the batch, its mediator (required with merges)")
+	add := fs.Bool("add", false, "the merges go into the batch -to names, behind those it holds, instead of making the next one")
+	to := fs.String("to", "", "the name of the batch the merges are added to (required with -add)")
 	drop := fs.String("drop", "", "the one merge taken out of its batch, and off the queue")
 	names, ok := c.parse(fs, args)
 	if !ok {
@@ -3208,7 +3212,16 @@ func queueBatch(c *cliCall, args []string) int {
 	if strings.TrimSpace(*why) == "" {
 		return c.usageFailed("-why is required, in a sentence")
 	}
-	batch := &zettelv1.UpdateMergeQueueBatch{Word: &zettelv1.UpdateMergeQueueBatch_Choose{Choose: &zettelv1.UpdateMergeQueueBatchChoose{Merges: names, Why: *why}}}
+	if *add != (strings.TrimSpace(*to) != "") || (*add && len(names) == 0) {
+		return c.usageFailed("-add MERGE... and -to NAME go together: the merges, and the batch at the head of the queue they are added to")
+	}
+	if (len(names) > 0 && !*add) != (strings.TrimSpace(*name) != "") {
+		return c.usageFailed("-name names the next batch's mediator: it is required with that batch's merges, and goes with nothing else")
+	}
+	batch := &zettelv1.UpdateMergeQueueBatch{Word: &zettelv1.UpdateMergeQueueBatch_Choose{Choose: &zettelv1.UpdateMergeQueueBatchChoose{Merges: names, Why: *why, Name: *name}}}
+	if *add {
+		batch.Word = &zettelv1.UpdateMergeQueueBatch_Add{Add: &zettelv1.UpdateMergeQueueBatchAdd{Batch: *to, Merges: names, Why: *why}}
+	}
 	if *drop != "" {
 		batch.Word = &zettelv1.UpdateMergeQueueBatch_Drop{Drop: &zettelv1.UpdateMergeQueueBatchDrop{Merge: *drop, Why: *why}}
 	}

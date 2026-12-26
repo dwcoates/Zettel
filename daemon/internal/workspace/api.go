@@ -498,6 +498,11 @@ type Verbs interface {
 	// a one-shot landing on the main branch at the front of the queue, on
 	// opus, named NAME and commissioned with PROMPT (productionchildren.go).
 	CreateProductionChild(ctx context.Context, repoDir string, lead ids.WorkspaceID, name, prompt string) (wsm.Workspace, error)
+	// CreateBatchMediator makes the mediator NAME of a batch of merge queue lead
+	// LEAD's: its child, unprompted, on CFG's model and effort. CloseBatchMediator
+	// closes one whose batch is done, interrupting nothing (batchmediators.go).
+	CreateBatchMediator(ctx context.Context, repoDir string, lead ids.WorkspaceID, name string, cfg *repoconfigv1.LeadAgent) (wsm.Workspace, error)
+	CloseBatchMediator(ctx context.Context, ws ids.WorkspaceID) error
 	// RequestCommandSupport composes the add-support brief from
 	// prompts/add-support-slash-command.md — LOUD when the brief is absent —
 	// and creates a support workspace through the ordinary standard form with

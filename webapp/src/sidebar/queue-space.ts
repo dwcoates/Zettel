@@ -7,9 +7,10 @@
  * nothing else:
  *
  *   - on a member's row, its standing (frontend.v1.RosterRow.queue): a
- *     waiting merge's place before its name, the one purple word after an
- *     active one's, and an evicted one's word and re-enqueue control, its
- *     discard in the row's menu;
+ *     waiting merge's place before its name, an active one's one word after
+ *     it, purple while the queue is at work on it and grey otherwise, and an
+ *     evicted one's word and re-enqueue control, its discard in the row's
+ *     menu, drawn with its own family rather than in this space;
  *   - on the header, the merge glyph that pauses or resumes the queue, the
  *     paused look, and the head's word while the space is folded;
  *   - a drag of a waiting member, which reorders the real queue (A10), its
@@ -105,6 +106,9 @@ export interface QueueStandingParts {
  */
 export const QUEUE_WORD_ATTRIBUTE = "data-queue-word";
 
+/** The class a word carries beside its own when the queue does nothing for its merge now: inked grey (owner ruling, 2026-12-25). */
+export const QUEUE_IDLE_WORD_CLASS = "sb-mq-idle";
+
 /** One queue word (a repair's is two), in the queue's label style. */
 function drawQueueWord(text: string, path: string): HTMLElement {
   if (text.trim() === "") throw new Error(`invariant: ${path} names a word, not ${JSON.stringify(text)}`);
@@ -142,7 +146,9 @@ export function drawRosterRowQueue(u: RosterRowQueue, status: string, sc: Sideba
       return { word: drawQueueWord(requireMessage(arm.value.word, `${path}.standing.active.word`).text, `${path}.standing.active.word`), waiting: false };
     case "awaitingRepair": {
       const wordPath = `${path}.standing.awaiting_repair.word`;
-      return { word: drawQueueWord(requireMessage(arm.value.word, wordPath).text, wordPath), waiting: false };
+      const word = drawQueueWord(requireMessage(arm.value.word, wordPath).text, wordPath);
+      word.classList.add(QUEUE_IDLE_WORD_CLASS);
+      return { word, waiting: false };
     }
     case "evicted": {
       const evictedPath = `${path}.standing.evicted`;

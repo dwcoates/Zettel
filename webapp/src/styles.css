@@ -1127,6 +1127,10 @@ body {
    tests`, `resolving conflicts`, a wait for either, and a GitHub place are
    peers, drawn alike in the queue's purple. */
 #ws-sidebar .sb-mq-label { flex: 0 0 auto; color: var(--blocked); font-size: calc(0.65rem * var(--sidebar-text-scale)); white-space: nowrap; }
+/* ONLY WORK THE QUEUE IS AT IS PURPLE (owner ruling, 2026-12-25): the word of a
+   merge or a batch that waits or is repaired, and of every merge beneath its batch's
+   row, is grey. */
+#ws-sidebar .sb-mq-label.sb-mq-idle { color: var(--muted); }
 /* THE MERGE QUEUE AS A SPACE (src/sidebar/queue-space.ts; rulings A8, A9,
    A18): a member is the one standard row. A waiting member's place stands
    before its name at the name's indentation, a muted bare number; an active

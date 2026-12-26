@@ -2029,21 +2029,31 @@ Owner rulings, 2026-12-25. Off unless turned on, per repository
 (`zettel merge-queue batching on|off`). Code: `daemon/internal/merge/batching.go`
 (the mode), `batchround.go` (choosing), `batchwalk.go` (which merge runs next),
 `batchplace.go` (what a merge does differently in a batch),
+`batchmediator.go` (the workspace that repairs a batch),
 `daemon/internal/wsm/queuebatching.go` (what is recorded).
 
 - **A BATCH IS ORDINARY MERGES, RUN BY THE ORDINARY MACHINERY.** Each is rebased
   in its own worktree onto the merge before it and gets its own merge commit,
   version and landing. Only the last tests, on everything the batch holds, and
   one fast-forward lands them all. Never build a second path for batches.
-- **THE LEAD REPAIRS; THE DAEMON DOES THE MECHANICAL WORK.** A conflict and a
-  failing suite go to the merge queue lead, by the ordinary repairs, in the
-  worktree of the merge that met them; never to the merges' own workspaces.
+- **THE LEAD CHOOSES, THE BATCH'S MEDIATOR REPAIRS, THE DAEMON DOES THE MECHANICAL
+  WORK** (owner ruling, 2026-12-25). The lead chooses the batches, adds to them and
+  checks the deploys. Each batch gets a workspace of its own, its MEDIATOR, made
+  by the daemon with the lead's choice and named by the lead. A conflict and a
+  failing suite go to it, by the ordinary repairs, in the worktree of the merge
+  that met them; never to the merges' own workspaces.
+  - It closes by itself once its batch's deploy is approved, or its batch ended.
+  - A batch made of what ran when batching was turned on has none, and the lead
+    repairs it.
+  - A batch waits while another daemon serves its mediator.
+- **A BATCH CAN GROW UNTIL ITS TESTS BEGIN**, by the lead's word alone
+  (`merge-queue batch -add`).
 - **THE DAEMON SCHEDULES NOTHING.** It chooses no merge for the lead. A lead that
   does not choose is asked once more, then the user is told, and the queue waits.
   By itself the daemon only closes merges the target carries already, and fails
   the ones that cannot be merged at all.
 - **THE NEXT BATCH RUNS WHILE THE LAST ONE'S TESTS ARE FIXED.** The failed batch
-  steps aside, the lead chooses the next at the start of the turn that fixes it,
+  steps aside, the lead chooses the next while the mediator fixes it,
   and the fixed batch goes next, ahead of any new one, tested whole again.
 - **A FIXED BATCH TAKES THE HEAD FROM ONE THAT HAS NOT BEGUN ITS TESTS** (owner
   ruling, 2026-12-25). The merge at work is finished first, the batch that gives
@@ -2060,8 +2070,13 @@ Owner rulings, 2026-12-25. Off unless turned on, per repository
   changed or a merge that left has the merges after it brought in again.
 - **A BATCH THAT CANNOT BE REPAIRED ENDS**: its merges stay in line, and the
   lead's next request says why. A batch of one fails as any merge does.
-- **ONLY THE BATCH AT WORK IS PURPLE** in the sidebar (rebasing, testing,
-  landing). One with the lead for a repair, or waiting, is grey.
+- **A BATCH IS ONE ROW IN THE SIDEBAR**, its mediator's, with its merges folded
+  beneath it. Only that row carries a purple word, and only while the queue is at
+  work on the batch (rebasing, testing, landing); in repair or waiting it is grey,
+  as its merges' words always are.
+- **DRAWING A WORKSPACE IN A BATCH NEVER CHANGES ITS PARENT.** Where it is drawn is
+  read from the queue, so one that leaves the queue is back with its family at
+  once. An evicted one is drawn there too, marked evicted.
 - A merge that lands elsewhere than the main branch is a batch of its own.
 
 ## A finished branch lands on master at once, with no question asked

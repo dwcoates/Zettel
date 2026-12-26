@@ -82,7 +82,7 @@ message MergeQueueStatusBatchingOn {
     MergeQueueStatusBatch batch = 3;
   }
   // The batches that wait behind the one at the head, whatever the stage: each
-  // failed its tests, which the lead fixes or has fixed, or gave way to a fixed
+  // failed its tests, which its mediator fixes or has fixed, or gave way to a fixed
   // one before its own tests began. Each goes to the head ahead of any new one.
   // (Added 2026-12-25.)
   repeated MergeQueueStatusBatch repairing = 4;
@@ -108,9 +108,9 @@ message MergeQueueStatusBatch {
   oneof stage {
     // Its merges are rebased one onto another, and its full suite runs.
     MergeQueueStatusBatchTesting testing = 3;
-    // The lead resolves a merge's conflict with the ones before it.
+    // Its mediator resolves a merge's conflict with the ones before it.
     MergeQueueStatusBatchResolvingConflicts resolving_conflicts = 4;
-    // The lead fixes the batch's failing tests.
+    // Its mediator fixes the batch's failing tests.
     MergeQueueStatusBatchFixingTests fixing_tests = 5;
     // It landed: its deploy rolls out and is checked, and its merges conclude.
     MergeQueueStatusBatchLanded landed = 6;
@@ -118,6 +118,11 @@ message MergeQueueStatusBatch {
     // of MergeQueueStatusBatchingOn.repairing stands here. (Added 2026-12-25.)
     MergeQueueStatusBatchWaiting waiting = 7;
   }
+  // The name of the batch's mediator, the workspace that resolves its conflicts
+  // and fixes its tests; empty for a batch that has none (one made of what ran
+  // when batching was turned on), which the merge queue lead repairs.
+  // (Added 2026-12-25.)
+  string mediator = 8;
 }
 // Testing. No fields.
 message MergeQueueStatusBatchTesting {}

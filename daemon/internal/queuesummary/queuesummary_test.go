@@ -730,6 +730,7 @@ func TestRenderBatching(t *testing.T) {
 		{"testing", merge.BatchingStatus{On: true, Batch: batch(merge.BatchTesting)}, "Batching: 2 merges together (a, b), testing"},
 		{"resolving", merge.BatchingStatus{On: true, Batch: batch(merge.BatchResolvingConflicts)}, "Batching: 2 merges together (a, b), the merge queue lead resolves a conflict of b"},
 		{"fixing", merge.BatchingStatus{On: true, Batch: batch(merge.BatchFixingTests)}, "Batching: 2 merges together (a, b), the merge queue lead fixes its tests"},
+		{"with a mediator", merge.BatchingStatus{On: true, Batch: &merge.BatchStatus{Merges: []string{"a", "b"}, Mediator: "lisp-fixes", Stage: merge.BatchFixingTests}}, "Batching: batch lisp-fixes, 2 merges together (a, b), lisp-fixes fixes its tests"},
 		{"landed", merge.BatchingStatus{On: true, Batch: batch(merge.BatchLanded)}, "Batching: 2 merges together (a, b), landed, its deploy is checked"},
 	}
 	for _, tc := range tests {

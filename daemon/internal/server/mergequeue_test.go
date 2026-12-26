@@ -487,10 +487,10 @@ func TestMergeQueueStatusOfSaysWhereTheBatchStands(t *testing.T) {
 			Stage: &zettelv1.MergeQueueStatusBatchingOn_Choosing{Choosing: &zettelv1.MergeQueueStatusBatchingChoosing{AskedAtMs: 1700000000000}}})},
 		{name: "waiting for a choice asked for twice", status: merge.BatchingStatus{On: true, AskedAt: asked, Unanswered: true}, want: batchingOn(&zettelv1.MergeQueueStatusBatchingOn{
 			Stage: &zettelv1.MergeQueueStatusBatchingOn_Choosing{Choosing: &zettelv1.MergeQueueStatusBatchingChoosing{AskedAtMs: 1700000000000, Unanswered: true}}})},
-		{name: "one repaired while the lead chooses the next", status: merge.BatchingStatus{On: true, AskedAt: asked, Repairing: []merge.BatchStatus{{Merges: []string{"c"}, Why: "alone", Stage: merge.BatchFixingTests}}},
+		{name: "one repaired while the lead chooses the next", status: merge.BatchingStatus{On: true, AskedAt: asked, Repairing: []merge.BatchStatus{{Merges: []string{"c"}, Why: "alone", Mediator: "c-fixes", Stage: merge.BatchFixingTests}}},
 			want: batchingOn(&zettelv1.MergeQueueStatusBatchingOn{
 				Stage: &zettelv1.MergeQueueStatusBatchingOn_Choosing{Choosing: &zettelv1.MergeQueueStatusBatchingChoosing{AskedAtMs: 1700000000000}},
-				Repairing: []*zettelv1.MergeQueueStatusBatch{{Merges: []string{"c"}, Why: "alone",
+				Repairing: []*zettelv1.MergeQueueStatusBatch{{Merges: []string{"c"}, Why: "alone", Mediator: "c-fixes",
 					Stage: &zettelv1.MergeQueueStatusBatch_FixingTests{FixingTests: &zettelv1.MergeQueueStatusBatchFixingTests{}}}}})},
 		{name: "one waiting while the lead chooses the next", status: merge.BatchingStatus{On: true, AskedAt: asked, Repairing: []merge.BatchStatus{{Merges: []string{"c"}, Why: "alone", Stage: merge.BatchWaiting}}},
 			want: batchingOn(&zettelv1.MergeQueueStatusBatchingOn{

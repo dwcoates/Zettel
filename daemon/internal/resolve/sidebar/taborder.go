@@ -195,12 +195,20 @@ func openTree(reg Registry, queue queueMembership, log dlog.Logger, fail func(lo
 	// A QUEUE'S MEMBERS ARE DRAWN IN ITS SPACE AND NOWHERE ELSE (A12): each is
 	// taken out of wherever its family drew it, across every repository,
 	// with its own family, and drawn under its queue's lead after the
-	// workspaces the lead created (B26, B27), in the queue's order (A15).
+	// workspaces the lead created (B26, B27), in the queue's order (A15), a
+	// batch's merges beneath its mediator (nestBatches).
 	lifted := map[ids.RepoID][]openNode{}
+	lift := func(space *openNode) {
+		space.children = liftQueueMembers(space.children, queue, lifted)
+		for j := range space.blocks {
+			space.blocks[j].members = liftQueueMembers(space.blocks[j].members, queue, lifted)
+		}
+	}
 	for i := range out {
-		out[i].children = liftQueueMembers(out[i].children, queue, lifted)
-		for j := range out[i].blocks {
-			out[i].blocks[j].members = liftQueueMembers(out[i].blocks[j].members, queue, lifted)
+		lift(&out[i])
+		// A batch's mediator is the queue's lead's own child.
+		if queues[i] != nil {
+			lift(queues[i])
 		}
 	}
 	for i, placedRepo := range arranged {
@@ -216,7 +224,7 @@ func openTree(reg Registry, queue queueMembership, log dlog.Logger, fail func(lo
 		}
 		slices.SortStableFunc(members, func(a, b openNode) int { return queue.compare(a.ws.ID, b.ws.ID) })
 		head := *mergeQueue
-		head.children = append(head.children, members...)
+		head.children = append(head.children, nestBatches(members, queue)...)
 		// A MERGE QUEUE'S SPACE IS DRAWN ONLY WHILE THE QUEUE HOLDS ROWS (the
 		// lead's own workspaces or members) or is held (paused or escalated,
 		// which its header carries): a header over nothing is left out.
@@ -241,6 +249,29 @@ func openTree(reg Registry, queue queueMembership, log dlog.Logger, fail func(lo
 		}
 	}
 	return out, orphans
+}
+
+// nestBatches moves each of MEMBERS, a queue's in drawn order, beneath the mediator
+// of its batch, after the mediator's own children. One whose mediator is not among
+// them (closed under its batch) stays where it is.
+func nestBatches(members []openNode, queue queueMembership) []openNode {
+	mediated := map[ids.WorkspaceID][]openNode{}
+	for _, node := range members {
+		mediated[node.ws.ID] = nil
+	}
+	var top []openNode
+	for _, node := range members {
+		mediator := queue.under(node.ws.ID)
+		if _, drawn := mediated[mediator]; !drawn {
+			top = append(top, node)
+			continue
+		}
+		mediated[mediator] = append(mediated[mediator], node)
+	}
+	for i := range top {
+		top[i].children = append(top[i].children, mediated[top[i].ws.ID]...)
+	}
+	return top
 }
 
 // repositorySpace builds one repository's tree from its arrangement PLACED:
