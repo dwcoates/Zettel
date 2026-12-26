@@ -1114,16 +1114,6 @@ in `json-serialize'."
     (dolist (pair pairs object)
       (puthash (car pair) (cdr pair) object))))
 
-(defconst zettel-workspace--log-timestamp-format "%FT%T.%6N%:z"
-  "The log timestamp representation shared by every Zettel runtime.
-RFC 3339 in the machine's local zone, on a 24-hour clock, with fixed-width
-microseconds and an explicit numeric offset.  Fixed width keeps records from
-different runtimes lexically comparable.")
-
-(defun zettel-workspace--log-rfc3339-timestamp (&optional time)
-  "Return TIME, or the current time, in `zettel-workspace--log-timestamp-format'."
-  (format-time-string zettel-workspace--log-timestamp-format time))
-
 (defun zettel-workspace--log-operation (template)
   "Return the stable operation name of a site writing TEMPLATE.
 The site carries it, derived at expansion

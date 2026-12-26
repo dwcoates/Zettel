@@ -103,6 +103,18 @@ the UTF-8 bytes of RUNTIME, FUNCTION and TEMPLATE joined by NUL bytes."
                            'utf-8 t))
              0 zettel-workspace-log-site-key-length))
 
+;;;; ---- Timestamps ----
+
+(defconst zettel-workspace--log-timestamp-format "%FT%T.%6N%:z"
+  "The log timestamp representation shared by every Zettel runtime.
+RFC 3339 in the machine's local zone, on a 24-hour clock, with fixed-width
+microseconds and an explicit numeric offset.  Fixed width keeps records from
+different runtimes lexically comparable.")
+
+(defun zettel-workspace--log-rfc3339-timestamp (&optional time)
+  "Return TIME, or the current time, in `zettel-workspace--log-timestamp-format'."
+  (format-time-string zettel-workspace--log-timestamp-format time))
+
 ;;;; ---- Templates ----
 
 (defconst zettel-workspace-log-site--name-regexp "\\`[a-z_][a-z0-9_]*\\'"
@@ -262,6 +274,18 @@ measuring name is part of the record's operation."
                (zettel-workspace-log-site-operation-name template)
                parts)
        (and measuring (vector (flags measuring)))))))
+
+(defun zettel-workspace-log-site-variant (site variant)
+  "Return SITE keyed as its own site for VARIANT, its template unchanged.
+For a call that stands for many callers, told apart by VARIANT, which must
+come from a small set: each one is a site with its own tally.  The key is
+derived from the function followed by VARIANT in brackets."
+  (let ((made (copy-sequence site)))
+    (aset made 0 (zettel-workspace-log-site-key
+                  zettel-workspace-log-site-runtime
+                  (format "%s[%s]" (zettel-workspace-log-site-function-of site) variant)
+                  (zettel-workspace-log-site-template site)))
+    made))
 
 ;;;; ---- Rendering ----
 
