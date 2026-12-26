@@ -19,9 +19,9 @@ func TestEverySelectionsErrorGoesThroughTheHelper(t *testing.T) {
 		t.Fatalf("read selections.go: %v", err)
 	}
 
-	// Act
-	direct := strings.Count(string(src), "log.Error(opSelections") +
-		strings.Count(string(src), "log.Log(dlog.LevelError, opSelections")
+	// Act: a record is direct whatever expression answers its logger.
+	direct := strings.Count(string(src), ".Error(opSelections") +
+		strings.Count(string(src), ".Log(dlog.LevelError, opSelections")
 
 	// Assert: the only direct record is the helper's own.
 	if direct != 1 || strings.Count(string(src), "r.selectionsError(ws, ") < 3 {

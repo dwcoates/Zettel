@@ -17,9 +17,11 @@
 //   - vitest runs with --maxWorkers=1;
 //   - Emacs is single-threaded.
 //
-// The one exception is a Script suite the roster gives a width (Slots): its
-// unit holds that many slots, is told the number in ZETTEL_UNIT_SLOTS,
-// and caps itself to exactly that many cores.
+// Two kinds of unit are wider. A Script suite the roster gives a width (Slots)
+// holds that many slots, is told the number in ZETTEL_UNIT_SLOTS, and caps itself
+// to exactly that many cores. A go command that builds holds BuildSlots, and a Go
+// module's one build and one vet work on more packages at a time on the core
+// budget (moduleWidths).
 //
 // The parallelism lives in the scheduler, which can see every suite at once,
 // never inside a suite, which can only see itself.
@@ -286,9 +288,10 @@ func goFlagsEnv(packages int) string {
 
 // WidePinnedEnv is PinnedEnv for a go command holding slots slots: it builds
 // slots packages at a time, each of its processes held to the GOMAXPROCS
-// every unit's are. MEASURED 2026-11-10 on the daemon's 166 packages: -p=2
-// averaged 1.5 cores (74 CPU-seconds in 48s), within two slots; -p=4 with
-// GOMAXPROCS=4 averaged 2.6 under a full run, past them.
+// every unit's are. That is its width on core seats. MEASURED 2026-11-10 on the
+// daemon's 166 packages: -p=2 averaged 1.5 cores (74 CPU-seconds in 48s), within
+// two slots. On the core budget, which counts the cores a unit is expected to use
+// and no seats, a module's build and vet run wider (moduleWidths).
 func WidePinnedEnv(slots int) []string {
 	return []string{goFlagsEnv(slots), GoDebugEnv(), "GOMAXPROCS=2"}
 }

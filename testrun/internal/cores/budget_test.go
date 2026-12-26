@@ -943,3 +943,101 @@ func TestARunsPlanningAndItsUnitsShareOneLine(t *testing.T) {
 		})
 	}
 }
+
+// moduleBuild is a unit as wide as half of what is in force, as a Go module's
+// build is.
+func moduleBuild() sched.Unit {
+	return sched.Unit{ID: "m:build", Cores: 1, Est: 60, Slots: 2, Wider: []sched.Wider{
+		{Budget: 6, Abreast: 3, Cores: 1.5, Est: 40}, {Budget: 8, Abreast: 4, Cores: 2, Est: 30}, {Budget: 12, Abreast: 6, Cores: 3, Est: 20},
+	}}
+}
+
+func TestAUnitsWidthFitsWhatIsInForceAsItGetsItsCores(t *testing.T) {
+	// budgetRun's queue is planned on a budget of 12 cores, whatever is in force
+	// as the unit asks.
+	cases := []struct {
+		name  string
+		force InForce
+		want  int
+		cores float64
+	}{
+		{"plugged in with the lid closed", InForce{Budget: PluggedInBudget}, 6, 3},
+		{"on battery", InForce{Budget: BatteryBudget}, 4, 2},
+		{"the lid open", InForce{Budget: LidOpenBudget}, 3, 1.5},
+		{"the governor turned on since the plan", InForce{Governed: true}, 0, 1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			r := newBudgetRun(t.TempDir(), 1, &setup{force: tc.force})
+
+			// Act
+			got := <-r.askFor(t, moduleBuild())
+
+			// Assert
+			if got.err != nil {
+				t.Fatal(got.err)
+			}
+			defer got.grant.Release()
+			if u := got.grant.Unit; u.Abreast != tc.want || u.Cores != tc.cores {
+				t.Fatalf("granted %+v, want %d abreast for %v cores", u, tc.want, tc.cores)
+			}
+			recs, err := readLedger(r.Pool.Dir)
+			if err != nil || len(recs) != 1 || recs[0].Cores != tc.cores || recs[0].Budget == tc.force.Governed {
+				t.Fatalf("ledger = %+v, %v; want the build at %v cores", recs, err, tc.cores)
+			}
+		})
+	}
+}
+
+func TestAUnitThatWaitsForTheBudgetRunsAtItsOwnWidthOnceTheGovernorIsOn(t *testing.T) {
+	// Arrange: the build waits for its cores on the budget.
+	s := budgetOf(12)
+	r := newBudgetRun(t.TempDir(), 1, s)
+	defer r.started(t, "running", 12, 30)()
+	got := r.askFor(t, moduleBuild())
+	<-r.log.waits
+
+	// Act
+	s.set(InForce{Governed: true}, nil)
+	r.recheck <- time.Time{}
+	answer := <-got
+
+	// Assert
+	if answer.err != nil {
+		t.Fatal(answer.err)
+	}
+	defer answer.grant.Release()
+	if answer.grant.Unit.Abreast != 0 || free(t, r.Pool, 0) || free(t, r.Pool, 1) {
+		t.Fatalf("granted %+v; want the build at its own width on two core seats", answer.grant.Unit)
+	}
+}
+
+func TestAUnitThatGotItsSeatsAfterTheGovernorWentOffRunsAsWideAsTheBudgetAllows(t *testing.T) {
+	// Arrange: every core seat is held while the governor is on, so the build
+	// waits for its two.
+	dir, s := t.TempDir(), &setup{force: InForce{Governed: true}}
+	giveBack, err := newBudgetRun(dir, 1, s).Hold("seated", 11, 11)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := newBudgetRun(dir, 2, s)
+	got := r.askFor(t, moduleBuild())
+	<-r.log.waits
+
+	// Act: the governor goes off, then the seats come.
+	s.set(InForce{Budget: 8, Why: "a test"}, nil)
+	if err := giveBack(); err != nil {
+		t.Fatal(err)
+	}
+	answer := <-got
+
+	// Assert
+	if answer.err != nil {
+		t.Fatal(answer.err)
+	}
+	defer answer.grant.Release()
+	if u := answer.grant.Unit; u.Abreast != 4 || u.Cores != 2 {
+		t.Fatalf("granted %+v; want the build 4 abreast for 2 cores of the budget of 8", u)
+	}
+}

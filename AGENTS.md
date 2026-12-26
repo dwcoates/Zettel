@@ -305,7 +305,7 @@ behind it: the longest remaining dependency chain, or all the work it unlocks
 spread over the cores, whichever is longer (`sched.Queue`). It plans on what is in force as the run
 starts, the core seats or the core budget (`sched.Capacity`), costs a chunk that overlaps its tests at their span, never their sum
 (`sched.Span`; its time limit stays sized from the sum), and keeps a module build's or vet's time by how many packages
-it covers (`plan.HistoryKey`). Parallelism belongs to this scheduler:
+it covers and works on at a time (`plan.HistoryKey`). Parallelism belongs to this scheduler:
 
 - every Go package is compiled once and split by top-level test; the go
   command carries `-p=1`, `-trimpath`, `-gcflags=all=-dwarf=false` (`gobuild.NoDWARF`) and `GODEBUG=goindex=0`, every process carries `GOMAXPROCS=2`, and
@@ -621,6 +621,12 @@ memory; under it the merge queue's overlapping runs, 13 slots each on a
       for when the running units are expected to end, and a smaller unit starts
       meanwhile only if it does not delay it, so none starves. A unit that costs
       more than the whole budget runs once nothing else holds any.
+    - A Go module's one build and one vet work on HALF THE BUDGET's packages at
+      a time: 6, 4 and 3 on the budgets of 12, 8 and 6 (`suites.moduleWidths`,
+      where the measurements are). Every compile and link keeps `GOMAXPROCS=2`.
+      The width is settled as the unit gets its cores, by the reading that gives
+      them (`sched.Unit.On`), so none runs wide on core seats, and it is in no
+      reuse key. On the seats, a build works on 2 and a vet on 1.
     - A run keeps its place while it has a unit to ask for (`seats.Place`): a
       worse rank gets no cores meanwhile, and no run of its rank asks while one
       of its units has cores reserved. Runs of one rank otherwise take turns, a
@@ -644,7 +650,9 @@ memory; under it the merge queue's overlapping runs, 13 slots each on a
     or vet covers, so runs of one or two tests do not move what a large group
     run whole is costed. A size never measured is costed by the unit's cores
     over every size (`plan.CoresKey`), and a unit never measured costs
-    `cores.DefaultCoresPerSlot` (2) a slot. A unit states
+    `cores.DefaultCoresPerSlot` (2) a slot. A module's build or vet that runs
+    wider on the core budget keeps a history of its own at each width, and costs
+    half its width in cores until it has one (`plan.CoresPerPackageAbreast`). A unit states
     its rank, width and cores on the ledger in the seat pool's directory
     before it asks for seats, and its start once it holds them
     (`cores/ledger.go`; a dead run's records go with its lock), and wakes the

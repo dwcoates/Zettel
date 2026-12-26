@@ -90,7 +90,8 @@ func (r Room) reserve(cores, left, now float64) (at, spare float64) {
 
 // Pick takes the unit that starts next in ROOM at NOW from the ready ones, or
 // answers not OK when each must wait. AHEAD is whether it goes ahead of a unit
-// whose cores stay reserved.
+// whose cores stay reserved. Each unit is weighed, and answered, as it runs on
+// ROOM's budget (Unit.On).
 func (q *Queue) Pick(room Room, now float64) (u Unit, ahead, ok bool) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -98,18 +99,18 @@ func (q *Queue) Pick(room Room, now float64) (u Unit, ahead, ok bool) {
 		return Unit{}, false, false
 	}
 	left := room.Left()
-	head := q.units[q.ready[0].id]
+	head := q.units[q.ready[0].id].On(room.Budget)
 	if room.fits(head.Cost(), left) {
-		return q.take(0), false, true
+		return q.take(0).On(room.Budget), false, true
 	}
 	if left+coresSlack < MinCores {
 		return Unit{}, false, false
 	}
 	at, spare := room.reserve(head.Cost(), left, now)
 	for i, r := range q.ready[1:] {
-		u := q.units[r.id]
+		u := q.units[r.id].On(room.Budget)
 		if room.fits(u.Cost(), left) && (now+u.Est <= at || u.Cost() <= spare+coresSlack) {
-			return q.take(i + 1), true, true
+			return q.take(i + 1).On(room.Budget), true, true
 		}
 	}
 	return Unit{}, false, false
@@ -137,6 +138,15 @@ func (c Capacity) String() string {
 		return fmt.Sprintf("%.0f core slots", c.Size)
 	}
 	return fmt.Sprintf("%.1f cores", c.Size)
+}
+
+// Unit is u as it runs on the capacity: at its own width on core seats, and as
+// wide as a budget of cores allows it (Unit.On).
+func (c Capacity) Unit(u Unit) Unit {
+	if c.Seats {
+		return u
+	}
+	return u.On(c.Size)
 }
 
 // Cost is what u takes of the capacity while it runs.

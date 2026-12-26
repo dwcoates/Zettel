@@ -164,7 +164,8 @@ func NewHost(p Plan, numCPU, rank, pid int, inForce func() (InForce, error), log
 // Ask is a run's ask for the cores of its next unit, whichever that is once
 // there are cores for it.
 type Ask struct {
-	// Budget answers the unit that starts in room at now (sched.Queue.Pick),
+	// Budget answers the unit that starts in room at now, as it runs on that
+	// room's budget (sched.Queue.Pick),
 	// not ok when each must wait, and whether it goes ahead of one whose cores
 	// stay reserved. It is asked while no other taker on the host
 	// can take cores, and the unit it answers is taken.
@@ -181,7 +182,10 @@ type Ask struct {
 	Changed <-chan struct{}
 }
 
-// Grant is a unit that has its cores, and what gives them back.
+// Grant is a unit that has its cores, and what gives them back. THE UNIT IS AS
+// IT MUST RUN: how many packages it works on at a time (sched.Unit.Abreast) was
+// read from what was in force as it got its cores, a budget or the core seats,
+// so the governor switched, or the lid moved, since the plan changes it too.
 type Grant struct {
 	Unit    sched.Unit
 	Release func() error
@@ -235,13 +239,17 @@ func (h Host) Hold(id string, width int, cores float64) (func() error, error) {
 	return g.Release, err
 }
 
-// askFor is an ask for u alone.
+// askFor is an ask for u alone, which a budget gives its cores as it runs on it
+// (sched.Unit.On) and the core seats at its own width.
 func askFor(u sched.Unit) Ask {
 	return Ask{
-		Budget: func(room sched.Room, _ float64) (sched.Unit, bool, bool) { return u, false, room.Fits(u) },
-		Seats:  func() (sched.Unit, bool) { return u, true },
-		Head:   func() string { return u.ID },
-		Lone:   true,
+		Budget: func(room sched.Room, _ float64) (sched.Unit, bool, bool) {
+			on := u.On(room.Budget)
+			return on, false, room.Fits(on)
+		},
+		Seats: func() (sched.Unit, bool) { return u, true },
+		Head:  func() string { return u.ID },
+		Lone:  true,
 	}
 }
 

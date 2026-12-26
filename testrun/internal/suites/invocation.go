@@ -272,7 +272,8 @@ func invocable(l Layout, s roster.Suite, u Units) (map[string]run.Spec, map[stri
 	return specs, deps, nil
 }
 
-// invocationOf spells one spec.
+// invocationOf spells one spec. Its Widths are left out: a wider build or vet
+// makes the same binaries and verdicts, so no unit's key may tell them apart.
 func invocationOf(l Layout, sp run.Spec) (Invocation, error) {
 	names := []struct{ path, name string }{{l.Self, selfName}, {l.Work, workName}, {l.Repo, repoName}}
 	// The longest path first: one may lie inside another.

@@ -22,6 +22,11 @@
 // cores are its own and a chunk's its group's, each at the size it runs at
 // (SizedCoresKey); a unit never measured is costed cores.DefaultCoresPerSlot a
 // slot.
+//
+// A UNIT THAT RUNS WIDER ON THE CORE BUDGET (run.Spec.Widths) IS ESTIMATED,
+// COSTED AND BOUNDED AT EACH WIDTH, from that width's own history: what is in
+// force can change after the plan, and which width the unit runs at is settled
+// only as it gets its cores.
 package plan
 
 import (
@@ -49,8 +54,36 @@ const unitKeyPrefix = "unit:"
 // UnitKey is an atomic unit's history key.
 func UnitKey(id string) string { return unitKeyPrefix + id }
 
+// CoresPerPackageAbreast is the cores a module's build or vet is taken to use
+// for each package it works on at a time, at a width never measured. MEASURED
+// 2026-12-26, the daemon's test binaries with every compile cached: 1.0 cores at
+// 2 packages at a time, 1.9 at 4 and 2.8 at 6, since a link waits half its time.
+// Vetting 93 of its packages used 1.0 at 1, 1.8 at 4 and 1.4 to 2.5 at 6.
+const CoresPerPackageAbreast = 0.5
+
+// abreast is KEY at the width s runs at, KEY itself for one that runs as its own
+// environment pins it.
+//
+// A TIME TAKEN AT ONE WIDTH SAYS NOTHING TRUE OF ANOTHER, and neither do cores:
+// the daemon's build linked in 28s at 2 packages at a time and in 11 at 6
+// (2026-12-26). So each width has histories of its own, its sizes and its
+// overall ones alike.
+func abreast(key string, s run.Spec) string {
+	if s.Abreast == 0 {
+		return key
+	}
+	return fmt.Sprintf("%s -p=%d", key, s.Abreast)
+}
+
+// unitKey is the key of s's times over every size it ran at, at its width.
+func unitKey(s run.Spec) string { return abreast(UnitKey(s.ID), s) }
+
+// coresKey is the key of s's cores over every size it ran at, at its width.
+func coresKey(s run.Spec) string { return abreast(CoresKey(s.ID), s) }
+
 // HistoryKey is the key atomic unit s's times are kept under: its UnitKey,
-// and for a module's build or vet the size of what it covers too.
+// and for a module's build or vet its width (abreast) and the size of what it
+// covers too.
 //
 // A BUILD'S TIME FOLLOWS HOW MANY PACKAGES IT BUILDS. Every targeted run of
 // one package runs the module's build unit over that package alone, and under
@@ -58,7 +91,7 @@ func UnitKey(id string) string { return unitKeyPrefix + id }
 // `daemon:build`, which the gate's longest chain waits on, was planned at 17s
 // (2026-12-23). Sizes are told apart by powers of two, so a build
 // keeps its history until the packages it covers double.
-func HistoryKey(s run.Spec) string { return sizedKey(UnitKey(s.ID), "packages", s.Packages) }
+func HistoryKey(s run.Spec) string { return sizedKey(unitKey(s), "packages", s.Packages) }
 
 // sizedKey is key for a unit that covers n of what: n's band, the power of two
 // above it, joined to key. Every history kept by size is banded here. A unit
@@ -72,12 +105,12 @@ func sizedKey(key, what string, n int) string {
 
 // atomicEst is what the history says atomic unit s takes, and whether it says
 // anything: its own size's time (HistoryKey), else, for a size never
-// measured, its time over whatever sizes it last ran at.
+// measured, its time over whatever sizes it last ran at, at the same width.
 func atomicEst(est Estimates, s run.Spec) (float64, bool) {
 	if v, ok := est.Get(HistoryKey(s)); ok {
 		return v, true
 	}
-	return est.Get(UnitKey(s.ID))
+	return est.Get(unitKey(s))
 }
 
 // atomicPeak is atomic unit s's measured peak and whether it has one: the
@@ -90,7 +123,7 @@ func atomicPeak(est Estimates, s run.Spec) (float64, bool) {
 	if !ok {
 		return 0, false
 	}
-	overall, _ := est.Peak(UnitKey(s.ID))
+	overall, _ := est.Peak(unitKey(s))
 	return max(sized, overall), true
 }
 
@@ -113,8 +146,8 @@ func CoresKey(id string) string {
 
 // SizedCoresKey is the key unit s's cores are kept under at the size it runs
 // at: for a chunk how many items its group runs in the run, for a module's
-// build or vet how many packages it covers, and for any other unit its
-// CoresKey.
+// build or vet how many packages it covers and works on at a time, and for any
+// other unit its CoresKey.
 //
 // A UNIT'S CORES FOLLOW ITS SIZE. Runs of one or two of a group's tests use
 // little over one core, and under one key a few of them held the whole group's
@@ -123,9 +156,9 @@ func CoresKey(id string) string {
 // chunk's own item count, which changes with how the group is cut.
 func SizedCoresKey(s run.Spec) string {
 	if _, _, ok := chunkOf(s.ID); ok {
-		return sizedKey(CoresKey(s.ID), "items", s.GroupItems)
+		return sizedKey(coresKey(s), "items", s.GroupItems)
 	}
-	return sizedKey(CoresKey(s.ID), "packages", s.Packages)
+	return sizedKey(coresKey(s), "packages", s.Packages)
 }
 
 // MinCoresWall is the shortest unit, in seconds, whose cores are recorded: a
@@ -137,12 +170,16 @@ const MinCoresWall = 1.0
 // expectedCores is what the history says unit s uses while it runs, and
 // whether that is the unit's own measurement: its own size's (SizedCoresKey),
 // else, for a size never measured, its cores over whatever sizes it last ran
-// at. With neither it is a default, and with REMEASURE the one there is does
-// not stand.
+// at. With neither it is a default: CoresPerPackageAbreast for one that runs
+// wider than its own environment pins it, else cores.DefaultCoresPerSlot. With
+// REMEASURE the one there is does not stand.
 func expectedCores(est Estimates, s run.Spec, remeasure bool) (float64, bool) {
 	v, ok := est.Get(SizedCoresKey(s))
 	if !ok {
-		v, ok = est.Get(CoresKey(s.ID))
+		v, ok = est.Get(coresKey(s))
+	}
+	if s.Abreast > 0 && (!ok || v <= 0) {
+		return CoresPerPackageAbreast * float64(s.Abreast), false
 	}
 	return cores.ExpectedCores(s.Width(), v, ok), ok && !remeasure
 }
@@ -191,10 +228,12 @@ func Build(est Estimates, all []suites.Units, capacity sched.Capacity, remeasure
 	var atomic []sched.Unit
 	for _, s := range atomicSpecs {
 		s.Est = unknownUnit
-		if v, ok := atomicEst(est, s); ok {
+		v, timed := atomicEst(est, s)
+		if timed {
 			s.Est = v
 		}
 		s.Cores, s.CoresMeasured = expectedCores(est, s, remeasure)
+		s.Wider, s.Widths = widths(est, s, timed && s.CoresMeasured, remeasure)
 		bySpec[s.ID] = s
 		atomic = append(atomic, s.Unit)
 	}
@@ -265,9 +304,7 @@ func Build(est Estimates, all []suites.Units, capacity sched.Capacity, remeasure
 	for _, u := range p.Units {
 		if s, ok := bySpec[u.ID]; ok {
 			s.Unit = u
-			peak, measured := atomicPeak(est, s)
-			bound(est, &s, peak, measured && !remeasure, s.Est)
-			s.ExpectedCPU = s.Expected.Seconds() * s.Cores
+			boundAtomic(est, &s, remeasure)
 			out.Specs = append(out.Specs, s)
 			continue
 		}
@@ -291,6 +328,44 @@ func Build(est Estimates, all []suites.Units, capacity sched.Capacity, remeasure
 		out.Specs = append(out.Specs, s)
 	}
 	return out, nil
+}
+
+// widths is atomic spec s's wider ways to run, each estimated, costed and
+// bounded at its own width, and what the scheduler reads of them. MEASURED is
+// whether both s's estimate and its cores, at the width its environment pins, are
+// its history's.
+//
+// A WIDTH NEVER MEASURED TAKES THE CPU s DOES, spread over the cores it is taken
+// to use, and never longer than s: the daemon's build used 31 to 36 CPU-seconds
+// at every width from 2 to 8 (2026-12-26).
+func widths(est Estimates, s run.Spec, measured, remeasure bool) ([]sched.Wider, []run.Width) {
+	if len(s.Widths) == 0 {
+		return nil, nil
+	}
+	wider, out := make([]sched.Wider, len(s.Widths)), make([]run.Width, len(s.Widths))
+	for i, w := range s.Widths {
+		at := s.At(w)
+		at.Cores, at.CoresMeasured = expectedCores(est, at, remeasure)
+		at.Est = s.Est
+		if v, ok := atomicEst(est, at); ok {
+			at.Est = v
+		} else if measured {
+			at.Est = min(s.Est, s.Est*s.Cores/at.Cores)
+		}
+		boundAtomic(est, &at, remeasure)
+		w.Est, w.Cores = at.Est, at.Cores
+		w.Bound, w.Expected, w.ExpectedCPU, w.CoresMeasured = at.Bound, at.Expected, at.ExpectedCPU, at.CoresMeasured
+		wider[i], out[i] = w.Wider, w
+	}
+	return wider, out
+}
+
+// boundAtomic holds atomic spec s, estimated and costed, to its time limit
+// (bound) and its CPU, by its own history at the width it runs at.
+func boundAtomic(est Estimates, s *run.Spec, remeasure bool) {
+	peak, measured := atomicPeak(est, *s)
+	bound(est, s, peak, measured && !remeasure, s.Est)
+	s.ExpectedCPU = s.Expected.Seconds() * s.Cores
 }
 
 // bound sets a spec's time limit: run.BoundFactor times its expected time.
@@ -415,7 +490,7 @@ func coresKeys(s run.Spec) []string {
 	if _, _, ok := chunkOf(s.ID); ok && s.GroupItems <= 0 {
 		panic(fmt.Sprintf("plan: chunk %s ran with GroupItems %d, which Build sets to how many items its group runs", s.ID, s.GroupItems))
 	}
-	sized, overall := SizedCoresKey(s), CoresKey(s.ID)
+	sized, overall := SizedCoresKey(s), coresKey(s)
 	if sized == overall {
 		return []string{overall}
 	}
@@ -447,7 +522,7 @@ func Measurements(results []run.Result) map[string]history.Sample {
 		group, _, isChunk := chunkOf(r.Spec.ID)
 		if !isChunk {
 			sample := history.Sample{Seconds: r.Wall(), Peak: r.Wall()}
-			m[UnitKey(r.Spec.ID)], m[HistoryKey(r.Spec)] = sample, sample
+			m[unitKey(r.Spec)], m[HistoryKey(r.Spec)] = sample, sample
 			continue
 		}
 		sum := 0.0

@@ -232,9 +232,10 @@ func ReadHostPower(source hostpower.PowerSource, energyMode func() (string, erro
 }
 
 const (
-	// FirstUnitSeats is the widest unit's width (roster's Slots, asserted by
-	// roster_test.go): the seats the governor lets go for a waiter whose
-	// width it does not know.
+	// FirstUnitSeats is the widest unit's width in core seats (roster's Slots,
+	// asserted by roster_test.go, and suites.BuildSlots): the seats the governor
+	// lets go for a waiter whose width it does not know. A unit that runs wider
+	// on the core budget (sched.Unit.Wider) never does so on the seats.
 	FirstUnitSeats = 2
 	// DefaultCoresPerSlot is what a unit with no measured history is costed
 	// a slot of its width. Measured 2026-11-13 over 93 merge-gate units of

@@ -1,14 +1,17 @@
 package suites
 
 import (
+	"fmt"
 	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
 
+	"zettel/testrun/internal/cores"
 	"zettel/testrun/internal/gobuild"
 	"zettel/testrun/internal/run"
+	"zettel/testrun/internal/sched"
 	"zettel/testrun/roster"
 )
 
@@ -425,5 +428,89 @@ func TestPinnedBuildHoldsBuildSlotsPinnedByGoToolEnv(t *testing.T) {
 	}
 	if got.ID != sp.ID || !reflect.DeepEqual(got.Argv, sp.Argv) || got.Dir != sp.Dir {
 		t.Fatalf("pinnedBuild changed the unit's command: %+v from %+v", got, sp)
+	}
+}
+
+// moduleBuildAndVet is a module pass's build and vet over two packages.
+func moduleBuildAndVet() map[string]run.Spec {
+	l := Layout{Work: "/w", Self: "/testrun"}
+	b := GoBuild{ID: ModuleBuildID("m", ""), Suite: "m", Options: gobuild.Options{Module: "/mod", BinDir: "/b", Self: l.Self}}
+	return map[string]run.Spec{"the build": b.Spec([]string{"a", "b"}), "the vet": moduleVet(l, "m", "/mod", "").Spec([]string{"a", "b"})}
+}
+
+func TestAModulesBuildAndVetWorkOnHalfTheBudgetsPackages(t *testing.T) {
+	t.Setenv("GOFLAGS", "")
+	tests := []struct {
+		name   string
+		budget float64
+		want   int
+	}{
+		{"plugged in with the lid closed", cores.PluggedInBudget, 6},
+		{"on battery", cores.BatteryBudget, 4},
+		{"the lid open", cores.LidOpenBudget, 3},
+		{"the whole host, on which wider gained nothing", cores.BudgetHostCores, 6},
+		{"a budget too small to widen on", 4, 0},
+	}
+	for what, sp := range moduleBuildAndVet() {
+		var u sched.Unit
+		for _, w := range sp.Widths {
+			u.Wider = append(u.Wider, w.Wider)
+		}
+		for _, tt := range tests {
+			t.Run(what+", "+tt.name, func(t *testing.T) {
+				// Act
+				got := sp.As(u.On(tt.budget))
+
+				// Assert
+				want := slices.Clone(sp.Env)
+				if tt.want > 0 {
+					want = append(want, fmt.Sprintf("GOFLAGS=-gcflags=all=-dwarf=false -p=%d -trimpath", tt.want))
+				}
+				if got.Abreast != tt.want || !reflect.DeepEqual(got.Env, want) {
+					t.Fatalf("on %v cores it works on %d packages at a time in %v, want %d in %v", tt.budget, got.Abreast, got.Env, tt.want, want)
+				}
+				if !slices.Contains(got.Env, "GOMAXPROCS=2") || !slices.Contains(got.Env, goToolGC) || !reflect.DeepEqual(got.Argv, sp.Argv) {
+					t.Fatalf("on %v cores it runs %v in %v, want the same command, GOMAXPROCS=2 and %s", tt.budget, got.Argv, got.Env, goToolGC)
+				}
+			})
+		}
+	}
+}
+
+func TestOnlyAModulesBuildAndVetRunWider(t *testing.T) {
+	specs := map[string]run.Spec{
+		"a program build":       pinnedBuild(spec("program:p", "m", "/m", []string{"go", "build", "-buildvcs=false"})),
+		"a whole module's vet":  goVet("m", "/m"),
+		"a package's vet check": (&GoVet{ID: "m:vet", Suite: "m"}).check("m:a", "a"),
+	}
+	for what, sp := range specs {
+		t.Run(what, func(t *testing.T) {
+			// Assert
+			if len(sp.Widths) != 0 {
+				t.Fatalf("%s may run at widths %+v, want its own alone", what, sp.Widths)
+			}
+		})
+	}
+}
+
+// TestAWidthIsInNoInvocation holds a module's build and vet to one reuse key
+// at every width: a unit's key spells how the units it waits for run by their
+// invocation.
+func TestAWidthIsInNoInvocation(t *testing.T) {
+	for what, sp := range moduleBuildAndVet() {
+		t.Run(what, func(t *testing.T) {
+			// Arrange
+			unwidened := sp
+			unwidened.Widths = nil
+
+			// Act
+			got, err := invocationOf(Layout{Self: "/testrun", Work: "/w"}, sp)
+			want, wantErr := invocationOf(Layout{Self: "/testrun", Work: "/w"}, unwidened)
+
+			// Assert
+			if err != nil || wantErr != nil || len(sp.Widths) == 0 || !reflect.DeepEqual(got, want) {
+				t.Fatalf("invocation = %+v, %v with %d widths; want %+v, %v, the one without them", got, err, len(sp.Widths), want, wantErr)
+			}
+		})
 	}
 }

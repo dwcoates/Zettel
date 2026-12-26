@@ -2,6 +2,7 @@ package plan
 
 import (
 	"fmt"
+	"math"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -1080,5 +1081,143 @@ func TestBuildExpectsAChunksCPUAsAnAtomicUnits(t *testing.T) {
 		if want := s.Expected.Seconds() * 0.5; s.ExpectedCPU != want || want <= 0 {
 			t.Fatalf("%s: ExpectedCPU = %v, want %v (expected %v at half a core)", s.ID, s.ExpectedCPU, want, s.Expected)
 		}
+	}
+}
+
+// atWidth is a module's build of packages working on n of them at a time, zero
+// as its own environment pins it.
+func atWidth(packages, n int) run.Spec {
+	s := moduleUnit("m:build", packages)
+	s.Abreast = n
+	return s
+}
+
+// wideBuild is that build, which may work on 3 or 6 at a time.
+func wideBuild(packages int) run.Spec {
+	s := moduleUnit("m:build", packages)
+	s.Slots = 2
+	for _, n := range []int{3, 6} {
+		s.Widths = append(s.Widths, run.Width{Wider: sched.Wider{Budget: float64(2 * n), Abreast: n}})
+	}
+	return s
+}
+
+func TestEachWidthHasHistoryKeysOfItsOwn(t *testing.T) {
+	tests := []struct {
+		name                   string
+		spec                   run.Spec
+		wantHistory, wantCores string
+	}{
+		{"as its environment pins it", atWidth(270, 0), "unit:m:build packages<512", "cores:m:build packages<512"},
+		{"6 at a time", atWidth(270, 6), "unit:m:build -p=6 packages<512", "cores:m:build -p=6 packages<512"},
+		{"3 at a time", atWidth(270, 3), "unit:m:build -p=3 packages<512", "cores:m:build -p=3 packages<512"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			history, cores := HistoryKey(tt.spec), SizedCoresKey(tt.spec)
+
+			// Assert
+			if history != tt.wantHistory || cores != tt.wantCores {
+				t.Fatalf("keys = %q and %q, want %q and %q", history, cores, tt.wantHistory, tt.wantCores)
+			}
+		})
+	}
+}
+
+func TestMeasurementsOfOneWidthLeaveAnothersAlone(t *testing.T) {
+	// Act
+	got := Measurements([]run.Result{ranAt(atWidth(270, 6), run.Passed, 40, 3)})
+
+	// Assert
+	want := map[string]history.Sample{
+		"unit:m:build -p=6":               {Seconds: 40, Peak: 40},
+		"unit:m:build -p=6 packages<512":  {Seconds: 40, Peak: 40},
+		"cores:m:build -p=6":              {Seconds: 3, Peak: 3},
+		"cores:m:build -p=6 packages<512": {Seconds: 3, Peak: 3},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("Measurements = %v, want %v", got, want)
+	}
+}
+
+func TestBuildPlansEachWidthByItsOwnHistory(t *testing.T) {
+	narrow := estimates{HistoryKey(atWidth(270, 0)): 170, SizedCoresKey(atWidth(270, 0)): 1.2}
+	measured := estimates{HistoryKey(atWidth(270, 0)): 170, SizedCoresKey(atWidth(270, 0)): 1.2, HistoryKey(atWidth(270, 6)): 50, SizedCoresKey(atWidth(270, 6)): 3.4}
+	ran := fromSamples(Measurements([]run.Result{ranAt(atWidth(270, 0), run.Passed, 170, 1.2), ranAt(atWidth(270, 6), run.Passed, 50, 3.4)}))
+	type width struct {
+		est, cores float64
+		measured   bool
+		expected   time.Duration
+	}
+	tests := []struct {
+		name      string
+		est       Estimates
+		remeasure bool
+		// want is the build at 3 packages at a time, then at 6.
+		want [2]width
+	}{
+		{"a width never measured takes the narrow build's CPU over half its width", narrow, false,
+			[2]width{{136, 1.5, false, secs(170)}, {68, 3, false, secs(170)}}},
+		{"one measured takes its own, its limit too", ran, false,
+			[2]width{{136, 1.5, false, secs(170)}, {50, 3.4, true, secs(UnknownUnit)}}},
+		{"one measured at another size takes that width's over every size",
+			estimates{HistoryKey(atWidth(270, 0)): 170, SizedCoresKey(atWidth(270, 0)): 1.2, unitKey(atWidth(0, 6)): 44, coresKey(atWidth(0, 6)): 2.6}, false,
+			[2]width{{136, 1.5, false, secs(170)}, {44, 2.6, true, secs(170)}}},
+		{"a build never measured at all is as long as any unmeasured unit", estimates{}, false,
+			[2]width{{UnknownUnit, 1.5, false, secs(UnknownUnit)}, {UnknownUnit, 3, false, secs(UnknownUnit)}}},
+		{"a narrow build of little CPU is no longer than itself when wide",
+			estimates{HistoryKey(atWidth(270, 0)): 100, SizedCoresKey(atWidth(270, 0)): 4}, false,
+			[2]width{{100, 1.5, false, secs(100)}, {100, 3, false, secs(100)}}},
+		{"a remeasured build is bounded as one never measured", measured, true,
+			[2]width{{170, 1.5, false, secs(170)}, {50, 3.4, false, secs(170)}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			p, err := Build(tt.est, []suites.Units{{Atomic: []run.Spec{wideBuild(270)}}}, sched.CoreBudget(12), tt.remeasure)
+
+			// Assert
+			if err != nil {
+				t.Fatal(err)
+			}
+			s := specByID(p)["m:build"]
+			if len(s.Widths) != 2 || len(s.Wider) != 2 {
+				t.Fatalf("the build has widths %+v scheduled as %+v, want two of each", s.Widths, s.Wider)
+			}
+			for i, want := range tt.want {
+				w := s.Widths[i]
+				if math.Abs(w.Est-want.est) > 1e-9 || w.Cores != want.cores || w.CoresMeasured != want.measured || w.Expected != want.expected {
+					t.Errorf("%d at a time = %+v, want %+v", w.Abreast, w, want)
+				}
+				if s.Wider[i] != w.Wider || w.Bound != run.BoundFactor*w.Expected || w.ExpectedCPU != w.Expected.Seconds()*w.Cores {
+					t.Errorf("%d at a time is scheduled as %+v, bound %v and expected to use %v CPU-seconds; want what %+v says", w.Abreast, s.Wider[i], w.Bound, w.ExpectedCPU, w)
+				}
+			}
+		})
+	}
+}
+
+func TestBuildPredictsTheRunAtTheWidthOfWhatIsInForce(t *testing.T) {
+	est := estimates{HistoryKey(atWidth(270, 0)): 170, HistoryKey(atWidth(270, 3)): 90, HistoryKey(atWidth(270, 6)): 50}
+	tests := []struct {
+		name     string
+		capacity sched.Capacity
+		want     float64
+	}{
+		{"a budget of 12", sched.CoreBudget(12), 50},
+		{"a budget of 6", sched.CoreBudget(6), 90},
+		{"core seats", sched.SeatPool(11), 170},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			p, err := Build(est, []suites.Units{{Atomic: []run.Spec{wideBuild(270)}}}, tt.capacity, false)
+
+			// Assert
+			if err != nil || p.Makespan != tt.want {
+				t.Fatalf("makespan = %v, %v; want %v", p.Makespan, err, tt.want)
+			}
+		})
 	}
 }

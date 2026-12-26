@@ -2560,3 +2560,143 @@ func TestAPlaceTheRunCannotLeaveIsSaidAndFailsNoUnit(t *testing.T) {
 		t.Fatalf("Run = %+v, %v with the error log %q; want u passed and the failure said", results, err, errOut)
 	}
 }
+
+// wideSpec is a unit that runs 3 abreast on a budget of 6 cores and 6 on one of
+// 12.
+func wideSpec() Spec {
+	s := spec("m:build", "m")
+	s.Env = []string{"GOFLAGS=-p=2", "GOMAXPROCS=2"}
+	for _, n := range []int{3, 6} {
+		w := Width{Wider: sched.Wider{Budget: float64(2 * n), Abreast: n, Est: 60 / float64(n), Cores: float64(n) / 2}, Env: []string{fmt.Sprintf("GOFLAGS=-p=%d", n)},
+			Bound: time.Duration(n) * time.Hour, Expected: time.Duration(n) * time.Minute, ExpectedCPU: float64(n), CoresMeasured: true}
+		s.Widths, s.Wider = append(s.Widths, w), append(s.Wider, w.Wider)
+	}
+	return s
+}
+
+func TestSpecAsItsGrant(t *testing.T) {
+	tests := []struct {
+		name    string
+		abreast int
+		wantEnv []string
+		bound   time.Duration
+		cores   float64
+	}{
+		{"on core seats", 0, []string{"GOFLAGS=-p=2", "GOMAXPROCS=2"}, time.Minute, 1},
+		{"on the lower budget", 3, []string{"GOFLAGS=-p=2", "GOMAXPROCS=2", "GOFLAGS=-p=3"}, 3 * time.Hour, 1.5},
+		{"on the higher", 6, []string{"GOFLAGS=-p=2", "GOMAXPROCS=2", "GOFLAGS=-p=6"}, 6 * time.Hour, 3},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			s := wideSpec()
+
+			// Act
+			got := s.As(sched.Unit{ID: s.ID, Abreast: tt.abreast})
+
+			// Assert
+			if got.Abreast != tt.abreast || !reflect.DeepEqual(got.Env, tt.wantEnv) || got.Bound != tt.bound || got.Cores != tt.cores || got.CoresMeasured != (tt.abreast > 0) {
+				t.Fatalf("As(%d abreast) = %+v, want env %v, bound %v and %v cores", tt.abreast, got, tt.wantEnv, tt.bound, tt.cores)
+			}
+			if !reflect.DeepEqual(s, wideSpec()) {
+				t.Fatalf("As changed the spec it read: %+v", s)
+			}
+		})
+	}
+}
+
+func TestSpecAsAWidthItHasNoPinsForPanics(t *testing.T) {
+	defer func() {
+		// Assert
+		if r := fmt.Sprint(recover()); !strings.Contains(r, "unit m:build was given the cores to work on 5 packages at a time") {
+			t.Fatalf("recovered %q, want the width it has no pins for", r)
+		}
+	}()
+
+	// Act
+	wideSpec().As(sched.Unit{ID: "m:build", Abreast: 5})
+}
+
+// startedSpecs keeps each spec it starts.
+type startedSpecs struct {
+	*fakeExec
+	specs []Spec
+}
+
+func (e *startedSpecs) Start(s Spec, out *bytes.Buffer) (Process, error) {
+	e.specs = append(e.specs, s)
+	return e.fakeExec.Start(s, out)
+}
+
+func TestRunStartsAUnitAtTheWidthItsCoresAreFor(t *testing.T) {
+	tests := []struct {
+		name  string
+		cores Cores
+		want  int
+		said  string
+	}{
+		{"on core seats", newCores(1 << 20), 0, ""},
+		{"on a budget of 6", newBudgetCores(6), 3, "unit m:build (m) works on 3 packages at a time, for 1.5 cores"},
+		{"on a budget of 12", newBudgetCores(12), 6, "unit m:build (m) works on 6 packages at a time, for 3.0 cores"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			e := &fakeExec{scripts: map[string]script{"m:build": {}}}
+			r, out, _ := newRunner(11, e)
+			started := &startedSpecs{fakeExec: e}
+			r.Exec, r.Cores = started, tt.cores
+			want := wideSpec().As(sched.Unit{Abreast: tt.want})
+
+			// Act
+			results, _, err := r.Run(context.Background(), []Spec{wideSpec()})
+
+			// Assert
+			if err != nil || len(started.specs) != 1 || len(results) != 1 {
+				t.Fatalf("Run = %v, %v having started %v; want the one unit run", results, err, started.specs)
+			}
+			got := started.specs[0]
+			if env := append(slices.Clone(want.Env), cores.UnitEnvEntry(r.Pid, "m:build")); !reflect.DeepEqual(got.Env, env) {
+				t.Errorf("started with %v, want %v", got.Env, env)
+			}
+			if s := results[0].Spec; s.Abreast != tt.want || s.Bound != want.Bound || s.Cores != want.Cores {
+				t.Errorf("the result is of %+v, want the unit as it ran, %d abreast", s, tt.want)
+			}
+			if text := out.String(); !strings.Contains(text, tt.said) || (tt.said == "") == strings.Contains(text, "packages at a time") {
+				t.Errorf("log = %q, want %q", text, tt.said)
+			}
+		})
+	}
+}
+
+func TestRunRefusesAUnitWhoseWidthsAreNotWhatItsCoresAreGivenBy(t *testing.T) {
+	tests := []struct {
+		name   string
+		change func(*Spec)
+		want   string
+	}{
+		{"cores for a width with no pins", func(s *Spec) { s.Widths = s.Widths[:1] }, "may be given cores for 2 wider ways to run and has pins for 1"},
+		{"pins for another width", func(s *Spec) { s.Widths[1].Abreast = 5 }, "and has pins for"},
+		{"a width with no time limit", func(s *Spec) { s.Widths[1].Bound = 0 }, "has no time limit working on 6 packages at a time"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			e := &fakeExec{scripts: map[string]script{"m:build": {}}}
+			r, _, _ := newRunner(11, e)
+			s := wideSpec()
+			tt.change(&s)
+
+			// Act
+			_, _, err := r.Run(context.Background(), []Spec{s})
+
+			// Assert
+			if err == nil || !strings.Contains(err.Error(), "unit m:build (m) ") || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("Run = %v, want %q", err, tt.want)
+			}
+			if len(e.started) != 0 {
+				t.Fatalf("started = %v, want nothing run", e.started)
+			}
+		})
+	}
+}
