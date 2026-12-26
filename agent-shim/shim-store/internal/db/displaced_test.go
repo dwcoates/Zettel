@@ -457,6 +457,45 @@ func TestAWriteRecordedBeforeBatchesWereNumberedIsAbsorbed(t *testing.T) {
 
 // ---- failures ----
 
+func TestADisplacedWriteAlreadyInTheLedgerKeepsItsRow(t *testing.T) {
+	// Arrange
+	d, _ := newStore(t)
+	writeOK(t, d, unitWrite("s-1", ""))
+	before := scalar[int64](t, d, `SELECT write_seq FROM write_ledger WHERE write_id = 's-1'`)
+
+	// Act
+	writeOK(t, d, unitWrite("s-2", "said"))
+
+	// Assert
+	if after := scalar[int64](t, d, `SELECT write_seq FROM write_ledger WHERE write_id = 's-1'`); after != before {
+		t.Fatalf("the ledger row moved from write_seq %d to %d", before, after)
+	}
+}
+
+func TestADisplacedWriteThatCannotBeKeptFailsTheBatch(t *testing.T) {
+	// Arrange
+	d, s := newStore(t)
+	writeNumbered(t, d, "writer-1", 1, unitWrite("s-1", "said"))
+	if _, err := d.sql.Exec(`CREATE TRIGGER refuse_ledger BEFORE INSERT ON write_ledger BEGIN SELECT RAISE(ABORT, 'ledger refused'); END`); err != nil {
+		t.Fatalf("arranging the failure: %v", err)
+	}
+
+	// Act
+	_, err := d.WriteNumberedBatch(ctx(), "test-producer", writerNamed("writer-1", 2), batch(unitWrite("s-2", "again")), nil)
+
+	// Assert
+	if !errors.Is(err, ErrStorage) {
+		t.Fatalf("WriteNumberedBatch = %v, want a storage failure", err)
+	}
+	if got := scalar[string](t, d, `SELECT write_id FROM entry WHERE upsert_key = ?`, settledKey); got != "s-1" {
+		t.Fatalf("the row names %q, want it untouched", got)
+	}
+	if got := highestBatch(t, d, "writer-1"); got != 1 {
+		t.Fatalf("the writer is at batch %d, want it left at 1", got)
+	}
+	s.assertLogged(t, "error", "displaced from row")
+}
+
 func TestAStoredFrameThatCannotBeReadIsAStorageFailure(t *testing.T) {
 	// Arrange
 	unreadable := &storedRow{kind: kindPageLine, frame: []byte{0xff}}
