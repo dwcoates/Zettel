@@ -2023,6 +2023,9 @@ like an improvement still needs that conversation. Code:
       `ert-rules`;
     - `daemon/`: `daemon`, `e2e-kit` (the e2e world is built on the daemon's
       integration harness) and `e2e`;
+    - `daemon/internal/builtconfig/` and `daemon/internal/checkout/`, what
+      `bin/build-frontend.sh` puts into the daemon: everything `daemon/` runs,
+      plus `build-frontend-harness`;
     - the shim, the sidecar and the store: `shim`, `sidecar` and `store`,
       each with `e2e`, and the shim also `sidecar`, whose
       mocked vendor is the shim's fake mode, and `e2e-kit`, whose scenario

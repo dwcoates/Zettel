@@ -34,6 +34,16 @@ func TestSelectNarrowsByBlastRadius(t *testing.T) {
 			want:  []string{"daemon", "e2e-kit", "e2e", "repo-scans", "requirements-manifests-harness"},
 		},
 		{
+			name:  "a change to the config the daemon's binary carries selects the daemon's suites and the build harness",
+			paths: []string{"daemon/internal/builtconfig/builtconfig.go"},
+			want:  []string{"build-frontend-harness", "daemon", "e2e-kit", "e2e", "repo-scans", "requirements-manifests-harness"},
+		},
+		{
+			name:  "a change to the checkout the daemon's binary names selects the daemon's suites and the build harness",
+			paths: []string{"daemon/internal/checkout/checkout.go"},
+			want:  []string{"build-frontend-harness", "daemon", "e2e-kit", "e2e", "repo-scans", "requirements-manifests-harness"},
+		},
+		{
 			name:  "the shared logging module selects its consumers and the cross-system suite",
 			paths: []string{"agent-shim/logging/go/log.go"},
 			want:  []string{"daemon", "sidecar", "store", "lock", "vendor-holder", "sockethold", "learn", "testservice", "shim", "webapp", "webapp-rules", "webapp-webkit", "build-frontend-harness", "testrun", "logging", "logging-density", "e2e-kit", "e2e", "repo-scans", "personal-values-harness"},
@@ -198,6 +208,29 @@ func TestSelectNarrowsByBlastRadius(t *testing.T) {
 			}
 			if strings.Join(got.Suites, ",") != strings.Join(want, ",") {
 				t.Fatalf("selected %v, want %v", got.Suites, want)
+			}
+		})
+	}
+}
+
+// TestSelectTheDaemonsBuiltConfigKeepsEveryDaemonSuite holds the two
+// directories the build harness checks to everything daemon/ selects, and the
+// harness to those directories alone.
+func TestSelectTheDaemonsBuiltConfigKeepsEveryDaemonSuite(t *testing.T) {
+	daemon := Select([]string{"daemon/internal/merge/run.go"}).Suites
+	if slices.Contains(daemon, "build-frontend-harness") {
+		t.Fatalf("another daemon path selects the build harness: %v", daemon)
+	}
+	for _, dir := range []string{"daemon/internal/builtconfig/", "daemon/internal/checkout/"} {
+		t.Run(dir, func(t *testing.T) {
+			// Act.
+			got := Select([]string{dir + "changed.go"}).Suites
+
+			// Assert.
+			for _, suite := range daemon {
+				if !slices.Contains(got, suite) {
+					t.Errorf("%s selects %v, without daemon/'s %s", dir, got, suite)
+				}
 			}
 		})
 	}
