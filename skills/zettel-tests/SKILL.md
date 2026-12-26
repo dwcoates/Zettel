@@ -442,6 +442,7 @@ section holds the rest.
 - **Daemon integration (`daemon/integration`)**: a case takes the canonical daemon with `newCanonical(t)`, `newCanonicalRegistered(t)` or `canonicalView(t)`; its slice is its own repository and workspace, and an id it mints (a turn id, a URL a stub records) carries its workspace id, since a turn id is unique across the daemon.
   - A case uses daemon-wide state there only if no other case touches that state and the case restores it; otherwise it joins the group daemon, whose cases run one at a time (`newInGroup(t, groupHostState)`, `viewInGroup`). Only a case whose subject is the daemon's own lifecycle starts a fresh daemon; a view's idle barrier (`ExpectNoPush`, `ExpectFileUnchanged`) waits only for its own workspaces' work.
   - The rest: `daemon/AGENTS.md`, "The integration suite's canonical daemon".
+  - A helper of its harness is unused only when the `e2e` module also vets without it, plain and with `-tags perf` and `-tags realtest`: `e2e` imports the harness, and a default build sees neither tag's files.
 - **webapp integration** (`webapp/test/integration/`): `const shared = sharedMount(options)` at a file's top, then `harness = await shared()` in a case; a case's slice is its own turn (its rows, removed at its end), its own fake-daemon script and calls, and its handed panels.
   - The mount is per FILE, not per worker, because the setup resets the page before each file; chrome (footer, topbar, rail) is pushed onto it, and what a case opens through a control is undone by the file's `endCase`.
   - The rest: `webapp/AGENTS.md`, "Integration cases share one mounted app".
@@ -670,6 +671,7 @@ coverage impact (always none).
 
 30. **Every migration case carrying its own file through the whole chain.**
     - Evidence (2026-12-24, one targeted probe): the chain from layout 3 costs 430 ms of CPU, 139 of them in one step's 38 dropped columns, and SQLite parses the whole schema again at each `ALTER TABLE`. The cases of `daemon/internal/wsm` ran it, or most of it, about 150 times: 42 of the package's CPU-seconds in a merge gate, over 183 tests, against 25 for the other 1,915 in memory.
+    - Measured after (merge gates, 2026-12-25): the package's tests went from 108 to 34 CPU-seconds a run, together with pitfall 27's fix.
     - Fix: each distinct old file is carried once per test binary, and cases with rows of their own write them at their own layouts onto one shared chain (`internal/wsm/carryforward_test.go`; `daemon/AGENTS.md`, "Testing a layout step"). Every case reads its own copy.
     - Not taken: making the production chain cheaper. A user pays about 1 ms a step once; dropping step 222's columns through a rebuilt table would cascade into its children, and editing `sqlite_master` in place is unsafe.
     - Coverage impact: none; every step still runs on the rows its case wrote at the layout before it, and the assertions still read this build's layout. `TestAFileCarriedForwardHoldsWhatAFreshOneDoes` still compares the oldest file, carried through every step, with a fresh one.
@@ -734,6 +736,7 @@ coverage impact (always none).
       - a log's decoded records belong to the file, so a read with nothing appended costs one `stat` (`daemon/integration/harness/logreader.go`);
       - every open bound of a test process shares one ticker and one reading of its process tree, whose members report their own forks and exits (`daemon/integration/grantedclock/beat.go`, `tree.go`);
       - the prompts are one symlink to one read-only copy (`harness.LinkPrompts`).
+    - Measured after (merge gates, 2026-12-26): the daemon integration units went from 46 to 61 CPU-seconds a run to 36 to 39.
     - General form: what a wait costs must grow with what CHANGED, never with what is followed, how many tests share the process, or how long the wait is.
     - Coverage impact: none; every wait still sees every change, a write through the shared prompts still fails, and no assertion changed.
 
@@ -767,6 +770,8 @@ coverage impact (always none).
 - In a UNIT test, sharing state that more than one case reads or changes: hides order-dependent failures. Integration cases share the canonical process and assert only on their own slice, per AGENTS.md "Integration tests share one canonical process, each case on its own slice".
 - Raising a timeout instead of fixing the wait: hides the race and makes every failure slower.
 - Replacing one of our own systems with a mock outside the owner-approved list above: loses integration coverage.
+- One state database for many cases: opening one in memory costs 2.4 ms and closing it nothing measurable (2026-12-24), so sharing would give up every case's isolation for almost nothing.
+- One world for the e2e performance tests: no gate runs them (they build only under the `perf` tag), and a world of its own keeps one measurement's load out of the next.
 
 ## Measuring a test change
 
@@ -776,6 +781,8 @@ coverage impact (always none).
 
 - Wall and CPU: `/usr/bin/time -p <command>` (user+sys is CPU), before and after, same host load. For a shell script on macOS the CPU is a lower bound (pitfall 39).
 - Where a suite's CPU goes in the merge gates, with no run of your own: each unit's CPU by program (the test binary, the daemon, fakeshim, covdata...) and the daemon harness's phases (each daemon's boot until it serves, shared or fresh, and the test binary's setup and teardown) are pushed with every gate, `zettel_test_unit_program_cpu_seconds` and `zettel_test_unit_phase_cpu_seconds` (`/zettel-metrics` CATALOG.md). A daemon's serving is its program's CPU less its boots.
+  - Read these figures ONE GATE RUN AT A TIME: `sum by (unit)(last_over_time(zettel_test_unit_cpu_seconds{trigger="merge_queue",unit=~"..."}[2m]))` over `--range` with a 2m step, then add up the units of one instant. A plain `sum` also adds the last samples of the runs before it, and showed 53 to 88 CPU-seconds for runs that cost 46 to 61 (2026-12-26).
+  - Compare runs split into the same number of units. Each unit pays its package's setup again: `internal/wsm` costs 34 CPU-seconds in two units and 43 in four.
 - Which timers and timeouts a Go suite's passing tests sit through, by the function that armed each, in the test binary and every process it starts: `zettel_test_unit_timer_seconds` and `zettel_test_unit_timer_fires`, pushed with every gate. The ranking recipe is in `/zettel-metrics` CATALOG.md ("The timer census").
 - Bytes written: sample each process's `proc_pid_rusage` `ri_diskio_byteswritten` (per process; short-lived processes and root processes are invisible to it), and the SSD's cumulative counter (`ioreg -c IOBlockStorageDriver -r -l`, "Bytes (Write)") with a quiet baseline before and after. Other sessions' runs contaminate the system counter: say so.
 - Flakes: repeat with `zettel test run ... -runs N` (for a flaky test,
