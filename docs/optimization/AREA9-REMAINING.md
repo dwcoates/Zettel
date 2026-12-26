@@ -10,9 +10,8 @@ with its own.
 
 | Owner | Carries as well |
 | --- | --- |
-| `app-open-timing`, queued 2026-12-25 | `perf-startup-and-services`, `sweeps-keep-their-day` |
-| `feed-page-tail-first`, queued 2026-12-26 | `perf-webapp-memory`, `perf-switching` |
 | `store-file-rewrite`, queued 2026-12-26 | nothing |
+| `perf-switching`, enabled and prompted 2026-12-26: the spare page, `SPARE-PAGE.md` | nothing |
 | `refused-prompt-keeps-retry`, opened again and prompted 2026-12-26: the retry edges left | nothing |
 | `store-live-fragments`, queued 2026-12-26 | nothing |
 | `state-database-compaction`, queued 2026-12-26 | nothing |
@@ -29,23 +28,10 @@ Nothing. An agent may prompt three workspaces an hour that are not its own child
 | --- | --- |
 | Write large frames compressed, and compress the old rows in the file rewrite. The reader has been on master since 2026-12-26 05:55, so a rollback can read them | `store-file-rewrite` and `store-live-fragments`: it changes the writer and the rewrite both |
 | Fewer index pages, and keep-alive offsets | the same two |
-| The spare page, and hidden pages out of their window | `feed-page-tail-first` and `app-open-timing` |
+| Hidden pages out of their window, by `perf-webapp-memory` | the spare page: both change how Emacs keeps its pages |
 
-`perf-switching` is ready at 12f273c976, reviewed and tested on 2026-12-25. Its bench, p50
-and p95: a first switch from 461 and 535 ms to 321 and 419, a repeated one from 52 and 72 to
-33 and 50. Building descriptors on first use was dropped, because it only moved the work.
-Whoever merges it into `feed-page-tail-first` keeps its check that a line stands in
-`webapp/src/feed/bubble-more.ts`: without it the saving is lost and no test fails, so that
-landing adds the test.
-
-To close, once nothing of the branch is missing from master:
-
-- `perf-webapp-memory` after `feed-page-tail-first`. `perf-switching` leads a team, so its
-  closing is the owner's.
-- `sweeps-keep-their-day` after `app-open-timing`.
-
-Tell `perf-switching` that no pause of
-test runs stands any more.
+`perf-webapp-memory` stays open for the hidden pages, and closes after them. `perf-switching`
+leads a team: landing the spare page finishes it, and it can be opened again.
 
 `land-state-split` (`daemon-decomposition`, queued 2026-12-26) moves the row types of
 `daemon/internal/wsm` into `daemon/internal/state`. A branch that edits `internal/wsm` and
@@ -64,9 +50,10 @@ The sidecar's shutdown defect that `test-reuse` reported on 2026-12-26 is fixed 
   half of the missed update after a cut watch is built (`store-outage-feed-recovery`, landed).
 - Daemon: the queue tabs' memory. The daemon's footprint was 443 MB on 2026-12-26. What the
   tabs hold of it needs a heap profile of the live daemon, which `Zettel Optimization` allows first.
-- Pages: the spare page for a first switch (`SPARE-PAGE.md` on `perf-switching`). Measured
-  with one standing ready: 165 and 200 ms, for 57 MB while idle. And hidden pages taken out
-  of their window, so that they give memory back (`perf-webapp-memory`).
+- Pages: hidden pages taken out of their window, so that they give memory back
+  (`perf-webapp-memory`). Measured: about 170 MB a hidden page, 123 once out of its window for
+  6 s. In the day to 2026-12-26 08:18 the pages' processes held 1.8 GB at the median and 6.0 GB
+  at the 90th percentile, with 8 pages loaded at the median.
 - Rank processor time again after a day of the corrected attribution, from 2026-12-26.
 - No one has looked at the page on the phone.
 
