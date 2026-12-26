@@ -259,11 +259,7 @@ func (q *queue) applyLeasePolicy(ctx context.Context, sub Submission, log dlog.L
 
 	case wsm.PolicyHold:
 		log.Debug("daemon.promptqueue.disposition_decision", "selected a prompt disposition branch: case wsm.PolicyHold", dlog.Context{"function": "queue", "branch": "case wsm.PolicyHold"})
-		kind, scheduleID, err := q.holdForLease(ctx, lease, log)
-		if err != nil {
-			return Disposition{}, true, err
-		}
-		disposition, err := q.hold(ctx, sub, "", &leaseHold{kind: kind, scheduleID: scheduleID}, log)
+		disposition, err := q.holdUnderLease(ctx, lease, sub, log)
 		// THE MERGE RELEASED ITS LEASE between the read above and the hold's
 		// write, and the store refused the hold (wsm.bindMergeHold): the
 		// workspace has no merge now, so the submission takes the path of a
@@ -272,7 +268,6 @@ func (q *queue) applyLeasePolicy(ctx context.Context, sub Submission, log dlog.L
 			log.Info(opSubmit, "the merge released its lease as the prompt was held; the submission takes the ordinary path", fields)
 			return Disposition{}, false, nil
 		}
-		q.noteDrainRefusal(lease.Holder, sub.WS)
 		return disposition, true, err
 
 	default:
@@ -280,6 +275,25 @@ func (q *queue) applyLeasePolicy(ctx context.Context, sub Submission, log dlog.L
 		log.Error(opSubmit, "the lease carries a policy the queue does not know", fields)
 		return Disposition{}, true, fmt.Errorf("lease policy %d on %q is unknown", lease.Policy, sub.WS)
 	}
+}
+
+// holdUnderLease holds SUB under the hold LEASE's holder projects: the one way
+// a prompt and a session act wait out a holding lease.
+func (q *queue) holdUnderLease(ctx context.Context, lease wsm.Lease, sub Submission, log dlog.Logger) (Disposition, error) {
+	kind, scheduleID, err := q.holdForLease(ctx, lease, log)
+	if err != nil {
+		return Disposition{}, err
+	}
+	disposition, err := q.hold(ctx, sub, "", &leaseHold{kind: kind, scheduleID: scheduleID}, log)
+	q.noteDrainRefusal(lease.Holder, sub.WS)
+	return disposition, err
+}
+
+// takesShimAway reports whether HOLDER's lease covers the shim being stood
+// down or replaced, so nothing may be sent to it: a park, a relaunch or a
+// drain. A merge's lease is not one: the merge drives the session itself.
+func takesShimAway(holder wsm.LeaseHolder) bool {
+	return holder == wsm.HolderHibernate || holder == wsm.HolderRestart || holder == wsm.HolderDrain
 }
 
 // refuseMerging is the refusal a refusing lease gives SUB: the one refusal
@@ -783,7 +797,10 @@ func (q *queue) WithdrawRevivalTurn(ctx context.Context, ws ids.WorkspaceID) (bo
 	if len(waiting) == 0 {
 		return false, nil
 	}
-	return true, q.withdrawWaitingLocked(ctx, d, waiting, 0, logsite.Msg("a stop withdrew the accepted turn before its session came up"), log)
+	if err := q.withdrawWaitingLocked(ctx, d, waiting, 0, logsite.Msg("a stop withdrew the accepted turn before its session came up"), log); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // withdrawWaitingLocked retires WAITING[AT], one of the prompts that wait on

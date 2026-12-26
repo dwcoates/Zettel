@@ -110,13 +110,40 @@ func (q *queue) submitSessionAct(ctx context.Context, ws ids.WorkspaceID, act Ac
 		return false, fmt.Errorf("session act %q on %q: %w", act.Kind, ws, bounce.ErrMovedAway)
 	}
 
+	// AN ACT MEETS A STAND-DOWN AS A PROMPT DOES. A lease whose holder takes
+	// the shim away holds the act until the lease is released, never sending it
+	// to a shim being stood down nor starting a revival beside the holder: an
+	// act sent under the idle park's lease reached a hibernated shim, was
+	// refused, and failed the merge that awaited it (2026-12-24). READ UNDER
+	// THE DELIVERY LOCK: a holder that takes its lease after this read sees the
+	// act's shim call standing (Delivering) and defers.
+	lease, leased, err := q.deps.DB.Lease(ctx, ws)
+	if err != nil {
+		log.Error(opAct, "could not read the occupancy lease", dlog.Context{"cause": err.Error()})
+		return false, fmt.Errorf("read the lease for %q: %w", ws, err)
+	}
+	_, shim := q.deps.Client(ws)
+	// A DRAIN'S LEASE STANDS FROM THE SHUTDOWN'S ANNOUNCEMENT, with the shim
+	// serving until the daemon exits, so a permission-mode change, which never
+	// waits (below), still goes to it at once.
+	servedUnderDrain := act.Kind == ActSetPermissionMode && lease.Holder == wsm.HolderDrain && shim
+	if leased && takesShimAway(lease.Holder) && !servedUnderDrain {
+		sub := heldActSubmission(ws, act)
+		if _, err := q.holdUnderLease(ctx, lease, sub, log); err != nil {
+			return false, err
+		}
+		log.Info(opAct, "a lease takes the session's shim away; the act is held until the lease is released",
+			dlog.Context{"held_turn": string(sub.Turn), "lease": string(lease.ID), "holder": lease.Holder.String()})
+		return true, nil
+	}
+
 	// AN ACT WITH NO SHIM IS ITS SESSION'S REVIVAL, WHATEVER ITS KIND, exactly
 	// as a prompt is (Submit): a hibernated session is idle, not dead. It is
 	// held, as a prompt would be, and the shim started for it; the session
 	// coming up delivers it. Before 2026-11-09 only the picks took this path
 	// (owner request, 2026-10-29), and a /compact sent to a hibernated
 	// workspace was refused `no_session` and never woke it.
-	if _, shim := q.deps.Client(ws); !shim {
+	if !shim {
 		return true, q.holdActForRevival(ctx, ws, act, cut, log)
 	}
 

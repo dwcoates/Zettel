@@ -1544,3 +1544,104 @@ func TestAParkIsNotTakenWhenTheKeepaliveReadFails(t *testing.T) {
 		t.Fatalf("records = %+v, want the failed read at error", records(h.log, opIdlePark))
 	}
 }
+
+// requestedMerge records ws's own-branch merge request, asked AT and not yet
+// in line, and answers its repository.
+func requestedMerge(t *testing.T, h *harness, ws ids.WorkspaceID, at time.Time) wsm.RepoKey {
+	t.Helper()
+	repo := wsm.RepoKey(t.TempDir())
+	if err := h.db.RequestMerge(context.Background(), repo, ws, wsm.MergeSource{Kind: wsm.MergeSourceOwnBranch}, at); err != nil {
+		t.Fatalf("RequestMerge: %v", err)
+	}
+	return repo
+}
+
+// A PARK PENDING WHEN A MERGE IS REQUESTED is not taken: the request still
+// owes the session its enqueue compaction (2026-12-24).
+func TestAPendingParkIsDeferredWhileAMergeIsRequested(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	ws := h.workspace(t, instant)
+	h.freeness.SetFree(ws, false)
+	h.c.IdleDown(ws, beatAfter)
+	requestedMerge(t, h, ws, instant)
+	h.freeness.SetFree(ws, true)
+
+	// Act
+	h.c.RetryWithheld(ws)
+
+	// Assert
+	if killed := h.stand.Killed(); len(killed) != 0 {
+		t.Fatalf("kills = %+v, want none while the merge is requested", killed)
+	}
+	if !h.cyclePending(ws) {
+		t.Fatal("the park is no longer pending, want it waiting")
+	}
+	if _, ok := dlog.FindRecord(h.log.Records(), dlog.RecordQuery{Level: "info", Operation: opIdlePark,
+		Message: "a requested merge has yet to go in line; deferring the park"}); !ok {
+		t.Fatalf("records = %+v, want the deferral at info", h.log.Records())
+	}
+}
+
+// ONCE THE MERGE IS IN LINE the request no longer holds the park off.
+func TestAParkIsTakenOnceTheRequestedMergeIsInLine(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	ws := h.workspace(t, instant)
+	repo := requestedMerge(t, h, ws, instant)
+	h.c.IdleDown(ws, beatAfter)
+	if _, err := h.db.QueueMerge(context.Background(), repo, ws, wsm.NewLeaseID()); err != nil {
+		t.Fatalf("QueueMerge: %v", err)
+	}
+
+	// Act
+	h.c.RetryWithheld(ws)
+
+	// Assert
+	if killed := h.stand.Killed(); len(killed) != 1 {
+		t.Fatalf("kills = %+v, want the deferred park taken", killed)
+	}
+}
+
+// A COLD GATE'S PARK IS TAKEN ALL THE SAME: the gate refuses the compaction
+// and its answer needs the shim gone.
+func TestAColdGateParkIsTakenWhileAMergeIsRequested(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	ws := h.workspace(t, instant)
+	requestedMerge(t, h, ws, instant)
+
+	// Act
+	h.c.ColdDown(ws, beatAfter, true)
+
+	// Assert
+	if killed := h.stand.Killed(); len(killed) != 1 {
+		t.Fatalf("kills = %+v, want the cold gate's park", killed)
+	}
+}
+
+// unreadableRequest is a state client whose read of a requested merge fails.
+type unreadableRequest struct{ wsm.DB }
+
+func (unreadableRequest) MergeRequestedOf(context.Context, ids.WorkspaceID) (bool, error) {
+	return false, errors.New("disk on fire")
+}
+
+// AN UNREADABLE REQUEST fails the park: nothing is stood down on a guess.
+func TestAParkIsDroppedWhenTheRequestedMergeCannotBeRead(t *testing.T) {
+	// Arrange
+	h := newHarness(t, func(d *Deps) { d.DB = unreadableRequest{d.DB} })
+	ws := h.workspace(t, instant)
+
+	// Act
+	h.c.IdleDown(ws, beatAfter)
+
+	// Assert
+	if killed := h.stand.Killed(); len(killed) != 0 {
+		t.Fatalf("kills = %+v, want none", killed)
+	}
+	if _, ok := dlog.FindRecord(h.log.Records(), dlog.RecordQuery{Level: "error", Operation: opIdlePark,
+		Message: "could not read whether the workspace's merge is about to take the session; its stand-down is dropped"}); !ok {
+		t.Fatalf("records = %+v, want the failed read at error", h.log.Records())
+	}
+}

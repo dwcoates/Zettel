@@ -497,15 +497,18 @@ func (s *lifecycleSink) replaceShim(ws ids.WorkspaceID, reason rollout.RelaunchR
 // deferred is taken, and a standing close request is judged again.
 func (s *lifecycleSink) OnFree(ws ids.WorkspaceID, workEnded bool) {
 	s.queue.OnFree(ws)
-	s.retryWithheld(ws, "free")
-	s.fellFree(ws)
+	// THE WORK IS RECORDED BEFORE ANY STAND-DOWN IS ASKED AGAIN: a pending park
+	// judges "a real turn ran since" from the record, and retried first it read
+	// the one from before the turn and parked the session (2026-12-24).
 	if s.caches == nil {
 		s.log.Error("daemon.cmd.lifecycle", "a session fell free before the cache keeper was wired; its next keep-alive was not timed", dlog.Context{
 			dlog.KeyWorkspaceID: string(ws), "invariant_violation": "the cache keeper is bound before any session starts",
 		})
-		return
+	} else {
+		s.caches.SessionFree(ws, workEnded)
 	}
-	s.caches.SessionFree(ws, workEnded)
+	s.retryWithheld(ws, "free")
+	s.fellFree(ws)
 }
 
 // OnDeparted is the departure edge: a dead shim's registered bounce is decided

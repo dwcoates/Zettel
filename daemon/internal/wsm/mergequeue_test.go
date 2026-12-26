@@ -1282,6 +1282,43 @@ func TestAllMergeQueuesListsEveryRepoForTheBootReenqueue(t *testing.T) {
 	}
 }
 
+func TestMergeRequestedOfReadsTheWorkspacesOwnEntry(t *testing.T) {
+	request := func(t *testing.T, s *store, repo RepoKey, ws WorkspaceID) {
+		t.Helper()
+		if err := s.RequestMerge(context.Background(), repo, ws, MergeSource{Kind: MergeSourceOwnBranch}, instant); err != nil {
+			t.Fatalf("RequestMerge: %v", err)
+		}
+	}
+	tests := []struct {
+		name    string
+		arrange func(t *testing.T, s *store, repo RepoKey, ws WorkspaceID)
+		want    bool
+	}{
+		{name: "a workspace with no merge", arrange: func(*testing.T, *store, RepoKey, WorkspaceID) {}},
+		{name: "a merge requested and not in line", arrange: request, want: true},
+		{name: "a merge in line", arrange: func(t *testing.T, s *store, repo RepoKey, ws WorkspaceID) { queued(t, s, repo, ws, instant) }},
+		{name: "another workspace's request", arrange: func(t *testing.T, s *store, repo RepoKey, _ WorkspaceID) {
+			request(t, s, repo, testWorkspace(t, s).ID)
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			s, _ := testStore(t)
+			ws := testWorkspace(t, s).ID
+			tt.arrange(t, s, RepoKey(t.TempDir()), ws)
+
+			// Act
+			got, err := s.MergeRequestedOf(context.Background(), ws)
+
+			// Assert
+			if err != nil || got != tt.want {
+				t.Fatalf("MergeRequestedOf = %v, %v; want %v", got, err, tt.want)
+			}
+		})
+	}
+}
+
 func TestAQueueEntryNamesTheWorkspaceItsOneShotCloses(t *testing.T) {
 	reads := []struct {
 		name string

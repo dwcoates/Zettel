@@ -412,6 +412,24 @@ func (c *controller) parkOrdinary(ctx context.Context, log dlog.Logger, life *or
 		return parkDeferred
 	}
 
+	// A MERGE REQUESTED AND NOT YET IN LINE STILL OWES THE SESSION ITS TURNS:
+	// the finish stage, the enqueue compaction and the model switch run on it
+	// before the merge goes in line, where its own park is asked
+	// (MergeQueuedDown). A cold gate's park is taken all the same: the gate
+	// refuses the compaction, and its answer needs the shim gone.
+	if !why.atGate {
+		requested, err := c.deps.DB.MergeRequestedOf(ctx, ws)
+		if err != nil {
+			readFailed(log, why.op, logsite.Msg("could not read whether the workspace's merge is about to take the session; its stand-down is dropped"),
+				logsite.Msg("the read of the workspace's requested merge was cut; its stand-down is dropped"), fields, err)
+			return parkFailed
+		}
+		if requested {
+			log.Info(why.op, "a requested merge has yet to go in line; deferring the park", fields)
+			return parkDeferred
+		}
+	}
+
 	// A KEEP-ALIVE IN FLIGHT IS NEVER CUT, whichever owner asks for the park:
 	// cut, it would leave the cache to lapse at its old anchor (cachelapse
 	// flight.go). None goes out until the hold's

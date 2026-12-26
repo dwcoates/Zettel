@@ -1440,6 +1440,17 @@ func (s *store) AllMergeQueues(ctx context.Context) (map[RepoKey][]MergeQueueEnt
 	return out, nil
 }
 
+// MergeRequestedOf reports whether the workspace has a merge recorded and not
+// yet in line, reading that workspace's entry alone.
+func (s *store) MergeRequestedOf(ctx context.Context, id WorkspaceID) (bool, error) {
+	var requested bool
+	err := s.read(ctx, "daemon.wsm.merge_requested_of", dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context) error {
+		return s.q(ctx).QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM merge_queue WHERE workspace_id = ? AND state = ?)`,
+			id, int(MergeRequested)).Scan(&requested)
+	})
+	return requested, err
+}
+
 // mergeQueueColumns are the merge_queue columns every queue read selects, in
 // the order scanMergeQueue scans them: the one list, so a read cannot select
 // columns its scan does not expect. The three before the request's are read from

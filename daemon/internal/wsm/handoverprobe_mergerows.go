@@ -531,6 +531,10 @@ var readMergeRows = []readStep{
 		_, _, err := db.OffQueueMergeOf(ctx, ws.ID)
 		return err
 	})},
+	{"MergeRequestedOf", eachWorkspace(func(ctx context.Context, db DB, ws Workspace) error {
+		_, err := db.MergeRequestedOf(ctx, ws.ID)
+		return err
+	})},
 	{"MergesNamed", eachWorkspace(func(ctx context.Context, db DB, ws Workspace) error {
 		_, err := db.MergesNamed(ctx, ws.Name)
 		return err
