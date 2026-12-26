@@ -17,8 +17,8 @@ type ValidUpdate struct {
 	req *persistentwifiv1.UpdatePersistentWifiModeRequest
 }
 
-// Request is the validated request, for a caller that reads it (a test's
-// fake) and cannot construct another.
+// Request is the validated request, for a caller that reads it and cannot
+// construct another.
 func (v ValidUpdate) Request() *persistentwifiv1.UpdatePersistentWifiModeRequest { return v.req }
 
 // ValidateUpdate is the one validator of a mode change, whoever receives it

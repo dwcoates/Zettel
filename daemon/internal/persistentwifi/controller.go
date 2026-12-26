@@ -424,7 +424,7 @@ func (c *Controller) recordCause(fact, was string, err error) string {
 // Update runs one UpdatePersistentWifiMode action and answers the response.
 // It takes only a ValidUpdate, whose action is set by construction.
 func (c *Controller) Update(ctx context.Context, valid ValidUpdate) *persistentwifiv1.UpdatePersistentWifiModeResponse {
-	req := valid.req
+	req := valid.Request()
 	c.mu.Lock()
 	defer c.mu.Unlock()
 

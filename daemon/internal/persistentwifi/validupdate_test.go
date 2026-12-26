@@ -28,8 +28,8 @@ func TestValidateUpdate(t *testing.T) {
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("ValidateUpdate() error = %v, want %v", err, tt.wantErr)
 			}
-			if tt.wantErr == nil && valid.req != tt.req {
-				t.Fatalf("the valid update holds %v, want the request it was made from", valid.req)
+			if tt.wantErr == nil && valid.Request() != tt.req {
+				t.Fatalf("the valid update holds %v, want the request it was made from", valid.Request())
 			}
 		})
 	}
