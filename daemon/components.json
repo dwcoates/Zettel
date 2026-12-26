@@ -410,6 +410,13 @@
     "internal/boot": [
       "cmd/zettel"
     ],
+    "internal/bringup": [
+      "cmd/zettel",
+      "internal/boot",
+      "internal/cachelapse",
+      "internal/drain",
+      "internal/rollout"
+    ],
     "internal/deploy": [
       "cmd/zettel",
       "integration/harness"

@@ -405,6 +405,14 @@ already stand:
   you declare yourself. Never add an importer to the list to get past the rule.
   The packages of `closedButForTests` may import it in their tests alone, each a
   tie that costs less than what would replace it. That list only shrinks.
+- **No component links another's implementation.** `cmd/zettel`, `internal/turnpath`,
+  the integration suite and the test helpers made for it do. A component names what
+  it calls of another as an interface of its own, in `collaborators.go` (a view's
+  sink for the session watcher in `watchersink.go`), and `cmd/zettel` hands it the
+  real one. Where two of them pass a third's object along, such as a shim's
+  connection, `cmd/zettel` reads it under the other's interface
+  (`cmd/zettel/shimconnections.go`, `watcherstart.go`). What still stands is
+  `internal/bringup`, whose importers are listed: cutting it saves nothing.
 - **Only the composition imports `internal/wsm`.** A package declares the methods
   of the state client it calls in its own `state.go`, and lists there or embeds
   what a constructor it passes the client on to asks for. A test's fake embeds that
@@ -422,7 +430,7 @@ already stand:
   `internal/state/filestate`.
   A component has one contract for the values its callers name, and its `doc.go`
   says what it holds: merges `internal/mergeapi`, prompts `internal/promptapi`,
-  sessions `internal/sessionapi`, the workspace verbs `internal/workspaceapi`, the
+  sessions `internal/sessionapi`, shims `internal/shimapi`, the workspace verbs `internal/workspaceapi`, the
   views `internal/viewapi` and the tab bar `internal/sidebarapi`, deploys
   `internal/deployapi`, the clients' reports `internal/metricsapi`, the Mac
   `internal/hostapi`, its network `internal/networkapi`, the persistent Wi-Fi
