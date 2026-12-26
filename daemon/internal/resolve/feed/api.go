@@ -585,10 +585,12 @@ type Deps struct {
 	// THAT DRAWS IT (a subagent of a subagent is on its parent's sub-feed, not
 	// the root) instead of guessing an address.
 	//
-	// CALLED WITH THE RESOLVER'S LOCK HELD, the same order the fault path
-	// already takes (feed, then footer): the receiver must never call back
-	// into this resolver. Required: without it the footer's jump rows would
-	// silently name nothing.
+	// CALLED ONCE THE RESOLVER'S LOCK IS RELEASED, in the order the entries
+	// were placed and before the call that placed them returns, so a receiver
+	// that reads the state database holds up no other workspace's feed. The
+	// receiver must never call back into this resolver: it runs on the store
+	// queue's drain, and work its call queued would wait for that same drain.
+	// Required: without it the footer's jump rows would silently name nothing.
 	EntryPlaced func(ws ids.WorkspaceID, unit string, row *frontendv1.FeedId)
 	// Commands answers the workspace's standing slash-command catalog
 	// (commandcatalog.Catalogs, the one table ListSlashCommands also reads),

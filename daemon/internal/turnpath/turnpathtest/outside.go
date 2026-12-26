@@ -71,6 +71,16 @@ type Outside struct {
 
 	surfaces *dlog.TestSurfaces
 	dirs     *workspaceDirs
+	// pacing is the reveal pacer the feed was built on, nil until it is.
+	pacing *revealpace.Pacer
+}
+
+// closePacing makes the reveal pacer's writes still owed, once no session can
+// settle another block, and ends its goroutine.
+func (o *Outside) closePacing() {
+	if o.pacing != nil {
+		o.pacing.Close()
+	}
 }
 
 // newOutside builds the components outside the turn path.
@@ -188,12 +198,12 @@ func (o *Outside) deps(ctx context.Context, t *testing.T, sessions func(turnpath
 			if err != nil {
 				return turnpath.FeedSources{}, err
 			}
-			pacing, err := revealpace.Load(ctx, status.State, o.Log)
+			o.pacing, err = revealpace.Load(ctx, status.State, o.Log)
 			if err != nil {
 				return turnpath.FeedSources{}, err
 			}
 			return turnpath.FeedSources{
-				Answers: answers{told}, Pacing: pacing, ChessBoards: chessBoards{}, SlackChannels: slackChannels{},
+				Answers: answers{told}, Pacing: o.pacing, ChessBoards: chessBoards{}, SlackChannels: slackChannels{},
 				AnswerSettled: func(ws ids.WorkspaceID, markdown string, _ int64) {
 					told.note("FeedSources.AnswerSettled", ws, markdown)
 				},

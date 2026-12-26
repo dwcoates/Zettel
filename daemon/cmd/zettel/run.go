@@ -1834,8 +1834,8 @@ func (r *runningLoops) outstanding() []string {
 	return names
 }
 
-// closeRosterChangers closes what changes the roster, then the roster's
-// durable writes, as teardown steps in this order; a nil step is skipped.
+// closeRosterChangers closes what changes the roster, then the durable writes
+// still held, as teardown steps in this order; a nil step is skipped.
 //
 // THE BANNERS CLOSE AFTER THE WATCHERS: no turn end can raise another banner
 // then.
@@ -1855,7 +1855,8 @@ func (r *runningLoops) outstanding() []string {
 // Settled, every posted change has reached its writer before the writer
 // flushes, so the write is made while the state client is open.
 //
-// THE ROSTER'S HELD WRITES ARE WRITTEN LAST, and before the state client
+// THE HELD WRITES ARE WRITTEN LAST, the roster's and then the reveal pacer's,
+// whose blocks settle on the watchers' frames, and before the state client
 // closes, which `run` arms to run after this.
 func closeRosterChangers(teardown *teardownClock, built *graph) {
 	steps := []struct {
@@ -1867,6 +1868,7 @@ func closeRosterChangers(teardown *teardownClock, built *graph) {
 		{"close_headless", built.CloseHeadless},
 		{"settle_roster", built.SettleRoster},
 		{"close_roster_writes", built.CloseRosterWrites},
+		{"close_pace_writes", built.ClosePaceWrites},
 	}
 	for _, s := range steps {
 		if s.fn != nil {

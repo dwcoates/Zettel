@@ -240,6 +240,10 @@ type graph struct {
 	// banners close, the last of what changes the roster, and BEFORE the
 	// state client closes, which the writes are made to.
 	CloseRosterWrites func()
+	// ClosePaceWrites writes every reveal speed window still owed
+	// (revealpace.Pacer.Close). `run` calls it AFTER the watchers close, whose
+	// frames settle the blocks measured, and BEFORE the state client closes.
+	ClosePaceWrites func()
 	// EndSpentSchedule clears the shutdown schedule this daemon is exiting for
 	// (drain.Controller.EndSpentSchedule). `run` calls it once nothing is
 	// served and BEFORE the state client closes.
@@ -714,6 +718,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	// WHAT THE BUILDERS BUILD that the rest of the graph is wired with.
 	var (
 		// the feed's sources
+		pacer         *revealpace.Pacer
 		home          string
 		scripts       *scriptrunner.Runner
 		chessBoards   chessBoardState
@@ -755,7 +760,8 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		// THE REVEAL PACER is loaded before the feed it paces, from the windows
 		// of streamed-burst gaps an earlier daemon recorded, so a restart keeps
 		// pacing a model's type-out from its first response.
-		pacer, err := revealpace.Load(ctx, p.DB, log)
+		var err error
+		pacer, err = revealpace.Load(ctx, p.DB, log)
 		if err != nil {
 			return turnpath.FeedSources{}, fmt.Errorf("zettel: load the reveal pacer: %w", err)
 		}
@@ -2362,6 +2368,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		CloseBanners:      notifier.Close,
 		SettleRoster:      sidebarResolver.Settle,
 		CloseRosterWrites: rosterDurable.Close,
+		ClosePaceWrites:   pacer.Close,
 		EndSpentSchedule:  drainController.EndSpentSchedule,
 		DrainQueue:        queue.Drain,
 		CloseHeadless:     headlessClient.Close,

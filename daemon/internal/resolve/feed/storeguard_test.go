@@ -8,6 +8,7 @@ import (
 	"time"
 
 	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/pullrefs"
@@ -51,6 +52,13 @@ func guardStores(t testing.TB, r *resolver) {
 	}
 	if f := d.WorkspaceName; f != nil {
 		d.WorkspaceName = func(ws ids.WorkspaceID) (string, error) { g.check("WorkspaceName"); return f(ws) }
+	}
+	// The footer binds a workspace it has not met by reading its row.
+	if f := d.EntryPlaced; f != nil {
+		d.EntryPlaced = func(ws ids.WorkspaceID, unit string, row *frontendv1.FeedId) {
+			g.check("EntryPlaced")
+			f(ws, unit, row)
+		}
 	}
 	d.TurnCloses = guardedRead(g, "TurnCloses", d.TurnCloses)
 	d.TurnAddresses = guardedRead(g, "TurnAddresses", d.TurnAddresses)

@@ -392,6 +392,11 @@ func stampDetachedWork(state *subagentState) {
 // announceEntry tells Deps.EntryPlaced where UNIT's entry is drawn, when that
 // is news: the first draw, or a FeedId that changed. A redraw at the same
 // address announces nothing, so the receiver is not woken on every frame.
+//
+// The receiver is told once the mutex is released (afterUnlock), before the
+// call that placed the entry returns: the footer may read the state database to
+// bind a workspace it has not met, and no other feed waits for that. Called
+// with r.mu held.
 func (r *resolver) announceEntry(s *wsState, unit string, previous, current *frontendv1.FeedId) {
 	if unit == "" {
 		return
@@ -402,7 +407,8 @@ func (r *resolver) announceEntry(s *wsState, unit string, previous, current *fro
 	r.logger(s.id).Debug("daemon.feed.entry_placed",
 		"a detached-work-capable entry was placed; its address was handed to the footer",
 		dlog.Context{"unit": unit, "row": current.GetValue(), "previous": previous.GetValue()})
-	r.deps.EntryPlaced(s.id, unit, current)
+	ws := s.id
+	r.afterUnlock(func(storeHold) { r.deps.EntryPlaced(ws, unit, current) })
 }
 
 // retireHeldSpawns draws every spawn whose frames are still waiting for one

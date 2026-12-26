@@ -1,7 +1,6 @@
 package feed
 
 import (
-	"context"
 	"time"
 	"unicode/utf8"
 
@@ -9,6 +8,7 @@ import (
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/revealpace"
 	"zettel/daemon/internal/wsm"
 )
@@ -38,7 +38,10 @@ type RevealPacing interface {
 	Observe(key revealpace.Key, charsPerSecond float64)
 	Bounds(key revealpace.Key) revealpace.Bounds
 	KindBounds(kind wsm.RevealKind) revealpace.Bounds
-	Persist(ctx context.Context, key revealpace.Key) error
+	// Persist has KEY's window written for a block of WS, off its caller, and
+	// tells FAILED of a write the store refused. CALLED WITH THE RESOLVER'S
+	// LOCK HELD: it never waits on the store.
+	Persist(ws ids.WorkspaceID, key revealpace.Key, failed func(error))
 }
 
 // minMeasuredChars and minMeasuredDuration are the smallest block the daemon
@@ -116,8 +119,8 @@ func resetPacing(fold *proseState) {
 // settlePacing files a measured block's arrival speed once it settles whole:
 // the characters that arrived after its first fragment, over the time since
 // it. A block too small to say anything is left out (minMeasuredChars,
-// minMeasuredDuration). The window is written to its durable record, and a
-// failed write is logged at ERROR.
+// minMeasuredDuration). The window is written to its durable record off this
+// call, and a failed write is logged at ERROR.
 func (r *resolver) settlePacing(s *wsState, fold *proseState, src revealSource) {
 	started, firstChars := fold.firstFragmentAt, fold.firstFragmentChars
 	resetPacing(fold)
@@ -133,9 +136,11 @@ func (r *resolver) settlePacing(s *wsState, fold *proseState, src revealSource) 
 		return
 	}
 	r.deps.Pacing.Observe(src.key, float64(chars)/elapsed.Seconds())
-	if err := r.deps.Pacing.Persist(context.Background(), src.key); err != nil {
-		r.logger(s.id).Error("daemon.feed.reveal_pacing_unsaved",
+	// THE LOGGER IS RESOLVED NOW, under the lock the failure is told without.
+	log := r.logger(s.id)
+	r.deps.Pacing.Persist(s.id, src.key, func(err error) {
+		log.Error("daemon.feed.reveal_pacing_unsaved",
 			"the reveal pacing record could not be saved",
 			dlog.Context{"model": src.key.Model, "kind": string(src.kind), "cause": err.Error()})
-	}
+	})
 }

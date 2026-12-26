@@ -1,7 +1,6 @@
 package feed
 
 import (
-	"context"
 	"errors"
 	"reflect"
 	"strings"
@@ -12,6 +11,7 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
+	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/revealpace"
 	"zettel/daemon/internal/wsm"
 )
@@ -24,6 +24,8 @@ type fakePacing struct {
 	bounds     map[revealpace.Key]revealpace.Bounds
 	kindBounds map[wsm.RevealKind]revealpace.Bounds
 	persistOK  error
+	// failures are the refused writes' failures, not told yet.
+	failures []func()
 }
 
 type observedSpeed struct {
@@ -43,12 +45,20 @@ func (f *fakePacing) KindBounds(kind wsm.RevealKind) revealpace.Bounds {
 	return f.kindBounds[kind]
 }
 
-func (f *fakePacing) Persist(_ context.Context, key revealpace.Key) error {
+func (f *fakePacing) Persist(_ ids.WorkspaceID, key revealpace.Key, failed func(error)) {
 	if f.persistOK != nil {
-		return f.persistOK
+		f.failures = append(f.failures, func() { failed(f.persistOK) })
+		return
 	}
 	f.persisted = append(f.persisted, key)
-	return nil
+}
+
+// failWrites tells every refused write's failure, off the resolver's calls as
+// the pacer's own goroutine does.
+func (f *fakePacing) failWrites() {
+	for _, tell := range f.failures {
+		tell()
+	}
 }
 
 const pacedModel = "claude-opus-5"
@@ -297,6 +307,7 @@ func TestAFailedPersistIsLoggedAtError(t *testing.T) {
 
 	// Act
 	h.settleProse("unit-1", "a"+chars(100))
+	pacing.failWrites()
 
 	// Assert
 	if !h.hasRecordWith("error", "daemon.feed.reveal_pacing_unsaved", "cause", "disk full") {

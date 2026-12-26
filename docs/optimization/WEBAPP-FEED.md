@@ -172,6 +172,19 @@ Drawing is what is left, about 25 ms a tree, and six sevenths of it is out of vi
 at its tail will draw the rows that fill the view, paint, and place the rest above them as an older
 page is placed. Being built in `feed-page-tail-first`.
 
+**One slow database write held up every workspace's feed.** One lock guards all the feeds in the
+daemon. In 24 hours it was held past 250 ms at least 292 times, 282 of them by a turn's streamed
+updates: 408 ms at the median, 3.1 s at worst.
+
+- The speed a settled block is revealed at was written to the database under the lock. It is now
+  written in the background.
+- The footer was told under the lock where an entry was drawn, and could read the database to answer.
+  It is now told after the release.
+- Work a hold left for after its release could be passed by the next hold's work, so two writes of one
+  row could run in the wrong order. Its place in the queue is now taken before the release.
+- How much of the wait this ends is inferred: 78% of the long holds overlapped a slow database call,
+  against 26% by chance. The number of `daemon.feed.lock_held` records after it lands settles it.
+
 Waiting: the 110 stalls on shown pages (26 s) are read again once stalls name their cause live.
 
 ## The list, ranked
