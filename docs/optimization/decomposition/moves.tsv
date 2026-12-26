@@ -1846,3 +1846,4 @@ internal/state/visibilitystate	Visibility	internal/state/onscreenstate
 internal/state/visibilitystate	WithheldBacklogged	internal/state/onscreenstate
 internal/state/visibilitystate	WithheldCollapsed	internal/state/onscreenstate
 internal/state/visibilitystate	Withholding	internal/state/onscreenstate
+internal/promptapi	HeldPrompt	internal/heldretry
