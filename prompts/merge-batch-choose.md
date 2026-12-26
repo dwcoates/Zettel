@@ -28,7 +28,7 @@ Gone from the queue since then: {{left}}
 
 Still waiting, told to you earlier: {{waiting}}
 
-In line, but no batch can take them now (parked, or their workspace is busy on an older daemon): {{passed}}
+In line, but no batch can take them now (parked, placed behind a merge that must land first, or their workspace is busy on an older daemon): {{passed}}
 
 A merge that joins the queue after you chose can still go into the batch until its tests begin: `zettel merge-queue batch -add NAME ... -to <batch-name> -why "<why it lands with them>"`.
 

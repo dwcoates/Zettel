@@ -147,7 +147,7 @@ func (o *orchestrator) runBatchRound(ctx context.Context, repo wsm.RepoKey, fiel
 		o.leadNotServed(withField(fields, "lead", string(lead)), standing)
 		return nil
 	}
-	line, err := o.waitingLine(ctx, q, mode)
+	line, err := o.waitingLine(ctx, q, mode, nil)
 	if err != nil {
 		return err
 	}
@@ -175,7 +175,12 @@ func (o *orchestrator) runBatchRound(ctx context.Context, repo wsm.RepoKey, fiel
 		return nil
 	case len(line.merges) == 0:
 		log.Debug(opBatching, "no merge waits that a batch could take", fields)
-		return nil
+		// A REQUEST NOBODY COULD ANSWER IS WITHDRAWN, so the next one tells what
+		// waits then.
+		if mode.Request != nil {
+			_, err = o.updateBatching(ctx, repo, func(m *wsm.QueueBatching) error { m.Request = nil; return nil })
+		}
+		return err
 	case mode.Request != nil && mode.Request.Unanswered && slices.Equal(mode.Told, line.told()):
 		log.Debug(opBatching, "the merge queue lead has chosen no batch of the merges waiting; the queue waits for its choice", fields)
 		return nil
@@ -430,8 +435,11 @@ type waitingLine struct {
 	ending []ids.WorkspaceID
 	// coming are the merges in line a handover is still bringing to this daemon.
 	coming []ids.WorkspaceID
+	// held are the merges placed behind one no batch chosen now can put ahead of
+	// them: it runs in a batch already, or cannot be taken itself.
+	held []waitingMerge
 	// passed names the merges in line, in no batch, that none can take now: one
-	// parked or behind a failed one, and one of a workspace not free here.
+	// parked or behind a failed one, one of a workspace not free here, and the held.
 	passed []string
 	// entries is the queue as it was read, and standing every merge on it.
 	entries  []wsm.MergeQueueEntry
@@ -483,9 +491,36 @@ func (l waitingLine) told() []wsm.BatchTold {
 	return out
 }
 
-// waitingLine reads Q's line, and which of its merges the next batch of MODE may
-// take: every one that waits and that no batch holds.
-func (o *orchestrator) waitingLine(ctx context.Context, q checkedQueue, mode wsm.QueueBatching) (waitingLine, error) {
+// holdBack moves out of the merges a batch may take each one placed behind a merge
+// that is neither among them nor in the batch INTO, nil for a new batch: whatever
+// was chosen, it would be refused (chooseFrom).
+func (l *waitingLine) holdBack(into *wsm.QueueBatch) {
+	for {
+		takable := map[ids.WorkspaceID]bool{}
+		for _, m := range l.merges {
+			takable[m.entry.Workspace] = true
+		}
+		var kept []waitingMerge
+		for _, m := range l.merges {
+			if ahead := m.entry.WaitsOn; m.entry.HeldBehind() && !takable[ahead] && (into == nil || !into.Has(ahead)) {
+				l.held = append(l.held, m)
+				l.passed = append(l.passed, fmt.Sprintf("%s (lands only after %s)", m.name, m.entry.WaitsOnName))
+				continue
+			}
+			kept = append(kept, m)
+		}
+		// ONE HELD BACK MAY HOLD ANOTHER, so it is read until none is.
+		if len(kept) == len(l.merges) {
+			return
+		}
+		l.merges = kept
+	}
+}
+
+// waitingLine reads Q's line, and which of its merges a batch of MODE may take,
+// INTO or a new one for nil: every one that waits, that no batch holds, and that is
+// placed behind none the batch could not land first.
+func (o *orchestrator) waitingLine(ctx context.Context, q checkedQueue, mode wsm.QueueBatching, into *wsm.QueueBatch) (waitingLine, error) {
 	stored, err := o.deps.DB.MergeQueue(ctx, q.key)
 	if err != nil {
 		return waitingLine{}, err
@@ -530,6 +565,7 @@ func (o *orchestrator) waitingLine(ctx context.Context, q checkedQueue, mode wsm
 		}
 		out.merges = append(out.merges, m)
 	}
+	out.holdBack(into)
 	return out, nil
 }
 
@@ -817,7 +853,7 @@ func (o *orchestrator) ChooseBatch(ctx context.Context, ws ids.WorkspaceID, name
 		if !mode.Enabled || mode.Request == nil {
 			return refuseBatch(ws, BatchRefusal{NotAsked: true})
 		}
-		line, err := o.waitingLine(ctx, q, mode)
+		line, err := o.waitingLine(ctx, q, mode, nil)
 		if err != nil {
 			return err
 		}
@@ -889,7 +925,11 @@ func chooseFrom(line waitingLine, mode wsm.QueueBatching, into *wsm.QueueBatch, 
 	ordinary := ""
 	for _, name := range names {
 		m, found := at[name]
+		held := slices.IndexFunc(line.held, func(h waitingMerge) bool { return h.name == name })
 		switch {
+		case held >= 0:
+			wrong = append(wrong, RefusedBatchMerge{Name: name, Why: fmt.Sprintf("it lands only after %s, which this batch cannot land ahead of it", line.held[held].entry.WaitsOnName)})
+			continue
 		case !found:
 			wrong = append(wrong, RefusedBatchMerge{Name: name, Why: "no merge a batch can take waits under this name", Closest: closestNames(name, line.names())})
 			continue
@@ -934,7 +974,7 @@ func (o *orchestrator) AddToBatch(ctx context.Context, ws ids.WorkspaceID, batch
 		if closed := closedToMerges(mode, batch); closed != "" {
 			return refuseBatch(ws, BatchRefusal{Closed: closed})
 		}
-		line, err := o.waitingLine(ctx, q, mode)
+		line, err := o.waitingLine(ctx, q, mode, batchNamed(&mode, batch))
 		if err != nil {
 			return err
 		}

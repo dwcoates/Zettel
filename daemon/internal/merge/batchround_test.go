@@ -586,3 +586,125 @@ func TestAMergeNoBatchCanTakeIsSaidToBeInLine(t *testing.T) {
 		})
 	}
 }
+
+// placeBehind records that the merge of NAME lands only after that of AHEAD.
+func placeBehind(b *batched, name, ahead string) {
+	b.entry(name, func(e *wsm.MergeQueueEntry) { e.WaitsOn, e.WaitsOnName = ids.WorkspaceID("ws-"+ahead), ahead })
+}
+
+// inBatch is a batch called "fixes" that holds the merge of NAME as it stands in line.
+func inBatch(b *batched, name string) *wsm.QueueBatch {
+	member := wsm.BatchMember{Workspace: ids.WorkspaceID("ws-" + name), Name: name}
+	b.entry(name, func(e *wsm.MergeQueueEntry) { member.EnqueuedAt = e.EnqueuedAt })
+	return &wsm.QueueBatch{Name: "fixes", Members: []wsm.BatchMember{member}}
+}
+
+func TestHoldBack(t *testing.T) {
+	behind := func(line waitingLine, name, on string) waitingLine {
+		for i := range line.merges {
+			if line.merges[i].name == name {
+				line.merges[i].entry.WaitsOn, line.merges[i].entry.WaitsOnName = ids.WorkspaceID("ws-"+on), on
+			}
+		}
+		return line
+	}
+	tests := []struct {
+		name       string
+		line       waitingLine
+		into       *wsm.QueueBatch
+		want       []string
+		wantPassed []string
+	}{
+		{name: "none placed behind another", line: aLine("a", "b"), want: []string{"a", "b"}},
+		{name: "one behind a merge a batch may take", line: behind(aLine("a", "b"), "b", "a"), want: []string{"a", "b"}},
+		{name: "one behind a merge that is in no line to choose from", line: behind(aLine("a", "b"), "b", "z"),
+			want: []string{"a"}, wantPassed: []string{"b (lands only after z)"}},
+		{name: "a chain behind such a merge", line: behind(behind(aLine("a", "b", "c"), "b", "c"), "c", "z"),
+			want: []string{"a"}, wantPassed: []string{"c (lands only after z)", "b (lands only after c)"}},
+		{name: "one behind a merge of the batch it would join", line: behind(aLine("b"), "b", "z"),
+			into: &wsm.QueueBatch{Members: []wsm.BatchMember{{Workspace: "ws-z", Name: "z"}}}, want: []string{"b"}},
+		{name: "one behind a merge of another batch than it would join", line: behind(aLine("b"), "b", "y"),
+			into: &wsm.QueueBatch{Members: []wsm.BatchMember{{Workspace: "ws-z", Name: "z"}}}, wantPassed: []string{"b (lands only after y)"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			tt.line.holdBack(tt.into)
+
+			// Assert
+			if got := tt.line.names(); !slices.Equal(got, tt.want) || !slices.Equal(tt.line.passed, tt.wantPassed) || len(tt.line.held) != len(tt.wantPassed) {
+				t.Fatalf("may take %v, passed %v, held %d; want %v, %v", got, tt.line.passed, len(tt.line.held), tt.want, tt.wantPassed)
+			}
+		})
+	}
+}
+
+func TestTheLeadIsNotAskedForAMergeWhoseOneAheadIsInABatch(t *testing.T) {
+	// Arrange: beta lands after alpha, which a batch fixing its tests holds, and a
+	// request stands that was made while more waited.
+	b := batching(t, "alpha", "beta")
+	placeBehind(b, "beta", "alpha")
+	holding := inBatch(b, "alpha")
+	b.setMode(t, func(m *wsm.QueueBatching) {
+		m.Batch = holding
+		m.Request = &wsm.BatchRequest{Turn: "t"}
+	})
+
+	// Act
+	b.round()
+
+	// Assert
+	if got := b.mode(t).Batch; got == nil {
+		t.Fatal("the batch that holds alpha is gone, want it standing")
+	}
+	if got := b.briefs(); len(got) != 0 {
+		t.Fatalf("briefs %v, want the lead asked nothing it could not answer", got)
+	}
+	if mode := b.mode(t); mode.Request != nil {
+		t.Fatalf("request %+v, want the one nobody could answer withdrawn", mode.Request)
+	}
+}
+
+func TestAMergeHeldBackIsSaidToBeInLineAndRefused(t *testing.T) {
+	// Arrange
+	b := batching(t, "alpha", "beta", "gamma")
+	placeBehind(b, "beta", "alpha")
+	holding := inBatch(b, "alpha")
+	b.setMode(t, func(m *wsm.QueueBatching) { m.Batch = holding })
+
+	// Act
+	b.round()
+
+	// Assert
+	if got := b.lastBrief(t, BriefBatchChoose); got["passed"] != "beta (lands only after alpha)" || strings.Contains(got["new"]+got["waiting"], "beta") {
+		t.Fatalf("brief %v, want beta in line and not offered", got)
+	}
+
+	// Act
+	b.setMode(t, func(m *wsm.QueueBatching) { m.Request = &wsm.BatchRequest{Turn: "t"} })
+	err := b.h.o.ChooseBatch(context.Background(), "ws-fixer", []string{"beta"}, "another", "why")
+
+	// Assert
+	wantBatchRefusal(t, err, BatchRefusal{Merges: []RefusedBatchMerge{{Name: "beta", Why: "it lands only after alpha, which this batch cannot land ahead of it"}}})
+}
+
+func TestAMergeJoinsTheBatchThatHoldsTheOneAhead(t *testing.T) {
+	// Arrange
+	b := batching(t, "alpha", "beta")
+	placeBehind(b, "beta", "alpha")
+	holding := inBatch(b, "alpha")
+	b.setMode(t, func(m *wsm.QueueBatching) {
+		m.Batch = holding
+	})
+
+	// Act
+	err := b.h.o.AddToBatch(context.Background(), "ws-fixer", "fixes", []string{"beta"}, "why")
+
+	// Assert
+	if err != nil {
+		t.Fatalf("AddToBatch: %v", err)
+	}
+	if got := batchNames(*b.mode(t).Batch); !slices.Equal(got, []string{"alpha", "beta"}) {
+		t.Fatalf("batch %v, want beta behind alpha", got)
+	}
+}
