@@ -1261,19 +1261,28 @@ func TestACommittedNumberAnswersBeforeItsContentIsRefused(t *testing.T) {
 		return numberedWrite(interactiveClass(), &storev1.WriterBatch{WriterId: "writer-1", Number: 3}, validEntry("w1", ""))
 	}
 
-	t.Run("already committed: the stored answer, and no refusal recorded", func(t *testing.T) {
+	t.Run("already committed: the stored answer and the page asked for, and no refusal recorded", func(t *testing.T) {
 		// Arrange.
 		store := newFakeStore()
 		store.committed = &WriteResult{Resent: true, Skipped: []SkippedEntry{{UpsertKey: "u9", FromBook: "a", ToBook: "b"}}}
+		store.opened = OpenedPage{Page: &storev1.AgentSessionPage{
+			Lines:    []*storev1.StoreLineAt{{At: &storev1.StoreItemPointer{Value: "p2"}}},
+			Boundary: &storev1.AgentSessionPage_Floor{Floor: &storev1.ReadAgentPageFloor{}},
+		}}
 		h := newHarness(t, store, 0)
 		h.logs.Reset()
+		req := refusedContent()
+		req.ThenOpen = catchUpPage()
 
 		// Act.
-		res, err := h.client.WriteBatch(context.Background(), connect.NewRequest(refusedContent()))
+		res, err := h.client.WriteBatch(context.Background(), connect.NewRequest(req))
 
 		// Assert.
 		if err != nil || len(res.Msg.GetSuccess().GetSkipped()) != 1 {
 			t.Fatalf("WriteBatch = %v, %v; want the stored answer with its one skip", res, err)
+		}
+		if lines := res.Msg.GetSuccess().GetOpened().GetSuccess().GetPage().GetLines(); len(lines) != 1 {
+			t.Fatalf("opened = %v, want the page the batch asked for", res.Msg.GetSuccess().GetOpened())
 		}
 		if len(store.writes) != 0 {
 			t.Fatalf("store writes = %d, want 0", len(store.writes))

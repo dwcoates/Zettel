@@ -476,14 +476,18 @@ describe("WriteBatch", () => {
   });
 
   /** Write one prompt of `main` stating a page-only repaint of its book as its open. */
-  const writeThenOpen = (client: Awaited<ReturnType<typeof store>>["client"], writerBatch?: storev1.WriterBatch) =>
+  const writeThenOpen = (
+    client: Awaited<ReturnType<typeof store>>["client"],
+    writerBatch?: storev1.WriterBatch,
+    unit = "toolu_a",
+  ) =>
     client.writeBatch(
       create(storev1.WriteBatchRequestSchema, {
         writeClass: create(storev1.WriteClassSchema, {
           writeClass: { case: "interactive", value: create(storev1.WriteClassInteractiveSchema, {}) },
         }),
         producer: "claude-shim:test",
-        batch: create(storev1.EntryBatchSchema, { entries: [spawnEntry("main", "toolu_a", "toolu_a")] }),
+        batch: create(storev1.EntryBatchSchema, { entries: [spawnEntry("main", unit, unit)] }),
         thenOpen: create(storev1.OpenAgentSessionRequestSchema, { agent: agentId("main"), pageOnly: true }),
         ...(writerBatch === undefined ? {} : { writerBatch }),
       }),
@@ -508,8 +512,8 @@ describe("WriteBatch", () => {
     const named = create(storev1.WriterBatchSchema, { writerId: "writer-1", number: 1n });
     await writeThenOpen(client, named);
 
-    // Act.
-    const response = await writeThenOpen(client, named);
+    // Act: other content, which only the number keeps out.
+    const response = await writeThenOpen(client, named, "toolu_b");
 
     // Assert.
     const opened = response.result.case === "success" ? response.result.value.opened : undefined;
