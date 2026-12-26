@@ -627,6 +627,11 @@ func (c *controller) Run(ctx context.Context) error {
 	c.log.Debug(opRun, "the drain loop is running",
 		dlog.Context{"sweep_every": c.deps.SweepEvery.String()})
 	for {
+		// THE ELDERS ARE LOOKED FOR BEFORE THE CLAIM, and the wait is taken on
+		// that answer. Looked for again as the wait was taken, one that left in
+		// between was gone from the wait and had refused the claim, which cost the
+		// schedule a whole cadence (2026-12-26).
+		elders := c.eldersGone()
 		f, schedule, ahead, err := c.claimDue(ctx)
 		if ctx.Err() == nil && sqlrows.RefusedByShortage(err) {
 			if err := retry.Wait(ctx, err); err != nil {
@@ -668,7 +673,7 @@ func (c *controller) Run(ctx context.Context) error {
 		case <-ctx.Done():
 			c.log.Debug(opRun, "the drain loop stopped with its context", nil)
 			return ctx.Err()
-		case <-c.eldersGone():
+		case <-elders:
 			c.log.Debug(opRun, "no older daemon runs any more; a schedule in force may fire here", nil)
 		case <-c.rearm:
 			c.log.Debug(opRun, "the standing schedule changed; re-sizing the wait", nil)
