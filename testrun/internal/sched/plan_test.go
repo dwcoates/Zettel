@@ -2,7 +2,10 @@ package sched
 
 import (
 	"fmt"
+	"math"
+	"math/rand/v2"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -60,6 +63,34 @@ func TestPack(t *testing.T) {
 			}
 			if !reflect.DeepEqual(got, tt.want) {
 				t.Fatalf("chunks = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestPackAndPrepareOrderItemsLongestFirst(t *testing.T) {
+	// Arrange
+	items := []Item{{"b", 1}, {"c", 3}, {"a", 1}}
+	want := []Item{{"c", 3}, {"a", 1}, {"b", 1}}
+	tests := []struct {
+		name  string
+		order func() []Item
+	}{
+		{"longestFirst", func() []Item { return longestFirst(items) }},
+		{"Pack", func() []Item { return Pack(items, 1)[0] }},
+		{"prepare", func() []Item { return prepare([]Chunkable{{Items: items}})[0].Items }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			got := tt.order()
+
+			// Assert
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("order = %v, want %v", got, want)
+			}
+			if items[0].Name != "b" {
+				t.Fatalf("the caller's items are reordered: %v", items)
 			}
 		})
 	}
@@ -319,6 +350,10 @@ func TestPlanRunRefusesAnInvalidInput(t *testing.T) {
 		{"chunks wider than the host", nil, []Chunkable{{Group: "g", Items: []Item{{"a", 1}}, Slots: 3}}, 2, `group "g"'s chunks need 3 core slots but this host has only 2`},
 		{"chunks of a negative width", nil, []Chunkable{{Group: "g", Items: []Item{{"a", 1}}, Slots: -1}}, 2, "negative width"},
 		{"a negative least chunk count", nil, []Chunkable{{Group: "g", Items: []Item{{"a", 1}}, MinChunks: -1}}, 2, "negative least chunk count"},
+		{"an unknown dependency", nil, []Chunkable{{Group: "g", Items: []Item{{"a", 1}}, Deps: []string{"stranger"}}}, 2, `depends on unknown unit "stranger"`},
+		{"a cycle through a group", []Unit{{ID: "a", Deps: []string{"g"}}}, []Chunkable{{Group: "g", Items: []Item{{"a", 1}}, Deps: []string{"a"}}}, 2, "dependency cycle"},
+		{"a cycle of atomic units a group waits on", []Unit{{ID: "a", Deps: []string{"b"}}, {ID: "b", Deps: []string{"a"}}}, []Chunkable{{Group: "g", Items: []Item{{"a", 1}}, Deps: []string{"a"}}}, 2, "dependency cycle"},
+		{"a negative estimate", []Unit{{ID: "a", Est: -1}}, []Chunkable{{Group: "g", Items: []Item{{"a", 1}}}}, 2, "negative estimate"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -357,5 +392,244 @@ func TestPlanRunLargeIndependentRosterFinishesPromptly(t *testing.T) {
 	}
 	if elapsed := time.Since(start); elapsed > 5*time.Second {
 		t.Fatalf("planning 1200 independent items took %s, want at most 5s", elapsed)
+	}
+}
+
+func TestThinned(t *testing.T) {
+	const step = 0.0025
+	inf := math.Inf(1)
+	// A size every hundredth of a percent from 1 to 100.
+	var dense []float64
+	for s := 1.0; s < 100; s *= 1.0001 {
+		dense = append(dense, s)
+	}
+	tests := []struct {
+		name   string
+		sizes  []float64
+		finest float64
+		// want is what is kept, nil where only the rules below are held to it.
+		want []float64
+		most int
+	}{
+		{"sizes a simulation tells apart are all kept", []float64{1, 2, 4, inf}, 0, []float64{1, 2, 4, inf}, 4},
+		{"of sizes within a step the larger is kept", []float64{1, 1.996, 2, inf}, 0, []float64{1, 2, inf}, 3},
+		{"the smallest is kept, within a step or not", []float64{1.996, 2, inf}, 0, []float64{1.996, 2, inf}, 3},
+		{"of sizes below the finest the largest is kept", []float64{1, 2, 3, 8, inf}, 5, []float64{3, 8, inf}, 3},
+		{"every size below the finest leaves the largest of them", []float64{1, 2, 3, inf}, 50, []float64{3, inf}, 2},
+		{"one chunk for everything is always kept", []float64{inf}, 5, []float64{inf}, 1},
+		{"groups that take no time", []float64{0, 0, 0, inf}, 0, []float64{0, 0, inf}, 3},
+		{"a dense run of sizes", dense, 0, nil, 1850},
+		{"a dense run of sizes, half of them below the finest", dense, 10, nil, 930},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			got := thinned(tt.sizes, step, tt.finest)
+
+			// Assert
+			if tt.want != nil && !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("thinned = %v, want %v", got, tt.want)
+			}
+			if len(got) > tt.most {
+				t.Errorf("%d sizes are kept, want at most %d", len(got), tt.most)
+			}
+			if got[len(got)-1] != tt.sizes[len(tt.sizes)-1] {
+				t.Errorf("the largest kept is %v, want the largest there is", got[len(got)-1])
+			}
+			if smallest := tt.sizes[0]; got[0] != smallest && got[0] >= tt.finest {
+				t.Errorf("the smallest kept is %v, want %v or one below %v", got[0], smallest, tt.finest)
+			}
+			for _, size := range tt.sizes {
+				i, _ := slices.BinarySearch(got, size)
+				if size >= tt.finest && got[i] > size*(1+step)*(1+1e-12) {
+					t.Errorf("size %v is dropped and the next kept is %v, past the step", size, got[i])
+				}
+			}
+		})
+	}
+}
+
+func TestLeastMakespan(t *testing.T) {
+	items := []Item{{"a", 3}, {"b", 5}}
+	tests := []struct {
+		name       string
+		atomic     []Unit
+		chunkables []Chunkable
+		capacity   Capacity
+		want       float64
+	}{
+		{"units spread over the cores", []Unit{{ID: "a", Est: 6, Cores: 2}, {ID: "b", Est: 4, Cores: 1}}, nil, CoreBudget(4), 4},
+		{"a group is one chunk, its overhead paid once", nil, []Chunkable{{Group: "g", Items: items, Overhead: 2, Cores: 1}}, CoreBudget(2), 5},
+		{"a group that overlaps its items takes their share", nil, []Chunkable{{Group: "g", Items: items, Overlap: 4, Cores: 1}}, CoreBudget(1), 2},
+		{"a unit wider than the budget takes all of it and no more", []Unit{{ID: "a", Est: 6, Cores: 9}}, nil, CoreBudget(4), 6},
+		{"a unit is weighed as wide as the budget runs it", []Unit{abreastUnit("b")}, nil, CoreBudget(12), 5},
+		{"core seats count widths", []Unit{{ID: "a", Est: 6, Slots: 2, Cores: 9}}, nil, SeatPool(4), 3},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			got := leastMakespan(tt.atomic, tt.chunkables, tt.capacity)
+
+			// Assert
+			if got != tt.want {
+				t.Fatalf("leastMakespan = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+// gateOf is a run the shape of a large merge gate: a module's build, GROUPS
+// packages behind it of a few to a few hundred items each, most of them quick,
+// one group nothing waits for that overlaps its items, and some atomic units.
+func gateOf(seed uint64, groups int) ([]Unit, []Chunkable) {
+	random := rand.New(rand.NewPCG(seed, 0))
+	atomic := []Unit{{ID: "build", Est: 30, Cores: 3}}
+	for i := range groups / 4 {
+		atomic = append(atomic, Unit{ID: fmt.Sprint("vet", i), Est: random.ExpFloat64() * 2, Cores: 1, Deps: []string{"build"}})
+	}
+	itemsOf := func(n int, mean float64) []Item {
+		items := make([]Item, n)
+		for i := range items {
+			items[i] = Item{Name: fmt.Sprint(i), Est: random.ExpFloat64() * mean}
+		}
+		return items
+	}
+	chunkables := []Chunkable{{Group: "integration", Items: itemsOf(300, 1), Overhead: 2, Overlap: 8, Cores: 3}}
+	for i := range groups {
+		mean := 0.005
+		if i%25 == 0 {
+			mean = 0.3
+		}
+		chunkables = append(chunkables, Chunkable{Group: fmt.Sprint("package", i), Items: itemsOf(1+random.IntN(200), mean), Overhead: 0.1 + random.Float64()/2, Cores: random.Float64() * 2, Deps: []string{"build"}})
+	}
+	return atomic, chunkables
+}
+
+func TestPlanRunSimulatesFewCutsOfALargeGate(t *testing.T) {
+	// Each cut is a whole run simulated, while no unit of the real one starts,
+	// at one or two milliseconds each.
+	const most = 200
+	atomic, chunkables := gateOf(1, 450)
+	for _, capacity := range []Capacity{CoreBudget(12), CoreBudget(8), CoreBudget(6), SeatPool(11)} {
+		t.Run(capacity.String(), func(t *testing.T) {
+			// Act
+			p, err := PlanRun(atomic, chunkables, capacity)
+
+			// Assert
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Logf("%d cuts simulated of %d sizes", p.Simulated, len(candidateSizes(chunkables, capacity)))
+			if p.Simulated > most {
+				t.Fatalf("%d runs are simulated to plan one of %d groups, want at most %d", p.Simulated, len(chunkables), most)
+			}
+		})
+	}
+}
+
+func TestCandidatesOfARunWhoseGroupsWaitOnGroups(t *testing.T) {
+	// Arrange: 60 groups, too many cuts to simulate each, whose chunks a cut
+	// finer than the slack still shortens at every one of the 60 waits.
+	groupsOf := func(dep func(i int) []string) []Chunkable {
+		var out []Chunkable
+		for i := range 60 {
+			items := make([]Item, 120)
+			for j := range items {
+				items[j] = Item{Name: fmt.Sprint(j), Est: 0.1 + float64(i)/1000}
+			}
+			out = append(out, Chunkable{Group: fmt.Sprint("g", i), Items: items, Overhead: 0.01, Cores: 1, Deps: dep(i)})
+		}
+		return out
+	}
+	after := func(i int, what string) []string {
+		if i == 0 {
+			return nil
+		}
+		return []string{what + fmt.Sprint(i-1)}
+	}
+	var reports []Unit
+	for i := range 60 {
+		reports = append(reports, Unit{ID: fmt.Sprint("report", i), Deps: []string{fmt.Sprint("g", i)}})
+	}
+	tests := []struct {
+		name       string
+		atomic     []Unit
+		chunkables []Chunkable
+		chained    bool
+	}{
+		{"none does", nil, groupsOf(func(int) []string { return nil }), false},
+		{"an atomic unit alone waits on them", reports, groupsOf(func(int) []string { return nil }), false},
+		{"each on the one before", nil, groupsOf(func(i int) []string { return after(i, "g") }), true},
+		{"each on a unit that waits on the one before", reports, groupsOf(func(i int) []string { return after(i, "report") }), true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			chained := groupsWaitOnGroups(tt.atomic, tt.chunkables)
+			cuts := candidates(tt.atomic, tt.chunkables, CoreBudget(12))
+
+			// Assert
+			finest := slices.MaxFunc(cuts, func(a, b []int) int { return a[0] - b[0] })
+			if chained != tt.chained || (finest[0] == 12) != tt.chained {
+				t.Fatalf("chained = %v and the finest cut is %d chunks of a group; want chained %v, and all 12 that fit only then", chained, finest[0], tt.chained)
+			}
+		})
+	}
+}
+
+func TestPlanRunChoosesAsWellAsWithEverySizeSimulated(t *testing.T) {
+	type gate struct {
+		name       string
+		atomic     []Unit
+		chunkables []Chunkable
+		capacity   Capacity
+	}
+	// Of these two the best cut, (2, 3), is the one size 14.97 gives, and the
+	// next larger, 15, gives (2, 2), which takes a quarter longer.
+	pair := []Chunkable{
+		{Group: "a", Items: []Item{{"1", 14.97}, {"2", 7.485}, {"3", 7.485}}, Overhead: 5, Cores: 1},
+		{Group: "b", Items: []Item{{"1", 10}, {"2", 10}, {"3", 10}}, Overhead: 5, Cores: 1},
+	}
+	tests := []gate{
+		{"two groups on 5 cores", nil, pair, CoreBudget(5)},
+		{"two groups on 5 seats", nil, pair, SeatPool(5)},
+	}
+	// Runs of 40 groups can have more cuts than are all simulated.
+	for _, run := range []struct {
+		groups int
+		seeds  uint64
+	}{{3, 3}, {12, 3}, {40, 1}} {
+		for _, capacity := range []Capacity{CoreBudget(12), CoreBudget(8), CoreBudget(6), SeatPool(11), SeatPool(4)} {
+			for seed := range run.seeds {
+				atomic, chunkables := gateOf(seed, run.groups)
+				tests = append(tests, gate{fmt.Sprintf("%d groups on %s, %d", run.groups, capacity, seed), atomic, chunkables, capacity})
+			}
+		}
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			prepared := prepare(tt.chunkables)
+			every, _ := cutsOf(candidateSizes(prepared, tt.capacity), prepared, tt.capacity, math.MaxInt)
+			want, err := choose(tt.atomic, prepared, every, tt.capacity)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			// Act
+			got, err := PlanRun(tt.atomic, tt.chunkables, tt.capacity)
+
+			// Assert
+			if err != nil {
+				t.Fatal(err)
+			}
+			work := 0.0
+			for _, u := range got.Units {
+				work += u.Est
+			}
+			if got.Makespan > want.makespan*(1+MakespanSlack) || work > want.work*(1+MakespanSlack) {
+				t.Errorf("of %d cuts, %d simulated, the run takes %.2fs with %.1fs of work; want within the slack of %.2fs and %.1fs", len(every), got.Simulated, got.Makespan, work, want.makespan, want.work)
+			}
+		})
 	}
 }
