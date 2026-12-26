@@ -176,6 +176,9 @@ func componentViolations(m componentMap, imports packageImports) []string {
 func apartViolations(m componentMap, imports moduleImports) []string {
 	var found []string
 	for _, rule := range m.Apart {
+		if len(rule.Packages) == 0 || len(rule.From) == 0 {
+			found = append(found, fmt.Sprintf("an apart rule holds nothing, since it names no package or none to keep it from: packages %q, from %q", rule.Packages, rule.From))
+		}
 		for _, from := range rule.From {
 			if !slices.ContainsFunc(slices.Collect(maps.Keys(imports.all)), func(pkg string) bool { return coveredBy(from, pkg) }) {
 				found = append(found, fmt.Sprintf("%s, which %s may not reach, is no package any more: remove it from the map", from, strings.Join(rule.Packages, " and ")))
@@ -482,6 +485,17 @@ func TestContractViolations(t *testing.T) {
 
 // TestApartViolations drives the apart rule over fixture maps.
 func TestApartViolations(t *testing.T) {
+	t.Run("a rule that names no package, or none to keep it from, fails", func(t *testing.T) {
+		// Arrange
+		m := componentMap{Apart: []apartRule{{From: []string{"queue"}}, {Packages: []string{"merge"}}}}
+		imports := moduleImports{all: packageImports{"queue": nil, "merge": nil}}
+
+		// Act
+		got := apartViolations(m, imports)
+
+		// Assert
+		assertViolations(t, got, []string{"an apart rule holds nothing", "an apart rule holds nothing"})
+	})
 	var m componentMap
 	if err := json.Unmarshal([]byte(`{"apart": [
 		{"packages": ["merge"], "from": ["views/", "queue"]},
