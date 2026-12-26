@@ -1,4 +1,5 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
+import { logRecordsDuring } from "./log-records.js";
 import { overTheWire } from "./over-the-wire.js";
 import {
   adoptAgentBinary,
@@ -215,6 +216,27 @@ describe("reading the SDK's metadata when it is not what it should be", () => {
     await expect(async () => identity.sdkVersion()).rejects.toThrow(
       /cannot read the SDK version from/,
     );
+  });
+
+  it.each([
+    { wrong: "is missing", files: {}, cause: /ENOENT/ },
+    { wrong: "is not valid JSON", files: { "manifest.json": "{ not json" }, cause: /JSON/ },
+    { wrong: "is not a JSON object", files: { "manifest.json": '"a bare string"' }, cause: /the file is not a JSON object/ },
+    { wrong: "is null", files: { "manifest.json": "null" }, cause: /the file is not a JSON object/ },
+    { wrong: "declares no version", files: { "manifest.json": "{}" }, cause: /declares no non-empty string version/ },
+    { wrong: "declares an empty version", files: { "manifest.json": '{"version":""}' }, cause: /declares no non-empty string version/ },
+  ])("warns with what is wrong when the manifest $wrong", async ({ files, cause }) => {
+    // Arrange.
+    const dir = await sdkDirWith(files as Record<string, string>);
+    const identity = await identityOver(dir);
+
+    // Act.
+    const records = logRecordsDuring(() => identity.bundledAgentBinaryVersion());
+
+    // Assert: every record of it names the file, the field and the cause.
+    const said = `build identity: ${dir}/manifest.json states no usable version`;
+    expect(new Set(records.map((record) => `${record.level}: ${record.message}`))).toEqual(new Set([`warn: ${said}`]));
+    expect(JSON.stringify(records[0])).toMatch(cause);
   });
 
   it("reports absence when the SDK ships no manifest to declare a binary version", async () => {

@@ -73,34 +73,23 @@ function sdkPackageDir(): string {
   return path.dirname(require.resolve("@anthropic-ai/claude-agent-sdk"));
 }
 
+/** The non-empty string `file`'s JSON object states under `field`; absence, warned with what was wrong, when it states none. */
 function readJsonField(file: string, field: string): string | undefined {
-  let raw: string;
   try {
-    raw = readFileSync(file, "utf8");
+    return parseJsonField(readFileSync(file, "utf8"), field);
   } catch (err) {
-    // warn: a defect because an unreadable package manifest leaves runtime identity incomplete.
-    LOGGER.warn({ cause: err }, "build identity: {file} is unreadable", { file });
+    // warn: a defect because a package manifest that states no usable value leaves runtime identity incomplete.
+    LOGGER.warn({ cause: err }, "build identity: {file} states no usable {field}", { file, field });
     return undefined;
   }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch (err) {
-    // warn: a defect because malformed package metadata leaves runtime identity incomplete.
-    LOGGER.warn({ cause: err }, "build identity: {file} is not valid JSON", { file });
-    return undefined;
-  }
-  if (typeof parsed !== "object" || parsed === null) {
-    // warn: a defect because non-object package metadata leaves runtime identity incomplete.
-    LOGGER.warn({}, "build identity: {file} is not a JSON object", { file });
-    return undefined;
-  }
+}
+
+/** Read `field` out of a manifest's text, throwing what is wrong with the text when it holds no usable one. */
+function parseJsonField(raw: string, field: string): string {
+  const parsed: unknown = JSON.parse(raw);
+  if (typeof parsed !== "object" || parsed === null) throw new Error("the file is not a JSON object");
   const value = (parsed as Record<string, unknown>)[field];
-  if (typeof value !== "string" || value === "") {
-    // warn: a defect because required package metadata is absent from runtime identity.
-    LOGGER.warn({}, "build identity: {file} declares no usable {field}", { file, field });
-    return undefined;
-  }
+  if (typeof value !== "string" || value === "") throw new Error(`the object declares no non-empty string ${field}`);
   return value;
 }
 
