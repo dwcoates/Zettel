@@ -490,8 +490,10 @@ A priority marks a workspace P0.5, P1, P2 or P3, highest first.
   - Work left uncommitted when the turn ends fails the merge, and the workspace stays open.
   - `SPC TAB M` and the sidebar's Finish are the same.
   - The main workspace (the repository's own checkout) never one-shots.
-- **A workspace that must stay open while a branch lands asks a landing child to land it (`zettel workspace create -source-branch <branch> -one-shot`).**
-  - It is for a fix beside the point of what remains, an attempt landed so you can test it on master, or the main workspace landing its subagents' branches.
+- **A workspace with several pieces of work creates a one-shot child for each piece, which writes that piece and lands it.**
+  - The child is created before any of the piece's code is written, and the workspace that created it stays open.
+- **A landing child lands a branch that already exists (`zettel workspace create -source-branch <branch> -one-shot`).**
+  - It is for exceptional cases: the workspace that made the branch is gone and cannot be reopened, or you ask for it.
   - The child is a one-shot workspace cut from the branch's tip when it is created, so what lands is fixed then; commits added to the branch afterwards are not taken.
   - It is an ordinary workspace: it is never hidden, has its own tab and sidebar row, and lands itself by finishing like any one-shot.
   - The create can carry what the landing does besides landing:

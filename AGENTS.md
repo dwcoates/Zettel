@@ -1597,25 +1597,26 @@ symptom is visible in the logs. Inference is not a diagnosis.
 - The fix is verified the same way: reproduce again and show the records that
   prove the chain is now broken.
 
-### Instrumentation reaches the running runtime through a landing child (owner technique, 2026-10-14)
+### Instrumentation reaches the running runtime through a one-shot child (owner technique, 2026-10-14)
 
 A logging gap in the daemon, shim, webapp or sidecar is closed in the RUNNING
 runtime by landing the new records on master, not by a hand deploy from a
 feature branch.
 
-- Commit the instrumentation (with its tests) on a branch of its own, cut from
-  the investigation's branch or from master, and ask a landing child to land it
-  (`workspace create -source-branch BRANCH -one-shot`, through
-  `/zettel-workspaces`). The investigating workspace stays open and keeps
-  working while the child lands.
+- Each round of instrumentation is a one-shot child of the investigating
+  workspace, created before any of the round's records are written
+  (`metaprompt-merge-queue.md`, "Master moves only through the merge queue").
+  Its prompt names what the logs cannot show yet; the child writes the records
+  with their tests and lands them. The investigating workspace stays open and
+  keeps working meanwhile.
 - The queue's landing deploys the build, and the child's one-line landing
   report arrives in the investigating session only once the running runtime
   carries it. THAT REPORT IS THE CUE: from then on the new records are live,
   so reproduce and read them.
-- The loop is: decide what the logs cannot show yet, land the instrumentation
-  through a child, wait for the landing report, reproduce, read the chain, and
-  repeat until every link is evidenced. Work the next open question while a
-  child lands rather than idling on it.
+- The loop is: decide what the logs cannot show yet, create the round's child
+  to write and land the records, wait for the landing report, reproduce, read
+  the chain, and repeat until every link is evidenced. Work the next open
+  question while a child runs rather than idling on it.
 - A report saying the rollouts are held or the deploy failed means the
   runtime does NOT carry the records yet; it is not the cue.
 - Elisp instrumentation needs no merge: it is hot-loaded through
@@ -2268,9 +2269,11 @@ What carries the cleanup out today:
 ## A child is a workspace, drawn once, by the daemon, in the parent's feed, footer or menu
 
 Owner request, 2026-11-26 (`docs/protobuf-design/2026-11-26-children-replace-async-merges.md`).
-A workspace lands a branch while staying open through a LANDING CHILD: a
+A LANDING CHILD lands an existing branch while its parent stays open: a
 one-shot child cut from the branch's tip (`workspace create ... -source-branch
-BRANCH -one-shot`). There is no hidden merge workspace, no turn mirror into
+BRANCH -one-shot`). It is for exceptional cases, which
+`metaprompt-merge-queue.md` names ("Master moves only through the merge
+queue"); a workspace otherwise lands the work it wrote. There is no hidden merge workspace, no turn mirror into
 the parent's feed and no second kind of queue member; the one-shot effects
 (`-close-after`, `-cleanup-source-worktree`, `-compact-requester-after`,
 `-profile-gate`) ride the create.
