@@ -188,14 +188,14 @@ describe("a vendor child held by the real holder", () => {
   it("is found and ended by a shim that starts after its own is gone", async () => {
     // Arrange: let go, and nobody attaches.
     const { child, lines } = await start();
-    const record = heldChildRecord(path.join(dir, "held.json"));
+    const record = heldChildRecord(dir, path.join(dir, "deep", "held.json"));
     record.keep((await letGo(child, lines)).child);
 
     // Act.
     await record.endLeftover();
 
     // Assert: the holder answers no signal, so it and its child are gone.
-    expect(fs.existsSync(path.join(dir, "held.json"))).toBe(false);
+    expect(fs.existsSync(path.join(dir, "deep", "held.json"))).toBe(false);
     expect(fs.existsSync(started[0].socket)).toBe(false);
   });
 });

@@ -48,10 +48,11 @@
  *      and the chosen one's pages never appear.
  */
 import { randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync, rmSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { create } from "@bufbuild/protobuf";
 import { bindLog } from "../log.js";
+import { mkdirBelow } from "../mkdir-below.js";
 import { conversationv1 } from "../proto.js";
 import { mainAgentId } from "../convert/ids.js";
 import { replaceFile } from "../replace-file.js";
@@ -98,8 +99,8 @@ export function vendorLinkPath(
  * the resume rule, half-written parses as garbage and there is no rule for
  * that. Write beside it and rename, which is atomic within one directory.
  */
-function atomicWriteJson(target: string, value: unknown): void {
-  mkdirSync(path.dirname(target), { recursive: true });
+function atomicWriteJson(stateDir: string, target: string, value: unknown): void {
+  mkdirBelow(stateDir, path.dirname(target));
   replaceFile(target, `${JSON.stringify(value, null, 2)}\n`);
 }
 
@@ -171,7 +172,7 @@ export function createAgentIdentityStore(
         workspace_key: workspaceKey,
         minted_at_ms: nowMs(),
       };
-      atomicWriteJson(file, record);
+      atomicWriteJson(stateDir, file, record);
       LOGGER.debug({ file, ...record }, "persisted the main agent identity");
       return Promise.resolve();
     },
@@ -197,7 +198,7 @@ export function createAgentIdentityStore(
       // holds the NEW id, and stating the original from the persisted record
       // keeps one source of truth for it.
       const parsed = JSON.parse(readFileSync(file, "utf8")) as AgentIdentityRecord;
-      atomicWriteJson(target, {
+      atomicWriteJson(stateDir, target, {
         ...link,
         original_vendor_session_id: parsed.original_vendor_session_id,
       });

@@ -54,9 +54,10 @@
  * at `info`, as the nothing-to-copy it is; only a copy that could have been
  * made and was not is a warning.
  */
-import { appendFileSync, type BigIntStats, closeSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { appendFileSync, type BigIntStats, closeSync, fstatSync, openSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
 import { bindLog } from "../log.js";
+import { mkdirBelow } from "../mkdir-below.js";
 import { replaceFile } from "../replace-file.js";
 import { identityDir } from "./identity.js";
 import { firstDifference, readExactly } from "./transcript-lines.js";
@@ -194,7 +195,7 @@ export class TranscriptBackups {
 function recordCompared(backup: TranscriptBackup, inStep: InStep): void {
   const file = comparedPath(backup.stateDir, backup.workspaceKey, backup.vendorSessionId);
   try {
-    mkdirSync(path.dirname(file), { recursive: true });
+    mkdirBelow(backup.stateDir, path.dirname(file));
     replaceFile(file, `${JSON.stringify(inStep)}\n`);
   } catch (err) {
     // warn: a defect because the next shim has to compare the whole backup again.
@@ -268,7 +269,7 @@ function backupTranscript(options: TranscriptBackup, memory: MirrorMemory, nowMs
   const target = backupPath(options.stateDir, options.workspaceKey, options.vendorSessionId);
   let outcome: MirrorOutcome;
   try {
-    mkdirSync(directory, { recursive: true });
+    mkdirBelow(options.stateDir, directory);
     outcome = mirrorTranscript(options.transcript, target, memory, nowMs);
   } catch (err) {
     // THERE IS NOTHING TO COPY IS NOT A FAILED COPY. A vendor session id whose
@@ -276,7 +277,7 @@ function backupTranscript(options: TranscriptBackup, memory: MirrorMemory, nowMs
     // its very start, before the vendor has taken a single turn under it — has
     // no bytes to lose, and every rotation announced one of these as a defect.
     // Matched on the SOURCE path specifically: the target's directory is
-    // created recursively one line above, so a `ENOENT` naming anything else is
+    // made one line above, so a `ENOENT` naming anything else is
     // still the unexplained failure this record exists for.
     if (missingSource(err, options.transcript)) {
       LOGGER.info(

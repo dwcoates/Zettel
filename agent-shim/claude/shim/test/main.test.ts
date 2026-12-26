@@ -1620,7 +1620,7 @@ describe("main", () => {
     await h.reached("startup_arguments_validated");
 
     // Assert.
-    expect(h.engineDeps()["holdVendorChild"]).toEqual({ dir: expect.stringMatching(/\/vh$/) as unknown, workspace: expect.stringMatching(/^[0-9a-f]{16}$/) as unknown });
+    expect(h.engineDeps()["holdVendorChild"]).toEqual({ stateDir: expect.any(String) as unknown, dir: expect.stringMatching(/\/vh$/) as unknown, workspace: expect.stringMatching(/^[0-9a-f]{16}$/) as unknown });
   });
 
   it("exits nonzero and at error when the kill left writes the store never acked", async () => {

@@ -8,7 +8,7 @@
  * name the consumer holds.
  */
 import { overTheWire } from "../over-the-wire.js";
-import { mkdtempSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import { containing } from "../expect-shapes.js";
 import os from "node:os";
 import path from "node:path";
@@ -53,6 +53,15 @@ describe("the persisted main agent identity", () => {
     await store.write("vendor-1");
 
     expect(await store.read()).toBe("vendor-1");
+  });
+
+  it("is not written under a state root that was removed, which stays absent", () => {
+    const state = scratch();
+    rmSync(state, { recursive: true });
+
+    expect(() => createAgentIdentityStore(state, WORKSPACE).write("vendor-1")).toThrow(/ENOENT/);
+
+    expect(existsSync(state)).toBe(false);
   });
 
   it("RAISES on a record with no original id rather than reporting absence", async () => {

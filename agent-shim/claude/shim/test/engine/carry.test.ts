@@ -137,6 +137,13 @@ describe("the carry's file", () => {
   });
 });
 
+it("is not written under a state root that was removed, which stays absent", () => {
+  const at = where();
+  fs.rmSync(at.stateDir, { recursive: true });
+  expect(() => writeCarry(at, "s", copyCarry(SESSION), CUT)).toThrow(/ENOENT/);
+  expect(fs.existsSync(at.stateDir)).toBe(false);
+});
+
 describe("dropping a workspace's carries", () => {
   it("removes every one and says how many", () => {
     const at = where();

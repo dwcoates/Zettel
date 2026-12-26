@@ -24,6 +24,7 @@ import {
   type VendorChildExit,
 } from "../../src/sdk/real-query.js";
 import { LANDING_REL_PATHS, LEAD_PRESCRIPTION_REL_PATH, metapromptPath, readLandingSection, standingSection, workspaceSection, type MetapromptSource } from "../../src/metaprompt.js";
+import { holderPlace } from "../../src/sdk/held-child.js";
 import { zettelHooks } from "../../src/sdk/zettel-hooks.js";
 import { VendorCallsForbiddenError } from "../../src/vendor-guard.js";
 
@@ -908,7 +909,7 @@ describe("the options' choice between the stderr callback and the spawner", () =
     // Arrange: a command that cannot run, so no holder is spawned.
     const held: unknown[] = [];
     const options = realQueryOptions(
-      spec({ onChildExit: () => undefined, heldChild: { source: { kind: "spawn", place: { dir: testTempDir("held-"), workspace: "w" }, record: () => undefined }, onHeld: (child) => held.push(child) } }),
+      spec({ onChildExit: () => undefined, heldChild: { source: { kind: "spawn", place: holderPlace(testTempDir("held-"), "w"), record: () => undefined }, onHeld: (child) => held.push(child) } }),
       NO_SERVERS,
     );
 
