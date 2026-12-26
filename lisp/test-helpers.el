@@ -780,8 +780,11 @@ PRIMITIVES are those the load redefined, as (NAME . PRIMITIVE).
 Signals when the loaded state names this process's temp root somewhere
 `zettel-workspace-test--adopt-image' would not move.
 
-The log files this process proved are forgotten first.  Each was proven by its
-inode, and the process adopting the image writes files of its own."
+What this process holds of its own log files is let go of first: the records
+a later one could repeat, whose counts are written, then the files it proved.
+Each was proven by its inode, and the process adopting the image writes files
+of its own."
+  (zettel-workspace-log-repeats-flush-all)
   (clrhash zettel-workspace--log-files-taken-up)
   (pcase-let ((`(,movable . ,stuck)
                (zettel-workspace-test--root-references zettel-workspace-test--temp-root)))
