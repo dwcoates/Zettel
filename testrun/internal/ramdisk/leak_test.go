@@ -1,6 +1,7 @@
 package ramdisk
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"zettel/testrun/internal/proctable"
+	"zettel/testrun/internal/seats"
 	"zettel/testrun/reap"
 )
 
@@ -463,6 +465,67 @@ func TestHostSnapshot(t *testing.T) {
 			// Assert
 			if !strings.HasPrefix(got, tc.want) {
 				t.Fatalf("snapshot =\n%q\nwant it to start\n%q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestSetupOfACutRunJudgesNothing(t *testing.T) {
+	cases := []struct {
+		name string
+		// cutAt is the call during which the run is cut; empty cuts it before
+		// Setup. The call then fails, as one the cut's reap killed does.
+		cutAt string
+		// late makes cutAt a probe that missed its bound first.
+		late      bool
+		wantCalls []string
+	}{
+		{name: "cut before the check asks nothing"},
+		{name: "cut under diskutil list", cutAt: "diskutil list", wantCalls: []string{"diskutil list"}},
+		{name: "cut under hdiutil info", cutAt: "hdiutil info", wantCalls: []string{"diskutil list", "hdiutil info"}},
+		{name: "cut under a probe past its bound", cutAt: "diskutil list", late: true, wantCalls: []string{"diskutil list", "sysctl -n vm.loadavg"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			h := &fakeHost{}
+			m := newManager(t, h)
+			cut := make(chan struct{})
+			m.Cut = cut
+			if tc.cutAt == "" {
+				close(cut)
+			}
+			watch := m.Watch
+			m.Watch = func(bound time.Duration, name string, args ...string) (string, <-chan Late, error) {
+				call := name + " " + strings.Join(args, " ")
+				if call != tc.cutAt {
+					return watch(bound, name, args...)
+				}
+				h.calls = append(h.calls, call)
+				close(cut)
+				killed := errors.New(call + ": signal: killed")
+				if !tc.late {
+					return "", nil, killed
+				}
+				late := make(chan Late, 1)
+				late <- Late{Err: killed}
+				return "", late, unansweredError(bound, name, args, context.DeadlineExceeded)
+			}
+
+			// Act
+			v, trouble, err := m.Setup(16)
+
+			// Assert
+			if v != nil || trouble != nil || !errors.Is(err, seats.ErrCut) {
+				t.Fatalf("Setup() = %v, %v, %v; want seats.ErrCut alone", v, trouble, err)
+			}
+			if !slices.Equal(h.calls, tc.wantCalls) {
+				t.Fatalf("calls = %q, want %q", h.calls, tc.wantCalls)
+			}
+			for _, line := range m.Log.(*fakeLog).snapshot() {
+				if strings.Contains(line, "never answered") || strings.Contains(line, "did not answer") {
+					t.Fatalf("log line %q blames the disk manager for a cut run", line)
+				}
 			}
 		})
 	}

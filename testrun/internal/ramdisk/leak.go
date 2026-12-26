@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"zettel/testrun/internal/seats"
 )
 
 // Leak is one attached RAM disk this runner made that no live run's record
@@ -205,6 +207,10 @@ func (m Manager) probe(t *Trouble, bound time.Duration, name string, args ...str
 	call := name + " " + strings.Join(args, " ")
 	m.readHost(t, fmt.Sprintf("the disk manager had not answered %s within %s, so it is waited for to its own answer", call, bound))
 	outcome := <-late
+	if outcome.Err != nil && m.cut() {
+		m.Log.Infof("RAM disk check at %s: %s ended after %s in a run that was cut, whose reap kills it, so it says nothing about the disk manager: %v", stamp(t.At), call, outcome.Took, outcome.Err)
+		return "", outcome.Took, outcome.Err
+	}
 	if outcome.Err != nil {
 		m.Log.Infof("RAM disk check at %s: the disk manager never answered %s, which failed after %s: %v", stamp(t.At), call, outcome.Took, outcome.Err)
 		return "", outcome.Took, outcome.Err
@@ -263,10 +269,26 @@ func probeLine(name string, err error, took time.Duration) string {
 // whose holder is stuck forbids any attach, or the error of an acquire that
 // failed otherwise. With either of the latter the run's root goes on the
 // disk.
+//
+// A CUT RUN JUDGES NOTHING: its reap kills the probe in flight, and a killed
+// probe read as a silent disk manager refused the disk and opened an
+// investigation of a healthy host (2026-12-26, run 48248: `diskutil list`
+// stopped and killed by the run's own reap). It answers seats.ErrCut. The cut
+// closes Manager.Cut before its reap starts (life.Runner.Cut), so every probe
+// the reap killed is seen as cut.
 func (m Manager) Setup(sizeMiB int) (*Volume, *Trouble, error) {
 	t := &Trouble{At: m.Now()}
+	if m.cut() {
+		return nil, nil, seats.ErrCut
+	}
 	t.List, t.ListTook, t.ListErr = m.probe(t, ListBound, "diskutil", "list")
+	if m.cut() {
+		return nil, nil, seats.ErrCut
+	}
 	t.Info, t.InfoTook, t.InfoErr = m.probe(t, InfoBound, "hdiutil", "info")
+	if m.cut() {
+		return nil, nil, seats.ErrCut
+	}
 	m.Log.Infof("RAM disk check at %s: %s; %s", stamp(t.At), probeLine("diskutil list", t.ListErr, t.ListTook), probeLine("hdiutil info", t.InfoErr, t.InfoTook))
 	if !t.Answered() {
 		m.readHost(t, "the disk manager did not answer")
@@ -296,6 +318,16 @@ func (m Manager) Setup(sizeMiB int) (*Volume, *Trouble, error) {
 		return nil, t, nil
 	}
 	return v, nil, err
+}
+
+// cut says whether the run was cut (Manager.Cut); a nil Cut never is.
+func (m Manager) cut() bool {
+	select {
+	case <-m.Cut:
+		return true
+	default:
+		return false
+	}
 }
 
 // HostBound is how long the read of the host's load (`sysctl`) may run when a

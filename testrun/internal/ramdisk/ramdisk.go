@@ -150,6 +150,22 @@ func Unreaped(r Runner, shield func(func())) Runner {
 // combined output.
 type BoundedRunner func(bound time.Duration, name string, args ...string) (string, error)
 
+// Shielded is m with its disk commands (Run) and its bounded reads (Probe)
+// inside shield (life.Runner.Unreaped). A read is shielded as well as a change:
+// the cut's reap killing an `hdiutil info` leaves an attach's cleanup or a
+// release unable to find the disk it must detach. A read holds a reap for at
+// most its own short bound. Watch is not shielded: it may run to CommandBound,
+// and Setup discards what a cut run's probe answers.
+func (m Manager) Shielded(shield func(func())) Manager {
+	m.Run = Unreaped(m.Run, shield)
+	probe := m.Probe
+	m.Probe = func(bound time.Duration, name string, args ...string) (out string, err error) {
+		shield(func() { out, err = probe(bound, name, args...) })
+		return out, err
+	}
+	return m
+}
+
 // Logger is the run's log: testrun's run.Log.
 type Logger interface {
 	Infof(format string, args ...any)
