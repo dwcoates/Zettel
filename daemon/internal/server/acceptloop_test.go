@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"zettel/logging/clock/clocktest"
+
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/hostshortage"
 )
@@ -204,22 +206,14 @@ func TestCloseEndsTheWaitBeforeARetry(t *testing.T) {
 	// Arrange.
 	inner := &scriptedListener{answers: []error{acceptError(syscall.ENFILE)}}
 	l := RetryAccept(inner, dlog.NewTestLogger()).(*retryAccept)
-	waiting := make(chan time.Duration, 1)
-	l.after = func(d time.Duration) <-chan time.Time {
-		waiting <- d
-		return nil // a wait that never runs out
-	}
+	clk := clocktest.NewFake(t, time.Time{}) // never advanced: the wait never runs out
+	l.clock = clk
 	accepted := make(chan error, 1)
 	go func() {
 		_, err := l.Accept()
 		accepted <- err
 	}()
-	var waited time.Duration
-	select {
-	case waited = <-waiting:
-	case <-time.After(guardBound):
-		t.Fatal("the failed accept never waited before its retry")
-	}
+	waited := clk.NextAsked()
 
 	// Act.
 	closeErr := l.Close()

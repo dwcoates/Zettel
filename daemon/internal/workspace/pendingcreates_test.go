@@ -7,9 +7,10 @@ import (
 	"reflect"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 	"time"
+
+	"zettel/logging/clock/clocktest"
 
 	"google.golang.org/protobuf/proto"
 
@@ -1370,30 +1371,11 @@ func TestAHeldRequestKeepsItsTranscriptFork(t *testing.T) {
 	}
 }
 
-// heldClock is a clock the test moves by hand while a create is held; the
-// create's goroutine reads it too.
-type heldClock struct {
-	mu sync.Mutex
-	at time.Time
-}
-
-func (c *heldClock) now() time.Time {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.at
-}
-
-func (c *heldClock) advance(d time.Duration) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.at = c.at.Add(d)
-}
-
 // clockByHand makes f's verbs read a clock the test moves, and answers it.
-func clockByHand(t *testing.T, f *fixture) *heldClock {
+func clockByHand(t *testing.T, f *fixture) *clocktest.Fake {
 	t.Helper()
-	c := &heldClock{at: fixedNow}
-	f.mutable(t).now = c.now
+	c := clocktest.NewFake(t, fixedNow)
+	f.mutable(t).now = c.Now
 	return c
 }
 
@@ -1402,13 +1384,13 @@ func TestAHeldCreatesWaitIsAStepOfItsOwn(t *testing.T) {
 		name string
 		// held arranges a create held for its reason, and answers its
 		// reporter and what ends the hold.
-		held       func(t *testing.T) (*fixture, *heldClock, *recordingProgress, func())
+		held       func(t *testing.T) (*fixture, *clocktest.Fake, *recordingProgress, func())
 		wantLabels string
 		wantStep   workspacesteps.Step
 	}{
 		{
 			name: "for the network",
-			held: func(t *testing.T) (*fixture, *heldClock, *recordingProgress, func()) {
+			held: func(t *testing.T) (*fixture, *clocktest.Fake, *recordingProgress, func()) {
 				f, spec := heldCreateFixture(t)
 				c := clockByHand(t, f)
 				_, rec := holdCreate(t, f, spec, "op-1")
@@ -1419,7 +1401,7 @@ func TestAHeldCreatesWaitIsAStepOfItsOwn(t *testing.T) {
 		},
 		{
 			name: "for its requester's turn",
-			held: func(t *testing.T) (*fixture, *heldClock, *recordingProgress, func()) {
+			held: func(t *testing.T) (*fixture, *clocktest.Fake, *recordingProgress, func()) {
 				f, parent, spec := selfForkFixture(t)
 				c := clockByHand(t, f)
 				_, rec := holdForTurn(t, f, spec, "op-1")
@@ -1431,7 +1413,7 @@ func TestAHeldCreatesWaitIsAStepOfItsOwn(t *testing.T) {
 		},
 		{
 			name: "taken up from an earlier daemon",
-			held: func(t *testing.T) (*fixture, *heldClock, *recordingProgress, func()) {
+			held: func(t *testing.T) (*fixture, *clocktest.Fake, *recordingProgress, func()) {
 				f, spec := heldCreateFixture(t)
 				c := clockByHand(t, f)
 				script(f, headlessAnswer{text: FixtureMintedName})
@@ -1457,7 +1439,7 @@ func TestAHeldCreatesWaitIsAStepOfItsOwn(t *testing.T) {
 			}
 
 			// Act.
-			c.advance(90 * time.Second)
+			c.Advance(90 * time.Second)
 			release()
 			<-rec.ended
 

@@ -88,12 +88,12 @@ func TestTestRedundancyFollowsARunAcrossDaemons(t *testing.T) {
 			watches: []redundancyWatch{{frames: []*zettelv1.WatchRedundancyResponse{watching(), watchFailed(unreachableService())}}, rest}, from: []uint64{3, 3}, want: exitSuccess},
 		{name: "a tests service lost after a watch that stood past the bound", frames: first, cut: cut,
 			watches: []redundancyWatch{
-				{stand: func(c *followClock) { c.advance(testsclient.UnwatchedBound) }, frames: []*zettelv1.WatchRedundancyResponse{watching(), watchFailed(unreachableService())}},
+				{stand: func(c *followClock) { c.at.Advance(testsclient.UnwatchedBound) }, frames: []*zettelv1.WatchRedundancyResponse{watching(), watchFailed(unreachableService())}},
 				rest,
 			}, from: []uint64{3, 3}, want: exitSuccess},
 		{name: "a tests service lost after a watch that told a line", frames: []*zettelv1.RunRedundancyResponse{startedAs("r1"), ran(1, "a")}, cut: cut,
 			watches: []redundancyWatch{
-				{stand: func(c *followClock) { c.advance(testsclient.UnwatchedBound - redundancyRetryPause) },
+				{stand: func(c *followClock) { c.at.Advance(testsclient.UnwatchedBound - redundancyRetryPause) },
 					frames: []*zettelv1.WatchRedundancyResponse{watching(), watchedLine(2, "b"), watchFailed(unreachableService())}},
 				rest,
 			}, from: []uint64{2, 3}, want: exitSuccess},
@@ -138,7 +138,7 @@ func TestTestRedundancyFollowsARunAcrossDaemons(t *testing.T) {
 func TestTestRedundancyGivesUpOnceNoDaemonServedTheRunForItsBound(t *testing.T) {
 	// Arrange: no daemon serves after the measurement's stream breaks.
 	daemon := &redundancyDaemon{frames: []*zettelv1.RunRedundancyResponse{startedAs("r1")}}
-	clock := &followClock{}
+	clock := newFollowClock(t)
 
 	// Act
 	code, _, errOut := runRedundancyFollow(t, context.Background(), daemon, clock,
@@ -148,7 +148,7 @@ func TestTestRedundancyGivesUpOnceNoDaemonServedTheRunForItsBound(t *testing.T) 
 	if code != exitFailure || !strings.Contains(errOut, "run r1 could not be watched again within 30s") || !strings.Contains(errOut, "no daemon is serving") {
 		t.Fatalf("exit %d, stderr %q; want it given up naming why", code, errOut)
 	}
-	if waited := clock.Now().Sub(time.Time{}); waited != testsclient.UnwatchedBound {
+	if waited := clock.at.Now().Sub(time.Time{}); waited != testsclient.UnwatchedBound {
 		t.Fatalf("tried for %s, want %s", waited, testsclient.UnwatchedBound)
 	}
 }
@@ -157,7 +157,7 @@ func TestTestRedundancyGivesUpOnATestsServiceThatStaysUnreachable(t *testing.T) 
 	// Arrange: every watch is taken, and none reaches the service.
 	daemon := &redundancyDaemon{frames: []*zettelv1.RunRedundancyResponse{startedAs("r1")},
 		always: &redundancyWatch{frames: []*zettelv1.WatchRedundancyResponse{watching(), watchFailed(unreachableService())}}}
-	clock := &followClock{}
+	clock := newFollowClock(t)
 
 	// Act
 	code, _, errOut := runRedundancyFollow(t, context.Background(), daemon, clock, nil, "report", "-in", "/m.json")
@@ -168,14 +168,14 @@ func TestTestRedundancyGivesUpOnATestsServiceThatStaysUnreachable(t *testing.T) 
 		!strings.Contains(errOut, "the test service is unavailable") || len(daemon.watched) != want {
 		t.Fatalf("exit %d, stderr %q, %d watches; want it given up after %d", code, errOut, len(daemon.watched), want)
 	}
-	if waited := clock.Now().Sub(time.Time{}); waited != testsclient.UnwatchedBound {
+	if waited := clock.at.Now().Sub(time.Time{}); waited != testsclient.UnwatchedBound {
 		t.Fatalf("tried for %s, want %s", waited, testsclient.UnwatchedBound)
 	}
 }
 
 func TestTestRedundancyEndsAWatchNoDaemonAnswersWithinItsBound(t *testing.T) {
 	// Arrange: a daemon takes the watch and never answers it.
-	clock := &followClock{}
+	clock := newFollowClock(t)
 	daemon := &redundancyDaemon{frames: []*zettelv1.RunRedundancyResponse{startedAs("r1")},
 		watches: []redundancyWatch{{hang: clock.expire}}}
 
@@ -195,7 +195,9 @@ func TestTestRedundancyEndedWhileItWaitsStopsFollowing(t *testing.T) {
 	daemon := &redundancyDaemon{frames: []*zettelv1.RunRedundancyResponse{startedAs("r1")}}
 
 	// Act
-	code, _, errOut := runRedundancyFollow(t, ctx, daemon, &followClock{onPause: cancel}, nil, "report", "-in", "/m.json")
+	cancelling := newFollowClock(t)
+	cancelling.onPause = cancel
+	code, _, errOut := runRedundancyFollow(t, ctx, daemon, cancelling, nil, "report", "-in", "/m.json")
 
 	// Assert
 	if code != exitFailure || !strings.Contains(errOut, "stopped following run r1") || len(daemon.watched) != 0 {

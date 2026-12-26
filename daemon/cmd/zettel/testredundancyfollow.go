@@ -125,8 +125,8 @@ func (f *redundancyFollow) watch(stateDir string, within time.Duration) (code in
 	f.c.dialAddress(address)
 	ctx, cancel := context.WithCancel(f.c.ctx)
 	defer cancel()
-	answered := f.c.deps.after(within, cancel)
-	defer answered()
+	bound := f.c.deps.scheduler.AfterFunc(within, cancel)
+	defer bound.Stop()
 	asked, taken := f.next, f.c.deps.now()
 	stream, err := openDaemonStream(ctx, f.c.client.WatchRedundancy,
 		&zettelv1.WatchRedundancyRequest{Run: &zettelv1.RedundancyRunId{Value: f.run}, FromLine: asked})
@@ -140,7 +140,7 @@ func (f *redundancyFollow) watch(stateDir string, within time.Duration) (code in
 		case *zettelv1.WatchRedundancyResponse_Watching:
 			// THE RUN MAY WRITE NOTHING FOR MINUTES: the watch has no bound
 			// once a daemon took it.
-			answered()
+			bound.Stop()
 			reached = true
 		case *zettelv1.WatchRedundancyResponse_Line:
 			if !f.line(frame.GetLine()) {

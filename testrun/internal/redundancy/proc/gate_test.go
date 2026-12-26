@@ -6,7 +6,9 @@ import (
 	"sync"
 	"testing"
 	"time"
+
 	"zettel/logging/clock"
+	"zettel/logging/clock/clocktest"
 )
 
 func TestParseLoadAvg(t *testing.T) {
@@ -31,27 +33,6 @@ func TestParseLoadAvg(t *testing.T) {
 	}
 }
 
-// still is a clock moved by hand; waiting on it moves it by the wait.
-type still struct {
-	mu  sync.Mutex
-	now time.Time
-}
-
-func (c *still) Now() time.Time {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.now
-}
-
-func (c *still) After(d time.Duration) <-chan time.Time {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.now = c.now.Add(d)
-	ch := make(chan time.Time, 1)
-	ch <- c.now
-	return ch
-}
-
 type noLog struct{}
 
 func (noLog) Infof(string, ...any)  {}
@@ -70,7 +51,7 @@ func watch(clock clock.Clock, loads ...string) (*Watch, *int) {
 
 func TestOneReadingOfTheLoadServesEveryWorker(t *testing.T) {
 	// Arrange
-	clock := &still{now: time.Unix(1000, 0)}
+	clock := clocktest.NewElapsing(t, time.Unix(1000, 0))
 	w, reads := watch(clock, "1.0")
 	pass := func() {
 		var wg sync.WaitGroup
@@ -112,7 +93,7 @@ func TestAWatchWaitsWhileTheHostIsLoaded(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
-			w, reads := watch(&still{now: time.Unix(1000, 0)}, tc.loads...)
+			w, reads := watch(clocktest.NewElapsing(t, time.Unix(1000, 0)), tc.loads...)
 
 			// Act
 			err := w.Await(context.Background(), "x")

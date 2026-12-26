@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/logging/clock"
 	"zettel/logging/clock/clocktest"
 )
 
@@ -41,14 +40,10 @@ type standbyFixture struct {
 	asked   int
 }
 
-func newStandbyFixture(t *testing.T, wrap func(clock.Scheduler) clock.Scheduler) *standbyFixture {
+func newStandbyFixture(t *testing.T) *standbyFixture {
 	f := &standbyFixture{clock: clocktest.NewFake(t, time.Unix(0, 0)), log: dlog.NewTestLogger()}
-	var sched clock.Scheduler = f.clock
-	if wrap != nil {
-		sched = wrap(sched)
-	}
 	f.Standby = NewStandby[string](StandbyConfig{
-		Op: "test.standby", Idle: standbyIdle, IdleReason: "idle", Clock: sched, Log: f.log,
+		Op: "test.standby", Idle: standbyIdle, IdleReason: "idle", Clock: f.clock, Log: f.log,
 		Prepare: func(configDir string) (Prepared, error) {
 			f.asked++
 			if f.refuse != nil {
@@ -131,7 +126,7 @@ func TestStandbyKeepsAtMostOneProcess(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			f := newStandbyFixture(t, nil)
+			f := newStandbyFixture(t)
 			for i, s := range tt.steps {
 				// Act
 				s.do(f)
@@ -148,7 +143,7 @@ func TestStandbyKeepsAtMostOneProcess(t *testing.T) {
 // TestStandbyStartsItsProcessOnTheRootNamed pins whose account is billed.
 func TestStandbyStartsItsProcessOnTheRootNamed(t *testing.T) {
 	// Arrange
-	f := newStandbyFixture(t, nil)
+	f := newStandbyFixture(t)
 
 	// Act
 	f.Start("a", "/work-root", nil)
@@ -163,7 +158,7 @@ func TestStandbyStartsItsProcessOnTheRootNamed(t *testing.T) {
 // that was already running when its process was taken.
 func TestAStandbyBoundThatFiresLateLeavesTheNextProcess(t *testing.T) {
 	// Arrange
-	f := newStandbyFixture(t, nil)
+	f := newStandbyFixture(t)
 	f.Start("a", "r", nil)
 	first := f.held
 	f.Take()
@@ -184,7 +179,7 @@ func TestAStandbyBoundThatFiresLateLeavesTheNextProcess(t *testing.T) {
 // owner tries again.
 func TestAStandbyProcessThatDiesWaitingIsNotReplacedForItsOwner(t *testing.T) {
 	// Arrange
-	f := newStandbyFixture(t, nil)
+	f := newStandbyFixture(t)
 	f.Start("a", "r", nil)
 	w := f.held
 
@@ -201,43 +196,18 @@ func TestAStandbyProcessThatDiesWaitingIsNotReplacedForItsOwner(t *testing.T) {
 	}
 }
 
-// stopSignal is a scheduler whose timers say when they are stopped.
-type stopSignal struct {
-	clock.Scheduler
-	stopped chan struct{}
-}
-
-func (s stopSignal) AfterFunc(d time.Duration, f func()) clock.Callback {
-	return signaledTimer{Callback: s.Scheduler.AfterFunc(d, f), stopped: s.stopped}
-}
-
-type signaledTimer struct {
-	clock.Callback
-	stopped chan struct{}
-}
-
-func (t signaledTimer) Stop() bool {
-	close(t.stopped)
-	return t.Callback.Stop()
-}
-
 // TestAStandbyProcessThatDiesWaitingLeavesTheSlot pins that the end is watched
 // for.
 func TestAStandbyProcessThatDiesWaitingLeavesTheSlot(t *testing.T) {
 	// Arrange: the slot's emptying stops its idle clock, which the test awaits.
-	stopped := make(chan struct{})
-	f := newStandbyFixture(t, func(s clock.Scheduler) clock.Scheduler { return stopSignal{Scheduler: s, stopped: stopped} })
+	f := newStandbyFixture(t)
 	f.Start("a", "r", nil)
 
 	// Act
 	f.started[0].die()
 
 	// Assert
-	select {
-	case <-stopped:
-	case <-time.After(5 * time.Second):
-		t.Fatal("the ended process still holds the slot after 5s")
-	}
+	f.clock.AwaitStopped()
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.held != nil || f.failed == nil || *f.failed != "a" {
@@ -270,7 +240,7 @@ func TestAStandbyRecordsWhatBecameOfItsProcess(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			f := newStandbyFixture(t, nil)
+			f := newStandbyFixture(t)
 			f.refuse = tt.refuse
 
 			// Act

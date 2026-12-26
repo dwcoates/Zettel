@@ -9,9 +9,10 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 	"time"
+
+	"zettel/logging/clock/clocktest"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
@@ -87,58 +88,38 @@ func (d *redundancyDaemon) WatchRedundancy(ctx context.Context, req *connect.Req
 	return w.cut
 }
 
-// followClock is the follow's clock: a pause passes at once, moving now on by
-// its length, and a watch's bound passes only when the test expires it.
+// followClock is the follow's clocks: a pause passes at once, moving at on by
+// its length, and a watch's bound, armed on bounds, passes only when the test
+// expires it.
 type followClock struct {
-	mu    sync.Mutex
-	now   time.Time
-	bound func()
+	at, bounds *clocktest.Fake
 	// onPause, when set, runs during each pause.
 	onPause func()
 }
 
-func (c *followClock) Now() time.Time {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.now
+func newFollowClock(t *testing.T) *followClock {
+	return &followClock{at: clocktest.NewFake(t, time.Time{}), bounds: clocktest.NewFake(t, time.Time{})}
 }
 
 func (c *followClock) pause(ctx context.Context, d time.Duration) error {
-	c.advance(d)
+	c.at.Advance(d)
 	if c.onPause != nil {
 		c.onPause()
 	}
 	return ctx.Err()
 }
 
-func (c *followClock) after(_ time.Duration, f func()) func() {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.bound = f
-	return func() {}
-}
-
-// advance moves now on by D.
-func (c *followClock) advance(d time.Duration) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.now = c.now.Add(d)
-}
-
 // expire passes the standing watch's bound, its window gone by.
 func (c *followClock) expire() {
-	c.mu.Lock()
-	c.now = c.now.Add(testsclient.UnwatchedBound)
-	f := c.bound
-	c.mu.Unlock()
-	f()
+	c.at.Advance(testsclient.UnwatchedBound)
+	c.bounds.Advance(testsclient.UnwatchedBound)
 }
 
 // runRedundancyCLI runs `zettel test redundancy ARGS` against DAEMON
 // from /wt/caller/src.
 func runRedundancyCLI(t *testing.T, daemon *redundancyDaemon, args ...string) (int, string, string) {
 	t.Helper()
-	return runRedundancyFollow(t, context.Background(), daemon, &followClock{}, nil, args...)
+	return runRedundancyFollow(t, context.Background(), daemon, newFollowClock(t), nil, args...)
 }
 
 // runRedundancyFollow is runRedundancyCLI on CTX and CLOCK; SERVING, when
@@ -160,9 +141,9 @@ func runRedundancyFollow(t *testing.T, ctx context.Context, daemon *redundancyDa
 		client: func(string, ...connect.ClientOption) zettelv1connect.ZettelClient {
 			return zettelv1connect.NewZettelClient(http.DefaultClient, server.URL)
 		},
-		now:   clock.Now,
-		pause: clock.pause,
-		after: clock.after,
+		now:       clock.at.Now,
+		pause:     clock.pause,
+		scheduler: clock.bounds,
 	})
 	code := runNoun(ctx, testNoun, append([]string{"redundancy"}, args...), deps, &out, &errOut)
 	return code, out.String(), errOut.String()

@@ -11,10 +11,11 @@ import (
 	"runtime"
 	"slices"
 	"strings"
-	"sync"
 	"syscall"
 	"testing"
 	"time"
+
+	"zettel/logging/clock/clocktest"
 
 	sharedlogging "zettel/logging"
 	"zettel/logging/childgroup"
@@ -547,62 +548,11 @@ func TestOpenPrunesAnEndedRunPastItsRetention(t *testing.T) {
 // clock passes it, so its size is only what the end records.
 const bound = 30 * time.Second
 
-// timers stands in for the registry's clock of a no-watcher bound: each arming
-// is kept, and passes only when the test fires it.
-type timers struct {
-	mu    sync.Mutex
-	armed []*timer
-}
-
-type timer struct {
-	d         time.Duration
-	f         func()
-	cancelled bool
-}
-
-func (h *harness) fakeTimers() *timers {
-	c := &timers{}
-	h.reg.after = c.after
+// fakeTimers puts h's registry on a clock the test moves.
+func (h *harness) fakeTimers() *clocktest.Fake {
+	c := clocktest.NewFake(h.t, h.now)
+	h.reg.scheduler = c
 	return c
-}
-
-func (c *timers) after(d time.Duration, f func()) func() {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	armed := &timer{d: d, f: f}
-	c.armed = append(c.armed, armed)
-	return func() {
-		c.mu.Lock()
-		defer c.mu.Unlock()
-		armed.cancelled = true
-	}
-}
-
-// fire passes every arming of D not yet cancelled.
-func (c *timers) fire(d time.Duration) {
-	for _, t := range c.all() {
-		if t.d == d && !t.cancelled {
-			t.f()
-		}
-	}
-}
-
-func (c *timers) all() []timer {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	out := make([]timer, len(c.armed))
-	for i, t := range c.armed {
-		out[i] = *t
-	}
-	return out
-}
-
-// fireAll passes every arming, cancelled ones too: a timer may fire as its
-// cancel lands.
-func (c *timers) fireAll() {
-	for _, t := range c.all() {
-		t.f()
-	}
 }
 
 func (h *harness) startBounded(script string, d time.Duration) string {
@@ -660,12 +610,12 @@ func TestARunNobodyWatchesWithinItsBoundIsAskedToEndThenKilled(t *testing.T) {
 			if err := await(t, release, "the run to set its trap"); err != nil {
 				t.Fatal(err)
 			}
-			armed := clock.all()
+			armed := clock.Asked()
 
 			// Act
-			clock.fire(bound)
+			clock.Advance(bound)
 			if tt.grace {
-				clock.fire(unwatchedKillGrace)
+				clock.Advance(unwatchedKillGrace)
 			}
 
 			// Assert
@@ -680,7 +630,7 @@ func TestARunNobodyWatchesWithinItsBoundIsAskedToEndThenKilled(t *testing.T) {
 			if !tt.grace && !slices.Contains(lines(got), "cleaned") {
 				t.Fatalf("lines = %v, want what it wrote as it ended", lines(got))
 			}
-			if len(armed) != 1 || armed[0].d != bound {
+			if len(armed) != 1 || armed[0] != bound {
 				t.Fatalf("armed = %+v, want the bound counting from the start", armed)
 			}
 			if !strings.Contains(h.log.String(), "told a run nobody watched within its bound to end") {
@@ -702,12 +652,12 @@ func TestAWatcherBackWithinTheBoundKeepsTheRun(t *testing.T) {
 	await(t, seen, "the first watcher's line")
 	leave()
 	h.await(done, "the first watcher to leave")
-	armedOnLeaving := len(clock.all())
+	armedOnLeaving := len(clock.Asked())
 	seen, done = h.attach(context.Background(), id)
 	await(t, seen, "the second watcher's line")
 
 	// Act: every arming fires late, as one racing an arrival does.
-	clock.fireAll()
+	clock.RunStopped()
 	release(t, gate)
 
 	// Assert
@@ -737,8 +687,8 @@ func TestTheBoundDoesNotCountWhileAnotherWatcherStays(t *testing.T) {
 	h.await(done, "the leaving watcher")
 
 	// Assert
-	armed := clock.all()
-	if len(armed) != 1 || !armed[0].cancelled {
+	armed := clock.Asked()
+	if len(armed) != 1 || len(clock.Armed()) != 0 {
 		t.Fatalf("armed = %+v, want only the start's arming, cancelled by the first watcher", armed)
 	}
 	release(t, gate)
@@ -760,7 +710,7 @@ func TestARunWithNoBoundIsNeverStoppedForGoingUnwatched(t *testing.T) {
 	h.await(done, "the watcher to leave")
 
 	// Assert
-	if armed := clock.all(); len(armed) != 0 {
+	if armed := clock.Asked(); len(armed) != 0 {
 		t.Fatalf("armed = %+v, want no bound counting", armed)
 	}
 	release(t, gate)
@@ -779,7 +729,7 @@ func TestAnEndedRunIsLeftAloneByItsBound(t *testing.T) {
 	}
 
 	// Act
-	clock.fireAll()
+	clock.RunStopped()
 
 	// Assert
 	got, err := h.watch(context.Background(), id, 0)
@@ -810,7 +760,7 @@ func TestARunWhoseCommandExitedEndsAsItExitedWhenItsBoundPasses(t *testing.T) {
 	}
 
 	// Act
-	clock.fireAll()
+	clock.Advance(bound)
 
 	// Assert
 	got, err := h.watch(context.Background(), id, 0)
@@ -828,8 +778,8 @@ func TestAnUnwatchedRunThatCannotBeSignalledIsAnError(t *testing.T) {
 	id := h.startBounded("read x < "+fifo(t), bound)
 
 	// Act
-	clock.fire(bound)
-	clock.fire(unwatchedKillGrace)
+	clock.Advance(bound)
+	clock.Advance(unwatchedKillGrace)
 
 	// Assert
 	got, err := h.watch(context.Background(), id, 0)
@@ -851,12 +801,12 @@ func TestAnUnwatchedRunThatCannotBeKilledIsTriedAgainAndEndsAsItReallyDoes(t *te
 	id := h.startBounded("read x < "+gate, bound)
 
 	// Act
-	clock.fire(bound)
-	clock.fire(unwatchedKillGrace)
+	clock.Advance(bound)
+	clock.Advance(unwatchedKillGrace)
 
 	// Assert
-	armed := clock.all()
-	if len(armed) != 3 || armed[2].d != bound || armed[2].cancelled {
+	armed := clock.Asked()
+	if len(armed) != 3 || armed[2] != bound || !slices.Equal(clock.Armed(), []time.Duration{bound}) {
 		t.Fatalf("armed = %+v, want the bound counting again", armed)
 	}
 	release(t, gate)
@@ -906,10 +856,10 @@ func TestOpenAsksALeftoverRunWithABoundToEndThenKillsIt(t *testing.T) {
 	}
 
 	// Act: opened on the fake clock, so its kill passes only when fired.
-	clock := &timers{}
+	clock := clocktest.NewFake(t, h.now)
 	reg := &Registry{root: h.root, log: h.logger(), clock: func() time.Time { return h.now },
 		killGroup: childgroup.KillGroup, termGroup: terminateGroup, live: map[string]*run{}}
-	reg.after = clock.after
+	reg.scheduler = clock
 	reg.settleLeftover("old")
 
 	// Assert
@@ -918,23 +868,24 @@ func TestOpenAsksALeftoverRunWithABoundToEndThenKillsIt(t *testing.T) {
 	if !errors.As(waitErr, &exit) || exit.ExitCode() != 7 {
 		t.Fatalf("the leftover's wait = %v, want it to end on its SIGTERM", waitErr)
 	}
-	armed := clock.all()
-	if len(armed) != 1 || armed[0].d != unwatchedKillGrace {
+	armed := clock.Asked()
+	if len(armed) != 1 || armed[0] != unwatchedKillGrace {
 		t.Fatalf("armed = %+v, want the kill after its grace", armed)
 	}
-	clock.fireAll()
+	clock.Advance(unwatchedKillGrace)
 	if strings.Contains(h.log.String(), "could not be killed") {
 		t.Fatalf("log = %s, want a gone group's kill to be no error", h.log.String())
 	}
 }
 
 func TestAfterFuncRunsItsFunctionOnceItsDurationPasses(t *testing.T) {
-	// Arrange
+	// Arrange: the registry as it opens, on the clock it opens with.
+	h := newHarness(t)
 	ran := make(chan struct{})
 
 	// Act
-	cancel := afterFunc(time.Nanosecond, func() { close(ran) })
-	defer cancel()
+	armed := h.reg.scheduler.AfterFunc(time.Nanosecond, func() { close(ran) })
+	defer armed.Stop()
 
 	// Assert
 	await(t, ran, "the function to run")

@@ -4,6 +4,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"zettel/logging/clock/clocktest"
 )
 
 // recorded is one observation a test's recorder took.
@@ -18,30 +20,24 @@ func (f *fakeRecorder) ObservePromptStage(stage Stage, took time.Duration) {
 	f.got = append(f.got, recorded{stage, took})
 }
 
-// clock answers a time that each step advances.
-type clock struct{ at time.Time }
-
-func (c *clock) now() time.Time          { return c.at }
-func (c *clock) advance(d time.Duration) { c.at = c.at.Add(d) }
-
 func TestAnsweredRecordsThePromptsStages(t *testing.T) {
 	const ms = time.Millisecond
 	// step is time passing and what the submission then does.
-	type step func(*clock, *Timer)
+	type step func(*clocktest.Fake, *Timer)
 	lap := func(after time.Duration, ends Stage) step {
-		return func(c *clock, timer *Timer) {
-			c.advance(after)
+		return func(c *clocktest.Fake, timer *Timer) {
+			c.Advance(after)
 			timer.Lap(ends)
 		}
 	}
 	// others is OWN of the submission's own work, then TOOK of the others'.
 	others := func(own, took time.Duration) step {
-		return func(c *clock, timer *Timer) {
-			c.advance(own)
-			timer.ForOthers(func() { c.advance(took) })
+		return func(c *clocktest.Fake, timer *Timer) {
+			c.Advance(own)
+			timer.ForOthers(func() { c.Advance(took) })
 		}
 	}
-	drop := func(_ *clock, timer *Timer) { timer.Drop() }
+	drop := func(_ *clocktest.Fake, timer *Timer) { timer.Drop() }
 	cases := []struct {
 		name  string
 		steps []step
@@ -81,13 +77,13 @@ func TestAnsweredRecordsThePromptsStages(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
-			c := &clock{at: time.Unix(1000, 0)}
+			c := clocktest.NewFake(t, time.Unix(1000, 0))
 			rec := &fakeRecorder{}
-			timer := Start(rec, c.now)
+			timer := Start(rec, c.Now)
 			for _, take := range tc.steps {
 				take(c, timer)
 			}
-			c.advance(7 * ms)
+			c.Advance(7 * ms)
 
 			// Act
 			timer.Answered()
@@ -103,7 +99,7 @@ func TestAnsweredRecordsThePromptsStages(t *testing.T) {
 			for _, r := range rec.got {
 				sum += r.took
 			}
-			if whole := c.at.Sub(time.Unix(1000, 0)); sum != whole {
+			if whole := c.Now().Sub(time.Unix(1000, 0)); sum != whole {
 				t.Fatalf("the stages add up to %v, want the whole submission's %v", sum, whole)
 			}
 		})
@@ -113,7 +109,7 @@ func TestAnsweredRecordsThePromptsStages(t *testing.T) {
 func TestLapRecordsNothingBeforeTheAnswer(t *testing.T) {
 	// Arrange
 	rec := &fakeRecorder{}
-	timer := Start(rec, (&clock{}).now)
+	timer := Start(rec, clocktest.NewFake(t, time.Time{}).Now)
 
 	// Act
 	timer.Lap(Prepare)

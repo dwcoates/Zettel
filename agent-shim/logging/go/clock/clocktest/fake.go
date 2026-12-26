@@ -375,6 +375,27 @@ func (f *Fake) RunStopped() {
 	}
 }
 
+// AwaitStopped blocks until a callback stands stopped that no RunStopped has
+// run: the code under test, on a goroutine of its own, has let its wait go. It
+// fails the test when none is within its bound.
+func (f *Fake) AwaitStopped() {
+	f.t.Helper()
+	if waits, ok := f.awaitStopped(f.armBound); !ok {
+		f.t.Fatalf("clocktest: no callback was stopped within %s; armed: %s", f.armBound, waits)
+	}
+}
+
+// awaitStopped is AwaitStopped with its bound, answering what is armed when the
+// bound passed first.
+func (f *Fake) awaitStopped(bound time.Duration) (string, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !f.await(bound, func() bool { return len(f.stopped) > 0 }) {
+		return f.describe(), false
+	}
+	return "", true
+}
+
 // Asked is the length of every wait asked for so far, in order, whether it is
 // still armed, ended or stopped.
 func (f *Fake) Asked() []time.Duration {
@@ -578,6 +599,7 @@ func (c callback) Stop() bool {
 		return false
 	}
 	c.f.stopped = append(c.f.stopped, c.w.run)
+	c.f.changed.Broadcast()
 	return true
 }
 

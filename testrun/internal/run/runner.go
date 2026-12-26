@@ -904,11 +904,11 @@ func (r *Runner) await(s Spec, deadline time.Time, p Process, out *bytes.Buffer,
 	repoll := func() {
 		if watched {
 			next = next.Add(IdlePoll)
-			poll = r.until(next)
+			poll = r.Clock.After(r.until(next))
 		}
 	}
 	repoll()
-	limit := r.until(deadline)
+	limit := r.Clock.After(r.until(deadline))
 	hard := deadline.Add(time.Duration(HardWallFactor-1) * s.Bound)
 	lim := limitWatch{r: r, s: s}
 	for {
@@ -934,14 +934,12 @@ func (r *Runner) await(s Spec, deadline time.Time, p Process, out *bytes.Buffer,
 		if deadline.After(hard) {
 			deadline = hard
 		}
-		limit = r.until(deadline)
+		limit = r.Clock.After(r.until(deadline))
 	}
 }
 
-// until answers a channel that receives once AT has come, on the run's clock.
-func (r *Runner) until(at time.Time) <-chan time.Time {
-	return r.Clock.After(at.Sub(r.Clock.Now()))
-}
+// until is how long it is until AT on the run's clock.
+func (r *Runner) until(at time.Time) time.Duration { return at.Sub(r.Clock.Now()) }
 
 // killUnit ends unit S for REASON and answers it as timed out, unless WAITED
 // says it has just ended by itself, whose own end stands.

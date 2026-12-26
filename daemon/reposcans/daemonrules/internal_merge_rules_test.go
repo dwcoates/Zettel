@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
 	"zettel/daemon/reposcans/internal/repofiles"
 
 	"zettel/daemon/internal/prompts"
@@ -1000,7 +1001,7 @@ var (
 	// armsAWait is a use of the shared clock, or of the orchestrator's seam
 	// over it. No production code may wait on time any other way
 	// (reposcans.TestOnlyTheClockWaitsOnTime).
-	armsAWait = regexp.MustCompile(`\bclock\.[A-Z]|\.afterFunc\(`)
+	armsAWait = regexp.MustCompile(`\bclock\.[A-Z]|\bscheduler\.AfterFunc\(`)
 	// timerChannel is a timer's or a ticker's channel.
 	timerChannel = regexp.MustCompile(`\.C\b`)
 )
@@ -1009,7 +1010,7 @@ var (
 // one function hands to another is named apart from any arming of it.
 func armedWaits(t *testing.T, file sourcescan.File) []string {
 	t.Helper()
-	return placesOf(t, file.Replaced("clock.Timer", "handedTimer"), armsAWait)
+	return placesOf(t, file.Replaced("clock.Timer", "handedTimer").Replaced("clock.Callback", "handedCallback").Replaced("clock.Scheduler", "heldScheduler"), armsAWait)
 }
 
 // boundsWaitedByHand answers where FILE uses a timer's channel (placesOf)
@@ -1064,7 +1065,7 @@ func TestTheDrainRuleSeesEveryWait(t *testing.T) {
 			body:   "func pause() {\n\tawaitSliced(done, expired.C)\n}",
 			byHand: []string{pause}},
 		{name: "a callback armed through the seam",
-			body:  "func pause() {\n\to.afterFunc(bound, func() { close(late) })\n}",
+			body:  "func pause() {\n\to.scheduler.AfterFunc(bound, func() { close(late) })\n}",
 			armed: []string{pause}},
 		{name: "waits outside every declared function come after those inside one",
 			body:   "var early = func() {\n\t<-expired.C\n}\n\nfunc pause() {\n\t<-expired.C\n}",

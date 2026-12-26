@@ -1040,3 +1040,34 @@ func TestFakeElapseWhenLeavesContextsTickersAndCallbacksStanding(t *testing.T) {
 		t.Fatalf("ticked %v, ended %v, now %v; want all of it standing", ticked, ended(ctx), c.Now())
 	}
 }
+
+func TestFakeAwaitStoppedAwaitsACallbackStoppedOnAnotherGoroutine(t *testing.T) {
+	// Arrange.
+	c := NewFake(t, epoch)
+	timer := c.AfterFunc(time.Minute, func() {})
+	go timer.Stop()
+
+	// Act.
+	c.AwaitStopped()
+
+	// Assert.
+	if armed := c.Armed(); len(armed) != 0 {
+		t.Fatalf("armed = %v, want the stopped callback gone", armed)
+	}
+}
+
+func TestFakeAwaitStoppedFailsItsTestWhenNothingIsStopped(t *testing.T) {
+	// Arrange.
+	tb := fatals{TB: t, said: make(chan string, 1)}
+	c := NewFake(tb, epoch)
+	c.armBound = 0
+	c.AfterFunc(time.Minute, func() {})
+
+	// Act.
+	go c.AwaitStopped()
+
+	// Assert.
+	if said := <-tb.said; !strings.Contains(said, "no callback was stopped within") {
+		t.Fatalf("said = %q, want the missing stop named", said)
+	}
+}

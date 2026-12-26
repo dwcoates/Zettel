@@ -132,9 +132,8 @@ type Registry struct {
 	// termGroup sends a run's process group SIGTERM (terminateGroup); a test
 	// stands in for it.
 	termGroup func(pgid int) error
-	// after runs F once D has passed, answering a cancel (time.AfterFunc); a
-	// test stands in for it to pass a no-watcher bound when it says.
-	after func(d time.Duration, f func()) (cancel func())
+	// scheduler arms the no-watcher bound and its grace.
+	scheduler clock.Scheduler
 	// writeInput writes a run's input file (writePrivate); a test stands in for
 	// it to fail the write.
 	writeInput func(path string, body []byte) error
@@ -176,16 +175,16 @@ type run struct {
 // Open opens the registry at ROOT. Every run a previous life of the service
 // left running is killed and settled as lost, and every ended run past
 // Retention is pruned.
-func Open(root string, log *recordlog.Logger, clock func() time.Time) (*Registry, error) {
+func Open(root string, log *recordlog.Logger, now func() time.Time) (*Registry, error) {
 	const op = "tests.runs.open"
-	if root == "" || log == nil || clock == nil {
+	if root == "" || log == nil || now == nil {
 		panic("runs: Open needs a root, a logger and a clock")
 	}
 	if err := os.MkdirAll(root, 0o755); err != nil {
 		log.Error(op, "the run registry's root could not be made", recordlog.Context{"root": root, "cause": err.Error()})
 		return nil, err
 	}
-	r := &Registry{root: root, log: log, clock: clock, killGroup: childgroup.KillGroup, termGroup: terminateGroup, after: afterFunc, writeInput: writePrivate, live: map[string]*run{}}
+	r := &Registry{root: root, log: log, clock: now, killGroup: childgroup.KillGroup, termGroup: terminateGroup, scheduler: clock.System{}, writeInput: writePrivate, live: map[string]*run{}}
 	entries, err := os.ReadDir(root)
 	if err != nil {
 		log.Error(op, "the run registry's root could not be read", recordlog.Context{"root": root, "cause": err.Error()})
@@ -248,7 +247,7 @@ func (r *Registry) endLeftover(rec record, fields recordlog.Context) {
 		}
 		return
 	}
-	r.after(unwatchedKillGrace, kill)
+	r.scheduler.AfterFunc(unwatchedKillGrace, kill)
 }
 
 // Start starts SPEC and answers its id. A run whose command cannot be
@@ -454,7 +453,8 @@ func (r *Registry) arm(live *run) {
 	}
 	r.disarm(live)
 	armed := live.armed
-	live.disarm = r.after(live.bound, func() { r.expire(live, armed) })
+	bound := r.scheduler.AfterFunc(live.bound, func() { r.expire(live, armed) })
+	live.disarm = func() { bound.Stop() }
 }
 
 // disarm ends the count of LIVE's no-watcher bound. live.mu is held.
@@ -488,7 +488,8 @@ func (r *Registry) expire(live *run, armed uint64) {
 	} else {
 		r.log.Info(op, "told a run nobody watched within its bound to end", fields)
 	}
-	live.graceOver = r.after(unwatchedKillGrace, func() { r.killUnwatched(live) })
+	grace := r.scheduler.AfterFunc(unwatchedKillGrace, func() { r.killUnwatched(live) })
+	live.graceOver = func() { grace.Stop() }
 }
 
 // killUnwatched kills LIVE's group, its grace having passed. A kill that fails
@@ -691,12 +692,6 @@ func terminateGroup(pgid int) error {
 
 // writePrivate writes a run's input file, readable by the service alone.
 func writePrivate(path string, body []byte) error { return os.WriteFile(path, body, 0o600) }
-
-// afterFunc is the registry's clock of a no-watcher bound.
-func afterFunc(d time.Duration, f func()) func() {
-	t := clock.System{}.AfterFunc(d, f)
-	return func() { t.Stop() }
-}
 
 // writeJSON writes V to PATH through a temporary file and a rename, so a
 // reader never sees half of it.
