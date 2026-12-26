@@ -20,6 +20,7 @@ import (
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
 	"zettel/logging/clock"
 	"zettel/logging/clock/clocktest"
 
@@ -39,7 +40,6 @@ import (
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/lifecycle/remote"
 	"zettel/daemon/internal/opentabs"
-	"zettel/daemon/internal/resolve/topbar"
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/restarttiming/restarttimingtest"
 	"zettel/daemon/internal/sessionlock"
@@ -941,7 +941,7 @@ type fleetFixture struct {
 	// topbarGates is every cold-gate state the STRIP was handed, in order. A
 	// cold-gated workspace starts no session, so the topbar's own state is
 	// the only thing standing between the reader and a blank strip.
-	topbarGates []topbar.ColdGate
+	topbarGates []viewapi.TopbarColdGate
 	// topbarWindow is the context window the STRIP answers the gate's figure
 	// is measured against; the fixture starts it at the assumed 1,000,000.
 	topbarWindow int64
@@ -1931,7 +1931,7 @@ func TestStartStatesTheColdGateToTheTopbar(t *testing.T) {
 	}
 
 	// Assert.
-	want := []topbar.ColdGate{{Standing: true, ContextTokens: 120_000}}
+	want := []viewapi.TopbarColdGate{{Standing: true, ContextTokens: 120_000}}
 	if len(f.topbarGates) != len(want) || f.topbarGates[0] != want[0] {
 		t.Fatalf("topbar cold gates = %v, want %v", f.topbarGates, want)
 	}

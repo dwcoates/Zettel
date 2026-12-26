@@ -10,13 +10,13 @@ import (
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
 	"zettel/logging/logsite"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/topbar"
 )
 
 // opQueueBypass is the operation every queue-bypass record is filed under.
@@ -315,25 +315,25 @@ func (v *verbs) restateQueueBypass(ctx context.Context, log dlog.Logger, repo id
 
 // queueBypassChip resolves workspace RECORD's queue-bypass chip: offered only
 // to a personal account, held here, held by a sibling, or free.
-func (v *verbs) queueBypassChip(ctx context.Context, record workspacestate.Workspace) (topbar.QueueBypass, error) {
+func (v *verbs) queueBypassChip(ctx context.Context, record workspacestate.Workspace) (viewapi.QueueBypass, error) {
 	configDir, err := v.accountRoot(ctx, record)
 	if err != nil {
-		return topbar.QueueBypass{}, err
+		return viewapi.QueueBypass{}, err
 	}
 	return v.queueBypassChipOf(ctx, v.factsNow(nil), record, configDir)
 }
 
 // queueBypassChipOf is queueBypassChip for a caller that knows the root
 // CONFIGDIR the workspace spends as, reading its standing from FACTS.
-func (v *verbs) queueBypassChipOf(ctx context.Context, facts viewFacts, record workspacestate.Workspace, configDir string) (topbar.QueueBypass, error) {
+func (v *verbs) queueBypassChipOf(ctx context.Context, facts viewFacts, record workspacestate.Workspace, configDir string) (viewapi.QueueBypass, error) {
 	if v.deps.Accounts.IsMultiRepo(configDir) {
-		return topbar.QueueBypass{}, nil
+		return viewapi.QueueBypass{}, nil
 	}
 	standing, err := facts.queueBypass(ctx, record.ID)
 	if err != nil {
-		return topbar.QueueBypass{}, fmt.Errorf("read the queue bypass standing of %q: %w", record.ID, err)
+		return viewapi.QueueBypass{}, fmt.Errorf("read the queue bypass standing of %q: %w", record.ID, err)
 	}
-	chip := topbar.QueueBypass{Offered: true, Holds: standing.Holds}
+	chip := viewapi.QueueBypass{Offered: true, Holds: standing.Holds}
 	if !standing.Holds {
 		chip.Offers = []*frontendv1.TopbarQueueBypassContext{QueueBypassContextFullMain.Proto(), QueueBypassContextCompactedMain.Proto()}
 		// WHILE THE MODE IS NOT HELD, THE PARKED CONVERSATION IS THE BYPASS
@@ -345,7 +345,7 @@ func (v *verbs) queueBypassChipOf(ctx context.Context, facts viewFacts, record w
 	if standing.HeldBy != "" {
 		holder, err := facts.named(ctx, standing.HeldBy)
 		if err != nil {
-			return topbar.QueueBypass{}, fmt.Errorf("read the queue bypass holder %q: %w", standing.HeldBy, err)
+			return viewapi.QueueBypass{}, fmt.Errorf("read the queue bypass holder %q: %w", standing.HeldBy, err)
 		}
 		chip.HeldBy = holder.Name
 	}

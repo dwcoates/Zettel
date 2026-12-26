@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 
 	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/viewapi"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -17,7 +18,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/resolve/footer"
-	"zettel/daemon/internal/resolve/topbar"
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/shimclient"
 )
@@ -398,7 +398,7 @@ func (v *verbs) coldGateSettled(ctx context.Context, log dlog.Logger, ws ids.Wor
 		// AND THE STRIP STOPS SAYING IT TOO. The re-open starts a session, so
 		// the topbar's own session facts arrive on its heels and the full view
 		// returns; retiring the gate here is what lets them.
-		v.deps.Topbar.SetColdGate(ws, topbar.ColdGate{Standing: false})
+		v.deps.Topbar.SetColdGate(ws, viewapi.TopbarColdGate{Standing: false})
 		v.deps.ColdGateAnswers.CountColdGateAnswer(ws, choice, GateAnswerResumed)
 		log.Info(opColdGate, "answered the cold gate", dlog.Context{"choice": choice})
 		return ColdGateAnswerSettled{Outcome: GateAnswerResumed}

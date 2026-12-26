@@ -7,8 +7,8 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergeapi"
-	"zettel/daemon/internal/resolve/topbar"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
 )
 
 // THE PRODUCTION-CHECKS CHIP (topbar productionchecks.go) states the
@@ -36,16 +36,16 @@ func (v *verbs) readProductionStandings(ctx context.Context) (productionStanding
 
 // productionChecksOf resolves repository REPO's production-checks chip from
 // FACTS, the same for every workspace of it.
-func (v *verbs) productionChecksOf(ctx context.Context, facts viewFacts, repo ids.RepoID) (topbar.ProductionChecks, error) {
+func (v *verbs) productionChecksOf(ctx context.Context, facts viewFacts, repo ids.RepoID) (viewapi.ProductionChecks, error) {
 	standing := facts.production()[repo]
 	if !standing.On {
-		return topbar.ProductionChecks{}, nil
+		return viewapi.ProductionChecks{}, nil
 	}
-	chip := topbar.ProductionChecks{On: true, Paused: standing.Paused, Repository: repo, RepositoryDir: standing.Dir}
+	chip := viewapi.ProductionChecks{On: true, Paused: standing.Paused, Repository: repo, RepositoryDir: standing.Dir}
 	if standing.Lead != "" {
 		lead, err := facts.named(ctx, standing.Lead)
 		if err != nil {
-			return topbar.ProductionChecks{}, fmt.Errorf("read the repository lead %q's name: %w", standing.Lead, err)
+			return viewapi.ProductionChecks{}, fmt.Errorf("read the repository lead %q's name: %w", standing.Lead, err)
 		}
 		chip.Lead = lead.Name
 	}

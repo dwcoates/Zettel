@@ -21,6 +21,7 @@ import (
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	shimv1 "zettel/proto/shim/v1"
@@ -3580,7 +3581,7 @@ func (f *Fleet) raiseColdGate(ws ids.WorkspaceID, vendorSessionID string, cold *
 
 	standing := &frontendv1.FeedColdGateStanding{
 		ContextTokens: &frontendv1.FeedColdGateContextTokens{
-			Tokens: int64(cold.GetContextTokens()), WindowFill: topbar.WindowFill(int64(cold.GetContextTokens()), window)},
+			Tokens: int64(cold.GetContextTokens()), WindowFill: viewapi.WindowFill(int64(cold.GetContextTokens()), window)},
 		LastRequest: &frontendv1.FeedColdGateLastRequest{AtMs: cold.GetLastRequestAtMs()},
 		Model:       &frontendv1.FeedColdGateModel{Model: cold.GetRequestedModel()},
 		Compact:     menu,
@@ -3612,7 +3613,7 @@ func (f *Fleet) showRaisedGate(ws ids.WorkspaceID, gate coldGate, cold *conversa
 
 	f.publishColdGateRow(ws)
 	f.deps.Footer.SetColdGate(ws, footer.ColdGate{Standing: true})
-	f.deps.Topbar.SetColdGate(ws, topbar.ColdGate{
+	f.deps.Topbar.SetColdGate(ws, viewapi.TopbarColdGate{
 		Standing:      true,
 		ContextTokens: int64(cold.GetContextTokens()),
 	})
@@ -3634,7 +3635,7 @@ func (f *Fleet) showRaisedGate(ws ids.WorkspaceID, gate coldGate, cold *conversa
 func (f *Fleet) retireGateViews(ws ids.WorkspaceID, gate coldGate, reason string) {
 	f.deps.Feed.RetireRow(ws, rootFeed(), coldGateRowID(ws, gate.served.VendorSessionID))
 	f.deps.Footer.SetColdGate(ws, footer.ColdGate{Standing: false})
-	f.deps.Topbar.SetColdGate(ws, topbar.ColdGate{Standing: false})
+	f.deps.Topbar.SetColdGate(ws, viewapi.TopbarColdGate{Standing: false})
 	f.logTransition(ws, "cold_gate_standing", true, false, dlog.Context{"reason": reason})
 }
 

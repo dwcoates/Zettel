@@ -11,7 +11,7 @@
 //     per child, re-published whole whenever anything it draws changes;
 //   - the parent's footer ⇄ chip and panel while it is OPEN
 //     (footer.SetOpenChildren), with the very text its own topbar draws
-//     in the cells the row repeats (topbar.SharedColumns) and how long it
+//     in the cells the row repeats (viewapi.SharedColumns) and how long it
 //     has been open;
 //   - the parent's summary menu once it is NOT open
 //     (topbar.SetClosedChildren), the one that stopped being open most
@@ -48,6 +48,7 @@ import (
 	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state/noticestate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"google.golang.org/protobuf/proto"
@@ -56,7 +57,6 @@ import (
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/footer"
-	"zettel/daemon/internal/resolve/topbar"
 	"zettel/daemon/internal/textline"
 )
 
@@ -84,7 +84,7 @@ type Footer interface {
 
 // Topbar takes a parent's children that are not open.
 type Topbar interface {
-	SetClosedChildren(parent ids.WorkspaceID, children []topbar.ClosedChild)
+	SetClosedChildren(parent ids.WorkspaceID, children []viewapi.ClosedChild)
 }
 
 // Deps are the tracker's collaborators.
@@ -115,7 +115,7 @@ type Tracker struct {
 	marks map[ids.WorkspaceID]sidebarapi.Mark
 	// columns are each workspace's shared columns, as its topbar draws
 	// them.
-	columns map[ids.WorkspaceID]topbar.SharedColumns
+	columns map[ids.WorkspaceID]viewapi.SharedColumns
 	// withheld are the open children kept off their parent's footer until
 	// the sidebar decides their arm, so the withhold is recorded once.
 	withheld map[ids.WorkspaceID]bool
@@ -124,7 +124,7 @@ type Tracker struct {
 	// open and closed are each parent's footer and menu lists as last
 	// handed, so an unchanged list is not handed again.
 	open   map[ids.WorkspaceID][]footer.OpenChild
-	closed map[ids.WorkspaceID][]topbar.ClosedChild
+	closed map[ids.WorkspaceID][]viewapi.ClosedChild
 	// followings are the workspaces each workspace is subscribed to, with
 	// when each subscription began. A workspace's entry is dropped when it
 	// closes, as the daemon ends its subscriptions then.
@@ -141,8 +141,8 @@ func New(deps Deps) *Tracker {
 	return &Tracker{deps: deps,
 		records: map[ids.WorkspaceID]workspacestate.Workspace{}, repos: map[ids.RepoID]workspacestate.Repository{},
 		removed: map[ids.WorkspaceID]time.Time{}, summaries: map[ids.WorkspaceID]workspacestate.WorkspaceSummary{},
-		marks: map[ids.WorkspaceID]sidebarapi.Mark{}, columns: map[ids.WorkspaceID]topbar.SharedColumns{}, withheld: map[ids.WorkspaceID]bool{}, drawn: map[ids.WorkspaceID]*frontendv1.FeedChild{},
-		open: map[ids.WorkspaceID][]footer.OpenChild{}, closed: map[ids.WorkspaceID][]topbar.ClosedChild{},
+		marks: map[ids.WorkspaceID]sidebarapi.Mark{}, columns: map[ids.WorkspaceID]viewapi.SharedColumns{}, withheld: map[ids.WorkspaceID]bool{}, drawn: map[ids.WorkspaceID]*frontendv1.FeedChild{},
+		open: map[ids.WorkspaceID][]footer.OpenChild{}, closed: map[ids.WorkspaceID][]viewapi.ClosedChild{},
 		followings: map[ids.WorkspaceID]map[ids.WorkspaceID]time.Time{}, subscribed: map[ids.WorkspaceID][]footer.OpenChild{}}
 }
 
@@ -326,7 +326,7 @@ func (t *Tracker) SetSummary(ws ids.WorkspaceID, summary workspacestate.Workspac
 // SetSharedColumns takes WS's shared columns (topbar.SharedColumnsSink).
 // The topbar states them after every fact it takes, so columns unchanged
 // since the last are taken without a redraw.
-func (t *Tracker) SetSharedColumns(ws ids.WorkspaceID, columns topbar.SharedColumns) {
+func (t *Tracker) SetSharedColumns(ws ids.WorkspaceID, columns viewapi.SharedColumns) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if held, ok := t.columns[ws]; ok && held == columns {
@@ -389,7 +389,7 @@ func (t *Tracker) redrawLocked(parent ids.WorkspaceID) {
 	}
 	var open []footer.OpenChild
 	type ended struct {
-		child topbar.ClosedChild
+		child viewapi.ClosedChild
 		at    time.Time
 	}
 	var closed []ended
@@ -416,7 +416,7 @@ func (t *Tracker) redrawLocked(parent ids.WorkspaceID) {
 			}
 			open = append(open, row)
 		default:
-			closed = append(closed, ended{child: topbar.ClosedChild{Ref: child.Ref(), Name: child.Name,
+			closed = append(closed, ended{child: viewapi.ClosedChild{Ref: child.Ref(), Name: child.Name,
 				ShortSummary: t.summaries[child.ID].Short, Merged: child.MergedAt != nil}, at: endedAt(child)})
 		}
 		if !withholding {
@@ -426,7 +426,7 @@ func (t *Tracker) redrawLocked(parent ids.WorkspaceID) {
 		}
 	}
 	slices.SortStableFunc(closed, func(a, b ended) int { return b.at.Compare(a.at) })
-	menu := make([]topbar.ClosedChild, 0, len(closed))
+	menu := make([]viewapi.ClosedChild, 0, len(closed))
 	for _, e := range closed {
 		menu = append(menu, e.child)
 	}
@@ -445,7 +445,7 @@ func sameOpen(a, b footer.OpenChild) bool {
 		a.WaitingOnUser == b.WaitingOnUser && a.Columns == b.Columns && a.OpenedAt.Equal(b.OpenedAt)
 }
 
-func sameClosed(a, b topbar.ClosedChild) bool {
+func sameClosed(a, b viewapi.ClosedChild) bool {
 	return a.Ref.GetId() == b.Ref.GetId() && a.Name == b.Name && a.ShortSummary == b.ShortSummary && a.Merged == b.Merged
 }
 

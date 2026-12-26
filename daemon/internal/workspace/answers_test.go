@@ -10,6 +10,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
@@ -18,7 +19,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/resolve/footer"
-	"zettel/daemon/internal/resolve/topbar"
 )
 
 // permissionAnswer composes one permission answer around a built decision.
@@ -553,7 +553,7 @@ func TestAnswerColdGateRetiresTheStripsGateToo(t *testing.T) {
 	}
 
 	// Assert.
-	want := []topbar.ColdGate{{Standing: false}}
+	want := []viewapi.TopbarColdGate{{Standing: false}}
 	if len(f.topbarColdGates) != len(want) || f.topbarColdGates[0] != want[0] {
 		t.Fatalf("topbar cold gates = %v, want %v", f.topbarColdGates, want)
 	}

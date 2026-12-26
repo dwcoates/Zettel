@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"time"
 
+	"zettel/daemon/internal/viewapi"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 
@@ -11,7 +12,6 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/topbar"
 )
 
 // THE ⇄ CHIP AND ITS PANEL ARE THE WORKSPACE'S OPEN CHILDREN
@@ -43,7 +43,7 @@ type OpenChild struct {
 	// its row repeats (the title, the context chip and the model button),
 	// copied verbatim onto the row: the zero value while its topbar has
 	// stated none.
-	Columns topbar.SharedColumns
+	Columns viewapi.SharedColumns
 	// OpenedAt is when the child was created, the instant its row's clock
 	// ticks from.
 	OpenedAt time.Time
@@ -114,7 +114,7 @@ func childRows(children []OpenChild) []*frontendv1.FooterChildRow {
 			Mark:    child.Mark,
 		}
 		// THE CHILD'S TOPBAR TEXT, VERBATIM: each cell is the string its
-		// own strip draws there (topbar.SharedColumns), never reformatted.
+		// own strip draws there (viewapi.SharedColumns), never reformatted.
 		if child.Columns.Title != "" {
 			row.ShortSummary = &frontendv1.FooterChildRowShortSummary{Text: child.Columns.Title}
 		}

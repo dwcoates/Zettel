@@ -5324,10 +5324,10 @@ type fixture struct {
 	// topbarColdGates is every cold-gate state the topbar seam was handed, in
 	// order. The STRIP has its own cold-gate state, and it is retired by the
 	// same answer that retires the footer's.
-	topbarColdGates []topbar.ColdGate
+	topbarColdGates []viewapi.TopbarColdGate
 	// topbarAccounts is every account cell the topbar seam was handed, in
 	// order.
-	topbarAccounts []topbar.Account
+	topbarAccounts []viewapi.TopbarAccount
 	// topbarLoginDefaults is every login default the topbar seam was moved
 	// to, as {root, model}, in order.
 	topbarLoginDefaults [][2]string
@@ -5336,10 +5336,10 @@ type fixture struct {
 	topbarEffortSettings []claudesettings.Effort
 	// topbarLinks is every shown-links list the topbar seam was handed, in
 	// order; an empty one is a clear.
-	topbarLinks [][]topbar.Link
+	topbarLinks [][]viewapi.TopbarLink
 	topbarNames []string
 	// topbarNamings is every naming the topbar seam was handed, in order.
-	topbarNamings []topbar.Naming
+	topbarNamings []viewapi.TopbarNaming
 	// topbarProductionChecks is every production-checks chip the topbar seam
 	// was handed, by workspace, in order.
 	topbarProductionChecks []restatedProductionChecks
@@ -5670,7 +5670,7 @@ func (f *fixture) workspaceInRepo(t *testing.T, id ids.WorkspaceID, repoDir stri
 // restatedProductionChecks is one production-checks chip the verbs stated.
 type restatedProductionChecks struct {
 	ws   ids.WorkspaceID
-	chip topbar.ProductionChecks
+	chip viewapi.ProductionChecks
 }
 
 type stubTopbar struct {
@@ -5699,20 +5699,20 @@ type stubTopbar struct {
 	// parked records every park state the verbs installed or lifted, in order.
 	parked *[]bool
 	// coldGates records every cold-gate state the verbs stated, in order.
-	coldGates *[]topbar.ColdGate
+	coldGates *[]viewapi.TopbarColdGate
 	// accounts records every account cell the verbs installed, in order.
-	accounts *[]topbar.Account
+	accounts *[]viewapi.TopbarAccount
 	// loginDefaults records every login default moved, as {root, model}.
 	loginDefaults *[][2]string
 	// links records every shown-links list the verbs installed, in order; an
 	// empty one is a clear.
-	links *[][]topbar.Link
+	links *[][]viewapi.TopbarLink
 	// names records every workspace name a rename installed, in order.
 	names *[]string
 	// remoteControl records every remote-control mode stated, in order.
 	remoteControl *[]bool
 	// namings records every naming installed, in order.
-	namings *[]topbar.Naming
+	namings *[]viewapi.TopbarNaming
 	// namePrefixes records every name prefix a priority change installed, in
 	// order; a nil entry is a cleared prefix.
 	namePrefixes *[]*frontendv1.WorkspaceNamePrefix
@@ -5724,7 +5724,7 @@ type stubTopbar struct {
 	dirs *map[ids.WorkspaceID]string
 }
 
-func (s stubTopbar) SetColdGate(_ ids.WorkspaceID, gate topbar.ColdGate) {
+func (s stubTopbar) SetColdGate(_ ids.WorkspaceID, gate viewapi.TopbarColdGate) {
 	if s.coldGates != nil {
 		*s.coldGates = append(*s.coldGates, gate)
 	}
@@ -5768,11 +5768,11 @@ func (s stubTopbar) SetWorkspaceDir(ws ids.WorkspaceID, dir string) error {
 	}
 	return nil
 }
-func (s stubTopbar) SetProductionChecks(ws ids.WorkspaceID, chip topbar.ProductionChecks) {
+func (s stubTopbar) SetProductionChecks(ws ids.WorkspaceID, chip viewapi.ProductionChecks) {
 	*s.productionChecks = append(*s.productionChecks, restatedProductionChecks{ws: ws, chip: chip})
 }
 
-func (s stubTopbar) SetNaming(_ ids.WorkspaceID, naming topbar.Naming) {
+func (s stubTopbar) SetNaming(_ ids.WorkspaceID, naming viewapi.TopbarNaming) {
 	if s.namings != nil {
 		*s.namings = append(*s.namings, naming)
 	}
@@ -5792,7 +5792,7 @@ func (s stubTopbar) SetName(_ ids.WorkspaceID, name string) {
 		*s.names = append(*s.names, name)
 	}
 }
-func (s stubTopbar) SetLinks(_ ids.WorkspaceID, shown []topbar.Link) {
+func (s stubTopbar) SetLinks(_ ids.WorkspaceID, shown []viewapi.TopbarLink) {
 	if s.links != nil {
 		*s.links = append(*s.links, slices.Clone(shown))
 	}
@@ -5803,7 +5803,7 @@ func (s stubTopbar) SetLoginDefaultModel(configDir, model string) {
 	}
 }
 
-func (s stubTopbar) SetAccount(_ ids.WorkspaceID, account topbar.Account) {
+func (s stubTopbar) SetAccount(_ ids.WorkspaceID, account viewapi.TopbarAccount) {
 	if s.accounts != nil {
 		*s.accounts = append(*s.accounts, account)
 	}

@@ -25,15 +25,16 @@ import (
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
 	"zettel/daemon/internal/wssummary"
 )
 
 // drawnViews is what a walk's installs leave standing, by workspace.
 type drawnViews struct {
 	Dirs    map[ids.WorkspaceID]string
-	Namings map[ids.WorkspaceID]topbar.Naming
-	Account map[ids.WorkspaceID]topbar.Account
-	Links   map[ids.WorkspaceID][]topbar.Link
+	Namings map[ids.WorkspaceID]viewapi.TopbarNaming
+	Account map[ids.WorkspaceID]viewapi.TopbarAccount
+	Links   map[ids.WorkspaceID][]viewapi.TopbarLink
 	Efforts map[ids.WorkspaceID]claudesettings.Effort
 }
 
@@ -52,8 +53,8 @@ func newDrawnTopbar() *drawnTopbar {
 	return &drawnTopbar{
 		binds: map[ids.WorkspaceID]int{},
 		views: drawnViews{
-			Dirs: map[ids.WorkspaceID]string{}, Namings: map[ids.WorkspaceID]topbar.Naming{}, Account: map[ids.WorkspaceID]topbar.Account{},
-			Links: map[ids.WorkspaceID][]topbar.Link{}, Efforts: map[ids.WorkspaceID]claudesettings.Effort{},
+			Dirs: map[ids.WorkspaceID]string{}, Namings: map[ids.WorkspaceID]viewapi.TopbarNaming{}, Account: map[ids.WorkspaceID]viewapi.TopbarAccount{},
+			Links: map[ids.WorkspaceID][]viewapi.TopbarLink{}, Efforts: map[ids.WorkspaceID]claudesettings.Effort{},
 		},
 	}
 }
@@ -64,21 +65,23 @@ func (d *drawnTopbar) SetWorkspaceDir(ws ids.WorkspaceID, dir string) error {
 	return nil
 }
 
-func (d *drawnTopbar) SetNaming(ws ids.WorkspaceID, naming topbar.Naming) {
+func (d *drawnTopbar) SetNaming(ws ids.WorkspaceID, naming viewapi.TopbarNaming) {
 	d.views.Namings[ws] = naming
 	if d.onNaming != nil {
 		d.onNaming(ws)
 	}
 }
 
-func (d *drawnTopbar) SetAccount(ws ids.WorkspaceID, account topbar.Account) {
+func (d *drawnTopbar) SetAccount(ws ids.WorkspaceID, account viewapi.TopbarAccount) {
 	d.views.Account[ws] = account
 	if d.onAccount != nil {
 		d.onAccount(ws)
 	}
 }
 
-func (d *drawnTopbar) SetLinks(ws ids.WorkspaceID, shown []topbar.Link) { d.views.Links[ws] = shown }
+func (d *drawnTopbar) SetLinks(ws ids.WorkspaceID, shown []viewapi.TopbarLink) {
+	d.views.Links[ws] = shown
+}
 
 func (d *drawnTopbar) SetEffortSettings(ws ids.WorkspaceID, settings claudesettings.Effort) {
 	d.views.Efforts[ws] = settings

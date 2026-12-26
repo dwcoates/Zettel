@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
 	workspacev1 "zettel/proto/workspace/v1"
 
 	frontendv1 "zettel/proto/frontend/v1"
@@ -22,7 +23,7 @@ import (
 func openChild(name string, waiting bool) OpenChild {
 	return OpenChild{Ref: &workspacev1.WorkspaceRef{Id: "ws-" + name}, Name: name,
 		Mark:    &frontendv1.FeedChildMark{Arm: &frontendv1.FeedChildMarkArm{Name: "thinking"}},
-		Columns: topbar.SharedColumns{Title: "Summary of " + name}, WaitingOnUser: waiting}
+		Columns: viewapi.SharedColumns{Title: "Summary of " + name}, WaitingOnUser: waiting}
 }
 
 func TestTheChildrenChipCountsTheOpenChildrenAndThoseWaitingOnTheUser(t *testing.T) {
@@ -163,16 +164,16 @@ func TestAChildRowCopiesItsTopbarColumnsVerbatim(t *testing.T) {
 	opened := time.UnixMilli(1_700_000_000_000)
 	tests := []struct {
 		name        string
-		columns     topbar.SharedColumns
+		columns     viewapi.SharedColumns
 		wantSummary *string
 		wantTokens  *string
 		wantModel   *string
 	}{
 		{name: "a child whose topbar stated nothing draws no cell"},
-		{name: "a child's chip text is drawn as given", columns: topbar.SharedColumns{Tokens: "12.4k"}, wantTokens: ptr("12.4k")},
-		{name: "a child's unknown dash is drawn as given", columns: topbar.SharedColumns{Tokens: "—"}, wantTokens: ptr("—")},
-		{name: "a child's model button text is drawn as given", columns: topbar.SharedColumns{Model: "Opus 5"}, wantModel: ptr("Opus 5")},
-		{name: "a child's title is drawn as its summary", columns: topbar.SharedColumns{Title: "Fix the footer."}, wantSummary: ptr("Fix the footer.")},
+		{name: "a child's chip text is drawn as given", columns: viewapi.SharedColumns{Tokens: "12.4k"}, wantTokens: ptr("12.4k")},
+		{name: "a child's unknown dash is drawn as given", columns: viewapi.SharedColumns{Tokens: "—"}, wantTokens: ptr("—")},
+		{name: "a child's model button text is drawn as given", columns: viewapi.SharedColumns{Model: "Opus 5"}, wantModel: ptr("Opus 5")},
+		{name: "a child's title is drawn as its summary", columns: viewapi.SharedColumns{Title: "Fix the footer."}, wantSummary: ptr("Fix the footer.")},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -225,7 +226,7 @@ func TestAChildRowMirrorsItsOwnTopbar(t *testing.T) {
 			r.OnSessionUpdate(child, childContextUsage(3_000))
 		}},
 		{name: "a standing cold gate", act: func(r topbar.Resolver) {
-			r.SetColdGate(child, topbar.ColdGate{Standing: true, ContextTokens: 40_000})
+			r.SetColdGate(child, viewapi.TopbarColdGate{Standing: true, ContextTokens: 40_000})
 		}},
 		{name: "a catalog model and a summary", act: func(r topbar.Resolver) {
 			r.SetModelCatalog(child, []*conversationv1.ModelOption{{
@@ -246,15 +247,15 @@ func TestAChildRowMirrorsItsOwnTopbar(t *testing.T) {
 			if err := r.SetWorkspaceDir(child, t.TempDir()); err != nil {
 				t.Fatalf("SetWorkspaceDir: %v", err)
 			}
-			var columns topbar.SharedColumns
-			r.BindSharedColumns(func(ws ids.WorkspaceID, c topbar.SharedColumns) {
+			var columns viewapi.SharedColumns
+			r.BindSharedColumns(func(ws ids.WorkspaceID, c viewapi.SharedColumns) {
 				if ws == child {
 					columns = c
 				}
 			})
-			r.SetNaming(child, topbar.Naming{Name: "split-remote-lifecycle", ConfigDir: "/root"})
-			r.SetAccount(child, topbar.Account{Email: "dev@example.com", ConfigDir: "/root", DefaultModel: "opus",
-				Options: []topbar.AccountOption{{ConfigDir: "/root", Email: "dev@example.com", Current: true}}})
+			r.SetNaming(child, viewapi.TopbarNaming{Name: "split-remote-lifecycle", ConfigDir: "/root"})
+			r.SetAccount(child, viewapi.TopbarAccount{Email: "dev@example.com", ConfigDir: "/root", DefaultModel: "opus",
+				Options: []viewapi.TopbarAccountOption{{ConfigDir: "/root", Email: "dev@example.com", Current: true}}})
 			r.OnSessionStarted(child, &conversationv1.SessionStarted{VendorSessionId: "vend-1",
 				EffectiveModel: &conversationv1.AgentModel{Name: "claude-opus-5"}})
 			r.OnSessionUpdate(child, childContextUsage(142_300))

@@ -7,6 +7,7 @@ import (
 
 	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"google.golang.org/protobuf/encoding/prototext"
@@ -16,7 +17,6 @@ import (
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/footer"
-	"zettel/daemon/internal/resolve/topbar"
 )
 
 const (
@@ -78,13 +78,13 @@ func (f *fakeFooter) last() []footer.OpenChild {
 	return f.sets[len(f.sets)-1]
 }
 
-type fakeTopbar struct{ sets [][]topbar.ClosedChild }
+type fakeTopbar struct{ sets [][]viewapi.ClosedChild }
 
-func (f *fakeTopbar) SetClosedChildren(_ ids.WorkspaceID, children []topbar.ClosedChild) {
+func (f *fakeTopbar) SetClosedChildren(_ ids.WorkspaceID, children []viewapi.ClosedChild) {
 	f.sets = append(f.sets, children)
 }
 
-func (f *fakeTopbar) last() []topbar.ClosedChild {
+func (f *fakeTopbar) last() []viewapi.ClosedChild {
 	if len(f.sets) == 0 {
 		return nil
 	}
@@ -682,14 +682,14 @@ func TestAChildsBubbleIsPlacedAtItsChildsCreation(t *testing.T) {
 func TestAChildsSharedColumnsAndOpeningInstantReachItsFooterRow(t *testing.T) {
 	tests := []struct {
 		name    string
-		columns *topbar.SharedColumns
+		columns *viewapi.SharedColumns
 		want    footer.OpenChild
 	}{
 		{name: "a child whose topbar stated nothing carries no columns",
 			want: footer.OpenChild{OpenedAt: epoch.Add(time.Minute)}},
 		{name: "a child carries the columns its topbar draws",
-			columns: &topbar.SharedColumns{Title: "Fix the a.", Tokens: "12k", Model: "Opus 5"},
-			want: footer.OpenChild{Columns: topbar.SharedColumns{Title: "Fix the a.", Tokens: "12k", Model: "Opus 5"},
+			columns: &viewapi.SharedColumns{Title: "Fix the a.", Tokens: "12k", Model: "Opus 5"},
+			want: footer.OpenChild{Columns: viewapi.SharedColumns{Title: "Fix the a.", Tokens: "12k", Model: "Opus 5"},
 				OpenedAt: epoch.Add(time.Minute)}},
 	}
 	for _, tt := range tests {
@@ -722,7 +722,7 @@ func TestUnchangedSharedColumnsHandTheFooterNothing(t *testing.T) {
 	f := newFixture()
 	f.t.SetRegistry(registry(child(childA, "fix-a", 0)))
 	f.t.SetMark(childA, sidebarapi.Mark{Arm: "thinking", Tone: "red"})
-	columns := topbar.SharedColumns{Tokens: "12k", Model: "Opus 5"}
+	columns := viewapi.SharedColumns{Tokens: "12k", Model: "Opus 5"}
 	f.t.SetSharedColumns(childA, columns)
 	before := f.handed()
 
@@ -740,11 +740,11 @@ func TestAChildsChangedSharedColumnsHandTheFooterANewList(t *testing.T) {
 	f := newFixture()
 	f.t.SetRegistry(registry(child(childA, "fix-a", 0)))
 	f.t.SetMark(childA, sidebarapi.Mark{Arm: "thinking", Tone: "red"})
-	f.t.SetSharedColumns(childA, topbar.SharedColumns{Tokens: "12k"})
+	f.t.SetSharedColumns(childA, viewapi.SharedColumns{Tokens: "12k"})
 	sets := len(f.footer.sets)
 
 	// Act
-	f.t.SetSharedColumns(childA, topbar.SharedColumns{Tokens: "15k"})
+	f.t.SetSharedColumns(childA, viewapi.SharedColumns{Tokens: "15k"})
 
 	// Assert
 	if len(f.footer.sets) != sets+1 || f.footer.last()[0].Columns.Tokens != "15k" {

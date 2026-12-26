@@ -6,10 +6,10 @@ import (
 	"time"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/topbar"
 	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state/noticestate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
 )
 
 const followedWS = ids.WorkspaceID("ws-followed")
@@ -133,7 +133,7 @@ func TestAFollowedWorkspacesSharedColumnsReachItsSubscriptionRow(t *testing.T) {
 	f := newFixture()
 	f.t.SetRegistry(registry(followed(nil)))
 	f.t.SetMark(followedWS, sidebarapi.Mark{Arm: "working", Tone: "red"})
-	columns := topbar.SharedColumns{Title: "Fix the followed.", Tokens: "—", Model: "Opus 5"}
+	columns := viewapi.SharedColumns{Title: "Fix the followed.", Tokens: "—", Model: "Opus 5"}
 	f.t.SetSharedColumns(followedWS, columns)
 
 	// Act

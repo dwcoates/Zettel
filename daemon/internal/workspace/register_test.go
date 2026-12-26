@@ -18,10 +18,10 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/nameprefix"
-	"zettel/daemon/internal/resolve/topbar"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
 	"zettel/daemon/internal/wssummary"
 )
 
@@ -1571,14 +1571,14 @@ func TestRegistrationHandsTheTitleTheRecordedShownLinks(t *testing.T) {
 	tests := []struct {
 		name     string
 		links    []linkstate.WorkspaceLink
-		want     [][]topbar.Link
+		want     [][]viewapi.TopbarLink
 		wantOpen bool
 	}{
 		{name: "the recorded shown links are restored", links: []linkstate.WorkspaceLink{doc, unshown},
-			want: [][]topbar.Link{{{Label: doc.Label, URL: doc.URL}}}},
-		{name: "a workspace with none is handed none", links: nil, want: [][]topbar.Link{nil}},
+			want: [][]viewapi.TopbarLink{{{Label: doc.Label, URL: doc.URL}}}},
+		{name: "a workspace with none is handed none", links: nil, want: [][]viewapi.TopbarLink{nil}},
 		{name: "an owned open pull request tells the row it is open", links: []linkstate.WorkspaceLink{ownedPullRequest(1, false)},
-			wantOpen: true, want: [][]topbar.Link{nil}},
+			wantOpen: true, want: [][]viewapi.TopbarLink{nil}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

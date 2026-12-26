@@ -12,6 +12,7 @@ import (
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/noticestate"
+	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -19,7 +20,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/headless"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/topbar"
 	"zettel/daemon/internal/textline"
 )
 
@@ -34,30 +34,30 @@ func TestLinkVerbsRecordAndRepublish(t *testing.T) {
 		standing   []linkstate.WorkspaceLink
 		act        func(v Verbs) ([]linkstate.WorkspaceLink, error)
 		want       []linkstate.WorkspaceLink
-		wantTopbar []topbar.Link
+		wantTopbar []viewapi.TopbarLink
 		wantLine   string
 	}{
 		{name: "a set stores the link and hands the title it",
 			act: func(v Verbs) ([]linkstate.WorkspaceLink, error) {
 				return v.SetLink(context.Background(), "w1", docLink.URL, docLink.Label, false, "")
 			},
-			want: []linkstate.WorkspaceLink{docLink}, wantTopbar: []topbar.Link{{Label: docLink.Label, URL: docLink.URL}}, wantLine: "set a link"},
+			want: []linkstate.WorkspaceLink{docLink}, wantTopbar: []viewapi.TopbarLink{{Label: docLink.Label, URL: docLink.URL}}, wantLine: "set a link"},
 		{name: "an owned set stores the link owned",
 			act: func(v Verbs) ([]linkstate.WorkspaceLink, error) {
 				return v.SetLink(context.Background(), "w1", docLink.URL, docLink.Label, true, "")
 			},
-			want: []linkstate.WorkspaceLink{{URL: docLink.URL, Label: docLink.Label, Shown: true, Owned: true}}, wantTopbar: []topbar.Link{{Label: docLink.Label, URL: docLink.URL, Owned: true}}, wantLine: "set a link"},
+			want: []linkstate.WorkspaceLink{{URL: docLink.URL, Label: docLink.Label, Shown: true, Owned: true}}, wantTopbar: []viewapi.TopbarLink{{Label: docLink.Label, URL: docLink.URL, Owned: true}}, wantLine: "set a link"},
 		{name: "a removal hands the title the rest", standing: []linkstate.WorkspaceLink{ticketLink, docLink},
 			act: func(v Verbs) ([]linkstate.WorkspaceLink, error) {
 				return v.RemoveLink(context.Background(), "w1", ticketLink.URL)
 			},
-			want: []linkstate.WorkspaceLink{docLink}, wantTopbar: []topbar.Link{{Label: docLink.Label, URL: docLink.URL}}, wantLine: "removed a link"},
+			want: []linkstate.WorkspaceLink{docLink}, wantTopbar: []viewapi.TopbarLink{{Label: docLink.Label, URL: docLink.URL}}, wantLine: "removed a link"},
 		{name: "a show hands the title only the shown links", standing: []linkstate.WorkspaceLink{ticketLink, docLink},
 			act: func(v Verbs) ([]linkstate.WorkspaceLink, error) {
 				return v.ShowLinks(context.Background(), "w1", []string{docLink.URL})
 			},
 			want:       []linkstate.WorkspaceLink{{URL: ticketLink.URL, Label: ticketLink.Label}, docLink},
-			wantTopbar: []topbar.Link{{Label: docLink.Label, URL: docLink.URL}}, wantLine: "chose the shown links"},
+			wantTopbar: []viewapi.TopbarLink{{Label: docLink.Label, URL: docLink.URL}}, wantLine: "chose the shown links"},
 		{name: "a clear hands the title none", standing: []linkstate.WorkspaceLink{docLink},
 			act: func(v Verbs) ([]linkstate.WorkspaceLink, error) {
 				return v.ClearLinks(context.Background(), "w1")
@@ -81,7 +81,7 @@ func TestLinkVerbsRecordAndRepublish(t *testing.T) {
 			if !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("answered links = %+v, want %+v", got, tt.want)
 			}
-			if !reflect.DeepEqual(f.topbarLinks, [][]topbar.Link{tt.wantTopbar}) {
+			if !reflect.DeepEqual(f.topbarLinks, [][]viewapi.TopbarLink{tt.wantTopbar}) {
 				t.Errorf("topbar links = %+v, want [%+v]", f.topbarLinks, tt.wantTopbar)
 			}
 			if want := []openOwnedTold{{WS: "w1", Open: false}}; !reflect.DeepEqual(f.sidebar.openOwned, want) {
@@ -317,7 +317,7 @@ func TestShownLinksKeepsTheShownInOrder(t *testing.T) {
 	got := ShownLinks([]linkstate.WorkspaceLink{ticketLink, unshown, docLink})
 
 	// Assert.
-	want := []topbar.Link{{Label: ticketLink.Label, URL: ticketLink.URL}, {Label: docLink.Label, URL: docLink.URL}}
+	want := []viewapi.TopbarLink{{Label: ticketLink.Label, URL: ticketLink.URL}, {Label: docLink.Label, URL: docLink.URL}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("ShownLinks = %+v, want %+v", got, want)
 	}
@@ -331,7 +331,7 @@ func TestShownLinksCarriesOwnership(t *testing.T) {
 	got := ShownLinks([]linkstate.WorkspaceLink{owned})
 
 	// Assert.
-	want := []topbar.Link{{Label: owned.Label, URL: owned.URL, Owned: true}}
+	want := []viewapi.TopbarLink{{Label: owned.Label, URL: owned.URL, Owned: true}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("ShownLinks = %+v, want %+v", got, want)
 	}
@@ -348,7 +348,7 @@ func TestShownLinksCarriesWhetherEachIsSubscribed(t *testing.T) {
 	got := ShownLinks([]linkstate.WorkspaceLink{followed, thread, plain})
 
 	// Assert.
-	want := []topbar.Link{
+	want := []viewapi.TopbarLink{
 		{Label: followed.Label, URL: followed.URL, Subscribed: true},
 		{Label: thread.Label, URL: thread.URL, Subscribed: true},
 		{Label: plain.Label, URL: plain.URL},
@@ -848,7 +848,7 @@ func TestRepublishLinksCarriesEachPullRequestsState(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RepublishLinks: %v", err)
 	}
-	want := [][]topbar.Link{{{Label: merged.Label, URL: merged.URL, Owned: true, State: linkstate.PullRequestStateMerged}, {Label: docLink.Label, URL: docLink.URL}}}
+	want := [][]viewapi.TopbarLink{{{Label: merged.Label, URL: merged.URL, Owned: true, State: linkstate.PullRequestStateMerged}, {Label: docLink.Label, URL: docLink.URL}}}
 	if !reflect.DeepEqual(f.topbarLinks, want) {
 		t.Errorf("topbar links = %+v, want %+v", f.topbarLinks, want)
 	}

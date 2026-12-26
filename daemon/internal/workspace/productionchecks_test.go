@@ -9,23 +9,23 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergeapi"
-	"zettel/daemon/internal/resolve/topbar"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
 )
 
 func TestProductionChecksOfResolvesTheRepositorysChip(t *testing.T) {
 	cases := []struct {
 		name     string
 		standing mergeapi.ProductionStanding
-		want     topbar.ProductionChecks
+		want     viewapi.ProductionChecks
 	}{
 		{name: "a repository that checks no production draws no chip"},
 		{name: "running checks with no lead yet name none",
 			standing: mergeapi.ProductionStanding{On: true, Dir: "/repos/one"},
-			want:     topbar.ProductionChecks{On: true, Repository: "repo-1", RepositoryDir: "/repos/one"}},
+			want:     viewapi.ProductionChecks{On: true, Repository: "repo-1", RepositoryDir: "/repos/one"}},
 		{name: "paused checks name their lead by its name",
 			standing: mergeapi.ProductionStanding{On: true, Paused: true, Lead: "w1", Dir: "/repos/one"},
-			want:     topbar.ProductionChecks{On: true, Paused: true, Lead: "sample", Repository: "repo-1", RepositoryDir: "/repos/one"}},
+			want:     viewapi.ProductionChecks{On: true, Paused: true, Lead: "sample", Repository: "repo-1", RepositoryDir: "/repos/one"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
