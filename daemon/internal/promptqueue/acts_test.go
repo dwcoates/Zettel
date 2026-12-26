@@ -1167,6 +1167,7 @@ func TestALeaseThatTakesTheShimAwayHoldsASessionAct(t *testing.T) {
 		{name: "a compaction under a park", holder: wsm.HolderHibernate, act: compact, want: wsm.HoldReconnect},
 		{name: "a model change under a park", holder: wsm.HolderHibernate, act: model, want: wsm.HoldReconnect},
 		{name: "a permission mode under a park", holder: wsm.HolderHibernate, act: mode, want: wsm.HoldReconnect},
+		{name: "a permission mode under a relaunch", holder: wsm.HolderRestart, act: mode, want: wsm.HoldBuildRefresh},
 		{name: "a compaction under a relaunch", holder: wsm.HolderRestart, act: compact, want: wsm.HoldBuildRefresh},
 		{name: "a compaction under a drain", holder: wsm.HolderDrain, act: compact, want: wsm.HoldShutdown},
 	}
@@ -1195,6 +1196,31 @@ func TestALeaseThatTakesTheShimAwayHoldsASessionAct(t *testing.T) {
 				t.Fatalf("held = %+v, want the act standing under %s", standing, tt.want)
 			}
 		})
+	}
+}
+
+// A PERMISSION MODE UNDER A DRAIN WITH NO SHIM to take it is held, and starts
+// no shim beside the drain.
+func TestAPermissionModeUnderADrainWithNoShimIsHeld(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.db.schedule = &wsm.DrainSchedule{}
+	h.lease(wsm.HolderDrain, wsm.PolicyHold)
+	h.noSession = true
+
+	// Act
+	err := h.q.SubmitSessionAct(context.Background(), theWorkspace, Act{Kind: ActSetPermissionMode, Value: "plan"})
+
+	// Assert
+	if err != nil {
+		t.Fatalf("SubmitSessionAct: %v", err)
+	}
+	standing, err := h.db.HeldPrompts(context.Background(), theWorkspace)
+	if err != nil {
+		t.Fatalf("HeldPrompts: %v", err)
+	}
+	if len(standing) != 1 || standing[0].Hold == nil || *standing[0].Hold != wsm.HoldShutdown || h.revivals != 0 {
+		t.Fatalf("held = %+v, revivals = %d; want the mode under the shutdown hold and no revival", standing, h.revivals)
 	}
 }
 
