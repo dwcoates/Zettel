@@ -94,7 +94,7 @@ func (r *resolver) drawAgentPrompt(s *wsState, agent *conversationv1.AgentId, pr
 				// prompt is drawn settled, and it retires no fault of the fork's
 				// own, because it starts no turn here.
 				s.endedTurns[running] = true
-			} else {
+			} else if !s.restating {
 				// A STANDING FINAL-ANSWER FAULT IS ABOUT THE TURN THAT ENDED, and
 				// the next turn beginning is what retires it. Both turn-start
 				// sites call it: a prompt drawn from history replay opens a turn

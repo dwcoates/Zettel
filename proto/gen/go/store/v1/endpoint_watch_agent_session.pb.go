@@ -82,6 +82,7 @@ type WatchAgentSessionResponse struct {
 	//
 	//	*WatchAgentSessionResponse_Line
 	//	*WatchAgentSessionResponse_Retired
+	//	*WatchAgentSessionResponse_Restated
 	Frame isWatchAgentSessionResponse_Frame `protobuf_oneof:"frame"`
 	// THE MARK THIS FRAME BRINGS THE CALLER TO: every write of this book at or
 	// before it has now been sent on this watch, or was already the caller's when
@@ -92,8 +93,9 @@ type WatchAgentSessionResponse struct {
 	// items owed since the open arrive in the order they were first written,
 	// which is not the order of the writes that brought them here, so only the
 	// LAST of them states a mark: a watch cut among them is resumed from before
-	// them all. A frame that is no write states none either, and neither does a
-	// store older than this field.
+	// them all. After that every frame states a mark, and one that is no write
+	// repeats the mark the watch has already come through. A store older than this
+	// field states none.
 	WrittenThrough *StoreWriteMark `protobuf:"bytes,3,opt,name=written_through,json=writtenThrough,proto3,oneof" json:"written_through,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
@@ -154,6 +156,15 @@ func (x *WatchAgentSessionResponse) GetRetired() *StoreLineAt {
 	return nil
 }
 
+func (x *WatchAgentSessionResponse) GetRestated() *StoreLineAt {
+	if x != nil {
+		if x, ok := x.Frame.(*WatchAgentSessionResponse_Restated); ok {
+			return x.Restated
+		}
+	}
+	return nil
+}
+
 func (x *WatchAgentSessionResponse) GetWrittenThrough() *StoreWriteMark {
 	if x != nil {
 		return x.WrittenThrough
@@ -178,9 +189,19 @@ type WatchAgentSessionResponse_Retired struct {
 	Retired *StoreLineAt `protobuf:"bytes,2,opt,name=retired,proto3,oneof"`
 }
 
+type WatchAgentSessionResponse_Restated struct {
+	// A line written after the open's `updated_since` that was ALREADY IN THE
+	// BOOK when the session was opened: what the caller's consumer missed, never
+	// something happening now. It is the line whole, as it now stands. Sent only
+	// on a session opened with `updated_since`, and before every `line`.
+	Restated *StoreLineAt `protobuf:"bytes,4,opt,name=restated,proto3,oneof"`
+}
+
 func (*WatchAgentSessionResponse_Line) isWatchAgentSessionResponse_Frame() {}
 
 func (*WatchAgentSessionResponse_Retired) isWatchAgentSessionResponse_Frame() {}
+
+func (*WatchAgentSessionResponse_Restated) isWatchAgentSessionResponse_Frame() {}
 
 var File_store_v1_endpoint_watch_agent_session_proto protoreflect.FileDescriptor
 
@@ -188,10 +209,11 @@ const file_store_v1_endpoint_watch_agent_session_proto_rawDesc = "" +
 	"\n" +
 	"+store/v1/endpoint_watch_agent_session.proto\x12\bstore.v1\x1a\x14store/v1/store.proto\"M\n" +
 	"\x18WatchAgentSessionRequest\x121\n" +
-	"\x05watch\x18\x01 \x01(\v2\x1b.store.v1.AgentSessionTokenR\x05watch\"\xe0\x01\n" +
+	"\x05watch\x18\x01 \x01(\v2\x1b.store.v1.AgentSessionTokenR\x05watch\"\x95\x02\n" +
 	"\x19WatchAgentSessionResponse\x12+\n" +
 	"\x04line\x18\x01 \x01(\v2\x15.store.v1.StoreLineAtH\x00R\x04line\x121\n" +
-	"\aretired\x18\x02 \x01(\v2\x15.store.v1.StoreLineAtH\x00R\aretired\x12F\n" +
+	"\aretired\x18\x02 \x01(\v2\x15.store.v1.StoreLineAtH\x00R\aretired\x123\n" +
+	"\brestated\x18\x04 \x01(\v2\x15.store.v1.StoreLineAtH\x00R\brestated\x12F\n" +
 	"\x0fwritten_through\x18\x03 \x01(\v2\x18.store.v1.StoreWriteMarkH\x01R\x0ewrittenThrough\x88\x01\x01B\a\n" +
 	"\x05frameB\x12\n" +
 	"\x10_written_throughB\x1fZ\x1dzettel/proto/store/v1;storev1b\x06proto3"
@@ -220,12 +242,13 @@ var file_store_v1_endpoint_watch_agent_session_proto_depIdxs = []int32{
 	2, // 0: store.v1.WatchAgentSessionRequest.watch:type_name -> store.v1.AgentSessionToken
 	3, // 1: store.v1.WatchAgentSessionResponse.line:type_name -> store.v1.StoreLineAt
 	3, // 2: store.v1.WatchAgentSessionResponse.retired:type_name -> store.v1.StoreLineAt
-	4, // 3: store.v1.WatchAgentSessionResponse.written_through:type_name -> store.v1.StoreWriteMark
-	4, // [4:4] is the sub-list for method output_type
-	4, // [4:4] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	3, // 3: store.v1.WatchAgentSessionResponse.restated:type_name -> store.v1.StoreLineAt
+	4, // 4: store.v1.WatchAgentSessionResponse.written_through:type_name -> store.v1.StoreWriteMark
+	5, // [5:5] is the sub-list for method output_type
+	5, // [5:5] is the sub-list for method input_type
+	5, // [5:5] is the sub-list for extension type_name
+	5, // [5:5] is the sub-list for extension extendee
+	0, // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_store_v1_endpoint_watch_agent_session_proto_init() }
@@ -237,6 +260,7 @@ func file_store_v1_endpoint_watch_agent_session_proto_init() {
 	file_store_v1_endpoint_watch_agent_session_proto_msgTypes[1].OneofWrappers = []any{
 		(*WatchAgentSessionResponse_Line)(nil),
 		(*WatchAgentSessionResponse_Retired)(nil),
+		(*WatchAgentSessionResponse_Restated)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

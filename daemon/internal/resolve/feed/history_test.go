@@ -1196,3 +1196,229 @@ func TestReadRecordedRecordsAFailedReadAndAnswersNothing(t *testing.T) {
 		t.Fatalf("records = %+v, want the failure at ERROR with its cause and turn count", h.records())
 	}
 }
+
+// restate hands the feed one restated entry, stamped with TURN.
+func (h *harness) restate(entry *conversationv1.HistoryEntry, turn string) {
+	h.t.Helper()
+	page := stampedPage(historyPage(nil, entry), turn)
+	h.resolver.OnEntryRestated(testWorkspace, mainAgent(), page.GetEntries()[0])
+}
+
+// WHICH TURN RUNS IS NOT AN OLD PROMPT'S TO SAY. The vendor process dying ends
+// the turn the feed holds in flight, so each case asks that death which turn it
+// was: the live one, or none.
+func TestAnOlderPromptNeverTakesTheRunningTurnsPlace(t *testing.T) {
+	cases := []struct {
+		name    string
+		opened  string
+		act     func(h *harness)
+		ended   string
+		unended string
+	}{
+		{
+			name: "a restated prompt of an earlier turn", opened: "turn-live",
+			act:   func(h *harness) { h.restate(promptEntry("turn-old", "earlier"), "turn-old") },
+			ended: "turn-live", unended: "turn-old",
+		},
+		{
+			name: "the running turn's own prompt restated", opened: "turn-live",
+			act:   func(h *harness) { h.restate(promptEntry("turn-live", "now"), "turn-live") },
+			ended: "turn-live",
+		},
+		{
+			name:    "a restated prompt while no turn runs",
+			act:     func(h *harness) { h.restate(promptEntry("turn-old", "earlier"), "turn-old") },
+			unended: "turn-old",
+		},
+		{
+			name: "a prompt on a page a reader loaded", opened: "turn-live",
+			act: func(h *harness) {
+				h.mainBook(3, promptsBook(1))
+				h.openPage(rootFeed(), "reader-1")
+			},
+			ended: "turn-live", unended: "turn-0",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			if tc.opened != "" {
+				h.resolver.OnTurnOpened(testWorkspace, ids.TurnID(tc.opened))
+			}
+
+			// Act
+			tc.act(h)
+			h.queryDied(&conversationv1.SessionQueryDied{})
+
+			// Assert
+			if tc.ended != "" && !h.hasTerminalRow(tc.ended) {
+				t.Fatalf("the death drew no ending for %q, the turn that was running", tc.ended)
+			}
+			if tc.unended != "" && h.hasTerminalRow(tc.unended) {
+				t.Fatalf("the death was drawn as the end of %q", tc.unended)
+			}
+		})
+	}
+}
+
+// A LOADED PAGE THAT ENDS THE RUNNING TURN LEAVES IT ENDED, and one read where
+// none ran may say which turn runs: only a restated entry never does.
+func TestARunningTurnIsPutBackOnlyWhileItStillRuns(t *testing.T) {
+	cases := []struct {
+		name     string
+		running  string
+		ended    bool
+		newer    bool
+		restated bool
+		// pageEnded is the page's own turn having ended before or on it.
+		pageEnded bool
+		// pageCleared is the page having drawn that ending too, which leaves
+		// no turn in flight.
+		pageCleared bool
+		want        string
+	}{
+		{name: "it still runs", running: "turn-live", want: "turn-live"},
+		{name: "the page ended it", running: "turn-live", ended: true, want: "turn-page"},
+		{name: "a watch's catch-up says which turn runs", running: "turn-live", newer: true, want: "turn-page"},
+		{name: "none ran before a loaded page", want: "turn-page"},
+		{name: "none ran before a restated entry", restated: true},
+		{name: "none ran, and the loaded page's turn had ended", pageEnded: true},
+		{name: "the page ended it, and its own turn too", running: "turn-live", ended: true, pageEnded: true},
+		{name: "a watch's catch-up brought an ended turn's prompt", newer: true, pageEnded: true},
+		{name: "a watch's catch-up brought an ended turn's prompt while one runs", running: "turn-live", newer: true, pageEnded: true, want: "turn-live"},
+		{name: "a watch's catch-up brought an ended turn whole while one runs", running: "turn-live", newer: true, pageEnded: true, pageCleared: true, want: "turn-live"},
+		{name: "a watch's catch-up ended the running turn", running: "turn-live", ended: true, newer: true, pageCleared: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			if tc.running != "" {
+				h.resolver.OnTurnOpened(testWorkspace, ids.TurnID(tc.running))
+			}
+			h.resolver.mu.Lock()
+			defer h.resolver.mu.Unlock()
+			s := h.resolver.state(testWorkspace)
+
+			// Act: the replay stands its own turn, and ends the one that ran.
+			putBack := s.keepRunningTurn(!tc.newer, tc.restated)
+			page := ids.TurnID("turn-page")
+			s.turnInFlight, s.turnStamp = &page, &page
+			if tc.ended {
+				s.endedTurns[ids.TurnID(tc.running)] = true
+			}
+			if tc.pageEnded {
+				s.endedTurns[page] = true
+			}
+			if tc.pageCleared {
+				s.turnInFlight, s.turnStamp = nil, nil
+			}
+			putBack()
+
+			// Assert
+			for which, turn := range map[string]*ids.TurnID{"in flight": s.turnInFlight, "stamped on rows": s.turnStamp} {
+				got := ""
+				if turn != nil {
+					got = string(*turn)
+				}
+				if got != tc.want {
+					t.Fatalf("the turn %s = %q, want %q", which, got, tc.want)
+				}
+			}
+		})
+	}
+}
+
+// THE VENDOR PROCESS DYING IDLE ENDS NO TURN. A page that draws the prompt of a
+// turn the feed had already ended used to stand it in flight, and the death was
+// then drawn over the turn's own ending.
+func TestADeathWhileIdleLeavesAnEndedTurnsEndingAlone(t *testing.T) {
+	cases := []struct {
+		name string
+		page func(h *harness)
+	}{
+		{name: "its prompt came on a watch's catch-up", page: func(h *harness) {
+			h.resolver.OnHistoryPage(testWorkspace, mainAgent(), stampedPage(historyPage(nil, promptEntry("turn-1", "hello")), "turn-1"))
+		}},
+		{name: "its prompt came on a page a reader loaded", page: func(h *harness) {
+			h.mainBook(3, []bookEntry{{entry: promptEntry("turn-1", "hello")}})
+			h.openPage(rootFeed(), "reader-1")
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			h.deliverPrompt("turn-1", "hello")
+			h.concludeAnswer("turn-1", "unit-1", "the answer")
+			tc.page(h)
+
+			// Act
+			h.queryDied(&conversationv1.SessionQueryDied{})
+
+			// Assert
+			if ended := h.terminalRow("turn-1"); ended.GetErrored() != nil {
+				t.Fatalf("the turn's ending = %v, want the one it was given before the death", ended)
+			}
+		})
+	}
+}
+
+// THE VENDOR PROCESS DIED, AND ITS STAMP STILL OWES ROWS: a page read then must
+// not take the stamp down with the ended turn it drew.
+func TestAnEndedTurnOnAPageLeavesAQueryDeathsStampStanding(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.resolver.mu.Lock()
+	defer h.resolver.mu.Unlock()
+	s := h.resolver.state(testWorkspace)
+	died, page := ids.TurnID("turn-died"), ids.TurnID("turn-page")
+	s.turnStamp = &died
+	s.endedTurns[page] = true
+
+	// Act
+	putBack := s.keepRunningTurn(true, false)
+	s.turnInFlight, s.turnStamp = &page, &page
+	putBack()
+
+	// Assert
+	if s.turnInFlight != nil || s.turnStamp == nil || *s.turnStamp != died {
+		t.Fatalf("in flight = %v, stamp = %v, want none in flight and %q stamped", s.turnInFlight, s.turnStamp, died)
+	}
+}
+
+func TestARestatedPromptIsDrawnOnTheRootFeed(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+
+	// Act
+	h.restate(promptEntry("turn-1", "hello"), "turn-1")
+
+	// Assert
+	if row := h.only(rootFeed()); row.GetUserPrompt() == nil {
+		t.Fatalf("row = %v, want the prompt's bubble", row)
+	}
+}
+
+func TestARestatedPromptRetiresNoStandingAnswerFault(t *testing.T) {
+	// Arrange: the last turn landed no answer, and nothing has started since.
+	h := newHarness(t)
+	h.deliverPrompt("turn-2", "do the thing")
+	h.resolver.OnActivity(testWorkspace, mainAgent(),
+		responseFrame("unit-1", &conversationv1.AgentResponseSuccess{
+			Prose: &conversationv1.AgentResponseProse{Markdown: "the answer"},
+		}, nil), nil, nil)
+	h.concludeWithoutAnswer("turn-2")
+	if h.standingAnswerFault() == nil {
+		t.Fatal("arrange: no fault stands to keep")
+	}
+
+	// Act
+	h.restate(promptEntry("turn-1", "earlier"), "turn-1")
+
+	// Assert
+	if h.standingAnswerFault() == nil {
+		t.Fatal("an older turn's prompt retired the fault, as if the next turn had started")
+	}
+}

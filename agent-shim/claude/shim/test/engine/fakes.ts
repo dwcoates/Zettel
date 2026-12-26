@@ -586,6 +586,8 @@ export class RecordingPersistence implements Persistence {
     this.flushes++;
     return Promise.resolve({ lostRows: this.lostRows });
   }
+  /** The write mark the opened page states, absent as from a store older than marks. */
+  pageMark: conversationv1.HistoryWriteMark | undefined;
   /** The `known` predicate the caller passed on its last openAgentPage, if any. */
   lastKnownAgent: (() => boolean) | undefined;
   /**
@@ -623,6 +625,7 @@ export class RecordingPersistence implements Persistence {
     const deferred = this.openDeferred;
     return Promise.resolve({
       page: this.page,
+      writtenThrough: this.pageMark,
       foundNothing: this.foundNothing ?? this.page.entries.length === 0,
       tail: {
         async *[Symbol.asyncIterator](): AsyncIterator<AgentTailFrame> {

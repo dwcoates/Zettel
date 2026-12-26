@@ -130,7 +130,7 @@ func TestStartCatchesUpFromThePersistedPointer(t *testing.T) {
 	// Arrange / Act.
 	h := newHarness(t, Session{
 		Started: sessionStarted(""),
-		Opening: ResumeFrom(Pointers{Main: &conversationv1.HistoryPointer{Value: "ptr-main"}}),
+		Opening: ResumeFrom(Pointers{Main: Held{Pointer: &conversationv1.HistoryPointer{Value: "ptr-main"}}}),
 	})
 
 	// Assert.
@@ -2512,15 +2512,15 @@ func TestOpeningDecidesEachWatchsFirstRequest(t *testing.T) {
 		{
 			name: "a resume asks every served watch for what came after its pointer",
 			opening: ResumeFrom(Pointers{
-				Main:   &conversationv1.HistoryPointer{Value: "ptr-main"},
-				Agents: map[string]*conversationv1.HistoryPointer{"sub-1": {Value: "ptr-sub"}},
+				Main:   Held{Pointer: &conversationv1.HistoryPointer{Value: "ptr-main"}},
+				Agents: map[string]Held{"sub-1": {Pointer: &conversationv1.HistoryPointer{Value: "ptr-sub"}}},
 			}),
 			wantMain: "ptr-main",
 			wantSub:  "ptr-sub",
 		},
 		{
 			name:     "a resume asks a watch it was never served for its first page",
-			opening:  ResumeFrom(Pointers{Main: &conversationv1.HistoryPointer{Value: "ptr-main"}}),
+			opening:  ResumeFrom(Pointers{Main: Held{Pointer: &conversationv1.HistoryPointer{Value: "ptr-main"}}}),
 			wantMain: "ptr-main",
 		},
 	}
@@ -2587,10 +2587,10 @@ func TestPointersAreAnsweredAfterClose(t *testing.T) {
 	got := h.w.Pointers()
 
 	// Assert.
-	if got.Main.GetValue() != main.GetValue() || got.Main == nil {
+	if got.Main.Pointer.GetValue() != main.GetValue() || got.Main.Pointer == nil {
 		t.Fatalf("main pointer after close = %v, want %v", got.Main, main)
 	}
-	if got.Agents["sub-1"].GetValue() != "ptr-sub-3" {
+	if got.Agents["sub-1"].Pointer.GetValue() != "ptr-sub-3" {
 		t.Fatalf("sub-1 pointer after close = %v, want ptr-sub-3", got.Agents["sub-1"])
 	}
 }
@@ -3104,7 +3104,7 @@ func TestAMainWatchOpenedWithNoMarkOverAnAttachedTurnIsRecorded(t *testing.T) {
 		{name: "no mark and no turn records nothing", opening: WorkspaceOpened()},
 		{
 			name:     "a mark and a turn in flight records nothing",
-			opening:  ResumeFrom(Pointers{Main: &conversationv1.HistoryPointer{Value: "ptr-main"}}),
+			opening:  ResumeFrom(Pointers{Main: Held{Pointer: &conversationv1.HistoryPointer{Value: "ptr-main"}}}),
 			inFlight: "turn-1",
 		},
 	}

@@ -662,6 +662,60 @@ func (x *HistoryPointer) GetValue() string {
 	return ""
 }
 
+// How far through ONE AGENT'S HISTORY AS IT WAS WRITTEN a watch has brought its
+// caller: every entry written, updated or retired at or before the mark has
+// reached the caller. Opaque, producer-minted, echoed verbatim, never parsed,
+// constructed or compared.
+//
+// IT IS NOT A HistoryPointer, and neither can stand for the other. A pointer
+// names an ENTRY and keeps naming it when the entry is updated, so it says
+// nothing of which updates the caller has seen. A mark names a WRITE. A caller
+// that means to follow an agent again keeps both.
+type HistoryWriteMark struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The opaque value.
+	Value         string `protobuf:"bytes,1,opt,name=value,proto3" json:"value,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HistoryWriteMark) Reset() {
+	*x = HistoryWriteMark{}
+	mi := &file_conversation_v1_history_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HistoryWriteMark) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HistoryWriteMark) ProtoMessage() {}
+
+func (x *HistoryWriteMark) ProtoReflect() protoreflect.Message {
+	mi := &file_conversation_v1_history_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HistoryWriteMark.ProtoReflect.Descriptor instead.
+func (*HistoryWriteMark) Descriptor() ([]byte, []int) {
+	return file_conversation_v1_history_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *HistoryWriteMark) GetValue() string {
+	if x != nil {
+		return x.Value
+	}
+	return ""
+}
+
 // One prompt a page carries for a turn it touches (HistoryPage.heads).
 type HistoryTurnHead struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -682,7 +736,7 @@ type HistoryTurnHead struct {
 
 func (x *HistoryTurnHead) Reset() {
 	*x = HistoryTurnHead{}
-	mi := &file_conversation_v1_history_proto_msgTypes[8]
+	mi := &file_conversation_v1_history_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -694,7 +748,7 @@ func (x *HistoryTurnHead) String() string {
 func (*HistoryTurnHead) ProtoMessage() {}
 
 func (x *HistoryTurnHead) ProtoReflect() protoreflect.Message {
-	mi := &file_conversation_v1_history_proto_msgTypes[8]
+	mi := &file_conversation_v1_history_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -707,7 +761,7 @@ func (x *HistoryTurnHead) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HistoryTurnHead.ProtoReflect.Descriptor instead.
 func (*HistoryTurnHead) Descriptor() ([]byte, []int) {
-	return file_conversation_v1_history_proto_rawDescGZIP(), []int{8}
+	return file_conversation_v1_history_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *HistoryTurnHead) GetEntry() *HistoryEntryAt {
@@ -769,7 +823,7 @@ type HistoryTurnHeadAdjacent struct {
 
 func (x *HistoryTurnHeadAdjacent) Reset() {
 	*x = HistoryTurnHeadAdjacent{}
-	mi := &file_conversation_v1_history_proto_msgTypes[9]
+	mi := &file_conversation_v1_history_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -781,7 +835,7 @@ func (x *HistoryTurnHeadAdjacent) String() string {
 func (*HistoryTurnHeadAdjacent) ProtoMessage() {}
 
 func (x *HistoryTurnHeadAdjacent) ProtoReflect() protoreflect.Message {
-	mi := &file_conversation_v1_history_proto_msgTypes[9]
+	mi := &file_conversation_v1_history_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -794,7 +848,7 @@ func (x *HistoryTurnHeadAdjacent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HistoryTurnHeadAdjacent.ProtoReflect.Descriptor instead.
 func (*HistoryTurnHeadAdjacent) Descriptor() ([]byte, []int) {
-	return file_conversation_v1_history_proto_rawDescGZIP(), []int{9}
+	return file_conversation_v1_history_proto_rawDescGZIP(), []int{10}
 }
 
 // Steps of the turn sit between its prompt and the page. DELIBERATELY EMPTY.
@@ -806,7 +860,7 @@ type HistoryTurnHeadStepsBetween struct {
 
 func (x *HistoryTurnHeadStepsBetween) Reset() {
 	*x = HistoryTurnHeadStepsBetween{}
-	mi := &file_conversation_v1_history_proto_msgTypes[10]
+	mi := &file_conversation_v1_history_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -818,7 +872,7 @@ func (x *HistoryTurnHeadStepsBetween) String() string {
 func (*HistoryTurnHeadStepsBetween) ProtoMessage() {}
 
 func (x *HistoryTurnHeadStepsBetween) ProtoReflect() protoreflect.Message {
-	mi := &file_conversation_v1_history_proto_msgTypes[10]
+	mi := &file_conversation_v1_history_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -831,7 +885,7 @@ func (x *HistoryTurnHeadStepsBetween) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HistoryTurnHeadStepsBetween.ProtoReflect.Descriptor instead.
 func (*HistoryTurnHeadStepsBetween) Descriptor() ([]byte, []int) {
-	return file_conversation_v1_history_proto_rawDescGZIP(), []int{10}
+	return file_conversation_v1_history_proto_rawDescGZIP(), []int{11}
 }
 
 var File_conversation_v1_history_proto protoreflect.FileDescriptor
@@ -872,6 +926,8 @@ const file_conversation_v1_history_proto_rawDesc = "" +
 	"last_entry\x18\x01 \x01(\v2\x1f.conversation.v1.HistoryPointerR\tlastEntry\"\x0e\n" +
 	"\fHistoryFloor\"&\n" +
 	"\x0eHistoryPointer\x12\x14\n" +
+	"\x05value\x18\x01 \x01(\tR\x05value\"(\n" +
+	"\x10HistoryWriteMark\x12\x14\n" +
 	"\x05value\x18\x01 \x01(\tR\x05value\"\xf0\x01\n" +
 	"\x0fHistoryTurnHead\x125\n" +
 	"\x05entry\x18\x01 \x01(\v2\x1f.conversation.v1.HistoryEntryAtR\x05entry\x12F\n" +
@@ -893,7 +949,7 @@ func file_conversation_v1_history_proto_rawDescGZIP() []byte {
 	return file_conversation_v1_history_proto_rawDescData
 }
 
-var file_conversation_v1_history_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_conversation_v1_history_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_conversation_v1_history_proto_goTypes = []any{
 	(*HistoryPage)(nil),                 // 0: conversation.v1.HistoryPage
 	(*HistoryEntryAt)(nil),              // 1: conversation.v1.HistoryEntryAt
@@ -903,31 +959,32 @@ var file_conversation_v1_history_proto_goTypes = []any{
 	(*HistoryMore)(nil),                 // 5: conversation.v1.HistoryMore
 	(*HistoryFloor)(nil),                // 6: conversation.v1.HistoryFloor
 	(*HistoryPointer)(nil),              // 7: conversation.v1.HistoryPointer
-	(*HistoryTurnHead)(nil),             // 8: conversation.v1.HistoryTurnHead
-	(*HistoryTurnHeadAdjacent)(nil),     // 9: conversation.v1.HistoryTurnHeadAdjacent
-	(*HistoryTurnHeadStepsBetween)(nil), // 10: conversation.v1.HistoryTurnHeadStepsBetween
-	(*TurnId)(nil),                      // 11: conversation.v1.TurnId
-	(*AgentPrompt)(nil),                 // 12: conversation.v1.AgentPrompt
-	(*AgentFrame)(nil),                  // 13: conversation.v1.AgentFrame
-	(*PeerMessage)(nil),                 // 14: conversation.v1.PeerMessage
+	(*HistoryWriteMark)(nil),            // 8: conversation.v1.HistoryWriteMark
+	(*HistoryTurnHead)(nil),             // 9: conversation.v1.HistoryTurnHead
+	(*HistoryTurnHeadAdjacent)(nil),     // 10: conversation.v1.HistoryTurnHeadAdjacent
+	(*HistoryTurnHeadStepsBetween)(nil), // 11: conversation.v1.HistoryTurnHeadStepsBetween
+	(*TurnId)(nil),                      // 12: conversation.v1.TurnId
+	(*AgentPrompt)(nil),                 // 13: conversation.v1.AgentPrompt
+	(*AgentFrame)(nil),                  // 14: conversation.v1.AgentFrame
+	(*PeerMessage)(nil),                 // 15: conversation.v1.PeerMessage
 }
 var file_conversation_v1_history_proto_depIdxs = []int32{
 	1,  // 0: conversation.v1.HistoryPage.entries:type_name -> conversation.v1.HistoryEntryAt
 	5,  // 1: conversation.v1.HistoryPage.more:type_name -> conversation.v1.HistoryMore
 	6,  // 2: conversation.v1.HistoryPage.floor:type_name -> conversation.v1.HistoryFloor
-	8,  // 3: conversation.v1.HistoryPage.heads:type_name -> conversation.v1.HistoryTurnHead
+	9,  // 3: conversation.v1.HistoryPage.heads:type_name -> conversation.v1.HistoryTurnHead
 	7,  // 4: conversation.v1.HistoryEntryAt.at:type_name -> conversation.v1.HistoryPointer
 	4,  // 5: conversation.v1.HistoryEntryAt.entry:type_name -> conversation.v1.HistoryEntry
-	11, // 6: conversation.v1.HistoryEntryAt.turn:type_name -> conversation.v1.TurnId
+	12, // 6: conversation.v1.HistoryEntryAt.turn:type_name -> conversation.v1.TurnId
 	2,  // 7: conversation.v1.HistoryEntryAt.recorded_place:type_name -> conversation.v1.ConversationPlace
 	2,  // 8: conversation.v1.HistoryEntryAt.received_place:type_name -> conversation.v1.ConversationPlace
-	12, // 9: conversation.v1.HistoryEntry.user_prompt:type_name -> conversation.v1.AgentPrompt
-	13, // 10: conversation.v1.HistoryEntry.agent_frame:type_name -> conversation.v1.AgentFrame
-	14, // 11: conversation.v1.HistoryEntry.peer_message:type_name -> conversation.v1.PeerMessage
+	13, // 9: conversation.v1.HistoryEntry.user_prompt:type_name -> conversation.v1.AgentPrompt
+	14, // 10: conversation.v1.HistoryEntry.agent_frame:type_name -> conversation.v1.AgentFrame
+	15, // 11: conversation.v1.HistoryEntry.peer_message:type_name -> conversation.v1.PeerMessage
 	7,  // 12: conversation.v1.HistoryMore.last_entry:type_name -> conversation.v1.HistoryPointer
 	1,  // 13: conversation.v1.HistoryTurnHead.entry:type_name -> conversation.v1.HistoryEntryAt
-	9,  // 14: conversation.v1.HistoryTurnHead.adjacent:type_name -> conversation.v1.HistoryTurnHeadAdjacent
-	10, // 15: conversation.v1.HistoryTurnHead.steps_between:type_name -> conversation.v1.HistoryTurnHeadStepsBetween
+	10, // 14: conversation.v1.HistoryTurnHead.adjacent:type_name -> conversation.v1.HistoryTurnHeadAdjacent
+	11, // 15: conversation.v1.HistoryTurnHead.steps_between:type_name -> conversation.v1.HistoryTurnHeadStepsBetween
 	16, // [16:16] is the sub-list for method output_type
 	16, // [16:16] is the sub-list for method input_type
 	16, // [16:16] is the sub-list for extension type_name
@@ -956,7 +1013,7 @@ func file_conversation_v1_history_proto_init() {
 		(*HistoryEntry_AgentFrame)(nil),
 		(*HistoryEntry_PeerMessage)(nil),
 	}
-	file_conversation_v1_history_proto_msgTypes[8].OneofWrappers = []any{
+	file_conversation_v1_history_proto_msgTypes[9].OneofWrappers = []any{
 		(*HistoryTurnHead_Adjacent)(nil),
 		(*HistoryTurnHead_StepsBetween)(nil),
 	}
@@ -966,7 +1023,7 @@ func file_conversation_v1_history_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_conversation_v1_history_proto_rawDesc), len(file_conversation_v1_history_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   11,
+			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

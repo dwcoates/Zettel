@@ -12,7 +12,7 @@ import type { GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
 import type { AgentId } from "../../conversation/v1/agent_activity_pb";
 import { file_conversation_v1_agent_activity } from "../../conversation/v1/agent_activity_pb";
-import type { HistoryEntryAt, HistoryPage, HistoryPointer } from "../../conversation/v1/history_pb";
+import type { HistoryEntryAt, HistoryPage, HistoryPointer, HistoryWriteMark } from "../../conversation/v1/history_pb";
 import { file_conversation_v1_history } from "../../conversation/v1/history_pb";
 import type { Message } from "@bufbuild/protobuf";
 
@@ -20,7 +20,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file shim/v1/endpoint_watch_agent.proto.
  */
 export const file_shim_v1_endpoint_watch_agent: GenFile = /*@__PURE__*/
-  fileDesc("CiJzaGltL3YxL2VuZHBvaW50X3dhdGNoX2FnZW50LnByb3RvEgdzaGltLnYxIucBChFXYXRjaEFnZW50UmVxdWVzdBItCgZ0YXJnZXQYASABKAsyGC5jb252ZXJzYXRpb24udjEuQWdlbnRJZEgBiAEBEjgKDWtub3duX3Rocm91Z2gYAyABKAsyHy5jb252ZXJzYXRpb24udjEuSGlzdG9yeVBvaW50ZXJIABIwCgl0YWlsX29ubHkYBCABKAsyGy5zaGltLnYxLldhdGNoQWdlbnRUYWlsT25seUgAEhAKCGV4cGVjdGVkGAUgASgIQgkKB29wZW5pbmdCCQoHX3RhcmdldEoECAIQA1IJcGFnZV9zaXplIrEBChJXYXRjaEFnZW50UmVzcG9uc2USLAoEcGFnZRgBIAEoCzIcLmNvbnZlcnNhdGlvbi52MS5IaXN0b3J5UGFnZUgAEjAKBWVudHJ5GAIgASgLMh8uY29udmVyc2F0aW9uLnYxLkhpc3RvcnlFbnRyeUF0SAASMgoHcmV0aXJlZBgDIAEoCzIfLmNvbnZlcnNhdGlvbi52MS5IaXN0b3J5RW50cnlBdEgAQgcKBWZyYW1lIhQKEldhdGNoQWdlbnRUYWlsT25seUIdWht6ZXR0ZWwvcHJvdG8vc2hpbS92MTtzaGltdjFiBnByb3RvMw", [file_conversation_v1_agent_activity, file_conversation_v1_history]);
+  fileDesc("CiJzaGltL3YxL2VuZHBvaW50X3dhdGNoX2FnZW50LnByb3RvEgdzaGltLnYxIrgCChFXYXRjaEFnZW50UmVxdWVzdBItCgZ0YXJnZXQYASABKAsyGC5jb252ZXJzYXRpb24udjEuQWdlbnRJZEgBiAEBEjgKDWtub3duX3Rocm91Z2gYAyABKAsyHy5jb252ZXJzYXRpb24udjEuSGlzdG9yeVBvaW50ZXJIABIwCgl0YWlsX29ubHkYBCABKAsyGy5zaGltLnYxLldhdGNoQWdlbnRUYWlsT25seUgAEhAKCGV4cGVjdGVkGAUgASgIEj0KDXVwZGF0ZWRfc2luY2UYBiABKAsyIS5jb252ZXJzYXRpb24udjEuSGlzdG9yeVdyaXRlTWFya0gCiAEBQgkKB29wZW5pbmdCCQoHX3RhcmdldEIQCg5fdXBkYXRlZF9zaW5jZUoECAIQA1IJcGFnZV9zaXplIu0CChJXYXRjaEFnZW50UmVzcG9uc2USLAoEcGFnZRgBIAEoCzIcLmNvbnZlcnNhdGlvbi52MS5IaXN0b3J5UGFnZUgAEjAKBWVudHJ5GAIgASgLMh8uY29udmVyc2F0aW9uLnYxLkhpc3RvcnlFbnRyeUF0SAASMgoHcmV0aXJlZBgDIAEoCzIfLmNvbnZlcnNhdGlvbi52MS5IaXN0b3J5RW50cnlBdEgAEjMKCHJlc3RhdGVkGAQgASgLMh8uY29udmVyc2F0aW9uLnYxLkhpc3RvcnlFbnRyeUF0SAASMAoJY2F1Z2h0X3VwGAYgASgLMhsuc2hpbS52MS5XYXRjaEFnZW50Q2F1Z2h0VXBIABI/Cg93cml0dGVuX3Rocm91Z2gYBSABKAsyIS5jb252ZXJzYXRpb24udjEuSGlzdG9yeVdyaXRlTWFya0gBiAEBQgcKBWZyYW1lQhIKEF93cml0dGVuX3Rocm91Z2giFAoSV2F0Y2hBZ2VudFRhaWxPbmx5IhQKEldhdGNoQWdlbnRDYXVnaHRVcEIdWht6ZXR0ZWwvcHJvdG8vc2hpbS92MTtzaGltdjFiBnByb3RvMw", [file_conversation_v1_agent_activity, file_conversation_v1_history]);
 
 /**
  * Follow one agent.
@@ -77,6 +77,25 @@ export type WatchAgentRequest = Message<"shim.v1.WatchAgentRequest"> & {
    * @generated from field: bool expected = 5;
    */
   expected: boolean;
+
+  /**
+   * THE LAST MARK THE CALLER'S WATCHES OF THIS AGENT BROUGHT IT TO, stated
+   * beside `known_through`: serve what was updated or retired since as well.
+   * `known_through` alone cannot, because an entry at or below it that changed
+   * while no watch stood is on no catch-up page and before every tail.
+   *
+   * The opening page is the catch-up page either way. What the page cannot
+   * carry follows it on `restated` and `retired`, each entry once and as it now
+   * stands, ahead of what is written after the open.
+   *
+   * UNSET = the caller holds no mark: it opens for the first time, or was only
+   * ever served by a shim older than this field. Ignored with any other
+   * opening. A MARK THE RECORD CANNOT BE FOLLOWED FROM IS NOT A REFUSED OPEN:
+   * the watch opens by `known_through` alone.
+   *
+   * @generated from field: optional conversation.v1.HistoryWriteMark updated_since = 6;
+   */
+  updatedSince?: HistoryWriteMark | undefined;
 };
 
 /**
@@ -128,7 +147,52 @@ export type WatchAgentResponse = Message<"shim.v1.WatchAgentResponse"> & {
      */
     value: HistoryEntryAt;
     case: "retired";
+  } | {
+    /**
+     * AN ENTRY AS IT ALREADY STOOD IN THE RECORD WHEN THIS WATCH OPENED, sent
+     * because it was written or updated after `updated_since` and the opening
+     * page does not carry it. Sent only to a caller that stated the mark.
+     *
+     * IT IS HISTORY, LIKE A PAGE'S ENTRY, AND NEVER NEWS OF AN ACT. The entry
+     * is the caller's to draw as it stands. But it may be long past: a turn's
+     * terminal here ends only the turn it names, and nothing running now. It is
+     * also no high-water mark: its pointer is of an older entry than the page's
+     * newest, so the caller keeps the `known_through` it has.
+     *
+     * @generated from field: conversation.v1.HistoryEntryAt restated = 4;
+     */
+    value: HistoryEntryAt;
+    case: "restated";
+  } | {
+    /**
+     * NOTHING TO DRAW, ONLY A MARK TO KEEP: the last entry owed since
+     * `updated_since` is one this watch already sent as it stands, so it is not
+     * sent again, and this frame states the `written_through` that entry would
+     * have carried. Without it the caller would keep its old mark and be told
+     * the same entries over again by its next watch. Sent only to a caller that
+     * stated `updated_since`, and always with `written_through` set.
+     *
+     * @generated from field: shim.v1.WatchAgentCaughtUp caught_up = 6;
+     */
+    value: WatchAgentCaughtUp;
+    case: "caughtUp";
   } | { case: undefined; value?: undefined };
+
+  /**
+   * THE MARK THIS FRAME BRINGS THE CALLER TO. The caller keeps the last one it
+   * was given, whatever the frame, and states it as `updated_since` when it
+   * opens the watch again.
+   *
+   * UNSET = this frame moves no mark, and the caller keeps the one it has. The
+   * entries owed since `updated_since` do not come in the order of their
+   * writes, so only the last of them states a mark. UNSET ON THE PAGE of a
+   * watch opened with `updated_since` means a shim older than the field, or a
+   * record that states no marks: what changed below `known_through` may have
+   * been missed.
+   *
+   * @generated from field: optional conversation.v1.HistoryWriteMark written_through = 5;
+   */
+  writtenThrough?: HistoryWriteMark | undefined;
 };
 
 /**
@@ -153,4 +217,21 @@ export type WatchAgentTailOnly = Message<"shim.v1.WatchAgentTailOnly"> & {
  */
 export const WatchAgentTailOnlySchema: GenMessage<WatchAgentTailOnly> = /*@__PURE__*/
   messageDesc(file_shim_v1_endpoint_watch_agent, 2);
+
+/**
+ * Everything owed since the caller's mark has been sent. DELIBERATELY EMPTY: the
+ * arm's presence says that the frame carries no entry, and the mark it brings
+ * the caller to is the frame's own `written_through`, as on every other frame.
+ *
+ * @generated from message shim.v1.WatchAgentCaughtUp
+ */
+export type WatchAgentCaughtUp = Message<"shim.v1.WatchAgentCaughtUp"> & {
+};
+
+/**
+ * Describes the message shim.v1.WatchAgentCaughtUp.
+ * Use `create(WatchAgentCaughtUpSchema)` to create a new message.
+ */
+export const WatchAgentCaughtUpSchema: GenMessage<WatchAgentCaughtUp> = /*@__PURE__*/
+  messageDesc(file_shim_v1_endpoint_watch_agent, 3);
 

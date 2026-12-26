@@ -175,6 +175,20 @@ message HistoryPointer {
   string value = 1;
 }
 
+// How far through ONE AGENT'S HISTORY AS IT WAS WRITTEN a watch has brought its
+// caller: every entry written, updated or retired at or before the mark has
+// reached the caller. Opaque, producer-minted, echoed verbatim, never parsed,
+// constructed or compared.
+//
+// IT IS NOT A HistoryPointer, and neither can stand for the other. A pointer
+// names an ENTRY and keeps naming it when the entry is updated, so it says
+// nothing of which updates the caller has seen. A mark names a WRITE. A caller
+// that means to follow an agent again keeps both.
+message HistoryWriteMark {
+  // The opaque value.
+  string value = 1;
+}
+
 // One prompt a page carries for a turn it touches (HistoryPage.heads).
 message HistoryTurnHead {
   // The prompt entry, with its pointer, turn and place.

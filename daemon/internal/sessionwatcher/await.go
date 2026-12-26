@@ -207,13 +207,19 @@ func (w *watcher) registerTurnWaiter(turn ids.TurnID) (ch chan turnEnd, standing
 	return ch, true, turnEnd{}
 }
 
-// turnEndedLocked is the ONE place a turn's end is recorded: the in-flight
+// turnEndedLocked ends a turn as HOW: endTurnLocked, for every end but a fold.
+func (w *watcher) turnEndedLocked(turn ids.TurnID, how TurnClose, retryPromised bool) {
+	w.endTurnLocked(endedTurn{turn: turn, how: how}, retryPromised)
+}
+
+// endTurnLocked is the ONE place a turn's end is recorded: the in-flight
 // turn is cleared, the lifecycle sink is told, the close is remembered for a
 // late waiter, the retry chain the session awaits moves (moveRetryChainLocked),
 // every standing waiter on that turn is answered, and the freeness signal is
 // raised. RETRYPROMISED is the turn's terminal stating that Zettel
 // retries its failure (conversation.v1.AgentFailure.retry_promised).
-func (w *watcher) turnEndedLocked(turn ids.TurnID, how TurnClose, retryPromised bool) {
+func (w *watcher) endTurnLocked(ended endedTurn, retryPromised bool) {
+	turn, how := ended.turn, ended.how
 	if w.turn != nil && *w.turn == turn {
 		w.setTurnLocked(nil)
 		if w.adopted != nil && *w.adopted == turn {
@@ -230,7 +236,7 @@ func (w *watcher) turnEndedLocked(turn ids.TurnID, how TurnClose, retryPromised 
 	// end (and every one-shot's finish action) simply never happened. The
 	// VIEW sinks stay inside the lock: they are pure consumers, and their
 	// ordering per stream is the reason mu is held across them.
-	w.pendingTurnEnds = append(w.pendingTurnEnds, endedTurn{turn: turn, how: how})
+	w.pendingTurnEnds = append(w.pendingTurnEnds, ended)
 	w.rememberClosedTurnLocked(turn, how)
 	w.moveRetryChainLocked(turn, how, retryPromised)
 	for _, ch := range w.turnWaiters[turn] {

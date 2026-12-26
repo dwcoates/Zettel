@@ -87,6 +87,17 @@ export function validateHistoryPointer(
   if (value.value === "") throw emptyIdentity(`${path}.value`);
 }
 
+/**
+ * `conversation.v1.HistoryWriteMark` — opaque in both directions, and validated
+ * for PRESENCE only, for the reason a pointer is.
+ */
+export function validateHistoryWriteMark(
+  value: conversationv1.HistoryWriteMark,
+  path: string,
+): void {
+  if (value.value === "") throw emptyIdentity(`${path}.value`);
+}
+
 /** `conversation.v1.AgentModel` — a model must be named to be selected. */
 export function validateAgentModel(
   value: conversationv1.AgentModel | undefined,

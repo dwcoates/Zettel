@@ -253,6 +253,44 @@ func TestAnotherAgentsResponseDoesNotEndTheRetry(t *testing.T) {
 	}
 }
 
+// TestARestatedResponseAdvancesTheStripAndLeavesTheRetry covers work that
+// changed while no watch stood: older than the retried call as often as not, it
+// answers no retry, and its usage counts all the same.
+func TestARestatedResponseAdvancesTheStripAndLeavesTheRetry(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	connected(h)
+	h.r.SetTurn(testWS, &TurnStarted{At: instant})
+	h.r.OnApiError(testWS, mainAgent, &conversationv1.ApiRequestFailed{Message: "overloaded"})
+
+	// Act
+	h.r.OnActivityRestated(testWS, mainAgent, responseFrame("r-1", "start", nil))
+
+	// Assert
+	if h.view(t).GetStrip().GetStatus().GetVendorFault().GetActivity().GetRetrying() == nil {
+		t.Fatal("a response that may be older than the retried call ended the retry line")
+	}
+	if got := heardOfState(h); got.cause != "response.start" {
+		t.Fatalf("last heard = %+v, want the restated frame, so the silence counts from it", got)
+	}
+}
+
+func TestARestatedActivityThatIsNilIsIgnored(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	connected(h)
+	h.r.SetTurn(testWS, &TurnStarted{At: instant})
+	before := heardOfState(h)
+
+	// Act
+	h.r.OnActivityRestated(testWS, mainAgent, nil)
+
+	// Assert
+	if got := heardOfState(h); got != before {
+		t.Fatalf("last heard = %+v, want it left at %+v", got, before)
+	}
+}
+
 func TestTheNextTurnEndsTheRetryLine(t *testing.T) {
 	// Arrange
 	h := newHarness(t)

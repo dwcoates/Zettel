@@ -64,7 +64,28 @@ type OpenAgentSessionRequest struct {
 	// moment it lands. A producer that was refused and re-asked on a timer
 	// instead polled the store for as long as the book stayed empty, which for
 	// an idle forked conversation was forever.
-	Vouched       bool `protobuf:"varint,6,opt,name=vouched,proto3" json:"vouched,omitempty"`
+	Vouched bool `protobuf:"varint,6,opt,name=vouched,proto3" json:"vouched,omitempty"`
+	// BESIDE `known_through`: the write mark the caller's last watch of this book
+	// reached, when the caller needs BOTH the page of what was first written
+	// since and every update since. The page is the catch-up page unchanged. The
+	// tail then begins at this mark instead of at the page: what was written
+	// after it and was already in the book as of this open comes first, on the
+	// watch's `restated` and `retired` arms, each item once and as it now stands,
+	// and the live lines follow.
+	//
+	// It is the open of a caller whose OWN CONSUMER was cut off and must be told
+	// apart what was missed from what happens now. `written_through` is for the
+	// caller that never lost its consumer, and brings the same items as news.
+	//
+	// THE ITEMS ON THE PAGE ARE RESTATED TOO: the store does not remember a page
+	// it served, so the caller drops the ones it holds unchanged.
+	//
+	// Refused `invalid_request` with any other opening and with `page_only`, and
+	// `stale_write_mark` when the mark cannot be resumed from. A STORE OLDER THAN
+	// THIS FIELD ignores it: the page and the tail are an ordinary catch-up's,
+	// and `written_through` of the success is not this mark, which is how the
+	// caller learns that an update may have been missed.
+	UpdatedSince  *StoreWriteMark `protobuf:"bytes,8,opt,name=updated_since,json=updatedSince,proto3,oneof" json:"updated_since,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -152,6 +173,13 @@ func (x *OpenAgentSessionRequest) GetVouched() bool {
 		return x.Vouched
 	}
 	return false
+}
+
+func (x *OpenAgentSessionRequest) GetUpdatedSince() *StoreWriteMark {
+	if x != nil {
+		return x.UpdatedSince
+	}
+	return nil
 }
 
 type isOpenAgentSessionRequest_Opening interface {
@@ -311,7 +339,8 @@ type OpenAgentSessionSuccess struct {
 	// THE MARK THE TAIL BEGINS AT: the watch opened from this answer carries
 	// every write after it and none before. It is the caller's to resume by
 	// until a frame of the watch states a later one. On an open BY a mark it
-	// names the same instant as the mark stated. UNSET when the request said
+	// names the same instant as the mark stated, and on one with `updated_since`
+	// it is that mark, verbatim. UNSET when the request said
 	// `page_only` (no tail follows), and from a store older than this field.
 	WrittenThrough *StoreWriteMark `protobuf:"bytes,4,opt,name=written_through,json=writtenThrough,proto3,oneof" json:"written_through,omitempty"`
 	unknownFields  protoimpl.UnknownFields
@@ -487,8 +516,9 @@ type isOpenAgentSessionFailure_Kind interface {
 }
 
 type OpenAgentSessionFailure_InvalidRequest struct {
-	// Empty agent id, a known_through or written_through that is empty or
-	// not store-minted, or a written_through with `page_only`.
+	// Empty agent id; a known_through, written_through or updated_since that
+	// is empty or not store-minted; a written_through or updated_since with
+	// `page_only`; or an updated_since without known_through.
 	InvalidRequest *OpenAgentSessionInvalidRequest `protobuf:"bytes,2,opt,name=invalid_request,json=invalidRequest,proto3,oneof"`
 }
 
@@ -510,7 +540,8 @@ type OpenAgentSessionFailure_UnknownAgent struct {
 }
 
 type OpenAgentSessionFailure_StaleWriteMark struct {
-	// A well-formed written_through this store cannot resume from.
+	// A well-formed written_through or updated_since this store cannot resume
+	// from.
 	StaleWriteMark *OpenAgentSessionStaleWriteMark `protobuf:"bytes,6,opt,name=stale_write_mark,json=staleWriteMark,proto3,oneof"`
 }
 
@@ -765,15 +796,17 @@ var File_store_v1_endpoint_open_agent_session_proto protoreflect.FileDescriptor
 
 const file_store_v1_endpoint_open_agent_session_proto_rawDesc = "" +
 	"\n" +
-	"*store/v1/endpoint_open_agent_session.proto\x12\bstore.v1\x1a$conversation/v1/agent_activity.proto\x1a\x14store/v1/store.proto\"\xe3\x02\n" +
+	"*store/v1/endpoint_open_agent_session.proto\x12\bstore.v1\x1a$conversation/v1/agent_activity.proto\x1a\x14store/v1/store.proto\"\xb9\x03\n" +
 	"\x17OpenAgentSessionRequest\x12.\n" +
 	"\x05agent\x18\x01 \x01(\v2\x18.conversation.v1.AgentIdR\x05agent\x12A\n" +
 	"\rknown_through\x18\x03 \x01(\v2\x1a.store.v1.StoreItemPointerH\x00R\fknownThrough\x12=\n" +
 	"\ttail_only\x18\x05 \x01(\v2\x1e.store.v1.AgentSessionTailOnlyH\x00R\btailOnly\x12C\n" +
 	"\x0fwritten_through\x18\a \x01(\v2\x18.store.v1.StoreWriteMarkH\x00R\x0ewrittenThrough\x12\x1b\n" +
 	"\tpage_only\x18\x04 \x01(\bR\bpageOnly\x12\x18\n" +
-	"\avouched\x18\x06 \x01(\bR\avouchedB\t\n" +
-	"\aopeningJ\x04\b\x02\x10\x03R\tpage_size\"\xa2\x01\n" +
+	"\avouched\x18\x06 \x01(\bR\avouched\x12B\n" +
+	"\rupdated_since\x18\b \x01(\v2\x18.store.v1.StoreWriteMarkH\x01R\fupdatedSince\x88\x01\x01B\t\n" +
+	"\aopeningB\x10\n" +
+	"\x0e_updated_sinceJ\x04\b\x02\x10\x03R\tpage_size\"\xa2\x01\n" +
 	"\x18OpenAgentSessionResponse\x12=\n" +
 	"\asuccess\x18\x01 \x01(\v2!.store.v1.OpenAgentSessionSuccessH\x00R\asuccess\x12=\n" +
 	"\afailure\x18\x02 \x01(\v2!.store.v1.OpenAgentSessionFailureH\x00R\afailureB\b\n" +
@@ -836,22 +869,23 @@ var file_store_v1_endpoint_open_agent_session_proto_depIdxs = []int32{
 	11, // 1: store.v1.OpenAgentSessionRequest.known_through:type_name -> store.v1.StoreItemPointer
 	9,  // 2: store.v1.OpenAgentSessionRequest.tail_only:type_name -> store.v1.AgentSessionTailOnly
 	12, // 3: store.v1.OpenAgentSessionRequest.written_through:type_name -> store.v1.StoreWriteMark
-	2,  // 4: store.v1.OpenAgentSessionResponse.success:type_name -> store.v1.OpenAgentSessionSuccess
-	3,  // 5: store.v1.OpenAgentSessionResponse.failure:type_name -> store.v1.OpenAgentSessionFailure
-	13, // 6: store.v1.OpenAgentSessionSuccess.page:type_name -> store.v1.AgentSessionPage
-	14, // 7: store.v1.OpenAgentSessionSuccess.watch:type_name -> store.v1.AgentSessionToken
-	11, // 8: store.v1.OpenAgentSessionSuccess.newest:type_name -> store.v1.StoreItemPointer
-	12, // 9: store.v1.OpenAgentSessionSuccess.written_through:type_name -> store.v1.StoreWriteMark
-	5,  // 10: store.v1.OpenAgentSessionFailure.invalid_request:type_name -> store.v1.OpenAgentSessionInvalidRequest
-	7,  // 11: store.v1.OpenAgentSessionFailure.stale_pointer:type_name -> store.v1.OpenAgentSessionStalePointer
-	6,  // 12: store.v1.OpenAgentSessionFailure.storage_failure:type_name -> store.v1.OpenAgentSessionStorageFailure
-	4,  // 13: store.v1.OpenAgentSessionFailure.unknown_agent:type_name -> store.v1.OpenAgentSessionUnknownAgent
-	8,  // 14: store.v1.OpenAgentSessionFailure.stale_write_mark:type_name -> store.v1.OpenAgentSessionStaleWriteMark
-	15, // [15:15] is the sub-list for method output_type
-	15, // [15:15] is the sub-list for method input_type
-	15, // [15:15] is the sub-list for extension type_name
-	15, // [15:15] is the sub-list for extension extendee
-	0,  // [0:15] is the sub-list for field type_name
+	12, // 4: store.v1.OpenAgentSessionRequest.updated_since:type_name -> store.v1.StoreWriteMark
+	2,  // 5: store.v1.OpenAgentSessionResponse.success:type_name -> store.v1.OpenAgentSessionSuccess
+	3,  // 6: store.v1.OpenAgentSessionResponse.failure:type_name -> store.v1.OpenAgentSessionFailure
+	13, // 7: store.v1.OpenAgentSessionSuccess.page:type_name -> store.v1.AgentSessionPage
+	14, // 8: store.v1.OpenAgentSessionSuccess.watch:type_name -> store.v1.AgentSessionToken
+	11, // 9: store.v1.OpenAgentSessionSuccess.newest:type_name -> store.v1.StoreItemPointer
+	12, // 10: store.v1.OpenAgentSessionSuccess.written_through:type_name -> store.v1.StoreWriteMark
+	5,  // 11: store.v1.OpenAgentSessionFailure.invalid_request:type_name -> store.v1.OpenAgentSessionInvalidRequest
+	7,  // 12: store.v1.OpenAgentSessionFailure.stale_pointer:type_name -> store.v1.OpenAgentSessionStalePointer
+	6,  // 13: store.v1.OpenAgentSessionFailure.storage_failure:type_name -> store.v1.OpenAgentSessionStorageFailure
+	4,  // 14: store.v1.OpenAgentSessionFailure.unknown_agent:type_name -> store.v1.OpenAgentSessionUnknownAgent
+	8,  // 15: store.v1.OpenAgentSessionFailure.stale_write_mark:type_name -> store.v1.OpenAgentSessionStaleWriteMark
+	16, // [16:16] is the sub-list for method output_type
+	16, // [16:16] is the sub-list for method input_type
+	16, // [16:16] is the sub-list for extension type_name
+	16, // [16:16] is the sub-list for extension extendee
+	0,  // [0:16] is the sub-list for field type_name
 }
 
 func init() { file_store_v1_endpoint_open_agent_session_proto_init() }

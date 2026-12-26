@@ -201,6 +201,11 @@ type FeedSink interface {
 	// is never a person's prompt and never this agent's own work; the feed draws
 	// it as the abbreviated, right-aligned, purple, expandable peer bubble.
 	OnPeerMessage(ws ids.WorkspaceID, peer *conversationv1.PeerMessage, turn *conversationv1.TurnId, place *conversationv1.ConversationPlace)
+	// OnEntryRestated draws one entry this feed was brought past, as it now
+	// stands (restated.go). It is drawn as a history page's entry is, and unlike
+	// a page's it says nothing about which turn runs now: the turn in flight
+	// stays the one it was, whatever turn the entry belongs to.
+	OnEntryRestated(ws ids.WorkspaceID, agent *conversationv1.AgentId, at *conversationv1.HistoryEntryAt)
 	// OnPromptRetired removes every row OnPrompt drew for a prompt the store
 	// retired (WatchAgentResponse.retired): the user-prompt row, or an agent
 	// prompt's two ends.
@@ -316,6 +321,11 @@ type FooterSink interface {
 	OnMainAgent(ws ids.WorkspaceID, agent *conversationv1.AgentId)
 	// OnActivity advances the status tree and the activity line.
 	OnActivity(ws ids.WorkspaceID, agent *conversationv1.AgentId, act *conversationv1.AgentActivity)
+	// OnActivityRestated is a unit of the open turn's work that changed while no
+	// watch stood, as it now stands. The strip takes it as OnActivity's, bar
+	// one thing: the unit may be older than a call being retried, so it never
+	// ends a standing `retrying` line.
+	OnActivityRestated(ws ids.WorkspaceID, agent *conversationv1.AgentId, act *conversationv1.AgentActivity)
 	// OnQuestion moves the footer to waiting.
 	OnQuestion(ws ids.WorkspaceID, agent *conversationv1.AgentId, q *conversationv1.AgentQuestion)
 	// OnPermission moves the footer to waiting.
@@ -410,6 +420,10 @@ type SidebarSink interface {
 	OnAgentTerminal(ws ids.WorkspaceID, agent *conversationv1.AgentId, turn *ids.TurnID, success *conversationv1.AgentSuccess, failure *conversationv1.AgentFailure)
 	// OnActivity moves the row to thinking.
 	OnActivity(ws ids.WorkspaceID, agent *conversationv1.AgentId, act *conversationv1.AgentActivity)
+	// OnActivityRestated moves the row to thinking for work of the open turn
+	// that changed while no watch stood. It never answers a retried call, as
+	// FooterSink's does not, so both surfaces keep one `api_retrying`.
+	OnActivityRestated(ws ids.WorkspaceID, agent *conversationv1.AgentId, act *conversationv1.AgentActivity)
 	// OnDetachedWork moves the row to background.
 	OnDetachedWork(ws ids.WorkspaceID, agent *conversationv1.AgentId, work *conversationv1.AgentDetachedWork)
 	// OnPermission moves the row to waiting.
@@ -444,6 +458,12 @@ type LifecycleSink interface {
 	// OnTurnEnded is what pops the prompt queue and releases a
 	// hold-for-turn-end.
 	OnTurnEnded(ws ids.WorkspaceID, turn ids.TurnID, how TurnClose)
+	// OnTurnFolded is the end of a turn that never ran: the vendor took its
+	// prompt into INTO, which the prompt's row names. It is told in order with
+	// OnTurnEnded, and stands in its place. INTO is usually the turn in flight,
+	// but it may have ended before this is told: a catch-up can bring its
+	// terminal ahead of the fold.
+	OnTurnFolded(ws ids.WorkspaceID, turn, into ids.TurnID)
 	// OnTurnAdopted is a turn no queue delivered, which the shim adopted and
 	// announced with its prompt row (promptorigin.Adopted): one the VENDOR
 	// started on its own (a subagent's hand-back arriving, a task
@@ -773,8 +793,9 @@ type Watcher interface {
 	Link() LinkState
 	// LiveWork is the current live-work set.
 	LiveWork() LiveWorkSet
-	// Pointers is the newest pointer this watcher was served on each watch. It
-	// is what a SUCCESSOR watcher of the same conversation resumes from
+	// Pointers is how far this watcher was brought on each watch: the newest
+	// pointer it was served and the write mark beside it (Held). It is what a
+	// SUCCESSOR watcher of the same conversation resumes from
 	// (ResumeFrom), and it stays readable after Close for exactly that reason.
 	Pointers() Pointers
 	// MainKnownThrough is the newest pointer the MAIN agent's watch was served,

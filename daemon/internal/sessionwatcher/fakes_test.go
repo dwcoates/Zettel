@@ -21,6 +21,7 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lockwatch"
 	"zettel/daemon/internal/shimclient"
+	"zettel/daemon/internal/wsm"
 )
 
 // waitDeadline is how long a test waits for a frame to reach a sink before it
@@ -39,6 +40,8 @@ type event struct {
 	detail string
 	turn   *ids.TurnID
 	close  TurnClose
+	// into is the turn a fold names, on the lifecycle sink's turn end.
+	into ids.TurnID
 	// turns is the lifecycle sink's batch of turns that ended unobserved.
 	turns []ids.TurnID
 	live  *LiveWorkSet
@@ -53,6 +56,10 @@ type event struct {
 	// boundary is the boundary arm of a page the feed was handed: "floor",
 	// "more" or "" for none.
 	boundary string
+	// page is the page the feed was handed.
+	page *conversationv1.HistoryPage
+	// entry is the restated entry the feed was handed.
+	entry *conversationv1.HistoryEntryAt
 	// place is the conversation place an entry-driven feed call carried.
 	place *conversationv1.ConversationPlace
 	// adopted is the adopted turn the lifecycle sink was handed whole.
@@ -306,6 +313,10 @@ func (s *feedSink) OnSessionUpdate(_ ids.WorkspaceID, update *conversationv1.Ses
 	s.rec.emit(event{sink: "feed", method: "OnSessionUpdate", detail: sessionArm(update)})
 }
 
+func (s *feedSink) OnEntryRestated(_ ids.WorkspaceID, agent *conversationv1.AgentId, at *conversationv1.HistoryEntryAt) {
+	s.rec.emit(event{sink: "feed", method: "OnEntryRestated", agent: agent.GetValue(), entry: at, place: PlaceOf(at)})
+}
+
 func (s *feedSink) OnHistoryPage(_ ids.WorkspaceID, agent *conversationv1.AgentId, page *conversationv1.HistoryPage) {
 	boundary := ""
 	switch page.GetBoundary().(type) {
@@ -314,7 +325,7 @@ func (s *feedSink) OnHistoryPage(_ ids.WorkspaceID, agent *conversationv1.AgentI
 	case *conversationv1.HistoryPage_More:
 		boundary = "more"
 	}
-	s.rec.emit(event{sink: "feed", method: "OnHistoryPage", agent: agent.GetValue(), detail: itoa(len(page.GetEntries())), boundary: boundary})
+	s.rec.emit(event{sink: "feed", method: "OnHistoryPage", agent: agent.GetValue(), detail: itoa(len(page.GetEntries())), boundary: boundary, page: page})
 }
 
 func (s *feedSink) OnSessionStarted(_ ids.WorkspaceID, started *conversationv1.SessionStarted) {
@@ -368,6 +379,10 @@ func (s *footerSink) OnPermission(_ ids.WorkspaceID, agent *conversationv1.Agent
 
 func (s *footerSink) OnContextCut(_ ids.WorkspaceID, agent *conversationv1.AgentId, _ *conversationv1.ContextCut) {
 	s.rec.emit(event{sink: "footer", method: "OnContextCut", agent: agent.GetValue()})
+}
+
+func (s *footerSink) OnActivityRestated(_ ids.WorkspaceID, agent *conversationv1.AgentId, act *conversationv1.AgentActivity) {
+	s.rec.emit(event{sink: "footer", method: "OnActivityRestated", agent: agent.GetValue(), detail: act.GetActivityId().GetValue()})
 }
 
 func (s *footerSink) OnContextCutRestated(_ ids.WorkspaceID, cut *conversationv1.ContextCut) {
@@ -483,6 +498,10 @@ func (s *sidebarSink) OnActivity(_ ids.WorkspaceID, agent *conversationv1.AgentI
 	s.rec.emit(event{sink: "sidebar", method: "OnActivity", agent: agent.GetValue(), detail: act.GetActivityId().GetValue()})
 }
 
+func (s *sidebarSink) OnActivityRestated(_ ids.WorkspaceID, agent *conversationv1.AgentId, act *conversationv1.AgentActivity) {
+	s.rec.emit(event{sink: "sidebar", method: "OnActivityRestated", agent: agent.GetValue(), detail: act.GetActivityId().GetValue()})
+}
+
 func (s *sidebarSink) OnDetachedWork(_ ids.WorkspaceID, agent *conversationv1.AgentId, work *conversationv1.AgentDetachedWork) {
 	s.rec.emit(event{sink: "sidebar", method: "OnDetachedWork", agent: agent.GetValue(), detail: work.GetWork().GetValue()})
 }
@@ -558,6 +577,15 @@ type lifecycleSink struct {
 func (s *lifecycleSink) OnTurnEnded(_ ids.WorkspaceID, turn ids.TurnID, how TurnClose) {
 	held := turn
 	s.rec.emit(event{sink: "lifecycle", method: "OnTurnEnded", turn: &held, close: how})
+	if s.onTurnEnded != nil {
+		s.onTurnEnded()
+	}
+}
+
+// OnTurnFolded records a fold as the turn end it is, with the turn it names.
+func (s *lifecycleSink) OnTurnFolded(_ ids.WorkspaceID, turn, into ids.TurnID) {
+	ended := turn
+	s.rec.emit(event{sink: "lifecycle", method: "OnTurnEnded", turn: &ended, close: wsm.CloseFolded, into: into})
 	if s.onTurnEnded != nil {
 		s.onTurnEnded()
 	}
@@ -979,6 +1007,24 @@ func retiredFrame(at *conversationv1.HistoryEntryAt) *shimv1.WatchAgentResponse 
 	return &shimv1.WatchAgentResponse{Frame: &shimv1.WatchAgentResponse_Retired{Retired: at}}
 }
 
+// restatedFrame carries an entry that changed while no watch stood, as it now
+// stands.
+func restatedFrame(at *conversationv1.HistoryEntryAt) *shimv1.WatchAgentResponse {
+	return &shimv1.WatchAgentResponse{Frame: &shimv1.WatchAgentResponse_Restated{Restated: at}}
+}
+
+// marked states MARK on FRAME, as a shim whose store has marks does.
+func marked(frame *shimv1.WatchAgentResponse, mark string) *shimv1.WatchAgentResponse {
+	frame.WrittenThrough = &conversationv1.HistoryWriteMark{Value: mark}
+	return frame
+}
+
+// stamped states the turn AT was written within.
+func stamped(at *conversationv1.HistoryEntryAt, turn string) *conversationv1.HistoryEntryAt {
+	at.Turn = &conversationv1.TurnId{Value: turn}
+	return at
+}
+
 // peerEntryAt is one entry carrying a peer message.
 func peerEntryAt(pointer, id, agent string) *conversationv1.HistoryEntryAt {
 	return &conversationv1.HistoryEntryAt{
@@ -1169,6 +1215,16 @@ func bashActivity(activityID string) *conversationv1.AgentActivity {
 		ActivityId: &conversationv1.AgentActivityId{Value: activityID},
 		Item: &conversationv1.AgentActivity_Bash{Bash: &conversationv1.AgentBash{
 			Result: &conversationv1.AgentBash_Start{Start: &conversationv1.AgentBashStart{}},
+		}},
+	}
+}
+
+// finishedBashActivity is the same call once it returned.
+func finishedBashActivity(activityID string) *conversationv1.AgentActivity {
+	return &conversationv1.AgentActivity{
+		ActivityId: &conversationv1.AgentActivityId{Value: activityID},
+		Item: &conversationv1.AgentActivity_Bash{Bash: &conversationv1.AgentBash{
+			Result: &conversationv1.AgentBash_Success{Success: &conversationv1.AgentBashSuccess{}},
 		}},
 	}
 }

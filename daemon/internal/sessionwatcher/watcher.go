@@ -53,6 +53,14 @@ type agentWatch struct {
 	// completion is judged against: a completion whose ticket is no longer
 	// this field is superseded and discarded.
 	opening *openTicket
+	// markStated records that the last open of this watch stated a mark, so its
+	// page is asked whether the shim took it (noteMarkAnsweredLocked).
+	markStated bool
+	// beganAt is watcher.beganAt as it was known when the last open of this watch
+	// was decided, nil when it was not: what a cut the watch catches up on is
+	// judged against (routePageCutLocked, routeRestatedCutLocked). A page read
+	// after the open says nothing of what the watch before it had missed.
+	beganAt *conversationv1.ConversationPlace
 }
 
 // shellWatch is one open WatchBash stream for one detached shell.
@@ -461,12 +469,24 @@ type watcher struct {
 	// that LOST its process from work that simply stopped.
 	processEnded bool
 
-	// known is the newest pointer the daemon holds of each watched agent,
-	// keyed by AgentId.value with mainWatchKey for the main agent's: the newest
-	// entry a watch served, or the newest entry of a newest page a reader's
-	// request loaded (NoteHistoryLoaded). It is what an open passes as
-	// known_through; an agent with no pointer is opened tail_only.
-	known map[string]*conversationv1.HistoryPointer
+	// known is how far the daemon was brought of each watched agent, keyed by
+	// AgentId.value with mainWatchKey for the main agent's: the pointer and the
+	// write mark an open states together (Held). It is written only by
+	// takePointerLocked and takeMarkLocked; an agent with no pointer is opened
+	// tail_only.
+	known map[string]Held
+	// beganAt is where each watched conversation stood when this watcher first
+	// knew it, by watch key: the latest place on the first newest page a reader
+	// loaded (noteNewestPageLocked). A row later than it was made in
+	// this watcher's time, so a cut later than it that no watch served was
+	// MISSED, and one no later is history. An absent key is not known.
+	//
+	// IT IS SET ONCE AND NEVER RAISED. Raised by each page a reader loads, it
+	// passed a cut made while no watch stood, and the cut was lost to every view
+	// but the feed. It is never set from what a watch serves either, a row or a
+	// catch-up page: an old row re-written, or one written late, is served as
+	// that row, whose old place would make every cut since look missed.
+	beganAt map[string]*conversationv1.ConversationPlace
 	// served is every pointer each watch key was served, live or on a page.
 	// A pointer served AGAIN is an older entry re-written (an upsert, the file
 	// plane re-deriving a turn after its terminal), not a newer one, so it
@@ -585,7 +605,9 @@ func start(ctx context.Context, ws ids.WorkspaceID, client shimclient.Client, se
 		agents:     map[string]*agentWatch{},
 		shells:     map[string]*shellWatch{},
 		live:       map[string]*liveItem{},
-		known:      map[string]*conversationv1.HistoryPointer{},
+		known:      map[string]Held{},
+
+		beganAt: map[string]*conversationv1.ConversationPlace{},
 
 		described: map[string]*conversationv1.AgentDetachedWork{},
 		pending:   map[string]*conversationv1.DetachedWorkId{},
@@ -631,11 +653,11 @@ func start(ctx context.Context, ws ids.WorkspaceID, client shimclient.Client, se
 	// A RESUME STARTS FROM ITS PREDECESSOR'S POINTERS, so every watch it opens
 	// is a catch-up; a replay starts from none, so every watch opens on its
 	// first page. Nothing else seeds the map: see opening.go.
-	if session.Opening.from.Main != nil {
-		w.known[mainWatchKey] = session.Opening.from.Main
+	if main := session.Opening.from.Main; !main.empty() {
+		w.known[mainWatchKey] = main
 	}
-	for id, ptr := range session.Opening.from.Agents {
-		w.known[id] = ptr
+	for id, held := range session.Opening.from.Agents {
+		w.known[id] = held
 	}
 
 	w.mu.Lock()
@@ -706,19 +728,19 @@ func (w *watcher) LiveWork() LiveWorkSet {
 	return w.liveWorkLocked()
 }
 
-// Pointers is the newest pointer this watcher was served on each watch. It
-// reads the same map a re-open reads, and it is answered after Close too: the
-// fleet asks a RETIRED watcher for it when opening that watcher's successor.
+// Pointers is how far this watcher was brought on each watch. It reads the
+// same map a re-open reads, and it is answered after Close too: the fleet asks
+// a RETIRED watcher for it when opening that watcher's successor.
 func (w *watcher) Pointers() Pointers {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	out := Pointers{Agents: make(map[string]*conversationv1.HistoryPointer, len(w.known))}
-	for key, ptr := range w.known {
+	out := Pointers{Agents: make(map[string]Held, len(w.known))}
+	for key, held := range w.known {
 		if key == mainWatchKey {
-			out.Main = ptr
+			out.Main = held
 			continue
 		}
-		out.Agents[key] = ptr
+		out.Agents[key] = held
 	}
 	return out
 }
@@ -727,7 +749,7 @@ func (w *watcher) Pointers() Pointers {
 func (w *watcher) MainKnownThrough() *conversationv1.HistoryPointer {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	return w.known[mainWatchKey]
+	return w.known[mainWatchKey].Pointer
 }
 
 // TurnInFlight reports the open turn, nil when none is.
@@ -978,7 +1000,14 @@ func (w *watcher) foldJoinLocked(turn, into ids.TurnID) {
 	// moment the turn it joined ends, before any row says which of the joins
 	// the shim runs. A row folding the one stood here into another that waits
 	// states that the other runs, so it stands in flight as this one ends.
-	stood := w.turn != nil && *w.turn == turn && w.nextToStandLocked(into)
+	//
+	// A FOLDED TURN NEVER RUNS, so one stood in flight ends whatever became of
+	// the turn it names. A catch-up can bring that turn's terminal before the
+	// older row of this fold, and no terminal will ever come for this one.
+	stood := w.turn != nil && *w.turn == turn
+	if stood {
+		w.nextToStandLocked(into)
+	}
 	waiting := false
 	for _, entry := range w.waiting {
 		waiting = waiting || entry.turn == turn
@@ -992,20 +1021,19 @@ func (w *watcher) foldJoinLocked(turn, into ids.TurnID) {
 	w.log.Info("daemon.sessionwatcher.turn_folded", "the vendor folded a joining prompt into the turn in flight; its own turn ends unrun", dlog.Context{
 		"turn_id": string(turn), "folded_into": string(into),
 	})
-	w.turnEndedLocked(turn, wsm.CloseFolded, false)
+	w.endTurnLocked(endedTurn{turn: turn, how: wsm.CloseFolded, into: into}, false)
 }
 
 // nextToStandLocked moves the joining turn `turn` ahead of every other turn
-// waiting, so standNextWaitingLocked stands it next, and reports whether it
-// was waiting to join.
-func (w *watcher) nextToStandLocked(turn ids.TurnID) bool {
+// waiting, so standNextWaitingLocked stands it next. One that is not waiting to
+// join moves nothing.
+func (w *watcher) nextToStandLocked(turn ids.TurnID) {
 	at := slices.IndexFunc(w.waiting, func(entry waitingTurn) bool { return entry.joined && entry.turn == turn })
 	if at < 0 {
-		return false
+		return
 	}
 	next := w.waiting[at]
 	w.waiting = slices.Insert(slices.Delete(w.waiting, at, at+1), 0, next)
-	return true
 }
 
 // withdrawJoinLocked ends a joining turn the vendor gave back before taking
@@ -2078,7 +2106,16 @@ func (w *watcher) openAgentStreamLocked(a *agentWatch) {
 	if !ok {
 		return
 	}
-	req := watchRequest(a.id, w.known[watchKey(a.id)], w.agentExpectedLocked(a))
+	held := w.known[watchKey(a.id)]
+	req := watchRequest(a.id, held, w.agentExpectedLocked(a))
+	a.markStated, a.beganAt = req.GetUpdatedSince() != nil, w.beganAt[watchKey(a.id)]
+	if held.resumes() && !a.markStated {
+		// THE FALLBACK, AND WHAT IT COSTS: a pointer alone brings what was
+		// first written since, never what was updated.
+		w.log.Info("daemon.sessionwatcher.reopened_without_mark", "a watch opens from its pointer with no write mark held; an entry updated while no watch stood may be missed", dlog.Context{
+			"agent_id": a.id.GetValue(), "main": a.id == nil, "pointer": held.Pointer.GetValue(),
+		})
+	}
 	if a.id == nil && req.GetTailOnly() != nil && w.turn != nil && *w.turn == w.factsTurn {
 		// THE ONE OPENING NO CATCH-UP COVERS. A turn the session facts stood
 		// open at attach closes on this watch, and with no mark held the watch
@@ -2100,21 +2137,43 @@ func (w *watcher) openAgentStreamLocked(a *agentWatch) {
 // pointer of catches up from exactly that pointer. History is loaded only when
 // a reader asks for it, by the feed (ReadHistory), never by a watch.
 //
+// THE MARK GOES WITH THE POINTER, never alone: it brings what was updated at or
+// below the pointer while no watch stood, which the page cannot carry (Held).
+//
 // EXPECTED IS SAID ALOUD: an agent the daemon heard announced is opened with
 // `expected`, so the shim TAILS its empty book rather than refusing it, and
 // nothing here re-asks on a timer for rows that are already on their way.
-func watchRequest(target *conversationv1.AgentId, held *conversationv1.HistoryPointer, expected bool) *shimv1.WatchAgentRequest {
+func watchRequest(target *conversationv1.AgentId, held Held, expected bool) *shimv1.WatchAgentRequest {
 	req := &shimv1.WatchAgentRequest{Target: target, Expected: expected}
-	if held != nil {
-		req.Opening = &shimv1.WatchAgentRequest_KnownThrough{KnownThrough: held}
+	if held.resumes() {
+		req.Opening = &shimv1.WatchAgentRequest_KnownThrough{KnownThrough: held.Pointer}
+		req.UpdatedSince = held.Mark
 		return req
 	}
 	req.Opening = &shimv1.WatchAgentRequest_TailOnly{TailOnly: &shimv1.WatchAgentTailOnly{}}
 	return req
 }
 
+// noteMarkAnsweredLocked records a page that states no mark in answer to one: a
+// shim older than marks, or one whose store is. The mark is kept, so a later
+// shim still brings what this one could not.
+func (w *watcher) noteMarkAnsweredLocked(a *agentWatch, mark *conversationv1.HistoryWriteMark) {
+	stated := a.markStated
+	a.markStated = false
+	if !stated || mark.GetValue() != "" {
+		return
+	}
+	held := w.known[watchKey(a.id)]
+	w.log.Info("daemon.sessionwatcher.mark_unanswered", "a watch was opened with a write mark and its page states none: the shim or its store predates marks; an entry updated while no watch stood may be missed", dlog.Context{
+		"agent_id": a.id.GetValue(), "main": a.id == nil, "pointer": held.Pointer.GetValue(), "mark": held.Mark.GetValue(),
+	})
+}
+
 // openingName names a watch request's opening for a record.
 func openingName(req *shimv1.WatchAgentRequest) string {
+	if req.GetUpdatedSince() != nil {
+		return "known_through_updated_since"
+	}
 	if req.GetKnownThrough() != nil {
 		return "known_through"
 	}
@@ -2894,6 +2953,8 @@ type restoredJoin struct {
 type endedTurn struct {
 	turn ids.TurnID
 	how  TurnClose
+	// into is the turn a folded prompt was taken into; "" for every other end.
+	into ids.TurnID
 }
 
 // flushTurnEnds hands every recorded turn end to the lifecycle sink WITHOUT
@@ -2964,6 +3025,10 @@ func (w *watcher) flushTurnEnds() {
 		w.sinks.Lifecycle.OnTurnAdopted(w.ws, turn)
 	}
 	for _, ended := range pending {
+		if ended.how == wsm.CloseFolded {
+			w.sinks.Lifecycle.OnTurnFolded(w.ws, ended.turn, ended.into)
+			continue
+		}
 		w.sinks.Lifecycle.OnTurnEnded(w.ws, ended.turn, ended.how)
 	}
 	// THE DEATH IS TOLD AFTER THE TURNS IT ENDED, so the queue has closed them

@@ -142,10 +142,32 @@ export interface PersistEntryContent {
  *   carries the line as last served, at its own pointer, converted exactly as a
  *   served line is, so the consumer can find and remove what it drew for it.
  *   The pointer stays a valid `known_through`.
+ * - `restated`: a line the book ALREADY HELD when this tail was opened, as it
+ *   now stands: written or updated since the caller's `updated_since`, and not
+ *   on the page as it stands. It is history a consumer missed, never news, so
+ *   its pointer is no high-water mark.
+ *
+ * - `caughtUp`: no line, only the mark of one. The last line owed to a caller
+ *   that opened with its own mark was withheld, because the consumer holds it
+ *   as it stands, and the mark on it must reach the consumer all the same.
+ *
+ * `writtenThrough` is the write mark the frame brings the consumer to, relayed
+ * from the store and absent on a frame that moves none.
  */
-export type AgentTailFrame =
-  | { readonly case: "entry"; readonly value: conversationv1.HistoryEntryAt }
-  | { readonly case: "retired"; readonly value: conversationv1.HistoryEntryAt };
+export type AgentTailFrame = AgentTailLine | AgentTailMark;
+
+/** A tail frame that carries a line of the book. */
+export interface AgentTailLine {
+  readonly case: "entry" | "retired" | "restated";
+  readonly value: conversationv1.HistoryEntryAt;
+  readonly writtenThrough?: conversationv1.HistoryWriteMark | undefined;
+}
+
+/** A tail frame that carries only a write mark. */
+interface AgentTailMark {
+  readonly case: "caughtUp";
+  readonly writtenThrough: conversationv1.HistoryWriteMark;
+}
 
 /**
  * One agent's book, opened: the page the caller repaints from, and the tail
@@ -165,13 +187,19 @@ export type AgentTailFrame =
  *
  *   - `repaint`: the newest store page.
  *   - `knownThrough`: only the entries first written after the caller's own
- *     high-water mark.
+ *     high-water mark. With `updatedSince`, the write mark the caller's last
+ *     watch came through, the tail begins with what was updated or retired
+ *     since as well, on its `restated` and `retired` arms.
  *   - `tailOnly`: no entries at all. The tail begins after the newest entry as
  *     of the open, and history is read only when a reader asks for it.
  */
 export type AgentOpening =
   | { readonly case: "repaint" }
-  | { readonly case: "knownThrough"; readonly value: conversationv1.HistoryPointer }
+  | {
+      readonly case: "knownThrough";
+      readonly value: conversationv1.HistoryPointer;
+      readonly updatedSince?: conversationv1.HistoryWriteMark | undefined;
+    }
   | { readonly case: "tailOnly" };
 
 /** The repaint: the newest store page. */
@@ -179,17 +207,20 @@ export const REPAINT: AgentOpening = { case: "repaint" };
 
 /**
  * A shim.v1 request's `opening` oneof as the persistence layer's arm. UNSET is
- * the repaint, as every shim.v1 open defines it.
+ * the repaint, as every shim.v1 open defines it. `updatedSince` is the write
+ * mark stated beside it, which only a `knownThrough` has a use for: the contract
+ * has it ignored with any other opening.
  */
 export function openingOf(
   opening:
     | { readonly case: "knownThrough"; readonly value: conversationv1.HistoryPointer }
     | { readonly case: "tailOnly"; readonly value: unknown }
     | { readonly case: undefined; readonly value?: undefined },
+  updatedSince?: conversationv1.HistoryWriteMark,
 ): AgentOpening {
   switch (opening.case) {
     case "knownThrough":
-      return { case: "knownThrough", value: opening.value };
+      return { case: "knownThrough", value: opening.value, updatedSince };
     case "tailOnly":
       return { case: "tailOnly" };
     default:
@@ -200,6 +231,12 @@ export function openingOf(
 export interface AgentPageSession {
   /** The opening page, newest first. */
   readonly page: conversationv1.HistoryPage;
+  /**
+   * The write mark the page brings the consumer to: where the tail begins.
+   * Opened with a mark the store heeds, it is that mark. Absent from a store
+   * older than marks, and for a book that is not opened yet.
+   */
+  readonly writtenThrough: conversationv1.HistoryWriteMark | undefined;
   /**
    * Whether the BOOK held nothing as of the open: the store named no newest
    * item. A consumer that refuses an empty unannounced book reads this, never

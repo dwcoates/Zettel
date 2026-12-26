@@ -83,8 +83,8 @@ type Carry struct {
 	// written before it existed, which leaves the successor on the
 	// announcement's snapshot.
 	Participants *CarriedParticipants `json:"participants,omitempty"`
-	// Pointers is the newest pointer each of the incumbent's watches was
-	// served when the move was sealed. Nil when the incumbent never watched
+	// Pointers is how far each of the incumbent's watches had come when the
+	// move was sealed. Nil when the incumbent never watched
 	// the workspace, or predates the field.
 	Pointers *CarriedPointers `json:"pointers,omitempty"`
 	// Hold is the lease the transfer's quiesce took, which the successor's
@@ -95,8 +95,15 @@ type Carry struct {
 	Hold *ids.LeaseID `json:"hold,omitempty"`
 }
 
-// CarriedPointers is the incumbent's watch pointers, each a protojson
-// HistoryPointer.
+// CarriedPointers is what the incumbent held of each watch
+// (sessionwatcher.Held): the pointers, each a protojson HistoryPointer, and
+// beside them the write marks, each a protojson HistoryWriteMark.
+//
+// THE MARKS ARE FIELDS OF THEIR OWN, not part of the pointers', because a carry
+// is read by daemons of both ages. One older than marks finds its pointers
+// where they always were and ignores the rest; a carry it wrote has no marks,
+// and the successor opens by the pointers alone (carryPointers and decode are
+// the only two places the pair is taken apart and put together).
 //
 // A HANDOVER LOST WHAT THE SHIM WROTE WHILE NO DAEMON WATCHED IT. The
 // successor had never watched the workspace, so it opened every watch
@@ -111,49 +118,92 @@ type Carry struct {
 // older than the last entry the incumbent was served; an entry delivered to
 // both is absorbed by its identity, and a gap is what this closes.
 type CarriedPointers struct {
-	Main   json.RawMessage            `json:"main,omitempty"`
-	Agents map[string]json.RawMessage `json:"agents,omitempty"`
+	Main       json.RawMessage            `json:"main,omitempty"`
+	Agents     map[string]json.RawMessage `json:"agents,omitempty"`
+	MainMark   json.RawMessage            `json:"main_mark,omitempty"`
+	AgentMarks map[string]json.RawMessage `json:"agent_marks,omitempty"`
 }
 
 // carryPointers encodes FROM for the carry.
 func carryPointers(from sessionwatcher.Pointers) (*CarriedPointers, error) {
-	out := &CarriedPointers{Agents: make(map[string]json.RawMessage, len(from.Agents))}
-	if from.Main != nil {
-		raw, err := protojson.Marshal(from.Main)
-		if err != nil {
-			return nil, fmt.Errorf("encode the main watch's pointer: %w", err)
-		}
-		out.Main = raw
+	out := &CarriedPointers{
+		Agents:     make(map[string]json.RawMessage, len(from.Agents)),
+		AgentMarks: make(map[string]json.RawMessage, len(from.Agents)),
 	}
-	for id, ptr := range from.Agents {
-		if ptr == nil {
-			continue
-		}
-		raw, err := protojson.Marshal(ptr)
+	var err error
+	if out.Main, out.MainMark, err = carryHeld(from.Main); err != nil {
+		return nil, fmt.Errorf("encode the main watch's: %w", err)
+	}
+	for id, held := range from.Agents {
+		ptr, mark, err := carryHeld(held)
 		if err != nil {
-			return nil, fmt.Errorf("encode the pointer of agent %q: %w", id, err)
+			return nil, fmt.Errorf("encode agent %q's: %w", id, err)
 		}
-		out.Agents[id] = raw
+		if ptr != nil {
+			out.Agents[id] = ptr
+		}
+		if mark != nil {
+			out.AgentMarks[id] = mark
+		}
 	}
 	return out, nil
 }
 
-// decode answers the carried pointers as a watcher's.
-func (p *CarriedPointers) decode() (sessionwatcher.Pointers, error) {
-	out := sessionwatcher.Pointers{Agents: make(map[string]*conversationv1.HistoryPointer, len(p.Agents))}
-	if len(p.Main) > 0 {
-		ptr := &conversationv1.HistoryPointer{}
-		if err := protojson.Unmarshal(p.Main, ptr); err != nil {
-			return sessionwatcher.Pointers{}, fmt.Errorf("decode the main watch's pointer: %w", err)
+// carryHeld encodes one watch's pointer and mark, nil for a part not held.
+func carryHeld(held sessionwatcher.Held) (ptr, mark json.RawMessage, err error) {
+	if held.Pointer != nil {
+		if ptr, err = protojson.Marshal(held.Pointer); err != nil {
+			return nil, nil, fmt.Errorf("pointer: %w", err)
 		}
-		out.Main = ptr
 	}
-	for id, raw := range p.Agents {
-		ptr := &conversationv1.HistoryPointer{}
-		if err := protojson.Unmarshal(raw, ptr); err != nil {
-			return sessionwatcher.Pointers{}, fmt.Errorf("decode the pointer of agent %q: %w", id, err)
+	if held.Mark != nil {
+		if mark, err = protojson.Marshal(held.Mark); err != nil {
+			return nil, nil, fmt.Errorf("write mark: %w", err)
 		}
-		out.Agents[id] = ptr
+	}
+	return ptr, mark, nil
+}
+
+// decodeHeld answers one watch's carried pointer and mark, each empty when the
+// carry holds none.
+func decodeHeld(ptr, mark json.RawMessage) (sessionwatcher.Held, error) {
+	held := sessionwatcher.Held{}
+	if len(ptr) > 0 {
+		held.Pointer = &conversationv1.HistoryPointer{}
+		if err := protojson.Unmarshal(ptr, held.Pointer); err != nil {
+			return sessionwatcher.Held{}, fmt.Errorf("pointer: %w", err)
+		}
+	}
+	if len(mark) > 0 {
+		held.Mark = &conversationv1.HistoryWriteMark{}
+		if err := protojson.Unmarshal(mark, held.Mark); err != nil {
+			return sessionwatcher.Held{}, fmt.Errorf("write mark: %w", err)
+		}
+	}
+	return held, nil
+}
+
+// decode answers what the carry holds of each watch as a watcher's.
+func (p *CarriedPointers) decode() (sessionwatcher.Pointers, error) {
+	out := sessionwatcher.Pointers{Agents: make(map[string]sessionwatcher.Held, len(p.Agents))}
+	main, err := decodeHeld(p.Main, p.MainMark)
+	if err != nil {
+		return sessionwatcher.Pointers{}, fmt.Errorf("decode the main watch's: %w", err)
+	}
+	out.Main = main
+	// EVERY AGENT EITHER MAP NAMES: a watch may hold a mark and no pointer yet.
+	for id := range p.Agents {
+		if out.Agents[id], err = decodeHeld(p.Agents[id], p.AgentMarks[id]); err != nil {
+			return sessionwatcher.Pointers{}, fmt.Errorf("decode agent %q's: %w", id, err)
+		}
+	}
+	for id := range p.AgentMarks {
+		if _, done := out.Agents[id]; done {
+			continue
+		}
+		if out.Agents[id], err = decodeHeld(nil, p.AgentMarks[id]); err != nil {
+			return sessionwatcher.Pointers{}, fmt.Errorf("decode agent %q's: %w", id, err)
+		}
 	}
 	return out, nil
 }

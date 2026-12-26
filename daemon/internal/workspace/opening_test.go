@@ -70,7 +70,7 @@ func TestStartWatcherOpeningFollowsTheReplayRule(t *testing.T) {
 				if err := f.fleet.Start(context.Background(), ws); err != nil {
 					t.Fatalf("Start: %v", err)
 				}
-				f.watcher.pointers = sessionwatcher.Pointers{Main: openingPointer}
+				f.watcher.pointers = sessionwatcher.Pointers{Main: sessionwatcher.Held{Pointer: openingPointer}}
 			},
 			act: func(f *fleetFixture, ws ids.WorkspaceID) error {
 				return f.fleet.Install(context.Background(), ws, &fakeClient{response: startedResponse("vendor-1"), pid: 5151})
@@ -88,7 +88,7 @@ func TestStartWatcherOpeningFollowsTheReplayRule(t *testing.T) {
 		{
 			name: "a fresh conversation forgets the carried pointers too",
 			before: func(_ *testing.T, f *fleetFixture, ws ids.WorkspaceID) {
-				f.fleet.ResumeWatchesFrom(ws, sessionwatcher.Pointers{Main: openingPointer})
+				f.fleet.ResumeWatchesFrom(ws, sessionwatcher.Pointers{Main: sessionwatcher.Held{Pointer: openingPointer}})
 				delete(f.db.sessions, ws)
 			},
 			act:         func(f *fleetFixture, ws ids.WorkspaceID) error { return f.fleet.Start(context.Background(), ws) },
@@ -118,7 +118,7 @@ func TestStartWatcherOpeningFollowsTheReplayRule(t *testing.T) {
 			if got.String() != tt.wantOpening {
 				t.Fatalf("opening = %q, want %q", got.String(), tt.wantOpening)
 			}
-			if main := got.From().Main; main.GetValue() != tt.wantMain.GetValue() {
+			if main := got.From().Main.Pointer; main.GetValue() != tt.wantMain.GetValue() {
 				t.Fatalf("resumed main pointer = %q, want %q", main.GetValue(), tt.wantMain.GetValue())
 			}
 		})
@@ -182,7 +182,7 @@ func startedThenStopped(t *testing.T, f *fleetFixture, ws ids.WorkspaceID) {
 	if err := f.fleet.Start(context.Background(), ws); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
-	f.watcher.pointers = sessionwatcher.Pointers{Main: openingPointer}
+	f.watcher.pointers = sessionwatcher.Pointers{Main: sessionwatcher.Held{Pointer: openingPointer}}
 	if err := f.fleet.Stop(context.Background(), ws, true); err != nil {
 		t.Fatalf("Stop: %v", err)
 	}
@@ -201,7 +201,7 @@ func handedOver(t *testing.T, f *fleetFixture, ws ids.WorkspaceID) {
 	f.fleet.mu.Lock()
 	delete(f.fleet.watched, ws)
 	f.fleet.mu.Unlock()
-	f.fleet.ResumeWatchesFrom(ws, sessionwatcher.Pointers{Main: carriedPointer})
+	f.fleet.ResumeWatchesFrom(ws, sessionwatcher.Pointers{Main: sessionwatcher.Held{Pointer: carriedPointer}})
 }
 
 func TestCarriedPointersAreSpentByTheWatcherThatStarts(t *testing.T) {
@@ -254,8 +254,8 @@ func TestWatchPointersAnswersTheLastWatchersPointers(t *testing.T) {
 			got, watched := f.fleet.WatchPointers(ws.ID)
 
 			// Assert
-			if watched != tt.wantWatched || got.Main.GetValue() != tt.wantMain.GetValue() {
-				t.Fatalf("WatchPointers = (%q, %v), want (%q, %v)", got.Main.GetValue(), watched, tt.wantMain.GetValue(), tt.wantWatched)
+			if watched != tt.wantWatched || got.Main.Pointer.GetValue() != tt.wantMain.GetValue() {
+				t.Fatalf("WatchPointers = (%q, %v), want (%q, %v)", got.Main.Pointer.GetValue(), watched, tt.wantMain.GetValue(), tt.wantWatched)
 			}
 		})
 	}

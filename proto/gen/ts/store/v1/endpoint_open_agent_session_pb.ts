@@ -17,7 +17,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file store/v1/endpoint_open_agent_session.proto.
  */
 export const file_store_v1_endpoint_open_agent_session: GenFile = /*@__PURE__*/
-  fileDesc("CipzdG9yZS92MS9lbmRwb2ludF9vcGVuX2FnZW50X3Nlc3Npb24ucHJvdG8SCHN0b3JlLnYxIqECChdPcGVuQWdlbnRTZXNzaW9uUmVxdWVzdBInCgVhZ2VudBgBIAEoCzIYLmNvbnZlcnNhdGlvbi52MS5BZ2VudElkEjMKDWtub3duX3Rocm91Z2gYAyABKAsyGi5zdG9yZS52MS5TdG9yZUl0ZW1Qb2ludGVySAASMwoJdGFpbF9vbmx5GAUgASgLMh4uc3RvcmUudjEuQWdlbnRTZXNzaW9uVGFpbE9ubHlIABIzCg93cml0dGVuX3Rocm91Z2gYByABKAsyGC5zdG9yZS52MS5TdG9yZVdyaXRlTWFya0gAEhEKCXBhZ2Vfb25seRgEIAEoCBIPCgd2b3VjaGVkGAYgASgIQgkKB29wZW5pbmdKBAgCEANSCXBhZ2Vfc2l6ZSKQAQoYT3BlbkFnZW50U2Vzc2lvblJlc3BvbnNlEjQKB3N1Y2Nlc3MYASABKAsyIS5zdG9yZS52MS5PcGVuQWdlbnRTZXNzaW9uU3VjY2Vzc0gAEjQKB2ZhaWx1cmUYAiABKAsyIS5zdG9yZS52MS5PcGVuQWdlbnRTZXNzaW9uRmFpbHVyZUgAQggKBnJlc3VsdCL3AQoXT3BlbkFnZW50U2Vzc2lvblN1Y2Nlc3MSKAoEcGFnZRgBIAEoCzIaLnN0b3JlLnYxLkFnZW50U2Vzc2lvblBhZ2USKgoFd2F0Y2gYAiABKAsyGy5zdG9yZS52MS5BZ2VudFNlc3Npb25Ub2tlbhIvCgZuZXdlc3QYAyABKAsyGi5zdG9yZS52MS5TdG9yZUl0ZW1Qb2ludGVySACIAQESNgoPd3JpdHRlbl90aHJvdWdoGAQgASgLMhguc3RvcmUudjEuU3RvcmVXcml0ZU1hcmtIAYgBAUIJCgdfbmV3ZXN0QhIKEF93cml0dGVuX3Rocm91Z2gigwMKF09wZW5BZ2VudFNlc3Npb25GYWlsdXJlEg4KBmRldGFpbBgBIAEoCRJDCg9pbnZhbGlkX3JlcXVlc3QYAiABKAsyKC5zdG9yZS52MS5PcGVuQWdlbnRTZXNzaW9uSW52YWxpZFJlcXVlc3RIABI/Cg1zdGFsZV9wb2ludGVyGAMgASgLMiYuc3RvcmUudjEuT3BlbkFnZW50U2Vzc2lvblN0YWxlUG9pbnRlckgAEkMKD3N0b3JhZ2VfZmFpbHVyZRgEIAEoCzIoLnN0b3JlLnYxLk9wZW5BZ2VudFNlc3Npb25TdG9yYWdlRmFpbHVyZUgAEj8KDXVua25vd25fYWdlbnQYBSABKAsyJi5zdG9yZS52MS5PcGVuQWdlbnRTZXNzaW9uVW5rbm93bkFnZW50SAASRAoQc3RhbGVfd3JpdGVfbWFyaxgGIAEoCzIoLnN0b3JlLnYxLk9wZW5BZ2VudFNlc3Npb25TdGFsZVdyaXRlTWFya0gAQgYKBGtpbmQiHgocT3BlbkFnZW50U2Vzc2lvblVua25vd25BZ2VudCIvCh5PcGVuQWdlbnRTZXNzaW9uSW52YWxpZFJlcXVlc3QSDQoFZmllbGQYASABKAkiIAoeT3BlbkFnZW50U2Vzc2lvblN0b3JhZ2VGYWlsdXJlIh4KHE9wZW5BZ2VudFNlc3Npb25TdGFsZVBvaW50ZXIiIAoeT3BlbkFnZW50U2Vzc2lvblN0YWxlV3JpdGVNYXJrIhYKFEFnZW50U2Vzc2lvblRhaWxPbmx5Qh9aHXpldHRlbC9wcm90by9zdG9yZS92MTtzdG9yZXYxYgZwcm90bzM", [file_conversation_v1_agent_activity, file_store_v1_store]);
+  fileDesc("CipzdG9yZS92MS9lbmRwb2ludF9vcGVuX2FnZW50X3Nlc3Npb24ucHJvdG8SCHN0b3JlLnYxIukCChdPcGVuQWdlbnRTZXNzaW9uUmVxdWVzdBInCgVhZ2VudBgBIAEoCzIYLmNvbnZlcnNhdGlvbi52MS5BZ2VudElkEjMKDWtub3duX3Rocm91Z2gYAyABKAsyGi5zdG9yZS52MS5TdG9yZUl0ZW1Qb2ludGVySAASMwoJdGFpbF9vbmx5GAUgASgLMh4uc3RvcmUudjEuQWdlbnRTZXNzaW9uVGFpbE9ubHlIABIzCg93cml0dGVuX3Rocm91Z2gYByABKAsyGC5zdG9yZS52MS5TdG9yZVdyaXRlTWFya0gAEhEKCXBhZ2Vfb25seRgEIAEoCBIPCgd2b3VjaGVkGAYgASgIEjQKDXVwZGF0ZWRfc2luY2UYCCABKAsyGC5zdG9yZS52MS5TdG9yZVdyaXRlTWFya0gBiAEBQgkKB29wZW5pbmdCEAoOX3VwZGF0ZWRfc2luY2VKBAgCEANSCXBhZ2Vfc2l6ZSKQAQoYT3BlbkFnZW50U2Vzc2lvblJlc3BvbnNlEjQKB3N1Y2Nlc3MYASABKAsyIS5zdG9yZS52MS5PcGVuQWdlbnRTZXNzaW9uU3VjY2Vzc0gAEjQKB2ZhaWx1cmUYAiABKAsyIS5zdG9yZS52MS5PcGVuQWdlbnRTZXNzaW9uRmFpbHVyZUgAQggKBnJlc3VsdCL3AQoXT3BlbkFnZW50U2Vzc2lvblN1Y2Nlc3MSKAoEcGFnZRgBIAEoCzIaLnN0b3JlLnYxLkFnZW50U2Vzc2lvblBhZ2USKgoFd2F0Y2gYAiABKAsyGy5zdG9yZS52MS5BZ2VudFNlc3Npb25Ub2tlbhIvCgZuZXdlc3QYAyABKAsyGi5zdG9yZS52MS5TdG9yZUl0ZW1Qb2ludGVySACIAQESNgoPd3JpdHRlbl90aHJvdWdoGAQgASgLMhguc3RvcmUudjEuU3RvcmVXcml0ZU1hcmtIAYgBAUIJCgdfbmV3ZXN0QhIKEF93cml0dGVuX3Rocm91Z2gigwMKF09wZW5BZ2VudFNlc3Npb25GYWlsdXJlEg4KBmRldGFpbBgBIAEoCRJDCg9pbnZhbGlkX3JlcXVlc3QYAiABKAsyKC5zdG9yZS52MS5PcGVuQWdlbnRTZXNzaW9uSW52YWxpZFJlcXVlc3RIABI/Cg1zdGFsZV9wb2ludGVyGAMgASgLMiYuc3RvcmUudjEuT3BlbkFnZW50U2Vzc2lvblN0YWxlUG9pbnRlckgAEkMKD3N0b3JhZ2VfZmFpbHVyZRgEIAEoCzIoLnN0b3JlLnYxLk9wZW5BZ2VudFNlc3Npb25TdG9yYWdlRmFpbHVyZUgAEj8KDXVua25vd25fYWdlbnQYBSABKAsyJi5zdG9yZS52MS5PcGVuQWdlbnRTZXNzaW9uVW5rbm93bkFnZW50SAASRAoQc3RhbGVfd3JpdGVfbWFyaxgGIAEoCzIoLnN0b3JlLnYxLk9wZW5BZ2VudFNlc3Npb25TdGFsZVdyaXRlTWFya0gAQgYKBGtpbmQiHgocT3BlbkFnZW50U2Vzc2lvblVua25vd25BZ2VudCIvCh5PcGVuQWdlbnRTZXNzaW9uSW52YWxpZFJlcXVlc3QSDQoFZmllbGQYASABKAkiIAoeT3BlbkFnZW50U2Vzc2lvblN0b3JhZ2VGYWlsdXJlIh4KHE9wZW5BZ2VudFNlc3Npb25TdGFsZVBvaW50ZXIiIAoeT3BlbkFnZW50U2Vzc2lvblN0YWxlV3JpdGVNYXJrIhYKFEFnZW50U2Vzc2lvblRhaWxPbmx5Qh9aHXpldHRlbC9wcm90by9zdG9yZS92MTtzdG9yZXYxYgZwcm90bzM", [file_conversation_v1_agent_activity, file_store_v1_store]);
 
 /**
  * Open one agent's reading session: the first page, and the address of the
@@ -124,6 +124,32 @@ export type OpenAgentSessionRequest = Message<"store.v1.OpenAgentSessionRequest"
    * @generated from field: bool vouched = 6;
    */
   vouched: boolean;
+
+  /**
+   * BESIDE `known_through`: the write mark the caller's last watch of this book
+   * reached, when the caller needs BOTH the page of what was first written
+   * since and every update since. The page is the catch-up page unchanged. The
+   * tail then begins at this mark instead of at the page: what was written
+   * after it and was already in the book as of this open comes first, on the
+   * watch's `restated` and `retired` arms, each item once and as it now stands,
+   * and the live lines follow.
+   *
+   * It is the open of a caller whose OWN CONSUMER was cut off and must be told
+   * apart what was missed from what happens now. `written_through` is for the
+   * caller that never lost its consumer, and brings the same items as news.
+   *
+   * THE ITEMS ON THE PAGE ARE RESTATED TOO: the store does not remember a page
+   * it served, so the caller drops the ones it holds unchanged.
+   *
+   * Refused `invalid_request` with any other opening and with `page_only`, and
+   * `stale_write_mark` when the mark cannot be resumed from. A STORE OLDER THAN
+   * THIS FIELD ignores it: the page and the tail are an ordinary catch-up's,
+   * and `written_through` of the success is not this mark, which is how the
+   * caller learns that an update may have been missed.
+   *
+   * @generated from field: optional store.v1.StoreWriteMark updated_since = 8;
+   */
+  updatedSince?: StoreWriteMark | undefined;
 };
 
 /**
@@ -207,7 +233,8 @@ export type OpenAgentSessionSuccess = Message<"store.v1.OpenAgentSessionSuccess"
    * THE MARK THE TAIL BEGINS AT: the watch opened from this answer carries
    * every write after it and none before. It is the caller's to resume by
    * until a frame of the watch states a later one. On an open BY a mark it
-   * names the same instant as the mark stated. UNSET when the request said
+   * names the same instant as the mark stated, and on one with `updated_since`
+   * it is that mark, verbatim. UNSET when the request said
    * `page_only` (no tail follows), and from a store older than this field.
    *
    * @generated from field: optional store.v1.StoreWriteMark written_through = 4;
@@ -240,8 +267,9 @@ export type OpenAgentSessionFailure = Message<"store.v1.OpenAgentSessionFailure"
    */
   kind: {
     /**
-     * Empty agent id, a known_through or written_through that is empty or
-     * not store-minted, or a written_through with `page_only`.
+     * Empty agent id; a known_through, written_through or updated_since that
+     * is empty or not store-minted; a written_through or updated_since with
+     * `page_only`; or an updated_since without known_through.
      *
      * @generated from field: store.v1.OpenAgentSessionInvalidRequest invalid_request = 2;
      */
@@ -274,7 +302,8 @@ export type OpenAgentSessionFailure = Message<"store.v1.OpenAgentSessionFailure"
     case: "unknownAgent";
   } | {
     /**
-     * A well-formed written_through this store cannot resume from.
+     * A well-formed written_through or updated_since this store cannot resume
+     * from.
      *
      * @generated from field: store.v1.OpenAgentSessionStaleWriteMark stale_write_mark = 6;
      */

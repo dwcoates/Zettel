@@ -21,6 +21,18 @@ import (
 // the turn's close is stamped, the acts queued behind the turn drain, and the
 // next prompt is popped and delivered.
 func (q *queue) OnTurnEnded(ws ids.WorkspaceID, turn ids.TurnID, how sessionwatcher.TurnClose) {
+	q.turnOver(ws, turn, how, "")
+}
+
+// OnTurnFolded is the LifecycleSink's fold: TURN never ran, and INTO is the turn
+// that took its prompt.
+func (q *queue) OnTurnFolded(ws ids.WorkspaceID, turn, into ids.TurnID) {
+	q.turnOver(ws, turn, wsm.CloseFolded, into)
+}
+
+// turnOver is one turn's end, whichever the sink told it as. INTO is the turn
+// that took a folded prompt, "" for every other close.
+func (q *queue) turnOver(ws ids.WorkspaceID, turn ids.TurnID, how sessionwatcher.TurnClose, into ids.TurnID) {
 	ctx := context.Background()
 	log, err := q.logger(ctx, ws)
 	if err != nil {
@@ -41,10 +53,18 @@ func (q *queue) OnTurnEnded(ws ids.WorkspaceID, turn ids.TurnID, how sessionwatc
 	log = log.With(dlog.Context{"turn": string(turn), "close": how.String()})
 
 	// A FOLDED PROMPT'S TURN NEVER RAN: the vendor took it into the running
-	// turn, which goes on. Nothing about that turn changes here.
-	if how == wsm.CloseFolded {
-		q.onFolded(ctx, ws, turn, log)
-		return
+	// turn, which goes on, and nothing about that turn changes here. One that
+	// had already stood as the session's turn, and hands it to no other join,
+	// ends here like any turn, so what is held is delivered.
+	folded := how == wsm.CloseFolded
+	if folded {
+		unanswered, goesOn := q.onFolded(ctx, ws, turn, into, log)
+		if len(unanswered) > 0 {
+			defer q.resubmitFolded(ws, into, unanswered, log)
+		}
+		if goesOn {
+			return
+		}
 	}
 	// A WITHDRAWN PROMPT IS HELD AGAIN. One still waiting to join ran no turn,
 	// and nothing about the running turn changes; one that had already stood
@@ -65,10 +85,10 @@ func (q *queue) OnTurnEnded(ws ids.WorkspaceID, turn ids.TurnID, how sessionwatc
 	// resubmission runs only after the delivery lock below is released, since
 	// Submit takes it.
 	q.mu.Lock()
-	folded := q.stateLocked(ws).takeFoldedLocked(turn)
+	tookIn := q.stateLocked(ws).takeFoldedLocked(turn)
 	q.mu.Unlock()
-	if how.Failed() && len(folded) > 0 {
-		defer q.resubmitFolded(ws, turn, folded, log)
+	if how.Failed() && len(tookIn) > 0 {
+		defer q.resubmitFolded(ws, turn, tookIn, log)
 	}
 	how = q.resumeShimCrash(ctx, ws, turn, how, log)
 
@@ -126,8 +146,8 @@ func (q *queue) OnTurnEnded(ws ids.WorkspaceID, turn ids.TurnID, how sessionwatc
 	// footer takes the SAME close at the same instant: it is what raises a
 	// failed turn's fault on both surfaces (ladder.ResolveTurnFault), so the
 	// strip and the dot cannot disagree about it.
-	if withdrawn {
-		// A WITHDRAWN TURN NEVER RAN, so it leaves no result to read: the
+	if withdrawn || folded {
+		// A WITHDRAWN OR FOLDED TURN NEVER RAN, so it leaves no result to read: the
 		// surfaces drop it as they drop a turn the shim refused.
 		q.setTurn(ws, nil)
 	} else {
@@ -192,8 +212,14 @@ func (q *queue) OnTurnEnded(ws ids.WorkspaceID, turn ids.TurnID, how sessionwatc
 // are steps of a merge run, and a detached merge's handback reports an end the
 // merge queue has already announced; the merge queue's own two banners, as a
 // merge is put in line and as it is resolved, are what the user is told.
+//
+// A FOLDED PROMPT'S TURN EARNS NONE: it never ran, and the turn it joined raised
+// its own.
 func (q *queue) endTurn(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID, how sessionwatcher.TurnClose, log dlog.Logger) {
 	_ = q.closeTurn(ctx, ws, turn, how, log)
+	if how == wsm.CloseFolded {
+		return
+	}
 	if q.earnsBanner(ctx, ws, turn, log) {
 		q.deps.TurnBanners.OnTurnEnded(ws, turn, how)
 	}

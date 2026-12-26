@@ -30,7 +30,7 @@ func TestTheTurnEdgesAreToldWhereTheyHappen(t *testing.T) {
 		}},
 		{name: "a prompt folded into the running turn ends nothing", act: func(t *testing.T, h *harness) {
 			running(t, h, "running-turn", "the running work")
-			h.q.OnTurnEnded(theWorkspace, "folded-turn", wsm.CloseFolded)
+			h.q.OnTurnFolded(theWorkspace, "folded-turn", "running-turn")
 		}},
 	}
 	for _, tt := range tests {

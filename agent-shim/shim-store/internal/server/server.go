@@ -504,12 +504,20 @@ func (s *Server) openAgentSession(ctx context.Context, procedure string, header 
 	// THE MARK IS WHERE THE TAIL BEGINS, so a watch cut before its first frame
 	// is resumed exactly where it stood. It is minted BEFORE the token: an open
 	// refused here must not leave a token nobody was given.
-	mark, err := s.store.WriteMark(correlated(ctx, header), agentID, opened.PinSeq)
-	if err != nil {
-		ref := storeFailure(ctx, log, "store.rpc.open-agent-session", err, logging.Fields{AgentID: agentID})
-		return openFailure(ref)
+	//
+	// A MARK STATED BESIDE known_through IS ANSWERED VERBATIM. The tail begins
+	// at it, and a store older than the field answers some other mark or none:
+	// that difference is how the caller learns whether its mark was heeded.
+	mark := msg.GetUpdatedSince()
+	if mark == nil {
+		if mark, err = s.store.WriteMark(correlated(ctx, header), agentID, opened.PinSeq); err != nil {
+			ref := storeFailure(ctx, log, "store.rpc.open-agent-session", err, logging.Fields{AgentID: agentID})
+			return openFailure(ref)
+		}
 	}
-	token, err := s.tokens.mint(agentID, opened.PinSeq)
+	token, err := s.tokens.mint(tokenEntry{
+		agentID: agentID, pinSeq: opened.PinSeq, replayFrom: opened.ReplayFrom, restatedThrough: opened.RestatedThrough,
+	})
 	if err != nil {
 		ref := refuseClass(classStorage, SiteDatabaseFailure, "", err.Error())
 		logOwnFailure(log, "store.rpc.open-agent-session", ref, logging.Fields{AgentID: agentID})
@@ -534,6 +542,9 @@ func openingOf(msg *storev1.OpenAgentSessionRequest) Opening {
 	switch arm := msg.GetOpening().(type) {
 	case *storev1.OpenAgentSessionRequest_KnownThrough:
 		opening = db.CatchUp(arm.KnownThrough)
+		if msg.GetUpdatedSince() != nil {
+			opening = db.CatchUpSince(arm.KnownThrough, msg.GetUpdatedSince())
+		}
 	case *storev1.OpenAgentSessionRequest_TailOnly:
 		opening = db.TailOnly()
 	case *storev1.OpenAgentSessionRequest_WrittenThrough:
@@ -616,11 +627,14 @@ func (s *Server) WatchAgentSession(ctx context.Context, req *connect.Request[sto
 	sub := s.fan.subscribe(entry.agentID, hash)
 	defer s.fan.unsubscribe(sub)
 
-	replay, err := s.store.LinesSince(correlated(ctx, req.Header()), entry.agentID, entry.pinSeq)
+	replay, err := s.store.LinesSince(correlated(ctx, req.Header()), entry.agentID, entry.replayFrom)
 	if err != nil {
-		ref := storeFailure(ctx, log, "store.rpc.watch-agent-session", err, logging.Fields{WriteSeq: entry.pinSeq})
+		ref := storeFailure(ctx, log, "store.rpc.watch-agent-session", err, logging.Fields{WriteSeq: entry.replayFrom})
 		return connect.NewError(connect.CodeInternal, ref)
 	}
+	// THE PAGE'S PIN IS A FLOOR under what the replay came through: a replay
+	// that reaches back past the page read everything the page's transaction
+	// saw, so its mark is never earlier than the page.
 	through := entry.pinSeq
 	for _, line := range replay {
 		through = max(through, line.WriteSeq)
@@ -636,7 +650,11 @@ func (s *Server) WatchAgentSession(ctx context.Context, req *connect.Request[sto
 				return err
 			}
 		}
-		if err := s.send(ctx, log, stream.Send, line, mark); err != nil {
+		// WHAT THE BOOK HELD AS OF THE OPEN IS RESTATED, and what was first
+		// written after it is a line like any other. The replay runs in
+		// first-insert order, so every restated line comes before every new one.
+		restated := !line.Retired && line.Position <= entry.restatedThrough
+		if err := s.send(ctx, log, stream.Send, line, restated, mark); err != nil {
 			return err
 		}
 	}
@@ -648,7 +666,7 @@ func (s *Server) WatchAgentSession(ctx context.Context, req *connect.Request[sto
 	if err := s.openStream(ctx, log, "store.rpc.watch-agent-session"); err != nil {
 		return err
 	}
-	log.LogVerbose(logging.Fields{Operation: "store.rpc.watch-agent-session", WriteSeq: entry.pinSeq},
+	log.LogVerbose(logging.Fields{Operation: "store.rpc.watch-agent-session", WriteSeq: entry.replayFrom},
 		"watch live after replay replayed={replayed}", logging.Values{"replayed": len(replay)})
 
 	for {
@@ -685,7 +703,7 @@ func (s *Server) WatchAgentSession(ctx context.Context, req *connect.Request[sto
 			if err != nil {
 				return err
 			}
-			if err := s.send(ctx, log, stream.Send, line, mark); err != nil {
+			if err := s.send(ctx, log, stream.Send, line, false, mark); err != nil {
 				return err
 			}
 		}
@@ -705,18 +723,23 @@ func (s *Server) watchMark(ctx context.Context, log *logging.Logger, header http
 }
 
 // send delivers one line to a watcher through deliver (the stream's Send), with
-// the mark it brings the watcher to, nil for a line that moves none.
+// the mark it brings the watcher to, nil for a line that moves none. RESTATED
+// is a line the book already held when the watch was opened.
 // A delivery that fails because the watcher's own context ended is the
 // caller going away, the same end as the watch loop's ctx.Done arm, and is
 // no failure: a watcher that hangs up while a line is in flight (a stopping
 // daemon's) races the loop to notice.
-func (s *Server) send(ctx context.Context, log *logging.Logger, deliver func(*storev1.WatchAgentSessionResponse) error, line LineWritten, mark *storev1.StoreWriteMark) error {
+func (s *Server) send(ctx context.Context, log *logging.Logger, deliver func(*storev1.WatchAgentSessionResponse) error, line LineWritten, restated bool, mark *storev1.StoreWriteMark) error {
 	// THE ARM IS WHAT HAPPENED TO THE LINE: a retired row goes out on
 	// `retired`, carrying the line as it was last served, so the watcher
 	// withdraws what it drew rather than drawing it again.
 	response := &storev1.WatchAgentSessionResponse{Frame: &storev1.WatchAgentSessionResponse_Line{Line: line.Line}}
 	what := "line"
-	if line.Retired {
+	switch {
+	case restated:
+		response = &storev1.WatchAgentSessionResponse{Frame: &storev1.WatchAgentSessionResponse_Restated{Restated: line.Line}}
+		what = "restated line"
+	case line.Retired:
 		response = &storev1.WatchAgentSessionResponse{Frame: &storev1.WatchAgentSessionResponse_Retired{Retired: line.Line}}
 		what = "retirement"
 	}

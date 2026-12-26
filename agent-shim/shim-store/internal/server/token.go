@@ -17,10 +17,17 @@ const tokenBytes = 16
 const lifeBytes = 8
 
 // tokenEntry is what a minted token resolves to: the book the watch follows,
-// and the global write ordinal the opening page was read at.
+// and where its opening page left it (db.OpenedPage, which says what each is).
 type tokenEntry struct {
 	agentID string
-	pinSeq  uint64
+	// pinSeq is the global write ordinal the opening page was read at.
+	pinSeq uint64
+	// replayFrom is the write the replay begins after: pinSeq, or an earlier
+	// one for an open that stated updated_since.
+	replayFrom uint64
+	// restatedThrough is the newest row a replayed line is restated at rather
+	// than news; zero for a watch that restates nothing.
+	restatedThrough int64
 }
 
 // tokenRegistry mints and consumes watch tokens.
@@ -54,9 +61,8 @@ func newTokenRegistry() *tokenRegistry {
 	return &tokenRegistry{life: hex.EncodeToString(raw), entries: map[string]tokenEntry{}}
 }
 
-// mint returns a fresh random token, `<life>.<32 hex>`, bound to agentID at
-// pinSeq.
-func (r *tokenRegistry) mint(agentID string, pinSeq uint64) (string, error) {
+// mint returns a fresh random token, `<life>.<32 hex>`, bound to entry.
+func (r *tokenRegistry) mint(entry tokenEntry) (string, error) {
 	raw := make([]byte, tokenBytes)
 	if _, err := rand.Read(raw); err != nil {
 		return "", fmt.Errorf("shim-store server: minting a watch token: %w", err)
@@ -64,7 +70,7 @@ func (r *tokenRegistry) mint(agentID string, pinSeq uint64) (string, error) {
 	token := r.life + "." + hex.EncodeToString(raw)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.entries[token] = tokenEntry{agentID: agentID, pinSeq: pinSeq}
+	r.entries[token] = entry
 	return token, nil
 }
 

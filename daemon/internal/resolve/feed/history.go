@@ -25,13 +25,59 @@ import (
 // loaded page of its feed (book.go).
 func (r *resolver) OnHistoryPage(ws ids.WorkspaceID, agent *conversationv1.AgentId, page *conversationv1.HistoryPage) {
 	r.prime(ws)
-	r.replayPage(ws, agent, page, nil)
+	r.replayPage(ws, agent, page, nil, false)
+}
+
+// OnEntryRestated draws one entry the feed was brought past, as it now stands
+// (sessionwatcher.FeedSink): a replayed page of one entry, whose terminal, cut
+// or mid-turn failure is drawn where it stands and never taken for one
+// happening now, and which leaves the running turn alone (keepRunningTurn).
+func (r *resolver) OnEntryRestated(ws ids.WorkspaceID, agent *conversationv1.AgentId, at *conversationv1.HistoryEntryAt) {
+	r.prime(ws)
+	r.replayPage(ws, agent, &conversationv1.HistoryPage{Entries: []*conversationv1.HistoryEntryAt{at}}, nil, true)
+}
+
+// keepRunningTurn holds the turn the session is running across a replay, and
+// answers what settles which turn runs once the replay ends. OLDER is a replay
+// of what is older than the feed: a reader's load, or a RESTATED entry.
+//
+// A replayed prompt stands its own turn in turnInFlight, so the page's rows find
+// it (drawAgentPrompt). On a watch's catch-up that may be the turn running now.
+// On a page a reader loaded, or a RESTATED entry, it is an earlier turn, and
+// left standing it would take the place of the live one: the vendor process
+// dying would then draw no ending for the turn it killed (drawQueryDied).
+//
+// A restated entry stands no turn even where none is running. A loaded page
+// still may: a reader's newest page is where a feed that joined mid-turn learns
+// which turn runs.
+//
+// A TURN THAT ENDED IS NEVER LEFT IN FLIGHT, whatever replay drew its prompt: a
+// page can hold the prompt of a turn whose ending the feed drew before it. The
+// vendor process dying would draw that turn a second ending over its own.
+func (s *wsState) keepRunningTurn(older, restated bool) func() {
+	running, stamp := s.turnInFlight, s.turnStamp
+	return func() {
+		// THE REPLAY CAN HAVE CLEARED THE TURN TOO: a page that holds an earlier
+		// turn whole draws its prompt and then its ending.
+		cleared := s.turnInFlight == nil
+		runs := running != nil && !s.endedTurns[*running]
+		drewEnded := s.turnInFlight != nil && s.endedTurns[*s.turnInFlight]
+		switch {
+		case runs && (older || drewEnded || cleared), running == nil && (restated || drewEnded):
+			// WITH NONE RUNNING THE STAMP IS A QUERY DEATH'S, which still stands
+			// for the rows the death owes.
+			s.turnInFlight, s.turnStamp = running, stamp
+		case drewEnded:
+			s.turnInFlight, s.turnStamp = nil, nil
+		}
+	}
 }
 
 // replayPage draws one history page: a watch's catch-up (LOAD nil), or a page a
 // reader's request loaded into its feed (book.go), whose entries a turn older
-// than every loaded page are withheld until that turn's page is loaded.
-func (r *resolver) replayPage(ws ids.WorkspaceID, agent *conversationv1.AgentId, page *conversationv1.HistoryPage, load *pageLoad) {
+// than every loaded page are withheld until that turn's page is loaded. RESTATED
+// says the page is one entry the feed was already brought past (OnEntryRestated).
+func (r *resolver) replayPage(ws ids.WorkspaceID, agent *conversationv1.AgentId, page *conversationv1.HistoryPage, load *pageLoad, restated bool) {
 	// THE DURABLE TURN RECORDS ARE READ BEFORE THE LOCK IS TAKEN, from the
 	// workspace that recorded the page's turns: this one, or — for a page of
 	// a fork's inherited past — the ancestor it was inherited from. An
@@ -106,6 +152,8 @@ func (r *resolver) replayPage(ws ids.WorkspaceID, agent *conversationv1.AgentId,
 	// inherited one for a fork's inherited past — so what the store carries
 	// stands below the rows this workspace draws live, whichever arrived first.
 	entries := page.GetEntries()
+	putBack := s.keepRunningTurn(load != nil || restated, restated)
+	s.restating = restated
 	s.plane = plane
 	s.load = load
 	// A REPLAY'S OWN ROWS FOLLOW WHAT THE REPLAY DREW, never what an earlier
@@ -164,6 +212,7 @@ func (r *resolver) replayPage(ws ids.WorkspaceID, agent *conversationv1.AgentId,
 	}
 	s.replayCloses = nil
 	s.replayTurn = nil
+	s.restating = false
 	s.plane = planeLive
 	s.load = nil
 	r.reportUnstampedReplay(s, agent, len(entries))
@@ -174,6 +223,7 @@ func (r *resolver) replayPage(ws ids.WorkspaceID, agent *conversationv1.AgentId,
 	// drawn from what the page did carry rather than held for a frame that is
 	// not coming.
 	r.retireHeldSpawns(s, "the history page ended")
+	putBack()
 
 	if load == nil {
 		r.kickWaitingReaders(s, agent)

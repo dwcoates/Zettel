@@ -372,6 +372,14 @@ func TestValidateWatchAgentRequest(t *testing.T) {
 			},
 			field: "WatchAgentRequest.known_through.value",
 		},
+		{
+			name: "empty updated-since",
+			req: &shimv1.WatchAgentRequest{
+				Opening:      &shimv1.WatchAgentRequest_KnownThrough{KnownThrough: &conversationv1.HistoryPointer{Value: "ptr-1"}},
+				UpdatedSince: &conversationv1.HistoryWriteMark{},
+			},
+			field: "WatchAgentRequest.updated_since",
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

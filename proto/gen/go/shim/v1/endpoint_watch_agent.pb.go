@@ -45,7 +45,21 @@ type WatchAgentRequest struct {
 	// it on the same session). When set, an agent the record holds no rows for
 	// yet is TAILED rather than refused: its rows are coming. When unset, an
 	// empty book under an id this shim never announced is a refused open.
-	Expected      bool `protobuf:"varint,5,opt,name=expected,proto3" json:"expected,omitempty"`
+	Expected bool `protobuf:"varint,5,opt,name=expected,proto3" json:"expected,omitempty"`
+	// THE LAST MARK THE CALLER'S WATCHES OF THIS AGENT BROUGHT IT TO, stated
+	// beside `known_through`: serve what was updated or retired since as well.
+	// `known_through` alone cannot, because an entry at or below it that changed
+	// while no watch stood is on no catch-up page and before every tail.
+	//
+	// The opening page is the catch-up page either way. What the page cannot
+	// carry follows it on `restated` and `retired`, each entry once and as it now
+	// stands, ahead of what is written after the open.
+	//
+	// UNSET = the caller holds no mark: it opens for the first time, or was only
+	// ever served by a shim older than this field. Ignored with any other
+	// opening. A MARK THE RECORD CANNOT BE FOLLOWED FROM IS NOT A REFUSED OPEN:
+	// the watch opens by `known_through` alone.
+	UpdatedSince  *v1.HistoryWriteMark `protobuf:"bytes,6,opt,name=updated_since,json=updatedSince,proto3,oneof" json:"updated_since,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -119,6 +133,13 @@ func (x *WatchAgentRequest) GetExpected() bool {
 	return false
 }
 
+func (x *WatchAgentRequest) GetUpdatedSince() *v1.HistoryWriteMark {
+	if x != nil {
+		return x.UpdatedSince
+	}
+	return nil
+}
+
 type isWatchAgentRequest_Opening interface {
 	isWatchAgentRequest_Opening()
 }
@@ -157,9 +178,22 @@ type WatchAgentResponse struct {
 	//	*WatchAgentResponse_Page
 	//	*WatchAgentResponse_Entry
 	//	*WatchAgentResponse_Retired
-	Frame         isWatchAgentResponse_Frame `protobuf_oneof:"frame"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	//	*WatchAgentResponse_Restated
+	//	*WatchAgentResponse_CaughtUp
+	Frame isWatchAgentResponse_Frame `protobuf_oneof:"frame"`
+	// THE MARK THIS FRAME BRINGS THE CALLER TO. The caller keeps the last one it
+	// was given, whatever the frame, and states it as `updated_since` when it
+	// opens the watch again.
+	//
+	// UNSET = this frame moves no mark, and the caller keeps the one it has. The
+	// entries owed since `updated_since` do not come in the order of their
+	// writes, so only the last of them states a mark. UNSET ON THE PAGE of a
+	// watch opened with `updated_since` means a shim older than the field, or a
+	// record that states no marks: what changed below `known_through` may have
+	// been missed.
+	WrittenThrough *v1.HistoryWriteMark `protobuf:"bytes,5,opt,name=written_through,json=writtenThrough,proto3,oneof" json:"written_through,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *WatchAgentResponse) Reset() {
@@ -226,6 +260,31 @@ func (x *WatchAgentResponse) GetRetired() *v1.HistoryEntryAt {
 	return nil
 }
 
+func (x *WatchAgentResponse) GetRestated() *v1.HistoryEntryAt {
+	if x != nil {
+		if x, ok := x.Frame.(*WatchAgentResponse_Restated); ok {
+			return x.Restated
+		}
+	}
+	return nil
+}
+
+func (x *WatchAgentResponse) GetCaughtUp() *WatchAgentCaughtUp {
+	if x != nil {
+		if x, ok := x.Frame.(*WatchAgentResponse_CaughtUp); ok {
+			return x.CaughtUp
+		}
+	}
+	return nil
+}
+
+func (x *WatchAgentResponse) GetWrittenThrough() *v1.HistoryWriteMark {
+	if x != nil {
+		return x.WrittenThrough
+	}
+	return nil
+}
+
 type isWatchAgentResponse_Frame interface {
 	isWatchAgentResponse_Frame()
 }
@@ -251,11 +310,38 @@ type WatchAgentResponse_Retired struct {
 	Retired *v1.HistoryEntryAt `protobuf:"bytes,3,opt,name=retired,proto3,oneof"`
 }
 
+type WatchAgentResponse_Restated struct {
+	// AN ENTRY AS IT ALREADY STOOD IN THE RECORD WHEN THIS WATCH OPENED, sent
+	// because it was written or updated after `updated_since` and the opening
+	// page does not carry it. Sent only to a caller that stated the mark.
+	//
+	// IT IS HISTORY, LIKE A PAGE'S ENTRY, AND NEVER NEWS OF AN ACT. The entry
+	// is the caller's to draw as it stands. But it may be long past: a turn's
+	// terminal here ends only the turn it names, and nothing running now. It is
+	// also no high-water mark: its pointer is of an older entry than the page's
+	// newest, so the caller keeps the `known_through` it has.
+	Restated *v1.HistoryEntryAt `protobuf:"bytes,4,opt,name=restated,proto3,oneof"`
+}
+
+type WatchAgentResponse_CaughtUp struct {
+	// NOTHING TO DRAW, ONLY A MARK TO KEEP: the last entry owed since
+	// `updated_since` is one this watch already sent as it stands, so it is not
+	// sent again, and this frame states the `written_through` that entry would
+	// have carried. Without it the caller would keep its old mark and be told
+	// the same entries over again by its next watch. Sent only to a caller that
+	// stated `updated_since`, and always with `written_through` set.
+	CaughtUp *WatchAgentCaughtUp `protobuf:"bytes,6,opt,name=caught_up,json=caughtUp,proto3,oneof"`
+}
+
 func (*WatchAgentResponse_Page) isWatchAgentResponse_Frame() {}
 
 func (*WatchAgentResponse_Entry) isWatchAgentResponse_Frame() {}
 
 func (*WatchAgentResponse_Retired) isWatchAgentResponse_Frame() {}
+
+func (*WatchAgentResponse_Restated) isWatchAgentResponse_Frame() {}
+
+func (*WatchAgentResponse_CaughtUp) isWatchAgentResponse_Frame() {}
 
 // Open the stream with no history. DELIBERATELY EMPTY: the arm's presence is
 // the whole instruction.
@@ -295,24 +381,70 @@ func (*WatchAgentTailOnly) Descriptor() ([]byte, []int) {
 	return file_shim_v1_endpoint_watch_agent_proto_rawDescGZIP(), []int{2}
 }
 
+// Everything owed since the caller's mark has been sent. DELIBERATELY EMPTY: the
+// arm's presence says that the frame carries no entry, and the mark it brings
+// the caller to is the frame's own `written_through`, as on every other frame.
+type WatchAgentCaughtUp struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WatchAgentCaughtUp) Reset() {
+	*x = WatchAgentCaughtUp{}
+	mi := &file_shim_v1_endpoint_watch_agent_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WatchAgentCaughtUp) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WatchAgentCaughtUp) ProtoMessage() {}
+
+func (x *WatchAgentCaughtUp) ProtoReflect() protoreflect.Message {
+	mi := &file_shim_v1_endpoint_watch_agent_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WatchAgentCaughtUp.ProtoReflect.Descriptor instead.
+func (*WatchAgentCaughtUp) Descriptor() ([]byte, []int) {
+	return file_shim_v1_endpoint_watch_agent_proto_rawDescGZIP(), []int{3}
+}
+
 var File_shim_v1_endpoint_watch_agent_proto protoreflect.FileDescriptor
 
 const file_shim_v1_endpoint_watch_agent_proto_rawDesc = "" +
 	"\n" +
-	"\"shim/v1/endpoint_watch_agent.proto\x12\ashim.v1\x1a$conversation/v1/agent_activity.proto\x1a\x1dconversation/v1/history.proto\"\x91\x02\n" +
+	"\"shim/v1/endpoint_watch_agent.proto\x12\ashim.v1\x1a$conversation/v1/agent_activity.proto\x1a\x1dconversation/v1/history.proto\"\xf0\x02\n" +
 	"\x11WatchAgentRequest\x125\n" +
 	"\x06target\x18\x01 \x01(\v2\x18.conversation.v1.AgentIdH\x01R\x06target\x88\x01\x01\x12F\n" +
 	"\rknown_through\x18\x03 \x01(\v2\x1f.conversation.v1.HistoryPointerH\x00R\fknownThrough\x12:\n" +
 	"\ttail_only\x18\x04 \x01(\v2\x1b.shim.v1.WatchAgentTailOnlyH\x00R\btailOnly\x12\x1a\n" +
-	"\bexpected\x18\x05 \x01(\bR\bexpectedB\t\n" +
+	"\bexpected\x18\x05 \x01(\bR\bexpected\x12K\n" +
+	"\rupdated_since\x18\x06 \x01(\v2!.conversation.v1.HistoryWriteMarkH\x02R\fupdatedSince\x88\x01\x01B\t\n" +
 	"\aopeningB\t\n" +
-	"\a_targetJ\x04\b\x02\x10\x03R\tpage_size\"\xc7\x01\n" +
+	"\a_targetB\x10\n" +
+	"\x0e_updated_sinceJ\x04\b\x02\x10\x03R\tpage_size\"\xa7\x03\n" +
 	"\x12WatchAgentResponse\x122\n" +
 	"\x04page\x18\x01 \x01(\v2\x1c.conversation.v1.HistoryPageH\x00R\x04page\x127\n" +
 	"\x05entry\x18\x02 \x01(\v2\x1f.conversation.v1.HistoryEntryAtH\x00R\x05entry\x12;\n" +
-	"\aretired\x18\x03 \x01(\v2\x1f.conversation.v1.HistoryEntryAtH\x00R\aretiredB\a\n" +
-	"\x05frame\"\x14\n" +
-	"\x12WatchAgentTailOnlyB\x1dZ\x1bzettel/proto/shim/v1;shimv1b\x06proto3"
+	"\aretired\x18\x03 \x01(\v2\x1f.conversation.v1.HistoryEntryAtH\x00R\aretired\x12=\n" +
+	"\brestated\x18\x04 \x01(\v2\x1f.conversation.v1.HistoryEntryAtH\x00R\brestated\x12:\n" +
+	"\tcaught_up\x18\x06 \x01(\v2\x1b.shim.v1.WatchAgentCaughtUpH\x00R\bcaughtUp\x12O\n" +
+	"\x0fwritten_through\x18\x05 \x01(\v2!.conversation.v1.HistoryWriteMarkH\x01R\x0ewrittenThrough\x88\x01\x01B\a\n" +
+	"\x05frameB\x12\n" +
+	"\x10_written_through\"\x14\n" +
+	"\x12WatchAgentTailOnly\"\x14\n" +
+	"\x12WatchAgentCaughtUpB\x1dZ\x1bzettel/proto/shim/v1;shimv1b\x06proto3"
 
 var (
 	file_shim_v1_endpoint_watch_agent_proto_rawDescOnce sync.Once
@@ -326,28 +458,34 @@ func file_shim_v1_endpoint_watch_agent_proto_rawDescGZIP() []byte {
 	return file_shim_v1_endpoint_watch_agent_proto_rawDescData
 }
 
-var file_shim_v1_endpoint_watch_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_shim_v1_endpoint_watch_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_shim_v1_endpoint_watch_agent_proto_goTypes = []any{
-	(*WatchAgentRequest)(nil),  // 0: shim.v1.WatchAgentRequest
-	(*WatchAgentResponse)(nil), // 1: shim.v1.WatchAgentResponse
-	(*WatchAgentTailOnly)(nil), // 2: shim.v1.WatchAgentTailOnly
-	(*v1.AgentId)(nil),         // 3: conversation.v1.AgentId
-	(*v1.HistoryPointer)(nil),  // 4: conversation.v1.HistoryPointer
-	(*v1.HistoryPage)(nil),     // 5: conversation.v1.HistoryPage
-	(*v1.HistoryEntryAt)(nil),  // 6: conversation.v1.HistoryEntryAt
+	(*WatchAgentRequest)(nil),   // 0: shim.v1.WatchAgentRequest
+	(*WatchAgentResponse)(nil),  // 1: shim.v1.WatchAgentResponse
+	(*WatchAgentTailOnly)(nil),  // 2: shim.v1.WatchAgentTailOnly
+	(*WatchAgentCaughtUp)(nil),  // 3: shim.v1.WatchAgentCaughtUp
+	(*v1.AgentId)(nil),          // 4: conversation.v1.AgentId
+	(*v1.HistoryPointer)(nil),   // 5: conversation.v1.HistoryPointer
+	(*v1.HistoryWriteMark)(nil), // 6: conversation.v1.HistoryWriteMark
+	(*v1.HistoryPage)(nil),      // 7: conversation.v1.HistoryPage
+	(*v1.HistoryEntryAt)(nil),   // 8: conversation.v1.HistoryEntryAt
 }
 var file_shim_v1_endpoint_watch_agent_proto_depIdxs = []int32{
-	3, // 0: shim.v1.WatchAgentRequest.target:type_name -> conversation.v1.AgentId
-	4, // 1: shim.v1.WatchAgentRequest.known_through:type_name -> conversation.v1.HistoryPointer
-	2, // 2: shim.v1.WatchAgentRequest.tail_only:type_name -> shim.v1.WatchAgentTailOnly
-	5, // 3: shim.v1.WatchAgentResponse.page:type_name -> conversation.v1.HistoryPage
-	6, // 4: shim.v1.WatchAgentResponse.entry:type_name -> conversation.v1.HistoryEntryAt
-	6, // 5: shim.v1.WatchAgentResponse.retired:type_name -> conversation.v1.HistoryEntryAt
-	6, // [6:6] is the sub-list for method output_type
-	6, // [6:6] is the sub-list for method input_type
-	6, // [6:6] is the sub-list for extension type_name
-	6, // [6:6] is the sub-list for extension extendee
-	0, // [0:6] is the sub-list for field type_name
+	4,  // 0: shim.v1.WatchAgentRequest.target:type_name -> conversation.v1.AgentId
+	5,  // 1: shim.v1.WatchAgentRequest.known_through:type_name -> conversation.v1.HistoryPointer
+	2,  // 2: shim.v1.WatchAgentRequest.tail_only:type_name -> shim.v1.WatchAgentTailOnly
+	6,  // 3: shim.v1.WatchAgentRequest.updated_since:type_name -> conversation.v1.HistoryWriteMark
+	7,  // 4: shim.v1.WatchAgentResponse.page:type_name -> conversation.v1.HistoryPage
+	8,  // 5: shim.v1.WatchAgentResponse.entry:type_name -> conversation.v1.HistoryEntryAt
+	8,  // 6: shim.v1.WatchAgentResponse.retired:type_name -> conversation.v1.HistoryEntryAt
+	8,  // 7: shim.v1.WatchAgentResponse.restated:type_name -> conversation.v1.HistoryEntryAt
+	3,  // 8: shim.v1.WatchAgentResponse.caught_up:type_name -> shim.v1.WatchAgentCaughtUp
+	6,  // 9: shim.v1.WatchAgentResponse.written_through:type_name -> conversation.v1.HistoryWriteMark
+	10, // [10:10] is the sub-list for method output_type
+	10, // [10:10] is the sub-list for method input_type
+	10, // [10:10] is the sub-list for extension type_name
+	10, // [10:10] is the sub-list for extension extendee
+	0,  // [0:10] is the sub-list for field type_name
 }
 
 func init() { file_shim_v1_endpoint_watch_agent_proto_init() }
@@ -363,6 +501,8 @@ func file_shim_v1_endpoint_watch_agent_proto_init() {
 		(*WatchAgentResponse_Page)(nil),
 		(*WatchAgentResponse_Entry)(nil),
 		(*WatchAgentResponse_Retired)(nil),
+		(*WatchAgentResponse_Restated)(nil),
+		(*WatchAgentResponse_CaughtUp)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -370,7 +510,7 @@ func file_shim_v1_endpoint_watch_agent_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_shim_v1_endpoint_watch_agent_proto_rawDesc), len(file_shim_v1_endpoint_watch_agent_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   3,
+			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

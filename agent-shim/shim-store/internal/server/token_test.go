@@ -10,11 +10,11 @@ func TestMintReturnsADistinctTokenEachTime(t *testing.T) {
 	registry := newTokenRegistry()
 
 	// Act.
-	first, err := registry.mint("a1", 1)
+	first, err := registry.mint(tokenEntry{agentID: "a1", pinSeq: 1})
 	if err != nil {
 		t.Fatalf("mint = %v, want nil", err)
 	}
-	second, err := registry.mint("a1", 1)
+	second, err := registry.mint(tokenEntry{agentID: "a1", pinSeq: 1})
 	if err != nil {
 		t.Fatalf("mint = %v, want nil", err)
 	}
@@ -25,10 +25,11 @@ func TestMintReturnsADistinctTokenEachTime(t *testing.T) {
 	}
 }
 
-func TestMintBindsTheBookAndThePin(t *testing.T) {
+func TestMintBindsTheBookAndWhereItsPageLeftIt(t *testing.T) {
 	// Arrange.
 	registry := newTokenRegistry()
-	token, err := registry.mint("a1", 42)
+	want := tokenEntry{agentID: "a1", pinSeq: 42, replayFrom: 17, restatedThrough: 9}
+	token, err := registry.mint(want)
 	if err != nil {
 		t.Fatalf("mint = %v, want nil", err)
 	}
@@ -37,8 +38,8 @@ func TestMintBindsTheBookAndThePin(t *testing.T) {
 	entry, ok := registry.consume(token)
 
 	// Assert.
-	if !ok || entry.agentID != "a1" || entry.pinSeq != 42 {
-		t.Fatalf("entry = %+v (ok %t), want {a1 42}", entry, ok)
+	if !ok || entry != want {
+		t.Fatalf("entry = %+v (ok %t), want %+v", entry, ok, want)
 	}
 }
 
@@ -47,7 +48,7 @@ func TestMintPrefixesTheTokenWithTheStoresLife(t *testing.T) {
 	registry := newTokenRegistry()
 
 	// Act.
-	token, err := registry.mint("a1", 1)
+	token, err := registry.mint(tokenEntry{agentID: "a1", pinSeq: 1})
 	if err != nil {
 		t.Fatalf("mint = %v, want nil", err)
 	}
@@ -71,11 +72,11 @@ func TestEachRegistryDrawsItsOwnLife(t *testing.T) {
 
 func TestPreviousLife(t *testing.T) {
 	registry := newTokenRegistry()
-	own, err := registry.mint("a1", 1)
+	own, err := registry.mint(tokenEntry{agentID: "a1", pinSeq: 1})
 	if err != nil {
 		t.Fatalf("mint = %v, want nil", err)
 	}
-	other, err := newTokenRegistry().mint("a1", 1)
+	other, err := newTokenRegistry().mint(tokenEntry{agentID: "a1", pinSeq: 1})
 	if err != nil {
 		t.Fatalf("mint = %v, want nil", err)
 	}
@@ -114,7 +115,7 @@ func TestPreviousLife(t *testing.T) {
 func TestConsumeRetiresTheToken(t *testing.T) {
 	// Arrange. A token is a capability spent by exactly one watch.
 	registry := newTokenRegistry()
-	token, err := registry.mint("a1", 1)
+	token, err := registry.mint(tokenEntry{agentID: "a1", pinSeq: 1})
 	if err != nil {
 		t.Fatalf("mint = %v, want nil", err)
 	}
@@ -147,10 +148,10 @@ func TestConsumeRefusesATokenThatWasNeverMinted(t *testing.T) {
 func TestOutstandingCountsUnspentTokens(t *testing.T) {
 	// Arrange.
 	registry := newTokenRegistry()
-	if _, err := registry.mint("a1", 1); err != nil {
+	if _, err := registry.mint(tokenEntry{agentID: "a1", pinSeq: 1}); err != nil {
 		t.Fatalf("mint = %v, want nil", err)
 	}
-	token, err := registry.mint("a2", 1)
+	token, err := registry.mint(tokenEntry{agentID: "a2", pinSeq: 1})
 	if err != nil {
 		t.Fatalf("mint = %v, want nil", err)
 	}

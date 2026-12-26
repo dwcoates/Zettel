@@ -21,7 +21,10 @@ correction on merit.
   the store already had everything a lossless resume needs, except a way for
   the caller to name a write.
 - `entry.position`, `upsert_key` and `first_inserted_at_ms` never change, and no
-  statement deletes an `entry` row. Evidence: code.
+  statement deletes an `entry` row. Evidence: code. The witness rests on the
+  FIRST row never being deleted: a rewrite of the store's file keeps every row's
+  position, key and insertion time, and a purge of old conversations has to keep
+  that row or give the witness another ground.
 - A store build that meets a table it does not know takes the file as a foreign
   one and removes it. Evidence: code. This is why no table holds the database's
   identity: rolling the build back would cost the owner the record.
@@ -43,8 +46,9 @@ One increment, in `proto/src/store/v1`.
 - `store.v1.WatchAgentSessionResponse.written_through = 3`: the mark this frame
   comes through. A live frame states its own write. THE REPLAY'S FRAMES COME IN
   PLACE ORDER, so only its LAST one states a mark, the replay's newest: an
-  earlier frame's own write would claim lines still behind it. A frame that is
-  no write states none.
+  earlier frame's own write would claim lines still behind it. After the replay
+  every frame states one, and one that is no write repeats the mark the watch
+  has already come through.
 - `store.v1.OpenAgentSessionFailure.stale_write_mark = 6`: this database cannot
   resume from the mark.
 
@@ -99,43 +103,128 @@ Every return to the pointer is recorded at INFO, naming what may be missed.
 
 `agent-shim/claude/shim/AGENTS.md`, "A cut tail is resumed by its write mark".
 
-Whoever adds frames that are NO WRITE to the watch (a live fragment, a restated
-block start) states no mark on them, and has the reader tell them from a
-replay's: it takes any unmarked frame after a resume for the start of the
-replay, and holds a conclusion until a marked frame ends it.
+Whoever adds frames that are NO WRITE to the watch (a live fragment) states on
+them the mark the watch has already come through: the reader takes any unmarked
+frame after a resume for the start of the replay, and holds a conclusion until a
+marked frame ends it.
 
-## What is left: the daemon's own re-opens
+## The daemon's own re-opens
 
 The daemon opens `shim.v1.WatchAgent` again after its retry pause, after a
 reconnect, for a replaced shim, and in the daemon a handover moved the workspace
-to. Each states `known_through`, the newest pointer FIRST served
-(`daemon/internal/sessionwatcher/route.go`, `noteServedLocked`). Read, not
-reproduced, 2026-12-24:
+to. It stated `known_through` alone, so it lost exactly what a cut tail lost: a
+tool call that finished while a deploy replaced the shim stayed drawn as running
+until something wrote its row again. The feed keeps its rows across every
+bring-up but a bind, so nothing else repaired it.
 
-- THE SAME DAEMON OPENING AGAIN LOSES THE UPDATE. The feed keeps its rows across
-  every bring-up but a bind, and a reader already on the feed is sent only what
-  the watch brings, so a row updated in the gap keeps its old state there until
-  something writes it again. Opening the feed anew reads the newest page again
-  once a live entry has come (`resolve/feed/book.go`, `planOpening`), and an
-  older page not even then. This is the pause after a store outage longer than
-  the shim's own retry schedule, a reconnect, and a replaced shim.
-- A HANDOVER'S SUCCESSOR MOSTLY REPAINTS. Its feed starts with no rows and reads
-  them from the store when a reader asks. It loses an update only of a page read
-  before its watch stood.
-- `shim.v1.StartTurn` LOSES NOTHING of its own: the main watch stands beside its
-  page and serves the same writes.
+### Landed changes
 
-Carrying the mark through is a second change, not a field:
+- `conversation.v1.HistoryWriteMark { string value }`: the store's mark as the
+  daemon holds it, a message of its own for the reason a pointer has one.
+- `shim.v1.WatchAgentRequest.updated_since = 6`: the mark, BESIDE
+  `known_through` and not another arm. A refused mark needs the pointer to go
+  back to, and only the daemon holds it once the shim was replaced.
+- `shim.v1.WatchAgentResponse.restated = 4`: an entry the record already held
+  when the watch opened.
+- `shim.v1.WatchAgentResponse.written_through = 5`: the mark each frame brings
+  the caller to, its page included.
+- `shim.v1.WatchAgentResponse.caught_up = 6`: the mark moved on a write whose
+  entry this caller is not sent, because the page already carried it as it
+  stands. When that line is the
+  one that states the replay's mark, dropping the frame dropped the mark, and
+  the next open was told everything again. An arm of its own, because a frame
+  with no arm is what a caller records as one it does not know. It is sent only
+  to a caller that stated `updated_since`: one that did not may be a daemon
+  older than the arm. Such a caller keeps the mark before the withheld line,
+  which brings more on the next open and never less.
+- `store.v1.OpenAgentSessionRequest.updated_since = 8` and
+  `store.v1.WatchAgentSessionResponse.restated = 4`: the same pair at the store.
 
-- `shim.v1.WatchAgentRequest` has to state the mark BESIDE `known_through`, not
-  as another arm: a refused mark needs the pointer to go back to, and only the
-  daemon holds it once the shim was replaced. Every frame of
-  `shim.v1.WatchAgentResponse` has to state its mark.
-- The reader's openings, the deferred book and `engine/turn.ts` have to take a
-  mark from a caller.
-- The daemon has to hold a mark per watch, in `sessionwatcher.Pointers`, and in
-  `rollout.CarriedPointers`, read by both the older and the newer daemon.
-- WHAT WAS MISSED WOULD COME AS LIVE FRAMES INSTEAD OF A PAGE, and the watcher
-  judges the two differently: a terminal on a page closes a turn only when its
-  own stamp names an open one, and a context cut on a page is routed as caught
-  up. The replay needs those page rules, so the frames have to say they are one.
+### One open, and the store says what is history
+
+- THE PAGE IS THE CATCH-UP'S, UNCHANGED: what was first written since the
+  pointer. The watch then begins at the mark. A line whose row the book held as
+  of the page's own transaction is `restated`; one first written later is a
+  `line`. The store is the one party that can tell them apart, because a pointer
+  is opaque to everyone else.
+- Two opens, one by the pointer and one by the mark, was the other shape. It
+  leaves the two answers to be ordered against each other by a caller that can
+  compare neither pointers nor marks.
+- A line on the page is restated too, since the store keeps no memory of a page.
+  The shim withholds it when it is unchanged.
+- A gap wider than one page is closed by the same replay: what the page stopped
+  short of is restated.
+
+### Why a restated entry is not a live one
+
+The watcher judges a live frame by what is happening now: a terminal closes the
+turn it finds open, a prompt opens one, a context cut starts a new stretch of
+the conversation. A frame that is months or seconds old may do none of that.
+`sessionwatcher/restated.go` draws a restated entry by a PAGE's rules:
+
+- It is always drawn, and it moves no pointer. The feed takes it as a page of one
+  entry that leaves the running turn the one it was
+  (`FeedSink.OnEntryRestated`): an old prompt drawn as a page's took the live
+  turn's place in the feed, and the vendor process dying then ended the wrong
+  turn.
+- A terminal closes a turn only when its own stamp names an open one, so a
+  missed terminal never ends a later turn.
+- A prompt opens no turn, but one that says it was folded ends its own joining
+  turn, restated or on the opening page. The shim writes a fold's row once and no
+  terminal comes for a turn that never ran, so a fold missed while no watch stood
+  left that turn in flight for good. It ends even when it already stands in
+  flight, since the end of the turn it joined can be served first.
+- A context cut is an edge the views missed only when its PLACE is later than
+  where the conversation stood when this watcher first knew it
+  (`watcher.beganAt`) and no watch served it. Otherwise, or when either place is
+  unknown, it is only drawn. Not having seen an older cut proves nothing: a
+  reader's page load draws cuts and routes none, and a watch resumed from another
+  daemon's pointer does not know what that one drew. Taken for an edge, an old
+  clear would drop the summary the workspace has since set.
+- An activity reaches the footer, the sidebar and the topbar only when its stamp
+  names an open turn. It never ends a standing `api_retrying`
+  (`OnActivityRestated`), since it may be older than the call being retried. It
+  does restart the footer's count of the vendor's silence: a call that returned
+  unseen handed the turn back to the vendor, and the count from before the call
+  would read `waiting` at once.
+- An ask that was answered goes the live way, so an answered question is put
+  away. One still open is drawn, with no second notification.
+
+### The pointer and the mark travel together
+
+`sessionwatcher.Held` is one watch's pointer and mark, and the only shape either
+is kept, handed to the next watcher, or sealed into a handover's carry in. A
+frame that states no mark leaves the one held, which is then older than it could
+be: the next open is told more than it missed, never less. A frame whose arm the
+daemon does not know leaves it too, since what the frame carried reached no view.
+
+Where the conversation stood when a watcher began is no part of the pair, and is
+in no carry. The first newest page a reader loads says it, and nothing raises it
+after: a page a reader loads while no watch stands can hold a cut no watch served,
+and a place raised past that cut would lose it. For the same reason the first page
+says nothing while a pointer is held and no stream stands. What a watch serves
+never says it, a row or a catch-up page, since an old row re-written and a row
+written late are served as those rows. A cut on a catch-up page is judged by the
+same place when both are known, and is the edge it always was when either is not.
+
+### Versions that meet
+
+| Pairing | What happens | Record |
+|---|---|---|
+| Old daemon, new shim | It states no mark, so it is sent no `restated` frame, and it skips the marks. | none: as before |
+| New daemon, old shim | The field is ignored and the page states no mark. The daemon keeps its own. | `daemon.sessionwatcher.mark_unanswered`, INFO |
+| New shim, old store | The answer is not the stated mark, so the pointer alone was used. | the shim's, INFO |
+| A mark the database cannot resume from | The shim opens by the pointer alone. | the shim's, INFO |
+| New daemon, a carry an old one wrote | Pointers without marks. | `daemon.sessionwatcher.reopened_without_mark`, INFO |
+| Old daemon, a carry a new one wrote | The marks are fields of their own beside the pointers, which it reads as it always did. | none: as before |
+
+### What a re-opened watch still does not carry
+
+- A watch that was cut before it was ever served an entry holds no pointer, and
+  opens on the tail alone.
+- AN UPDATE BETWEEN A READER'S PAGE AND THE TAIL'S FIRST MARK. A watch that was
+  served nothing takes its pointer from the newest page a reader loads and its
+  mark from its own opening. An entry of that page updated after the page was
+  read and before the tail stood is on neither, as before marks. The next write
+  of that entry repairs it.
+- The two cases under "What a resumed watch still does not carry".

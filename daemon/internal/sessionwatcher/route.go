@@ -439,24 +439,34 @@ func sessionArm(update *conversationv1.SessionUpdate) string {
 // routeAgentResponseLocked routes one WatchAgent frame: the opening catch-up
 // page, or one entry as written.
 func (w *watcher) routeAgentResponseLocked(a *agentWatch, resp *shimv1.WatchAgentResponse) {
-	if page := resp.GetPage(); page != nil {
-		w.routeOpeningPageLocked(a, page, pageWatchOpened)
+	switch {
+	case resp.GetPage() != nil:
+		w.noteMarkAnsweredLocked(a, resp.GetWrittenThrough())
+		w.routeOpeningPageLocked(a, resp.GetPage(), pageWatchOpened)
 		if a == w.main {
 			w.markMainWatchingLocked()
 		}
+	case resp.GetEntry() != nil:
+		w.routeEntryLocked(a, resp.GetEntry())
+	case resp.GetRetired() != nil:
+		w.routeRetiredLocked(a, resp.GetRetired())
+	case resp.GetRestated() != nil:
+		w.routeRestatedLocked(a, resp.GetRestated())
+	case resp.GetCaughtUp() != nil:
+		w.log.Debug("daemon.sessionwatcher.watch_caught_up", "the watch came through a write whose entry this daemon already holds; only its mark is taken", dlog.Context{
+			"agent_id": a.id.GetValue(), "main": a.id == nil, "mark": resp.GetWrittenThrough().GetValue(),
+		})
+	default:
+		// ITS MARK IS NOT TAKEN: what the frame carried reached no view, so an
+		// open that follows straight on brings it again.
+		w.log.Warn("daemon.sessionwatcher.agent_frame_unrouted", "a WatchAgentResponse carried no frame", dlog.Context{
+			"agent_id": a.id.GetValue(),
+		})
 		return
 	}
-	if at := resp.GetEntry(); at != nil {
-		w.routeEntryLocked(a, at)
-		return
-	}
-	if at := resp.GetRetired(); at != nil {
-		w.routeRetiredLocked(a, at)
-		return
-	}
-	w.log.Warn("daemon.sessionwatcher.agent_frame_unrouted", "a WatchAgentResponse carried no frame", dlog.Context{
-		"agent_id": a.id.GetValue(),
-	})
+	// THE MARK IS TAKEN ONCE THE FRAME IS ROUTED: it says that everything up to
+	// it, this frame included, has reached here.
+	w.takeMarkLocked(watchKey(a.id), resp.GetWrittenThrough())
 }
 
 // pageOrigin says which answer carried an opening page, because the two are
@@ -494,8 +504,8 @@ func (w *watcher) routeOpeningPageLocked(a *agentWatch, page *conversationv1.His
 	w.knowPagePromptsLocked(page)
 	w.noteServedPageLocked(watchKey(a.id), page)
 	if entries := page.GetEntries(); len(entries) > 0 {
-		if ptr := entries[0].GetAt(); ptr != nil {
-			w.adoptPagePointerLocked(a, ptr, origin)
+		if entries[0].GetAt() != nil {
+			w.adoptPagePointerLocked(a, entries[0], origin)
 		}
 	}
 	if a.id == nil {
@@ -564,12 +574,12 @@ func (w *watcher) knowPagePromptsLocked(page *conversationv1.HistoryPage) {
 // and the next re-open would re-serve what the views already drew. A main
 // watch that holds no mark yet — refused, or not yet paged — takes it, so its
 // re-open catches up from the turn's own row rather than from nothing.
-func (w *watcher) adoptPagePointerLocked(a *agentWatch, ptr *conversationv1.HistoryPointer, origin pageOrigin) {
+func (w *watcher) adoptPagePointerLocked(a *agentWatch, newest *conversationv1.HistoryEntryAt, origin pageOrigin) {
 	key := watchKey(a.id)
-	if origin == pageTurnAccepted && w.known[key] != nil {
+	if origin == pageTurnAccepted && w.known[key].Pointer != nil {
 		return
 	}
-	w.known[key] = ptr
+	w.takePointerLocked(key, newest)
 }
 
 // noteServedLocked records that KEY's watch was served the entry PTR names,
@@ -624,12 +634,19 @@ func feedPage(page *conversationv1.HistoryPage) *conversationv1.HistoryPage {
 // vendor's `compacting` was seen live, whose catch-up page carried the cut,
 // left the footer's compaction line and `compacting` state up until the
 // turn's terminal took them down (daemon.footer.compaction_line_outlived_turn).
+//
+// A FOLDED PROMPT on the main watch's page ends its joining turn
+// (foldCaughtUpPromptLocked): the shim writes that row once, at the fold, so a
+// fold made while no watch stood is stated here and nowhere else. On StartTurn's
+// page it is left to the main watch, as a terminal is.
 func (w *watcher) routePageClosingsLocked(a *agentWatch, page *conversationv1.HistoryPage, origin pageOrigin) {
 	entries := page.GetEntries()
 	for i := len(entries) - 1; i >= 0; i-- {
 		at := entries[i]
 		frame := at.GetEntry().GetAgentFrame()
 		switch {
+		case at.GetEntry().GetUserPrompt() != nil && a.id == nil && origin == pageWatchOpened:
+			w.foldCaughtUpPromptLocked(at.GetEntry().GetUserPrompt())
 		case frame == nil:
 			continue
 		case isTerminalFrame(frame):
@@ -638,6 +655,17 @@ func (w *watcher) routePageClosingsLocked(a *agentWatch, page *conversationv1.Hi
 			w.routePageCutLocked(a, frame, at.GetAt(), PlaceOf(at), origin)
 		}
 	}
+}
+
+// foldCaughtUpPromptLocked ends the joining turn of a prompt row that says it was
+// folded, met on a catch-up page or restated. An adopted prompt's fold ends
+// nothing: it opened no turn (routePromptLocked).
+func (w *watcher) foldCaughtUpPromptLocked(prompt *conversationv1.AgentPrompt) {
+	joined := prompt.GetFoldedInto().GetValue()
+	if joined == "" || promptorigin.Adopted(prompt.GetOrigin()) {
+		return
+	}
+	w.foldJoinLocked(ids.TurnID(prompt.GetId().GetValue()), ids.TurnID(joined))
 }
 
 // routePageTerminalLocked decides what one terminal first served on an opening
@@ -731,6 +759,10 @@ func (w *watcher) turnOpenLocked(turn ids.TurnID) bool {
 //     that page serves the same row live, and counting it served here would
 //     make the live row read as a replay and never reach the views.
 //   - A cut this watch was already served is a REPLAY, dropped whole.
+//   - A cut no later than where the conversation stood when this watcher began
+//     (watcher.beganAt) is history a reader's page drew: it is no edge
+//     (cutOfThePastLocked). A pointer taken from an old row's update can lie
+//     before it, so a catch-up can bring it.
 //   - On a watch's opening page — always a CATCH-UP, since no watch replays
 //     history (owner ruling, feed paging on demand) — it was written while no
 //     stream stood, so it is an edge the views missed, and it is routed
@@ -741,6 +773,10 @@ func (w *watcher) routePageCutLocked(a *agentWatch, frame *conversationv1.AgentF
 	ctx := dlog.Context{"agent_id": agent.GetValue(), "pointer": at.GetValue(), "origin": origin.String()}
 	if origin == pageTurnAccepted {
 		w.log.Debug("daemon.sessionwatcher.context_cut_on_turn_page", "a cut on StartTurn's page is left to the main watch, which serves the same row live", ctx)
+		return
+	}
+	if a.beganAt != nil && place != nil && !placeAfter(place, a.beganAt) {
+		w.cutOfThePastLocked(a, frame, at, place)
 		return
 	}
 	if w.closingReplayedLocked(a, frame, at) {
@@ -780,7 +816,7 @@ func (w *watcher) routeEntryArmLocked(a *agentWatch, at *conversationv1.HistoryE
 	if ptr := at.GetAt(); ptr != nil {
 		key := watchKey(a.id)
 		if w.noteServedLocked(key, ptr) {
-			w.known[key] = ptr
+			w.takePointerLocked(key, at)
 		} else {
 			w.log.Debug("daemon.sessionwatcher.mark_kept", "an entry already served was served again (re-written); the watch's mark stays on the newest entry first served", dlog.Context{
 				"agent_id": a.id.GetValue(), "pointer": ptr.GetValue(),
@@ -1236,6 +1272,19 @@ func (w *watcher) routeActivityLocked(agent *conversationv1.AgentId, act *conver
 	w.recordActivityLocked(act)
 
 	w.sinks.Feed.OnActivity(w.ws, agent, act, turn, place)
+	w.activityToViewsLocked(agent, act)
+	if unmodeled := act.GetUnmodeled(); unmodeled != nil {
+		logUnmodeled(w.log, agent, unmodeled)
+	}
+	w.reapEndedMonitorLocked(act)
+	w.routeDetachedSubagentLocked(agent, act)
+	w.watchSpawnedSubagentLocked(act)
+	w.notifyPushLocked(act)
+}
+
+// activityToViewsLocked hands one unit of a turn's work to the views past the
+// feed: the footer, the roster and the topbar.
+func (w *watcher) activityToViewsLocked(agent *conversationv1.AgentId, act *conversationv1.AgentActivity) {
 	w.sinks.Footer.OnActivity(w.ws, agent, act)
 	// THE ROSTER SEES EVERY ACTIVITY THE FOOTER SEES. The vendor answering a
 	// retried call (ladder.RetryAnswered) is what ends both surfaces'
@@ -1247,13 +1296,6 @@ func (w *watcher) routeActivityLocked(agent *conversationv1.AgentId, act *conver
 	// activity carries (internal/resolve/topbar's observeUsage), and a sink
 	// handed only the unmodeled frames would count nothing at all.
 	w.mu.later(func() { w.sinks.Topbar.OnActivity(w.ws, agent, act) })
-	if unmodeled := act.GetUnmodeled(); unmodeled != nil {
-		logUnmodeled(w.log, agent, unmodeled)
-	}
-	w.reapEndedMonitorLocked(act)
-	w.routeDetachedSubagentLocked(agent, act)
-	w.watchSpawnedSubagentLocked(act)
-	w.notifyPushLocked(act)
 }
 
 // routeDetachedSubagentLocked routes a subagent frame that belongs to work

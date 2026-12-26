@@ -21,13 +21,16 @@ func (w *watcher) NoteHistoryLoaded(agent *conversationv1.AgentId, page *convers
 	key := watchKey(agent)
 	entries := page.GetEntries()
 	w.noteServedPageLocked(key, page)
+	if newest {
+		w.noteNewestPageLocked(key, entries)
+	}
 	adopted := false
-	if newest && len(entries) > 0 && w.known[key] == nil {
+	if newest && len(entries) > 0 && w.known[key].Pointer == nil {
 		// THE NEWEST PAGE'S NEWEST ENTRY IS HELD NOW, so a watch of this agent
 		// that opens (or re-opens) from here catches up from it rather than
 		// opening tail_only past whatever was written between.
-		if ptr := entries[0].GetAt(); ptr.GetValue() != "" {
-			w.known[key] = ptr
+		if entries[0].GetAt().GetValue() != "" {
+			w.takePointerLocked(key, entries[0])
 			adopted = true
 		}
 	}

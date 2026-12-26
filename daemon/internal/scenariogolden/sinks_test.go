@@ -25,6 +25,8 @@ func (nopFooter) OnTurnRunningAtAttach(ids.WorkspaceID, ids.TurnID, *time.Time, 
 func (nop) OnTurnOpened(ids.WorkspaceID, ids.TurnID)                                           {}
 func (nop) OnMainAgent(ids.WorkspaceID, *conversationv1.AgentId)                               {}
 func (nop) OnActivity(ids.WorkspaceID, *conversationv1.AgentId, *conversationv1.AgentActivity) {}
+func (nop) OnActivityRestated(ids.WorkspaceID, *conversationv1.AgentId, *conversationv1.AgentActivity) {
+}
 func (nop) OnQuestion(ids.WorkspaceID, *conversationv1.AgentId, *conversationv1.AgentQuestion) {}
 func (nop) OnPermission(ids.WorkspaceID, *conversationv1.AgentId, *conversationv1.AgentPermission) {
 }
@@ -45,6 +47,7 @@ func (nop) OnHistoryPage(ids.WorkspaceID, *conversationv1.AgentId, *conversation
 func (nop) OnLink(ids.WorkspaceID, sessionwatcher.LinkState)                                    {}
 func (nop) OnLiveWorkChanged(ids.WorkspaceID, sessionwatcher.LiveWorkSet)                       {}
 func (nop) OnTurnEnded(ids.WorkspaceID, ids.TurnID, sessionwatcher.TurnClose)                   {}
+func (nop) OnTurnFolded(_ ids.WorkspaceID, _, _ ids.TurnID)                                     {}
 func (nop) OnTurnAdopted(ids.WorkspaceID, sessionwatcher.AdoptedTurn)                           {}
 func (nop) OnTurnHeldAtAttach(ids.WorkspaceID, sessionwatcher.AdoptedTurn)                      {}
 func (nop) OnTurnsEndedUnobserved(ids.WorkspaceID, []ids.TurnID)                                {}

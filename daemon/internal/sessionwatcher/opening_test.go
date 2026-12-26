@@ -47,14 +47,14 @@ func TestOpeningStatesWhetherItReplays(t *testing.T) {
 // the pointers a watcher resumes from.
 func TestResumeFromHoldsItsOwnCopy(t *testing.T) {
 	// Arrange.
-	agents := map[string]*conversationv1.HistoryPointer{"sub-1": {Value: "ptr-sub-1"}}
+	agents := map[string]Held{"sub-1": {Pointer: &conversationv1.HistoryPointer{Value: "ptr-sub-1"}}}
 	opening := ResumeFrom(Pointers{Agents: agents})
 
 	// Act.
-	agents["sub-1"] = &conversationv1.HistoryPointer{Value: "ptr-later"}
+	agents["sub-1"] = Held{Pointer: &conversationv1.HistoryPointer{Value: "ptr-later"}}
 
 	// Assert.
-	if got := opening.From().Agents["sub-1"].GetValue(); got != "ptr-sub-1" {
+	if got := opening.From().Agents["sub-1"].Pointer.GetValue(); got != "ptr-sub-1" {
 		t.Fatalf("resumed pointer = %q, want the one handed over, ptr-sub-1", got)
 	}
 }

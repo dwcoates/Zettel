@@ -27,6 +27,7 @@ import {
   emptyIdentity,
   validateForkPoint,
   validateHistoryPointer,
+  validateHistoryWriteMark,
   validatePromptOrigin,
   validateSessionColdRemediation,
   validateSummarizer,
@@ -361,6 +362,10 @@ export function validateWatchAgentRequest(request: shimv1.WatchAgentRequest): vo
     // As on StartTurn: only a known_through mark has anything to validate.
     if (request.opening.case === "knownThrough") {
       validateHistoryPointer(request.opening.value, "watch_agent.known_through");
+    }
+    // THE MARK IS OPTIONAL TOO, but one that is stated names a write.
+    if (request.updatedSince !== undefined) {
+      validateHistoryWriteMark(request.updatedSince, "watch_agent.updated_since");
     }
   } catch (err) {
     refuse("WatchAgent", err);

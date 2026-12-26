@@ -1654,6 +1654,18 @@ func (r *resolver) OnActivity(ws ids.WorkspaceID, agent *conversationv1.AgentId,
 		})
 }
 
+// OnActivityRestated moves the row to thinking for work of the open turn that
+// changed while no watch stood. A standing retry is left alone: the work may be
+// older than the call being retried.
+func (r *resolver) OnActivityRestated(ws ids.WorkspaceID, agent *conversationv1.AgentId, _ *conversationv1.AgentActivity) {
+	r.mutateWorkspaceIf(ws, "daemon.sidebar.on_activity_restated", logsite.Msg("the roster took a turn's restated activity"),
+		dlog.Context{"agent_id": agent.GetValue()}, func(s *wsState, _ dlog.Logger) bool {
+			changed := !s.sawActivity
+			s.sawActivity = true
+			return changed
+		})
+}
+
 // OnApiError stands the vendor's mid-turn retry of AGENT's call: the row is
 // `api_retrying` (turquoise) until that agent is answered, the turn ends, or a
 // new turn opens — the same lifetime the footer's `vendor_fault ·
