@@ -128,6 +128,12 @@ func (o *orchestrator) recoverEntry(ctx context.Context, repo wsm.RepoKey, entry
 	if err := o.recoverBackInLine(ctx, repo, entry); err != nil {
 		return err
 	}
+	// HELD LAST: the pump admits a merge the moment this daemon holds it
+	// (awayOf), so everything its admission reads stands by here, its resume
+	// above all.
+	o.mu.Lock()
+	o.repoOf[entry.Workspace] = repo
+	o.mu.Unlock()
 	if entry.ColdGated {
 		o.recoverColdGated(ctx, repo, entry)
 	}
@@ -182,9 +188,6 @@ func (o *orchestrator) recoverWaiting(ctx context.Context, repo wsm.RepoKey, ent
 		o.publishAbandoned(ctx, ws, ledger, entry, CauseDaemonShutdown)
 		return false, nil
 	}
-	o.mu.Lock()
-	o.repoOf[ws] = repo
-	o.mu.Unlock()
 	// THE SAME BUBBLE: the identity the merge was put in line with is on its
 	// row. Recover (or an adoption) republishes the queue once every entry is
 	// back, and redraws it there.
@@ -446,6 +449,8 @@ func (o *orchestrator) recoverResumable(ctx context.Context, repo wsm.RepoKey, l
 // take-back a record has, whether its merge waits admitted (recoverResumable)
 // or waits in line back from its repair (recoverBackInLine).
 func (o *orchestrator) takeBackResume(ctx context.Context, repo wsm.RepoKey, ws ids.WorkspaceID, lease ids.LeaseID, doc progressDoc) {
+	// HELD WITH ITS RESUME, in one lock: the pump admits a merge the moment this
+	// daemon holds it (awayOf), and would start one held without it afresh.
 	o.mu.Lock()
 	o.repoOf[ws] = repo
 	o.ledgerOf[ws] = lease

@@ -25,6 +25,7 @@ func statusHarness(t *testing.T) *harness {
 		{Repo: h.repoKey(), Workspace: otherWorkspace, State: wsm.MergeQueued, Source: wsm.MergeSource{Kind: wsm.MergeSourceOwnBranch, Branch: "agent/two", Front: true}},
 	}
 	h.db.mu.Unlock()
+	holdMerges(h, theWorkspace, otherWorkspace)
 	h.o.events.mu.Lock()
 	h.o.events.steps[theWorkspace] = footer.StepTesting
 	h.o.events.mu.Unlock()
