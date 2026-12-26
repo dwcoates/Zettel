@@ -6,7 +6,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
 	"syscall"
 
 	"zettel/logging"
@@ -28,12 +27,29 @@ type DiscardReport struct {
 	// Links are the canonical links removed with the targets they named, or
 	// under judgeOnly that would be.
 	Links []string
+	// Untallied says files were removed with no log site tally bound to this
+	// process (BindBeforePrune), so whatever the daemon's own last pass had not
+	// read of them is missing from the tally.
+	Untallied bool
 }
 
-// workspaceLogFamily matches the base of every daemon-written log family of
-// one workspace: the targets createTarget mints under its minted id.
-func workspaceLogFamily(id string) *regexp.Regexp {
-	return regexp.MustCompile(`^zettel-` + regexp.QuoteMeta(id) + `-(daemon|shim|webapp|sidecar)-[A-Za-z0-9]+\.log$`)
+// workspaceLogFamily answers whether a base names a daemon-written log family
+// of the workspace id: its targets and their warnings files.
+func workspaceLogFamily(id string) func(base string) bool {
+	return func(base string) bool {
+		name, ok := isDaemonWorkspaceLog(base)
+		return ok && name.WorkspaceID == id
+	}
+}
+
+// pairedSinkNames are SinkNames, each followed by its warnings twin: every
+// sink a workspace has a canonical link and a remembered target for.
+func pairedSinkNames() []string {
+	names := make([]string, 0, 2*len(SinkNames))
+	for _, name := range SinkNames {
+		names = append(names, name, logging.WarningsSink(name))
+	}
+	return names
 }
 
 // DiscardWorkspace implements Surfaces.
@@ -48,9 +64,13 @@ func workspaceLogFamily(id string) *regexp.Regexp {
 // so a judgement reports exactly what a removal would take. Releasing them
 // costs nothing: the workspace's next record opens its sink afresh.
 //
-// EMACS'S OWN FILES (`zettel-<id>-emacs-*.log`) ARE NOT TOUCHED: Emacs
+// EMACS'S OWN FILES (its `emacs` targets) ARE NOT TOUCHED: Emacs
 // opens them per write and holds no lock, so nothing can prove them unheld,
-// and Emacs ages them itself (lisp/core.el).
+// so they are never the daemon's to remove (logging-contract.md "Retention").
+//
+// NO TALLY NEED BE BOUND, unlike the hourly pass's prune (tallied): the storage
+// sweep discards from zettel-resources, which binds none. The report says so
+// (Untallied).
 func (s *surfaces) DiscardWorkspace(dir, id string, judgeOnly bool) (DiscardReport, error) {
 	if id == "" {
 		return DiscardReport{}, errors.New("discard a workspace's logs: no workspace id was given")
@@ -59,11 +79,13 @@ func (s *surfaces) DiscardWorkspace(dir, id string, judgeOnly bool) (DiscardRepo
 	if err != nil {
 		return DiscardReport{}, err
 	}
-	// EVERY FILE THE DISCARD REMOVES IS TALLIED FIRST (BindBeforePrune),
-	// after this daemon's own sinks of it closed, so nothing it writes is
-	// left untallied, and with no lock held, since the tally logs.
+	// THE BOUND TALLY RUNS BEFORE THE DISCARD REMOVES ANYTHING
+	// (BindBeforePrune), after this process's own sinks of it closed, so
+	// nothing it writes is left untallied, and with no lock held, since the
+	// tally logs.
+	isTallied := false
 	if !judgeOnly {
-		s.runBeforePrune("discard")
+		_, isTallied = s.runBeforePrune("discard")
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -71,11 +93,11 @@ func (s *surfaces) DiscardWorkspace(dir, id string, judgeOnly bool) (DiscardRepo
 		return DiscardReport{}, errSurfacesClosed
 	}
 
-	pruned, err := logging.RemoveFamilies(s.logsDir, workspaceLogFamily(id).MatchString, judgeOnly)
+	pruned, err := logging.RemoveFamilies(s.logsDir, workspaceLogFamily(id), judgeOnly)
 	if err != nil {
 		errs = append(errs, fmt.Errorf("discard workspace %s's logs: %w", id, err))
 	}
-	report := DiscardReport{Held: pruned.Held}
+	report := DiscardReport{Held: pruned.Held, Untallied: !judgeOnly && !isTallied && len(pruned.Removed) > 0}
 	gone := make(map[string]bool, len(pruned.Removed))
 	for _, path := range pruned.Removed {
 		report.Removed = append(report.Removed, DiscardedLog{Path: path, Bytes: pruned.Sizes[path]})
@@ -86,7 +108,7 @@ func (s *surfaces) DiscardWorkspace(dir, id string, judgeOnly bool) (DiscardRepo
 	// link naming nothing for a lost log unless the link is older than the
 	// writers' retention (bin/logs-reader.go linkAgedOut); a workspace with no
 	// link for a runtime never wrote that log, which is what is now true.
-	for _, name := range SinkNames {
+	for _, name := range pairedSinkNames() {
 		link := filepath.Join(dir, linkDirRel, name+".log")
 		dest, err := os.Readlink(link)
 		switch {
@@ -128,7 +150,7 @@ func (s *surfaces) releaseWorkspace(id string) ([]error, error) {
 			errs = append(errs, fmt.Errorf("discard workspace %s's logs: release its open sinks: %w", id, err))
 		}
 	}
-	for _, name := range SinkNames {
+	for _, name := range pairedSinkNames() {
 		delete(s.targets, id+"/"+name)
 	}
 	return errs, nil

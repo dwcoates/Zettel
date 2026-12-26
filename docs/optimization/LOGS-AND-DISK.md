@@ -1,0 +1,128 @@
+# What the runtime writes to disk, and what it leaves there
+
+Team `perf-logs-and-disk`, area 9. Read on 2026-12-24 between 01:20 and 01:35,
+from every log record still on disk (9.9 million), the metrics store, file sizes
+and open files. Nothing was run or stopped for it.
+
+## Log bytes a day
+
+| Window | Bytes | Of it, repeats |
+| --- | --- | --- |
+| 2026-12-21, a working day before the program | 371 MB | 106 MB |
+| 2026-12-22 | 157 MB | 20 MB |
+| 2026-12-23, 11:00, 22:00 and 23:00 only | 2,325 MB | see below |
+| 2026-12-23, the whole day | 2,591 MB | 1,953 MB |
+| 2026-12-24, 00:00 to 01:22 | 281 MB | about 159 MB |
+
+- A repeat is a record from the same log call, in the same file, with the same
+  context but for times and ports, within 60 s of the last one written in full.
+- The first two rows are low: the daemon's central log keeps five files of
+  64 MB, and its records of those days had already rolled away.
+- The 4.7 GB in the area's list is the size of the files written to that day, not
+  the bytes written that day.
+
+## Where the bytes go
+
+On the working day (344 MB from 09:00 to 21:59): the daemon's feed 14%, Emacs
+12%, the page's composer highlight 11%, the daemon's topbar 5%, response drawing
+5%, the sidecar's `identity-resolve` 5% and `spool-claim` 4%. No one call is over
+8%, so no single fix is enough.
+
+In the first 82 minutes of 2026-12-24: `spool-claim` 41% (115 MB),
+`daemon.server.conn_requestless` 17% (49 MB), `daemon.feed.row_placed` 8%.
+
+What a record is made of, over the working day:
+
+| Part | MB of 371 | Could go because |
+| --- | --- | --- |
+| `template` equal to `message` | 19 | it says the same text twice |
+| `message` rendered from `template` | 21 | the template and the context hold it |
+| `verbosity`, the directory and its hash, `component`, the store's socket | 71 | the same in every record of a file, or derived from another field |
+
+## Causes confirmed
+
+- **`zettel_log_bytes{runtime="other"}`, 3.4 GB, is log files under the product's
+  former name.** Their names begin with the old prefix. `isDaemonLogFamily`
+  (`daemon/internal/dlog/retention.go`), the sweep's `workspaceLog` and the
+  metric's `logRuntime` all ask for the new one, so nothing removes them, ever.
+  The oldest was last written 10.6 days ago, against a retention of three.
+- **`daemon.stdio.log.1` has no cap: 108 MB against 64.** The daemon takes the file
+  over only when its stdout is the file at that exact path (`adoptStdio`). A
+  successor inherits a descriptor its predecessor's roll had renamed to `.1`, so
+  it adopts nothing and writes to `.1` for good.
+- **`spool-claim`: 634 background commands, 114,676 records, up to 502 for one.**
+  `resolveTarget` (`shim-sidecar/held.go`) runs at every rescan and logs the claim
+  each time, not when it changes.
+- **The shims' reads are the transcript backup.** Each turn end compared the whole
+  transcript with the whole copy: 55.4 GB in 1,892 backups by their own records,
+  of the 59.7 GB the metric gives. `perf-shim` has the fix built.
+- **The store's writes rose from about 1 GB an hour to between 8 and 20 at 20:20 on
+  2026-12-23.** Its checkpoint records account for 2.6 to 5.5 GB of each hour.
+  `perf-store` has the cause and the design, in `STORE.md`.
+- **Not confirmed: the daemon's 15 GB written and 43 GB read.** Its logs are at most
+  2 GB of the writing. The state database is the other file it holds open for
+  writing. `state-operation-metrics` (queued) will say which operations.
+
+## Disk space
+
+"Private" is what no other file shares. Files copied as clones share blocks, so
+the sizes `du` prints overstate what a deletion frees.
+
+| Directory | Allocated | Private | What it is, and what removes it |
+| --- | --- | --- | --- |
+| `state/logs` | 5.6 GB | not read | three days after the last write, but for the 3.4 GB above |
+| `state/shim` | 2.4 GB | 1.2 GB | transcript copies; the daily sweep, for closed workspaces |
+| `state/deploy/staging` | 1.0 GB | 0 | six builds whose deploy died before its cleanup; nothing removes them |
+| `state/merge-logs` | 0.9 GB | not read | three days; 0.63 GB of it is the gates' event files, which compress 7.7 times |
+| `state/wsm.db` | 3.4 GB | not read | 87% free pages; `perf-daemon-state` |
+| `store` | 4.4 GB | 0.9 GB | `perf-store` |
+| `metrics` | 3.4 GB | 0.2 GB | 30 days; the area lead's implementer |
+| `node-store` | 2.4 GB | 1.5 GB | the build's own cleanup |
+| `test-passes` | 1.4 GB | 1.3 GB | five days |
+| `src` | 1.0 GB | 0 | the source and build of Zettel's Emacs |
+| `archive` | 9.8 GB | at least 2.4 GB | nothing; the owner's question |
+| `~/.cache/zettel` | 11.0 GB | 2.0 GB | nothing; Chrome still runs the Claude extension's program from its `node-store`; the owner's question |
+
+## The list, ranked
+
+1. **Fold repeats in every runtime's log writer.** 29% of a working day, 75% of the
+   day of the outage. It bounds every loop, those not yet written included. The
+   design is below.
+2. **Say each thing once in a record.** Up to 111 of 371 MB.
+3. **Retention by a log's shape, not its prefix**, with the stdio log always taken
+   over: 3.4 GB of disk, once, and no file without a cap.
+4. **State a thing when it changes.** `spool-claim`, `identity-resolve`, the
+   topbar's "took a fact" records and the page's composer highlight. One list to
+   each owner.
+5. **A rule for every directory without one**: deploy staging left by a deploy that
+   died, and the gates' event files, compressed when their round ends.
+
+## Goals
+
+| What | From | Goal |
+| --- | --- | --- |
+| Logs on a working day | 371 MB, undercounted | under 120 MB |
+| Logs in the worst hour | 1,378 MB | under 100 MB |
+| `state/logs` | 5.6 GB | under 1 GB |
+| Directories nothing prunes or bounds | staging, the old prefix, the stdio log | none |
+
+## Design: a repeat is counted, not written again
+
+- **What repeats.** The same site, level, workspace and context as a record the
+  writer wrote in full in the last 60 s. A call names the context fields that only
+  measure, such as a port or a duration. Every other field must match.
+- **What is written.** The first record in full. When the 60 s end, one record from
+  the same site with `repeats`, `first_repeat` and `last_repeat`, and for each
+  measuring field its least and greatest value.
+- **What a diagnosis keeps**: that it happened, how many times, from when to when,
+  and the range of what varied. What it loses is each repeat's own instant.
+- **Warnings and errors are never folded.** Each one is written in full.
+- **Nothing is lost at an exit.** An orderly end writes the open counts. A kill
+  loses at most 60 s of counts, never a first record. A roll of the file writes
+  them before it renames.
+- **Counts stay true.** The daemon's tally of log sites, which the deploy checks
+  read, adds `repeats` to its count. The reader ships before any writer folds.
+- **Memory is bounded**: a fixed number of open repeats per file. Past it, the
+  oldest is written out and dropped, so a full table costs bytes and not records.
+- One vocabulary file holds the Go, TypeScript and Emacs writers to the same shape,
+  as `proto/vocab/log-timestamp.json` does for times.

@@ -204,6 +204,17 @@ type pruneRule struct {
 	judgeOnly bool
 }
 
+// agedPast is the rule that a file goes once its last write is older than
+// retention at now.
+func agedPast(now time.Time, retention time.Duration) pruneRule {
+	cutoff := now.Add(-retention)
+	return pruneRule{expired: func(lastWrite time.Time) bool { return lastWrite.Before(cutoff) }}
+}
+
+// NamesFile answers whether path names the file f has open. A holder of a log
+// several processes roll asks it whether another one rolled the file it holds.
+func NamesFile(path string, f *os.File) (bool, error) { return namesFile(path, f) }
+
 // PruneDirectory removes, from every log family in dir that owned names and no
 // writer holds, each file whose last write is older than retention.
 //
@@ -225,8 +236,28 @@ func PruneDirectory(dir string, now time.Time, retention time.Duration, owned fu
 	if retention <= 0 {
 		return PruneReport{}, fmt.Errorf("prune log directory %q: retention %v is not positive", dir, retention)
 	}
-	cutoff := now.Add(-retention)
-	return pruneFamilies(dir, owned, pruneRule{expired: func(lastWrite time.Time) bool { return lastWrite.Before(cutoff) }})
+	return pruneFamilies(dir, owned, agedPast(now, retention))
+}
+
+// PruneGenerations removes each retained generation of the log at current whose
+// last write is older than retention and that no descriptor in any process
+// holds. It is for a log several processes hold at once (the daemons' stdio
+// log): one of them rolls it while another still writes the file that became a
+// generation, and that file must stay until its writer has let it go. The proof
+// is PruneDirectory's exclusive lock, taken on each generation alone.
+func PruneGenerations(current string, backups int, now time.Time, retention time.Duration) (PruneReport, error) {
+	if retention <= 0 {
+		return PruneReport{}, fmt.Errorf("prune the generations of %q: retention %v is not positive", current, retention)
+	}
+	rule := agedPast(now, retention)
+	report := PruneReport{Sizes: map[string]int64{}}
+	var errs []error
+	for i := 1; i <= backups; i++ {
+		if err := pruneAlone(generationPath(current, i), rule, &report); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return report, errors.Join(errs...)
 }
 
 // RemoveFamilies removes, from every log family in dir that owned names and no

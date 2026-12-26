@@ -2,6 +2,7 @@ package storagesweep
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -82,6 +83,37 @@ func TestTheLogsRuleJudgesAWorkspaceByItsLastTouch(t *testing.T) {
 			}
 			if report.Kept[tt.wantKept] != 1 || len(report.Removed) != 0 {
 				t.Fatalf("report %+v, want one kept as %s", report, tt.wantKept)
+			}
+		})
+	}
+}
+
+func TestTheLogsRuleFindsAWorkspaceByAnyOfItsFiles(t *testing.T) {
+	const id = "00000000000000aa"
+	tests := []struct {
+		name, file    string
+		wantDiscarded bool
+	}{
+		{"a warnings file alone", "zettel-" + id + "-shim-1.warn.log", true},
+		{"a generation alone", "zettel-" + id + "-webapp-1.log.2", true},
+		{"a file under the former name", "agent" + "-repl-" + id + "-daemon-1.log", true},
+		{"a file of no known shape", "zettel-" + id + "-notes.txt", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: the workspace's only file is the case's.
+			w := newWorld(t)
+			w.logged(id, 6*day, removedLog("/logs/a.log", 7))
+			if err := os.Rename(filepath.Join(w.logsDir(), "zettel-"+id+"-daemon-1.log"), filepath.Join(w.logsDir(), tt.file)); err != nil {
+				t.Fatalf("rename: %v", err)
+			}
+
+			// Act.
+			w.sweep(false)
+
+			// Assert.
+			if discarded := len(w.logs.calls) == 1; discarded != tt.wantDiscarded {
+				t.Fatalf("discard calls %+v, want discarded %v", w.logs.calls, tt.wantDiscarded)
 			}
 		})
 	}
@@ -180,9 +212,11 @@ func TestADryRunJudgesTheLogsAndReportsWhatWouldGo(t *testing.T) {
 }
 
 func TestEveryLogsDeletionIsRecorded(t *testing.T) {
-	// Arrange.
+	// Arrange: a discard in a process that binds no tally, as the sweep's is.
 	w := newWorld(t)
-	ws := w.logged("00000000000000aa", 40*day, removedLog("/logs/a.log", 7))
+	discarded := removedLog("/logs/a.log", 7)
+	discarded.Untallied = true
+	ws := w.logged("00000000000000aa", 40*day, discarded)
 
 	// Act.
 	w.sweep(false)
@@ -193,12 +227,12 @@ func TestEveryLogsDeletionIsRecorded(t *testing.T) {
 		if r.Operation == opLogs && r.Level == dlog.LevelInfo && r.Context[dlog.KeyWorkspaceID] == string(ws.ID) &&
 			r.Context["workspace_name"] == ws.Name && r.Context["workspace_dir"] == ws.Dir &&
 			r.Context["files"] == 1 && r.Context["bytes"] == int64(7) && r.Context["links"] == 1 &&
-			r.Context["last_touched_signal"] == "workspace_created" {
+			r.Context["last_touched_signal"] == "workspace_created" && r.Context["untallied"] == true {
 			found = true
 		}
 	}
 	if !found {
-		t.Fatalf("records %+v, want an INFO naming the workspace, its files, bytes and links", w.log.Records())
+		t.Fatalf("records %+v, want an INFO naming the workspace, its files, bytes and links, and that they went untallied", w.log.Records())
 	}
 }
 

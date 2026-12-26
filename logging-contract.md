@@ -41,8 +41,15 @@ A daemon-owned target the daemon MINTS is named
 minted 16-hex workspace id. A target an earlier instance minted under the
 8-character directory hash is APPENDED TO wherever the canonical link still
 names it, under the standing-target rule above: nothing is renamed, no history
-is orphaned, and only a new target carries the current scheme. The runtime
-records the scheme it used at INFO when it opens a sink.
+is orphaned, and only a new target carries the current scheme. The same holds
+for a target minted before the product was called Zettel, whose name begins
+with the former name. The runtime records the scheme it used at INFO when it
+opens a sink.
+
+`dlog.ParseWorkspaceLogName` is the daemon's one reader of these names, in every
+shape they have had. The retention pass, a workspace's discard, the storage
+sweep, the log site tally and the log size metric all ask it, and a file whose
+name it does not know is left alone.
 
 The daemon opens its workspace targets with append semantics and manages a
 64 MiB cap for `daemon.log`, `shim.log`, `webapp.log`, and `sidecar.log`.
@@ -170,7 +177,13 @@ that has proved no writer is left, renames or removes it:
   `shim.log` is marked to roll with the workspace's next shim process.
 - A family nobody holds is pruned by the daemon's hourly pass
   (`logging.PruneDirectory`) over the state root's `logs/` directory and every
-  directory registered with `Surfaces.RetainDirectory` (`merge-logs/`). Every
+  directory registered with `Surfaces.RetainDirectory` (`merge-logs/`). The
+  hourly pass prunes the `logs/` directory only in a process that binds the log
+  site tally (`Surfaces.BindBeforePrune`), which is the daemon alone; a service
+  that opens the same surfaces ages only its own run log and stdio log in that
+  pass. `zettel-resources` also discards the logs of closed workspaces nobody
+  touched (`Surfaces.DiscardWorkspace`, the storage sweep), with no tally bound,
+  and the sweep's record of each says so (`untallied`). Every
   Go writer holds a SHARED `flock` on its current file for as long as it has
   it open (a child that inherits the descriptor, such as the shim's fd 3,
   holds it too), and the pruner removes a family only under the EXCLUSIVE
@@ -182,13 +195,27 @@ that has proved no writer is left, renames or removes it:
   at first idle and then hourly. Emacs opens per write, so a removed target
   is created afresh by the next record, and a canonical link left naming
   nothing is retired on the next roster push. The daemon's pass never matches
-  an Emacs file, and the Emacs sweep never matches a daemon file.
+  an Emacs file, and the Emacs sweep never matches a daemon file. NOTHING YET
+  AGES AN EMACS TARGET UNDER THE FORMER NAME: the Emacs sweep matches the
+  current name alone, and the daemon may not remove one, since Emacs appends to
+  whatever file of the `logs/` directory a canonical link names.
 
 The daemon's stdout and stderr, which the Emacs detacher points at
 `<state>/logs/daemon.stdio.log`, are taken over at boot: the daemon re-opens
 the path as a rotating file and duplicates it onto fds 1 and 2, so the file
 rotates at the cap and ages like every other daemon log while Emacs keeps
-reading its last line.
+reading its last line. A successor inherits its predecessor's descriptor, whose
+file a roll may since have renamed, so the daemon knows the stdio log by the
+file's identity against the path and every generation. A stderr that is any
+other file of the `logs/` directory is recorded as
+`daemon.dlog.stdio_unrecognized` at WARN. A stderr whose file was removed is
+never taken over: it has no name to know it by, and the test runner hands every
+unit such a file.
+
+A predecessor and its successor hold the stdio log at once. Each hourly pass
+takes an exclusive `flock` on the `logs/` directory, so two never roll at once;
+moves to the file the path names when the other daemon rolled the one it held;
+and removes a generation for its age only once no daemon holds it.
 
 The launchd services' `*.out.log` and `*.err.log` files and
 `victoriametrics.log` are held open by launchd, which takes no lock, so no
@@ -422,10 +449,12 @@ answer a window of time from those rows, not from the logs
   end of its last whole line. Every log's warnings file (`*.warn.log`) is
   read as a sink of its own, since it alone holds its runtime's warn and
   error records; a service's raw `.out.log` and `.err.log` are never read.
-- It runs before every removal of log files the daemon makes (the hourly
-  retention pass, a discarded workspace's logs), so every file the daemon
-  removes was read to its end; at each deploy's start; and before every
-  window is answered, so an answer is current to the moment it is asked.
+- It runs before the daemon's hourly retention pass removes anything, so a file
+  that pass removes was read to its end unless the tally failed; at each
+  deploy's start; and before every window is answered, so an answer is current
+  to the moment it is asked. `zettel-resources` binds no tally, so a closed
+  workspace's logs it discards are missing whatever the daemon's last pass had
+  not read.
 - A file's cursor is keyed by its device, inode and birth instant, so a
   rotation's rename keeps it; a chunk's rows and the cursor's advance commit
   together only while the cursor stands where the chunk was read, so two

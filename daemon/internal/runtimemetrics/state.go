@@ -25,9 +25,9 @@ const (
 	WorkspacesName = "zettel_workspaces"
 )
 
-// logRuntimes are the runtimes a log file's name can carry
-// (zettel-<id>-<runtime>-<n>.log); any other file in the logs
-// directory is counted under "other".
+// logRuntimes are the runtimes a central log file's name can begin with
+// (daemon.run.log); any file in the logs directory that is neither one nor a
+// workspace log (dlog.ParseWorkspaceLogName) is counted under "other".
 var logRuntimes = map[string]bool{"daemon": true, "shim": true, "webapp": true, "sidecar": true, "emacs": true}
 
 // workspacesReadBound bounds the scrape's one state database read of the
@@ -70,22 +70,17 @@ type stateCollector struct {
 }
 
 // logRuntime answers the runtime a log file's name carries: a workspace
-// sink's zettel-<id>-<runtime>-<n>.log, or a central file named for its
+// log's (dlog.ParseWorkspaceLogName), or a central file's named for its
 // runtime (daemon.run.log and its rotations, daemon.stdio.log,
 // emacs.central.log and its rotations).
 func logRuntime(name string) string {
 	if central, _, ok := strings.Cut(name, "."); ok && logRuntimes[central] {
 		return central
 	}
-	rest, ok := strings.CutPrefix(name, "zettel-")
-	if !ok {
-		return "other"
+	if parsed, ok := dlog.ParseWorkspaceLogName(name); ok {
+		return parsed.Runtime
 	}
-	parts := strings.SplitN(rest, "-", 3)
-	if len(parts) < 2 || !logRuntimes[parts[1]] {
-		return "other"
-	}
-	return parts[1]
+	return "other"
 }
 
 // Describe implements prometheus.Collector.

@@ -153,3 +153,27 @@ updated for a while.
     ran past its time limit (2026-11-12).
 - Waits on the answer: only the number of seats.
 - Goes ahead without it: everything else on the Admission list.
+## May the old copies of Zettel's data be deleted?
+
+- Raised by: production performance, `perf-logs-and-disk`, 2026-12-24
+- What they are:
+  - `~/.cache/zettel`, 11.0 GB: the home Zettel used before the move of
+    2026-12-23. One thing still runs from it: the program Chrome starts for the
+    Claude extension, out of its `node-store` (0.9 GB). Chrome's settings already
+    name the new home, so restarting Chrome ends that.
+  - `archive/doom-repository`, 8.2 GB, under Zettel's home: the old repository's
+    metrics, test records and settings, kept as the program's baseline.
+  - `archive/doom-tests-2026-12-23`, 1.6 GB, beside it: the test records copied a
+    little earlier. The folder above holds nearly all of them; 3,107 small reuse
+    records (1 MB) are only here, and 2,906 differ.
+- What deleting frees: less than the sizes say, because the copies share blocks
+  with each other and with the live files. All three together free at least 4.4 GB
+  and at most 20.8.
+- Options:
+  - Recommended: delete nothing yet. When the program ends, delete both archive
+    folders. Delete `~/.cache/zettel` after a restart of Chrome, once a check of
+    open files finds nothing in it.
+  - Delete `archive/doom-tests-2026-12-23` now, and lose those reuse records.
+  - Keep all three until the program ends.
+- Waits on the answer: only the deletion. No agent deletes any of it unasked.
+- Goes ahead without it: all other work on logs and disk space.

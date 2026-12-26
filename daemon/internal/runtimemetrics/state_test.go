@@ -54,6 +54,9 @@ func TestLogRuntime(t *testing.T) {
 		{"daemon.stdio.log", "daemon"},
 		{"emacs.central.log.2", "emacs"},
 		{"zettel-c66e3ae73cdf4323-mystery-1.log", "other"},
+		{"agent" + "-repl-c66e3ae73cdf4323-webapp-3987465320.warn.log.1", "webapp"},
+		{"agent" + "-repl-c66e3ae73cdf4323-emacs-v2Wiej.log", "emacs"},
+		{"agent" + "-repl-notes.log", "other"},
 		{"notes.txt", "other"},
 	}
 	for _, tt := range tests {
@@ -69,9 +72,9 @@ func TestTheStateCollectorServesLogsDatabaseAndWorkspaces(t *testing.T) {
 	// Arrange
 	s, _ := openSurface(t)
 	logs := t.TempDir()
-	writeSized(t, logs, "zettel-aaaa-daemon-1.log", 100)
+	writeSized(t, logs, "zettel-aaaaaaaa-daemon-1.log", 100)
 	writeSized(t, logs, "daemon.run.log", 50)
-	writeSized(t, logs, "zettel-aaaa-shim-2.log", 7)
+	writeSized(t, logs, "zettel-aaaaaaaa-shim-2.log", 7)
 	dbPath := filepath.Join(t.TempDir(), "wsm.db")
 	writeSized(t, filepath.Dir(dbPath), "wsm.db", 4096)
 	counter := &fakeCounter{counts: []wsm.WorkspaceCount{

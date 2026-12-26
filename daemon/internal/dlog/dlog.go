@@ -138,13 +138,16 @@ type Surfaces interface {
 	// logging.DefaultRetention. owned must name only files written under the
 	// shared lock zettel/logging takes (a RotatingFile or CreateLocked). A
 	// directory that does not exist yet is an ordinary state: it has nothing
-	// to prune.
+	// to prune. Its files are not tallied, so it may not be the logs directory.
 	RetainDirectory(dir string, owned func(base string) bool)
 	// BindBeforePrune binds the one function every removal of log files runs
 	// first, synchronously, with why it removes: the hourly retention pass
 	// ("retention") and a discarded workspace's logs ("discard"). The daemon
-	// binds the log site tally to it (internal/logsites), so every file the
-	// daemon removes was tallied to its end first. A nil function unbinds it.
+	// binds the log site tally to it (internal/logsites), so the tally's pass
+	// runs before every file the daemon removes. A nil function unbinds it.
+	// While none is bound, the hourly pass ages only the files the process
+	// holds itself and prunes nothing else in the logs directory, and a
+	// discard goes ahead and reports itself untallied.
 	BindBeforePrune(fn func(reason string))
 	// DiscardWorkspace removes every daemon-written log file of the workspace
 	// with the minted id ID that no writer outside this daemon holds, whatever

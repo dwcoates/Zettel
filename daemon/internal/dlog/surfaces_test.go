@@ -2636,11 +2636,11 @@ func TestBindBeforePruneBindsAndUnbindsTheOneFunction(t *testing.T) {
 			tt.bind(s, &ran)
 
 			// Act.
-			s.runBeforePrune("retention")
+			_, isTallied := s.runBeforePrune("retention")
 
-			// Assert.
-			if !reflect.DeepEqual(ran, tt.want) {
-				t.Fatalf("ran %v, want %v", ran, tt.want)
+			// Assert: leave to remove is given only by a function that ran.
+			if !reflect.DeepEqual(ran, tt.want) || isTallied != (len(tt.want) > 0) {
+				t.Fatalf("ran %v, tallied %v; want %v", ran, isTallied, tt.want)
 			}
 		})
 	}

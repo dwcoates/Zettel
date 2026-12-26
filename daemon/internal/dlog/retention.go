@@ -4,7 +4,9 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"regexp"
+	"slices"
 	"time"
 	"zettel/logging/logsite"
 
@@ -16,17 +18,25 @@ import (
 // logging.DefaultRetention old.
 //
 // ONE PASS, HOURLY, AGES EVERYTHING THE DAEMON WRITES under the state root's
-// logs directory:
+// logs directory. Every service that opens these surfaces runs it too, for its
+// own run log and stdio; the last part is the daemon's alone:
 //
 //   - every sink the daemon holds open, by its own sink (sink.expire);
 //   - the run log and the stdio log, by their own RotatingFiles;
 //   - every daemon-written family nobody holds -- a closed workspace's
 //     targets, an older instance's generations -- by logging.PruneDirectory.
+//     Only a process that tallies log records before they go can do this part
+//     (tallied).
 //
-// Emacs's own files in the same directory (`emacs.central.log`, the
-// `zettel-<id>-emacs-*.log` targets) are NEVER touched here: Emacs opens
-// them per write and holds no lock, so the shared lock the prune relies on
-// cannot speak for them, and Emacs ages them itself (lisp/core.el).
+// Emacs's own files in the same directory (`emacs.central.log` and its
+// workspace targets, under the product's former name too) are NEVER touched
+// here: Emacs opens them per write and holds no lock, so the shared lock the
+// prune relies on cannot speak for them. Emacs ages those of the current name
+// itself (lisp/core.el). NOTHING AGES ITS TARGETS UNDER THE FORMER NAME: Emacs's
+// sweep does not match them (`zettel-workspace--emacs-log-file-re'), and the
+// daemon may not remove them, because Emacs still appends to whatever file in
+// this directory a canonical link names
+// (`zettel-workspace--emacs-log-owned-target-p').
 const (
 	// retentionFirst is how long after boot the first pass runs: past the
 	// boot's own sink opens, and soon enough that a daemon restarted often
@@ -36,15 +46,20 @@ const (
 	retentionEvery = logging.DefaultExpireInterval
 )
 
-// daemonLogFamily matches the base of every log family the daemon writes under
-// the state root's logs directory: the run log and its warnings file, the
-// stdio log, and the per-workspace targets createTarget mints for every sink
-// and its warnings twin (an older instance's 8-hex directory-hash names
-// included).
-var daemonLogFamily = regexp.MustCompile(`^(daemon\.run(\.warn)?\.log|daemon\.stdio\.log|zettel-[0-9a-f]+-(daemon|shim|webapp|sidecar)-[A-Za-z0-9]+(\.warn)?\.log)$`)
+// daemonCentralLogFamily matches the base of every log family of the daemon's
+// own: the run log, its warnings file and the stdio log.
+var daemonCentralLogFamily = regexp.MustCompile(`^daemon\.(run(\.warn)?|stdio)\.log$`)
 
-// isDaemonLogFamily answers whether base names a daemon-written log family.
-func isDaemonLogFamily(base string) bool { return daemonLogFamily.MatchString(base) }
+// isDaemonLogFamily answers whether base names a log family the daemon writes
+// under the state root's logs directory: its own, or a workspace target of any
+// shape such a target has had (ParseWorkspaceLogName).
+func isDaemonLogFamily(base string) bool {
+	if daemonCentralLogFamily.MatchString(base) {
+		return true
+	}
+	_, ok := isDaemonWorkspaceLog(base)
+	return ok
+}
 
 // retainedDir is one directory RetainDirectory added to the pass.
 type retainedDir struct {
@@ -57,9 +72,27 @@ func (s *surfaces) RetainDirectory(dir string, owned func(base string) bool) {
 	if owned == nil {
 		panic("dlog: RetainDirectory with a nil owned predicate")
 	}
+	if filepath.Clean(dir) == filepath.Clean(s.logsDir) {
+		panic("dlog: RetainDirectory of the logs directory, which is pruned only once tallied")
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.retained = append(s.retained, retainedDir{dir: dir, owned: owned})
+}
+
+// tallied is the hourly pass's leave to prune the state root's logs directory:
+// a log site tally is bound to the surfaces and its pass was run first, so that
+// records are read before their file goes. It does not say the tally pass
+// succeeded: one that failed is recorded by the tally, and the prune goes on.
+// runBeforePrune alone makes a tallied, and the hourly pass reaches that
+// directory's families only through one, so a process that binds no tally
+// (every service but the daemon) prunes none of them. DiscardWorkspace asks for
+// no such leave.
+type tallied struct{ s *surfaces }
+
+// prune ages every family of the logs directory nobody holds.
+func (t tallied) prune(now time.Time, pass *retentionPass) {
+	t.s.pruneDirectory(retainedDir{dir: t.s.logsDir, owned: isDaemonLogFamily}, now, pass)
 }
 
 // retentionPass is what one pass did, summed for its one record.
@@ -74,6 +107,8 @@ type retentionPass struct {
 	runLogRolled  bool
 	stdioRolled   bool
 	stdioAdopted  bool
+	stdioRejoined bool
+	stdioHeld     int
 	removedSample []string
 }
 
@@ -92,7 +127,7 @@ func (p *retentionPass) noteRemoved(paths []string) {
 // retainOnce runs one retention pass at now and records it.
 func (s *surfaces) retainOnce(now time.Time) {
 	// EVERY FILE THE PASS MAY REMOVE IS TALLIED FIRST (BindBeforePrune).
-	s.runBeforePrune("retention")
+	leave, isTallied := s.runBeforePrune("retention")
 	var pass retentionPass
 	s.retainSinks(now, &pass)
 
@@ -113,22 +148,31 @@ func (s *surfaces) retainOnce(now time.Time) {
 		retainStdio(s, stdio, now, &pass)
 	}
 
+	directories := 0
+	if isTallied {
+		leave.prune(now, &pass)
+		directories++
+	}
 	s.mu.Lock()
-	dirs := append([]retainedDir{{dir: s.logsDir, owned: isDaemonLogFamily}}, s.retained...)
+	retained := slices.Clone(s.retained)
 	s.mu.Unlock()
-	for _, d := range dirs {
+	for _, d := range retained {
 		s.pruneDirectory(d, now, &pass)
+		directories++
 	}
 
 	s.Global().Info("daemon.dlog.retention_pass", "aged every log the daemon writes", Context{
 		"logs_dir":       s.logsDir,
-		"directories":    len(dirs),
+		"directories":    directories,
+		"tallied":        isTallied,
 		"retention":      logging.DefaultRetention.String(),
 		"sinks_rolled":   pass.sinksRolled,
 		"shims_marked":   pass.shimsMarked,
 		"run_log_rolled": pass.runLogRolled,
 		"stdio_adopted":  pass.stdioAdopted,
 		"stdio_rolled":   pass.stdioRolled,
+		"stdio_rejoined": pass.stdioRejoined,
+		"stdio_held":     pass.stdioHeld,
 		"families":       pass.families,
 		"held":           pass.held,
 		"kept":           pass.kept,
@@ -194,8 +238,14 @@ func (s *surfaces) retainSinks(now time.Time, pass *retentionPass) {
 // retainStdio ages the stdio log the daemon took over at boot.
 func retainStdio(s *surfaces, stdio *stdioLog, now time.Time, pass *retentionPass) {
 	result, err := stdio.maintain(now)
-	pass.stdioRolled = result.RolledCurrent
-	pass.noteRemoved(result.Removed)
+	pass.stdioRolled = result.rolled
+	pass.stdioRejoined = result.rejoined
+	pass.stdioHeld = result.held
+	pass.noteRemoved(result.removed)
+	if errors.Is(err, errStdioBusy) {
+		s.Global().Info("daemon.dlog.stdio_busy", "another daemon is maintaining the stdio log, so this pass leaves it to that one", Context{"log": stdio.path})
+		return
+	}
 	if err != nil {
 		s.retentionFailed(pass, logsite.Msg("the stdio log could not be aged"), Context{"log": stdio.path, "cause": err.Error()})
 	}

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"regexp"
 	"time"
 
 	"zettel/daemon/internal/dlog"
@@ -30,11 +29,6 @@ const (
 type Logs interface {
 	DiscardWorkspace(dir, id string, judgeOnly bool) (dlog.DiscardReport, error)
 }
-
-// workspaceLog reads the minted workspace id out of a per-workspace log
-// file's name (dlog's createTarget: `zettel-<id>-<runtime>-<suffix>.log`
-// and its generations).
-var workspaceLog = regexp.MustCompile(`^zettel-([0-9a-f]+)-[a-z]+-[A-Za-z0-9]+\.log(\.[0-9]+)?$`)
 
 // sweepLogs applies the logs rule: every daemon-written log file of a CLOSED
 // workspace nobody touched for LogsAfter is removed, with the canonical links
@@ -75,8 +69,8 @@ func (s *Sweeper) sweepLogs(ctx context.Context, now time.Time, report *Report) 
 	}
 	logged := map[string]bool{}
 	for _, entry := range entries {
-		if m := workspaceLog.FindStringSubmatch(entry.Name()); m != nil {
-			logged[m[1]] = true
+		if name, ok := dlog.ParseWorkspaceLogName(entry.Name()); ok {
+			logged[name.WorkspaceID] = true
 		}
 	}
 	if len(logged) == 0 {
@@ -126,6 +120,7 @@ func (s *Sweeper) sweepLogs(ctx context.Context, now time.Time, report *Report) 
 		}
 		report.Kept[KeepHeldLogs] += len(discarded.Held)
 		fields["files"], fields["bytes"], fields["links"], fields["held"] = len(discarded.Removed), bytes, len(discarded.Links), len(discarded.Held)
+		fields["untallied"] = discarded.Untallied
 		if err != nil {
 			report.Failures++
 			fields["cause"] = err.Error()

@@ -28,6 +28,9 @@ func TestStateLogsOwnsEverySinkAndItsGenerations(t *testing.T) {
 		{"emacs.central.warn.log", true},
 		{"zettel-0123456789abcdef-webapp-42.warn.log", true},
 		{"zettel-0123456789abcdef-shim-x9.warn.log.1", true},
+		{"agent" + "-repl-0123456789abcdef-daemon-42.log.5", true},
+		{"agent" + "-repl-0123456789abcdef-emacs-aB3.warn.log", true},
+		{"agent" + "-repl-notes.log", false},
 		{"daemon.run.log.warn", false},
 		{"daemon.stdio.warn.log", false},
 		{"daemon.stdio.log", false},
@@ -94,10 +97,10 @@ func TestListSourcesAnswersEveryOwnedRegularFileSorted(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := os.Mkdir(filepath.Join(dir, "zettel-0a-daemon-1.log"), 0o755); err != nil {
+	if err := os.Mkdir(filepath.Join(dir, "zettel-0000000a-daemon-1.log"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(filepath.Join(dir, "daemon.run.log"), filepath.Join(dir, "zettel-0a-shim-1.log")); err != nil {
+	if err := os.Symlink(filepath.Join(dir, "daemon.run.log"), filepath.Join(dir, "zettel-0000000a-shim-1.log")); err != nil {
 		t.Fatal(err)
 	}
 

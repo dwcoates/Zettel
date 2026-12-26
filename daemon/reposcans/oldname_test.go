@@ -24,6 +24,14 @@ var oldProductName = regexp.MustCompile(`(?i)agent` + `[-_ ]?` + `repl`)
 // transform, whose rules and tests state what it renames.
 const oldNameExempt = "scripts/rename/"
 
+// oldNameExemptFile and oldNameExemptLine are the one line of the module that
+// may spell the old name: the constant the daemon knows the log files minted
+// under it by. The line is exempt only as written here and only in that file,
+// and the gate fails once it is gone, so the exemption cannot outlive it.
+const oldNameExemptFile = "daemon/internal/dlog/logname.go"
+
+var oldNameExemptLine = `const formerLogPrefix = "agent` + `-repl-"`
+
 // oldNameSkippedDirs are directories that hold no source of the module's
 // own: fetched packages and build output.
 var oldNameSkippedDirs = map[string]bool{
@@ -103,7 +111,7 @@ func oldNameSites(root string) (sites, rawNULs []string, err error) {
 			return nil
 		}
 		for i, line := range strings.Split(string(src), "\n") {
-			if oldProductName.MatchString(line) {
+			if oldProductName.MatchString(line) && !(rel == oldNameExemptFile && line == oldNameExemptLine) {
 				sites = append(sites, rel+":"+strconv.Itoa(i+1))
 			}
 			if strings.ContainsRune(line, 0) {
@@ -137,6 +145,13 @@ func TestNothingSpellsTheOldProductName(t *testing.T) {
 		t.Errorf("%d source lines hold a raw NUL byte (write it as an escape such as \\u0000, or add a real binary's extension to binaryExtensions):\n  %s",
 			len(rawNULs), strings.Join(rawNULs, "\n  "))
 	}
+	exempted, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(oldNameExemptFile)))
+	if err != nil {
+		t.Fatalf("read the file holding the exempt line: %v", err)
+	}
+	if n := strings.Count(string(exempted), "\n"+oldNameExemptLine+"\n"); n != 1 {
+		t.Errorf("%s holds the exempt line %d times, want once; when the constant goes, drop oldNameExemptFile and oldNameExemptLine", oldNameExemptFile, n)
+	}
 	if len(sites) > 0 {
 		shown := sites
 		if len(shown) > 20 {
@@ -162,6 +177,11 @@ func TestOldNameSites(t *testing.T) {
 		{name: "a file's name", files: map[string]string{old + ".md": "clean\n"}, want: []string{old + ".md"}},
 		{name: "a directory's name", files: map[string]string{old + "/a.md": "clean\n"}, want: []string{old}},
 		{name: "the rename's own tree is exempt", files: map[string]string{"scripts/rename/map.mjs": old + "\n"}, want: nil},
+		{name: "the one exempt line is not a site", files: map[string]string{oldNameExemptFile: oldNameExemptLine + "\n"}, want: nil},
+		{name: "any other line of the exempt file is a site", files: map[string]string{oldNameExemptFile: "// " + old + "\n" + oldNameExemptLine + " // more\n"},
+			want: []string{oldNameExemptFile + ":1", oldNameExemptFile + ":2"}},
+		{name: "the exempt line in another file is a site", files: map[string]string{"daemon/internal/dlog/sink.go": oldNameExemptLine + "\n"},
+			want: []string{"daemon/internal/dlog/sink.go:1"}},
 		{name: "fetched packages are skipped", files: map[string]string{"node_modules/x/a.js": old + "\n"}, want: nil},
 		{name: "a binary file's bytes are not text", files: map[string]string{"a.bin": old + "\x00"}, want: nil},
 		{name: "a binary file's name is still judged", files: map[string]string{old + ".bin": "\x00"}, want: []string{old + ".bin"}},

@@ -30,6 +30,11 @@ func TestIsDaemonLogFamily(t *testing.T) {
 		{"zettel-0054899b8c24410e-shim-1.warn.log", true},
 		{"zettel-0054899b8c24410e-emacs-9A8fUl.warn.log", false},
 		{"zettel-0054899b8c24410e-emacs-9A8fUl.log", false},
+		{formerLogPrefix + "0054899b8c24410e-daemon-1.log", true},
+		{formerLogPrefix + "0054899b8c24410e-shim-1.warn.log", true},
+		{formerLogPrefix + "0054899b8c24410e-emacs-9A8fUl.log", false},
+		{formerLogPrefix + "notes.log", false},
+		{"zettel-0054899b8c24410e-daemon-1.log.1", false},
 		{"emacs.central.log", false},
 		{"daemon.run.log.1", false},
 		{"merge-diag.txt", false},
@@ -56,6 +61,7 @@ type retentionFixture struct {
 func newRetentionFixture(t *testing.T) retentionFixture {
 	t.Helper()
 	s, runLog := testSurfaces(t)
+	s.BindBeforePrune(func(string) {})
 	return retentionFixture{s: s, runLog: runLog, logsDir: filepath.Dir(runLog), now: time.Now()}
 }
 
@@ -98,6 +104,11 @@ func TestRetainOnceRemovesOnlyExpiredDaemonFamiliesNobodyHolds(t *testing.T) {
 		{name: "an expired run log generation", file: "daemon.run.log.4", stale: true},
 		{name: "a fresh orphan workspace target", file: "zettel-0054899b8c24410e-webapp-1.log", wantKept: true},
 		{name: "an expired Emacs target", file: "zettel-0054899b8c24410e-emacs-9A8fUl.log", stale: true, wantKept: true},
+		{name: "an expired target under the former name", file: formerLogPrefix + "0054899b8c24410e-daemon-1.log", stale: true},
+		{name: "an expired warnings generation under the former name", file: formerLogPrefix + "0054899b8c24410e-webapp-1.warn.log.2", stale: true},
+		{name: "a fresh target under the former name", file: formerLogPrefix + "0054899b8c24410e-shim-1.log", wantKept: true},
+		{name: "an expired Emacs target under the former name", file: formerLogPrefix + "0054899b8c24410e-emacs-9A8fUl.log", stale: true, wantKept: true},
+		{name: "an expired file of no known shape", file: formerLogPrefix + "notes.log", stale: true, wantKept: true},
 		{name: "an expired Emacs central generation", file: "emacs.central.log.2", stale: true, wantKept: true},
 	}
 	for _, tc := range cases {
@@ -119,6 +130,119 @@ func TestRetainOnceRemovesOnlyExpiredDaemonFamiliesNobodyHolds(t *testing.T) {
 				t.Fatalf("%s kept = %v, want %v", tc.file, kept, tc.wantKept)
 			}
 		})
+	}
+}
+
+func TestRetainOnceWithNoTallyBoundPrunesOnlyWhatIsItsOwn(t *testing.T) {
+	cases := []struct {
+		name string
+		// bind makes the process the daemon or one of the services.
+		bind func(s *surfaces)
+		// wantPruned is whether expired families of the logs directory go.
+		wantPruned bool
+	}{
+		{name: "the daemon, which tallies", bind: func(s *surfaces) { s.BindBeforePrune(func(string) {}) }, wantPruned: true},
+		{name: "a service, which binds no tally", bind: func(s *surfaces) { s.BindBeforePrune(nil) }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange: expired workspace families of both names, an expired log
+			// in a registered directory, and a run log and stdio log past the
+			// retention.
+			f := newRetentionFixture(t)
+			tc.bind(f.s)
+			families := []string{
+				f.file(t, "zettel-0054899b8c24410e-daemon-1.log", f.stale()),
+				f.file(t, formerLogPrefix+"0054899b8c24410e-shim-1.warn.log", f.stale()),
+			}
+			mergeLogs := t.TempDir()
+			f.s.RetainDirectory(mergeLogs, func(base string) bool { return filepath.Ext(base) == ".log" })
+			mergeLog := createIn(t, mergeLogs, "lease-tests-1.log").Name()
+			age(t, mergeLog, f.stale())
+			f.s.Global().Info("test.seed", "seed", nil)
+			age(t, f.runLog, f.stale())
+			std := newStdioFixtureIn(t, f.logsDir)
+			f.s.stdio = std.adopt(t)
+			// Another daemon holds the same file.
+			holdShared(t, std.std)
+			std.writeThroughFd(t, "old\n")
+			age(t, std.path, f.stale())
+
+			// Act.
+			f.s.retainOnce(f.now)
+
+			// Assert.
+			for _, path := range families {
+				if present(t, path) == tc.wantPruned {
+					t.Errorf("%s pruned = %v, want %v", filepath.Base(path), !tc.wantPruned, tc.wantPruned)
+				}
+			}
+			if present(t, mergeLog) {
+				t.Errorf("the registered directory's expired log survived")
+			}
+			ctx := f.passRecord(t)["context"].(map[string]any)
+			if ctx["tallied"] != tc.wantPruned || ctx["run_log_rolled"] != true || ctx["stdio_rolled"] != true || ctx["stdio_held"] != float64(1) {
+				t.Errorf("pass context %v, want tallied=%v, its own run log and stdio log rolled, and the other daemon's hold counted", ctx, tc.wantPruned)
+			}
+		})
+	}
+}
+
+func TestRetainOnceKeepsAnExpiredFormerNameFileAWriterHolds(t *testing.T) {
+	// Arrange: a shim that inherited the descriptor holds its shared lock.
+	f := newRetentionFixture(t)
+	path := f.file(t, formerLogPrefix+"0054899b8c24410e-shim-1.log", f.stale())
+	holder, err := os.Open(path)
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	t.Cleanup(func() { _ = holder.Close() })
+	holdShared(t, holder)
+
+	// Act.
+	f.s.retainOnce(f.now)
+
+	// Assert.
+	if _, err := os.Lstat(path); err != nil {
+		t.Fatalf("the held file is gone: %v", err)
+	}
+}
+
+func TestRetainOnceLeavesABusyStdioLogToTheOtherDaemon(t *testing.T) {
+	// Arrange: another daemon holds the maintenance lock.
+	f := newRetentionFixture(t)
+	std := newStdioFixtureIn(t, f.logsDir)
+	f.s.stdio = std.adopt(t)
+	lockDirectory(t, f.logsDir)
+
+	// Act.
+	f.s.retainOnce(f.now)
+
+	// Assert: recorded, and no failure of the pass.
+	if !hasOperation(readRecords(t, f.runLog), "daemon.dlog.stdio_busy") {
+		t.Errorf("no daemon.dlog.stdio_busy record")
+	}
+	if ctx := f.passRecord(t)["context"].(map[string]any); ctx["failures"] != float64(0) {
+		t.Errorf("pass context %v, want no failures", ctx)
+	}
+}
+
+func TestRetainOnceRecordsAStdioLogItCannotAge(t *testing.T) {
+	// Arrange.
+	f := newRetentionFixture(t)
+	std := newStdioFixtureIn(t, f.logsDir)
+	f.s.stdio = std.adopt(t)
+	f.s.stdio.flock = func(int, int) error { return errors.New("flock refused") }
+
+	// Act.
+	f.s.retainOnce(f.now)
+
+	// Assert.
+	if !hasOperation(readRecords(t, f.runLog), "daemon.dlog.retention_failed") {
+		t.Errorf("no daemon.dlog.retention_failed record")
+	}
+	if ctx := f.passRecord(t)["context"].(map[string]any); ctx["failures"] != float64(1) {
+		t.Errorf("pass context %v, want one failure", ctx)
 	}
 }
 
@@ -213,8 +337,23 @@ func TestSurfacesAdoptStdio(t *testing.T) {
 	}{
 		{name: "the stdio log is taken over", std: func(f stdioFixture) *os.File { return f.std }, dup: unix.Dup2,
 			wantAdopted: true, wantOperation: "daemon.dlog.stdio_adopted"},
+		{name: "an unlinked stderr, as the test runner gives a unit, is left alone", std: func(f stdioFixture) *os.File {
+			if err := os.Remove(f.path); err != nil {
+				panic(err)
+			}
+			return f.std
+		}, dup: func(int, int) error { panic("an fd was touched") }, wantOperation: "daemon.dlog.stdio_not_adopted"},
 		{name: "another stderr is left alone", std: func(f stdioFixture) *os.File { return f.target }, dup: unix.Dup2,
 			wantOperation: "daemon.dlog.stdio_not_adopted"},
+		{name: "a rolled stdio log is taken over", std: func(f stdioFixture) *os.File {
+			if err := os.Rename(f.path, f.path+".1"); err != nil {
+				panic(err)
+			}
+			return f.std
+		}, dup: unix.Dup2, wantAdopted: true, wantOperation: "daemon.dlog.stdio_adopted"},
+		{name: "another file of the logs directory is recorded", std: func(f stdioFixture) *os.File {
+			return f.stranger
+		}, dup: unix.Dup2, wantOperation: "daemon.dlog.stdio_unrecognized"},
 		{name: "a failed takeover is a boot failure", std: func(f stdioFixture) *os.File { return f.std },
 			dup: func(int, int) error { return errors.New("dup2 refused") }, wantErr: true},
 	}
@@ -222,6 +361,7 @@ func TestSurfacesAdoptStdio(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange: surfaces whose logs directory holds the stdio log.
 			f := newStdioFixture(t)
+			f.stranger = createIn(t, f.logsDir, "stranger.log")
 			runLog := filepath.Join(f.logsDir, "daemon.run.log")
 			s, err := openSurfaces(runLog, LevelDebug, io.Discard)
 			if err != nil {
@@ -289,6 +429,20 @@ func TestRetainOnceAnAbsentRegisteredDirectoryIsNotAFailure(t *testing.T) {
 	if !hasOperation(readRecords(t, f.runLog), "daemon.dlog.retention_dir_absent") {
 		t.Errorf("no daemon.dlog.retention_dir_absent record")
 	}
+}
+
+func TestRetainDirectoryRefusesTheLogsDirectory(t *testing.T) {
+	// Arrange.
+	f := newRetentionFixture(t)
+	defer func() {
+		// Assert.
+		if recover() == nil {
+			t.Fatal("RetainDirectory accepted the logs directory, whose files would go untallied")
+		}
+	}()
+
+	// Act.
+	f.s.RetainDirectory(f.logsDir+"/", func(string) bool { return true })
 }
 
 func TestRetainDirectoryRefusesANilPredicate(t *testing.T) {

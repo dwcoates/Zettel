@@ -78,11 +78,11 @@ func TestNamesFile(t *testing.T) {
 			tc.change(t, path)
 
 			// Act.
-			got, err := namesFile(path, f)
+			got, err := NamesFile(path, f)
 
 			// Assert.
 			if err != nil || got != tc.want {
-				t.Fatalf("namesFile = (%v, %v), want %v", got, err, tc.want)
+				t.Fatalf("NamesFile = (%v, %v), want %v", got, err, tc.want)
 			}
 		})
 	}
@@ -248,6 +248,26 @@ func TestExpireOnAgesAtOnceAndAtEveryTickUntilCancelled(t *testing.T) {
 	}
 }
 
+func TestAgedPast(t *testing.T) {
+	cases := []struct {
+		name string
+		at   time.Time
+		want bool
+	}{
+		{"a last write past the retention", expired, true},
+		{"a last write exactly at the retention", retentionNow.Add(-DefaultRetention), false},
+		{"a last write inside the retention", fresh, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Act / Assert.
+			if got := agedPast(retentionNow, DefaultRetention).expired(tc.at); got != tc.want {
+				t.Fatalf("expired(%v) = %v, want %v", tc.at, got, tc.want)
+			}
+		})
+	}
+}
+
 func TestPruneDirectory(t *testing.T) {
 	owned := func(base string) bool { return filepath.Ext(base) == ".log" }
 	type file struct {
@@ -342,6 +362,83 @@ func TestPruneDirectory(t *testing.T) {
 				if _, err := os.Lstat(name); !os.IsNotExist(err) {
 					t.Errorf("%s is reported removed but is still present", name)
 				}
+			}
+		})
+	}
+}
+
+func TestPruneGenerations(t *testing.T) {
+	cases := []struct {
+		name        string
+		files       map[string]time.Time
+		holdShared  string
+		wantRemoved []string
+		wantHeld    []string
+		wantKept    int
+	}{
+		{name: "expired generations go and the current file stays, held or not",
+			files: map[string]time.Time{"a.log": expired, "a.log.1": expired, "a.log.2": expired}, holdShared: "a.log",
+			wantRemoved: []string{"a.log.1", "a.log.2"}},
+		{name: "a fresh generation is kept",
+			files: map[string]time.Time{"a.log.1": fresh, "a.log.2": expired}, wantRemoved: []string{"a.log.2"}, wantKept: 1},
+		{name: "a generation a writer still holds is kept",
+			files: map[string]time.Time{"a.log.1": expired}, holdShared: "a.log.1", wantHeld: []string{"a.log.1"}},
+		{name: "a slot past the retained ones is not looked at",
+			files: map[string]time.Time{"a.log.4": expired}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			dir := t.TempDir()
+			for name, at := range tc.files {
+				writeAged(t, filepath.Join(dir, name), "x\n", at)
+			}
+			if tc.holdShared != "" {
+				holdShared(t, filepath.Join(dir, tc.holdShared))
+			}
+
+			// Act.
+			report, err := PruneGenerations(filepath.Join(dir, "a.log"), 3, retentionNow, DefaultRetention)
+
+			// Assert.
+			if err != nil {
+				t.Fatalf("PruneGenerations: %v", err)
+			}
+			if got := baseNames(report.Removed); !reflect.DeepEqual(got, sorted(tc.wantRemoved)) {
+				t.Errorf("Removed = %v, want %v", got, tc.wantRemoved)
+			}
+			if got := baseNames(report.Held); !reflect.DeepEqual(got, sorted(tc.wantHeld)) {
+				t.Errorf("Held = %v, want %v", got, tc.wantHeld)
+			}
+			if report.Kept != tc.wantKept {
+				t.Errorf("Kept = %d, want %d", report.Kept, tc.wantKept)
+			}
+		})
+	}
+}
+
+func TestPruneGenerationsRefusals(t *testing.T) {
+	cases := []struct {
+		name      string
+		current   func(dir string) string
+		retention time.Duration
+	}{
+		{name: "a retention that is not positive", current: func(dir string) string { return filepath.Join(dir, "a.log") }},
+		{name: "a generation that cannot be opened", retention: DefaultRetention,
+			current: func(dir string) string { return filepath.Join(dir, "file", "a.log") }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			dir := t.TempDir()
+			writeAged(t, filepath.Join(dir, "file"), "x\n", fresh)
+
+			// Act.
+			_, err := PruneGenerations(tc.current(dir), 3, retentionNow, tc.retention)
+
+			// Assert.
+			if err == nil {
+				t.Fatalf("PruneGenerations accepted %s", tc.name)
 			}
 		})
 	}
