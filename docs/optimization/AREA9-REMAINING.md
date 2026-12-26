@@ -73,7 +73,8 @@ Zettel's own processes used 0.17 to 0.22 cores and 0.06 to 0.08 W, rising throug
 ## To check after its deploy
 
 - Compressed frames (`perf-store`): the median of `zettel_store_rpc_seconds` for `OpenAgentSession` and
-  `ReadHistoryPage` must not rise, else `compressFramesFrom` goes up. The rows from before are compressed
+  `ReadHistoryPage` must not rise, else `compressFramesFrom` goes up. In the 6 h before its deploy on 2026-12-26 they were
+  0.56 and 2.68 ms at the median, 5.0 and 18.3 ms at the 95th percentile (936 and 590 calls). The rows from before are compressed
   by the next file rewrite, which can run once `events.db.before-rewrite` is gone, about 2026-12-29.
 - The spare page (`perf-switching`, deployed 2026-12-26 09:28), after a day of the owner's own switches:
   `switch_first_spare` beside `switch_first`. Its last bench ran with the screen locked and has no
