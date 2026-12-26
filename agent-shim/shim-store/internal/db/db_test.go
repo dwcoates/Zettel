@@ -773,27 +773,77 @@ func TestOpenRemovesTheFileOfASupersededDatabase(t *testing.T) {
 	s.assertLogged(t, "info", "the on-disk schema is a superseded version")
 }
 
-// TestOpenReplacesABulkySupersededDatabaseOnASmallCPUBudget: a deploy waits on
-// the store's socket, which opens only after the database does. On 2026-09-09
-// the store met an 11.5 GB events.db at a superseded version and spent minutes
-// emptying it with DROP TABLE, so the deploy gave up on it.
+// TestOpenReplacesABulkyDatabaseOnASmallCPUBudget: a deploy waits on the store's
+// socket, which opens only after the database does. On 2026-09-09 the store met
+// an 11.5 GB events.db at a superseded version and spent minutes emptying it
+// with DROP TABLE, so the deploy gave up on it.
 //
 // THE BUDGET IS THE OPEN'S OWN CPU, never its wall clock, which measures the
 // host as much as the open.
-func TestOpenReplacesABulkySupersededDatabaseOnASmallCPUBudget(t *testing.T) {
-	// Arrange: 64 MiB of rows under a table and an index this binary never made.
-	path := filepath.Join(t.TempDir(), "store.db")
+func TestOpenReplacesABulkyDatabaseOnASmallCPUBudget(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		version int
+		// aside is where the staged file is afterwards, empty when it is deleted.
+		aside       string
+		level, says string
+	}{
+		{name: "a superseded one is deleted", version: SchemaVersion - 1, level: "info", says: "the on-disk schema is a superseded version"},
+		{name: "a newer build's is set aside", version: SchemaVersion + 1, aside: asideAtTestNow, level: "error", says: "it is set aside as "},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			path, size := bulkyDatabase(t, tt.version)
+			before := fileIdentity(t, path)
+			s, log := newSink(t)
+			started := processCPU(t)
+
+			// Act
+			d, err := OpenWithOptions(path, log, Options{unsynced: true, Now: func() int64 { return testNow }})
+			spent := processCPU(t) - started
+
+			// Assert: the file was replaced rather than emptied, on little CPU.
+			if err != nil {
+				t.Fatalf("OpenWithOptions: %v", err)
+			}
+			defer d.Close() //nolint:errcheck // test teardown
+			if after := fileIdentity(t, path); after == before {
+				t.Fatalf("the open emptied the %d MiB database in place, want the file replaced", size>>20)
+			}
+			if got := scalar[int](t, d, `SELECT COUNT(*) FROM entry`); got != 0 {
+				t.Fatalf("entry rows = %d, want an empty store", got)
+			}
+			// One set aside is the staged file itself under another name, never a copy.
+			if tt.aside != "" && fileIdentity(t, path+tt.aside) != before {
+				t.Fatalf("the file at %q is not the staged one, want it given that name", path+tt.aside)
+			}
+			// The race detector's own work is no measure of the open's (see
+			// racedetector_on_test.go), so the budget alone is left out under it.
+			const budget = 500 * time.Millisecond
+			if !raceEnabled && spent > budget {
+				t.Fatalf("opening over a %d MiB database spent %v of CPU, want under %v", size>>20, spent, budget)
+			}
+			s.assertLogged(t, tt.level, tt.says)
+		})
+	}
+}
+
+// bulkyDatabase stages 64 MiB of rows at a schema version, under a table and an
+// index this binary never made.
+func bulkyDatabase(t *testing.T, version int) (path string, size int64) {
+	t.Helper()
+	path = filepath.Join(t.TempDir(), "store.db")
 	staged, err := sql.Open("sqlite", "file:"+path+"?_pragma=synchronous(OFF)")
 	if err != nil {
-		t.Fatalf("staging a bulky superseded database: %v", err)
+		t.Fatalf("staging a bulky database: %v", err)
 	}
 	if _, err := staged.Exec(fmt.Sprintf(`CREATE TABLE schema_meta (version INTEGER NOT NULL);
 	  INSERT INTO schema_meta(version) VALUES (%d);
 	  CREATE TABLE ancient_messages (session_id TEXT, seq INTEGER, payload BLOB);
 	  CREATE INDEX ancient_by_session ON ancient_messages(session_id, seq);
 	  WITH RECURSIVE n(seq) AS (SELECT 0 UNION ALL SELECT seq + 1 FROM n WHERE seq < 63)
-	  INSERT INTO ancient_messages SELECT 's' || seq, seq, zeroblob(1048576) FROM n;`, SchemaVersion-1)); err != nil {
-		t.Fatalf("staging a bulky superseded schema: %v", err)
+	  INSERT INTO ancient_messages SELECT 's' || seq, seq, zeroblob(1048576) FROM n;`, version)); err != nil {
+		t.Fatalf("staging a bulky schema: %v", err)
 	}
 	if err := staged.Close(); err != nil {
 		t.Fatalf("closing the staged database: %v", err)
@@ -805,32 +855,7 @@ func TestOpenReplacesABulkySupersededDatabaseOnASmallCPUBudget(t *testing.T) {
 	if info.Size() < 64<<20 {
 		t.Fatalf("staged %d bytes, want at least 64 MiB to discard", info.Size())
 	}
-	before := fileIdentity(t, path)
-	s, log := newSink(t)
-	started := processCPU(t)
-
-	// Act
-	d, err := OpenWithOptions(path, log, Options{unsynced: true})
-	spent := processCPU(t) - started
-
-	// Assert: the file was replaced rather than emptied, on little CPU.
-	if err != nil {
-		t.Fatalf("OpenWithOptions: %v", err)
-	}
-	defer d.Close() //nolint:errcheck // test teardown
-	if after := fileIdentity(t, path); after == before {
-		t.Fatalf("the open emptied the %d MiB superseded database in place, want the file removed and recreated", info.Size()>>20)
-	}
-	if got := scalar[int](t, d, `SELECT COUNT(*) FROM entry`); got != 0 {
-		t.Fatalf("entry rows = %d, want an empty store", got)
-	}
-	// The race detector's own work is no measure of the open's (see
-	// racedetector_on_test.go), so the budget alone is left out under it.
-	const budget = 500 * time.Millisecond
-	if !raceEnabled && spent > budget {
-		t.Fatalf("opening over a %d MiB superseded database spent %v of CPU, want under %v", info.Size()>>20, spent, budget)
-	}
-	s.assertLogged(t, "info", "the on-disk schema is a superseded version")
+	return path, info.Size()
 }
 
 // processCPU is the CPU this test process has used, user and system together.
