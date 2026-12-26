@@ -35,6 +35,7 @@ var freshDaemonTests = map[string]string{
 	"TestEveryStandingStreamEndsWithItsEndFrameWhenTheDaemonExits":                      "it stops its daemon with a signal",
 	"TestALayoutChangeRestartsTheDaemonAndItsReplacementServes":                         "a deploy restarts its daemon",
 	"TestAMergeRunningThroughAHandoverResumesInTheSuccessorAndLands":                    "its daemon hands over to a successor in the middle of a merge",
+	"TestABatchThroughAConflictAndAFailingTestIsDrawnAlikeEverywhere":                   "its landing deploys, and a daemon runs one deploy at a time",
 	"TestALandedMergeIsSeenByEveryObserver":                                             "its landing deploys, and a daemon runs one deploy at a time",
 	"TestATestsDaemonIsProfiledAndCountedUnderItsTest":                                  "its subject is what the harness wires where a test starts a daemon",
 	"TestCrashBootAdoptsARunningShimWithoutASecondSpawn":                                "its daemon is killed and booted again",

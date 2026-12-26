@@ -270,6 +270,31 @@ func (r *Repo) CommitIn(worktree, file, content string) string {
 	return sha
 }
 
+// ConflictOnReplay scripts a rebase conflict: replaying BRANCH's first commit,
+// in any worktree of the repository, stops on PATHS, once.
+func (r *Repo) ConflictOnReplay(branch string, paths ...string) {
+	r.t.Helper()
+	r.edit(func(s *fakegit.State) {
+		s.Conflicts = append(s.Conflicts, &fakegit.Conflict{Dir: r.Dir, Branch: branch, Paths: paths, RebaseCommit: 1})
+	})
+}
+
+// ResolveRebase resolves the conflict the rebase in the worktree at dir stands
+// stopped on and continues it, as the workspace's agent would have.
+func (r *Repo) ResolveRebase(dir string) {
+	r.t.Helper()
+	r.edit(func(s *fakegit.State) {
+		_, wt := s.FindWorktree(dir)
+		if wt == nil || wt.Rebase == nil || len(wt.Conflicted) == 0 {
+			r.t.Fatalf("harness: %s stands in no conflicted rebase", dir)
+		}
+		wt.Conflicted = nil
+		if res := fakegit.Run(s, dir, []string{"rebase", "--continue"}); res.Exit != 0 {
+			r.t.Fatalf("harness: continuing the rebase in %s: %s", dir, res.Stderr)
+		}
+	})
+}
+
 // DefaultWorkPath is the path work touches when a test names none: a path in
 // the Zettel module that no rule of the merge gate's selection maps, so
 // the gate runs every suite exactly as it did before selection narrowed (a
