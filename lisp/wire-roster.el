@@ -795,7 +795,7 @@ roster where an absent message field is not a breach.  `children' is a
 repeated field: absent (protojson omits an empty list) decodes to nil."
   (let ((object (zettel-workspace-wire--object "RosterRowDetail" value)))
     (zettel-workspace-wire--check-keys "RosterRowDetail" object
-                                 '(branch parentBranch summary commits children mergeStages))
+                                 '(branch parentBranch summary commits children))
     (zettel-workspace-wire--decoded
      "RosterRowDetail"
      (list :branch (zettel-workspace-wire--decode-optional-message
@@ -1056,11 +1056,12 @@ unknown field by the row's key check."
    "RosterRow" 'status value zettel-workspace-wire-roster-row-status-arms))
 
 (defconst zettel-workspace-wire--roster-row-keys
-  (append '(workspace attention viewed idleAsyncUnread reviving page detachedLive oneShot oneShotsMember opening click mergePaused mergeTurn openOwnedPullRequest contextHeat visibility lastSelected lastInteracted lastTurnEnded lastTurnBoundary lastTurnStarted finish lastUpdated availability name repository current when detail finished queue)
+  (append '(workspace attention viewed idleAsyncUnread reviving page detachedLive oneShot oneShotsMember opening click mergePaused mergeTurn openOwnedPullRequest contextHeat visibility lastSelected lastInteracted lastTurnEnded lastTurnBoundary lastTurnStarted finish lastUpdated availability name repository current when detail finished queue merge)
           (mapcar #'car zettel-workspace-wire-roster-row-status-arms))
   "Every key `RosterRow' may carry: its own fields plus the 22 status arms.
-`queue', the row's standing in a merge queue, is accepted and not decoded:
-the sidebar draws it, and nothing in Emacs reads it.")
+`queue', the row's standing in a merge queue, and `merge', the record of the
+merge it shows the status of, are accepted and not decoded: the sidebar draws
+them, and nothing in Emacs reads them.")
 
 (defconst zettel-workspace-wire--roster-row-identity-keys '(workspace)
   "The one field of a `RosterRow' inside the workspaces tree on the wire.

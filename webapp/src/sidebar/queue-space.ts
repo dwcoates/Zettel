@@ -32,8 +32,7 @@ import {
   type RosterRowQueue,
 } from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
 import { createControl, labelledControl, onOwnClick } from "../control.js";
-import { formatAge, formatElapsed } from "../duration.js";
-import { decorativeElement } from "../dom.js";
+import { formatAge } from "../duration.js";
 import { drawPausedMark } from "../feed/merge/paused.js";
 import { createLogger } from "../log.js";
 import { PAUSED_WORD, type LiveMerge } from "../merge-record.js";

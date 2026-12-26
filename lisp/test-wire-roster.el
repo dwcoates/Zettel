@@ -113,6 +113,15 @@ See `zettel-workspace-test-wire-roster--row-json'."
                             :name)
                  '(:text "fix-flaky" :prefix nil))))
 
+(ert-deftest zettel-workspace-test-wire-roster-row-accepts-its-merge-record ()
+  "A row's merge record is accepted and not decoded."
+  (should (equal (plist-get (zettel-workspace-test-wire-roster--decode
+                             #'zettel-workspace-wire-decode-roster-row
+                             (zettel-workspace-test-wire-roster--row
+                              "\"ready\":{}" "\"merge\":{\"revision\":\"3\",\"word\":{\"text\":\"testing\"}}"))
+                            :name)
+                 '(:text "fix-flaky" :prefix nil))))
+
 (ert-deftest zettel-workspace-test-wire-roster-row-decodes-its-repository ()
   "A row carrying `repository' decodes the repository's name."
   (should (equal (plist-get (zettel-workspace-test-wire-roster--decode
@@ -1643,13 +1652,6 @@ TAB is the tab's JSON member, untabbed by default."
   (should (equal (zettel-workspace-test-wire-roster--breach
                   #'zettel-workspace-wire-decode-roster-open-row-space-merge-queue "{\"header\":{}}")
                  '("RosterOpenRowSpaceMergeQueue" header "unknown field"))))
-
-(ert-deftest zettel-workspace-test-wire-roster-detail-accepts-merge-stages ()
-  "A head's merge stages ride on its detail panel and are not decoded."
-  (should (equal (zettel-workspace-test-wire-roster--decode
-                  #'zettel-workspace-wire-decode-roster-row-detail
-                  "{\"mergeStages\":[{\"label\":{\"text\":\"tests\"}}]}")
-                 '(:branch nil :parent-branch nil :summary nil :commits nil :children nil))))
 
 (ert-deftest zettel-workspace-test-wire-roster-open-row-decodes-the-space-it-leads ()
   "A lead's open row carries its space."
