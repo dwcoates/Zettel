@@ -1,10 +1,13 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
+	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/sessionapi"
@@ -155,5 +158,31 @@ func TestTheFleetsWatcherFollowsItsSessionOntoTheNextConnection(t *testing.T) {
 	// Assert.
 	if err != nil || held.onto != sessionwatcher.Client(next) {
 		t.Fatalf("TakeUp = %v onto %v, want the next connection", err, held.onto)
+	}
+}
+
+func TestAWatcherIsRefusedWhenTheDaemonHasNoLifecycleSink(t *testing.T) {
+	// Arrange: every other sink stands, so the missing one alone can refuse.
+	var told calls
+	start := startWatchers(sessionwatcher.Sinks{
+		Feed:    struct{ sessionwatcher.FeedSink }{},
+		Footer:  linkedFooter{told: &told},
+		Topbar:  linkedTopbar{told: &told},
+		Sidebar: linkedSidebar{told: &told},
+		Commands: struct {
+			sessionwatcher.CommandCatalogSink
+		}{},
+		CacheLapse: struct{ sessionwatcher.CacheLapseSink }{},
+		RemoteControl: struct {
+			sessionwatcher.RemoteControlSink
+		}{},
+	})
+
+	// Act.
+	watcher, err := start(context.Background(), "w1", &recordingConnection{}, sessionapi.WatchStart{}, workspace.WatchEdges{}, dlog.NewTestLogger())
+
+	// Assert.
+	if watcher != nil || err == nil || !strings.Contains(err.Error(), "every sink") {
+		t.Fatalf("start = %v, %v, want the watcher's refusal of a missing sink", watcher, err)
 	}
 }

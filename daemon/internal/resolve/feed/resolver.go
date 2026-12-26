@@ -1219,7 +1219,7 @@ func (r *resolver) upsert(s *wsState, at placement, row *frontendv1.FeedRow, dur
 		return
 	}
 	// A PROMPT ROW'S `working` IS STATED HERE, on the one path every producer's
-	// row takes — the resolver's own draws and the prompt queue's mirror alike —
+	// row takes — a conversation's draws and an accepted prompt's alike —
 	// so no producer can publish a prompt that disagrees with the turn's
 	// lifecycle.
 	stampPromptWorking(s, snapshot)

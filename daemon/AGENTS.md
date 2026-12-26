@@ -405,14 +405,17 @@ already stand:
   you declare yourself. Never add an importer to the list to get past the rule.
   The packages of `closedButForTests` may import it in their tests alone, each a
   tie that costs less than what would replace it. That list only shrinks.
-- **No component links another's implementation.** `cmd/zettel`, `internal/turnpath`,
-  the integration suite and the test helpers made for it do. A component names what
+- **The large implementations are linked by the composition alone** (`cmd/zettel`,
+  `internal/turnpath`, the integration suite and the test helpers made for it): the
+  merge queue, the views, the prompt queue and handler, the workspace verbs,
+  deploys, rollouts and drains, the session watcher and the shim client. A component names what
   it calls of another as an interface of its own, in `collaborators.go` (a view's
   sink for the session watcher in `watchersink.go`), and `cmd/zettel` hands it the
   real one. Where two of them pass a third's object along, such as a shim's
   connection, `cmd/zettel` reads it under the other's interface
-  (`cmd/zettel/shimconnections.go`, `watcherstart.go`). What still stands is
-  `internal/bringup`, whose importers are listed: cutting it saves nothing.
+  (`cmd/zettel/shimconnections.go`, `watcherstart.go`). Two ties stand, since
+  cutting them saves next to nothing: `internal/bringup`, whose importers are
+  listed, and `internal/workspace` on `internal/cachelapse`.
 - **Only the composition imports `internal/wsm`.** A package declares the methods
   of the state client it calls in its own `state.go`, and lists there or embeds
   what a constructor it passes the client on to asks for. A test's fake embeds that
@@ -1193,9 +1196,10 @@ The feed's image origin IS produced, by `internal/imageorigin` mounted at
 `/feed-images/`: `feed.PathImageResolver` registers a prompt's
 `ImageBlock{path}` with it and draws the origin's URL. Registering is the only
 way a path becomes servable, so the origin serves exactly the images some
-conversation carried. The SAME resolver is required by `promptqueue`, which
-mirrors the same row live -- both draws go through `feed.DrawUserBlocks`, and a
-mirror that drew fewer blocks than the resolver is what once made an attached
+conversation carried. An accepted prompt's
+row, drawn live before the conversation holds it (`DrawAcceptedPrompt`), takes the
+SAME resolver -- both draws go through `feed.DrawUserBlocks`, and a
+live draw of fewer blocks than the resolver is what once made an attached
 image invisible for a whole live session. `/todos` and `/mcp` have no producer,
 and `/agents`
 and `/help` are ruled unproduced: `server.Panels` answers `/context` (the
@@ -1534,8 +1538,8 @@ relaunch engine already used. Whether a SESSION runs on it is a separate fact
   shim already running one records `sessionStarted` (a handover's adoption,
   a boot adoption of a lock-held survivor, a relaunch's resume), and a shim
   held with no session known records it the moment it says so: its watch's
-  re-announced SessionStarted (the watcher's lifecycle sink is wrapped,
-  `sessionNotingLifecycle`) -- a survivor the boot read inert included. A
+  re-announced SessionStarted (the watcher's lifecycle sink is wrapped
+  in `cmd/zettel`'s `fleetLifecycle`, which calls `WatchEdges.SessionStated`) -- a survivor the boot read inert included. A
   start the shim answers `already_started` TAKES the running session
   (`takeRunningSession`, its watches opened attach-only): never a failed
   start, a fault or a relaunch.

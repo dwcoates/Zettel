@@ -324,6 +324,7 @@ the median or the 90th percentile:
 | Tie | Test packages a commit | CPU-seconds a commit |
 | --- | --- | --- |
 | `internal/boot`, `internal/cachelapse`, `internal/drain` and `internal/rollout` import `internal/bringup` | 0.1 | 0.2 |
+| `internal/workspace` imports `internal/cachelapse` | under 0.1 | 0.1 |
 | `internal/scenariogolden`'s tests import `internal/resolve/feed` and `internal/sessionwatcher` | 0.2 | 0.1 |
 | `internal/promptqueue`'s tests import `internal/resolve/feed` | 0.1 | 0.1 |
 | `internal/resolve/sidebar`'s tests import `internal/resolve/footer` | under 0.1 | 0.1 |

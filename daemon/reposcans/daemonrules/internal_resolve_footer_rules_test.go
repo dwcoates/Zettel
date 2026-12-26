@@ -72,7 +72,7 @@ func TestNoFooterSourceSpellsALiveItemPrefix(t *testing.T) {
 	for _, file := range sourcescan.Production(t, internalResolveFooterDir) {
 		// Assert
 		if loc := literal.FindIndex(file.Source); loc != nil {
-			t.Errorf("%s spells %s itself; use the sessionwatcher.Name* prefix", file.Name, file.Source[loc[0]:loc[1]])
+			t.Errorf("%s spells %s itself; use the sessionapi.Name* prefix", file.Name, file.Source[loc[0]:loc[1]])
 		}
 	}
 }

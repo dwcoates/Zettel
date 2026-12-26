@@ -522,7 +522,7 @@ func (r *resolver) OnBash(ws ids.WorkspaceID, work *conversationv1.DetachedWorkI
 }
 
 // OnTurnOpened records the turn the daemon just opened. IT DRAWS NOTHING: the
-// prompt queue's own mirror draws the user_prompt row, and this is only the
+// accepted prompt's own draw (DrawAcceptedPrompt) makes the user_prompt row, and this is only the
 // fact of which turn is running -- the fact drawQueryDied terminates against.
 func (r *resolver) OnTurnOpened(ws ids.WorkspaceID, turn ids.TurnID) {
 	r.prime(ws)

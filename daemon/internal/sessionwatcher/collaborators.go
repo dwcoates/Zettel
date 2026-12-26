@@ -45,7 +45,7 @@ type Client interface {
 	// IT IS THE ONE PLACE THE DAEMON'S OWN TEARDOWN IS RECORDED, and every
 	// route to ending a session -- `Fleet.KillSession`, the verbs' kill and
 	// nuke, the rollout's stand-down, the drain's sweep -- reaches the shim
-	// through `KillSession` above, which latches it before the verb goes. A
+	// through the connection's `KillSession`, which latches it before the verb goes. A
 	// consumer that reads it therefore cannot be bypassed by a caller that
 	// forgot to announce the teardown out of band; a caller that forgot is
 	// exactly how a deliberate stand-down came to be recorded as a transport

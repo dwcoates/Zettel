@@ -18,7 +18,10 @@ func startWatchers(sinks sessionwatcher.Sinks) workspace.WatcherStarter {
 	return func(ctx context.Context, ws ids.WorkspaceID, client workspace.ShimClient, session sessionapi.WatchStart, edges workspace.WatchEdges, log dlog.Logger) (workspace.Watcher, error) {
 		// One watcher's own copy, so each names its own edges.
 		sinks := sinks
-		sinks.Lifecycle = fleetLifecycle{LifecycleSink: sinks.Lifecycle, edges: edges}
+		// A missing sink stays missing, for the watcher to refuse.
+		if sinks.Lifecycle != nil {
+			sinks.Lifecycle = fleetLifecycle{LifecycleSink: sinks.Lifecycle, edges: edges}
+		}
 		watcher, err := sessionwatcher.Start(ctx, ws, connectionAs[sessionwatcher.Client](client), session, sinks, log)
 		if err != nil {
 			return nil, err

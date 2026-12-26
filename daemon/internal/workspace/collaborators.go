@@ -596,8 +596,8 @@ type Rollout interface {
 	ServingClaimed(ctx context.Context, ws ids.WorkspaceID)
 }
 
-// Watcher is what the fleet, its verbs and the prompt queue behind it call of a
-// session's watcher (sessionwatcher.Watcher).
+// Watcher is what the fleet and its verbs call of a session's watcher
+// (sessionwatcher.Watcher).
 type Watcher interface {
 	// mainWatch bounds a turn this daemon hands the session.
 	mainWatch

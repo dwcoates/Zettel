@@ -170,8 +170,8 @@ account, externalbrowser, login  <  sessionwatcher, resolve/*, bringup, opentabs
 prompthandler, promptqueue, classifier, merge, drain, rollout, workspace,
 health, intakegate  <  turnpath, heldingress, worktreereap, newsdigest, zettelsession  <  server, boot  <  cmd. The shim client and git
 client know no other daemon package. The prompt queue, merge orchestrator
-and drain controller never import each other; they meet at wsm (the
-lease) and at the shim client.
+and drain controller never import each other; they meet at the contracts
+(`internal/shimapi`, `internal/state/...`) and `cmd/zettel` joins them.
 
 ## State root layout (`$ZETTEL_STATE_DIR`, default `$ZETTEL_HOME/state`)
 

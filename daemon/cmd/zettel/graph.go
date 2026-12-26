@@ -611,8 +611,8 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		return record.Dir, nil
 	}
 	// The metaprompt sentinels are stripped from DRAWN text only; the record
-	// keeps the full text. Both the feed resolver and the queue's mirror draw
-	// prompt rows, so both take the same one implementation.
+	// keeps the full text. The feed draws every prompt row, an accepted
+	// prompt's included, with this one implementation.
 	stripSentinels := prompts.SentinelStripper(log)
 	// THE IMAGE ORIGIN AND THE RESOLVER ARE ONE WIRING. A path becomes
 	// servable only by the feed resolver drawing a record that referenced it,
