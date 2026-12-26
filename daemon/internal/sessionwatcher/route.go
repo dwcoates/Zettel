@@ -250,7 +250,8 @@ func (w *watcher) routeSessionUpdateArmLocked(update *conversationv1.SessionUpda
 		// The watcher keeps one fact of it: whether a retry is still to be
 		// made, which a departure that cuts the shim owes the workspace
 		// (promptqueue's owed retry).
-		w.retryOwed = u.VendorErrorRetry.GetScheduled() != nil || u.VendorErrorRetry.GetAwaitingNetwork() != nil
+		w.retryOwed = u.VendorErrorRetry.GetScheduled() != nil || u.VendorErrorRetry.GetAwaitingNetwork() != nil ||
+			u.VendorErrorRetry.GetOwed() != nil
 		// Whether it is being made, its turn not open yet, is TurnMayRun's.
 		w.retryAttempting = u.VendorErrorRetry.GetAttempting() != nil
 		// And one fact more: an abandoned retry ends its failed turn's chain
@@ -264,6 +265,7 @@ func (w *watcher) routeSessionUpdateArmLocked(update *conversationv1.SessionUpda
 			"attempting":       u.VendorErrorRetry.GetAttempting() != nil,
 			"awaiting_network": u.VendorErrorRetry.GetAwaitingNetwork() != nil,
 			"abandoned":        u.VendorErrorRetry.GetAbandoned() != nil,
+			"owed":             u.VendorErrorRetry.GetOwed() != nil,
 			"retry_owed":       w.retryOwed,
 		})
 		w.sinks.Footer.OnSessionUpdate(w.ws, update)

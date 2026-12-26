@@ -20955,7 +20955,7 @@ describe("RollBackSession", () => {
 
     it.each([
       { name: "scheduled", records: [], arm: "scheduled", retryIn: VENDOR_ERROR_RETRY_INTERVAL_MS },
-      { name: "owed since the later turn was answered", records: [assistantMessage("a2")], arm: undefined, retryIn: VENDOR_ERROR_RETRY_BUSY_MS },
+      { name: "owed since the later turn was answered", records: [assistantMessage("a2")], arm: "owed", retryIn: VENDOR_ERROR_RETRY_BUSY_MS },
     ])("keeps the retry of a failed turn it does not drop, $name", async ({ records, arm, retryIn }) => {
       // Arrange
       const h = await joinRanAfterFailure(records);
@@ -23665,7 +23665,7 @@ describe("the vendor-error retry", () => {
 
   // A vendor-started turn submits no prompt, so only its answer can withdraw
   // the schedule (2026-12-23: ten working workspaces read "api retrying").
-  it("withdraws a usage limit's retry when the vendor answers a turn it started itself", async () => {
+  it("states a usage limit's retry owed, with no instant, when the vendor answers a turn it started itself", async () => {
     // Arrange
     const h = await stoppedOnWeeklyLimit();
 
@@ -23673,7 +23673,7 @@ describe("the vendor-error retry", () => {
     await h.engine.onSdkMessage(answerBegins(null));
 
     // Assert
-    expect((await replayedSchedule(h))?.stated.case).toBeUndefined();
+    expect((await replayedSchedule(h))?.stated.case).toBe("owed");
   });
 
   /** A turn's end in success. */

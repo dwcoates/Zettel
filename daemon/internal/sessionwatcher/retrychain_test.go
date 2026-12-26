@@ -329,6 +329,8 @@ func TestTurnMayRunFollowsTheTurnAndItsRetry(t *testing.T) {
 		{name: "a retry given up", turn: "turn-1", steps: []retryStep{failed, {session: retryAbandoned("turn-1")}}, want: false},
 		{name: "a retry scheduled before this watch began", steps: []retryStep{
 			{session: retryStated(&conversationv1.SessionVendorErrorRetryScheduled{Attempt: 1})}}, want: true},
+		{name: "a retry owed since before this watch began", steps: []retryStep{
+			{session: retryStated(&conversationv1.SessionVendorErrorRetryOwed{Attempt: 1})}}, want: true},
 		{name: "a retry being made since before this watch began", steps: []retryStep{attempting}, want: true},
 		{name: "a retry being made since before this watch began whose turn completed", steps: []retryStep{attempting,
 			{main: entryVendorPrompt("turn-2", "main-1")}, {main: entryFrameAt(frameSuccess("main-1", completed()), "ptr-24")}}, want: false},

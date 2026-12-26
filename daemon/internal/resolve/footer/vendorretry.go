@@ -59,6 +59,9 @@ func (r *resolver) observeVendorRetry(ws ids.WorkspaceID, s *wsState, stated *co
 		})
 		return
 	}
+	// ANY OTHER ARM DRAWS NOTHING, the retry owed as soon as the main agent is
+	// free (SessionVendorErrorRetryOwed) among them: the vendor answered since
+	// the failure, so no fault stands and there is nothing to count down to.
 	scheduled := stated.GetScheduled()
 	if scheduled == nil {
 		if s.vendorRetry != nil {

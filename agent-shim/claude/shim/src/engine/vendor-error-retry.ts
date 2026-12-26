@@ -35,8 +35,9 @@
  *   (conversation.v1.SessionVendorErrorRetry): the retry made next, when, and
  *   the failure it retries; the retry being made, stated at the code point
  *   that makes it, just before its prompt is delivered, so "retrying now" is
- *   the attempt itself and not a countdown reaching zero; or none, while no
- *   retry is due or the latest is running as a turn.
+ *   the attempt itself and not a countdown reaching zero; the retry owed as
+ *   soon as the main agent is free (below); or none, while no retry is due or
+ *   the latest is running as a turn.
  * - A RETRY CAN BE MADE AT ONCE ({@link VendorErrorRetry.retryNow}): the
  *   pending one is delivered now instead of at its instant.
  * - A FAILURE THAT NEVER REACHED THE API WAITS FOR THE NETWORK, NOT A TIMER
@@ -98,10 +99,10 @@
  *   claude.ai, which the vendor has taken already when the shim hears of it
  *   ({@link VendorErrorRetry.promptTaken}), on a rollback past its failed
  *   turn, and at stand-down. A chain cut by the shim's stand-down or death
- *   while its schedule is STATED is not lost: the daemon reads that schedule,
+ *   while its retry is STATED is not lost: the daemon reads that statement,
  *   and a departure it did not leave to the user owes the workspace the failed
  *   turn's resumption, which the next session pays (daemon promptqueue
- *   `oweRetry`). One owed unstated (below) is not covered by that.
+ *   `oweRetry`).
  * - AN ANSWER IN ANOTHER TURN WITHDRAWS THE SCHEDULE, NEVER THE WORK
  *   ({@link VendorErrorRetry.answered}, 2026-12-23). The vendor starts turns of
  *   its own, when background work ends, and the shim submits its network
@@ -109,10 +110,13 @@
  *   weekly limit were resumed that way once the limit lifted, and each went on
  *   stating its retry for the limit's reset, two days out, while it worked.
  *   The first answer to the main agent proves the vendor serves it again, so
- *   whatever instant or latch the retry waited for is void and none is stated.
+ *   whatever instant or latch the retry waited for is void and is stated no more.
  *   The turn may have answered only a notification, so the failed turn's work
  *   is still owed: the retry is made as soon as the main agent is free, asked
- *   for on the busy beat and UNSTATED, since no fault stands. It waits on no
+ *   for on the busy beat, and stated as OWED for all that time
+ *   ({@link OwedRetry}). No fault stands, so nothing is drawn for it; it is
+ *   stated because the debt lives in this process alone, and one stated nowhere
+ *   was lost with it (2026-12-26). It waits on no
  *   turn's end being heard, so no ending the vendor omits can strand it. A
  *   turn that then fails retryably is the chain's next failure, and one that
  *   is interrupted or fails otherwise ends the chain, whose promised retry was
@@ -188,6 +192,15 @@ export interface AwaitingNetworkRetry {
   readonly status: string;
 }
 
+/** The retry owed as soon as the main agent is free: what it waited for is void, and it has no instant. */
+export interface OwedRetry {
+  readonly owed: true;
+  /** Which retry of the chain it is, 1-based. */
+  readonly attempt: number;
+  /** The failure it retries, in the vendor's words. */
+  readonly status: string;
+}
+
 /**
  * A chain that ended before it made the retry its failed turn's terminal
  * promised (conversation.v1.SessionVendorErrorRetryAbandoned): the failure
@@ -203,9 +216,9 @@ export interface AbandonedRetry {
 
 /**
  * The retry as the session stream states it: scheduled, waiting for the
- * network, being made, or abandoned.
+ * network, owed as soon as the main agent is free, being made, or abandoned.
  */
-export type StatedRetry = ScheduledRetry | AwaitingNetworkRetry | AttemptingRetry | AbandonedRetry;
+export type StatedRetry = ScheduledRetry | AwaitingNetworkRetry | OwedRetry | AttemptingRetry | AbandonedRetry;
 
 /**
  * The retry a failed terminal promises (conversation.v1.AgentFailure
@@ -378,7 +391,7 @@ export class VendorErrorRetry {
   private nextChainId = 1;
   /** The one timer, with the instant it makes the retry at. */
   private timer: { readonly handle: unknown; readonly atMs: number } | undefined;
-  /** The retry stated: the one the timer makes, the one the network's return makes, or the one being made. */
+  /** The retry stated: the one the timer makes, the one the network's return makes, the one owed once the main agent is free, or the one being made. */
   private pending: StatedRetry | undefined;
   /** Whether the pending retry waits on the network latch rather than a timer. */
   private latched = false;
@@ -634,7 +647,7 @@ export class VendorErrorRetry {
 
   /**
    * The vendor answered the main agent in TURN_ID. A retry waiting to be made
-   * waits from now on only for the main agent to be free, and none is stated.
+   * waits from now on only for the main agent to be free, and is stated so.
    * The retry's own turn needs nothing here: its schedule was withdrawn as it
    * was delivered.
    */
@@ -653,7 +666,7 @@ export class VendorErrorRetry {
     // next failure.
     chain.mode = undefined;
     this.clearDue(chain);
-    this.unschedule();
+    if (chain.held === undefined) this.stateOwed(chain);
     if (!chain.delivering) this.setTimer(chain, VENDOR_ERROR_RETRY_BUSY_MS);
   }
 
@@ -945,10 +958,14 @@ export class VendorErrorRetry {
     this.end(chain, LOGGER.message("the usage-limit failure names no exhausted allowance to wait for; the turn is not retried"), { detail });
   }
 
-  /** Make CHAIN's next retry DELAY_MS from now: stated, unless the vendor answered another turn since the failure. */
+  /** Make CHAIN's next retry DELAY_MS from now: stated with its instant, or as owed once the vendor answered another turn since the failure. */
   private schedule(chain: Chain, delayMs: number): void {
-    if (chain.answered) this.setTimer(chain, delayMs);
-    else this.arm(chain, delayMs);
+    if (!chain.answered) {
+      this.arm(chain, delayMs);
+      return;
+    }
+    this.setTimer(chain, delayMs);
+    if (chain.held === undefined) this.stateOwed(chain);
   }
 
   /** Make CHAIN's next retry DELAY_MS from now, and state it; a held chain states nothing until its hold ends. */
@@ -979,10 +996,20 @@ export class VendorErrorRetry {
     return atMs;
   }
 
-  /** State the retry being delivered: nothing once the vendor answered another turn, since no fault stands. */
+  /**
+   * State CHAIN's retry as owed once the main agent is free, once however often
+   * it is asked for: the busy beat changes nothing a reader acts on.
+   */
+  private stateOwed(chain: Chain): void {
+    if (this.pending !== undefined && "owed" in this.pending) return;
+    this.pending = { owed: true, attempt: chain.retries + 1, status: chain.status };
+    this.deps.state(this.pending);
+  }
+
+  /** State the retry being delivered: still as owed once the vendor answered another turn, since no fault stands. */
   private stateAttempt(chain: Chain): void {
     if (chain.answered) {
-      this.unschedule();
+      this.stateOwed(chain);
       return;
     }
     this.pending = { attempting: true, attempt: chain.retries + 1, status: chain.status };
@@ -1261,7 +1288,7 @@ export function stampRetryPromise(frame: conversationv1.AgentFrame, promise: Ret
   frame.result.value.retryPromised = create(conversationv1.AgentFailureRetryPromisedSchema, { attempt: promise.attempt });
 }
 
-/** The schedule as the session stream states it: the next retry, the one waiting for the network, the one being made, an abandoned one, or none. */
+/** The schedule as the session stream states it: the next retry, the one waiting for the network, the one owed once the main agent is free, the one being made, an abandoned one, or none. */
 export function vendorErrorRetryUpdate(stated: StatedRetry | undefined): conversationv1.SessionUpdate {
   return create(conversationv1.SessionUpdateSchema, {
     update: {
@@ -1293,6 +1320,12 @@ function statedArm(stated: StatedRetry | undefined): conversationv1.SessionVendo
     return {
       case: "awaitingNetwork",
       value: create(conversationv1.SessionVendorErrorRetryAwaitingNetworkSchema, { attempt: stated.attempt, status: stated.status }),
+    };
+  }
+  if ("owed" in stated) {
+    return {
+      case: "owed",
+      value: create(conversationv1.SessionVendorErrorRetryOwedSchema, { attempt: stated.attempt, status: stated.status }),
     };
   }
   return {

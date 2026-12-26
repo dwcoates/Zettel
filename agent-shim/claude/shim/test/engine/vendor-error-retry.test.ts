@@ -956,6 +956,7 @@ describe("a prompt submitted in the retry's place", () => {
   const FIRST: StatedRetry = { attempt: 1, atMs: START + VENDOR_ERROR_RETRY_INTERVAL_MS, status: "API Error" };
   const AWAITING: StatedRetry = { awaitingNetwork: true, attempt: 1, status: "API Error" };
   const ATTEMPTING: StatedRetry = { attempting: true, attempt: 1, status: "API Error" };
+  const OWED: StatedRetry = { owed: true, attempt: 1, status: "API Error" };
 
   /** A chain whose first retry waits out its interval. */
   async function scheduledChain(): Promise<Harness> {
@@ -1641,7 +1642,7 @@ describe("a prompt submitted in the retry's place", () => {
       expect([h.retry.standing(), h.scheduler.pendingTimeout(), h.states.at(-1)]).toEqual([true, undefined, undefined]);
     });
 
-    it("asks for the owed retry unstated once refused", async () => {
+    it("asks for the retry again, stated as owed, once refused", async () => {
       // Arrange
       const { h, submission } = await answeredWhileHeld();
 
@@ -1649,7 +1650,7 @@ describe("a prompt submitted in the retry's place", () => {
       await submission.refuse();
 
       // Assert
-      expect([h.scheduler.pendingTimeout()?.delayMs, h.states.at(-1)]).toEqual([VENDOR_ERROR_RETRY_BUSY_MS, undefined]);
+      expect([h.scheduler.pendingTimeout()?.delayMs, h.states.at(-1)]).toEqual([VENDOR_ERROR_RETRY_BUSY_MS, OWED]);
     });
 
     it("ends the chain once taken", async () => {
@@ -1674,7 +1675,7 @@ describe("a prompt submitted in the retry's place", () => {
       await submission.refuse();
 
       // Assert
-      expect([h.scheduler.pendingTimeout()?.delayMs, h.states.at(-1)]).toEqual([VENDOR_ERROR_RETRY_BUSY_MS - 2_000, undefined]);
+      expect([h.scheduler.pendingTimeout()?.delayMs, h.states.at(-1)]).toEqual([VENDOR_ERROR_RETRY_BUSY_MS - 2_000, OWED]);
     });
 
     it("schedules the retry of that turn's own failure once refused", async () => {
@@ -1723,7 +1724,7 @@ describe("a prompt submitted in the retry's place", () => {
       return { h, submission, land };
     }
 
-    it("states no attempt again once refused", async () => {
+    it("states the retry owed, not attempted, once refused", async () => {
       // Arrange
       const { h, submission } = await answeredOverDelivery();
 
@@ -1731,10 +1732,10 @@ describe("a prompt submitted in the retry's place", () => {
       await submission.refuse();
 
       // Assert
-      expect([h.states.at(-1), h.scheduler.pendingTimeout()]).toEqual([undefined, undefined]);
+      expect([h.states.at(-1), h.scheduler.pendingTimeout()]).toEqual([OWED, undefined]);
     });
 
-    it("asks again unstated when the main agent was busy during the submission", async () => {
+    it("asks again, stated as owed, when the main agent was busy during the submission", async () => {
       // Arrange
       const { h, submission, land } = await answeredOverDelivery();
       await land({ kind: "busy", detail: "a StartTurn is being processed" });
@@ -1743,7 +1744,7 @@ describe("a prompt submitted in the retry's place", () => {
       await submission.refuse();
 
       // Assert
-      expect([h.scheduler.pendingTimeout()?.delayMs, h.states.at(-1)]).toEqual([VENDOR_ERROR_RETRY_BUSY_MS, undefined]);
+      expect([h.scheduler.pendingTimeout()?.delayMs, h.states.at(-1)]).toEqual([VENDOR_ERROR_RETRY_BUSY_MS, OWED]);
     });
 
     it("keeps the schedule that turn's own failure set when the delivery returns busy", async () => {
@@ -1896,6 +1897,9 @@ describe("another turn the vendor answers", () => {
 
   const TWO_DAYS = 2 * 24 * 60 * MINUTE;
 
+  /** What {@link answeredAfterWeeklyLimit}'s chain states from the answer on. */
+  const OWED_FOR_LIMIT: StatedRetry = { owed: true, attempt: 1, status: "blockingLimit" };
+
   /** A chain waiting two days for the weekly window's reset, whose main agent the vendor then answers in another turn. */
   async function answeredAfterWeeklyLimit(): Promise<Harness> {
     const h = harness();
@@ -1905,14 +1909,14 @@ describe("another turn the vendor answers", () => {
     return h;
   }
 
-  it("withdraws the stated schedule and keeps the chain", async () => {
+  it("states the retry owed in its schedule's place and keeps the chain", async () => {
     // Arrange and act
     const h = await answeredAfterWeeklyLimit();
 
     // Assert
     expect({ standing: h.retry.standing(), stated: h.states.at(-1), delay: h.scheduler.pendingTimeout()?.delayMs }).toEqual({
       standing: true,
-      stated: undefined,
+      stated: OWED_FOR_LIMIT,
       delay: VENDOR_ERROR_RETRY_BUSY_MS,
     });
   });
@@ -1933,11 +1937,12 @@ describe("another turn the vendor answers", () => {
     expect(records.map((record) => record.context["turn_id"])).toEqual(["vendor-turn"]);
   });
 
-  it("states nothing while it asks a busy main agent and then delivers", async () => {
+  it("states nothing new while it asks a busy main agent, and that none is due once it delivers", async () => {
     // Arrange
     const h = await answeredAfterWeeklyLimit();
     const stated = h.states.length;
     h.delivery = { kind: "busy", detail: "the vendor-started turn is running" };
+    await fire(h);
     await fire(h);
 
     // Act
@@ -1946,9 +1951,9 @@ describe("another turn the vendor answers", () => {
     await fire(h);
 
     // Assert
-    expect({ stated: h.states.length - stated, prompts: h.prompts.length, scheduled: h.retry.scheduled() }).toEqual({
-      stated: 0,
-      prompts: 2,
+    expect({ stated: h.states.slice(stated), prompts: h.prompts.length, scheduled: h.retry.scheduled() }).toEqual({
+      stated: [undefined],
+      prompts: 3,
       scheduled: false,
     });
   });
@@ -2085,7 +2090,7 @@ describe("another turn the vendor answers", () => {
     });
   });
 
-  it("states nothing once the latch fires while the main agent is busy", async () => {
+  it("states the retry owed again once the latch fires while the main agent is busy", async () => {
     // Arrange
     const h = await answeredAfterWeeklyLimit();
     h.faultStanding = true;
@@ -2099,7 +2104,7 @@ describe("another turn the vendor answers", () => {
 
     // Assert
     expect({ stated: h.states.at(-1), delay: h.scheduler.pendingTimeout()?.delayMs }).toEqual({
-      stated: undefined,
+      stated: OWED_FOR_LIMIT,
       delay: VENDOR_ERROR_RETRY_BUSY_MS,
     });
   });
@@ -2115,6 +2120,18 @@ describe("another turn the vendor answers", () => {
 
     // Assert
     expect({ standing: h.retry.standing(), scheduled: h.retry.scheduled() }).toEqual({ standing: true, scheduled: false });
+  });
+
+  it("states the retry owed while its delivery is awaited", async () => {
+    // Arrange
+    const h = await answeredAfterWeeklyLimit();
+    heldDelivery(h);
+
+    // Act
+    await fire(h);
+
+    // Assert
+    expect(h.statedAtDelivery).toEqual([OWED_FOR_LIMIT]);
   });
 
   it("states nothing when no chain stands", () => {
@@ -2141,7 +2158,7 @@ describe("another turn the vendor answers", () => {
 
     const BUSY: ShimPromptDelivery = { kind: "busy", detail: "the vendor-started turn is running" };
 
-    it("asks again unstated once a busy delivery returns", async () => {
+    it("asks again, stated as owed, once a busy delivery returns", async () => {
       // Arrange
       const { h, release } = await delivering();
       const during = h.retry.scheduled();
@@ -2153,7 +2170,7 @@ describe("another turn the vendor answers", () => {
       expect({ during, delay: h.scheduler.pendingTimeout()?.delayMs, stated: h.states.at(-1) }).toEqual({
         during: false,
         delay: VENDOR_ERROR_RETRY_BUSY_MS,
-        stated: undefined,
+        stated: { owed: true, attempt: 1, status: "API Error" },
       });
     });
 
@@ -3039,6 +3056,17 @@ describe("vendorErrorRetryUpdate", () => {
     expect(stated).toEqual({
       case: "attempting",
       value: create(conversationv1.SessionVendorErrorRetryAttemptingSchema, { attempt: 2, status: "Overloaded" }),
+    });
+  });
+
+  it("carries a retry owed once the main agent is free whole, with no instant", () => {
+    // Act
+    const update = vendorErrorRetryUpdate({ owed: true, attempt: 2, status: "blockingLimit" });
+
+    // Assert
+    expect(update.update.case === "vendorErrorRetry" ? update.update.value.stated : undefined).toEqual({
+      case: "owed",
+      value: create(conversationv1.SessionVendorErrorRetryOwedSchema, { attempt: 2, status: "blockingLimit" }),
     });
   });
 

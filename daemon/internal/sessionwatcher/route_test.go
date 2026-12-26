@@ -4566,6 +4566,8 @@ func retryStated(stated any) *conversationv1.SessionUpdate {
 		retry.Stated = &conversationv1.SessionVendorErrorRetry_AwaitingNetwork{AwaitingNetwork: arm}
 	case *conversationv1.SessionVendorErrorRetryAttempting:
 		retry.Stated = &conversationv1.SessionVendorErrorRetry_Attempting{Attempting: arm}
+	case *conversationv1.SessionVendorErrorRetryOwed:
+		retry.Stated = &conversationv1.SessionVendorErrorRetry_Owed{Owed: arm}
 	}
 	return &conversationv1.SessionUpdate{Update: &conversationv1.SessionUpdate_VendorErrorRetry{VendorErrorRetry: retry}}
 }
@@ -4586,6 +4588,19 @@ func TestRetryOwedFollowsTheLatestVendorErrorRetryStatement(t *testing.T) {
 			name:    "a retry waiting for the network is owed",
 			updates: []*conversationv1.SessionUpdate{retryStated(&conversationv1.SessionVendorErrorRetryAwaitingNetwork{Attempt: 1})},
 			want:    true,
+		},
+		{
+			name:    "a retry waiting only for the main agent to be free is owed",
+			updates: []*conversationv1.SessionUpdate{retryStated(&conversationv1.SessionVendorErrorRetryOwed{Attempt: 1})},
+			want:    true,
+		},
+		{
+			name: "a statement of none after an owed retry owes nothing",
+			updates: []*conversationv1.SessionUpdate{
+				retryStated(&conversationv1.SessionVendorErrorRetryOwed{Attempt: 1}),
+				retryStated(nil),
+			},
+			want: false,
 		},
 		{
 			name:    "a retry being made is carried by its own turn, so none is owed",
