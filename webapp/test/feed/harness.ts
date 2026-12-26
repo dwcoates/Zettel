@@ -7,6 +7,11 @@
  * the same four verbs the same way, and so a row fixture is built once from the
  * generated schemas rather than a dozen times by hand.
  */
+import {
+  ReadMergeTestsRunTestsResponseSchema,
+  type ReadMergeTestsRunTestsRequest,
+  type ReadMergeTestsRunTestsResponse,
+} from "../../../proto/gen/ts/zettel/v1/endpoint_read_merge_tests_run_tests_pb";
 import { childHeadInit } from "./child-init.js";
 import { drawFeedChild } from "../../src/feed/child.js";
 import { branchLineInit } from "./branch-line.js";
@@ -225,6 +230,9 @@ export interface FeedScript {
   readMergeTestsRunOutput?: (
     req: ReadMergeTestsRunOutputRequest,
   ) => ReadMergeTestsRunOutputResponse | Promise<ReadMergeTestsRunOutputResponse>;
+  readMergeTestsRunTests?: (
+    req: ReadMergeTestsRunTestsRequest,
+  ) => ReadMergeTestsRunTestsResponse | Promise<ReadMergeTestsRunTestsResponse>;
   /** Answers SubmitPrompt (an outcome marker's resend); a minted turn when unscripted. */
   submitPrompt?: (req: SubmitPromptRequest) => SubmitPromptResponse;
   /** Answers OpenFeedImage; a success when unscripted. A throw is a transport failure. */
@@ -244,6 +252,7 @@ export interface FeedCalls {
   loadFeedThrough: LoadFeedThroughRequest[];
   selectFeedRow: SelectFeedRowRequest[];
   readMergeTestsRunOutput: ReadMergeTestsRunOutputRequest[];
+  readMergeTestsRunTests: ReadMergeTestsRunTestsRequest[];
   submitPrompt: SubmitPromptRequest[];
   openFeedImage: OpenFeedImageRequest[];
   closeFeedImage: CloseFeedImageRequest[];
@@ -258,7 +267,7 @@ export interface Harness {
 
 /** A context whose client speaks to the scripted daemon. */
 export function harness(script: FeedScript = {}): Harness {
-  const calls: FeedCalls = { openFeed: [], watchFeed: [], getFeedPage: [], interrupt: [], loadFeedThrough: [], selectFeedRow: [], readMergeTestsRunOutput: [], submitPrompt: [], openFeedImage: [], closeFeedImage: [] };
+  const calls: FeedCalls = { openFeed: [], watchFeed: [], getFeedPage: [], interrupt: [], loadFeedThrough: [], selectFeedRow: [], readMergeTestsRunOutput: [], readMergeTestsRunTests: [], submitPrompt: [], openFeedImage: [], closeFeedImage: [] };
   const channels = script.channels ?? new Map<string, Channel<WatchFeedResponse>>();
   const sink = new RecordingSink();
   const transport = createRouterTransport(({ service }) => {
@@ -314,6 +323,14 @@ export function harness(script: FeedScript = {}): Harness {
         calls.readMergeTestsRunOutput.push(req);
         if (script.readMergeTestsRunOutput === undefined) throw new Error("the harness was asked for a run's output it was not scripted for");
         return script.readMergeTestsRunOutput(req);
+      },
+      readMergeTestsRunTests: (req) => {
+        calls.readMergeTestsRunTests.push(req);
+        // A run a case scripts no tests for is one that wrote none.
+        return (
+          script.readMergeTestsRunTests?.(req) ??
+          create(ReadMergeTestsRunTestsResponseSchema, { result: { case: "error", value: { cause: { case: "noResults", value: {} } } } })
+        );
       },
       openFeedImage: (req) => {
         calls.openFeedImage.push(req);

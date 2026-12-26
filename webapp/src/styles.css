@@ -9523,6 +9523,18 @@ bubble-body.bubble-body { display: block; }
   font-size: 0.7em;
   padding: 0.05rem 0.3rem;
 }
+/* A run opened into a suite (run-tests.ts): its suite list and log give way to
+   the path and the tests. */
+.merge-run.is-drilled > :not(.merge-drill) { display: none; }
+.merge-suite-head { cursor: pointer; }
+.merge-suite-time { color: var(--muted); font-size: 0.85em; font-variant-numeric: tabular-nums; margin-left: 0.4rem; }
+.merge-path { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-bottom: 0.3rem; }
+.merge-path-back, .merge-path-part { cursor: pointer; text-decoration: underline; }
+.merge-test-row { display: flex; justify-content: space-between; cursor: pointer; }
+.merge-test-row[data-outcome="failed"] { color: var(--err); }
+.merge-test-row[data-outcome="skipped"] { color: var(--muted); }
+.merge-test-output { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono, monospace); }
+
 /* A conflict resolution's heading: the files that conflicted, above the
    resolution's own rows. */
 .merge-conflict-files { color: var(--muted); margin-bottom: 0.3rem; }

@@ -30,6 +30,7 @@ import { stopTicking } from "../ticking.js";
 import { AGENTIC_KINDS, type MergeTab } from "./tab-strip.js";
 import { createFeedMergeQueueTable } from "./queue.js";
 import { createStoredOutput } from "./stored-output.js";
+import { createRunTests } from "./run-tests.js";
 import {
   drawFeedMergeTestsRunOutput,
   updateFeedMergeTestsRunOutput,
@@ -279,6 +280,8 @@ function runPanel(tab: MergeTab, rc: RowContext): TabPanel {
   host.append(...drawFeedMergeTestsRunOutput(shownOutput, rc.ctx, path));
   const stored = createStoredOutput(host, requireMessage(tab.row.id, "FeedRow.id"), rc.ctx);
   stored.offer(shownOutput, tab.endedMs);
+  const tests = createRunTests(host, rc.ctx);
+  tests.offer(shownOutput.log?.token);
   return {
     nodes: [host],
     update(next: MergeTab): boolean {
@@ -286,6 +289,7 @@ function runPanel(tab: MergeTab, rc: RowContext): TabPanel {
       updateFeedMergeTestsRunOutput(host, output, shownOutput, rc.ctx, path);
       shownOutput = output;
       stored.offer(output, next.endedMs);
+      tests.offer(output.log?.token);
       return true;
     },
     opened(): void {

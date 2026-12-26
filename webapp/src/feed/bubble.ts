@@ -27,6 +27,7 @@
  * 2026-12-26): it opens on its first draw, its head is no toggle, and nothing
  * on this end closes it.
  */
+import { createListeners } from "../listeners.js";
 import { drawToolHead } from "./cards/tool-head.js";
 import { armButtonRole, CONTROL_SELECTOR } from "../control.js";
 import { createConnectHookElement } from "../connect-hook.js";
@@ -217,7 +218,7 @@ export function mountBubble(opts: BubbleOptions): BubbleLike {
 
   let row = opts.row;
   // Told of each push of the row, for the body drawn from it.
-  const rowListeners = new Set<() => void>();
+  const rowListeners = createListeners();
   // THE SUB-FEED THE BUBBLE OPENS: its own, or the shared one its row names,
   // whose every request is addressed to the workspace that holds it.
   let sub = subFeedOf(row);
@@ -291,7 +292,7 @@ export function mountBubble(opts: BubbleOptions): BubbleLike {
       row = next;
       followSubFeed();
       drawHead();
-      for (const fn of rowListeners) fn();
+      rowListeners.notify();
       // A merge bubble whose open was refused is asked for again by the next
       // push: nobody can click it open.
       if (merge && !expanded && seen === null) void expand();
@@ -570,8 +571,7 @@ export function mountBubble(opts: BubbleOptions): BubbleLike {
           row: () => row,
           own: opts.ctx.workspace,
           subscribe: (fn) => {
-            rowListeners.add(fn);
-            return () => rowListeners.delete(fn);
+            return rowListeners.add(fn);
           },
         },
       },

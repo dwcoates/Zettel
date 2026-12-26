@@ -1022,6 +1022,11 @@ merges or copies.
 - A STEP'S DETAIL is the sub-feed's tab rows naming it (`FeedMergeTab.step_id`),
   drawn by `tab-panels.ts`. Another workspace's conflict step shows its files
   and names that workspace.
+- A TEST RUN OPENS into its suites' tests and a test into its failure
+  (`run-tests.ts`, `ReadMergeTestsRunTests`), read as the run is drawn and on
+  each push; an older revision never replaces a newer one. The depth is kept
+  per run log token; the suite list is hidden, never rebuilt, so back finds it
+  where it was. A run that wrote no results says so and files no chip.
 - WHAT THE DATA LACKS IS SAID: no record, a record begun part-way, a step with
   no detail, a row naming no step. Nothing is invented and no row is dropped.
 - AN ENDED MERGE'S BUBBLE OPENS WHEN IT IS SEEN (`deferOpen`, bubble.ts), so a
