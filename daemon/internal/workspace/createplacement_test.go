@@ -120,7 +120,7 @@ func TestACreateWithoutAPlacementStillFilesItself(t *testing.T) {
 			}
 
 			// Act
-			got := spec.filesItself()
+			got := createRun{CreateSpec: spec}.filesItself()
 
 			// Assert
 			if got != tt.want {
@@ -369,7 +369,7 @@ func TestOnlyATopLevelOneShotTheUserDispatchedJoinsTheOneShotsSubsection(t *test
 			}
 
 			// Act
-			got := spec.registerPlacement()
+			got := createRun{CreateSpec: spec}.registerPlacement()
 
 			// Assert
 			if joins := got != nil && got.OneShots; joins != tt.want {
@@ -392,5 +392,5 @@ func TestAUserOneShotCarryingAPlacementOfItsOwnPanics(t *testing.T) {
 	}()
 
 	// Act
-	spec.registerPlacement()
+	createRun{CreateSpec: spec}.registerPlacement()
 }

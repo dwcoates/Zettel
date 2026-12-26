@@ -142,11 +142,8 @@ type CreateSpec struct {
 	// FILE whose conversation is forked into this workspace
 	// (zettel.v1.WorkspaceContextOriginTranscript). Exclusive of ForkFrom.
 	// The create reads it (account.ReadTranscriptSource) before anything is
-	// named, refusing a path that is no transcript, and keeps what it read in
-	// transcript.
+	// named, refusing a path that is no transcript.
 	ForkTranscript string
-	// transcript is ForkTranscript as the create read it, nil until then.
-	transcript *account.TranscriptSource
 	// Requester is the workspace whose agent asked for the create, nil when
 	// the user asked (zettel.v1.WorkspaceRequester). Recorded on the
 	// workspace; it is never told about its own act.
@@ -166,9 +163,6 @@ type CreateSpec struct {
 	// shapes nothing that is built, so it is no part of a create's key or of a
 	// held create's durable row: the process is gone once an attempt has ended.
 	CreatePrompt string
-	// ready is the process the create took for CreatePrompt, nil until then
-	// and for a create that has none.
-	ready *readyNaming
 	// SlackThread is the link of the Slack message the workspace was created
 	// to act on (zettel.v1.CreateWorkspaceSlackOrigin), empty for a create
 	// no Slack message started. The request's validation parsed it.
@@ -183,20 +177,6 @@ type CreateSpec struct {
 	// value a bare CreateSpec{} carries is no kind, which validateCreate
 	// refuses.
 	originator lifecycleconfig.Originator
-	// steps times the create (pendingCreate.steps), set by the pending-create
-	// set as it runs the request; no part of the request itself.
-	steps *workspacesteps.Timer
-	// standing is whether the create is one of the daemon's own standing
-	// workspaces (leadSpec), whose Name is a standing name
-	// (IsStandingName). Settable only inside this package, so no request off
-	// the wire can make one: the naming rule refuses every other create that
-	// name (NameRuleReserved).
-	standing bool
-	// batchMediator is whether the create is the merge queue's own, of a
-	// batch's mediator (batchMediatorSpec): the one create that makes a child
-	// of the merge queue's lead. Settable only inside this package, so no
-	// request off the wire can file a workspace into the queue's space.
-	batchMediator bool
 	// Model is the model the session starts under, empty for the vendor's
 	// default.
 	Model string
@@ -519,20 +499,19 @@ type Verbs interface {
 	SettleLeftDirectories(ctx context.Context)
 	// Create materializes a new workspace: slug from the initial prompt by the
 	// naming rule, branch, worktree, layout facts recorded, and REGISTRATION
-	// ONLY AFTER MATERIALIZATION. It is EnterCreate then RunCreate. A create
+	// ONLY AFTER MATERIALIZATION. It is EnterCreate, then the ticket's Run. A create
 	// whose naming call the network blocked answers *NetworkWaitError: it is
 	// held and completes once the network is restored.
 	Create(ctx context.Context, spec CreateSpec) (workspacestate.Workspace, error)
 	// EnterCreate puts a create's request in the pending-create set, making
 	// the create or joining the identical one already pending
-	// (pendingcreates.go). The ticket says which.
+	// (pendingcreates.go). The ticket says which, and runs the create to its
+	// answer (CreateTicket.Run).
 	EnterCreate(spec CreateSpec) *CreateTicket
 	// CreationCatalog answers the login a create in a repository spends as and
 	// the model catalog that login last served (creationmodels.go): the models
 	// a create may name.
 	CreationCatalog(ctx context.Context, repoDir string) (CreationCatalog, error)
-	// RunCreate runs the create a ticket names to its answer.
-	RunCreate(ctx context.Context, ticket *CreateTicket) (workspacestate.Workspace, error)
 	// RecoverQueuedCreates takes up every create a previous daemon held for
 	// the network. The daemon that writes the state calls it before it
 	// admits a create: an incumbent at boot, a successor at its takeover.

@@ -727,11 +727,11 @@ type fakeVerbs struct {
 	// intakeSpecs records every CreateIntake spec, in order.
 	intakeSpecs []workspace.IntakeSpec
 	// createJoined, when set, makes EnterCreate answer a ticket that joined
-	// that pending create; createHeld makes RunCreate answer the create held
+	// that pending create; createHeld makes a ticket's run answer the create held
 	// for the network under that ref.
 	createJoined workspace.PendingCreateID
 	createHeld   workspace.PendingCreateID
-	// createTurnHeld makes RunCreate answer the create held for its
+	// createTurnHeld makes a ticket's run answer the create held for its
 	// requester's turn under this ref, telling its reporter.
 	createTurnHeld workspace.PendingCreateID
 	// swaps records every Swap pair; swapErr is what it answers.
@@ -985,7 +985,7 @@ type fakeVerbs struct {
 	// while Create is mid-flight and prove the work is detached from it.
 	createEntered chan struct{}
 	createRelease chan struct{}
-	// createPanic, when set, is what RunCreate panics with, as a create whose
+	// createPanic, when set, is what a ticket's run panics with, as a create whose
 	// invariant broke does once it is undone (workspace.CreatePanicError).
 	createPanic any
 
@@ -1086,15 +1086,19 @@ func (f *fakeVerbs) UnreadyNaming(prompt string) {
 // names a pending create.
 func (f *fakeVerbs) EnterCreate(spec workspace.CreateSpec) *workspace.CreateTicket {
 	if f.createJoined != "" {
-		return workspace.NewCreateTicket(spec, f.createJoined, true)
+		return workspace.NewCreateTicket(spec, f.createJoined, true, f.runCreate(spec))
 	}
-	return workspace.NewCreateTicket(spec, "create-own", false)
+	return workspace.NewCreateTicket(spec, "create-own", false, f.runCreate(spec))
 }
 
-// RunCreate runs the ticket's request through Create, or answers the create
-// held for the network when createHeld names one, telling its reporter.
-func (f *fakeVerbs) RunCreate(ctx context.Context, ticket *workspace.CreateTicket) (workspacestate.Workspace, error) {
-	spec := ticket.Spec()
+// runCreate is the run of a ticket for SPEC (runEnteredCreate).
+func (f *fakeVerbs) runCreate(spec workspace.CreateSpec) func(context.Context) (workspacestate.Workspace, error) {
+	return func(ctx context.Context) (workspacestate.Workspace, error) { return f.runEnteredCreate(ctx, spec) }
+}
+
+// runEnteredCreate runs SPEC through Create, or answers the create held for
+// the network when createHeld names one, telling its reporter.
+func (f *fakeVerbs) runEnteredCreate(ctx context.Context, spec workspace.CreateSpec) (workspacestate.Workspace, error) {
 	if f.createPanic != nil {
 		panic(f.createPanic)
 	}

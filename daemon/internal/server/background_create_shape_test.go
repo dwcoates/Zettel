@@ -76,7 +76,7 @@ func TestABackgroundCreateThatPanicsIsAnsweredFailedOnItsOp(t *testing.T) {
 				Message: "a background create panicked: its op is answered failed, and the daemon panics again"})
 			stack, _ := record.Context["stack"].(string)
 			if !ok || record.Context["op_id"] != "op-panics" || record.Context["create_id"] != "create-own" ||
-				record.Context["panic"] != value || !strings.Contains(stack, "RunCreate") {
+				record.Context["panic"] != value || !strings.Contains(stack, "runEnteredCreate") {
 				t.Fatalf("records = %+v, want the panic recorded with its op, create and stack", log.Records())
 			}
 		}},

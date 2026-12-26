@@ -89,13 +89,13 @@ const (
 //
 // reportCreateStage relays one stage to the spec's progress reporter, if it
 // set one. A create with no reporter (the synchronous form) emits nothing.
-func reportCreateStage(spec CreateSpec, stage CreateStage) {
+func reportCreateStage(spec createRun, stage CreateStage) {
 	if spec.Progress != nil {
 		spec.Progress.Stage(stage)
 	}
 }
 
-func (v *verbs) create(ctx context.Context, spec CreateSpec) (_ workspacestate.Workspace, err error) {
+func (v *verbs) create(ctx context.Context, spec createRun) (_ workspacestate.Workspace, err error) {
 	// A PANIC IN THE CREATE IS TRAPPED AT EVERY UNDO (trapCreatePanic): each
 	// undo below is deferred with a trap after it, so the panic becomes the
 	// create's error before the undo reads it, and the undo runs as it does
@@ -108,7 +108,7 @@ func (v *verbs) create(ctx context.Context, spec CreateSpec) (_ workspacestate.W
 	// leaves none waiting for it (takeNaming).
 	defer v.dropNaming(spec.CreatePrompt, "its create ended without taking it")
 
-	if err := v.validateCreate(global, spec); err != nil {
+	if err := v.validateCreate(global, spec.CreateSpec); err != nil {
 		return workspacestate.Workspace{}, err
 	}
 	global = global.With(dlog.Context{"owner": ids.Optional(spec.Parent), "fork_from": ids.Optional(spec.ForkFrom),
@@ -627,7 +627,7 @@ func (v *verbs) create(ctx context.Context, spec CreateSpec) (_ workspacestate.W
 	}
 	// WHO CREATED IT, AND FOR WHICH SLACK MESSAGE, are recorded before any
 	// hook runs: every later stage's hooks read them (lifecycle.go).
-	if err := v.recordOrigin(ctx, log, record, spec); err != nil {
+	if err := v.recordOrigin(ctx, log, record, spec.CreateSpec); err != nil {
 		return workspacestate.Workspace{}, err
 	}
 	// THE ROSTER IS PUBLISHED ONCE, here: everything it draws of a new
@@ -892,7 +892,7 @@ func (v *verbs) validateCreate(log dlog.Logger, spec CreateSpec) error {
 // daemon derived is also DISAMBIGUATED against existing branches and
 // workspaces, which a supplied name is not — the user typed that one and is
 // owed git's own refusal if it is taken.
-func (v *verbs) branchFor(ctx context.Context, log dlog.Logger, spec CreateSpec, repoDir string, minted ids.WorkspaceID) (string, func(), error) {
+func (v *verbs) branchFor(ctx context.Context, log dlog.Logger, spec createRun, repoDir string, minted ids.WorkspaceID) (string, func(), error) {
 	// A STANDING WORKSPACE IS THE DAEMON'S OWN, named its role's name
 	// (IsStandingName), which the naming rule refuses every other create: so
 	// it skips that rule, and is still refused, typed, when a workspace or a
@@ -1173,7 +1173,7 @@ func nameBranchCutByHand(refusal *Refusal) bool {
 //
 // A parent with no conversation is REFUSED HERE, before the naming call is
 // paid for, on the same arm the create refuses it with.
-func (v *verbs) forkNamingConversation(ctx context.Context, log dlog.Logger, spec CreateSpec) (string, error) {
+func (v *verbs) forkNamingConversation(ctx context.Context, log dlog.Logger, spec createRun) (string, error) {
 	if spec.transcript != nil {
 		return transcriptNamingConversation(log, *spec.transcript), nil
 	}
@@ -1254,7 +1254,7 @@ func (v *verbs) forkableParentSession(ctx context.Context, log dlog.Logger, pare
 // crosses repositories. A named workspace the registry does not hold in the
 // create's repository is refused (ArmUnknownLandingTarget); a registry that
 // cannot say is recorded at ERROR and returned.
-func (v *verbs) landingWorkspace(ctx context.Context, log dlog.Logger, spec CreateSpec, repoDir string) (*workspacestate.Workspace, error) {
+func (v *verbs) landingWorkspace(ctx context.Context, log dlog.Logger, spec createRun, repoDir string) (*workspacestate.Workspace, error) {
 	if spec.Landing != nil {
 		if spec.Landing.Into == nil {
 			return nil, nil
@@ -1330,26 +1330,26 @@ func (v *verbs) sharesRepository(ctx context.Context, log dlog.Logger, owner wor
 
 // forkRefusalArm is the arm a fork whose source has no conversation is refused
 // on, whichever workspace the fork names.
-func (s CreateSpec) forkRefusalArm() string {
+func (s createRun) forkRefusalArm() string {
 	return ArmForkSourceHasNoConversation
 }
 
 // forkedElsewhere reports whether the conversation is forked from a workspace
 // other than the branch source, which the first message's note names.
-func (s CreateSpec) forkedElsewhere() bool {
+func (s createRun) forkedElsewhere() bool {
 	return s.ForkFrom != nil && (s.Parent == nil || *s.ForkFrom != *s.Parent)
 }
 
 // forks reports whether the workspace starts with a forked conversation, of
 // a workspace or of a transcript file.
-func (s CreateSpec) forks() bool {
+func (s createRun) forks() bool {
 	return s.ForkFrom != nil || s.ForkTranscript != ""
 }
 
 // pendingFork is the fork a workspace ID created from SPEC owes, and whether
 // it owes one: a fork of the workspace ForkFrom names, or an own fork of the
 // transcript the create read, which no workspace holds.
-func (s CreateSpec) pendingFork(id ids.WorkspaceID) (sessionstate.PendingFork, bool) {
+func (s createRun) pendingFork(id ids.WorkspaceID) (sessionstate.PendingFork, bool) {
 	switch {
 	case s.ForkFrom != nil:
 		return sessionstate.PendingFork{Workspace: id, Parent: *s.ForkFrom}, true
@@ -1370,7 +1370,7 @@ func (s CreateSpec) pendingFork(id ids.WorkspaceID) (sessionstate.PendingFork, b
 // create already files
 // (registerPlacement), by its creator or into the one-shots subsection, is
 // not asked either.
-func (s CreateSpec) filesItself() bool {
+func (s createRun) filesItself() bool {
 	return s.registerPlacement() == nil && filesItself(s.Parent)
 }
 
@@ -1389,7 +1389,7 @@ func filesItself(parent *ids.WorkspaceID) bool {
 //
 // IT NEEDS NO SESSION, so the create composes while its shim spawns, and only
 // the submission waits for the session (submitInitialPrompt).
-func (v *verbs) composeInitialPrompt(ctx context.Context, log dlog.Logger, record workspacestate.Workspace, spec CreateSpec, policy prompts.Source, creation creationStage) (string, error) {
+func (v *verbs) composeInitialPrompt(ctx context.Context, log dlog.Logger, record workspacestate.Workspace, spec createRun, policy prompts.Source, creation creationStage) (string, error) {
 	if strings.TrimSpace(spec.InitialPrompt) == "" {
 		if creation.hasCreationPrompts() {
 			log.Info(opCreate, "created without an initial prompt; the creation stage's prompt hooks have no prompt to join, and are not run", nil)
@@ -1470,7 +1470,7 @@ func (v *verbs) composeInitialPrompt(ctx context.Context, log dlog.Logger, recor
 // submitInitialPrompt sends TEXT, the workspace's first message
 // (composeInitialPrompt), down the ONE delivery path, with origin
 // WORKSPACE_CREATED.
-func (v *verbs) submitInitialPrompt(ctx context.Context, log dlog.Logger, record workspacestate.Workspace, spec CreateSpec, text string) error {
+func (v *verbs) submitInitialPrompt(ctx context.Context, log dlog.Logger, record workspacestate.Workspace, spec createRun, text string) error {
 	said := feed.SaidTextWithImages(text, spec.InitialImages)
 	if spec.Request != nil {
 		return v.submitRequestedPrompt(ctx, log, record, *spec.Request, said)
@@ -1809,7 +1809,7 @@ func (v *verbs) corpusNote(log dlog.Logger, op string, fields dlog.Context, brie
 // in this repository, before anything is minted,
 // and REOPENS a closed owner that is to arbitrate the child, so the work it
 // must land has a session to land it.
-func (v *verbs) checkDerivation(ctx context.Context, log dlog.Logger, spec CreateSpec, repoDir string) error {
+func (v *verbs) checkDerivation(ctx context.Context, log dlog.Logger, spec createRun, repoDir string) error {
 	if spec.Requester != nil {
 		if _, err := v.deps.DB.Workspace(ctx, *spec.Requester); err != nil {
 			if errors.Is(err, state.ErrNotFound) {
@@ -1932,7 +1932,7 @@ func (v *verbs) resolveSourceBranch(ctx context.Context, log dlog.Logger, repoDi
 // is never a cleanup's to remove -- the repository's main worktree, the
 // requester's, or any registered workspace's. A read that fails fails the
 // create.
-func (v *verbs) sourceWorktreeToCleanUp(ctx context.Context, log dlog.Logger, repoDir string, spec CreateSpec) (string, error) {
+func (v *verbs) sourceWorktreeToCleanUp(ctx context.Context, log dlog.Logger, repoDir string, spec createRun) (string, error) {
 	fields := dlog.Context{"source_branch": spec.SourceBranch, "repo_dir": repoDir}
 	dir, main, held, err := gitclient.WorktreeHolding(ctx, v.deps.Git, repoDir, spec.SourceBranch)
 	if err != nil {

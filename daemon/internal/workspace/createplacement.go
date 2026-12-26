@@ -63,7 +63,7 @@ func (p CreatePlacement) facts(creator ids.WorkspaceID) workspacestate.RegisterP
 // one-shots subsection (userOneShot, workspacestate.RegisterPlacement.OneShots), so it is
 // in the subsection the moment it is drawn, and its agent is never asked to
 // file itself.
-func (s CreateSpec) registerPlacement() *workspacestate.RegisterPlacement {
+func (s createRun) registerPlacement() *workspacestate.RegisterPlacement {
 	if s.userOneShot() {
 		if s.Placement != nil {
 			panic(fmt.Sprintf("workspace: a one-shot the user dispatched carries a placement of its own: %+v", *s.Placement))
@@ -83,7 +83,7 @@ func (s CreateSpec) registerPlacement() *workspacestate.RegisterPlacement {
 // (the Slack emoji acknowledger) originated it. Only such a one-shot joins
 // the one-shots subsection; a one-shot an agent creates is filed by that
 // agent, or sits wherever its owner does.
-func (s CreateSpec) userOneShot() bool {
+func (s createRun) userOneShot() bool {
 	return s.OneShot && s.Requester == nil && s.Parent == nil &&
 		s.originator == lifecycleconfig.OriginatorUserOrWorkspace
 }
@@ -113,7 +113,7 @@ func validatePlacement(log dlog.Logger, spec CreateSpec) error {
 // accepted, before a worktree is made or a name minted. The register
 // transaction judges it again with the same code (wsm.checkPlacement), so a
 // registry that moved in between refuses there with the same arm.
-func (v *verbs) checkPlacement(ctx context.Context, log dlog.Logger, spec CreateSpec, repoDir string) error {
+func (v *verbs) checkPlacement(ctx context.Context, log dlog.Logger, spec createRun, repoDir string) error {
 	placement := spec.registerPlacement()
 	if placement == nil {
 		return nil

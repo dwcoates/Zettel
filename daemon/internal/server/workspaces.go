@@ -290,7 +290,7 @@ func (s *server) CreateWorkspace(
 
 	defer cancel()
 	defer release()
-	created, err := s.deps.Verbs.RunCreate(bgCtx, s.deps.Verbs.EnterCreate(spec))
+	created, err := s.deps.Verbs.EnterCreate(spec).Run(bgCtx)
 	var wait *workspace.NetworkWaitError
 	if errors.As(err, &wait) {
 		s.log.Info("daemon.server.create_workspace", "the create waits for the network; it completes once the network is restored",
@@ -551,7 +551,7 @@ func (s *server) startBackgroundCreate(
 // than an op whose stream simply ends.
 func (s *server) runBackgroundCreate(ctx context.Context, ticket *workspace.CreateTicket, reporter workspace.CreateProgress) {
 	defer s.answerPanickedBackgroundCreate(ticket, reporter)
-	created, err := s.deps.Verbs.RunCreate(ctx, ticket)
+	created, err := ticket.Run(ctx)
 	if workspace.IsNetworkWait(err) {
 		s.log.Info("daemon.server.create_workspace", "the background create waits for the network; its outcome follows on its op",
 			dlog.Context{"op_id": reporter.OpID(), "create_id": string(ticket.ID())})

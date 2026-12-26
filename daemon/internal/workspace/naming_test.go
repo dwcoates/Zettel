@@ -438,7 +438,7 @@ func TestCreateAndRenameRefuseABadNameAlike(t *testing.T) {
 
 	// Act
 	_, renameErr := f.verbs.SetName(context.Background(), "w1", "Bad Name")
-	_, createErr := f.verbs.Create(context.Background(), CreateSpec{originator: lifecycleconfig.OriginatorUserOrWorkspace, RepoDir: mainWorktree(t, f), Name: "Bad Name"})
+	_, createErr := f.verbs.Create(context.Background(), madeBy(lifecycleconfig.OriginatorUserOrWorkspace, CreateSpec{RepoDir: mainWorktree(t, f), Name: "Bad Name"}))
 
 	// Assert
 	renamed, createdRefusal := asRefusal(t, renameErr, ArmInvalidName), asRefusal(t, createErr, ArmInvalidName)

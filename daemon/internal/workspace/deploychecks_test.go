@@ -829,7 +829,7 @@ func TestACreateNamedForAStandingWorkspaceIsRefused(t *testing.T) {
 			repo := mainWorktree(t, f)
 
 			// Act
-			_, err := f.verbs.Create(context.Background(), CreateSpec{originator: lifecycleconfig.OriginatorUserOrWorkspace, RepoDir: repo, Name: tt.supplied})
+			_, err := f.verbs.Create(context.Background(), madeBy(lifecycleconfig.OriginatorUserOrWorkspace, CreateSpec{RepoDir: repo, Name: tt.supplied}))
 
 			// Assert: refused typed, recorded, and nothing claimed or built.
 			refusal, ok := AsRefusal(err)

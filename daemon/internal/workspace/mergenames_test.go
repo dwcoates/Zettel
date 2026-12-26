@@ -86,7 +86,7 @@ func TestCreateRefusesASuppliedNameThatBreaksTheNamingRule(t *testing.T) {
 	supplied := "let's look at how we can see file edit diffs"
 
 	// Act
-	_, err := f.verbs.Create(context.Background(), CreateSpec{originator: lifecycleconfig.OriginatorUserOrWorkspace, RepoDir: mainWorktree(t, f), Name: "  " + supplied + " "})
+	_, err := f.verbs.Create(context.Background(), madeBy(lifecycleconfig.OriginatorUserOrWorkspace, CreateSpec{RepoDir: mainWorktree(t, f), Name: "  " + supplied + " "}))
 
 	// Assert
 	refusal, ok := AsRefusal(err)
@@ -112,7 +112,7 @@ func TestCreateLeavesTheNameFreeAfterRefusingABadSuppliedName(t *testing.T) {
 	t.Setenv(PrefixEnv, "ABC")
 	t.Setenv(LegacyPrefixEnv, "")
 	repo := mainWorktree(t, f)
-	_, _ = f.verbs.Create(context.Background(), CreateSpec{originator: lifecycleconfig.OriginatorUserOrWorkspace, RepoDir: repo, Name: "ABC/Bad Name"})
+	_, _ = f.verbs.Create(context.Background(), madeBy(lifecycleconfig.OriginatorUserOrWorkspace, CreateSpec{RepoDir: repo, Name: "ABC/Bad Name"}))
 
 	// Act
 	claimed := f.verbs.(*verbs).names.claimed
@@ -176,7 +176,7 @@ func TestCreateRefusesASuppliedNameAnUnlandedWorkspaceHolds(t *testing.T) {
 			f.db.with(holder)
 
 			// Act
-			_, err := f.verbs.Create(context.Background(), CreateSpec{originator: lifecycleconfig.OriginatorUserOrWorkspace, RepoDir: mainWorktree(t, f), Name: "ramdisk-leak-investigation"})
+			_, err := f.verbs.Create(context.Background(), madeBy(lifecycleconfig.OriginatorUserOrWorkspace, CreateSpec{RepoDir: mainWorktree(t, f), Name: "ramdisk-leak-investigation"}))
 
 			// Assert
 			if tc.wantBuilt {
@@ -250,7 +250,7 @@ func TestCreateRetiresAClosedHolderWhoseWorkIsAllMerged(t *testing.T) {
 			f.db.with(holder)
 
 			// Act
-			_, err := f.verbs.Create(context.Background(), CreateSpec{originator: lifecycleconfig.OriginatorUserOrWorkspace, RepoDir: repoDir, Name: "ramdisk-investigation"})
+			_, err := f.verbs.Create(context.Background(), madeBy(lifecycleconfig.OriginatorUserOrWorkspace, CreateSpec{RepoDir: repoDir, Name: "ramdisk-investigation"}))
 
 			// Assert
 			if !tc.wantRetired {
@@ -301,7 +301,7 @@ func TestCreateBuildsAtTheDirectoryARetiredHolderLeft(t *testing.T) {
 	f.git.existingBranches = map[string]bool{"master": true}
 
 	// Act
-	record, err := f.verbs.Create(context.Background(), CreateSpec{originator: lifecycleconfig.OriginatorUserOrWorkspace, RepoDir: repoDir, Name: "ramdisk-investigation"})
+	record, err := f.verbs.Create(context.Background(), madeBy(lifecycleconfig.OriginatorUserOrWorkspace, CreateSpec{RepoDir: repoDir, Name: "ramdisk-investigation"}))
 
 	// Assert
 	if err != nil || record.Dir != derived {
@@ -331,7 +331,7 @@ func TestCreateFailsLoudlyWhenAClosedHoldersWorkCannotBeJudged(t *testing.T) {
 	f.git.ancestorErr = errors.New("git gone")
 
 	// Act
-	_, err := f.verbs.Create(context.Background(), CreateSpec{originator: lifecycleconfig.OriginatorUserOrWorkspace, RepoDir: repoDir, Name: "ramdisk-investigation"})
+	_, err := f.verbs.Create(context.Background(), madeBy(lifecycleconfig.OriginatorUserOrWorkspace, CreateSpec{RepoDir: repoDir, Name: "ramdisk-investigation"}))
 
 	// Assert
 	if err == nil || len(f.git.removedClean) != 0 || len(f.git.created) != 0 {
@@ -354,7 +354,7 @@ func TestCreateFailsLoudlyWhenTheHeldNameCheckCannotReadTheRegistry(t *testing.T
 	f.db.listWorkspacesErr = errors.New("database is locked")
 
 	// Act
-	_, err := f.verbs.Create(context.Background(), CreateSpec{originator: lifecycleconfig.OriginatorUserOrWorkspace, RepoDir: repoDir, Name: "ramdisk-leak-investigation"})
+	_, err := f.verbs.Create(context.Background(), madeBy(lifecycleconfig.OriginatorUserOrWorkspace, CreateSpec{RepoDir: repoDir, Name: "ramdisk-leak-investigation"}))
 
 	// Assert
 	if err == nil {
@@ -428,7 +428,7 @@ func TestCreateRefusesASuppliedNameWhoseBranchExistsUnheld(t *testing.T) {
 			}
 
 			// Act
-			_, err := f.verbs.Create(context.Background(), CreateSpec{originator: lifecycleconfig.OriginatorUserOrWorkspace, RepoDir: repo, Name: "ramdisk-leak-investigation"})
+			_, err := f.verbs.Create(context.Background(), madeBy(lifecycleconfig.OriginatorUserOrWorkspace, CreateSpec{RepoDir: repo, Name: "ramdisk-leak-investigation"}))
 
 			// Assert
 			if len(f.git.created) != 0 {

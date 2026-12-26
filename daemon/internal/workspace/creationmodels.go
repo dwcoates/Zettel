@@ -79,7 +79,7 @@ func (v *verbs) CreationCatalog(ctx context.Context, repoDir string) (CreationCa
 // checkCreateModel refuses a create whose requested model the creating login
 // does not know, before anything is named or built. A create naming no model
 // runs under the daemon's default and is never refused here.
-func (v *verbs) checkCreateModel(ctx context.Context, log dlog.Logger, spec CreateSpec, repoDir string) error {
+func (v *verbs) checkCreateModel(ctx context.Context, log dlog.Logger, spec createRun, repoDir string) error {
 	if spec.Model == "" {
 		return nil
 	}

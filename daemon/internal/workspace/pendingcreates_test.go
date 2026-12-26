@@ -364,7 +364,7 @@ func TestAnIdenticalRequestJoinsTheHeldCreate(t *testing.T) {
 
 	// Act
 	ticket := f.verbs.EnterCreate(again)
-	_, err := f.verbs.RunCreate(context.Background(), ticket)
+	_, err := ticket.Run(context.Background())
 
 	// Assert: joined, answered with the same create, no second naming call.
 	var wait *NetworkWaitError
@@ -389,7 +389,7 @@ func TestBothOpsOfAHeldCreateAreToldItWasCreated(t *testing.T) {
 	second := &recordingProgress{op: "op-2", ended: make(chan struct{})}
 	again := spec
 	again.Progress = second
-	f.verbs.RunCreate(context.Background(), f.verbs.EnterCreate(again))
+	f.verbs.EnterCreate(again).Run(context.Background())
 
 	// Act
 	f.network.restore()
@@ -425,7 +425,7 @@ func TestAnIdenticalRequestJoinsTheCreateInFlight(t *testing.T) {
 	ticket := f.verbs.EnterCreate(spec)
 	secondDone := make(chan outcome, 1)
 	go func() {
-		created, err := f.verbs.RunCreate(context.Background(), ticket)
+		created, err := ticket.Run(context.Background())
 		secondDone <- outcome{created, err}
 	}()
 	close(f.headless.release)
@@ -447,7 +447,7 @@ func TestAnIdenticalRequestJoinsTheCreateInFlight(t *testing.T) {
 }
 
 func TestDistinctRequestsAreDistinctCreates(t *testing.T) {
-	base := CreateSpec{originator: lifecycleconfig.OriginatorUserOrWorkspace, RepoDir: "/r", InitialPrompt: "fix the login bug"}
+	base := madeBy(lifecycleconfig.OriginatorUserOrWorkspace, CreateSpec{RepoDir: "/r", InitialPrompt: "fix the login bug"})
 	p1 := workspacestate.PriorityP1
 	tests := []struct {
 		name       string
@@ -531,7 +531,7 @@ func TestAHeldRequestSurvivesItsEncoding(t *testing.T) {
 
 func TestAHeldRequestKeepsItsReasonToStayOpen(t *testing.T) {
 	// Arrange
-	spec := CreateSpec{originator: lifecycleconfig.OriginatorUserOrWorkspace, RepoDir: "/r", InitialPrompt: "fix it", StaysOpen: "coordinates the rollout"}
+	spec := madeBy(lifecycleconfig.OriginatorUserOrWorkspace, CreateSpec{RepoDir: "/r", InitialPrompt: "fix it", StaysOpen: "coordinates the rollout"})
 
 	// Act
 	encoded, err := encodeHeldSpec(spec)
@@ -559,7 +559,7 @@ func TestAHeldRequestKeepsItsLandingTarget(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			spec := CreateSpec{originator: lifecycleconfig.OriginatorUserOrWorkspace, RepoDir: "/r", InitialPrompt: "fix it", Landing: tt.landing}
+			spec := madeBy(lifecycleconfig.OriginatorUserOrWorkspace, CreateSpec{RepoDir: "/r", InitialPrompt: "fix it", Landing: tt.landing})
 
 			// Act
 			encoded, err := encodeHeldSpec(spec)
@@ -670,7 +670,7 @@ func TestAHeldRequestFromBeforeOriginatorsResumesAsAUserOrWorkspaceCreate(t *tes
 	spec, err := decodeHeldSpec(encoded)
 
 	// Assert
-	if err != nil || spec.originator != lifecycleconfig.OriginatorUserOrWorkspace {
+	if err != nil || spec.Originator() != lifecycleconfig.OriginatorUserOrWorkspace {
 		t.Fatalf("decodeHeldSpec = %+v, %v; want a user_or_workspace create", spec, err)
 	}
 }
@@ -689,7 +689,7 @@ func TestAHeldRequestFromBeforeTheOwnerNoticeRetiredResumes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	want := CreateSpec{originator: lifecycleconfig.OriginatorUserOrWorkspace, RepoDir: "/r", InitialPrompt: "fix it", Parent: ptr(ids.WorkspaceID("owner"))}
+	want := madeBy(lifecycleconfig.OriginatorUserOrWorkspace, CreateSpec{RepoDir: "/r", InitialPrompt: "fix it", Parent: ptr(ids.WorkspaceID("owner"))})
 	if createKey(decoded) != createKey(want) {
 		t.Fatalf("decoded %+v, want %+v", decoded, want)
 	}
@@ -921,7 +921,7 @@ func TestAnIdenticalRequestJoinsTheCreateHeldForItsTurn(t *testing.T) {
 
 	// Act
 	ticket := f.verbs.EnterCreate(again)
-	_, err := f.verbs.RunCreate(context.Background(), ticket)
+	_, err := ticket.Run(context.Background())
 
 	// Assert: joined and told it waits for the turn, not the network.
 	var wait *RequesterTurnWaitError
@@ -1028,7 +1028,7 @@ func TestAHeldRequestKeepsItsBacklogFlagAndPlacement(t *testing.T) {
 
 func TestCreateKeyDistinguishesBackloggedEveryEffortAndEveryPlacement(t *testing.T) {
 	base := func() CreateSpec {
-		return CreateSpec{originator: lifecycleconfig.OriginatorUserOrWorkspace, RepoDir: "/r", InitialPrompt: "fix it"}
+		return madeBy(lifecycleconfig.OriginatorUserOrWorkspace, CreateSpec{RepoDir: "/r", InitialPrompt: "fix it"})
 	}
 	variants := map[string]func(*CreateSpec){
 		"plain":        func(*CreateSpec) {},
@@ -1191,7 +1191,7 @@ const saidCreatePanicked = "the create panicked: it was undone and answered fail
 // panickedCreate runs a standard create, under a supplied name, that panics
 // with createPanicValue at SEAM, while an identical request joins it from
 // inside its worktree step. It answers the fixture, the create's ticket, what
-// its RunCreate panicked with, and the joined ticket.
+// its run panicked with, and the joined ticket.
 func panickedCreate(t *testing.T, seam string) (*fixture, *CreateTicket, any, *CreateTicket) {
 	t.Helper()
 	f := newFixture(t)
@@ -1213,7 +1213,7 @@ func panickedCreate(t *testing.T, seam string) (*fixture, *CreateTicket, any, *C
 	ticket := f.verbs.EnterCreate(spec)
 	raised := func() (r any) {
 		defer func() { r = recover() }()
-		f.verbs.RunCreate(context.Background(), ticket)
+		ticket.Run(context.Background())
 		return nil
 	}()
 	return f, ticket, raised, joined
@@ -1229,7 +1229,7 @@ func TestACreateThatPanicsPanicsAgainWithItsValue(t *testing.T) {
 
 			// Assert.
 			if raised != createPanicValue {
-				t.Fatalf("RunCreate raised %v, want the create's own panic %q raised again", raised, createPanicValue)
+				t.Fatalf("the ticket's run raised %v, want the create's own panic %q raised again", raised, createPanicValue)
 			}
 		})
 	}
@@ -1297,15 +1297,15 @@ func TestACreateThatPanicsIsRecordedWithItsIdentityAndStack(t *testing.T) {
 
 func TestAJoinerOfACreateThatPanickedIsAnsweredFailed(t *testing.T) {
 	// Arrange.
-	f, _, _, joined := panickedCreate(t, seamRoster)
+	_, _, _, joined := panickedCreate(t, seamRoster)
 
 	// Act.
-	_, err := f.verbs.RunCreate(context.Background(), joined)
+	_, err := joined.Run(context.Background())
 
 	// Assert.
 	var panicked *CreatePanicError
 	if !joined.Joined() || !errors.As(err, &panicked) || panicked.Value != createPanicValue {
-		t.Fatalf("joined = %v, RunCreate = %v; want the joined create answered with its panic", joined.Joined(), err)
+		t.Fatalf("joined = %v, its run = %v; want the joined create answered with its panic", joined.Joined(), err)
 	}
 }
 
@@ -1330,7 +1330,7 @@ func TestATicketNamingNoPendingCreatePanics(t *testing.T) {
 	}{
 		{name: "its ID", use: func(ticket *CreateTicket) { _ = ticket.ID() }},
 		{name: "its run", use: func(ticket *CreateTicket) {
-			_, _ = (&verbs{}).RunCreate(context.Background(), ticket)
+			_, _ = ticket.Run(context.Background())
 		}},
 	}
 	for _, tt := range tests {
@@ -1354,8 +1354,8 @@ func TestATicketNamingNoPendingCreatePanics(t *testing.T) {
 // transcript resumes forking the same file, under a key no other create shares.
 func TestAHeldRequestKeepsItsTranscriptFork(t *testing.T) {
 	// Arrange
-	spec := CreateSpec{originator: lifecycleconfig.OriginatorUserOrWorkspace, RepoDir: "/r",
-		ForkTranscript: "/accounts/personal/projects/-w/vendor-old.jsonl"}
+	spec := madeBy(lifecycleconfig.OriginatorUserOrWorkspace, CreateSpec{RepoDir: "/r",
+		ForkTranscript: "/accounts/personal/projects/-w/vendor-old.jsonl"})
 
 	// Act
 	encoded, err := encodeHeldSpec(spec)

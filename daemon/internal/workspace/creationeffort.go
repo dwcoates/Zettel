@@ -29,7 +29,7 @@ const (
 //
 // It answers the model the effort was checked against, empty when none was
 // checked: the session must start under that very model (startModel).
-func (v *verbs) checkCreateEffort(ctx context.Context, log dlog.Logger, spec CreateSpec, repoDir string) (string, error) {
+func (v *verbs) checkCreateEffort(ctx context.Context, log dlog.Logger, spec createRun, repoDir string) (string, error) {
 	if spec.Effort == conversationv1.AgentEffortLevel_AGENT_EFFORT_LEVEL_UNSPECIFIED {
 		return "", nil
 	}
@@ -69,7 +69,7 @@ func (v *verbs) checkCreateEffort(ctx context.Context, log dlog.Logger, spec Cre
 // against. A fork with none recorded starts under whatever its transcript last
 // ran on, which need not take the effort. A fresh session records no choice it
 // was not given: it starts under the login's default, the model checked.
-func (s CreateSpec) startModel(checked string) string {
+func (s createRun) startModel(checked string) string {
 	if s.Model == "" && s.ForkFrom != nil {
 		return checked
 	}
@@ -80,7 +80,7 @@ func (s CreateSpec) startModel(checked string) string {
 // CONFIGDIR: the one SPEC names, else the forked workspace's, else the login's
 // default. It is empty for a fork whose conversation's model is not recorded.
 // FORKABLE is false for a fork of a workspace that holds no conversation.
-func (v *verbs) creationModel(ctx context.Context, spec CreateSpec, configDir string) (model string, forkable bool, err error) {
+func (v *verbs) creationModel(ctx context.Context, spec createRun, configDir string) (model string, forkable bool, err error) {
 	if spec.ForkFrom != nil {
 		source, err := readRecordedSession(ctx, v.deps.DB, *spec.ForkFrom)
 		if err != nil {

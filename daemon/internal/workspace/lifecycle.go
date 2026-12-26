@@ -85,7 +85,7 @@ func (v *verbs) readLifecycle(log dlog.Logger, repoDir string) (*repoconfigv1.Li
 // landing into TARGETDIR of the repository at REPODIR. An intake workspace
 // runs none: it does none of the repository's work,
 // only works out what a request is and hands it on (intake.go).
-func (v *verbs) creationStageOf(cfg *repoconfigv1.LifecycleConfig, spec CreateSpec, repoDir, targetDir string) creationStage {
+func (v *verbs) creationStageOf(cfg *repoconfigv1.LifecycleConfig, spec createRun, repoDir, targetDir string) creationStage {
 	if spec.Intake {
 		return creationStage{}
 	}
@@ -128,7 +128,7 @@ func (v *verbs) recordOrigin(ctx context.Context, log dlog.Logger, record worksp
 // runCreationScripts runs the stage's script hooks, in order, from the
 // repository's main checkout root, and answers the first failure as the
 // create's refusal. Prompt hooks are the initial prompt's (creationPrompts).
-func (v *verbs) runCreationScripts(ctx context.Context, log dlog.Logger, record workspacestate.Workspace, spec CreateSpec, stage creationStage) error {
+func (v *verbs) runCreationScripts(ctx context.Context, log dlog.Logger, record workspacestate.Workspace, spec createRun, stage creationStage) error {
 	env := lifecycleconfig.HookEnv(record.Dir, lifecycleconfig.StageCreation, spec.SlackThread)
 	for i, hook := range stage.hooks {
 		script := hook.GetScript()
@@ -163,7 +163,7 @@ func (v *verbs) runCreationScripts(ctx context.Context, log dlog.Logger, record 
 // as the text the initial prompt carries after its commission. A prompt
 // naming the originating thread of a workspace created for none fails the
 // create: the hook cannot be what its author wrote.
-func creationPrompts(log dlog.Logger, spec CreateSpec, stage creationStage) (string, error) {
+func creationPrompts(log dlog.Logger, spec createRun, stage creationStage) (string, error) {
 	var texts []string
 	for i, hook := range stage.hooks {
 		prompt := hook.GetPrompt()

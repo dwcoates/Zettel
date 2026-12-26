@@ -60,8 +60,8 @@ func LeadAgentOf(cfg *repoconfigv1.LeadAgent) LeadAgent {
 // (owner ruling, 2026-11-19), on MODEL, with no initial prompt. Its name and
 // branch are workspacestate.MergeQueueLeadName, which no other workspace may take
 // (IsStandingName).
-func leadSpec(repoDir string, model string) CreateSpec {
-	spec := NewCreateSpec(lifecycleconfig.OriginatorUserOrWorkspace)
+func leadSpec(repoDir string, model string) createRun {
+	spec := createRun{CreateSpec: NewCreateSpec(lifecycleconfig.OriginatorUserOrWorkspace)}
 	spec.RepoDir, spec.Name, spec.Model = repoDir, workspacestate.MergeQueueLeadName, model
 	spec.standing = true
 	return spec
@@ -77,7 +77,7 @@ func leadSpec(repoDir string, model string) CreateSpec {
 func (v *verbs) CreateLead(ctx context.Context, repoDir string, cfg *repoconfigv1.LeadAgent) (workspacestate.Workspace, error) {
 	spec := leadSpec(repoDir, LeadAgentOf(cfg).Model)
 	fields := dlog.Context{"repo": spec.RepoDir, "name": spec.Name, "model": spec.Model}
-	made, err := v.Create(ctx, spec)
+	made, err := v.startCreate(ctx, spec)
 	if err != nil {
 		v.deps.Log.Global().Error(opDeployChecks, "the standing lead could not be made", dlog.WithCause(fields, err))
 		return workspacestate.Workspace{}, fmt.Errorf("make the standing lead %q: %w", spec.Name, err)

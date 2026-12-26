@@ -21,8 +21,8 @@ const opBatchMediators = "daemon.workspace.batch_mediators"
 // batchMediatorSpec is the create of the mediator NAME of a batch of LEAD's queue in
 // the repository at REPODIR, on MODEL. It has no requester, so LEAD is told nothing of
 // its turns, and no prompt: its session starts for its first repair.
-func batchMediatorSpec(repoDir string, lead ids.WorkspaceID, name, model string) CreateSpec {
-	spec := NewCreateSpec(lifecycleconfig.OriginatorUserOrWorkspace)
+func batchMediatorSpec(repoDir string, lead ids.WorkspaceID, name, model string) createRun {
+	spec := createRun{CreateSpec: NewCreateSpec(lifecycleconfig.OriginatorUserOrWorkspace)}
 	spec.RepoDir, spec.Name, spec.Model = repoDir, name, model
 	spec.Parent = &lead
 	spec.Landing = &workspacestate.LandingChoice{}
@@ -35,7 +35,7 @@ func batchMediatorSpec(repoDir string, lead ids.WorkspaceID, name, model string)
 func (v *verbs) CreateBatchMediator(ctx context.Context, repoDir string, lead ids.WorkspaceID, name string, cfg *repoconfigv1.LeadAgent) (workspacestate.Workspace, error) {
 	agent := LeadAgentOf(cfg)
 	fields := dlog.Context{"repo": repoDir, "lead": string(lead), "name": name, "model": agent.Model}
-	made, err := v.Create(ctx, batchMediatorSpec(repoDir, lead, name, agent.Model))
+	made, err := v.startCreate(ctx, batchMediatorSpec(repoDir, lead, name, agent.Model))
 	if IsNameRefusal(err) {
 		v.deps.Log.Global().Info(opBatchMediators, "a batch's mediator cannot have the name chosen for it", dlog.WithCause(fields, err))
 		return workspacestate.Workspace{}, err
