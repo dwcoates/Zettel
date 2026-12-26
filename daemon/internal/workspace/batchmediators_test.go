@@ -7,8 +7,19 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/wsm"
 	conversationv1 "zettel/proto/conversation/v1"
 )
+
+// mergeQueueLead registers the workspace leading the merge queue of the repository at
+// REPO, which every mediator is a child of.
+func mergeQueueLead(t *testing.T, f *fixture, repo string) wsm.Workspace {
+	t.Helper()
+	lead := f.workspaceInRepo(t, "lead", repo)
+	lead.Leads = wsm.SpaceMergeQueue
+	f.db.workspaces[lead.ID] = lead
+	return lead
+}
 
 func TestABatchMediatorIsAnUnpromptedQuietChildOfTheLead(t *testing.T) {
 	// Act
@@ -17,6 +28,9 @@ func TestABatchMediatorIsAnUnpromptedQuietChildOfTheLead(t *testing.T) {
 	// Assert
 	if spec.RepoDir != "/repo" || spec.Name != "lisp-fixes" || spec.Model != "fable" || spec.InitialPrompt != "" || spec.OneShot {
 		t.Fatalf("spec = %+v, want an unprompted workspace on fable that never lands itself", spec)
+	}
+	if !spec.batchMediator {
+		t.Fatalf("spec = %+v, want the queue's own create, which its lead's space admits", spec)
 	}
 	if spec.Parent == nil || *spec.Parent != "lead" || spec.Requester != nil || spec.Landing == nil {
 		t.Fatalf("spec = %+v, want the lead's child, landing on the main branch, that nobody asked to follow", spec)
@@ -28,7 +42,7 @@ func TestCreateBatchMediatorPicksTheLeadsEffort(t *testing.T) {
 	f := newFixture(t)
 	f.db.modelCatalogs = map[string]*conversationv1.ModelCatalog{"/config": catalogOf("opus", "sonnet")}
 	repo := mainWorktree(t, f)
-	lead := f.workspaceInRepo(t, "lead", repo)
+	lead := mergeQueueLead(t, f, repo)
 
 	// Act
 	made, err := f.verbs.(*verbs).CreateBatchMediator(context.Background(), repo, lead.ID, "lisp-fixes", nil)
@@ -57,7 +71,7 @@ func TestABatchMediatorThatCannotBeMadeIsRecorded(t *testing.T) {
 	}{
 		{name: "a name that is no workspace's", repo: func(t *testing.T, f *fixture) string {
 			dir := mainWorktree(t, f)
-			f.workspaceInRepo(t, "lead", dir)
+			mergeQueueLead(t, f, dir)
 			return dir
 		}, as: "no such name!", level: "info",
 			message: "a batch's mediator cannot have the name chosen for it", named: true},

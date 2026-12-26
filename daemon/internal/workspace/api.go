@@ -169,6 +169,11 @@ type CreateSpec struct {
 	// the wire can make one: the naming rule refuses every other create that
 	// name (NameRuleReserved).
 	standing bool
+	// batchMediator is whether the create is the merge queue's own, of a
+	// batch's mediator (batchMediatorSpec): the one create that makes a child
+	// of the merge queue's lead. Settable only inside this package, so no
+	// request off the wire can file a workspace into the queue's space.
+	batchMediator bool
 	// Model is the model the session starts under, empty for the vendor's
 	// default.
 	Model string
