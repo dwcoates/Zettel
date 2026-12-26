@@ -120,6 +120,7 @@ Answers performance questions about Zettel from stored history: what a latency o
 
 ## Notes
 
+- **IMPORTANT NOTE: Before optimizing Zettel from a figure,** read what its repository's root `AGENTS.md`, "Performance lessons", says to read first.
 - **CRITICAL NOTE: Check the stored series before reaching for a profile.** In any performance investigation, step 1 comes first: it answers when and where in seconds, and a profile session costs CPU on a battery.
 - **CRITICAL NOTE: `CATALOG.md` is the one home of every metric.** Every change that adds or changes a metric updates it in the same change; NEVER land a metric without its row.
 - **IMPORTANT NOTE: Offer a metric, never add one unasked.** A missing metric is an offer at step 3; adding one is step 4 only on the user's word.

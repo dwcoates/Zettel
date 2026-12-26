@@ -25,7 +25,7 @@ How to post:
 - A result lands with the change it reports, or with the lead's next change.
 - Numbers come from the metrics store or from a named test run, with the date and the
   window. Say when a number was taken under different conditions.
-- When a result changes what `../README.md` says of the area, change that too.
+- When `../README.md` must change too is root `AGENTS.md`, "Performance lessons".
 
 A document named without a path stands in `docs/optimization/`.
 

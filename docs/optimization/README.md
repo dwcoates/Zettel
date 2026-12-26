@@ -3,7 +3,8 @@
 Read this first. The program began on 2026-12-23 to make Zettel's tests much cheaper
 and its running code faster. This page is as of 2026-12-26, 12:30. Results in full are
 under `scoreboard/`, one file for each area; the plan and the owner's rulings are in
-`PLAN.md`. Whoever changes a result changes it here too, in the same landing.
+`PLAN.md`. When to read and to update this page is root `AGENTS.md`, "Performance
+lessons".
 
 ## The whole result
 

@@ -767,6 +767,10 @@ coverage impact (always none).
     - General form: check a cut in the keys on the real tree, by what a named small file's key holds, never by what the declarations or a made-up package say.
     - Coverage impact: none; a file that reads what its key lacks is refused the read.
 
+## Before optimizing
+
+Read what root `AGENTS.md`, "Performance lessons", says to read first.
+
 ## Changes that LOOK faster and are refused
 
 - Skipping a test, or moving it behind a flag nobody sets: coverage loss.
