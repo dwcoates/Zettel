@@ -24,13 +24,22 @@ const SUBPATHS = [
   ["@bufbuild/protobuf", "dist/esm/index.js"],
 ];
 
-/** The aliases for the package whose directory is PACKAGE_URL (a file: URL ending in "/"). */
-export function protobufRuntimeAliases(packageUrl) {
-  if (!String(packageUrl).endsWith("/")) {
-    throw new Error(`protobuf-runtime-aliases: ${packageUrl} is no package directory URL`);
+/**
+ * The aliases for the package in whose top directory the module at MODULE_URL
+ * stands: the caller's own `import.meta.url`.
+ *
+ * A MODULE, NEVER ITS DIRECTORY. Every vitest config of a package calls this,
+ * and the test runner takes a directory a module names by `new URL(...)` for
+ * one it walks: while the callers named theirs, every test file was keyed on
+ * its whole package (2026-12-14 to 2026-12-26).
+ */
+export function protobufRuntimeAliases(moduleUrl) {
+  const url = String(moduleUrl);
+  if (!url.startsWith("file:") || url.endsWith("/")) {
+    throw new Error(`protobuf-runtime-aliases: ${url} is no module's own URL: pass import.meta.url`);
   }
   return SUBPATHS.map(([find, file]) => ({
     find,
-    replacement: fileURLToPath(new URL(`node_modules/@bufbuild/protobuf/${file}`, packageUrl)),
+    replacement: fileURLToPath(new URL(`node_modules/@bufbuild/protobuf/${file}`, url)),
   }));
 }
