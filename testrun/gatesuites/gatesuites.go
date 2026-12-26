@@ -138,6 +138,14 @@ var lispSuites = []string{"ert", "ert-rules", byteCompile, compiledModules, repo
 // bin/'s own, and proto.
 var protoScriptSuites = append(append([]string(nil), scriptHarnessSuites...), testrunSuite, shellcheck, repoScans, "proto")
 
+// daemonSuites is what a change to daemon/ selects.
+var daemonSuites = []string{"daemon", "e2e-kit", "e2e", repoScans, manifestsHarness}
+
+// daemonBuildSuites is what a change to the daemon's side of what
+// bin/build-frontend.sh puts into the daemon selects: daemon/'s own, and the
+// script's harness, which checks it.
+var daemonBuildSuites = append(append([]string(nil), daemonSuites...), "build-frontend-harness")
+
 // suiteRules is the mapping, most specific first: the FIRST rule that matches a
 // path decides it. Each entry answers "a change here can break what?".
 var suiteRules = []suiteRule{
@@ -190,7 +198,11 @@ var suiteRules = []suiteRule{
 	{Kind: matchSubtree, Path: "webapp/", Suites: []string{"webapp", "webapp-rules", "webapp-webkit", "build-frontend-harness", "e2e-kit", "e2e", repoScans, manifestsHarness}},
 	// The whole-module scans are their own suite; nothing else reads them.
 	{Kind: matchSubtree, Path: "daemon/reposcans/", Suites: []string{repoScans}},
-	{Kind: matchSubtree, Path: "daemon/", Suites: []string{"daemon", "e2e-kit", "e2e", repoScans, manifestsHarness}},
+	// THE DEPLOY CONFIG THE DAEMON'S BINARY CARRIES, AND THE CHECKOUT IT NAMES:
+	// only build-frontend-harness checks that the build script puts them there.
+	{Kind: matchSubtree, Path: "daemon/internal/builtconfig/", Suites: daemonBuildSuites},
+	{Kind: matchSubtree, Path: "daemon/internal/checkout/", Suites: daemonBuildSuites},
+	{Kind: matchSubtree, Path: "daemon/", Suites: daemonSuites},
 	// The sidecar's mocked vendor IS the shim's fake mode, built from this tree,
 	// and e2e-kit's scenario matrix reads its scenarios and its AGENTS.md.
 	{Kind: matchSubtree, Path: "agent-shim/claude/shim/", Suites: []string{"shim", "sidecar", "e2e-kit", "e2e", repoScans, shellcheck, manifestsHarness, personalValuesHarness}},
