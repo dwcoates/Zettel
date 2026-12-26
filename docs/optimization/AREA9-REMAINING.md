@@ -12,7 +12,7 @@ with its own.
 | --- | --- |
 | `app-open-timing`, queued 2026-12-25 | `perf-startup-and-services`, `sweeps-keep-their-day` |
 | `name-from-ready-process`, queued 2026-12-25 | `short-chats-skip-summary` |
-| `store-fewer-checkpoints` | `store-ledger-numbers`, and these documents |
+| `store-fewer-checkpoints`, queued 2026-12-25 | `store-ledger-numbers`, and these documents |
 | `perf-switching`: finishes and tests its branch, which `feed-page-tail-first` then lands | nothing |
 
 ## Free to start, in this order
