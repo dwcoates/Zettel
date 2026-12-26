@@ -132,18 +132,20 @@ func (w Watch[M]) Follow(ctx context.Context) error {
 		if w.Ended != nil {
 			w.Ended(end)
 		}
-		fields := dlog.Context{"watch": w.Name, "cause": end.Cause()}
 		switch {
 		case end.Served:
-			w.Log.Info(w.Operation, "{watch} ended; it is reopened on a fresh connection", fields)
+			w.Log.Info(w.Operation, "{watch} ended; it is reopened on a fresh connection",
+				dlog.Context{"watch": w.Name, "cause": end.Cause()})
 		case end.Answered:
-			w.Log.Debug(w.Operation, "{watch} was refused; it is reopened on a fresh connection", fields)
+			w.Log.Debug(w.Operation, "{watch} was refused; it is reopened on a fresh connection",
+				dlog.Context{"watch": w.Name, "cause": end.Cause()})
 		case shortage.Is(end.Err):
 			if retry.Wait(ctx, end.Err) != nil {
 				return nil
 			}
 		default:
-			w.Log.Error(w.Operation, "{watch} ended before the service served it; it is not reopened", fields)
+			w.Log.Error(w.Operation, "{watch} ended before the service served it; it is not reopened",
+				dlog.Context{"watch": w.Name, "cause": end.Cause()})
 			return fmt.Errorf("%w: %s", w.Unavailable, end.Cause())
 		}
 	}
