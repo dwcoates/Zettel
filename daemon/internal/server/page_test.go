@@ -93,7 +93,7 @@ func TestPageAttachStatesTheInstalledWebapp(t *testing.T) {
 func TestAPageIsNotAttachedWhenTheInstalledWebappCannotBeRead(t *testing.T) {
 	// Arrange.
 	log := dlog.NewTestLogger()
-	h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+	h := newHarness(t, logsInto(log))
 	h.Deployer.webappErr = errors.New("dist/index.html: no such file")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -1573,7 +1573,7 @@ func TestAPlannedCloseEndsAPageInOrder(t *testing.T) {
 func TestEndingThePageStreamsEndsEachPageInOrder(t *testing.T) {
 	// Arrange
 	log := dlog.NewTestLogger()
-	h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+	h := newHarness(t, logsInto(log))
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	stream := attachPageStream(t, h, ctx, "page-1")
@@ -1762,7 +1762,7 @@ func subscribePage(t *testing.T, ctx context.Context, h *harness, req *zettelv1.
 func TestAPageAttachingIsRecordedAtInfo(t *testing.T) {
 	// Arrange.
 	log := dlog.NewTestLogger()
-	h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+	h := newHarness(t, logsInto(log))
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 

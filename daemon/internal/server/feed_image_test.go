@@ -161,7 +161,7 @@ func TestOpenFeedImageOnAnUnknownWorkspaceIsRefused(t *testing.T) {
 func TestOpenFeedImageIsRecordedAtInfo(t *testing.T) {
 	// Arrange.
 	log := dlog.NewTestLogger()
-	h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+	h := newHarness(t, logsInto(log))
 
 	// Act.
 	if _, err := h.Client.OpenFeedImage(context.Background(), connect.NewRequest(drawnOpen("/feed-images/drawn"))); err != nil {

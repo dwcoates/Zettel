@@ -196,7 +196,7 @@ func TestCreateProjectAnswersTheVerbsRefusalsOnTheirArms(t *testing.T) {
 func TestCreateProjectSurfacesAFailureAsAnError(t *testing.T) {
 	// Arrange.
 	log := dlog.NewTestLogger()
-	h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+	h := newHarness(t, logsInto(log))
 	h.Verbs.createProjectErr = errors.New("disk I/O error")
 
 	// Act.

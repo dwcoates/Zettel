@@ -84,7 +84,7 @@ func TestClientLogRecordsAnUnreadableStallAndObservesNothing(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			log := dlog.NewTestLogger()
-			h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+			h := newHarness(t, logsInto(log))
 
 			// Act
 			if _, err := h.Client.ClientLog(context.Background(), webhostRecord(t, "webhost.stall", tt.timestamp, tt.ctx)); err != nil {
@@ -217,7 +217,7 @@ func TestClientLogRecordsAnUnreadableCensusAndObservesNothing(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			log := dlog.NewTestLogger()
-			h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+			h := newHarness(t, logsInto(log))
 
 			// Act
 			if _, err := h.Client.ClientLog(context.Background(), tt.req(t)); err != nil {
@@ -321,7 +321,7 @@ func TestClientLogRecordsAnUnreadablePageStallAndObservesNothing(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			log := dlog.NewTestLogger()
-			h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+			h := newHarness(t, logsInto(log))
 
 			// Act
 			if _, err := h.Client.ClientLog(context.Background(), workspaceRecord(t, "page.stall", tt.timestamp, tt.ctx)); err != nil {

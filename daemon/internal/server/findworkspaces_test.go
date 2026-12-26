@@ -431,7 +431,7 @@ func TestFindWorkspacesFailsAndRecordsAFailedRead(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			log := dlog.NewTestLogger()
-			h := findHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+			h := findHarness(t, logsInto(log))
 			tt.edit(h.DB)
 
 			// Act
@@ -600,7 +600,7 @@ func TestFindWorkspacesFailsAndRecordsAnUnreadableRoster(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			log := dlog.NewTestLogger()
-			h := findHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+			h := findHarness(t, logsInto(log))
 			tt.publish(h)
 
 			// Act
@@ -752,7 +752,7 @@ func TestFindWorkspacesByLoginRootMatchesTheLoginItsWorkspaceWouldName(t *testin
 func TestFindWorkspacesByAnUnknownLoginRootIsAnAnswer(t *testing.T) {
 	// Arrange
 	log := dlog.NewTestLogger()
-	h := loginHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+	h := loginHarness(t, logsInto(log))
 
 	// Act
 	resp, err := h.Client.FindWorkspaces(context.Background(), connect.NewRequest(&zettelv1.FindWorkspacesRequest{Login: loginRoot("/home/.claude-gone")}))
@@ -771,7 +771,7 @@ func TestFindWorkspacesByAnUnknownLoginRootIsAnAnswer(t *testing.T) {
 func TestFindWorkspacesByTheLoginOfAnUnknownWorkspaceIsAnAnswer(t *testing.T) {
 	// Arrange
 	log := dlog.NewTestLogger()
-	h := loginHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+	h := loginHarness(t, logsInto(log))
 
 	// Act
 	resp, err := h.Client.FindWorkspaces(context.Background(), connect.NewRequest(&zettelv1.FindWorkspacesRequest{

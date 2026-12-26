@@ -1054,7 +1054,7 @@ func TestSubmitPromptWhoseVerbFailsCodedKeepsTheCode(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange.
 			log := &recordingLogger{}
-			h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+			h := newHarness(t, logsInto(log))
 			h.Prompts.err = connect.NewError(tc.code, errors.New("the daemon is going away"))
 
 			// Act.

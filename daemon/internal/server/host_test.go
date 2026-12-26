@@ -1591,9 +1591,7 @@ func TestHostViewForAWorkspaceForgottenMeanwhileIsRecordedAtInfo(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange.
 			log := &recordingLogger{}
-			h := newHarness(t, func(d *Deps) {
-				d.Log = &fakeSurfaces{global: log, workspace: log}
-			})
+			h := newHarness(t, logsInto(log))
 			h.DB.workspaceReadErrs = tc.reads
 			surface := h.Server.(*server)
 

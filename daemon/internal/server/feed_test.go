@@ -509,7 +509,7 @@ func TestWatchFeedPushesTheClearedSelection(t *testing.T) {
 func TestOpenFeedRecordsTheOpenAtInfoWithItsDuration(t *testing.T) {
 	// Arrange.
 	log := dlog.NewTestLogger()
-	h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+	h := newHarness(t, logsInto(log))
 	h.Feed.page = page()
 	h.Feed.token = &zettelv1.FeedWatchToken{Value: "ft-1", Instance: string(testInstance)}
 

@@ -999,7 +999,7 @@ func TestReturnFeedToTailIsRecordedAtInfo(t *testing.T) {
 func TestReturnFeedToTailForAnUnknownWorkspaceIsAnError(t *testing.T) {
 	// Arrange.
 	log := dlog.NewTestLogger()
-	h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+	h := newHarness(t, logsInto(log))
 
 	// Act.
 	h.Server.Relay().ReturnFeedToTail("ws-nope")
@@ -1131,9 +1131,7 @@ func (h *harness) selectResponse(t *testing.T, row string) {
 func newLoggedHarness(t *testing.T) (*harness, *recordingLogger) {
 	t.Helper()
 	log := &recordingLogger{}
-	h := newHarness(t, func(deps *Deps) {
-		deps.Log = &fakeSurfaces{workspace: log, global: log}
-	})
+	h := newHarness(t, logsInto(log))
 	return h, log
 }
 

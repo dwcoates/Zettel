@@ -37,7 +37,7 @@ func slackForwardRequest(sentBy *workspacev1.WorkspaceRef) *zettelv1.SubmitPromp
 // with a registered sender, and records the logs in LOG.
 func forwardHarness(t *testing.T, log *dlog.TestLogger) (*harness, *workspacev1.WorkspaceRef) {
 	t.Helper()
-	h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+	h := newHarness(t, logsInto(log))
 	h.Prompts.outcome = prompthandler.Outcome{Recognition: prompthandler.RecognizedNone, Turn: "turn-7"}
 	return h, registerSender(h)
 }

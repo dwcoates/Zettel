@@ -140,7 +140,7 @@ func TestLocateWorkspaceFailsAndRecordsAFailedRead(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			log := dlog.NewTestLogger()
-			h := locateHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+			h := locateHarness(t, logsInto(log))
 			tt.edit(h)
 
 			// Act

@@ -100,6 +100,47 @@ type fakeSurfaces struct {
 	global dlog.Logger
 }
 
+// surfacesInto is the surfaces whose daemon-wide and workspace sinks are both
+// log: the one place that pairing is spelled.
+func surfacesInto(log dlog.Logger) *fakeSurfaces {
+	return &fakeSurfaces{global: log, workspace: log}
+}
+
+// logsInto wires a harness's daemon-wide and workspace records into log.
+func logsInto(log dlog.Logger) option {
+	return func(deps *Deps) { deps.Log = surfacesInto(log) }
+}
+
+func TestLogsIntoRecordsBothSinks(t *testing.T) {
+	tests := []struct {
+		name string
+		sink func(dlog.Surfaces) (dlog.Logger, error)
+	}{
+		{name: "the daemon-wide sink", sink: func(s dlog.Surfaces) (dlog.Logger, error) { return s.Global(), nil }},
+		{name: "a workspace's sink", sink: func(s dlog.Surfaces) (dlog.Logger, error) { return s.Workspace("/any") }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			log := dlog.NewTestLogger()
+			var deps Deps
+			logsInto(log)(&deps)
+
+			// Act
+			sink, err := tt.sink(deps.Log)
+			if err != nil {
+				t.Fatalf("sink: %v", err)
+			}
+			sink.Info("test.logs_into", "written", nil)
+
+			// Assert
+			if _, found := dlog.FindRecord(log.Records(), dlog.RecordQuery{Operation: "test.logs_into"}); !found {
+				t.Fatalf("records = %+v, want the one written", log.Records())
+			}
+		})
+	}
+}
+
 func (f *fakeSurfaces) Global() dlog.Logger {
 	if f.global != nil {
 		return f.global

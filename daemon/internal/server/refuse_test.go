@@ -577,7 +577,7 @@ func TestATypedStandingRefusalIsRecordedOnceAtInfo(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			// Arrange.
 			log := &recordingLogger{}
-			h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+			h := newHarness(t, logsInto(log))
 			h.Ownership.standing = test.standing
 
 			// Act.

@@ -351,7 +351,7 @@ func TestShutdownAnnouncedReachesAClientBeforeTheSurfaceCloses(t *testing.T) {
 func TestShutdownAnnouncedDoesNotWaitOnAStreamThatHasGone(t *testing.T) {
 	// Arrange.
 	log := dlog.NewTestLogger()
-	h := newHarness(t, func(d *Deps) { d.Log = &fakeSurfaces{global: log, workspace: log} })
+	h := newHarness(t, logsInto(log))
 	ctx, cancel := context.WithCancel(context.Background())
 	stream := dialEmacsDaemon(t, h, ctx, emacsDaemonRequest)
 	h.Server.DrainScheduled(&zettelv1.DaemonDrainScheduled{AtMs: 11})
@@ -1036,7 +1036,7 @@ func TestAnEmacsStreamOnTheCheckoutsElispIsToldSoFirst(t *testing.T) {
 func TestAnEmacsStreamOnOlderElispIsPushedOnlyTheReloadAndEnds(t *testing.T) {
 	// Arrange
 	log := dlog.NewTestLogger()
-	h := newHarness(t, func(d *Deps) { d.Log = &fakeSurfaces{global: log, workspace: log} })
+	h := newHarness(t, logsInto(log))
 	h.Deployer.staleElisp = map[string]bool{"older": true}
 	h.LoudFaults.Publish(standingFaults("f-1"))
 	ctx, cancel := context.WithTimeout(context.Background(), openBound)
@@ -1236,7 +1236,7 @@ func TestAPerWorkspaceWatchOnARefTheRegistryRefusesIsTransportClosed(t *testing.
 			t.Run(watch.rpc+" on "+tc.name, func(t *testing.T) {
 				// Arrange.
 				log := &recordingLogger{}
-				h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+				h := newHarness(t, logsInto(log))
 				ctx, cancel := context.WithTimeout(context.Background(), flushBound)
 				defer cancel()
 
@@ -1285,7 +1285,7 @@ func TestARefusedHandoverStreamNamesItsDaemon(t *testing.T) {
 			t.Run(watch.rpc+" "+tc.name, func(t *testing.T) {
 				// Arrange.
 				log := &recordingLogger{}
-				h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+				h := newHarness(t, logsInto(log))
 				h.Ownership.standing = tc.standing
 				h.IncumbentAddress = tc.incumbent
 				ctx, cancel := context.WithCancel(context.Background())
@@ -1621,9 +1621,7 @@ func TestTheLastHostStreamClosingAwaitsThePageAfresh(t *testing.T) {
 func TestReportPageUnloadingIsRecordedWithTheHops(t *testing.T) {
 	// Arrange.
 	log := &recordingLogger{}
-	h := newHarness(t, func(deps *Deps) {
-		deps.Log = &fakeSurfaces{global: log, workspace: log}
-	})
+	h := newHarness(t, logsInto(log))
 
 	// Act.
 	reportPageUnloading(t, h)
@@ -1769,7 +1767,7 @@ func (l *participantRecords) awaitEdge(t *testing.T, stream string) logRecord {
 func movingHarness(t *testing.T) (*harness, *participantRecords) {
 	t.Helper()
 	log := &participantRecords{}
-	h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+	h := newHarness(t, logsInto(log))
 	return h, log
 }
 
@@ -1925,7 +1923,7 @@ func TestANotVisibleWorkspacesClosedStreamsAreNoSeveredHop(t *testing.T) {
 func TestWatchWebWorkspaceRefusesAWorkspaceThatIsNotVisible(t *testing.T) {
 	// Arrange
 	log := &recordingLogger{}
-	h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+	h := newHarness(t, logsInto(log))
 	h.Sidebar.setVisibility(testWorkspaceID, wsm.NotVisible)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -2478,9 +2476,7 @@ func TestReportPageStateRefusesAnUnknownWorkspace(t *testing.T) {
 func TestReportPageStateRecordsTheLoadAndItsReason(t *testing.T) {
 	// Arrange.
 	log := &recordingLogger{}
-	h := newHarness(t, func(deps *Deps) {
-		deps.Log = &fakeSurfaces{global: log, workspace: log}
-	})
+	h := newHarness(t, logsInto(log))
 	holdHostStream(t, h)
 
 	// Act.
@@ -2575,9 +2571,7 @@ func TestAnEditorsLastHostStreamClosingForgetsOnlyItsOwnPage(t *testing.T) {
 func TestAPageReportFromAnEditorWithNoHostStreamOfItsOwnSetsNothing(t *testing.T) {
 	// Arrange.
 	log := &recordingLogger{}
-	h := newHarness(t, func(deps *Deps) {
-		deps.Log = &fakeSurfaces{global: log, workspace: log}
-	})
+	h := newHarness(t, logsInto(log))
 	holdEditorHostStream(t, h, editorNamed("main"))
 
 	// Act.
@@ -2680,9 +2674,7 @@ func TestAPageReportWithNoHostStreamStandingSetsNothing(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange.
 			log := &recordingLogger{}
-			h := newHarness(t, func(deps *Deps) {
-				deps.Log = &fakeSurfaces{global: log, workspace: log}
-			})
+			h := newHarness(t, logsInto(log))
 			if tt.closed {
 				ctx, cancel := context.WithCancel(context.Background())
 				openHostStream(t, h, ctx)

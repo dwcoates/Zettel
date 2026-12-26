@@ -1386,7 +1386,7 @@ func TestInterruptWithoutRollingBackNeverTakesBackAHeldPrompt(t *testing.T) {
 func TestInterruptRollingBackFailsWhenTheHeldRollbackFails(t *testing.T) {
 	// Arrange.
 	log := dlog.NewTestLogger()
-	h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+	h := newHarness(t, logsInto(log))
 	seedUnanswered(h)
 	h.Queue.heldRollBackErr = errors.New("holds unreadable")
 

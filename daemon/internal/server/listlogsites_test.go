@@ -205,7 +205,7 @@ func TestListLogSitesFailsWhenTheTallyFails(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			log := dlog.NewTestLogger()
-			h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+			h := newHarness(t, logsInto(log))
 			h.LogSites.answer, h.LogSites.err = tt.answer, tt.err
 
 			// Act

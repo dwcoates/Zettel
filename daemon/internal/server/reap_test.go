@@ -99,7 +99,7 @@ func TestAReapAnswerTheContractDoesNotDrawIsRefused(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			// Arrange.
 			log := dlog.NewTestLogger()
-			h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+			h := newHarness(t, logsInto(log))
 			h.Resources.reap = resp
 
 			// Act.

@@ -320,7 +320,7 @@ func TestEntryPointCarriesTheSeededSidebarTextScale(t *testing.T) {
 func TestEntryPointWithoutAnHTMLTagIsRefused(t *testing.T) {
 	// Arrange.
 	log := &recordingLogger{}
-	h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+	h := newHarness(t, logsInto(log))
 	if err := os.WriteFile(filepath.Join(h.WebappDist, entryPoint), []byte("<title>no root</title>"), 0o644); err != nil {
 		t.Fatalf("rewrite the entry point: %v", err)
 	}
@@ -376,7 +376,7 @@ func TestPageLoadAssetsAreRecordedAtTheirLevels(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange.
 			log := dlog.NewTestLogger()
-			h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+			h := newHarness(t, logsInto(log))
 			if tt.write != "" {
 				target := filepath.Join(h.WebappDist, tt.write)
 				if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
@@ -433,7 +433,7 @@ func TestAnAssetCutBeforeItsEndIsRecorded(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange.
 			log := dlog.NewTestLogger()
-			h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+			h := newHarness(t, logsInto(log))
 			target := filepath.Join(h.WebappDist, "assets/app-1.js")
 			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 				t.Fatalf("make the asset's directory: %v", err)
