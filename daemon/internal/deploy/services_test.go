@@ -1202,6 +1202,51 @@ func TestEnsureCurrentAsksTheServiceManagerOncePerService(t *testing.T) {
 	}
 }
 
+// TestAStaleSidecarIsLookedAtAgainBeforeItsRestart pins the boot's second half,
+// which runs after the store's: what the manager said of the sidecar in the
+// first half may be old by then.
+func TestAStaleSidecarIsLookedAtAgainBeforeItsRestart(t *testing.T) {
+	refused := errors.New("launchctl refused")
+	for _, tc := range []struct {
+		name string
+		// between is what happens after the first half found the sidecar running.
+		between func(h *restarterHarness)
+		want    error
+		record  string
+	}{
+		{name: "its process went away", between: func(h *restarterHarness) {
+			h.alive[20] = false
+			h.services.pid[SidecarLabel] = 0
+		}},
+		{name: "the manager cannot be asked", between: func(h *restarterHarness) {
+			h.services.statusErr = refused
+		}, want: refused, record: "could not read a service's service-manager state to judge its build"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange: the sidecar runs an older build than the installed one.
+			h := newRestarter(t)
+			h.running(t, StoreLabel, buildreport.ServiceStore, 10, "new store", "new store")
+			h.running(t, SidecarLabel, buildreport.ServiceSidecar, 20, "old sidecar", "new sidecar")
+			second, err := h.r.EnsureStoreCurrent(context.Background())
+			if err != nil {
+				t.Fatalf("EnsureStoreCurrent: %v", err)
+			}
+			tc.between(h)
+
+			// Act
+			err = second(context.Background())
+
+			// Assert
+			if !errors.Is(err, tc.want) || len(h.acts()) != 0 {
+				t.Fatalf("the sidecar's half = %v, acts %v; want %v and nothing touched", err, h.acts(), tc.want)
+			}
+			if tc.record != "" && !loggedTo(h.log, "error", tc.record) {
+				t.Fatalf("records = %+v, want %q at ERROR", h.log.Records(), tc.record)
+			}
+		})
+	}
+}
+
 // TestEnsureCurrentReadsTheHashRememberedOfAnInstalledBuild pins the boot's
 // other cost: an installed binary the running service hashed is not hashed again.
 func TestEnsureCurrentReadsTheHashRememberedOfAnInstalledBuild(t *testing.T) {

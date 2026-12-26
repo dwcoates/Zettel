@@ -561,7 +561,7 @@ func (r *Restarter) EnsureStandaloneCurrent(ctx context.Context, s Standalone) e
 	if err != nil {
 		return err
 	}
-	stale, err := r.runningStale(held, s.Component, s.Label, s.Service)
+	stale, err := r.runningStale(ctx, held, s.Component, s.Label, s.Service)
 	if err != nil {
 		return err
 	}
@@ -703,7 +703,7 @@ func (r *Restarter) EnsureStoreCurrent(ctx context.Context) (func(context.Contex
 	if err != nil {
 		return nil, err
 	}
-	storeStale, err := r.runningStale(store, ComponentStore, StoreLabel, buildreport.ServiceStore)
+	storeStale, err := r.runningStale(ctx, store, ComponentStore, StoreLabel, buildreport.ServiceStore)
 	if err != nil {
 		return nil, err
 	}
@@ -751,7 +751,7 @@ func (r *Restarter) storeOffItsHolder(ctx context.Context) (bool, error) {
 // judged and, when stale, the sidecar restarted alone. HELD is how the first
 // half found it.
 func (r *Restarter) ensureSidecarCurrent(ctx context.Context, held loaded) error {
-	sidecarStale, err := r.runningStale(held, ComponentSidecar, SidecarLabel, buildreport.ServiceSidecar)
+	sidecarStale, err := r.runningStale(ctx, held, ComponentSidecar, SidecarLabel, buildreport.ServiceSidecar)
 	if err != nil {
 		return err
 	}
@@ -765,10 +765,14 @@ func (r *Restarter) ensureSidecarCurrent(ctx context.Context, held loaded) error
 
 // runningStale answers whether the service the manager runs under label is
 // running a build other than the one installed for it. HELD is what
-// ensureLoaded found of it, so the manager is asked once per service: one it
-// ran no process for then starts from the installed build whenever it starts,
-// and one that ran is judged by its report, never by its pid.
-func (r *Restarter) runningStale(held loaded, component Component, label, service string) (bool, error) {
+// ensureLoaded found of it, so a service found current costs the manager one
+// question: one it ran no process for then starts from the installed build
+// whenever it starts, and one that ran is judged by its report.
+//
+// ONE FOUND STALE IS LOOKED AT AGAIN, since HELD may be old by now: the sidecar
+// is judged after the boot's gate opened. A service whose process went away
+// since is starting from the installed build, and is not restarted over it.
+func (r *Restarter) runningStale(ctx context.Context, held loaded, component Component, label, service string) (bool, error) {
 	fields := dlog.Context{"label": label, "service": service}
 	if held.started {
 		r.Log.Debug(opServices, "the service was just started from the installed build", fields)
@@ -788,7 +792,19 @@ func (r *Restarter) runningStale(held loaded, component Component, label, servic
 	if alive == nil {
 		alive = processAlive
 	}
-	return serviceStaleness{reportDir: r.ReportDir, alive: alive, log: r.Log, op: opServices}.stale(component, service, fresh), nil
+	if !(serviceStaleness{reportDir: r.ReportDir, alive: alive, log: r.Log, op: opServices}).stale(component, service, fresh) {
+		return false, nil
+	}
+	_, pid, err := r.Services.Status(ctx, label)
+	if err != nil {
+		r.failed(logsite.Msg("could not read a service's service-manager state to judge its build"), fields, err)
+		return false, fmt.Errorf("deploy: read %s: %w", label, err)
+	}
+	if pid == 0 {
+		r.Log.Debug(opServices, "the service's process went away since it was found; it starts from the installed build", fields)
+		return false, nil
+	}
+	return true, nil
 }
 
 // ensureLoaded starts label from its installed definition when the service
