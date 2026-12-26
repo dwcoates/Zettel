@@ -2901,6 +2901,27 @@ plain Emacs, with only the packages Zettel uses.
 - `init.el` loads the shell environment, the packages, the defaults, the
   person's `config.el` and `custom.el` (`lisp/user-config.el`), and Zettel,
   in that order.
+  - It runs uncompiled and holds that order alone; the defaults are in
+    `zettel-defaults.el`.
+  - Emacs collects no garbage until the defaults are loaded. The limit it found
+    is put back before the person's files, which may save and restore it.
+- **What every start repeats is prepared ahead** (`zettel-prepare.el`, in a
+  child Emacs), into `emacs/prepared/` under the home, and a start takes it
+  from there (`zettel-prepared.el`). Why, and what each part saves, is
+  `docs/optimization/ZETTEL-EMACS-INIT.md`.
+  - The installer prepares (`emacs_packages`, so `zettel-emacs-refresh` too),
+    and so does an editor that started with nothing prepared for it, at its
+    first pause (`zettel-after-start.el`).
+  - A start runs what was prepared only when the hash of every file it was made
+    from is the hash of the files standing there. Otherwise it runs from the
+    sources, so an edit under `emacs/` needs no step of its own.
+  - A new file that a start loads with `zettel-prepared-load` is named in
+    `zettel-prepare-sources`. What else a prepared start follows from goes in
+    `zettel-prepare--inputs`.
+  - A package the defaults start using has a `zettel-prepared-load-ahead` before
+    it, after every variable the package reads as it loads.
+  - The libraries load as bytecode, and their native code goes in at the first
+    pause, over the functions nothing changed since.
 - `bin/zettel-emacs` starts the person's own init directory instead when
   `config/init-directory` under the home names one.
 - Given no arguments, `bin/zettel-emacs` also starts the daemon beside Emacs, so

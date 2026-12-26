@@ -305,6 +305,16 @@
       }
     },
     {
+      "id": "shell-environment",
+      "kind": "env_file",
+      "why": "Emacs and the daemon run with what your shell profile sets, which macOS gives no app it opens",
+      "profile": "run",
+      "platforms": [
+        "darwin",
+        "linux"
+      ]
+    },
+    {
       "id": "emacs-packages",
       "kind": "emacs_packages",
       "why": "Zettel Emacs runs on these packages, each at a pinned commit and in Zettel's own home, sharing nothing with another Emacs of yours",
@@ -314,16 +324,6 @@
         "linux"
       ],
       "manifest": "emacs/packages.json"
-    },
-    {
-      "id": "shell-environment",
-      "kind": "env_file",
-      "why": "Emacs and the daemon run with what your shell profile sets, which macOS gives no app it opens",
-      "profile": "run",
-      "platforms": [
-        "darwin",
-        "linux"
-      ]
     },
     {
       "id": "curl",

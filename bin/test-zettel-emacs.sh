@@ -255,7 +255,7 @@ EOF
 # is what loads init.el, `(load init)' when it is not given.
 run_init() {
   local emacs; emacs="$(command -v emacs)" || { fail "no emacs on PATH ($PATH)"; return 1; }
-  run ZETTEL_STATE_DIR="$HOME_DIR/state" "$emacs" -Q --batch --init-directory "$CHECKOUT/emacs" \
+  run ZETTEL_STATE_DIR="$HOME_DIR/state" "$emacs" --batch --init-directory "$CHECKOUT/emacs" \
     --load "$CHECKOUT/emacs/early-init.el" --eval "(defconst init \"$CHECKOUT/emacs/init.el\")" --eval "${1:-(load init)}" \
     --eval '(message "WROTE %s %s" user-emacs-directory custom-file)'
 }
@@ -295,6 +295,109 @@ test_init_stops_when_a_package_of_zettels_is_not_installed() {
   if [ "$RC" -ne 0 ] && grep -q "the package stand-in, named by .* is not installed" <<<"$OUT" && ! grep -q "^AT zettel" <<<"$OUT"; then
     pass "a package of Zettel's that is not installed stops the start, by name"
   else fail "package missing" "rc=$RC" "$OUT"; fi
+}
+
+test_a_start_that_stops_still_says_the_index_could_not_be_read() {
+  init_case; rm -r "$HOME_DIR/emacs/packages/stand-in"
+  mkdir -p "$HOME_DIR/emacs/prepared"; echo "(:directory" >"$HOME_DIR/emacs/prepared/index.el"
+  run_init
+  if [ "$RC" -ne 0 ] && grep -q "the package stand-in, named by .* is not installed" <<<"$OUT" \
+    && grep -q "what was prepared for this start could not be read: .*prepared/index.el: End of file during parsing" <<<"$OUT"; then
+    pass "a start that stops partway still says that its index could not be read"
+  else fail "stopped start's index" "rc=$RC" "$OUT"; fi
+}
+
+test_init_puts_back_when_emacs_collects_its_garbage() {
+  local config want bad=""
+  while IFS='|' read -r config want; do
+    init_case; echo "$config" >"$HOME_DIR/config/config.el"
+    run_init "(progn (setq gc-cons-threshold 900001) (load init) (message \"LIMIT %s\" gc-cons-threshold))"
+    [ "$RC" -eq 0 ] && has "LIMIT $want" || bad="$bad [$config: rc=$RC $OUT]"
+  done <<'CASES'
+|900001
+(setq gc-cons-threshold 700002)|700002
+(setq gc-cons-threshold (* 256 1024 1024))|268435456
+(defvar found gc-cons-threshold) (setq gc-cons-threshold most-positive-fixnum) (add-hook 'after-load-functions (lambda (_) (setq gc-cons-threshold found)))|900001
+CASES
+  if [ -z "$bad" ]; then pass "the start puts back when Emacs collects garbage, or leaves what the user set"; else fail "collect limit" "$bad"; fi
+}
+
+# prepared_case: an init_case with a library to load, which advises a primitive,
+# and a theme with a macro to expand, prepared as the installer does. Sets
+# PREPARE_RC and PREPARE_OUT.
+prepared_case() {
+  init_case
+  local dir="$HOME_DIR/emacs/packages" emacs; emacs="$(command -v emacs)" || { fail "no emacs on PATH ($PATH)"; return 1; }
+  mkdir -p "$dir/doom-themes/themes"
+  echo '{"packages": [{"name": "stand-in"}, {"name": "doom-themes"}]}' >"$CHECKOUT/emacs/packages.json"
+  rm "$dir/stand-in/doom-tomorrow-night-theme.el"
+  echo "(add-to-list 'custom-theme-load-path (expand-file-name \"themes/\" (file-name-directory load-file-name)))" >"$dir/doom-themes/doom-themes-autoloads.el"
+  echo ";;; -*- lexical-binding: t -*-" >"$dir/doom-themes/doom-themes-base.el"
+  # shellcheck disable=SC2016 # Lisp's own quotes
+  echo ';;; -*- lexical-binding: t -*-
+(defvar doom-themes--faces nil)
+(defun doom-ref (_face))
+(defmacro def-doom-theme (name) `(progn (deftheme ,name) (provide-theme (quote ,name))))
+(provide (quote doom-themes))' >"$dir/doom-themes/doom-themes.el"
+  echo ";;; -*- lexical-binding: t -*-
+(require 'doom-themes)
+(message \"AT the theme's %s\" (file-name-extension load-file-name))
+(def-doom-theme doom-tomorrow-night)" >"$dir/doom-themes/themes/doom-tomorrow-night-theme.el"
+  cat >>"$dir/stand-in/stand-in-autoloads.el" <<'EOF'
+(fmakunbound 'evil-mode)
+(autoload 'evil-mode "zt-evil")
+EOF
+  echo ";;; -*- lexical-binding: t -*-
+(defun evil-mode (&rest _))
+(advice-add 'select-window :before #'ignore)
+(provide 'zt-evil)" >"$dir/stand-in/zt-evil.el"
+  # Compiling the stub takes the compiler on the harness's own PATH.
+  printf '("PATH=%s" "SHELL_SAYS=hi")\n' "$PATH" >"$HOME_DIR/state/env"
+  run "$emacs" -Q --batch -f batch-byte-compile "$dir/stand-in/zt-evil.el" "$dir/doom-themes/doom-themes.el"
+  # shellcheck source=lib-emacs.sh disable=SC2016 # the inner shell's own variables
+  run bash -c '. "$1/bin/lib-home.sh"; . "$1/bin/lib-emacs.sh"; emacs_start "$2" "$1" zettel-prepare-command' - "$CHECKOUT" "$emacs"
+  PREPARE_RC="$RC"; PREPARE_OUT="$OUT"
+}
+
+# PREPARED_INIT: init.el, then whether the start was prepared, whether it loaded
+# the library ahead, and whether the primitive the library advises has its stub,
+# which an Emacs without native code never needs.
+PREPARED_INIT='(progn (load init)
+  (message "PREPARED %s, ahead %s, stub %s" (and zettel-prepared--index t)
+           (and (seq-some (lambda (library) (string-suffix-p "/zt-evil.elc" (car library))) zettel-prepared--bytecode) t)
+           (or (not (native-comp-available-p)) (and (gethash (quote select-window) comp-installed-trampolines-h) t))))'
+
+test_a_prepared_start_loads_the_same_in_the_same_order() {
+  prepared_case; run_init "$PREPARED_INIT"
+  if [ "$PREPARE_RC" -eq 0 ] && [ "$RC" -eq 0 ] && has "PREPARED t, ahead t, stub t" && [ "$(grep '^AT' <<<"$OUT")" = "AT packages, SHELL_SAYS=hi
+AT a package of mine
+AT the theme's elc
+AT config.el, theme (doom-tomorrow-night)
+AT custom.el
+AT zettel, leader M-SPC SPC" ]; then pass "a prepared start runs what was prepared, in the order init.el gives"; else fail "prepared start" "prepare rc=$PREPARE_RC" "$PREPARE_OUT" "rc=$RC" "$OUT"; fi
+}
+
+# Each change is one a prepared start would otherwise run without.
+test_a_start_never_runs_what_was_prepared_from_other_files() {
+  local change want bad="" kept
+  prepared_case; [ "$PREPARE_RC" -eq 0 ] || { fail "stale start" "prepare rc=$PREPARE_RC" "$PREPARE_OUT"; return; }
+  kept="$TMP/kept"; cp -R "$CHECKOUT/.." "$kept"
+  while IFS='|' read -r change want; do
+    (cd "$CHECKOUT/.." && eval "$change")
+    # From its sources, Emacs would compile the stub itself, which is not at stake.
+    run_init "(let ((native-comp-enable-subr-trampolines nil)) $PREPARED_INIT)"
+    { [ "$RC" -eq 0 ] && grep -q "^PREPARED nil, ahead nil" <<<"$OUT" && has "$want"; } || bad="$bad [$change: rc=$RC $OUT]"
+    rm -r "$CHECKOUT" "$HOME_DIR"; cp -R "$kept/the checkout" "$CHECKOUT"; cp -R "$kept/the home" "$HOME_DIR"
+  done <<'CASES'
+echo '(message "AT new defaults")' >>"the checkout/emacs/zettel-defaults.el"|AT new defaults
+echo '(message "AT new keys")' >>"the checkout/lisp/keys.el"|AT new keys
+echo '(message "AT new autoloads")' >>"the home/emacs/packages/stand-in/stand-in-autoloads.el"|AT new autoloads
+echo '(message "AT new theme")' >>"the home/emacs/packages/doom-themes/themes/doom-tomorrow-night-theme.el"|AT new theme
+mkdir "the home/emacs/packages/stand-in/.git"; echo another >"the home/emacs/packages/stand-in/.git/zettel-built"|AT the theme's el
+rm "the home/emacs/prepared/"*/keys.elc|AT the theme's el
+rm "the home/config/packages.json"|AT the theme's el
+CASES
+  if [ -z "$bad" ]; then pass "a start whose files changed runs the files, never what was prepared from others"; else fail "stale start" "$bad"; fi
 }
 
 # ---- the app's starter, which only macOS compiles ----

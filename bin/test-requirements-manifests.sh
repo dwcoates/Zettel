@@ -165,7 +165,7 @@ test_every_shipped_skill_has_one_availability_row() {
 test_the_module_installs_every_tool_before_what_is_built_with_it() {
   local ids bad="" pair
   ids="$(/bin/bash "$RUNNER" list | cut -f1)"
-  for pair in go:protoc-gen-go go:socket-holder-daemon go:service-watcher node:service-watcher cmake:emacs-packages emacs:emacs-packages emacs:shell-environment; do
+  for pair in go:protoc-gen-go go:socket-holder-daemon go:service-watcher node:service-watcher cmake:emacs-packages emacs:emacs-packages emacs:shell-environment shell-environment:emacs-packages; do
     [ "$(grep -nx "${pair%%:*}" <<<"$ids" | cut -d: -f1)" -lt "$(grep -nx "${pair#*:}" <<<"$ids" | cut -d: -f1)" ] || bad="$bad $pair"
   done
   if [ "$(uname)" = Darwin ]; then

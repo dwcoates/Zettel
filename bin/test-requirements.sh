@@ -1231,7 +1231,8 @@ users_packages() { mkdir -p "$Z/config"; printf '{"packages": [%s]}\n' "$1" >"$Z
 # packages_case: a case whose own manifest names `top`, which needs `base`, and
 # `base`, which has a native module. Its Emacs is on PATH, and its git, cmake
 # and make are stubs. The emacs stub records a compile with its arguments and
-# writes what it compiled (STUB_COMPILE_EXIT fails it).
+# writes what it compiled (STUB_COMPILE_EXIT fails it), and records and does the
+# same for the start it prepares (STUB_PREPARE_EXIT, and STUB_CHECK_EXIT the check).
 packages_case() {
   new_case; manifest "[$PACKAGES_ENTRY]"
   mkdir -p "$CASE/module/emacs"
@@ -1252,7 +1253,23 @@ case "$1" in
 esac'
   cat >"$CASE/stubs/emacs" <<'EOF'
 #!/bin/bash
-[ "$1 $3 $4" = "--init-directory -Q --batch" ] && [ "$2" = "$Z/emacs" ] || { echo "stub emacs: $*" >&2; exit 9; }
+[ "$1" = --init-directory ] && [ "$2" = "$Z/emacs" ] || { echo "stub emacs: $*" >&2; exit 9; }
+if [ "$3" = --batch ]; then
+  module="$(cd "$STUB_DIR/../module" && pwd -P)"
+  [ "$4 $5 $6 $7 $8" = "--load $module/emacs/early-init.el --load $module/emacs/zettel-prepare.el --eval" ] || { echo "stub emacs: $*" >&2; exit 9; }
+  case "$9" in
+    "(zettel-prepare-check-command)")
+      [ -z "${STUB_CHECK_EXIT:-}" ] || { echo "the start is unreadable"; exit "$STUB_CHECK_EXIT"; }
+      echo "a word of the site's"; [ -e "$Z/emacs/prepared" ] && printf prepared || printf 'not prepared' ;;
+    "(zettel-prepare-command)")
+      echo prepare >>"$STUB_DIR/../transcript"
+      [ -z "${STUB_PREPARE_EXIT:-}" ] || { echo "the start is broken"; exit "$STUB_PREPARE_EXIT"; }
+      : >"$Z/emacs/prepared" ;;
+    *) echo "stub emacs: $*" >&2; exit 9 ;;
+  esac
+  exit 0
+fi
+[ "$3 $4" = "-Q --batch" ] || { echo "stub emacs: $*" >&2; exit 9; }
 shift 4
 if [ "$1" = --eval ]; then printf '30.2 %s' "${STUB_EMACS_BUILD:-abc}"; exit 0; fi
 printf 'compile' >>"$STUB_DIR/../transcript"
@@ -1275,11 +1292,12 @@ test_install_clones_and_compiles_each_package_after_what_it_needs() {
   if [ "$RC" -eq 0 ] && ran "git -C $p/base fetch -q --depth 1 https://example.test/base.git $C2" \
      && [ "$(grep '^compile' "$CASE/transcript")" = "compile [base] [$p/base] [*.el]
 compile [top] [$p/top/lisp] [a.el m/*.el] [$p/base]" ] \
+     && [ "$(grep -E '^(compile|prepare)' "$CASE/transcript" | tail -1)" = prepare ] \
      && [ -f "$p/base/base-module.so" ] && [ "$(readlink "$Z/checkout")" = "$module" ]; then
     : >"$CASE/transcript"
     run install
-    if [ "$RC" -eq 0 ] && has "ok          emacs-packages: 2 packages in $p" && ! grep -qE '^compile|fetch|make' "$CASE/transcript"; then
-      pass "install clones, builds and compiles each package after what it needs, and does none of it twice"
+    if [ "$RC" -eq 0 ] && has "ok          emacs-packages: 2 packages in $p" && ! grep -qE '^compile|^prepare|fetch|make' "$CASE/transcript"; then
+      pass "install clones, builds and compiles each package after what it needs, prepares Emacs's start from them, and does none of it twice"
     else fail "second packages install" "rc=$RC" "$OUT" "$(cat "$CASE/transcript")"; fi
   else fail "packages install" "rc=$RC" "$OUT" "$(cat "$CASE/transcript")"; fi
 }
@@ -1305,6 +1323,7 @@ rm "$P/top/.git/HEAD"|top has no commit checked out
 rm "$P/base/.git/zettel-built"|base was not built for this Emacs
 rm "$P/base/base-module.so"|base has no built base-module
 rm "$Z/checkout"|checkout does not link
+rm "$Z/emacs/prepared"|Emacs's start is not prepared for the files it is made from now
 mkdir "$P/gone"|gone is installed and no manifest names it
 rm -rf "$P/top" "$P/base"|base is not installed, and 1 more
 sed -i.bak 's/m\/\*\.el/n.el/' module/emacs/packages.json|top was not built for this Emacs
@@ -1355,6 +1374,25 @@ STUB_COMPILE_EXIT=255|source.el:1:2: broken
 STUB_COMPILE_EXIT=255|compiling base in
 CASES
   if [ -z "$bad" ]; then pass "a failed packages install names its step, builds nothing after it and leaves no stamp"; else fail "packages failures" "$bad"; fi
+}
+
+test_a_start_that_cannot_be_prepared_fails_the_install_and_says_why() {
+  packages_case
+  EXTRA_ENV="STUB_PREPARE_EXIT=255" run install
+  if [ "$RC" -eq 1 ] && has "the start is broken" && has "preparing Emacs's start in $Z/emacs/prepared failed" && [ -f "$Z/emacs/packages/top/.git/zettel-built" ]; then
+    : >"$CASE/transcript"
+    run install
+    if [ "$RC" -eq 0 ] && ran prepare && ! ran compile; then pass "a start that cannot be prepared fails the install, which says why and prepares it alone the next time"
+    else fail "start prepared again" "rc=$RC" "$OUT" "$(cat "$CASE/transcript")"; fi
+  else fail "start not prepared" "rc=$RC" "$OUT" "$(cat "$CASE/transcript")"; fi
+}
+
+test_a_start_that_cannot_be_checked_is_not_ok() {
+  packages_case; run install
+  EXTRA_ENV="STUB_CHECK_EXIT=255" run check
+  if [ "$RC" -eq 1 ] && has "whether Emacs's start is prepared could not be read: the start is unreadable"; then
+    pass "a start that cannot be checked is not ok, and says why"
+  else fail "start check" "rc=$RC" "$OUT"; fi
 }
 
 test_the_packages_wait_for_the_emacs_that_compiles_them() {
@@ -3520,6 +3558,8 @@ group_emacs_packages() {
   test_another_build_of_emacs_compiles_the_packages_again
   test_a_native_module_is_built_at_its_directorys_real_path
   test_a_failed_packages_install_says_which_step_and_leaves_no_stamp
+  test_a_start_that_cannot_be_prepared_fails_the_install_and_says_why
+  test_a_start_that_cannot_be_checked_is_not_ok
   test_the_packages_wait_for_the_emacs_that_compiles_them
   test_the_users_packages_are_installed_beside_zettels_and_removed_with_their_name
   test_a_users_manifest_that_breaks_the_shape_is_theirs_to_correct

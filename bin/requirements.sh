@@ -97,8 +97,10 @@
 #                            names, and the user's own that config/packages.json
 #                            under the home names in the same shape: each at its
 #                            commit in the home's emacs/packages, compiled by the
-#                            Emacs the manifests configure, and the home's
-#                            `checkout` link naming the module
+#                            Emacs the manifests configure, the home's
+#                            `checkout` link naming the module, and what every
+#                            start of Emacs repeats done ahead, in the home's
+#                            emacs/prepared (emacs/zettel-prepare.el)
 #   env_file                 the environment of the user's login shell, written to
 #                            `env` in the state directory (bin/lib-emacs.sh)
 #   download                 files unpacked from a zip at a URL into the cache,
@@ -1167,6 +1169,14 @@ check_emacs_packages() {
   if [ "$(readlink "$ZETTEL_DIR/checkout" 2>/dev/null || true)" != "$PACKAGES_MODULE" ]; then
     lacks+=("$ZETTEL_DIR/checkout does not link $PACKAGES_MODULE")
   fi
+  # A start is prepared from the packages, so only once they are all as they should be.
+  if [ "${#lacks[@]}" -eq 0 ]; then
+    if ! left="$(emacs_start "$PACKAGES_EMACS" "$PACKAGES_MODULE" zettel-prepare-check-command 2>&1)"; then
+      lacks+=("whether Emacs's start is prepared could not be read: $(paste -sd';' - <<<"$left")")
+    elif [ "${left%not prepared}" != "$left" ] || [ "${left%prepared}" = "$left" ]; then
+      lacks+=("Emacs's start is not prepared for the files it is made from now")
+    fi
+  fi
   if [ "${#lacks[@]}" -gt 0 ]; then
     STATUS=outdated; DETAIL="${lacks[0]}"
     [ "${#lacks[@]}" -eq 1 ] || DETAIL="$DETAIL, and $((${#lacks[@]} - 1)) more"
@@ -2195,9 +2205,10 @@ install_emacs() {
 }
 
 # install_emacs_packages ENTRY: bring every package to its commit, compile it,
-# remove the ones no manifest names any more, and link the module.
+# remove the ones no manifest names any more, link the module, and prepare the
+# start of Emacs from them all.
 install_emacs_packages() {
-  local id link line left
+  local id link line left output
   field_into id "$1" .id
   packages_facts "$1" || { err "install: $id: $DETAIL"; return 1; }
   link="$ZETTEL_DIR/checkout"
@@ -2216,6 +2227,10 @@ install_emacs_packages() {
     say "install: $id: removed $left, which no manifest names"
   done < <(packages_left_over)
   ln -sfn "$PACKAGES_MODULE" "$link" || { err "install: $id: linking $link to $PACKAGES_MODULE failed"; return 1; }
+  if ! output="$(emacs_start "$PACKAGES_EMACS" "$PACKAGES_MODULE" zettel-prepare-command 2>&1)"; then
+    printf '%s\n' "$output" >&2
+    err "install: $id: preparing Emacs's start in $ZETTEL_DIR/emacs/prepared failed; the lines above say why"; return 1
+  fi
 }
 
 # install_package ID LINE: clone, build and compile the package LINE of
