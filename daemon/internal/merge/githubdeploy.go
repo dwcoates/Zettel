@@ -57,6 +57,13 @@ func (o *orchestrator) SetGithubDeployments(ctx context.Context, deployments []G
 	}
 	slices.Sort(changed)
 	for _, ws := range changed {
+		// A WORKSPACE THAT LEFT GITHUB'S QUEUE with no merge of its own here
+		// has no merge any more.
+		if _, still := next[ws]; !still {
+			if facts, ok := o.Facts(ws); !ok || (facts.State != StateQueued && facts.State != StateMerging) {
+				o.recordForgotten(ctx, ws)
+			}
+		}
 		o.surface(ws)
 	}
 	o.deps.Sidebar.SetGithubQueue(githubQueue(next))

@@ -99,6 +99,17 @@ func (o *orchestrator) Recover(ctx context.Context, last lastdaemon.Last) error 
 			}
 		}
 	}
+	// THE RECORDS ARE RECONCILED WITH WHAT WAS RECOVERED, before any run
+	// starts: the registered repositories hold the merges still deploying.
+	deployingRepos := slices.Clone(repos)
+	for _, queue := range registered {
+		if !slices.Contains(deployingRepos, queue.key) {
+			deployingRepos = append(deployingRepos, queue.key)
+		}
+	}
+	if err := o.reconcileRecords(ctx, queues, deployingRepos); err != nil {
+		return err
+	}
 	for _, repo := range repos {
 		o.redrawQueue(ctx, repo)
 		o.kick(repo)

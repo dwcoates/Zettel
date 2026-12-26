@@ -9,6 +9,7 @@ import (
 
 	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/mergerecord"
+	"zettel/daemon/internal/state/mergestate"
 	frontendv1 "zettel/proto/frontend/v1"
 	"zettel/shared/dlog"
 	"zettel/shared/ids"
@@ -121,8 +122,6 @@ func (o *orchestrator) recordFacts(ctx context.Context, ws ids.WorkspaceID, fact
 		o.recordLiveLocked(ctx, id, ws, facts, batch)
 	case StateFailed, StateMerged:
 		o.recordTerminalLocked(ctx, ws, facts)
-	default:
-		o.recordGoneLocked(ctx, ws)
 	}
 	r.states[ws] = facts.State
 	id, ok := r.of[ws]
@@ -239,10 +238,18 @@ func (o *orchestrator) recordTerminalLocked(ctx context.Context, ws ids.Workspac
 	o.appendLocked(ctx, id, func(h mergerecord.History) (mergerecord.Event, bool) { return h.End(result, now) })
 }
 
-// recordGoneLocked records that WS has no merge any more: a record no other
-// merge holds ends, and is forgotten. A landing waiting for its deploy stands.
-func (o *orchestrator) recordGoneLocked(ctx context.Context, ws ids.WorkspaceID) {
+// recordForgotten records that WS's merge is gone from every surface: a record
+// no other merge holds ends, and WS draws it no more. A landing waiting for its
+// deploy stands.
+//
+// ONLY A MERGE ACTUALLY REMOVED IS SAID GONE, never one a composition finds no
+// facts for: a daemon that has not yet recovered a merge composes none.
+func (o *orchestrator) recordForgotten(ctx context.Context, ws ids.WorkspaceID) {
 	r := o.records
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	o.loadRecordsLocked(ctx)
+	delete(r.states, ws)
 	id, ok := r.of[ws]
 	if !ok || r.deploying[id] {
 		return
@@ -255,6 +262,69 @@ func (o *orchestrator) recordGoneLocked(ctx context.Context, ws ids.WorkspaceID)
 		o.appendLocked(ctx, id, func(h mergerecord.History) (mergerecord.Event, bool) { return h.End(result, o.deps.Now().UnixMilli()) })
 	}
 	delete(r.of, ws)
+}
+
+// reconcileRecords ends every live record no merge stands behind, at boot, once
+// the queues are recovered: a record says a step only while something does it.
+// A record of a landed merge still deploying, which QUEUES' repositories hold,
+// is kept until its deploy ends.
+func (o *orchestrator) reconcileRecords(ctx context.Context, queues map[mergestate.RepoKey][]mergestate.MergeQueueEntry, repos []mergestate.RepoKey) error {
+	queued := map[ids.WorkspaceID]bool{}
+	for _, entries := range queues {
+		for _, entry := range entries {
+			queued[entry.Workspace] = true
+		}
+	}
+	deploying := map[ids.WorkspaceID]bool{}
+	for _, repo := range repos {
+		m, err := o.deps.DB.DeployingMergeOf(ctx, repo)
+		if err != nil {
+			return fmt.Errorf("merge: reading the merge still deploying in %s: %w", repo, err)
+		}
+		if m != nil {
+			deploying[m.Workspace] = true
+		}
+	}
+	o.mu.Lock()
+	for ws := range o.finishing {
+		queued[ws] = true
+	}
+	for ws := range o.facts {
+		queued[ws] = true
+	}
+	o.mu.Unlock()
+
+	r := o.records
+	r.mu.Lock()
+	o.loadRecordsLocked(ctx)
+	var restate []ids.WorkspaceID
+	for id, history := range r.histories {
+		// GITHUB'S QUEUE is told of by the Watcher after boot.
+		if history.Ended() || history.Current() == mergerecord.StepGithubQueue {
+			continue
+		}
+		held, stands := false, false
+		for _, ws := range recordWorkspaces(history) {
+			held = held || deploying[ws]
+			stands = stands || queued[ws]
+		}
+		switch {
+		case held:
+			r.deploying[id] = true
+			restate = append(restate, recordWorkspaces(history)...)
+		case !stands:
+			o.deps.Log.Global().Warn(opRecord, "a live merge record has no merge behind it; it ends as failed", dlog.Context{
+				"record": id, "step": string(history.Current())})
+			o.appendLocked(ctx, id, func(h mergerecord.History) (mergerecord.Event, bool) {
+				return h.End(mergerecord.ResultFailed, o.deps.Now().UnixMilli())
+			})
+		}
+	}
+	r.mu.Unlock()
+	for _, ws := range restate {
+		o.surface(ws)
+	}
+	return nil
 }
 
 // recordDeployEnded ends the record of WS's landing, its deploy having ended,

@@ -173,3 +173,39 @@ func TestARecordWriteTheStoreRefusesIsRecordedAndNotDrawn(t *testing.T) {
 		t.Fatalf("drew %v, logged %t: want nothing drawn and the refusal recorded", got, logged)
 	}
 }
+
+func TestAtBootARecordWithNoMergeBehindItEndsAsFailed(t *testing.T) {
+	// Arrange: a record saying testing, left by a daemon whose merge is gone.
+	h := newHarness(t)
+	for _, event := range []mergerecord.Event{
+		{Seq: 1, AtMS: 1, Member: &mergerecord.Member{Workspace: "ws-gone", Name: "gone", QueuedMS: 1}},
+		{Seq: 2, AtMS: 1, Step: mergerecord.StepTestRun},
+	} {
+		if err := h.db.AppendMergeRecordEvent(context.Background(), "m", event); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Act.
+	err := h.o.reconcileRecords(context.Background(), nil, nil)
+
+	// Assert.
+	history, readErr := h.db.MergeRecordHistory(context.Background(), "m")
+	if err != nil || readErr != nil || history[len(history)-1].End != mergerecord.ResultFailed {
+		t.Fatalf("history %+v, %v %v: want it ended failed", history, err, readErr)
+	}
+}
+
+func TestACompositionWithNoMergeEndsNoRecord(t *testing.T) {
+	// Arrange: a merge this daemon has not recovered yet.
+	h := newHarness(t)
+	h.o.recordFacts(context.Background(), theWorkspace, MergeFacts{State: StateMerging, Step: mergefacts.StepTesting})
+
+	// Act.
+	got := h.o.recordFacts(context.Background(), theWorkspace, MergeFacts{State: "none"})
+
+	// Assert.
+	if got.GetLive() == nil || got.GetWord().GetText() != "testing" {
+		t.Fatalf("drew %v, want the record still live at testing", got)
+	}
+}

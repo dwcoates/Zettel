@@ -75,6 +75,9 @@ func (o *orchestrator) surfaceFinish(ctx context.Context, repo mergestate.RepoKe
 	}
 	o.mu.Unlock()
 	for _, ws := range changed {
+		if _, still := under[ws]; !still {
+			o.recordForgotten(ctx, ws)
+		}
 		o.surface(ws)
 	}
 }

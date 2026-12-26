@@ -744,6 +744,7 @@ func (o *orchestrator) forget(ws ids.WorkspaceID) {
 	// bubble its ledger identity addressed.
 	delete(o.ledgerOf, ws)
 	o.mu.Unlock()
+	o.recordForgotten(context.Background(), ws)
 	o.surface(ws)
 	o.publishHost(ws)
 }
