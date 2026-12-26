@@ -28,7 +28,6 @@ import (
 	"zettel/daemon/internal/publish"
 	"zettel/daemon/internal/pullrefs"
 	"zettel/daemon/internal/resolve/holds"
-	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/unconfigured"
 	"zettel/daemon/internal/viewquiet"
 )
@@ -36,7 +35,7 @@ import (
 // Resolver is the feed's whole surface: the watcher's sink, the daemon-fact
 // setters, and the read side.
 type Resolver interface {
-	sessionwatcher.FeedSink
+	WatcherSink
 	// The held section's setters (held.go): the prompt queue's standing holds
 	// and edit claim, and the merge orchestrator's posed offer.
 	holds.Sink

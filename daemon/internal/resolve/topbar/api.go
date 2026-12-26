@@ -41,14 +41,13 @@ import (
 	"zettel/daemon/internal/lockwatch"
 	"zettel/daemon/internal/publish"
 	"zettel/daemon/internal/resolve/viewbind"
-	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/viewquiet"
 	"zettel/daemon/internal/vocab"
 )
 
 // Resolver is the topbar's whole surface.
 type Resolver interface {
-	sessionwatcher.TopbarSink
+	WatcherSink
 
 	// SetParticipants states the OTHER TWO HOPS of connectivity truth: whether
 	// this workspace's WatchHostWorkspace and WatchWebWorkspace streams are

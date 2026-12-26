@@ -31,7 +31,6 @@ import (
 	"zettel/daemon/internal/publish"
 	"zettel/daemon/internal/repodivergence"
 	"zettel/daemon/internal/resolve/ladder"
-	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/viewquiet"
 	"zettel/daemon/internal/vocab"
@@ -55,7 +54,7 @@ type TurnClose = promptstate.TurnClose
 // Resolver is the roster's whole surface. The roster is EDITOR-GLOBAL: one
 // stream serves every webview alike.
 type Resolver interface {
-	sessionwatcher.SidebarSink
+	WatcherSink
 
 	// SetRegistry installs the durable half, called on any WSM change.
 	SetRegistry(reg Registry)

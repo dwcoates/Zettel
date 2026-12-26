@@ -27,14 +27,13 @@ import (
 	"zettel/daemon/internal/lockwatch"
 	"zettel/daemon/internal/publish"
 	"zettel/daemon/internal/resolve/viewbind"
-	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/viewquiet"
 	"zettel/daemon/internal/vocab"
 )
 
 // Resolver is the footer's whole surface.
 type Resolver interface {
-	sessionwatcher.FooterSink
+	WatcherSink
 	// SetOpenChildren installs PARENT's open children WHOLE, in the order
 	// they were created (children.go). Its sole producer is the children
 	// tracker (internal/children).
