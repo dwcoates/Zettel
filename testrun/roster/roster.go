@@ -524,6 +524,9 @@ var Suites = []Suite{
 		"test-doom-adapter-perspectives.el": {"doom/"},
 		"test-zettel-env.el":                {"emacs/"},
 		"test-zettel-packages.el":           {"emacs/"},
+		"test-zettel-prepare.el":            {"emacs/"},
+		"test-zettel-prepared.el":           {"emacs/"},
+		"test-zettel-after-start.el":        {"emacs/"},
 	}, Inputs: ertInputs}},
 	// THE ELISP RULE TESTS: every ert-deftest that reads the module's elisp
 	// sources as data and holds them to a structural rule ("no file calls X
@@ -962,6 +965,12 @@ var ComputedImports = map[string]map[string]string{
 	},
 	"webapp/rules/source-reads.ts": {
 		"import.meta.glob(${balanced(text, (glob.index ?? 0) + glob[0].length - 1)})": "it is the text of a report on such a call, not a call",
+	},
+	"webapp/test/switch-bench/spare.test.ts": {
+		`from "/bench/spare.ts"`: "it is the text the test expects written into a page's source, not an import",
+	},
+	"agent-shim/claude/shim/scripts/run-smoke.mjs": {
+		"import(pathToFileURL(outfile).href)": "it loads the bundle it has just written to dist/, and the test that holds the script only reads its text",
 	},
 	"agent-shim/claude/shim/test/build-identity.test.ts": {
 		"import( `${require.resolve(\"@anthropic-ai/claude-agent-sdk\").replace(/[^/]+$/, \"\")}package.json`, { with: { type: \"json\" } } )": "it loads an installed package's manifest",

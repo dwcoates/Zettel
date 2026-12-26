@@ -796,7 +796,7 @@ gates showed 44 CPU-s in each of 3 runs in 4 hours.
   - Not cut: those four. Most of the page leads to the message that holds every feed
     entry, and a type-aware rule may read any type it leads to.
 - No key can follow a call that loads a module by a computed path, so the runner refuses
-  to plan a test file whose imports hold one. `roster.ComputedImports` names the eleven
+  to plan a test file whose imports hold one. `roster.ComputedImports` names the thirteen
   calls that are allowed, each with why it can load nothing the key misses.
 - `@stryker-mutator` is gone from both packages: 516 to 365 packages in the webapp's
   lock, 600 to 476 in the shim's.
