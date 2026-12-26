@@ -872,6 +872,9 @@ func (r *rig) settle(t *testing.T, bindings ...watcherstore.SlackReactionBinding
 	}
 }
 
+// ackName is the intake owed to agent-ack on C1's message 1.2.
+var ackName = "slack-intake-agent-ack-1-2-" + DispatchID("C1", "1.2", "agent-ack")
+
 var ackBinding = watcherstore.SlackReactionBinding{Emoji: "agent-ack", Thread: watcherstore.SlackReactionAnnounced}
 
 func reacted(ts string, emojis ...string) gnsclient.ReactedMessage {
@@ -930,7 +933,7 @@ func TestAReactionAddedAfterTheBaselineFiresOnce(t *testing.T) {
 		t.Fatalf("fired %d intakes, want one", len(r.intakes.got))
 	}
 	got := r.intakes.got[0]
-	if got.RepoID != r.repo || got.Name != "slack-intake-agent-ack-1-2" || !strings.Contains(r.intakeText(t, got), "-originator emoji-ack") || r.w.polls.Fired != 0 {
+	if got.RepoID != r.repo || got.Name != ackName || !strings.Contains(r.intakeText(t, got), "-originator emoji-ack") || r.w.polls.Fired != 0 {
 		t.Fatalf("intake %+v, polls %+v", got, r.w.polls)
 	}
 }
@@ -1243,7 +1246,7 @@ func TestAWatcherStartedAfterTheMarkAsksForTheOwedIntake(t *testing.T) {
 	left := successor.AskOwedIntakes(context.Background())
 
 	// Assert
-	if left || len(r.intakes.got) != 1 || r.intakes.got[0].Name != "slack-intake-agent-ack-1-2" || r.intakes.got[0].RepoID != r.repo {
+	if left || len(r.intakes.got) != 1 || r.intakes.got[0].Name != ackName || r.intakes.got[0].RepoID != r.repo {
 		t.Fatalf("left %v, made %+v; want the owed intake made", left, r.intakes.got)
 	}
 }
@@ -1313,24 +1316,76 @@ func TestADaemonAwayDuringAnAskingIsNoFailure(t *testing.T) {
 }
 
 func TestAnIntakesNameIsLegalAndTheTriggersAlone(t *testing.T) {
-	// Arrange: emoji that are no slug, and ones that share a slug.
+	// Arrange: emoji that are no slug, ones that share a slug, and two channels
+	// whose messages share a timestamp.
+	const ts = "1795554500.525999"
 	emojis := []string{"agent-ack", "white_check_mark", "white-check-mark", "+1", "1", "-1", "o'clock", "wave::skin-tone-2", "\u5bff\u53f8", "\u9ed2\u732b"}
 	seen := map[string]string{}
-	for _, emoji := range emojis {
-		// Act
-		name := IntakeName(emoji, "1795554500.525999", DispatchID("C1", "1795554500.525999", emoji))
+	for _, channel := range []string{"C1", "C2"} {
+		for _, emoji := range emojis {
+			// Act
+			name := IntakeName(emoji, ts, DispatchID(channel, ts, emoji))
 
-		// Assert
-		if !slugrule.Shaped(name) {
-			t.Errorf("IntakeName(%q) = %q, no legal workspace name", emoji, name)
+			// Assert
+			if !slugrule.Shaped(name) {
+				t.Errorf("IntakeName(%q) = %q, no legal workspace name", emoji, name)
+			}
+			if other, taken := seen[name]; taken {
+				t.Errorf("%s's %q and %s are both owed %q", channel, emoji, other, name)
+			}
+			seen[name] = channel + "'s " + emoji
 		}
-		if other, taken := seen[name]; taken {
-			t.Errorf("%q and %q are both owed %q", emoji, other, name)
-		}
-		seen[name] = emoji
 	}
-	if seen["slack-intake-agent-ack-1795554500-525999"] != "agent-ack" {
-		t.Errorf("names %v; want a slug's name to hold the emoji as it is", seen)
+}
+
+func TestAFaultBacksTheAskingOffAndAnAnswerEndsIt(t *testing.T) {
+	// Arrange
+	r := newRig(t)
+	r.fireOne(t, errBoom)
+	first := r.w.intakeRetryGap()
+
+	// Act
+	r.w.AskOwedIntakes(context.Background())
+	second := r.w.intakeRetryGap()
+	for range 10 {
+		r.w.AskOwedIntakes(context.Background())
+	}
+	most := r.w.intakeRetryGap()
+	r.intakes.fail = ErrDaemonAway
+	r.w.AskOwedIntakes(context.Background())
+	away := r.w.intakeRetryGap()
+
+	// Assert
+	if first != IntakeRetryEvery || second != 2*IntakeRetryEvery || most != IntakeRetryMost || away != IntakeRetryEvery {
+		t.Fatalf("gaps %v, %v, then %v at most, and %v while the daemon is away", first, second, most, away)
+	}
+}
+
+func TestATriggerThatCannotFireIsAnErrorOnceAStretch(t *testing.T) {
+	// Arrange
+	r := newRig(t)
+	r.settle(t, ackBinding)
+	r.poll()
+	dm := reacted("1.2", "agent-ack")
+	dm.Channel, dm.Permalink = "D1", ""
+	r.gns.reacted = []gnsclient.ReactedMessage{dm}
+	r.gns.permalinkErr = errBoom
+
+	// Act
+	r.poll()
+	r.poll()
+	r.poll()
+
+	// Assert
+	const message = "Slack named no link for a triggering message and its link could not be resolved; it is not fired, and the next poll reads it again"
+	levels := map[string]int{}
+	for _, rec := range r.log.Records() {
+		if rec.Message == message {
+			levels[rec.Level]++
+		}
+	}
+	if levels["error"] != 1 || levels["debug"] != 2 {
+		t.Fatalf("recorded %v, want one error and the rest debug", levels)
 	}
 }
 
@@ -1404,9 +1459,9 @@ func TestRunIntakesAsksAgainAfterTheRetryGapWhileAnyIsOwed(t *testing.T) {
 	cancel()
 	<-done
 
-	// Assert
-	if wait != IntakeRetryEvery {
-		t.Fatalf("the next asking waits %v, want %v", wait, IntakeRetryEvery)
+	// Assert: two rounds in a row failed, the arrange's and this one.
+	if want := 2 * IntakeRetryEvery; wait != want {
+		t.Fatalf("the next asking waits %v, want %v", wait, want)
 	}
 }
 

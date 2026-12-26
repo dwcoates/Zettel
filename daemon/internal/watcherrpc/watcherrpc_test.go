@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"golang.org/x/net/http2"
+	"golang.org/x/net/http2/h2c"
 
 	watcherv1 "zettel/proto/watcher/v1"
 	"zettel/proto/watcher/v1/watcherv1connect"
@@ -413,3 +415,38 @@ func TestAStandDownReadsBackAcrossTheWire(t *testing.T) {
 		t.Fatal("an answer that says no stand-down reads as one")
 	}
 }
+
+func TestADaemonThatDiesMidCallReadsAsLeft(t *testing.T) {
+	// Arrange: a daemon whose connection closes while it works on the call.
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &http.Server{Handler: h2c.NewHandler(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		_ = r.Context().Value(connKey{}).(net.Conn).Close()
+		<-r.Context().Done()
+	}), &http2.Server{}), ConnContext: func(ctx context.Context, c net.Conn) context.Context { return context.WithValue(ctx, connKey{}, c) }}
+	served := make(chan struct{})
+	go func() { defer close(served); _ = srv.Serve(ln) }()
+	defer func() { _ = srv.Close(); <-served }()
+	addrPath := filepath.Join(t.TempDir(), "daemon.addr")
+	if err := os.WriteFile(addrPath, []byte(ln.Addr().String()+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	host, closeIdle := DialHost(addrPath)
+	defer closeIdle()
+
+	// Act
+	_, err = host.CreateIntake(context.Background(), &watcherv1.CreateIntakeRequest{})
+
+	// Assert
+	if !DaemonLeft(err) || DaemonAbsent(err) {
+		t.Fatalf("CreateIntake = %v, want a daemon that left", err)
+	}
+	if !DaemonLeft(connect.NewError(connect.CodeUnavailable, http2.GoAwayError{})) {
+		t.Fatal("a GOAWAY does not read as a daemon that left")
+	}
+}
+
+// connKey carries a request's connection.
+type connKey struct{}

@@ -176,9 +176,9 @@ func (r hostReports) Commented(ws ids.WorkspaceID, author, comment string) {
 // for a card's question (workspace.DefaultCardQuestionBound), from the same
 // records: 113 creates between 2026-12-21 and 2026-12-24, median 10.7s and
 // slowest 99.1s on an ordinary host, and up to five and a half minutes on a busy
-// one. A shorter bound would undo a healthy create on a busy host at every
-// asking. One that fires leaves the intake owed, and it is asked for again
-// (slackwatch.Watcher.AskOwedIntakes).
+// one. The daemon finishes a create it admitted whatever becomes of its request,
+// so one that fires leaves the intake owed, and the next asking is answered
+// what the create made (slackwatch.Watcher.AskOwedIntakes).
 const intakeBound = 12 * time.Minute
 
 // CreateSlackIntake asks the daemon for a fired binding's intake. The

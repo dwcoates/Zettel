@@ -16,9 +16,9 @@ const (
 	daemonFault callEnd = iota
 	// daemonAbsent is no daemon being up (watcherrpc.DaemonAbsent).
 	daemonAbsent
-	// daemonLeft is one reset (watcherrpc.DaemonLeft), which a daemon exiting
-	// leaves. A second in a row is a daemonFault: a faulty daemon that stays up
-	// resets too.
+	// daemonLeft is one connection ended before an answer
+	// (watcherrpc.DaemonLeft), which a daemon exiting leaves. A second in a row
+	// is a daemonFault: a faulty daemon that stays up ends them too.
 	daemonLeft
 )
 

@@ -6,14 +6,17 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"zettel/daemon/internal/backoff"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/hotspotpace"
 	"zettel/daemon/internal/slugrule"
 	"zettel/daemon/internal/watcherstore"
+	"zettel/logging/logsite"
 )
 
 // THE REACTION INITIATOR (zettel.v1 slack_reactions.proto): an emoji the
@@ -46,6 +49,11 @@ const (
 	// IntakeRetryEvery is the gap between askings for an intake still owed: a
 	// cadence, not a bound, the poll's own.
 	IntakeRetryEvery = PollEvery
+	// IntakeRetryMost is the longest that gap grows to while askings fail: it
+	// doubles per failed round, so a lasting fault (a full disk) is not met
+	// with a create three times a minute. A daemon that is merely away is
+	// asked at IntakeRetryEvery. A cadence, not a bound.
+	IntakeRetryMost = 10 * time.Minute
 )
 
 // Why an asking for an intake made none. Every other failure leaves the
@@ -124,18 +132,11 @@ func DispatchID(channel, ts, emoji string) string {
 }
 
 // IntakeName is the name of the intake EMOJI fired on the message at TS is
-// owed: a legal workspace name whatever the emoji is, and the trigger's alone.
-// An emoji that is no slug (`+1`, `white_check_mark`) reads as the slug of it,
-// which another emoji may share, so its name ends in DISPATCHID.
+// owed: a legal workspace name whatever the emoji is, read as a slug
+// (`white_check_mark` is `white-check-mark`). It ends in DISPATCHID, which makes
+// it the trigger's alone: two emoji can share a slug, and two channels a TS.
 func IntakeName(emoji, ts, dispatchID string) string {
-	slug, at := slugrule.From(emoji), strings.ReplaceAll(ts, ".", "-")
-	switch slug {
-	case emoji:
-		return "slack-intake-" + emoji + "-" + at
-	case "":
-		return "slack-intake-" + at + "-" + dispatchID
-	}
-	return "slack-intake-" + slug + "-" + at + "-" + dispatchID
+	return slugrule.From("slack-intake-" + emoji + "-" + ts + "-" + dispatchID)
 }
 
 // runReactions polls on the cadence until ctx ends, the first poll at once.
@@ -296,7 +297,7 @@ func (w *Watcher) fire(ctx context.Context, settings watcherstore.SlackReactionS
 	// Every poll reads the standing triggers again, so one that fired is
 	// dropped before its link is asked for or its intake composed.
 	if stood, err := w.deps.Store.SlackReactionFired(ctx, trigger.DispatchID); err != nil {
-		w.deps.Log.Error(opReactions, "could not read whether a trigger fired already; it is not fired, and the next poll reads it again", dlog.WithCause(fields, err))
+		w.notFired("ledger_unread", logsite.Msg("could not read whether a trigger fired already; it is not fired, and the next poll reads it again"), fields, trigger.DispatchID, err)
 		return
 	} else if stood {
 		return
@@ -306,7 +307,7 @@ func (w *Watcher) fire(ctx context.Context, settings watcherstore.SlackReactionS
 		// for; a failure leaves the trigger unmarked for the next poll.
 		resolved, err := w.deps.GNS.Permalink(ctx, channel, ts)
 		if err != nil {
-			w.deps.Log.Error(opReactions, "Slack named no link for a triggering message and its link could not be resolved; it is not fired, and the next poll reads it again", dlog.WithCause(fields, err))
+			w.notFired("link_unresolved", logsite.Msg("Slack named no link for a triggering message and its link could not be resolved; it is not fired, and the next poll reads it again"), fields, trigger.DispatchID, err)
 			return
 		}
 		link = resolved
@@ -314,18 +315,19 @@ func (w *Watcher) fire(ctx context.Context, settings watcherstore.SlackReactionS
 	}
 	values, err := w.intakeValues(b, channel, ts, link)
 	if err != nil {
-		w.deps.Log.Error(opReactions, "could not compose a bound emoji's intake directives; it is not fired, and the next poll reads it again", dlog.WithCause(fields, err))
+		w.notFired("directives_uncomposed", logsite.Msg("could not compose a bound emoji's intake directives; it is not fired, and the next poll reads it again"), fields, trigger.DispatchID, err)
 		return
 	}
 	intake := watcherstore.SlackReactionIntake{DispatchID: trigger.DispatchID, RepoID: settings.RepoID, Name: IntakeName(b.Emoji, ts, trigger.DispatchID), Brief: BriefIntake, Values: values}
 	fresh, err := w.deps.Store.MarkSlackReactionFired(ctx, trigger, intake, w.deps.Clock.Now())
 	if err != nil {
-		w.deps.Log.Error(opReactions, "could not record a trigger as fired; it is not fired, and the next poll reads it again", dlog.WithCause(fields, err))
+		w.notFired("mark_unrecorded", logsite.Msg("could not record a trigger as fired; it is not fired, and the next poll reads it again"), fields, trigger.DispatchID, err)
 		return
 	}
 	if !fresh {
 		return
 	}
+	w.firingSettled(trigger.DispatchID)
 	*fired++
 	w.deps.Log.Info(opReactions, "a bound emoji fired; its intake workspace is owed", dlog.Merge(fields, dlog.Context{"intake": intake.Name}))
 	select {
@@ -334,15 +336,36 @@ func (w *Watcher) fire(ctx context.Context, settings watcherstore.SlackReactionS
 	}
 }
 
+// notFired records that a trigger could not fire for the reason WHY names,
+// which MSG says. Every poll reads the trigger again, so a failure that lasts is
+// recorded once at ERROR and is DEBUG after.
+func (w *Watcher) notFired(why string, msg logsite.Message, fields dlog.Context, dispatchID string, err error) {
+	level := dlog.LevelDebug
+	w.mu.Lock()
+	if !slices.Contains(w.unfired[dispatchID], why) {
+		w.unfired[dispatchID] = append(w.unfired[dispatchID], why)
+		level = dlog.LevelError
+	}
+	w.mu.Unlock()
+	w.deps.Log.Log(level, opReactions, msg, dlog.WithCause(fields, err))
+}
+
+// firingSettled forgets why DISPATCHID could not fire, now that it has.
+func (w *Watcher) firingSettled(dispatchID string) {
+	w.mu.Lock()
+	delete(w.unfired, dispatchID)
+	w.mu.Unlock()
+}
+
 // runIntakes asks for every owed intake until ctx ends: at once, whenever a
-// trigger fires, and again every IntakeRetryEvery while any is still owed. It
+// trigger fires, and again after intakeRetryGap while any is still owed. It
 // runs beside the poll, so a create that takes minutes delays no reading of
 // Slack.
 func (w *Watcher) runIntakes(ctx context.Context) {
 	for {
 		var retry <-chan time.Time
 		if w.AskOwedIntakes(ctx) {
-			retry = w.deps.Clock.After(IntakeRetryEvery)
+			retry = w.deps.Clock.After(w.intakeRetryGap())
 		}
 		select {
 		case <-ctx.Done():
@@ -351,6 +374,14 @@ func (w *Watcher) runIntakes(ctx context.Context) {
 		case <-retry:
 		}
 	}
+}
+
+// intakeRetryGap is the wait before the next round of askings.
+func (w *Watcher) intakeRetryGap() time.Duration {
+	if w.failedRounds == 0 {
+		return IntakeRetryEvery
+	}
+	return backoff.Doubling(IntakeRetryEvery, IntakeRetryMost, w.failedRounds)
 }
 
 // AskOwedIntakes asks the daemon once for every owed intake, and answers
@@ -367,7 +398,14 @@ func (w *Watcher) AskOwedIntakes(ctx context.Context) bool {
 		}
 		return true
 	}
-	left := false
+	left, failed := false, false
+	defer func() {
+		if failed {
+			w.failedRounds++
+		} else {
+			w.failedRounds = 0
+		}
+	}()
 	for _, in := range owed {
 		if ctx.Err() != nil {
 			return true
@@ -376,7 +414,9 @@ func (w *Watcher) AskOwedIntakes(ctx context.Context) bool {
 		if away {
 			return true
 		}
-		left = !settled || left
+		if !settled {
+			left, failed = true, true
+		}
 	}
 	return left
 }

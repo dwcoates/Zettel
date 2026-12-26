@@ -150,6 +150,12 @@ type Watcher struct {
 	polls PollState
 	// intakeOwed is pinged whenever a trigger fires, waking runIntakes.
 	intakeOwed chan struct{}
+	// failedRounds is how many rounds of askings in a row met a failure; only
+	// the asking loop uses it (runIntakes).
+	failedRounds int
+	// unfired is why each trigger that could not fire yet could not, by
+	// dispatch id: every reason recorded at ERROR so far (notFired).
+	unfired map[string][]string
 }
 
 // subKey names one subscription.
@@ -173,7 +179,7 @@ func New(deps Deps) (*Watcher, error) {
 		return nil, errors.New("slackwatch: every collaborator is required")
 	}
 	return &Watcher{deps: deps,
-		workers: map[subKey]context.CancelFunc{}, due: map[subKey]time.Time{}, wake: make(chan struct{}, 1), intakeOwed: make(chan struct{}, 1)}, nil
+		workers: map[subKey]context.CancelFunc{}, due: map[subKey]time.Time{}, wake: make(chan struct{}, 1), intakeOwed: make(chan struct{}, 1), unfired: map[string][]string{}}, nil
 }
 
 // Run streams every subscribed thread, tells every digest when it is due,

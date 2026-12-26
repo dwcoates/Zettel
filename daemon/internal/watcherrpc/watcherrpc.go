@@ -13,12 +13,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
 	"syscall"
 
 	"connectrpc.com/connect"
+	"golang.org/x/net/http2"
 
 	watcherv1 "zettel/proto/watcher/v1"
 	"zettel/proto/watcher/v1/watcherv1connect"
@@ -81,14 +83,17 @@ func DaemonAbsent(err error) bool {
 	return errors.Is(err, ErrNoDaemon) || errors.Is(err, syscall.ECONNREFUSED)
 }
 
-// DaemonLeft reports whether ERR, a host call's, is its connection reset
-// before an answer. A daemon that exits with calls queued resets them, but a
-// reset alone does not say the daemon is gone.
+// DaemonLeft reports whether ERR, a host call's, is its connection ended
+// before an answer. A daemon that exits with calls queued resets them, and one
+// that dies while it works on a call closes the connection, which HTTP/2
+// answers as an unexpected end or as the GOAWAY that came first. None alone
+// says the daemon is gone.
 //
 // A BROKEN PIPE IS THE SAME RESET: the kernel answers it to a write made after
 // the read that was told of the reset.
 func DaemonLeft(err error) bool {
-	return errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE)
+	var goAway http2.GoAwayError
+	return errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE) || errors.Is(err, io.ErrUnexpectedEOF) || errors.As(err, &goAway)
 }
 
 // standingDown marks a host call's Connect error as the daemon's own answer that
