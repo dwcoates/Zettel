@@ -536,7 +536,11 @@ var Suites = []Suite{
 		// -deps -test` names for it; what its tests read beyond that graph is
 		// declared per package, and every other read in the checkout is
 		// refused while it runs.
-		Reuse: &Reuse{Units: daemonUnitInputs}},
+		Reuse: &Reuse{Units: daemonUnitInputs,
+			// The mocked git's link is tested on a main package that only the
+			// build's overlay holds, and go looks for its directory on disk
+			// (integration/harness, TestTheMockedGitLinkReachesTheSeam).
+			Lookups: []string{"daemon/seamprobe"}}},
 	{Name: "sidecar", Kind: GoModule, Path: "agent-shim/claude/shim-sidecar", TestParallel: map[string]Parallel{"integration": {Tests: 8, Slots: 2}},
 		Programs: map[string][]string{"integration": {"shim-claude-sidecar"}},
 		Reuse: &Reuse{Units: map[string][]string{
