@@ -13,7 +13,8 @@ with its own.
 | `perf-webapp-memory`, landing since 2026-12-26: a reload of the two standing views no longer keeps the old document | nothing |
 | `perf-daemon-state`, prompted 2026-12-26: the log-site tally, the leases of a handover, the registry checks | nothing |
 | `perf-logs-and-disk`, landing since 2026-12-26: five cuts to the records, and the staging of dead deploys | the sidecar's records |
-| `ready-made-worktrees`, opened again 2026-12-26 on the user's word: ports its twelve commits onto master and lands | nothing |
+| `ready-made-worktrees`, landing since 2026-12-26 on the user's word | nothing |
+| `perf-emacs`, prompted 2026-12-26: the false stall records, a reload of changed modules only, what is pending when input waits | nothing |
 
 ## Free to start
 
@@ -49,8 +50,7 @@ owns it, two workspaces at a time, in this order:
 1. `perf-logs-and-disk`: under way, see above.
 2. `perf-webapp-memory`: under way, see above.
 3. `perf-daemon-state`: under way, see above.
-4. `perf-emacs`: the stall timer writes false records of hours when a reload meets a display that is off.
-   Then a reload that loads only the modules that changed, and what is pending when input waits.
+4. `perf-emacs`: under way, see above.
 5. `perf-shim`: remember across restarts that a backup was compared, up to 20 GB of reads in 6 hours.
 6. `perf-webapp-feed`: a longer rest between draws of a page nobody sees, and a row's length and kind in
    `page.stream-cost`.
@@ -110,6 +110,10 @@ Zettel's own processes used 0.17 to 0.22 cores and 0.06 to 0.08 W, rising throug
   (sidebar) and 209 MB (chrome view) after 20 hours and 26 reloads. The bench expects 160 to 265 MB less together.
 - `perf-prompt-path`, deployed 2026-12-26 about 10:33: no store write by a shim reaches its 12 s limit, and the
   slowest 5% of prompt echoes and `SubmitPrompt` calls against 0.135 and 0.96 s.
+
+- `ready-made-worktrees`: the worktree step in `zettel_workspace_step_seconds`, `taken` beside `made`, after a day. Read
+  too whether a filling at niceness 19 reaches its one-minute quiet limit under load: it writes an ERROR and drops the
+  tree. Neither real git, real load nor two live daemons were tried before it landed.
 
 ## Checked after its deploy
 
