@@ -54,7 +54,7 @@ const (
 // ends as a direct send ends it, when it still stands.
 func (s *server) SubmitHeld(ctx context.Context, p heldsubmit.Prompt) (_ heldsubmit.Answer, failed error) {
 	var none heldsubmit.Answer
-	ctx = prompthandler.WithHeldRedrive(ctx)
+	ctx = promptqueue.WithHeldRedrive(ctx)
 	subject, refused, err := s.resolveRef(ctx, opSubmitHeld, p.Workspace.Ref())
 	switch {
 	case err != nil:

@@ -85,48 +85,6 @@ func (e *InFlightError) Error() string {
 	return "prompthandler: the idempotency key's earlier submission is still running"
 }
 
-// WithRedrive marks ctx's submission as a re-drive of an attempt its caller
-// already made under the same idempotency key -- the held-prompt ingress's
-// resubmission of a prompt a client could not hand to a live daemon. For such
-// a submission ErrDuplicateSubmission is the EXPECTED answer when the earlier
-// attempt did land, so it is recorded at INFO rather than as the WARN an
-// unexplained duplicate is; and a refusal about a standing condition is the
-// re-driver's to record, so the queue records it at DEBUG.
-//
-// It sets the queue's own mark (promptqueue.WithRedrive): the handler and the
-// queue read ONE mark, so the two can never disagree about a submission.
-func WithRedrive(ctx context.Context) context.Context {
-	return promptqueue.WithRedrive(ctx)
-}
-
-// heldRedriveKey marks a context whose submission is a held prompt's re-drive.
-type heldRedriveKey struct{}
-
-// WithHeldRedrive is WithRedrive for the held-prompt ingress, which goes through
-// many workspaces' entries one after another: a submission whose first try still
-// runs is told so at once (InFlightError), and the ingress looks again when that
-// try ends, rather than wait here in front of all the others.
-func WithHeldRedrive(ctx context.Context) context.Context {
-	return WithRedrive(context.WithValue(ctx, heldRedriveKey{}, true))
-}
-
-// WithoutRedrive clears WithRedrive's and WithHeldRedrive's marks, for a
-// submission of its own that a re-driven one makes (promptqueue.WithoutRedrive).
-func WithoutRedrive(ctx context.Context) context.Context {
-	return promptqueue.WithoutRedrive(context.WithValue(ctx, heldRedriveKey{}, false))
-}
-
-// isHeldRedrive reports whether ctx carries WithHeldRedrive's mark.
-func isHeldRedrive(ctx context.Context) bool {
-	marked, _ := ctx.Value(heldRedriveKey{}).(bool)
-	return marked
-}
-
-// isRedrive reports whether ctx carries WithRedrive's mark.
-func isRedrive(ctx context.Context) bool {
-	return promptqueue.IsRedrive(ctx)
-}
-
 // stagesKey is the context key of the submission's stage timer.
 type stagesKey struct{}
 

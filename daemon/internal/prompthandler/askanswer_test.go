@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
@@ -121,7 +122,7 @@ func TestOnlyAPlainUserSendCanBeATypedAnswer(t *testing.T) {
 			conversationv1.PromptOrigin_PROMPT_ORIGIN_WORKSPACE_CREATED, promptstate.DeliveryOrdinary},
 		{"a deferred prompt", context.Background(), userSaid("hello"),
 			conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, promptstate.DeliveryDeferred},
-		{"a re-drive", WithRedrive(context.Background()), userSaid("hello"),
+		{"a re-drive", promptqueue.WithRedrive(context.Background()), userSaid("hello"),
 			conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, promptstate.DeliveryOrdinary},
 		{"a send with an image", context.Background(), &conversationv1.UserSaid{Content: &conversationv1.UserContent{
 			Blocks: append(userSaid("look").GetContent().GetBlocks(), image),

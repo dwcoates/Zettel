@@ -8,6 +8,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/workspacestate"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -111,10 +112,10 @@ func (s *server) SetWorkspaceModel(
 // submitModelCompaction submits the compaction a model change under KEY is made
 // behind and answers its turn. A REPEATED REQUEST ANSWERS THE TURN IT ALREADY
 // HAS: the key's earlier submission stands, so nothing is submitted. The
-// submission is marked as a re-drive (prompthandler.WithRedrive), since a
+// submission is marked as a re-drive (promptqueue.WithRedrive), since a
 // duplicate is what a repeat after a handover expects.
 func (s *server) submitModelCompaction(ctx context.Context, subject resolved, key string) (turn ids.TurnID, refused error, err error) {
-	outcome, refused, err := s.submitCompaction(prompthandler.WithRedrive(ctx), subject, nil, func(string) (string, error) { return key, nil })
+	outcome, refused, err := s.submitCompaction(promptqueue.WithRedrive(ctx), subject, nil, func(string) (string, error) { return key, nil })
 	var duplicate *prompthandler.DuplicateSubmission
 	if errors.As(refused, &duplicate) {
 		return duplicate.Turn, nil, nil

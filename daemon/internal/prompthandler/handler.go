@@ -240,7 +240,7 @@ func (h *handler) submit(ctx context.Context, ws ids.WorkspaceID, said *conversa
 	// IT, so the held section drops the entry in the very publication that
 	// draws the turn as a held prompt or a prompt row: never in both places,
 	// never in neither.
-	if isRedrive(ctx) && c.key != "" {
+	if promptqueue.IsRedrive(ctx) && c.key != "" {
 		h.deps.Feed.ClaimIngress(ws, c.key, turn)
 	}
 	said, err = h.askForOwedSummary(ctx, ws, said, origin, sentBy, target, ask)
@@ -870,7 +870,7 @@ func (h *handler) mintTurn(ctx context.Context, ws ids.WorkspaceID, idempotencyK
 		log.Debug(opSubmit, "the submission carried no idempotency key", dlog.Context{"turn": string(turn)})
 		return claim{turn: turn}, nil
 	}
-	if isHeldRedrive(ctx) {
+	if promptqueue.IsHeldRedrive(ctx) {
 		release, running := h.keys.tryAcquire(ws, idempotencyKey)
 		if running != nil {
 			log.Debug(opSubmit, "the re-driven submission's first try is still running; the re-driver looks again when it ends", nil)
@@ -903,7 +903,7 @@ func (h *handler) claimKey(ctx context.Context, ws ids.WorkspaceID, idempotencyK
 	case promptstate.ClaimAccepted:
 		release()
 		fields := dlog.Context{"existing_turn": string(got.Turn), "evidence": got.Evidence}
-		if isRedrive(ctx) {
+		if promptqueue.IsRedrive(ctx) {
 			log.Info(opSubmit, "the re-driven submission's idempotency key was already accepted; the earlier submission stands", fields)
 			return claim{}, &DuplicateSubmission{Turn: got.Turn}
 		}
@@ -919,7 +919,7 @@ func (h *handler) claimKey(ctx context.Context, ws ids.WorkspaceID, idempotencyK
 		// keeps refusing, so there it is DEBUG: the re-driver records the
 		// entry's outcome itself.
 		level := log.Info
-		if isRedrive(ctx) {
+		if promptqueue.IsRedrive(ctx) {
 			level = log.Debug
 		}
 		level(opSubmit, "the key's earlier submission never reached the queue's acceptance; the retry is driven under the same turn",
@@ -1007,7 +1007,7 @@ func feedPanel(panel *zettelv1.SubmitPromptCommandPanel) *frontendv1.FeedCommand
 // session waits on; a re-drive's ask may be long gone; an image cannot be
 // part of an answer.
 func answerable(ctx context.Context, said *conversationv1.UserSaid, origin conversationv1.PromptOrigin, delivery promptstate.Delivery) bool {
-	if !TypedAnswerOrigins[origin] || delivery == promptstate.DeliveryDeferred || isRedrive(ctx) {
+	if !TypedAnswerOrigins[origin] || delivery == promptstate.DeliveryDeferred || promptqueue.IsRedrive(ctx) {
 		return false
 	}
 	words := false

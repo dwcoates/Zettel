@@ -8,6 +8,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -428,7 +429,7 @@ func (s *server) handOffFailed(subject resolved, resp *zettelv1.SubmitPromptResp
 // its own, never the re-drive a held question's hand-off is.
 func (s *server) cardQuestionSend(subject resolved, key, question string) workspace.CardQuestionSend {
 	return func(ctx context.Context, to workspacestate.Workspace) (*zettelv1.SubmitPromptError, error) {
-		resp, err := s.submitAgentSent(prompthandler.WithoutRedrive(ctx), agentSentPrompt(to.Ref(), subject.Record.Ref(), feed.SaidText(question), workspace.CardQuestionKey(key), true))
+		resp, err := s.submitAgentSent(promptqueue.WithoutRedrive(ctx), agentSentPrompt(to.Ref(), subject.Record.Ref(), feed.SaidText(question), workspace.CardQuestionKey(key), true))
 		if err != nil {
 			return nil, err
 		}
