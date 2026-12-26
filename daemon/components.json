@@ -406,6 +406,8 @@
     "internal/server": [
       "cmd/zettel"
     ],
+    "internal/turnpath/turnpathtest": [],
+    "internal/watcherstore/watcherstoretest": [],
     "internal/wsm": [
       "cmd/zettel",
       "cmd/zettel-wsm-probe",
@@ -423,6 +425,15 @@
     ]
   },
   "closedButForTests": {
+    "internal/turnpath/turnpathtest": [
+      "internal/turnpath"
+    ],
+    "internal/watcherstore/watcherstoretest": [
+      "internal/prwatch",
+      "internal/slackwatch",
+      "internal/watcherserver",
+      "internal/watcherstore"
+    ],
     "internal/wsm": [
       "internal/boot",
       "internal/drain",

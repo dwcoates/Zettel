@@ -139,6 +139,15 @@ func contractViolations(m componentMap, imports packageImports, io packageIO) []
 	return found
 }
 
+// importersOf names who may import the closed package IMPORTED.
+func importersOf(m componentMap, imported string) []string {
+	importers := slices.Clone(m.Closed[imported])
+	for _, pkg := range m.ClosedButForTests[imported] {
+		importers = append(importers, "the tests of "+pkg)
+	}
+	return importers
+}
+
 // componentViolations answers every way IMPORTS breaks MAP: a package in two
 // components or in none that exists, an import out of the foundation, and an
 // import of a closed package by one its lists do not name, or name for its tests
@@ -169,6 +178,9 @@ func componentViolations(m componentMap, module moduleImports) []string {
 			found = append(found, fmt.Sprintf("%s has tests that may import it and is not closed: close it, or remove it from closedButForTests", closed))
 		}
 		for _, pkg := range slices.Sorted(slices.Values(m.ClosedButForTests[closed])) {
+			if slices.Contains(m.Closed[closed], pkg) {
+				found = append(found, fmt.Sprintf("%s may import %s whole and in its tests alone: remove it from one of closed and closedButForTests", pkg, closed))
+			}
 			if !slices.Contains(imports[pkg], closed) {
 				found = append(found, fmt.Sprintf("the tests of %s no longer import %s: remove it from closedButForTests", pkg, closed))
 			}
@@ -186,7 +198,7 @@ func componentViolations(m componentMap, module moduleImports) []string {
 					}
 					continue
 				}
-				found = append(found, fmt.Sprintf("%s imports %s, which only %s may import: take what it needs from the component's contract package, or through an interface it declares itself", pkg, imported, strings.Join(allowed, " and ")))
+				found = append(found, fmt.Sprintf("%s imports %s, which only %s may import: take what it needs from the component's contract package, or through an interface it declares itself", pkg, imported, strings.Join(importersOf(m, imported), " and ")))
 			}
 		}
 	}
@@ -445,13 +457,29 @@ func TestComponentViolations(t *testing.T) {
 			change:     testsMay("internal/chat"),
 			imports:    packageImports{"internal/ids": nil, "internal/merge": nil, "internal/chat": {"internal/merge"}, "internal/feed": {"internal/merge"}},
 			production: packageImports{},
-			want:       []string{"internal/feed imports internal/merge, which only cmd/zettel may import"},
+			want:       []string{"internal/feed imports internal/merge, which only cmd/zettel and the tests of internal/chat may import"},
 		},
 		{
 			name:    "a test that no longer opens it fails",
 			change:  testsMay("internal/chat"),
 			imports: packageImports{"internal/ids": nil, "internal/merge": nil, "internal/chat": nil},
 			want:    []string{"the tests of internal/chat no longer import internal/merge"},
+		},
+		{
+			name:    "a package named both to import a closed one and to in its tests fails",
+			change:  testsMay("cmd/zettel"),
+			imports: packageImports{"internal/ids": nil, "internal/merge": nil, "cmd/zettel": {"internal/merge"}},
+			want:    []string{"cmd/zettel may import internal/merge whole and in its tests alone"},
+		},
+		{
+			name: "a package no production file may import says whose tests may",
+			change: func(m *componentMap) {
+				m.Closed["internal/merge"] = nil
+				m.ClosedButForTests = map[string][]string{"internal/merge": {"internal/chat"}}
+			},
+			imports:    packageImports{"internal/ids": nil, "internal/merge": nil, "internal/chat": {"internal/merge"}, "internal/feed": {"internal/merge"}},
+			production: packageImports{},
+			want:       []string{"internal/feed imports internal/merge, which only the tests of internal/chat may import"},
 		},
 		{
 			name:    "a package tests may import that is not closed fails",

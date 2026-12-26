@@ -230,9 +230,10 @@ were left, each tie with its number from `--cut-edge`:
   reruns in place of the first one, so the count stays, and there is one more
   binary to link.
 
-`components.json` names the thirteen less the four that open it through
-`watcherstoretest` (`closedButForTests`), so no other package's tests join them and
-none of theirs brings the store back into production. `moved.go` stays: branches
+`components.json` names all thirteen (`closedButForTests`): nine for the store
+itself, and the four Watcher packages for `watcherstoretest`, which is closed like
+the store. So no other package's tests join them, and none of theirs brings the
+store back into production. `moved.go` stays: branches
 cut before the repoint are still open, and the store's own code uses its names.
 
 Two steps below were weighed again the same day and do not go ahead as planned:
