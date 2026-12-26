@@ -167,6 +167,11 @@ func (s *sidecar) admits(target discover.Target) bool {
 // store that lost its rows is read into again). The record is forgotten as soon
 // as the file is owed or gone.
 //
+// SO IS A SHELL'S SPOOL WHOSE RUN'S END WAS STATED SINCE. A shell concluded LOST is
+// no longer tracked, so its spool drains, and a notification may still come: the
+// transcript that states it drains later. Its end is written at the spool's end,
+// which a dropped spool would not reach before the workspace is next active.
+//
 // A FILE THAT CANNOT BE READ ABOUT IS OFFERED. "Could not tell" is never "owed
 // nothing"; the failure is stated once, and the drop stays on record so the
 // question is asked again.
@@ -174,6 +179,12 @@ func (s *sidecar) owedAgain(ended drainingConversation, target discover.Target) 
 	path := target.Path
 	at, dropped := ended.drained[path]
 	if !dropped {
+		return true
+	}
+	if s.endOwedAt(target) {
+		delete(ended.drained, path)
+		s.log.With(logging.Context{Operation: "watch-admit", Path: path, TaskID: target.TaskID}).
+			LogVerbose("owed a read again: a transcript stated the end of its run after it was dropped as drained, and that end is written at the spool's end", nil)
 		return true
 	}
 	fileID, info, err := tail.Examine(path)
@@ -197,6 +208,11 @@ func (s *sidecar) owedAgain(ended drainingConversation, target discover.Target) 
 		FileID: fileID, Offset: logging.Off(now.stored),
 	}).LogVerbose("owed a read again: it was dropped as drained as file {dropped_file_id} of {dropped_size} byte(s) with the store at offset {dropped_stored}, and is now {size} byte(s) with the store at offset {stored}", logging.Values{"dropped_file_id": at.fileID, "dropped_size": at.size, "dropped_stored": at.stored, "size": now.size, "stored": now.stored})
 	return true
+}
+
+// endOwedAt reports whether a stated end waits on a shell's spool.
+func (s *sidecar) endOwedAt(target discover.Target) bool {
+	return target.Kind == tail.KindShellSpool && s.endOwed(target.TaskID)
 }
 
 // standing is where a file stands now, for comparing with where it was dropped.
@@ -446,6 +462,8 @@ func (s *sidecar) anyOwedAgain(ended drainingConversation) bool {
 //     store's word on whether it already settled — is owed a conclusion: its
 //     own terminal, or LOST once its kind's silence window passes, so it stays
 //     watched until the policy has one;
+//   - a shell whose end a transcript stated is owed the terminal that end mints,
+//     which is written at its spool's end (applyStated);
 //   - durable bytes past the committed cursor are owed a read, and so is a file
 //     that is shorter than the cursor or is another file under the same name:
 //     the next read takes those from their start. A PARKED file is never read,
@@ -458,7 +476,7 @@ func (s *sidecar) anyOwedAgain(ended drainingConversation) bool {
 // A FILE THAT IS GONE IS OWED NOTHING. A file whose size cannot be read for any
 // other reason is kept, and the failure is stated once.
 func (s *sidecar) drained(path string, w *watched, now time.Time) (*drainedFile, bool) {
-	if s.tracking(path) {
+	if s.tracking(path) || s.endOwedAt(w.target) {
 		return nil, false
 	}
 	if w.heal != nil {

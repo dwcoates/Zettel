@@ -178,11 +178,7 @@ func (s *sidecar) concludePreBootBatch(runs []string) bool {
 		ends := wasEnded
 		if task != "" {
 			_, concluded := s.concluded[task]
-			notice, notified := s.notified[task]
-			// One the store can never accept ends nothing.
-			notified = notified && !notice.refused
-			_, stopped := s.stopped[task]
-			ends = ends || concluded || notified || stopped
+			ends = ends || concluded || s.endOwed(task)
 		}
 		if ends {
 			// Its end is the record's, or another fact's that writes it.

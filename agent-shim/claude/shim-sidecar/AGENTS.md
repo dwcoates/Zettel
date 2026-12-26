@@ -316,11 +316,11 @@ read, and stops at that record, so a turn that began close by costs one piece.
   prompt before it.)
 - A FACT READ AGAIN IN ONE PROCESS IS THE SAME FACT. A launch, a stop and a
   conclusion are remembered by task id and a settled run is never tracked again.
-- A SHELL'S TASK NOTIFICATION READ AGAIN NEVER REPLACES THE RUN'S TERMINAL, in
-  this process or the next. The vendor may have removed the spool since, so the
-  notification would look like the run's whole account. The store is asked first
-  (`commitNotified`, `GetRunSettlements`), and a run it holds as ended ON
-  EVIDENCE is left as it is. One it holds as LOST gets the notification's
+- A SHELL'S STOP OR TASK NOTIFICATION READ AGAIN NEVER REPLACES THE RUN'S
+  TERMINAL, in this process or the next. The vendor may have removed the spool
+  since, so the fact would look like the run's whole account. The store is asked
+  first (`commitStated`, `GetRunSettlements`), and a run it holds as ended ON
+  EVIDENCE is left as it is. One it holds as LOST gets the fact's
   terminal: LOST says only that the reader stopped seeing the run. A store that
   says neither (`RunSettlement.ending` unset, an older one) is answered as for
   LOST, at WARN, never as if it had said "on evidence".
@@ -471,6 +471,10 @@ policy tracks.
   three has changed (it grew, was truncated or replaced, or the store lost its
   rows), or when it cannot be read about (`watch-admit`, WARN once per path per
   distinct error).
+- A shell's spool is owed a read again too once a stop or a notification of its
+  run is pending (`endOwedAt`), and is not dropped while one is. A shell concluded
+  LOST is tracked no more, so its spool drains before the transcript that may
+  still state its end.
 - While a conversation drains, a file of it with no drop on record is always
   read, such as one found for the first time after its session ended.
 - The memory lives in the `drainingConversation`, so it ends when the
@@ -779,6 +783,11 @@ lands in another run's card.
   included) and its terminal or LOST conclusion closes the run. Before the
   result path wrote one (2026-09-30), a run orphaned by a sidecar restart
   stayed open in the store and held a daemon restart for minutes.
+- A PENDING STOP OR NOTIFICATION ASKS FOR ITS SHELL'S CLAIM TOO (`claimsOwed`),
+  when no launch names the run: read again after a restart, the fact may be of a
+  launch in an earlier turn, and its spool may be gone. It is asked once a full
+  scan is over, and once for each task the store holds no claim of
+  (`claimsMissing`); a store that could not answer is asked again.
 - A RENAMED CLAIMED SPOOL IS FOLLOWED by its `dev:inode` identity
   (`followRename`), never by its name: the same identity as the watched old
   path re-points the claim, anything else is resolved as a new spool.
@@ -1140,20 +1149,29 @@ record MEANS.
     a stop that reached a handler unable to spell one left the run open in every
     consumer (realtest 3, 21 runs in one pass).
   - `SetShellConclusionObserver(func(taskID, status string, atMs int64))` — the
-    converter reports the vendor's task notification for a DETACHED SHELL run.
+    converter reports the vendor's task notification for a DETACHED SHELL run,
+    and one whose launch this stream never read; the reader keeps those whose
+    task id is a shell's.
     THE SIDECAR IS THE ONLY WRITER OF A SHELL RUN'S TERMINAL (owner ruling,
     2026-09-29; the shim writes the run's start and never its terminal): the
     reader holds the notice until the run's spool has been read to its END
     after it, so a terminator the vendor wrote before notifying always wins,
-    and only a spool that carried none ends on the notification. A run whose
-    spool will never be read (none named, or none on disk) ends on the notice
-    at once. A notice that could not be applied, or whose spool vanished while it
-    waited for the spool's end, is applied by a later look or sweep
-    (`applyOwedNotices`). One whose terminal the store refuses as an
-    `invalid_request` is stated once (`producer-defect`) and minted no more, as
-    R-S2 asks. Either way the store is asked first, and the notice
-    adds nothing to a run it holds as ended on evidence (`commitNotified`). Every
-    ending settles
+    and only a spool that carried none ends on the notification.
+    A STOP TAKES THE SAME PATH (`owner.go`, `statedFact`, `applyStated`):
+    - The spool is read to its end before the batch that stated the fact is
+      written (`readOwedSpools`). Past that batch's cursor a later process may
+      never read the fact again.
+    - A stop is applied before a notification: it says who ended the run.
+    - A run whose spool will never be read (none on disk, once a full scan of
+      this cycle is over) ends on the fact at once. So does one whose spool is
+      parked, with what was read of it.
+    - A fact that could not be applied, or whose spool vanished while it waited,
+      is applied by a later sweep (`applyOwedEnds`). One whose terminal the store
+      refuses as an `invalid_request` is stated once (`producer-defect`) and
+      minted no more, as R-S2 asks.
+    - The store is asked first, and the fact adds nothing to a run it holds as
+      ended on evidence (`commitStated`).
+    Every ending settles
     the run in the LOST tracker, the "already ended" latch a stop and a sweep
     check; a notice does not, since the tracker does not say which runs were
     settled as LOST.
@@ -2257,6 +2275,15 @@ the SPOOL's handler, not by the transcript's converter, because the terminal owe
 the bytes only the spool holds. A stop for a spool not yet claimed is held as one
 pending value per task and applied on claim; it is retired only on a durable
 write, and untracks the run at the same moment.
+
+EVERY TERMINAL THE READER MINTS FIRST READS BACK WHAT THE SPOOL SAID BEFORE THIS
+PROCESS JOINED IT (`resumeOutput`), a LOST one included: the tracker holds a run
+whose spool cannot be read now (`stale.Tracker.HoldWhile`, `holdLost`), and that is
+stated once at ERROR. A spool that is gone is not waited for.
+
+A GAP REMAINS. The facts not yet applied are held in memory. A process that dies
+with one pending for a spool it could not read loses it when the transcript has
+moved on to its next turn, and the run is then concluded LOST.
 
 Every terminal takes the run's one row (`bash:<run>:terminal`). The LOST one and the
 notification's have write identities of their own (discriminators `bash_lost` and

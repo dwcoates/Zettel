@@ -11,6 +11,11 @@
 // states the pairing for every run, and the shim, which reads that stream,
 // writes it to the store (store.v1 ShellRunClaim).
 //
+// A STOPPED OR NOTIFIED SHELL IS ASKED FOR TOO, when nothing this process read
+// names its spawning call: the launch lies in a turn before the one the
+// transcript was joined at, and with its spool gone nothing else would name the
+// run the fact ends.
+//
 // THE CLAIM IS THE SAME OBSERVATION A LAUNCH IS. It enters the owner index
 // through TaskSpawned exactly as a converter's launch does, so conflict
 // handling, held stops and held notifications apply unchanged.
@@ -83,18 +88,40 @@ func (s *sidecar) claimWait(bound *logging.Bound, taskID, reason string) *loggin
 	return bound.With(logging.Context{Reason: reason, Level: level})
 }
 
-// claimHeldShells asks the store for the claims of every held shell spool and
-// observes each claim this reader can attribute. It runs before the pass's
-// targets are resolved, so a spool claimed here is read this pass.
-func (s *sidecar) claimHeldShells() {
-	if len(s.unclaimedShells) == 0 {
-		return
-	}
-	ids := make([]string, 0, len(s.unclaimedShells))
+// claimsOwed is every task whose claim is to be asked for: each held shell spool's,
+// and each stopped or notified shell's whose spawning call is not known. The
+// latter wait for the first full scan, which reads the launches of the turns in
+// progress.
+func (s *sidecar) claimsOwed() []string {
+	owed := map[string]bool{}
 	for id := range s.unclaimedShells {
+		owed[id] = true
+	}
+	if s.fullScans > 0 {
+		for _, f := range []statedFact{s.stopFact(), s.notificationFact()} {
+			for id := range f.pending {
+				if kind, _ := discover.TaskKind(id); kind == tail.KindShellSpool && !s.claimsMissing[id] && s.owners.activityFor(id) == "" {
+					owed[id] = true
+				}
+			}
+		}
+	}
+	ids := make([]string, 0, len(owed))
+	for id := range owed {
 		ids = append(ids, id)
 	}
 	sort.Strings(ids)
+	return ids
+}
+
+// claimHeldShells asks the store for the claims owed (claimsOwed) and
+// observes each claim this reader can attribute. It runs before the pass's
+// targets are resolved, so a spool claimed here is read this pass.
+func (s *sidecar) claimHeldShells() {
+	ids := s.claimsOwed()
+	if len(ids) == 0 {
+		return
+	}
 	ctx, cancel := s.rpcContext()
 	defer cancel()
 	claims, err := s.store.ShellRunClaims(ctx, ids)
@@ -102,6 +129,14 @@ func (s *sidecar) claimHeldShells() {
 		// storeclient owns the causal record with its rpc and refusal detail.
 		s.noteStoreErr("shell-run-claims", err)
 		return
+	}
+	for _, id := range ids {
+		if _, held := s.unclaimedShells[id]; !held {
+			s.claimsMissing[id] = true
+		}
+	}
+	for _, claimed := range claims {
+		delete(s.claimsMissing, claimed.GetClaim().GetVendorTaskId())
 	}
 	for _, claimed := range claims {
 		taskID := claimed.GetClaim().GetVendorTaskId()
@@ -112,7 +147,7 @@ func (s *sidecar) claimHeldShells() {
 			Path: s.unclaimedShells[taskID],
 		})
 		if owner == "" {
-			s.claimWait(bound, taskID, claimWaitUnrecorded).Log("the shim claimed this spool, but its launching call is not on record in any book yet; it stays held", nil)
+			s.claimWait(bound, taskID, claimWaitUnrecorded).Log("the shim claimed this run, but its launching call is not on record in any book yet; it stays held", nil)
 			continue
 		}
 		at, ok := s.attributedBooks[owner]
@@ -121,13 +156,13 @@ func (s *sidecar) claimHeldShells() {
 			// reader does not read: a config root missing from --config-roots
 			// left every shell of the work account's sessions held, unread
 			// and live in the record for hours (2026-11-23).
-			s.claimWait(bound, taskID, claimWaitUnattributed).Log("the shim claimed this spool for book {owner}, whose transcript this reader has not attributed yet; it stays held", logging.Values{"owner": owner})
+			s.claimWait(bound, taskID, claimWaitUnattributed).Log("the shim claimed this run for book {owner}, whose transcript this reader has not attributed yet; it stays held", logging.Values{"owner": owner})
 			continue
 		}
 		delete(s.claimWaits, taskID)
-		bound.Log("the shim's claim names this held spool's run; it is claimed as that run's spawn", nil)
-		// No launch instant: a claimed spool exists and is read, so its run is
-		// concluded from it, never as a pre-boot run with no spool.
+		bound.Log("the shim's claim names this task's run; it is taken as that run's spawn", nil)
+		// No launch instant: the run is concluded from its spool, or from the
+		// stop or notification it was asked for, never as a pre-boot run.
 		s.TaskSpawned(taskID, run, owner, "", false, at.workspaceDir, at.workspaceID, at.claudeSessionID, handler.LaunchSite{})
 		delete(s.unclaimedShells, taskID)
 	}

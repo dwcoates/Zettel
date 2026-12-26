@@ -312,3 +312,16 @@ func (s *sidecar) writeLostTerminals(what string, lost []lostTerminal, answered 
 	}
 	return nil
 }
+
+// holdLost answers whether a run is not to be concluded LOST yet: its spool cannot
+// be read now, and its terminal would say that what the spool said before this
+// process joined it was not observed. The tracker asks it of every run whose
+// window expired (stale.Tracker.HoldWhile).
+func (s *sidecar) holdLost(work stale.Work) bool {
+	w := s.watchers[work.Path]
+	if w == nil {
+		return false
+	}
+	bound := s.log.With(logging.Context{Operation: "lost-terminal", Path: work.Path, TaskID: work.TaskID, AgentID: work.OwnerAgentID})
+	return !s.resumeOutput(bound, w, work.RunActivityID)
+}

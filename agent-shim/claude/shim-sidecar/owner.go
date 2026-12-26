@@ -87,19 +87,12 @@ func (s *sidecar) TaskSpawned(taskID, toolUseID, ownerAgentID, outputPath string
 		workspaceID:     workspaceID,
 		claudeSessionID: claudeSessionID,
 	})
-	// A SPAWN IS ONE OF THE TWO FACTS A HELD STOP WAITS FOR, so it retries the
-	// stop exactly as a spool's first durable batch does.
-	//
-	// WITHOUT THIS EDGE THE STOP WAS NEVER RETRIED AT ALL in the shape it is
-	// most often held by. applyStop is otherwise reached only after a batch of
-	// the run's spool commits — and a run a person stopped has, by definition,
-	// stopped writing, so on a reader that learned of the stop before the launch
-	// (a restart catching up on a large transcript) no further batch ever
-	// arrived and the run stayed open forever. Now the launch itself closes it.
-	s.applyStop(taskID)
-	// A SPAWN IS ALSO WHAT A HELD NOTIFICATION WAITS FOR when the run's spool
-	// will never be read: the terminal is keyed on the spawning call.
-	s.applyNotifiedUnread(taskID)
+	// A SPAWN IS WHAT A HELD STOP OR NOTIFICATION WAITS FOR: the terminal is keyed
+	// on the spawning call. A run that is over writes nothing more, so on a reader
+	// that learned of its end before its launch (a restart catching up on a large
+	// transcript) no batch of its spool would ever apply the fact.
+	s.applyStated(s.stopFact(), taskID)
+	s.applyStated(s.notificationFact(), taskID)
 	// A SHELL FROM BEFORE THIS BOOT WHOSE SPOOL IS GONE can be concluded by
 	// nothing that reads files (preboot.go).
 	s.holdPreBoot(taskID, toolUseID, ownerAgentID, normalizedOutput, backgrounded, launch)
@@ -119,10 +112,10 @@ func (s *sidecar) TaskStopped(taskID string) {
 			Log("task stop reported with no task id; it names no run and cannot be attributed", nil)
 		return
 	}
-	s.stopped[taskID] = s.now().UnixMilli()
+	s.stopped[taskID] = statedEnd{atMs: s.now().UnixMilli()}
 	s.log.With(logging.Context{Operation: "task-stopped", TaskID: taskID}).
 		Log("task stop recorded; the run's terminal is minted by its spool's reader", nil)
-	s.applyStop(taskID)
+	s.applyStated(s.stopFact(), taskID)
 }
 
 // TaskConcluded records that a transcript settled a backgrounded agent run
@@ -152,61 +145,6 @@ func (s *sidecar) applyConclusion(taskID string) {
 	s.settleRun(path)
 	s.log.With(logging.Context{Operation: "run-concluded", TaskID: taskID, Path: path}).
 		Log("the run was settled by its transcript; it can no longer be concluded LOST", nil)
-}
-
-// applyStop mints and writes the cancelled terminal for a stopped task, if its
-// spool is being read. A task whose spool is not watched yet keeps its pending
-// stop and is retried when the spool is claimed.
-//
-// THE PENDING STOP IS RETIRED ONLY ON A DURABLE WRITE, and the run is untracked
-// at the same moment: a cancelled run must never be restated LOST, and a stop
-// forgotten against a refused write would be a run that is neither.
-func (s *sidecar) applyStop(taskID string) {
-	stoppedAt, pending := s.stopped[taskID]
-	if !pending {
-		return
-	}
-	path, watched := s.spoolForTask(taskID)
-	if !watched {
-		s.log.With(logging.Context{Operation: "cancel-terminal", TaskID: taskID}).
-			LogVerbose("the stopped task's spool is not being read yet; the stop is held until it is claimed", nil)
-		return
-	}
-	bound := s.log.With(logging.Context{Operation: "cancel-terminal", TaskID: taskID, Path: path})
-	// A RUN GETS ONE TERMINAL. A run whose spool terminator, notification or
-	// LOST conclusion already ended it is no longer tracked, and a stop read
-	// afterwards would overwrite how it actually ended.
-	if !s.tracking(path) {
-		delete(s.stopped, taskID)
-		bound.LogVerbose("the stopped task's run had already ended; the stop adds nothing to its terminal", nil)
-		return
-	}
-	// A STOP WAITING ON ITS SPAWNING CALL IS HELD, NOT REFUSED. The terminal is
-	// keyed on the spawning call's activity id and nothing else, so a stop read
-	// before the launch line naming that call has no unit to settle yet — which
-	// is the ORDINARY shape of a restart with a backlog, not a failure: the
-	// reader joins a 50 MB transcript at the cursor the store holds and the
-	// launch is tens of megabytes behind it, still to be caught up on. It is the
-	// same "not known yet" as the unwatched-spool branch above and it is held the
-	// same way, on the same pending stop, and retried the moment TaskSpawned
-	// names the call. Reaching the sink here instead turned each one into an
-	// ERROR that no operator could act on (31 of them on the owner's machine,
-	// one per distinct b* run) while leaving the run open anyway.
-	run := s.owners.activityFor(taskID)
-	if run == "" {
-		bound.LogVerbose("the stopped task's spawning call is not known yet; the stop is held until a launch names it", nil)
-		return
-	}
-	sink, ok := s.watchers[path].tailer.Handler().(cancelTerminalSink)
-	if !ok {
-		bound.With(logging.Context{Level: "error"}).Log(
-			"no terminal for the stopped run: the {kind} converter implements no CancelTerminal, so a run a person stopped stays open in every reader downstream", logging.Values{"kind": s.watchers[path].target.Kind.String()})
-		return
-	}
-	s.commitInferredTerminal(bound, inferredTerminal{
-		what: "cancelled terminal", fact: "stop", retry: "restated on the next cycle",
-		path: path, run: run, retire: func() { delete(s.stopped, taskID) },
-	}, sink.CancelTerminal(taskID, run, s.owners.agentFor(taskID), stoppedAt))
 }
 
 // inferredTerminal is a terminal the reader mints from a fact a TRANSCRIPT
@@ -550,122 +488,332 @@ func (o *ownerIndex) mainAgentFor(target discover.Target) string {
 	return ""
 }
 
-// shellNotice is the vendor's task notification for a detached shell run: its
-// status as the vendor wrote it, and the instant it was written.
-type shellNotice struct {
+// statedEnd is one fact a transcript stated that ends a detached run: a person's
+// stop, or the vendor's task notification.
+type statedEnd struct {
+	// status is the notification's, as the vendor wrote it; a stop has none.
 	status string
 	atMs   int64
-	// unsaid is why the run's spool could last not be looked for or read, so that
-	// it is stated once and not at every attempt.
+	// unsaid is why the run's spool could last not be looked for, so that it is
+	// stated once and not at every attempt.
 	unsaid string
-	// refused says the store can never accept the terminal this notice mints, so
-	// this reader mints it no more. Reading the notification again, which a new
-	// watch of its transcript does, tries it once more.
+	// refused says the store can never accept the terminal this fact mints, so
+	// this reader mints it no more. Reading the fact again, which a new watch of
+	// its transcript does, tries it once more.
 	refused bool
 }
 
-// newlyUnsaid records why a pending notification's spool could not be looked for
-// or read, and answers whether that was not stated already.
-func (s *sidecar) newlyUnsaid(taskID string, cause error) bool {
-	notice := s.notified[taskID]
-	if notice.unsaid == cause.Error() {
+// statedFact is what tells a stop and a notification apart. EVERYTHING ELSE ABOUT
+// THEM IS ONE PATH (applyStated, applyAtSpool, commitStated): whichever of the two
+// ends a run, its spool is read to the end first, its terminal carries what the
+// whole spool said, and the record is asked whether the run already ended.
+type statedFact struct {
+	// operation is what the fact's records are filed under.
+	operation string
+	// name is the fact in the log, and what the terminal it mints.
+	name, what string
+	// pending is the sidecar's map of the facts not yet applied, by task id.
+	pending map[string]statedEnd
+	// spelling answers how SINK spells the terminal, nil when it cannot.
+	spelling func(sink any) spellStated
+}
+
+// spellStated spells one stated end as a run's terminal.
+type spellStated func(taskID, run, ownerAgentID string, end statedEnd) []*storev1.StoreEntry
+
+// stopFact is a person's stop.
+func (s *sidecar) stopFact() statedFact {
+	return statedFact{
+		operation: "cancel-terminal", name: "stop", what: "cancelled terminal", pending: s.stopped,
+		spelling: func(sink any) spellStated {
+			spells, ok := sink.(cancelTerminalSink)
+			if !ok {
+				return nil
+			}
+			return func(taskID, run, owner string, end statedEnd) []*storev1.StoreEntry {
+				return spells.CancelTerminal(taskID, run, owner, end.atMs)
+			}
+		},
+	}
+}
+
+// notificationFact is the vendor's task notification.
+func (s *sidecar) notificationFact() statedFact {
+	return statedFact{
+		operation: "notified-terminal", name: "notification", what: "notified terminal", pending: s.notified,
+		spelling: func(sink any) spellStated {
+			spells, ok := sink.(notifiedTerminalSink)
+			if !ok {
+				return nil
+			}
+			return func(taskID, run, owner string, end statedEnd) []*storev1.StoreEntry {
+				return spells.NotifiedTerminal(taskID, run, owner, end.status, end.atMs)
+			}
+		},
+	}
+}
+
+// owes answers whether a pending fact will end TASKID's run. One whose terminal the
+// store can never accept will not.
+func (f statedFact) owes(taskID string) bool {
+	end, pending := f.pending[taskID]
+	return pending && !end.refused
+}
+
+// endOwed answers whether a stop or a notification read off a transcript will end
+// TASKID's run and has not yet.
+func (s *sidecar) endOwed(taskID string) bool {
+	return s.stopFact().owes(taskID) || s.notificationFact().owes(taskID)
+}
+
+// newlyUnsaid records why a pending fact's spool could not be looked for, and
+// answers whether that was not stated already.
+func (f statedFact) newlyUnsaid(taskID string, cause error) bool {
+	end := f.pending[taskID]
+	if end.unsaid == cause.Error() {
 		return false
 	}
-	notice.unsaid = cause.Error()
-	s.notified[taskID] = notice
+	end.unsaid = cause.Error()
+	f.pending[taskID] = end
 	return true
 }
 
 // ShellConcluded records the vendor's task notification for a detached shell
 // run (see convert.Observer). The run's ONE terminal is written by this reader:
 // from the spool's own terminator when the spool carries one, and from this
-// notice once the spool has been read to its end without one.
+// fact once the spool has been read to its end without one.
 //
-// IT IS REMEMBERED, NOT APPLIED, while the spool is being read: bytes the
-// vendor wrote before notifying may still be past the cursor, and a terminator
-// among them is the evidence that wins. pollOnce applies it at the spool's end,
-// and the spool is read once more for it: it may have been read to its end
-// already, and a run that is over writes nothing that would be reported.
+// ONLY A SHELL'S. A notification whose launch the stream never read is reported
+// whatever it is of, and the task's id says what that is. An agent is settled by
+// the transcript itself, and a workflow by the shim.
 func (s *sidecar) ShellConcluded(taskID, status string, atMs int64) {
 	if taskID == "" {
 		s.log.With(logging.Context{Operation: "shell-concluded", Level: "error"}).
 			Log("shell run conclusion reported with no task id; it names no run and cannot be attributed", nil)
 		return
 	}
-	s.notified[taskID] = shellNotice{status: status, atMs: atMs}
-	s.log.With(logging.Context{Operation: "shell-concluded", TaskID: taskID}).
-		Log("the shell run's task notification was recorded (status={status}); its terminal is written once its spool is read to its end", logging.Values{"status": status})
-	s.applyNotifiedUnread(taskID)
-	if path, watched := s.spoolForTask(taskID); watched {
-		s.watchers[path].changed = true
-	}
-}
-
-// applyNotified writes a notified shell run's terminal once its WATCHED spool
-// at PATH has been read to its end, unless the run already ended on evidence
-// (commitNotified).
-func (s *sidecar) applyNotified(taskID, path string) {
-	notice, pending := s.notified[taskID]
-	if !pending || notice.refused {
+	if kind, _ := discover.TaskKind(taskID); kind != tail.KindShellSpool {
+		s.log.With(logging.Context{Operation: "shell-concluded", TaskID: taskID}).
+			LogVerbose("the notified task is a {kind}, not a shell run; this reader writes no terminal from its notification", logging.Values{"kind": kind.String()})
 		return
 	}
-	bound := s.log.With(logging.Context{Operation: "notified-terminal", TaskID: taskID, Path: path})
-	w := s.watchers[path]
-	if w == nil {
-		// The terminal of a stop applied just before this could not be written,
-		// which suspended production and dropped every watch.
-		bound.LogVerbose("the notified run's spool is no longer watched; its terminal is written once the spool is read to its end again", nil)
+	s.notified[taskID] = statedEnd{status: status, atMs: atMs}
+	s.log.With(logging.Context{Operation: "shell-concluded", TaskID: taskID}).
+		Log("the shell run's task notification was recorded (status={status}); its terminal is written once its spool is read to its end", logging.Values{"status": status})
+	s.applyStated(s.notificationFact(), taskID)
+}
+
+// applyStated ends a run on a fact a transcript stated of it, at once when that can
+// be done, and leaves the fact pending otherwise.
+//
+// THE SPOOL COMES FIRST. A run whose spool is being read ends at that spool's end
+// (applyAtSpool): what the vendor wrote before it stated the fact may still be
+// past the cursor, and a terminator among it is the evidence that wins. The spool
+// is read once more for it, before the batch that stated the fact is written
+// (readOwedSpools). A spool that exists and is not read yet is waited for.
+//
+// WITH NO SPOOL TO READ THE FACT IS THE RUN'S WHOLE ACCOUNT: the vendor named
+// none, or named one that does not exist, and it writes the spool before it says
+// the run is over.
+//
+// WITH PRODUCTION SUSPENDED IT DECIDES NOTHING. Every watch is gone then, so a
+// spool that is being read would look like one that never will be.
+func (s *sidecar) applyStated(f statedFact, taskID string) {
+	end, pending := f.pending[taskID]
+	if !pending || end.refused {
+		return
+	}
+	bound := s.log.With(logging.Context{Operation: f.operation, TaskID: taskID})
+	if s.cursors == nil {
+		bound.LogVerbose("production is suspended; the {fact} stays pending and is applied by the next cycle", logging.Values{"fact": f.name})
+		return
+	}
+	if path, watched := s.spoolForTask(taskID); watched {
+		if !s.readToEnd(path) {
+			s.watchers[path].changed = true
+			s.owedSpools[path] = true
+			bound.With(logging.Context{Path: path}).LogVerbose("the run's spool is being read; its terminal is written from the {fact} at the spool's end", logging.Values{"fact": f.name})
+			return
+		}
+		s.applyStatedAtSpool(taskID, path)
 		return
 	}
 	run := s.owners.activityFor(taskID)
 	if run == "" {
-		bound.LogVerbose("the notified run's spawning call is not known yet; the notification is held until a launch names it", nil)
+		// THE ORDINARY SHAPE OF A RESTART WITH A BACKLOG, not a failure: the
+		// launch may be tens of megabytes behind the cursor, or named by the
+		// shim's claim alone (claims.go).
+		bound.LogVerbose("the run's spawning call is not known yet; the {fact} is held until a launch or a claim names it", logging.Values{"fact": f.name})
 		return
 	}
-	sink, ok := w.tailer.Handler().(notifiedTerminalSink)
-	if !ok {
-		bound.With(logging.Context{Level: "error"}).Log(
-			"no terminal for the notified run: the {kind} converter implements no NotifiedTerminal, so the run stays open until it is concluded LOST", logging.Values{"kind": w.target.Kind.String()})
+	if kind, _ := discover.TaskKind(taskID); kind != tail.KindShellSpool {
+		bound.LogVerbose("the run is a {kind} whose spool is not being read; the {fact} is held until it is", logging.Values{"kind": kind.String(), "fact": f.name})
 		return
 	}
-	s.commitNotified(bound, taskID, path, run, func() []*storev1.StoreEntry {
-		// A READER THAT JOINED THE SPOOL PAST ITS START holds none of what it said
-		// before, and its terminal may replace a LOST one that carries it.
-		if err := sink.ResumeOutput(w.tailer.Context(), w.tailer.Offset()); err != nil {
-			if !disk.Gone(err) {
-				level := "debug"
-				if s.newlyUnsaid(taskID, err) {
-					level = "error"
-				}
-				bound.With(logging.Context{Level: level, ActivityID: run}).Log(
-					"the notified run has no terminal yet: what its spool said before this process joined it could not be read; the notification stays pending and is applied again at the spool's next end: {cause}", logging.Values{"cause": err.Error()})
-				return nil
-			}
-			bound.With(logging.Context{ActivityID: run}).LogVerbose(
-				"the notified run's spool is gone, and what it said before this process joined it with it; its terminal states what this process read: {cause}", logging.Values{"cause": err.Error()})
+	spools := s.unwatchedSpools(taskID)
+	if len(spools) == 0 && !s.scannedInCycle {
+		bound.LogVerbose("nothing names the run's spool, and this cycle's first scan, which could find it, is not over; the {fact} is held until then", logging.Values{"fact": f.name})
+		return
+	}
+	for _, spool := range spools {
+		_, err := os.Stat(spool)
+		if err == nil {
+			bound.With(logging.Context{Path: spool}).LogVerbose("the run's spool exists and is read once it is claimed; its terminal is written from the {fact} at the spool's end", logging.Values{"fact": f.name})
+			return
 		}
-		return sink.NotifiedTerminal(taskID, run, s.owners.agentFor(taskID), notice.status, notice.atMs)
+		if !disk.Gone(err) {
+			level := "debug"
+			if f.newlyUnsaid(taskID, err) {
+				level = "warn"
+			}
+			bound.With(logging.Context{Path: spool, Level: level}).Log(
+				"whether the run's spool exists could not be established; the {fact} is held and tried again at the next sweep: {cause}", logging.Values{"fact": f.name, "cause": err.Error()})
+			return
+		}
+	}
+	// A fresh shell reader has read nothing, and spells the output not observed.
+	spell := f.spelling(handler.NewShellOutputHandler(s.log))
+	s.commitStated(bound, f, taskID, "", run, func() []*storev1.StoreEntry {
+		return spell(taskID, run, s.owners.agentFor(taskID), end)
 	})
 }
 
-// applyOwedNotices writes the terminal of every notified run nothing else will
-// end: its spool is not watched, and the attempt its notification or its launch
-// made failed, or its spool went while the notification waited for its end.
-//
-// THE TRANSCRIPT CANNOT BE COUNTED ON TO SAY IT AGAIN. It is read again from its
-// turn in progress, and there the launch may be of an earlier turn, so the
-// notification would name a run the converter does not know.
-func (s *sidecar) applyOwedNotices() {
-	tasks := make([]string, 0, len(s.notified))
-	for taskID := range s.notified {
-		if _, watched := s.spoolForTask(taskID); watched || s.owners.activityFor(taskID) == "" {
+// readToEnd answers whether everything a watched file holds has been read and is
+// durable, or never will be because the file is parked. A file that cannot be
+// stated is read again, and that read says what became of it.
+func (s *sidecar) readToEnd(path string) bool {
+	if s.parked[path] {
+		return true
+	}
+	info, err := os.Stat(path)
+	return err == nil && s.watchers[path].tailer.Offset() == info.Size()
+}
+
+// readOwedSpools reads to its end each spool a stated end waits on. pollOnce calls it
+// once it has converted a batch and before it writes that batch, because the batch
+// may be the one that stated the fact: past its cursor a later process reads the
+// fact again only while the transcript's turn is still in progress. A spool being
+// re-derived is left to healStep, and OWN is the file being polled.
+func (s *sidecar) readOwedSpools(own string) {
+	if len(s.owedSpools) == 0 {
+		return
+	}
+	paths := make([]string, 0, len(s.owedSpools))
+	for path := range s.owedSpools {
+		paths = append(paths, path)
+	}
+	sort.Strings(paths)
+	s.owedSpools = map[string]bool{}
+	for _, path := range paths {
+		if w := s.watchers[path]; path == own || w == nil || w.heal != nil {
 			continue
 		}
-		tasks = append(tasks, taskID)
+		for more := true; more; {
+			var abandon bool
+			if more, abandon = s.readFile(path); abandon {
+				return
+			}
+		}
 	}
-	sort.Strings(tasks)
-	for _, taskID := range tasks {
-		s.applyNotifiedUnread(taskID)
+}
+
+// applyStatedAtSpool ends TASKID's run on what its transcript stated of it, now that
+// its spool at PATH will say no more. The stop comes first: it says who ended the
+// run, which the notification that follows it does not.
+func (s *sidecar) applyStatedAtSpool(taskID, path string) {
+	s.applyAtSpool(s.stopFact(), taskID, path)
+	s.applyAtSpool(s.notificationFact(), taskID, path)
+}
+
+// applyAtSpool writes the terminal a pending fact mints for a run whose WATCHED
+// spool at PATH will say no more: it was read to its end, it is gone, or it is
+// parked. A run that already ended on evidence keeps its ending (commitStated).
+func (s *sidecar) applyAtSpool(f statedFact, taskID, path string) {
+	end, pending := f.pending[taskID]
+	if !pending || end.refused {
+		return
+	}
+	bound := s.log.With(logging.Context{Operation: f.operation, TaskID: taskID, Path: path})
+	w := s.watchers[path]
+	if w == nil {
+		// The terminal of the fact applied just before this one could not be
+		// written, which suspended production and dropped every watch.
+		bound.LogVerbose("the run's spool is no longer watched; its terminal is written from the {fact} once the spool is read to its end again", logging.Values{"fact": f.name})
+		return
+	}
+	run := s.owners.activityFor(taskID)
+	if run == "" {
+		bound.LogVerbose("the run's spawning call is not known yet; the {fact} is held until a launch names it", logging.Values{"fact": f.name})
+		return
+	}
+	spell := f.spelling(w.tailer.Handler())
+	if spell == nil {
+		bound.With(logging.Context{Level: "error"}).Log(
+			"no terminal for the run from its {fact}: the {kind} converter cannot spell one, so the run stays open until it is concluded LOST", logging.Values{"fact": f.name, "kind": w.target.Kind.String()})
+		return
+	}
+	s.commitStated(bound, f, taskID, path, run, func() []*storev1.StoreEntry {
+		if !s.resumeOutput(bound, w, run) {
+			return nil
+		}
+		return spell(taskID, run, s.owners.agentFor(taskID), end)
+	})
+}
+
+// resumeOutput has the reader of a run's spool hold what the spool said before this
+// process joined it, and answers whether a terminal may be spelled from it now.
+//
+// EVERY TERMINAL THIS READER MINTS GOES THROUGH HERE, a LOST one included
+// (holdLost): a reader that joined the spool past its start holds none of what it
+// said before, and its terminal would call that not observed though the spool
+// still holds it.
+//
+// A SPOOL THAT IS GONE IS NOT WAITED FOR; the terminal states what this process
+// read. One that cannot be read now is, and that is stated once.
+func (s *sidecar) resumeOutput(bound *logging.Bound, w *watched, run string) bool {
+	sink, ok := w.tailer.Handler().(resumeOutputSink)
+	if !ok {
+		// An agent's transcript: its terminal states no output.
+		return true
+	}
+	err := sink.ResumeOutput(w.tailer.Context(), w.tailer.Offset())
+	switch {
+	case err == nil:
+		w.unresumed = ""
+		return true
+	case disk.Gone(err):
+		bound.With(logging.Context{ActivityID: run}).LogVerbose(
+			"the run's spool is gone, and what it said before this process joined it with it; its terminal states what this process read: {cause}", logging.Values{"cause": err.Error()})
+		return true
+	}
+	level := "debug"
+	if w.unresumed != err.Error() {
+		w.unresumed, level = err.Error(), "error"
+	}
+	bound.With(logging.Context{Level: level, ActivityID: run}).Log(
+		"the run has no terminal yet: what its spool said before this process joined it could not be read; it is tried again at the spool's next end or the next sweep: {cause}", logging.Values{"cause": err.Error()})
+	return false
+}
+
+// applyOwedEnds ends every run a pending fact is owed that no read of its spool
+// will: the spool is not watched or is parked, and the attempt the fact or the
+// launch made failed, or the spool went while the fact waited for its end.
+//
+// THE TRANSCRIPT CANNOT BE COUNTED ON TO SAY IT AGAIN. It is read again from its
+// turn in progress, and there the launch may be of an earlier turn.
+func (s *sidecar) applyOwedEnds() {
+	for _, f := range []statedFact{s.stopFact(), s.notificationFact()} {
+		tasks := make([]string, 0, len(f.pending))
+		for taskID := range f.pending {
+			if path, watched := s.spoolForTask(taskID); (watched && !s.parked[path]) || s.owners.activityFor(taskID) == "" {
+				continue
+			}
+			tasks = append(tasks, taskID)
+		}
+		sort.Strings(tasks)
+		for _, taskID := range tasks {
+			s.applyStated(f, taskID)
+		}
 	}
 }
 
@@ -688,97 +836,47 @@ func (s *sidecar) unwatchedSpools(taskID string) []string {
 	return paths
 }
 
-// applyNotifiedUnread writes a notified shell run's terminal when the run's
-// spool will NEVER be read — the vendor named none, or named one that does not
-// exist, and it wrote the spool before notifying if it wrote one at all. A run
-// whose spool is being read, or exists to be claimed, ends at that spool's end
-// instead (applyNotified).
-//
-// WITH PRODUCTION SUSPENDED IT DECIDES NOTHING. Every watch is gone then, so a
-// spool that is being read would look like one that never will be.
-func (s *sidecar) applyNotifiedUnread(taskID string) {
-	notice, pending := s.notified[taskID]
-	if !pending || notice.refused {
-		return
-	}
-	bound := s.log.With(logging.Context{Operation: "notified-terminal", TaskID: taskID})
-	if s.cursors == nil {
-		bound.LogVerbose("production is suspended; the notification stays pending and is applied by the next cycle", nil)
-		return
-	}
-	if path, watched := s.spoolForTask(taskID); watched {
-		bound.With(logging.Context{Path: path}).LogVerbose("the notified run's spool is being read; its terminal is written at the spool's end", nil)
-		return
-	}
-	run := s.owners.activityFor(taskID)
-	if run == "" {
-		bound.LogVerbose("the notified run's spawning call is not known yet; the notification is held until a launch names it", nil)
-		return
-	}
-	for _, spool := range s.unwatchedSpools(taskID) {
-		_, err := os.Stat(spool)
-		if err == nil {
-			bound.With(logging.Context{Path: spool}).LogVerbose("the notified run's spool exists and is claimed on the next turn; its terminal is written at the spool's end", nil)
-			return
-		}
-		if !disk.Gone(err) {
-			level := "debug"
-			if s.newlyUnsaid(taskID, err) {
-				level = "warn"
-			}
-			bound.With(logging.Context{Path: spool, Level: level}).Log(
-				"whether the notified run's spool exists could not be established; the notification is held and checked again when the spool is claimed: {cause}", logging.Values{"cause": err.Error()})
-			return
-		}
-	}
-	s.commitNotified(bound, taskID, "", run, func() []*storev1.StoreEntry {
-		return handler.NewRunOutput(s.log).Notified(taskID, run, s.owners.agentFor(taskID), notice.status, notice.atMs)
-	})
-}
-
-// commitNotified writes a notified shell run's terminal, as MINT spells it,
-// unless the record already holds the run as ended on evidence.
+// commitStated writes the terminal a stated fact mints for a run, as MINT spells
+// it, unless the record already holds the run as ended on evidence.
 //
 // LOST IS NOT EVIDENCE. It says the reader stopped seeing the run, and a shell
 // that ends while its agent is busy is notified late, after its spool went quiet
-// or was removed: the notification then says how the run truly ended, and its
-// terminal replaces the LOST one. A record that does not say what the ending
-// rests on (an older store) is answered the same way, stated at WARN: at worst
-// the notification's terminal repeats an ending without its output, or a stop
-// without saying who stopped it, where leaving it out could show a finished run as
-// lost for good.
+// or was removed: the fact then says how the run truly ended, and its terminal
+// replaces the LOST one. A record that does not say what the ending rests on (an
+// older store) is answered the same way, stated at WARN: at worst the terminal
+// repeats an ending without its output, or a stop without saying who stopped it,
+// where leaving it out could show a finished run as lost for good.
 //
 // THE RECORD IS ASKED BEFORE ANYTHING IS MINTED, as for a LOST conclusion
 // (concludeLost). A transcript's turn in progress is read again whenever it is
-// watched anew, by the next process as well as by this one, and its
-// notifications with it. By then the vendor may have removed the spool: the
-// notification alone would be taken for the run's whole account, and its
-// terminal, with no output and no exit status, would replace the one read off
-// the spool. A store that cannot answer leaves the notification pending and
-// production suspended; the next cycle reads the notification again, or its sweep
-// applies the pending one.
-func (s *sidecar) commitNotified(bound *logging.Bound, taskID, path, run string, mint func() []*storev1.StoreEntry) {
+// watched anew, by the next process as well as by this one, and the facts it
+// states with it. By then the vendor may have removed the spool: the fact alone
+// would be taken for the run's whole account, and its terminal, with no output
+// and no exit status, would replace the one read off the spool. A store that
+// cannot answer leaves the fact pending and production suspended; the next cycle
+// reads the fact again, or its sweep applies the pending one.
+func (s *sidecar) commitStated(bound *logging.Bound, f statedFact, taskID, path, run string, mint func() []*storev1.StoreEntry) {
 	ended, err := s.askSettlements([]string{run})
 	if err != nil {
 		if s.interrupted(err) {
-			s.noticeInterrupted = true
+			s.endInterrupted = true
 			bound.With(logging.Context{ActivityID: run}).LogVerbose(
-				"shutdown interrupted the question whether the notified run already ended; its terminal waits for a process that reads its notification again", nil)
+				"shutdown interrupted the question whether the run already ended; its terminal waits for a process that reads its {fact} again", logging.Values{"fact": f.name})
 		} else {
 			bound.With(logging.Context{Level: "error", ActivityID: run}).Log(
-				"the notified run has no terminal yet: the store could not say whether it already ended, and a terminal minted from the notification would replace the one it has; the notification stays pending and the next cycle reads it again: {cause}", logging.Values{"cause": err.Error()})
+				"the run has no terminal yet: the store could not say whether it already ended, and a terminal minted from the {fact} would replace the one it has; the {fact} stays pending and the next cycle reads it again: {cause}", logging.Values{"fact": f.name, "cause": err.Error()})
 		}
 		s.noteStoreErr("run-settlements", err)
 		return
 	}
 	settlement, settled := ended[run]
 	if settlement.GetOnEvidence() != nil {
-		delete(s.notified, taskID)
+		delete(f.pending, taskID)
 		if path != "" {
 			s.settleRun(path)
 		}
 		bound.With(logging.Context{ActivityID: run}).LogVerbose(
-			"the record already holds the notified run as ended (ended_at_ms={ms}); the notification adds nothing to its terminal", logging.Values{"ms": settlement.GetEndedAtMs()})
+			"the record already holds the run as ended (ended_at_ms={ms}); the {fact} adds nothing to its terminal", logging.Values{"ms": settlement.GetEndedAtMs(), "fact": f.name})
 		return
 	}
 	entries := mint()
@@ -790,19 +888,19 @@ func (s *sidecar) commitNotified(bound *logging.Bound, taskID, path, run string,
 	case !settled:
 	case settlement.GetLost() != nil:
 		bound.With(logging.Context{ActivityID: run}).Log(
-			"the record holds the notified run as LOST (ended_at_ms={ms}), and its notification says how it ended; the notification's terminal replaces the LOST one", logging.Values{"ms": settlement.GetEndedAtMs()})
+			"the record holds the run as LOST (ended_at_ms={ms}), and its {fact} says how it ended; the {fact}'s terminal replaces the LOST one", logging.Values{"ms": settlement.GetEndedAtMs(), "fact": f.name})
 	default:
 		bound.With(logging.Context{Level: "warn", ActivityID: run}).Log(
-			"the record holds the notified run as ended (ended_at_ms={ms}) without saying whether it was LOST; the notification's terminal is written over it, which may drop the output of a terminal read off the spool, or who stopped the run", logging.Values{"ms": settlement.GetEndedAtMs()})
+			"the record holds the run as ended (ended_at_ms={ms}) without saying whether it was LOST; the {fact}'s terminal is written over it, which may drop the output of a terminal read off the spool, or who stopped the run", logging.Values{"ms": settlement.GetEndedAtMs(), "fact": f.name})
 	}
 	s.commitInferredTerminal(bound, inferredTerminal{
-		what: "notified terminal", fact: "notification", retry: "applied again at the spool's next end",
-		path: path, run: run, retire: func() { delete(s.notified, taskID) },
-		withdrawn: func() { s.noticeInterrupted = true },
+		what: f.what, fact: f.name, retry: "applied again at the spool's next end or the next sweep",
+		path: path, run: run, retire: func() { delete(f.pending, taskID) },
+		withdrawn: func() { s.endInterrupted = true },
 		refused: func() {
-			notice := s.notified[taskID]
-			notice.refused = true
-			s.notified[taskID] = notice
+			end := f.pending[taskID]
+			end.refused = true
+			f.pending[taskID] = end
 		},
 	}, entries)
 }

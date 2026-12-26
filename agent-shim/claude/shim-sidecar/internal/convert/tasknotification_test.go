@@ -6,6 +6,7 @@ package convert
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -411,5 +412,47 @@ func TestAStopNamingNoCallAndNoLaunchedTaskIsWithheld(t *testing.T) {
 		if entry.GetUpsertKey() == ActivityKey(notifiedCall) {
 			t.Fatalf("a stop naming an unknown task settled a spawn: %+v", entry)
 		}
+	}
+}
+
+// TestANotificationWhoseLaunchWasNeverReadIsReported: the launch may lie in a turn
+// before this reader's cursor, and only the reader can tell whether it was a shell's.
+func TestANotificationWhoseLaunchWasNeverReadIsReported(t *testing.T) {
+	notice := func(call, status string) string {
+		return `{"type":"user","uuid":"n1","isSidechain":false,"entrypoint":"cli","origin":{"kind":"task-notification"},"timestamp":"` + ts2 +
+			`","message":{"role":"user","content":"<task-notification>\n<task-id>bsh1</task-id>\n` + call + status + `</task-notification>"}}`
+	}
+	const call = `<tool-use-id>toolu_sh</tool-use-id>\n`
+	tests := []struct {
+		name string
+		line string
+		want []string
+	}{
+		{name: "one that names its call", line: notice(call, `<status>completed</status>\n`), want: []string{"completed"}},
+		{name: "a restart's, that names none", line: notice("", `<status>stopped</status>\n`), want: []string{"stopped"}},
+		{name: "a monitor's event, that states no status", line: notice(call, ""), want: nil},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			c := newTestConverter(t)
+			var stopped, concluded, got []string
+			var shells []shellConclusion
+			c.SetObserver(recordingObserver{stopped: &stopped, concluded: &concluded, shells: &shells})
+
+			// Act.
+			entries := convertLines(t, c, tc.line)
+
+			// Assert.
+			for _, shell := range shells {
+				got = append(got, shell.status)
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("reported %v, want %v", got, tc.want)
+			}
+			if len(entries) != 1 || vendorKindOf(entries[0]) != kindUserTaskNotification {
+				t.Errorf("entries = %v, want one %s residue", allKeys(entries), kindUserTaskNotification)
+			}
+		})
 	}
 }

@@ -97,6 +97,7 @@ func (c *Converter) taskNotification(record map[string]any, text string, at Attr
 		// to the spawning call -- the one lookup, never a guess.
 		run, known := c.spawnedRuns[notice.taskID]
 		if notice.status != taskStatusStopped || notice.taskID == "" || !known {
+			c.reportUnlaunched(notice, env)
 			return residue("it names no spawning call, and no launch this stream read carries its task id, so no unit is settled by it")
 		}
 		notice.toolUseID = run
@@ -109,6 +110,7 @@ func (c *Converter) taskNotification(record map[string]any, text string, at Attr
 			c.observer.ShellConcluded(notice.taskID, notice.status, env.timestampMs)
 			return residue("the run is a detached shell; the reader ends it from its spool, read to the end, or from this notification's status")
 		}
+		c.reportUnlaunched(notice, env)
 		return residue("no backgrounded agent launch on this stream opened the call it names; its launch was written elsewhere or lies behind this reader's cursor")
 	}
 	var activity *conversationv1.AgentActivity
@@ -163,4 +165,16 @@ func (c *Converter) taskNotification(record map[string]any, text string, at Attr
 	bound.With(logging.Context{UpsertKey: ActivityKey(notice.toolUseID)}).
 		Log("task notification (status=\"{notice_status}\", restarted={restarted}) settles its backgrounded spawn, as the stream plane's task_notification does", logging.Values{"notice_status": notice.status, "restarted": restarted})
 	return []*storev1.StoreEntry{c.settledEntry(at, agent, notice.toolUseID, activity)}
+}
+
+// reportUnlaunched reports the end of a task whose launch this stream never read. IT
+// MAY BE A SHELL LAUNCHED IN A TURN BEFORE THIS READER'S CURSOR, and only its spool's
+// reader can end that run: it may know the launch from elsewhere, and tells a shell
+// from any other task by its id. A notification stating no status is a monitor's
+// event, and no task's end.
+func (c *Converter) reportUnlaunched(notice taskNotice, env envelope) {
+	if notice.taskID == "" || notice.status == "" {
+		return
+	}
+	c.observer.ShellConcluded(notice.taskID, notice.status, env.timestampMs)
 }
