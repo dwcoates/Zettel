@@ -522,6 +522,9 @@ var migrations = []migration{
 	// repairs stored rows: no build writes the kind, and the previous build
 	// reads "killed" as it always has, so it runs at the join.
 	{To: 278, Name: "deleted_terminal", Kind: MigrationAdditive, DDL: deletedTerminalDDL},
+	// IT IS ADDITIVE: triggers the previous build never names, which its own
+	// writes fire (registryrevision.go).
+	{To: 279, Name: "queue_batching_revision", Kind: MigrationAdditive, DDL: queueBatchingRevisionDDL},
 }
 
 // coldGateHoldsDDL is the layout-265 rewrite (owner ruling, 2026-12-22): a
