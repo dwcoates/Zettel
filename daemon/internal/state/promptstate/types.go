@@ -108,6 +108,10 @@ type HeldPrompt struct {
 	// nil when none stands: the prompt goes the moment what it waits for
 	// clears, ahead of every other held prompt but an interjection.
 	SentNow *SentNow
+	// GatePassSpent is that a pass of the cold gate made for the prompt began
+	// its compaction and failed. PutHeldPrompt never writes it (wsm's
+	// SpendGatePasses).
+	GatePassSpent bool
 }
 
 // SentNow is a "Send now" waiting on what keeps the prompt from going.

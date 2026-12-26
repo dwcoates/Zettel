@@ -116,7 +116,7 @@ func (s *store) AllArrivalWaits(ctx context.Context) ([]ArrivalWait, error) {
 }
 
 // arrivalWaitColumns is the one select list every wait read shares.
-const arrivalWaitColumns = `turn_id, workspace_id, said, origin, sent_by, queued_at, reason, why`
+const arrivalWaitColumns = `turn_id, workspace_id, said, origin, sent_by, queued_at, reason, why, gate_pass_spent`
 
 func (s *store) loadArrivalWaits(ctx context.Context, op string, fields dlog.Context, where string, args ...any) ([]ArrivalWait, error) {
 	var out []ArrivalWait
@@ -142,7 +142,7 @@ func scanArrivalWait(row interface{ Scan(...any) error }) (ArrivalWait, error) {
 		queued int64
 		reason int64
 	)
-	if err := row.Scan(&w.Turn, &w.Workspace, &said, &w.Origin, &sentBy, &queued, &reason, &w.Why); err != nil {
+	if err := row.Scan(&w.Turn, &w.Workspace, &said, &w.Origin, &sentBy, &queued, &reason, &w.Why, &w.GatePassSpent); err != nil {
 		return ArrivalWait{}, err
 	}
 	w.Said = &conversationv1.UserSaid{}

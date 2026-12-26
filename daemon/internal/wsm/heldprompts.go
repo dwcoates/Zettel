@@ -32,7 +32,7 @@ const (
 const heldPromptColumns = `turn_id, workspace_id, said, origin, target, hold_kind, hold_schedule_id,
 	classification_arm, classification_reason, classification_command, classification_at,
 	tombstone_kind, tombstone_at, queued_at, delivery, act_kind, act_value, coalesced, sent_by, thread_parent,
-	classification_turn, sent_now_at, sent_now_waits_for`
+	classification_turn, sent_now_at, sent_now_waits_for, gate_pass_spent`
 
 // scanHeldPrompt decodes one held prompt all-or-nothing. This is the row the
 // all-or-nothing rule was written for: a corrupt hold must never restore as a
@@ -65,7 +65,7 @@ func scanHeldPrompt(row interface{ Scan(...any) error }) (HeldPrompt, error) {
 	)
 	if err := row.Scan(&h.Turn, &h.Workspace, &said, &h.Origin, &target, &holdKind, &schedule,
 		&arm, &reason, &command, &classAt, &tombKind, &tombAt, &queued, &delivery,
-		&actKind, &actValue, &h.Coalesced, &sentBy, &parent, &judged, &sentAt, &waitsFor); err != nil {
+		&actKind, &actValue, &h.Coalesced, &sentBy, &parent, &judged, &sentAt, &waitsFor, &h.GatePassSpent); err != nil {
 		return HeldPrompt{}, err
 	}
 	id := string(h.Turn)

@@ -503,6 +503,10 @@ type DB interface {
 	ArrivalWaits(ctx context.Context, id WorkspaceID) ([]ArrivalWait, error)
 	// AllArrivalWaits loads every arrival wait for the boot's drive.
 	AllArrivalWaits(ctx context.Context) ([]ArrivalWait, error)
+	// SpendGatePasses records, on the arrival wait or the held prompt of each
+	// of TURNS still recorded, that its pass of the cold gate began its
+	// compaction and failed, so no later daemon makes it again (gatepass.go).
+	SpendGatePasses(ctx context.Context, turns []TurnID) error
 
 	// PutTurn records a turn's durable origin and address. It NEVER writes a
 	// close: a record carrying one is refused, and an existing row's close is

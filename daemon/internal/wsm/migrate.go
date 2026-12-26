@@ -600,6 +600,9 @@ var migrations = []migration{
 	// the cards stored before it are carried into landings later, once no older
 	// build reads them (retiredlandingcards.go, alone.go).
 	{To: 274, Name: "remediation_landing_start", Kind: MigrationAdditive, DDL: remediationLandingStartDDL},
+	// IT IS ADDITIVE: a defaulted column on each of two tables the previous
+	// build never names (gatepass.go).
+	{To: 275, Name: "gate_pass_spent", Kind: MigrationAdditive, DDL: gatePassSpentDDL},
 }
 
 // coldGateHoldsDDL is the layout-265 rewrite (owner ruling, 2026-12-22): a

@@ -174,7 +174,7 @@ CREATE TABLE held_prompts (
   act_kind                 TEXT,
   act_value                TEXT,
   coalesced                INTEGER NOT NULL DEFAULT 0
-, sent_by TEXT, thread_parent BLOB, classification_turn TEXT, sent_now_at INTEGER, sent_now_waits_for TEXT);
+, sent_by TEXT, thread_parent BLOB, classification_turn TEXT, sent_now_at INTEGER, sent_now_waits_for TEXT, gate_pass_spent INTEGER NOT NULL DEFAULT 0);
 
 -- index held_prompts_by_workspace
 CREATE INDEX held_prompts_by_workspace ON held_prompts(workspace_id);
@@ -1037,7 +1037,7 @@ CREATE TABLE arrival_waits (
   queued_at    INTEGER NOT NULL,
   reason       INTEGER NOT NULL,
   why          TEXT NOT NULL
-);
+, gate_pass_spent INTEGER NOT NULL DEFAULT 0);
 
 -- index arrival_waits_by_workspace
 CREATE INDEX arrival_waits_by_workspace ON arrival_waits(workspace_id);
