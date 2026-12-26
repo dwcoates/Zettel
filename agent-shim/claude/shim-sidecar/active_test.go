@@ -117,7 +117,10 @@ func TestAGatedOutFileIsStatedOnceAtDebug(t *testing.T) {
 	h.sc.rescan()
 
 	// Assert.
-	h.requireOnce(t, "watch-dormant", "debug")
+	dormant := h.requireOnce(t, "watch-dormant", "debug")
+	if got := ctxString(t, dormant, "vendor_session_id"); got != "sess-external" {
+		t.Errorf("the record's vendor_session_id = %q, want the session it left unread", got)
+	}
 }
 
 func TestADormantFileThatVanishedIsForgottenOnActivation(t *testing.T) {

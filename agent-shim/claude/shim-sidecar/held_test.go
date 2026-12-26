@@ -76,24 +76,49 @@ func TestAnAgedUnownedSpoolIsNotRead(t *testing.T) {
 }
 
 func TestAnAgedUnownedSpoolWritesNothingToTheStore(t *testing.T) {
-	// Arrange: the spool keeps growing after its window lapsed, as a test log
-	// does.
-	store := &fakeStore{}
-	h := newHarness(t, store)
-	spool := h.spoolFile(t, "b1", "hello\n")
-	if err := h.sc.beginCycle(); err != nil {
-		t.Fatalf("beginCycle: %v", err)
+	tests := []struct {
+		name string
+		task string
+		// booted is when the machine last started, from when the spool was
+		// written.
+		booted time.Duration
+	}{
+		{name: "a shell's", task: "b1", booted: -time.Hour},
+		{name: "a workflow's", task: "ww0dfgg1i", booted: -time.Hour},
+		{name: "a shell's from before the machine started", task: "b1", booted: time.Second},
 	}
-	h.advance(UnownedSpoolWindow)
-	h.sc.rescan()
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange: the spool keeps growing after its window lapsed, as a
+			// test log does.
+			h := newHarness(t, &fakeStore{})
+			booted := h.clock.Add(tc.booted).UnixMilli()
+			h.sc.bootTimeMs = func() int64 { return booted }
+			spool := h.spoolFile(t, tc.task, "hello\n")
+			if err := h.sc.beginCycle(); err != nil {
+				t.Fatalf("beginCycle: %v", err)
+			}
+			h.advance(UnownedSpoolWindow)
+			h.sc.rescan()
+			h.sc.sweep()
+			h.requireOnce(t, "hold-expired", "")
+			held := len(h.ops(t, "hold-spool"))
 
-	// Act.
-	h.write(t, spool, "hello\nmore\n")
-	h.readAll()
+			// Act.
+			h.write(t, spool, "hello\nmore\n")
+			h.rescanAndRead()
+			h.sc.sweep()
 
-	// Assert: not a residue row, and not a cursor either.
-	if store.writeCalls != 0 {
-		t.Fatalf("an unclaimed spool cost %d store write(s), want none", store.writeCalls)
+			// Assert: held again, and not a residue row, a shape or a cursor.
+			if again := len(h.ops(t, "hold-spool")); again <= held {
+				t.Errorf("the hold was stated %d time(s) and %d after another rescan, want it restated", held, again)
+			}
+			if h.store.writeCalls != 0 {
+				t.Errorf("an unclaimed spool cost %d store write(s), want none", h.store.writeCalls)
+			}
+			h.requireNone(t, "lost-policy", "")
+			h.requireNone(t, "lost-terminal", "")
+		})
 	}
 }
 

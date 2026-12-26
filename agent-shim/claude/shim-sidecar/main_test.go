@@ -7,11 +7,13 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
 	sharedlogging "zettel/logging"
+	"zettel/logging/buildreport"
 	"zettel/logging/rolltest"
 	"zettel/logging/zettelhome"
 	"zettel/shim-claude-sidecar/internal/logging"
@@ -24,7 +26,7 @@ func TestDefaultStoreSocketPrefersTheSharedEnv(t *testing.T) {
 	t.Setenv(StoreSocketEnv, "/private/tmp/ar-test.sock")
 
 	// Act.
-	got := defaultStoreSocket(zettelhome.At("/z"))
+	got := defaultStoreSocket(os.Getenv, zettelhome.At("/z"))
 
 	// Assert.
 	if got != "/private/tmp/ar-test.sock" {
@@ -37,7 +39,7 @@ func TestDefaultStoreSocketFallsBackToZettelsHome(t *testing.T) {
 	t.Setenv(StoreSocketEnv, "")
 
 	// Act.
-	got := defaultStoreSocket(zettelhome.At("/z"))
+	got := defaultStoreSocket(os.Getenv, zettelhome.At("/z"))
 
 	// Assert.
 	if got != "/z/sock/store.sock" {
@@ -45,18 +47,102 @@ func TestDefaultStoreSocketFallsBackToZettelsHome(t *testing.T) {
 	}
 }
 
-func TestAnExplicitSocketBeatsTheEnv(t *testing.T) {
-	// Arrange: the flag's default is the env value, so an explicitly parsed
-	// flag is what beats it. This asserts the resolution order the ruling names.
-	t.Setenv(StoreSocketEnv, "/private/tmp/ar-env.sock")
-	options := Options{StoreSocket: "/private/tmp/ar-flag.sock"}
+// environ answers one invented environment.
+func environ(variables map[string]string) func(string) string {
+	return func(name string) string { return variables[name] }
+}
 
-	// Act.
-	got := options.StoreSocket
+// everyVariable is an environment that sets each variable the sidecar reads.
+var everyVariable = map[string]string{
+	StoreSocketEnv: "/env/store.sock", buildreport.DirEnv: "/env/run", pprofEnvAddr: "/env/pprof.sock",
+	StaleGraceEnv: "11s", StaleShellSilenceEnv: "12s", StaleAgentSilenceEnv: "13s", StaleWorkflowSilenceEnv: "14s",
+	UnownedSpoolWindowEnv: "15s", RecoverBackoffMinEnv: "16s", RecoverBackoffMaxEnv: "17s",
+}
 
-	// Assert.
-	if got != "/private/tmp/ar-flag.sock" {
-		t.Fatalf("store socket = %q, want the explicit flag to win", got)
+func TestParseOptions(t *testing.T) {
+	home := zettelhome.At("/z")
+	tests := []struct {
+		name    string
+		args    []string
+		env     map[string]string
+		want    Options
+		wantLog string
+	}{
+		{
+			name: "every flag beats the variable that stands in for it",
+			args: []string{
+				"--store-socket", "/flag/store.sock", "--state-dir", "/flag/state", "--config-roots", "/flag/a,/flag/b",
+				"--spool-root", "/flag/spool", "--log", "/flag/sidecar.log", "--rescan-interval", "9s",
+				"--stale-grace", "1s", "--stale-shell-silence", "2s", "--stale-agent-silence", "3s", "--stale-workflow-silence", "4s",
+				"--unowned-spool-window", "5s", "--recover-backoff-min", "6s", "--recover-backoff-max", "7s",
+				"--pprof", "/flag/pprof.sock", "--metrics-root", "/flag/metrics",
+			},
+			env: everyVariable,
+			want: Options{
+				StoreSocket: "/flag/store.sock", StateDir: "/flag/state", ConfigRoots: []string{"/flag/a", "/flag/b"},
+				SpoolRoot: "/flag/spool", RescanInterval: 9 * time.Second,
+				Stale:              stale.Options{Grace: time.Second, ShellSilence: 2 * time.Second, AgentSilence: 3 * time.Second, WorkflowSilence: 4 * time.Second},
+				UnownedSpoolWindow: 5 * time.Second, RecoverBackoffMin: 6 * time.Second, RecoverBackoffMax: 7 * time.Second,
+				PprofAddr: "/flag/pprof.sock", MetricsRoot: "/flag/metrics", LockDir: "/env/run",
+			},
+			wantLog: "/flag/sidecar.log",
+		},
+		{
+			name: "every variable stands in for a flag nobody passed",
+			args: []string{"--config-roots", "/flag/a"},
+			env:  everyVariable,
+			want: Options{
+				StoreSocket: "/env/store.sock", StateDir: home.State(), ConfigRoots: []string{"/flag/a"},
+				SpoolRoot: "/tmp", RescanInterval: DefaultRescanInterval,
+				Stale:              stale.Options{Grace: 11 * time.Second, ShellSilence: 12 * time.Second, AgentSilence: 13 * time.Second, WorkflowSilence: 14 * time.Second},
+				UnownedSpoolWindow: 15 * time.Second, RecoverBackoffMin: 16 * time.Second, RecoverBackoffMax: 17 * time.Second,
+				PprofAddr: "/env/pprof.sock", LockDir: "/env/run",
+			},
+			wantLog: filepath.Join(home.Log(), "shim-claude-sidecar.log"),
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Act.
+			got, gotLog, err := parseOptions(tc.args, environ(tc.env), home)
+
+			// Assert.
+			if err != nil {
+				t.Fatalf("parseOptions: %v", err)
+			}
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("options =\n%+v, want\n%+v", got, tc.want)
+			}
+			if gotLog != tc.wantLog {
+				t.Errorf("log path = %q, want %q", gotLog, tc.wantLog)
+			}
+		})
+	}
+}
+
+func TestParseOptionsRefusesAStart(t *testing.T) {
+	tests := []struct {
+		name  string
+		args  []string
+		env   map[string]string
+		names string
+	}{
+		{name: "on a window it cannot use", args: []string{"--stale-grace", "30 seconds"}, env: everyVariable, names: "--stale-grace"},
+		{name: "on a home it cannot find the locks under", env: map[string]string{zettelhome.Env: "relative"}, names: "workspace-lock directory"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Act.
+			got, _, err := parseOptions(tc.args, environ(tc.env), zettelhome.At("/z"))
+
+			// Assert: a bootstrap error, which is the only kind main reports.
+			if !isBootstrapError(err) || !strings.Contains(err.Error(), tc.names) {
+				t.Errorf("error = %v, want a bootstrap error naming %q", err, tc.names)
+			}
+			if !reflect.DeepEqual(got, Options{}) {
+				t.Errorf("options = %+v, want none", got)
+			}
+		})
 	}
 }
 
@@ -277,7 +363,7 @@ func TestAStaleWindowFallsBackToItsEnvVar(t *testing.T) {
 	source := durationSource{flagName: "stale-shell-silence", envName: StaleShellSilenceEnv, raw: ""}
 
 	// Act.
-	got, err := source.resolve()
+	got, err := source.resolve(os.Getenv)
 
 	// Assert.
 	if err != nil {
@@ -294,7 +380,7 @@ func TestAnExplicitStaleWindowBeatsItsEnvVar(t *testing.T) {
 	source := durationSource{flagName: "stale-grace", envName: StaleGraceEnv, raw: "40ms"}
 
 	// Act.
-	got, err := source.resolve()
+	got, err := source.resolve(os.Getenv)
 
 	// Assert.
 	if got != 40*time.Millisecond || err != nil {
@@ -308,7 +394,7 @@ func TestAnUnsetStaleWindowResolvesToZeroSoThePackageDefaultStands(t *testing.T)
 	source := durationSource{flagName: "stale-agent-silence", envName: StaleAgentSilenceEnv, raw: ""}
 
 	// Act.
-	got, err := source.resolve()
+	got, err := source.resolve(os.Getenv)
 
 	// Assert: zero is the ONLY meaning of "unset" here — internal/stale fills it.
 	if got != 0 || err != nil {
@@ -321,7 +407,7 @@ func TestAMalformedStaleWindowIsABootstrapErrorRatherThanADefault(t *testing.T) 
 	source := durationSource{flagName: "stale-workflow-silence", envName: StaleWorkflowSilenceEnv, raw: "30 minutes"}
 
 	// Act.
-	_, err := source.resolve()
+	_, err := source.resolve(os.Getenv)
 
 	// Assert.
 	if err == nil {
@@ -333,15 +419,33 @@ func TestAMalformedStaleWindowIsABootstrapErrorRatherThanADefault(t *testing.T) 
 }
 
 func TestANegativeStaleWindowIsRefused(t *testing.T) {
-	// Arrange: a negative silence window concludes every tracked run LOST at once.
-	source := durationSource{flagName: "stale-grace", envName: StaleGraceEnv, raw: "-1s"}
+	// A negative silence window concludes every tracked run LOST at once.
+	tests := []struct {
+		name    string
+		flag    string
+		env     string
+		wantSay string
+	}{
+		{name: "from the flag", flag: "-1s", wantSay: "--stale-grace"},
+		{name: "from the environment", env: "-5s", wantSay: StaleGraceEnv},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			t.Setenv(StaleGraceEnv, tc.env)
+			source := durationSource{flagName: "stale-grace", envName: StaleGraceEnv, raw: tc.flag}
 
-	// Act.
-	_, err := source.resolve()
+			// Act.
+			_, err := source.resolve(os.Getenv)
 
-	// Assert.
-	if !isBootstrapError(err) {
-		t.Fatalf("a negative window resolved to %v, want a bootstrap refusal", err)
+			// Assert: the refusal names what to correct.
+			if !isBootstrapError(err) {
+				t.Fatalf("a negative window resolved to %v, want a bootstrap refusal", err)
+			}
+			if !strings.HasPrefix(err.Error(), tc.wantSay+":") {
+				t.Errorf("the refusal reads %q, want it to name %s", err, tc.wantSay)
+			}
+		})
 	}
 }
 
@@ -351,7 +455,7 @@ func TestTheFirstUnusableWindowStopsBootstrap(t *testing.T) {
 	bad := durationSource{flagName: "stale-agent-silence", envName: StaleAgentSilenceEnv, raw: "nonsense"}
 
 	// Act.
-	got, err := resolveStaleOptions(good, good, bad, good)
+	got, err := resolveStaleOptions(os.Getenv, good, good, bad, good)
 
 	// Assert: nothing partially applied.
 	if !isBootstrapError(err) {
@@ -369,7 +473,7 @@ func TestEveryResolvedWindowLandsOnItsOwnField(t *testing.T) {
 	}
 
 	// Act.
-	got, err := resolveStaleOptions(
+	got, err := resolveStaleOptions(os.Getenv,
 		source("stale-grace", StaleGraceEnv, "1ms"),
 		source("stale-shell-silence", StaleShellSilenceEnv, "2ms"),
 		source("stale-agent-silence", StaleAgentSilenceEnv, "3ms"),
@@ -406,7 +510,7 @@ func TestAnUnsetRecoveryLadderResolvesToZeroSoThePackageDefaultStands(t *testing
 	min, max := backoffSources("", "")
 
 	// Act.
-	gotMin, gotMax, err := resolveBackoffOptions(min, max)
+	gotMin, gotMax, err := resolveBackoffOptions(os.Getenv, min, max)
 
 	// Assert: zero is how "unset" reaches Options; cycle.go fills the default.
 	if err != nil {
@@ -422,7 +526,7 @@ func TestEachRecoveryRungLandsOnItsOwnField(t *testing.T) {
 	min, max := backoffSources("5ms", "40ms")
 
 	// Act.
-	gotMin, gotMax, err := resolveBackoffOptions(min, max)
+	gotMin, gotMax, err := resolveBackoffOptions(os.Getenv, min, max)
 
 	// Assert.
 	if err != nil {
@@ -438,7 +542,7 @@ func TestAMalformedRecoveryFloorStopsBootstrap(t *testing.T) {
 	min, max := backoffSources("nonsense", "40ms")
 
 	// Act.
-	gotMin, gotMax, err := resolveBackoffOptions(min, max)
+	gotMin, gotMax, err := resolveBackoffOptions(os.Getenv, min, max)
 
 	// Assert: nothing partially applied.
 	if !isBootstrapError(err) {
@@ -454,7 +558,7 @@ func TestAMalformedRecoveryCeilingStopsBootstrap(t *testing.T) {
 	min, max := backoffSources("5ms", "nonsense")
 
 	// Act.
-	_, _, err := resolveBackoffOptions(min, max)
+	_, _, err := resolveBackoffOptions(os.Getenv, min, max)
 
 	// Assert.
 	if !isBootstrapError(err) {
@@ -467,7 +571,7 @@ func TestARecoveryCeilingBelowItsFloorStopsBootstrap(t *testing.T) {
 	min, max := backoffSources("40ms", "5ms")
 
 	// Act.
-	_, _, err := resolveBackoffOptions(min, max)
+	_, _, err := resolveBackoffOptions(os.Getenv, min, max)
 
 	// Assert.
 	if !isBootstrapError(err) {
@@ -484,7 +588,7 @@ func TestARecoveryFloorAboveTheDefaultCeilingStopsBootstrap(t *testing.T) {
 	min, max := backoffSources("60s", "")
 
 	// Act.
-	_, _, err := resolveBackoffOptions(min, max)
+	_, _, err := resolveBackoffOptions(os.Getenv, min, max)
 
 	// Assert.
 	if !isBootstrapError(err) {
@@ -512,7 +616,7 @@ func TestEveryResolvedWindowLandsOnItsOwnFieldOfTheWholeSet(t *testing.T) {
 	a, b, c, d, e, f, g := allWindows("1ms", "2ms", "3ms", "4ms", "5ms", "6ms", "7ms")
 
 	// Act.
-	got, err := resolveWindows(a, b, c, d, e, f, g)
+	got, err := resolveWindows(os.Getenv, a, b, c, d, e, f, g)
 
 	// Assert.
 	if err != nil {
@@ -539,7 +643,7 @@ func TestAnUnusableUnownedSpoolWindowStopsTheWholeResolution(t *testing.T) {
 	a, b, c, d, e, f, g := allWindows("nonsense", "2ms", "3ms", "4ms", "5ms", "6ms", "7ms")
 
 	// Act.
-	got, err := resolveWindows(a, b, c, d, e, f, g)
+	got, err := resolveWindows(os.Getenv, a, b, c, d, e, f, g)
 
 	// Assert: nothing partially applied.
 	if !isBootstrapError(err) {
@@ -555,7 +659,7 @@ func TestAnUnusableStaleWindowStopsTheWholeResolution(t *testing.T) {
 	a, b, c, d, e, f, g := allWindows("1ms", "2ms", "nonsense", "4ms", "5ms", "6ms", "7ms")
 
 	// Act.
-	got, err := resolveWindows(a, b, c, d, e, f, g)
+	got, err := resolveWindows(os.Getenv, a, b, c, d, e, f, g)
 
 	// Assert.
 	if !isBootstrapError(err) {
@@ -571,7 +675,7 @@ func TestAnUnusableRecoveryLadderStopsTheWholeResolution(t *testing.T) {
 	a, b, c, d, e, f, g := allWindows("1ms", "2ms", "3ms", "4ms", "5ms", "40ms", "6ms")
 
 	// Act.
-	got, err := resolveWindows(a, b, c, d, e, f, g)
+	got, err := resolveWindows(os.Getenv, a, b, c, d, e, f, g)
 
 	// Assert.
 	if !isBootstrapError(err) {
@@ -587,7 +691,7 @@ func TestAnUnsetWholeSetResolvesToZerosSoEveryPackageDefaultStands(t *testing.T)
 	a, b, c, d, e, f, g := allWindows("", "", "", "", "", "", "")
 
 	// Act.
-	got, err := resolveWindows(a, b, c, d, e, f, g)
+	got, err := resolveWindows(os.Getenv, a, b, c, d, e, f, g)
 
 	// Assert.
 	if err != nil {
@@ -743,6 +847,35 @@ func TestRefReplacedIsGlobalSoItIsNeverQueuedForForwarding(t *testing.T) {
 	}
 	if strings.Contains(string(raw), `"workspace_dir"`) {
 		t.Fatalf("the replacement record is file-scoped and would be forwarded: %s", raw)
+	}
+}
+
+func TestOpenLoggerStartsAtInfoWithNoLevelSet(t *testing.T) {
+	// Arrange.
+	t.Setenv("ZETTEL_LOG_LEVEL", "")
+	t.Setenv("ZETTEL_LOG_LEVEL_UNTIL", "")
+	base := t.TempDir()
+	logPath := filepath.Join(base, "sidecar.log")
+	logf, closeLog, err := openLoggerTo(&bytes.Buffer{}, filepath.Join(base, "store.sock"), base, logPath)
+	if err != nil {
+		t.Fatalf("openLoggerTo: %v", err)
+	}
+
+	// Act.
+	logf.With(logging.Context{Operation: "kept"}).Log("an ordinary record", nil)
+	logf.With(logging.Context{Operation: "dropped"}).LogVerbose("a verbose record", nil)
+	closeLog()
+
+	// Assert.
+	records := readDurable(t, logPath)
+	kept := requireOnceIn(t, records, "kept", "info")
+	requireNoneIn(t, records, "dropped", "")
+
+	// Assert: every record of the program says whose it is and which store's.
+	for key, want := range map[string]string{"component": "sidecar", "store_socket": filepath.Join(base, "store.sock")} {
+		if got := ctxString(t, kept, key); got != want {
+			t.Errorf("the record's %s = %q, want %q", key, got, want)
+		}
 	}
 }
 

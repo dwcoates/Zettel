@@ -6,31 +6,24 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
 
-	"connectrpc.com/connect"
-
-	conversationv1 "zettel/proto/conversation/v1"
 	storev1 "zettel/proto/store/v1"
 	"zettel/proto/store/v1/storev1connect"
 	"zettel/testrun/testenv"
 )
 
 // helpers_process_test.go — PROCESS-LEVEL helpers: launching the sidecar binary
-// with an exact command line, and reading one already-open bash stream to its
-// end.
+// with an exact command line, and the cursor readers.
 //
 // startSidecar is the suite's ordinary launcher and every ordinary subject uses
-// it. It cannot serve the flags/env subjects, because it always passes BOTH a
-// --store-socket flag and a ZETTEL_STORE_SOCKET env var naming the same
-// path, so neither can be observed beating the other, and it treats a failed
-// start as a fatal test error rather than as the CONTRACT — a bootstrap refusal
-// is an exit code, a stderr record and no log file, all three of which are the
-// thing under test.
+// it. It cannot serve a subject about a refused start, because it treats a
+// failed start as a fatal test error rather than as the CONTRACT — a bootstrap
+// refusal is an exit code, a stderr record and no log file, all three of which
+// are the thing under test.
 
 // launchedSidecar is the sidecar binary run with an exact argv and environment.
 //
@@ -170,54 +163,12 @@ func asExitError(err error, out **exec.ExitError) bool {
 }
 
 // ---------------------------------------------------------------------------
-// Reading one ALREADY-OPEN bash stream to its terminal.
-// ---------------------------------------------------------------------------
-
-// drainBashRunToTerminal reads an open WatchBashRun stream — one whose first row
-// has already been received — until the terminal row arrives, and answers every
-// row in delivery order, first row included.
-//
-// IT IS THE FOLLOW PHASE'S OWN READER. awaitBashRunTerminal opens the stream and
-// drains it in one call, which leaves a subject no instant at which to APPEND
-// while the stream is open — so the boundary between the replay of stored rows
-// and the live follow is never crossed under a subject's control. Splitting the
-// open from the drain is what makes that boundary observable, and the stream's
-// own delivery is still the only synchronization primitive.
-func drainBashRunToTerminal(t *testing.T, run string, stream *connect.ServerStreamForClient[storev1.WatchBashRunResponse], first *storev1.StoreAgentBash) []*conversationv1.AgentBash {
-	t.Helper()
-	if got := first.GetRun().GetValue(); got != run {
-		t.Fatalf("WatchBashRun(%s) sent a row for run %q", run, got)
-	}
-	out := []*conversationv1.AgentBash{first.GetFrame()}
-	if isTerminalFrame(first.GetFrame()) {
-		return out
-	}
-	for stream.Receive() {
-		row := stream.Msg().GetRow()
-		if got := row.GetRun().GetValue(); got != run {
-			t.Fatalf("WatchBashRun(%s) sent a row for run %q", run, got)
-		}
-		out = append(out, row.GetFrame())
-		if isTerminalFrame(row.GetFrame()) {
-			return out
-		}
-	}
-	if err := stream.Err(); err != nil {
-		t.Fatalf("run %s: the stream failed after %d row(s) without a terminal: %v; its rows were %v",
-			run, len(out), err, describeBashRows(out))
-	}
-	t.Fatalf("run %s: the stream ended after %d row(s) without a terminal; its rows were %v",
-		run, len(out), describeBashRows(out))
-	return nil
-}
-
-// ---------------------------------------------------------------------------
 // Small store-side readers the process subjects share.
 // ---------------------------------------------------------------------------
 
 // cursorsForPath answers every cursor row the store holds for a path. It is the
-// plural of cursorByPath on purpose: the rename subjects are about a file whose
-// IDENTITY must survive its path changing, and "one row" is the assertion.
+// plural of cursorByPath on purpose: a file read under two identities would have
+// two rows, and "one row" is the assertion.
 func cursorsForPath(ctx context.Context, t *testing.T, c storev1connect.ShimStoreClient, path string) []*storev1.CursorState {
 	t.Helper()
 	var out []*storev1.CursorState
@@ -229,74 +180,11 @@ func cursorsForPath(ctx context.Context, t *testing.T, c storev1connect.ShimStor
 	return out
 }
 
-// cursorByFileID answers the store's cursor row for a file identity.
-func cursorByFileID(ctx context.Context, t *testing.T, c storev1connect.ShimStoreClient, id string) *storev1.CursorState {
-	t.Helper()
-	for _, cs := range allCursors(ctx, t, c) {
-		if cs.GetFileId() == id {
-			return cs
-		}
-	}
-	return nil
-}
-
-// awaitCursorForFileID waits until the store holds a cursor for a file identity
-// at or past an offset, whatever path it is currently reachable by.
-func awaitCursorForFileID(ctx context.Context, t *testing.T, c storev1connect.ShimStoreClient, id string, offset int64) *storev1.CursorState {
-	t.Helper()
-	tick := time.NewTicker(pollTick)
-	defer tick.Stop()
-	for {
-		if cs := cursorByFileID(ctx, t, c, id); cs != nil && cs.GetOffset() >= offset {
-			return cs
-		}
-		select {
-		case <-ctx.Done():
-			t.Fatalf("the cursor for file_id %s never reached offset %d within the deadline", id, offset)
-		case <-tick.C:
-		}
-	}
-}
-
-// renameFile moves a file on disk, which is the vendor's own rotation: the
-// INODE is unchanged, so the cursor's identity survives while its path does not.
-func renameFile(t *testing.T, from, to string) {
-	t.Helper()
-	mustMkdirAll(t, filepath.Dir(to))
-	if err := os.Rename(from, to); err != nil {
-		t.Fatalf("rename %s -> %s: %v", from, to, err)
-	}
-}
-
 // describeCursors renders cursor rows for a failure message.
 func describeCursors(rows []*storev1.CursorState) []string {
 	out := make([]string, 0, len(rows))
 	for _, cs := range rows {
 		out = append(out, fmt.Sprintf("{file_id=%s path=%s offset=%d}", cs.GetFileId(), cs.GetPath(), cs.GetOffset()))
-	}
-	return out
-}
-
-// logsForOperation keeps the records of one operation.
-func logsForOperation(recs []logRecord, operation string) []logRecord {
-	var out []logRecord
-	for _, r := range recs {
-		if r.Operation == operation {
-			out = append(out, r)
-		}
-	}
-	return out
-}
-
-// contextStrings reads a context value the logger wrote as a list of strings.
-func contextStrings(v any) []string {
-	raw, ok := v.([]any)
-	if !ok {
-		return nil
-	}
-	out := make([]string, 0, len(raw))
-	for _, item := range raw {
-		out = append(out, fmt.Sprint(item))
 	}
 	return out
 }

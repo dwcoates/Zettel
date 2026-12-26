@@ -235,9 +235,25 @@ func TestUnknownSpoolPrefixIsIngestedAsResidue(t *testing.T) {
 	}
 }
 
+func TestAFileBesideTheRootsIsNotFound(t *testing.T) {
+	// Arrange: a transcript under an account nobody configured.
+	d, base, _, _ := fixture(t,
+		"config-a/projects/proj/sess-1.jsonl",
+		"config-c/projects/proj/sess-2.jsonl",
+	)
+
+	// Act.
+	targets := d.Scan()
+
+	// Assert.
+	if len(targets) != 1 || targets[0].Path != Normalize(filepath.Join(base, "config-a/projects/proj/sess-1.jsonl")) {
+		t.Errorf("the scan found %+v, want only the configured root's transcript", targets)
+	}
+}
+
 func TestUnknownSpoolPrefixIsLoggedAsAViolation(t *testing.T) {
 	// Arrange.
-	d, _, _, logs := fixture(t, "spool/claude-501/proj/sess-1/tasks/q17.output")
+	d, base, _, logs := fixture(t, "spool/claude-501/proj/sess-1/tasks/q17.output")
 
 	// Act.
 	d.Scan()
@@ -248,6 +264,9 @@ func TestUnknownSpoolPrefixIsLoggedAsAViolation(t *testing.T) {
 	rec := requireOnceIn(t, parseLogLines(t, logs.Lines()), "classify-spool", "error")
 	if got := ctxString(t, rec, "task_id"); got != "q17" {
 		t.Fatalf("task_id = %q, want the unclassifiable spool's task id", got)
+	}
+	if got, want := ctxString(t, rec, "path"), Normalize(filepath.Join(base, "spool/claude-501/proj/sess-1/tasks/q17.output")); got != want {
+		t.Fatalf("path = %q, want %q", got, want)
 	}
 }
 
@@ -281,11 +300,14 @@ func TestHeldTranscriptWarnsOnce(t *testing.T) {
 	d, _, _, logs := fixture(t, "config-a/projects/proj/sess-1/subagents/agent-abc.jsonl")
 
 	// Act.
-	d.Scan()
+	held := find(t, d.Scan(), "agent-abc.jsonl")
 	d.Scan()
 
 	// Assert: a rescan every few seconds must not repeat the same line forever.
-	requireOnceIn(t, parseLogLines(t, logs.Lines()), "discover-meta", "warn")
+	rec := requireOnceIn(t, parseLogLines(t, logs.Lines()), "discover-meta", "warn")
+	if path := ctxString(t, rec, "path"); path != held.Path {
+		t.Errorf("the record names %q, want the held transcript %q", path, held.Path)
+	}
 }
 
 func TestMetaAppearingClearsTheHold(t *testing.T) {
@@ -646,7 +668,10 @@ func TestAMetaNamingNoCallIsHeldLoudlyWhenThePromptNamesNoSingleCall(t *testing.
 			if !got.MetaMissing || got.AgentID != "" {
 				t.Fatalf("target = held %v, agent %q; want it held with no identity", got.MetaMissing, got.AgentID)
 			}
-			requireOnceIn(t, parseLogLines(t, logs.Lines()), "discover-meta", "error")
+			rec := requireOnceIn(t, parseLogLines(t, logs.Lines()), "discover-meta", "error")
+			if path := ctxString(t, rec, "path"); path != got.Path {
+				t.Errorf("the record names %q, want the held transcript %q", path, got.Path)
+			}
 		})
 	}
 }
@@ -665,7 +690,10 @@ func TestAnUnparsableMetaFileHoldsTheTranscriptLoudly(t *testing.T) {
 	if !got.MetaMissing {
 		t.Fatal("an unreadable meta file must hold its transcript")
 	}
-	requireOnceIn(t, parseLogLines(t, logs.Lines()), "discover-meta", "error")
+	rec := requireOnceIn(t, parseLogLines(t, logs.Lines()), "discover-meta", "error")
+	if path := ctxString(t, rec, "path"); path != got.Path {
+		t.Errorf("the record names %q, want the held transcript %q", path, got.Path)
+	}
 }
 
 func TestAnUnknownSpoolPrefixIsStatedOncePerPath(t *testing.T) {

@@ -445,6 +445,10 @@ func TestSuccessfulWriteCommitsTheCursor(t *testing.T) {
 	if got := h.sc.watchers[path].tailer.Offset(); got != int64(len(promptLine)+1) {
 		t.Fatalf("committed offset = %d, want the whole line", got)
 	}
+	pickup := h.requireOnce(t, "tail-pickup", "info")
+	if got := ctxInt(t, pickup, "offset"); got != len(promptLine)+1 {
+		t.Errorf("the pickup's offset = %d, want the committed one", got)
+	}
 }
 
 func TestWriteCarriesTheCursorAdvance(t *testing.T) {
@@ -1201,6 +1205,49 @@ func TestTheProducerDefectIsStatedWithTheStoresOwnField(t *testing.T) {
 	}
 }
 
+// One file's refused batch is one file's defect, stated where a reader can find
+// the bytes, however much is read after it.
+func TestARefusedFileIsStatedOnceWhileTheOthersAreRead(t *testing.T) {
+	// Arrange.
+	store := &fakeStore{writeFail: "entry 0 carries no upsert_key", writeInvalidField: "batch.entries[0].upsert_key"}
+	h := newHarness(t, store)
+	refused := h.transcript(t, "sess-refused", promptLine)
+	store.refusePath = refused
+	h.begin(t)
+
+	// Act: the refused file grows, and a second file appears.
+	h.grow(t, refused, assistantLine+"\n")
+	other := h.transcript(t, "sess-other", promptLine)
+	h.rescanAndRead()
+
+	// Assert: the one record names the refusal and where its bytes are.
+	defect := h.requireOnce(t, "producer-defect", "error")
+	for key, want := range map[string]string{
+		"refusal_kind": "invalid_request", "refusal_site": "/store.v1.ShimStore/WriteBatch",
+		"field": "batch.entries[0].upsert_key", "path": refused, "file_id": identityOf(t, refused),
+	} {
+		if got := ctxString(t, defect, key); got != want {
+			t.Errorf("the defect's %s = %q, want %q", key, got, want)
+		}
+	}
+	if missing := missingKeys(defect, []string{"write_ids", "offset"}); len(missing) != 0 {
+		t.Errorf("the defect lacks %v; its context was %v", missing, defect.Context)
+	}
+
+	// Assert: nothing of the refused file is durable, and all of the other is.
+	if cursors := store.cursorsFor(refused); len(cursors) != 0 {
+		t.Errorf("the refused file's cursor advanced: %v", cursors)
+	}
+	if cursors := store.cursorsFor(other); len(cursors) != 1 || cursors[0].GetOffset() != fileSizeOf(t, other) {
+		t.Errorf("the other file's cursors = %v, want one at its end (%d)", cursors, fileSizeOf(t, other))
+	}
+	if n := writesUnderBook(store, "sess-other"); n != 1 {
+		t.Errorf("the other file's book was written %d times, want once", n)
+	}
+	h.requireNone(t, "production-suspended", "")
+	h.requireNone(t, "recover-cursors", "warn")
+}
+
 func TestAStorageFailureStillSuspendsProduction(t *testing.T) {
 	// Arrange. The other arm: the transaction failed in the DATABASE and a retry
 	// may succeed, which is the outage the recover-cursors-then-rescan cycle
@@ -1251,9 +1298,23 @@ func TestAKindLessFailureIsStatedAsAContractViolationAndSuspends(t *testing.T) {
 	if h.sc.cursors != nil {
 		t.Fatal("a kind-less failure did not suspend production; it is treated as a storage failure")
 	}
-	rec := h.requireOnce(t, "store-write", "error")
-	if _, ok := rec.Context["refusal_kind"]; ok {
-		t.Fatalf("a kind-less refusal named a refusal_kind: %v", rec.Context)
+	for _, operation := range []string{"store-write", "storeclient-write-batch"} {
+		if rec := h.requireOnce(t, operation, "error"); rec.Context["refusal_kind"] != nil {
+			t.Errorf("a kind-less refusal named a refusal_kind: %v", rec.Context)
+		}
+	}
+	h.requireOnce(t, "production-suspended", "warn")
+	h.requireNone(t, "producer-defect", "")
+
+	// Act + Assert: the store recovers, and the next cycle commits the batch.
+	store.writeFail, store.writeKindless = "", false
+	h.sc.attemptDue()
+	if h.sc.cursors == nil {
+		t.Fatal("no recovery was due at once; the first attempt after a suspension waits for nothing")
+	}
+	h.readAll()
+	if cursors := store.cursorsFor(path); len(cursors) != 1 || cursors[0].GetOffset() != fileSizeOf(t, path) {
+		t.Errorf("cursors after the recovery = %v, want one at the file's end", cursors)
 	}
 }
 
@@ -1391,19 +1452,76 @@ func TestNoLadderRecordIsVerbose(t *testing.T) {
 // TestRecoveryStatesExactlyOneRecord asserts the outage closes with ONE info
 // record, however many attempts it took to get there.
 func TestRecoveryStatesExactlyOneRecord(t *testing.T) {
-	// Arrange: a store that is unreachable, then reachable.
+	// Arrange: a store that is unreachable, then reachable, and a file that was
+	// there all along.
 	h := newHarness(t, nil)
+	path := h.transcript(t, "sess-1", linesOf(t, h.capturedRecords(t, "sess-1")...)...)
 	h.sc.attempt()
 	h.advance(time.Minute)
 	h.sc.attemptDue()
-	h.serve(t, &fakeStore{})
+	late := &fakeStore{}
+	h.serve(t, late)
 
 	// Act.
 	h.advance(time.Minute)
 	h.settle(t)
 
-	// Assert.
+	// Assert: one record at info, and none at any other level.
 	h.requireOnce(t, "production-resumed", "info")
+	h.requireOnce(t, "production-resumed", "")
+
+	// Assert: the store that came up late is given the file from its start.
+	if got := entriesKeyed(late.entries(), "activity:"+capturedThinking1); len(got) != 1 {
+		t.Errorf("the file's first unit was written %d times, want once: %v", len(got), upsertKeys(late.entries()))
+	}
+	if cursors := late.cursorsFor(path); len(cursors) == 0 || cursors[len(cursors)-1].GetOffset() != fileSizeOf(t, path) {
+		t.Errorf("the late store's cursors = %v, want the last at the file's end", cursors)
+	}
+}
+
+// A store that answers and refuses is reported by the two layers that own a
+// fact about it: the client once per call, and the ladder once per attempt.
+func TestARefusedCursorReadIsStatedOncePerAttemptByEachOwner(t *testing.T) {
+	// Arrange.
+	h := newHarness(t, &fakeStore{cursorsFail: "the store cannot read its cursors"})
+	const attempts = 3
+
+	// Act.
+	h.sc.attempt()
+	for range attempts - 1 {
+		h.advance(time.Minute)
+		h.sc.attemptDue()
+	}
+
+	// Assert: one outage, naming the store and the attempt that opened it.
+	suspended := h.requireOnce(t, "production-suspended", "warn")
+	if got := ctxString(t, suspended, "store_socket"); got != h.socket {
+		t.Errorf("the suspension's store_socket = %q, want %q", got, h.socket)
+	}
+	if got := ctxInt(t, suspended, "attempt"); got != 1 {
+		t.Errorf("the suspension's attempt = %d, want the one that opened it", got)
+	}
+
+	// Assert: the ladder's own records, an error and then warnings.
+	h.requireOnce(t, "recover-cursors", "error")
+	if got := h.opsAt(t, "recover-cursors", "warn"); len(got) != attempts-1 {
+		t.Errorf("the ladder warned %d times over %d attempts, want one for each after the first", len(got), attempts)
+	}
+	for _, r := range h.ops(t, "recover-cursors") {
+		if missing := missingKeys(r, []string{"attempt", "backoff_ms"}); len(missing) != 0 || r.Verbosity != "normal" {
+			t.Errorf("a ladder record lacks %v or is not at normal verbosity (%s): %v", missing, r.Verbosity, r.Context)
+		}
+	}
+
+	// Assert: the client's own, and no third layer's.
+	if got := h.opsAt(t, "storeclient-cursors", "error"); len(got) != attempts {
+		t.Errorf("the client stated %d refusals of %d refused reads", len(got), attempts)
+	}
+	for _, r := range h.records(t) {
+		if r.Level == "error" && r.Operation != "storeclient-cursors" && r.Operation != "recover-cursors" {
+			t.Errorf("a third layer restated the refusal: op=%q message=%q", r.Operation, r.Message)
+		}
+	}
 }
 
 // TestARescanTheStoreFailsLeavesTheBootSweepOwed: the sweep runs once per
@@ -1757,6 +1875,11 @@ func TestSignalUnwedgesTheCycleFromAnInFlightWrite(t *testing.T) {
 			const record = "shutdown interrupted a write that had not answered within"
 			if got := strings.Contains(h.logText(), record); got != tc.wantRecord {
 				t.Fatalf("log contains %q = %v, want %v; log: %s", record, got, tc.wantRecord, h.logText())
+			}
+			for _, rec := range h.records(t) {
+				if strings.Contains(rec.Message, record) && (rec.Operation != "shutdown" || rec.Level != "info") {
+					t.Errorf("the interrupted write was recorded as %s at %s, want shutdown at info", rec.Operation, rec.Level)
+				}
 			}
 		})
 	}

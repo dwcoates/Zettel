@@ -122,10 +122,9 @@ const rpcTimeout = 30 * time.Second
 // IT IS SHORT, BECAUSE A WEDGED STORE MUST NOT HOLD THE PROCESS. A healthy
 // WriteBatch answers in single-digit milliseconds, and the latest answer ever
 // observed after a signal was ~50ms (a store finishing a withdrawn commit under
-// a deliberately overcommitted box); this is a 5x margin on that, and it spends
-// under a tenth of the 3s a signalled sidecar's shutdown is held to
-// (integration/sigterm_wedged_write_test.go), so a store that has stopped
-// answering still lets the process leave promptly.
+// a deliberately overcommitted box); this is a 5x margin on that. A
+// store that has stopped answering still lets the process leave promptly
+// (TestSignalUnwedgesTheCycleFromAnInFlightWrite).
 const shutdownSettle = 250 * time.Millisecond
 
 // watched is one file the sidecar is currently reading.
