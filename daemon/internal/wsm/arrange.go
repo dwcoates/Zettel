@@ -743,6 +743,9 @@ func (s *store) ReadArrangement(ctx context.Context) (Arrangement, error) {
 		if read.SpaceLeads, err = listSpaceLeads(ctx, q); err != nil {
 			return err
 		}
+		if read.QueueMediators, err = listQueueMediators(ctx, q); err != nil {
+			return err
+		}
 		out = read
 		return nil
 	})

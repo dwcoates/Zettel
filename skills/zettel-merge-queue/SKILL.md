@@ -247,7 +247,8 @@ Every landing (a child's placement and changelog line go on its own
     conflicts resolved, while the head tests, and again whenever it moves.
   - The mediator closes by itself once its batch's deploy is approved. The
     sidebar draws the batch as the mediator's row with its merges beneath it, and
-    a batch of one as its merge's own row.
+    a batch of one as its merge's own row. The queue's section holds nothing
+    that is not in the queue.
   - A merge that cannot be landed in its batch leaves the queue with cause
     `dropped_from_batch`, and its workspace is told why; `requeue` puts it back.
   - Turned off, a batch that has not landed is taken apart, and its merges land

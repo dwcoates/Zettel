@@ -296,6 +296,7 @@ func (o *orchestrator) publishRosterQueue(ctx context.Context, repo mergestate.R
 			queue.Landed = append(queue.Landed, mergeapi.LandedMerge{Workspace: m.Workspace, At: b.LandedAt})
 		}
 	}
+	queue.Mediators = mode.Mediators
 	queue.Line = line
 	remediating, err := o.rosterLine(ctx, outOfLine(entries), false, queueHeld)
 	if err != nil {

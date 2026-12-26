@@ -31,7 +31,7 @@ import (
 // standard rows under its lead's header, each carrying its standing.
 
 // queueFixture is a repository whose parent workspace has five children
-// standing on its merge queue in every band, beside the lead's own fix.
+// standing on its merge queue in every band, beside a workspace of the lead's own.
 type queueFixture struct {
 	reg    sidebar.Registry
 	parent workspacestate.Workspace
@@ -92,11 +92,11 @@ func TestAQueuesMembersAreDrawnInItsSpaceInTheQueuesOrder(t *testing.T) {
 	// Act
 	queueAll(r, nil)
 
-	// Assert: the lead's own fix first, then the merges at work (the one
-	// further along first), the waiting ones by place, and none of them under
-	// its parent, which draws the evicted one again.
+	// Assert: the merges at work (the one further along first), then the waiting
+	// ones by place, the lead's own fix among them, and none of them under its
+	// parent, which draws the evicted one again.
 	space := latest(t, r).GetRepository().GetSpaces()[0]
-	if got := entryShape(space); !equal(got, []string{"parent", "[Merge queue: fix w-testing w-rebasing w-wait-1 w-wait-2]"}) {
+	if got := entryShape(space); !equal(got, []string{"parent", "[Merge queue: w-testing w-rebasing fix w-wait-1 w-wait-2]"}) {
 		t.Fatalf("the repository's members = %v, want the parent alone and the queue's members in its space", got)
 	}
 	if children := childrenOf(t, r, f.parent.ID); !equal(children, []string{"w-evicted"}) {
@@ -121,7 +121,7 @@ func TestAQueueMembersRowCarriesItsStanding(t *testing.T) {
 		{name: "a repairing member keeps its word in a queue held for its deploy check", ws: "w-rebasing", check: &sidebar.DeployCheckHold{}, want: "active:resolving conflicts"},
 		{name: "a waiting merge draws its place among the waiting", ws: "w-wait-2", want: "waiting:3"},
 		{name: "an evicted merge draws evicted and its controls", ws: "w-evicted", want: "evicted:evicted:w-evicted"},
-		{name: "the lead's own fix draws no standing", ws: "w-fix", want: "none"},
+		{name: "a workspace of the lead's own waits in line as any other", ws: "w-fix", want: "waiting:1"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -243,8 +243,8 @@ func TestABatchIsItsMediatorsRowOverItsMerges(t *testing.T) {
 			if got := childrenOf(t, r, "w-mediator"); !equal(got, []string{"w-wait-1", "w-testing"}) {
 				t.Errorf("beneath the mediator = %v, want its batch's two merges", got)
 			}
-			if got := childrenOf(t, r, workspacestatetest.MergeQueueLeadID(repo.ID)); !equal(got, []string{"w-fix", "w-mediator", "w-wait-2"}) {
-				t.Errorf("the queue draws %v, want the lead's fix, the batch and the merge waiting in none", got)
+			if got := childrenOf(t, r, workspacestatetest.MergeQueueLeadID(repo.ID)); !equal(got, []string{"w-mediator", "w-wait-2"}) {
+				t.Errorf("the queue draws %v, want the batch and the merge waiting in none", got)
 			}
 			for ws, want := range map[ids.WorkspaceID]string{"w-mediator": tt.wantMediator, "w-wait-1": tt.wantMember, "w-testing": tt.wantMember, "w-wait-2": "waiting:1"} {
 				if got := standingName(openRowOf(t, latest(t, r), ws).GetRow().GetQueue()); got != want {
@@ -264,7 +264,7 @@ func TestABatchOfOneIsAnOrdinaryRowUntilAnotherMergeJoinsIt(t *testing.T) {
 	r.SetMergeQueue(theRepo, sidebar.MergeQueue{Line: []sidebar.QueueEntry{{Workspace: "w-wait-1", Batch: sidebar.BatchWaiting}, {Workspace: "w-wait-2"}}})
 
 	// Assert
-	if got := childrenOf(t, r, workspacestatetest.MergeQueueLeadID(repo.ID)); !equal(got, []string{"w-fix", "w-wait-1", "w-wait-2"}) {
+	if got := childrenOf(t, r, workspacestatetest.MergeQueueLeadID(repo.ID)); !equal(got, []string{"w-wait-1", "w-wait-2"}) {
 		t.Errorf("the queue draws %v, want the batch as its merge's own row", got)
 	}
 	if got := childrenOf(t, r, "w-wait-1"); len(got) != 0 {
@@ -293,8 +293,86 @@ func TestABatchWhoseMediatorIsNotOpenDrawsItsMergesInTheQueue(t *testing.T) {
 	r.SetMergeQueue(theRepo, sidebar.MergeQueue{Line: []sidebar.QueueEntry{mediated("w-wait-1", sidebar.BatchRunning)}})
 
 	// Assert
-	if got := childrenOf(t, r, workspacestatetest.MergeQueueLeadID(repo.ID)); !equal(got, []string{"w-fix", "w-wait-1"}) {
+	if got := childrenOf(t, r, workspacestatetest.MergeQueueLeadID(repo.ID)); !equal(got, []string{"w-wait-1"}) {
 		t.Fatalf("the queue draws %v, want the merge drawn though its mediator is not", got)
+	}
+}
+
+// TestTheQueuesSpaceDrawsOnlyWhatIsInTheQueue covers the 2026-12-26 leftover: a
+// mediator whose batch was done stayed open under the queue's lead, and read as a
+// merge that never moved.
+func TestTheQueuesSpaceDrawsOnlyWhatIsInTheQueue(t *testing.T) {
+	elsewhere := workspacestate.Repository{ID: "repo-elsewhere", Name: "elsewhere", Dir: "/elsewhere", Place: 9}
+	tests := []struct {
+		name    string
+		arrange func(reg *sidebar.Registry)
+		queue   sidebar.MergeQueue
+		want    []string
+	}{
+		{name: "a landed batch's mediator stands there until it is closed, above the line",
+			queue: sidebar.MergeQueue{Mediators: []ids.WorkspaceID{"w-mediator"}, Line: []sidebar.QueueEntry{{Workspace: "w-wait-1"}}},
+			want:  []string{"parent", "fix", "[Merge queue: mediator w-wait-1]"}},
+		{name: "a landed batch's mediator alone keeps it drawn", queue: sidebar.MergeQueue{Mediators: []ids.WorkspaceID{"w-mediator"}},
+			want: []string{"parent", "fix", "[Merge queue: mediator]"}},
+		{name: "a mediator the queue holds no more is a row of its repository", queue: sidebar.MergeQueue{Line: []sidebar.QueueEntry{{Workspace: "w-wait-1"}}},
+			want: []string{"parent", "fix", "mediator", "[Merge queue: w-wait-1]"}},
+		{name: "a queue with nothing in it is not drawn over what its lead holds", want: []string{"parent", "fix", "mediator"}},
+		{name: "a mediator the registry does not carry is no row", queue: sidebar.MergeQueue{Mediators: []ids.WorkspaceID{"w-purged"}},
+			want: []string{"parent", "fix", "mediator"}},
+		{name: "a row stands above the repository's subsections", arrange: func(reg *sidebar.Registry) {
+			later := subsection("sub-later", "later", 20)
+			reg.Subsections = []workspacestate.Subsection{later}
+			reg.Workspaces = append(reg.Workspaces, in(placed(workspace("w-later", "in-later"), 21), later))
+		}, want: []string{"parent", "fix", "mediator", "[later: in-later]"}},
+		{name: "a workspace of another repository is drawn too", arrange: func(reg *sidebar.Registry) {
+			lead, other := workspacestatetest.MergeQueueLeadID(repo.ID), placed(workspace("w-other", "other"), 22)
+			other.Repo, other.Parent = elsewhere.ID, &lead
+			reg.Repositories = append(reg.Repositories, elsewhere)
+			reg.Workspaces = append(reg.Workspaces, other)
+		}, want: []string{"parent", "fix", "mediator"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			r, _ := newResolver(t)
+			f := mediatedFixture()
+			if tt.arrange != nil {
+				tt.arrange(&f.reg)
+			}
+			r.SetRegistry(f.reg)
+
+			// Act
+			r.SetMergeQueue(theRepo, tt.queue)
+
+			// Assert
+			roster := latest(t, r)
+			if got := entryShape(roster.GetRepository().GetSpaces()[0]); !equal(got, tt.want) {
+				t.Fatalf("the repository's members = %v, want %v", got, tt.want)
+			}
+			drawn := map[string]bool{}
+			for _, row := range rosterwalk.OpenRows(roster) {
+				drawn[row.GetRow().GetWorkspace().GetWorkspace().GetId()] = true
+			}
+			for _, ws := range f.reg.Workspaces {
+				if ws.Leads == workspacestate.LeadsNothing && !drawn[string(ws.ID)] {
+					t.Errorf("%s is drawn nowhere", ws.ID)
+				}
+			}
+		})
+	}
+}
+
+func TestALandedBatchsMediatorCarriesNoStanding(t *testing.T) {
+	// Arrange
+	r, _ := newResolver(t)
+	r.SetRegistry(mediatedFixture().reg)
+
+	// Act
+	r.SetMergeQueue(theRepo, sidebar.MergeQueue{Mediators: []ids.WorkspaceID{"w-mediator"}})
+
+	// Assert
+	if got := standingName(openRowOf(t, latest(t, r), "w-mediator").GetRow().GetQueue()); got != "none" {
+		t.Fatalf("the mediator stands %s, want none: its batch has landed", got)
 	}
 }
 
@@ -397,7 +475,7 @@ func TestAMergeAwaitingItsRepairIsDrawnBelowTheActiveAndAboveTheLine(t *testing.
 		Remediating: []sidebar.QueueEntry{{Workspace: "w-wait-2", Repair: sidebar.QueueRepairWaiting}, {Workspace: "w-rebasing", Repair: sidebar.QueueRepairResolvingConflicts}}})
 
 	// Assert
-	const want = "[Merge queue: fix w-rebasing w-wait-2 w-wait-1]"
+	const want = "[Merge queue: w-rebasing w-wait-2 w-wait-1]"
 	if got := entryShape(latest(t, r).GetRepository().GetSpaces()[0]); !slices.Contains(got, want) {
 		t.Fatalf("the repository's members = %v, want %s", got, want)
 	}
@@ -632,6 +710,7 @@ func TestTheQueuesHeaderSaysWhatItsLastDeployIsAt(t *testing.T) {
 			// Arrange
 			r, _ := newResolver(t)
 			r.SetRegistry(newQueueFixture().reg)
+			tt.queue.Line = inLine("w-wait-2")
 
 			// Act
 			r.SetMergeQueue(theRepo, tt.queue)
@@ -960,6 +1039,42 @@ func TestTabsDrawsTheStoresQueueMembersInTheQueuesSpace(t *testing.T) {
 	}
 }
 
+func TestTabsDrawsTheStoresMediatorsInTheQueuesSpace(t *testing.T) {
+	for _, tt := range []struct {
+		name      string
+		mediators []ids.WorkspaceID
+		want      []string
+	}{
+		{name: "one a batch still holds is drawn in the queue", mediators: []ids.WorkspaceID{"w-mediator"}, want: []string{"w-parent", "w-last", "w-mediator"}},
+		{name: "one no batch holds is a row of its repository", want: []string{"w-parent", "w-last", "w-mediator"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: the queue is folded, so a tab in its space is withheld.
+			lead := leadOf(placed(workspace("w-mq", "deploy-mediator"), 5), workspacestate.SpaceMergeQueue)
+			lead.ChildrenFolded = true
+			mediator := placed(workspace("w-mediator", "mediator"), 6)
+			mediator.Parent = &lead.ID
+			reg := registry(placed(workspace("w-parent", "parent"), 1), placed(workspace("w-last", "last"), 3), lead, mediator)
+			reg.QueueMediators = tt.mediators
+
+			// Act
+			tabs := sidebar.Tabs(reg, dlog.NewTestLogger())
+
+			// Assert
+			var got []string
+			for _, tab := range tabs {
+				got = append(got, string(tab.Workspace.ID))
+			}
+			if !equal(got, tt.want) {
+				t.Fatalf("the tabs = %v, want %v", got, tt.want)
+			}
+			if folded := tabs[len(tabs)-1].Fold != nil; folded != (len(tt.mediators) > 0) {
+				t.Fatalf("the mediator's tab folded = %v, want the queue's fold over a member alone", folded)
+			}
+		})
+	}
+}
+
 func TestAMemberWithNoMergeQueueLeadFailsHard(t *testing.T) {
 	// Arrange: a registry the store can never hold: a joined workspace and no
 	// merge queue lead.
@@ -1011,7 +1126,7 @@ func TestABackloggedMergeQueueLeadIsStillDrawnAsItsSpace(t *testing.T) {
 }
 
 func TestAFoldedRepositoryDrawsItsMergeQueueSpaceOnlyWhileTheQueueHoldsRows(t *testing.T) {
-	const space = "[Merge queue: fix w-testing w-rebasing w-wait-1 w-wait-2]"
+	const space = "[Merge queue: w-testing w-rebasing fix w-wait-1 w-wait-2]"
 	tests := []struct {
 		name       string
 		repoFolded bool
@@ -1068,6 +1183,7 @@ func TestSameQueue(t *testing.T) {
 			Remediating: []sidebar.QueueEntry{{Workspace: "c"}},
 			Mediation:   &sidebar.QueueDeployCheck{Repo: repo.ID, Stage: sidebar.MediationChecking},
 			Deploying:   &sidebar.QueueEntry{Workspace: "d", Stages: stagesNamed("deploy")},
+			Mediators:   []ids.WorkspaceID{"m"},
 		}
 	}
 	tests := []struct {
@@ -1092,6 +1208,7 @@ func TestSameQueue(t *testing.T) {
 		{name: "the check at another stage", edit: func(q *sidebar.MergeQueue) { q.Mediation.Stage = sidebar.MediationEscalated }},
 		{name: "the landed merge's deploy ended", edit: func(q *sidebar.MergeQueue) { q.Deploying = nil }},
 		{name: "another landed merge deploying", edit: func(q *sidebar.MergeQueue) { q.Deploying.Workspace = "e" }},
+		{name: "a mediator closed", edit: func(q *sidebar.MergeQueue) { q.Mediators = nil }},
 		{name: "the landed merge's stage moving", edit: func(q *sidebar.MergeQueue) { q.Deploying.Stages = stagesNamed("health") }},
 	}
 	for _, tt := range tests {
@@ -1114,7 +1231,7 @@ func TestSameQueue(t *testing.T) {
 func TestSameQueueTakesAnEmptyListAsNone(t *testing.T) {
 	// Arrange
 	none := sidebar.MergeQueue{Repository: repo.ID}
-	empty := sidebar.MergeQueue{Repository: repo.ID, Workspaces: []ids.WorkspaceID{}, Line: []sidebar.QueueEntry{}, Remediating: []sidebar.QueueEntry{}}
+	empty := sidebar.MergeQueue{Repository: repo.ID, Workspaces: []ids.WorkspaceID{}, Line: []sidebar.QueueEntry{}, Remediating: []sidebar.QueueEntry{}, Mediators: []ids.WorkspaceID{}}
 
 	// Act
 	got := sidebar.SameQueue(none, empty)

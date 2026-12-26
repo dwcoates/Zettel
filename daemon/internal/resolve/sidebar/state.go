@@ -770,11 +770,13 @@ type mergeQueue struct {
 	deploying *QueueEntry
 	// landed are the merges of the queue's landed batches (MergeQueue.Landed).
 	landed []LandedMerge
+	// mediators are the queue's batches' mediators (MergeQueue.Mediators).
+	mediators []ids.WorkspaceID
 }
 
 // newMergeQueue indexes one stated queue.
 func newMergeQueue(q MergeQueue) mergeQueue {
-	return mergeQueue{stated: q, repository: q.Repository, pause: q.Pause, deployCheck: q.DeployCheck, members: setOf(q.Workspaces), line: q.Line, remediating: q.Remediating, mediation: q.Mediation, deploying: q.Deploying, landed: q.Landed}
+	return mergeQueue{stated: q, repository: q.Repository, pause: q.Pause, deployCheck: q.DeployCheck, members: setOf(q.Workspaces), line: q.Line, remediating: q.Remediating, mediation: q.Mediation, deploying: q.Deploying, landed: q.Landed, mediators: q.Mediators}
 }
 
 // brokenHold names a broken hold: the landed merge still deploying, which
@@ -808,9 +810,9 @@ func setOf(ws []ids.WorkspaceID) map[ids.WorkspaceID]struct{} {
 }
 
 // empty reports whether the queue says nothing the roster could draw: not
-// paused, and no workspace on it.
+// paused, no workspace on it, and no mediator of its batches still open.
 func (q mergeQueue) empty() bool {
-	return q.pause == nil && q.deployCheck == nil && len(q.members) == 0 && len(q.line) == 0 && len(q.remediating) == 0 && q.mediation == nil && q.deploying == nil
+	return q.pause == nil && q.deployCheck == nil && len(q.members) == 0 && len(q.line) == 0 && len(q.remediating) == 0 && q.mediation == nil && q.deploying == nil && len(q.mediators) == 0
 }
 
 // newRosterState builds an empty roster accumulation.

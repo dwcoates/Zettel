@@ -3497,13 +3497,14 @@ func (x *RosterOpenRowSpaceOneShotsCount) GetHidden() uint32 {
 // THE MERGE QUEUE'S SPACE: a subsection at the bottom of its repository,
 // drawn whether or not it has a member (an empty queue draws its header
 // alone), inside a ring (purple while the queue runs, orange while it is
-// paused). Its members are its lead's children, drawn
+// paused). Its members are the merges in its line and its
+// batches' mediators, and no other workspace filed under its lead, drawn
 // as standard rows (RosterRow.queue carries each merge's standing); its
 // header carries what is the queue's own:
 //
 //	╭─ ⇅ Merge queue (4) ──────────────────────────────╮  header: glyph · name
 //	│            last merge 3m ago - 2 today           │  last merge, centered
-//	│   ● deploy-check-flake                    1m 40s │  the lead's own workspace
+//	│   ● ledger-and-retry   waiting            1m 40s │  a batch: its mediator
 //	│   ● ledger-sync-retry  testing            4m 12s │  members, standard rows
 //	╰──────────────────────────────────────────────────╯
 type RosterOpenRowSpaceMergeQueue struct {
@@ -3771,8 +3772,8 @@ func (x *RosterOpenRowSpaceMergeQueueLastMerge) GetMergesToday() uint32 {
 // How many workspaces under a merge queue's space a fold hides.
 type RosterOpenRowSpaceMergeQueueCount struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The workspaces under the space, at every depth (the lead's own
-	// workspaces, every merge standing on the queue, and every descendant of
+	// The workspaces under the space, at every depth (every merge
+	// in the queue's line, its batches' mediators, and every descendant of
 	// theirs), that a fold hides (RosterOpenRowFoldCoverHidden). A row the
 	// sidebar draws is not counted: a waiting merge no fold covers has a folded
 	// tab and is still drawn. 0 while no fold hides a workspace under the space,
@@ -10144,10 +10145,11 @@ type RosterRow struct {
 	// THE ROW'S STANDING IN ITS REPOSITORY'S MERGE QUEUE, drawn on the row line
 	// and nowhere else: the one purple word, the place, the re-enqueue
 	// control. SET exactly on a row whose merge stands on its queue, in line or
-	// off it (such a row is drawn only in the merge queue's space, its lead's
-	// child), and on a row whose owned pull request stands in a GitHub merge
-	// queue. UNSET on every other row, the merge queue lead's own workspaces
-	// included: they are not merges, and their status mark says what they do.
+	// off it (one in line is drawn only in the merge queue's space, one off it
+	// with its own family), on the mediator of a batch in line, and on a row
+	// whose owned pull request stands in a GitHub merge queue. UNSET on every
+	// other row, the mediator of a landed batch included: its status mark says
+	// what it does.
 	Queue *RosterRowQueue `protobuf:"bytes,85,opt,name=queue,proto3,oneof" json:"queue,omitempty"`
 	// The row's MERGE-PAUSED marker: present while the row draws a merge
 	// indicator and the merge queue that merge is on is paused. See

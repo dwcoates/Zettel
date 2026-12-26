@@ -114,3 +114,14 @@ func (s *store) UpdateQueueBatching(ctx context.Context, repo RepoKey, at time.T
 	}
 	return out, nil
 }
+
+// listQueueMediators reads the mediators every repository's batches still hold
+// (QueueBatching.Mediators), by repository and then as each queue holds them.
+func listQueueMediators(ctx context.Context, q sqlrows.Querier) ([]WorkspaceID, error) {
+	return sqlrows.ListRows(ctx, q, `SELECT mediator.value FROM merge_queue_batching, json_each(merge_queue_batching.state, '$.mediators') AS mediator
+		ORDER BY repo_key, mediator.key`, func(row interface{ Scan(...any) error }) (WorkspaceID, error) {
+		var id WorkspaceID
+		err := row.Scan(&id)
+		return id, err
+	})
+}
