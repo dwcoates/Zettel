@@ -186,7 +186,7 @@ func TestTheKeptTreeIsTheTreeAFreshBuildDraws(t *testing.T) {
 		return func(r sidebarResolver, _ queueFixture) {
 			q := sidebar.MergeQueue{
 				Line:        []sidebar.QueueEntry{{Workspace: "w-testing", Admitted: true}, {Workspace: "w-fix"}, {Workspace: "w-wait-1"}, {Workspace: "w-wait-2"}},
-				Remediating: []sidebar.QueueEntry{{Workspace: "w-rebasing"}},
+				Remediating: []sidebar.QueueEntry{{Workspace: "w-rebasing", Repair: sidebar.QueueRepairFixingTests}},
 			}
 			edit(&q)
 			r.SetMergeQueue(theRepo, q)
@@ -235,7 +235,9 @@ func TestTheKeptTreeIsTheTreeAFreshBuildDraws(t *testing.T) {
 			q.Repository = repo.ID
 			q.Mediation = &sidebar.QueueDeployCheck{Repo: repo.ID, Stage: sidebar.MediationEscalated, Lead: wsmtest.MergeQueueLeadID(repo.ID)}
 		}), built: true},
-		{name: "a merge is taken off the queue's evicted ones", act: func(r sidebarResolver, _ queueFixture) { r.SetOffQueue(nil) }, built: true},
+		// An evicted merge is drawn where its family files it, never in the
+		// queue's space, so its standing going moves its row alone.
+		{name: "a merge is taken off the queue's evicted ones", act: func(r sidebarResolver, _ queueFixture) { r.SetOffQueue(nil) }, built: false},
 		{name: "a merge at work starts over behind another", act: func(r sidebarResolver, _ queueFixture) {
 			r.SetMerge("w-testing", footer.MergeFacts{State: "merging", Step: footer.StepRebasing})
 		}, built: true},
