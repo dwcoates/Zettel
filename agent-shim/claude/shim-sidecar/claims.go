@@ -29,6 +29,7 @@ package main
 
 import (
 	"maps"
+	"path/filepath"
 	"slices"
 
 	"zettel/shim-claude-sidecar/internal/discover"
@@ -67,6 +68,14 @@ func (s *sidecar) noteUnclaimedShell(target discover.Target) {
 	s.unclaimedShells[target.TaskID] = target.Path
 }
 
+// opShellRunClaim is the operation a claim that cannot be taken yet is recorded
+// under.
+const opShellRunClaim = "shell-run-claim"
+
+// spawnFromShimClaim is the reason a spawn learned of from the shim's claim is
+// recorded with, in place of a launch a transcript stated.
+const spawnFromShimClaim = "shim_claim"
+
 // Why a held shell spool's store claim could not claim it (claimWaits).
 const (
 	// claimWaitUnrecorded: no book holds the run's launching call yet.
@@ -76,17 +85,85 @@ const (
 	claimWaitUnattributed = "book_unattributed"
 )
 
-// claimWait records that TASKID's claim waits for REASON, and answers BOUND
-// carrying the reason at the level its record is written at: INFO when the
-// wait begins or its reason changes, DEBUG while it stands, so a claim held
-// for hours is stated once and never once per pass.
-func (s *sidecar) claimWait(bound *logging.Bound, taskID, reason string) *logging.Bound {
-	level := "info"
-	if s.claimWaits[taskID] == reason {
-		level = "debug"
+// claimWait is one task's claim that cannot be taken yet, and why.
+type claimWait struct {
+	taskID, run, owner, path, reason string
+}
+
+// stateClaimWaits states each claim of WAITS that began to wait, or whose
+// reason changed, at INFO, and each that stands as it did at DEBUG, so a claim
+// held for hours is stated once and never once per pass.
+//
+// THE WAITS ONE PASS BEGINS FOR ONE REASON ARE ONE RECORD. A new process meets
+// every claim that waited under the last one, some 1,350 at each restart on the
+// owner's machine, and a record a claim was 60 percent of all the sidecar wrote
+// (14,450 records and 13 MB in the two hours of 2026-12-26 from 08:00). The one
+// record names every run, its call, its book and its spool's directory.
+func (s *sidecar) stateClaimWaits(waits []claimWait) {
+	var reasons []string
+	began := map[string][]claimWait{}
+	for _, w := range waits {
+		if s.claimWaits[w.taskID] == w.reason {
+			s.stateClaimWait(w, "debug")
+			continue
+		}
+		s.claimWaits[w.taskID] = w.reason
+		if _, met := began[w.reason]; !met {
+			reasons = append(reasons, w.reason)
+		}
+		began[w.reason] = append(began[w.reason], w)
 	}
-	s.claimWaits[taskID] = reason
-	return bound.With(logging.Context{Reason: reason, Level: level})
+	for _, reason := range reasons {
+		if run := began[reason]; len(run) > 1 {
+			s.log.With(logging.Context{Operation: opShellRunClaim, Reason: reason}).
+				Log("the shim claimed {count} runs whose claims cannot be taken yet; they stay held", logging.Values{"count": len(run), "books": waitsByBook(run)})
+			continue
+		}
+		s.stateClaimWait(began[reason][0], "info")
+	}
+}
+
+// stateClaimWait records W alone, at LEVEL.
+func (s *sidecar) stateClaimWait(w claimWait, level string) {
+	bound := s.log.With(logging.Context{
+		Operation: opShellRunClaim, TaskID: w.taskID, ActivityID: w.run, AgentID: w.owner,
+		Path: w.path, Reason: w.reason, Level: level,
+	})
+	if w.reason == claimWaitUnrecorded {
+		bound.Log("the shim claimed this run, but its launching call is not on record in any book yet; it stays held", nil)
+		return
+	}
+	bound.Log("the shim claimed this run for book {owner}, whose transcript this reader has not attributed yet; it stays held", logging.Values{"owner": w.owner})
+}
+
+// bookWaits is the waiting claims of one book whose spools lie in one directory.
+type bookWaits struct {
+	Owner string `json:"owner,omitempty"`
+	Dir   string `json:"dir,omitempty"`
+	// Runs maps each waiting task to the call that launched it.
+	Runs map[string]string `json:"runs"`
+}
+
+// waitsByBook groups WAITS by book and spool directory, in the order each is
+// first met, so what the claims of one book share is written once.
+func waitsByBook(waits []claimWait) []bookWaits {
+	var books []bookWaits
+	at := map[[2]string]int{}
+	for _, w := range waits {
+		dir := ""
+		if w.path != "" {
+			dir = filepath.Dir(w.path)
+		}
+		key := [2]string{w.owner, dir}
+		i, met := at[key]
+		if !met {
+			i = len(books)
+			at[key] = i
+			books = append(books, bookWaits{Owner: w.owner, Dir: dir, Runs: map[string]string{}})
+		}
+		books[i].Runs[w.taskID] = w.run
+	}
+	return books
 }
 
 // claimsOwed is every task whose claim is to be asked for: each held shell spool's,
@@ -127,16 +204,15 @@ func (s *sidecar) claimHeldShells() {
 		s.noteStoreErr("shell-run-claims", err)
 		return
 	}
+	var waits []claimWait
 	for _, claimed := range claims {
 		taskID := claimed.GetClaim().GetVendorTaskId()
 		run := claimed.GetClaim().GetRun().GetValue()
 		owner := claimed.GetOwner().GetValue()
-		bound := s.log.With(logging.Context{
-			Operation: "shell-run-claim", TaskID: taskID, ActivityID: run, AgentID: owner,
-			Path: s.unclaimedShells[taskID],
-		})
+		wait := claimWait{taskID: taskID, run: run, owner: owner, path: s.unclaimedShells[taskID]}
 		if owner == "" {
-			s.claimWait(bound, taskID, claimWaitUnrecorded).Log("the shim claimed this run, but its launching call is not on record in any book yet; it stays held", nil)
+			wait.reason = claimWaitUnrecorded
+			waits = append(waits, wait)
 			continue
 		}
 		at, ok := s.attributedBooks[owner]
@@ -145,14 +221,16 @@ func (s *sidecar) claimHeldShells() {
 			// reader does not read: a config root missing from --config-roots
 			// left every shell of the work account's sessions held, unread
 			// and live in the record for hours (2026-11-23).
-			s.claimWait(bound, taskID, claimWaitUnattributed).Log("the shim claimed this run for book {owner}, whose transcript this reader has not attributed yet; it stays held", logging.Values{"owner": owner})
+			wait.reason = claimWaitUnattributed
+			waits = append(waits, wait)
 			continue
 		}
 		delete(s.claimWaits, taskID)
-		bound.Log("the shim's claim names this task's run; it is taken as that run's spawn", nil)
+		// The claim is stated by the spawn it is taken as (spawnFromShimClaim).
 		// No launch instant: the run is concluded from its spool, or from the
 		// stop or notification it was asked for, never as a pre-boot run.
-		s.TaskSpawned(taskID, run, owner, "", false, at.workspaceDir, at.workspaceID, at.claudeSessionID, handler.LaunchSite{})
+		s.spawned(spawnFromShimClaim, taskID, run, owner, "", false, at.workspaceDir, at.workspaceID, at.claudeSessionID, handler.LaunchSite{})
 		delete(s.unclaimedShells, taskID)
 	}
+	s.stateClaimWaits(waits)
 }

@@ -749,6 +749,14 @@ lands in another run's card.
   2026-12-20 23:47 to 2026-12-24 02:18, 7,723 were alone in their second. It is
   its own operation so the startup catch-up, which levels `hold-spool`, leaves
   the boot walk's count at INFO.
+- THE CLAIM THAT ENDS A HOLD STATES IT (`spool-claim`, `reason=released_from_hold`),
+  and a run taken from the shim's claim in the store is stated by its spawn
+  (`record-spawn`, `reason=shim_claim`), so neither fact has a second record.
+- CLAIMS THAT CANNOT BE TAKEN YET (`shell-run-claim`) ARE STATED A PASS, NOT A
+  CLAIM. Those one pass finds waiting for one reason are one INFO record naming
+  each run, its call, its book and its spool's directory; a wait that stands is
+  DEBUG. A new process meets every claim that waited under the last one, so a
+  record a claim said some 1,350 old waits again at each restart.
 - AN AGED UNOWNED SPOOL IS STILL NOT READ. Past the hold window
   (`UnownedSpoolWindow`, replaceable with `--unowned-spool-window`) its lapse is
   stated ONCE (`hold-expired`, INFO, `reason=spool_unclaimed`) and it stays

@@ -241,14 +241,15 @@ func (s *sidecar) runUntilStopped(stop <-chan os.Signal) error {
 	return s.Run(stop)
 }
 
-// release stops holding a spool whose owner arrived.
-func (h *heldSpools) release(path string) {
+// release stops holding a spool whose owner arrived, and answers whether it was
+// held. The claim that releases it states it (reasonSpoolReleased).
+func (h *heldSpools) release(path string) bool {
 	if _, held := h.firstSeen[path]; !held {
-		return
+		return false
 	}
 	delete(h.firstSeen, path)
 	delete(h.lapsed, path)
-	h.log.With(logging.Context{Operation: "hold-spool", Path: path}).Log("spool released: its spawning call was observed", nil)
+	return true
 }
 
 // skip states, once per path, that a spool is never read and why.
@@ -356,7 +357,10 @@ func (s *sidecar) resolveTarget(target discover.Target, now time.Time) (discover
 	}
 	s.followRename(target)
 	if obs, ok := s.owners.resolve(target); ok {
-		s.held.release(target.Path)
+		reason := ""
+		if s.held.release(target.Path) {
+			reason = reasonSpoolReleased
+		}
 		delete(s.unclaimedShells, target.TaskID)
 		delete(s.claimWaits, target.TaskID)
 		// AN a* SPOOL IS AN AGENT'S OWN TRANSCRIPT, so its book is that agent —
@@ -373,12 +377,12 @@ func (s *sidecar) resolveTarget(target discover.Target, now time.Time) (discover
 		target.ClaudeSessionID = obs.claudeSessionID
 		if target.WorkspaceDir == "" || target.WorkspaceID == "" || target.ClaudeSessionID == "" {
 			s.log.With(logging.Context{
-				Operation: "resolve-spool-workspace", Path: target.Path, TaskID: target.TaskID, Level: "error",
+				Operation: "resolve-spool-workspace", Path: target.Path, TaskID: target.TaskID, Reason: reason, Level: "error",
 			}).Log("spool owner carries no complete workspace/session attribution; the spool is not watched", nil)
 			return discover.Target{}, false
 		}
 		s.log.With(logging.Context{
-			Operation: "spool-claim", Path: target.Path, TaskID: target.TaskID, ActivityID: obs.activityID,
+			Operation: "spool-claim", Path: target.Path, TaskID: target.TaskID, ActivityID: obs.activityID, Reason: reason,
 			WorkspaceDir: target.WorkspaceDir, WorkspaceID: target.WorkspaceID, ClaudeSessionID: target.ClaudeSessionID,
 		}).Log("spool claimed by its spawning call: it is read as {target_kind} for the rows that call's run renders", logging.Values{"target_kind": target.Kind.String()})
 		return target, true
@@ -408,6 +412,11 @@ func (s *sidecar) resolveTarget(target discover.Target, now time.Time) (discover
 		Log("spool unclaimed after {window}: nothing renders it, so it is not read; it stays held and is read from its start if a spawning call claims it later", logging.Values{"window": s.held.window.String()})
 	return discover.Target{}, false
 }
+
+// reasonSpoolReleased is the `spool-claim` record's reason for a spool that was
+// held until its spawning call was observed: the claim is what ends the hold, so
+// one record states both.
+const reasonSpoolReleased = "released_from_hold"
 
 // reasonTranscriptVanished is the `resolve-transcript-workspace` record's
 // discriminator: attribution did not FAIL, the file it had to read is no longer

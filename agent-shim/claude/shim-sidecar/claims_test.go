@@ -2,6 +2,8 @@ package main
 
 import (
 	"os"
+	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
@@ -56,7 +58,15 @@ func TestAHeldShellSpoolIsReadOnceTheShimsClaimNamesItsRun(t *testing.T) {
 	if got := h.sc.owners.activityFor("b1"); got != "call-1" {
 		t.Fatalf("owner run = %q, want call-1", got)
 	}
-	h.requireOnce(t, "shell-run-claim", "info")
+	// The spawn's own record names the claim it was learned of from, and the
+	// spool's claim that it ends the hold: neither fact has a second record.
+	if got := ctxString(t, h.requireOnce(t, "record-spawn", ""), "reason"); got != spawnFromShimClaim {
+		t.Fatalf("record-spawn reason = %q, want %q", got, spawnFromShimClaim)
+	}
+	if got := ctxString(t, h.requireOnce(t, "spool-claim", ""), "reason"); got != reasonSpoolReleased {
+		t.Fatalf("spool-claim reason = %q, want %q", got, reasonSpoolReleased)
+	}
+	h.requireNone(t, "shell-run-claim", "")
 }
 
 // A RESTARTED SIDECAR REBUILDS ITS SHELL TRACKING FROM THE STORE. The launch
@@ -236,6 +246,69 @@ func TestAShellClaimsWaitIsStatedAtInfoOnlyWhenItBeginsOrChanges(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// claimOf is the shim's claim of task TASK for call RUN, booked by OWNER.
+func claimOf(task, run, owner string) *storev1.ShellRunClaimed {
+	claimed := shellClaim(owner)
+	claimed.Claim.VendorTaskId, claimed.Claim.Run.Value = task, run
+	return claimed
+}
+
+// THE WAITS ONE PASS BEGINS ARE ONE RECORD A REASON, naming every run
+// (2026-12-26: each restart stated some 1,350 waiting claims a record each).
+func TestTheWaitsOnePassBeginsAreOneRecordAReason(t *testing.T) {
+	// Arrange: three claims wait on books nobody attributed, one on its launch.
+	store := &fakeStore{claims: []*storev1.ShellRunClaimed{
+		claimOf("b1", "call-1", "agent-x"), claimOf("b2", "call-2", "agent-y"),
+		claimOf("b3", "call-3", "agent-x"), claimOf("b4", "call-4", ""),
+	}}
+	h, spool := claimsHarness(t, store)
+
+	// Act: the second pass finds them waiting still.
+	h.sc.rescan()
+	h.sc.rescan()
+
+	// Assert.
+	infos := h.opsAt(t, opShellRunClaim, "info")
+	if len(infos) != 2 {
+		t.Fatalf("info records = %+v, want one a reason", infos)
+	}
+	want := map[string]any{
+		"component": "sidecar-test", "reason": claimWaitUnattributed, "count": float64(3),
+		"books": []any{
+			map[string]any{"owner": "agent-x", "dir": filepath.Dir(spool), "runs": map[string]any{"b1": "call-1"}},
+			map[string]any{"owner": "agent-y", "runs": map[string]any{"b2": "call-2"}},
+			map[string]any{"owner": "agent-x", "runs": map[string]any{"b3": "call-3"}},
+		},
+	}
+	if !reflect.DeepEqual(infos[0].Context, want) {
+		t.Fatalf("context = %v\nwant %v", infos[0].Context, want)
+	}
+	if got := ctxString(t, infos[1], "task_id"); got != "b4" {
+		t.Fatalf("the lone wait's task = %q, want b4 in a record of its own", got)
+	}
+	if standing := h.opsAt(t, opShellRunClaim, "debug"); len(standing) != 4 {
+		t.Fatalf("debug records = %d, want one for each wait that stood", len(standing))
+	}
+}
+
+func TestWaitsByBookWritesWhatABooksRunsShareOnce(t *testing.T) {
+	// Act.
+	got := waitsByBook([]claimWait{
+		{taskID: "b1", run: "call-1", owner: "agent-x", path: "/tasks/b1.output"},
+		{taskID: "b2", run: "call-2", owner: "agent-x", path: "/tasks/b2.output"},
+		{taskID: "b3", run: "call-3", owner: "agent-x", path: "/other/b3.output"},
+	})
+
+	// Assert.
+	want := []bookWaits{
+		{Owner: "agent-x", Dir: "/tasks", Runs: map[string]string{"b1": "call-1", "b2": "call-2"}},
+		{Owner: "agent-x", Dir: "/other", Runs: map[string]string{"b3": "call-3"}},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("waitsByBook = %+v, want %+v", got, want)
 	}
 }
 
