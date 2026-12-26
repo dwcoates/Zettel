@@ -108,8 +108,8 @@ What holds the rest:
 
 - **Two views that are never ended** held 0.6 GB between them from 09:38 on, most of
   the goal by themselves: 488 and 209 MB at 10:18, both 20 hours old. They belong
-  to no workspace, so they are taken to be the sidebar and the view behind the
-  pages. A webapp reload keeps their process, and so its memory.
+  to no workspace: they are the sidebar and the view behind the pages. Each webapp
+  reload left whole old documents in them, fixed since (`STANDING-VIEWS.md`).
 - **The number of pages**: 11 loaded on average. At 125 MB each they alone would
   be 1.4 GB, so the first goal cannot be met by smaller pages without fewer of
   them.
