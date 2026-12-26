@@ -762,15 +762,6 @@ func (s *store) ListRepositories(ctx context.Context) ([]Repository, error) {
 	return out, nil
 }
 
-// Registry is every workspace and every repository, read as ONE snapshot
-// (ReadRegistry). Read apart, a repository and its first workspace
-// registered between the two reads left the workspace naming a repository
-// the list did not hold (2026-11-22, FindWorkspaces on a shared test daemon).
-type Registry struct {
-	Workspaces   []Workspace
-	Repositories []Repository
-}
-
 // ReadRegistry reads every workspace and every repository in one read, so as one
 // state of the store.
 func (s *store) ReadRegistry(ctx context.Context) (Registry, error) {

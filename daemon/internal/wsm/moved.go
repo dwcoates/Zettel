@@ -2,9 +2,12 @@ package wsm
 
 import (
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/sqlrows"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/accountstate"
 	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/filestate"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/noticestate"
@@ -687,4 +690,63 @@ var (
 	VisibilityReasonsAll          = visibilitystate.VisibilityReasonsAll
 	isTopPriority                 = workspacestate.IsTopPriority
 	mint                          = ids.Mint
+)
+
+type (
+	BatchBase      = mergestate.BatchBase
+	BatchEnded     = mergestate.BatchEnded
+	BatchMember    = mergestate.BatchMember
+	BatchPass      = mergestate.BatchPass
+	BatchRequest   = mergestate.BatchRequest
+	BatchTold      = mergestate.BatchTold
+	CardAddressees = workspacestate.CardAddressees
+	ConnectionRole = filestate.ConnectionRole
+	FileSpace      = filestate.FileSpace
+	LeftOut        = mergestate.LeftOut
+	MediatorMaking = mergestate.MediatorMaking
+	MigrationKind  = filestate.MigrationKind
+	NamedMerges    = mergestate.NamedMerges
+	OperationKind  = filestate.OperationKind
+	OperationUse   = filestate.OperationUse
+	OthersMark     = workspacestate.OthersMark
+	QueueBatch     = mergestate.QueueBatch
+	QueueBatching  = mergestate.QueueBatching
+	RebasePlan     = mergestate.RebasePlan
+	RebasedMerge   = mergestate.RebasedMerge
+	Registry       = workspacestate.Registry
+	RegistryStamp  = workspacestate.RegistryStamp
+	ServingClaim   = sessionstate.ServingClaim
+	StoredRowMoves = filestate.StoredRowMoves
+)
+
+const (
+	CompactionBound              = filestate.CompactionBound
+	ConnectionReader             = filestate.ConnectionReader
+	ConnectionWriter             = filestate.ConnectionWriter
+	FreeSpaceKept                = filestate.FreeSpaceKept
+	LogBytesKept                 = filestate.LogBytesKept
+	MergeLeftAheadDidNotLand     = mergestate.MergeLeftAheadDidNotLand
+	MigrationAdditive            = filestate.MigrationAdditive
+	MigrationBreaking            = filestate.MigrationBreaking
+	MigrationConstraint          = filestate.MigrationConstraint
+	MigrationContract            = filestate.MigrationContract
+	OperationRead                = filestate.OperationRead
+	OperationWrite               = filestate.OperationWrite
+	ServiceCardIntake            = linkstate.ServiceCardIntake
+	ServiceCardQuestion          = linkstate.ServiceCardQuestion
+	ServiceCardQuestionBegun     = linkstate.ServiceCardQuestionBegun
+	ServiceCreateFailureReported = linkstate.ServiceCreateFailureReported
+	StoredRowMoveFailed          = filestate.StoredRowMoveFailed
+	StoredRowsMoved              = filestate.StoredRowsMoved
+	StoredRowsMoving             = filestate.StoredRowsMoving
+	migrationUnmarked            = filestate.MigrationUnmarked
+)
+
+var (
+	ErrMergeAheadReturned      = mergestate.ErrMergeAheadReturned
+	NewSummaryID               = ids.NewSummaryID
+	OperationUses              = filestate.OperationUses
+	PaintedMergeTestsRunOutput = mergeapi.PaintedMergeTestsRunOutput
+	RefusedByShortage          = sqlrows.RefusedByShortage
+	StripMergeTestsRunOutput   = mergeapi.StripMergeTestsRunOutput
 )

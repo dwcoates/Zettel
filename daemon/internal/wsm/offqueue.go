@@ -204,15 +204,6 @@ func (s *store) OffQueueMergeOf(ctx context.Context, id WorkspaceID) (OffQueueMe
 	return out, found, nil
 }
 
-// NamedMerges are the merges one name names, by their workspaces.
-type NamedMerges struct {
-	// OffQueue are the workspaces of that name whose request stands off its
-	// queue.
-	OffQueue []WorkspaceID
-	// Queued are those with a queue row, whatever its state.
-	Queued []WorkspaceID
-}
-
 // MergesNamed answers the merges whose workspace is named NAME, across every
 // repository.
 //

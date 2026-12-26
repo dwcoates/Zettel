@@ -61,17 +61,6 @@ import (
 // about 5 MB with its page cache full.
 const readConns = 4
 
-// ConnectionRole says whose connection an operation ran on.
-type ConnectionRole string
-
-// The roles.
-const (
-	// ConnectionReader is one of the reads' own connections.
-	ConnectionReader ConnectionRole = "reader"
-	// ConnectionWriter is the one connection writes queue for.
-	ConnectionWriter ConnectionRole = "writer"
-)
-
 // connHoldBudget is how long one operation may hold the connection before its
 // release is recorded with its caller. The goal set on 2026-12-23 is that no
 // hold passes 50ms (250ms until then); a healthy read or write holds it for

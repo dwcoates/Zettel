@@ -1,7 +1,6 @@
-package wsm
+package sqlrows
 
 import (
-	"zettel/daemon/internal/sqlrows"
 	"zettel/logging/shortage"
 )
 
@@ -12,6 +11,6 @@ import (
 // that bare code on a live handle is INFERRED to be the shortage. Its extended
 // codes (a directory, a dangling symlink) name lasting causes and are not.
 func RefusedByShortage(err error) bool {
-	code, ok := sqlrows.ResultCode(err)
-	return shortage.Is(err) || ok && code == sqlrows.CantOpen
+	code, ok := ResultCode(err)
+	return shortage.Is(err) || ok && code == CantOpen
 }

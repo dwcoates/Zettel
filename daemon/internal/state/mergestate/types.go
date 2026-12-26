@@ -430,3 +430,8 @@ func (e MergeQueueEntry) AheadFailed() bool {
 func (e MergeQueueEntry) AheadLanded() bool {
 	return e.WaitsOnLeft == MergeLeftLanded
 }
+
+// MergeLeftAheadDidNotLand is the removal cause of a merge whose merge ahead
+// left the queue without landing. The store removes an entry for it only while
+// the entry still records that (AheadFailed), else ErrMergeAheadReturned.
+const MergeLeftAheadDidNotLand = "ahead_did_not_land"
