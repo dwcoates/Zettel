@@ -218,6 +218,7 @@ func NewFakeDeployBuilder(t testing.TB, dir string, src DeploySources) *DeployBu
   fi
   for f in built-sha source-tree; do
     printf 'harness\n' > "$out/agent-shim/claude/shim/dist/.$f"
+    printf 'harness\n' > "$out/webapp/dist/.$f"
     printf 'harness\n' > "$out/daemon/bin/.$f"
   done
   ` + service(buildreport.ServiceStore, src.Store) + `
