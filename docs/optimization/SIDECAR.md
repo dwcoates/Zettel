@@ -72,6 +72,16 @@ landing is what confirms it.
 - **Fewer store transactions.** 595 of 34,426 batches carried no record, 1.7%.
   Merging batches would delay answers. To be looked at again once reads follow
   the kernel's events, which may make batches smaller.
+- **Rewinding a transcript that was silent for over 60 minutes with a call open.** A
+  watch started in that time does not re-read the call, so its late result is stored
+  unpaired. In the 426 transcripts written on 2026-12-26, 2.4 GB, none of 50,785 tool
+  results came after such a silence.
+- **Remembering the rewind of a transcript whose position stays short of its end.** It
+  is scanned back again at each restart or outage, at most 4 MiB a file. Only a file
+  being written then, or a parked one, is in that state, and there were 8 restarts in
+  the day measured above.
+- **Timing every byte once in the pickup histogram.** A second store outage during the
+  re-read after a first can count some batches twice. Only the metric is affected.
 
 ## Design: a restart reads only the keep-alive lines
 

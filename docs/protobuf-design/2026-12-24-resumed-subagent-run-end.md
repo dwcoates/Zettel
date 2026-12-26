@@ -66,6 +66,14 @@ since it names a call that launched no agent.
   writes every frame of it `owner_unknown`. The store files such a frame by the send's
   card, which is in the sender's book, when the run has no row of its own yet
   (`placeUnownedLine()`). Without that, the terminal was dropped and the row stayed live.
+- That holds too when the shim saw the agent's own spawn. The spawn's call is not the
+  run's, so neither its owner nor its id is taken for the run's (`taskCall()`,
+  `rememberToolUse()`).
+- ONE CASE IS NOT COVERED. The send's card reaches the record through the sidecar alone.
+  A run that ends before it does, with the sidecar down or behind, has its terminal
+  answered unplaced and dropped, at ERROR in both logs. The row then stays live until the
+  next `StartSession` records it as LOST. The store would have to keep the terminal and
+  file it once the card lands (`modules/app/zettel/org/todo.md`).
 
 ## What an old and a new build do together
 
@@ -75,7 +83,9 @@ since it names a call that launched no agent.
   then writes the lost subagent over the card of a send only when it starts a session
   whose resumed run was announced to the new store and cut off, all within the rollout.
 - Rows already ended by their send stay ended: that ending rests on evidence, and a
-  later one does not replace it. Nothing is repaired; they are all over.
+  later one does not replace it. Nothing is repaired. All but the runs still going when
+  the new store starts are over; one of those whose shim is replaced in the same rollout
+  is never closed, and its row in the feed stays on its last beat.
 
 ## Tests
 
