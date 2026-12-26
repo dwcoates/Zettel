@@ -321,6 +321,82 @@ type Extract<T, U> = T extends U ? T : never;
   });
 
   /**
+   * A generated bindings file is seen by its declarations. `a_pb.ts` declares
+   * Held, Other and Kind and a constant for each, and Held holds an Inner of
+   * `b_pb.ts`; `reader.ts` takes something of it. Each edit is of generated code
+   * alone, but for the reader's own import.
+   */
+  describe("a change to generated bindings", () => {
+    const A = `import type { GenMessage } from "./kit";
+import { messageDesc } from "./kit";
+import type { Inner } from "./b_pb";
+/** @generated from message Held */
+export type Held = { inner: Inner; go(): void };
+export const HeldSchema: GenMessage<Held> = messageDesc(0);
+export type Other = { a: number };
+export const OtherSchema: GenMessage<Other> = messageDesc(1);
+export enum Kind { ONE = 1 }
+`;
+    const B = "export type Inner = { b: number };\nexport type Apart = { c: number };\n";
+    const HELD = 'import type { Held } from "../../gen/a_pb";\nexport function use(held: Held): void { held.go(); }\n';
+    const WHOLE = 'import * as a from "../../gen/a_pb";\nexport function use(held: a.Held): void { held.go(); }\n';
+    const otherChanged = { "../gen/a_pb.ts": A.replace("a: number", "a: string") };
+
+    it.each<[string, string, Record<string, string>, boolean]>([
+      ["not a file from a comment", HELD, { "../gen/a_pb.ts": A.replace("message Held", "message Held, reworded") }, false],
+      ["not a file from a constant's value", HELD.replace("{ Held }", "{ Held, HeldSchema }"), { "../gen/a_pb.ts": A.replace("messageDesc(0)", "messageDesc(2)") }, false],
+      ["not a file that takes another message", HELD, otherChanged, false],
+      ["not a file from what no message it takes holds", HELD, { "../gen/b_pb.ts": B.replace("c: number", "c: string") }, false],
+      ["a file from the message it takes", HELD, { "../gen/a_pb.ts": A.replace("go(): void", "go(): Promise<void>") }, true],
+      ["a file from a message that its message holds", HELD, { "../gen/b_pb.ts": B.replace("b: number", "b: string") }, true],
+      ["a file from a message now held from elsewhere", HELD, { "../gen/a_pb.ts": A.replace("./b_pb", "./c_pb") }, true],
+      ["a file from the message whose constant it takes", 'import { HeldSchema } from "../../gen/a_pb";\nexport const use = () => HeldSchema.of;\n', { "../gen/a_pb.ts": A.replace("go(): void", "go(): Promise<void>") }, true],
+      ["a file from an enum's value", 'import { Kind } from "../../gen/a_pb";\nexport const use = () => Kind.ONE;\n', { "../gen/a_pb.ts": A.replace("ONE = 1", "ONE = 2") }, true],
+      ["a file from a message it takes under another name", HELD.replace("{ Held }", "{ Held as Other }").replace("held: Held", "held: Other"), { "../gen/a_pb.ts": A.replace("go(): void", "go(): Promise<void>") }, true],
+      ["a file from what the message it takes came to be: deprecated", HELD, { "../gen/a_pb.ts": A.replace("message Held", "message Held\n * @deprecated") }, true],
+      ["a file from the message it takes going", HELD, { "../gen/a_pb.ts": A.replace("type Held =", "type Gone =") }, true],
+      ["a file that takes the whole of it", WHOLE, otherChanged, true],
+      ["a file that takes the whole of it for its effect", 'import "../../gen/a_pb";\n', otherChanged, true],
+      ["a file that takes the whole of it by a type", 'export type Use = import("../../gen/a_pb").Held;\n', otherChanged, true],
+      ["a file that passes all of it on", 'export * from "../../gen/a_pb";\n', otherChanged, true],
+      ["not a file that passes another message on", 'export { type Held } from "../../gen/a_pb";\n', otherChanged, false],
+    ])("reaches %s", (_what, reader, edit, expected) => {
+      // Arrange
+      write("../gen/kit.ts", "export interface GenMessage<T> { of: T }\nexport declare function messageDesc<T>(at: number): GenMessage<T>;\n");
+      write("../gen/a_pb.ts", A);
+      write("../gen/b_pb.ts", B);
+      write("../gen/c_pb.ts", B);
+      write("src/reader.ts", reader);
+      reach();
+      for (const [file, text] of Object.entries(edit)) write(file, text);
+
+      // Act / Assert
+      expect(reach()).toEqual(expected ? ["src/reader.ts"] : []);
+    });
+
+    it.each([
+      ["a function", "export function make(): Other { return { a: 1 }; }\n"],
+      ["a constant whose type is inferred", "export const made = { a: 1 };\n"],
+      ["a class", "export class Made {}\n"],
+      ["two constants at once", "export const one: Other = { a: 1 }, two: Other = { a: 2 };\n"],
+      ["a variable", "export let made: Other;\n"],
+      ["a declaration it keeps to itself", "type Kept = Other;\nexport type Shown = Kept;\n"],
+      ["an import of a whole module", 'import * as b from "./b_pb";\nexport type Shown = b.Inner;\n'],
+    ])("is a change to all of it when it holds %s, which the generator does not write", (_what, more) => {
+      // Arrange
+      write("../gen/kit.ts", "export interface GenMessage<T> { of: T }\nexport declare function messageDesc<T>(at: number): GenMessage<T>;\n");
+      write("../gen/b_pb.ts", B);
+      write("../gen/a_pb.ts", `${A}${more}`);
+      write("src/reader.ts", HELD);
+      reach();
+      write("../gen/a_pb.ts", `${A}${more}// more\n`);
+
+      // Act / Assert
+      expect(reach()).toEqual(["src/reader.ts"]);
+    });
+  });
+
+  /**
    * `alone.ts` neither imports nor names what the global adds, so it is reached
    * only when some file may see the global by its keys.
    */

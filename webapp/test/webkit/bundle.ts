@@ -10,7 +10,7 @@
  * bundle, naming the file: esbuild alone would drop the query and bundle the
  * file as something vite never makes of it.
  */
-import { access, readFile } from "node:fs/promises";
+import { access, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build, type Metafile, type Plugin } from "esbuild";
@@ -35,6 +35,37 @@ const viteQueries: Plugin = {
     for (const [query, { loader }] of Object.entries(QUERIES)) {
       b.onLoad({ filter: /.*/, namespace: query }, async ({ path: file }) => ({ contents: await readFile(file), loader }));
     }
+  },
+};
+
+/**
+ * The page itself and each relative import, found by asking for the files it may
+ * name, where esbuild would list their directory. The runner keys a test on the
+ * files its page draws and refuses it the listings: keyed on one, the test would
+ * rerun for any file added beside them.
+ *
+ * It refuses a look at a path where nothing is too, in the words it has for a
+ * file no key holds. So every answer but a file is passed over here, and told in
+ * full when no path held one.
+ */
+const askedFor: Plugin = {
+  name: "asked-for",
+  setup(b) {
+    b.onResolve({ filter: /^(?:\.\.?)?\// }, async ({ path: spec, resolveDir }) => {
+      if (resolveDir.split(path.sep).includes("node_modules")) return undefined;
+      const file = path.resolve(resolveDir, spec);
+      const stem = file.replace(/\.js$/, "");
+      const missed: string[] = [];
+      for (const asked of [file, `${stem}.ts`, `${stem}.tsx`]) {
+        try {
+          if ((await stat(asked)).isFile()) return { path: asked };
+          missed.push(`${asked} is no file`);
+        } catch (error) {
+          missed.push(String(error));
+        }
+      }
+      return { errors: [{ text: `no file answers ${spec}: ${missed.join("; ")}` }] };
+    });
   },
 };
 
@@ -108,7 +139,7 @@ async function buildPage(entry: string, exportsName: string | undefined): Promis
       : { globalName: exportsName, footer: { js: refuseNoExports(entry, exportsName) } }),
     target: "es2022",
     alias: Object.fromEntries(protobufRuntimeAliases.map(({ find, replacement }) => [find, replacement])),
-    plugins: [viteQueries],
+    plugins: [viteQueries, askedFor],
     // What of the package's tsconfig changes the emitted code. A page runs in
     // strict mode, as the modules production ships do.
     tsconfigRaw: { compilerOptions: { alwaysStrict: true, useDefineForClassFields: true, jsx: "react-jsx" } },

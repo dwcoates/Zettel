@@ -45,6 +45,8 @@ func TestResolve(t *testing.T) {
 		"p/src/b.tsx":        "",
 		"p/src/c.mts":        "",
 		"p/src/d/index.ts":   "",
+		"p/src/index.ts":     "",
+		"p/index.ts":         "",
 		"p/src/e.js":         "",
 		"p/src/style.css":    "",
 		"p/src/data.json":    "",
@@ -54,18 +56,23 @@ func TestResolve(t *testing.T) {
 		"p/src/twinned2.tsx": "",
 	})
 	tests := []struct {
-		spec, want string
-		wantErr    bool
+		spec    string
+		want    []string
+		wantErr bool
 	}{
-		{spec: "./a", want: "p/src/a.ts"},
-		{spec: "./a.js", want: "p/src/a.ts"},
-		{spec: "./b.jsx", want: "p/src/b.tsx"},
-		{spec: "./c.mjs", want: "p/src/c.mts"},
-		{spec: "./d", want: "p/src/d/index.ts"},
-		{spec: "./e", want: "p/src/e.js"},
-		{spec: "./real.js", want: "p/src/real.js"},
-		{spec: "./style.css?raw", want: "p/src/style.css"},
-		{spec: "./data", want: "p/src/data.json"},
+		{spec: "./a", want: []string{"p/src/a.ts"}},
+		{spec: "./a.js", want: []string{"p/src/a.ts"}},
+		{spec: "./b.jsx", want: []string{"p/src/b.tsx"}},
+		{spec: "./c.mjs", want: []string{"p/src/c.mts"}},
+		{spec: "./d", want: []string{"p/src/d/index.ts"}},
+		{spec: ".", want: []string{"p/src/index.ts"}},
+		{spec: "..", want: []string{"p/index.ts"}},
+		{spec: "./e", want: []string{"p/src/e.js"}},
+		// Which of two is taken is each tool's own order, so both are held.
+		{spec: "./real.js", want: []string{"p/src/real.js", "p/src/real.ts"}},
+		{spec: "./real", want: []string{"p/src/real.js", "p/src/real.ts"}},
+		{spec: "./style.css?raw", want: []string{"p/src/style.css"}},
+		{spec: "./data", want: []string{"p/src/data.json"}},
 		{spec: "./missing"},
 		{spec: "vitest"},
 		{spec: "../../../../outside", wantErr: true},
@@ -76,14 +83,14 @@ func TestResolve(t *testing.T) {
 			g := NewImportGraph(root)
 
 			// Act
-			got, ok, err := g.resolve("p/src", tt.spec)
+			got, err := g.resolve("p/src", tt.spec)
 
 			// Assert
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("err = %v, want error %v", err, tt.wantErr)
 			}
-			if ok != (tt.want != "") || got != tt.want {
-				t.Fatalf("resolve = %q %v, want %q", got, ok, tt.want)
+			if !slices.Equal(got, tt.want) {
+				t.Fatalf("resolve = %q, want %q", got, tt.want)
 			}
 		})
 	}
@@ -217,6 +224,80 @@ func TestClosureFollowsImportMetaGlobs(t *testing.T) {
 	want := []string{"p/src/a.ts", "p/src/deep/b.ts", "p/test/webkit/x-page.ts", "p/test/x.test.ts"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("Closure = %q, want %q", got, want)
+	}
+}
+
+// Vite lists the directories a glob walks, so a file added to one may be a new
+// import.
+func TestReadTreesPlacesEveryDirectoryAGlobWalks(t *testing.T) {
+	tests := []struct {
+		name, glob string
+		want       []string
+	}{
+		{name: "a glob over a subtree", glob: "../src/**/*.ts", want: []string{"p/src"}},
+		{name: "a glob within one directory", glob: "./webkit/*-page.ts", want: []string{"p/test/webkit"}},
+		{name: "one file by its name", glob: "../src/a.ts", want: []string{"p/src"}},
+		{name: "a directory that is not there", glob: "./gone/*.ts"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			root := confinetest.WriteTree(t, map[string]string{
+				"p/test/x.test.ts":        "import.meta.glob(\"" + tt.glob + "\")",
+				"p/test/webkit/x-page.ts": "",
+				"p/src/a.ts":              "",
+			})
+
+			// Act
+			got, err := NewImportGraph(root).ReadTrees([]string{"p/test/x.test.ts"})
+
+			// Assert
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Fatalf("ReadTrees = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestAComputedImportIsRefused(t *testing.T) {
+	allowed := map[string]map[string]string{"p/a.ts": {"import(allowed)": "it loads what it wrote"}}
+	tests := []struct {
+		name, src, want string
+	}{
+		{name: "a computed path", src: "const m = await import(file);", want: "p/a.ts imports by a computed path (import(file))"},
+		{name: "one behind an import of a quoted path", src: "import(\"./a.js\"); import(file);", want: "(import(file))"},
+		{name: "a glob from the root", src: "import.meta.glob(\"/src/*.ts\")", want: "(import.meta.glob(\"/src/*.ts\"))"},
+		{name: "an import from the root", src: "import(\"/src/a.ts\")", want: "(import(\"/src/a.ts\"))"},
+		{name: "a static import from the root", src: "import { a } from \"/src/a.ts\";", want: "(from \"/src/a.ts\")"},
+		{name: "a static import of a file URL", src: "import \"file:///a.js\";", want: "(import \"file:///a.js\")"},
+		{name: "a static import in a comment", src: "// from \"/src/a.ts\""},
+		{name: "a call that is named with why", src: "import(allowed);"},
+		{name: "another in the file of a named one", src: "import(allowed); import(file);", want: "(import(file))"},
+		{name: "a quoted path", src: "import(\"./a.js\")"},
+		{name: "a relative glob and one it leaves out", src: "import.meta.glob([\"./*.ts\", \"!**/x.ts\"])"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			g := NewImportGraph(confinetest.WriteTree(t, map[string]string{"p/a.ts": tt.src}))
+
+			// Act
+			err := g.refuseComputedImports([]string{"p/a.ts"}, allowed)
+
+			// Assert
+			if tt.want == "" {
+				if err != nil {
+					t.Fatalf("err = %v, want none", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("err = %v, want it to hold %q", err, tt.want)
+			}
+		})
 	}
 }
 

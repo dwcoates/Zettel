@@ -310,6 +310,7 @@ for "waiting for CPU" (the run's events carry `waiting_for_cpu` and
   - A harness never walks the checkout itself: the walk is a repository scan in `daemon/reposcans` (`checkoutscans` for one of every file), and the harness tests the script on fixtures with ordinary inputs.
   - What a unit reads of the HOST that no file, tool or keyed variable holds (who is signed in, a CPU clamp) is a `Reuse.HostFacts` entry of that unit: a command of the checkout whose output's digest joins the key.
   - A unit that reads `proto/gen/` as text rather than through its symbols is named in `Reuse.BindingBytes`, which keys it on the bytes.
+  - A vitest file that imports by a computed path (`import(url)`, a template) is refused as the run is planned, since its import graph cannot hold what it loads. Import a quoted path, or name the call in `roster.ComputedImports` with why it can load nothing of the checkout its graph misses.
   - A unit whose reads cannot be enumerated goes in `Reuse.Never` with why: it runs unconfined and is never recorded.
   - A targeted run (`-go DIR=Test`, `-vitest FILE=name`) is confined the same way, so a named test that adds an undeclared read fails in it too, though it proves only the reads of the tests it ran.
 - vitest and ERT files run in BATCHES, one process per batch (`testrun/internal/suites/batch.go`): files of one area (a vitest file's most imported `src/` directory, an ERT file's module family), at most the suite's own `Batch.Max` per batch, areas under its `Batch.Min` pooled (`roster.Suite.Batch`, default 48 and 12). A batch is one process, but reuse is per FILE (`reuse.decideBatch`): a batch runs only its files whose own inputs changed since each last passed, confined to those files' inputs together, and regrouping files or changing a suite's batch size never forces a rerun; so a batch's size trades only process starts.
@@ -602,7 +603,7 @@ coverage impact (always none).
     - Evidence (2026-11-20, one run each, warm, at the build unit's width): linking every daemon test binary cost 88 CPU-s with DWARF and 71 without (`-ldflags=-w`), the daemon program 9.6 and 4.8; `go vet` of all 188 daemon packages cost about 16.3 CPU-s, 94 of them 9.5, 47 of them 4.9; a program build held to one slot used 1.17-1.45 cores in the gates; the webapp's full `tsc --noEmit` cost 19-20 CPU-s, the shim's 16.3-16.9.
     - Fix: every run links without DWARF unless `-debug-info`; each package's vet belongs to its own reuse unit, so a gate vets only the packages it runs; a program build holds `BuildSlots`, pinned as the module build is; webapp and shim typecheck incrementally with declaration emit, each worktree seeded from the host's newest passing typecheck (`testrun typecheck`). Seeded from another worktree, the webapp's typecheck cost 5.8 CPU-s with nothing changed and 4.9 after a body edit to a file sixteen files import.
     - Pitfall inside the fix: incremental `tsc` under `--noEmit` keys a file's signature on its text, so a body edit to that file cost 26.1 CPU-s, more than the full check. Declaration emit makes the signature its declarations.
-    - 2026-12-23: the typecheck alone moved to TypeScript 7, the native compiler (`typescript-native` in each package; `typescript` 5 stays for eslint, knip, stryker and our scans, since 7 answers no such API). At `GOMAXPROCS=2` the webapp cost 23.6 CPU-s with no state and 4.0 unchanged under 5, 3.8 and 0.9 under 7; the shim 13.0 and 3.1, then 2.7 and 0.7. A seed is kept per compiler version (`testrun/internal/typecheck`).
+    - 2026-12-23: the typecheck alone moved to TypeScript 7, the native compiler (`typescript-native` in each package; `typescript` 5 stays for eslint, knip and our scans, since 7 answers no such API). At `GOMAXPROCS=2` the webapp cost 23.6 CPU-s with no state and 4.0 unchanged under 5, 3.8 and 0.9 under 7; the shim 13.0 and 3.1, then 2.7 and 0.7. A seed is kept per compiler version (`testrun/internal/typecheck`).
     - Coverage impact: none; every binary, package and file is still built, vetted and typechecked, and tsc compares every source by the hash of its text.
 
 21. **Every vitest process re-transforming the same modules.**
@@ -702,20 +703,20 @@ coverage impact (always none).
     - What the image may carry of the process that made it is `lisp/test-helpers.el`'s, "The preloaded image": every value naming the maker's own directory is put back per process, and one it cannot put back fails the dump.
     - Coverage impact: none; the image is never kept for another run, and its unit reads only what its chunks' keys cover.
 
-31. **Shell stubs started through `/usr/bin/env bash`, and a fixture rebuilt per case.**
+38. **Shell stubs started through `/usr/bin/env bash`, and a fixture rebuilt per case.**
     - Evidence (2026-12-24, loaded host, pairs run in turn): thirty starts of an empty stub cost 0.21 CPU-s through `/usr/bin/env bash` (a Homebrew bash 5) and 0.07 through `/bin/bash`; one build-frontend fixture (some sixty commands, a commit and seven source ids) cost 0.58 CPU-s, and a clone of it 0.04, about sixty times a run.
     - Fix: a stub that a harness starts often is `#!/bin/bash`, written for bash 3.2; a fixture is built once per run and each case takes a clone (`cp -cR` on macOS), as `copy_pristine` in `bin/test-build-frontend.sh` does; anything in it that names its own path is written again.
     - Also: `shasum` is a perl script at about 18 CPU-ms a call, and macOS's own `/sbin/sha256sum` about 5; a function that leaves its answer in a variable starts no process, where `$(...)` starts one per value.
     - Pitfalls inside the fix: bash drops `set -e` inside `$(...)`, so the shared fixture is built at the harness's top level, never by the first case to ask. And a `$((...))` moved out of `$(...)` must match its input first: a number bash cannot read there leaves the enclosing loop and carries on with status 0, which once would have passed the deployment gate (`load_proc_start` in `bin/readiness-report.sh`).
     - Coverage impact: none; every case keeps its fixture's contents and its assertions.
 
-32. **A shell script's CPU read from its processes' own accounting on macOS.**
+39. **A shell script's CPU read from its processes' own accounting on macOS.**
     - Evidence (2026-12-24, macOS, two programs written apart): a process that calls `exec` loses the CPU of the children it has already reaped; a child that used 0.121s counted as 0.002, and 0.30s as 0.002. bash 5 does such an `exec` by itself for the last command of a `$(...)`: one lookup ending in `dirname` took 39 ms of wall and showed 3 CPU-ms under bash 5, 27 under `/bin/bash`.
     - Consequence: a shell suite's CPU figure is a lower bound, and a change can save time that no CPU figure shows. `bin/build-frontend.sh` went from 196 to 157 ms of wall a call with the same CPU figure.
     - Fix: give wall time beside CPU in every before and after of a shell suite or script, and say which of the two the claim rests on. Compare wall by timing the two versions in turn, some 40 pairs, since the host's load moves it.
     - Coverage impact: none; it is about measuring.
 
-38. **A harness that pays at every change for everything it follows.**
+40. **A harness that pays at every change for everything it follows.**
     - Evidence (2026-12-23, `-profile` of 25 canonical and 7 boot-heavy daemon integration cases, High Power, governor off): the test binary itself used about a third of its units' CPU, 7.8 of 23.7 CPU-s and 6.1 of 20.8, and 88% of that was the harness: each kernel report closed and reopened every followed path, every wait and every fault latch re-listed the logs directory and re-read each log, every open bound listed the host's processes on its own ticker, and every repository and daemon hard-linked the 79 prompt files (17.4 ms, against 0.04 ms for one symlink).
     - Fix, one owner per kind of cost:
       - a followed path keeps its registration, and a plain write opens nothing (`kernelevent.Follower`);
@@ -726,11 +727,16 @@ coverage impact (always none).
     - General form: what a wait costs must grow with what CHANGED, never with what is followed, how many tests share the process, or how long the wait is.
     - Coverage impact: none; every wait still sees every change, a write through the shared prompts still fails, and no assertion changed.
 
-39. **A key holding symbols its unit never loads.**
+41. **A key holding symbols its unit never loads.**
     - Evidence (2026-12-26): the webapp's lint test, which uses no message, cost 44 CPU-s in each of 3 gates in 4 hours, two of its last four reruns for a change to messages alone. Its key held 4,065 of them: the runner counted a generated name in any input, and the service is called `Zettel`, which comments name; and the setup file every test loads imported the feed's messages.
     - Fix: a name counts only in a unit that reads the generated file declaring it (`addBindings` in `testrun/internal/reuse/bindings.go`), and `webapp/test/setup.ts` no longer imports the feed's messages. The median webapp unit file's key went from 4,075 symbols to 117.
     - General form: what a setup file imports is an input of every test file of its package, so it imports nothing it does not use on every test.
-    - Coverage impact: none; code cannot use a symbol whose generated file it never loads. What a vitest file loads is its import graph, so an import of generated code by a computed path, which no graph sees, would now go unkeyed; there is none.
+    - Coverage impact: none; code cannot use a symbol whose generated file it never loads. An import by a computed path, which no graph sees, is refused as the run is planned (`roster.ComputedImports`).
+
+42. **A tool that lists directories to run the one file it was named.**
+    - Evidence (2026-12-26): vitest walks its whole package to find even one named file, so each webapp file's key held the listing of every directory, and 14 of the 43 landings that touched the webapp in three days reran all of it for a file added or removed.
+    - Fix: the runner hands vitest its files (`testrun/vitest/named-files.mjs`), and what else listed a directory to find an import (Vite's default config loader, esbuild) asks for its path instead. A key lists the package's top directory alone.
+    - Coverage impact: none; the same files run, a file whose test walks a directory still declares it, and one that a confined run refuses a listing fails.
 
 ## Changes that LOOK faster and are refused
 
@@ -746,7 +752,7 @@ coverage impact (always none).
   proposes it, and a reader of the test and of what catches its faults instead
   decides; see AGENTS.md, "Which tests are redundant".
 
-- Wall and CPU: `/usr/bin/time -p <command>` (user+sys is CPU), before and after, same host load. For a shell script on macOS the CPU is a lower bound (pitfall 32).
+- Wall and CPU: `/usr/bin/time -p <command>` (user+sys is CPU), before and after, same host load. For a shell script on macOS the CPU is a lower bound (pitfall 39).
 - Where a suite's CPU goes in the merge gates, with no run of your own: each unit's CPU by program (the test binary, the daemon, fakeshim, covdata...) and the daemon harness's phases (each daemon's boot until it serves, shared or fresh, and the test binary's setup and teardown) are pushed with every gate, `zettel_test_unit_program_cpu_seconds` and `zettel_test_unit_phase_cpu_seconds` (`/zettel-metrics` CATALOG.md). A daemon's serving is its program's CPU less its boots.
 - Which timers and timeouts a Go suite's passing tests sit through, by the function that armed each, in the test binary and every process it starts: `zettel_test_unit_timer_seconds` and `zettel_test_unit_timer_fires`, pushed with every gate. The ranking recipe is in `/zettel-metrics` CATALOG.md ("The timer census").
 - Bytes written: sample each process's `proc_pid_rusage` `ri_diskio_byteswritten` (per process; short-lived processes and root processes are invisible to it), and the SSD's cumulative counter (`ioreg -c IOBlockStorageDriver -r -l`, "Bytes (Write)") with a quiet baseline before and after. Other sessions' runs contaminate the system counter: say so.

@@ -593,39 +593,53 @@ func (k unitKeyer) member(set *confine.InputSet, file string) (string, error) {
 	return k.unit(set, "file:"+file, []string{suites.FileInvocation(file)})
 }
 
-// addVitestGraph adds to set the import closure of roots, the directory of
-// every file in it (a resolver lists a file's directory to find it), and
-// every tree a file of the closure walks through `new URL(...,
-// import.meta.url)` (ImportGraph.ReadTrees), answering set. suite, batch and
-// members name the failure.
+// addVitestGraph adds to set the import closure of roots and every tree a file
+// of it walks (addImportGraph), answering set. suite, batch and members name
+// the failure.
 func addVitestGraph(graph *ImportGraph, set *confine.InputSet, roots []string, suite, batch string, members []string) (*confine.InputSet, error) {
-	if err := addImportGraph(graph, set, roots); err != nil {
+	files, err := addImportGraph(graph, set, roots)
+	if err == nil {
+		err = graph.refuseComputedImports(files, roster.ComputedImports)
+	}
+	if err != nil {
 		return nil, fmt.Errorf("reuse: %s's batch %s (%s): %w", suite, batch, strings.Join(members, ", "), err)
 	}
 	return set, nil
 }
 
-// addImportGraph adds to set the import closure of roots, the directory of
-// every file in it, and every tree a file of the closure walks.
-func addImportGraph(graph *ImportGraph, set *confine.InputSet, roots []string) error {
+// addImportGraph adds to set the import closure of roots, and every tree a file
+// of the closure walks (ImportGraph.ReadTrees). It answers the closure.
+//
+// IT PLACES NO DIRECTORY'S LISTING. Vite and node find a module by asking for
+// each path it may be at, and every file at one is in the closure
+// (ImportGraph.resolve). A tool that finds modules by listing their
+// directories, as esbuild and the compiler do, needs addListings too.
+func addImportGraph(graph *ImportGraph, set *confine.InputSet, roots []string) ([]string, error) {
 	files, err := graph.Closure(roots)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	for _, f := range files {
 		if err := set.AddFile(f); err != nil {
-			return err
-		}
-		if err := set.AddDir(path.Dir(f)); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	trees, err := graph.ReadTrees(files)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	for _, t := range trees {
 		if err := set.AddTree(t); err != nil {
+			return nil, err
+		}
+	}
+	return files, nil
+}
+
+// addListings adds to set the listing of the directory of every file of from.
+func addListings(set, from *confine.InputSet) error {
+	for _, f := range from.Files() {
+		if err := set.AddDir(path.Dir(f)); err != nil {
 			return err
 		}
 	}
@@ -674,7 +688,13 @@ func addDeclaredImports(d Deps, set *confine.InputSet, imports []string) error {
 			return fmt.Errorf("the imports directory %q holds no script file: %w", p, &MissingInputError{Path: rel, Err: fs.ErrNotExist})
 		}
 	}
-	return addImportGraph(NewImportGraph(d.Repo), set, roots)
+	// The tool handed them may bundle with esbuild.
+	named := confine.NewInputSet()
+	if _, err := addImportGraph(NewImportGraph(d.Repo), named, roots); err != nil {
+		return err
+	}
+	set.AddAll(named)
+	return addListings(set, named)
 }
 
 // VITEST. Each batch of test files (suites.BatchFiles) is one unit, named by
@@ -687,6 +707,11 @@ func addDeclaredImports(d Deps, set *confine.InputSet, imports []string) error {
 // files spawn that bundle, and each member's set is its digest, which decides
 // its reuse and the merge queue's race findings, so a change to the code
 // under test must change it even where the member's own imports never reach.
+// NO FILE IS KEYED ON WHAT ELSE THE PACKAGE HOLDS: a batch's vitest is given its
+// files and lists nothing to find them (testrun/vitest/named-files.mjs), so its
+// profile refuses the listing of any directory no member declares. While each
+// key held them all, a file added or removed anywhere in the package reran
+// every test file of it, in 14 of 43 landings on the webapp (2026-12-26).
 // The typecheck, knip and lint are each one unit over the package's tree and every
 // file's graph; the integration bundle's build is infra.
 
@@ -735,10 +760,6 @@ func deriveVitest(k unitKeyer, u suites.Units, env *confine.InputSet) ([]Unit, [
 	if err != nil {
 		return nil, nil, err
 	}
-	listings, err := packageListings(d.Repo, pkgRel, env)
-	if err != nil {
-		return nil, nil, err
-	}
 	all := confine.NewInputSet()
 	for _, name := range b.order {
 		unit := b.units[name]
@@ -755,17 +776,13 @@ func deriveVitest(k unitKeyer, u suites.Units, env *confine.InputSet) ([]Unit, [
 		if err := set.AddFlatDir(reporter); err != nil {
 			return nil, nil, err
 		}
+		// Node asks for the directory it was started in, which macOS answers by
+		// reading that directory: the package's own names, and none below them.
+		if err := set.AddDir(pkgRel); err != nil {
+			return nil, nil, err
+		}
 		for _, m := range vitestManifests {
 			if err := graph.addLookup(set, path.Join(pkgRel, m)); err != nil {
-				return nil, nil, err
-			}
-		}
-		// Vitest walks the whole package to match its include globs, even
-		// to run one file: every listing it reads is hashed, so a test file
-		// added anywhere reruns the suite's file units, and an edited one
-		// only the units whose graph holds it.
-		for _, l := range listings {
-			if err := set.AddDir(l); err != nil {
 				return nil, nil, err
 			}
 		}
@@ -821,13 +838,16 @@ func deriveVitest(k unitKeyer, u suites.Units, env *confine.InputSet) ([]Unit, [
 			continue
 		}
 		// tsc, knip and eslint each read the package's whole tree and every file it
-		// imports.
+		// imports, which they find by listing its directory.
 		set, err := declaredSet(d, s, check)
 		if err != nil {
 			return nil, nil, err
 		}
 		set.AddAll(env)
 		set.AddAll(all)
+		if err := addListings(set, all); err != nil {
+			return nil, nil, err
+		}
 		if err := scopes.add(set); err != nil {
 			return nil, nil, err
 		}
@@ -842,34 +862,6 @@ func deriveVitest(k unitKeyer, u suites.Units, env *confine.InputSet) ([]Unit, [
 		}
 	}
 	return b.list(), b.infra, nil
-}
-
-// packageListings is every directory of the package at pkgRel that vitest's
-// file discovery walks: all of them but the suite's generated subtrees (its
-// node_modules, its build output) and dot directories, which its globs skip.
-func packageListings(repo, pkgRel string, env *confine.InputSet) ([]string, error) {
-	generated := env.Generated()
-	var out []string
-	root := filepath.Join(repo, filepath.FromSlash(pkgRel))
-	err := filepath.WalkDir(root, func(abs string, e fs.DirEntry, err error) error {
-		if err != nil {
-			return fmt.Errorf("reuse: walk %s: %w", abs, err)
-		}
-		if !e.IsDir() {
-			return nil
-		}
-		rel, err := filepath.Rel(repo, abs)
-		if err != nil {
-			return fmt.Errorf("reuse: place %s under %s: %w", abs, repo, err)
-		}
-		rel = filepath.ToSlash(rel)
-		if abs != root && (strings.HasPrefix(e.Name(), ".") || slices.ContainsFunc(generated, func(g string) bool { return confine.Under(rel, g) })) {
-			return filepath.SkipDir
-		}
-		out = append(out, rel)
-		return nil
-	})
-	return out, err
 }
 
 // ERT. Each test file is its own unit, run in its own Emacs, named by its

@@ -7,9 +7,9 @@ import (
 	"zettel/testrun/internal/confine"
 )
 
-// The one way a set takes an import graph (addImportGraph): the closure, each
-// file's directory listing, and the trees the closure walks. The vitest
-// batches and the roster's Imports both place theirs through it.
+// The one way a set takes an import graph (addImportGraph): the closure and the
+// trees it walks, and no directory's listing. The vitest batches and the
+// roster's Imports both place theirs through it.
 func TestAddImportGraphPlacesTheClosureAndTheTreesItWalks(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -35,7 +35,7 @@ func TestAddImportGraphPlacesTheClosureAndTheTreesItWalks(t *testing.T) {
 			set := confine.NewInputSet()
 
 			// Act
-			err := addImportGraph(NewImportGraph(f.d.Repo), set, tt.roots)
+			_, err := addImportGraph(NewImportGraph(f.d.Repo), set, tt.roots)
 
 			// Assert
 			if tt.fails != "" {
@@ -51,6 +51,9 @@ func TestAddImportGraphPlacesTheClosureAndTheTreesItWalks(t *testing.T) {
 				if !set.Contains(p) {
 					t.Errorf("the set does not hold %s", p)
 				}
+			}
+			if len(set.Dirs()) != 0 {
+				t.Errorf("the set lists %q, so any file added there would move its key", set.Dirs())
 			}
 		})
 	}

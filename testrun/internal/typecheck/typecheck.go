@@ -4,7 +4,7 @@
 //
 // THE COMPILER IS TYPESCRIPT 7, THE NATIVE ONE, for the typecheck alone.
 // Each package installs it as CompilerPackage beside its "typescript" 5,
-// which eslint, knip, stryker and our own source scans load as a library: 7
+// which eslint, knip and our own source scans load as a library: 7
 // answers no such API. Measured 2026-12-23, both compilers over the same
 // tree at GOMAXPROCS=2, CPU-seconds with no state and then with nothing
 // changed: the webapp 23.6 and 4.0 under 5, 3.8 and 0.9 under 7; the shim
