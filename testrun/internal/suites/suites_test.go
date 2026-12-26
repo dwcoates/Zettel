@@ -1,6 +1,7 @@
 package suites
 
 import (
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -2249,17 +2250,25 @@ func TestEveryChunkNamesItsKillSignal(t *testing.T) {
 func TestJoinKeepsEveryFieldOfBothUnits(t *testing.T) {
 	// Arrange: one entry in every field of each side, so a field added to
 	// Units and not joined fails here.
-	filled := func() Units {
+	filled := func(side string) Units {
 		var u Units
 		v := reflect.ValueOf(&u).Elem()
 		for i := range v.NumField() {
-			v.Field(i).Set(reflect.MakeSlice(v.Field(i).Type(), 1, 1))
+			switch f := v.Field(i); f.Kind() {
+			case reflect.Slice:
+				f.Set(reflect.MakeSlice(f.Type(), 1, 1))
+			case reflect.Map:
+				f.Set(reflect.MakeMap(f.Type()))
+				f.SetMapIndex(reflect.ValueOf(side), reflect.Zero(f.Type().Elem()))
+			default:
+				t.Fatalf("Units.%s is a %s, which this test cannot fill: say here how an entry of it is made", v.Type().Field(i).Name, f.Kind())
+			}
 		}
 		return u
 	}
 
 	// Act
-	got := reflect.ValueOf(filled().join(filled()))
+	got := reflect.ValueOf(filled("one").join(filled("other")))
 
 	// Assert
 	for i := range got.NumField() {
@@ -2267,4 +2276,18 @@ func TestJoinKeepsEveryFieldOfBothUnits(t *testing.T) {
 			t.Errorf("join holds %d of the 2 entries of Units.%s", n, got.Type().Field(i).Name)
 		}
 	}
+}
+
+func TestJoinRefusesAUnitBothPassesRun(t *testing.T) {
+	// Arrange
+	u := Units{Invocations: Invocations{"m:a": {}}}
+	defer func() {
+		// Assert
+		if got := fmt.Sprint(recover()); !strings.Contains(got, "both run unit m:a") {
+			t.Fatalf("join panicked with %q, want the unit both passes run", got)
+		}
+	}()
+
+	// Act
+	u.join(u)
 }

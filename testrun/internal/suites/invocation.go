@@ -2,6 +2,7 @@ package suites
 
 import (
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"sort"
@@ -42,6 +43,20 @@ type Invocation struct {
 // computed over the WHOLE suite's plan (Planned), so a run narrowed to some
 // tests of a unit spells the unit as the merge gate does.
 type Invocations map[string]Invocation
+
+// join is i's invocations and o's. Each unit is of one pass, so an ID in both
+// is a bug in what named them, never one to pick between.
+func (i Invocations) join(o Invocations) Invocations {
+	out := make(Invocations, len(i)+len(o))
+	maps.Copy(out, i)
+	for id, inv := range o {
+		if _, held := out[id]; held {
+			panic(fmt.Sprintf("suites: two passes of one suite both run unit %s", id))
+		}
+		out[id] = inv
+	}
+	return out
+}
 
 // FileInvocation is the ID a batched suite's Invocations hold file by.
 func FileInvocation(file string) string { return "file:" + file }
