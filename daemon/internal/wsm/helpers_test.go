@@ -37,8 +37,14 @@ func testStore(t *testing.T) (*store, *dlog.TestLogger) {
 // flushes (WithUnsyncedWrites): the file is thrown away with the test.
 func fileStore(t *testing.T) (*store, *dlog.TestLogger) {
 	t.Helper()
+	return fileStoreAt(t, filepath.Join(t.TempDir(), "wsm.db"))
+}
+
+// fileStoreAt is fileStore on the file at PATH, which may stand already.
+func fileStoreAt(t *testing.T, path string) (*store, *dlog.TestLogger) {
+	t.Helper()
 	log := dlog.NewTestLogger()
-	handle, err := Open(context.Background(), filepath.Join(t.TempDir(), "wsm.db"), WithLogger(log), WithUnsyncedWrites())
+	handle, err := Open(context.Background(), path, WithLogger(log), WithUnsyncedWrites())
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}

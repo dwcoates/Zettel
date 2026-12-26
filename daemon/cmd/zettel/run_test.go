@@ -3356,50 +3356,32 @@ func TestABootsStandDownOfDisabledWorkspacesIsRecordedByWhatEndedIt(t *testing.T
 
 // --- the moves of the stored feed rows to their newer forms ----------------
 
-// movingDB is a state client that is alone once ALONE closes, and records the
+// movingDB is a state client that is alone once ALONE closes, and counts the
 // moves asked of it.
 type movingDB struct {
 	wsm.DB
 	alone chan struct{}
-	// failed is what the first move answers.
-	failed error
-	moves  []string
+	moves int
 }
 
 func (d *movingDB) Alone() <-chan struct{} { return d.alone }
 
-func (d *movingDB) MoveMergeTestsRunOutputs(context.Context) error {
-	d.moves = append(d.moves, "run outputs")
-	return d.failed
-}
-
-func (d *movingDB) MoveRetiredLandingCards(context.Context) error {
-	d.moves = append(d.moves, "landing cards")
+func (d *movingDB) MoveStoredRows(context.Context) error {
+	d.moves++
 	return nil
 }
 
 func TestMoveStoredRowsMovesThemOnceTheDaemonIsAlone(t *testing.T) {
-	tests := []struct {
-		name   string
-		failed error
-	}{
-		{name: "every move ends well"},
-		{name: "a failed move holds up no other", failed: errors.New("disk I/O error")},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Arrange
-			db := &movingDB{alone: make(chan struct{}), failed: tt.failed}
-			close(db.alone)
+	// Arrange
+	db := &movingDB{alone: make(chan struct{})}
+	close(db.alone)
 
-			// Act
-			moveStoredRows(context.Background(), db)
+	// Act
+	moveStoredRows(context.Background(), db)
 
-			// Assert
-			if want := []string{"run outputs", "landing cards"}; !slices.Equal(db.moves, want) {
-				t.Fatalf("moved %q, want %q", db.moves, want)
-			}
-		})
+	// Assert
+	if db.moves != 1 {
+		t.Fatalf("moved %d times, want once", db.moves)
 	}
 }
 
@@ -3413,8 +3395,8 @@ func TestMoveStoredRowsOfADaemonThatEndsBeforeItIsAloneMovesNothing(t *testing.T
 	moveStoredRows(serving, db)
 
 	// Assert
-	if len(db.moves) != 0 {
-		t.Fatalf("moved %q, want none", db.moves)
+	if db.moves != 0 {
+		t.Fatalf("moved %d times, want none", db.moves)
 	}
 }
 

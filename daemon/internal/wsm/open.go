@@ -141,6 +141,9 @@ type store struct {
 	// alone is the latch Alone answers, closed once by RecordAlone.
 	alone     chan struct{}
 	aloneOnce sync.Once
+	// rowMoves is how far this daemon's move of the stored rows has come
+	// (StoredRowMoves).
+	rowMoves atomic.Int32
 	// keeper holds an in-memory handle's database for the handle's life
 	// (memory.go); nil for a file. Closed with the handle.
 	keeper io.Closer
@@ -640,7 +643,13 @@ func (s *store) refuseLayout(version int, reason string) error {
 // ONE transaction, so a crash mid-create can never leave a half-schema file that
 // the next open would read as a valid store. The stamp states this daemon alone
 // on the file (alone.go), since no older build has ever read a file just made.
+//
+// Incremental vacuuming is turned on before the first table (compaction.go). A
+// crash after it leaves a database with no table, which the next open fills.
 func (s *store) createSchema(ctx context.Context, db *sql.DB) error {
+	if err := s.vacuumIncrementally(ctx, db); err != nil {
+		return err
+	}
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("wsm: begin schema creation on %q: %w", s.path, err)
@@ -656,6 +665,19 @@ func (s *store) createSchema(ctx context.Context, db *sql.DB) error {
 		return fmt.Errorf("wsm: commit schema creation on %q: %w", s.path, err)
 	}
 	return nil
+}
+
+// vacuumIncrementally turns incremental vacuuming on in DB, which holds no table
+// yet and whose next statement is its schema. A database whose connection put it
+// in the write-ahead log's mode (journal_mode(WAL)) already has its first page,
+// and from then on only a VACUUM changes the mode, so the empty database is
+// rebuilt.
+func (s *store) vacuumIncrementally(ctx context.Context, db *sql.DB) error {
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		return fmt.Errorf("wsm: turn incremental vacuuming on in %q: %w", s.path, err)
+	}
+	return errors.Join(rebuildIncremental(ctx, conn), conn.Close())
 }
 
 // Close releases every lease this handle still owns, then the handle.

@@ -1055,21 +1055,17 @@ func openState(ctx context.Context, layout stateroot.Layout, log dlog.Logger, jo
 }
 
 // moveStoredRows waits until DB's daemon is alone on the state database and then
-// moves the stored feed rows to the forms only its layout and newer ones read:
-// the stored runs' output out of their rows (wsm.MoveMergeTestsRunOutputs), and
-// the retired gate and hot-reload cards into landings
-// (wsm.MoveRetiredLandingCards). An earlier start may have finished either. A
-// daemon that ends first, or that never learns it is alone, moves nothing. The
-// store records how each move ended; one that failed holds up no other and is
-// taken up at the next start.
+// moves the stored feed rows to the forms only its layout and newer ones read
+// (wsm.DB.MoveStoredRows). An earlier start may have finished some. A daemon that
+// ends first, or that never learns it is alone, moves nothing. The store records
+// how each move ended; one that failed is taken up at the next start.
 func moveStoredRows(serving context.Context, db wsm.DB) {
 	select {
 	case <-db.Alone():
 	case <-serving.Done():
 		return
 	}
-	_ = db.MoveMergeTestsRunOutputs(serving)
-	_ = db.MoveRetiredLandingCards(serving)
+	_ = db.MoveStoredRows(serving)
 }
 
 // workspaceIDLookup answers a workspace directory's daemon-minted id out of

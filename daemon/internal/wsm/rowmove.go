@@ -25,6 +25,41 @@ CREATE TABLE stored_row_moves (
 );
 `
 
+// StoredRowMoves is how far this daemon's background moves of the stored rows
+// have come (MoveStoredRows). Until they are over, much of the file's live data
+// may be about to go.
+type StoredRowMoves int32
+
+const (
+	// StoredRowsMoving says a move has not ended, or none has begun.
+	StoredRowsMoving StoredRowMoves = iota
+	// StoredRowsMoved says every move ended with every row in its newest form but
+	// those it had to refuse, which no later pass of this daemon tries again.
+	StoredRowsMoved
+	// StoredRowMoveFailed says a move ended early; the next daemon goes on with
+	// it.
+	StoredRowMoveFailed
+)
+
+// StoredRowMoves answers how far this daemon's moves of the stored rows have
+// come.
+func (s *store) StoredRowMoves() StoredRowMoves { return StoredRowMoves(s.rowMoves.Load()) }
+
+// MoveStoredRows makes EVERY background move of the stored rows, one after the
+// other, and then notes how they ended (StoredRowMoves): a new move is made here,
+// so that nothing that waits for the moves goes on before the last of them.
+//
+// A move that fails holds up no other. Each records how it ended.
+func (s *store) MoveStoredRows(ctx context.Context) error {
+	err := errors.Join(s.MoveMergeTestsRunOutputs(ctx), s.MoveRetiredLandingCards(ctx))
+	ended := StoredRowsMoved
+	if err != nil {
+		ended = StoredRowMoveFailed
+	}
+	s.rowMoves.Store(int32(ended))
+	return err
+}
+
 // rowMove is what a pass does to one stored row: leaves it, or replaces it
 // with ROW and writes, in the same transaction, what BESIDE does. size is how
 // many bytes the two write, as near as the pass's copies of the log need it.

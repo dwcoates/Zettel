@@ -104,12 +104,18 @@ func waitedForAPass(fields dlog.Context, waited time.Duration) dlog.Context {
 // handle alone (Changes), and has no log and no disk to wait for, so a pass over
 // one runs on the handle itself.
 func (s *store) passStore(ctx context.Context, op string, fields dlog.Context) (*store, func(), error) {
+	return s.passStoreFlushing(ctx, op, fields, unflushedPragma)
+}
+
+// passStoreFlushing is passStore with FLUSHING, the pragmas that say how far the
+// pass's commits are flushed. A handle opened without flushes has none.
+func (s *store) passStoreFlushing(ctx context.Context, op string, fields dlog.Context, flushing string) (*store, func(), error) {
 	if s.keeper != nil {
 		return s, func() {}, nil
 	}
 	dsn := writingDSNFor(s.path, s.unsynced) + uncopiedPragma
 	if !s.unsynced {
-		dsn += unflushedPragma
+		dsn += flushing
 	}
 	pass, err := openStore(ctx, s.path, dsn, false, []Option{WithLogger(s.log), WithTemporaryGuard(s.temporary)})
 	if err != nil {
@@ -117,7 +123,7 @@ func (s *store) passStore(ctx context.Context, op string, fields dlog.Context) (
 			logsite.Msg("could not open a background pass's own connection to the state database; the pass does not run"), withError(fields, err))
 		return nil, nil, fmt.Errorf("wsm: open a connection for a background pass: %w", err)
 	}
-	pass.writeTurn, pass.apart = s.writeTurn, true
+	pass.writeTurn, pass.apart, pass.now = s.writeTurn, true, s.now
 	return pass, func() { s.closePassStore(pass, op, fields) }, nil
 }
 
