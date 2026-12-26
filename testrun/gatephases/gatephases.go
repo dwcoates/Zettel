@@ -14,6 +14,8 @@ import (
 	"os"
 	"slices"
 	"strings"
+
+	"zettel/testrun/runline"
 )
 
 // Flag names, to the test script, the suites that run first: the others run
@@ -61,9 +63,7 @@ func Flags(path string) ([]string, error) {
 }
 
 const (
-	// runnerPrefix opens every line of the runner's own (run.Prefix).
-	runnerPrefix = "[zettel-tests] "
-	// passedMarker opens the line between the phases, after the prefix.
+	// passedMarker opens the line between the phases' message.
 	passedMarker = "first phase passed: "
 )
 
@@ -77,4 +77,7 @@ func PassedLine(first []string, rest int) string {
 // runner's own PassedLine. A unit's output quoting one inside a line does not;
 // one that writes a whole runner line does, so a reader never takes this line
 // alone for the first phase's pass: the run's exit status decides.
-func Passed(line string) bool { return strings.HasPrefix(line, runnerPrefix+passedMarker) }
+func Passed(line string) bool {
+	message, ok := runline.Message(line)
+	return ok && strings.HasPrefix(message, passedMarker)
+}

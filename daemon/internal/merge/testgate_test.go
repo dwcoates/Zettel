@@ -5,10 +5,12 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"google.golang.org/protobuf/proto"
 
 	frontendv1 "zettel/proto/frontend/v1"
+	"zettel/testrun/runline"
 
 	"zettel/daemon/internal/paint"
 )
@@ -661,5 +663,71 @@ func TestAPainterFailureFailsThePaintingNamingIt(t *testing.T) {
 	// Assert.
 	if !errors.Is(err, cause) || !strings.Contains(err.Error(), "painting the gate's output") {
 		t.Fatalf("paintSpans = %v, want the painter's failure wrapped naming the gate's output", err)
+	}
+}
+
+// stamped is MESSAGE as the runner's log prints it, without its newline.
+func stamped(message string) string {
+	return strings.TrimSuffix(runline.Format(time.Date(2026, 12, 26, 7, 55, 39, 7_000_000, time.UTC), message), "\n")
+}
+
+// The runner stamps every line it prints (testrun/runline), so each reader of
+// its lines reads a stamped one as it reads a bare one.
+func TestEveryLineReaderReadsAStampedLine(t *testing.T) {
+	const reused = "daemon: reused a green run (inputs 4ad2933f8e55, passed 2026-10-14 23:37 on master 0123456789)"
+	tests := []struct {
+		name  string
+		lines []string
+		state suiteState
+	}{
+		{name: "a starting suite", lines: []string{stamped("daemon: starting")}, state: suiteStateRunning},
+		{name: "a passed suite", lines: []string{stamped("daemon: passed in 3.000s")}, state: suiteStatePassed},
+		{name: "a failed suite", lines: []string{stamped("ERROR: daemon failed after 4s with exit code 1")}, state: suiteStateFailed},
+		{name: "a reused suite", lines: []string{stamped(reused)}, state: suiteStateReused},
+		{name: "a skipped suite", lines: []string{stamped("daemon: not selected by --suites, skipping")}, state: suiteStateSkipped},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			states := parseSuiteStates(strings.Join(tt.lines, "\n"))
+
+			// Assert
+			if got, seen := states["daemon"]; !seen || got != tt.state || len(states) != 1 {
+				t.Fatalf("%q parsed to %v, want daemon alone at %v", tt.lines, states, tt.state)
+			}
+		})
+	}
+}
+
+func TestStampedUnitLinesAreCountedAndAttributed(t *testing.T) {
+	// Arrange
+	lines := []string{
+		stamped("daemon: 3 units planned"),
+		stamped("unit d1 [daemon] output:"),
+		"inside d1",
+		stamped("unit d1 [daemon] ok, 1.000s wall, 1.000s cpu"),
+		stamped("ERROR: unit d2 [daemon] NOT RUN: its dependency x did not pass"),
+		stamped("unit d3 [daemon] output:"),
+		"inside d3",
+		stamped("unit d3 (daemon) was stopped with the run, so it has no verdict"),
+		"outside every block",
+	}
+	counts := newSuiteCounts()
+
+	// Act
+	for _, line := range lines {
+		if _, _, err := counts.take(line); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sections := splitSuiteOutput(strings.Join(lines, "\n"), []string{"daemon"})
+
+	// Assert
+	got := counts.of("daemon")
+	if got.GetTotal() != 3 || got.GetPassed() != 1 || got.GetFailed() != 1 {
+		t.Fatalf("counts = %v, want 1 passed and 1 failed of 3", got)
+	}
+	if want := strings.Join(lines[:8], "\n"); sections["daemon"] != want {
+		t.Fatalf("daemon's section = %q, want %q", sections["daemon"], want)
 	}
 }

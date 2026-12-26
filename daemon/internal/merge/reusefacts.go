@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"zettel/testrun/runline"
 )
 
 // THE GATE THAT RAN LAST BEFORE A DEPLOY is one of the things the deploy
@@ -27,9 +28,9 @@ type GateReuse struct {
 	Why                map[string]int
 }
 
-// reuseLine reads a runner's reuse line: an optional suite's name, the
-// counts, and why the run units ran.
-var reuseLine = regexp.MustCompile(`\] (?:([^:\]]+): )?reuse: (\d+) units, (\d+) reused, (\d+) run(?: \(([^)]*)\))?`)
+// reuseLine reads the message of a runner's reuse line (runline.Message): an
+// optional suite's name, the counts, and why the run units ran.
+var reuseLine = regexp.MustCompile(`^(?:([^:\]]+): )?reuse: (\d+) units, (\d+) reused, (\d+) run(?: \(([^)]*)\))?`)
 
 // whyPart reads one "N why" of a reuse line's tally.
 var whyPart = regexp.MustCompile(`^(\d+) (.+)$`)
@@ -42,7 +43,11 @@ func ParseGateReuse(text string) (GateReuse, bool) {
 	total.Why, suites.Why = map[string]int{}, map[string]int{}
 	sawTotal, sawSuite := false, false
 	for _, line := range strings.Split(text, "\n") {
-		m := reuseLine.FindStringSubmatch(line)
+		message, ok := runline.Message(line)
+		if !ok {
+			continue
+		}
+		m := reuseLine.FindStringSubmatch(message)
 		if m == nil {
 			continue
 		}

@@ -627,7 +627,7 @@ func (r *Runner) Run(ctx context.Context, specs []Spec) ([]Result, []SuiteResult
 			err := spec.CheckReads()
 			if err != nil {
 				r.Log.Errorf("unit %s (%s) passed but its files' reads are refused: %v", c.id, spec.Suite, err)
-				fmt.Fprintf(c.output, "\n%s unit %s: %v\n", Prefix, c.id, err)
+				fmt.Fprint(c.output, "\n"+r.Log.Text("unit %s: %v", c.id, err))
 			}
 			judged = judged.Reported(err)
 		}
@@ -660,7 +660,7 @@ func (r *Runner) Run(ctx context.Context, specs []Spec) ([]Result, []SuiteResult
 			named := judged.RanNamed(ran)
 			if judged.Passed && !named.Passed {
 				r.Log.Errorf("unit %s (%s) was narrowed to named tests and ran none of them; a selection that runs nothing fails", c.id, spec.Suite)
-				fmt.Fprintf(c.output, "\n%s unit %s ran NONE of the tests it was narrowed to: a selection that runs nothing fails.\n", Prefix, c.id)
+				fmt.Fprint(c.output, "\n"+r.Log.Text("unit %s ran NONE of the tests it was narrowed to: a selection that runs nothing fails.", c.id))
 			}
 			judged = named
 		}
@@ -777,7 +777,7 @@ func (r *Runner) reportStopped(s Spec, c completion) {
 	if s.Display != nil {
 		shown = s.Display(shown, false)
 	}
-	r.Log.Block(outputLine(s), shown, infoLine("unit %s (%s) was stopped with the run, so it has no verdict", s.ID, s.Suite))
+	r.Log.Block(outputRecord(s), shown, infoRecord("unit %s (%s) was stopped with the run, so it has no verdict", s.ID, s.Suite))
 }
 
 // leftRunning names every unit still RUNNING, the longest first, with how
@@ -890,7 +890,7 @@ func (r *Runner) killUnit(s Spec, p Process, waited <-chan completion, reason st
 	p.Kill()
 	c := <-waited
 	c.timedOut = true
-	fmt.Fprintf(c.output, "\n%s unit %s was KILLED: it %s. A unit that legitimately got slower is re-measured with -remeasure.\n", Prefix, s.ID, reason)
+	fmt.Fprint(c.output, "\n"+r.Log.Text("unit %s was KILLED: it %s. A unit that legitimately got slower is re-measured with -remeasure.", s.ID, reason))
 	return c
 }
 
@@ -1099,16 +1099,16 @@ func (r *Runner) reportUnit(res Result, shown []byte) {
 	id, suite := res.Spec.ID, res.Spec.Suite
 	switch res.Outcome {
 	case Passed:
-		r.Log.Block(outputLine(res.Spec), shown, infoLine("unit %s [%s] ok, %.3fs wall, %.3fs cpu", id, suite, res.Wall(), res.Usage.CPU))
+		r.Log.Block(outputRecord(res.Spec), shown, infoRecord("unit %s [%s] ok, %.3fs wall, %.3fs cpu", id, suite, res.Wall(), res.Usage.CPU))
 	case Failed:
-		r.Log.Block(outputLine(res.Spec), shown, errorLine("unit %s [%s] FAILED with exit code %d after %.3fs", id, suite, res.Exit, res.Wall()))
+		r.Log.Block(outputRecord(res.Spec), shown, errorRecord("unit %s [%s] FAILED with exit code %d after %.3fs", id, suite, res.Exit, res.Wall()))
 	case Cancelled:
 		r.Log.Errorf("unit %s [%s] NOT RUN: its dependency %s did not pass", id, suite, res.CancelledBy)
 	}
 }
 
 // outputLine is the line that opens unit S's output block.
-func outputLine(s Spec) string { return infoLine("unit %s [%s] output:", s.ID, s.Suite) }
+func outputRecord(s Spec) Record { return infoRecord("unit %s [%s] output:", s.ID, s.Suite) }
 
 // reportSuite prints the suite verdict line the merge gate parses.
 func (r *Runner) reportSuite(sr SuiteResult) {

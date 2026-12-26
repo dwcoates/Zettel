@@ -15,6 +15,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 	testrunv1 "zettel/proto/testrun/v1"
 
 	"google.golang.org/protobuf/proto"
@@ -144,7 +145,7 @@ func TestRedundancyRequestArgvRefuses(t *testing.T) {
 // logBuffers is a run.Log whose lines a test reads back.
 func logBuffers() (*run.Log, *bytes.Buffer, *bytes.Buffer) {
 	var out, errs bytes.Buffer
-	return &run.Log{Out: &out, Err: &errs}, &out, &errs
+	return &run.Log{Out: &out, Err: &errs, Now: time.Now}, &out, &errs
 }
 
 func TestEventsStreamIsCloseOnExec(t *testing.T) {

@@ -82,6 +82,7 @@ func TestPassedReadsTheLineTheRunnerWrites(t *testing.T) {
 		want bool
 	}{
 		{name: "the line as the runner's log prefixes it", line: "[zettel-tests] " + PassedLine([]string{"repo-scans", "shellcheck"}, 12), want: true},
+		{name: "the line as the runner's log stamps it", line: "[zettel-tests] 2026-12-26T03:55:39.007-04:00 " + PassedLine([]string{"repo-scans", "shellcheck"}, 12), want: true},
 		{name: "a suite's verdict", line: "[zettel-tests] repo-scans: passed in 3.000s"},
 		{name: "a unit's output quoting the line", line: "    got: " + PassedLine([]string{"repo-scans"}, 1)},
 		{name: "an empty line"},

@@ -162,7 +162,7 @@ type ahead struct {
 
 // planAhead starts planning SUITES. The placement check is the first phase's.
 func (j job) planAhead(suites []roster.Suite) *ahead {
-	a := &ahead{done: make(chan struct{}), lines: run.NewHeld()}
+	a := &ahead{done: make(chan struct{}), lines: run.NewHeld(j.d.Log.Now)}
 	go func() {
 		defer close(a.done)
 		hist, err := history.Load(j.d.HistoryPath)

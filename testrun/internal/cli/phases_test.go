@@ -26,6 +26,7 @@ import (
 	"zettel/testrun/internal/testtimes"
 	"zettel/testrun/internal/treestate"
 	"zettel/testrun/roster"
+	"zettel/testrun/runline"
 	"zettel/testrun/testenv"
 )
 
@@ -228,7 +229,7 @@ func TestARunOfTwoPhasesRunsTheOthersOnceTheFirstPassed(t *testing.T) {
 	if code != 0 || len(p.exec.ran) != 3 || p.exec.ran[0] != "store" {
 		t.Fatalf("exit = %d, ran %v, stderr:\n%s\nwant 0 with store before the others", code, p.exec.ran, p.errOut)
 	}
-	out := p.out.String()
+	out := runline.Unstamped(p.out.String())
 	if strings.Count(out, "[zettel-tests] all Zettel test suites passed")+strings.Count(out, "[zettel-tests] selected Zettel suites passed: ert store daemon\n") != 1 {
 		t.Fatalf("stdout does not close once over every suite:\n%s", out)
 	}
