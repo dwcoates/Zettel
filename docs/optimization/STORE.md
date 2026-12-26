@@ -99,11 +99,15 @@ transcripts on disk. The sizes are from a sample of 55,000 rows.
    - The unique index on `entry.write_id` is 14% and the ledger 30%.
    - The two run indexes are 9%. Only shell-run rows need the first, and no
      statement uses `entry_run_write_seq`.
+   - **Measured again on 2026-12-26 and done**: "Checked: which index pages a commit
+     touches" has the numbers and the one change that paid.
 4. **Commit less often.** The last section has the design. One row is rewritten up to hundreds of times while it
    streams, and each rewrite is a commit of its own.
 5. **Touch fewer scattered pages.** The copy is most of the writes, so an index on
    a hashed key costs more than its size says. Then raise the 1,000-page trigger:
    16,000 pages saves about 27% for a WAL of 64 MB.
+   - Both are settled: the trigger is raised, and the two indexes on hashed keys are the
+     two that every write is checked against, so they stay.
 6. **Bound the WAL under constant load**, so that the log restarts without waiting
    for a quiet moment.
 7. **Measure the store itself**: requests and latency by method, queue wait,
@@ -114,7 +118,8 @@ transcripts on disk. The sizes are from a sample of 55,000 rows.
 9. **Delete a purged workspace's conversations**, as a step of the daemon's purge.
    The purge is already owed until every step is done, so a store that is down
    delays it and loses nothing.
-10. **Compress large frames.** "Design: large frames are stored compressed" has it.
+10. **Compress large frames.** Built on 2026-12-26. "Design: large frames are stored
+    compressed" has it.
 11. **A watch that is opened again can miss an update.** This is a fault, not a cost,
     and it was there before this work. After a broken link the daemon states the last
     line it holds, and the store serves only lines first written after that one
@@ -168,6 +173,49 @@ transcripts on disk. The sizes are from a sample of 55,000 rows.
 | Written on an ordinary day | 8 GB | under 1 GB |
 | Written on a day as busy as 12-24 | 67 GB | under 7 GB |
 | WAL at its largest | 788 MB | under 64 MB |
+
+### Where it stands
+
+Read on the live store on 2026-12-26, with the ledger, the checkpoints, the fragments and
+the file rewrite deployed, and compression not yet.
+
+**The first rewrite of the live file ran at 09:21 and worked at its first try.**
+
+| What | Measured |
+| --- | --- |
+| The file | 5.30 GB before, 2.83 GB after |
+| Ledger rows left behind | 8.2 million |
+| The whole of it | 3 min 36 s: copy 93 s, indexes 9 s, `integrity_check` 16 s, comparison 98 s |
+| Writes held | 31 ms |
+| Reads held | 24 ms |
+| The WAL at its largest | 61 MB |
+| The look before it | 13 s, once: it measured the ledger and the retired indexes |
+
+**What a streamed answer writes** is its start and its end, two commits, however long it
+is. In the ten minutes before 09:19, 1,645 fragments reached their readers with no row and
+no commit, and the text of the blocks still open was written into its rows once.
+
+**A commit now writes 178 KB**, from 83 MB in 463 commits over the same ten minutes, two
+starts of the store among them. It was 350 KB. A day's total is still to be read.
+
+**The file is not at its goal.** Of the 2.83 GB:
+
+- Entries are 2.09 GB, and 1.43 GB of that is in frames of 1 KB or more. By the table of
+  the compression design, compressing them saves about 0.8 GB, which leaves the file at
+  about 2.0 GB. That is an estimate.
+  - It is 29% of the file, less than the third a rewrite used to ask for. So it counts as
+    a saving for good, for which a fifth is enough.
+  - The rewrite that does it runs once the old file has been kept its three days, on
+    2026-12-29.
+- The ledger is 0.34 GB, 1.32 million rows.
+  - 391,000 rows are from before the batches were numbered and under a day old. The next
+    rewrite may leave them behind.
+  - 569,000 are the file plane's. The sweep keeps a file's rows until its cursor is 16 MB
+    past them, and only 132 of 5,273 files are that long.
+  - 363,000 are older rows of the stream plane whose entry the file plane has rewritten
+    since.
+- The rest is the indexes and the smaller tables. "Rows nobody can ask for" is the larger
+  saving left, and waits for the owner.
 
 ## Design: the ledger holds only what the entry row cannot answer
 
@@ -537,11 +585,18 @@ lands after `store-ledger-numbers` has deployed. A rollback in the middle of a c
 ### 8. When it runs
 
 - It looks 10 minutes after a start and once a day after that.
-- **It runs when at least a third of the file would go.** Free pages are read from the
-  header. Only while a retired index is present does it also measure the ledger and that
-  index, and judge from a sample of ledger rows how many would stay.
-- If the finished second file is not a third smaller, it is deleted and the swap does not
-  happen.
+- **It runs when at least a third of the file would go, or a fifth that would never
+  come back.** Free pages are filled again by the rows to come, and are read from the
+  header. Three things go for good: retired indexes, ledger rows nobody asks about, and
+  what long frames shed by being compressed.
+  - The frames are judged by 4,000 rows, each compressed as a rewrite would. A row that
+    is compressed already, or does not shrink, counts for nothing.
+  - Only while a retired index is present does it also measure the ledger and that
+    index, and judge from a sample of ledger rows how many would stay.
+- **A finished second file goes in however little it saved** (2026-12-26). It used to be
+  deleted when it was not a third smaller, and then the same look would have led to the
+  same rewrite every day. One that saved nothing at all is a failure, because the look
+  was wrong.
 - One goroutine runs it, so there are never two.
 - **Not within 24 hours of a failure**, across restarts. `events.db.rewrite-attempt` is
   written before the copy and removed on success or an orderly stop, so an attempt that
@@ -561,8 +616,7 @@ The rewrite replaces the only copy of the conversations, so it proves the second
 - **A changed row is compared as it is copied**, from then on and in the swap itself, so no
   row reaches the new file unproven.
 - **It compares what a row says, not how it is stored.** Each column can state how it is
-  written and how it is read back. Both are the column itself today. Compressing large
-  frames comes next and will use it.
+  written and how it is read back. An entry's frame is the one that does.
 
 A difference ends the rewrite and is a failure. In the prototype the copied rows took 1.8 to
 5.7 s, with no hold beyond that of a part.
@@ -596,7 +650,7 @@ database was written and read. The databases were 420 to 590 MB.
 
 ### What it leaves
 
-About 1.7 GB, short of the goal. Entries are 1,275 MB of that, 980 MB of it frames. More
+About 1.7 GB before frames are compressed, short of the goal. Entries are 1,275 MB of that, 980 MB of it frames. More
 than half of the frame bytes are in the 7% of rows over 4 KB, so compressing large frames
 is the step that reaches the goal.
 
@@ -833,11 +887,12 @@ chosen below leaves 2 to 3 points more than deflate, about 0.03 GB.
 - **Old rows are compressed by the file rewrite**, which already copies every row,
   so the live file never pays for a separate pass.
 - **Opening a feed must not get slower.** A page reads fewer overflow pages and
-  spends time decompressing. The reader is timed on pages of real shape before the
-  writer lands, by `zettel_store_rpc_seconds` for the page call. If the page call's
-  median rises, the threshold goes up or a faster code is used.
-- Anything else that opens the database and reads frames, such as the debug skill's
-  queries, learns the same form in the writer's change.
+  spends time decompressing. "Timed on pages of real shape" has the numbers, and why the
+  threshold is 1 KB. If the median of `zettel_store_rpc_seconds` for the page calls
+  rises once this is deployed, the threshold goes up.
+- Nothing else that opens the database reads what a frame says: the debug skill's
+  queries and the scripts read the other columns alone. The skill says how to tell the
+  two forms apart, and that `length(frame)` is the size as stored.
 - **The code is zstd** (`github.com/klauspost/compress/zstd`, default level), not
   the standard library's deflate. It reads a frame in about half the time at every
   size and writes one in about a third of it, for 2 to 3 points more space.
@@ -855,6 +910,68 @@ chosen below leaves 2 to 3 points more than deflate, about 0.03 GB.
 | 4 KB | 42.7% | 45.3% | 17.4 us | 7.3 us | 51 us | 20 us |
 | 10 KB | 38.0% | 40.1% | 38.1 us | 16.5 us | 124 us | 49 us |
 | 40 KB | 33.4% | 35.4% | 143.9 us | 67.1 us | 782 us | 233 us |
+
+### Timed on pages of real shape
+
+Measured 2026-12-26 on an M4 Max at a load of 15 to 20, on 24,000 rows of 60
+conversations written in turns, with the sizes of the first table above and the text of
+this repository. One call opens the newest page, 50 lines. Medians of 300 calls, the
+databases taken in turns. "Not in memory" drops the file from the system's cache before
+each call.
+
+| Compressed from | Frames | Page in memory | Page not in memory |
+| --- | --- | --- | --- |
+| Never | 100% | 0.20 ms | 8.4 ms |
+| 4 KB | 62% | 0.29 ms | 7.5 ms |
+| 2 KB | 53% | 0.33 ms | 6.9 ms |
+| **1 KB** | 49% | 0.37 ms | 6.5 ms |
+| 512 B | 45% | 0.43 ms | not taken |
+
+- **A page in memory costs 0.17 ms more, and one read from the disk 1.9 ms less.** The
+  live store's page calls are mostly the second kind: over two days `ReadHistoryPage`
+  took 3.3 ms at the median, far more than any page in memory. A call gains as soon as
+  one page in ten comes from the disk.
+- **A page's lines are decoded four at a time**, which took the rise in memory from 0.24
+  to 0.17 ms.
+- 12,000 such rows took 39.5 MB plain and 22.2 MB compressed from 1 KB. The shares of
+  frames above, and the row for 512 B, are of those rows too.
+
+## Checked: which index pages a commit touches
+
+Measured 2026-12-26 on 100,000 rows of 200 conversations, by reading the log of 3,180
+commits of one row each: starts and results in turns, a third of the calls a shell run,
+an eighth of the commits from the file plane with a cursor. The numbered batches and the
+fragments that are no longer stored are both in. "Copied" counts the 16 KB groups that
+one checkpoint of all of it writes.
+
+| Tree | Pages logged per commit | Copied |
+| --- | --- | --- |
+| `entry` with its overflow pages | 1.8 | 298 |
+| unique `write_id` | 1.65 | 1,144 |
+| `entry_book_position` | 1.17 | 102 |
+| `entry_book_write_seq` | 1.17 | 103 |
+| `entry_run_position` | 1.14 | 14 |
+| `entry_write_seq` | 1.06 | 11 |
+| `entry_place` with its index | 1.54 | 124 |
+| `sqlite_sequence` | 1.00 | 1 |
+| `batch_writer` | 0.87 | 1 |
+| unique `upsert_key` | 0.83 | 1,001 |
+| the ledger with its indexes | 1.66 | 64 |
+| Everything | 14.9 | 2,452 |
+
+A commit wrote about 73 KB: 61 KB to the log and 12 KB copied.
+
+- **`entry_run_position` paid.** It held every row, and only shell runs are looked up in
+  it. Cut to those rows, a commit logs 0.7 pages less, about 3 KB. A new database has it
+  so and an old one gets it from its next rewrite, because building it in place would
+  read the whole table while a start waits.
+- **The two unique indexes are nearly all of what is copied, and both stay.** Every write
+  is checked against each: `upsert_key` finds the row it replaces, and `write_id` absorbs
+  a write sent again.
+- **`entry_write_seq` stays**: every batch and every opening asks it for the newest write.
+- **`entry_book_position` and `entry_book_write_seq` stay**: a watch opened again reads by
+  the first when it states a line and by the second when it states a write mark.
+- Nothing is reordered: each of these is already led by the column its statements seek by.
 
 ## Design: fewer checkpoints, and a log that restarts
 
