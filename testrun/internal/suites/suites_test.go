@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"zettel/logging/clock/census"
+	"zettel/logging/zettelhome"
 	"zettel/testrun/internal/cover"
 	"zettel/testrun/internal/gotest"
 	"zettel/testrun/internal/run"
@@ -199,6 +200,41 @@ func TestScriptUnitsInstallTheNpmDepsTheirScriptReads(t *testing.T) {
 			}
 			if want := filepath.Join(dir, tt.wantRan) + "\n"; string(ran) != want {
 				t.Fatalf("installed %q (%v), want %q", ran, err, want)
+			}
+		})
+	}
+}
+
+func TestScriptUnitsAreToldWhereTheyKeepWhatTheyMake(t *testing.T) {
+	tests := []struct {
+		name, keeps, home, want string
+		wantErr                 bool
+	}{
+		{name: "a suite that keeps nothing is told of nowhere", home: "/z"},
+		{name: "a suite's directory lies in Zettel's home", keeps: "test-x", home: "/z", want: UnitKeptEnv + "=/z/test-x"},
+		{name: "a home that cannot be resolved fails", keeps: "test-x", home: "relative", wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			t.Setenv(zettelhome.Env, tt.home)
+			repo := t.TempDir()
+			write(t, filepath.Join(repo, "bin", "e.sh"), "#!/bin/sh\n", 0o755)
+
+			// Act
+			u, err := scriptUnits(Layout{Repo: repo}, roster.Suite{Name: "e", Path: "bin/e.sh", Keeps: tt.keeps})
+
+			// Assert
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("err = %v, want an error %v", err, tt.wantErr)
+			}
+			if err != nil {
+				return
+			}
+			sp := u.Atomic[0]
+			i := slices.IndexFunc(sp.Env, func(kv string) bool { return strings.HasPrefix(kv, UnitKeptEnv+"=") })
+			if sp.Keeps != (tt.want != "") || (i >= 0) != (tt.want != "") || (i >= 0 && sp.Env[i] != tt.want) {
+				t.Fatalf("spec keeps %v with env %v, want %q", sp.Keeps, sp.Env, tt.want)
 			}
 		})
 	}

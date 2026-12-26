@@ -448,17 +448,18 @@ func boundAtomic(est Estimates, s *run.Spec, remeasure bool) {
 //     cold and could not fit (`program:git`, killed at three times its 202ms
 //     peak twice in a row, 2026-11-12), and a killed build never fills the
 //     cache, so every later run was cold too.
-//   - A Go module's build is expected to take UnknownUnit (moduleFloor), for
-//     the same reason: no peak of its history says it will find a warm cache,
-//     and every peak decays over the warm runs since. Its slowest recorded
-//     build, cold and whole, took 95s (2026-12-23), a third of the limit.
+//   - A Go module's build, and a unit that keeps what it makes, are expected to
+//     take UnknownUnit (coldFloor), for the same reason: no peak of their
+//     history says they will find a warm cache, and every peak decays over the
+//     warm runs since. A module's slowest recorded build, cold and whole, took
+//     95s (2026-12-23), a third of the limit.
 func bound(est Estimates, s *run.Spec, peak float64, measured bool, serial float64) {
 	expected := peak
 	if !measured {
 		longest, _ := est.Longest(unitKeyPrefix)
 		expected = max(longest, serial, UnknownUnit)
 	}
-	expected = max(expected, startFloor(est, s.Suite), programFloor(est, s.ID), moduleFloor(*s))
+	expected = max(expected, startFloor(est, s.Suite), programFloor(est, s.ID), coldFloor(*s))
 	s.Expected = time.Duration(expected * float64(time.Second))
 	s.Bound = time.Duration(run.BoundFactor * expected * float64(time.Second))
 }
@@ -475,12 +476,13 @@ func startFloor(est Estimates, suite string) float64 {
 	return floor
 }
 
-// moduleFloor is UnknownUnit for a unit over a Go module's packages, its build
-// and its vet, and 0 for every other unit. A cold one compiles what a warm one
-// finds cached, so a warm history says nothing of its longest healthy time;
+// coldFloor is UnknownUnit for a unit over a Go module's packages, its build
+// and its vet, and for one that keeps what it makes (run.Spec.Keeps), and 0 for
+// every other unit. A cold one compiles what a warm one finds cached, so a warm
+// history says nothing of its longest healthy time;
 // the price is that a hung one of any size runs to a cold one's limit.
-func moduleFloor(s run.Spec) float64 {
-	if s.Packages == 0 {
+func coldFloor(s run.Spec) float64 {
+	if s.Packages == 0 && !s.Keeps {
 		return 0
 	}
 	return UnknownUnit

@@ -6,14 +6,22 @@
 # THE MODULES COMPILE AS THE EDITOR HAS THEM COMPILED: the ones lisp/loader.el
 # names go through the cache of compiled modules (lisp/elisp-cache.el), each in
 # an Emacs of its own that sees the module and what it requires and nothing
-# else, into a cache of this run's own. Then what was compiled is loaded, in
+# else, never into the editor's cache. Then what was compiled is loaded, in
 # loader.el's order, over the sources, as a deploy's reload does. So a module
 # that needs a macro it does not require, or whose compiled code does not
 # load, fails here and not in a running editor.
 #
 # The rest (loader.el, zettel.el, emacs/) compile one by one. Every file made
-# goes to a directory of the run's own and is removed with it: this script is
-# a gate, not a build step, and lisp/ holds sources only.
+# goes to a directory of the run's own and is removed with it, but for what
+# ZETTEL_UNIT_KEPT keeps: this script is a gate, not a build step, and lisp/
+# holds sources only.
+#
+# The test runner tells the modules' part two things (testrun/roster, the
+# suite `compiled-modules'):
+#   ZETTEL_UNIT_SLOTS  how many modules to compile at once, 1 when unset
+#   ZETTEL_UNIT_KEPT   a directory whose compiled modules outlive the run, so
+#                      the next compiles only what changed. None that warned
+#                      ever reaches it (bin/compiled-modules.el).
 #
 # With no argument it does all of that. The suite `compiled-modules' is the
 # modules' part alone (bin/compiled-modules.sh), since loading them reads them
@@ -88,33 +96,27 @@ trap 'rm -rf "$OUT"' EXIT
 # writes.
 export ZETTEL_HOME="$OUT/home" ZETTEL_STATE_DIR="$OUT/state"
 
+JOBS="${ZETTEL_UNIT_SLOTS:-1}"
+case "$JOBS" in
+  *[!0-9]*|0*) echo "byte-compile.sh: ZETTEL_UNIT_SLOTS is $JOBS, no number of compiles to run at once" >&2; exit 2 ;;
+esac
+
+if [ "$THROUGH_CACHE" -eq 1 ] && [ -n "${ZETTEL_UNIT_KEPT:-}" ]; then
+  case "$ZETTEL_UNIT_KEPT" in
+    /*) ;;
+    *) echo "byte-compile.sh: ZETTEL_UNIT_KEPT is $ZETTEL_UNIT_KEPT, which is not an absolute path" >&2; exit 2 ;;
+  esac
+  mkdir -p "$ZETTEL_UNIT_KEPT" || exit 1
+fi
+
 status=0
 compiled=0
 MODULES=""   # the modules the cache compiled, one a line
 
-# Loads every module the answer in ZETTEL_COMPILED names, compiled, and prints
-# one that does not load as a compile that said something is printed. The
-# editor's perspectives package is not part of a batch Emacs.
-LOAD_COMPILED='
-(let* ((answer (zettel-elisp-cache-answer (getenv "ZETTEL_COMPILED")))
-       (failed nil))
-  (dolist (entry (zettel-elisp-cache-read-manifest (plist-get answer :manifest) (plist-get answer :build)))
-    (when (plist-get entry :artifact)
-      (condition-case err
-          (zettel-elisp-cache-apply
-           (zettel-workspace--elisp-module-file default-directory (plist-get entry :module))
-           (zettel-elisp-cache-forms (plist-get entry :artifact)))
-        (error
-         (setq failed t)
-         (princ (format "=== lisp/%s.el\nits compiled code does not load: %S\n" (plist-get entry :module) err))))))
-  (setq kill-emacs-hook nil)
-  (kill-emacs (if failed 3 0)))'
-
 if [ "$THROUGH_CACHE" -eq 1 ]; then
-  # One compile at a time: the suite holds one core.
   rc=0
-  answer="$(emacs -Q --batch -l lisp/home.el -l lisp/elisp-cache.el \
-                  -f zettel-elisp-cache-batch "$MODULE_DIR/" 1 2>&1)" || rc=$?
+  answer="$(emacs -Q --batch -l lisp/home.el -l lisp/elisp-cache.el -l bin/compiled-modules.el \
+                  -f zettel-compiled-modules-compile "$MODULE_DIR/" "$JOBS" 2>&1)" || rc=$?
   if [ "$rc" -ne 0 ]; then
     printf '=== lisp/elisp-cache.el\nemacs exited %d\n%s\n' "$rc" "$answer"
     echo 'FAIL: lisp/elisp-cache.el'
@@ -128,9 +130,12 @@ if [ "$THROUGH_CACHE" -eq 1 ]; then
     fi
     MODULES="$(sed -n 's/^[^;"]*(zettel-workspace--load-module "\([^"]*\)").*/\1/p' lisp/loader.el)"
     compiled="$(grep -c . <<<"$MODULES")"
+    printf 'byte-compile.sh: %s\n' "$(sed -n '$s/.*:compiled \([0-9]*\) :reused \([0-9]*\) .*/modules compiled now: \1, compiled clean by an earlier run: \2/p' <<<"$answer")"
     rc=0
+    # The editor's perspectives package is not part of a batch Emacs.
     loaded="$(ZETTEL_COMPILED="$answer" emacs -Q --batch --eval '(defvar zettel-perspectives-external t)' \
-                    -l lisp/home.el -l lisp/elisp-cache.el -l lisp/loader.el --eval "$LOAD_COMPILED" 2>&1)" || rc=$?
+                    -l lisp/home.el -l lisp/elisp-cache.el -l lisp/loader.el \
+                    -l bin/compiled-modules.el -f zettel-compiled-modules-load 2>&1)" || rc=$?
     if [ "$rc" -ne 0 ]; then
       printf '=== the compiled modules, loaded in order\nemacs exited %d\n%s\n' "$rc" "$loaded"
       if grep -q '^=== ' <<<"$loaded"; then

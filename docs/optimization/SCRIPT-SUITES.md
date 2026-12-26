@@ -65,6 +65,34 @@ What the team measured on 2026-12-23, and its ranked work:
 | 8 | Integration files, 18 s of tests, with real waits in the link, daemon, host and connect ones | 18 s | the link's four bounce tests step a still clock. The others bring a deadline forward or cut a held call, and one arrangement carries its assertions together: the daemon file's 31 scenarios are 18 | with this change |
 | 9 | Writing log records is 41 to 57% of the CPU of the three largest integration files (profile, 2026-12-23): each record checks its log's path again and makes a lock file | about 12 s of a full run's 58 s | `core.el` proves a log file once, and again only when it changes underneath, and makes no lock file. A record costs 44 µs centrally and 60 µs in a workspace's log, from 120 and 155; three integration files take 5.9 s, from 16.9 s in an earlier run under other load. The live editor gains too. | with this change |
 | 10 | Every ERT file is keyed on the names in `lisp/`: its command line lists all test files, and its inputs hold the directory's listing. A file added or removed there reruns all 115 | 15 of about 194 commits since 2026-12-09 did that | each chunk is given its own files only, and no file is keyed on the listing: Emacs starts in a directory it may not list (tried in a sandbox, 2026-12-24), and of the test files only those that declare `lisp/` whole list it | with this change |
+| 11 | `compiled-modules` compiled all 97 modules one at a time into a cache it then deleted, whenever anything in `lisp/` changed | 18 to 21 CPU-s and 21 to 28 s of wall at the start of each gate that touched `lisp/`, 35 of them in a day | what compiled clean is kept in `$ZETTEL_HOME/test-elisp-cache`, and two compile at once (figures below) | with this change |
+
+Rank 11, measured 2026-12-26 in the suite's own sandbox, one run each, load 15
+to 23 (the script before the change was run by hand):
+
+| Run | Compiled | Wall | CPU-s |
+| --- | --- | --- | --- |
+| before: the script, every run | 97 | 24.0 s | 19.3 |
+| after, nothing kept | 97 | 12.9 s | 19.3 |
+| after, one module edited | 1 | 1.9 s | 1.8 |
+
+- A module that compiled with a warning is never kept (`bin/compiled-modules.el`),
+  so no later run, killed run or run beside it can read it as clean. The
+  editor's own cache does keep one, and is unchanged.
+- A run copies the kept modules it uses into a cache of its own before it
+  compiles, so another run may delete any of them at any moment.
+- Faults put in by hand in the real sources were each caught with the rest kept
+  and with nothing kept, the same eight files named both times: a warning, a
+  macro of a file not required, a macro changed in `deferred-quit.el` that broke
+  the five others that use it, and compiled code that does not load. A warning
+  left standing is said again at the next run. `bin/test-byte-compile.sh` holds
+  each case, with two gates compiling at once, entries half written, deleted
+  under a gate and old.
+- The width is two, the widest a unit may hold on the core seats
+  (`cores.FirstUnitSeats`). Four at once compiled everything in 5.7 s of wall by
+  hand, but a landing seldom finds nothing kept: `lisp/elisp-cache.el`,
+  `lisp/home.el`, the gate's own file or Emacs must have changed.
+- One set of the 97 is 4.6 MB. An entry no run used for two weeks is deleted.
 
 Weighed and left alone, against the gates' own records (three days up to
 2026-12-24, 26 runs of `ert`: 3,840 CPU-s, 148 a run, of about 61,000 for

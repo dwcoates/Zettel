@@ -36,6 +36,33 @@ WARNS=';;; warns.el --- a source that warns -*- lexical-binding: t; -*-
 (provide (quote warns))
 ;;; warns.el ends here'
 
+# A macro, and a module that requires its file and uses it.
+MACROS=";;; its-macros.el --- defines a macro -*- lexical-binding: t; -*-
+;;; Code:
+(defmacro its-macro (x)
+  \"Return X.\"
+  x)
+(provide 'its-macros)
+;;; its-macros.el ends here"
+USES=";;; uses.el --- uses a macro -*- lexical-binding: t; -*-
+;;; Code:
+(require 'its-macros)
+(defun uses-fn ()
+  \"Use the macro.\"
+  (its-macro 1))
+(provide 'uses)
+;;; uses.el ends here"
+
+# Its source loads; compiled, it signals.
+BREAKS=";;; breaks.el --- breaks compiled -*- lexical-binding: t; -*-
+;;; Code:
+(defmacro breaks-when-compiled ()
+  \"Signal at load, in compiled code alone.\"
+  (if (bound-and-true-p byte-compile-current-file) '(error \"Broken compiled\") nil))
+(breaks-when-compiled)
+(provide 'breaks)
+;;; breaks.el ends here"
+
 # fixture NAME=BODY...: a module directory holding the gate, with lisp/NAME
 # holding BODY for each argument. Prints the module's path.
 fixture() {
@@ -56,6 +83,7 @@ with_loader() {
   local module=$1 name
   shift
   cp "$THIS_DIR/../lisp/home.el" "$THIS_DIR/../lisp/elisp-cache.el" "$module/lisp/"
+  cp "$THIS_DIR/compiled-modules.el" "$module/bin/"
   {
     printf ';;; loader.el --- a loader -*- lexical-binding: t; -*-\n;;; Code:\n'
     printf '(defmacro zettel-workspace--load-module (name)\n  "Load NAME from its source."\n'
@@ -280,23 +308,10 @@ test_a_module_that_needs_a_file_it_does_not_require_fails_the_gate() {
 test_a_module_that_uses_a_macro_it_does_not_require_fails_the_gate() {
   local module
   # The declaration hides the call from the compiler's own warning.
-  module="$(fixture "macros.el=;;; macros.el --- defines a macro -*- lexical-binding: t; -*-
-;;; Code:
-(defmacro hidden-macro (x)
-  \"Return X.\"
-  x)
-(provide 'macros)
-;;; macros.el ends here" "uses.el=;;; uses.el --- uses a macro -*- lexical-binding: t; -*-
-;;; Code:
-(declare-function hidden-macro \"macros\")
-(defun uses-fn ()
-  \"Use the macro.\"
-  (hidden-macro 1))
-(provide 'uses)
-;;; uses.el ends here")"
-  with_loader "$module" macros uses
+  module="$(fixture "its-macros.el=$MACROS" "uses.el=${USES/(require \'its-macros)/(declare-function its-macro \"its-macros\")}")"
+  with_loader "$module" its-macros uses
   run_gate "$module"
-  if [ "$RC" -eq 1 ] && grep -qF '=== lisp/uses.el' <<<"$OUT" && grep -qF 'is a macro of lisp/macros.el' <<<"$OUT"; then
+  if [ "$RC" -eq 1 ] && grep -qF '=== lisp/uses.el' <<<"$OUT" && grep -qF 'is a macro of lisp/its-macros.el' <<<"$OUT"; then
     pass "a module that uses a macro it does not require fails the gate, declared or not"
   else
     fail "a module that uses a macro it does not require fails the gate, declared or not" "rc=$RC" "$OUT"
@@ -305,15 +320,7 @@ test_a_module_that_uses_a_macro_it_does_not_require_fails_the_gate() {
 
 test_a_module_whose_compiled_code_does_not_load_fails_the_gate() {
   local module
-  # Its source loads; compiled, it signals.
-  module="$(fixture "breaks.el=;;; breaks.el --- breaks compiled -*- lexical-binding: t; -*-
-;;; Code:
-(defmacro breaks-when-compiled ()
-  \"Signal at load, in compiled code alone.\"
-  (if (bound-and-true-p byte-compile-current-file) '(error \"Broken compiled\") nil))
-(breaks-when-compiled)
-(provide 'breaks)
-;;; breaks.el ends here")"
+  module="$(fixture "breaks.el=$BREAKS")"
   with_loader "$module" breaks
   run_gate "$module"
   if [ "$RC" -eq 1 ] && grep -qF '=== lisp/breaks.el' <<<"$OUT" && grep -qxF 'FAIL: lisp/breaks.el' <<<"$OUT" && grep -qF 'Broken compiled' <<<"$OUT"; then
@@ -368,6 +375,241 @@ test_modules_with_no_loader_is_refused() {
     pass "--modules in a tree with no loader.el exits 2 instead of passing nothing"
   else
     fail "--modules in a tree with no loader.el exits 2 instead of passing nothing" "rc=$RC" "$OUT"
+  fi
+}
+
+# run_kept MODULE: the modules' part as the test runner runs it, two compiles at
+# once and what is clean kept in MODULE/kept. What it leaves behind in its
+# TMPDIR is in LEFT.
+run_kept() {
+  mkdir -p "$1/tmp"
+  RC=0
+  OUT="$(TMPDIR="$1/tmp" ZETTEL_UNIT_SLOTS="${SLOTS:-2}" ZETTEL_UNIT_KEPT="${KEPT:-$1/kept}" "$1/bin/byte-compile.sh" --modules 2>&1)" || RC=$?
+  LEFT="$(find "$1/tmp" -mindepth 1)"
+}
+
+# compiling MODULE NAME COMMAND: give the fixture a module NAME whose compile
+# runs the shell's COMMAND. Loaded from source it runs nothing.
+compiling() {
+  printf '%s\n' "${CLEAN//clean/$2}" "(eval-when-compile
+  (when (bound-and-true-p byte-compile-current-file)
+    (call-process \"/bin/sh\" nil nil nil \"-c\" \"$3\")))" >"$1/lisp/$2.el"
+}
+
+# compiled_and_kept OUT N M: whether a gate said it compiled N and found M.
+compiled_and_kept() {
+  grep -qxF "byte-compile.sh: modules compiled now: $2, compiled clean by an earlier run: $3" <<<"$1"
+}
+
+# count_files DIR: how many files DIR holds.
+count_files() { find "$1" -type f | wc -l | tr -d ' '; }
+
+test_what_compiled_clean_is_not_compiled_again_until_it_changes() {
+  local module seen="" ok=1
+  module="$(fixture "clean.el=$CLEAN" "other.el=${CLEAN//clean/other}")"
+  with_loader "$module" clean other
+  expect_split() {
+    run_kept "$module"
+    seen+="$1: rc=$RC left=$LEFT $OUT"$'\n'
+    if [ "$RC" -ne 0 ] || [ -n "$LEFT" ] || ! compiled_and_kept "$OUT" "$2" "$3"; then ok=0; fi
+  }
+  expect_split "nothing kept" 4 0
+  expect_split "nothing changed" 0 4
+  printf ';; edited\n' >>"$module/lisp/clean.el"
+  expect_split "one module edited" 1 3
+  printf ';; edited\n' >>"$module/bin/compiled-modules.el"
+  expect_split "what judges a compile edited" 4 0
+  printf ';; edited\n' >>"$module/lisp/home.el"
+  expect_split "what every compile loads edited" 4 0
+  if [ "$ok" -eq 1 ]; then
+    pass "a kept module is compiled again only when it, or what every compile goes through, changed"
+  else
+    fail "a kept module is compiled again only when it, or what every compile goes through, changed" "$seen"
+  fi
+}
+
+test_a_module_that_fails_the_gate_fails_it_again_from_the_kept_modules() {
+  local name module want first
+  # Each compiles or loads badly: a warning, a macro of a file it does not
+  # require, and compiled code that signals as it loads.
+  for name in warns uses breaks; do
+    case "$name" in
+      warns) module="$(fixture "warns.el=$WARNS")"; want=warns-undefined-function-xyz ;;
+      uses)
+        module="$(fixture "its-macros.el=$MACROS" "uses.el=${USES/(require \'its-macros)/(declare-function its-macro \"its-macros\")}")"
+        want='is a macro of lisp/its-macros.el' ;;
+      breaks) module="$(fixture "breaks.el=$BREAKS")"; want='Broken compiled' ;;
+    esac
+    if [ "$name" = uses ]; then with_loader "$module" its-macros uses; else with_loader "$module" "$name"; fi
+    run_kept "$module"
+    first="rc=$RC $OUT"
+    if [ "$RC" -ne 1 ] || ! grep -qF "$want" <<<"$OUT"; then fail "$name fails with nothing kept" "$first"; continue; fi
+    run_kept "$module"
+    if [ "$RC" -eq 1 ] && grep -qxF "FAIL: lisp/$name.el" <<<"$OUT" && grep -qF "$want" <<<"$OUT"; then
+      pass "$name fails the gate again when the rest is kept, saying the same"
+    else
+      fail "$name fails the gate again when the rest is kept, saying the same" "first: $first" "second: rc=$RC $OUT"
+    fi
+  done
+}
+
+test_a_module_that_warned_is_never_kept() {
+  local module
+  module="$(fixture "clean.el=$CLEAN" "warns.el=$WARNS")"
+  with_loader "$module" clean warns
+  run_kept "$module"
+  if [ "$RC" -eq 1 ] && [ "$(count_files "$module/kept")" -eq 3 ]; then
+    pass "a module that warned is not kept, so nothing can find it clean"
+  else
+    fail "a module that warned is not kept, so nothing can find it clean" "rc=$RC $OUT" "$(find "$module/kept")"
+  fi
+}
+
+test_a_macro_changed_in_a_file_others_use_is_judged_in_them_again() {
+  local module first
+  module="$(fixture "its-macros.el=$MACROS" "uses.el=$USES")"
+  with_loader "$module" its-macros uses
+  run_kept "$module"
+  first="rc=$RC $OUT"
+  # The macro still compiles; what it now writes into its user does not.
+  printf '%s\n' "${MACROS/  x)/  (list (quote gone-function-xyz) x))}" >"$module/lisp/its-macros.el"
+  run_kept "$module"
+  if [[ "$first" == rc=0* ]] && [ "$RC" -eq 1 ] && [ "$(grep '^FAIL: ' <<<"$OUT")" = "FAIL: lisp/uses.el" ] && grep -qF gone-function-xyz <<<"$OUT"; then
+    pass "a changed macro is judged again in the module that requires it"
+  else
+    fail "a changed macro is judged again in the module that requires it" "first: $first" "second: rc=$RC $OUT"
+  fi
+}
+
+test_what_a_killed_run_or_a_bad_disk_left_is_never_read() {
+  local module file
+  module="$(fixture "clean.el=$CLEAN")"
+  with_loader "$module" clean
+  run_kept "$module"
+  # Half of one entry, an empty one, and what a write that never ended leaves.
+  file="$(find "$module/kept" -type f | sort | sed -n 1p)"
+  head -c 200 "$file" >"$module/half"; cp "$module/half" "$file"; cp "$module/half" "$file.writing-abc"
+  file="$(find "$module/kept" -type f | sort | tail -n 1)"; : >"$file"
+  run_kept "$module"
+  if [ "$RC" -eq 0 ] && compiled_and_kept "$OUT" 2 1; then
+    run_kept "$module"
+    if [ "$RC" -eq 0 ] && compiled_and_kept "$OUT" 0 3; then
+      pass "a half-written entry is compiled again and written over"
+      return
+    fi
+  fi
+  fail "a half-written entry is compiled again and written over" "rc=$RC" "$OUT"
+}
+
+test_two_gates_at_once_share_what_is_kept() {
+  local module one=0 two=0 pid meet
+  # The two compile one module at the same moment: each waits there for the
+  # other, through a pair of pipes, so neither has kept anything before both are
+  # compiling.
+  module="$(fixture "clean.el=$CLEAN" "warns.el=$WARNS")"
+  mkfifo "$module/to-two" "$module/to-one"
+  meet="if [ \$GATE = one ]; then echo >'$module/to-two'; cat '$module/to-one'; else cat '$module/to-two'; echo >'$module/to-one'; fi"
+  compiling "$module" meets "$meet"
+  with_loader "$module" clean meets warns
+  mkdir "$module/tmp"
+  GATE=one TMPDIR="$module/tmp" ZETTEL_UNIT_KEPT="$module/kept" "$module/bin/byte-compile.sh" --modules >"$module/one" 2>&1 &
+  pid=$!
+  GATE=two TMPDIR="$module/tmp" ZETTEL_UNIT_KEPT="$module/kept" "$module/bin/byte-compile.sh" --modules >"$module/two" 2>&1 || two=$?
+  wait "$pid" || one=$?
+  run_kept "$module"
+  if [ "$one" -eq 1 ] && [ "$two" -eq 1 ] && compiled_and_kept "$(cat "$module/one")" 4 0 && compiled_and_kept "$(cat "$module/two")" 4 0 \
+    && [ "$RC" -eq 1 ] && compiled_and_kept "$OUT" 0 4 && [ "$(grep '^FAIL: ' <<<"$OUT")" = "FAIL: lisp/warns.el" ]; then
+    pass "two gates compiling at once both name the module that warned, and keep every other whole"
+  else
+    fail "two gates compiling at once both name the module that warned, and keep every other whole" "one=$one $(cat "$module/one")" "two=$two $(cat "$module/two")" "rc=$RC $OUT"
+  fi
+}
+
+test_an_entry_deleted_while_a_gate_runs_costs_it_nothing() {
+  local module first
+  module="$(fixture "clean.el=$CLEAN")"
+  with_loader "$module" clean changes
+  compiling "$module" changes true
+  run_kept "$module"
+  first="rc=$RC $OUT"
+  # The gate has taken the kept modules by the time it compiles this one.
+  compiling "$module" changes "rm '$module/kept/'*"
+  run_kept "$module"
+  if [[ "$first" == rc=0* ]] && [ "$RC" -eq 0 ] && compiled_and_kept "$OUT" 1 3 && [ "$(count_files "$module/kept")" -eq 1 ]; then
+    pass "a gate whose kept entries another deletes still loads them and passes"
+  else
+    fail "a gate whose kept entries another deletes still loads them and passes" "first: $first" "second: rc=$RC $OUT" "$(ls "$module/kept")"
+  fi
+}
+
+test_old_entries_go_and_used_ones_stay() {
+  local module month_ago
+  module="$(fixture "clean.el=$CLEAN")"
+  with_loader "$module" clean
+  run_kept "$module"
+  # Two weeks is how long an entry nothing uses is kept (elisp-cache.el).
+  month_ago="$(( $(date +%s) - 30 * 86400 ))"
+  month_ago="$(date -r "$month_ago" +%Y%m%d%H%M 2>/dev/null || date -d "@$month_ago" +%Y%m%d%H%M)"
+  printf 'old' >"$module/kept/old"
+  mkdir "$module/kept/old-directory"; printf 'old' >"$module/kept/old-directory/old"
+  find "$module/kept" -mindepth 1 -exec touch -t "$month_ago" {} +
+  run_kept "$module"
+  if [ "$RC" -eq 0 ] && compiled_and_kept "$OUT" 0 3 && [ ! -e "$module/kept/old" ] && [ ! -e "$module/kept/old-directory" ] && [ "$(count_files "$module/kept")" -eq 3 ]; then
+    run_kept "$module"
+    if [ "$RC" -eq 0 ] && compiled_and_kept "$OUT" 0 3; then
+      pass "an entry unused for a month goes, and one the run uses stays, however old"
+      return
+    fi
+  fi
+  fail "an entry unused for a month goes, and one the run uses stays, however old" "rc=$RC $OUT" "$(find "$module/kept")"
+}
+
+test_the_width_is_how_many_compile_at_once() {
+  local module
+  # Each end of a pipe opens only once the other has, so neither module compiles
+  # unless both are compiling.
+  module="$(fixture "clean.el=$CLEAN")"
+  mkfifo "$module/pipe"
+  compiling "$module" writes "echo >'$module/pipe'"
+  compiling "$module" reads "cat '$module/pipe'"
+  with_loader "$module" writes reads
+  run_kept "$module"
+  if [ "$RC" -eq 0 ] && compiled_and_kept "$OUT" 4 0; then
+    pass "a width of two compiles two modules at once"
+  else
+    fail "a width of two compiles two modules at once" "rc=$RC" "$OUT"
+  fi
+}
+
+test_a_width_or_a_kept_directory_that_is_none_is_refused() {
+  local module seen="" refused=1
+  module="$(fixture "clean.el=$CLEAN")"
+  with_loader "$module" clean
+  for SLOTS in 0 two -1; do
+    run_kept "$module"; seen+="width $SLOTS: rc=$RC $OUT"$'\n'
+    if [ "$RC" -ne 2 ] || ! grep -qF ZETTEL_UNIT_SLOTS <<<"$OUT"; then refused=0; fi
+  done
+  SLOTS=1 KEPT=beside
+  run_kept "$module"; seen+="kept $KEPT: rc=$RC $OUT"$'\n'
+  if [ "$RC" -ne 2 ] || ! grep -qF 'not an absolute path' <<<"$OUT"; then refused=0; fi
+  unset SLOTS KEPT
+  if [ "$refused" -eq 1 ]; then
+    pass "a width that is no count, and a kept directory that is relative, exit 2"
+  else
+    fail "a width that is no count, and a kept directory that is relative, exit 2" "$seen"
+  fi
+}
+
+test_a_cache_the_gate_cannot_filter_fails_it() {
+  local module
+  module="$(fixture "warns.el=$WARNS")"
+  with_loader "$module" warns
+  sed 's/zettel-elisp-cache--collect/zettel-elisp-cache--gather/g' "$THIS_DIR/../lisp/elisp-cache.el" >"$module/lisp/elisp-cache.el"
+  run_kept "$module"
+  if [ "$RC" -eq 1 ] && grep -qF 'zettel-elisp-cache--collect' <<<"$OUT" && [ "$(count_files "$module/kept")" -eq 0 ]; then
+    pass "a cache whose compiles the gate cannot filter fails it, and nothing is kept"
+  else
+    fail "a cache whose compiles the gate cannot filter fails it, and nothing is kept" "rc=$RC" "$OUT"
   fi
 }
 
