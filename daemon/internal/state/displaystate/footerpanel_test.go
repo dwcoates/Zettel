@@ -1,6 +1,8 @@
-package viewstate
+package displaystate
 
-import "testing"
+import (
+	"testing"
+)
 
 func TestOnlyANamedFooterPanelIsTellable(t *testing.T) {
 	for _, panel := range FooterPanels {

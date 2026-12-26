@@ -1,4 +1,4 @@
-package viewstate
+package displaystate
 
 import (
 	"fmt"

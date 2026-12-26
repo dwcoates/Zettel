@@ -1,4 +1,4 @@
-package viewstate
+package displaystate
 
 // DefaultSidebarTextScale is the sidebar text zoom multiplier when no
 // preference has ever been set, which an ABSENT sidebar_text_scale row means.

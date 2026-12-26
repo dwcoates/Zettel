@@ -1,6 +1,8 @@
-package viewstate
+package displaystate
 
-import "slices"
+import (
+	"slices"
+)
 
 // WHICH PANEL OF THE FOOTER A WORKSPACE'S READER LEFT OPEN
 // (zettel.v1.SetFooterPanel). The page decides it and draws it; the daemon

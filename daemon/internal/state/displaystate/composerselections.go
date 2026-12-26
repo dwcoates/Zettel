@@ -1,4 +1,4 @@
-package viewstate
+package displaystate
 
 // ComposerSelectionKind is the completion a composer selection was taken from.
 type ComposerSelectionKind string

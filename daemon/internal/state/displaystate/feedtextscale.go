@@ -1,4 +1,4 @@
-package viewstate
+package displaystate
 
 // DefaultFeedTextScale is the feed text zoom multiplier when no preference has
 // ever been set. An ABSENT feed_text_scale row means exactly this — "nobody has
