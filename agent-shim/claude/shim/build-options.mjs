@@ -10,6 +10,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
+import { protobufRuntimeAliases } from "../../../proto/ts/protobuf-runtime-aliases.mjs";
 import { esbuildRegistryGuard } from "../../../proto/ts/registry-guard.mjs";
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
@@ -67,9 +68,16 @@ export function bundleOptions(entry, outfile) {
     // No template literal in the output, so no `raw` an ASCII escape could
     // change (asciiSource).
     supported: { "template-literal": false },
-    // Resolve bare imports (notably @bufbuild/protobuf, imported by the
-    // out-of-package proto stubs) from THIS package's node_modules.
+    // Resolve the bare imports of the out-of-package proto stubs from THIS
+    // package's node_modules.
     nodePaths: [path.join(dir, "node_modules")],
+    // AND @bufbuild/protobuf FROM NOWHERE ELSE. nodePaths is asked last, so in
+    // a checkout whose proto/node_modules is installed the stubs bundled that
+    // second copy, of another version than the tests ran on (2.14.1 beside
+    // 2.13.0, 2026-12-23).
+    alias: Object.fromEntries(
+      protobufRuntimeAliases(new URL(".", import.meta.url)).map(({ find, replacement }) => [find, replacement]),
+    ),
     // protobuf-es re-walks every booted dependency's closure for each file it
     // boots; the guard cuts ~55ms from every start (proto/ts/registry-guard.mjs).
     plugins: [esbuildRegistryGuard(), esbuildAsciiOutput()],
