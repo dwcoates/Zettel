@@ -22,3 +22,6 @@ internal/shimclient	LinkDialing	internal/shimapi
 internal/shimclient	LinkConnected	internal/shimapi
 internal/shimclient	LinkRedialing	internal/shimapi
 internal/shimclient	LinkDead	internal/shimapi
+internal/shimclient	TestABringUpDeathIsAStandDownOnlyWhenTheSweepKilledIt	internal/shimapi
+internal/shimclient	TestTheStandBoundStrictlyContainsAGracefulKill	internal/shimapi
+internal/shimclient	TestTheStandBoundIsNeverTheKillGrace	internal/shimapi
