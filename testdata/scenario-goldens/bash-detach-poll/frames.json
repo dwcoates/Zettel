@@ -777,7 +777,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "Polled the background "
+                "newMarkdown": "Polled the background ",
+                "firstTextReceivedAtUnixMs": "1800000000017"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

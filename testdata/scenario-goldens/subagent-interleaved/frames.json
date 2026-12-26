@@ -691,7 +691,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "The sweep is running"
+                "newMarkdown": "The sweep is running",
+                "firstTextReceivedAtUnixMs": "1800000000011"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

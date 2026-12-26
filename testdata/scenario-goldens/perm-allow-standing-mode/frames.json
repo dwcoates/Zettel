@@ -574,7 +574,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "Ran the command with"
+                "newMarkdown": "Ran the command with",
+                "firstTextReceivedAtUnixMs": "1800000000008"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
