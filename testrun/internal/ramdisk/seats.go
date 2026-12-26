@@ -205,7 +205,7 @@ func (m Manager) seat(sizeMiB int) (*seats.Seat, error) {
 			CeilingMiB: ceiling, FloorMiB: FloorMiB, Rank: m.Rank}
 	}
 	latest := mem
-	start := m.Now()
+	var start time.Time
 	var last *seatwait.Wait
 	var told *SeatWait
 	seat, err := seatPool(m.Registry).Admit(seats.Admission{
@@ -251,7 +251,11 @@ func (m Manager) seat(sizeMiB int) (*seats.Seat, error) {
 		Cut:     m.Cut,
 	})
 	if errors.Is(err, seats.ErrCut) {
-		m.Log.Infof("RAM disk seat: the run was cut after waiting %s; it takes no seat and attaches no disk", m.Now().Sub(start).Round(time.Millisecond))
+		when := "before it waited"
+		if last != nil {
+			when = "after waiting " + m.Now().Sub(start).Round(time.Millisecond).String()
+		}
+		m.Log.Infof("RAM disk seat: the run was cut %s; it takes no seat and attaches no disk", when)
 		// A cut is no failure, but what failed beside it is one, and nobody
 		// reads the error of a cut for it.
 		if beside := seats.BesideCut(err); beside != nil {
