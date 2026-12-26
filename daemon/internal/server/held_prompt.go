@@ -52,7 +52,7 @@ const (
 // WHAT STANDS NOW IS LEFT ALONE. The question, the highlight and the selection
 // belong to the prompt the person sends next. The one this prompt was sent with
 // ends as a direct send ends it, when it still stands.
-func (s *server) SubmitHeld(ctx context.Context, p heldsubmit.Prompt) (heldsubmit.Answer, error) {
+func (s *server) SubmitHeld(ctx context.Context, p heldsubmit.Prompt) (_ heldsubmit.Answer, failed error) {
 	var none heldsubmit.Answer
 	ctx = prompthandler.WithHeldRedrive(ctx)
 	subject, refused, err := s.resolveRef(ctx, opSubmitHeld, p.Workspace.Ref())
@@ -65,6 +65,14 @@ func (s *server) SubmitHeld(ctx context.Context, p heldsubmit.Prompt) (heldsubmi
 		return none, fmt.Errorf("server: the held prompt's workspace was refused (%s): %s", refused.Arm, refused.Reason)
 	}
 	ws := subject.Record.ID
+	// A RELEASE THAT MEETS THE SEND leaves this feed nothing to read, so what
+	// failed to read is the successor's to look for, never a lost reference.
+	defer func() {
+		var lost *heldsubmit.LostReferenceError
+		if (errors.As(failed, &lost) || errors.Is(failed, heldsubmit.ErrReferenceUnread)) && s.isReleased(ws) {
+			failed = fmt.Errorf("%w: %v", bounce.ErrMovedAway, failed)
+		}
+	}()
 	if err := s.deps.Prompts.EarlierTry(ctx, ws, p.Key); err != nil {
 		return none, err
 	}

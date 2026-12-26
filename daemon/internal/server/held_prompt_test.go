@@ -324,6 +324,35 @@ func TestAHeldPromptsReferenceIsLookedForInOlderPages(t *testing.T) {
 	}
 }
 
+func TestAHeldPromptWhoseReferenceReadMeetsTheReleaseHasMovedAway(t *testing.T) {
+	tests := []struct {
+		name  string
+		found error
+	}{
+		{name: "the walk is refused", found: feed.ErrReleased},
+		{name: "the walk ends and the row no longer reads"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			h.Feed.findRow = func(string) error {
+				h.Server.ReleaseWorkspace(testWorkspaceID)
+				return tc.found
+			}
+
+			// Act
+			_, err := submitHeld(h, heldPrompt(h, heldReply("row-9")))
+
+			// Assert
+			var lost *heldsubmit.LostReferenceError
+			if !errors.Is(err, bounce.ErrMovedAway) || errors.As(err, &lost) || h.Prompts.submits != 0 {
+				t.Fatalf("SubmitHeld = %v with %d submissions, want moved away and nothing sent", err, h.Prompts.submits)
+			}
+		})
+	}
+}
+
 func TestAHeldPromptWhoseReferenceIsGoneIsNeverDelivered(t *testing.T) {
 	unread := func(string) error { return feed.ErrHistoryUnavailable }
 	tests := []struct {
