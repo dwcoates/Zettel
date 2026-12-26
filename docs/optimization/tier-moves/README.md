@@ -13,7 +13,7 @@ Which Go integration and e2e tests stay, and where the rest go. Led by
 
 | Suite | Tests audited | Stay | Gained since, not audited | State on 2026-12-26 |
 | --- | --- | --- | --- | --- |
-| daemon/integration | 274 | 31 | 9 | Moved. |
+| daemon/integration | 274 | 31 | 10 | Moved. |
 | e2e steps | 59 | 6 | 0 | Moved. The kept steps are listed in `STAY.tsv`; its perf measurements, outside the gate, stay too. |
 | store | 188 | 10 | 0 | Moved. |
 | sidecar | 134 | 4 | 0 | Published. `e2e-tests-to-units` has it, and it is queued. |
