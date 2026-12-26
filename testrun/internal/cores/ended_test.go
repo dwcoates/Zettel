@@ -177,7 +177,7 @@ func TestGovernorThatCannotReadWhatEndedSaysSoOnceAndStillAdmits(t *testing.T) {
 	if err := os.WriteFile(path, []byte("not json\n{\"tag\":\"7/a\",\"cpu\":2}\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	s := &governing{lastErrs: map[string]string{}, ends: endsReader{dir: r.pool.Dir}}
+	s := &governing{lastErrs: map[string]string{}, ends: endsReader{dir: r.pool.Dir, listed: true}}
 	log := &govLog{}
 
 	// Act
@@ -194,21 +194,107 @@ func TestGovernorThatCannotReadWhatEndedSaysSoOnceAndStillAdmits(t *testing.T) {
 	}
 }
 
-func TestEndsReader(t *testing.T) {
-	// write appends text to the ends of the run token under dir.
-	write := func(t *testing.T, dir, token, text string) {
-		t.Helper()
-		f, err := os.OpenFile(filepath.Join(dir, ledgerRunPrefix+token+endsSuffix), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
-		if err != nil {
+// listedEnds is a reader of dir's ends that has had its first look.
+func listedEnds(t *testing.T, dir string) *endsReader {
+	t.Helper()
+	r := &endsReader{dir: dir}
+	if got, err := r.next(); err != nil || len(got) != 0 {
+		t.Fatalf("the first look = %+v, %v; want none", got, err)
+	}
+	return r
+}
+
+// writeEnds appends text to the ends of the run token under dir, answering
+// their path.
+func writeEnds(t *testing.T, dir, token, text string) string {
+	t.Helper()
+	path := filepath.Join(dir, ledgerRunPrefix+token+endsSuffix)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteString(text); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// What the governor counted of a unit is forgotten as its end is answered, so an
+// end answered twice would count the whole unit again.
+func TestEndsReaderAnswersNoUnitTwiceAcrossAFailure(t *testing.T) {
+	const old, late = `{"tag":"7/old","cpu":100}` + "\n", `{"tag":"7/late","cpu":1}` + "\n"
+	unlisted := func(t *testing.T, dir, _ string) func() {
+		if err := os.Rename(dir, dir+".away"); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := f.WriteString(text); err != nil {
-			t.Fatal(err)
-		}
-		if err := f.Close(); err != nil {
-			t.Fatal(err)
+		return func() {
+			if err := os.Rename(dir+".away", dir); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
+	unread := func(t *testing.T, _, path string) func() {
+		if err := os.Chmod(path, 0); err != nil {
+			t.Fatal(err)
+		}
+		return func() {
+			if err := os.Chmod(path, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	cases := []struct {
+		name string
+		// before is whether the reader read the old end before the failure.
+		before bool
+		// breaks makes the next look fail, and answers what mends it.
+		breaks  func(t *testing.T, dir, path string) func()
+		wantErr string
+	}{
+		{name: "the directory not listed once", before: true, breaks: unlisted, wantErr: "list the runs' ended units: "},
+		{name: "the directory not listed at the first look", breaks: unlisted, wantErr: "list the runs' ended units: "},
+		{name: "a run's ends not read once", before: true, breaks: unread, wantErr: "read a run's ended units "},
+		{name: "a run's ends not read at the first look", breaks: unread, wantErr: "read a run's ended units "},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			dir := filepath.Join(t.TempDir(), "pool")
+			if err := os.Mkdir(dir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			path := writeEnds(t, dir, "7.1", old)
+			r := &endsReader{dir: dir}
+			if tc.before {
+				r = listedEnds(t, dir)
+			}
+			mend := tc.breaks(t, dir, path)
+
+			// Act
+			failed, err := r.next()
+			mend()
+			mended, mendedErr := r.next()
+			writeEnds(t, dir, "7.1", late)
+			after, afterErr := r.next()
+
+			// Assert
+			if len(failed) != 0 || err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("the failed look = %+v, %v; want %q", failed, err, tc.wantErr)
+			}
+			if len(mended) != 0 || mendedErr != nil {
+				t.Fatalf("the look after it = %+v, %v; want the old unit answered to nobody", mended, mendedErr)
+			}
+			if want := []EndedUnit{{"7/late", 1}}; !slices.Equal(after, want) || afterErr != nil {
+				t.Fatalf("the look after a new end = %+v, %v; want %+v", after, afterErr, want)
+			}
+		})
+	}
+}
+
+func TestEndsReader(t *testing.T) {
 	const one, two = `{"tag":"7/a","cpu":1}` + "\n", `{"tag":"8/b","cpu":2}` + "\n"
 	cases := []struct {
 		name string
@@ -228,11 +314,11 @@ func TestEndsReader(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
 			dir := t.TempDir()
-			r := &endsReader{dir: dir}
+			r := listedEnds(t, dir)
 			var err error
 			for i, w := range tc.writes {
 				for token, text := range w {
-					write(t, dir, token, text)
+					writeEnds(t, dir, token, text)
 				}
 
 				// Act
@@ -259,7 +345,7 @@ func TestEndsReaderFailsOnEndsItCannotRead(t *testing.T) {
 	}
 
 	// Act
-	got, err := (&endsReader{dir: dir}).next()
+	got, err := (&endsReader{dir: dir, listed: true}).next()
 
 	// Assert
 	if len(got) != 0 || err == nil || !strings.Contains(err.Error(), "read a run's ended units ") {
@@ -270,12 +356,13 @@ func TestEndsReaderFailsOnEndsItCannotRead(t *testing.T) {
 func TestHostEndedStatesTheUnitByItsTag(t *testing.T) {
 	// Arrange
 	h := seatHost(t, 2, 19, 4242, &recLog{})
+	ends := listedEnds(t, h.Pool.Dir)
 
 	// Act
 	err := errors.Join(h.Ended("a", 0.5), h.Ended("b", 0))
 
 	// Assert
-	got, readErr := (&endsReader{dir: h.Pool.Dir}).next()
+	got, readErr := ends.next()
 	if want := []EndedUnit{{"4242/a", 0.5}, {"4242/b", 0}}; err != nil || readErr != nil || !slices.Equal(got, want) {
 		t.Fatalf("stated %+v (%v, %v); want %+v", got, err, readErr, want)
 	}

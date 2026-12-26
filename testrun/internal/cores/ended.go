@@ -29,7 +29,9 @@ import (
 // on what each unit is expected to use.
 //
 // THE REST BELONGS TO THE SECOND THE UNIT ENDED IN. Every read counts all a live
-// unit has used so far, so what none saw was used since the last one.
+// unit has used so far, so what none saw was used since the last one. Its runner
+// states it the moment it reaps the unit (run.OSExec.Ended), and the journal
+// averages it over the reads that average the rest.
 //
 // EVERY RUN'S UNITS ARE CORRECTED, not only those of the run that governs: the
 // ends lie beside the ledger, which every run on the host shares. Not corrected:
@@ -37,7 +39,8 @@ import (
 //   - what is no unit of a run, a listing of its planning and a redundancy
 //     measurement's processes;
 //   - the last second of a run that exited before the next read, whose ends are
-//     swept with its records.
+//     swept with its records. A run's own "core use" line (Host.Uses) misses its
+//     last units the same way when it is made before the next read.
 
 // endsSuffix names a run's stated ends, beside its lock.
 const endsSuffix = ".ends"
@@ -78,38 +81,67 @@ func (h Host) Ended(id string, cpu float64) error {
 	return h.ledger.end(EndedUnit{Tag: UnitTag(h.Pid, id), CPU: cpu})
 }
 
-// endsReader reads the units every run under dir states ended, each once.
+// endsReader reads the units every run under dir states ended, each once, from
+// its first good look on.
+//
+// NO UNIT IS ANSWERED TWICE, WHATEVER FAILS. What the governor counted of a unit
+// is forgotten as its end is answered (TestsCPU.Unseen), so an end answered again
+// would count all of the unit. A listing that fails keeps every place, and ends
+// that cannot be read from their beginning are later read from where they stand.
 type endsReader struct {
 	dir string
-	// read is how far each run's ends were read, by path.
+	// listed is whether dir was ever listed: what it held then ended before the
+	// governor's first read, and is no part of any it makes.
+	listed bool
+	// read is how far each run's ends were read, by file name, or toItsEnd.
 	read map[string]int64
 }
 
-// next answers every unit stated since the last call. A line not yet ended by
-// its newline is a write under way, and is left for the next call. A line that
-// does not read is an error once: the units beside it are answered with it.
+// toItsEnd is the place in a run's ends whose units so far are not known to be
+// new, so the next read of them answers none.
+const toItsEnd = -1
+
+// next answers every unit stated since the last call; the first call that lists
+// dir answers none. A line not yet ended by its newline is a write under way,
+// and is left for the next call. A line that does not read is an error once: the
+// units beside it are answered with it.
 func (r *endsReader) next() ([]EndedUnit, error) {
-	paths, err := filepath.Glob(filepath.Join(r.dir, ledgerRunPrefix+"*"+endsSuffix))
+	// Never filepath.Glob, which answers no files for a directory it cannot read.
+	entries, err := os.ReadDir(r.dir)
 	if err != nil {
-		return nil, fmt.Errorf("list the runs' ended units under %s: %w", r.dir, err)
+		return nil, fmt.Errorf("list the runs' ended units: %w", err)
 	}
-	read := make(map[string]int64, len(paths))
+	read := map[string]int64{}
 	var out []EndedUnit
 	var errs []error
-	for _, path := range paths {
-		from := r.read[path]
-		data, err := readFrom(path, from)
+	for _, e := range entries {
+		name := e.Name()
+		if !strings.HasPrefix(name, ledgerRunPrefix) || !strings.HasSuffix(name, endsSuffix) {
+			continue
+		}
+		from, known := r.read[name]
+		if !known && !r.listed {
+			from = toItsEnd
+		}
+		path := filepath.Join(r.dir, name)
+		data, err := readFrom(path, max(from, 0))
 		if errors.Is(err, os.ErrNotExist) {
 			// Its run died, and was swept, since it was listed.
 			continue
 		}
-		read[path] = from
 		if err != nil {
+			if !known {
+				from = toItsEnd
+			}
+			read[name] = from
 			errs = append(errs, fmt.Errorf("read a run's ended units %s: %w", path, err))
 			continue
 		}
 		whole := data[:bytes.LastIndexByte(data, '\n')+1]
-		read[path] = from + int64(len(whole))
+		read[name] = max(from, 0) + int64(len(whole))
+		if from == toItsEnd {
+			continue
+		}
 		for line := range strings.Lines(string(whole)) {
 			var u EndedUnit
 			if err := json.Unmarshal([]byte(line), &u); err != nil {
@@ -119,7 +151,7 @@ func (r *endsReader) next() ([]EndedUnit, error) {
 			out = append(out, u)
 		}
 	}
-	r.read = read
+	r.read, r.listed = read, true
 	return out, errors.Join(errs...)
 }
 

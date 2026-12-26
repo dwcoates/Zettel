@@ -104,6 +104,7 @@ func TestLedgerSweepsADeadRunsEndedUnits(t *testing.T) {
 func TestLedgerLeavesALiveRunsEndedUnits(t *testing.T) {
 	// Arrange: a run whose units all ended, and no record is left.
 	dir := t.TempDir()
+	ends := listedEnds(t, dir)
 	l := &ledger{dir: dir}
 	if err := l.end(EndedUnit{Tag: "7/a", CPU: 1}); err != nil {
 		t.Fatal(err)
@@ -113,7 +114,7 @@ func TestLedgerLeavesALiveRunsEndedUnits(t *testing.T) {
 	records, err := readLedger(dir)
 
 	// Assert
-	ended, readErr := (&endsReader{dir: dir}).next()
+	ended, readErr := ends.next()
 	if err != nil || len(records) != 0 || readErr != nil || len(ended) != 1 {
 		t.Fatalf("records %v, %v; ended %v, %v; want no record and the unit still stated", records, err, ended, readErr)
 	}

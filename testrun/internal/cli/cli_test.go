@@ -119,8 +119,6 @@ type freeCores struct{}
 
 func (freeCores) Leave() error { return nil }
 
-func (freeCores) Ended(string, float64) error { return nil }
-
 func (freeCores) Next(a cores.Ask) (cores.Grant, error) {
 	u, ok := a.Seats()
 	if !ok {

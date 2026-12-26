@@ -54,6 +54,10 @@ type OSExec struct {
 	// whose root is on a RAM disk starts each unit under
 	// `taskpolicy -d default` (see ramdisk.UnitPrefix).
 	Prefix []string
+	// Ended states what a unit used the moment its process is reaped, however it
+	// ended (cores.Host.Ended): before its output is read back and its temp root
+	// removed, so it is stated in the second it ended in.
+	Ended func(id string, cpu float64) error
 }
 
 type osProcess struct {
@@ -66,12 +70,13 @@ type osProcess struct {
 	kill  syscall.Signal
 	id    string
 	root  string
+	ended func(id string, cpu float64) error
 }
 
 // Start implements Executor.
 func (e OSExec) Start(spec Spec, out *bytes.Buffer) (Process, error) {
-	if e.Log == nil || e.Grace <= 0 || e.TmpParent == "" {
-		return nil, fmt.Errorf("run: OSExec needs a Log, a positive Grace and a TmpParent (log set: %v, grace %v, tmp parent %q)", e.Log != nil, e.Grace, e.TmpParent)
+	if e.Log == nil || e.Grace <= 0 || e.TmpParent == "" || e.Ended == nil {
+		return nil, fmt.Errorf("run: OSExec needs a Log, a positive Grace, a TmpParent and an Ended (log set: %v, grace %v, tmp parent %q, ended set: %v)", e.Log != nil, e.Grace, e.TmpParent, e.Ended != nil)
 	}
 	if len(spec.Argv) == 0 {
 		return nil, fmt.Errorf("run: unit %s has no command", spec.ID)
@@ -108,7 +113,7 @@ func (e OSExec) start(spec Spec, out *bytes.Buffer, root string) (Process, error
 	if kill == 0 {
 		kill = syscall.SIGTERM
 	}
-	return &osProcess{cmd: cmd, file: f, out: out, done: make(chan struct{}), log: e.Log, grace: e.Grace, kill: kill, id: spec.ID, root: root}, nil
+	return &osProcess{cmd: cmd, file: f, out: out, done: make(chan struct{}), log: e.Log, grace: e.Grace, kill: kill, id: spec.ID, root: root, ended: e.Ended}, nil
 }
 
 // Wait implements Process. The unit's temp root is removed once it has exited
@@ -134,13 +139,16 @@ func (p *osProcess) wait() (int, Usage, error) {
 	defer close(p.done)
 	defer p.file.Close()
 	waitErr := p.cmd.Wait()
+	usage := usageOf(p.cmd.ProcessState)
+	if err := p.ended(p.id, usage.CPU); err != nil {
+		p.log.Errorf("unit %s ended after %.3fs of CPU, but stating it failed, so what the host's core readings missed of it stays missing: %v", p.id, usage.CPU, err)
+	}
 	if _, err := p.file.Seek(0, io.SeekStart); err != nil {
 		return -1, Usage{}, fmt.Errorf("run: rewind the output of pid %d: %w", p.cmd.Process.Pid, err)
 	}
 	if _, err := io.Copy(p.out, p.file); err != nil {
 		return -1, Usage{}, fmt.Errorf("run: read the output of pid %d: %w", p.cmd.Process.Pid, err)
 	}
-	usage := usageOf(p.cmd.ProcessState)
 	exit, err := unitproc.Status(waitErr)
 	return exit, usage, err
 }

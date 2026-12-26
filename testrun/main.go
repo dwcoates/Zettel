@@ -643,7 +643,7 @@ func runIn(ctx context.Context, log *run.Log, args cli.Args, self, histPath, roo
 		Reuse:       layer.Reuse,
 		Phases:      phases,
 		Log:         log,
-		Exec:        run.OSExec{Log: log, Grace: run.KillGrace, TmpParent: root, Prefix: prefix},
+		Exec:        run.OSExec{Log: log, Grace: run.KillGrace, TmpParent: root, Prefix: prefix, Ended: host.Ended},
 		Clock:       clock.System{},
 		GoCache:     &gocache.Guard{Dir: goCacheDir, Clock: clock.System{}, Trim: gocache.GoTrim, Bound: gocache.TrimBound, Log: log},
 		Slots:       plan.Seats,

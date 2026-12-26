@@ -69,7 +69,8 @@ type TestsCPU struct {
 	// of its gone descendants that its children's CPU has not yet grown by.
 	owed map[procKey]float64
 	// counted is, by unit tag (proctable.Usage.Tag), the CPU seconds the reads
-	// counted of each unit that has not ended (Unseen).
+	// counted of each unit nobody has stated ended (Unseen). A tag whose end
+	// nobody ever states stays: forgetting one early would count it twice.
 	counted map[string]float64
 }
 

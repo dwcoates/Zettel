@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -36,7 +37,18 @@ const envAsTestrun = "TESTRUN_TEST_AS_TESTRUN"
 // share instead of the host's.
 const envTestSeats = "TESTRUN_TEST_SEATS"
 
+// envIdles makes this test binary a process that says it runs, then waits for its
+// input to end.
+const envIdles = "TESTRUN_TEST_IDLES"
+
 func TestMain(m *testing.M) {
+	if os.Getenv(envIdles) != "" {
+		fmt.Println("runs")
+		if _, err := io.Copy(io.Discard, os.Stdin); err != nil {
+			os.Exit(1)
+		}
+		return
+	}
 	if os.Getenv(envAsTestrun) != "" {
 		if dir := os.Getenv(envTestSeats); dir != "" {
 			measurementSeats = dir

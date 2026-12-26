@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"maps"
 	"math"
 	"os"
 	"path/filepath"
@@ -147,21 +146,6 @@ type fakeCores struct {
 	waiting chan string
 	// cut is whether the run was cut, which ends every wait (cutWith).
 	cut bool
-	// ended is the CPU each unit was stated to end with, and endErr what each
-	// statement answers.
-	ended  map[string]float64
-	endErr error
-}
-
-// Ended keeps what the unit used, and fails with endErr.
-func (c *fakeCores) Ended(id string, cpu float64) error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.ended == nil {
-		c.ended = map[string]float64{}
-	}
-	c.ended[id] = cpu
-	return c.endErr
 }
 
 // cutWith ends every wait for seats once ctx ends, as the host's pool does.
@@ -2323,8 +2307,6 @@ type cutCores struct {
 
 func (c *cutCores) Leave() error { return nil }
 
-func (c *cutCores) Ended(string, float64) error { return nil }
-
 func (c *cutCores) Next(a cores.Ask) (cores.Grant, error) {
 	c.ctx.cut.Store(true)
 	if c.unpicked {
@@ -2439,8 +2421,6 @@ func (c *budgetCores) pick(a cores.Ask) (sched.Unit, bool) {
 }
 
 func (c *budgetCores) Leave() error { return nil }
-
-func (c *budgetCores) Ended(string, float64) error { return nil }
 
 func (c *budgetCores) Next(a cores.Ask) (cores.Grant, error) {
 	for {
@@ -2737,45 +2717,6 @@ func TestRunRefusesAUnitWhoseWidthsAreNotWhatItsCoresAreGivenBy(t *testing.T) {
 			}
 			if len(e.started) != 0 {
 				t.Fatalf("started = %v, want nothing run", e.started)
-			}
-		})
-	}
-}
-
-func TestRunStatesWhatEachUnitUsedAsItEnds(t *testing.T) {
-	refused := errors.New("the ledger is read-only")
-	cases := []struct {
-		name   string
-		script script
-		endErr error
-		want   Outcome
-		// wantLog is the error logged, empty for none.
-		wantLog string
-	}{
-		{name: "a unit that passed", script: script{usage: Usage{CPU: 0.4}}, want: Passed},
-		{name: "a unit that failed, as one that passed", script: script{usage: Usage{CPU: 0.4}, exit: 1}, want: Failed},
-		{name: "a statement that fails is said and fails no unit", script: script{usage: Usage{CPU: 0.4}}, endErr: refused, want: Passed,
-			wantLog: "unit u ended after 0.400s of CPU, but stating it failed, so what the host's core readings missed of it stays missing: the ledger is read-only"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			// Arrange
-			c := newCores(1)
-			c.endErr = tc.endErr
-			r, _, errOut := newRunnerOn(t, 1, c, &fakeExec{scripts: map[string]script{"u": tc.script}})
-
-			// Act
-			results, _, err := r.Run(context.Background(), []Spec{spec("u", "s")})
-
-			// Assert
-			if err != nil || len(results) != 1 || results[0].Outcome != tc.want {
-				t.Fatalf("Run = %+v, %v; want u %v", results, err, tc.want)
-			}
-			if want := map[string]float64{"u": 0.4}; !maps.Equal(c.ended, want) {
-				t.Fatalf("stated %v; want %v", c.ended, want)
-			}
-			if got := errOut.String(); !strings.Contains(got, tc.wantLog) || tc.wantLog == "" && strings.Contains(got, "stating it failed") {
-				t.Fatalf("errors %q; want %q", got, tc.wantLog)
 			}
 		})
 	}
