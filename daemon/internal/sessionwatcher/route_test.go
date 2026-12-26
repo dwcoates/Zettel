@@ -3662,7 +3662,8 @@ func TestAFoldOnTheAcceptedTurnsPageIsLeftToTheMainWatch(t *testing.T) {
 	h.w.OnTurnOpened("ws-1", promptEntry("ptr-1", "turn-1", "main-1").GetEntry().GetUserPrompt(),
 		pageFrame(foldedOnPage("turn-2", "turn-1")).GetPage())
 
-	// Assert.
+	// Assert: an end is told once the frame after it is routed, so one is.
+	h.routed(h.main)
 	if folded := foldedTurns(h.quietAll()); folded != nil {
 		t.Fatalf("turns ended folded = %v, want none: the main watch serves the same row live", folded)
 	}
