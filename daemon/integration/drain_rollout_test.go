@@ -686,8 +686,9 @@ const opStaleness = "daemon.rollout.staleness"
 
 // awaitShimsJudged waits until D has made every judgement of its shims' builds
 // that it makes unasked: its boot's sweep, and the one of each shim of FS as
-// that shim first reports. A newer bundle installed later is then judged only
-// when something asks.
+// that shim first reports. The sweep judges a shim that is already up too, so
+// the first report's own judgement is the one waited for, by what it was made
+// for. A newer bundle installed later is then judged only when something asks.
 func awaitShimsJudged(t *testing.T, d *harness.Daemon, fs ...*fixture) {
 	t.Helper()
 	awaitRunLogWithin(t, d, "the daemon's boot sweep of its shims' builds", func(r harness.LogRecord) bool {
@@ -695,7 +696,8 @@ func awaitShimsJudged(t *testing.T, d *harness.Daemon, fs ...*fixture) {
 	})
 	for _, f := range fs {
 		awaitRunLogWithin(t, d, "the daemon's judgement of a shim it started", func(r harness.LogRecord) bool {
-			return r.PID == d.PID() && r.Operation == opStaleness && r.Message == "the shim runs the installed build" && r.WorkspaceID == f.ws.GetId()
+			return r.PID == d.PID() && r.Operation == opStaleness && r.Context["judged_for"] == "shim_report" &&
+				r.Message == "the shim runs the installed build" && r.WorkspaceID == f.ws.GetId()
 		})
 	}
 }
