@@ -53,9 +53,6 @@ logging rung that never signals, so the stub is a no-op: the typed
              ((symbol-function 'zettel-workspace-wire-decode-repository-ref)
               (lambda (json) (list :id (cdr (assq 'id json))
                                    :dir (cdr (assq 'dir json)))))
-             ((symbol-function 'zettel-workspace-wire--decode-bool)
-              (lambda (_message field json)
-                (eq (cdr (assq field json)) t)))
              ((symbol-function 'zettel-workspace-wire-encode-user-said)
               (lambda (said) (list (cons 'said (plist-get said :text)))))
              ((symbol-function 'zettel-workspace-wire-encode-prompt-origin)
@@ -1419,13 +1416,45 @@ wire."
     (should (equal (zettel-workspace-wire-decode-submit-prompt-response
                     (zettel-workspace-test-wire-verbs--parse
                      "{\"success\":{\"turn\":{\"turn\":{\"value\":\"t-1\"}}}}"))
-                   '(:arm :success :value (:arm :turn :value (:turn (:value "t-1"))))))))
+                   '(:arm :success :value (:arm :turn :value (:turn (:value "t-1") :held nil)))))))
 
 (ert-deftest zettel-workspace-test-wire-verbs-submit-response-turn-without-turn-id ()
   "A turn arm without the minted TurnId is a contract breach."
   (zettel-workspace-test-wire-verbs--with-common
     (should-error (zettel-workspace-wire-decode-submit-prompt-response
                    (zettel-workspace-test-wire-verbs--parse "{\"success\":{\"turn\":{}}}"))
+                  :type 'zettel-workspace-wire-error)))
+
+(ert-deftest zettel-workspace-test-wire-verbs-submit-turn-held ()
+  "A held prompt's turn decodes with `:held' t."
+  (zettel-workspace-test-wire-verbs--with-common
+    (should (equal (zettel-workspace-wire-decode-submit-prompt-turn
+                    (zettel-workspace-test-wire-verbs--parse
+                     "{\"turn\":{\"value\":\"t-1\"},\"held\":true}"))
+                   '(:turn (:value "t-1") :held t)))))
+
+(ert-deftest zettel-workspace-test-wire-verbs-submit-turn-held-absent ()
+  "protojson omits a false, so an absent `held' is a delivered prompt."
+  (zettel-workspace-test-wire-verbs--with-common
+    (should (equal (zettel-workspace-wire-decode-submit-prompt-turn
+                    (zettel-workspace-test-wire-verbs--parse
+                     "{\"turn\":{\"value\":\"t-1\"}}"))
+                   '(:turn (:value "t-1") :held nil)))))
+
+(ert-deftest zettel-workspace-test-wire-verbs-submit-turn-held-not-a-boolean ()
+  "A `held' that is no boolean is a contract breach."
+  (zettel-workspace-test-wire-verbs--with-common
+    (should-error (zettel-workspace-wire-decode-submit-prompt-turn
+                   (zettel-workspace-test-wire-verbs--parse
+                    "{\"turn\":{\"value\":\"t-1\"},\"held\":\"yes\"}"))
+                  :type 'zettel-workspace-wire-error)))
+
+(ert-deftest zettel-workspace-test-wire-verbs-submit-turn-unknown-field ()
+  "A field SubmitPromptTurn does not have is a contract breach."
+  (zettel-workspace-test-wire-verbs--with-common
+    (should-error (zettel-workspace-wire-decode-submit-prompt-turn
+                   (zettel-workspace-test-wire-verbs--parse
+                    "{\"turn\":{\"value\":\"t-1\"},\"parked\":true}"))
                   :type 'zettel-workspace-wire-error)))
 
 (ert-deftest zettel-workspace-test-wire-verbs-submit-response-command-panel-raw ()
@@ -2562,6 +2591,14 @@ declares, so the codec's arm list cannot drift from it."
     (should (equal (zettel-workspace-wire-decode-create-workspace-error
                     (zettel-workspace-test-wire-verbs--parse "{\"standingDown\":{}}"))
                    '(:cause (:arm :standing-down :value nil))))))
+
+(ert-deftest zettel-workspace-test-wire-verbs-create-error-merge-queue-space-arm ()
+  "CreateWorkspaceError's `merge_queue_space' arm, which a child of the merge
+queue's lead is refused with, decodes as the empty arm it is."
+  (zettel-workspace-test-wire-verbs--with-common
+    (should (equal (zettel-workspace-wire-decode-create-workspace-error
+                    (zettel-workspace-test-wire-verbs--parse "{\"mergeQueueSpace\":{}}"))
+                   '(:cause (:arm :merge-queue-space :value nil))))))
 
 (ert-deftest zettel-workspace-test-wire-verbs-create-error-name-held-arm ()
   "CreateWorkspaceError's `name_held' arm decodes the branch, the holding
