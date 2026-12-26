@@ -388,6 +388,10 @@ func (g *gateRun) failed(ctx context.Context, result GateResult) gateVerdict {
 // or while it ran -- and answers ERR. A gate a suspension stopped (the daemon's exit, a restart, a transfer or the
 // queue's pause) runs again from its start when the merge resumes; any other
 // could not run.
+//
+// A RUN ITS RECORD STILL NAMES IS STOPPED unless a later resume watches it
+// (keepsTestRun): a gate can end on an error before it ever watched the run a
+// resumed merge recorded, and nothing would watch that run again.
 func (g *gateRun) unrun(ctx context.Context, err error) error {
 	r, round := g.r, g.round
 	// THE CUT NAMES WHAT CUT IT. A suspension names itself (suspendedFor),
@@ -401,6 +405,9 @@ func (g *gateRun) unrun(ctx context.Context, err error) error {
 		g.cut(ctx, "the merge's abandonment ("+string(cause)+")", "the merge ends, so it does not run again")
 	} else if ctx.Err() != nil {
 		g.cut(ctx, "its run's cancellation ("+context.Cause(ctx).Error()+")", "the merge ends, so it does not run again")
+	}
+	if !r.keepsTestRun() && !errors.Is(err, errMergeStopping) {
+		r.retireTestRun(ctx, "the gate ended before it could watch the run")
 	}
 	const unrun = "the test gate could not run"
 	r.endRun(ctx, round, unrun, g.tracker.view(nil).GetSuites(), g.link(), "failed")

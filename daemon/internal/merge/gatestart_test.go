@@ -310,13 +310,18 @@ func TestAGateWhoseFormCannotBeReadEndsOnTheErrorAndStartsNothing(t *testing.T) 
 		t.Fatal(err)
 	}
 	round := r.openTestsRound(context.Background())
+	recorded := startedHeld(t, h)
+	r.prog.TestRun = recorded
 
 	// Act
 	_, err := r.gatePhases(context.Background(), round, "tip", "head", noCheckpointWanted(t))
 
 	// Assert
-	if err == nil || !strings.Contains(err.Error(), "which form of the gate") || len(h.tests.started()) != 0 {
-		t.Fatalf("gate = %v with %d runs started, want the error and none", err, len(h.tests.started()))
+	if err == nil || !strings.Contains(err.Error(), "which form of the gate") || len(h.tests.started()) != 1 {
+		t.Fatalf("gate = %v with %d runs started, want the error and the recorded run alone", err, len(h.tests.started()))
+	}
+	if stops := h.tests.stopped(); !slices.Equal(stops, []string{recorded}) {
+		t.Fatalf("stopped %v, want the recorded run %s, which nothing watches again", stops, recorded)
 	}
 	runs := runPushes(h)
 	if len(runs) == 0 || runs[len(runs)-1].GetSettled().GetFailed() == nil {
@@ -433,14 +438,18 @@ func TestAResumedGateWhoseLogCannotBeReadEndsOnTheError(t *testing.T) {
 	if err := os.WriteFile(dir, nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	r.prog.GatePhase = 1
+	recorded := startedHeld(t, h)
+	r.prog.GatePhase, r.prog.TestRun = 1, recorded
 
 	// Act
 	_, err := r.gatePhases(context.Background(), round, "tip", "head", noCheckpointWanted(t))
 
 	// Assert
-	if err == nil || len(h.tests.started()) != 0 {
-		t.Fatalf("gate = %v with %d runs started, want the error and none", err, len(h.tests.started()))
+	if err == nil || len(h.tests.started()) != 1 {
+		t.Fatalf("gate = %v with %d runs started, want the error and the recorded run alone", err, len(h.tests.started()))
+	}
+	if stops := h.tests.stopped(); !slices.Equal(stops, []string{recorded}) {
+		t.Fatalf("stopped %v, want the recorded run %s, which nothing watches again", stops, recorded)
 	}
 }
 

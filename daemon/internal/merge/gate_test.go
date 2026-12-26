@@ -1460,6 +1460,46 @@ func TestACutGateListsItsUnstartedSuitesAsNotRun(t *testing.T) {
 	}
 }
 
+func TestAGateThatEndsWithoutAVerdictStopsARunNothingWatchesAgain(t *testing.T) {
+	tests := []struct {
+		name     string
+		err      error
+		arrange  func(r *run)
+		wantStop bool
+	}{
+		{name: "an error of its own", err: errors.New("boom"), wantStop: true},
+		{name: "the daemon's exit", err: errors.New("boom"), arrange: func(r *run) { r.o.draining = true }},
+		{name: "a stop the daemon's exit began", err: errMergeStopping},
+		{name: "a suspension whose resume watches it", err: errors.New("boom"), arrange: func(r *run) { r.suspendedBy, r.suspending = suspendExit, true }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			r := phasedGateRun(t, h, shimChange)
+			g := r.newGateRun(r.openTestsRound(context.Background()), h.clock(), []string{"shim"})
+			recorded := startedHeld(t, h)
+			r.prog.TestRun = recorded
+			if tt.arrange != nil {
+				h.o.mu.Lock()
+				tt.arrange(r)
+				h.o.mu.Unlock()
+			}
+
+			// Act
+			_ = g.unrun(context.Background(), tt.err)
+
+			// Assert
+			if stopped := slices.Contains(h.tests.stopped(), recorded); stopped != tt.wantStop {
+				t.Fatalf("the recorded run was stopped: %v, want %v", stopped, tt.wantStop)
+			}
+			if kept := r.prog.TestRun == recorded; kept == tt.wantStop {
+				t.Fatalf("the record names %q, want the run kept on it exactly when it goes on", r.prog.TestRun)
+			}
+		})
+	}
+}
+
 func TestTheRecordKeepsTheRunAGateGoesOnIn(t *testing.T) {
 	tests := []struct {
 		name   string
