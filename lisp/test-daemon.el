@@ -3271,6 +3271,18 @@ and a later departure is heard as one this editor did not ask for."
     ;; Assert
     (should (equal zettel-workspace-daemon-mode-line-segment "daemon: ready"))))
 
+(ert-deftest zettel-workspace-test-daemon-link-up-on-the-early-daemon-says-ready ()
+  "The daemon started beside this Emacs is its own, as one it spawned is."
+  (zettel-workspace-test-daemon--with-harness
+    ;; Arrange
+    (setq zettel-workspace--frontend-daemon-process nil
+          zettel-workspace-daemon--early-pid 77
+          zettel-workspace-test-daemon--addr-pid 77)
+    ;; Act
+    (zettel-workspace-daemon-on-link-up 'the-connection)
+    ;; Assert
+    (should (equal zettel-workspace-daemon-mode-line-segment "daemon: ready"))))
+
 (ert-deftest zettel-workspace-test-daemon-link-up-on-a-foreign-daemon-says-adopted ()
   "A daemon this Emacs merely attached to is adopted, not started."
   (zettel-workspace-test-daemon--with-harness

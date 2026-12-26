@@ -698,10 +698,10 @@ so an earlier outcome's timer cannot wipe a later one's note."
 (defun zettel-workspace-daemon-on-link-up (&optional _conn)
   "Settle the bring-up lifecycle once the primary link stands.
 Registered on `zettel-workspace-link-up-functions'.  Which outcome it is turns
-on the same liveness question the provenance line asks: a daemon this
-Emacs started is `ready', one it attached to is `adopted'."
+on the same question the provenance line asks: a daemon started with this
+Emacs, by it or beside it, is `ready', one it attached to is `adopted'."
   (zettel-workspace-daemon--set-lifecycle
-   (if (zettel-workspace-daemon--spawned-here-p) 'ready 'adopted)))
+   (if (zettel-workspace-daemon-started-for-this-emacs-p) 'ready 'adopted)))
 
 (defun zettel-workspace-daemon-on-open-progress-change ()
   "Repaint the segment when open-progress.el's state moves.
