@@ -944,6 +944,9 @@ var shimUnitInputs = func() map[string][]string {
 		"test/fake/golden-conformance.test.ts"} {
 		out[f] = []string{captures}
 	}
+	// The engine's tests that read one recorded vendor stream each.
+	out["test/engine/subagent-output.test.ts"] = []string{captures + "subagent-sync-nested-activity/"}
+	out["test/engine/vendor-spend.test.ts"] = []string{captures + "write-created-and-updated/stream.jsonl"}
 	// The integration files that start the lock helper's stand-in.
 	for _, f := range []string{"test/integration/detached.test.ts", "test/integration/process.test.ts", "test/integration/record.test.ts",
 		"test/integration/session.test.ts", "test/integration/transport.test.ts", "test/integration/turn.test.ts",
