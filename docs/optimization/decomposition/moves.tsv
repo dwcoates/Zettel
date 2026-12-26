@@ -1788,3 +1788,4 @@ internal/sessionwatcher	replayCause	internal/sessionapi
 internal/sessionwatcher	replayTranscriptSelected	internal/sessionapi
 internal/sessionwatcher	replayWorkspaceOpened	internal/sessionapi
 internal/sessionwatcher	Session	internal/sessionapi
+internal/shimclient	Detail	internal/transportcut

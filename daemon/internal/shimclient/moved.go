@@ -2,6 +2,7 @@ package shimclient
 
 import (
 	"zettel/daemon/internal/shimapi"
+	"zettel/daemon/internal/transportcut"
 )
 
 type (
@@ -33,4 +34,8 @@ var (
 	ErrStandDownOrdered = shimapi.ErrStandDownOrdered
 	ErrStandingDown     = shimapi.ErrStandingDown
 	ErrStoreUnreachable = shimapi.ErrStoreUnreachable
+)
+
+var (
+	Detail = transportcut.Detail
 )
