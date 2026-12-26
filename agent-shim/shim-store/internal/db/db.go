@@ -198,10 +198,16 @@ type DB struct {
 	// production.
 	bulkEntryApplied func()
 	// transactionCommitted, when set, is called after each write transaction
-	// of a WriteBatch commits, still holding the slot. It is the seam a test
-	// uses to observe the order the writer took transactions in. Nil in
-	// production.
+	// of a WriteBatch commits, still holding the slot and BEFORE its lines are
+	// handed out. It is the seam a test uses to observe the order the writer
+	// took transactions in, and to act in the window between a commit and its
+	// hand-out. Nil in production.
 	transactionCommitted func(WriteClass)
+	// blockRowsRead, when set, is called after a batch of fragments alone read
+	// the rows of the blocks nobody holds, holding the slot and not the
+	// hand-out's mutex. It is the seam a test uses to act between such a read
+	// and the hand-out. Nil in production.
+	blockRowsRead func()
 	// ledgerRetention is how far behind a file's committed cursor a write_ledger
 	// row must fall before the sweep may remove it. Non-positive keeps
 	// everything. See prune.go.
@@ -238,9 +244,6 @@ type DB struct {
 	// (rewriteswap.go). It is the seam a test uses to read what is on disk there
 	// and to fail the step. Nil in production.
 	rewriteStep func(step string) error
-	// newRewriteTimer, when set, makes every timer the rewrite job waits on, so a
-	// test fires it by hand. Nil in production, which is time.Timer.
-	newRewriteTimer func(time.Duration) checkpointTimer
 	// wal is the hand-off from every writer's release to the checkpoint job,
 	// and walMu guards the reading it carries. Its signal is made only once
 	// the database is fully open, so nothing observes a half-opened one.
@@ -260,10 +263,16 @@ type DB struct {
 	// checkpoint it runs, with what it returned. It is the seam a test waits
 	// on instead of sleeping. Nil in production.
 	checkpointDone func(CheckpointResult, error)
-	// idleClock, when set, is the clock the checkpoint job's idle timer is
-	// armed on, so a test drives the idle trigger. Nil in production, which is
-	// the wall clock (idleWaits).
-	idleClock clock.Source
+	// jobClock, when set, is the clock the store's jobs arm their timers on (the
+	// checkpoints, the rewrites and the open texts), so a test drives them. Nil in
+	// production, which is the wall clock (jobWaits).
+	jobClock clock.Source
+	// open is the text of every open block, and the hand-out of lines to their
+	// watchers (openblocks.go).
+	open *openBlocks
+	// openTextPassed, when set, is called after every pass of the open-text
+	// job. It is the seam a test waits on. Nil in production.
+	openTextPassed func()
 	// closeHandle, when set, replaces (*sql.DB).Close for every handle Close
 	// closes. It is the seam a test uses to make one handle's close fail,
 	// which a real pool will not do on demand. Nil in production.
@@ -717,6 +726,7 @@ func openAt(dsns poolDSNs, path string, log *logging.Logger, opts Options, clock
 	if ledgerRetention == 0 {
 		ledgerRetention = DefaultLedgerRetentionBytes
 	}
+	open := newOpenBlocks()
 	d := &DB{
 		sql:        sqldb,
 		log:        log,
@@ -728,10 +738,11 @@ func openAt(dsns poolDSNs, path string, log *logging.Logger, opts Options, clock
 		bulk:       resolveBulkBounds(opts),
 
 		ledgerRetention: ledgerRetention,
-		metrics:         newStoreMetrics(),
+		metrics:         newStoreMetrics(open),
 		path:            path,
 		dsns:            dsns,
 		files:           opts.fileOperations(),
+		open:            open,
 	}
 	// The descriptor goes after the connection (syncDatabaseFile). Its failure is
 	// recorded here, because what the caller records depends on err alone.

@@ -7,6 +7,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	conversationv1 "zettel/proto/conversation/v1"
 	storev1 "zettel/proto/store/v1"
 	"zettel/shim-store/internal/logging"
 )
@@ -20,6 +21,10 @@ import (
 // ever applied. A numbered batch needs none for that: its writer sends one
 // batch at a time and keeps a batch's number on every resend, so any number at
 // or below the highest committed one is a batch that is finished with.
+//
+// A BATCH OF STREAMED FRAGMENTS COMMITS NOTHING, so its number and answer are
+// kept in memory instead (openblocks.go). A store that crashed has forgotten
+// them, and then where each fragment begins says what was already added.
 //
 // ONE ROW PER WRITER holds that highest number and the answer it was given, in
 // the batch's own transaction, so a batch that rolled back never moved it. A
@@ -122,33 +127,94 @@ func (d *DB) CommittedBatchAnswer(ctx context.Context, named *storev1.WriterBatc
 	return answer, committed, nil
 }
 
-// answeredBefore reads NAMED's writer and answers what the batch is owed when
-// its number is not above the writer's highest: the stored answer at that
-// number, and an empty success below it.
+// answeredBefore answers what NAMED is owed when its number is not above its
+// writer's highest: the answer given at that number, and an empty success below
+// it. The highest is the larger of the one kept in memory, which alone knows
+// the batches that committed nothing (openblocks.go), and the committed one.
 func (d *DB) answeredBefore(ctx context.Context, tx *sql.Tx, fields logging.Fields, named *storev1.WriterBatch) (WriteResult, bool, error) {
-	var highest uint64
-	var stored []byte
-	switch err := tx.QueryRowContext(ctx, batchWriterSQL, named.GetWriterId()).Scan(&highest, &stored); {
-	case errors.Is(err, sql.ErrNoRows):
-		return WriteResult{}, false, nil
-	case err != nil:
-		return WriteResult{}, false, storagef(err, "reading the highest batch of writer %q", named.GetWriterId())
-	}
-	if named.GetNumber() > highest {
-		return WriteResult{}, false, nil
-	}
-	result := WriteResult{Resent: true}
-	if named.GetNumber() == highest {
-		answer := &storev1.WriteBatchSuccess{}
-		if err := proto.Unmarshal(stored, answer); err != nil {
-			return WriteResult{}, false, storagef(err, "the stored answer of batch %d of writer %q cannot be decoded", highest, named.GetWriterId())
+	mark, _ := d.heldMark(named.GetWriterId())
+	if named.GetNumber() > mark.number {
+		highest, stored, err := readBatchWriter(ctx, rowOf(tx), named.GetWriterId())
+		if err != nil {
+			return WriteResult{}, false, err
 		}
-		result.Skipped, result.Unplaced = entriesOfAnswer(answer)
+		if named.GetNumber() > highest {
+			return WriteResult{}, false, nil
+		}
+		mark = batchMark{number: highest}
+		if named.GetNumber() == highest {
+			if mark.answer, err = decodeBatchAnswer(named.GetWriterId(), highest, stored); err != nil {
+				return WriteResult{}, false, err
+			}
+		}
 	}
-	fields.Level = "info"
-	d.log.Log(fields, "batch {number} of writer {writer_id} is not above its highest committed batch {highest}: it applies nothing and is given the answer owed skipped={skipped} unplaced={unplaced}",
-		logging.Values{"number": named.GetNumber(), "writer_id": named.GetWriterId(), "highest": highest, "skipped": len(result.Skipped), "unplaced": len(result.Unplaced)})
+	result, record := d.owedAnswer(fields, named, mark)
+	record()
 	return result, true, nil
+}
+
+// owedAnswer is what NAMED is owed, its number being at or below MARK's, and the
+// record that says so.
+func (d *DB) owedAnswer(fields logging.Fields, named *storev1.WriterBatch, mark batchMark) (result WriteResult, record func()) {
+	result = WriteResult{Resent: true}
+	if named.GetNumber() == mark.number {
+		result.Skipped, result.Unplaced, result.Misplaced = entriesOfAnswer(mark.answer)
+	}
+	return result, func() {
+		fields.Level = "info"
+		d.log.Log(fields, "batch {number} of writer {writer_id} is not above its highest committed batch {highest}: it applies nothing and is given the answer owed skipped={skipped} unplaced={unplaced} misplaced={misplaced}",
+			logging.Values{"number": named.GetNumber(), "writer_id": named.GetWriterId(), "highest": mark.number, "skipped": len(result.Skipped), "unplaced": len(result.Unplaced), "misplaced": len(result.Misplaced)})
+	}
+}
+
+// heldMark is WRITERID's mark in memory, false when it has none.
+func (d *DB) heldMark(writerID string) (batchMark, bool) {
+	d.open.mu.Lock()
+	defer d.open.mu.Unlock()
+	mark, known := d.open.writers[writerID]
+	return mark, known
+}
+
+// readWriterMark brings a writer's committed mark into memory, where a batch
+// that commits nothing is judged by it. A mark that got there meanwhile stands,
+// since it is the newer.
+func (d *DB) readWriterMark(ctx context.Context, writerID string) error {
+	highest, stored, err := readBatchWriter(ctx, d.read.queryRow, writerID)
+	if err != nil {
+		return err
+	}
+	mark := batchMark{number: highest}
+	if highest > 0 {
+		if mark.answer, err = decodeBatchAnswer(writerID, highest, stored); err != nil {
+			return err
+		}
+	}
+	d.open.mu.Lock()
+	defer d.open.mu.Unlock()
+	if _, known := d.open.writers[writerID]; !known {
+		d.open.writers[writerID] = mark
+	}
+	return nil
+}
+
+// readBatchWriter reads a writer's highest committed batch and its serialized
+// answer, or 0 for a writer with no row.
+func readBatchWriter(ctx context.Context, read rowReader, writerID string) (highest uint64, stored []byte, err error) {
+	switch err := read(ctx, []any{&highest, &stored}, batchWriterSQL, writerID); {
+	case errors.Is(err, sql.ErrNoRows):
+		return 0, nil, nil
+	case err != nil:
+		return 0, nil, storagef(err, "reading the highest batch of writer %q", writerID)
+	}
+	return highest, stored, nil
+}
+
+func decodeBatchAnswer(writerID string, number uint64, stored []byte) (*storev1.WriteBatchSuccess, error) {
+	answer := &storev1.WriteBatchSuccess{}
+	if err := proto.Unmarshal(stored, answer); err != nil {
+		return nil, storagef(err, "the stored answer of batch %d of writer %q cannot be decoded", number, writerID)
+	}
+	return answer, nil
 }
 
 // recordBatchWriter moves NAMED's writer to this batch and keeps the answer it
@@ -166,8 +232,9 @@ func (d *DB) recordBatchWriter(ctx context.Context, tx *sql.Tx, named *storev1.W
 }
 
 // Answer is the success arm this result is answered with: the entries the
-// store left unchanged, and those it could not place. Both ride success, since
-// the batch was durable for every other entry.
+// store left unchanged, those it could not place, and the blocks whose text it
+// asks for again. All ride success, since the batch was applied for every other
+// entry.
 func (r WriteResult) Answer() *storev1.WriteBatchSuccess {
 	answer := &storev1.WriteBatchSuccess{}
 	for _, s := range r.Skipped {
@@ -176,16 +243,22 @@ func (r WriteResult) Answer() *storev1.WriteBatchSuccess {
 	for _, u := range r.Unplaced {
 		answer.Unplaced = append(answer.Unplaced, &storev1.WriteBatchUnplacedEntry{UpsertKey: u.UpsertKey, Detail: u.Detail})
 	}
+	for _, m := range r.Misplaced {
+		answer.Misplaced = append(answer.Misplaced, &storev1.WriteBatchMisplacedFragment{Activity: &conversationv1.AgentActivityId{Value: m.ActivityID}, Detail: m.Detail})
+	}
 	return answer
 }
 
 // entriesOfAnswer reads back what Answer wrote.
-func entriesOfAnswer(answer *storev1.WriteBatchSuccess) (skipped []SkippedEntry, unplaced []UnplacedEntry) {
+func entriesOfAnswer(answer *storev1.WriteBatchSuccess) (skipped []SkippedEntry, unplaced []UnplacedEntry, misplaced []MisplacedFragment) {
 	for _, s := range answer.GetSkipped() {
 		skipped = append(skipped, SkippedEntry{UpsertKey: s.GetUpsertKey(), FromBook: s.GetFromBook(), ToBook: s.GetToBook()})
 	}
 	for _, u := range answer.GetUnplaced() {
 		unplaced = append(unplaced, UnplacedEntry{UpsertKey: u.GetUpsertKey(), Detail: u.GetDetail()})
 	}
-	return skipped, unplaced
+	for _, m := range answer.GetMisplaced() {
+		misplaced = append(misplaced, MisplacedFragment{ActivityID: m.GetActivity().GetValue(), Detail: m.GetDetail()})
+	}
+	return skipped, unplaced, misplaced
 }

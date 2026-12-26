@@ -15,6 +15,8 @@ import (
 	"time"
 
 	sqlite3 "modernc.org/sqlite/lib"
+
+	"zettel/logging/clock/clocktest"
 )
 
 // swapSteps are the steps of a swap in their order, each with whether the new
@@ -674,8 +676,8 @@ func TestASwapThatKeepsMeetingSomethingFailsAfterThreeTries(t *testing.T) {
 			// Arrange
 			d, s := bloatedStore(t)
 			before := storeDump(t, d)
-			timers := &firedTimers{}
-			d.newRewriteTimer = timers.new
+			clock := clocktest.NewElapsing(t, time.Unix(0, 0))
+			d.jobClock = clock
 			policy := testRewritePolicy()
 			tt.policy(&policy)
 			end := tt.begin(t, d)
@@ -688,8 +690,8 @@ func TestASwapThatKeepsMeetingSomethingFailsAfterThreeTries(t *testing.T) {
 			if !errors.As(err, &passes) || errors.Is(err, errStoreUnusable) || report.Outcome != RewriteFailed || report.Tries != 3 {
 				t.Fatalf("Rewrite = %+v, %v; want a failure after three tries", report, err)
 			}
-			if want := []time.Duration{time.Minute, time.Minute}; !slices.Equal(timers.asked, want) {
-				t.Errorf("it waited %v between the tries, want %v", timers.asked, want)
+			if want := []time.Duration{time.Minute, time.Minute}; !slices.Equal(clock.Asked(), want) {
+				t.Errorf("it waited %v between the tries, want %v", clock.Asked(), want)
 			}
 			for _, try := range []string{"try 1 of 3", "try 2 of 3"} {
 				s.assertLogged(t, "info", try+" to swap the files did not happen")
@@ -716,12 +718,14 @@ func TestASwapThatMeetsSomethingOnceIsMadeAMinuteLater(t *testing.T) {
 			policy := testRewritePolicy()
 			tt.policy(&policy)
 			end := tt.begin(t, d)
-			d.newRewriteTimer = func(after time.Duration) checkpointTimer {
+			clock := clocktest.NewFake(t, time.Unix(0, 0))
+			clock.ElapseWhen(func(time.Duration) bool {
 				end()
 				policy.ReadDrain = testNeverBound
 				writeOne(t, d, "between")
-				return (&firedTimers{}).new(after)
-			}
+				return true
+			})
+			d.jobClock = clock
 
 			// Act
 			report := mustRewrite(t, d, policy)

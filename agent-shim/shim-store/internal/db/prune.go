@@ -282,8 +282,7 @@ func (d *DB) pruneLedgerBatch(ctx context.Context, after string, transaction int
 	defer func() {
 		fields := base
 		fields.LockWait = lockWait
-		d.observeQuery(StatementLedgerSweep, "write_ledger", fields, started, batch.deleted)
-		d.traceWriteTiming(StatementLedgerSweep, fields, started, batch.deleted, transaction)
+		d.observeWriteTransaction(StatementLedgerSweep, "write_ledger", fields, started, batch.deleted, transaction)
 	}()
 
 	// THE SWEEP IS BULK. It is the store's own upkeep and nobody is waiting on

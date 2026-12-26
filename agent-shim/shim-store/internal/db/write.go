@@ -37,6 +37,19 @@ type LineWritten struct {
 	// Line is the line as it was last served, at its own pointer, and a
 	// watcher is sent it on the `retired` arm so it removes what it drew.
 	Retired bool
+	// Unstored says this is not a write: a streamed fragment, or an open
+	// block's start with the text held in memory (openblocks.go). It carries
+	// its row's pointer and WriteSeq.
+	Unstored bool
+	// key is the row's upsert_key. opens is the block a stored start leaves
+	// open, and adds what an unstored fragment adds to one.
+	key   string
+	opens *openBlock
+	adds  *fragmentAdded
+	// endedBy is set on an unstored line whose block a later write of the same
+	// hand-out ends: that write's WriteSeq. A reader whose page holds the write
+	// is not sent the line (BookHandoff.Admits).
+	endedBy uint64
 }
 
 // SkippedEntry is one batch entry the store left UNCHANGED because its
@@ -70,6 +83,15 @@ type UnplacedEntry struct {
 	Detail string
 }
 
+// MisplacedFragment is one block whose fragment does not follow the text the
+// store holds (store.v1 WriteBatchMisplacedFragment). Its producer states the
+// block's whole text again.
+type MisplacedFragment struct {
+	ActivityID string
+	// Detail is the store's account, for a human and for logs.
+	Detail string
+}
+
 // WriteResult reports what one batch did. Absorbed is not a lesser success:
 // a replayed batch whose write_ids all landed before is the SAME durable
 // answer, and the producer retires it from its retry buffer either way.
@@ -87,7 +109,13 @@ type WriteResult struct {
 	// Unplaced is the owner-unknown entries the store could not place (see
 	// UnplacedEntry). Each committed nothing.
 	Unplaced []UnplacedEntry
-	Lines    []LineWritten
+	// Misplaced is the blocks whose fragments the store could not place, each
+	// once (see MisplacedFragment).
+	Misplaced []MisplacedFragment
+	// Delivered is how many fragments went to the watchers without being
+	// stored. Each is in Lines too.
+	Delivered int
+	Lines     []LineWritten
 	// BashRows is the bash rows this write produced, ready for the WatchBashRun
 	// fan-out. A run's rows are published exactly as a book's lines are.
 	BashRows []BashRowWritten
@@ -110,6 +138,9 @@ type WriteResult struct {
 	// Retired is how many rows this batch's retirements retired. Each is also
 	// in Lines with Retired set, when it had a book to publish to.
 	Retired int
+	// blocks is where each block this batch touched stands, by upsert_key, so
+	// its fragments are judged in order before anything is handed out.
+	blocks map[string]*heldBlock
 }
 
 // bulkBounds bound ONE bulk transaction. A bulk batch whose entries exceed any
@@ -171,9 +202,12 @@ func resolveBulkBounds(opts Options) bulkBounds {
 // commit with the final entries they describe. A failure may therefore leave
 // LEADING entries committed, never the cursor advance: the producer re-reads
 // from its unadvanced cursor and the write ledger absorbs what already landed.
-// On failure the result still carries what DID commit, so the caller can
-// publish those lines to live watchers — a durable line nobody was told about
-// would be absorbed on the retry and never streamed.
+// On failure the result still carries what DID commit.
+//
+// EVERY COMMITTED TRANSACTION HANDS ITS OWN LINES OUT (openblocks.go), before it
+// gives the write slot back, so a batch that fails later has already told the
+// watchers of what it did commit. A batch of streamed fragments alone commits
+// nothing, and takes the slot only while it reads a block's row back.
 //
 // A BATCH ITS WRITER NUMBERED TAKES WriteNumberedBatch INSTEAD. This one is for
 // a batch nobody numbered, whose every applied write is recorded in the ledger
@@ -201,6 +235,9 @@ func (d *DB) writeBatch(ctx context.Context, producer string, class WriteClass, 
 			}
 		}
 		return result, d.refuse(blamed, err)
+	}
+	if onlyFragments(routes, batch, shapes) {
+		return d.deliverFragments(ctx, base, class, named, routes)
 	}
 	cursor := batch.GetCursorAdvance()
 
@@ -305,6 +342,8 @@ func (r *WriteResult) merge(part WriteResult) {
 	r.Absorbed += part.Absorbed
 	r.Skipped = append(r.Skipped, part.Skipped...)
 	r.Unplaced = append(r.Unplaced, part.Unplaced...)
+	r.Misplaced = append(r.Misplaced, part.Misplaced...)
+	r.Delivered += part.Delivered
 	r.Lines = append(r.Lines, part.Lines...)
 	r.BashRows = append(r.BashRows, part.BashRows...)
 	r.Shapes += part.Shapes
@@ -349,9 +388,8 @@ func (d *DB) writeTransaction(ctx context.Context, base logging.Fields, class Wr
 	defer func() {
 		fields := base
 		fields.LockWait = lockWait
-		d.observeQuery(StatementWriteBatch, "entry", fields, started, int64(consumed))
 		d.traceStatement(ctx, StatementWriteBatch, "entry", fields, int64(consumed))
-		d.traceWriteTiming(StatementWriteBatch, fields, started, int64(consumed), transaction)
+		d.observeWriteTransaction(StatementWriteBatch, "entry", fields, started, int64(consumed), transaction)
 	}()
 
 	d.log.LogVerbose(logging.Fields{
@@ -463,10 +501,14 @@ func (d *DB) writeTransaction(ctx context.Context, base logging.Fields, class Wr
 	if d.transactionCommitted != nil {
 		d.transactionCommitted(class)
 	}
+	// STILL HOLDING THE SLOT, so transactions are handed out in the order they
+	// committed.
+	d.handOut(ctx, base.Producer, named, &result, true)
+	d.reportMisplaced(base, result.Misplaced)
 	d.log.LogVerbose(logging.Fields{
 		Operation: "store.db.write-batch", Table: "entry", Producer: base.Producer, WriteClass: class.String(), Transaction: "BEGIN IMMEDIATE",
-	}, "transaction {transaction} committed written={written} absorbed={absorbed} restamped={restamped} retired={retired} skipped={skipped} lines={lines} shapes={shapes} locators={locators} claims={claims} cursor_advance={cursor_advance} final={final}",
-		logging.Values{"transaction": transaction, "written": result.Written, "absorbed": result.Absorbed, "restamped": result.Restamped, "retired": result.Retired, "skipped": len(result.Skipped), "lines": len(result.Lines), "shapes": result.Shapes, "locators": result.Locators, "claims": result.Claims, "cursor_advance": final && cursor != nil, "final": final})
+	}, "transaction {transaction} committed written={written} delivered={delivered} absorbed={absorbed} restamped={restamped} retired={retired} skipped={skipped} lines={lines} shapes={shapes} locators={locators} claims={claims} cursor_advance={cursor_advance} final={final}",
+		logging.Values{"transaction": transaction, "written": result.Written, "delivered": result.Delivered, "absorbed": result.Absorbed, "restamped": result.Restamped, "retired": result.Retired, "skipped": len(result.Skipped), "lines": len(result.Lines), "shapes": result.Shapes, "locators": result.Locators, "claims": result.Claims, "cursor_advance": final && cursor != nil, "final": final})
 	return result, consumed, nil
 }
 
@@ -502,6 +544,12 @@ func (d *DB) applyEntry(ctx context.Context, tx *sql.Tx, base logging.Fields, r 
 	fields.UpsertKey = r.upsertKey
 	if r.book.Valid {
 		fields.BookAgentID = r.book.String
+	}
+
+	// A FRAGMENT THAT SAYS WHERE IT BEGINS IS NEVER A ROW, so nothing below
+	// applies to it.
+	if r.fragment != nil {
+		return d.applyFragment(ctx, tx, fields, r, result)
 	}
 
 	absorbed, err := d.absorbedBefore(ctx, tx, r.writeID)
@@ -603,6 +651,14 @@ func (d *DB) applyEntry(ctx context.Context, tx *sql.Tx, base logging.Fields, r 
 	// AN ENDING THAT SAW NO OUTPUT KEEPS THE LOST TERMINAL'S (lostoutput.go).
 	if err := d.carryLostOutput(fields, &r, prior); err != nil {
 		return d.refuse(fields, err)
+	}
+
+	if said, err := d.settleStart(fields, &r, prior); err != nil {
+		return d.refuse(fields, err)
+	} else if said {
+		result.Absorbed++
+		d.log.LogVerbose(fields, "a start carrying its block's text reached a closed row; it does nothing entries_index={entries_index}", logging.Values{"entries_index": r.index})
+		return nil
 	}
 
 	reassert, err := d.concludedAfter(fields, r, prior)
@@ -721,12 +777,21 @@ func (d *DB) landRow(ctx context.Context, tx *sql.Tx, fields logging.Fields, r r
 	case kindPageLine, kindHookDropped:
 		// A HOOK LINE IS PUBLISHED LIKE ANY LINE, and that is the only time it
 		// is ever served: the row keeps none of it (kindHookDropped).
-		result.Lines = append(result.Lines, LineWritten{
+		written := LineWritten{
 			AgentID:  r.book.String,
 			Line:     lineAt(position, r.pageLine, r.entry.GetTurn(), place),
 			Position: position,
 			WriteSeq: seq,
-		})
+			key:      r.upsertKey,
+		}
+		if frame, isBlock := lineBlockFrame(r.pageLine); isBlock {
+			open := d.blockOfRow(r.upsertKey, r.book.String, position, seq, r.entry.GetTurn(), place, r.pageLine)
+			d.noteBlockRow(result, r.upsertKey, r.book, open)
+			if frame.says == saysStart {
+				written.opens = open
+			}
+		}
+		result.Lines = append(result.Lines, written)
 	case kindBash:
 		result.BashRows = append(result.BashRows, BashRowWritten{
 			RunID:    r.runID.String,

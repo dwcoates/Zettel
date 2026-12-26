@@ -336,6 +336,55 @@ because only that commits as one transaction one number can stand for.
   same way. A batch that names ITSELF wrong is refused outright.
 - **THE WRITER'S ROW MOVES IN THE BATCH'S OWN TRANSACTION**, so a batch that
   rolled back leaves it where it was.
+- **A BATCH OF STREAMED FRAGMENTS COMMITS NOTHING, SO ITS NUMBER IS IN MEMORY**
+  (`openBlocks.writers`), beside every committed one this process handed out. The
+  highest is the larger of the two. After a crash the committed number is all
+  there is, and where each fragment begins absorbs the resend instead.
+
+### A streamed fragment is delivered, not stored
+
+`internal/db/openblocks.go` holds the rules and the reasons; `opentext.go` the
+writes of an open block's text. The design is `docs/optimization/STORE.md`,
+"Design: a streamed fragment is delivered, not stored".
+
+- **A FRAGMENT IS** the `update` arm of a response or a thinking block, on the
+  stream plane, that states `begins_at_byte`, or a withheld block's token
+  estimate. It is handed to its book's watchers at its row's own pointer and
+  `write_seq` (`LineWritten.Unstored`) and no row changes. A batch of nothing else
+  commits nothing, and takes the write slot only to take a block back. One that states no position comes from
+  an older shim and is a row, as it always was.
+- **THE ROW OF AN OPEN BLOCK IS ITS START, AND THE TEXT SO FAR IS IN MEMORY.** Every
+  page read lays that text over the row (`openTexts.overlay`), and a watch is given
+  each open block's start with its text after the replay (`FollowBook`).
+- **ONE MUTEX COVERS THE TEXT AND THE HAND-OUT** (`openBlocks.mu`). Every committed
+  transaction hands its lines out under it BEFORE it gives the write slot back, so
+  watchers are handed transactions in commit order. A watch joins and copies the
+  texts under it in one step, and never waits for the write slot. No disk read, no
+  write and no log record runs under it: a sink returns its report instead.
+- **A READER READS THE MEMORY FIRST AND THE ROWS SECOND, AND A ROW THAT IS NO START
+  WINS.** That is what makes the window between a commit and its hand-out harmless.
+  Any new reader of the held text keeps that order.
+- **WHERE IT BEGINS DECIDES WHAT A FRAGMENT DOES** (`placeFragment`): next is added
+  and delivered, one wholly inside the text is absorbed, and one past the end or
+  across it names its block in `WriteBatchSuccess.misplaced`, once per batch, with a
+  WARN. The shim answers with a start carrying the whole text.
+- **ANY OTHER WRITE OF THE ROW LETS GO OF THE TEXT** (`openBlocks.fold`): a closing
+  frame of either plane, a retirement, a fragment without a position.
+- **THE TEXT GOES INTO THE ROW** once its block has been open `openTextInterval`, at
+  each interval after while more arrives, and as the store stops
+  (`FlushOpenText`, after both servers are down). These writes tell nobody, but each
+  takes a `write_seq` of its own: that is what brings the text to a watch cut before
+  it and resumed by its write mark, once nobody holds the block. A block whose text
+  is in its row and that got nothing more for an interval is let go of.
+- **A BLOCK TAKEN BACK IS STARTED AGAIN.** The next fragment of a block nobody holds
+  (let go of, or a store that has just come up) reads its row, and the block's start
+  with that text is handed out just before the fragment, in the same step
+  (`openBlocks.fold`). A watch opened meanwhile by a line it holds, and not by a mark,
+  was given no start, so its reader may have less than the row. The write slot is held from the read to the hand-out
+  (`takeBackAndDeliver`), so no close stands between them, nor one still to be handed
+  out.
+- **A START NEVER SHORTENS A ROW'S TEXT, AND ONE WITH TEXT DOES NOTHING TO A CLOSED
+  ROW** (`settleStart`).
 
 ### What the ledger holds
 
@@ -359,7 +408,7 @@ because only that commits as one transaction one number can stand for.
   the conclusion again (`concludedAfter`), so the row names the conclusion.
 
 **PROGRESS** (`activityIsProgress`) is the `update` arm of a response, a thinking
-block or a subagent, and the `progress` arm of any tool. Each one's id comes from
+block (only an older shim's is a row) or a subagent, and the `progress` arm of any tool. Each one's id comes from
 the uuid of the one vendor message it was read from, so only a resend can carry
 it again, and the number absorbs a resend. A new arm is progress only once its id
 is known to come from a message of its own; `AgentBash.tail` is not.
@@ -710,8 +759,8 @@ caused by a sibling.
   the producer sends, and the writer is yielded between them. The cursor
   advance and the shapes ride the LAST transaction, so a failure part-way may
   leave leading entries committed but never the advance past them; the re-read
-  replays them into ledger absorption, and the server still publishes the lines
-  that did commit. An interactive batch is one transaction, as before.
+  replays them into ledger absorption, and each transaction handed its lines out
+  as it committed. An interactive batch is one transaction, as before.
 - **THE SWEEP IS BOUNDED IN WORK, NOT ONLY IN ROWS REMOVED.** One sweep
   transaction asks about at most `ledgerSweepCursorsPerBatch` (256) cursors,
   paged by `file_id`. Before that, a batch that removed little still walked
@@ -935,8 +984,8 @@ checkpoint inline (p50 28ms, p99 ~90ms), paying for bulk pages.
   copy a part makes inside the write slot goes through `runPass`.
 - Test seams: `runCheckpoint` makes a checkpoint fail and then succeed, or
   holds it inside its pass, `syncDatabase` stands in for the sync before the copy
-  at the bound, `checkpointDone` is what a test waits on, and `newCheckpointTimer` fires the
-  idle trigger by hand. None of them sleeps.
+  at the bound, `checkpointDone` is what a test waits on, and `jobClock` is the clock
+  the idle trigger waits on. None of them sleeps.
 
 ### The store rewrites its own file while it serves
 
@@ -983,8 +1032,8 @@ own file while it serves".
   with both halves timed, each swap try that has to be made again, and the end with
   both sizes and every held time. A failure is one `error` record with its cause.
 - Test seams: `rewriteStep` fails a step of the swap or reads the disk there,
-  `files` fails a file operation or records its order, and `newRewriteTimer` fires
-  the job's timers by hand. The three series are in `rewritejob.go` and
+  `files` fails a file operation or records its order, and `jobClock` is the clock
+  the job's timers wait on. The three series are in `rewritejob.go` and
   the metrics catalog.
 
 ### The page cache and the map are sized, and this is what they cost
@@ -1299,8 +1348,8 @@ serialized message begins with a zero byte, so a frame says which form it is.
   the register exactly as the open does.
 - The watch pin is the global `write_seq` at the moment the page was read,
   taken INSIDE that read transaction. `WatchAgentSession` then **subscribes to
-  the fan-out BEFORE running the replay query**, so the replay-to-live handoff
-  is gapless. Upserts of old rows stream at their ORIGINAL pointer. No
+  the fan-out BEFORE running the replay query** (`DB.FollowBook`), so the
+  replay-to-live handoff is gapless. Upserts of old rows stream at their ORIGINAL pointer. No
   keep-alive or residue row is ever streamed, and there is no terminal frame:
   the stream ends only when the client cancels or the store shuts down.
 - **THE WATCH REPLAY IS COALESCED, SO IT IS SERVED IN FIRST-INSERT ORDER**
@@ -1342,9 +1391,10 @@ serialized message begins with a zero byte, so a frame says which form it is.
     (a database put back to an earlier state). Ordinal zero resumes anywhere.
   - NO TABLE HOLDS A DATABASE'S IDENTITY FOR IT: a build that does not know a
     table removes the file, so a rollback would lose the record.
-- **A BATCH'S COMMIT AND ITS PUBLISH HOLD ONE LOCK** (`Server.commitOrder`), so
-  live watchers are handed lines in commit order. Released between the two, a
-  second producer's later batch could publish ahead of the first's.
+- **LIVE WATCHERS ARE HANDED TRANSACTIONS IN COMMIT ORDER**, because each hands its
+  lines out before it gives the write slot back ("A streamed fragment is delivered,
+  not stored"). Handed out after, a second producer's later batch could be
+  published ahead of the first's.
 - `WatchBashRun` replays every stored row of a run in **FIRST-INSERT order**
   (`position`), then follows live rows, and ENDS after a `success`/`failure` row
   that is not LOST — including when the terminal was already stored, in which case the replay IS
@@ -1450,7 +1500,7 @@ arms are derived from, and each one is logged once with `refusal_site`.
 `page_book_mismatch`, `residue_raw_unset`, `stale_pointer`, `unknown_agent`,
 `session_empty`, `write_class_unset`, `writer_id_empty`, `writer_batch_number_zero`, `writer_batch_not_interactive`, `database_failure`, `workflow_not_implemented`, `watch_buffer_overflow`, `store_shutting_down`,
 `listen_occupied`, `place_not_positive`, `through_not_positive`, `position_unset`,
-`run_id_empty`, `lost_over_settled`.
+`run_id_empty`, `lost_over_settled`, `fragment_owner_unknown`.
 
 - **THE SITE IS NOT THE ARM.** A site says which of the store's many checks said
   no — the vocabulary an operator counts by — while the failure's `kind` arm says
@@ -1668,15 +1718,16 @@ in `internal/server/metrics.go`, the database's in `internal/db/metrics.go`.
 - Every request is timed by its face's Connect interceptor, so a new handler
   needs nothing. A new WATCH must open its tail through `openStream`, which ends
   the timing of its replay.
-- The write queue's series do not show one producer's batch waiting for
-  another's: `server.WriteBatch` holds `commitOrder` across the whole batch, so
-  two batches never meet in the writer's queue. That wait is only in
+- The write queue's series show every wait for the writer, one producer's batch
+  waiting for another's included. A batch of streamed fragments alone takes no
+  turn with the writer, so it is in neither write series, only in
   `zettel_store_rpc_seconds{rpc="WriteBatch"}`.
 - Every write transaction reaches `traceWriteTiming`, which feeds the write
   series the numbers of its own record. The store's own bulk upkeep begins
   through `beginTimedBulkWrite`.
 - Only `zettel_db_bytes`, `zettel_db_pages` and `zettel_peer_messages` are read
-  at scrape time. NEVER count rows with a scan there.
+  from the database at scrape time, and the two open-block series from memory.
+  NEVER count rows with a scan there.
 
 ## Suites
 
@@ -1692,7 +1743,7 @@ whole module end to end over a socket).
 - Go tests are table-driven, AAA, one edge case per test function, one
   `_test.go` per source file.
 - Synchronization is the `zettel-tests` skill, "Synchronization: events, never time"; a Connect stream delivering a frame is a
-  legitimate event. `internal/server`'s fake `Store` gates `LinesSince`,
+  legitimate event. `internal/server`'s fake `Store` gates `FollowBook`,
   which is entered strictly after the handler subscribes; that gate is how the
   replay-to-live handoff, buffer overflow and shutdown paths are driven
   deterministically.

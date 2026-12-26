@@ -257,37 +257,26 @@ func runWithLogger(socketPath, readSocketPath, holderPath, dbPath, pprofAddr, me
 	// through the same serialized write slot every producer's batch does, one
 	// bounded batch at a time, so it can delay a producer by one batch and
 	// never by a whole sweep.
-	sweepCtx, stopSweep := context.WithCancel(context.Background())
-	sweepDone := make(chan struct{})
-	go func() {
-		defer close(sweepDone)
-		database.SweepWriteLedger(sweepCtx, db.DefaultLedgerSweepInterval)
-	}()
-	defer func() {
-		stopSweep()
-		<-sweepDone
-	}()
+	defer startJob(func(ctx context.Context) { database.SweepWriteLedger(ctx, db.DefaultLedgerSweepInterval) })()
 
 	// THE CHECKPOINT JOB RUNS BESIDE THE SWEEP, AND STOPS BEFORE THE DATABASE
 	// CLOSES for the same reason. The write connection has no autocheckpoint,
 	// so this job is what folds the WAL back into the database while the store
 	// serves, beside the copies a rewrite of the file makes. It copies beside the writer, except for one short
 	// copy when the log has passed its bound (internal/db/checkpoint.go).
-	checkpointCtx, stopCheckpoints := context.WithCancel(context.Background())
-	checkpointsDone := make(chan struct{})
-	go func() {
-		defer close(checkpointsDone)
-		database.RunCheckpoints(checkpointCtx, db.CheckpointPolicy{})
-	}()
-	defer func() {
-		stopCheckpoints()
-		<-checkpointsDone
-	}()
+	defer startJob(func(ctx context.Context) { database.RunCheckpoints(ctx, db.CheckpointPolicy{}) })()
 
-	// THE REWRITE JOB STOPS FIRST of the three. A rewrite that is stopped puts
-	// the store back on its file, and the other two then end as on any other
-	// shutdown. Its error means that this process can no longer serve the
-	// database, which awaitEnd ends the store on.
+	// THE TEXT OF AN OPEN BLOCK IS IN MEMORY, and this job writes it into its row
+	// while the block stays open. What it has not written yet is written as the
+	// store goes, once the job has stopped and before the database closes: both
+	// servers are down by then, so no more text arrives.
+	defer joinClose(&err, func() error { return flushOpenText(clk, database.FlushOpenText) })
+	defer startJob(database.RunOpenTextWrites)()
+
+	// THE REWRITE JOB STOPS FIRST of them all. A rewrite that is stopped puts the
+	// store back on its file, and then the open blocks' texts are written and the
+	// others end as on any other shutdown. Its error means that this process can
+	// no longer serve the database, which awaitEnd ends the store on.
 	rewrites, stopRewrites := startRewrites(database, rewriteMetrics.observe)
 	defer joinClose(&err, stopRewrites)
 
@@ -340,6 +329,40 @@ func servingFailure(err error) error {
 		return nil
 	}
 	return err
+}
+
+// startJob runs one of the store's jobs for as long as the store serves. The
+// function it returns ends the job and waits for it to be done; deferred after
+// the database's close, it runs before it.
+func startJob(job func(ctx context.Context)) (stop func()) {
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		job(ctx)
+	}()
+	return func() {
+		cancel()
+		<-done
+	}
+}
+
+// flushOpenTextTimeout bounds the write of the open blocks' texts as the store
+// goes: one commit of a few rows. MEASURED 2026-12-23 11:00-18:00 on the live
+// store, whose log records every write batch over 250ms: the slowest one held
+// the write slot 684ms. The bound is 2.9 times that, and inside what is left of
+// the 20s launchd gives the store to stop, after shutdownGrace. A flush that
+// runs it out loses at most the text since the job's last write, which the
+// shim is asked for again.
+const flushOpenTextTimeout = 2 * time.Second
+
+func flushOpenText(clk clock.Source, flush func(ctx context.Context) error) error {
+	ctx, cancel := clk.WithTimeout(context.Background(), flushOpenTextTimeout)
+	defer cancel()
+	if err := flush(ctx); err != nil {
+		return fmt.Errorf("writing the open blocks' texts as the store stops, bounded at %s: %w", flushOpenTextTimeout, err)
+	}
+	return nil
 }
 
 // joinClose runs a deferred close and joins its failure onto the run's result,

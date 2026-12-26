@@ -80,6 +80,14 @@ func TestEveryBulkUpkeepTransactionIsTimedInItsStatementsSeries(t *testing.T) {
 			arrange:   func(t *testing.T, d *DB) { legacyHookLine(t, d, "h1", failedHook()) },
 			act:       func(d *DB) error { _, err := d.SweepHookLines(ctx()); return err },
 		},
+		{
+			statement: StatementOpenText,
+			arrange: func(t *testing.T, d *DB) {
+				writeOK(t, d, blockEntry("s", responseBlock.start("")))
+				writeOK(t, d, blockEntry("f", responseBlock.fragment(0, "Hel")))
+			},
+			act: func(d *DB) error { return d.FlushOpenText(ctx()) },
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.statement, func(t *testing.T) {
@@ -144,6 +152,38 @@ func TestASchemaBuildIsTimedAsTheDatabaseOpens(t *testing.T) {
 	}
 }
 
+// TestTakingABlockBackIsTimedInItsClassesSeries: its wait for the writer is a wait
+// of streamed text, and is no part of the read's budget.
+func TestTakingABlockBackIsTimedInItsClassesSeries(t *testing.T) {
+	// Arrange: the slot is held for a second, and nobody holds the block.
+	clock := clocktest.NewFake(t, time.Unix(1, 0))
+	d, s := newReportingStore(t, clock)
+	writeOK(t, d, blockEntry("s", responseBlock.start("")))
+	forgetMemory(d)
+	if err := d.acquireSlot(ctx(), WriteBulk); err != nil {
+		t.Fatalf("acquireSlot: %v", err)
+	}
+	d.queuedForWrite = func(WriteClass) {
+		clock.Advance(time.Second)
+		d.writes.release()
+	}
+	d.blockRowsRead = func() { clock.Advance(7 * time.Millisecond) }
+
+	// Act
+	writeOK(t, d, blockEntry("f-1", responseBlock.fragment(0, "Hel")))
+
+	// Assert
+	if queue, exec := writeSeriesOf(t, d, writeKey{"interactive", StatementOpenBlock}); queue.Count != 1 || exec.Count != 1 {
+		t.Fatalf("queue = %+v, exec = %+v, want the one turn with the writer timed", queue, exec)
+	}
+	if timing, _ := recordFor(t, s, WriteTimingOperation, StatementOpenBlock); timing["lock_wait_ms"] != float64(1000) || timing["exec_ms"] != float64(7) {
+		t.Fatalf("timing record = %+v, want 1000 ms queued and 7 ms run", timing)
+	}
+	if slow, _ := recordFor(t, s, SlowQueryOperation, StatementOpenBlock); slow["duration_ms"] != float64(7) {
+		t.Fatalf("budget record = %+v, want the reads' 7 ms without the wait", slow)
+	}
+}
+
 func TestAWriteWhoseCallerHadLeftIsTimed(t *testing.T) {
 	// Arrange
 	d, _ := newStore(t)
@@ -162,9 +202,34 @@ func TestAWriteWhoseCallerHadLeftIsTimed(t *testing.T) {
 	}
 }
 
+func TestATakeBackWhoseCallerLeftWhileQueuedIsTimed(t *testing.T) {
+	// Arrange
+	d, _ := newStore(t)
+	writeOK(t, d, blockEntry("s", responseBlock.start("")))
+	forgetMemory(d)
+	if err := d.acquireSlot(ctx(), WriteBulk); err != nil {
+		t.Fatalf("acquireSlot: %v", err)
+	}
+	defer d.writes.release()
+	waiting, cancel := context.WithCancel(ctx())
+	defer cancel()
+	d.queuedForWrite = func(WriteClass) { cancel() }
+
+	// Act
+	_, err := d.WriteBatch(waiting, "test-producer", WriteInteractive, batch(blockEntry("f-1", responseBlock.fragment(0, "Hel"))), nil)
+
+	// Assert
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("WriteBatch = %v, want the caller's cancellation", err)
+	}
+	if queue, _ := writeSeriesOf(t, d, writeKey{"interactive", StatementOpenBlock}); queue.Count != 1 {
+		t.Fatalf("queue = %+v, want the abandoned wait timed", queue)
+	}
+}
+
 func TestAKindOfWorkWithNoDeclaredSeriesPanics(t *testing.T) {
 	// Arrange
-	m := newStoreMetrics()
+	m := newStoreMetrics(newOpenBlocks())
 	defer func() {
 		// Assert
 		if got := fmt.Sprint(recover()); !strings.Contains(got, "no metric series is declared for {class:bulk statement:vacuum}") {
@@ -235,6 +300,27 @@ func TestOnlyCommittedRowsAreCounted(t *testing.T) {
 				t.Fatalf("rows = %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+// ---- open blocks ----
+
+func TestTheOpenBlocksSeriesFollowTheHeldText(t *testing.T) {
+	// Arrange: a start with 3 bytes of text, a fragment delivered twice and one
+	// that is misplaced.
+	d, _ := newStore(t)
+	writeOK(t, d, blockEntry("s", responseBlock.start("né")))
+	writeOK(t, d, blockEntry("f-1", responseBlock.fragment(3, "e")))
+	writeOK(t, d, blockEntry("f-1", responseBlock.fragment(3, "e")))
+	writeOK(t, d, blockEntry("f-9", responseBlock.fragment(9, "x")))
+
+	// Act
+	got := recordedOf(t, d, fragmentsDeliveredName, openTextBytesName)
+
+	// Assert
+	want := map[string]metricstest.Sample{fragmentsDeliveredName: {Value: 1}, openTextBytesName: {Value: 4}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("series = %v, want 1 fragment delivered and 4 bytes held", got)
 	}
 }
 
@@ -395,7 +481,7 @@ func TestACheckpointIsRecordedByTriggerAndOutcome(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			m := newStoreMetrics()
+			m := newStoreMetrics(newOpenBlocks())
 
 			// Act
 			m.observeCheckpoint(tt.result, tt.err, took)

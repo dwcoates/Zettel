@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"zettel/logging/clock/clocktest"
 )
 
 // bloatRows is how many ledger rows bloat puts in. A rewrite leaves behind those
@@ -19,17 +21,6 @@ const bloatRows = 3000
 // neededLedger is a bloatedStore's ledger less the bloat.
 func neededLedger(rows []string) []string {
 	return slices.DeleteFunc(slices.Clone(rows), func(row string) bool { return strings.Contains(row, "bloat-") })
-}
-
-// firedTimers is a rewrite job's timers, each fired as it is made, with how
-// long each was asked for.
-type firedTimers struct{ asked []time.Duration }
-
-func (f *firedTimers) new(after time.Duration) checkpointTimer {
-	f.asked = append(f.asked, after)
-	timer := &fakeTimer{after: after, c: make(chan time.Time, 1)}
-	timer.fire()
-	return timer
 }
 
 // withRetiredIndexes gives a store the indexes a database had before they were
@@ -58,7 +49,7 @@ func bloat(t *testing.T, d *DB) {
 }
 
 // bloatedStore is a store on a file worth rewriting, with a few rows of every
-// kind the rules tell apart.
+// kind the rules tell apart. A rewrite of it waits for nothing between its tries.
 func bloatedStore(t *testing.T) (*DB, *sink) {
 	t.Helper()
 	d, s := newFileStore(t)
@@ -68,7 +59,7 @@ func bloatedStore(t *testing.T) (*DB, *sink) {
 	writeNumbered(t, d, "writer-1", 2, unitWrite("w-3", "said"))
 	writeOne(t, d, "unnumbered")
 	writeFileBatch(t, d, "file-1", 100, "w-file", "u-file")
-	d.newRewriteTimer = (&firedTimers{}).new
+	d.jobClock = clocktest.NewElapsing(t, time.Unix(0, 0))
 	return d, s
 }
 
@@ -540,24 +531,24 @@ func TestAFailedRewriteIsNotTriedAgainForADay(t *testing.T) {
 func TestTheRewriteJobLooksOnItsScheduleAndEndsWithTheStore(t *testing.T) {
 	// Arrange
 	d, _ := newFileStore(t)
-	timers := newFakeTimers()
-	d.newRewriteTimer = timers.new
+	clock := clocktest.NewFake(t, time.Unix(0, 0))
+	d.jobClock = clock
 	running, stop := context.WithCancel(ctx())
 	done := make(chan error, 1)
 
 	// Act
 	go func() { done <- d.RunRewrites(running, RewritePolicy{}) }()
-	first := <-timers.made
-	first.fire()
-	second := <-timers.made
+	first := clock.NextAsked()
+	clock.Advance(first)
+	second := clock.NextAsked()
 	stop()
 
 	// Assert
 	if err := <-done; err != nil {
 		t.Fatalf("RunRewrites = %v, want nil when the store stops", err)
 	}
-	if first.after != 10*time.Minute || second.after != 24*time.Hour {
-		t.Fatalf("it looked after %v and then %v, want 10m and then 24h", first.after, second.after)
+	if first != 10*time.Minute || second != 24*time.Hour {
+		t.Fatalf("it looked after %v and then %v, want 10m and then 24h", first, second)
 	}
 }
 

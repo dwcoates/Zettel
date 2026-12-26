@@ -42,14 +42,6 @@ type Server struct {
 	bashFan *fanout[BashRowWritten]
 	http    *http.Server
 
-	// commitOrder is held across a batch's commit AND its publish, so watchers
-	// are handed lines in the order the store committed them. Released between
-	// the two, a second producer's batch committed after the first could be
-	// published before it, and a watcher would read a later write ahead of an
-	// earlier one. SQLite already serializes the commits; this extends that
-	// order to the fan-out.
-	commitOrder sync.Mutex
-
 	// done is CLOSED by Shutdown before the HTTP server is drained. Standing
 	// watch streams select on it and return cleanly, which is what lets
 	// http.Server.Shutdown finish: it waits for handlers, and a pure tail would
@@ -90,6 +82,7 @@ func New(store Store, log *logging.Logger, watchBuffer int) *Server {
 		commits: newCommitSignal(),
 		rpcs:    newRPCMetrics(storev1.File_store_v1_service_proto.Services().ByName("ShimStore")),
 	}
+	store.OnDelivery(s.deliver)
 	s.http = &http.Server{Handler: s.handler(), ReadHeaderTimeout: 10 * time.Second}
 	log.Log(logging.Fields{Operation: "store.server.new"}, "store.v1.ShimStore ready watch_buffer={watch_buffer}", logging.Values{"watch_buffer": s.fan.buffer})
 	return s
@@ -154,6 +147,19 @@ func (s *Server) rpcLogger(procedure string, header http.Header) *logging.Logger
 // it belonged to.
 func correlated(ctx context.Context, header http.Header) context.Context {
 	return logging.ContextWithRequestID(ctx, header.Get(RequestIDHeader))
+}
+
+// callLoggerKey addresses the logger of the call a hand-out belongs to.
+type callLoggerKey struct{}
+
+// callLogger is the logger of the write CTX belongs to, which names its
+// procedure, class, agents and books, or the server's own for a hand-out no call
+// asked for.
+func (s *Server) callLogger(ctx context.Context) *logging.Logger {
+	if log, ok := ctx.Value(callLoggerKey{}).(*logging.Logger); ok {
+		return log
+	}
+	return s.log.With(logging.Fields{RequestID: logging.RequestIDFrom(ctx)})
 }
 
 // logRefusal records a refusal exactly once, at its owning layer, with the site
@@ -311,33 +317,23 @@ func (s *Server) writeBatch(ctx context.Context, req *connect.Request[storev1.Wr
 	}
 
 	class := writeClassOf(msg.GetWriteClass())
-	s.commitOrder.Lock()
-	defer s.commitOrder.Unlock()
+	// The batch's lines are handed out inside its transaction, by deliver.
+	writing := context.WithValue(correlated(ctx, req.Header()), callLoggerKey{}, log)
 	var result WriteResult
 	var err error
 	if named := msg.GetWriterBatch(); named != nil {
-		result, err = s.store.WriteNumberedBatch(correlated(ctx, req.Header()), msg.GetProducer(), named, msg.GetBatch(), msg.GetShapes())
+		result, err = s.store.WriteNumberedBatch(writing, msg.GetProducer(), named, msg.GetBatch(), msg.GetShapes())
 	} else {
-		result, err = s.store.WriteBatch(correlated(ctx, req.Header()), msg.GetProducer(), class, msg.GetBatch(), msg.GetShapes())
+		result, err = s.store.WriteBatch(writing, msg.GetProducer(), class, msg.GetBatch(), msg.GetShapes())
 	}
 	if err != nil {
-		// WHAT COMMITTED BEFORE THE FAILURE IS STILL PUBLISHED. A split bulk
-		// batch can fail after its leading transactions made lines durable;
-		// the retry absorbs them by write_id and publishes nothing, so this is
-		// the only moment a live watcher can be told about them.
-		s.publish(log, msg.GetProducer(), result.Lines)
-		s.publishBashRows(log, msg.GetProducer(), result.BashRows)
-		s.commits.fire()
 		ref := storeFailure(ctx, log, "store.rpc.write-batch", err, logging.Fields{Producer: msg.GetProducer()})
 		return writeBatchFailure(ref), nil
 	}
 
 	log.LogVerbose(logging.Fields{Operation: "store.rpc.write-batch", Producer: msg.GetProducer()},
-		"batch durable written={written} absorbed={absorbed} skipped={skipped} page_lines={page_lines} bash_rows={bash_rows} shapes={shapes}",
-		logging.Values{"written": result.Written, "absorbed": result.Absorbed, "skipped": len(result.Skipped), "page_lines": len(result.Lines), "bash_rows": len(result.BashRows), "shapes": result.Shapes})
-	s.publish(log, msg.GetProducer(), result.Lines)
-	s.publishBashRows(log, msg.GetProducer(), result.BashRows)
-	s.commits.fire()
+		"batch applied written={written} delivered={delivered} absorbed={absorbed} skipped={skipped} misplaced={misplaced} page_lines={page_lines} bash_rows={bash_rows} shapes={shapes}",
+		logging.Values{"written": result.Written, "delivered": result.Delivered, "absorbed": result.Absorbed, "skipped": len(result.Skipped), "misplaced": len(result.Misplaced), "page_lines": len(result.Lines), "bash_rows": len(result.BashRows), "shapes": result.Shapes})
 	return writeBatchSuccess(result), nil
 }
 
@@ -421,16 +417,35 @@ func writeBatchFailure(ref *refusal) *connect.Response[storev1.WriteBatchRespons
 	})
 }
 
-// publish fans the committed page lines out and warns for every watcher that
-// could not keep up. It runs AFTER the commit: nothing is ever published that
-// is not already durable.
-func (s *Server) publish(log *logging.Logger, producer string, lines []LineWritten) {
+// deliver is the store's delivery sink: it fans one hand-out's page lines and
+// bash rows out to their watchers and wakes whoever waits for a commit.
+//
+// IT IS CALLED WITH THE HAND-OUT'S ORDER HELD, for every committed transaction
+// and for every batch of streamed fragments, so watchers see them in the order
+// they were handed out and a watch joins between two of them, never inside one.
+// The fan-outs never block. The records are written by the report it returns,
+// once the order is free.
+func (s *Server) deliver(ctx context.Context, delivery Delivery) (report func()) {
+	lineVictims := s.fan.publish(delivery.Lines)
+	bashVictims := s.bashFan.publish(delivery.BashRows)
+	if delivery.Committed {
+		s.commits.fire()
+	}
+	return func() {
+		log := s.callLogger(ctx).With(logging.Fields{Producer: delivery.Producer})
+		s.reportPublished(log, delivery.Lines, lineVictims)
+		s.reportPublishedBashRows(log, delivery.BashRows, bashVictims)
+	}
+}
+
+// reportPublished records one publish of page lines and warns for every watcher
+// that could not keep up.
+func (s *Server) reportPublished(log *logging.Logger, lines []LineWritten, overflowed []*sink[LineWritten]) {
 	if len(lines) == 0 {
-		log.LogVerbose(logging.Fields{Operation: "store.fanout.publish", Producer: producer}, "batch produced no page lines", nil)
+		log.LogVerbose(logging.Fields{Operation: "store.fanout.publish"}, "batch produced no page lines", nil)
 		return
 	}
-	overflowed := s.fan.publish(lines)
-	log.LogVerbose(logging.Fields{Operation: "store.fanout.publish", Producer: producer},
+	log.LogVerbose(logging.Fields{Operation: "store.fanout.publish"},
 		"published lines={lines} watchers={watchers}", logging.Values{"lines": len(lines), "watchers": s.fan.subscribers()})
 	for _, sub := range overflowed {
 		log.Log(logging.Fields{Operation: "store.fanout.overflow", Level: "warn", BookAgentID: sub.key, WatchTokenHash: sub.tokenHash},
@@ -597,49 +612,40 @@ func (s *Server) WatchAgentSession(ctx context.Context, req *connect.Request[sto
 	}
 	log = log.With(logging.Fields{AgentID: entry.agentID, BookAgentID: entry.agentID, WatchTokenHash: hash})
 
-	// SUBSCRIBE BEFORE THE REPLAY QUERY. Everything committed from this instant
-	// on reaches the channel, so the replay can only overlap the live stream,
-	// never leave a hole in it; the overlap is removed below by write ordinal.
-	//
-	// THE OVERLAP IS EVERY WRITE AT OR BELOW THE REPLAY'S NEWEST. The replay is
-	// coalesced: a row written three times since the pin is one line, at its
-	// latest write_seq, and its two earlier writes are still sitting in the
-	// channel. Dropping only the write_seqs the replay served re-sent those
-	// earlier writes after it, so a watcher drew a line's latest state and then
-	// each stale one. Write ordinals are assigned in commit order, so a write
-	// of this book at or below the replay's newest was committed before the
-	// replay read, and the replay already carries it or what superseded it.
-	sub := s.fan.subscribe(entry.agentID, hash)
-	defer s.fan.unsubscribe(sub)
-
-	replay, err := s.store.LinesSince(correlated(ctx, req.Header()), entry.agentID, entry.replayFrom)
+	// THE WATCH JOINS THE LIVE LINES BEFORE ITS REPLAY IS READ, in the step that
+	// copies the text of the book's open blocks (db.FollowBook), so nothing falls
+	// between the replay, the open blocks and the live lines. What two of them
+	// both say is dropped below (BookHandoff.Admits).
+	var sub *sink[LineWritten]
+	defer func() {
+		if sub != nil {
+			s.fan.unsubscribe(sub)
+		}
+	}()
+	handoff, err := s.store.FollowBook(correlated(ctx, req.Header()), entry.agentID, entry.pinSeq, entry.replayFrom, func() { sub = s.fan.subscribe(entry.agentID, hash) })
 	if err != nil {
 		ref := storeFailure(ctx, log, "store.rpc.watch-agent-session", err, logging.Fields{WriteSeq: entry.replayFrom})
 		return connect.NewError(connect.CodeInternal, ref)
 	}
-	// THE PAGE'S PIN IS A FLOOR under what the replay came through: a replay
-	// that reaches back past the page read everything the page's transaction
-	// saw, so its mark is never earlier than the page.
-	through := entry.pinSeq
-	for _, line := range replay {
-		through = max(through, line.WriteSeq)
+	frames := &watchFrames{
+		server: s, log: log, header: req.Header(), deliver: stream.Send,
+		agentID: entry.agentID, through: handoff.Through(),
 	}
-	for i, line := range replay {
+	for i, line := range handoff.Lines {
+		// WHAT THE BOOK HELD AS OF THE OPEN IS RESTATED, and what was first
+		// written after it is a line like any other. The replay runs in
+		// first-insert order, so every restated line comes before every new one.
+		// An open block's start is a line: it is where the block stands now.
+		restated := !line.Unstored && !line.Retired && line.Position <= entry.restatedThrough
 		// ONLY THE REPLAY'S LAST LINE STATES A MARK, and it states the replay's
 		// newest write. The replay runs in first-insert order, so an earlier
 		// line's own write says nothing of the lines still behind it, and a
 		// watcher cut between them would resume past the ones it never got.
-		var mark *storev1.StoreWriteMark
-		if i == len(replay)-1 {
-			if mark, err = s.watchMark(ctx, log, req.Header(), entry.agentID, through); err != nil {
-				return err
-			}
+		send := frames.send
+		if i < handoff.Replayed-1 {
+			send = frames.sendUnmarked
 		}
-		// WHAT THE BOOK HELD AS OF THE OPEN IS RESTATED, and what was first
-		// written after it is a line like any other. The replay runs in
-		// first-insert order, so every restated line comes before every new one.
-		restated := !line.Retired && line.Position <= entry.restatedThrough
-		if err := s.send(ctx, log, stream.Send, line, restated, mark); err != nil {
+		if err := send(ctx, line, restated); err != nil {
 			return err
 		}
 	}
@@ -652,7 +658,7 @@ func (s *Server) WatchAgentSession(ctx context.Context, req *connect.Request[sto
 		return err
 	}
 	log.LogVerbose(logging.Fields{Operation: "store.rpc.watch-agent-session", WriteSeq: entry.replayFrom},
-		"watch live after replay replayed={replayed}", logging.Values{"replayed": len(replay)})
+		"watch live after replay replayed={replayed} open_blocks={open_blocks}", logging.Values{"replayed": handoff.Replayed, "open_blocks": len(handoff.Lines) - handoff.Replayed})
 
 	for {
 		// Overflow is checked FIRST and on its own, so a subscriber that has
@@ -673,26 +679,64 @@ func (s *Server) WatchAgentSession(ctx context.Context, req *connect.Request[sto
 			log.LogVerbose(logging.Fields{Operation: "store.rpc.watch-agent-session"}, "watch ended: the caller went away", nil)
 			return nil
 		case line := <-sub.items:
-			if line.WriteSeq <= entry.pinSeq {
-				log.LogVerbose(logging.Fields{Operation: "store.rpc.watch-agent-session", WriteSeq: line.WriteSeq}, "dropping a line at or below the pin", nil)
+			if !handoff.Admits(line) {
+				log.LogVerbose(logging.Fields{Operation: "store.rpc.watch-agent-session", WriteSeq: line.WriteSeq}, "dropping a line the page or the replay already delivered or superseded", nil)
 				continue
 			}
-			if line.WriteSeq <= through {
-				log.LogVerbose(logging.Fields{Operation: "store.rpc.watch-agent-session", WriteSeq: line.WriteSeq}, "dropping a write the replay already delivered or superseded", nil)
-				continue
-			}
-			// A LIVE LINE STATES ITS OWN WRITE: lines reach the watchers of a
-			// book in the order they were committed, so this one brings the
-			// caller through every write of the book up to it.
-			mark, err := s.watchMark(ctx, log, req.Header(), entry.agentID, line.WriteSeq)
-			if err != nil {
-				return err
-			}
-			if err := s.send(ctx, log, stream.Send, line, false, mark); err != nil {
+			frames.wrote(line)
+			if err := frames.send(ctx, line, false); err != nil {
 				return err
 			}
 		}
 	}
+}
+
+// watchFrames is what one watch sends, and the mark it has come through.
+//
+// THE MARK IS KEPT HERE, in the one place that sends, so no frame after the
+// replay goes out without one: a frame that is no write (an open block's start
+// said again, a streamed fragment) states again the mark the watch has already
+// come through. So a frame without a mark means one thing to its reader, that
+// more of the replay follows.
+type watchFrames struct {
+	server  *Server
+	log     *logging.Logger
+	header  http.Header
+	deliver func(*storev1.WatchAgentSessionResponse) error
+	agentID string
+	// through is the write the watch has come through, and mark is its mark,
+	// nil until a frame needs it. Minting one costs a digest, so it is reused
+	// while the write stands.
+	through uint64
+	mark    *storev1.StoreWriteMark
+}
+
+// wrote brings the watch through a live line's own write. Lines reach the
+// watchers of a book in the order they were committed, so this one brings the
+// caller through every write of the book up to it. A line that is no write
+// brings it nowhere.
+func (w *watchFrames) wrote(line LineWritten) {
+	if line.Unstored || line.WriteSeq == w.through {
+		return
+	}
+	w.through, w.mark = line.WriteSeq, nil
+}
+
+// send sends one line with the mark the watch has come through.
+func (w *watchFrames) send(ctx context.Context, line LineWritten, restated bool) error {
+	if w.mark == nil {
+		mark, err := w.server.watchMark(ctx, w.log, w.header, w.agentID, w.through)
+		if err != nil {
+			return err
+		}
+		w.mark = mark
+	}
+	return w.server.send(ctx, w.log, w.deliver, line, restated, w.mark)
+}
+
+// sendUnmarked sends a line of the replay that more of the replay follows.
+func (w *watchFrames) sendUnmarked(ctx context.Context, line LineWritten, restated bool) error {
+	return w.server.send(ctx, w.log, w.deliver, line, restated, nil)
 }
 
 // watchMark mints the mark one frame of a watch states. A mark that cannot be

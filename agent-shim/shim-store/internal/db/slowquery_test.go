@@ -501,6 +501,27 @@ func TestEveryWriteIsTimedByClass(t *testing.T) {
 	}
 }
 
+// TestAWriteTransactionIsObservedAndTimed: the one call every write transaction
+// ends with says both whether its family is over budget and how it was spent.
+func TestAWriteTransactionIsObservedAndTimed(t *testing.T) {
+	// Arrange
+	clock := clocktest.NewFake(t, time.Unix(0, 0))
+	d, s := newReportingStore(t, clock)
+	started := clock.Now()
+	clock.Advance(47 * time.Millisecond)
+
+	// Act
+	d.observeWriteTransaction(StatementOpenText, "entry", logging.Fields{WriteClass: WriteBulk.String(), LockWait: 40 * time.Millisecond}, started, 3, 1)
+
+	// Assert
+	for _, operation := range []string{SlowQueryOperation, WriteTimingOperation} {
+		context, _ := recordFor(t, s, operation, StatementOpenText)
+		if context["write_class"] != "bulk" || context["lock_wait_ms"] != float64(40) || context["exec_ms"] != float64(7) || context["rows"] != float64(3) {
+			t.Fatalf("%s record = %+v, want the bulk write of 3 rows, 40 ms queued and 7 ms run", operation, context)
+		}
+	}
+}
+
 // TestASlowWriteRecordNamesItsClass pins that the slow-query record of a write
 // says which queue it took and splits its wait from its execution.
 func TestASlowWriteRecordNamesItsClass(t *testing.T) {

@@ -104,7 +104,7 @@ func (d *DB) WriteMark(ctx context.Context, agentID string, seq uint64) (*storev
 }
 
 // rowReader reads at most one row into dest, as readPool.queryRow does: the one
-// read markWitness needs of the read pool or of a transaction.
+// read a helper needs that is asked of the read pool or of a transaction.
 type rowReader func(ctx context.Context, dest []any, query string, args ...any) error
 
 // rowOf is the rowReader of a transaction, which holds its lease already.

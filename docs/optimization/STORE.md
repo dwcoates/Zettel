@@ -121,19 +121,17 @@ transcripts on disk. The sizes are from a sample of 55,000 rows.
     (`pageWrittenAfterSQL`). A line it already held that was updated or withdrawn
     while no watch stood is served by neither the page nor the watch. A response that
     ended in that time never settles until its page is loaded again.
-    - After `store-live-fragments` one more case has the same cause. An open block whose
-      text is only in its row, after a store restart or a quiet spell, is brought up to
-      date for such a reader by the next fragment, and not by the opening itself.
-    - **Between the shim and the store this is built**, in `store-outage-feed-recovery`
-      (`docs/protobuf-design/feed-watch-write-mark.md` on that branch). Each frame of a
-      watch states a write mark, and a watch that was cut is resumed by the last one. It
-      lands before `store-live-fragments`.
+    - **This is built**, in `store-outage-feed-recovery`
+      (`docs/protobuf-design/feed-watch-write-mark.md`). The frames of a watch state a
+      write mark, and a watch that was cut is resumed by the last one, between the shim
+      and the store and between the daemon and the shim.
     - **A frame that is no write** (a streamed fragment, or the start of an open block
       said again) repeats the mark its watch has already come through. So a frame without
-      a mark means one thing: more of the replay follows. `store-live-fragments` does
-      this when it merges that branch.
-    - **What is left** is the daemon opening its watch on the shim again. It still states
-      only a line, so `shim.v1` and the daemon have to carry the mark too.
+      a mark means one thing: more of the replay follows.
+    - **An open block's text reaches such a reader at the opening.** While the store
+      holds the block, the watch is given its start with the text. Once the text is only
+      in the row, after a planned restart or a quiet spell, the replay brings the row,
+      because writing the text into the row moved the row's write number.
 12. **The record ends some runs that still run.** A fault, not a cost. The store takes
     the settle of a call for the ending of the run that the call started
     (`closeDetachedByOrigin`). The live database shows it, read on 2026-12-24:
@@ -620,8 +618,9 @@ Of the newest 376,000 stream writes, over 55 hours on the private copy:
   contract already says a lost fragment is not recovered and that the closing frame
   carries the whole text.
 - So the store hands a fragment to the watchers of its book and writes nothing. A
-  batch of fragments alone takes no write slot and no commit, which should also make
-  streamed text arrive sooner while the disk is busy.
+  batch of fragments alone makes no commit, and takes the write slot only to read a
+  block back from its row, which should also make streamed text arrive sooner while
+  the disk is busy.
 
 ### Who holds the text of an open block
 
@@ -657,12 +656,27 @@ the block's row serves it:
 ### What has to hold
 
 - **Order.** Fragments and commits of one book reach a watcher in the order the shim
-  sent them, under the lock that already covers a commit and its publish.
+  sent them. One lock covers the held text and the hand-out of lines, and nothing
+  slow. A transaction hands its lines out under it before it gives the write slot
+  back, so watchers get transactions in the order they committed.
 - **The handoff from page to live.** A watch opens under that same lock: it joins the
   live lines and copies the text of the book's open blocks in one step. It then
   serves the replay, each open block's start with its text, and the live lines. A
-  copied start is dropped if the replay holds a newer write of the same row, so a
-  block that closed meanwhile is never opened again.
+  copied start is dropped if its row is no longer a start, so a block that closed
+  meanwhile is never opened again.
+- **The window after a commit and before its hand-out.** A watch does not wait for the
+  write slot, so it can open while a row is closed on disk, its block is still held
+  as open, and its line is still to be handed out. A reader there reads the memory
+  first and the rows second.
+  - The settled row wins over the held text. A page lays the text over a start only.
+    A watch reads the row of each copied block after the replay. The replay alone
+    is not enough: a page read in the same window has pinned the closing write, so
+    the replay after it is empty.
+  - No line comes twice. The replay already read the commit, and a live write at or
+    below the replay's newest `write_seq` is dropped.
+  - Nothing is missed when the snapshot was taken just before the commit. The watch
+    joined before it read, so the hand-out that follows reaches it, above the
+    replay's newest `write_seq`.
 - **A closed block stays closed**, whichever plane closed it. A fragment, the 10 s
   write and the shim's start with all its text each look at the row first, the two
   writes in their own transaction, and do nothing to a closed one.
@@ -671,8 +685,47 @@ the block's row serves it:
 - **Memory is bounded.** A block's text leaves memory when it closes, or once it is in
   the row and nothing more has arrived for an interval. A later fragment reads it
   back from the row.
-- **An old shim** sends fragments without a position. The store records those as it
-  does today.
+- **A block read back is started again.** A watch opened while nobody held the block
+  was given no start, so its reader may have less text than the row. The store hands
+  out the block's start with the row's text just before that fragment. The first
+  fragment after a restart of the store goes the same way.
+  - Both go out in one step under the lock, so no watch joins between them.
+  - The write slot is held from the read of the row to the hand-out. No close can
+    commit in between, and none is still waiting to be handed out, so a closed block
+    is seen closed. Without the slot, a page could show a close that is committed and
+    not handed out, and its watch would then get the block's start and never the
+    close. A batch takes the slot this way once per quiet spell of a block, once per
+    restart of the store, and when its fragments trail a close the sidecar wrote
+    first.
+  - A batch that writes rows too can carry a block's fragments and its close. A page
+    read between its commit and its hand-out shows the close already, so those
+    fragments name the close beside them, and that page's watch is not sent them.
+  - A watch resumed by its write mark while the block is not held gets the row from its
+    replay, text and all. A write of the text takes a new write number for this alone:
+    no line is handed out for it.
+  - A watch opened by a line alone, which only a side older than the marks still does,
+    gets the text with the next fragment, not before. Until then its reader keeps what
+    it had.
+  - After a crash the row may say less than a watcher holds. A start never shortens a
+    text, and a fragment past the row's text is a mismatch the shim answers.
+- **Builds of different ages work together.**
+  - An old shim with the new store sends fragments without a position. The store
+    records those as it does today, and holds no text of such a block.
+  - An old daemon with a new shim: it would clear what it has drawn at a start said
+    again. So the daemon says on each watch that it places fragments, and the shim
+    states positions only in blocks that open under such a daemon.
+  - A new shim with an old store: the store does not know the position and records the
+    fragment as today, with the field kept, since it stores the message whole. It
+    never asks for the whole text. A daemon that opens in the middle of a block sees
+    fragments at positions past what it holds, records one ERROR for the block, and
+    its bubble stands until the block's next start or its closing frame.
+  - An old store keeps a start's text without knowing it, and serves it.
+  - The row of a withheld block open across the upgrade is its last token estimate,
+    which the old store kept as the row. It is an open block with no text: a watch of
+    it is given no start, and the estimates after it.
+  - A rollback finds rows that are starts, some with text, and nothing else new. A
+    block that was open loses the text held in memory unless the stop was orderly,
+    until its closing frame.
 - **Only text and thinking.** A withheld thinking block sends a token estimate, which
   is delivered and not kept: the next one replaces it. A subagent's update carries
   running totals that a page opened later needs, so it is stored as today. So are
@@ -685,9 +738,18 @@ From `perf-webapp-feed`'s review. A block can now start more than once, and its 
 can carry text:
 
 - **A fragment is placed, not appended.** One that begins at the end of the text is
-  added; one already covered is dropped. A gap is a broken guarantee: it is logged at
-  ERROR and the book is opened again, which brings a start with the whole text. A
-  fragment without a position, from an old shim, is appended as today.
+  added; one already covered is dropped. A fragment without a position, from an old
+  shim, is appended as today.
+- **A gap is a broken guarantee**: the store hands out a block's start before any
+  fragment a reader could miss the text of. The bubble stands as it is until the
+  block's next start or its closing frame.
+  - It is one ERROR per block per gap, not one per fragment. A start that brings more
+    text ends the gap.
+  - The book is not opened again. A start with the whole text reaches every reader
+    before any fragment it could miss, so a gap is a fault to be found and not one to
+    be worked around, and the closing frame repairs the bubble.
+  - A page's row that is a fragment with a position was written by an old store. No
+    row holds the text before it, so it is recorded at INFO and draws nothing.
 - **A start for a settled block draws nothing**, as a late fragment does today.
 - **A start never shortens a text.** After a store crash the row can hold less than the
   daemon does, until the shim sends its start. A start whose text is a beginning of
@@ -707,6 +769,8 @@ can carry text:
 - **The footer** (`chips.go`, `applyResponse`) takes only an empty start as the
   beginning of the wait for the first token.
 - **The stall watch** does not take a start served again as a sign of life.
+- **A standing API retry** is not answered by a start that carries text
+  (`ladder.RetryAnswered`): the store says that one again, not the vendor.
 
 ### In the shim
 

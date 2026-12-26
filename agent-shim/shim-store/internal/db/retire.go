@@ -155,6 +155,7 @@ func (d *DB) applyRetirement(ctx context.Context, tx *sql.Tx, fields logging.Fie
 		Position: row.position,
 		WriteSeq: seq,
 		Retired:  true,
+		key:      retirement.GetUpsertKey(),
 	})
 	info := fields
 	info.Level = "info"

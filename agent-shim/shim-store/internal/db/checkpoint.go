@@ -709,10 +709,10 @@ func (d *DB) openDatabaseFile() error {
 	return nil
 }
 
-// idleWaits is the clock the job's idle timer is armed on.
-func (d *DB) idleWaits() clock.Source {
-	if d.idleClock != nil {
-		return d.idleClock
+// jobWaits is the clock the store's jobs arm their timers on.
+func (d *DB) jobWaits() clock.Source {
+	if d.jobClock != nil {
+		return d.jobClock
 	}
 	return clock.System{}
 }
@@ -749,7 +749,7 @@ func (d *DB) idleWaits() clock.Source {
 // it is the first that can find nothing to copy, which is what opens the pin.
 func (d *DB) RunCheckpoints(ctx context.Context, policy CheckpointPolicy) {
 	policy = policy.resolve()
-	waits := d.idleWaits()
+	waits := d.jobWaits()
 	// idleC is the idle timer's channel while the timer is armed, nil otherwise.
 	var idle clock.Timer
 	var idleC <-chan time.Time

@@ -5,6 +5,7 @@
 package integration
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -14,6 +15,7 @@ import (
 	"syscall"
 	"testing"
 
+	conversationv1 "zettel/proto/conversation/v1"
 	"zettel/testrun/testenv"
 )
 
@@ -69,6 +71,47 @@ func TestSigtermEndsAnOpenWatchCleanly(t *testing.T) {
 	if rec := store.onlyRecord("store.profiling.exit_stopped", "info"); !strings.Contains(rec.Message, profile) {
 		t.Errorf("the profile's record = %q, want it to name %s", rec.Message, profile)
 	}
+}
+
+// TestTheTextOfAnOpenBlockSurvivesASigtermRestart: the text is in memory alone
+// until the store goes, and its next process serves it.
+func TestTheTextOfAnOpenBlockSurvivesASigtermRestart(t *testing.T) {
+	// Arrange.
+	store := startStore(t, storeOptions{})
+	ctx := callContext(t)
+	shim := streamProducer(store.client())
+	begins := uint64(0)
+	shim.writeOpenBlock(ctx, t, "w-open-1", &conversationv1.AgentResponse{Result: &conversationv1.AgentResponse_Start{Start: &conversationv1.AgentResponseStart{}}})
+	shim.writeOpenBlock(ctx, t, "w-open-2", &conversationv1.AgentResponse{Result: &conversationv1.AgentResponse_Update{
+		Update: &conversationv1.AgentResponseUpdate{NewMarkdown: "Hello", BeginsAtByte: &begins},
+	}})
+
+	// Act.
+	store.signal(syscall.SIGTERM)
+	if err := store.awaitExit(); err != nil {
+		t.Fatalf("SIGTERM was not an orderly exit: %v\nstderr:\n%s", err, store.stderrText())
+	}
+	store.launch()
+	store.awaitReady()
+
+	// Assert.
+	lines := openSession(ctx, t, store.client(), "main", nil).GetPage().GetLines()
+	if len(lines) != 1 {
+		t.Fatalf("page = %v, want the open block alone", lines)
+	}
+	start := lines[0].GetLine().GetAgentItem().GetAgentFrame().GetUpdate().GetActivity().GetResponse().GetStart()
+	if start.GetMarkdownSoFar() != "Hello" {
+		t.Fatalf("start = %v, want the text so far", start)
+	}
+}
+
+// writeOpenBlock writes one frame of one response block under one row, as the
+// shim does.
+func (p *producer) writeOpenBlock(ctx context.Context, t *testing.T, writeID string, response *conversationv1.AgentResponse) {
+	t.Helper()
+	frame := responseFrame("main", "act-open", "")
+	frame.GetUpdate().GetActivity().GetItem().(*conversationv1.AgentActivity_Response).Response = response
+	p.write(ctx, t, p.agentEntry(writeID, "u-open", frameLine(agentID("main"), frame)))
 }
 
 // TestSigtermTheInstantTheSocketAcceptsIsStillAnOrderlyExit pins the window

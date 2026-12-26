@@ -195,7 +195,8 @@ func (d *DB) releaseWrite() {
 // acquireSlot is acquireWrite without the release wrapper, for the checkpoint's
 // own turns with the writer, whose release must not wake the checkpoint job: its
 // WAL-index readings (readWALUnderWriter) and its copy at the log's bound
-// (copyWAL).
+// (copyWAL). A batch of streamed fragments that takes a block back uses it too
+// (takeBackAndDeliver): it commits nothing.
 func (d *DB) acquireSlot(ctx context.Context, class WriteClass) error {
 	if !class.valid() {
 		return invalidSitef(SiteWriteClassUnset, "write_class",

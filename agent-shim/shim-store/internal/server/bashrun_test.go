@@ -150,10 +150,10 @@ func TestWatchBashRunWaitsForAnAnnouncedRunsFirstRow(t *testing.T) {
 	stream := w.open(t)
 
 	// Act. The run's first row, and then its terminal, are written.
-	h.server.publishBashRows(h.server.log, "sidecar", []BashRowWritten{
+	store.handOut(context.Background(), Delivery{Producer: "sidecar", BashRows: []BashRowWritten{
 		{RunID: "run-1", Row: bashRow("run-1", false).Row, WriteSeq: 5},
 		{RunID: "run-1", Row: bashRow("run-1", true).Row, WriteSeq: 6},
-	})
+	}, Committed: true})
 
 	// Assert. Both rows stream, then the watch ends at the terminal.
 	for i := 0; i < 2; i++ {
@@ -210,9 +210,9 @@ func TestWatchBashRunEndsAfterALiveTerminalRow(t *testing.T) {
 	}
 
 	// Act. The terminal arrives live.
-	h.server.publishBashRows(h.server.log, "producer", []BashRowWritten{
+	store.handOut(context.Background(), Delivery{Producer: "producer", BashRows: []BashRowWritten{
 		{RunID: "run-1", Row: bashRow("run-1", true).Row, WriteSeq: 2},
-	})
+	}, Committed: true})
 
 	// Assert.
 	if !stream.Receive() {
@@ -259,7 +259,7 @@ func TestWatchBashRunStandsPastALostTerminalAndEndsAtTheTrueOne(t *testing.T) {
 			stream := startBashWatch(h, context.Background(), "run-1").open(t)
 
 			// Act.
-			h.server.publishBashRows(h.server.log, "sidecar", tc.live)
+			store.handOut(context.Background(), Delivery{Producer: "sidecar", BashRows: tc.live, Committed: true})
 
 			// Assert. Every row is served, LOST among them, and the true terminal
 			// is the last of them.
@@ -347,10 +347,10 @@ func TestWatchBashRunDropsARowAtOrBelowItsPin(t *testing.T) {
 	}
 
 	// Act. A stale republish, then a real terminal that ends the stream.
-	h.server.publishBashRows(h.server.log, "producer", []BashRowWritten{
+	store.handOut(context.Background(), Delivery{Producer: "producer", BashRows: []BashRowWritten{
 		{RunID: "run-1", Row: bashRow("run-1", false).Row, WriteSeq: 3},
 		{RunID: "run-1", Row: bashRow("run-1", true).Row, WriteSeq: 6},
-	})
+	}, Committed: true})
 
 	// Assert. The very next row is the terminal, so nothing came between.
 	if !stream.Receive() {
@@ -375,10 +375,10 @@ func TestWatchBashRunIgnoresAnotherRunsRows(t *testing.T) {
 	}
 
 	// Act.
-	h.server.publishBashRows(h.server.log, "producer", []BashRowWritten{
+	store.handOut(context.Background(), Delivery{Producer: "producer", BashRows: []BashRowWritten{
 		{RunID: "run-2", Row: bashRow("run-2", true).Row, WriteSeq: 2},
 		{RunID: "run-1", Row: bashRow("run-1", true).Row, WriteSeq: 3},
-	})
+	}, Committed: true})
 
 	// Assert. The next row is run-1's own terminal.
 	if !stream.Receive() {
@@ -430,7 +430,7 @@ func TestWatchBashRunEndsAnOverflowedSubscriberWithAnError(t *testing.T) {
 	for i := 0; i < 8; i++ {
 		rows = append(rows, BashRowWritten{RunID: "run-1", Row: bashRow("run-1", false).Row, WriteSeq: uint64(10 + i)})
 	}
-	h.server.publishBashRows(h.server.log, "producer", rows)
+	store.handOut(context.Background(), Delivery{Producer: "producer", BashRows: rows, Committed: true})
 
 	// Assert.
 	for stream.Receive() {
@@ -484,7 +484,7 @@ func TestAnOverflowedBashWatcherIsRecordedOnceNamingItsRunAndTheLoss(t *testing.
 	}
 
 	// Act.
-	h.server.publishBashRows(h.server.log, "producer", rows)
+	store.handOut(context.Background(), Delivery{Producer: "producer", BashRows: rows, Committed: true})
 	for stream.Receive() {
 	}
 

@@ -183,16 +183,12 @@ func (d *DB) RunRewrites(ctx context.Context, policy RewritePolicy) error {
 
 // wait waits, and answers false when ctx ended first.
 func (d *DB) wait(ctx context.Context, how time.Duration) bool {
-	newTimer := d.newRewriteTimer
-	if newTimer == nil {
-		newTimer = newRealTimer
-	}
-	timer := newTimer(how)
+	timer := d.jobWaits().NewTimer(how)
 	defer timer.Stop()
 	select {
 	case <-ctx.Done():
 		return false
-	case <-timer.C():
+	case <-timer.C:
 		return true
 	}
 }
