@@ -18,6 +18,7 @@ import (
 
 	"zettel/testrun/internal/atomicfile"
 	"zettel/testrun/internal/command"
+	"zettel/testrun/internal/confine"
 	"zettel/testrun/roster"
 )
 
@@ -77,13 +78,36 @@ const toolVersionBound = 8 * time.Second
 // toolRunner runs a tool and answers its standard output.
 type toolRunner func(path string, args ...string) (string, error)
 
+// toolEnv is the environment a tool is asked its version in: a keyed unit's.
+func toolEnv() []string { return confine.ConfinedEnv(os.Environ(), nil) }
+
+// toolGetenv is os.Getenv over toolEnv. The version cache reads it, so the
+// files it records a version under are those of the program that answered.
+func toolGetenv(name string) string {
+	for _, kv := range toolEnv() {
+		if value, ok := strings.CutPrefix(kv, name+"="); ok {
+			return value
+		}
+	}
+	return ""
+}
+
 // execTool is a toolRunner over the real host, killing a command that has not
-// answered within bound.
+// answered within bound. The tool runs in the environment a keyed unit gets
+// (toolEnv), never the one that started the run, so what the key
+// holds of it is what the units meet and every run on the host reads it alike.
+//
+// (2026-12-23: `timeout --version` spells its author "Padraig" or "Pádraig" by
+// the locale, so a run started under one locale missed every pass recorded
+// under the other. Four merge gates in eleven hours reran the whole of what they
+// selected, 278 to 438 units each, over that one letter.)
 func execTool(bound time.Duration) toolRunner {
 	return func(path string, args ...string) (string, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), bound)
 		defer cancel()
-		out, err := command.Bounded(ctx, path, args...).Output()
+		cmd := command.Bounded(ctx, path, args...)
+		cmd.Env = toolEnv()
+		out, err := cmd.Output()
 		var printed []byte
 		var exit *exec.ExitError
 		if errors.As(err, &exit) {
@@ -102,7 +126,7 @@ func hostToolchain(storeDir string) func(roster.Kind) (map[string]string, error)
 	var toolsErr error
 	return func(roster.Kind) (map[string]string, error) {
 		once.Do(func() {
-			cache := versionCache{dir: filepath.Join(storeDir, versionCacheDir), getenv: os.Getenv}
+			cache := versionCache{dir: filepath.Join(storeDir, versionCacheDir), getenv: toolGetenv}
 			if runtime.GOOS == "darwin" {
 				cache.stubs = darwinStubs
 			}
@@ -182,8 +206,9 @@ const versionCacheDir = "tool.versions"
 
 // versionCache is the host's record of what each tool printed as its version.
 type versionCache struct {
-	dir    string
-	stubs  stubLayout
+	dir   string
+	stubs stubLayout
+	// getenv reads the environment the tools are asked in (toolGetenv).
 	getenv func(string) string
 }
 

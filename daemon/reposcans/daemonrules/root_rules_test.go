@@ -2,6 +2,7 @@ package daemonrules
 
 import (
 	"bufio"
+	"bytes"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -161,7 +162,6 @@ var fieldsBuilderExempt = map[string]string{
 func TestNoPackageHandRollsARecordFieldsBuilder(t *testing.T) {
 	sourcescan.InPackage(t, daemonRootDir)
 	// Arrange.
-	files := token.NewFileSet()
 	var copies []string
 
 	// Act.
@@ -173,7 +173,7 @@ func TestNoPackageHandRollsARecordFieldsBuilder(t *testing.T) {
 			if entry.IsDir() || !strings.HasSuffix(path, ".go") || filepath.Dir(path) == fieldsHome {
 				return nil
 			}
-			parsed, err := parser.ParseFile(files, path, nil, 0)
+			parsed, err := sourcescan.ParseFile(path)
 			if err != nil {
 				return err
 			}
@@ -451,7 +451,7 @@ func forcedKillKey(path, fn, callee string) string { return path + "|" + fn + "|
 // forcedKillSites walks the production Go under each root of base and answers
 // every forced-kill site, in walk order.
 func forcedKillSites(base string, roots ...string) ([]forcedKill, error) {
-	files := token.NewFileSet()
+	files := sourcescan.Files()
 	var sites []forcedKill
 	for _, root := range roots {
 		err := repofiles.WalkDir(filepath.Join(base, root), func(path string, entry fs.DirEntry, walkErr error) error {
@@ -461,7 +461,7 @@ func forcedKillSites(base string, roots ...string) ([]forcedKill, error) {
 			if entry.IsDir() || filepath.Ext(path) != ".go" || strings.HasSuffix(path, "_test.go") {
 				return nil
 			}
-			parsed, err := parser.ParseFile(files, path, nil, 0)
+			parsed, err := sourcescan.ParseFile(path)
 			if err != nil {
 				return err
 			}
@@ -630,7 +630,7 @@ func TestProductionDiagnosticsDoNotBypassDlog(t *testing.T) {
 	var unexpected []string
 
 	// Act.
-	files := token.NewFileSet()
+	files := sourcescan.Files()
 	for _, root := range []string{"cmd", "internal"} {
 		err := repofiles.WalkDir(root, func(path string, entry fs.DirEntry, walkErr error) error {
 			if walkErr != nil {
@@ -639,7 +639,7 @@ func TestProductionDiagnosticsDoNotBypassDlog(t *testing.T) {
 			if entry.IsDir() || filepath.Ext(path) != ".go" || strings.HasSuffix(path, "_test.go") {
 				return nil
 			}
-			parsed, err := parser.ParseFile(files, path, nil, 0)
+			parsed, err := sourcescan.ParseFile(path)
 			if err != nil {
 				return err
 			}
@@ -772,12 +772,11 @@ func TestNoProductionCodeNamesTheRetiredKeepaliveMachinery(t *testing.T) {
 		if entry.IsDir() || filepath.Ext(path) != ".go" || strings.HasSuffix(path, "_test.go") {
 			return nil
 		}
-		file, err := os.Open(path)
+		source, err := repofiles.ReadFile(path)
 		if err != nil {
 			return err
 		}
-		defer file.Close()
-		found, err := retiredKeepaliveHits(filepath.ToSlash(path), file)
+		found, err := retiredKeepaliveHits(filepath.ToSlash(path), bytes.NewReader(source))
 		if err != nil {
 			return err
 		}
@@ -865,7 +864,6 @@ func TestNoOtherDaemonSourceBuildsAPriorityByHand(t *testing.T) {
 func TestNoTestHelperHandRollsARecordLookup(t *testing.T) {
 	sourcescan.InPackage(t, daemonRootDir)
 	// Arrange.
-	files := token.NewFileSet()
 	var copies []string
 
 	// Act.
@@ -877,7 +875,7 @@ func TestNoTestHelperHandRollsARecordLookup(t *testing.T) {
 			if entry.IsDir() || !strings.HasSuffix(path, "_test.go") {
 				return nil
 			}
-			parsed, err := parser.ParseFile(files, path, nil, 0)
+			parsed, err := sourcescan.ParseFile(path)
 			if err != nil {
 				return err
 			}
@@ -1086,7 +1084,6 @@ func TestNoPackageHandRollsTheSubmitterInterface(t *testing.T) {
 // every hand-rolled-interface scan shares.
 func handRolledCopies(t *testing.T, home string, detect func(*ast.File) []string) []string {
 	t.Helper()
-	files := token.NewFileSet()
 	var copies []string
 	for _, root := range []string{"cmd", "internal"} {
 		err := repofiles.WalkDir(root, func(path string, entry fs.DirEntry, walkErr error) error {
@@ -1099,7 +1096,7 @@ func handRolledCopies(t *testing.T, home string, detect func(*ast.File) []string
 			if filepath.Dir(path) == home {
 				return nil
 			}
-			parsed, err := parser.ParseFile(files, path, nil, 0)
+			parsed, err := sourcescan.ParseFile(path)
 			if err != nil {
 				return err
 			}

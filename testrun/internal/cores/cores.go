@@ -87,8 +87,8 @@ func Rank(getenv func(string) string) (int, error) {
 // governor. Any other value is refused, never read as unset.
 const UngovernedEnv = "ZETTEL_TEST_UNGOVERNED"
 
-// Plan is how one run holds the host's cores: how many seats it plans on,
-// the directory its seat pool lives in, and whether a CPU governor holds its
+// Plan is how one run holds the host's cores: how many seats its pool
+// holds (it is planned on OpenSeats of them), the directory its seat pool lives in, and whether a CPU governor holds its
 // units back.
 type Plan struct {
 	Budget   int
@@ -121,6 +121,21 @@ func PlanFor(getenv func(string) string, numCPU int, sharedDir, ownDir string) (
 	default:
 		return Plan{}, fmt.Errorf("%s=%q is not the \"1\" the daemon sets on an ungoverned run", UngovernedEnv, v)
 	}
+}
+
+// OpenSeats is how many of the plan's seats the tests may hold on a host of
+// numCPU cores, off being whether the user has turned the CPU governor off:
+// a governed run's pool then keeps the seats past OffSeats withheld for as
+// long as it is off, and every other pool opens them all. A run is planned on
+// these: planned on seats withheld for its whole length, it would cut and
+// order its units for a width it never has. Seats the governor holds back
+// while it is on are counted: how many is its answer to each second's CPU, so
+// no plan can know it.
+func (p Plan) OpenSeats(numCPU int, off bool) int {
+	if p.Governed && off {
+		return OffSeats(numCPU, p.Budget)
+	}
+	return p.Budget
 }
 
 // Logger is what Host says on.

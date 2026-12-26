@@ -10,6 +10,7 @@ import (
 	"zettel/testrun/internal/command"
 	"zettel/testrun/internal/gobuild"
 	"zettel/testrun/internal/run"
+	"zettel/testrun/internal/unitout"
 	"zettel/testrun/roster"
 	"zettel/testrun/testenv"
 )
@@ -60,7 +61,7 @@ func parseGoList(dir string, out []byte) (goPackages, error) {
 			continue
 		}
 		pkgDir, tested := strings.CutSuffix(line, goListTested)
-		rel, err := under(dir, pkgDir)
+		rel, err := unitout.Under(dir, pkgDir)
 		if err != nil {
 			return goPackages{}, err
 		}

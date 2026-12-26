@@ -28,7 +28,7 @@
 ;; planner splits the next run by.  It also names the file of every result
 ;; line printed since the previous file's line, since the files run one at a
 ;; time: that is how each result is put under its file's own inputs digest
-;; (testtimes.ParseERT).  As each test starts it prints
+;; (unitout.ParseERT).  As each test starts it prints
 ;;
 ;;   TESTRUN-TEST-START <unix seconds> <test>
 ;;
@@ -69,7 +69,7 @@ With NAMES, only those of them."
                       (or (null names) (memq (ert-test-name test) names))))))
 
 (defun zettel-workspace-testrun-ert--stamp-start (test)
-  "Print the line saying TEST starts now (testtimes.StartLine)."
+  "Print the line saying TEST starts now (unitout.StartLine)."
   (message "TESTRUN-TEST-START %.6f %s" (float-time) (ert-test-name test)))
 
 (defconst zettel-workspace-testrun-ert--profile-env "ZETTEL_TEST_PROFILE_DIR"

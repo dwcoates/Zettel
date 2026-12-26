@@ -1,64 +1,28 @@
 package reuse
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+
+	"zettel/testrun/internal/confine"
+	"zettel/testrun/internal/confine/confinetest"
 )
 
-// writeTree makes files (repository-relative path -> contents) under a new
-// checkout root and answers the root, resolved through symlinks.
-func writeTree(t *testing.T, files map[string]string) string {
-	t.Helper()
-	root, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	for p, body := range files {
-		abs := filepath.Join(root, filepath.FromSlash(p))
-		if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(abs, []byte(body), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	return root
-}
-
-func mustKey(t *testing.T, repo string, set *InputSet, facts Facts) Key {
+func mustKey(t *testing.T, repo string, set *confine.InputSet, facts Facts) Key {
 	t.Helper()
 	k, err := ComputeKey(repo, set, facts)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return k
-}
-
-// baseSet places pkg flat, prompts/ as a tree, and pkg/gen/ and
-// prompts/cache/ as generated.
-func baseSet(t *testing.T) *InputSet {
-	t.Helper()
-	s := NewInputSet()
-	for _, err := range []error{s.AddFlatDir("pkg"), s.AddTree("prompts"), s.AddGenerated("pkg/gen"), s.AddGenerated("prompts/cache"), s.AddFile("go.mod")} {
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-	return s
-}
-
-var baseFiles = map[string]string{
-	"go.mod":          "module m",
-	"pkg/a.go":        "package pkg",
-	"pkg/sub/deep.go": "package sub",
-	"pkg/gen/out.js":  "built",
-	"prompts/p.md":    "brief",
-	"other/x.go":      "package other",
 }
 
 func TestTheKeyMovesWithWhatTheSuiteReads(t *testing.T) {
@@ -97,8 +61,8 @@ func TestTheKeyMovesWithWhatTheSuiteReads(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			root := writeTree(t, baseFiles)
-			before := mustKey(t, root, baseSet(t), Facts{Suite: "s"})
+			root := confinetest.WriteTree(t, confinetest.BaseFiles)
+			before := mustKey(t, root, confinetest.BaseSet(t), Facts{Suite: "s"})
 			facts := Facts{Suite: "s"}
 			if tt.facts.Suite != "" {
 				facts.Suite = tt.facts.Suite
@@ -109,7 +73,7 @@ func TestTheKeyMovesWithWhatTheSuiteReads(t *testing.T) {
 			if tt.edit != nil {
 				tt.edit(t, root)
 			}
-			after := mustKey(t, root, baseSet(t), facts)
+			after := mustKey(t, root, confinetest.BaseSet(t), facts)
 
 			// Assert
 			if moved := after.Digest != before.Digest; moved != tt.moves {
@@ -121,10 +85,10 @@ func TestTheKeyMovesWithWhatTheSuiteReads(t *testing.T) {
 
 func TestTheSameBytesKeyTheSameInAnyCheckout(t *testing.T) {
 	// Arrange
-	a, b := writeTree(t, baseFiles), writeTree(t, baseFiles)
+	a, b := confinetest.WriteTree(t, confinetest.BaseFiles), confinetest.WriteTree(t, confinetest.BaseFiles)
 
 	// Act
-	ka, kb := mustKey(t, a, baseSet(t), Facts{Suite: "s"}), mustKey(t, b, baseSet(t), Facts{Suite: "s"})
+	ka, kb := mustKey(t, a, confinetest.BaseSet(t), Facts{Suite: "s"}), mustKey(t, b, confinetest.BaseSet(t), Facts{Suite: "s"})
 
 	// Assert
 	if ka.Digest != kb.Digest {
@@ -135,19 +99,19 @@ func TestTheSameBytesKeyTheSameInAnyCheckout(t *testing.T) {
 func TestAMissingDeclaredInputIsAMissingInputError(t *testing.T) {
 	tests := []struct {
 		name  string
-		place func(*InputSet) error
+		place func(*confine.InputSet) error
 		want  string
 	}{
-		{"a file", func(s *InputSet) error { return s.AddFile("metaprompt-gone.md") }, "metaprompt-gone.md"},
-		{"a listed directory", func(s *InputSet) error { return s.AddDir("vocab") }, "vocab"},
-		{"a flat directory", func(s *InputSet) error { return s.AddFlatDir("pkg") }, "pkg"},
-		{"a tree", func(s *InputSet) error { return s.AddTree("prompts") }, "prompts"},
+		{"a file", func(s *confine.InputSet) error { return s.AddFile("metaprompt-gone.md") }, "metaprompt-gone.md"},
+		{"a listed directory", func(s *confine.InputSet) error { return s.AddDir("vocab") }, "vocab"},
+		{"a flat directory", func(s *confine.InputSet) error { return s.AddFlatDir("pkg") }, "pkg"},
+		{"a tree", func(s *confine.InputSet) error { return s.AddTree("prompts") }, "prompts"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			root := writeTree(t, map[string]string{"go.mod": "module m"})
-			set := NewInputSet()
+			root := confinetest.WriteTree(t, map[string]string{"go.mod": "module m"})
+			set := confine.NewInputSet()
 			if err := tt.place(set); err != nil {
 				t.Fatal(err)
 			}
@@ -169,8 +133,8 @@ func TestAMissingDeclaredInputIsAMissingInputError(t *testing.T) {
 
 func TestAnUnreadableDeclaredInputIsNoMissingInputError(t *testing.T) {
 	// Arrange
-	root := writeTree(t, map[string]string{"go.mod": "module m"})
-	set := NewInputSet()
+	root := confinetest.WriteTree(t, map[string]string{"go.mod": "module m"})
+	set := confine.NewInputSet()
 	if err := set.AddFile("go.mod/child"); err != nil {
 		t.Fatal(err)
 	}
@@ -187,8 +151,8 @@ func TestAnUnreadableDeclaredInputIsNoMissingInputError(t *testing.T) {
 
 func TestAHashedInputInsideAGeneratedTreeIsAnError(t *testing.T) {
 	// Arrange
-	root := writeTree(t, baseFiles)
-	set := NewInputSet()
+	root := confinetest.WriteTree(t, confinetest.BaseFiles)
+	set := confine.NewInputSet()
 	for _, err := range []error{set.AddGenerated("pkg"), set.AddFile("pkg/a.go")} {
 		if err != nil {
 			t.Fatal(err)
@@ -222,36 +186,11 @@ func TestAPathOutsideTheCheckoutIsRefused(t *testing.T) {
 	for _, p := range []string{"", "../x", "/abs", ".."} {
 		t.Run(p, func(t *testing.T) {
 			// Act
-			err := NewInputSet().AddFile(p)
+			err := confine.NewInputSet().AddFile(p)
 
 			// Assert
 			if err == nil {
 				t.Fatalf("AddFile(%q) was accepted", p)
-			}
-		})
-	}
-}
-
-func TestContains(t *testing.T) {
-	tests := []struct {
-		path string
-		want bool
-	}{
-		{"pkg/a.go", true},
-		{"pkg/sub/deep.go", false},
-		{"prompts/p.md", true},
-		{"pkg/gen/out.js", true},
-		{"go.mod", true},
-		{"other/x.go", false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.path, func(t *testing.T) {
-			// Act
-			got := baseSet(t).Contains(tt.path)
-
-			// Assert
-			if got != tt.want {
-				t.Fatalf("Contains(%q) = %v, want %v", tt.path, got, tt.want)
 			}
 		})
 	}
@@ -283,6 +222,22 @@ func removeAll(t *testing.T, root, rel string) {
 	}
 }
 
+// TestTheDigestSpellsEachLineWithItsLengths pins the bytes a key is a hash
+// of, which every record in every host's store was made under.
+func TestTheDigestSpellsEachLineWithItsLengths(t *testing.T) {
+	// Arrange
+	m := Manifest{"b/": "dir f:a", "a": "", "@tool go": "go1.24"}
+	want := sha256.Sum256([]byte(KeyVersion + "\n8:@tool go=6:go1.24\n1:a=0:\n2:b/=7:dir f:a\n"))
+
+	// Act
+	got := m.digest()
+
+	// Assert
+	if got != hex.EncodeToString(want[:]) {
+		t.Fatalf("digest = %s, want %x", got, want)
+	}
+}
+
 func TestIsGeneratedNamesEveryPathInAGeneratedSubtree(t *testing.T) {
 	h := hasher{generated: []string{"webapp/node_modules", "webapp/.vite-cache"}}
 	tests := []struct {
@@ -305,63 +260,34 @@ func TestIsGeneratedNamesEveryPathInAGeneratedSubtree(t *testing.T) {
 	}
 }
 
-func TestTheHashCacheReadsAFileOnceUntilItChanges(t *testing.T) {
-	// Arrange
-	root := writeTree(t, map[string]string{"a.txt": "one"})
-	set := NewInputSet()
-	if err := set.AddFile("a.txt"); err != nil {
+func TestATextsKeyIsItsOwnAfterTheCacheReadTheFileAsCode(t *testing.T) {
+	// Arrange: one unit reads the generated file as code, the next as text.
+	root, code := bindingTree(t, "package src\n")
+	text := confine.NewInputSet()
+	if err := text.AddText("gen/x.pb.go"); err != nil {
 		t.Fatal(err)
 	}
-	cache := NewHashCache()
-	first, err := ComputeKeyCached(root, set, Facts{}, KeyEnv{Cache: cache})
-	if err != nil {
+	env := KeyEnv{Cache: NewHashCache(), Bindings: mustBindings(t, bindingSet("id"))}
+	if _, err := ComputeKeyCached(root, code, Facts{}, env); err != nil {
 		t.Fatal(err)
 	}
-	write(t, root, "a.txt", "two, longer")
 
 	// Act
-	second, err := ComputeKeyCached(root, set, Facts{}, KeyEnv{Cache: cache})
+	cached, err := ComputeKeyCached(root, text, Facts{}, env)
 
 	// Assert
 	if err != nil {
 		t.Fatal(err)
 	}
-	uncached, err := ComputeKey(root, set, Facts{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if first.Digest == second.Digest || second.Digest != uncached.Digest {
-		t.Fatalf("keys = %s %s %s, want the changed file read again", first.Short(), second.Short(), uncached.Short())
-	}
-	if len(cache.m) != 1 {
-		t.Fatalf("cache holds %d digests, want 1", len(cache.m))
-	}
-}
-
-func TestACachedDigestIsTheFilesOwn(t *testing.T) {
-	// Arrange
-	root := writeTree(t, map[string]string{"a.txt": "one"})
-	set := NewInputSet()
-	if err := set.AddFile("a.txt"); err != nil {
-		t.Fatal(err)
-	}
-	cache := NewHashCache()
-
-	// Act
-	cached, err := ComputeKeyCached(root, set, Facts{}, KeyEnv{Cache: cache})
-	again, err2 := ComputeKeyCached(root, set, Facts{}, KeyEnv{Cache: cache})
-
-	// Assert
-	plain, err3 := ComputeKey(root, set, Facts{})
-	if err != nil || err2 != nil || err3 != nil || cached.Digest != plain.Digest || again.Digest != plain.Digest {
-		t.Fatalf("keys = %s %s %s (%v %v %v), want one key", cached.Short(), again.Short(), plain.Short(), err, err2, err3)
+	if alone := bindingKey(t, root, text, env.Bindings); cached.Digest != alone.Digest {
+		t.Fatalf("key = %s after the file was read as code, want %s, its key alone", cached.Short(), alone.Short())
 	}
 }
 
 func TestAKeysManifestIsCompactAndStillSaysWhatChanged(t *testing.T) {
 	// Arrange
-	root := writeTree(t, map[string]string{"d/a.txt": "one", "d/b.txt": "two"})
-	set := NewInputSet()
+	root := confinetest.WriteTree(t, map[string]string{"d/a.txt": "one", "d/b.txt": "two"})
+	set := confine.NewInputSet()
 	if err := set.AddFlatDir("d"); err != nil {
 		t.Fatal(err)
 	}
@@ -390,8 +316,8 @@ func TestAKeysManifestIsCompactAndStillSaysWhatChanged(t *testing.T) {
 
 func TestAListingDoesNotHashAConfigsTransientBundle(t *testing.T) {
 	// Arrange
-	root := writeTree(t, map[string]string{"p/vitest.config.ts": "export default {}"})
-	set := NewInputSet()
+	root := confinetest.WriteTree(t, map[string]string{"p/vitest.config.ts": "export default {}"})
+	set := confine.NewInputSet()
 	if err := set.AddDir("p"); err != nil {
 		t.Fatal(err)
 	}
@@ -425,8 +351,8 @@ func TestAnIgnoredPathMovesNoTreesKey(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			root := writeTree(t, map[string]string{"prompts/p.md": "brief", "prompts/session/emacs.log": "one session"})
-			set := NewInputSet()
+			root := confinetest.WriteTree(t, map[string]string{"prompts/p.md": "brief", "prompts/session/emacs.log": "one session"})
+			set := confine.NewInputSet()
 			if err := set.AddTree("prompts"); err != nil {
 				t.Fatal(err)
 			}
@@ -459,8 +385,8 @@ func TestGitsOwnFilesMoveNoKeyOfTheWholeCheckout(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			root := writeTree(t, map[string]string{"a.go": "package a"})
-			set := NewInputSet()
+			root := confinetest.WriteTree(t, map[string]string{"a.go": "package a"})
+			set := confine.NewInputSet()
 			if err := set.AddTree("."); err != nil {
 				t.Fatal(err)
 			}
@@ -484,8 +410,8 @@ func TestGitsOwnFilesMoveNoKeyOfTheWholeCheckout(t *testing.T) {
 
 func TestATrackedFileBesideAnIgnoredOneStillMovesTheKey(t *testing.T) {
 	// Arrange
-	root := writeTree(t, map[string]string{"prompts/p.md": "brief", "prompts/session/emacs.log": "one session"})
-	set := NewInputSet()
+	root := confinetest.WriteTree(t, map[string]string{"prompts/p.md": "brief", "prompts/session/emacs.log": "one session"})
+	set := confine.NewInputSet()
 	if err := set.AddTree("prompts"); err != nil {
 		t.Fatal(err)
 	}
@@ -518,5 +444,32 @@ func TestParseIgnoredReadsEveryNULSeparatedPathBesideGitsOwnDirectory(t *testing
 		if got[i] != want[i] {
 			t.Fatalf("parseIgnored = %v, want %v", got, want)
 		}
+	}
+}
+
+func TestFailsItsSuiteAlone(t *testing.T) {
+	cause := errors.New("the cause")
+	tests := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{name: "an input the checkout lacks", err: &MissingInputError{Path: "p", Err: cause}, want: true},
+		{name: "a host fact that cannot be read", err: &HostFactError{Suite: "s", Fact: "f", Err: cause}, want: true},
+		{name: "generated code that cannot be read", err: &UnreadableBindingError{Path: "p", Err: cause}, want: true},
+		{name: "one of them wrapped", err: fmt.Errorf("reuse: key s@u: %w", &MissingInputError{Path: "p", Err: cause}), want: true},
+		{name: "the runner's own failure", err: cause},
+		{name: "no error", err: nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			got := FailsItsSuiteAlone(tt.err)
+
+			// Assert
+			if got != tt.want {
+				t.Fatalf("FailsItsSuiteAlone(%v) = %v, want %v", tt.err, got, tt.want)
+			}
+		})
 	}
 }

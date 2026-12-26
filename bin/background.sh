@@ -48,7 +48,7 @@
 #
 # IT IS IDEMPOTENT. A process that is already at niceness 19 or above -- an
 # entry point called from another entry point, `make test` under
-# bin/test-all.sh, `npm run test:webapp-layer` under the Go e2e suite -- runs
+# the suite runner, `npm run test:webapp-layer` under the Go e2e suite -- runs
 # its command straight through (on macOS a second `nice -n 19` would push it
 # to 20). What decides that is the process's ACTUAL niceness, read with
 # getpriority, never a variable it inherited.
@@ -72,14 +72,20 @@
 # they refuse too. Agents run tests with `zettel test run`.
 #
 # THE LIVE RUNTIME IS NEVER ROUTED THROUGH HERE. The daemon, shim, store and
-# sidecar, and the bin/build-frontend.sh steps the daemon's deploy runs, stay
-# at normal priority. Only tests are demoted.
+# sidecar, and the frontend build steps the daemon's deploy runs, stay at normal
+# priority. Only tests are demoted.
+#
+# THIS FILE NAMES NO SCRIPT IT DOES NOT NEED, IN A COMMENT EITHER. Every script
+# harness reads it, and a harness is keyed on every script a script it reads
+# names (testrun/internal/reuse/scriptgraph.go), so one idle name here re-runs
+# all of them on a change to that script (daemon/reposcans/checkoutscans
+# requires it).
 #
 # Usage:
 #   bin/background.sh <command> [args...]
 #
 # The self-wrapping prologue a bash test entry point carries as its first
-# executable line (bin/test-background.sh's source scan requires it):
+# executable line (daemon/reposcans/checkoutscans requires it):
 #
 #   [[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "<dir>/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 #
@@ -174,8 +180,8 @@ priority_exec() {
 # sidecar and shim arms runtime profiling at boot and writes an armed marker
 # under the profiles root (proto/vocab/profile-session.json); left at the
 # default, every test-spawned runtime would mark itself in the operator's
-# $ZETTEL_HOME/profiles, where bin/profile-zettel.sh would find and
-# signal it. An explicit setting is kept.
+# $ZETTEL_HOME/profiles, where the operator's own profiling session
+# would find and signal it. An explicit setting is kept.
 export ZETTEL_PROFILE_ROOT="${ZETTEL_PROFILE_ROOT:-${TMPDIR:-/tmp}/zettel-test-profiles}"
 
 priority_exec marker "$@"

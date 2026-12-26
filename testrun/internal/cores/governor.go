@@ -64,8 +64,9 @@ import (
 //	tests + its cores <= the target, and
 //	rest of the host + tests + its cores <= the ceiling,
 //
-// with tests the tests' measured cores plus what every just-started unit's
-// expected cores exceed its own measured use by.
+// with tests the tests' measured cores, less what the averaged reads still
+// hold of units that ended, plus what every just-started unit's expected cores
+// exceed its own measured use by.
 //
 // THE FIRST UNIT IS NEVER STARVED. While no test unit runs, the next unit
 // starts whenever the rest of the host is under the ceiling, whatever its
@@ -102,7 +103,7 @@ import (
 // gone on the ledger; a run reads the journal when it ends and pushes it with
 // its metrics.
 //
-// IT ERRS LOW.A unit that just started counts at the larger of its expected
+// IT ERRS LOW. A unit that just started counts at the larger of its expected
 // cores and its own measured use (Governor.load), never at both; held seats no ledger record
 // accounts for (a run of an earlier testrun, or a unit in the instant between
 // taking its seats and stating it) count DefaultCoresPerSlot each for
@@ -286,15 +287,20 @@ type Load struct {
 	// RampCores is the cores of units started too recently for the averaged
 	// reads to hold.
 	RampCores float64
+	// EndedCores is what the averaged reads still hold of units no process of
+	// which is left (governing.endedCores): it is in HostCores and TestsCores,
+	// and nobody uses it any more.
+	EndedCores float64
 	// Running is whether any test unit runs: holds seats or just started.
 	Running bool
 }
 
-// Tests is the tests' load: what they were measured using, and what the
-// units that just started are expected to.
-func (l Load) Tests() float64 { return l.TestsCores + l.RampCores }
+// Tests is the tests' load: what they were measured using, less what units
+// that have ended used, and what the units that just started are expected to.
+func (l Load) Tests() float64 { return max(0, l.TestsCores-l.EndedCores) + l.RampCores }
 
-// Other is the rest of the host's load.
+// Other is the rest of the host's load. The ended units' use is in both reads,
+// so it is in neither side of the difference.
 func (l Load) Other() float64 { return max(0, l.HostCores-l.TestsCores) }
 
 // Admits answers whether a unit expected to use cores may start on a host of
@@ -387,10 +393,11 @@ type Governor struct {
 	Read func() (hostcpu.Times, error)
 	// Tests reads the CPU seconds the tests' processes used (TestsCPU.Read).
 	Tests func() (float64, error)
-	// Units reads the CPU seconds each unit's tagged processes used since
-	// the last read, by tag (TestsCPU.ReadByMark over UnitEnv), so a
-	// just-started unit's measured use is told from the rest of the tests'.
-	Units func() (map[string]float64, error)
+	// Units reads what each unit's tagged processes used since the last read
+	// and whether any is left, by tag (TestsCPU.ReadGrowthByMark over UnitEnv),
+	// so a just-started unit's measured use, and an ended one's, is told from
+	// the rest of the tests'.
+	Units func() (map[string]MarkGrowth, error)
 	// Power reads the power the host runs on (ReadHostPower), which sets
 	// the limits.
 	Power func() (HostPower, error)
@@ -431,8 +438,8 @@ type Decision struct {
 	// Held is why the decision held a waiting Next back (HoldReason, or
 	// HoldUnmeasured); empty when it admitted Next or nothing waits.
 	Held string
-	// BelowTarget is whether the tests' measured cores, without the ramp,
-	// were under the target as the decision read them.
+	// BelowTarget is whether the tests' measured cores, without the ramp and
+	// without what ended units used, were under the target as the decision read them.
 	BelowTarget bool
 	// Cause is why the governor decided (CauseTick and the rest).
 	Cause string
@@ -459,6 +466,8 @@ type governing struct {
 	tests     []float64
 	// units is each tagged unit's measured cores at each of the last reads.
 	units map[string][]float64
+	// alive is every tag the last read found a process of.
+	alive map[string]bool
 	// unrecorded is the count of held seats no ledger record accounted for,
 	// at each of the last reads.
 	unrecorded []int
@@ -690,7 +699,13 @@ func (g *Governor) read(s *governing) {
 	seconds := (host.Total() - prevHost.Total()) / float64(g.NumCPU)
 	s.host = lastN(append(s.host, busy*float64(g.NumCPU)), AverageTicks)
 	s.tests = lastN(append(s.tests, (tests-prevTests)/seconds), AverageTicks)
-	s.units = unitRates(s.units, units, seconds)
+	used := make(map[string]float64, len(units))
+	s.alive = make(map[string]bool, len(units))
+	for tag, u := range units {
+		used[tag] = u.CPU
+		s.alive[tag] = u.Alive > 0
+	}
+	s.units = unitRates(s.units, used, seconds)
 }
 
 // unread says a failed CPU read and what it costs: a governor that is on
@@ -750,7 +765,7 @@ func (g *Governor) decide(s *governing, atRead bool, cause string, began time.Ti
 		}
 	}
 	d.Waiters, d.HeldUnits = g.waiters(d, records, readable)
-	d.BelowTarget = readable && !s.off && d.Load.TestsCores < d.Limits.TargetCores(g.NumCPU)
+	d.BelowTarget = readable && !s.off && d.Load.TestsCores-d.Load.EndedCores < d.Limits.TargetCores(g.NumCPU)
 	if ledgerOK {
 		g.journalLedger(s, records)
 	}
@@ -808,7 +823,7 @@ func (g *Governor) journalDecision(s *governing, d Decision, began time.Time) {
 	e := JournalEntry{
 		At: began, Kind: EntryDecided, Cause: d.Cause, Took: g.Now().Sub(began),
 		Measured: d.Measured, HostCores: d.Load.HostCores, TestsCores: d.Load.TestsCores, RampCores: d.Load.RampCores,
-		Limits: d.Limits.Name(), TargetCores: d.Limits.TargetCores(g.NumCPU), CeilingCores: d.Limits.CeilingCores(g.NumCPU),
+		EndedCores: d.Load.EndedCores, Limits: d.Limits.Name(), TargetCores: d.Limits.TargetCores(g.NumCPU), CeilingCores: d.Limits.CeilingCores(g.NumCPU),
 		Waiting: d.Waiters, Held: d.Held, HeldUnits: d.HeldUnits, BelowTarget: d.BelowTarget,
 	}
 	if d.Admit {
@@ -829,6 +844,34 @@ func startedKey(r UnitRecord) string {
 		return r.Tag
 	}
 	return r.Unit
+}
+
+// endedCores is what the averaged reads still hold of units nothing runs any
+// more.
+//
+// A UNIT THAT ENDED STOPS COUNTING AT THE NEXT READ. Its use stays in the
+// averaged reads for AverageTicks of them, so the capacity it freed was held
+// back from the next unit until they passed (2026-12-22: in a 289s gate, 51 of
+// the 57 seconds units were held on the ramp fell within 3s of a unit's end).
+//
+// IT TAKES OFF ONLY WHAT NOBODY CAN BE USING. A tag counts as ended once a read
+// found no process of it: never by its ledger record going, since a killed run's
+// records go at once while its units' processes run on, and a process may
+// outlive its unit.
+func (s *governing) endedCores() float64 {
+	if len(s.tests) == 0 {
+		return 0
+	}
+	total := 0.0
+	for tag, rates := range s.units {
+		if s.alive[tag] {
+			continue
+		}
+		for _, rate := range rates {
+			total += rate
+		}
+	}
+	return max(0, total/float64(len(s.tests)))
 }
 
 // journalLedger journals every started unit RECORDS holds that the last
@@ -867,7 +910,8 @@ func (g *Governor) journalEntry(s *governing, entry JournalEntry) {
 	g.recovered(s, "journal")
 }
 
-// load is the load a decision counts: the averaged reads, every unit that
+// load is the load a decision counts: the averaged reads, what they still hold
+// of units that ended, every unit that
 // started within RampWindow at what its expected cores exceed its own
 // measured use by, and every held seat no record accounts for that was taken
 // within RampWindow at DefaultCoresPerSlot.
@@ -881,7 +925,7 @@ func (g *Governor) journalEntry(s *governing, entry JournalEntry) {
 // excess is added. A record with no tag (an earlier testrun's) measures
 // nothing of its own, so it counts at its whole expected cores, as before.
 func (g *Governor) load(s *governing, records []UnitRecord, testSeats int, atRead bool) Load {
-	l := Load{HostCores: mean(s.host), TestsCores: max(0, mean(s.tests))}
+	l := Load{HostCores: mean(s.host), TestsCores: max(0, mean(s.tests)), EndedCores: s.endedCores()}
 	now := g.Now()
 	recorded := 0
 	for _, r := range records {

@@ -2,9 +2,7 @@ package daemonrules
 
 import (
 	"go/ast"
-	"go/parser"
 	"go/token"
-	"os"
 	"path/filepath"
 	"reflect"
 	"sort"
@@ -113,10 +111,9 @@ func sinkCalls(files []*ast.File) map[string]bool {
 func TestEverySinkMethodHasAWatcherCaller(t *testing.T) {
 	sourcescan.InPackage(t, internalSessionwatcherDir)
 	// Arrange.
-	fset := token.NewFileSet()
 	var files []*ast.File
 	for _, src := range sourcescan.Production(t, internalSessionwatcherDir) {
-		parsed, err := parser.ParseFile(fset, src.Name, src.Source, 0)
+		parsed, err := src.Parse()
 		if err != nil {
 			t.Fatalf("parse %s: %v", src.Name, err)
 		}
@@ -181,7 +178,7 @@ func TestEveryViewFindsASubagentNewToTheSetThroughAgentsNewSince(t *testing.T) {
 func TestTheWatchersLatchesShareOneWait(t *testing.T) {
 	sourcescan.InPackage(t, internalSessionwatcherDir)
 	// Arrange.
-	source, err := os.ReadFile("await.go")
+	source, err := repofiles.ReadFile("await.go")
 	if err != nil {
 		t.Fatalf("read await.go: %v", err)
 	}
@@ -210,7 +207,7 @@ func TestFreenessEdgeAssertionsGoThroughTheHarnessHelpers(t *testing.T) {
 	// Act.
 	var outside []string
 	for _, file := range files {
-		body, err := os.ReadFile(file)
+		body, err := repofiles.ReadFile(file)
 		if err != nil {
 			t.Fatalf("read %s: %v", file, err)
 		}

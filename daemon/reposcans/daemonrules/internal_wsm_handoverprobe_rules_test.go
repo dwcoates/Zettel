@@ -306,7 +306,7 @@ func TestEveryCorpusAreaRegistersThroughTheFrame(t *testing.T) {
 		if strings.HasSuffix(area, "_test.go") {
 			continue
 		}
-		source, err := os.ReadFile(area)
+		source, err := repofiles.ReadFile(area)
 		if err != nil {
 			t.Fatal(err)
 		}

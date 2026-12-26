@@ -60,6 +60,30 @@ func TestOutputAndCombined(t *testing.T) {
 		{name: "stdout of a passing command", run: Output, call: func(*testing.T) Call { return helperCall("pass") }, want: "listed\n"},
 		{name: "both streams of a passing command", run: Combined, call: func(*testing.T) Call { return helperCall("pass") }, want: "listed\n"},
 		{
+			name: "a command reads its standard input",
+			run:  Output,
+			call: func(*testing.T) Call {
+				return Call{What: "echo the things", Limit: ample, Name: "/bin/cat", Stdin: []byte("a\x00b")}
+			},
+			want: "a\x00b",
+		},
+		{
+			name: "an exit status that is an answer is no failure",
+			run:  Output,
+			call: func(*testing.T) Call {
+				return Call{What: "match the things", Limit: ample, Name: "/bin/sh", Args: []string{"-c", "echo none; exit 1"}, Answers: []int{1}}
+			},
+			want: "none\n",
+		},
+		{
+			name: "any other exit status still is",
+			run:  Output,
+			call: func(*testing.T) Call {
+				return Call{What: "match the things", Limit: ample, Name: "/bin/sh", Args: []string{"-c", "exit 2"}, Answers: []int{1}}
+			},
+			wantErr: []string{"match the things", "exit status 2"},
+		},
+		{
 			name:    "a failing command names its operation, itself, its directory, its status and its stderr",
 			run:     Output,
 			call:    func(*testing.T) Call { return helperCall("fail") },

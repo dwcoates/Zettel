@@ -115,7 +115,7 @@ Owner rule, 2026-10-14. A table test runs the cases that reach distinct behavior
   - `bin/`, `log/`, `sock/`, `run/`, `store/`, `metrics/` and `profiles/` are the services'.
 - The daemon sets `ZETTEL_HOME` for every process it starts, so a session's shell always has it.
 - `proto/vocab/home.json` is the contract, and each runtime has ONE resolver asserted against it: `zettelhome` (Go), `home.ts`, `lib-home.sh`, `home.el`, `Home.swift`. A manifest writes `{zettel}`, `{state}` and `{metrics-port}`.
-  - No other file spells a default path, which `bin/test-lib-home.sh` scans for.
+  - No other file spells a default path, which `daemon/reposcans/checkoutscans` (`homepaths_test.go`) scans for.
 - The macOS default holds a space, so every shell expansion of a path is quoted.
 
 ### An install in a home of its own stands beside the default one
@@ -204,9 +204,10 @@ How each kind of entry point routes through it:
 - The live runtime and the deploy builds (the daemon's deploy, `build-frontend.sh`,
   the services `bin/requirements.sh` renders, the non-test `lisp/*.el`, npm `build`/`dev`) are NEVER demoted.
 
-`bin/test-background.sh` (the `background-harness` suite) scans the repository
-and fails on any entry point that bypasses the helper, and on any live-runtime
-or deploy path that references it.
+`daemon/reposcans/checkoutscans` (`background_test.go`, in the `repo-scans`
+suite) scans the repository and fails on any entry point that bypasses the
+helper, and on any live-runtime or deploy path that references it. The helper's
+own cases are `bin/test-background.sh` (the `background-harness` suite).
 
 ### Never load the machine to reproduce a flake (owner ruling, 2026-10-06)
 
@@ -297,8 +298,13 @@ the owner's live runtime, input handling and apps. A host too small to budget on
 the run against EWMA unit timings in
 `$ZETTEL_HOME/test-history.<conditions>.json` (one history per set of
 run conditions, e.g. `ramdisk-io-default`, so timings taken at another I/O
-tier never feed this one's plan), then assigns the longest remaining
-dependency chain first. Parallelism belongs to this scheduler:
+tier never feed this one's plan), then starts first the unit with the most
+behind it: the longest remaining dependency chain, or all the work it unlocks
+spread over the slots, whichever is longer (`sched.Queue`). It plans on the seats open to the tests as the run
+starts (`cores.Plan.OpenSeats`: fewer while the user has the CPU governor
+off), costs a chunk that overlaps its tests at their span, never their sum
+(`sched.Span`; its time limit stays sized from the sum), and keeps a module build's or vet's time by how many packages
+it covers (`plan.HistoryKey`). Parallelism belongs to this scheduler:
 
 - every Go package is compiled once and split by top-level test; the go
   command carries `-p=1`, `-trimpath`, `-gcflags=all=-dwarf=false` (`gobuild.NoDWARF`) and `GODEBUG=goindex=0`, every process carries `GOMAXPROCS=2`, and
@@ -379,16 +385,39 @@ unit".
   package's manifests, and an integration file's also the graphs of what its
   integration build compiles the bundle it spawns from (the roster's
   `IntegrationEntries`), since its own imports never reach that code; an ERT file, the helpers and the modules `lisp/loader.el`
-  loads, and what the file loads (`ertloads.go`); a script suite's script.
-  Every unit adds the runner's own code, but for `testrun/roster`, and what
-  its suite's `Reuse` declares (`Inputs` for every unit, `Units["<unit>"]`
-  for one). Its roster facts are its own suite's whole entry
-  (`reuse.suiteFacts`), so editing one suite's entry reruns only that
-  suite's units. Its toolchain (each tool
+  loads, what the file loads, and the generated Go files it reads as text
+  (`ertloads.go`); a script suite's script.
+  Every unit adds what its suite's `Reuse` declares (`Inputs` for every unit,
+  `Units["<unit>"]` for one). Its toolchain (each tool
   the suites run, by resolved path and version) and environment complete it. No checkout
   path, branch, commit or workspace enters a key: the same bytes key the same
   in any worktree, on any branch, in any queue order, so a unit one workspace
   passed is reused by every other on the host.
+- **The runner and the roster key a unit only through what they do to it.**
+  - The code that runs in the unit: the package of each `testrun` subcommand
+    its command line, or that of a unit it waits for, names
+    (`testrun/internal/unitcmd`, `reuse.runnerCode`), and the confinement.
+  - The code that starts its process and reads how it ended
+    (`testrun/internal/unitproc`), reads its report
+    (`testrun/internal/unitout`) and judges it (`testrun/internal/verdict`). A
+    new rule about any of the three goes there: written elsewhere, such as in
+    `suites` where a unit is given its readers, it leaves the passes given
+    without it standing.
+  - The command lines themselves (`suites.Invocation`), spelled with the run's
+    directories and the planner's choices left out, so the same unit reads the
+    same in every run, checkout and plan. Each names the reports the unit is held
+    to and every test the plan found in it, so a unit whose missed test is
+    found runs again. A batch's files are left out, since each is keyed alone.
+  - So an edit to the runner's planning, ordering, timing or reporting, to
+    another unit's declaration, or to a batch's size reruns nothing. A new
+    subcommand that runs in a unit goes in `unitcmd.Commands`; one missing
+    there fails the plan.
+- **Every suite is built before any is decided** (`cli.Run`,
+  `reuse.Runner.StartDeciding`). A build installs packages and lists tests, so
+  it changes the checkout; once all have ended, the runner reads what git
+  ignores and starts the one cache every unit is keyed through
+  (`reuse.HashCache`). The re-key after the run has a cache of its own, so it
+  reads every input afresh.
 - **The input set is ENFORCED, not trusted.** Every keyed unit runs under
   `testrun confine`: a seatbelt profile that refuses every file read under
   every checkout of the repository except its own input set, in its whole
@@ -398,15 +427,24 @@ unit".
   named in `Reuse.Never` and runs unconfined, never recorded. A run that is
   itself sandboxed cannot confine, so it reuses and records nothing, and says
   so.
+- **A batched vitest file is held to its own inputs too.** The files of one
+  batch share a profile, so the kernel cannot refuse a file a read that only
+  another file of the batch declares. Every worker records what each file
+  reads through `node:fs` (`testrun/vitest/file-reads.mjs`), and a batch that
+  passed with such a read fails, naming the file and the path
+  (`testrun/internal/reuse/batchreads.go`). So does one with no record for a
+  file that ran. It does not see a module being loaded, what a child process
+  reads, or what a module an earlier file of the same worker loaded read as it
+  loaded. An Emacs batch has no such check.
 - **Every keyed unit runs in ONE canonical environment**, whichever process
   started its run (the daemon, from Emacs's env file, or the launchd tests
   service): the runner sets `PATH` itself (below), keeps only the variables a
   test can behave differently on, and keys their values (`HOME`, `PATH`,
   `USER`, `LOGNAME`, `SHELL`, and the `GO*` and `CGO_*` build settings), sets
-  `reuse.canonicalEnv` (`GOENV=off`, so the go env file never changes a build
+  `confine`'s `canonicalEnv` (`GOENV=off`, so the go env file never changes a build
   unseen) over them, and drops everything else, the module-fetch settings
   (`GOPRIVATE`, `GOPROXY`, ...) and the locale and zone included
-  (`testrun/internal/reuse/confine.go`). Before it, every gate whose records
+  (`testrun/internal/confine/confine.go`). Before it, every gate whose records
   a workspace made reran every unit on `@env GOPRIVATE` (2026-11-20). A unit
   rerun because a value differs from its record's logs it at INFO, with both
   values, secrets redacted.
@@ -427,9 +465,23 @@ unit".
     inode, size, modification and change time, and for macOS's `/usr/bin`
     stubs the developer directory's), so a stalled host stops no run on a
     version already known.
+- **What a unit reads of the host beyond those is a declared host fact**
+  (`Reuse.HostFacts`, `testrun/internal/reuse/hostfacts.go`): a command of the
+  checkout whose output's digest is part of the unit's key, asked again before
+  its pass is recorded. The checkout's personal-value scan declares the
+  machine's own values, and `background-harness` the CPU clamp it runs under.
+- **Generated protobuf code is keyed by the symbols the generated files hold**
+  (`reuse.ReadBindings`), each file's own descriptor and never `proto/src`: a
+  unit is keyed on what it compiles, though the sources were edited and not
+  regenerated. They are read again when a pass is recorded. Swift's generated
+  files and the generated module's `go.mod` hold no descriptor and are keyed by
+  their bytes.
+- **A unit that reads generated protobuf code as text** is keyed on its bytes
+  (`Reuse.BindingBytes`), where every other unit's key holds the symbols its
+  code names, which a hand edit of a generated file need not move.
 - **Every suite declares its inputs**, or a written reason it never can be
   reused (`NeverReused`: a container's daemon reads outside any profile, a
-  harness walks the whole module, a latency measurement). `roster.Check`
+  latency measurement). `roster.Check`
   refuses a suite with neither, at the start of every run and in
   `TestEverySuiteDeclaresItsInputs`.
 - **Each unit's outcome is recorded on its own**, after a re-key: a passed
@@ -590,7 +642,9 @@ overload. This was tried; it is what produced the 253. The CPU governor is
 not that: it averages the last three one-second reads, not a decaying mean,
 and it alone admits units, one decision at a time, costing each just-started
 unit until the reads show it, so no crowd of waiters ever reads the same
-number and starts at once.
+number and starts at once. A unit that ended stops counting at the next read:
+once no process of it is left, what the averaged reads still hold of its use is
+taken off.
 
 Two standing rules follow from the same measurement for direct, focused suite
 runs outside `testrun`:
@@ -1764,7 +1818,9 @@ like an improvement still needs that conversation. Code:
       integration tests hold a child through the real binary;
     - `webapp/`: `webapp`, `webapp-rules`, `webapp-webkit`, `build-frontend-harness`,
       `e2e-kit` (whose scenario matrix reads the webapp layer's areas) and `e2e`;
-    - the module's `bin/`: every `bin/` harness;
+    - the module's `bin/`: every `bin/` harness, which is every suite whose
+      scripts come from there (`roster.Harnesses`, read off each suite's own
+      `Reuse.Scripts`);
   - a change to something several systems share fans out to its consumers and
     the end-to-end suites:
     - `proto/` (the contract and its Go helpers): every suite;
@@ -1779,20 +1835,24 @@ like an improvement still needs that conversation. Code:
     that suite. They, the mock-rule source scan and every rule test of the
     daemon (`daemonrules`) are the `repo-scans` suite (`daemon/reposcans`, its
     own module so no system's reuse key covers the other systems' trees),
-    which a change to any system selects;
+    which a change to any system selects. Its packages are grouped by the
+    trees their scans read, so a landing reruns only those it can affect
+    (`daemon/reposcans/doc.go` says where a new scan goes);
   - the runner itself (`testrun/`, `bin/test-all.sh` and the two report
     scripts it delegates to) runs every suite;
   - the briefs (`prompts/`) run `daemon` and `e2e`: the daemon
     composes every merge and repair prompt from them and its suite pins their
     placeholders;
   - documentation runs nothing: the module's `docs/` and `plans/`, and every
-    Markdown file at the module root, except `metaprompt.md` and its two
+    Markdown file at the module root, except the user guide
+    (`docs/USER-GUIDE.md`), whose Setup table `requirements-manifests-harness`
+    reads, and `metaprompt.md` and its two
     landing sections (`metaprompt-merge-queue.md`, `metaprompt-queue-bypass.md`),
     which the shim's own suite reads back and so run `shim`, `sidecar` and `e2e`;
   - outside the module, the paths a roster harness reads run exactly the
-    suites that read them: the git hooks, the `.claude` scripts and the
-    repository's `bin/` (each one's harness, plus `background-harness`,
-    `worktrees-lib-harness` and `testrun` where they scan it);
+    suites that read them: the git hooks and the `.claude` scripts (every
+    harness whose scripts come from there, plus `repo-scans`, `shellcheck`
+    and `testrun`, which scan them);
   - everything else outside the module is the owner's Doom configuration,
     which no suite exercises, and runs nothing;
   - a path inside the module that matches no rule runs every suite, so a new
@@ -2502,7 +2562,8 @@ who wrote it, and no person's value is a default.
 - `bin/check-personal-values.mjs` fails on any home path, home slug or account email of whoever runs it, anywhere in the module.
   - It also fails, on every machine, on a home directory, an email address or a Slack workspace that is not one of the made-up ones it lists: Zettel is public.
   - Names are checked only when `$CAPTURE_PERSONAL_NAMES` lists them, because a login can be an ordinary word.
-  - `bin/test-check-personal-values.sh` (the `personal-values-harness` suite) covers the check and runs it against the real tree.
+  - `bin/test-check-personal-values.sh` (the `personal-values-harness` suite) covers the check, and `daemon/reposcans/checkoutscans` (`personalvalues_test.go`) runs it over every file git holds.
+  - That scan reads this machine's own values, so its reuse key holds their digest (`Reuse.HostFacts`).
 - `docs/` is checked like any other file. One line is exempt.
   - A skill's `lineage_root:` line is the GNS address it was first published under, and stays as published.
 
@@ -2573,7 +2634,7 @@ plain Emacs, with only the packages Zettel uses.
     It builds a package again when its entry, the commit of a package it needs,
     or the Emacs build changes.
   - `doom/app/zettel/packages.el` pins the same commits for a Doom user;
-    `bin/test-requirements.sh` holds the two equal.
+    `bin/test-requirements-manifests.sh` holds the two equal.
   - A person's own packages stand in `config/packages.json` under the home, in
     the same shape (`docs/USER-GUIDE.md`, "Zettel Emacs").
 - `zettel-env.el` writes the login shell's environment to `env` in the state
@@ -2611,7 +2672,7 @@ manifest, and `bin/requirements.sh` is the one program that reads them.
   - `command`: its program is an installed one, declared by its own `program` entry that installs it (VictoriaMetrics, `victoria-metrics`), and found on a `PATH` the renderer states.
   - `args`, `env` and `log`: its arguments, environment and log files, each `~/` made absolute.
   - `files`: config copied from the module into the cache (`from` module-relative, `to` cache-relative). A copy that differs reads as `outdated`, and install copies it again and restarts the service.
-  - A service lists both platforms; `bin/test-requirements.sh` refuses one left to a single platform.
+  - A service lists both platforms; `bin/test-requirements-manifests.sh` refuses one left to a single platform.
 - **A `sudo_grant` is a passwordless sudo grant only the user can install**, since it needs their password.
   - `command` is an absolute path, `invocations` the argument strings it is run with, and `file` the name of the file under `/etc/sudoers.d/` that grants them.
   - Check parses `sudo -n -l` and never runs the command: an invocation counts only when a `NOPASSWD` grant as root lists it exactly, the bare command, or `ALL`. A listing sudo refuses grants none.
@@ -2647,7 +2708,7 @@ manifest, and `bin/requirements.sh` is the one program that reads them.
 - A change that adds, drops or re-versions anything a machine must provide updates the manifest of the system that needs it, in the same change.
   - Examples are a program a script runs, a minimum version, an environment variable, a launchd service, a skill, or a hook.
   - A person-level value also gets its row in the Setup section of `docs/USER-GUIDE.md` (see the section above).
-- `bin/test-requirements.sh` checks the real manifests against the contract, and that every system manifest is included.
+- `bin/test-requirements-manifests.sh` checks the real manifests against the contract, and `daemon/reposcans/checkoutscans` (`packages_test.go`) that every system manifest is included.
 
 ### A run that finds a manifest inadequate fixes it, generically
 

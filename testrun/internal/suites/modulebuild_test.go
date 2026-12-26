@@ -49,6 +49,19 @@ func builtPackages(sp run.Spec) []string {
 	return sp.Argv[i+1:]
 }
 
+func TestGoBuildSpecSaysHowManyPackagesItBuilds(t *testing.T) {
+	// Arrange
+	b := GoBuild{ID: "m:build", Suite: "m"}
+
+	// Act
+	sp := b.Spec([]string{"a", "b", "c"})
+
+	// Assert
+	if sp.Packages != 3 {
+		t.Fatalf("the build says it covers %d packages, want 3", sp.Packages)
+	}
+}
+
 func TestAModulePlansOneBuildOverEveryPackage(t *testing.T) {
 	// Arrange: two packages with tests and one whose test files hold none.
 	module := moduleFixture(t, map[string]string{
@@ -364,7 +377,9 @@ func TestEveryRosterGoSuitePlansOneBuildPerPass(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	l := Layout{Repo: repo, Work: t.TempDir(), Self: "/testrun"}
+	// The runner's own path is no part of any other, as in a run: "/testrun"
+	// would also be found in the work directory of the suite testrun.
+	l := Layout{Repo: repo, Work: t.TempDir(), Self: filepath.Join(t.TempDir(), "testrun")}
 	for _, s := range roster.Suites {
 		if s.Kind != roster.GoModule && s.Kind != roster.E2E {
 			continue

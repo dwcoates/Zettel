@@ -14,11 +14,11 @@
 package sourcescan
 
 import (
+	"errors"
+	"fmt"
 	"go/ast"
-	"go/parser"
 	"go/token"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -30,10 +30,12 @@ import (
 )
 
 // File is one production source file: its name in the package directory and
-// its contents.
+// its contents, which every scan shares, so none writes to them.
 type File struct {
 	Name   string
 	Source []byte
+	// path is where the file is, for Parse.
+	path string
 }
 
 // Production returns every non-test .go file in the package directory DIR,
@@ -53,11 +55,11 @@ func Production(t testing.TB, dir string) []File {
 		if strings.HasSuffix(name, "_test.go") {
 			continue
 		}
-		source, err := os.ReadFile(name)
+		source, err := repofiles.ReadFile(name)
 		if err != nil {
 			t.Fatalf("sourcescan: read %s: %v", name, err)
 		}
-		files = append(files, File{Name: filepath.Base(name), Source: source})
+		files = append(files, File{Name: filepath.Base(name), Source: source, path: name})
 	}
 	if len(files) == 0 {
 		t.Fatalf("sourcescan: no production .go files in %s", dir)
@@ -141,15 +143,27 @@ func DaemonRoot(t testing.TB) string {
 	if err != nil {
 		t.Fatalf("sourcescan: resolve the package directory: %v", err)
 	}
-	for {
-		if body, err := os.ReadFile(filepath.Join(dir, "go.mod")); err == nil && strings.HasPrefix(string(body), daemonModule) {
-			return dir
+	root, err := daemonRootAbove(dir, repofiles.ReadFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return root
+}
+
+// daemonRootAbove is DaemonRoot from dir, reading each go.mod with read. A
+// directory without a go.mod, or whose go.mod the unit may not read, is not
+// the root; any other failed read is the answer.
+func daemonRootAbove(dir string, read func(string) ([]byte, error)) (string, error) {
+	for at := dir; ; at = filepath.Dir(at) {
+		body, err := read(filepath.Join(at, "go.mod"))
+		switch {
+		case err == nil && strings.HasPrefix(string(body), daemonModule):
+			return at, nil
+		case err != nil && !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, fs.ErrPermission):
+			return "", fmt.Errorf("sourcescan: look for the daemon module above %s: %w", dir, err)
+		case at == filepath.Dir(at):
+			return "", fmt.Errorf("sourcescan: no zettel go.mod above %s", dir)
 		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			t.Fatalf("sourcescan: no zettel go.mod above the package under test")
-		}
-		dir = parent
 	}
 }
 
@@ -164,7 +178,6 @@ func DaemonRoot(t testing.TB) string {
 // that owns the rule, the one place it is allowed to break it.
 func EachDaemonSource(t testing.TB, root string, skip []string, visit func(fset *token.FileSet, file *ast.File)) {
 	t.Helper()
-	fset := token.NewFileSet()
 	err := repofiles.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -182,11 +195,11 @@ func EachDaemonSource(t testing.TB, root string, skip []string, visit func(fset 
 		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return nil
 		}
-		file, err := parser.ParseFile(fset, path, nil, parser.SkipObjectResolution)
+		file, err := ParseFile(path)
 		if err != nil {
 			return err
 		}
-		visit(fset, file)
+		visit(Files(), file)
 		return nil
 	})
 	if err != nil {
@@ -206,17 +219,16 @@ func EachSourceIn(t testing.TB, dir string, withTests bool, visit func(fset *tok
 		t.Fatalf("sourcescan: glob %s: %v", dir, err)
 	}
 	sort.Strings(names)
-	fset := token.NewFileSet()
 	visited := 0
 	for _, name := range names {
 		if !withTests && strings.HasSuffix(name, "_test.go") {
 			continue
 		}
-		file, err := parser.ParseFile(fset, name, nil, parser.SkipObjectResolution)
+		file, err := ParseFile(name)
 		if err != nil {
 			t.Fatalf("sourcescan: parse %s: %v", name, err)
 		}
-		visit(fset, file)
+		visit(Files(), file)
 		visited++
 	}
 	if visited == 0 {
@@ -254,9 +266,8 @@ type StringDecl struct {
 func StringDecls(t testing.TB, dir string) []StringDecl {
 	t.Helper()
 	var out []StringDecl
-	fset := token.NewFileSet()
 	for _, f := range Production(t, dir) {
-		file, err := parser.ParseFile(fset, f.Name, f.Source, parser.SkipObjectResolution)
+		file, err := f.Parse()
 		if err != nil {
 			t.Fatalf("sourcescan: parse %s: %v", f.Name, err)
 		}
@@ -311,4 +322,10 @@ func stringValues(expr ast.Expr) ([]string, bool) {
 		values = append(values, value)
 	}
 	return values, len(values) > 0
+}
+
+// RepoRoot answers the repository's root, which holds the daemon module.
+func RepoRoot(t testing.TB) string {
+	t.Helper()
+	return filepath.Dir(DaemonRoot(t))
 }

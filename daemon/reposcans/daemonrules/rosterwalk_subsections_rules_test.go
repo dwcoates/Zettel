@@ -27,7 +27,7 @@ func TestNoDaemonCodeHandRollsTheSubsectionFilter(t *testing.T) {
 		if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.Contains(path, string(filepath.Separator)+"reposcans"+string(filepath.Separator)) {
 			return nil
 		}
-		body, err := os.ReadFile(path)
+		body, err := repofiles.ReadFile(path)
 		if err != nil {
 			return err
 		}

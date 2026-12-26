@@ -5,7 +5,6 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"reflect"
 	"regexp"
@@ -160,7 +159,7 @@ func TestOnlyHoldForLeaseReadsALeasesHolder(t *testing.T) {
 func TestEveryBounceDecisionAsksTheOneLeaseHold(t *testing.T) {
 	sourcescan.InPackage(t, internalPromptqueueDir)
 	// Arrange
-	src, err := os.ReadFile("bounce.go")
+	src, err := repofiles.ReadFile("bounce.go")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -205,7 +204,7 @@ func TestEveryLedgerARedriveSettlesIsTakenThroughTakeAll(t *testing.T) {
 func TestEveryUnjudgedVerdictIsReadThroughNeverJudged(t *testing.T) {
 	sourcescan.InPackage(t, internalPromptqueueDir)
 	// Arrange
-	body, err := os.ReadFile("classify.go")
+	body, err := repofiles.ReadFile("classify.go")
 	if err != nil {
 		t.Fatalf("read classify.go: %v", err)
 	}
@@ -255,7 +254,7 @@ func TestEveryRecordedRefusalGoesThroughCloseRecorded(t *testing.T) {
 
 	// Act, Assert
 	for _, name := range files {
-		source, err := os.ReadFile(name)
+		source, err := repofiles.ReadFile(name)
 		if err != nil {
 			t.Fatalf("ReadFile %s: %v", name, err)
 		}
@@ -358,7 +357,7 @@ func TestNoProductionCodeClosesATurnOutsideTheDoor(t *testing.T) {
 	if err != nil {
 		t.Fatalf("daemon root: %v", err)
 	}
-	fset := token.NewFileSet()
+	fset := sourcescan.Files()
 	var violations []string
 	scanned := 0
 
@@ -381,7 +380,7 @@ func TestNoProductionCodeClosesATurnOutsideTheDoor(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		file, err := parser.ParseFile(fset, path, nil, 0)
+		file, err := sourcescan.ParseFile(path)
 		if err != nil {
 			return err
 		}
@@ -516,7 +515,7 @@ func TestTurnsAreHandedOverAndRetiredThroughOneHelper(t *testing.T) {
 		if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
 			continue
 		}
-		file, err := parser.ParseFile(token.NewFileSet(), name, nil, 0)
+		file, err := sourcescan.ParseFile(name)
 		if err != nil {
 			t.Fatalf("parse %s: %v", name, err)
 		}
@@ -570,7 +569,7 @@ func TestTheEpochIsComparedOnlyByVerdictStaleLocked(t *testing.T) {
 		if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
 			continue
 		}
-		src, err := os.ReadFile(name)
+		src, err := repofiles.ReadFile(name)
 		if err != nil {
 			t.Fatalf("read %s: %v", name, err)
 		}
@@ -594,10 +593,10 @@ func TestTheEpochIsComparedOnlyByVerdictStaleLocked(t *testing.T) {
 // walks.
 func productionFuncs(t *testing.T) (*token.FileSet, []*ast.FuncDecl) {
 	t.Helper()
-	fset := token.NewFileSet()
+	fset := sourcescan.Files()
 	var funcs []*ast.FuncDecl
 	for _, file := range sourcescan.Production(t, internalPromptqueueDir) {
-		parsed, err := parser.ParseFile(fset, file.Name, file.Source, 0)
+		parsed, err := file.Parse()
 		if err != nil {
 			t.Fatalf("parse %s: %v", file.Name, err)
 		}
@@ -849,12 +848,12 @@ func TestEveryMergeRefusalIsRefuseMergings(t *testing.T) {
 func TestNoSiteHandRollsTheTurnInFlightLookup(t *testing.T) {
 	sourcescan.InPackage(t, internalPromptqueueDir)
 	// Arrange
-	fset := token.NewFileSet()
+	fset := sourcescan.Files()
 	var violations []string
 
 	// Act
 	for _, source := range sourcescan.Production(t, internalPromptqueueDir) {
-		file, err := parser.ParseFile(fset, source.Name, source.Source, 0)
+		file, err := source.Parse()
 		if err != nil {
 			t.Fatalf("ParseFile(%s): %v", source.Name, err)
 		}

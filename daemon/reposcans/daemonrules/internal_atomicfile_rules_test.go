@@ -1,10 +1,10 @@
 package daemonrules
 
 import (
-	"os"
 	"strings"
 	"testing"
 
+	"zettel/daemon/reposcans/internal/repofiles"
 	"zettel/daemon/reposcans/internal/sourcescan"
 )
 
@@ -26,7 +26,7 @@ func TestEverySiteReplacesThroughThisPackage(t *testing.T) {
 	for _, site := range sites {
 		t.Run(site, func(t *testing.T) {
 			// Act.
-			src, err := os.ReadFile(site)
+			src, err := repofiles.ReadFile(site)
 			if err != nil {
 				t.Fatalf("read %s: %v", site, err)
 			}

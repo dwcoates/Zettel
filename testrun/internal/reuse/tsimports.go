@@ -10,8 +10,9 @@ import (
 	"regexp"
 	"sort"
 	"strings"
-	"sync"
 	"syscall"
+
+	"zettel/testrun/internal/confine"
 )
 
 // ImportGraph resolves the local import graph of TypeScript and JavaScript
@@ -25,19 +26,41 @@ import (
 // TypeScript twin of a .js specifier, the extensions, an index file). A
 // specifier it cannot resolve (a string in a comment, a computed path) adds
 // nothing; a file it misses that a test does read is refused by the unit's
-// profile, so the miss fails loudly instead of letting a stale pass through.
+// profile, so the miss fails loudly instead of letting a stale pass through. In
+// a batch the profile holds every member's files, so there it is refused only
+// when no batch-mate reads the file either (batchreads.go).
 // Bare specifiers are packages in node_modules, which the suite declares
 // Generated.
 type ImportGraph struct {
 	repo string
-	mu   sync.Mutex
-	// direct caches each scanned file's resolved local specifiers.
-	direct map[string][]string
+	// scans holds what each scanned file names, and stats what each path a
+	// specifier could name is: the files of a suite share most of their
+	// closures, and reading each again for every test file cost a run half a
+	// minute of CPU (2026-12-23). A graph lives for one derivation, so
+	// neither outlives the checkout it read.
+	scans *memo[string, fileScan]
+	stats *memo[string, pathStat]
+}
+
+// fileScan is what one file's text names.
+type fileScan struct {
+	// imports are its resolved local specifiers.
+	imports []string
+	// trees are the directories it names through `new URL(...,
+	// import.meta.url)` (ReadTrees).
+	trees []string
+}
+
+// pathStat is what a path of the checkout is: whether it exists, and its mode
+// when it does.
+type pathStat struct {
+	exists bool
+	mode   fs.FileMode
 }
 
 // NewImportGraph is a graph over the checkout at repo.
 func NewImportGraph(repo string) *ImportGraph {
-	return &ImportGraph{repo: repo, direct: map[string][]string{}}
+	return &ImportGraph{repo: repo, scans: newMemo[string, fileScan](), stats: newMemo[string, pathStat]()}
 }
 
 // specifierPatterns find the module specifiers a file names.
@@ -130,42 +153,58 @@ func (g *ImportGraph) Closure(entries []string) ([]string, error) {
 // A URL whose specifier names a file is a module Closure placed already,
 // and one that names nothing adds nothing, as a specifier that cannot be
 // resolved does.
+//
+// THE CHECKOUT'S ROOT IS NEVER A TREE. A file naming it (the shim's
+// src/metaprompt.ts, `new URL("../../../..", import.meta.url)`) joins paths
+// onto it and walks nothing: taken as a tree, it made all 16,168 files of the
+// checkout an input of 19 shim units, the integration files, the typecheck
+// and knip among them, so 284 of 286 landings reran them (measured
+// 2026-12-23). What such a file reads under the root is declared in the
+// roster or, for the package's typecheck and knip, derived (addScopeFiles).
 func (g *ImportGraph) ReadTrees(files []string) ([]string, error) {
 	seen := map[string]bool{}
 	for _, f := range files {
 		if !scannedExts[path.Ext(f)] {
 			continue
 		}
-		src, err := os.ReadFile(g.abs(f))
+		scan, err := g.scan(f)
 		if err != nil {
-			return nil, fmt.Errorf("reuse: read %s: %w", f, err)
+			return nil, err
 		}
-		for _, m := range urlSpecifierPattern.FindAllSubmatch(src, -1) {
-			spec := string(m[1])
-			if !strings.HasPrefix(spec, "./") && !strings.HasPrefix(spec, "../") {
-				continue
-			}
-			if i := strings.IndexAny(spec, "?#"); i >= 0 {
-				spec = spec[:i]
-			}
-			dir := path.Join(path.Dir(f), spec)
-			if dir == ".." || strings.HasPrefix(dir, "../") {
-				return nil, fmt.Errorf("reuse: %s names %q, which resolves outside the checkout", f, spec)
-			}
-			ok, err := g.isDir(dir)
-			if err != nil {
-				return nil, err
-			}
-			if ok {
-				seen[dir] = true
-			}
+		for _, d := range scan.trees {
+			seen[d] = true
 		}
 	}
-	out := make([]string, 0, len(seen))
-	for d := range seen {
-		out = append(out, d)
+	return sortedKeys(seen), nil
+}
+
+// urlTrees is every directory src (the file f) names through `new URL(...,
+// import.meta.url)`.
+func (g *ImportGraph) urlTrees(f string, src []byte) ([]string, error) {
+	var out []string
+	for _, m := range urlSpecifierPattern.FindAllSubmatch(src, -1) {
+		spec := string(m[1])
+		if !strings.HasPrefix(spec, "./") && !strings.HasPrefix(spec, "../") {
+			continue
+		}
+		if i := strings.IndexAny(spec, "?#"); i >= 0 {
+			spec = spec[:i]
+		}
+		dir := path.Join(path.Dir(f), spec)
+		if dir == ".." || strings.HasPrefix(dir, "../") {
+			return nil, fmt.Errorf("reuse: %s names %q, which resolves outside the checkout", f, spec)
+		}
+		if dir == "." {
+			continue
+		}
+		ok, err := g.isDir(dir)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			out = append(out, dir)
+		}
 	}
-	sort.Strings(out)
 	return out, nil
 }
 
@@ -175,16 +214,35 @@ func (g *ImportGraph) imports(f string) ([]string, error) {
 	if !scannedExts[path.Ext(f)] {
 		return nil, nil
 	}
-	g.mu.Lock()
-	cached, ok := g.direct[f]
-	g.mu.Unlock()
-	if ok {
-		return cached, nil
-	}
-	src, err := os.ReadFile(g.abs(f))
+	scan, err := g.scan(f)
 	if err != nil {
-		return nil, fmt.Errorf("reuse: read %s: %w", f, err)
+		return nil, err
 	}
+	return scan.imports, nil
+}
+
+// scan reads the script file f once, for all it names.
+func (g *ImportGraph) scan(f string) (fileScan, error) {
+	return g.scans.get(f, func() (fileScan, error) {
+		src, err := os.ReadFile(g.abs(f))
+		if err != nil {
+			return fileScan{}, fmt.Errorf("reuse: read %s: %w", f, err)
+		}
+		imports, err := g.importsOf(f, src)
+		if err != nil {
+			return fileScan{}, err
+		}
+		trees, err := g.urlTrees(f, src)
+		if err != nil {
+			return fileScan{}, err
+		}
+		return fileScan{imports: imports, trees: trees}, nil
+	})
+}
+
+// importsOf is every file src (the file f) names by a local specifier or an
+// import.meta.glob.
+func (g *ImportGraph) importsOf(f string, src []byte) ([]string, error) {
 	var out []string
 	for _, spec := range Specifiers(src) {
 		r, ok, err := g.resolve(path.Dir(f), spec)
@@ -199,11 +257,7 @@ func (g *ImportGraph) imports(f string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	out = append(out, globbed...)
-	g.mu.Lock()
-	g.direct[f] = out
-	g.mu.Unlock()
-	return out, nil
+	return append(out, globbed...), nil
 }
 
 // globCallPattern finds an import.meta.glob call's pattern argument: one
@@ -390,20 +444,26 @@ func (g *ImportGraph) isDir(p string) (bool, error) {
 // path that is absent, or that runs through a file, is simply not there;
 // any other stat failure is an error.
 func (g *ImportGraph) statIs(p string, is func(fs.FileMode) bool) (bool, error) {
-	info, err := os.Stat(g.abs(p))
-	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
-		return false, nil
-	}
+	st, err := g.stats.get(p, func() (pathStat, error) {
+		info, err := os.Stat(g.abs(p))
+		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
+			return pathStat{}, nil
+		}
+		if err != nil {
+			return pathStat{}, fmt.Errorf("reuse: stat %s: %w", p, err)
+		}
+		return pathStat{exists: true, mode: info.Mode()}, nil
+	})
 	if err != nil {
-		return false, fmt.Errorf("reuse: stat %s: %w", p, err)
+		return false, err
 	}
-	return is(info.Mode()), nil
+	return st.exists && is(st.mode), nil
 }
 
 func (g *ImportGraph) abs(p string) string { return filepath.Join(g.repo, filepath.FromSlash(p)) }
 
 // addIfFile places p in set when it is a file of the checkout.
-func (g *ImportGraph) addIfFile(set *InputSet, p string) error {
+func (g *ImportGraph) addIfFile(set *confine.InputSet, p string) error {
 	ok, err := g.isFile(p)
 	if err != nil || !ok {
 		return err
@@ -444,7 +504,7 @@ func (g *ImportGraph) SetupFiles(config string) ([]string, error) {
 					return nil, err
 				}
 				if !ok {
-					return nil, fmt.Errorf("reuse: %s names the setup file %s, which is not a file", c, f)
+					return nil, fmt.Errorf("reuse: %s names the setup file %s, which is not a file: %w", c, f, &MissingInputError{Path: f, Err: fs.ErrNotExist})
 				}
 				out = append(out, f)
 			}

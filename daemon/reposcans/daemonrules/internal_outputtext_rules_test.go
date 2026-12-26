@@ -2,8 +2,6 @@ package daemonrules
 
 import (
 	"go/ast"
-	"go/parser"
-	"go/token"
 	"io/fs"
 	"path/filepath"
 	"strings"
@@ -37,7 +35,7 @@ func TestNoPackageHandRollsItsOwnLastLineOrTail(t *testing.T) {
 		if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return nil
 		}
-		file, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
+		file, err := sourcescan.ParseFile(path)
 		if err != nil {
 			return err
 		}

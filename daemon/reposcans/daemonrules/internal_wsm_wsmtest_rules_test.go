@@ -3,7 +3,6 @@ package daemonrules
 import (
 	"bytes"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -22,7 +21,7 @@ func TestEveryFakeStoreCompletesItsLeadsThroughWsmtest(t *testing.T) {
 	for _, file := range []string{"internal/workspace/fakes_test.go", "internal/server/fakes_test.go", "internal/resolve/sidebar/helpers_test.go", "internal/bringup/visible_test.go"} {
 		t.Run(filepath.Dir(file), func(t *testing.T) {
 			// Arrange
-			src, err := os.ReadFile(filepath.Join(root, file))
+			src, err := repofiles.ReadFile(filepath.Join(root, file))
 			if err != nil {
 				t.Fatalf("read %s: %v", file, err)
 			}
@@ -68,7 +67,7 @@ func TestEveryTestOpensItsStateThroughWsmtest(t *testing.T) {
 		if !strings.HasSuffix(path, ".go") || !strings.HasSuffix(path, "_test.go") && !strings.HasSuffix(filepath.Dir(path), "test") {
 			return nil
 		}
-		src, err := os.ReadFile(path)
+		src, err := repofiles.ReadFile(path)
 		if err != nil {
 			return err
 		}

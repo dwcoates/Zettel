@@ -46,6 +46,8 @@
 #
 # Honored environment (the test's isolation; defaults are the live host):
 #   ZETTEL_BOUNCE_GRACE        seconds each graceful stop is given (default 20)
+#   ZETTEL_BOUNCE_KILL_GRACE   seconds a SIGKILLed process is given to leave
+#                                  (default: the same as ZETTEL_BOUNCE_GRACE)
 #   ZETTEL_STATE_DIR           the state root whose daemon is asked to stand
 #                                  down (default: the daemon's own, state in $ZETTEL_HOME)
 #   ZETTEL_BOUNCE_BUILDER      one executable run in place of the build
@@ -63,8 +65,11 @@ THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$THIS_DIR/.." && pwd)"
 
 GRACE="${ZETTEL_BOUNCE_GRACE:-20}"
+KILL_GRACE="${ZETTEL_BOUNCE_KILL_GRACE:-$GRACE}"
 # shellcheck source=../bin/lib-home.sh
 . "$ROOT/bin/lib-home.sh"
+# shellcheck source=../bin/lib-poll.sh
+. "$ROOT/bin/lib-poll.sh"
 ZETTEL_DIR="$(zettel_home)"
 CACHE_BIN="$ZETTEL_DIR/bin"
 
@@ -143,34 +148,42 @@ alive() {
     return 0
 }
 
-# await_exit NAME PID... -- wait up to the grace period for every given pid to
-# exit, leaving the ones still running in OUTLIVED.
+# none_left PID... -- whether every given pid has exited, leaving the ones
+# still running in OUTLIVED.
+OUTLIVED=""
+none_left() {
+    OUTLIVED="$(alive "$@")"
+    [ -z "$OUTLIVED" ]
+}
+
+# await_gone SECONDS PID... -- wait up to SECONDS for every given pid to exit,
+# leaving the ones still running in OUTLIVED.
 #
 # IT LOOKS EVERY TENTH OF A SECOND, NOT EVERY SECOND. The daemon's stand-down
 # exits in tens of milliseconds, and Emacs starts a fresh daemon about a second
 # after the old one's link goes down; a straggler the old daemon could not
 # stand down is signalled the moment the exit is seen, before that fresh
 # daemon's boot could adopt it.
-OUTLIVED=""
-await_exit() {
-    local name="$1" tenths=0
+await_gone() {
+    local seconds="$1"
     shift
-    while OUTLIVED="$(alive "$@")"; [ -n "$OUTLIVED" ]; do
-        if [ "$tenths" -ge "$((GRACE * 10))" ]; then
-            # shellcheck disable=SC2086
-            log "$name: pid(s) $(echo $OUTLIVED) outlived the ${GRACE}s grace"
-            return 0
-        fi
-        sleep 0.1
-        tenths=$((tenths + 1))
-    done
+    poll_until "$seconds" none_left "$@" || true
+}
+
+# await_exit NAME SECONDS PID... -- await_gone, saying which pids outlived it.
+await_exit() {
+    local name="$1" seconds="$2"
+    shift 2
+    await_gone "$seconds" "$@"
+    # shellcheck disable=SC2086
+    [ -z "$OUTLIVED" ] || log "$name: pid(s) $(echo $OUTLIVED) outlived the ${seconds}s grace"
     return 0
 }
 
 # stop_pids NAME PID... -- SIGTERM every given pid still running, wait up to
 # the grace period, then SIGKILL whatever is left.
 stop_pids() {
-    local name="$1" waited=0 pids left
+    local name="$1" pids left
     shift
     pids="$(alive "$@")"
     if [ -z "$pids" ]; then
@@ -182,24 +195,21 @@ stop_pids() {
     # shellcheck disable=SC2086
     kill -TERM $pids 2>/dev/null || true
     # shellcheck disable=SC2086
-    while left="$(alive $pids)"; [ -n "$left" ]; do
-        if [ "$waited" -ge "$GRACE" ]; then
-            # shellcheck disable=SC2086
-            log "$name: pid(s) $(echo $left) outlived the ${GRACE}s grace; killing"
-            # shellcheck disable=SC2086
-            kill -KILL $left 2>/dev/null || true
-            # A KILLED PROCESS IS GONE ONLY ONCE IT HAS EXITED, which the
-            # kernel finishes after the signal is sent: "stopped" is said only
-            # when every pid has, and a pid that never does fails the bounce.
-            # shellcheck disable=SC2086
-            await_exit "$name" $left
-            # shellcheck disable=SC2086
-            [ -z "$OUTLIVED" ] || die "$name: pid(s) $(echo $OUTLIVED) survived SIGKILL"
-            break
-        fi
-        sleep 1
-        waited=$((waited + 1))
-    done
+    await_gone "$GRACE" $pids
+    if [ -n "$OUTLIVED" ]; then
+        left="$OUTLIVED"
+        # shellcheck disable=SC2086
+        log "$name: pid(s) $(echo $left) outlived the ${GRACE}s grace; killing"
+        # shellcheck disable=SC2086
+        kill -KILL $left 2>/dev/null || true
+        # A KILLED PROCESS IS GONE ONLY ONCE IT HAS EXITED, which the
+        # kernel finishes after the signal is sent: "stopped" is said only
+        # when every pid has, and a pid that never does fails the bounce.
+        # shellcheck disable=SC2086
+        await_exit "$name" "$KILL_GRACE" $left
+        # shellcheck disable=SC2086
+        [ -z "$OUTLIVED" ] || die "$name: pid(s) $(echo $OUTLIVED) survived SIGKILL"
+    fi
     log "$name: stopped"
 }
 
@@ -244,9 +254,9 @@ stand_down_daemon() {
         # of the state root never heard it, so waiting the grace out on it
         # would only delay its signal.
         if [ "${#asked[@]}" -gt 0 ]; then
-            await_exit "daemon" "${asked[@]}"
+            await_exit "daemon" "$GRACE" "${asked[@]}"
         else
-            await_exit "daemon" "${daemons[@]}"
+            await_exit "daemon" "$GRACE" "${daemons[@]}"
         fi
         local left
         left="$(alive "${daemons[@]}")"

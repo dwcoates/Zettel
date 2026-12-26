@@ -64,7 +64,9 @@ import path and a separate TS module.
 **No daemon or webapp source may import `store.v1`.** The producers and the
 store import it freely; it is theirs. `make conversation-isolation` (invariant
 I7) refuses the import at codegen time, in .go, .ts and .proto form, with prose
-deliberately exempt.
+deliberately exempt. The `proto` suite reads the contract alone, so in a merge
+gate `daemon/reposcans/checkoutscans` (`isolation_test.go`) runs the same script
+over every daemon and webapp source git holds.
 
 The store's `seq` is in neither half. A position is the store's addressing, so it
 rides `shim/v1/entry-delivery.proto`, whose `stored`/`live` oneof also
@@ -243,6 +245,9 @@ for the coupling and leaving the refusal to review. Prose is unconstrained:
 comments are stripped before matching, because naming the forbidden package in
 the comments of the code that must not use it is how the invariant is taught, and
 a gate that punished the documentation would be deleted in a week.
+The `proto` suite runs the script with `--contract-only` (I8 alone), so that no
+daemon or webapp change reruns it, and `daemon/reposcans/checkoutscans` runs I7
+with `--sources-from`, over the sources git holds.
 `test-check-conversation-isolation.sh` (run by `make validate`) drives the real
 script against fixture trees in both directions — a gate nobody has watched fail
 is not a gate.

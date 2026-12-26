@@ -30,10 +30,8 @@ clear_live_git_bindings
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT_UNDER_TEST="$THIS_DIR/zettel_workspace_open"
 
-PASS=0
-FAIL=0
-pass() { PASS=$((PASS + 1)); echo "ok   - $1"; }
-fail() { FAIL=$((FAIL + 1)); echo "FAIL - $1"; [ -n "${2:-}" ] && echo "       $2"; }
+# shellcheck source=lib-harness-report.sh
+. "$THIS_DIR/lib-harness-report.sh"
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/zettel-workspace-test.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
@@ -268,6 +266,4 @@ else
     fail "ZETTEL_INCLUDE_UNMANAGED reaches list-workspaces" "$(cat "$WORK/args")"
 fi
 
-echo
-echo "passed: $PASS  failed: $FAIL"
-[ "$FAIL" -eq 0 ]
+harness_finish

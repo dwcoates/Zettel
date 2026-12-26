@@ -42,7 +42,7 @@ import (
 	"time"
 
 	"zettel/testrun/internal/outtail"
-	"zettel/testrun/internal/testtimes"
+	"zettel/testrun/internal/unitout"
 )
 
 // Options is one module build.
@@ -383,7 +383,7 @@ func Check(bin string, out io.Writer) error {
 // plus the signal that killed it. Its standard error goes to stderr as is.
 //
 // IT RUNS THE BINARY RATHER THAN BECOMING IT, so it can stamp each test's
-// start (testtimes.StartLine) as the line announcing it arrives, which the
+// start (unitout.StartLine) as the line announcing it arrives, which the
 // binary itself never says and each test's CPU share is read from
 // (testtimes.AttributeCPU). It is in the unit's process group, so the
 // runner's kill reaches it and the binary alike.
@@ -502,7 +502,7 @@ func StampStarts(in io.Reader, out io.Writer, now func() time.Time) error {
 		line, err := r.ReadString('\n')
 		if line != "" {
 			if m := startAnnounce.FindStringSubmatch(line); m != nil {
-				if _, werr := io.WriteString(out, testtimes.StartLine(now(), m[1])+"\n"); werr != nil {
+				if _, werr := io.WriteString(out, unitout.StartLine(now(), m[1])+"\n"); werr != nil {
 					return werr
 				}
 			}

@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"os/exec"
+	"slices"
 	"strings"
 	"time"
 )
@@ -35,6 +36,11 @@ type Call struct {
 	Env  []string
 	Name string
 	Args []string
+	// Stdin is what the command reads on its standard input; nil is nothing.
+	Stdin []byte
+	// Answers are the exit statuses beside zero that are an answer, not a
+	// failure (grep's 1 for no match).
+	Answers []int
 }
 
 // Output runs c and returns its stdout. A failure names the command line and
@@ -71,11 +77,18 @@ func (c Call) run(stdout, stderr io.Writer, printed *bytes.Buffer) error {
 	cmd := Bounded(ctx, c.Name, c.Args...)
 	cmd.Dir, cmd.Env = c.Dir, c.Env
 	cmd.Stdout, cmd.Stderr = stdout, stderr
+	if c.Stdin != nil {
+		cmd.Stdin = bytes.NewReader(c.Stdin)
+	}
 	err := cmd.Run()
 	line := fmt.Sprintf("%s (in %s)", Line(c.Name, c.Args), c.Dir)
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		silent := Outcome(ctx, l.Bound, c.What, fmt.Sprintf("it is expected within %s", l.Expected), nil, err)
 		return fmt.Errorf("%w\n%s\n%s", silent, line, printed.String())
+	}
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && slices.Contains(c.Answers, exit.ExitCode()) {
+		return nil
 	}
 	if err != nil {
 		return fmt.Errorf("%s: %s: %w\n%s", c.What, line, err, printed.String())

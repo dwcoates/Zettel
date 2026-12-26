@@ -3,7 +3,6 @@ package daemonrules
 import (
 	"go/ast"
 	"go/token"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -177,7 +176,7 @@ func TestTheSourceScansShareOneWalk(t *testing.T) {
 		if name == "sources_test.go" {
 			continue
 		}
-		raw, err := os.ReadFile(name)
+		raw, err := repofiles.ReadFile(name)
 		if err != nil {
 			t.Fatalf("read %s: %v", name, err)
 		}

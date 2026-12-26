@@ -41,6 +41,9 @@ func TestGoVetSpecVetsTheNamedPackages(t *testing.T) {
 	if sp.ID != "m:vet[integration]" || sp.Suite != "m" || sp.Dir != "/mod" || !reflect.DeepEqual(sp.Argv, want) {
 		t.Fatalf("Spec = %+v, want argv %v", sp, want)
 	}
+	if sp.Packages != 2 {
+		t.Fatalf("the vet says it covers %d packages, want 2", sp.Packages)
+	}
 }
 
 func TestGoVetCheckWaitsForTheVetAndReadsItsPackagesVerdict(t *testing.T) {

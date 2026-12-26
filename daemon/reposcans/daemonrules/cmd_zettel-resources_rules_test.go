@@ -1,10 +1,10 @@
 package daemonrules
 
 import (
-	"os"
 	"strings"
 	"testing"
 
+	"zettel/daemon/reposcans/internal/repofiles"
 	"zettel/daemon/reposcans/internal/sourcescan"
 )
 
@@ -17,7 +17,7 @@ const cmdZettelResourcesDir = "cmd/zettel-resources"
 func TestTheWorktreeLockIsNamedThroughItsOneHelper(t *testing.T) {
 	sourcescan.InPackage(t, cmdZettelResourcesDir)
 	// Arrange
-	src, err := os.ReadFile("reaper.go")
+	src, err := repofiles.ReadFile("reaper.go")
 	if err != nil {
 		t.Fatalf("read reaper.go: %v", err)
 	}

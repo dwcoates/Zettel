@@ -2,7 +2,6 @@ package daemonrules
 
 import (
 	"io/fs"
-	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -28,7 +27,7 @@ func TestEverySenderCheckIsCheckSender(t *testing.T) {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return err
 		}
-		raw, err := os.ReadFile(path)
+		raw, err := repofiles.ReadFile(path)
 		if err != nil {
 			return err
 		}
@@ -61,7 +60,7 @@ func TestEveryStoredOriginIsReadByNamed(t *testing.T) {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return err
 		}
-		raw, err := os.ReadFile(path)
+		raw, err := repofiles.ReadFile(path)
 		if err != nil {
 			return err
 		}

@@ -58,6 +58,7 @@
 #   ZETTEL_RUNTIME_EMACS_APP    the Emacs.app bundle to launch
 #   ZETTEL_RUNTIME_QUIT_WAIT    seconds to wait for Emacs to exit (30)
 #   ZETTEL_RUNTIME_LAUNCH_ATTEMPTS  launches tried before giving up (3)
+#   ZETTEL_RUNTIME_LAUNCH_PAUSE     seconds between two launches (1)
 #   ZETTEL_RUNTIME_PGREP        pgrep, to see whether Emacs's process is up
 
 set -euo pipefail
@@ -77,10 +78,14 @@ OPEN="${ZETTEL_RUNTIME_OPEN:-open}"
 EMACS_APP="${ZETTEL_RUNTIME_EMACS_APP:-/Applications/Zettel Emacs.app}"
 QUIT_WAIT="${ZETTEL_RUNTIME_QUIT_WAIT:-30}"
 LAUNCH_ATTEMPTS="${ZETTEL_RUNTIME_LAUNCH_ATTEMPTS:-3}"
+LAUNCH_PAUSE="${ZETTEL_RUNTIME_LAUNCH_PAUSE:-1}"
 PGREP="${ZETTEL_RUNTIME_PGREP:-pgrep}"
 
 say() { printf '[zettel-runtime] %s\n' "$*"; }
 die() { printf '[zettel-runtime] ERROR: %s\n' "$*" >&2; exit 1; }
+
+# shellcheck source=lib-poll.sh
+. "$MODULE_DIR/bin/lib-poll.sh"
 
 usage() { sed -n '2,/^$/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
@@ -97,32 +102,28 @@ unsaved_buffers() {
         | sed -e 's/^"//' -e 's/"$//' -e 's/\\n/\n/g' | sed '/^$/d'
 }
 
+# emacs_quiet answers whether the running Emacs's server has stopped answering,
+# and emacs_process_gone whether its process has left.
+emacs_quiet() { ! emacs_running; }
+emacs_process_gone() { ! emacs_process_up; }
+
 # restart_emacs quits the running Emacs (when one answers) and launches the
 # app again.
 restart_emacs() {
     if emacs_running; then
         say "emacs: quitting"
         "$EMACSCLIENT" --eval '(kill-emacs)' >/dev/null 2>&1 || true
-        local waited=0
-        while emacs_running; do
-            if [ "$waited" -ge "$QUIT_WAIT" ]; then
-                die "emacs did not exit within ${QUIT_WAIT}s; it was not relaunched"
-            fi
-            sleep 1
-            waited=$((waited + 1))
-        done
+        local began="$SECONDS" left
+        poll_until "$QUIT_WAIT" emacs_quiet ||
+            die "emacs did not exit within ${QUIT_WAIT}s; it was not relaunched"
         # THE SERVER GOES QUIET BEFORE THE PROCESS IS GONE. A launch in that
         # gap reaches Launch Services while the old instance is still
         # terminating, and it answers -600: the 2026-10-12 hard bounce's first
         # `open` failed exactly so. The launch waits for the process itself,
         # on the same budget.
-        while emacs_process_up; do
-            if [ "$waited" -ge "$QUIT_WAIT" ]; then
-                die "emacs's process did not leave within ${QUIT_WAIT}s of its server going quiet; it was not relaunched"
-            fi
-            sleep 1
-            waited=$((waited + 1))
-        done
+        left=$((QUIT_WAIT - (SECONDS - began)))
+        poll_until "$left" emacs_process_gone ||
+            die "emacs's process did not leave within ${QUIT_WAIT}s of its server going quiet; it was not relaunched"
         say "emacs: exited"
     else
         say "emacs: not running"
@@ -142,7 +143,7 @@ restart_emacs() {
             die "emacs could not be launched after $attempt attempts"
         fi
         attempt=$((attempt + 1))
-        sleep 1
+        sleep "$LAUNCH_PAUSE"
         say "emacs: launching again (attempt $attempt)"
     done
 }

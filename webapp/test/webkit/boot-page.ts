@@ -7,18 +7,14 @@
  * `window[global]`. An error the page throws while it boots fails the boot,
  * loudly, rather than leaving a suite to measure a page that never mounted.
  */
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import type { Browser, Page } from "playwright-core";
 import { bundlePage } from "./bundle";
 import { pageStylesheet } from "./stylesheets";
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-
-/** The page module ENTRY (beside this file) bundled as NAME, and the real stylesheet. */
-export async function pageAssets(entry: string, name: string): Promise<{ script: string; css: string }> {
+/** The page module ENTRY bundled as NAME, and the real stylesheet. */
+export async function pageAssets(entry: URL, name: string): Promise<{ script: string; css: string }> {
   const [script, css] = await Promise.all([
-    bundlePage(path.join(here, entry), name),
+    bundlePage(entry, name),
     pageStylesheet(),
   ]);
   return { script, css };

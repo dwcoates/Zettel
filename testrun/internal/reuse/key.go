@@ -1,6 +1,7 @@
 package reuse
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -9,20 +10,25 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
-	"sync"
 	"syscall"
+
+	"zettel/testrun/internal/confine"
 )
 
 // KeyVersion is part of every key. Changing what a key covers, or how it is
 // spelled, bumps it, so no record made under the old meaning is ever reused.
-const KeyVersion = "reuse-key-v4"
+const KeyVersion = "reuse-key-v6"
 
 // Facts are the non-file inputs of a suite: everything besides the checkout
 // that decides what its tests observe.
 type Facts struct {
-	// Suite describes the suite's roster entry: how it is built and run.
+	// Suite describes the unit within its suite: its name and how it runs
+	// (unitDesc).
 	Suite string
 	// Toolchain names each tool the suite is built and run with, with the
 	// file it resolves to and its version (hostTools), and the OS and
@@ -33,6 +39,12 @@ type Facts struct {
 	// values name this run's own directories, are absent: their value is not
 	// something a test can depend on, only where it puts things.
 	Env map[string]string
+	// Host is each host fact the unit declares (roster.HostFact) and the
+	// digest of its answer.
+	Host map[string]string
+	// BindingBytes keys the generated protobuf code by its bytes rather than
+	// its symbols (roster.Reuse.BindingBytes).
+	BindingBytes bool
 }
 
 // Manifest is a key's itemized content: one digest per hashed entry
@@ -58,16 +70,27 @@ func (k Key) Short() string {
 // that does not exist is an error (MissingInputError): a declared input that
 // is not there is a roster that has drifted from the tree, never something to
 // hash around.
-func ComputeKey(repo string, set *InputSet, facts Facts) (Key, error) {
+func ComputeKey(repo string, set *confine.InputSet, facts Facts) (Key, error) {
 	return ComputeKeyCached(repo, set, facts, KeyEnv{})
 }
 
-// ComputeKeyCached is ComputeKey reading each file's digest through cache
-// (nil reads every file): the units of one run share most of their inputs,
-// and hashing each shared file once per unit cost a run seconds.
-func ComputeKeyCached(repo string, set *InputSet, facts Facts, env KeyEnv) (Key, error) {
-	if err := set.Overlap(); err != nil {
+// ComputeKeyCached is ComputeKey reading the checkout through env's cache (nil
+// reads all of it): the units of one run share most of their inputs, and
+// reading each shared one once per unit cost a run most of a minute
+// (HashCache).
+func ComputeKeyCached(repo string, set *confine.InputSet, facts Facts, env KeyEnv) (Key, error) {
+	m, err := fullManifest(repo, set, facts, env)
+	if err != nil {
 		return Key{}, err
+	}
+	return Key{Digest: m.digest(), Manifest: m.compact()}, nil
+}
+
+// fullManifest is the manifest of a key before it is digested and compacted,
+// every value whole.
+func fullManifest(repo string, set *confine.InputSet, facts Facts, env KeyEnv) (Manifest, error) {
+	if err := set.Overlap(); err != nil {
+		return nil, err
 	}
 	m := Manifest{}
 	m["@suite"] = facts.Suite
@@ -77,31 +100,45 @@ func ComputeKeyCached(repo string, set *InputSet, facts Facts, env KeyEnv) (Key,
 	for name, v := range facts.Env {
 		m[envEntryPrefix+name] = v
 	}
-	h := hasher{repo: repo, generated: set.Generated(), ignored: env.Ignored, bindings: env.Bindings, m: m, cache: env.Cache, use: &bindingUse{named: map[int]bool{}}}
+	for name, v := range facts.Host {
+		m[hostEntryPrefix+name] = v
+	}
+	if env.Cache != nil {
+		env.Cache.bind(repo, env)
+	}
+	if facts.BindingBytes {
+		env.Bindings = nil
+	}
+	h := hasher{repo: repo, generated: set.Generated(), ignored: env.Ignored, bindings: env.Bindings, m: m, cache: env.Cache, use: newBindingUse()}
 	for _, p := range set.Files() {
-		if err := h.file(p); err != nil {
-			return Key{}, err
+		if err := h.place(placedFile, p, hasher.file); err != nil {
+			return nil, err
+		}
+	}
+	for _, p := range set.Texts() {
+		if err := h.place(placedText, p, hasher.text); err != nil {
+			return nil, err
 		}
 	}
 	for _, p := range set.Dirs() {
-		if err := h.listing(p); err != nil {
-			return Key{}, err
+		if err := h.place(placedListing, p, hasher.listing); err != nil {
+			return nil, err
 		}
 	}
 	for _, p := range set.FlatDirs() {
-		if err := h.flat(p); err != nil {
-			return Key{}, err
+		if err := h.place(placedFlat, p, hasher.flat); err != nil {
+			return nil, err
 		}
 	}
 	for _, p := range set.Trees() {
-		if err := h.tree(p); err != nil {
-			return Key{}, err
+		if err := h.place(placedTree, p, hasher.tree); err != nil {
+			return nil, err
 		}
 	}
 	if err := h.addBindings(); err != nil {
-		return Key{}, err
+		return nil, err
 	}
-	return Key{Digest: m.digest(), Manifest: m.compact()}, nil
+	return m, nil
 }
 
 // compactValueLen is how many hex digits of an entry's value a stored
@@ -116,7 +153,7 @@ func (m Manifest) compact() Manifest {
 	out := make(Manifest, len(m))
 	for name, v := range m {
 		sum := sha256.Sum256([]byte(v))
-		out[name] = hex.EncodeToString(sum[:])[:compactValueLen]
+		out[name] = hex.EncodeToString(sum[:compactValueLen/2])
 	}
 	return out
 }
@@ -127,12 +164,20 @@ func (m Manifest) digest() string {
 	for name := range m {
 		names = append(names, name)
 	}
-	sort.Strings(names)
+	slices.Sort(names)
 	sum := sha256.New()
-	fmt.Fprintf(sum, "%s\n", KeyVersion)
+	line := append([]byte(KeyVersion), '\n')
+	sum.Write(line)
 	for _, name := range names {
-		// Lengths first, so no choice of names and values can collide.
-		fmt.Fprintf(sum, "%d:%s=%d:%s\n", len(name), name, len(m[name]), m[name])
+		// Lengths first, so no choice of names and values can collide. Each
+		// line is "<len>:<name>=<len>:<value>", appended by hand: a run
+		// digests millions of them.
+		v := m[name]
+		line = strconv.AppendInt(line[:0], int64(len(name)), 10)
+		line = append(append(append(line, ':'), name...), '=')
+		line = strconv.AppendInt(line, int64(len(v)), 10)
+		line = append(append(append(line, ':'), v...), '\n')
+		sum.Write(line)
 	}
 	return hex.EncodeToString(sum.Sum(nil))
 }
@@ -169,29 +214,30 @@ type hasher struct {
 	cache    *HashCache
 }
 
-// HashCache holds the digests of the files one phase of a run has read,
-// each under the file's identity when it was read (its size, modification
-// time, mode and inode), so a file that changed is read again. One cache
-// lives for one phase: the decision's keys, or the re-keys after the run,
-// never both, so a re-key reads every input afresh.
-type HashCache struct {
-	mu sync.Mutex
-	m  map[string]cachedDigest
-}
-
+// cachedDigest is what a HashCache holds of one file's content, under the
+// file's identity when it was read (fileIdentity). Each part says for itself
+// whether it was read, since any of them may be the first asked for;
+// cachedRead is the one reader and writer of them.
 type cachedDigest struct {
-	id     string
-	digest string
+	id string
+	// digest, once read (digested), is the hash of the file's bytes.
+	digest   string
+	digested bool
 	// named, once read (namedRead), is the bindings' symbols the file names.
 	named     namedSymbols
 	namedRead bool
-	// generators, once read, is a generated file's generator lines.
+	// code, once read (coded), is the hash of a Go file's lines that are no
+	// comment (hasher.connect).
+	code  string
+	coded bool
+	// generators, once read, is what a generated file says of its generator
+	// (generatorsOf).
 	generators     []string
 	generatorsRead bool
 }
 
 // KeyEnv is what a key is computed with beyond its set and facts: the
-// phase's digest cache (nil reads every file), what git ignores, and the
+// phase's cache (nil reads every file), what git ignores, and the
 // generated protobuf code's symbols (nil hashes generated code by its
 // bytes).
 type KeyEnv struct {
@@ -199,9 +245,6 @@ type KeyEnv struct {
 	Ignored  Ignored
 	Bindings *Bindings
 }
-
-// NewHashCache is an empty cache.
-func NewHashCache() *HashCache { return &HashCache{m: map[string]cachedDigest{}} }
 
 // fileIdentity is what a cached digest is held under.
 func fileIdentity(info fs.FileInfo) string {
@@ -213,28 +256,15 @@ func fileIdentity(info fs.FileInfo) string {
 }
 
 // digest is the file p's content digest, through the cache when there is one.
+// An entry another reading of p made (its named symbols, its generator lines)
+// holds no digest yet, and is never one of an empty file.
 func (h hasher) digest(p string, info fs.FileInfo) (string, error) {
-	id := fileIdentity(info)
-	if h.cache != nil {
-		h.cache.mu.Lock()
-		c, ok := h.cache.m[p]
-		h.cache.mu.Unlock()
-		if ok && c.id == id {
-			return c.digest, nil
-		}
-	}
-	data, err := os.ReadFile(h.abs(p))
-	if err != nil {
-		return "", fmt.Errorf("reuse: read %s: %w", p, err)
-	}
-	sum := sha256.Sum256(data)
-	d := hex.EncodeToString(sum[:])
-	if h.cache != nil {
-		h.cache.mu.Lock()
-		h.cache.m[p] = cachedDigest{id: id, digest: d}
-		h.cache.mu.Unlock()
-	}
-	return d, nil
+	return cachedRead(h, p, info, func(c *cachedDigest) (string, bool) { return c.digest, c.digested },
+		func(c *cachedDigest, v string) { c.digest, c.digested = v, true },
+		func(data []byte) string {
+			sum := sha256.Sum256(data)
+			return hex.EncodeToString(sum[:])
+		})
 }
 
 func (h hasher) abs(p string) string { return filepath.Join(h.repo, filepath.FromSlash(p)) }
@@ -259,6 +289,18 @@ func (e *MissingInputError) Error() string {
 
 func (e *MissingInputError) Unwrap() error { return e.Err }
 
+func (e *MissingInputError) suiteDefect() {}
+
+// FailsItsSuiteAlone reports whether err, met while a suite was decided, is a
+// defect of what that suite declares or reads (MissingInputError,
+// HostFactError, UnreadableBindingError). Such a suite fails as one that will
+// not build does, and the rest of the run goes on; any other error is the
+// runner's own, and stops the run.
+func FailsItsSuiteAlone(err error) bool {
+	var defect interface{ suiteDefect() }
+	return errors.As(err, &defect)
+}
+
 // placedErr is the error reading the placed path p failed with: a
 // MissingInputError when p does not exist, else err wrapped as what (a verb
 // phrase such as "input" or "list").
@@ -270,7 +312,7 @@ func placedErr(what, p string, err error) error {
 }
 
 func (h hasher) file(p string) error {
-	info, err := os.Lstat(h.abs(p))
+	info, err := h.lstat(p)
 	if err != nil {
 		return placedErr("input", p, err)
 	}
@@ -290,20 +332,71 @@ func (h hasher) entry(p string, info fs.FileInfo) error {
 		// GENERATED CODE IS READ BY ITS SYMBOLS (addBindings), never by its
 		// bytes.
 		h.use.bound = append(h.use.bound, p)
+		if strings.HasSuffix(p, connectSuffix) {
+			return h.connect(p, info)
+		}
 	case info.Mode().IsRegular():
-		d, err := h.digest(p, info)
-		if err != nil {
+		if err := h.bytes(p, info); err != nil {
 			return err
 		}
-		if err := h.noteNamed(p, info); err != nil {
-			return err
-		}
-		// The executable bit is part of what a test can observe.
-		h.m[p] = fmt.Sprintf("file %s %o", d, info.Mode().Perm()&0o111)
+		return h.noteNamed(p, info)
 	default:
 		return fmt.Errorf("reuse: input %s is neither a regular file nor a link (%s)", p, info.Mode())
 	}
 	return nil
+}
+
+// bytes hashes the regular file p by its contents.
+func (h hasher) bytes(p string, info fs.FileInfo) error {
+	d, err := h.digest(p, info)
+	if err != nil {
+		return err
+	}
+	// The executable bit is part of what a test can observe.
+	h.m[p] = fmt.Sprintf("file %s %o", d, info.Mode().Perm()&0o111)
+	return nil
+}
+
+// connect hashes a service's generated client and handler by their code, its
+// comments left out. Its symbols are its .proto's, but it states no generator
+// version (generatorsOf), so nothing else would tell another generator's code
+// from this one's. Whatever imports it names its service, so a unit it moves is
+// one the service's own change moves already.
+func (h hasher) connect(p string, info fs.FileInfo) error {
+	code, err := cachedRead(h, p, info, func(c *cachedDigest) (string, bool) { return c.code, c.coded },
+		func(c *cachedDigest, v string) { c.code, c.coded = v, true },
+		func(data []byte) string {
+			sum := sha256.New()
+			for line := range bytes.Lines(data) {
+				if !lineComment.Match(line) {
+					sum.Write(line)
+				}
+			}
+			return hex.EncodeToString(sum.Sum(nil))
+		})
+	if err != nil {
+		return err
+	}
+	h.m[p] = "code " + code
+	return nil
+}
+
+// lineComment is a whole-line Go comment. A directive (//go:build) has no space
+// after its slashes, and is code.
+var lineComment = regexp.MustCompile(`^\s*//(\s|$)`)
+
+// text hashes a file the suite reads as text (confine.InputSet.AddText): by its
+// bytes, generated or not, and naming no symbol, since it is data to the
+// suite and no code of its own.
+func (h hasher) text(p string) error {
+	info, err := h.lstat(p)
+	if err != nil {
+		return placedErr("input", p, err)
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("reuse: input %s, read as text, is no regular file (%s)", p, info.Mode())
+	}
+	return h.bytes(p, info)
 }
 
 // listing hashes the names in directory p, each with its kind.
@@ -314,13 +407,13 @@ func (h hasher) entry(p string, info fs.FileInfo) error {
 // moment a run first creates it. Nor is vite's transient bundle of a config
 // (isConfigBundle), for the same reason.
 func (h hasher) listing(p string) error {
-	entries, err := os.ReadDir(h.abs(p))
+	entries, err := h.readDir(p)
 	if err != nil {
 		return placedErr("list", p, err)
 	}
 	names := make([]string, 0, len(entries))
 	for _, e := range entries {
-		if h.skipped(path.Join(p, e.Name())) || isConfigBundle(e.Name()) {
+		if h.skipped(path.Join(p, e.Name())) || confine.IsConfigBundle(e.Name()) {
 			continue
 		}
 		kind := "f"
@@ -348,7 +441,7 @@ func (h hasher) skipped(rel string) bool {
 // the set's generated subtrees.
 func (h hasher) isGenerated(rel string) bool {
 	for _, g := range h.generated {
-		if under(rel, g) {
+		if confine.Under(rel, g) {
 			return true
 		}
 	}
@@ -360,7 +453,7 @@ func (h hasher) flat(p string) error {
 	if err := h.listing(p); err != nil {
 		return err
 	}
-	entries, err := os.ReadDir(h.abs(p))
+	entries, err := h.readDir(p)
 	if err != nil {
 		return fmt.Errorf("reuse: list %s: %w", p, err)
 	}
@@ -368,7 +461,7 @@ func (h hasher) flat(p string) error {
 		if e.IsDir() {
 			continue
 		}
-		info, err := e.Info()
+		info, err := h.lstat(p + "/" + e.Name())
 		if err != nil {
 			return fmt.Errorf("reuse: stat %s/%s: %w", p, e.Name(), err)
 		}
@@ -381,35 +474,47 @@ func (h hasher) flat(p string) error {
 
 // tree hashes every entry beneath p, skipping the generated subtrees in it.
 func (h hasher) tree(p string) error {
-	info, err := os.Lstat(h.abs(p))
+	info, err := h.lstat(p)
 	if err != nil {
 		return placedErr("input tree", p, err)
 	}
 	if !info.IsDir() {
 		return fmt.Errorf("reuse: input tree %s is not a directory", p)
 	}
-	return filepath.WalkDir(h.abs(p), func(abs string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return fmt.Errorf("reuse: walk %s: %w", abs, err)
-		}
-		rel, err := filepath.Rel(h.repo, abs)
-		if err != nil {
-			return fmt.Errorf("reuse: place %s under %s: %w", abs, h.repo, err)
-		}
-		rel = filepath.ToSlash(rel)
+	if h.skipped(p) {
+		return nil
+	}
+	return h.walk(p)
+}
+
+// walk hashes directory p's listing and every entry beneath it that is not
+// skipped.
+func (h hasher) walk(p string) error {
+	if err := h.listing(p); err != nil {
+		return err
+	}
+	entries, err := h.readDir(p)
+	if err != nil {
+		return fmt.Errorf("reuse: walk %s: %w", h.abs(p), err)
+	}
+	for _, e := range entries {
+		rel := path.Join(p, e.Name())
 		if h.skipped(rel) {
-			if d.IsDir() {
-				return filepath.SkipDir
+			continue
+		}
+		if e.IsDir() {
+			if err := h.walk(rel); err != nil {
+				return err
 			}
-			return nil
+			continue
 		}
-		if d.IsDir() {
-			return h.listing(rel)
-		}
-		info, err := d.Info()
+		info, err := h.lstat(rel)
 		if err != nil {
 			return fmt.Errorf("reuse: stat %s: %w", rel, err)
 		}
-		return h.entry(path.Clean(rel), info)
-	})
+		if err := h.entry(rel, info); err != nil {
+			return err
+		}
+	}
+	return nil
 }

@@ -4,9 +4,9 @@
 # Every case builds its own tree in a mktemp directory, runs the check against
 # it with HOME pointed at a fake home of its own (so the "personal values" are
 # the fixture's, never the developer's), and asserts the exit status and the
-# file:line it names. No git is run. The last case runs the check against the
-# REAL module tree with the real HOME and requires it to pass: that case is the
-# gate that keeps every personal value out of Zettel.
+# file:line it names. No git is run. The check is run over the module's own
+# files by daemon/reposcans/checkoutscans (TestNoSourceCarriesAPersonalValue),
+# which is the gate that keeps every personal value out of Zettel.
 
 # Tests run only at background priority: re-exec once through bin/background.sh.
 [[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
@@ -42,9 +42,18 @@ file() { # CASE-NAME REL-PATH BODY
 act() { # CASE-NAME [VAR=VALUE...]
     local c=$1
     shift
+    act_with "$c" "$@" -- "$TMP/$c"
+}
+
+# act_with is act with the check's own arguments, all of them, after "--".
+act_with() { # CASE-NAME [VAR=VALUE...] -- ARG...
+    local c=$1 vars=()
+    shift
+    while [ "$1" != -- ]; do vars+=("$1"); shift; done
+    shift
     set +e
-    env -u CAPTURE_PERSONAL_NAMES -u CAPTURE_PERSONAL_EMAILS HOME="$FAKE_HOME" "$@" \
-        node "$CHECK" "$TMP/$c" >"$TMP/$c.stdout" 2>"$TMP/$c.stderr"
+    env -u CAPTURE_PERSONAL_NAMES -u CAPTURE_PERSONAL_EMAILS HOME="$FAKE_HOME" ${vars[@]+"${vars[@]}"} \
+        node "$CHECK" "$@" >"$TMP/$c.stdout" 2>"$TMP/$c.stderr"
     RUN_RC=$?
     set -e
 }
@@ -238,21 +247,130 @@ lineage_root: user.ann.skills.x
     report "a skill's lineage_root line is skipped" $c $ok
 }
 
-test_real_module_is_clean() {
-    local out
-    set +e
-    out="$(node "$CHECK" 2>&1)"
-    RUN_RC=$?
-    set -e
-    if [ "$RUN_RC" -eq 0 ]; then
-        pass "the real Zettel module carries no personal value"
-    else
-        fail "the real Zettel module carries no personal value"
-        printf '%s\n' "$out" >&2
-    fi
+# The repository scan's way in: the files git holds, one a line.
+
+test_a_list_is_read_and_nothing_else() {
+    local c=listed ok=0
+    file $c src/listed.md "$FAKE_HOME"
+    file $c src/unlisted.md "$FAKE_HOME"
+    printf 'src/listed.md\n' >"$TMP/$c.list"
+    act_with $c -- --files-from "$TMP/$c.list" "$TMP/$c"
+    [ "$RUN_RC" -eq 1 ] && grep -q 'src/listed.md:1' "$TMP/$c.stderr" && ! grep -q unlisted "$TMP/$c.stderr" && ok=1
+    report "a list's files are read, and no other" $c $ok
+}
+
+test_a_listed_file_that_is_skipped_stays_skipped() {
+    local c=listed-skip ok=0
+    file $c webapp/dist/a.js "$FAKE_HOME"
+    file $c .claude/emacs/daemon.log "$FAKE_HOME"
+    file $c a.md 'no one'
+    printf 'webapp/dist/a.js\n.claude/emacs/daemon.log\na.md\n' >"$TMP/$c.list"
+    act_with $c -- --files-from "$TMP/$c.list" "$TMP/$c"
+    [ "$RUN_RC" -eq 0 ] && grep -q '1 files clean' "$TMP/$c.stdout" && ok=1
+    report "a list naming skipped paths reads none of them" $c $ok
+}
+
+test_a_list_naming_nothing_is_a_usage_error() {
+    local c=listed-empty ok=0
+    file $c a.md 'no one'
+    printf '\n' >"$TMP/$c.list"
+    act_with $c -- --files-from "$TMP/$c.list" "$TMP/$c"
+    [ "$RUN_RC" -eq 2 ] && grep -q 'names no file to read' "$TMP/$c.stderr" && ok=1
+    report "a list naming nothing never reads as a clean tree" $c $ok
+}
+
+test_a_listed_file_that_is_gone_fails() {
+    local c=listed-gone ok=0
+    file $c a.md 'no one'
+    printf 'a.md\ngone.md\n' >"$TMP/$c.list"
+    act_with $c -- --files-from "$TMP/$c.list" "$TMP/$c"
+    [ "$RUN_RC" -ne 0 ] && grep -q 'gone.md' "$TMP/$c.stderr" && ok=1
+    report "a listed file that is gone fails the check" $c $ok
+}
+
+test_wrong_arguments_are_refused() {
+    local c=args ok row
+    mkdir -p "$TMP/$c"
+    while IFS='|' read -r row want; do
+        ok=0
+        # shellcheck disable=SC2086 # the row's words are the arguments
+        act_with $c -- $row
+        [ "$RUN_RC" -eq 2 ] && grep -qF -- "$want" "$TMP/$c.stderr" && ok=1
+        report "refused: $row" $c $ok
+    done <<'ROWS'
+--files-from|--files-from names no list
+--no-such-option|unknown option --no-such-option
+--host-digest x|--host-digest takes no other argument
+a b|at most one argument
+ROWS
+}
+
+# The digest testrun keys the repository scan on.
+
+test_the_host_digest_moves_with_each_value() {
+    local c=digest ok=0 first second name email
+    mkdir -p "$TMP/$c"
+    act_with $c -- --host-digest; first="$(cat "$TMP/$c.stdout")"
+    act_with $c -- --host-digest; second="$(cat "$TMP/$c.stdout")"
+    act_with $c CAPTURE_PERSONAL_NAMES=Ann -- --host-digest; name="$(cat "$TMP/$c.stdout")"
+    act_with $c CAPTURE_PERSONAL_EMAILS=bo@host.test -- --host-digest; email="$(cat "$TMP/$c.stdout")"
+    [ "$RUN_RC" -eq 0 ] && [ "${#first}" -eq 64 ] && [ "$first" = "$second" ] \
+        && [ "$name" != "$first" ] && [ "$email" != "$first" ] && [ "$email" != "$name" ] && ok=1
+    report "the host digest stands while the values do, and moves with a name or an email" $c $ok
+}
+
+test_the_host_digest_moves_with_the_account() {
+    local c=digest-account ok=0 other first
+    mkdir -p "$TMP/$c"
+    other="$TMP/home-bo"
+    mkdir -p "$other"
+    sed 's/11111111/22222222/' "$FAKE_HOME/.claude.json" >"$other/.claude.json"
+    act_with $c HOME="$other" -- --host-digest; first="$(cat "$TMP/$c.stdout")"
+    cp "$FAKE_HOME/.claude.json" "$other/.claude.json"
+    act_with $c HOME="$other" -- --host-digest
+    [ "$RUN_RC" -eq 0 ] && [ "$(cat "$TMP/$c.stdout")" != "$first" ] && ok=1
+    report "the host digest moves when another account is signed in" $c $ok
+}
+
+# The shapes are looked for only on lines holding one of their literals.
+
+test_a_fault_on_a_last_line_without_a_newline_fails() {
+    local c=last-line ok=0
+    mkdir -p "$TMP/$c"
+    printf 'first\n%s/jsmith/code' /Users >"$TMP/$c/a.md"
+    act $c
+    [ "$RUN_RC" -eq 1 ] && grep -q 'a.md:2' "$TMP/$c.stderr" && ok=1
+    report "a value on a last line with no newline fails" $c $ok
+}
+
+test_a_fault_after_a_made_up_value_fails() {
+    local c=second-hit ok=0
+    mkdir -p "$TMP/$c"
+    printf '%s/ada\n%s/jsmith\n' /Users /Users >"$TMP/$c/a.md"
+    act $c
+    [ "$RUN_RC" -eq 1 ] && grep -q 'a.md:2' "$TMP/$c.stderr" && ok=1
+    report "a value after a made-up one of the same shape fails" $c $ok
+}
+
+test_an_upper_case_slack_host_fails() {
+    local c=slack-case ok=0
+    file $c a.md "see BigCorp"".Slack.COM/archives"
+    act $c
+    [ "$RUN_RC" -eq 1 ] && grep -q 'a.md:1' "$TMP/$c.stderr" && ok=1
+    report "a Slack host fails in any case" $c $ok
 }
 
 test_clean_tree_passes
+test_a_list_is_read_and_nothing_else
+test_a_listed_file_that_is_skipped_stays_skipped
+test_a_list_naming_nothing_is_a_usage_error
+test_a_listed_file_that_is_gone_fails
+test_wrong_arguments_are_refused
+test_the_host_digest_moves_with_each_value
+test_the_host_digest_moves_with_the_account
+test_a_fault_on_a_last_line_without_a_newline_fails
+test_a_fault_after_a_made_up_value_fails
+test_an_upper_case_slack_host_fails
 test_home_path_fails_naming_the_line
 test_home_slug_in_a_path_fails
 test_account_email_fails
@@ -271,6 +389,5 @@ test_a_worktrees_git_file_is_skipped
 test_claude_settings_are_checked
 test_lineage_root_line_is_skipped
 test_build_output_is_skipped
-test_real_module_is_clean
 
 harness_finish

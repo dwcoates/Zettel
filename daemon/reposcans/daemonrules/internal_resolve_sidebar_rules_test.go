@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"go/ast"
 	"go/token"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -335,7 +334,7 @@ func TestEverySessionBroughtUpByItsIDGoesThroughLiveSession(t *testing.T) {
 	// Act
 	var sites []string
 	for _, f := range files {
-		body, err := os.ReadFile(f)
+		body, err := repofiles.ReadFile(f)
 		if err != nil {
 			t.Fatalf("read %s: %v", f, err)
 		}

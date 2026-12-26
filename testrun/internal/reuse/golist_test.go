@@ -8,6 +8,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"zettel/testrun/internal/confine"
+	"zettel/testrun/internal/confine/confinetest"
 )
 
 func TestDecodeGoListReadsTheRecordStream(t *testing.T) {
@@ -39,7 +42,7 @@ func TestDecodeGoListRefusesBrokenOutput(t *testing.T) {
 
 func TestAddGoPackagesPlacesThePackagesInTheCheckout(t *testing.T) {
 	// Arrange
-	root := writeTree(t, map[string]string{
+	root := confinetest.WriteTree(t, map[string]string{
 		"mod/go.mod":                 "module m",
 		"mod/go.sum":                 "",
 		"mod/pkg/a.go":               "package pkg",
@@ -55,7 +58,7 @@ func TestAddGoPackagesPlacesThePackagesInTheCheckout(t *testing.T) {
 		{ImportPath: "m/plain", Dir: filepath.Join(root, "mod", "plain"), Module: &GoModule{GoMod: filepath.Join(root, "mod", "go.mod")}},
 		{ImportPath: "o/lib", Dir: filepath.Join(root, "other", "lib"), Module: &GoModule{GoMod: filepath.Join(root, "other", "go.mod")}},
 	}
-	set := NewInputSet()
+	set := confine.NewInputSet()
 
 	// Act
 	err := AddGoPackages(set, root, pkgs)
@@ -78,11 +81,11 @@ func TestAddGoPackagesPlacesThePackagesInTheCheckout(t *testing.T) {
 
 func TestAPackageInTheCheckoutWithoutAGoModIsAnError(t *testing.T) {
 	// Arrange
-	root := writeTree(t, map[string]string{"pkg/a.go": "package pkg"})
+	root := confinetest.WriteTree(t, map[string]string{"pkg/a.go": "package pkg"})
 	pkgs := []GoPackage{{ImportPath: "m/pkg", Dir: filepath.Join(root, "pkg")}}
 
 	// Act
-	err := AddGoPackages(NewInputSet(), root, pkgs)
+	err := AddGoPackages(confine.NewInputSet(), root, pkgs)
 
 	// Assert
 	if err == nil || !strings.Contains(err.Error(), "no go.mod") {
@@ -92,7 +95,7 @@ func TestAPackageInTheCheckoutWithoutAGoModIsAnError(t *testing.T) {
 
 func TestAddPatternWalkPlacesWhatDotDotDotWalks(t *testing.T) {
 	// Arrange
-	root := writeTree(t, map[string]string{
+	root := confinetest.WriteTree(t, map[string]string{
 		"mod/go.mod":                "module m",
 		"mod/internal/a/a.go":       "package a",
 		"mod/internal/a/testdata/x": "",
@@ -101,7 +104,7 @@ func TestAddPatternWalkPlacesWhatDotDotDotWalks(t *testing.T) {
 		"mod/nested/go.mod":         "module n",
 		"mod/nested/inner/i.go":     "package inner",
 	})
-	set := NewInputSet()
+	set := confine.NewInputSet()
 
 	// Act
 	err := AddPatternWalk(set, root, "mod")
@@ -122,14 +125,14 @@ func TestAddPatternWalkPlacesWhatDotDotDotWalks(t *testing.T) {
 
 func TestAddGoPackagesPlacesACgoPackagesWholeTree(t *testing.T) {
 	// Arrange: a cgo binding whose C includes a header from a subdirectory.
-	root := writeTree(t, map[string]string{
+	root := confinetest.WriteTree(t, map[string]string{
 		"mod/go.mod":                           "module m",
 		"mod/grammar/src/binding.go":           "package grammar",
 		"mod/grammar/src/tree_sitter/parser.h": "",
 	})
 	pkgs := []GoPackage{{ImportPath: "m/grammar", Dir: filepath.Join(root, "mod", "grammar", "src"),
 		Module: &GoModule{GoMod: filepath.Join(root, "mod", "go.mod")}, CgoFiles: []string{"binding.go"}}}
-	set := NewInputSet()
+	set := confine.NewInputSet()
 
 	// Act
 	err := AddGoPackages(set, root, pkgs)
@@ -178,7 +181,7 @@ func TestMemoGoListAnswersEachListingOnce(t *testing.T) {
 
 func TestAddGoPackagesPlacesEveryEmbeddedFile(t *testing.T) {
 	// Arrange: embeds reaching into subdirectories no flat placement holds.
-	root := writeTree(t, map[string]string{
+	root := confinetest.WriteTree(t, map[string]string{
 		"mod/go.mod":             "module m",
 		"mod/pkg/a.go":           "package pkg",
 		"mod/pkg/assets/x.txt":   "x",
@@ -187,7 +190,7 @@ func TestAddGoPackagesPlacesEveryEmbeddedFile(t *testing.T) {
 	})
 	pkgs := []GoPackage{{ImportPath: "m/pkg", Dir: filepath.Join(root, "mod", "pkg"), Module: &GoModule{GoMod: filepath.Join(root, "mod", "go.mod")},
 		EmbedFiles: []string{"assets/x.txt"}, TestEmbedFiles: []string{"assets/t/y.txt"}, XTestEmbedFiles: []string{"xt/z.txt"}}}
-	set := NewInputSet()
+	set := confine.NewInputSet()
 
 	// Act
 	err := AddGoPackages(set, root, pkgs)
@@ -288,7 +291,7 @@ func TestDecodeGoListReadsEverySourceListABuildCompiles(t *testing.T) {
 func TestAddGoCompiledPlacesOnlyWhatABuildCompiles(t *testing.T) {
 	// Arrange: a package beside its test file and prose, a test variant whose
 	// files include one, and a test main whose source is in the build cache.
-	root := writeTree(t, map[string]string{
+	root := confinetest.WriteTree(t, map[string]string{
 		"mod/go.mod":            "module m",
 		"mod/go.sum":            "",
 		"mod/pkg/a.go":          "package pkg",
@@ -309,7 +312,7 @@ func TestAddGoCompiledPlacesOnlyWhatABuildCompiles(t *testing.T) {
 		{ImportPath: "m/it [m/it.test]", Dir: filepath.Join(root, "mod", "it"), Module: mod, GoFiles: []string{"it_test.go"}},
 		{ImportPath: "m/it.test", Dir: filepath.Join(root, "mod", "it"), Module: mod, GoFiles: []string{cache}},
 	}
-	set := NewInputSet()
+	set := confine.NewInputSet()
 
 	// Act
 	err := AddGoCompiled(set, root, pkgs)
@@ -329,14 +332,14 @@ func TestAddGoCompiledPlacesOnlyWhatABuildCompiles(t *testing.T) {
 
 func TestAddGoCompiledPlacesACgoPackagesWholeTree(t *testing.T) {
 	// Arrange
-	root := writeTree(t, map[string]string{
+	root := confinetest.WriteTree(t, map[string]string{
 		"mod/go.mod":                           "module m",
 		"mod/grammar/src/binding.go":           "package grammar",
 		"mod/grammar/src/tree_sitter/parser.h": "",
 	})
 	pkgs := []GoPackage{{ImportPath: "m/grammar", Dir: filepath.Join(root, "mod", "grammar", "src"),
 		Module: &GoModule{GoMod: filepath.Join(root, "mod", "go.mod")}, CgoFiles: []string{"binding.go"}}}
-	set := NewInputSet()
+	set := confine.NewInputSet()
 
 	// Act
 	err := AddGoCompiled(set, root, pkgs)

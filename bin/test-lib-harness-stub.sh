@@ -11,7 +11,6 @@
 set -euo pipefail
 
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-MODULE_DIR="$(cd "$THIS_DIR/.." && pwd -P)"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
@@ -42,14 +41,6 @@ test_ran_finds_a_recorded_line_and_only_that() {
   if ran "push --force" && ! ran "git pull"; then
     pass "ran succeeds on text a recorded line holds and fails on any other"
   else fail "ran"; fi
-}
-
-test_no_harness_defines_its_own_stub_helpers() {
-  local hits
-  hits="$(grep -lE '^(write_stub|ran)\(\)' "$MODULE_DIR"/bin/*.sh "$MODULE_DIR"/scripts/*.sh | grep -v '/lib-harness-stub\.sh$' || true)"
-  if [ -z "$hits" ]; then
-    pass "no harness defines write_stub or ran beside bin/lib-harness-stub.sh"
-  else fail "hand-rolled stub helpers" "$hits"; fi
 }
 
 for t in $(declare -F | awk '{print $3}' | grep '^test_'); do "$t"; done

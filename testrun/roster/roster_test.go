@@ -4,6 +4,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -51,6 +52,46 @@ func TestLookup(t *testing.T) {
 	}
 }
 
+// A suite's own declaration of where its scripts come from is what makes a
+// script change select it (2026-12-24: thirteen harnesses without the Harness
+// mark were run by no change to the bin/ scripts they test).
+func TestTheSuitesAScriptDirectorySelectsAreTheOnesDeclaringIt(t *testing.T) {
+	tests := []struct {
+		name   string
+		suites []string
+		has    []string
+		hasNot []string
+	}{
+		{name: "bin/", suites: Harnesses(),
+			has: []string{"home-lib-harness", "shellcheck", "workspace-cli-harness", "workspace-open-cli-harness",
+				"install-harness", "metrics-skill-harness", "gns-auth-renew-skill-harness", "doctor-harness", "bounce-harness",
+				"log-discovery-harness", "second-install-harness", "precommit-harness", "safe-test-run-harness",
+				"merge-queue-hook-harness", "release-tag-hook-harness"},
+			hasNot: []string{"daemon", "e2e", "proto"}},
+		{name: ".githooks/", suites: ScriptReaders(".githooks/"),
+			has:    []string{"precommit-harness", "install-harness", "push-release-harness"},
+			hasNot: []string{"home-lib-harness", "shellcheck"}},
+		{name: ".claude/", suites: ScriptReaders(".claude/"),
+			has:    []string{"safe-test-run-harness", "worktrees-lib-harness"},
+			hasNot: []string{"home-lib-harness", "shellcheck"}},
+		{name: "a directory no script comes from", suites: ScriptReaders("webapp/"), hasNot: []string{"webapp"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			for _, name := range tt.has {
+				if !slices.Contains(tt.suites, name) {
+					t.Errorf("%s is missing from %v", name, tt.suites)
+				}
+			}
+			for _, name := range tt.hasNot {
+				if slices.Contains(tt.suites, name) {
+					t.Errorf("%s is among %v", name, tt.suites)
+				}
+			}
+		})
+	}
+}
+
 func TestEveryHarnessTestsAScriptInTheModulesBin(t *testing.T) {
 	// Arrange / Act
 	names := Harnesses()
@@ -65,7 +106,8 @@ func TestEveryHarnessTestsAScriptInTheModulesBin(t *testing.T) {
 		// A harness runs a bin/test- script, or is a lint gate in bin/ that
 		// reads bin/'s scripts (shellcheck): either way a change under bin/
 		// is in its blast radius.
-		testsBin := strings.HasPrefix(s.Path, "bin/test-")
+		// So is a harness kept elsewhere whose scripts come from bin/.
+		testsBin := strings.HasPrefix(s.Path, "bin/test-") || slices.Contains(s.Reuse.Scripts, "bin/")
 		lintsBin := strings.HasPrefix(s.Path, "bin/") && s.Reuse != nil && slices.Contains(s.Reuse.Inputs, "bin/")
 		if !isHarnessKind || !(testsBin || lintsBin) {
 			t.Errorf("%s is marked a bin/ harness but runs %q", n, s.Path)
@@ -101,7 +143,7 @@ func TestTestParallelNamesOnlyGoSuitesAtMoreThanOne(t *testing.T) {
 }
 
 func TestTheWaitBoundPackagesOverlapTheirTests(t *testing.T) {
-	want := map[string]string{"daemon": "integration", "sidecar": "integration", "store": "integration", "e2e": "."}
+	want := map[string]string{"daemon": "integration", "sidecar": "integration", "e2e": "."}
 	for _, s := range Suites {
 		pkg, named := want[s.Name]
 		if !named {
@@ -121,7 +163,6 @@ func TestTheOverlappedPackagesHoldTheirMeasuredWidths(t *testing.T) {
 	want := map[string]map[string]int{
 		"daemon":  {"integration": 2},
 		"sidecar": {"integration": 2},
-		"store":   {"integration": 1},
 		"e2e":     {".": 2},
 	}
 	for _, s := range Suites {
@@ -362,6 +403,27 @@ func TestCheck(t *testing.T) {
 		{"an integration entry from the root", Suite{Name: "s", Kind: Vitest, Reuse: &Reuse{}, IntegrationConfig: "i.ts",
 			IntegrationBuild: []string{"npm", "run", "build"}, IntegrationEntries: []string{"/x.ts"}},
 			`s declares the IntegrationEntries entry "/x.ts", which is no file inside its Path`},
+		{"a script suite's host fact", Suite{Name: "s", Kind: Script, Reuse: &Reuse{HostFacts: map[string][]HostFact{"": {{Name: "f", Command: []string{"c"}}}}}}, ""},
+		{"a Go package's host fact", Suite{Name: "s", Kind: GoModule, Reuse: &Reuse{HostFacts: map[string][]HostFact{"u": {{Name: "f", Command: []string{"c"}}}}}}, ""},
+		{"a batched suite's host fact", Suite{Name: "s", Kind: Vitest, Reuse: &Reuse{HostFacts: map[string][]HostFact{"u": {{Name: "f", Command: []string{"c"}}}}}},
+			"s declares HostFacts, but a batched suite's files are keyed one by one, on no host fact"},
+		{"a host fact of a unit a script suite has not", Suite{Name: "s", Kind: Script, Reuse: &Reuse{HostFacts: map[string][]HostFact{"u": {{Name: "f", Command: []string{"c"}}}}}},
+			`s declares host facts of the unit "u", but it is one unit, named ""`},
+		{"a host fact of a never-reused unit", Suite{Name: "s", Kind: GoModule, Reuse: &Reuse{Never: map[string]string{"u": "why"}, HostFacts: map[string][]HostFact{"u": {{Name: "f", Command: []string{"c"}}}}}},
+			`s declares host facts of its unit "u", which is never reused`},
+		{"a host fact without a name", Suite{Name: "s", Kind: Script, Reuse: &Reuse{HostFacts: map[string][]HostFact{"": {{Name: " ", Command: []string{"c"}}}}}},
+			`s declares a host fact of its unit "" without a name`},
+		{"a host fact without a command", Suite{Name: "s", Kind: Script, Reuse: &Reuse{HostFacts: map[string][]HostFact{"": {{Name: "f"}}}}},
+			`s declares the host fact "f" without the command that prints it`},
+		{"two host facts of one name", Suite{Name: "s", Kind: Script, Reuse: &Reuse{HostFacts: map[string][]HostFact{"": {{Name: "f", Command: []string{"c"}}, {Name: "f", Command: []string{"d"}}}}}},
+			`s declares the host fact "f" of its unit "" twice`},
+		{"a script suite reading the bindings' bytes", Suite{Name: "s", Kind: Script, Reuse: &Reuse{BindingBytes: []string{""}}}, ""},
+		{"a batched suite reading the bindings' bytes", Suite{Name: "s", Kind: ERT, Reuse: &Reuse{BindingBytes: []string{"u"}}},
+			"s declares BindingBytes, but a batched suite's files are keyed one by one, by the symbols each names"},
+		{"a script suite naming another unit's bytes", Suite{Name: "s", Kind: Script, Reuse: &Reuse{BindingBytes: []string{"u"}}},
+			`s declares that the unit "u" reads the bindings' bytes, but it is one unit, named ""`},
+		{"the bindings' bytes of a never-reused unit", Suite{Name: "s", Kind: GoModule, Reuse: &Reuse{Never: map[string]string{"u": "why"}, BindingBytes: []string{"u"}}},
+			`s declares that its unit "u", which is never reused, reads the bindings' bytes`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -443,6 +505,27 @@ func TestTheWebappRulesAreARuleSuiteUnderTheirOwnConfig(t *testing.T) {
 	want := []any{Vitest, "webapp", "vitest.rules.config.ts", "rules/", true, ""}
 	if !slices.Equal(got, want) {
 		t.Fatalf("webapp-rules = %v, want %v", got, want)
+	}
+}
+
+// A WebKit test names its page and its stylesheets as URLs its import graph
+// follows, so the suite declares none of the webapp: a tree declared here
+// reruns all 44 files on any change to it.
+func TestTheWebkitSuiteDeclaresNoTreeOfTheWebapp(t *testing.T) {
+	// Arrange
+	s, ok := Lookup("webapp-webkit")
+	if !ok {
+		t.Fatal("the roster has no webapp-webkit suite")
+	}
+
+	// Act / Assert
+	for _, in := range s.Reuse.Inputs {
+		if strings.HasPrefix(in, "webapp/") {
+			t.Errorf("webapp-webkit declares %s; name what a test reads as new URL(\"./...\", import.meta.url) in the test", in)
+		}
+	}
+	if len(s.Reuse.Units) != 0 {
+		t.Errorf("webapp-webkit declares inputs of its own for %v", s.Reuse.Units)
 	}
 }
 
@@ -778,13 +861,147 @@ func TestTheRepoScansReadSourcesAloneAndDeclareTheirTrees(t *testing.T) {
 	if !ok || suite.Reuse == nil {
 		t.Fatal("repo-scans declares no inputs")
 	}
+	if !suite.Reuse.SourcesOnly {
+		t.Error("repo-scans does not read sources alone")
+	}
+	tests := []struct {
+		unit  string
+		reads []string
+	}{
+		{unit: ".", reads: []string{"./"}},
+		{unit: "goscans", reads: GoTrees},
+		{unit: "selection", reads: append([]string{"webapp/src/", "webapp/test/", "lisp/", "daemon/integration/"}, ShellcheckRoots...)},
+		{unit: "agreements", reads: []string{"lisp/core.el", "metrics/store.json", "skills/zettel-workspaces/"}},
+		{unit: "wiredecoders", reads: []string{"lisp/"}},
+		{unit: "daemonrules", reads: []string{"daemon/"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.unit, func(t *testing.T) {
+			// Act
+			declared := suite.Reuse.Units[tt.unit]
+
+			// Assert
+			for _, want := range tt.reads {
+				if !slices.Contains(declared, want) {
+					t.Errorf("%s declares %v, want %s among them", tt.unit, declared, want)
+				}
+			}
+			// Only the root package's scans read every file.
+			if tt.unit != "." && slices.Contains(declared, "./") {
+				t.Errorf("%s declares the whole repository, so every landing reruns it", tt.unit)
+			}
+		})
+	}
+}
+
+// The scans of every file of the checkout read more than its files: who the
+// machine's user is, and the generated code as text. A key missing either
+// would let a pass made for one user, or before a hand edit, stand for
+// another.
+func TestTheCheckoutScansAreKeyedOnEverythingTheyRead(t *testing.T) {
+	// Arrange
+	suite, ok := Lookup("repo-scans")
+	if !ok || suite.Reuse == nil {
+		t.Fatal("repo-scans declares no inputs")
+	}
+	const unit = "checkoutscans"
 
 	// Act
-	root, rules := suite.Reuse.Units["."], suite.Reuse.Units["daemonrules"]
+	facts := suite.Reuse.HostFacts[unit]
 
-	// Assert: the root package walks the whole module; the daemon's rules,
-	// its own tree.
-	if !suite.Reuse.SourcesOnly || !slices.Contains(root, "./") || !slices.Contains(rules, "daemon/") || slices.Contains(rules, "./") {
-		t.Fatalf("repo-scans declares SourcesOnly=%v, root %v, daemonrules %v", suite.Reuse.SourcesOnly, root, rules)
+	// Assert
+	if !slices.Equal(suite.Reuse.Units[unit], []string{"./"}) || !slices.Contains(suite.Reuse.BindingBytes, unit) {
+		t.Fatalf("%s reads %v, bindings' bytes %v; want the whole checkout and them", unit, suite.Reuse.Units[unit], suite.Reuse.BindingBytes)
+	}
+	if len(facts) != 1 || !slices.Contains(facts[0].Command, "--host-digest") ||
+		!slices.Equal(facts[0].Env, []string{"CAPTURE_PERSONAL_NAMES", "CAPTURE_PERSONAL_EMAILS"}) {
+		t.Fatalf("%s's host facts = %+v, want the user's personal values and the variables that name more", unit, facts)
+	}
+}
+
+// Every unit a Go suite's HostFacts or BindingBytes names is a package on
+// disk: a renamed one would drop its fact from the key in silence.
+func TestEveryUnitKeyedOnMoreThanFilesExists(t *testing.T) {
+	module := testdir.RepoRoot(t)
+	for _, s := range Suites {
+		if s.Reuse == nil || s.Kind != GoModule {
+			continue
+		}
+		units := slices.Clone(s.Reuse.BindingBytes)
+		for unit := range s.Reuse.HostFacts {
+			units = append(units, unit)
+		}
+		for _, unit := range units {
+			t.Run(s.Name+"/"+unit, func(t *testing.T) {
+				// Act
+				info, err := os.Stat(filepath.Join(Resolve(module, s.Path), unit))
+
+				// Assert
+				if err != nil || !info.IsDir() {
+					t.Fatalf("%s names the unit %s, which is no package directory: %v", s.Name, unit, err)
+				}
+			})
+		}
+	}
+}
+
+// startsSandbox is a test file's start of a process under a profile.
+var startsSandbox = regexp.MustCompile(`exec\.Command\((?:confine\.)?SandboxExec|confine\.Command\(`)
+
+// A package whose tests apply profiles cannot pass under one, since the kernel
+// refuses a sandbox inside another. The sandbox tests moved to a package of
+// their own on 2026-12-24, and the roster still let that package run in one.
+func TestNoPackageWhoseTestsStartASandboxRunsInOne(t *testing.T) {
+	// Arrange
+	suite, ok := Lookup("testrun")
+	if !ok {
+		t.Fatal("the roster has no suite testrun")
+	}
+	root := Resolve(testdir.RepoRoot(t), suite.Path)
+	found := 0
+
+	// Act
+	err := filepath.WalkDir(root, func(p string, e fs.DirEntry, err error) error {
+		if err != nil || e.IsDir() || !strings.HasSuffix(p, "_test.go") {
+			return err
+		}
+		src, err := os.ReadFile(p)
+		if err != nil || !startsSandbox.Match(src) {
+			return err
+		}
+		found++
+		unit, err := filepath.Rel(root, filepath.Dir(p))
+		if err != nil {
+			return err
+		}
+		if suite.Reuse.Never[filepath.ToSlash(unit)] == "" {
+			t.Errorf("%s starts a sandbox, and the roster lets its package %s run in one", p, unit)
+		}
+		return nil
+	})
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	if found == 0 {
+		t.Fatal("no test file starts a sandbox: the pattern no longer finds the ones there are")
+	}
+}
+
+// Five suites ran in every merge gate, reused by none of 2026-12-23's, because
+// each walked the whole module. Their walks are repo-scans' now, so they stay
+// reusable (NeverReused is the owner's to grant).
+func TestTheSuitesWhoseWalksMovedOutAreReusable(t *testing.T) {
+	for _, name := range []string{"requirements-harness", "proto", "personal-values-harness", "background-harness", "home-lib-harness"} {
+		t.Run(name, func(t *testing.T) {
+			// Act
+			s, ok := Lookup(name)
+
+			// Assert
+			if !ok || s.NeverReused != "" || s.Reuse == nil {
+				t.Fatalf("%s is never reused: %q", name, s.NeverReused)
+			}
+		})
 	}
 }

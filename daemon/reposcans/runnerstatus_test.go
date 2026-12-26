@@ -1,10 +1,12 @@
 package reposcans
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"zettel/daemon/reposcans/internal/repofiles"
+	"zettel/daemon/reposcans/internal/sourcescan"
 )
 
 // TestTheDaemonReadsTheTestScriptsOwnStatuses pins the exit statuses
@@ -19,12 +21,12 @@ func TestTheDaemonReadsTheTestScriptsOwnStatuses(t *testing.T) {
 		{name: "the runner unavailable", script: "\nRUNNER_UNAVAILABLE=75\n", daemon: "\nconst gateRunnerUnavailable = 75\n"},
 		{name: "the runner does not compile", script: "\nRUNNER_DOES_NOT_COMPILE=65\n", daemon: "\nconst TestRunnerDoesNotCompile = 65\n"},
 	}
-	root := repoRoot(t)
+	root := sourcescan.RepoRoot(t)
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			for file, want := range map[string]string{"bin/test-all.sh": tc.script, "daemon/internal/merge/gate.go": tc.daemon} {
 				// Arrange.
-				source, err := os.ReadFile(filepath.Join(root, file))
+				source, err := repofiles.ReadFile(filepath.Join(root, file))
 				if err != nil {
 					t.Fatalf("read %s: %v", file, err)
 				}

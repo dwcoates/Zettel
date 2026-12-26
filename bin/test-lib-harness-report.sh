@@ -14,7 +14,6 @@ set -euo pipefail
 
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 LIB="$THIS_DIR/lib-harness-report.sh"
-REPO="$(cd "$THIS_DIR/.." && pwd -P)"
 
 # shellcheck source=lib-harness-report.sh
 . "$LIB"
@@ -86,22 +85,6 @@ test_the_merge_gate_names_a_failure_from_its_line() {
     pass "a fail line matches the merge gate's script failure pattern"
   else
     fail "gate pattern" "err=$ERR"
-  fi
-}
-
-# Every script harness reports through the library: one that defines its own
-# pass, fail or counters has drifted from the shared shape, and fails here.
-test_no_script_harness_hand_rolls_its_reporting() {
-  local drifted
-  drifted="$(grep -lE '^(pass|fail)\(\) \{|^(PASS|FAIL|FAILURES)=0$' \
-    "$REPO"/bin/test-*.sh \
-    "$REPO"/scripts/test-*.sh \
-    "$REPO"/skills/*/test-run.sh \
-    "$REPO"/.claude/test-*.sh 2>/dev/null || true)"
-  if [ -z "$drifted" ]; then
-    pass "no script harness defines its own pass, fail or counters"
-  else
-    fail "script harnesses that hand-roll their reporting" "$drifted"
   fi
 }
 

@@ -2,7 +2,6 @@ package daemonrules
 
 import (
 	"io/fs"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -45,7 +44,7 @@ func TestNoTestMakesItsOwnShortSocketDirectory(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		body, err := os.ReadFile(path)
+		body, err := repofiles.ReadFile(path)
 		if err != nil {
 			return err
 		}

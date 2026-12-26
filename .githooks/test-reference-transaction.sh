@@ -20,6 +20,8 @@
 set -euo pipefail
 # shellcheck source=/dev/null
 . "$(dirname "${BASH_SOURCE[0]}")/../bin/lib-grep-in.sh"
+# shellcheck source=/dev/null
+. "$(dirname "${BASH_SOURCE[0]}")/../bin/lib-harness-report.sh"
 
 # This harness is itself run from inside git hooks and agent sessions. Clear
 # the caller's live Git bindings, and the hook's own markers, before any
@@ -31,8 +33,6 @@ unset ZETTEL_MERGE_QUEUE ZETTEL_OWNER_OVERRIDE ZETTEL_SAFE_TEST_RUN
 
 THIS_DIR="$(cd "$(dirname "$0")" && pwd)"
 FAKE_GIT="$THIS_DIR/../bin/fake-git.sh"
-PASS=0
-FAIL=0
 
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/zettel-reftx-test.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
@@ -53,20 +53,6 @@ exit 1
 PS
 chmod +x "$FAKE_BIN/ps"
 export PATH="$FAKE_BIN:$PATH"
-
-pass() {
-  printf '  PASS: %s\n' "$1"
-  PASS=$((PASS + 1))
-}
-
-fail() {
-  printf '  FAIL: %s\n' "$1" >&2
-  FAIL=$((FAIL + 1))
-  shift
-  if [ "$#" -gt 0 ]; then
-    printf '%s\n' "$@" | sed 's/^/        /' >&2
-  fi
-}
 
 # Two commit ids for the transactions: master's tip, and the commit it moves to.
 readonly BASE=1111111111111111111111111111111111111111
@@ -740,5 +726,4 @@ test_a_refused_transaction_through_git_moves_nothing_and_journals_nothing
 test_a_prepared_and_aborted_transaction_through_git_writes_no_ref
 test_a_refused_transaction_through_either_form_is_heard_as_aborted
 
-printf 'Passed: %d  Failed: %d\n' "$PASS" "$FAIL"
-[ "$FAIL" -eq 0 ]
+harness_finish

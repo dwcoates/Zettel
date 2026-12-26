@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -511,7 +512,8 @@ func (h *host) readTests() (float64, error) {
 	return h.testsCPU, nil
 }
 
-// setUnits sets the CPU seconds each tag's processes use per read.
+// setUnits sets the CPU seconds each tag's processes use per read; a tag not
+// set has no process.
 func (h *host) setUnits(units map[string]float64) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -525,15 +527,15 @@ func (h *host) failUnits(err error) {
 	h.unitsErr = err
 }
 
-func (h *host) readUnits() (map[string]float64, error) {
+func (h *host) readUnits() (map[string]MarkGrowth, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.unitsErr != nil {
 		return nil, h.unitsErr
 	}
-	growth := make(map[string]float64, len(h.units))
+	growth := make(map[string]MarkGrowth, len(h.units))
 	for tag, cpu := range h.units {
-		growth[tag] = cpu
+		growth[tag] = MarkGrowth{CPU: cpu, Alive: 1}
 	}
 	return growth, nil
 }
@@ -1141,6 +1143,107 @@ func TestGovernorAdmitsTheUnitAJustStartedUnitsDoubleHeldBack(t *testing.T) {
 	}
 }
 
+// A UNIT THAT ENDED STOPS COUNTING AT THE NEXT READ: the averaged reads hold its
+// use for AverageTicks of them, and the next unit does not wait for them to
+// pass. A unit whose record is gone while its processes run on (a killed run's)
+// counts in full.
+func TestGovernorTakesOffWhatAnEndedUnitUsedOnceNoProcessOfItIsLeft(t *testing.T) {
+	cases := []struct {
+		name      string
+		left      bool
+		wantAdmit bool
+		wantEnded float64
+	}{
+		{name: "nothing of it runs", wantAdmit: true, wantEnded: 8.0 / 3},
+		{name: "its processes outlived its record", left: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange: the target is 5.6 cores; one unit uses 4 of them,
+			// another 1, and the next needs 4.
+			r := newGovRig(t, t.TempDir())
+			long := r.clock.Now().Add(-time.Minute)
+			stays := r.running(t, UnitRecord{Unit: "stays", Rank: 19, Width: 1, Cores: 1, Tag: UnitTag(7, "stays")}, long)
+			defer stays.Release()
+			endsPath := r.ask(t, UnitRecord{Unit: "ends", Rank: 19, Width: 1, Cores: 4, Tag: UnitTag(7, "ends"), Started: long})
+			r.ask(t, UnitRecord{Unit: "next", Rank: 19, Width: 1, Cores: 4})
+			both := map[string]float64{UnitTag(7, "stays"): 1, UnitTag(7, "ends"): 4}
+			r.host.setUnits(both)
+			r.measured(5, 5)
+			defer r.halt()
+			before := r.tick(5, 5)
+
+			// Act: its record goes, and the next read finds its processes
+			// gone or not.
+			if err := os.Remove(endsPath); err != nil {
+				t.Fatal(err)
+			}
+			busy := 5.0
+			if !tc.left {
+				busy = 1
+				r.host.setUnits(map[string]float64{UnitTag(7, "stays"): 1})
+			}
+			after := r.tick(busy, busy)
+
+			// Assert
+			if before.Admit || before.Load.EndedCores != 0 {
+				t.Fatalf("decision = %+v; want the next unit held while the other runs", before)
+			}
+			if after.Admit != tc.wantAdmit || math.Abs(after.Load.EndedCores-tc.wantEnded) > 1e-9 {
+				t.Fatalf("decision = %+v; want admitted %v with %v cores taken off", after, tc.wantAdmit, tc.wantEnded)
+			}
+		})
+	}
+}
+
+func TestGovernorSaysTheTestsAreBelowTheirTargetWithoutWhatEndedUnitsUsed(t *testing.T) {
+	// Arrange: a unit used 8 cores, over the 5.6-core target, and is gone.
+	r := newGovRig(t, t.TempDir())
+	r.host.setUnits(map[string]float64{UnitTag(7, "ends"): 8})
+	r.measured(8, 8)
+	defer r.halt()
+	during := r.tick(8, 8)
+	r.host.setUnits(nil)
+
+	// Act
+	after := r.tick(8, 8)
+
+	// Assert
+	if during.BelowTarget || !after.BelowTarget {
+		t.Fatalf("below target = %v while it ran, %v after; want false, then true", during.BelowTarget, after.BelowTarget)
+	}
+}
+
+func TestEndedCoresIsWhatTheReadsHoldOfTagsWithNoProcessLeft(t *testing.T) {
+	cases := []struct {
+		name  string
+		units map[string][]float64
+		alive map[string]bool
+		tests []float64
+		want  float64
+	}{
+		{name: "a tag still running", units: map[string][]float64{"7/a": {3, 3, 3}}, alive: map[string]bool{"7/a": true}, tests: []float64{3, 3, 3}},
+		{name: "a tag gone", units: map[string][]float64{"7/a": {3, 3, 0}, "7/b": {1, 1, 1}}, alive: map[string]bool{"7/b": true}, tests: []float64{4, 4, 1}, want: 2},
+		{name: "a unit that ran inside one read is averaged over every read", units: map[string][]float64{"7/a": {3}}, tests: []float64{0, 0, 3}, want: 1},
+		{name: "a tag whose counted use was taken off holds nothing", units: map[string][]float64{"7/a": {-2}}, tests: []float64{0}},
+		{name: "before the first read nothing is held"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			s := &governing{units: tc.units, alive: tc.alive, tests: tc.tests}
+
+			// Act
+			got := s.endedCores()
+
+			// Assert
+			if got != tc.want {
+				t.Fatalf("ended cores = %v; want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestGovernorThatCannotReadEachUnitsCPUHoldsEveryUnitBackAndSaysSoOnce(t *testing.T) {
 	// Arrange
 	r := newGovRig(t, t.TempDir())
@@ -1745,8 +1848,8 @@ func decidedOf(journal []JournalEntry) []JournalEntry {
 }
 
 // THE TINY UNIT'S RAMP (2026-12-01): a unit that just started counts at its
-// expected cores for RampWindow, and once it ends its use lingers in the
-// averaged reads; each holds a waiting unit back, and the journal says which
+// expected cores for RampWindow, and a burst of use the governor cannot tell
+// by unit lingers in the averaged reads; each holds a waiting unit back, and the journal says which
 // held it, for how long, and how long after the tiny unit ended the waiting
 // one was admitted.
 func TestGovernorJournalsATinyUnitsRampHoldingAWaitingUnit(t *testing.T) {
@@ -1766,8 +1869,9 @@ func TestGovernorJournalsATinyUnitsRampHoldingAWaitingUnit(t *testing.T) {
 	next := UnitRecord{Unit: "next", Rank: 19, Width: 1, Cores: 3, Tag: UnitTag(7, "next"), Asked: t0}
 	nextPath := r.ask(t, next)
 
-	// Act: held by the ramp; the tiny unit ends a second later and its use
-	// shows in the next read (6 cores), which holds by the target; a second
+	// Act: held by the ramp; the tiny unit ends a second later and the
+	// next read shows 6 cores of tests under no unit's tag, which hold by the
+	// target; a second
 	// later the average falls and the next unit is admitted and starts.
 	ramp := r.measured(0, 0)
 	defer r.halt()

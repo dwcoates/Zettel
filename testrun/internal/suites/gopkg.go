@@ -20,7 +20,7 @@ import (
 	"zettel/testrun/internal/gotest"
 	"zettel/testrun/internal/govet"
 	"zettel/testrun/internal/run"
-	"zettel/testrun/internal/testtimes"
+	"zettel/testrun/internal/unitout"
 	"zettel/testrun/roster"
 	"zettel/testrun/testenv"
 )
@@ -232,14 +232,14 @@ func (p goPkg) units() (*run.Spec, *Split, error) {
 		}
 		// A test binary runs in its package's directory, as `go test` runs it.
 		sp := spec(id, p.Suite, dir, argv, p.ChunkEnv...)
-		sp.Items = func(out []byte) (map[string]float64, error) { return ParseGoTestItems(out, items) }
+		sp.Items = func(out []byte) (map[string]float64, error) { return unitout.ParseGoTestItems(out, items) }
 		counts := ""
 		if p.Counts != "" {
 			counts = filepath.Join(p.Counts, unitTag(id)+".jsonl")
 			sp.Env = append(sp.Env, testenv.LogRecordsOut+"="+counts)
 		}
-		sp.Tests = func(out []byte, _ bool) ([]testtimes.Test, error) {
-			tests, err := testtimes.ParseGo(p.Suite, p.Rel, out)
+		sp.Tests = func(out []byte, _ bool) ([]unitout.Test, error) {
+			tests, err := unitout.ParseGo(p.Suite, p.Rel, out)
 			if err != nil || counts == "" {
 				return tests, err
 			}
@@ -247,7 +247,7 @@ func (p goPkg) units() (*run.Spec, *Split, error) {
 			if err != nil {
 				return nil, err
 			}
-			return tests, testtimes.WithLogRecords(tests, p.Rel, records)
+			return tests, unitout.WithLogRecords(tests, p.Rel, records)
 		}
 		if p.Phases != "" {
 			sp.Phases = filepath.Join(p.Phases, unitTag(id)+".jsonl")
@@ -281,6 +281,7 @@ func (p goPkg) units() (*run.Spec, *Split, error) {
 		Chunk:       chunk,
 		Named:       named,
 		Slots:       p.Parallel.Slots,
+		Overlap:     p.Parallel.Tests,
 	}, nil
 }
 
@@ -330,47 +331,11 @@ func GoTopLevelTestsTagged(dir, tags string) ([]string, error) {
 	return tests, nil
 }
 
-// ParseGoTestItems reads `go test -v` output's result tree. A parent's own
-// duration includes sequential descendants but excludes time that parallel
-// descendants spend paused; max(parent, sum(children)) counts either shape
-// without double-counting the sequential one.
-func ParseGoTestItems(out []byte, want []string) (map[string]float64, error) {
-	nodes := map[string]float64{}
-	for line := range strings.SplitSeq(string(out), "\n") {
-		m := gotest.ResultLine.FindStringSubmatch(line)
-		if m == nil {
-			continue
-		}
-		secs, err := strconv.ParseFloat(m[3], 64)
-		if err != nil {
-			return nil, fmt.Errorf("unreadable seconds in %q: %w", line, err)
-		}
-		nodes[m[2]] = secs
-	}
-	got := make(map[string]float64, len(want))
-	var total func(string) float64
-	total = func(name string) float64 {
-		children := 0.0
-		for child := range nodes {
-			if strings.LastIndex(child, "/") == len(name) && strings.HasPrefix(child, name+"/") {
-				children += total(child)
-			}
-		}
-		return max(nodes[name], children)
-	}
-	for _, name := range want {
-		if _, ok := nodes[name]; ok {
-			got[name] = total(name)
-		}
-	}
-	return got, matchItems(got, want)
-}
-
 var goTestNoise = regexp.MustCompile(`^(=== (RUN|PAUSE|CONT|NAME) |\s*--- PASS: |PASS$)`)
 
-// goTestStamp is a test's start stamp (testtimes.StartLine), which only the
+// goTestStamp is a test's start stamp (unitout.StartLine), which only the
 // test CPU attribution reads.
-var goTestStamp = regexp.MustCompile(`^` + testtimes.StartMarker + ` `)
+var goTestStamp = regexp.MustCompile(`^` + unitout.StartMarker + ` `)
 
 // QuietGoTestOutput is a chunk's output without what only the runner reads:
 // a passing chunk's without the -v bookkeeping the item timings needed, so the

@@ -1,12 +1,12 @@
 package daemonrules
 
 import (
-	"os"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
 
+	"zettel/daemon/reposcans/internal/repofiles"
 	"zettel/daemon/reposcans/internal/sourcescan"
 )
 
@@ -20,7 +20,7 @@ const internalDeployDir = "internal/deploy"
 func TestDeployNamesTheLockHolderOnlyThroughTheSharedConstant(t *testing.T) {
 	sourcescan.InPackage(t, internalDeployDir)
 	// Arrange.
-	src, err := os.ReadFile("deploy.go")
+	src, err := repofiles.ReadFile("deploy.go")
 	if err != nil {
 		t.Fatalf("read deploy.go: %v", err)
 	}
@@ -51,7 +51,7 @@ func TestEveryLiveAbsenceIsReadThroughPathStands(t *testing.T) {
 func TestTheBinaryQuestionsShareAskBinary(t *testing.T) {
 	sourcescan.InPackage(t, internalDeployDir)
 	// Arrange
-	src, err := os.ReadFile("layout.go")
+	src, err := repofiles.ReadFile("layout.go")
 	if err != nil {
 		t.Fatalf("read layout.go: %v", err)
 	}
@@ -76,7 +76,7 @@ func TestEverySingleServiceRestartGoesThroughTheHelpers(t *testing.T) {
 	direct := regexp.MustCompile(`Services\.Restart(\w+)\(ctx[,)]`)
 	for _, file := range []string{"deploy.go", "rollback.go"} {
 		// Arrange
-		src, err := os.ReadFile(file)
+		src, err := repofiles.ReadFile(file)
 		if err != nil {
 			t.Fatal(err)
 		}

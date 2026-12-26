@@ -1,17 +1,28 @@
-// Package reposcans holds the tests that read the Zettel module's whole
-// tree rather than one system's: the checks that keep the merge gate's suite
-// selection honest against every suite's real dependencies, and the source
-// scan that pins "a system's integration tests run that system alone".
+// Package reposcans holds the tests that read more than one system's tree:
+// the checks that keep the merge gate's suite selection honest against every
+// suite's real dependencies, and the source scans that hold the whole
+// repository to one rule.
 //
 // They live in a module of their own, outside every system's suite, so no
 // system's reuse key covers the other systems' trees (testrun/internal/reuse):
-// a webapp edit no longer invalidates the daemon suite. A unit here is reused
-// like any other, on the sources it declares (testrun/roster, the repo-scans
-// suite), and is refused every path git ignores, so every scan lists files
-// through internal/repofiles, which leaves those paths out.
+// a webapp edit no longer invalidates the daemon suite.
 //
-// It is also the home of every rule test of the daemon module (daemonrules)
-// and of the helpers that read the daemon's sources for them (internal/), so
-// the whole rule suite runs first in the merge gate, in a tests round of its
-// own, before the rest of the gate's suites.
+// EACH PACKAGE HOLDS THE SCANS THAT READ THE SAME TREES, and declares those
+// trees (testrun/roster, the repo-scans suite), so a landing reruns only the
+// scans it can affect:
+//
+//   - this package: the scans of every file of the repository, which nearly
+//     every landing reruns, so it stays cheap and links little;
+//   - goscans: the scans of every Go file (roster.GoTrees);
+//   - selection: the merge gate's suite selection and the mock rule;
+//   - agreements: the files that restate one fact, held to each other;
+//   - wiredecoders: Emacs's decoders, held to the schema;
+//   - daemonrules: the daemon module's rule tests, which run first in the
+//     merge gate with the rest of this suite, in a tests round of its own,
+//     before the rest of the gate's suites.
+//
+// A new scan goes in the package that already reads its trees. A unit is
+// refused every path it does not declare and every path git ignores, so every
+// scan reads the checkout through internal/repofiles, which leaves the ignored
+// paths out and reads each listing and file once a process.
 package reposcans

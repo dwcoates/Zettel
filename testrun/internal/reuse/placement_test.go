@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"zettel/testrun/roster"
+
+	"zettel/testrun/internal/confine"
 )
 
 func TestUnplacedNamesEveryFileNoRegionHolds(t *testing.T) {
@@ -17,7 +19,7 @@ func TestUnplacedNamesEveryFileNoRegionHolds(t *testing.T) {
 	}
 	never := roster.Suite{Name: "background-harness", Kind: roster.Script, Path: "bin/test-background.sh", NeverReused: "x"}
 	all := []roster.Suite{lockSuite, never, {Name: "e2e", Kind: roster.E2E, Path: "e2e", NeverReused: "x"}}
-	regions, err := BuildRegions(f.d, all, []string{"scripts/"}, []string{"docs/", "/README.md"}, map[string]*InputSet{"lock": lockSet})
+	regions, err := BuildRegions(f.d, all, []string{"scripts/"}, []string{"docs/", "/README.md"}, map[string]*confine.InputSet{"lock": lockSet})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +50,7 @@ func TestAKeyedSuiteWithoutAnInputSetCannotBePlaced(t *testing.T) {
 	f := newFixture(t)
 
 	// Act
-	_, err := BuildRegions(f.d, []roster.Suite{lockSuite}, nil, nil, map[string]*InputSet{})
+	_, err := BuildRegions(f.d, []roster.Suite{lockSuite}, nil, nil, map[string]*confine.InputSet{})
 
 	// Assert
 	if err == nil || !strings.Contains(err.Error(), "lock has no input set") {
@@ -115,7 +117,7 @@ func TestPlaceRosterPath(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			f := newFixture(t)
-			set := NewInputSet()
+			set := confine.NewInputSet()
 
 			// Act
 			err := placeRosterPath(f.d, set, tt.path, tt.listDir)

@@ -24,6 +24,8 @@
 set -euo pipefail
 # shellcheck source=/dev/null
 . "$(dirname "${BASH_SOURCE[0]}")/../bin/lib-grep-in.sh"
+# shellcheck source=/dev/null
+. "$(dirname "${BASH_SOURCE[0]}")/../bin/lib-harness-report.sh"
 
 # This harness may itself be run from a git hook.  Clear the caller's live Git
 # bindings so nothing below can read them as its own.
@@ -42,8 +44,6 @@ FAKE_BIN="$TMP/bin"
 mkdir -p "$FAKE_BIN"
 ln -s "$FAKE_GIT" "$FAKE_BIN/git"
 export PATH="$FAKE_BIN:$PATH"
-PASS=0
-FAIL=0
 
 # The fixtures' GLOBAL identity: the file GIT_CONFIG_GLOBAL names for every
 # hook run (the fake git reads no other global config).  A test that needs a
@@ -51,20 +51,6 @@ FAIL=0
 DEFAULT_GLOBAL_CONFIG="$TMP/global-config"
 printf 'user.name=Pat Example\nuser.email=pat@example.com\n' >"$DEFAULT_GLOBAL_CONFIG"
 GLOBAL_CONFIG="$DEFAULT_GLOBAL_CONFIG"
-
-pass() {
-  printf '  PASS: %s\n' "$1"
-  PASS=$((PASS + 1))
-}
-
-fail() {
-  printf '  FAIL: %s\n' "$1" >&2
-  FAIL=$((FAIL + 1))
-  shift
-  if [ "$#" -gt 0 ]; then
-    printf '%s\n' "$@" | sed 's/^/        /' >&2
-  fi
-}
 
 mkrepo() {
   local module="${1:-zettel}"
@@ -507,5 +493,4 @@ test_missing_global_identity_is_refused
 test_replay_keeps_its_authors_identity
 test_replay_with_a_foreign_committer_is_refused
 
-printf 'Passed: %d  Failed: %d\n' "$PASS" "$FAIL"
-[ "$FAIL" -eq 0 ]
+harness_finish

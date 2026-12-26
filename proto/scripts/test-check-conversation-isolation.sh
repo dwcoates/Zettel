@@ -66,11 +66,13 @@ EOF
     printf '%s' "$root"
 }
 
-# expect runs the gate against a fixture and asserts the exit status.
+# expect runs the gate against a fixture, with any options given after it, and
+# asserts the exit status.
 expect() {
     local want="$1" desc="$2" root="$3"
+    shift 3
     local out status
-    out="$("$CHECK" "$root" 2>&1)"
+    out="$("$CHECK" "$@" "$root" 2>&1)"
     status=$?
     if [ "$status" -eq "$want" ]; then
         printf 'ok %s\n' "$desc"
@@ -204,6 +206,29 @@ expect 1 "a storeread proto importing any package but the conversation vocabular
 root="$(newFixture storeread-missing)"
 rm -rf "$root/proto/src/storeread"
 expect 2 "a tree without the storeread package is a setup failure rather than a pass" "$root"
+
+# THE SUITE'S HALF AND THE REPOSITORY SCAN'S. The proto suite checks the
+# contract alone, and the scan hands the gate the sources it lists.
+root="$(newFixture contract-only)"
+printf 'package frontend\nimport internalv1 "zettel/proto/store/v1"\n' >"$root/daemon/internal/frontend/plane.go"
+expect 0 "--contract-only reads no daemon source" "$root" --contract-only
+cat >>"$root/proto/src/storeread/v1/service.proto" <<'EOF'
+import "store/v1/endpoint_write_batch.proto";
+EOF
+expect 1 "--contract-only still refuses a storeread proto importing the storage package" "$root" --contract-only
+
+root="$(newFixture sources-from)"
+printf 'package frontend\nimport internalv1 "zettel/proto/store/v1"\n' >"$root/daemon/internal/frontend/odd name.go"
+mkdir -p "$root/webapp/node_modules/x"
+printf 'import "store/v1/entry_pb.js";\n' >"$root/webapp/node_modules/x/i.ts"
+printf 'webapp/src/store.ts\nagent-shim/claude/shim-sidecar/write.go\nwebapp/node_modules/x/i.ts\nwebapp/README.md\n' >"$TMP/clean.list"
+expect 0 "--sources-from reads the listed daemon and webapp sources alone" "$root" --sources-from "$TMP/clean.list"
+printf 'webapp/src/store.ts\ndaemon/internal/frontend/odd name.go\n' >"$TMP/leak.list"
+expect 1 "--sources-from refuses a listed source importing the shim-side package" "$root" --sources-from "$TMP/leak.list"
+: >"$TMP/empty.list"
+expect 2 "--sources-from a list naming no source is a setup failure rather than a pass" "$root" --sources-from "$TMP/empty.list"
+expect 2 "--sources-from a file that is not there is a usage error" "$root" --sources-from "$TMP/none.list"
+expect 2 "an unknown option is a usage error" "$root" --contract
 
 # A gate that scans nothing passes forever, so an empty tree is a SETUP failure
 # rather than a pass.

@@ -9,7 +9,7 @@
 # NOTHING LIVE IS EVER TOUCHED. Each case copies the script into its own
 # temporary checkout, so every process it matches is matched by a path under
 # that checkout or under the case's own ZETTEL_HOME; the "backends" are
-# shell stand-ins started here; a `launchctl` first on PATH only records that
+# perl stand-ins started here; a `launchctl` first on PATH only records that
 # it was called (the bounce must never call it); the build is a stand-in
 # executable.
 
@@ -45,7 +45,7 @@ world() {
         "$w/cache/zettel/bin" "$w/state/sock" "$w/pathbin"
     cp "$SCRIPT" "$w/checkout/scripts/"
     mkdir -p "$w/checkout/bin"
-    cp "$HERE/../bin/lib-home.sh" "$w/checkout/bin/"
+    cp "$HERE/../bin/lib-home.sh" "$HERE/../bin/lib-poll.sh" "$w/checkout/bin/"
     # THE SERVICES ARE THE NEXT DAEMON'S TO RESTART, so any launchctl call at
     # all is a failure: this one only records that it happened.
     printf '#!/bin/sh\necho "$*" >>"%s/launchctl-calls"\n' "$w" >"$w/pathbin/launchctl"
@@ -57,9 +57,13 @@ world() {
 
 # backend PATH TRAPS [ARG...] -- start a stand-in process whose command line
 # names PATH (and ARGs), holding $HOLD open when that is set, its pid left in
-# PID; TRAPS "obeys" exits on SIGTERM,
-# "ignores" outlives it. Its output is closed, so the substitution that reads its pid
-# never waits on it.
+# PID; TRAPS "obeys" leaves PATH.sigterm behind and exits on SIGTERM, "ignores"
+# outlives it.
+#
+# IT IS READY WHEN backend RETURNS: the stand-in closes the output that reads
+# its pid only once its answer to SIGTERM is in place, and then sleeps in the
+# kernel until a signal comes. It has no child process, whose command line would
+# name PATH too until its exec, and no turn of a loop a signal has to wait out.
 #
 # RUN AS `PATH call ...` it is the daemon binary's `call` verb instead: the
 # call is recorded in $ZETTEL_TEST_WORLD/daemon-calls and answered by
@@ -67,46 +71,115 @@ world() {
 # daemon's ordered stand-down), and refused with no daemon serving otherwise.
 PID=""
 backend() {
-    local path="$1" mode="$2" trap_line call_line
+    local path="$1" mode="$2" answer
     shift 2
     mkdir -p "$(dirname "$path")"
     if [ "$mode" = ignores ]; then
-        trap_line='trap "" TERM'
+        answer="'IGNORE'"
     else
-        trap_line='trap "exit 0" TERM'
+        answer='sub { open(my $f, ">", "$0.sigterm") or die "sigterm: $!"; close($f); exit 0 }'
     fi
-    call_line='if [ "$1" = call ]; then echo "$*" >>"$ZETTEL_TEST_WORLD/daemon-calls"; [ -x "$ZETTEL_TEST_WORLD/on-call" ] && exec "$ZETTEL_TEST_WORLD/on-call"; echo "no daemon is serving" >&2; exit 1; fi'
-    printf '#!/bin/sh\n%s\n%s\nwhile :; do sleep 1; done\n' "$call_line" "$trap_line" >"$path"
+    cat >"$path" <<EOF
+#!/usr/bin/perl
+use strict;
+use warnings;
+use POSIX ();
+if (@ARGV && \$ARGV[0] eq 'call') {
+    my \$world = \$ENV{ZETTEL_TEST_WORLD};
+    open(my \$calls, '>>', "\$world/daemon-calls") or die "daemon-calls: \$!";
+    print {\$calls} "@ARGV\n";
+    close(\$calls) or die "daemon-calls: \$!";
+    if (-x "\$world/on-call") { exec("\$world/on-call") or die "on-call: \$!" }
+    print STDERR "no daemon is serving\n";
+    exit 1;
+}
+# SIGTERM is held back except inside sigsuspend, so one that comes just before
+# the sleep ends the sleep and is never missed.
+POSIX::sigprocmask(POSIX::SIG_BLOCK(), POSIX::SigSet->new(POSIX::SIGTERM())) or die "sigprocmask: \$!";
+\$SIG{TERM} = $answer;
+close(STDOUT);
+POSIX::sigsuspend(POSIX::SigSet->new()) while 1;
+EOF
     chmod +x "$path"
     # AN ORPHAN, so a stopped stand-in is reaped at once rather than lingering
     # as this shell's zombie, which `kill -0` would still call alive.
     # With HOLD set, the stand-in holds that file open, as a daemon holds its
     # state root's database and lock.
-    PID="$(HOLD="${HOLD:-}" bash -c '[ -z "$HOLD" ] || exec 3>>"$HOLD"; "$0" "$@" </dev/null >/dev/null 2>&1 & echo $!' "$path" "$@")"
+    PID="$(HOLD="${HOLD:-}" bash -c '[ -z "$HOLD" ] || exec 3>>"$HOLD"; "$0" "$@" </dev/null 2>/dev/null & echo $!' "$path" "$@")"
     STARTED+=("$PID")
 }
 
-run() { # WORLD -- run the copied script against the world, output to WORLD/out
+# run WORLD -- run the copied script against the world, output to WORLD/out.
+#
+# GRACE=0 is for the cases whose backend ignores SIGTERM: they are about what
+# follows the grace, so there is nothing to wait for. A stop that is obeyed ends
+# on the exit it waits for, so it is given production's own bounds, which only a
+# hang would reach. KILL_GRACE= (empty) leaves the bound after SIGKILL to the
+# script's default.
+run() {
     local w="$1"
     ZETTEL_TEST_WORLD="$w" ZETTEL_STATE_DIR="$w/state" PATH="$w/pathbin:$PATH" \
         ZETTEL_HOME="$w/cache/zettel" ZETTEL_BOUNCE_BUILDER="${BUILDER:-$w/builder}" \
-        ZETTEL_BOUNCE_GRACE=2 \
+        ZETTEL_BOUNCE_GRACE="${GRACE:-20}" ZETTEL_BOUNCE_KILL_GRACE="${KILL_GRACE-20}" \
         bash "$w/checkout/scripts/bounce-zettel-forcefully.sh" >"$w/out" 2>&1
 }
 
 gone() { ! kill -0 "$1" 2>/dev/null; }
 
+# asked_to_leave PATH PID -- whether the stand-in at PATH got a SIGTERM and has
+# exited, which one ended by SIGKILL alone has not.
+asked_to_leave() { [ -e "$1.sigterm" ] && gone "$2"; }
+
 # ---- a whole bounce --------------------------------------------------------
+
+world; w="$W"
+backend "$w/checkout/daemon/bin/zettel" obeys; daemon="$PID"
+backend "$w/checkout/agent-shim/claude/shim/dist/main.js" obeys; shim="$PID"
+backend "$w/cache/zettel/bin/shim-lock" obeys; lock="$PID"
+run "$w"; status=$?
+[ "$status" -eq 0 ] && pass "a bounce exits 0" || fail "a bounce exited $status: $(cat "$w/out")"
+asked_to_leave "$w/checkout/daemon/bin/zettel" "$daemon" && pass "the daemon is stopped by its SIGTERM" || fail "the daemon survived"
+asked_to_leave "$w/checkout/agent-shim/claude/shim/dist/main.js" "$shim" && pass "the shims are stopped by their SIGTERM" || fail "a shim survived"
+asked_to_leave "$w/cache/zettel/bin/shim-lock" "$lock" && pass "the shim locks are stopped by their SIGTERM" || fail "a shim lock survived"
+grep -q "killing" "$w/out" && fail "a backend that leaves within the grace was killed: $(cat "$w/out")" ||
+    pass "nothing that leaves within the grace is killed"
 
 world; w="$W"
 backend "$w/checkout/daemon/bin/zettel" obeys; daemon="$PID"
 backend "$w/checkout/agent-shim/claude/shim/dist/main.js" ignores; shim="$PID"
 backend "$w/cache/zettel/bin/shim-lock" obeys; lock="$PID"
-run "$w"; status=$?
-[ "$status" -eq 0 ] && pass "a bounce exits 0" || fail "a bounce exited $status: $(cat "$w/out")"
-gone "$daemon" && pass "the daemon is stopped by its SIGTERM" || fail "the daemon survived"
-gone "$shim" && pass "a shim that ignores SIGTERM is killed after the grace" || fail "the shim survived"
-gone "$lock" && pass "the shim locks are stopped" || fail "a shim lock survived"
+GRACE=0 run "$w"; status=$?
+[ "$status" -eq 0 ] && gone "$daemon" && gone "$shim" && gone "$lock" &&
+    pass "a shim that ignores SIGTERM is killed after the grace" ||
+    fail "a backend survived (exit $status): $(cat "$w/out")"
+grep -qF "shims: pid(s) $shim outlived the 0s grace; killing" "$w/out" &&
+    pass "the shim that is killed is named" || fail "the kill left no record: $(cat "$w/out")"
+
+# THE GRACE RUNS OUT ON CUE HERE, not on the clock: this world's poll writes
+# down each bound it is given, ends the first wait as run out after one look, and
+# waits for real after that.
+world; w="$W"
+cat >>"$w/checkout/bin/lib-poll.sh" <<'EOF'
+eval "real_$(declare -f poll_until)"
+poll_until() {
+    echo "$1" >>"$ZETTEL_TEST_WORLD/bounds"
+    if [ -z "${RAN_OUT:-}" ]; then
+        RAN_OUT=1
+        shift
+        "$@"
+        return
+    fi
+    shift
+    real_poll_until 20 "$@"
+}
+EOF
+backend "$w/checkout/agent-shim/claude/shim/dist/main.js" ignores; shim="$PID"
+GRACE=7 KILL_GRACE='' run "$w"; status=$?
+[ "$status" -eq 0 ] && gone "$shim" && grep -qF "shims: pid(s) $shim outlived the 7s grace; killing" "$w/out" &&
+    pass "a grace that runs out ends in a kill that names it" ||
+    fail "a shim that outlived a 7s grace was not killed (exit $status): $(cat "$w/out")"
+[ "$(tr '\n' ' ' <"$w/bounds")" = "7 7 " ] && pass "the wait after a kill is given the grace too by default" ||
+    fail "the waits were given these bounds: $(cat "$w/bounds")"
 
 # ---- the processes are found without a whole-table ps ----------------------
 
@@ -140,9 +213,17 @@ run "$w"; status=$?
 
 # on_call WORLD BODY -- the daemon's answer to the stand-down: a script that
 # runs BODY (a stand-in for the daemon standing its shims down and exiting)
-# and accepts the call.
+# and accepts the call. BODY may call `kill_and_await PID...`, which returns once
+# every pid it killed has exited.
 on_call() {
-    printf '#!/bin/sh\n%s\nexit 0\n' "$2" >"$1/on-call"
+    cat >"$1/on-call" <<EOF
+#!/usr/bin/env bash
+. "$1/checkout/bin/lib-poll.sh"
+all_gone() { ! kill -0 "\$@" 2>/dev/null; }
+kill_and_await() { kill -KILL "\$@"; poll_until 20 all_gone "\$@"; }
+$2
+exit 0
+EOF
     chmod +x "$1/on-call"
 }
 
@@ -155,7 +236,7 @@ world; w="$W"
 backend "$w/checkout/daemon/bin/zettel" ignores; daemon="$PID"
 backend "$w/checkout/agent-shim/claude/shim/dist/main.js" ignores; shim="$PID"
 backend "$w/cache/zettel/bin/shim-lock" ignores; lock="$PID"
-on_call "$w" "kill -KILL $shim $lock; kill -KILL $daemon"
+on_call "$w" "kill_and_await $shim $lock; kill -KILL $daemon"
 run "$w"; status=$?
 [ "$status" -eq 0 ] && pass "an ordered stand-down bounces" || fail "an ordered stand-down exited $status: $(cat "$w/out")"
 grep -qF "call -state-dir $w/state UpdateShutdownSchedule {\"now\":{\"reason\":{\"operator\":" "$w/daemon-calls" 2>/dev/null &&
@@ -211,7 +292,7 @@ grep -q "the stand-down was not accepted" "$w/out" &&
 world; w="$W"
 backend "$w/checkout/daemon/bin/zettel" ignores; daemon="$PID"
 on_call "$w" ":"
-run "$w"; status=$?
+GRACE=0 run "$w"; status=$?
 [ "$status" -eq 0 ] && gone "$daemon" &&
     pass "a daemon that outlives its accepted stand-down is killed after the grace" ||
     fail "a daemon that never left survived (exit $status): $(cat "$w/out")"
@@ -228,7 +309,7 @@ kill -0 "$other" 2>/dev/null && pass "a daemon from another checkout keeps runni
 world; w="$W"
 # A shim a deploy started from ANOTHER checkout, serving this state root.
 backend "$w/deployed/agent-shim/claude/shim/dist/main.js" ignores --listen "$w/state/sock/ws1.sock"; deployed_shim="$PID"
-run "$w"; status=$?
+GRACE=0 run "$w"; status=$?
 [ "$status" -eq 0 ] && gone "$deployed_shim" &&
     pass "a shim serving the state root from another build path is stopped" ||
     fail "a shim from the installed path survived (exit $status): $(cat "$w/out")"

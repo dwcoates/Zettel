@@ -1,9 +1,12 @@
 package reuse
 
 import (
+	"errors"
+	"io/fs"
 	"slices"
 	"strings"
 	"testing"
+	"zettel/testrun/internal/confine/confinetest"
 )
 
 func TestSpecifiers(t *testing.T) {
@@ -37,7 +40,7 @@ func TestSpecifiers(t *testing.T) {
 }
 
 func TestResolve(t *testing.T) {
-	root := writeTree(t, map[string]string{
+	root := confinetest.WriteTree(t, map[string]string{
 		"p/src/a.ts":         "",
 		"p/src/b.tsx":        "",
 		"p/src/c.mts":        "",
@@ -88,7 +91,7 @@ func TestResolve(t *testing.T) {
 
 func TestClosureFollowsLocalImportsTransitivelyAndOnce(t *testing.T) {
 	// Arrange
-	root := writeTree(t, map[string]string{
+	root := confinetest.WriteTree(t, map[string]string{
 		"p/test/x.test.ts": `import { a } from "../src/a"; import { it } from "vitest";`,
 		"p/src/a.ts":       `import { b } from "./b"; import css from "./a.css?raw";`,
 		"p/src/b.ts":       `import { a } from "./a";`,
@@ -123,7 +126,7 @@ func TestClosureFailures(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			g := NewImportGraph(writeTree(t, tt.files))
+			g := NewImportGraph(confinetest.WriteTree(t, tt.files))
 
 			// Act
 			_, err := g.Closure([]string{tt.entry})
@@ -138,7 +141,7 @@ func TestClosureFailures(t *testing.T) {
 
 func TestSetupFilesAreReadFromTheConfigAndTheConfigsItImports(t *testing.T) {
 	// Arrange
-	root := writeTree(t, map[string]string{
+	root := confinetest.WriteTree(t, map[string]string{
 		"p/vitest.integration.config.ts": `import base from "./vitest.config"; export default { test: { setupFiles: ["./test/i-setup.ts"] } }`,
 		"p/vitest.config.ts":             `export default { test: { setupFiles: ["./test/setup.ts", './test/worker.ts'] } }`,
 		"p/test/setup.ts":                "",
@@ -162,7 +165,7 @@ func TestSetupFilesAreReadFromTheConfigAndTheConfigsItImports(t *testing.T) {
 
 func TestAMissingSetupFileIsAnError(t *testing.T) {
 	// Arrange
-	g := NewImportGraph(writeTree(t, map[string]string{"p/vitest.config.ts": `export default { test: { setupFiles: ["./gone.ts"] } }`}))
+	g := NewImportGraph(confinetest.WriteTree(t, map[string]string{"p/vitest.config.ts": `export default { test: { setupFiles: ["./gone.ts"] } }`}))
 
 	// Act
 	_, err := g.SetupFiles("p/vitest.config.ts")
@@ -175,7 +178,7 @@ func TestAMissingSetupFileIsAnError(t *testing.T) {
 
 func TestClosurePlacesAJavaScriptModulesDeclarations(t *testing.T) {
 	// Arrange
-	root := writeTree(t, map[string]string{
+	root := confinetest.WriteTree(t, map[string]string{
 		"p/a.test.ts":   `import { g } from "./guard.mjs";`,
 		"p/guard.mjs":   "export const g = 1",
 		"p/guard.d.mts": "export const g: number",
@@ -195,7 +198,7 @@ func TestClosurePlacesAJavaScriptModulesDeclarations(t *testing.T) {
 
 func TestClosureFollowsImportMetaGlobs(t *testing.T) {
 	// Arrange
-	root := writeTree(t, map[string]string{
+	root := confinetest.WriteTree(t, map[string]string{
 		"p/test/x.test.ts":        `const s = import.meta.glob(["../src/**/*.ts", "!../src/skip.ts", "./webkit/*-page.ts"], { query: "?raw" });`,
 		"p/src/a.ts":              "",
 		"p/src/deep/b.ts":         "",
@@ -249,13 +252,14 @@ func TestGlobRegexp(t *testing.T) {
 
 func TestReadTreesPlacesEveryDirectoryAFileNamesThroughImportMetaURL(t *testing.T) {
 	// Arrange
-	root := writeTree(t, map[string]string{
+	root := confinetest.WriteTree(t, map[string]string{
 		"p/test/scan.test.ts":  `const SRC = fileURLToPath(new URL("../src/", import.meta.url)); const F = new URL("./fixture.json", import.meta.url); const D = new URL("../data", import.meta.url); const M = new URL("../missing/", import.meta.url);`,
 		"p/test/fixture.json":  `{}`,
 		"p/test/style.css":     `/* new URL("../src/", import.meta.url) in a stylesheet is never read */`,
 		"p/src/a.ts":           "",
 		"p/data/rows.csv":      "",
 		"p/test/other.test.ts": `import { it } from "vitest";`,
+		"p/test/root.ts":       `const ROOT = new URL("../..", import.meta.url); const SLASHED = new URL("../../", import.meta.url);`,
 	})
 	g := NewImportGraph(root)
 
@@ -266,6 +270,7 @@ func TestReadTreesPlacesEveryDirectoryAFileNamesThroughImportMetaURL(t *testing.
 	}{
 		{name: "a directory URL, with or without its trailing slash, is a tree; a file URL and a missing path are not", files: []string{"p/test/scan.test.ts", "p/test/fixture.json", "p/test/style.css"}, want: []string{"p/data", "p/src"}},
 		{name: "a file naming no URL places no tree", files: []string{"p/test/other.test.ts"}, want: []string{}},
+		{name: "the checkout's root, with or without its trailing slash, is a base for paths and no tree", files: []string{"p/test/root.ts"}, want: []string{}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -285,7 +290,7 @@ func TestReadTreesPlacesEveryDirectoryAFileNamesThroughImportMetaURL(t *testing.
 
 func TestReadTreesRefusesADirectoryOutsideTheCheckout(t *testing.T) {
 	// Arrange
-	root := writeTree(t, map[string]string{
+	root := confinetest.WriteTree(t, map[string]string{
 		"p/test/scan.test.ts": `const SRC = new URL("../../../", import.meta.url);`,
 	})
 
@@ -295,5 +300,74 @@ func TestReadTreesRefusesADirectoryOutsideTheCheckout(t *testing.T) {
 	// Assert
 	if err == nil || !strings.Contains(err.Error(), "outside the checkout") {
 		t.Fatalf("err = %v, want one naming the checkout", err)
+	}
+}
+
+// TestAGraphReadsEachFileOnce answers a file's imports and its URL
+// directories from one read, whichever is asked first and however often.
+func TestAGraphReadsEachFileOnce(t *testing.T) {
+	// Arrange
+	root := confinetest.WriteTree(t, map[string]string{
+		"p/test/scan.test.ts": `import "./walk"; const SRC = new URL("../src/", import.meta.url);`,
+		"p/test/walk.ts":      `const D = new URL("../data", import.meta.url);`,
+		"p/src/a.ts":          "",
+		"p/data/rows.csv":     "",
+	})
+	g := NewImportGraph(root)
+	files, err := g.Closure([]string{"p/test/scan.test.ts"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
+		write(t, root, f, "")
+	}
+
+	// Act
+	trees, err := g.ReadTrees(files)
+	again, err2 := g.Closure([]string{"p/test/scan.test.ts"})
+
+	// Assert
+	if err := errors.Join(err, err2); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"p/data", "p/src"}; !slices.Equal(trees, want) {
+		t.Errorf("ReadTrees = %q, want %q from the closure's own read", trees, want)
+	}
+	if !slices.Equal(again, files) {
+		t.Errorf("Closure = %q, want %q again", again, files)
+	}
+}
+
+func TestAGraphNeverKeepsAFailedRead(t *testing.T) {
+	// Arrange
+	root := confinetest.WriteTree(t, map[string]string{"p/src/a.ts": ""})
+	g := NewImportGraph(root)
+	if _, err := g.ReadTrees([]string{"p/late.ts"}); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("err = %v, want the missing file's", err)
+	}
+	write(t, root, "p/late.ts", `new URL("./src/", import.meta.url)`)
+
+	// Act
+	got, err := g.ReadTrees([]string{"p/late.ts"})
+
+	// Assert
+	if err != nil || !slices.Equal(got, []string{"p/src"}) {
+		t.Fatalf("ReadTrees = %q, %v; want the file read again", got, err)
+	}
+}
+
+func TestAFailedStatIsAnError(t *testing.T) {
+	// Arrange: a name longer than the file system takes is neither there nor
+	// absent.
+	g := NewImportGraph(confinetest.WriteTree(t, map[string]string{"p/a.ts": ""}))
+	long := "p/" + strings.Repeat("x", 4096)
+
+	// Act
+	_, err := g.isFile(long)
+	_, err2 := g.isDir(long)
+
+	// Assert
+	if err == nil || err2 == nil {
+		t.Fatalf("errors = %v, %v; want both asks refused", err, err2)
 	}
 }

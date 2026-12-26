@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"zettel/testrun/internal/command"
+	"zettel/testrun/internal/confine"
 )
 
 // writeTool puts an executable file named name in dir.
@@ -82,7 +83,7 @@ func toolchainKey(t *testing.T, path string, run toolRunner) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	k, err := ComputeKey(t.TempDir(), NewInputSet(), Facts{Suite: "s", Toolchain: tools})
+	k, err := ComputeKey(t.TempDir(), confine.NewInputSet(), Facts{Suite: "s", Toolchain: tools})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -222,6 +223,57 @@ func TestExecToolKillsACommandPastItsBound(t *testing.T) {
 	// Assert
 	if err == nil || !strings.Contains(err.Error(), "did not answer within 50ms") {
 		t.Fatalf("execTool err = %v", err)
+	}
+}
+
+// What started the run decides nothing: a tool's version text may hold what the
+// locale chose ("Padraig" or "Pádraig").
+func TestExecToolAsksInTheEnvironmentAUnitGets(t *testing.T) {
+	tests := []struct {
+		name, variable, inherited, want string
+	}{
+		{name: "the locale never reaches it", variable: "LANG", inherited: "en_US.UTF-8", want: "unset"},
+		{name: "nor does the locale that overrides it", variable: "LC_ALL", inherited: "en_US.UTF-8", want: "unset"},
+		{name: "a session's own setting does not", variable: "ZETTEL_SOME_SETTING", inherited: "1", want: "unset"},
+		{name: "the home a unit is keyed on does", variable: "HOME", inherited: "/home/someone", want: "/home/someone"},
+		{name: "the runner's own Go setting stands", variable: "GOENV", inherited: "/some/file", want: "off"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			t.Setenv(tt.variable, tt.inherited)
+
+			// Act
+			got, err := execTool(toolVersionBound)("/bin/sh", "-c", "printf %s \"${"+tt.variable+":-unset}\"")
+
+			// Assert
+			if err != nil || got != tt.want {
+				t.Fatalf("the tool read %s = %q, %v; want %q", tt.variable, got, err, tt.want)
+			}
+		})
+	}
+}
+
+// The version cache locates what a stub runs from the environment the stub is
+// asked in, or it would record one toolchain's version under another's files.
+func TestTheVersionCacheReadsTheEnvironmentAToolIsAskedIn(t *testing.T) {
+	for _, name := range []string{"DEVELOPER_DIR", "TOOLCHAINS", "HOME", "GOENV"} {
+		t.Run(name, func(t *testing.T) {
+			// Arrange
+			t.Setenv(name, "/inherited")
+			asked, err := execTool(toolVersionBound)("/bin/sh", "-c", "printf %s \"$"+name+"\"")
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			// Act
+			got := toolGetenv(name)
+
+			// Assert
+			if got != asked {
+				t.Fatalf("the cache reads %s = %q, and the tool %q", name, got, asked)
+			}
+		})
 	}
 }
 

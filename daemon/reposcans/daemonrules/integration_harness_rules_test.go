@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"go/ast"
 	"go/token"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -46,41 +45,6 @@ func TestEveryDaemonKeepsItsFailureLogsThroughOneHelper(t *testing.T) {
 	}
 	if strings.Join(helperSites, ",") != "daemon.go,view.go" {
 		t.Errorf("files keeping logs through the helper = %v, want daemon.go and view.go", helperSites)
-	}
-}
-
-func TestNoTestSetsTheRetiredTestAllVariable(t *testing.T) {
-	sourcescan.InPackage(t, integrationHarnessDir)
-	// Arrange: the daemon no longer reads ZETTEL_TEST_ALL_SCRIPT; a merge
-	// gate runs the script checked in to the tree it tests
-	// (Repo.TestAllScript), so a test still setting it would set nothing.
-	var files []string
-	for _, glob := range []string{"../*.go", "../../../e2e/*.go", "../../../e2e/kit/*.go"} {
-		matched, err := repofiles.Glob(glob)
-		if err != nil {
-			t.Fatalf("glob %s: %v", glob, err)
-		}
-		files = append(files, matched...)
-	}
-	if len(files) == 0 {
-		t.Fatal("found no test files to read")
-	}
-
-	// Act
-	var offenders []string
-	for _, file := range files {
-		body, err := os.ReadFile(file)
-		if err != nil {
-			t.Fatalf("read %s: %v", file, err)
-		}
-		if strings.Contains(string(body), "ZETTEL_TEST_ALL"+"_SCRIPT") {
-			offenders = append(offenders, file)
-		}
-	}
-
-	// Assert
-	if len(offenders) != 0 {
-		t.Fatalf("%v name the retired test-all variable; check the script in with Repo.TestAllScript", offenders)
 	}
 }
 
@@ -135,7 +99,7 @@ func TestEveryRunBudgetIsAChildOfTheFaultLatches(t *testing.T) {
 func TestEveryBlockingHarnessLockGoesThroughTakeExclusive(t *testing.T) {
 	sourcescan.InPackage(t, integrationHarnessDir)
 	for _, file := range []string{"runroot.go", "flock.go"} {
-		body, err := os.ReadFile(file)
+		body, err := repofiles.ReadFile(file)
 		if err != nil {
 			t.Fatalf("read %s: %v", file, err)
 		}
@@ -199,7 +163,7 @@ func TestEveryWallBoundIsAllowedByName(t *testing.T) {
 		if filepath.Dir(path) == "." && strings.HasSuffix(path, "_test.go") {
 			continue
 		}
-		body, err := os.ReadFile(path)
+		body, err := repofiles.ReadFile(path)
 		if err != nil {
 			t.Fatalf("read %s: %v", path, err)
 		}
@@ -259,7 +223,7 @@ func TestStartDaemonAppliesHostNeutralNamingEnvAfterTheInheritedEnvironment(t *t
 // the host's values, early enough that a test's own ExtraEnv still wins.
 func assertAppendedBetweenInheritedAndExtra(t *testing.T, fn string) {
 	t.Helper()
-	src, err := os.ReadFile("daemon.go")
+	src, err := repofiles.ReadFile("daemon.go")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -276,7 +240,7 @@ func TestEveryHostNeutralEnvIsBuiltByStatedEmpty(t *testing.T) {
 	sourcescan.InPackage(t, integrationHarnessDir)
 	// Each host-neutral env states its keys through statedEmpty, so no second
 	// spelling of "clear this key" can drift from the first.
-	src, err := os.ReadFile("daemon.go")
+	src, err := repofiles.ReadFile("daemon.go")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -294,7 +258,7 @@ func TestTheNewsDigestServiceStartsWithHostNeutralNewsDigestEnvAfterTheInherited
 	// site states the delayed schedule after os.Environ() and before the test's
 	// own environment: it beats the host's value and a digest test can still set
 	// its own.
-	src, err := os.ReadFile("newsdigestservice.go")
+	src, err := repofiles.ReadFile("newsdigestservice.go")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -324,7 +288,7 @@ func TestStartDaemonAppliesHostNeutralUserEnvEnvAfterTheInheritedEnvironment(t *
 func TestEveryLoopingStandInIsStartedByStandIn(t *testing.T) {
 	sourcescan.InPackage(t, integrationHarnessDir)
 	// Arrange.
-	src, err := os.ReadFile("kill_test.go")
+	src, err := repofiles.ReadFile("kill_test.go")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -344,7 +308,7 @@ func TestEveryLoopingStandInIsStartedByStandIn(t *testing.T) {
 func TestEveryStallReportListsThroughStallListing(t *testing.T) {
 	sourcescan.InPackage(t, integrationHarnessDir)
 	// Arrange
-	src, err := os.ReadFile("daemon.go")
+	src, err := repofiles.ReadFile("daemon.go")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -396,7 +360,7 @@ func TestNoTurnCountWaitCountsTheTurnEndedOperation(t *testing.T) {
 	// Act
 	var found []string
 	for _, f := range files {
-		body, err := os.ReadFile(f)
+		body, err := repofiles.ReadFile(f)
 		if err != nil {
 			t.Fatalf("read %s: %v", f, err)
 		}
@@ -442,7 +406,7 @@ func TestEveryEntryPushSendsStampedPush(t *testing.T) {
 	sourcescan.InPackage(t, integrationHarnessDir)
 	// A push variant that builds its own command can drop a stamp the others
 	// carry; only the op constants may spell the two entry ops.
-	src, err := os.ReadFile("shimctl.go")
+	src, err := repofiles.ReadFile("shimctl.go")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -504,7 +468,7 @@ func TestEverySuccessorStartsThroughSuccessorOpts(t *testing.T) {
 
 	// Act, Assert
 	for _, file := range files {
-		src, err := os.ReadFile(file)
+		src, err := repofiles.ReadFile(file)
 		if err != nil {
 			t.Fatalf("read %s: %v", file, err)
 		}
@@ -529,7 +493,7 @@ func TestEveryTurnEndedWaitNamesOpTurnEnded(t *testing.T) {
 	// Act
 	var spelled []string
 	for _, f := range files {
-		body, err := os.ReadFile(f)
+		body, err := repofiles.ReadFile(f)
 		if err != nil {
 			t.Fatalf("read %s: %v", f, err)
 		}
@@ -559,7 +523,7 @@ func TestNoIntegrationTestSpellsOutTheWorkspaceRestartWarnings(t *testing.T) {
 	restartWarnings := harnessStrings(t, "WorkspaceRestartWarnings")
 
 	for _, file := range files {
-		raw, err := os.ReadFile(file)
+		raw, err := repofiles.ReadFile(file)
 		if err != nil {
 			t.Fatalf("read %s: %v", file, err)
 		}

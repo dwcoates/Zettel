@@ -3,10 +3,10 @@ package daemonrules
 import (
 	"go/ast"
 	"go/token"
-	"os"
 	"strings"
 	"testing"
 
+	"zettel/daemon/reposcans/internal/repofiles"
 	"zettel/daemon/reposcans/internal/sourcescan"
 )
 
@@ -39,7 +39,7 @@ func TestEveryGoroutineIsCountedStandingOrJoined(t *testing.T) {
 			pos := fset.Position(stmt.Pos())
 			src, ok := lines[pos.Filename]
 			if !ok {
-				body, err := os.ReadFile(pos.Filename)
+				body, err := repofiles.ReadFile(pos.Filename)
 				if err != nil {
 					t.Fatalf("read %s: %v", pos.Filename, err)
 				}

@@ -16,16 +16,23 @@
 //   - Units form a DAG through Deps. A unit is READY when every dependency
 //     finished successfully; a unit whose dependency failed is CANCELLED, never
 //     run, because its input is known to be missing.
-//   - Among ready units the one with the highest BOTTOM LEVEL starts first: its
-//     own estimate plus the longest estimated chain of units that wait on it.
-//     For independent units that is plain longest-processing-time-first; a
-//     build that unblocks a long chain jumps ahead of a slightly longer leaf.
+//   - Among ready units the one with the highest PRIORITY starts first: the
+//     least time the run needs once it starts, which is its own estimate plus
+//     the longer of two things that wait on it, the longest estimated chain of
+//     units, and all of their work spread over every slot. For independent
+//     units that is plain longest-processing-time-first; a build that unblocks
+//     a long chain, or hundreds of short units, jumps ahead of a longer leaf.
+//     On the chain alone, `daemon:build` (15s, with some 250 short packages
+//     behind it) was admitted 134s into a 177s gate (2026-12-23).
 //
 // The same Queue drives both the real run and Simulate, so the planner's
-// predicted makespan is the makespan of exactly the policy the runner uses.
+// predicted makespan is the makespan of the runner's own policy. One thing is
+// the runner's alone: it takes its next unit before that unit's seats are free
+// on the host, so a unit that becomes ready during the wait runs after it.
 package sched
 
 import (
+	"container/heap"
 	"fmt"
 	"sort"
 )
@@ -63,22 +70,26 @@ func CheckWidths(units []Unit, n int) error {
 	return nil
 }
 
-// Queue hands out ready units in bottom-level order and tracks completion.
+// Queue hands out ready units in priority order and tracks completion.
 type Queue struct {
 	units     map[string]Unit
 	priority  map[string]float64
 	waiting   map[string]int      // unfinished dependency count
 	dependent map[string][]string // dep -> units that wait on it
-	ready     []string
+	ready     readyHeap
 	started   map[string]bool
 	finished  map[string]bool
 	cancelled map[string]bool
 }
 
-// NewQueue validates the DAG and computes every unit's bottom level. An
+// NewQueue validates the DAG and computes every unit's priority on a run
+// planned for slots slots. An
 // unknown dependency, a duplicate ID or a cycle is a planning bug, and is
 // returned as an error the caller must fail the run on.
-func NewQueue(units []Unit) (*Queue, error) {
+func NewQueue(units []Unit, slots int) (*Queue, error) {
+	if slots < 1 {
+		return nil, fmt.Errorf("sched: a queue orders its units for at least one slot, got %d", slots)
+	}
 	q := &Queue{
 		units:     map[string]Unit{},
 		priority:  map[string]float64{},
@@ -112,87 +123,141 @@ func NewQueue(units []Unit) (*Queue, error) {
 		}
 		q.waiting[u.ID] = len(u.Deps)
 	}
-	if err := q.computePriorities(); err != nil {
+	if err := q.computePriorities(units, slots); err != nil {
 		return nil, err
 	}
 	for _, u := range units {
 		if q.waiting[u.ID] == 0 {
-			q.ready = append(q.ready, u.ID)
+			q.makeReady(u.ID)
 		}
 	}
-	q.sortReady()
 	return q, nil
 }
 
-// computePriorities sets each unit's bottom level, detecting cycles.
-func (q *Queue) computePriorities() error {
+// computePriorities sets each unit's priority (the package comment), counting
+// the work behind it over slots, and detects cycles.
+func (q *Queue) computePriorities(units []Unit, slots int) error {
+	index := make(map[string]int, len(units))
+	for i, u := range units {
+		index[u.ID] = i
+	}
+	dependents := make([][]int, len(units))
+	for i, u := range units {
+		for _, d := range q.dependent[u.ID] {
+			dependents[i] = append(dependents[i], index[d])
+		}
+	}
 	const (
 		unvisited = iota
 		visiting
 		done
 	)
-	state := map[string]int{}
-	var visit func(id string) error
-	visit = func(id string) error {
-		switch state[id] {
+	state := make([]int, len(units))
+	priority := make([]float64, len(units))
+	// seen marks the units already counted behind the unit it holds the number
+	// of, so work reached along two chains is counted once.
+	seen := make([]int, len(units))
+	for i := range seen {
+		seen[i] = -1
+	}
+	var behind func(of, i int) float64
+	behind = func(of, i int) float64 {
+		work := 0.0
+		for _, d := range dependents[i] {
+			if seen[d] == of {
+				continue
+			}
+			seen[d] = of
+			work += units[d].Est*float64(units[d].Width()) + behind(of, d)
+		}
+		return work
+	}
+	var visit func(i int) error
+	visit = func(i int) error {
+		switch state[i] {
 		case done:
 			return nil
 		case visiting:
-			return fmt.Errorf("sched: dependency cycle through unit %q", id)
+			return fmt.Errorf("sched: dependency cycle through unit %q", units[i].ID)
 		}
-		state[id] = visiting
+		state[i] = visiting
 		longest := 0.0
-		for _, d := range q.dependent[id] {
+		for _, d := range dependents[i] {
 			if err := visit(d); err != nil {
 				return err
 			}
-			if q.priority[d] > longest {
-				longest = q.priority[d]
-			}
+			longest = max(longest, priority[d])
 		}
-		q.priority[id] = q.units[id].Est + longest
-		state[id] = done
+		// A leaf has nothing behind it, and a unit with one dependent has
+		// that dependent's whole tail in its priority already.
+		if len(dependents[i]) > 1 {
+			longest = max(longest, behind(i, i)/float64(slots))
+		}
+		priority[i] = units[i].Est + longest
+		state[i] = done
 		return nil
 	}
-	ids := make([]string, 0, len(q.units))
-	for id := range q.units {
-		ids = append(ids, id)
-	}
-	sort.Strings(ids)
-	for _, id := range ids {
-		if err := visit(id); err != nil {
+	for i := range units {
+		if err := visit(i); err != nil {
 			return err
 		}
+	}
+	for i, u := range units {
+		q.priority[u.ID] = priority[i]
 	}
 	return nil
 }
 
-// sortReady orders the ready list by bottom level, highest first; ties break
-// on ID so a plan is deterministic.
-func (q *Queue) sortReady() {
-	sort.SliceStable(q.ready, func(i, j int) bool {
-		a, b := q.ready[i], q.ready[j]
-		if q.priority[a] != q.priority[b] {
-			return q.priority[a] > q.priority[b]
-		}
-		return a < b
-	})
+// readyUnit is a ready unit as the ready heap orders it.
+type readyUnit struct {
+	id       string
+	priority float64
 }
 
-// Priority is a unit's bottom level.
+// readyHeap holds the ready units, highest priority first; ties break on ID so
+// a plan is deterministic. It is a heap because the planner simulates a whole
+// run for every chunking it weighs, and sorting the ready list at every
+// completion was a third of its CPU (2026-12-23).
+type readyHeap []readyUnit
+
+func (h readyHeap) Len() int { return len(h) }
+func (h readyHeap) Less(i, j int) bool {
+	if h[i].priority != h[j].priority {
+		return h[i].priority > h[j].priority
+	}
+	return h[i].id < h[j].id
+}
+func (h readyHeap) Swap(i, j int) { h[i], h[j] = h[j], h[i] }
+func (h *readyHeap) Push(x any)   { *h = append(*h, x.(readyUnit)) }
+func (h *readyHeap) Pop() any {
+	old := *h
+	u := old[len(old)-1]
+	*h = old[:len(old)-1]
+	return u
+}
+
+// makeReady puts id among the ready units.
+func (q *Queue) makeReady(id string) {
+	heap.Push(&q.ready, readyUnit{id: id, priority: q.priority[id]})
+}
+
+// Priority is a unit's priority (the package comment).
 func (q *Queue) Priority(id string) float64 { return q.priority[id] }
 
 // Next pops the highest-priority ready unit if it fits in free slots. It
 // returns false when nothing is ready or when that unit is wider than free:
 // the caller then waits for a unit to finish, never starts a narrower one.
 func (q *Queue) Next(free int) (Unit, bool) {
-	if len(q.ready) == 0 || q.units[q.ready[0]].Width() > free {
+	if len(q.ready) == 0 {
 		return Unit{}, false
 	}
-	id := q.ready[0]
-	q.ready = q.ready[1:]
-	q.started[id] = true
-	return q.units[id], true
+	u := q.units[q.ready[0].id]
+	if u.Width() > free {
+		return Unit{}, false
+	}
+	heap.Pop(&q.ready)
+	q.started[u.ID] = true
+	return u, true
 }
 
 // Done records a started unit's outcome. A success may make dependents ready;
@@ -204,20 +269,11 @@ func (q *Queue) Done(id string, ok bool) []Unit {
 	}
 	q.finished[id] = true
 	if ok {
-		added := false
 		for _, d := range q.dependent[id] {
 			q.waiting[d]--
 			if q.waiting[d] == 0 && !q.cancelled[d] {
-				q.ready = append(q.ready, d)
-				added = true
+				q.makeReady(d)
 			}
-		}
-		// Completing an independent unit does not change the ready queue.
-		// Re-sorting it anyway makes a simulation of N independent units
-		// quadratic, and the planner runs that simulation for every chunking
-		// candidate.
-		if added {
-			q.sortReady()
 		}
 		return nil
 	}

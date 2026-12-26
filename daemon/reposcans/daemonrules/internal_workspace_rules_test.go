@@ -2,7 +2,6 @@ package daemonrules
 
 import (
 	"go/ast"
-	"go/parser"
 	"go/token"
 	"io/fs"
 	"os"
@@ -117,7 +116,7 @@ func createSpecBuilders(t *testing.T) (literals, callers []string) {
 		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return nil
 		}
-		file, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
+		file, err := sourcescan.ParseFile(path)
 		if err != nil {
 			return err
 		}
@@ -266,7 +265,7 @@ func TestEveryAdvanceToAParentsTipGoesThroughOneHelper(t *testing.T) {
 	// Arrange
 	sources := map[string]string{}
 	for _, file := range []string{"open.go", "deploychecks.go"} {
-		body, err := os.ReadFile(file)
+		body, err := repofiles.ReadFile(file)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -361,7 +360,7 @@ func TestTheDaemonPostsToSlackOnlyWhenAnAgentAsks(t *testing.T) {
 		if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return nil
 		}
-		raw, err := os.ReadFile(path)
+		raw, err := repofiles.ReadFile(path)
 		if err != nil {
 			return err
 		}
@@ -476,7 +475,6 @@ func TestFirstPageRequestsHaveNamedSitesOnly(t *testing.T) {
 func firstPageSites(t *testing.T, root string, watched map[string][]string) map[string][]string {
 	t.Helper()
 	got := map[string][]string{}
-	fset := token.NewFileSet()
 	err := repofiles.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -492,7 +490,7 @@ func firstPageSites(t *testing.T, root string, watched map[string][]string) map[
 		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return nil
 		}
-		file, err := parser.ParseFile(fset, path, nil, 0)
+		file, err := sourcescan.ParseFile(path)
 		if err != nil {
 			return err
 		}
@@ -547,7 +545,7 @@ func TestEveryGateAnswerTheDaemonChoosesUsesTheDefaultSummarizerAnswer(t *testin
 	sourcescan.InPackage(t, internalWorkspaceDir)
 	// Arrange.
 	for _, file := range []string{"deploychecks.go", "answers.go"} {
-		body, err := os.ReadFile(file)
+		body, err := repofiles.ReadFile(file)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -572,7 +570,7 @@ func TestEveryFeedLookupThroughAShimSharesThroughShim(t *testing.T) {
 
 	// Act, Assert.
 	for _, name := range files {
-		source, err := os.ReadFile(name)
+		source, err := repofiles.ReadFile(name)
 		if err != nil {
 			t.Fatalf("read %s: %v", name, err)
 		}
@@ -600,7 +598,7 @@ func TestTheContextArmsAreBuiltOnlyByProto(t *testing.T) {
 			path == filepath.Join("..", "..", "internal", "workspace", "queuebypass.go") {
 			return err
 		}
-		body, err := os.ReadFile(path)
+		body, err := repofiles.ReadFile(path)
 		if err != nil {
 			return err
 		}
@@ -807,7 +805,7 @@ func TestEveryShippedBriefLoadGoesThroughLoadShippedBrief(t *testing.T) {
 	for _, file := range files {
 		t.Run(file, func(t *testing.T) {
 			// Act.
-			text, err := os.ReadFile(file)
+			text, err := repofiles.ReadFile(file)
 			if err != nil {
 				t.Fatalf("ReadFile: %v", err)
 			}
@@ -838,7 +836,7 @@ func TestEveryCarryCheckGoesThroughAssertCarries(t *testing.T) {
 	for _, file := range files {
 		t.Run(file, func(t *testing.T) {
 			// Act.
-			text, err := os.ReadFile(file)
+			text, err := repofiles.ReadFile(file)
 			if err != nil {
 				t.Fatalf("ReadFile: %v", err)
 			}
@@ -860,7 +858,7 @@ func TestEveryRegistrationAdmitsThroughAdmit(t *testing.T) {
 	// Arrange / Act: the one admission, and every site that admits a row.
 	sites := 0
 	for _, file := range []string{"register.go", "thread.go"} {
-		src, err := os.ReadFile(file)
+		src, err := repofiles.ReadFile(file)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -892,10 +890,9 @@ func TestOnlyDeferredBriefDefersASubmission(t *testing.T) {
 // as a selector's field.
 func functionsReferencing(t *testing.T, name string) []string {
 	t.Helper()
-	files := token.NewFileSet()
 	var found []string
 	for _, file := range sourcescan.Production(t, internalWorkspaceDir) {
-		parsed, err := parser.ParseFile(files, file.Name, file.Source, 0)
+		parsed, err := file.Parse()
 		if err != nil {
 			t.Fatalf("parse %s: %v", file.Name, err)
 		}

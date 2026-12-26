@@ -179,6 +179,28 @@ func TestLongest(t *testing.T) {
 	}
 }
 
+func TestLongestAnswersFromWhatWasRecordedSince(t *testing.T) {
+	// Arrange: the store has answered for the prefix once already.
+	s, err := Load(filepath.Join(t.TempDir(), "h.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := s.Longest("unit:"); ok {
+		t.Fatal("an empty history knows a longest unit")
+	}
+	if err := s.Record(map[string]Sample{"unit:a": once(9)}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	got, ok := s.Longest("unit:")
+
+	// Assert
+	if got != 9 || !ok {
+		t.Fatalf("Longest = %v, %v; want the 9 recorded since the first answer", got, ok)
+	}
+}
+
 func TestRecordKeepsAConcurrentRunsMeasurements(t *testing.T) {
 	// Arrange: two runs load the same (empty) history, then each records.
 	path := filepath.Join(t.TempDir(), "h.json")

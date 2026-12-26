@@ -2,7 +2,6 @@ package daemonrules
 
 import (
 	"go/ast"
-	"go/parser"
 	"go/token"
 	"os"
 	"path/filepath"
@@ -74,8 +73,8 @@ func TestUnsharedShortHelpers(t *testing.T) {
 			if err := os.WriteFile(path, []byte("package p\n"+tc.source+"\n"), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			fset := token.NewFileSet()
-			file, err := parser.ParseFile(fset, path, nil, 0)
+			fset := sourcescan.Files()
+			file, err := sourcescan.ParseFile(path)
 			if err != nil {
 				t.Fatal(err)
 			}

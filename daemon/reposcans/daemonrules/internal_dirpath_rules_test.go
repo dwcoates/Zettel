@@ -35,7 +35,7 @@ func TestNoPackageRespellsSame(t *testing.T) {
 		if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") || filepath.Dir(path) == filepath.Join(internal, "dirpath") {
 			return nil
 		}
-		raw, err := os.ReadFile(path)
+		raw, err := repofiles.ReadFile(path)
 		if err != nil {
 			return err
 		}

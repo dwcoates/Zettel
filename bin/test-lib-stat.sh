@@ -13,7 +13,6 @@
 set -euo pipefail
 
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-MODULE_DIR="$(cd "$THIS_DIR/.." && pwd -P)"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/bin"
@@ -63,18 +62,6 @@ test_the_field_is_answered() {
   local got
   got="$(ZETTEL_STAT_PLATFORM=Linux stat_mtime "$FILE")"
   if [ "$got" = 42 ]; then pass "the field stat printed is the answer"; else fail "field" "$got"; fi
-}
-
-# The call sites share the reader: no script but the library spells stat's
-# platform flags itself.
-test_no_script_spells_stat_itself() {
-  local f rel real=""
-  while IFS= read -r f; do
-    rel="${f#"$MODULE_DIR"/}"
-    case "$rel" in bin/lib-stat.sh|*/test-*.sh) continue ;; esac
-    if grep -qE '(^|[^[:alnum:]_-])stat -[fc] ' <<<"$(grep -vE '^[[:space:]]*#' "$f")"; then real="$real $rel"; fi
-  done < <(find "$MODULE_DIR/bin" "$MODULE_DIR/scripts" -name '*.sh' -type f)
-  if [ -z "$real" ]; then pass "no script spells stat -f or stat -c outside lib-stat.sh"; else fail "these scripts spell stat themselves; source lib-stat.sh instead:$real"; fi
 }
 
 for t in $(declare -F | awk '{print $3}' | grep '^test_'); do

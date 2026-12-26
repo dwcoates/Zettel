@@ -1,8 +1,9 @@
 package testtimes
 
 import (
-	"fmt"
 	"time"
+
+	"zettel/testrun/internal/unitout"
 )
 
 // CPUSlice is the CPU a unit's process tree used over one interval
@@ -19,8 +20,8 @@ type CPUSlice struct {
 }
 
 // AttributeCPU gives each of a unit's tests its share of the unit's CPU, of
-// the processes its tree started (Test.Processes), and of each program's CPU
-// (Test.Programs), each slice's processes and programs split as its CPU is.
+// the processes its tree started (unitout.Test.Processes), and of each program's CPU
+// (unitout.Test.Programs), each slice's processes and programs split as its CPU is.
 //
 // UNIT is the CPU the unit's process and its reaped descendants used, as the
 // kernel's wait accounting reports it (run.Usage.CPU), and SLICES what the
@@ -37,26 +38,17 @@ type CPUSlice struct {
 //
 // A test that never ran (a skipped vitest test) says no start and took no
 // time, and gets none. A unit whose tests say for some and not for others
-// that took time broke its runner's contract, which is an error, and no test
-// is given any CPU.
-func AttributeCPU(tests []Test, slices []CPUSlice, unit float64, start, end time.Time) error {
+// (unitout.Timed) is an error, and no test is given any CPU.
+func AttributeCPU(tests []unitout.Test, slices []CPUSlice, unit float64, start, end time.Time) error {
 	if len(tests) == 0 {
 		return nil
 	}
-	timed, untimed := 0, 0
-	for _, t := range tests {
-		switch {
-		case !t.Start.IsZero():
-			timed++
-		case t.Seconds > 0:
-			untimed++
-		}
-	}
-	if timed != 0 && untimed != 0 {
-		return fmt.Errorf("testtimes: %d of the unit's tests say when they started and %d that took time do not; a unit's runner says for every test or for none", timed, untimed)
+	timed, err := unitout.Timed(tests)
+	if err != nil {
+		return err
 	}
 	slices = withRemainder(slices, unit, start, end)
-	if timed == 0 {
+	if !timed {
 		bySeconds(tests, slices)
 		return nil
 	}
@@ -124,7 +116,7 @@ func UnitPrograms(slices []CPUSlice, unit float64, start, end time.Time) map[str
 
 // bySeconds splits the slices' CPU across TESTS by each one's seconds, evenly
 // when none took any.
-func bySeconds(tests []Test, slices []CPUSlice) {
+func bySeconds(tests []unitout.Test, slices []CPUSlice) {
 	total, started, secs := 0.0, 0.0, 0.0
 	programs := map[string]float64{}
 	for _, s := range slices {

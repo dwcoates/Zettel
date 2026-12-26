@@ -39,7 +39,7 @@ describe("the feed stays inside its stream area, in WebKit", () => {
   let openMarkers: number;
 
   beforeAll(async () => {
-    const assets = await pageAssets("containment-page.ts", "containmentPage");
+    const assets = await pageAssets(new URL("./containment-page.ts", import.meta.url), "containmentPage");
     browser = await webkit.launch();
     const { page, errors } = await bootPage(browser, {
       ...assets,

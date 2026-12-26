@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -91,7 +92,8 @@ type Suite struct {
 	// selects it.
 	Runs RunCondition
 	// Harness marks a suite that tests the module's own shell scripts in bin/,
-	// which is the blast radius the merge gate gives a change under bin/.
+	// which is the blast radius the merge gate gives a change under bin/. A
+	// suite whose Reuse.Scripts hold bin/ is one without the mark (Harnesses).
 	Harness bool
 	// Rules marks a suite of repository-wide rule checks: tests that read the
 	// module's sources and hold them to a structural rule (gofmt, one home per
@@ -250,6 +252,33 @@ type Reuse struct {
 	// run names those paths to the tests (testenv.IgnoredFile), whose walks
 	// leave them out. Only a GoModule suite declares it (Check).
 	SourcesOnly bool
+	// HostFacts are what a unit's verdict reads of the HOST that no input, no
+	// tool and no keyed variable holds (who is signed in, how the run's
+	// processes are clamped), by unit name; "" is the one unit of a script
+	// suite. Each fact's answer is part of the unit's key, so a pass made
+	// under one answer is never reused under another. A batched suite
+	// declares none (Check): its files are keyed one by one.
+	HostFacts map[string][]HostFact
+	// BindingBytes names the units ("" the one unit of a script suite) that
+	// read the generated protobuf code as TEXT, comparing or searching its
+	// very bytes: their keys hold those bytes, where every other unit's hold
+	// the symbols its code names (reuse.Bindings), which a hand edit of a
+	// generated file need not move. A batched suite names none (Check).
+	BindingBytes []string
+}
+
+// HostFact is one thing a unit's verdict reads of the host.
+type HostFact struct {
+	// Name is the fact's name in the key and in a rerun's reason.
+	Name string
+	// Command prints the fact, run at the repository root: a program on the
+	// runner's PATH, then its arguments. It is the checkout's own script, the
+	// one the unit itself asks, so the key and the verdict read one thing.
+	// Only its output's digest is kept, so a fact may hold a personal value.
+	Command []string
+	// Env names the variables Command reads beyond the keyed ones. The unit
+	// is given them too, which its confinement otherwise drops.
+	Env []string
 }
 
 // Parallel is how a wait-bound Go package's chunks overlap their tests.
@@ -338,20 +367,31 @@ var Suites = []Suite{
 	{Name: "logging-density-harness", Kind: Script, Path: "bin/test-report-logging-density.sh", Harness: true, Reuse: harness(append([]string{"bin/"}, loggingDensityInputs...)...)},
 	{Name: "build-frontend-harness", Kind: SplitScript, Path: "bin/test-build-frontend.sh", Harness: true,
 		Reuse: scripts(moduleScripts, "daemon/internal/checkout/checkout.go", "testrun/internal/reuse/testdata/npm-records.json")},
+	// The cases of bin/background.sh itself. That every test entry point runs
+	// through it is a scan of the checkout, repo-scans' checkoutscans. One case
+	// asserts that the priority the harness runs at is not clamped, which the
+	// host decides (a clamped ancestor), so the clamp is part of its key.
 	{Name: "background-harness", Kind: Script, Path: "bin/test-background.sh", Harness: true,
-		NeverReused: "it walks the whole module for every script and test that must run at background priority"},
+		Reuse: &Reuse{Scripts: moduleScripts, HostFacts: map[string][]HostFact{
+			"": {{Name: "the run's CPU clamp", Command: []string{"python3", "bin/cpu-clamp.py"}}},
+		}}},
 	{Name: "e2e-perf-harness", Kind: Script, Path: "bin/test-e2e-perf.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "cpu-load-harness", Kind: Script, Path: "bin/test-with-cpu-load.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "store-reset-harness", Kind: Script, Path: "bin/test-store-reset.sh", Harness: true, Reuse: scripts(moduleScripts)},
-	{Name: "home-lib-harness", Kind: Script, Path: "bin/test-lib-home.sh", Harness: true, NeverReused: "it walks the whole module for every file that spells a default path of Zettel's home"},
+	{Name: "home-lib-harness", Kind: Script, Path: "bin/test-lib-home.sh", Harness: true, Reuse: scripts(moduleScripts, "proto/vocab/home.json")},
 	{Name: "zettel-emacs-harness", Kind: Script, Path: "bin/test-zettel-emacs.sh", Harness: true,
 		Reuse: scripts(moduleScripts, "bin/zettel-emacs", "bin/zettel-emacs-refresh", "launcher/EmacsStarter/",
 			"emacs/", "lisp/home.el", "lisp/log-site.el", "lisp/user-config.el", "lisp/keys.el")},
-	{Name: "requirements-harness", Kind: Script, Path: "bin/test-requirements.sh", Harness: true, NeverReused: "it walks the whole module for every requirements.json, so no input set short of the checkout covers it"},
+	{Name: "requirements-harness", Kind: Script, Path: "bin/test-requirements.sh", Harness: true, Reuse: scripts(moduleScripts, "launcher/EmacsStarter/starter.c")},
+	// The module's own manifests, read through the runner requirements-harness
+	// tests on fixtures. A requirements.json added where no manifest includes
+	// it is found by repo-scans' checkoutscans.
+	{Name: "requirements-manifests-harness", Kind: Script, Path: "bin/test-requirements-manifests.sh", Harness: true, Reuse: scripts(moduleScripts, manifestInputs...)},
 	{Name: "push-release-harness", Kind: Script, Path: "bin/test-push-release.sh", Harness: true, Reuse: scripts(fakeGitScripts)},
 	{Name: "land-direct-harness", Kind: Script, Path: "bin/test-land-direct.sh", Harness: true, Reuse: scripts(fakeGitScripts)},
 	{Name: "slack-merged-reaction-harness", Kind: Script, Path: "bin/test-slack-merged-reaction.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "deploy-stamp-lib-harness", Kind: Script, Path: "bin/test-lib-deploy-stamp.sh", Harness: true, NpmDeps: "agent-shim/claude/shim", Reuse: scripts(fakeGitScripts)},
+	{Name: "poll-lib-harness", Kind: Script, Path: "bin/test-lib-poll.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "stat-lib-harness", Kind: Script, Path: "bin/test-lib-stat.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "build-launcher-harness", Kind: Script, Path: "bin/test-build-launcher.sh", Harness: true, Reuse: scripts(moduleScripts, "requirements.json", "launcher/Bundle/")},
 	{Name: "signing-lib-harness", Kind: Script, Path: "bin/test-lib-signing.sh", Harness: true, Reuse: scripts(moduleScripts, "requirements.json", "wifi-helper/")},
@@ -378,7 +418,9 @@ var Suites = []Suite{
 		Reuse: &Reuse{Inputs: []string{"launcher/", "proto/gen/swift/", "proto/vocab/"},
 			Generated: []string{"launcher/.build/"}},
 		Builds: []string{"launcher/.build/"}},
-	{Name: "personal-values-harness", Kind: Script, Path: "bin/test-check-personal-values.sh", Harness: true, NeverReused: "it walks the whole module for every personal value a tracked file may carry"},
+	{Name: "personal-values-harness", Kind: Script, Path: "bin/test-check-personal-values.sh", Harness: true,
+		// The check run over the module's own files is repo-scans' checkoutscans.
+		Reuse: &Reuse{Scripts: moduleScripts, Imports: []string{"bin/check-personal-values.mjs"}}},
 	{Name: "realtest-harness", Kind: Script, Path: "bin/test-realtest.sh", Harness: true, Reuse: scripts(moduleScripts, "e2e/realtest/")},
 	{Name: "byte-compile-harness", Kind: Script, Path: "bin/test-byte-compile.sh", Harness: true, Reuse: scripts(moduleScripts, "bin/compile-prelude.el")},
 	{Name: "shellcheck-harness", Kind: Script, Path: "bin/test-shellcheck.sh", Harness: true, Reuse: scripts(moduleScripts)},
@@ -398,6 +440,12 @@ var Suites = []Suite{
 		"test-threads.el":      {"lisp/open-chats.zettel-workspace-chats"},
 		"test-spell.el":        {"lisp/requirements.json"},
 		"test-test-helpers.el": {"lisp/"},
+		// What a test file reads or loads from beside it.
+		"test-emoji.el":                     {"hooks/"},
+		"test-doom-adapter.el":              {"doom/"},
+		"test-doom-adapter-perspectives.el": {"doom/"},
+		"test-zettel-env.el":                {"emacs/"},
+		"test-zettel-packages.el":           {"emacs/"},
 	}, Inputs: ertInputs}},
 	// THE ELISP RULE TESTS: every ert-deftest that reads the module's elisp
 	// sources as data and holds them to a structural rule ("no file calls X
@@ -406,7 +454,7 @@ var Suites = []Suite{
 	// else. They read every elisp source and suite in lisp/, and the Doom
 	// module files at the root, as data.
 	{Name: "ert-rules", Kind: ERT, Path: "lisp", ERTFiles: "test-rules-*.el", Rules: true,
-		Reuse: &Reuse{Inputs: append([]string{"lisp/"}, ertInputs...)}},
+		Reuse: &Reuse{Inputs: append([]string{"lisp/", "config.el", "doctor.el", "packages.el", "emacs/", "doom/", "skills/", "hooks/", "logging-contract.md"}, ertInputs...)}},
 	{Name: "testrun", Kind: GoModule, Path: "testrun", Reuse: &Reuse{
 		// The canonical timing history, which the runner's own test parses.
 		// Its tests find the module's root by listing it, and its scans walk
@@ -425,7 +473,8 @@ var Suites = []Suite{
 			"internal/typecheck": {"webapp/package.json", "webapp/.gitignore", "agent-shim/claude/shim/package.json", "agent-shim/claude/shim/.gitignore"},
 		},
 		Never: map[string]string{
-			"internal/reuse":            "its tests apply seatbelt profiles themselves, and the kernel refuses a sandbox inside another",
+			"internal/confine":          "its tests apply seatbelt profiles themselves, and the kernel refuses a sandbox inside another",
+			"internal/reuse":            "its tests have never run under a profile: they held the sandbox tests now in internal/confine",
 			"internal/redundancy/fence": "its tests run commands inside the fence's own seatbelt profile, and the kernel refuses a sandbox inside another",
 			"roster":                    "its scans walk the whole repository for test scripts and every path the roster names",
 			"internal/suites":           "its tests plan every roster suite against the real tree, running the go command and Emacs over it",
@@ -466,7 +515,9 @@ var Suites = []Suite{
 			// stream gives the same notices.
 			"testdata/vendor-notices/",
 		}}},
-	{Name: "store", Kind: GoModule, Path: "agent-shim/shim-store", TestParallel: map[string]Parallel{"integration": {Tests: 8, Slots: 1}},
+	// None of its integration tests calls t.Parallel (they share one store),
+	// so the package overlaps nothing and is not named in TestParallel.
+	{Name: "store", Kind: GoModule, Path: "agent-shim/shim-store",
 		Programs: map[string][]string{"integration": {"shim-store"}},
 		// internal/testclose's scan walks the store's own tree, and
 		// internal/history renders the stored-line cases the shim's reader
@@ -501,25 +552,58 @@ var Suites = []Suite{
 	// landing and every change to them was run by hand. Its tests read only
 	// their own package's sources.
 	{Name: "fakedaemon", Kind: GoModule, Path: "lisp/testsupport/fakedaemon", Reuse: &Reuse{}},
-	// The tests that read the whole module rather than one system's tree:
-	// the merge gate's selection checked against every suite's real
-	// dependencies, the mock-rule source scan, and the scans pinning that
-	// every Go reader goes through the proto helpers. Their own module, so no
-	// system's reuse key covers the other systems' trees.
-	// EACH PACKAGE DECLARES THE TREES ITS SCANS WALK. The root package's
-	// (gofmt, the selection checks, the cross-system scans) walk the whole
-	// module and the repository's script roots, so any change there reruns
-	// it; a scan of one tree is reused until that tree changes. The vet and
-	// the packages with temp-directory tests read their build graphs alone.
+	// The tests that read more than one system's tree: the merge gate's
+	// selection checked against every suite's real dependencies, the
+	// mock-rule source scan, the scans pinning that every Go reader goes
+	// through the proto helpers, and the daemon's rule tests. Their own
+	// module, so no system's reuse key covers the other systems' trees.
+	// THE SCANS ARE GROUPED INTO PACKAGES BY WHAT THEY READ, and each package
+	// declares exactly those trees, so a landing reruns only the scans it can
+	// affect. Only a scan that truly reads every file of the repository goes
+	// in the root package, which nearly every landing reruns: keep it cheap.
 	{Name: "repo-scans", Kind: GoModule, Path: "daemon/reposcans", Rules: true,
 		Reuse: &Reuse{SourcesOnly: true, Units: map[string][]string{
 			".": {"./"},
+			// Every Go file. proto/ is whole, since the keys read its
+			// generated code by symbol while childwalk reads its getters.
+			"goscans": GoTrees,
+			// Each suite's go.mod, the Vitest suites' sources, the scripts and
+			// elisp the lint gates read, and every system's integration tests.
+			"selection": append([]string{
+				"agent-shim/claude/shim-sidecar/go.mod", "agent-shim/logging/go/go.mod", "agent-shim/shim-lock/go.mod",
+				"agent-shim/shim-store/go.mod", "agent-shim/sockethold/go.mod", "agent-shim/vendor-holder/go.mod",
+				"daemon/go.mod", "daemon/reposcans/go.mod", "e2e/go.mod", "e2e/kit/go.mod", "learn/go.mod",
+				"lisp/testsupport/fakedaemon/go.mod", "proto/helpers/go/go.mod", "testrun/go.mod", "testservice/go.mod",
+				"webapp/src/", "webapp/test/", "agent-shim/claude/shim/src/", "agent-shim/claude/shim/test/", "lisp/",
+				"daemon/integration/", "agent-shim/claude/shim-sidecar/integration/", "agent-shim/shim-store/integration/",
+			}, ShellcheckRoots...),
+			// The files that restate one fact, each held to the others.
+			"agreements": {
+				"agent-shim/logging/go/retention.go", "bin/logs-reader.go", "lisp/core.el", "doom/app/zettel/adapter-ui.el",
+				"daemon/AGENTS.md", "daemon/internal/storagesweep/sweep.go", "daemon/internal/storagesweep/buildcache.go",
+				"daemon/internal/storagesweep/growth.go", "daemon/internal/storagesweep/bounded.go",
+				"daemon/internal/worktreereap/reaper.go", "skills/zettel-runtime/SKILL.md", "skills/zettel-workspaces/",
+				"proto/src/zettel/v1/endpoint_prune_storage.proto", "proto/src/zettel/v1/endpoint_reap_worktrees.proto",
+				"metrics/store.json", "metrics/requirements.json", "metrics/scrape.yml",
+			},
+			// Emacs's decoders, held to the schema the package links, and the
+			// file its helpers find the repository's root by.
+			"wiredecoders": {"lisp/", "daemon/go.mod"},
 			// The daemon's sources, the briefs the merge queue's rule
-			// loads, and the local modules `go list` resolves for the
-			// service-isolation rule.
-			"daemonrules":         {"daemon/", "prompts/", "proto/gen/go/", "proto/helpers/go/", "agent-shim/logging/go/", "tree-sitter-tldr/"},
+			// loads, the local modules `go list` resolves for the
+			// service-isolation rule, and the test runner's reader of the
+			// Emacs app, which one rule holds to the shared parse.
+			"daemonrules":         {"testrun/internal/reuse/", "daemon/", "prompts/", "proto/gen/go/", "proto/helpers/go/", "agent-shim/logging/go/", "tree-sitter-tldr/"},
 			"internal/sourcescan": {"daemon/"},
-		}}},
+			// The scans of every file of the checkout that were each a shell
+			// harness's, one of them asking which values are this machine's
+			// user's own, and reading the generated code's text for them.
+			"checkoutscans": {"./"},
+		}, HostFacts: map[string][]HostFact{
+			"checkoutscans": {{Name: "the user's personal values",
+				Command: []string{"node", "bin/check-personal-values.mjs", "--host-digest"},
+				Env:     []string{"CAPTURE_PERSONAL_NAMES", "CAPTURE_PERSONAL_EMAILS"}}},
+		}, BindingBytes: []string{"checkoutscans"}}},
 	{Name: "webapp", Kind: Vitest, Path: "webapp", IntegrationConfig: "vitest.integration.config.ts",
 		Reuse: &Reuse{Inputs: []string{
 			// The vocabulary and the glyph pictures its tests read as data, and
@@ -563,15 +647,17 @@ var Suites = []Suite{
 		}, Generated: []string{"webapp/node_modules/", "webapp/.vite-cache/", "webapp/dist/"}}},
 	// THE WEBAPP'S REAL-WEBKIT TESTS: what jsdom cannot lay out, run in the
 	// Playwright WebKit build the webapp's pinned playwright-core launches (the
-	// playwright-webkit requirement). Each bundles a page module with vite and
-	// draws the real modules over the real stylesheet, so a file reads far
-	// more than its import graph: the webapp's sources and test helpers, and
-	// what the bundle imports from outside the package.
+	// playwright-webkit requirement). A file that drives the real modules
+	// bundles a page module with vite and names it, as it names each
+	// stylesheet, by `new URL("./x-page.ts", import.meta.url)`, which its import
+	// graph follows (ImportGraph): so a file reads its page and what the page
+	// bundles, and most read a stylesheet alone. Until 2026-12-24 each declared
+	// the whole of webapp/src/ and webapp/test/, and all 44 reran on any change
+	// to either: 25 CPU-s a landing, against about 15 for what they read.
 	{Name: "webapp-webkit", Kind: Vitest, Path: "webapp", VitestConfig: "vitest.webkit.config.ts", VitestDir: "test/webkit/",
 		Reuse: &Reuse{Inputs: []string{
-			"webapp/src/", "webapp/test/", "webapp/index.html", "webapp/protobuf-runtime-aliases.ts", "webapp/vite-cache.ts",
-			"proto/gen/ts/", "proto/ts/", "proto/vocab/", "agent-shim/logging/ts/", "images/",
-			"bin/ensure-deps.sh", "bin/lib-node-store.sh", "bin/lib-home.sh", "bin/background.sh", "bin/require-background.mjs", "bin/vite-server.mjs",
+			"proto/vocab/", "images/",
+			"bin/ensure-deps.sh", "bin/lib-node-store.sh", "bin/lib-home.sh", "bin/background.sh", "bin/require-background.mjs",
 		}, Generated: []string{"webapp/node_modules/", "webapp/.vite-cache/", "webapp/dist/"}}},
 	// The shim's integration files spawn its bundle, its lock helper and its
 	// vendor holder (dist/main.js, dist/shim-lock, dist/vendor-holder):
@@ -600,8 +686,19 @@ var Suites = []Suite{
 	// into a scratch path of its own (proto/Makefile SWIFT_BUILD), never into
 	// the launcher suite's build directory.
 	{Name: "proto", Kind: Script, Path: "proto/scripts/test-validate.sh",
-		NeverReused: "its isolation check walks the webapp's whole tree, its installed node_modules and build output included",
-		Builds:      []string{"proto/.build/"}},
+		// It holds the committed bindings to the bytes the generators write,
+		// so its key holds their bytes. The generators are the packages its two
+		// lockfiles pin, installed and built by the run (Generated), with
+		// protoc and the Go ones among the runner's keyed tools. Its isolation
+		// check runs on the contract alone here (I8): that no source outside
+		// the shim imports the store's half (I7) is repo-scans' checkoutscans.
+		// Its Makefile names the scripts it runs, so all of proto/scripts/ is
+		// declared; of bin/ it reads the priority helper alone.
+		Reuse: &Reuse{Inputs: []string{
+			"bin/background.sh", "proto/scripts/", "proto/Makefile", "proto/package.json", "proto/package-lock.json", "proto/src/", "proto/gen/",
+			"launcher/Package.swift", "launcher/Package.resolved", "launcher/Sources/", "launcher/Tests/",
+		}, Generated: []string{"proto/node_modules/", "proto/.build/"}, BindingBytes: []string{""}},
+		Builds: []string{"proto/.build/"}},
 	// The istanbul honesty probes (bin/coverage-honesty.mjs): whether each
 	// package's per-file coverage numbers are still a measurement. They run
 	// only in a coverage run, the one place those numbers are produced.
@@ -678,6 +775,15 @@ var ShellcheckRoots = []string{
 	"agent-shim/claude/shim/test/integration-support/", ".githooks/", ".claude/",
 }
 
+// GoTrees are the directories that hold every Go file of the repository, which
+// the scans of every Go file walk (daemon/reposcans/goscans), spelled as
+// Suite.Path is. daemon/reposcans fails when a Go file lies outside them.
+var GoTrees = []string{
+	"daemon/", "agent-shim/claude/shim-sidecar/", "agent-shim/logging/", "agent-shim/shim-lock/", "agent-shim/shim-store/",
+	"agent-shim/sockethold/", "agent-shim/vendor-holder/", "e2e/", "learn/", "lisp/testsupport/", "proto/", "testrun/",
+	"testservice/", "tree-sitter-tldr/", "bin/",
+}
+
 // harness is a script suite's declaration: its one unit, the whole suite,
 // reads its script and paths.
 func harness(paths ...string) *Reuse { return &Reuse{Inputs: paths} }
@@ -689,6 +795,19 @@ func scripts(dirs []string, paths ...string) *Reuse { return &Reuse{Scripts: dir
 // moduleScripts is where most harnesses' scripts come from: the module's
 // bin/.
 var moduleScripts = []string{"bin/"}
+
+// manifestInputs are what the module's own requirements manifests are, and the
+// files their cases check them against: the skills they link, the hooks they
+// install, the user guide's setup table and Doom's package pins.
+var manifestInputs = []string{
+	"requirements.json",
+	"proto/requirements.json", "daemon/requirements.json", "agent-shim/claude/shim/requirements.json",
+	"agent-shim/shim-lock/requirements.json", "agent-shim/vendor-holder/requirements.json",
+	"agent-shim/shim-store/requirements.json", "agent-shim/claude/shim-sidecar/requirements.json",
+	"learn/requirements.json", "testservice/requirements.json", "webapp/requirements.json", "e2e/requirements.json",
+	"lisp/requirements.json", "metrics/requirements.json", "launcher/requirements.json",
+	"docs/USER-GUIDE.md", ".githooks/", "skills/", "emacs/packages.json", "doom/app/zettel/packages.el",
+}
 
 // fakeGitScripts are the script directories a harness built on
 // bin/lib-fake-git-fixture.sh or bin/lib-worktrees.sh reaches: the module's
@@ -748,7 +867,10 @@ var shimUnitInputs = func() map[string][]string {
 	src, captures, tests := shim+"src/", shim+"testdata/captures/", shim+"test/"
 	standIn := shim + "test/integration-support/shim-lock-stand-in.sh"
 	out := map[string][]string{
-		"scripts/capture/capture.test.mjs":             {shim + "scripts/capture/prompts.json"},
+		// The directories its tsconfig includes beside the package. tsc takes
+		// one it may not list for an empty one.
+		"typecheck":                                    {"proto/gen/ts/", "agent-shim/logging/ts/"},
+		"scripts/capture/capture.test.mjs":             {shim + "scripts/capture/prompts.json", shim + "scripts/capture/mcp-echo.mjs"},
 		"test/build-options.test.ts":                   {shim + "build.mjs", shim + "test/fakes/build-store-server.mjs"},
 		"test/convert/place.test.ts":                   {src + "convert/"},
 		"test/integration-support/detach-gate.test.ts": {shim + "test/integration/"},
@@ -765,9 +887,15 @@ var shimUnitInputs = func() map[string][]string {
 		out[f] = []string{src}
 	}
 	// The scans over the shim's own tests.
-	for _, f := range []string{"test/log-records.test.ts", "test/vendor-transcript.test.ts"} {
+	for _, f := range []string{"test/files-under.test.ts", "test/log-records.test.ts", "test/service/requests.test.ts",
+		"test/until-pushed.test.ts", "test/vendor-transcript.test.ts", "test/waiters.test.ts"} {
 		out[f] = []string{tests}
 	}
+	// The rules about the sources they name.
+	out["test/store/answered-lookup.test.ts"] = []string{src + "store/"}
+	out["test/convert/model-catalog.test.ts"] = []string{src + "engine/session.ts"}
+	out["test/replace-file.test.ts"] = []string{src + "trust.ts", src + "sdk/held-child.ts", src + "engine/identity.ts",
+		src + "engine/carry.ts", src + "engine/transcript-rewrite.ts"}
 	// The temp-directory rule's scan covers the tests and the capture
 	// scripts; the vendor-path scan covers the sources and the tests.
 	out["test/temp-dir.test.ts"] = []string{tests, shim + "scripts/"}
@@ -986,6 +1114,7 @@ func Check(suites []Suite) error {
 		if s.Reuse == nil {
 			continue
 		}
+		errs = append(errs, checkHostFacts(s)...)
 		if len(s.Reuse.Imports) > 0 && s.Kind != E2E && s.Kind != Script {
 			errs = append(errs, fmt.Errorf("roster: %s declares Imports, which only a suite that is one unit reads", s.Name))
 		}
@@ -1007,6 +1136,60 @@ func Check(suites []Suite) error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// checkHostFacts refuses host facts and BindingBytes no key would hold as
+// declared: a batched suite's, one of a unit the suite has not or never
+// reuses, and a fact without a name, without a command or named twice.
+func checkHostFacts(s Suite) []error {
+	var errs []error
+	refuse := func(format string, args ...any) {
+		errs = append(errs, fmt.Errorf("roster: "+s.Name+" "+format, args...))
+	}
+	if s.Batched() {
+		if len(s.Reuse.BindingBytes) > 0 {
+			refuse("declares BindingBytes, but a batched suite's files are keyed one by one, by the symbols each names")
+		}
+		if len(s.Reuse.HostFacts) > 0 {
+			refuse("declares HostFacts, but a batched suite's files are keyed one by one, on no host fact")
+		}
+		return errs
+	}
+	oneUnit := s.Kind != GoModule
+	for _, unit := range s.Reuse.BindingBytes {
+		if unit != "" && oneUnit {
+			refuse("declares that the unit %q reads the bindings' bytes, but it is one unit, named \"\"", unit)
+		}
+		if _, ok := s.Reuse.Never[unit]; ok {
+			refuse("declares that its unit %q, which is never reused, reads the bindings' bytes", unit)
+		}
+	}
+	units := make([]string, 0, len(s.Reuse.HostFacts))
+	for unit := range s.Reuse.HostFacts {
+		units = append(units, unit)
+	}
+	sort.Strings(units)
+	for _, unit := range units {
+		if unit != "" && oneUnit {
+			refuse("declares host facts of the unit %q, but it is one unit, named \"\"", unit)
+		}
+		if _, ok := s.Reuse.Never[unit]; ok {
+			refuse("declares host facts of its unit %q, which is never reused", unit)
+		}
+		seen := map[string]bool{}
+		for _, f := range s.Reuse.HostFacts[unit] {
+			switch {
+			case strings.TrimSpace(f.Name) == "":
+				refuse("declares a host fact of its unit %q without a name", unit)
+			case len(f.Command) == 0 || f.Command[0] == "":
+				refuse("declares the host fact %q without the command that prints it", f.Name)
+			case seen[f.Name]:
+				refuse("declares the host fact %q of its unit %q twice", f.Name, unit)
+			}
+			seen[f.Name] = true
+		}
+	}
+	return errs
 }
 
 // checkVitestConfig refuses a suite's own vitest config declared on any kind
@@ -1117,44 +1300,46 @@ func Resolve(root, p string) string {
 }
 
 // Names is the roster's names, in roster order.
-func Names() []string {
-	out := make([]string, len(Suites))
-	for i, s := range Suites {
-		out[i] = s.Name
-	}
-	return out
+func Names() []string { return namesWhere(func(Suite) bool { return true }) }
+
+// Harnesses is the names of the suites that test the module's bin/ scripts,
+// in roster order: each suite marked Harness, and each whose scripts come from
+// bin/ whether marked or not (2026-12-24: thirteen harnesses of bin/ scripts
+// carried no mark, so a merge changing those scripts never ran them).
+func Harnesses() []string {
+	return namesWhere(func(s Suite) bool { return s.Harness || s.readsScriptsOf("bin/") })
 }
 
-// Harnesses is the names of the suites that test the module's bin/ scripts.
-func Harnesses() []string {
+// ScriptReaders is the names of the suites whose scripts come from DIR
+// (Reuse.Scripts), in roster order: what a change to a script there can break.
+func ScriptReaders(dir string) []string {
+	return namesWhere(func(s Suite) bool { return s.readsScriptsOf(dir) })
+}
+
+// readsScriptsOf reports whether the suite's scripts come from DIR.
+func (s Suite) readsScriptsOf(dir string) bool {
+	return s.Reuse != nil && slices.Contains(s.Reuse.Scripts, dir)
+}
+
+// namesWhere is the names of the suites KEEP holds for, in roster order.
+func namesWhere(keep func(Suite) bool) []string {
 	var out []string
 	for _, s := range Suites {
-		if s.Harness {
+		if keep(s) {
 			out = append(out, s.Name)
 		}
 	}
 	return out
 }
 
-// ertInputs are what every ERT chunk reads beyond its suite's directory: the
-// Doom module files, the init directory and the data the Emacs layer reads as the shared helpers
-// load it.
-var ertInputs = []string{
-	"config.el", "doctor.el", "packages.el", "emacs/", "doom/", "proto/vocab/", "images/", "skills/", "hooks/",
-	"logging-contract.md", "metaprompt.md",
-}
+// ertInputs are what every ERT file reads beyond its suite's directory: the
+// data the Emacs layer reads as the shared helpers load it. What one file
+// reads is that file's own (Reuse.Units).
+var ertInputs = []string{"proto/vocab/", "images/", "metaprompt.md"}
 
 // RuleSuites is the names of the rule suites (Suite.Rules), in roster
 // order: what a merge's gate runs first, before the rest of its suites.
-func RuleSuites() []string {
-	var out []string
-	for _, s := range Suites {
-		if s.Rules {
-			out = append(out, s.Name)
-		}
-	}
-	return out
-}
+func RuleSuites() []string { return namesWhere(func(s Suite) bool { return s.Rules }) }
 
 // Lookup finds a suite by name.
 func Lookup(name string) (Suite, bool) {

@@ -1,10 +1,10 @@
 package daemonrules
 
 import (
-	"os"
 	"strings"
 	"testing"
 
+	"zettel/daemon/reposcans/internal/repofiles"
 	"zettel/daemon/reposcans/internal/sourcescan"
 )
 
@@ -17,7 +17,7 @@ func TestBothNotifiersShareOneSupersession(t *testing.T) {
 	// alone; a notifier that hand-rolled its own would call Supersede itself.
 	var calls int
 	for _, path := range []string{"workspacesubs.go", "../mergenotice/mergenotice.go"} {
-		src, err := os.ReadFile(path)
+		src, err := repofiles.ReadFile(path)
 		if err != nil {
 			t.Fatalf("read %s: %v", path, err)
 		}
@@ -44,7 +44,7 @@ func TestEveryCompactionGoesThroughSubmitCompaction(t *testing.T) {
 	for _, path := range []string{"workspacesubs.go", "../server/compact.go"} {
 		t.Run(path, func(t *testing.T) {
 			// Arrange
-			src, err := os.ReadFile(path)
+			src, err := repofiles.ReadFile(path)
 			if err != nil {
 				t.Fatalf("read %s: %v", path, err)
 			}

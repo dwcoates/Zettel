@@ -99,7 +99,7 @@ describe.each([1, 2])("the topbar in WebKit at %ix", (dpr) => {
   const rig = { dpr } as Rig;
 
   beforeAll(async () => {
-    const assets = await pageAssets("topbar-page.ts", "topbarPage");
+    const assets = await pageAssets(new URL("./topbar-page.ts", import.meta.url), "topbarPage");
     browser = await webkit.launch();
     ({ page: rig.page } = await bootPage(browser, {
       ...assets,

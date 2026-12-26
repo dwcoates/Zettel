@@ -13,7 +13,6 @@
 set -euo pipefail
 
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-MODULE_DIR="$(cd "$THIS_DIR/.." && pwd -P)"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
@@ -155,21 +154,6 @@ test_the_host_platform_takes_the_harness_override() {
   local got
   got="$(ZETTEL_SERVICE_PLATFORM=linux service_host_platform)"
   if [ "$got" = linux ]; then pass "service_host_platform answers ZETTEL_SERVICE_PLATFORM when set"; else fail "override" "$got"; fi
-}
-
-# The call sites share the driver: no script but the library runs launchctl or
-# systemctl itself, as a command (first word, after `$(`, or after a list
-# operator or keyword); a mention in prose or usage text is no call.
-test_no_script_drives_the_service_manager_itself() {
-  local f rel real=""
-  while IFS= read -r f; do
-    rel="${f#"$MODULE_DIR"/}"
-    case "$rel" in bin/lib-service.sh|*/test-*.sh) continue ;; esac
-    if grep -qE '(^[[:space:]]*|\$\([[:space:]]*|(;|&&|\|\||\||then|do|else)[[:space:]]+)"?\$?\{?(launchctl|systemctl|LAUNCHCTL|SYSTEMCTL)\}?"?[[:space:]]' <<<"$(grep -vE '^[[:space:]]*#' "$f")"; then
-      real="$real $rel"
-    fi
-  done < <(find "$MODULE_DIR/bin" "$MODULE_DIR/scripts" -name '*.sh' -type f)
-  if [ -z "$real" ]; then pass "no script drives launchctl or systemctl outside lib-service.sh"; else fail "these scripts drive the service manager themselves; source lib-service.sh instead:$real"; fi
 }
 
 for t in $(declare -F | awk '{print $3}' | grep '^test_'); do

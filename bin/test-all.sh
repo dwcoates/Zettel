@@ -25,9 +25,10 @@
 # the host's core budget (at most 35% of its cores, 50% on AC power in High
 # Power Mode, less while the rest of the host is busy, shared by every run on
 # the host),
-# longest chain first. How many chunks a suite is cut into
-# is chosen per run by simulating the schedule against this host's measured
-# timings ($ZETTEL_HOME/test-history.json). ../AGENTS.md has the whole
+# the unit the most of the run waits on first (testrun/internal/sched). How
+# many chunks a suite is cut into is chosen per run by simulating the schedule
+# against this host's measured timings
+# ($ZETTEL_HOME/test-history.<conditions>.json). ../AGENTS.md has the whole
 # model.
 #
 # The output contract: one "<suite>: starting" line followed by its

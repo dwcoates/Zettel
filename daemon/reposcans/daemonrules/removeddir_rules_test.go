@@ -1,11 +1,11 @@
 package daemonrules
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"zettel/daemon/reposcans/internal/repofiles"
 	"zettel/daemon/reposcans/internal/sourcescan"
 )
 
@@ -26,7 +26,7 @@ func TestARemovedDirectoryIsRoutedThroughWorkspaceUnlessGoneAlone(t *testing.T) 
 	for _, tc := range cases {
 		t.Run(tc.dir, func(t *testing.T) {
 			// Arrange
-			b, err := os.ReadFile(filepath.Join(sourcescan.DaemonRoot(t), tc.dir, tc.file))
+			b, err := repofiles.ReadFile(filepath.Join(sourcescan.DaemonRoot(t), tc.dir, tc.file))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -49,7 +49,7 @@ func TestEveryViewResolverSharesTheUnboundShape(t *testing.T) {
 	for _, dir := range []string{internalResolveFooterDir, internalResolveTopbarDir} {
 		t.Run(dir, func(t *testing.T) {
 			// Arrange
-			b, err := os.ReadFile(filepath.Join(sourcescan.DaemonRoot(t), dir, "resolver.go"))
+			b, err := repofiles.ReadFile(filepath.Join(sourcescan.DaemonRoot(t), dir, "resolver.go"))
 			if err != nil {
 				t.Fatal(err)
 			}

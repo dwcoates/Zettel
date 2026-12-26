@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"zettel/testrun/internal/testtimes"
+	"zettel/testrun/internal/unitout"
 	"zettel/testrun/testenv"
 )
 
@@ -161,7 +161,7 @@ func TestERTDriver(t *testing.T) {
 			if tt.wantItems == nil {
 				return
 			}
-			if _, err := ParseItemLines([]byte(out), tt.wantItems); err != nil {
+			if _, err := unitout.ParseItemLines([]byte(out), tt.wantItems); err != nil {
 				t.Fatalf("item lines: %v\n%s", err, out)
 			}
 		})
@@ -304,7 +304,7 @@ func TestERTDriverStampsEveryTestsStartForItsCPUShare(t *testing.T) {
 	if exit != 0 {
 		t.Fatalf("exit = %d\n%s", exit, out)
 	}
-	tests, err := testtimes.ParseERT("ert", []byte(out))
+	tests, err := unitout.ParseERT("ert", []byte(out))
 	if err != nil || len(tests) != 3 {
 		t.Fatalf("ParseERT = %+v, %v\n%s", tests, err, out)
 	}

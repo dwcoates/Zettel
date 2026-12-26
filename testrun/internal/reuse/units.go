@@ -3,6 +3,7 @@ package reuse
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -11,8 +12,10 @@ import (
 	"strings"
 	"sync"
 
+	"zettel/testrun/internal/confine"
 	"zettel/testrun/internal/run"
 	"zettel/testrun/internal/suites"
+	"zettel/testrun/internal/verdict"
 	"zettel/testrun/reusewhy"
 	"zettel/testrun/roster"
 )
@@ -34,9 +37,9 @@ type Unit struct {
 	// unit's: every one passed is the unit passed.
 	Specs []string
 	// Set is what the unit reads; nil for a unit that is never reused.
-	Set *InputSet
-	// Desc is the unit's roster facts for its key: everything of the suite's
-	// entry that decides how the unit is built and run.
+	Set *confine.InputSet
+	// Desc is what of the unit's key no file holds: its name and how it runs
+	// (unitDesc). "" for a batch, whose every member has its own.
 	Desc string
 	// Never is why the unit is never reused, "" for a keyed one.
 	Never string
@@ -44,11 +47,11 @@ type Unit struct {
 	// suites.BatchFiles), each of which the roster may name for what it
 	// reads; nil for every other unit.
 	Members []string
-	// MemberSets and MemberDescs are each member's own inputs and roster
-	// facts: a keyed batch's reuse is PER FILE (decideBatch), so a member is
+	// MemberSets and MemberDescs are each member's own inputs and
+	// description: a keyed batch's reuse is PER FILE (decideBatch), so a member is
 	// keyed, reused and recorded on what it reads, whichever batch runs it.
 	// Nil for every other unit, and for a batch that is never reused.
-	MemberSets  map[string]*InputSet
+	MemberSets  map[string]*confine.InputSet
 	MemberDescs map[string]string
 }
 
@@ -92,7 +95,8 @@ type SuiteUnits struct {
 	Infra []string
 	// Envelope is what the suite as a whole reads: the infra units' profile,
 	// and the placement check's set.
-	Envelope *InputSet
+	// Nil for a narrowed run's Go module and Emacs suite (Derive).
+	Envelope *confine.InputSet
 }
 
 // WhyKind is why a unit runs rather than being reused.
@@ -209,7 +213,9 @@ type SuiteVerdict struct {
 	// Confined is a suite whose units run under profiles: a keyed suite on a
 	// host that can confine.
 	Confined bool
-	// EnvelopeProfile is the envelope's profile file (confined suites only).
+	// EnvelopeProfile is the envelope's profile file (confined suites only);
+	// empty when the run derived no envelope (Derive), whose infra units then
+	// run unconfined.
 	EnvelopeProfile string
 }
 
@@ -251,6 +257,11 @@ func (v SuiteVerdict) Reused() int {
 // confined unit failed on two files it did not declare, a targeted rerun
 // passed unconfined under the same digest, and the failure was recorded as a
 // race.
+//
+// WHAT A TARGETED RUN LEAVES UNCONFINED IS A SUITE'S INFRA, its builds, where
+// Derive made no envelope for them. They name no digest and are no test, so
+// nothing rests on what they read; the tests they build for are held to their
+// own units' inputs.
 func Decide(d Deps, su SuiteUnits, mode Mode, sandboxErr error) (SuiteVerdict, error) {
 	v := SuiteVerdict{SuiteUnits: su, Units: make([]UnitVerdict, len(su.Units))}
 	for i, u := range su.Units {
@@ -269,11 +280,17 @@ func Decide(d Deps, su SuiteUnits, mode Mode, sandboxErr error) (SuiteVerdict, e
 		}
 		return v, nil
 	}
-	profile, err := writeProfile(d, s.Name+".envelope", su.Envelope)
-	if err != nil {
-		return SuiteVerdict{}, err
+	v.Confined = true
+	switch {
+	case su.Envelope != nil:
+		profile, err := writeProfile(d, s.Name+".envelope", su.Envelope)
+		if err != nil {
+			return SuiteVerdict{}, err
+		}
+		v.EnvelopeProfile = profile
+	case mode != Targeted:
+		return SuiteVerdict{}, fmt.Errorf("reuse: %s has no envelope to confine its builds to, which only a targeted run may lack", s.Name)
 	}
-	v.Confined, v.EnvelopeProfile = true, profile
 	tools, err := d.Toolchain(s.Kind)
 	if err != nil {
 		return SuiteVerdict{}, fmt.Errorf("reuse: %s's toolchain: %w", s.Name, err)
@@ -288,7 +305,7 @@ func Decide(d Deps, su SuiteUnits, mode Mode, sandboxErr error) (SuiteVerdict, e
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			errs[i] = decideUnit(d, &v.Units[i], mode, tools)
+			errs[i] = decideUnit(d, s, &v.Units[i], mode, tools)
 		}()
 	}
 	wg.Wait()
@@ -300,16 +317,25 @@ func Decide(d Deps, su SuiteUnits, mode Mode, sandboxErr error) (SuiteVerdict, e
 	return v, nil
 }
 
-// unitFacts are a unit's non-file inputs.
-func unitFacts(d Deps, u Unit, tools map[string]string) Facts {
-	return Facts{Suite: u.Desc, Toolchain: tools, Env: KeyedEnv(d.Environ)}
+// unitFacts are a unit of suite s's non-file inputs.
+func unitFacts(d Deps, s roster.Suite, u Unit, tools map[string]string) (Facts, error) {
+	host, err := hostFacts(d, s, u.Name)
+	if err != nil {
+		return Facts{}, err
+	}
+	return Facts{Suite: u.Desc, Toolchain: tools, Env: confine.KeyedEnv(d.Environ), Host: host,
+		BindingBytes: slices.Contains(s.Reuse.BindingBytes, u.Name)}, nil
 }
 
-func decideUnit(d Deps, v *UnitVerdict, mode Mode, tools map[string]string) error {
+func decideUnit(d Deps, s roster.Suite, v *UnitVerdict, mode Mode, tools map[string]string) error {
 	if v.MemberSets != nil {
 		return decideBatch(d, v, mode, tools)
 	}
-	dec, err := decideKeyed(d, v.RecordName(), v.Set, unitFacts(d, v.Unit, tools), mode)
+	facts, err := unitFacts(d, s, v.Unit, tools)
+	if err != nil {
+		return err
+	}
+	dec, err := decideKeyed(d, v.RecordName(), v.Set, facts, mode)
 	if err != nil {
 		return err
 	}
@@ -319,7 +345,7 @@ func decideUnit(d Deps, v *UnitVerdict, mode Mode, tools map[string]string) erro
 
 // memberFacts are one batch member's non-file inputs.
 func memberFacts(d Deps, u Unit, member string, tools map[string]string) Facts {
-	return Facts{Suite: u.MemberDescs[member], Toolchain: tools, Env: KeyedEnv(d.Environ)}
+	return Facts{Suite: u.MemberDescs[member], Toolchain: tools, Env: confine.KeyedEnv(d.Environ)}
 }
 
 // REUSE OF A BATCH IS PER FILE. A batch (suites.BatchFiles) is only how its
@@ -337,7 +363,7 @@ func memberFacts(d Deps, u Unit, member string, tools map[string]string) Facts {
 func decideBatch(d Deps, v *UnitVerdict, mode Mode, tools map[string]string) error {
 	v.Keyed = true
 	v.Members = make([]MemberVerdict, 0, len(v.Unit.Members))
-	run := NewInputSet()
+	run := confine.NewInputSet()
 	var lines []string
 	var newest *Record
 	for _, m := range v.Unit.Members {
@@ -379,8 +405,8 @@ func decideBatch(d Deps, v *UnitVerdict, mode Mode, tools map[string]string) err
 
 // writeProfile writes set's profile into the run's profile directory, as
 // "<name>.sb".
-func writeProfile(d Deps, name string, set *InputSet) (string, error) {
-	profile, err := Profile(d.Repo, d.DenyRoots, set)
+func writeProfile(d Deps, name string, set *confine.InputSet) (string, error) {
+	profile, err := confine.Profile(d.Repo, d.DenyRoots, set)
 	if err != nil {
 		return "", fmt.Errorf("reuse: %s's profile: %w", name, err)
 	}
@@ -610,7 +636,8 @@ func SkipReused(v SuiteVerdict, u suites.Units) suites.Units {
 // Confine starts every spec of a confined suite under its profile and the
 // scrubbed environment (`testrun confine`): a keyed unit's specs under the
 // unit's own profile, an infra unit (whose output the keyed units run) under
-// the envelope's. A never-reused unit's specs run unconfined: it is never
+// the envelope's, or unconfined where a targeted run derived no envelope
+// (Derive). A never-reused unit's specs run unconfined: it is never
 // recorded, so nothing rests on what it reads, and some cannot run inside a
 // sandbox at all (a test that applies profiles itself). An unconfined suite's
 // units are left as they are.
@@ -618,17 +645,24 @@ func SkipReused(v SuiteVerdict, u suites.Units) suites.Units {
 // CONFINE COMES LAST: its Units carry no GoBuilds, so no later Finish can
 // place an unconfined build.
 //
+// A batch's spec that records its files' reads (run.Spec.Reads) is held to each
+// file's own inputs once it passes (checkBatchReads).
+//
 // A DIGEST IS STAMPED ONLY WHERE A PROFILE IS APPLIED, in the one place both
 // happen, so no unconfined test can name one.
-func Confine(self string, v SuiteVerdict, u suites.Units) suites.Units {
+func Confine(self, repo string, v SuiteVerdict, u suites.Units) suites.Units {
 	if !v.Confined {
 		return u
 	}
-	return mapConfinements(v, u, func(c confinement, sp run.Spec) run.Spec {
+	return mapConfinements(v, u, func(c confinement, items []string, sp run.Spec) run.Spec {
 		if c.profile == "" {
 			return sp
 		}
-		sp.Argv = ConfineCommand(self, c.profile, sp.Env, sp.Argv)
+		if c.batch != nil && sp.Reads != "" {
+			dir, record := sp.Dir, sp.Reads
+			sp.CheckReads = func() error { return checkBatchReads(repo, dir, record, *c.batch, items) }
+		}
+		sp.Argv = confine.ConfineCommand(self, c.profile, append(slices.Clone(sp.Env), c.hostEnv...), sp.Argv)
 		sp.InputsDigest, sp.MemberDigests = c.digest, c.members
 		return sp
 	})
@@ -640,18 +674,27 @@ func Confine(self string, v SuiteVerdict, u suites.Units) suites.Units {
 type confinement struct {
 	profile, digest string
 	members         map[string]string
+	// batch is the keyed batch the spec runs files of, nil for any other
+	// unit's spec.
+	batch *UnitVerdict
+	// hostEnv names the variables the unit's host facts read (hostFactEnv).
+	hostEnv []string
 }
 
 // mapConfinements rewrites every spec of U through WRAP, handing it the
-// confinement of the unit the spec belongs to.
-func mapConfinements(v SuiteVerdict, u suites.Units, wrap func(confinement, run.Spec) run.Spec) suites.Units {
+// confinement of the unit the spec belongs to, and the items a split's spec
+// runs: the plan may cut one split into several.
+func mapConfinements(v SuiteVerdict, u suites.Units, wrap func(confinement, []string, run.Spec) run.Spec) suites.Units {
 	owner, infra := specOwners(v.SuiteUnits, u)
 	confinementOf := func(id string) confinement {
 		if i, ok := owner[id]; ok {
-			c := confinement{profile: v.Units[i].Profile}
+			c := confinement{profile: v.Units[i].Profile, hostEnv: hostFactEnv(v.Suite, v.Units[i].Name)}
 			if c.profile != "" && v.Units[i].Keyed {
 				c.digest = v.Units[i].Key.Digest
 				c.members = MemberDigests(v.Units[i])
+				if v.Units[i].Members != nil {
+					c.batch = &v.Units[i]
+				}
 			}
 			return c
 		}
@@ -662,14 +705,14 @@ func mapConfinements(v SuiteVerdict, u suites.Units, wrap func(confinement, run.
 	}
 	out := suites.Units{Programs: u.Programs}
 	for _, sp := range u.Atomic {
-		out.Atomic = append(out.Atomic, wrap(confinementOf(sp.ID), sp))
+		out.Atomic = append(out.Atomic, wrap(confinementOf(sp.ID), nil, sp))
 	}
 	for _, sp := range u.Splits {
 		chunk, c := sp.Chunk, confinementOf(sp.Group)
-		sp.Chunk = func(id string, items []string) run.Spec { return wrap(c, chunk(id, items)) }
+		sp.Chunk = func(id string, items []string) run.Spec { return wrap(c, items, chunk(id, items)) }
 		if named := sp.Named; named != nil {
 			sp.Named = func(id string, items []string, names map[string][]string) run.Spec {
-				return wrap(c, named(id, items, names))
+				return wrap(c, items, named(id, items, names))
 			}
 		}
 		out.Splits = append(out.Splits, sp)
@@ -730,10 +773,11 @@ func RecordOutcomes(d Deps, mode Mode, verdicts []SuiteVerdict, results []run.Re
 			panic(fmt.Sprintf("reuse: %s ended with an outcome %d this runner does not know", r.Spec.ID, r.Outcome))
 		}
 	}
-	rec := newRecorder(d)
 	tools := map[roster.Kind]map[string]string{}
-	for _, sv := range verdicts {
-		recorded, failures := 0, 0
+	var outcomes []outcomeRecord
+	// ends is where each suite's outcomes end in outcomes.
+	ends := make([]int, len(verdicts))
+	for at, sv := range verdicts {
 		for _, v := range sv.Units {
 			if !v.Keyed || v.Reused != nil {
 				continue
@@ -744,7 +788,8 @@ func RecordOutcomes(d Deps, mode Mode, verdicts []SuiteVerdict, results []run.Re
 				bad = bad || failed[id]
 				skipped = skipped || cancelled[id]
 			}
-			if n == 0 || (skipped && !bad) {
+			passed, judged := verdict.OfUnit(n, bad, skipped)
+			if !judged {
 				// Some of its specs never ran (a dependency failed, the run
 				// was interrupted) and none failed: no outcome of the unit.
 				continue
@@ -756,40 +801,53 @@ func RecordOutcomes(d Deps, mode Mode, verdicts []SuiteVerdict, results []run.Re
 				}
 				tools[sv.Suite.Kind] = t
 			}
-			if v.Members != nil {
-				// A batch records each member it ran on the member's own
-				// inputs (decideBatch), with the batch's outcome.
-				for _, m := range v.Members {
-					if m.Reused != nil {
-						continue
-					}
-					label := fmt.Sprintf("%s: %s's file %s", sv.Suite.Name, v.Label(), m.File)
-					ok, err := rec.record(MemberRecordName(sv.Suite.Name, m.File), label, v.MemberSets[m.File], memberFacts(d, v.Unit, m.File, tools[sv.Suite.Kind]), m.Key, n, bad)
-					if err != nil {
-						return err
-					}
-					switch {
-					case ok && bad:
-						failures++
-					case ok:
-						recorded++
-					}
+			if v.Members == nil {
+				facts, err := unitFacts(d, sv.Suite, v.Unit, tools[sv.Suite.Kind])
+				// Unread, the fact cannot be shown to stand as it did, so this
+				// unit records nothing and the rest are recorded.
+				var unread *HostFactError
+				if errors.As(err, &unread) {
+					d.Log.Errorf("%s: %s: not recorded, what it reads of the host could not be read again after it ran: %v", sv.Suite.Name, v.Label(), unread)
+					continue
 				}
+				if err != nil {
+					return err
+				}
+				outcomes = append(outcomes, outcomeRecord{name: v.RecordName(), label: sv.Suite.Name + ": " + v.Label(),
+					set: v.Set, facts: facts, key: v.Key, units: n, failed: !passed})
 				continue
 			}
-			ok, err := rec.record(v.RecordName(), sv.Suite.Name+": "+v.Label(), v.Set, unitFacts(d, v.Unit, tools[sv.Suite.Kind]), v.Key, n, bad)
-			if err != nil {
-				return err
-			}
-			switch {
-			case ok && bad:
-				failures++
-			case ok:
-				recorded++
+			// A batch records each member it ran on the member's own inputs
+			// (decideBatch), with the batch's outcome.
+			for _, m := range v.Members {
+				if m.Reused != nil {
+					continue
+				}
+				outcomes = append(outcomes, outcomeRecord{name: MemberRecordName(sv.Suite.Name, m.File),
+					label: fmt.Sprintf("%s: %s's file %s", sv.Suite.Name, v.Label(), m.File),
+					set:   v.MemberSets[m.File], facts: memberFacts(d, v.Unit, m.File, tools[sv.Suite.Kind]), key: m.Key, units: n, failed: !passed})
 			}
 		}
-		if recorded > 0 || failures > 0 {
-			d.Log.Infof("%s: reuse: recorded %d passed and %d failed units", sv.Suite.Name, recorded, failures)
+		ends[at] = len(outcomes)
+	}
+	recorded, err := newRecorder(d).record(outcomes)
+	if err != nil {
+		return err
+	}
+	from := 0
+	for at, sv := range verdicts {
+		passes, failures := 0, 0
+		for i := from; i < ends[at]; i++ {
+			switch {
+			case recorded[i] && outcomes[i].failed:
+				failures++
+			case recorded[i]:
+				passes++
+			}
+		}
+		from = ends[at]
+		if passes > 0 || failures > 0 {
+			d.Log.Infof("%s: reuse: recorded %d passed and %d failed units", sv.Suite.Name, passes, failures)
 		}
 		if failures > 0 {
 			d.Log.Infof("%s ran confined to each unit's own inputs: %s (testrun/roster; the /zettel-tests skill, \"Every suite declares its inputs; reuse is per unit\")", sv.Suite.Name, confinedRefusal("Reuse"))

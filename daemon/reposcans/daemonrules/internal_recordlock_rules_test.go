@@ -18,7 +18,7 @@ const internalRecordlockDir = "internal/recordlock"
 // copy.
 func TestEveryLockFileOpenGoesThroughOpenFile(t *testing.T) {
 	sourcescan.InPackage(t, internalRecordlockDir)
-	body, err := os.ReadFile("recordlock.go")
+	body, err := repofiles.ReadFile("recordlock.go")
 	if err != nil {
 		t.Fatalf("read recordlock.go: %v", err)
 	}
@@ -58,7 +58,7 @@ func TestEveryDaemonKernelLockGoesThroughThisPackage(t *testing.T) {
 		if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return nil
 		}
-		body, err := os.ReadFile(path)
+		body, err := repofiles.ReadFile(path)
 		if err != nil {
 			return err
 		}

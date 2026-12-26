@@ -21,7 +21,7 @@ func TestSelectNarrowsByBlastRadius(t *testing.T) {
 		{
 			name:  "a webapp change selects the webapp suite, the build harness and the end-to-end suites",
 			paths: []string{"webapp/src/App.tsx"},
-			want:  []string{"build-frontend-harness", "webapp", "webapp-rules", "webapp-webkit", "e2e-kit", "e2e", "repo-scans"},
+			want:  []string{"build-frontend-harness", "webapp", "webapp-rules", "webapp-webkit", "e2e-kit", "e2e", "repo-scans", "requirements-manifests-harness"},
 		},
 		{
 			name:  "a brief change selects the daemon suite that composes and pins it, and the end-to-end suites",
@@ -31,12 +31,12 @@ func TestSelectNarrowsByBlastRadius(t *testing.T) {
 		{
 			name:  "a daemon change selects the daemon suite and the end-to-end suites",
 			paths: []string{"daemon/internal/merge/run.go"},
-			want:  []string{"daemon", "e2e-kit", "e2e", "repo-scans"},
+			want:  []string{"daemon", "e2e-kit", "e2e", "repo-scans", "requirements-manifests-harness"},
 		},
 		{
 			name:  "the shared logging module selects its consumers and the cross-system suite",
 			paths: []string{"agent-shim/logging/go/log.go"},
-			want:  []string{"daemon", "sidecar", "store", "lock", "vendor-holder", "sockethold", "learn", "testservice", "shim", "webapp", "webapp-rules", "webapp-webkit", "build-frontend-harness", "testrun", "logging", "logging-density", "e2e-kit", "e2e", "repo-scans"},
+			want:  []string{"daemon", "sidecar", "store", "lock", "vendor-holder", "sockethold", "learn", "testservice", "shim", "webapp", "webapp-rules", "webapp-webkit", "build-frontend-harness", "testrun", "logging", "logging-density", "e2e-kit", "e2e", "repo-scans", "personal-values-harness"},
 		},
 		{
 			name:  "an ordinary bin script selects the script harnesses",
@@ -51,7 +51,7 @@ func TestSelectNarrowsByBlastRadius(t *testing.T) {
 		{
 			name:  "lisp/ selects ert, the byte-compile gate and the repo scans, which read its wire decoders",
 			paths: []string{"lisp/core.el"},
-			want:  []string{"ert", "ert-rules", "byte-compile", "repo-scans"},
+			want:  []string{"ert", "ert-rules", "byte-compile", "repo-scans", "requirements-manifests-harness"},
 		},
 		{
 			name:  "the byte-compile gate selects itself, the script harnesses and the scans",
@@ -76,12 +76,12 @@ func TestSelectNarrowsByBlastRadius(t *testing.T) {
 		{
 			name:  "several regions union their selections",
 			paths: []string{"webapp/src/App.tsx", "daemon/main.go"},
-			want:  []string{"build-frontend-harness", "daemon", "webapp", "webapp-rules", "webapp-webkit", "e2e-kit", "e2e", "repo-scans"},
+			want:  []string{"build-frontend-harness", "requirements-manifests-harness", "daemon", "webapp", "webapp-rules", "webapp-webkit", "e2e-kit", "e2e", "repo-scans"},
 		},
 		{
 			name:  "the e2e harness selects the cross-system suite, and the scans of its sources",
 			paths: []string{"e2e/world_test.go"},
-			want:  []string{"e2e-kit", "e2e", "repo-scans"},
+			want:  []string{"requirements-manifests-harness", "e2e-kit", "e2e", "repo-scans"},
 		},
 		{
 			name:  "the e2e harness's world-free kit selects its own suite and the cross-system suite that imports it",
@@ -91,27 +91,27 @@ func TestSelectNarrowsByBlastRadius(t *testing.T) {
 		{
 			name:  "a shim change selects the shim suite, the sidecar's mocked vendor and the end-to-end suites",
 			paths: []string{"agent-shim/claude/shim/src/main.ts"},
-			want:  []string{"shim", "sidecar", "e2e-kit", "e2e", "repo-scans", "shellcheck"},
+			want:  []string{"shim", "sidecar", "e2e-kit", "e2e", "repo-scans", "shellcheck", "requirements-manifests-harness", "personal-values-harness"},
 		},
 		{
 			name:  "a sidecar change selects the sidecar suite and the end-to-end suites",
 			paths: []string{"agent-shim/claude/shim-sidecar/main.go"},
-			want:  []string{"sidecar", "e2e", "repo-scans"},
+			want:  []string{"sidecar", "e2e", "repo-scans", "requirements-manifests-harness"},
 		},
 		{
 			name:  "learn selects its own suite and the scans",
 			paths: []string{"learn/main.go"},
-			want:  []string{"learn", "repo-scans"},
+			want:  []string{"learn", "repo-scans", "requirements-manifests-harness"},
 		},
 		{
 			name:  "the test service selects its own suite and the scans",
 			paths: []string{"testservice/internal/runs/runs.go"},
-			want:  []string{"testservice", "repo-scans"},
+			want:  []string{"testservice", "repo-scans", "requirements-manifests-harness"},
 		},
 		{
 			name:  "a store change selects the store suite and the end-to-end suites",
 			paths: []string{"agent-shim/shim-store/main.go"},
-			want:  []string{"store", "e2e", "repo-scans"},
+			want:  []string{"store", "e2e", "repo-scans", "requirements-manifests-harness"},
 		},
 		{
 			name:  "the committed metaprompt selects the shim suite that reads it back, and the end-to-end suites",
@@ -130,78 +130,53 @@ func TestSelectNarrowsByBlastRadius(t *testing.T) {
 		},
 		{
 			name:  "documentation beside a daemon change adds nothing to the daemon's selection",
-			paths: []string{"docs/USER-GUIDE.md", "daemon/main.go"},
-			want:  []string{"daemon", "e2e-kit", "e2e", "repo-scans"},
+			paths: []string{"docs/anything.md", "daemon/main.go"},
+			want:  []string{"daemon", "e2e-kit", "e2e", "repo-scans", "requirements-manifests-harness"},
 		},
 		{
 			name:  "the license beside a daemon change adds nothing to the daemon's selection",
 			paths: []string{"LICENSE", "daemon/main.go"},
-			want:  []string{"daemon", "e2e-kit", "e2e", "repo-scans"},
+			want:  []string{"daemon", "e2e-kit", "e2e", "repo-scans", "requirements-manifests-harness"},
 		},
 		{
-			name:  "the pre-commit hook selects its harness, the installer's and the background scan",
+			name:  "a hook selects every harness whose scripts come from there, the scans and the manifests' harness",
 			paths: []string{".githooks/pre-commit"},
-			want:  []string{"precommit-harness", "install-harness", "background-harness", "shellcheck"},
+			want:  append(roster.ScriptReaders(".githooks/"), "repo-scans", "testrun", "shellcheck", "requirements-manifests-harness"),
 		},
 		{
-			name:  "the pre-commit hook's own test selects its harness, the background scan and testrun",
+			name:  "a hook's own test selects what the hook does",
 			paths: []string{".githooks/test-pre-commit.sh"},
-			want:  []string{"precommit-harness", "background-harness", "testrun", "shellcheck"},
+			want:  append(roster.ScriptReaders(".githooks/"), "repo-scans", "testrun", "shellcheck", "requirements-manifests-harness"),
 		},
 		{
-			name:  "the reference-transaction hook selects its harness and the background scan",
-			paths: []string{".githooks/reference-transaction"},
-			want:  []string{"merge-queue-hook-harness", "background-harness", "shellcheck"},
-		},
-		{
-			name:  "the pre-push hook selects its harness, push-release's and the background scan",
-			paths: []string{".githooks/pre-push"},
-			want:  []string{"release-tag-hook-harness", "push-release-harness", "background-harness", "shellcheck"},
-		},
-		{
-			name:  "the pre-push hook's own test selects its harness, the background scan and testrun",
-			paths: []string{".githooks/test-pre-push.sh"},
-			want:  []string{"release-tag-hook-harness", "background-harness", "testrun", "shellcheck"},
-		},
-		{
-			name:  "another hook selects the background scan and testrun",
+			name:  "a new hook selects what every hook does",
 			paths: []string{".githooks/post-checkout"},
-			want:  []string{"background-harness", "testrun", "shellcheck"},
+			want:  append(roster.ScriptReaders(".githooks/"), "repo-scans", "testrun", "shellcheck", "requirements-manifests-harness"),
 		},
 		{
-			name:  "the safe test runner selects its harness, the background scan and the worktrees library's",
+			name:  "a .claude script selects every harness whose scripts come from there and the scans",
 			paths: []string{".claude/safe-test-run.sh"},
-			want:  []string{"safe-test-run-harness", "background-harness", "worktrees-lib-harness", "shellcheck"},
+			want:  append(roster.ScriptReaders(".claude/"), "repo-scans", "testrun", "shellcheck"),
 		},
 		{
-			name:  "the installer selects its harness, the background scan and the worktrees library's",
+			name:  "the installer selects every harness of bin/, which reach it by name",
 			paths: []string{"bin/zettel-install"},
-			want:  []string{"install-harness", "background-harness", "worktrees-lib-harness", "shellcheck"},
+			want:  append(roster.Harnesses(), "repo-scans", "testrun", "shellcheck"),
 		},
 		{
-			name:  "another top-level .claude script selects the scans that read it",
-			paths: []string{".claude/check-external-boundaries.sh"},
-			want:  []string{"background-harness", "worktrees-lib-harness", "testrun", "shellcheck"},
-		},
-		{
-			name:  "a deeper .claude script selects the worktrees library's harness and testrun",
+			name:  "a deeper .claude script selects what a top-level one does",
 			paths: []string{".claude/skills/other/run.sh"},
-			want:  []string{"worktrees-lib-harness", "testrun", "shellcheck"},
+			want:  append(roster.ScriptReaders(".claude/"), "repo-scans", "testrun", "shellcheck"),
 		},
 		{
-			name:  "the workspace command selects its harness",
+			name:  "the workspace command selects every harness of bin/",
 			paths: []string{"bin/zettel_workspace"},
-			want:  []string{"workspace-cli-harness", "shellcheck"},
+			want:  append(roster.Harnesses(), "repo-scans", "testrun", "shellcheck"),
 		},
 		{
-			name:  "the workspace-open command selects its harness",
-			paths: []string{"bin/zettel_workspace_open"},
-			want:  []string{"workspace-open-cli-harness", "shellcheck"},
-		},
-		{
-			name:  "the workspace command's test selects its harness, the background scan and testrun",
+			name:  "a harness's own script selects every harness of bin/",
 			paths: []string{"bin/test-zettel_workspace.sh"},
-			want:  []string{"workspace-cli-harness", "background-harness", "testrun", "shellcheck"},
+			want:  append(roster.Harnesses(), "repo-scans", "testrun", "shellcheck"),
 		},
 	}
 	for _, tc := range tests {
@@ -220,6 +195,68 @@ func TestSelectNarrowsByBlastRadius(t *testing.T) {
 				t.Fatalf("selected %v, want %v", got.Suites, want)
 			}
 		})
+	}
+}
+
+// TestEveryInputOfAHarnessSelectsIt holds the selection to the declarations of
+// the harnesses that read files of many systems: a rule that forgets one lands
+// a change its cases never saw.
+func TestEveryInputOfAHarnessSelectsIt(t *testing.T) {
+	// What the personal-value check imports, through its own imports.
+	imported := map[string][]string{"personal-values-harness": {
+		"agent-shim/claude/shim/scripts/capture/anonymize.mjs", "agent-shim/claude/shim/scripts/capture/capture.mjs", "agent-shim/logging/ts/home.ts",
+	}}
+	for _, name := range []string{"requirements-manifests-harness", "requirements-harness", "personal-values-harness", "home-lib-harness", "background-harness", "proto"} {
+		suite, ok := roster.Lookup(name)
+		if !ok || suite.Reuse == nil {
+			t.Errorf("%s declares no inputs", name)
+			continue
+		}
+		inputs := slices.Concat([]string{suite.Path}, suite.Reuse.Inputs, suite.Reuse.Imports, suite.Reuse.Scripts, imported[name])
+		for _, input := range inputs {
+			t.Run(name+"/"+input, func(t *testing.T) {
+				// Arrange: a file of a declared subtree stands for it.
+				path := input
+				if strings.HasSuffix(path, "/") {
+					path += "changed"
+				}
+
+				// Act.
+				got := Select([]string{path})
+
+				// Assert.
+				if !got.Full && !slices.Contains(got.Suites, name) {
+					t.Fatalf("a change to %s selects %v, without %s", path, got.Suites, name)
+				}
+			})
+		}
+	}
+}
+
+// TestAScriptSelectsEverySuiteWhoseScriptsComeFromItsDirectory holds the
+// selection to every suite's Reuse.Scripts: a changed script reaches the suites
+// that may name it, and each one's key says whether it does.
+func TestAScriptSelectsEverySuiteWhoseScriptsComeFromItsDirectory(t *testing.T) {
+	checked := 0
+	for _, suite := range roster.Suites {
+		if suite.Reuse == nil {
+			continue
+		}
+		for _, dir := range suite.Reuse.Scripts {
+			checked++
+			t.Run(suite.Name+"/"+dir, func(t *testing.T) {
+				// Act.
+				got := Select([]string{dir + "changed.sh"})
+
+				// Assert.
+				if !got.Full && !slices.Contains(got.Suites, suite.Name) {
+					t.Fatalf("a script of %s selects %v, without %s", dir, got.Suites, suite.Name)
+				}
+			})
+		}
+	}
+	if checked == 0 {
+		t.Fatal("no suite declares where its scripts come from")
 	}
 }
 
@@ -279,7 +316,7 @@ func TestSelectMapsShimLockToItsSuiteAndTheShims(t *testing.T) {
 	got := Select([]string{"agent-shim/shim-lock/main.go"})
 
 	// Assert.
-	want := strings.Join(inRosterOrder(setOf([]string{"lock", "shim", "sidecar", "e2e", "repo-scans"})), ",")
+	want := strings.Join(inRosterOrder(setOf([]string{"lock", "shim", "sidecar", "e2e", "repo-scans", "requirements-manifests-harness"})), ",")
 	if got.Full || strings.Join(got.Suites, ",") != want {
 		t.Fatalf("shim-lock selected %v (full=%v), want %s", got.Suites, got.Full, want)
 	}
@@ -293,7 +330,7 @@ func TestSelectMapsTheVendorHolderToItsSuiteAndTheShims(t *testing.T) {
 	got := Select([]string{"agent-shim/vendor-holder/main.go"})
 
 	// Assert.
-	want := strings.Join(inRosterOrder(setOf([]string{"vendor-holder", "shim", "repo-scans"})), ",")
+	want := strings.Join(inRosterOrder(setOf([]string{"vendor-holder", "shim", "repo-scans", "requirements-manifests-harness"})), ",")
 	if got.Full || strings.Join(got.Suites, ",") != want {
 		t.Fatalf("vendor-holder selected %v (full=%v), want %s", got.Suites, got.Full, want)
 	}
@@ -341,15 +378,30 @@ func TestSelectMapsTheProseFixtureToItsWriterAndReader(t *testing.T) {
 
 // TestSelectABinScriptSelectsEveryHarness covers bin/: a change there
 // can break any of the harnesses that test the module's scripts, and the
-// repo-scans suite reads the Go sources there.
+// repo-scans suite reads the Go sources there. proto's checks run through the
+// priority helper alone.
 func TestSelectABinScriptSelectsEveryHarness(t *testing.T) {
-	// Act.
-	got := Select([]string{"bin/background.sh"})
+	tests := []struct {
+		path string
+		also []string
+	}{
+		{path: "bin/lib-stat.sh"},
+		{path: "bin/background.sh", also: []string{"proto"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.path, func(t *testing.T) {
+			// Arrange.
+			harnesses := append(roster.Harnesses(), "testrun", "shellcheck", "repo-scans")
+			want := strings.Join(inRosterOrder(setOf(append(harnesses, tt.also...))), ",")
 
-	// Assert.
-	want := strings.Join(inRosterOrder(setOf(append(roster.Harnesses(), "testrun", "shellcheck", "repo-scans"))), ",")
-	if got.Full || strings.Join(got.Suites, ",") != want {
-		t.Fatalf("a bin/ change selected %v, want every bin/ harness, testrun, shellcheck and repo-scans: %s", got.Suites, want)
+			// Act.
+			got := Select([]string{tt.path})
+
+			// Assert.
+			if got.Full || strings.Join(got.Suites, ",") != want {
+				t.Fatalf("a change to %s selected %v, want %s", tt.path, got.Suites, want)
+			}
+		})
 	}
 }
 
@@ -360,7 +412,7 @@ func TestSelectSelectsNothing(t *testing.T) {
 		paths []string
 	}{
 		{name: "an empty diff", paths: nil},
-		{name: "the module's docs", paths: []string{"docs/USER-GUIDE.md"}},
+		{name: "the module's docs", paths: []string{"docs/a-plan.md"}},
 		{name: "the module's plans", paths: []string{"plans/lazy-tail-first-replay-plan.md"}},
 		{name: "the module's todo table", paths: []string{"org/todo.md"}},
 		{name: "Markdown at the module root", paths: []string{"AGENTS.md"}},
@@ -387,10 +439,10 @@ func TestSelectSelectsNothing(t *testing.T) {
 // names the paths that select nothing.
 func TestSelectNamesWhyNothingRuns(t *testing.T) {
 	// Act.
-	got := Select([]string{"docs/USER-GUIDE.md"})
+	got := Select([]string{"docs/a-plan.md"})
 
 	// Assert.
-	if !strings.Contains(got.Reason, "docs/USER-GUIDE.md") || !strings.Contains(got.Reason, "select no suite") {
+	if !strings.Contains(got.Reason, "docs/a-plan.md") || !strings.Contains(got.Reason, "select no suite") {
 		t.Fatalf("reason = %q, want the path and why it selects nothing", got.Reason)
 	}
 }
@@ -466,7 +518,7 @@ func TestSelectReportsInRosterOrder(t *testing.T) {
 	got := Select(paths)
 
 	// Assert.
-	if strings.Join(got.Suites, ",") != "build-frontend-harness,ert,ert-rules,repo-scans,webapp,webapp-rules,webapp-webkit,byte-compile,e2e-kit,e2e" {
+	if strings.Join(got.Suites, ",") != "build-frontend-harness,requirements-manifests-harness,ert,ert-rules,repo-scans,webapp,webapp-rules,webapp-webkit,byte-compile,e2e-kit,e2e" {
 		t.Fatalf("selection order is %v, want the roster's own order", got.Suites)
 	}
 }

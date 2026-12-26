@@ -2,9 +2,7 @@ package daemonrules
 
 import (
 	"go/ast"
-	"go/parser"
 	"go/token"
-	"os"
 	"path/filepath"
 	"reflect"
 	"regexp"
@@ -28,7 +26,7 @@ const cmdZetteldDir = "cmd/zettel"
 func TestEveryWorkspaceRequesterIsBuiltByCallingRequester(t *testing.T) {
 	sourcescan.InPackage(t, cmdZetteldDir)
 	// Arrange
-	src, err := os.ReadFile("agentcli.go")
+	src, err := repofiles.ReadFile("agentcli.go")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +95,7 @@ func TestEveryFlaggedOneWorkspaceVerbParsesThroughOnlyWorkspace(t *testing.T) {
 func TestTheTargetedVerbsShareOneArgumentPreamble(t *testing.T) {
 	sourcescan.InPackage(t, cmdZetteldDir)
 	// Arrange: the parse-then-dial preamble lives in targetArgs alone.
-	src, err := os.ReadFile("agentcli.go")
+	src, err := repofiles.ReadFile("agentcli.go")
 	if err != nil {
 		t.Fatalf("read agentcli.go: %v", err)
 	}
@@ -116,7 +114,7 @@ func TestTheTargetedVerbsShareOneArgumentPreamble(t *testing.T) {
 func TestEveryRepositoryFlagIsReadByRepositoryFlag(t *testing.T) {
 	sourcescan.InPackage(t, cmdZetteldDir)
 	// Arrange
-	src, err := os.ReadFile("agentcli.go")
+	src, err := repofiles.ReadFile("agentcli.go")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,10 +136,10 @@ var describerName = regexp.MustCompile(`^describe\w+Refusal$`)
 // old "the daemon refused" cannot come back.
 func scanDescribedAnswers(t *testing.T) (responses, problems []string) {
 	t.Helper()
-	fset := token.NewFileSet()
+	fset := sourcescan.Files()
 	seen := map[string]bool{}
 	for _, file := range sourcescan.Production(t, cmdZetteldDir) {
-		parsed, err := parser.ParseFile(fset, file.Name, file.Source, 0)
+		parsed, err := file.Parse()
 		if err != nil {
 			t.Fatalf("parse %s: %v", file.Name, err)
 		}
@@ -233,7 +231,7 @@ func TestEveryAnsweredRefusalNamesItsDescriber(t *testing.T) {
 func TestEveryTimeFlagIsReadThroughWhenFlag(t *testing.T) {
 	sourcescan.InPackage(t, cmdZetteldDir)
 	// Arrange
-	body, err := os.ReadFile("agentcli.go")
+	body, err := repofiles.ReadFile("agentcli.go")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -264,7 +262,7 @@ func TestEveryCallerOnlyFixtureSharesAtCaller(t *testing.T) {
 			continue
 		}
 		// Act
-		src, err := os.ReadFile(file)
+		src, err := repofiles.ReadFile(file)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -296,12 +294,12 @@ func TestEveryVerbOpensItsServerStreamsThroughOpenDaemonStream(t *testing.T) {
 	if len(streaming) == 0 {
 		t.Fatal("the daemon client has no server-streaming method; the scan below would pass vacuously")
 	}
-	fset := token.NewFileSet()
+	fset := sourcescan.Files()
 	var direct []string
 
 	// Act.
 	for _, source := range sourcescan.Production(t, cmdZetteldDir) {
-		file, err := parser.ParseFile(fset, source.Name, source.Source, 0)
+		file, err := source.Parse()
 		if err != nil {
 			t.Fatalf("parse %s: %v", source.Name, err)
 		}
@@ -329,7 +327,7 @@ func TestEveryVerbOpensItsServerStreamsThroughOpenDaemonStream(t *testing.T) {
 func TestNotifyProgramsResolveThroughOneHelper(t *testing.T) {
 	sourcescan.InPackage(t, cmdZetteldDir)
 	// Arrange
-	src, err := os.ReadFile("desktopnotify.go")
+	src, err := repofiles.ReadFile("desktopnotify.go")
 	if err != nil {
 		t.Fatalf("read desktopnotify.go: %v", err)
 	}
@@ -350,7 +348,7 @@ func TestNotifyProgramsResolveThroughOneHelper(t *testing.T) {
 func TestEveryEarlyRegistryRepublishGoesThroughTheForwarder(t *testing.T) {
 	sourcescan.InPackage(t, cmdZetteldDir)
 	// Arrange.
-	source, err := os.ReadFile("graph.go")
+	source, err := repofiles.ReadFile("graph.go")
 	if err != nil {
 		t.Fatalf("read graph.go: %v", err)
 	}
@@ -367,7 +365,7 @@ func TestEveryEarlyRegistryRepublishGoesThroughTheForwarder(t *testing.T) {
 func TestEveryForwardedVerbsReadGoesThroughBound(t *testing.T) {
 	sourcescan.InPackage(t, cmdZetteldDir)
 	// Arrange.
-	source, err := os.ReadFile("forward.go")
+	source, err := repofiles.ReadFile("forward.go")
 	if err != nil {
 		t.Fatalf("read forward.go: %v", err)
 	}
@@ -430,7 +428,7 @@ func TestTheGraphRegistersMergeTestLogsForRetention(t *testing.T) {
 // fails here.
 func TestEveryLifecycleEdgeCloseGoesThroughCloseOnEdge(t *testing.T) {
 	sourcescan.InPackage(t, cmdZetteldDir)
-	src, err := os.ReadFile("lifecycle.go")
+	src, err := repofiles.ReadFile("lifecycle.go")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -446,7 +444,7 @@ func TestEveryLifecycleEdgeCloseGoesThroughCloseOnEdge(t *testing.T) {
 func TestLogsSitesSpellsNoMinimumLevelArm(t *testing.T) {
 	sourcescan.InPackage(t, cmdZetteldDir)
 	// Arrange
-	src, err := os.ReadFile("logscli.go")
+	src, err := repofiles.ReadFile("logscli.go")
 	if err != nil {
 		t.Fatalf("read logscli.go: %v", err)
 	}
@@ -464,7 +462,7 @@ func TestLogsSitesSpellsNoMinimumLevelArm(t *testing.T) {
 // binding: an edge reading h.o by hand fails here.
 func TestEveryReadOfTheHooksBindingGoesThroughOrchestrator(t *testing.T) {
 	sourcescan.InPackage(t, cmdZetteldDir)
-	source, err := os.ReadFile("deployCheckhook.go")
+	source, err := repofiles.ReadFile("deployCheckhook.go")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -476,7 +474,7 @@ func TestEveryReadOfTheHooksBindingGoesThroughOrchestrator(t *testing.T) {
 func TestProfilingTakesTheSharedShape(t *testing.T) {
 	sourcescan.InPackage(t, cmdZetteldDir)
 	// Arrange
-	source, err := os.ReadFile("profiling.go")
+	source, err := repofiles.ReadFile("profiling.go")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -493,7 +491,7 @@ func TestProfilingTakesTheSharedShape(t *testing.T) {
 func TestEveryNotOnGithubSentenceIsSaidBySayNotOnGithub(t *testing.T) {
 	sourcescan.InPackage(t, cmdZetteldDir)
 	// Arrange
-	src, err := os.ReadFile("subscriptionrefusal.go")
+	src, err := repofiles.ReadFile("subscriptionrefusal.go")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -525,7 +523,7 @@ func TestEveryRepeatedFlagIsTheSharedType(t *testing.T) {
 		if name == "repeatedflag.go" || !regexp.MustCompile(`^[^.]+\.go$`).MatchString(name) || regexp.MustCompile(`_test\.go$`).MatchString(name) {
 			continue
 		}
-		source, err := os.ReadFile(name)
+		source, err := repofiles.ReadFile(name)
 		if err != nil {
 			t.Fatalf("read %s: %v", name, err)
 		}
@@ -580,7 +578,7 @@ func TestEveryRosterSinkWritesThroughRosterWrite(t *testing.T) {
 	for _, file := range []string{"roster_results.go", "roster_status_changes.go", "roster_visibilities.go"} {
 		t.Run(file, func(t *testing.T) {
 			// Arrange
-			parsed, err := parser.ParseFile(token.NewFileSet(), file, nil, 0)
+			parsed, err := sourcescan.ParseFile(file)
 			if err != nil {
 				t.Fatalf("parse %s: %v", file, err)
 			}
@@ -699,9 +697,8 @@ func describedErrors(t *testing.T) map[string]bool {
 		t.Fatalf("glob the CLI's tests: %v", err)
 	}
 	out := map[string]bool{}
-	fset := token.NewFileSet()
 	for _, name := range names {
-		file, err := parser.ParseFile(fset, name, nil, 0)
+		file, err := sourcescan.ParseFile(name)
 		if err != nil {
 			t.Fatalf("parse %s: %v", name, err)
 		}
@@ -778,7 +775,7 @@ func TestGatherJoinsWorkspaceDirectoriesThroughRefDirs(t *testing.T) {
 	// Arrange
 	const byHand = "dirs = append(dirs, w.GetDir())"
 	sourcescan.InPackage(t, cmdZetteldDir)
-	src, err := os.ReadFile("gather.go")
+	src, err := repofiles.ReadFile("gather.go")
 	if err != nil {
 		t.Fatal(err)
 	}

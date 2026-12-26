@@ -14,6 +14,7 @@ import (
 	"sync"
 
 	"zettel/testrun/internal/command"
+	"zettel/testrun/internal/confine"
 	"zettel/testrun/internal/cores"
 	"zettel/testrun/internal/gowork"
 	"zettel/testrun/internal/suites"
@@ -74,7 +75,7 @@ func ExecGoList(dir, tags string, tests bool, patterns ...string) ([]GoPackage, 
 	args = append(args, patterns...)
 	out, err := command.Output(command.Call{
 		What: "list the dependencies of " + strings.Join(patterns, " "), Limit: goListLimit,
-		Dir: dir, Env: append(CanonicalOver(os.Environ()), suites.GoDebugEnv(), "GOWORK=off"), Name: "go", Args: args,
+		Dir: dir, Env: append(confine.CanonicalOver(os.Environ()), suites.GoDebugEnv(), "GOWORK=off"), Name: "go", Args: args,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("reuse: %w", asTreeFault(err))
@@ -106,7 +107,7 @@ func DecodeGoList(out []byte) ([]GoPackage, error) {
 // subdirectory by relative path) and each such module's go.mod and go.sum. Standard-library packages and
 // packages outside the checkout (the module cache) are covered by the
 // toolchain version and go.sum, not by the file set.
-func AddGoPackages(set *InputSet, repo string, pkgs []GoPackage) error {
+func AddGoPackages(set *confine.InputSet, repo string, pkgs []GoPackage) error {
 	return addGoPackages(set, repo, pkgs, func(rel string, p GoPackage) error {
 		if len(p.CgoFiles) > 0 {
 			return set.AddTree(rel)
@@ -125,7 +126,7 @@ func AddGoPackages(set *InputSet, repo string, pkgs []GoPackage) error {
 // what pkgs build: an edit to a dependency's test file or prose changes no
 // byte of either. No directory listing is placed, so a source file added or
 // removed moves the key only through the file list go itself reports.
-func AddGoCompiled(set *InputSet, repo string, pkgs []GoPackage) error {
+func AddGoCompiled(set *confine.InputSet, repo string, pkgs []GoPackage) error {
 	return addGoPackages(set, repo, pkgs, func(rel string, p GoPackage) error {
 		if len(p.CgoFiles) > 0 {
 			return set.AddTree(rel)
@@ -150,7 +151,7 @@ func AddGoCompiled(set *InputSet, repo string, pkgs []GoPackage) error {
 // addGoPackages walks every package of pkgs inside the checkout, placing its
 // files through place (given its repository-relative directory) and its
 // module's go.mod and go.sum.
-func addGoPackages(set *InputSet, repo string, pkgs []GoPackage, place func(rel string, p GoPackage) error) error {
+func addGoPackages(set *confine.InputSet, repo string, pkgs []GoPackage, place func(rel string, p GoPackage) error) error {
 	for _, p := range pkgs {
 		if p.Standard || p.Dir == "" {
 			continue
@@ -192,7 +193,7 @@ func addGoPackages(set *InputSet, repo string, pkgs []GoPackage, place func(rel 
 
 // addEmbedded places every embedded file of lists, by its path under the
 // package's directory rel.
-func addEmbedded(set *InputSet, rel string, lists ...[]string) error {
+func addEmbedded(set *confine.InputSet, rel string, lists ...[]string) error {
 	for _, files := range lists {
 		for _, f := range files {
 			if err := set.AddFile(path.Join(rel, filepath.ToSlash(f))); err != nil {
@@ -204,7 +205,7 @@ func addEmbedded(set *InputSet, rel string, lists ...[]string) error {
 }
 
 // addPackageDir places one package directory: flat, plus its testdata tree.
-func addPackageDir(set *InputSet, repo, rel string) error {
+func addPackageDir(set *confine.InputSet, repo, rel string) error {
 	if err := set.AddFlatDir(rel); err != nil {
 		return err
 	}
@@ -213,7 +214,7 @@ func addPackageDir(set *InputSet, repo, rel string) error {
 
 // addTestdataDir places the testdata tree of the package directory rel, when
 // it has one.
-func addTestdataDir(set *InputSet, repo, rel string) error {
+func addTestdataDir(set *confine.InputSet, repo, rel string) error {
 	td := rel + "/testdata"
 	info, err := os.Lstat(filepath.Join(repo, filepath.FromSlash(td)))
 	if errors.Is(err, fs.ErrNotExist) {
@@ -252,7 +253,7 @@ func relInside(repo, abs string) (string, bool, error) {
 // go.work, the go command builds the module alone, into cache entries no other
 // build shares. The workspace decides nothing a module compiles
 // (gowork.Check), so a unit that only runs what was built does not.
-func AddWorkspace(set *InputSet, repo string) error {
+func AddWorkspace(set *confine.InputSet, repo string) error {
 	files, err := gowork.Files(repo)
 	if err != nil {
 		return fmt.Errorf("reuse: %w", err)
@@ -271,7 +272,7 @@ func AddWorkspace(set *InputSet, repo string) error {
 // with "." or "_", and nested modules (a directory with its own go.mod). The
 // listings are what decide which packages the pattern matches, so a new
 // package anywhere in the module moves the key.
-func AddPatternWalk(set *InputSet, repo, dir string) error {
+func AddPatternWalk(set *confine.InputSet, repo, dir string) error {
 	root := filepath.Join(repo, filepath.FromSlash(dir))
 	return filepath.WalkDir(root, func(abs string, d fs.DirEntry, err error) error {
 		if err != nil {

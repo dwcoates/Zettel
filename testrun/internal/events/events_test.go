@@ -17,7 +17,7 @@ import (
 	"zettel/testrun/internal/run"
 	"zettel/testrun/internal/sched"
 	"zettel/testrun/internal/seats"
-	"zettel/testrun/internal/testtimes"
+	"zettel/testrun/internal/unitout"
 	"zettel/testrun/seatwait"
 )
 
@@ -36,7 +36,7 @@ func readAll(t *testing.T, buf *bytes.Buffer) []*testrunv1.TestRunEvent {
 	}
 }
 
-func result(id string, outcome run.Outcome, tests ...testtimes.Test) run.Result {
+func result(id string, outcome run.Outcome, tests ...unitout.Test) run.Result {
 	start := time.Unix(100, 0)
 	return run.Result{Spec: run.Spec{Unit: sched.Unit{ID: id, Suite: "s"}}, Outcome: outcome, Exit: 3, Start: start, End: start.Add(1500 * time.Millisecond), Tests: tests, CancelledBy: "dep"}
 }
@@ -48,7 +48,7 @@ func TestTheEventsOfARunReadBackInOrder(t *testing.T) {
 
 	// Act
 	e.Planned([]run.Spec{{Unit: sched.Unit{ID: "u1", Suite: "s"}}}, "/tmp/run.log")
-	e.UnitEnded(result("u1", run.Passed, testtimes.Test{Name: "TestA", Outcome: testtimes.Pass, Seconds: 0.25}), nil)
+	e.UnitEnded(result("u1", run.Passed, unitout.Test{Name: "TestA", Outcome: unitout.Pass, Seconds: 0.25}), nil)
 	e.Ended([]run.Result{result("u1", run.Passed)}, nil, nil, "")
 
 	// Assert
@@ -79,7 +79,7 @@ func TestUnitEndedOf(t *testing.T) {
 		{name: "a cancellation names its cause and took no time", res: result("u", run.Cancelled), check: func(u *testrunv1.TestRunUnitEnded) bool {
 			return u.GetCancelled().GetCancelledByUnitId() == "dep" && u.GetWallMs() == 0
 		}},
-		{name: "a failed and a skipped test", res: result("u", run.Failed, testtimes.Test{Name: "A", Outcome: testtimes.Fail}, testtimes.Test{Name: "B", Outcome: testtimes.Skip}), check: func(u *testrunv1.TestRunUnitEnded) bool {
+		{name: "a failed and a skipped test", res: result("u", run.Failed, unitout.Test{Name: "A", Outcome: unitout.Fail}, unitout.Test{Name: "B", Outcome: unitout.Skip}), check: func(u *testrunv1.TestRunUnitEnded) bool {
 			return u.GetTests()[0].GetFailed() != nil && u.GetTests()[1].GetSkipped() != nil
 		}},
 		{name: "a confined unit carries its inputs digest", res: digested(result("u", run.Passed), "abc"), check: func(u *testrunv1.TestRunUnitEnded) bool {
@@ -278,12 +278,12 @@ func TestEachTestCarriesTheDigestOfTheInputsItReads(t *testing.T) {
 		res  run.Result
 		want []string
 	}{
-		{name: "a confined unit's tests carry its digest", res: digested(result("u", run.Passed, testtimes.Test{Name: "A", Outcome: testtimes.Pass}), "abc"), want: []string{"abc"}},
+		{name: "a confined unit's tests carry its digest", res: digested(result("u", run.Passed, unitout.Test{Name: "A", Outcome: unitout.Pass}), "abc"), want: []string{"abc"}},
 		{name: "a batch's tests carry their files' digests, never the batch's", res: batch(result("u", run.Failed,
-			testtimes.Test{Name: "a.test.ts > x", File: "a.test.ts", Outcome: testtimes.Fail},
-			testtimes.Test{Name: "b.test.ts > y", File: "b.test.ts", Outcome: testtimes.Pass})), want: []string{"da", "db"}},
-		{name: "a batch's test that names no file carries no digest", res: batch(result("u", run.Failed, testtimes.Test{Name: "crashed", Outcome: testtimes.Fail})), want: []string{""}},
-		{name: "an unconfined unit's tests carry no digest", res: result("u", run.Passed, testtimes.Test{Name: "A", File: "a.test.ts", Outcome: testtimes.Pass}), want: []string{""}},
+			unitout.Test{Name: "a.test.ts > x", File: "a.test.ts", Outcome: unitout.Fail},
+			unitout.Test{Name: "b.test.ts > y", File: "b.test.ts", Outcome: unitout.Pass})), want: []string{"da", "db"}},
+		{name: "a batch's test that names no file carries no digest", res: batch(result("u", run.Failed, unitout.Test{Name: "crashed", Outcome: unitout.Fail})), want: []string{""}},
+		{name: "an unconfined unit's tests carry no digest", res: result("u", run.Passed, unitout.Test{Name: "A", File: "a.test.ts", Outcome: unitout.Pass}), want: []string{""}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -307,7 +307,7 @@ func TestEachTestCarriesTheDigestOfTheInputsItReads(t *testing.T) {
 
 func TestABatchsTestNamingAFileOutsideTheBatchPanics(t *testing.T) {
 	// Arrange
-	res := result("u", run.Passed, testtimes.Test{Name: "c.test.ts > z", File: "c.test.ts", Outcome: testtimes.Pass})
+	res := result("u", run.Passed, unitout.Test{Name: "c.test.ts > z", File: "c.test.ts", Outcome: unitout.Pass})
 	res.Spec.MemberDigests = map[string]string{"a.test.ts": "da"}
 	defer func() {
 		// Assert

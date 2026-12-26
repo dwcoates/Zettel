@@ -131,7 +131,7 @@ describe("pageAssets", () => {
   let assets: { script: string; css: string };
 
   beforeAll(async () => {
-    assets = await pageAssets("page-log.ts", "pageLog");
+    assets = await pageAssets(new URL("./page-log.ts", import.meta.url), "pageLog");
   });
 
   it("bundles the page module beside it and reads the real stylesheet", () => {

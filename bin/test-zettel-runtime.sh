@@ -98,8 +98,11 @@ export ZETTEL_RUNTIME_ZETTELD="$TMP/zettel"
 export ZETTEL_RUNTIME_EMACSCLIENT="$TMP/emacsclient"
 export ZETTEL_RUNTIME_OPEN="$TMP/open"
 export ZETTEL_RUNTIME_EMACS_APP="/Applications/Zettel Emacs.app"
-export ZETTEL_RUNTIME_QUIT_WAIT=2
+# Production's own bound: no case waits it out. The two about an Emacs that
+# never leaves pass a bound of 0.
+export ZETTEL_RUNTIME_QUIT_WAIT=30
 export ZETTEL_RUNTIME_LAUNCH_ATTEMPTS=2
+export ZETTEL_RUNTIME_LAUNCH_PAUSE=0
 export ZETTEL_RUNTIME_PGREP="$TMP/pgrep"
 
 # reset puts the fixture back to "Emacs is running, nothing has run yet".
@@ -223,7 +226,7 @@ open -a /Applications/Zettel Emacs.app"
 
 reset
 export STUB_NEVER_EXITS=1
-if "$RUNTIME" bounce --hard >/dev/null 2>&1; then fail "an Emacs that will not exit fails the hard bounce"; else pass "an Emacs that will not exit fails the hard bounce"; fi
+if ZETTEL_RUNTIME_QUIT_WAIT=0 "$RUNTIME" bounce --hard >/dev/null 2>&1; then fail "an Emacs that will not exit fails the hard bounce"; else pass "an Emacs that will not exit fails the hard bounce"; fi
 expect_transcript "an Emacs that will not exit is not relaunched beside itself" "byte-compile
 contract-check
 $RELOAD
@@ -263,7 +266,7 @@ open -a /Applications/Zettel Emacs.app"
 
 reset
 echo 99 >"$STATE/linger"
-if "$RUNTIME" bounce --hard >/dev/null 2>&1; then fail "an Emacs process that never leaves fails the hard bounce"; else pass "an Emacs process that never leaves fails the hard bounce"; fi
+if ZETTEL_RUNTIME_QUIT_WAIT=0 "$RUNTIME" bounce --hard >/dev/null 2>&1; then fail "an Emacs process that never leaves fails the hard bounce"; else pass "an Emacs process that never leaves fails the hard bounce"; fi
 expect_transcript "an Emacs process that never leaves is not relaunched beside itself" "byte-compile
 contract-check
 $RELOAD

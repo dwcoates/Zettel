@@ -1,11 +1,11 @@
 package daemonrules
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"zettel/daemon/reposcans/internal/repofiles"
 	"zettel/daemon/reposcans/internal/sourcescan"
 )
 
@@ -18,7 +18,7 @@ func TestEverySpaceFoldReadsItsScopeFromSpaceFoldOf(t *testing.T) {
 	for _, file := range []string{"internal/workspace/foldspace.go", "internal/foldsweep/foldsweep.go"} {
 		t.Run(filepath.Dir(file), func(t *testing.T) {
 			// Arrange
-			src, err := os.ReadFile(filepath.Join(root, file))
+			src, err := repofiles.ReadFile(filepath.Join(root, file))
 			if err != nil {
 				t.Fatalf("read %s: %v", file, err)
 			}

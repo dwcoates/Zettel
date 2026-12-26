@@ -3,7 +3,7 @@
 # marking it a test run. The demotion is bin/background.sh's own
 # (priority_exec), sourced from it.
 #
-# Only bin/realtest.sh calls it: a realtest drives the owner's live editor, so
+# Only the realtest runner calls it: a realtest drives the owner's live editor, so
 # it is no test run the daemon starts, but it must still yield the processor to
 # the live runtime. Because it exports no ZETTEL_BACKGROUND_PRIORITY, no
 # test runner (vitest, ERT, the Go integration harness) starts under it.

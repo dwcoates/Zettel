@@ -4,11 +4,12 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zettel/testrun/internal/confine/confinetest"
 )
 
 func TestERTModuleSourcesAreConfigItsModulesAndTheHelpers(t *testing.T) {
 	// Arrange
-	root := writeTree(t, map[string]string{
+	root := confinetest.WriteTree(t, map[string]string{
 		"m/lisp/loader.el":       `(zettel-workspace--load-module "core") (zettel-workspace--load-module "wire")`,
 		"m/lisp/core.el":         "",
 		"m/lisp/wire.el":         "",
@@ -43,7 +44,7 @@ func TestERTModuleSourcesFailures(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			root := writeTree(t, tt.files)
+			root := confinetest.WriteTree(t, tt.files)
 
 			// Act
 			_, err := ERTModuleSources(root, "m/lisp")
@@ -56,21 +57,72 @@ func TestERTModuleSourcesFailures(t *testing.T) {
 	}
 }
 
-func TestERTFileLoadsNamesOnlyFilesThatExist(t *testing.T) {
+func TestERTFileLoadsFollowsEveryNamedFileThatExistsAndIsNotYetLoaded(t *testing.T) {
 	// Arrange
-	root := writeTree(t, map[string]string{
-		"m/lisp/test-a.el": `(load "a-data.el") (message "not-a-file.el") (load "a-data.el")`,
-		"m/lisp/a-data.el": "",
+	root := confinetest.WriteTree(t, map[string]string{
+		"m/lisp/test-a.el":   `(load "a-data.el") (message "not-a-file.el") (load "a-data.el")`,
+		"m/lisp/a-data.el":   `(load "deep.el") (load "test-a.el") (load "core.el")`,
+		"m/lisp/deep.el":     "",
+		"m/lisp/core.el":     `(load "unloaded.el")`,
+		"m/lisp/unloaded.el": "",
 	})
 
 	// Act
-	got, err := ERTFileLoads(root, "m/lisp", "test-a.el")
+	got, err := ERTFileLoads(root, "m/lisp", "test-a.el", []string{"m/lisp/core.el"})
 
 	// Assert
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"m/lisp/a-data.el", "m/lisp/test-a.el"}; !slices.Equal(got, want) {
+	if want := []string{"m/lisp/a-data.el", "m/lisp/core.el", "m/lisp/deep.el", "m/lisp/test-a.el"}; !slices.Equal(got, want) {
 		t.Fatalf("ERTFileLoads = %q, want %q", got, want)
+	}
+}
+
+func TestERTGoTextsNamesTheGeneratedFilesThatExist(t *testing.T) {
+	// Arrange
+	root := confinetest.WriteTree(t, map[string]string{
+		"m/lisp/test-a.el":                          `(read "x/v1/two_words.pb.go" "Two") (read "x/v1/one.pb.go" "One") (should-error (read "x/v1/nope.pb.go")) (read "x/v1/xv1connect/x.connect.go")`,
+		"m/lisp/a-data.el":                          `(read "x/v1/one.pb.go" "Other")`,
+		"proto/gen/go/x/v1/one.pb.go":               "",
+		"proto/gen/go/x/v1/two_words.pb.go":         "",
+		"proto/gen/go/x/v1/unnamed.pb.go":           "",
+		"proto/gen/go/x/v1/xv1connect/x.connect.go": "",
+	})
+
+	// Act
+	got, err := ERTGoTexts(root, []string{"m/lisp/test-a.el", "m/lisp/a-data.el"})
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"proto/gen/go/x/v1/one.pb.go", "proto/gen/go/x/v1/two_words.pb.go", "proto/gen/go/x/v1/xv1connect/x.connect.go"}; !slices.Equal(got, want) {
+		t.Fatalf("ERTGoTexts = %q, want %q", got, want)
+	}
+}
+
+func TestERTGoTextsFailures(t *testing.T) {
+	tests := []struct {
+		name  string
+		files map[string]string
+		want  string
+	}{
+		{"a file that is not there", map[string]string{"m/lisp/other.el": ""}, "read m/lisp/test-a.el"},
+		{"a named file that cannot be looked at", map[string]string{"m/lisp/test-a.el": `"x/v1/one.pb.go"`, "proto/gen/go/x": "a file where a directory belongs"}, "m/lisp/test-a.el names proto/gen/go/x/v1/one.pb.go"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			root := confinetest.WriteTree(t, tt.files)
+
+			// Act
+			_, err := ERTGoTexts(root, []string{"m/lisp/test-a.el"})
+
+			// Assert
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("err = %v, want %q", err, tt.want)
+			}
+		})
 	}
 }

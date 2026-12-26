@@ -100,6 +100,9 @@ type JournalEntry struct {
 	HostCores  float64 `json:"host_cores,omitempty"`
 	TestsCores float64 `json:"tests_cores,omitempty"`
 	RampCores  float64 `json:"ramp_cores,omitempty"`
+	// EndedCores is what of TestsCores ended units used, which the decision
+	// did not count (Load.EndedCores).
+	EndedCores float64 `json:"ended_cores,omitempty"`
 	// Limits names the limits in force (Limits.Name), and TargetCores and
 	// CeilingCores are them in cores.
 	Limits       string  `json:"limits,omitempty"`
@@ -115,8 +118,8 @@ type JournalEntry struct {
 	// HeldUnits is why the decision held each recorded waiting unit back,
 	// by its tag (Governor.waiters).
 	HeldUnits map[string]string `json:"held_units,omitempty"`
-	// BelowTarget is whether the tests' measured cores, without the ramp,
-	// were under the target: capacity the accounting left idle while a unit
+	// BelowTarget is whether the tests' measured cores, without the ramp and
+	// without what ended units used, were under the target: capacity the accounting left idle while a unit
 	// waited.
 	BelowTarget bool `json:"below_target,omitempty"`
 	// Unit names the unit an EntryEnded found gone or an EntryAdmitted found
@@ -145,8 +148,8 @@ func (e JournalEntry) Said() string {
 	for _, reason := range slices.Sorted(maps.Keys(counts)) {
 		held = append(held, fmt.Sprintf("%s=%d", reason, counts[reason]))
 	}
-	return fmt.Sprintf("cause %s, took %s, %s since the last; measured %v: host %.2f cores, tests %.2f, ramp %.2f, other %.2f; limits %s (target %.1f, ceiling %.1f cores); %d waiting, %d admitted, held [%s]",
-		e.Cause, e.Took, e.Since, e.Measured, e.HostCores, e.TestsCores, e.RampCores, e.OtherCores(), e.Limits, e.TargetCores, e.CeilingCores, e.Waiting, e.Admitted, strings.Join(held, " "))
+	return fmt.Sprintf("cause %s, took %s, %s since the last; measured %v: host %.2f cores, tests %.2f, ramp %.2f, ended %.2f, other %.2f; limits %s (target %.1f, ceiling %.1f cores); %d waiting, %d admitted, held [%s]",
+		e.Cause, e.Took, e.Since, e.Measured, e.HostCores, e.TestsCores, e.RampCores, e.EndedCores, e.OtherCores(), e.Limits, e.TargetCores, e.CeilingCores, e.Waiting, e.Admitted, strings.Join(held, " "))
 }
 
 // HoldReason answers why a unit of cores waits under l on a host of numCPU

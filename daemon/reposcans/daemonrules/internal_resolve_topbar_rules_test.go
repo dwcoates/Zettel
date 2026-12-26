@@ -1,10 +1,10 @@
 package daemonrules
 
 import (
-	"os"
 	"strings"
 	"testing"
 
+	"zettel/daemon/reposcans/internal/repofiles"
 	"zettel/daemon/reposcans/internal/sourcescan"
 )
 
@@ -14,7 +14,7 @@ const internalResolveTopbarDir = "internal/resolve/topbar"
 func TestEverySelectionsErrorGoesThroughTheHelper(t *testing.T) {
 	sourcescan.InPackage(t, internalResolveTopbarDir)
 	// Arrange
-	src, err := os.ReadFile("selections.go")
+	src, err := repofiles.ReadFile("selections.go")
 	if err != nil {
 		t.Fatalf("read selections.go: %v", err)
 	}

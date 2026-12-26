@@ -416,17 +416,21 @@ load_manifests() {
     exit 2
   fi
   [ -f "$ROOT_MANIFEST" ] || { err "load: no root manifest at $ROOT_MANIFEST"; exit 2; }
-  local files rel all
-  files="$ROOT_MANIFEST"
+  local rel all
+  local files=("$ROOT_MANIFEST")
   while IFS= read -r rel; do
     [ -n "$rel" ] || continue
     [ -f "$MODULE_DIR/$rel" ] || { err "load: $ROOT_MANIFEST includes $rel, which does not exist"; exit 2; }
-    files="$files
-$MODULE_DIR/$rel"
+    files+=("$MODULE_DIR/$rel")
   done < <(jq -r '.includes // [] | .[]' "$ROOT_MANIFEST")
-  all="$(while IFS= read -r f; do
-    jq -c --arg file "$f" '.system as $s | .requirements[] | . + {_system: $s, _file: $file}' "$f"
-  done <<<"$files")"
+  # One jq reads them all. It reads them as `inputs`, so an error in any of them
+  # ends it (over files of its own it answers for the last alone), and it counts
+  # them, since an empty file holds no manifest and no error.
+  all="$(jq -nc --argjson files "${#files[@]}" '
+    [inputs | {file: input_filename, manifest: .}]
+    | if length == $files then .[] else error("\($files) manifests were named and \(length) read") end
+    | .file as $f | .manifest.system as $s | .manifest.requirements[] | . + {_system: $s, _file: $f}' "${files[@]}")" \
+    || refuse_broken_manifests "${files[@]}"
   validate_features
   validate_entries "$all"
   # Keep the first declaration of each id; validate_entries proved the rest equal.
@@ -444,6 +448,18 @@ $MODULE_DIR/$rel"
     reduce .[] as $e ({seen: {}, out: []};
       if .seen[$e.id] then . else .seen[$e.id] = true | .out += [$e] end) | .out | sort_by(rank) | .[]')"
   [ -z "$NAMED_HOME" ] || settle_in_named_home
+}
+
+# refuse_broken_manifests FILE...: end the run naming each FILE that is no
+# manifest, which jq's own error does not.
+refuse_broken_manifests() {
+  local f
+  for f in "$@"; do
+    jq -e '.requirements | type == "array"' "$f" >/dev/null 2>&1 \
+      || err "load: $f is no manifest: it must be JSON with a list of \"requirements\""
+  done
+  err "load: reading the manifests' entries failed"
+  exit 2
 }
 
 # settle_in_named_home: the entries of an install in a home of its own. Its
@@ -468,9 +484,6 @@ prepare_entries() {
 # daemon reads the same ones (daemon/internal/features).
 FEATURES="chesscom slack"
 
-# features_json: FEATURES as a JSON array.
-features_json() { jq -nc --arg f "$FEATURES" '$f | split(" ")'; }
-
 # feature_var FEATURE: the variable that turns FEATURE on.
 feature_var() { printf 'ZETTEL_%s\n' "$(printf '%s' "$1" | tr '[:lower:]' '[:upper:]')"; }
 
@@ -493,8 +506,8 @@ validate_features() {
 entry_enabled() {
   local f
   ! left_to_default_home "$1" || return 1
-  for f in $(printf '%s\n' "$1" | jq -r '(.enabled_by // ["-"])[]'); do
-    [ "$f" = - ] && return 0
+  [ -n "$(field "$1" .enabled_by)" ] || return 0
+  for f in $(printf '%s\n' "$1" | jq -r '.enabled_by[]'); do
     [ "$(printenv "$(feature_var "$f")" || true)" = on ] && return 0
   done
   return 1
@@ -522,7 +535,8 @@ entry_features_off() {
 # The manifest contract, checked before anything runs.
 validate_entries() {
   local problems
-  problems="$(printf '%s\n' "$1" | jq -rs --argjson features "$(features_json)" '
+  problems="$(printf '%s\n' "$1" | jq -rs --arg known "$FEATURES" '
+    ($known | split(" ")) as $features |
     def need($e; $fields): $fields[] as $f | select($e[$f] == null) | "\($e._file): \($e.id // "?"): \($e.kind) needs \"\($f)\"";
     (.[] | . as $e |
       (["id", "kind", "why", "profile"][] as $f | select($e[$f] == null) | "\($e._file): \($e.id // "?"): every entry needs \"\($f)\""),

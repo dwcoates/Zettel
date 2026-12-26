@@ -10,14 +10,10 @@
  * webview runs — and checks the engine finds every one, takes the seek, and
  * keeps running from the phase it was given.
  */
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { webkit, type Browser, type Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { bundlePage } from "./bundle";
 import { pageStylesheet } from "./stylesheets";
-
-const here = path.dirname(fileURLToPath(import.meta.url));
 
 /** A wall-clock instant mid-cycle for every rail loop. */
 const NOW = 1_700_000_000_500;
@@ -107,7 +103,7 @@ describe("the rail's loops on the wall clock in WebKit", () => {
 
   beforeAll(async () => {
     const css = await pageStylesheet();
-    const script = await bundlePage(path.join(here, "wall-phase-page.ts"), "WallPhase");
+    const script = await bundlePage(new URL("./wall-phase-page.ts", import.meta.url), "WallPhase");
     browser = await webkit.launch();
     page = await browser.newPage({ viewport: { width: 400, height: 400 } });
     await page.setContent(`<!doctype html><html><head></head><body></body></html>`);

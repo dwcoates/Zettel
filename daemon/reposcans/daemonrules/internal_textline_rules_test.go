@@ -2,10 +2,7 @@ package daemonrules
 
 import (
 	"go/ast"
-	"go/parser"
-	"go/token"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -33,7 +30,6 @@ func TestNoPackageHandRollsItsOwnFirstLine(t *testing.T) {
 	sourcescan.InPackage(t, internalTextlineDir)
 	// Arrange
 	var found []string
-	files := token.NewFileSet()
 
 	// Act
 	err := repofiles.WalkDir("..", func(path string, entry fs.DirEntry, walkErr error) error {
@@ -43,7 +39,7 @@ func TestNoPackageHandRollsItsOwnFirstLine(t *testing.T) {
 		if entry.IsDir() || filepath.Ext(path) != ".go" || strings.HasSuffix(path, "_test.go") || divergentFirstLines[path] {
 			return nil
 		}
-		parsed, err := parser.ParseFile(files, path, nil, 0)
+		parsed, err := sourcescan.ParseFile(path)
 		if err != nil {
 			return err
 		}
@@ -77,7 +73,7 @@ func TestNoPackageHandRollsItsOwnLineSplit(t *testing.T) {
 		if entry.IsDir() || filepath.Ext(path) != ".go" || strings.HasSuffix(path, "_test.go") || filepath.Base(filepath.Dir(path)) == "textline" {
 			return nil
 		}
-		source, err := os.ReadFile(path)
+		source, err := repofiles.ReadFile(path)
 		if err != nil {
 			return err
 		}

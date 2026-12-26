@@ -64,6 +64,8 @@ Emacs 2.1 GB, daemon 2.0 GB, store 0.9 GB.
 | --- | --- | --- | --- |
 | 3 Shared setup | Daemon integration units, CPU-seconds a gate run, from the day before 2026-12-23: boots 72 to under 15; the test binary 165 to under 50; all five units 398 to under 150. `internal/wsm` 43 to under 20. | 2026-12-23: a fresh state database is created from its generated final statements (`daemon/internal/wsm/freshschema.sql`), not by replaying 216 layout steps. | CPU per fresh database, 20 creations each in one targeted run on the shared machine, unsynced writes, measured twice: 298 and 300 ms replayed, 8.4 and 9.0 ms from the statements. The whole `Open` of a new file is 8.7 and 9.1 ms, of an existing one 1.5 and 1.7 ms. A ready-made file image would save about 7 ms more, and was refused: it cannot be merged and would freeze a creation instant. The gates' own CPU is not yet read. |
 | 3 Shared setup | Daemon integration units, CPU-seconds a gate run, from the day before 2026-12-23: boots 72 to under 15; the test binary 165 to under 50; all five units 398 to under 150. `internal/wsm` 43 to under 20. | 2026-12-23: a fresh state database is created from its generated final statements (`daemon/internal/wsm/freshschema.sql`), not by replaying 216 layout steps. 2026-12-24: the migration tests carry each distinct old file forward once, every case on its own copy (`carryforward_test.go`); every other package opens its state through `wsmtest`, which closes it with the test; the CPU sampler no longer loses a test binary's use as it exits. | CPU per fresh database, 20 creations each in one targeted run on the shared machine, unsynced writes, measured twice: 298 and 300 ms replayed, 8.4 and 9.0 ms from the statements. The whole `Open` of a new file is 8.7 and 9.1 ms, of an existing one 1.5 and 1.7 ms. A ready-made file image would save about 7 ms more, and was refused: it cannot be merged and would freeze a creation instant. The gates' own CPU is not yet read. Before the carried files, 2026-12-24: over 20 gate runs in 24 hours on the loaded shared machine, all of `internal/wsm`'s tests took 82.8 CPU-seconds a run, and 103 of the 107 tests changed 37.7. After: not measured, because test runs were on hold when it was queued; the first gates after it lands give it. |
+| 1. Admission (`test-admission`) | See "Admission" below | The planner's estimates and the seats it plans on | Simulated: a gate that reruns the daemon side, 199s to 121s of unit time at 8 seats. No gate with the governor off had run when this was written |
+| 7 Reuse precision (`test-reuse`) | See "Reuse precision" below | The shim's root read (2026-12-23) | 19 shim units, about 75 CPU-s in all, reran on 284 of 286 landings |
 | 9 Production performance, `perf-shim` | One idle session (shim, vendor process and helpers) under 100 MB, from about 185. A shim under 40 MB idle, and under 55 MB after a day's work. All sessions together, `avg_over_time((sum(zettel_process_footprint_bytes{process=~"shim\|shim_tools"}))[7d:5m])`: under 1.5 GB, from 3.8. | The shim's launch settings and an ASCII bundle | A shim with the agent SDK loaded, idle: 86 MB to 38 MB. After 160 turns on the mocked vendor, then idle: 160 MB to 51 MB, for 3.35 s and 3.49 s of CPU. Isolated runs on 2026-12-23, not yet read from the metrics store. |
 | 6 Builds, `test-builds` | Compile, link and vet of Go per main gate: under 50 CPU-s, from 117 (average of 45 gates, 5,248 CPU-s in all). Linking in a full gate: under 20 CPU-s, from 77. A package compiled twice in one gate: never, from 42 times. A warm typecheck: under 1 CPU-s each. The host's Go build cache: never far over 64 GiB, and growing under 10 GB an hour with 60 worktrees building, from 33. | Typecheck of the webapp and the shim on TypeScript 7; the Go build cache trimmed as it grows, checked every minute, instead of once a day; Go compiled without the debug information every link dropped; a changed lockfile links its own shared `node_modules` instead of installing a private copy; all 18 Go modules build in one workspace, so a shared package compiles once; calls between daemons, and every unary call of the generated clients, go through one shared client instead of one per rpc; the compiler, linker and vet collect garbage less often in a run's build units | Typecheck, CPU-s, webapp: cold 23.6 to 3.8, warm 4.0 to 0.9. Shim: cold 13.0 to 2.7, warm 3.1 to 0.7. Single runs on 2026-12-23, not yet read from the metrics store. The cache had grown from 69 to 110 GB in 75 minutes that evening; its size after landing is still to be read. Compiling all 18 Go modules into an empty cache: 320 to 242 CPU-s, and 3.4 to 2.5 GB written. Compiling and linking every daemon test binary into an empty cache without debug information: 311 to 276 CPU-s, and 1,957 to 1,446 MB written. One compile without debug information, three alternating runs on a loaded host, 2026-12-24: the generated `zettel.v1` client 78.5 to 38.0 MB and 6.7 to 3.8 CPU-s; `daemon/internal/server` 88.7 to 41 MB and 9.1 to 5.7 CPU-s (single runs, 2026-12-23). The `zettel` command: 79.1 to 72.1 MB. Compiling and linking five of the heaviest daemon test binaries under the runner's pins, means of three alternating runs, 2026-12-24: 59.6 to 51.8 CPU-s. |
 | 9 Production performance, `perf-workspace-open`: truthful timings | An open in 1 s at p95 and a create in 0.5 s, each step of either readable from the store. This change moves no time; it says where the time went | `session_start`'s phase `compaction` and cause `compacted`; `zettel_workspace_step_seconds`, one observation per step of a create or open and one for the total they add up to | The same 36 resumes of the 7 days to 2026-12-23 20:35, 4 of which compacted. `vendor` for `resume`, p90: 22.3 s before; at most 3.6 s with those 4 summaries (18.2 to 25.4 s each, from their log records) taken out as the new phase does, leaving 2.8 to 3.1 s in each; the daemon's own reads around the call, which leave `vendor` too, were not stored apart before. `total` for `resume`, p90: 22.3 s before; 6.6 s after, only because the 4 that compacted now count under the cause `compacted`; no start got faster. Steps of a create or open: none stored before; read `zettel_workspace_step_seconds` from this change's deploy on |
@@ -79,3 +81,175 @@ Emacs 2.1 GB, daemon 2.0 GB, store 0.9 GB.
 | Pruning (Go), `test-pruning` | Every Go unit package measured, and every proposed removal read by an Opus agent. A third of the unit test lines gone in every module, about 200,000 in the daemon. `internal/wsm` at half its gate CPU. No fault or line that was caught or reached before is lost: each caught fault is shown caught by a kept test alone, and a sample of packages is measured again after. The ranked list is in `PRUNING.md` | Nothing yet. The old measure's verdicts were unsafe to act on, so it was rebuilt first | First package, `heldingress`: 13 of 40 tests proposed, 301 of 932 lines. None removed yet |
 | 9 Production performance, `perf-daemon-views` | The daemon group's mean footprint over 7 days, `avg_over_time((sum(zettel_process_footprint_bytes{process="daemon"}))[7d:5m])`, under 0.20 GB, from 0.66. A daemon left behind by a deploy: under 100 MB of heap once its workspaces have moved, from 1,046. One change of the merge queue: at most one roster render, from one for each waiting merge. Allocation while working under 3 MB/s, from 15 to 100 on 2026-12-24, and under 0.2 MB/s while idle, from 0.35. | No compression on the services the daemon serves | Before: 4% of all the serving daemon allocated and 36 of its 347 MB of live heap were gzip writers (one live profile, 2026-12-24). After: none by construction. The footprint is to be read once deployed. |
 | Production performance, `perf-workspace-open` | The shim's own part of a resume under 0.25 s at 199 MB, and no 0.5 s step while an MCP server connects | `faster-resume-reads`, 2026-12-23: a start reads a transcript's end and scans its bytes once, and MCP settling polls from 25 ms | Transcript steps (facts, repair, title) timed alone, before then after, three alternating runs each, on a host at load 26 to 28: 199 MB with 100 MB of subagents 2.3 to 5.7 s (2.4 to 2.8 CPU-s) before, 0.14 to 0.15 s (0.16 to 0.17 CPU-s) after; 5 MB 53 to 267 ms (0.06 to 0.09 CPU-s) before, 5 to 6 ms (0.01 CPU-s) after. Settling: 19 of 20 waits took one 0.5 s poll before; 0.025 s is the least now. Live starts after the landing are still to be read from the `session started` record |
+| 7 Test infrastructure, `reuse-harnesses` | No suite reruns in every gate because it walks the checkout | `background-harness`, `home-lib-harness`, `requirements-harness`, `personal-values-harness` and `proto` reuse their passes, each keyed on what it reads. Their walks are `repo-scans`' `checkoutscans`, which any change reruns. | CPU-seconds a run, main gates of 2026-12-23 22:30 to 2026-12-24 00:15 against confined runs in the same hours, load 30 to 40: `requirements-harness` 55.1 to 50.5, with 0.5 more for the new `requirements-manifests-harness`. `personal-values-harness` 10.5 to 3.9. `background-harness` 6.2 to 0.5. `home-lib-harness` 4.7 to 0.7. `proto` unchanged: 10.6, or 48 where Swift's generator is built first. `checkoutscans` adds 8.2 to every gate. Of the last 100 landings, these would rerun: `background-harness` 17, `home-lib-harness` 19, `requirements-harness` 17, `requirements-manifests-harness` 29, `personal-values-harness` 20, `proto` 15. A change to the runner itself reruns every suite and is not in those counts. |
+| 7 Test reuse, `reuse-repo-scans` | A landing reruns only the repository scans it can affect. | The scans grouped into packages by what they read; each file read and parsed once a process | The scans that shared one package: 15.7 CPU-s at each of the last 100 landings, to 5.3 when all rerun and about 3.5 averaged over the same landings. `daemonrules`: 19.9 CPU-s a run to 11.7, rerun at 51 of the 100 before and after. Longest unit's wall 10.9 s to 3.8 s. Before: gate averages over 3 days. After: one run on 2026-12-23 at a load average of 23 to 34, not yet read from the metrics store. |
+| 8 Script suites (`script-suites`) | Cut the CPU of the Elisp, TypeScript and shell suites per main gate by at least 70% from the 2026-12-23 baseline, with every injected fault still caught. No test waits for time. Teams and their evidence: `SCRIPT-SUITES.md`. | Nothing yet | |
+| 8, team 2 Shell harnesses (`shell-harnesses`) | Under 30 CPU-s of shell suites per main gate, from about 298 in the old repository's last week (14,624 CPU-s over 49 main gates). No suite left that is never reused. Every injected fault still caught. | The density report counts its lines in one process | The report over the whole tree: 16.4 CPU-s before, 1.2 after, same output (2026-12-23, two runs of each in turn, on a loaded machine). The six harnesses that mostly waited hold a seat for 25.4 s in all, from 47.2 (one run after, on a loaded machine; to be confirmed on later gates) |
+| 8.4 Shim suite (`shim-suite`) | Cut the CPU of a full run of the shim's tests by at least 75%: the unit files from 105 to at most 26 CPU-s, the integration files from 64 to at most 16, against the highest gate reading of each unit. No case waits for time to pass, and every injected fault is still caught. | The unit files of a worker share one process and one module graph. | Before, 2026-12-20 to 2026-12-23, the gates' records: unit files 74 CPU-s a run by the units' means, 105 by their highest. After: still to come, from the gate that lands the change and the ones after it. |
+
+## Reuse precision
+
+The measure is the CPU a landing's gate must spend because the landing touched
+an input. It is computed, not sampled: today's keys for every unit, replayed over
+the 286 landings from 2026-12-09 to 2026-12-23, each unit weighted by its average
+CPU in the gates. It leaves out builds and the suites that are never reused, and
+counts one gate per landing.
+
+| CPU-seconds a landing must rerun | Mean | p50 | p90 |
+| --- | --- | --- | --- |
+| Before | 883 | 876 | 2,120 |
+| With the shim's root read and the runner's own code out of the keys | 724 | 761 | 1,452 |
+| With each ERT file on the data and the fake daemon it uses itself | 709 | 761 | 1,390 |
+| Goal | 300 | 100 | 900 |
+
+A whole roster costs about 2,120. The goal beyond it depends on the daemon being
+split, since the integration units alone are 227 of the mean.
+
+Where the 883 goes, and what is being done, largest first:
+
+| Cause | CPU-s a landing | Work |
+| --- | --- | --- |
+| The daemon's integration units depend on the whole daemon | 227 | Split with `test-tier-moves` and `daemon-decomposition` |
+| The e2e suite is one unit | 145 | `test-tier-moves` keeps 6 of its 59 steps, so a split is no longer worth it (below) |
+| Any edit to the runner reruns every suite | 100 | Done: a unit is keyed on its command and the 8 to 14 runner files that act on it |
+| Five harnesses are never reused (not in the 883) | 82 | `reuse-harnesses` |
+| The shim's checks and integration files read the whole repository | 75 | Done |
+| Every ERT file was keyed on the fake daemon, the skills and Doom's files | 15 | Done: 8 of 115 files start the daemon |
+| Repository scans read everything on every landing | 35 | `reuse-repo-scans` |
+| Each of 44 WebKit files was keyed on the whole webapp | 8 of 23 | On `test-reuse`, untested: a file is keyed on the page it bundles |
+| 48 harnesses were each keyed on every script of `bin/` | see below | On `test-reuse`, untested: a harness is keyed on the scripts its scripts name |
+
+Edits to comments alone are 8% of the Go files landings change. Ignoring them
+would save about 3 CPU-s a landing, so it is not worth doing yet.
+
+A second key on a daemon test package's linked binary, which drops code the tests
+cannot reach, would save about 7 CPU-s a landing, so it is not worth doing yet
+either. Reruns caused only by a dependency cost 31 CPU-s a landing, and 9 of 41
+relinked test binaries came out identical (`test-builds`, four merges, 2026-12-23).
+
+Sharper matching of the generated protobuf names is not worth doing (computed
+2026-12-24 over the 288 landings from 2026-12-09, 708 CPU-s a landing). Matching a
+file only against its own language's names and dropping the bare name of the
+service `Zettel`, which every mention of the product matches, saves 1.5. Leaving
+comments out as well saves 6.3. Closing a service only over the methods a unit
+names saves 8.8 with both. It would cut the symbols in a Go unit's key from 4,280
+to about 1,150, but the units that rerun mostly rerun for their own sources. One
+hole found on the way is closed: Swift's names (`Zettel_V1_DesktopBanner`) matched
+nothing, so the launcher was keyed on its symbols only through its documents. Its
+four generated Swift files are now keyed by their bytes.
+
+Splitting the e2e suite is not worth doing (2026-12-24). 192 of 286 landings rerun
+it whole, 40 of them only for a change to `webapp/`, and only one scenario mounts
+the webapp. Its own unit would have saved about 30 CPU-s a landing. The tier moves
+leave six steps, of which one mounts the page, so the saving falls below 3.
+
+Harnesses keyed on the scripts they reach: the 48 of them would have rerun 291
+times over the last 100 landings, from 681, and hold 678 scripts between them, from
+2,866 (computed 2026-12-24, no gate measured yet).
+
+Three ways a stale pass could have landed were found and closed on `test-reuse` on
+2026-12-24. A `.proto` edited without regenerating, or generated code written while
+the run went on, moved no key, because keys were taken from the `.proto` files: they
+now come from the generated code each unit compiles. A vitest file in a batch could
+read a file only its batch-mate declared: each file's reads are now recorded and
+held to its own declaration. And six repository-wide script rules read files their
+harness did not declare: they are now a repository scan.
+
+An independent review of `test-reuse` on 2026-12-24 found more, closed on the same
+branch. A message's key did not hold its file's syntax or options, its file's
+extensions, the parameters the Go generator ran with, or the generated client of a
+service. Code that walks from one message to its whole file was keyed on the
+messages it names alone. And the record of a batch's reads could have come out empty
+without failing the batch. What these add in reruns has not been
+computed.
+
+The check on each vitest file's own reads paid for itself on its first whole run
+(2026-12-24). In the shim suite seven files read sources that only another file of
+their batch declared, so a change to those would have reused their pass. Each now
+declares what it reads. The three webapp suites had none.
+
+Vetting `e2e` twice, untagged and with `perf,realtest` together, instead of three
+times would save about 100 CPU-s a day (`test-builds`, 2026-12-24). It is not done:
+a realtest file that uses a name only a perf file defines would then pass the gate.
+
+Whole gates reran for the language setting of whatever started them (2026-12-24).
+Every key holds the text `timeout --version` prints, which spells its author with or
+without an accent by the locale. Four gates between 2026-12-23 14:18 and 2026-12-24
+00:40 reran 401, 438, 278 and 350 units for that letter alone, and it was part of
+the cause in four more. The fix is `land-reuse-tool-locale`, in line on 2026-12-24.
+Of the gates that reran the whole roster in those hours, the other causes were
+edits to the runner (`land-reuse-runner-key`) and to the wire contract.
+
+The gate's table of what each path selects misses files the suites declare they
+read. A merge changing one lands without the suite that reads it. What the owner's
+ruling already covers is fixed (thirteen harnesses of `bin/` scripts that no change
+to `bin/` ran); the rest is a question in `OWNER-TODO.md`.
+
+Keying each ERT file on the Lisp modules it uses would save 1.7 CPU-s of 82.7,
+because 80 of the 92 modules in `lisp/` depend on each other in one circle.
+
+The three changes of 2026-12-23: before the runner set its own `PATH`, whole gates
+of 2026-12-21 and 22 reran because of it (467 of 467 daemon units in one). No gate
+since has missed on `PATH`. The other two, on the integration units' and the e2e
+suite's inputs, cannot be told apart in so few gates.
+
+## Admission
+
+What decides how many units run at once with the governor off: the shared seats.
+The pool holds 11 (70% of 16 cores) and the governor withholds 3, so 8 are open,
+one per two cores. A unit starts only when the planner's highest-priority ready
+unit fits.
+
+How the numbers were taken, 2026-12-23. "Recorded" is the log of a real gate,
+all of them with the governor on, because none had run with it off. "Simulated"
+is the planner's own schedule over the host's timing history, with the walls of
+recorded gates put in for the units whose estimates were wrong. It leaves out how
+much units slow each other down, so read it for the difference between two plans.
+
+The ranked list, by wall time in one gate:
+
+| Rank | What costs the time | Size | Whose | State |
+| --- | --- | --- | --- | --- |
+| 1 | A gate that reruns the daemon side waits on one chain: `daemon:build` (73 to 95s), then `internal/wsm` as a single 103s chunk. The planner never split it, because it took overlapped tests as serial: integration chunks were planned at 153s and took 24s | 78s of 199s, simulated | test-admission | In this change |
+| 2 | No unit runs: planning before the first unit, and recording after the last | 60 to 80s in a full main gate, 20 to 27s more in its rule-suite run, recorded | test-reuse (about 55s of it), test-admission | test-reuse has the profile |
+| 3 | A full gate at 8 seats is bound by the seats: 1,720 seat-seconds of units take 215s however they are ordered, using about 7.5 of 16 cores | 54s at 11 seats, simulated | The owner | OWNER-TODO.md |
+| 4 | Every daemon test waits for the whole module build, not for its own binary | Up to 85s of the chain in 1 | test-admission with test-builds | Next |
+| 5 | The gate runs the runner twice, for the rule suites and for the rest, so it plans twice | About 13s, recorded | test-admission | After 2 |
+| 6 | Units that hold a seat and mostly wait: `bounce-harness`, `runtime-harness`, `persistentwifi` | About 50 seat-seconds, 6s of wall | script-suites, test-pruning | Handed over, with the means of 165 gate logs |
+
+Tried in simulation and dropped: letting a narrower unit overtake a wide one that
+does not fit. At 8 seats it made a full gate 10s longer.
+
+The first two gates recorded with the governor off, both run on 2026-12-23 while
+other work held the host near 16 busy cores, and both before this change:
+
+- `0751c1b127b74515`, round 2, reran the daemon side. `internal/wsm` ran as one
+  117s chunk, and for its last 80s it was the only unit running, with seven open
+  seats idle. That is rank 1.
+- `c2c25257ea934c21` reran the shim, the sidecar and e2e. About 20s passed with no
+  unit running between its rule suites and its main gate. That is ranks 2 and 5.
+
+Two more changes to the scheduler itself, in the same landing:
+
+- The queue starts first the unit with the most work behind it, so a build that
+  hundreds of short tests wait for no longer starts after one long unit.
+- Planning a full gate's schedule costs 1.21 CPU-seconds, from 3.33.
+
+The governor's own code, for when it is turned back on. In the one governed gate
+whose decision journal is left (2026-12-22, 289s), units were held back for 57s
+on the expected use of units that had just started, while the tests used 6.8 of
+the 11.2 cores allowed. For 51s of those 57 a unit had ended within the last 3s,
+so its use was still in the governor's 3-second average. An ended unit's use now
+leaves the count at the next read, once no process of the unit is left. Unit tested only: the governor stays off, so no run has
+measured it. Two other suspicions about the governor cost nothing in that journal and
+are left as they are: a decision takes 0.6ms at the median and every start wakes the
+next one, so 1,162 admitting decisions stood for 4s in all, and no unit was ever
+held only because a costlier one was being decided on.
+
+Goals, for gates with the governor off:
+
+- Unit time of a gate that reruns the daemon side: from 199s to 125s or less.
+- Unit time of any gate within 5% of the larger of its longest chain and its
+  seat-seconds over the open seats.
+- Time in which no unit runs: from 60 to 80s in a full main gate to 15s or less.
+- The planner's predicted time within 15% of the measured one.

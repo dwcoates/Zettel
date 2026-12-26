@@ -18,13 +18,13 @@ set -euo pipefail
 # shellcheck source=/dev/null
 . "$(dirname "${BASH_SOURCE[0]}")/../bin/lib-grep-in.sh"
 # shellcheck source=/dev/null
+. "$(dirname "${BASH_SOURCE[0]}")/../bin/lib-harness-report.sh"
+# shellcheck source=/dev/null
 . "$(dirname "${BASH_SOURCE[0]}")/../bin/lib-fake-git-fixture.sh"
 clear_live_git_bindings
 
 THIS_DIR="$(cd "$(dirname "$0")" && pwd)"
 FAKE_GIT="$THIS_DIR/../bin/fake-git.sh"
-PASS=0
-FAIL=0
 
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/zettel-prepush-test.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
@@ -34,20 +34,6 @@ FAKE_BIN="$TMP/bin"
 mkdir -p "$FAKE_BIN"
 "$FAKE_GIT" --install "$FAKE_BIN/git"
 export PATH="$FAKE_BIN:$PATH"
-
-pass() {
-  printf '  PASS: %s\n' "$1"
-  PASS=$((PASS + 1))
-}
-
-fail() {
-  printf '  FAIL: %s\n' "$1" >&2
-  FAIL=$((FAIL + 1))
-  shift
-  if [ "$#" -gt 0 ]; then
-    printf '%s\n' "$@" | sed 's/^/        /' >&2
-  fi
-}
 
 readonly ZERO=0000000000000000000000000000000000000000
 
@@ -207,5 +193,4 @@ echo "test-pre-push.sh"
 for t in $(declare -F | awk '{print $3}' | grep '^test_'); do
   "$t"
 done
-printf 'Passed: %d  Failed: %d\n' "$PASS" "$FAIL"
-[ "$FAIL" -eq 0 ]
+harness_finish

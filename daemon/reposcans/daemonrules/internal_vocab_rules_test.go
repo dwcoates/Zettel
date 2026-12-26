@@ -31,7 +31,7 @@ func TestNoResolverKeepsAHandTypedStatusArmList(t *testing.T) {
 		if d.IsDir() || filepath.Ext(path) != ".go" || strings.HasSuffix(path, "_test.go") {
 			return nil
 		}
-		raw, err := os.ReadFile(path)
+		raw, err := repofiles.ReadFile(path)
 		if err != nil {
 			return err
 		}
@@ -57,7 +57,7 @@ func TestNoResolverKeepsAHandTypedStatusArmList(t *testing.T) {
 func TestEveryMarkSectionChecksItsMotionThroughCheckMotion(t *testing.T) {
 	sourcescan.InPackage(t, internalVocabDir)
 	// Arrange.
-	raw, err := os.ReadFile("api.go")
+	raw, err := repofiles.ReadFile("api.go")
 	if err != nil {
 		t.Fatalf("read api.go: %v", err)
 	}

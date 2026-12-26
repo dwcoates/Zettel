@@ -171,7 +171,7 @@ func TestVitestListFlagsFollowThePackagesVitest(t *testing.T) {
 }
 
 // The listing starts the harness outside a unit, and its bash too must never
-// stand writing a here-document into a pipe (run.BashCompatName). The group
+// stand writing a here-document into a pipe (unitproc.BashCompatName). The group
 // the fake harness prints names what its here-string arrived in.
 func TestAHarnessListsItsGroupsWithHereDocumentsInRegularFiles(t *testing.T) {
 	// Arrange

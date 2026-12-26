@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"zettel/testrun/internal/command"
+	"zettel/testrun/internal/unitout"
 	"zettel/testrun/roster"
 )
 
@@ -120,7 +121,7 @@ func parseVitestNames(dir string, out []byte) (map[string][]string, error) {
 		if e.Name == "" || e.File == "" {
 			return nil, fmt.Errorf("suites: vitest list in %s printed a test with no name or file: %+v", dir, e)
 		}
-		rel, err := under(dir, e.File)
+		rel, err := unitout.Under(dir, e.File)
 		if err != nil {
 			return nil, err
 		}

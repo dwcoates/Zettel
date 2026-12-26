@@ -1,6 +1,7 @@
 package sched
 
 import (
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -44,7 +45,7 @@ func TestNewQueueRefusesAnInvalidDAG(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			_, err := NewQueue(tt.units)
+			_, err := NewQueue(tt.units, 1)
 
 			// Assert
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
@@ -92,7 +93,7 @@ func TestQueueOrder(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			q, err := NewQueue(tt.units)
+			q, err := NewQueue(tt.units, 1)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -108,9 +109,64 @@ func TestQueueOrder(t *testing.T) {
 	}
 }
 
+func TestQueuePriorityIsTheLeastTimeAUnitLeavesTheRun(t *testing.T) {
+	// Arrange: a build with ten 3s packages behind it, and a leaf longer than
+	// the build and any one of them.
+	packages := []Unit{{ID: "build", Est: 5}, {ID: "leaf", Est: 20}}
+	for i := range 10 {
+		packages = append(packages, Unit{ID: fmt.Sprint("p", i), Est: 3, Deps: []string{"build"}})
+	}
+	tests := []struct {
+		name  string
+		units []Unit
+		slots int
+		id    string
+		want  float64
+	}{
+		{"work behind a unit is spread over every slot", packages, 1, "build", 5 + 30},
+		{"its longest chain bounds it when the work spreads thinner", packages, 100, "build", 5 + 3},
+		{"a leaf is its own estimate", packages, 1, "leaf", 20},
+		{"work behind two chains is counted once", []Unit{
+			{ID: "a", Est: 1},
+			{ID: "b", Est: 2, Deps: []string{"a"}},
+			{ID: "c", Est: 2, Deps: []string{"a"}},
+			{ID: "d", Est: 4, Deps: []string{"b", "c"}},
+		}, 1, "a", 1 + 2 + 2 + 4},
+		{"a wide unit's work counts at its width", []Unit{
+			{ID: "a", Est: 1},
+			{ID: "wide", Est: 6, Slots: 2, Deps: []string{"a"}},
+			{ID: "narrow", Est: 2, Deps: []string{"a"}},
+		}, 2, "a", 1 + (6*2+2)/2.0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			q, err := NewQueue(tt.units, tt.slots)
+
+			// Assert
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := q.Priority(tt.id); got != tt.want {
+				t.Fatalf("priority of %s = %v, want %v", tt.id, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestNewQueueRefusesARunOfNoSlots(t *testing.T) {
+	// Act
+	_, err := NewQueue([]Unit{{ID: "a"}}, 0)
+
+	// Assert
+	if err == nil || !strings.Contains(err.Error(), "at least one slot, got 0") {
+		t.Fatalf("NewQueue on no slots = %v, want it refused", err)
+	}
+}
+
 func TestQueueDependentIsNotReadyUntilItsDependencyFinishes(t *testing.T) {
 	// Arrange
-	q, err := NewQueue([]Unit{{ID: "build", Est: 1}, {ID: "test", Est: 1, Deps: []string{"build"}}})
+	q, err := NewQueue([]Unit{{ID: "build", Est: 1}, {ID: "test", Est: 1, Deps: []string{"build"}}}, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +188,7 @@ func TestQueueFailureCancelsEverythingDownstream(t *testing.T) {
 		{ID: "chunk", Est: 2, Deps: []string{"build"}},
 		{ID: "report", Est: 1, Deps: []string{"chunk"}},
 		{ID: "other", Est: 1},
-	})
+	}, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,7 +212,7 @@ func TestQueueFailureCancelsEverythingDownstream(t *testing.T) {
 
 func TestQueueDoneOnAUnitThatIsNotRunningPanics(t *testing.T) {
 	// Arrange
-	q, err := NewQueue([]Unit{{ID: "a"}})
+	q, err := NewQueue([]Unit{{ID: "a"}}, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -220,7 +276,7 @@ func TestQueueNext(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			q, err := NewQueue(tt.units)
+			q, err := NewQueue(tt.units, 1)
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -1,7 +1,6 @@
 package daemonrules
 
 import (
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -47,7 +46,7 @@ func TestEveryBringUpMarkerRaiseGoesThroughRaiseMarkers(t *testing.T) {
 			if strings.HasSuffix(file, "_test.go") {
 				continue
 			}
-			src, err := os.ReadFile(file)
+			src, err := repofiles.ReadFile(file)
 			if err != nil {
 				t.Fatalf("ReadFile(%s): %v", file, err)
 			}

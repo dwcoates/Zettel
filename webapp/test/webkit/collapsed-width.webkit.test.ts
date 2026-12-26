@@ -9,8 +9,6 @@
  * one shows, drawn uncapped and never measured: the engine's own fit-content
  * width for exactly that text.
  */
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import type { Browser, Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { BUBBLE_STRIP_CLASS, BUBBLE_UNCAPPED, ELLIPSIS_CAP_LINES } from "../../src/bubble/draw.js";
@@ -19,8 +17,6 @@ import { COLLAPSED_FIT_CLASS } from "../../src/feed/collapsed-width.js";
 import { EXPANDED_CLASS } from "../../src/expand.js";
 import { bundlePage } from "./bundle";
 import { openFeedPage } from "./feed-page";
-
-const here = path.dirname(fileURLToPath(import.meta.url));
 
 /** How far, in CSS px, a fitted width may sit from its reference: the fit rounds up to a whole pixel. */
 const FIT_SLACK = 1.5;
@@ -125,7 +121,7 @@ describe("a collapsed bubble's width in WebKit", () => {
   beforeAll(async () => {
     let page: Page;
     ({ browser, page } = await openFeedPage({ width: 1200, height: 900, deviceScaleFactor: 1 }));
-    await page.addScriptTag({ content: await bundlePage(path.join(here, "bubble-more-page.ts"), "CollapsedWidth") });
+    await page.addScriptTag({ content: await bundlePage(new URL("./bubble-more-page.ts", import.meta.url), "CollapsedWidth") });
     for (const key of Object.keys(CASES) as CaseKey[]) measured[key] = await measure(page, CASES[key]);
   });
 

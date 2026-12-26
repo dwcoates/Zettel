@@ -120,6 +120,83 @@ func TestPlanRunGivesEveryChunkItsGroupsWidth(t *testing.T) {
 	}
 }
 
+func TestSpan(t *testing.T) {
+	tests := []struct {
+		name         string
+		sum, longest float64
+		overlap      int
+		want         float64
+	}{
+		{"items run one after another take their sum", 12, 5, 1, 12},
+		{"no overlap declared is one after another", 12, 5, 0, 12},
+		{"overlapped items take an even share of their sum", 160, 5, 8, 20},
+		{"never less than the longest item", 16, 5, 8, 5},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			got := Span(tt.sum, tt.longest, tt.overlap)
+
+			// Assert
+			if got != tt.want {
+				t.Fatalf("Span(%v, %v, %d) = %v, want %v", tt.sum, tt.longest, tt.overlap, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestPlanRunCostsAnOverlappedChunkAtItsSpan(t *testing.T) {
+	// Arrange: 32s of items a chunk runs eight at a time, in one slot.
+	var items []Item
+	for i := range 16 {
+		items = append(items, Item{Name: fmt.Sprint(i), Est: 2})
+	}
+
+	// Act
+	p, err := PlanRun(nil, []Chunkable{{Group: "g", Suite: "s", Items: items, Overhead: 1, Overlap: 8}}, 1)
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Units) != 1 || p.Units[0].Est != 5 || p.Makespan != 5 {
+		t.Fatalf("plan = %+v; want one chunk of its 1s overhead and 32s/8", p)
+	}
+}
+
+func TestPlanRunSplitsTheChainAnOverlappedGroupNoLongerHides(t *testing.T) {
+	// Arrange: the shape of a daemon gate. A build unblocks a serial package
+	// of 100s, beside an overlapped group whose items sum to 400s and run in
+	// 50. Costed at its sum, the group's length made splitting the package
+	// look useless and started the group ahead of the build.
+	var serial, overlapped []Item
+	for i := range 100 {
+		serial = append(serial, Item{Name: fmt.Sprint("s", i), Est: 1})
+		overlapped = append(overlapped, Item{Name: fmt.Sprint("o", i), Est: 4})
+	}
+
+	// Act
+	p, err := PlanRun([]Unit{{ID: "build", Est: 80}}, []Chunkable{
+		{Group: "serial", Items: serial, Overhead: 1, Deps: []string{"build"}},
+		{Group: "overlapped", Items: overlapped, Overlap: 8},
+	}, 4)
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := len(p.Chunks["serial"]); got < 2 {
+		t.Fatalf("the package behind the build is %d chunk, want it split", got)
+	}
+	q, err := NewQueue(p.Units, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first, ok := q.Next(4); !ok || first.ID != "build" {
+		t.Fatalf("the first unit is %q, want the build the longest chain waits on", first.ID)
+	}
+}
+
 func TestPlanRunKeepsOneChunkWhenSplittingSavesLessThanTheSlack(t *testing.T) {
 	// Arrange: three chunks would finish 0.2s sooner (0.4%) for 100s more work.
 	items := []Item{{"a", 0.1}, {"b", 0.1}, {"c", 0.1}}

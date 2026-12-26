@@ -27,7 +27,7 @@ func TestNoOtherPackageDeclaresItsOwnWaitingClock(t *testing.T) {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return err
 		}
-		body, err := os.ReadFile(path)
+		body, err := repofiles.ReadFile(path)
 		if err != nil {
 			return err
 		}
@@ -64,7 +64,7 @@ func TestNoSiteHandRollsThePause(t *testing.T) {
 			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 				return err
 			}
-			body, err := os.ReadFile(path)
+			body, err := repofiles.ReadFile(path)
 			if err != nil {
 				return err
 			}

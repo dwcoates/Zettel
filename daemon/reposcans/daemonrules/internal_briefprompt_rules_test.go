@@ -1,11 +1,11 @@
 package daemonrules
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"zettel/daemon/reposcans/internal/repofiles"
 	"zettel/daemon/reposcans/internal/sourcescan"
 )
 
@@ -28,7 +28,7 @@ func TestEveryNotifierSubmitsThroughTheComposer(t *testing.T) {
 	} {
 		t.Run(filepath.Base(file), func(t *testing.T) {
 			// Arrange
-			raw, err := os.ReadFile(file)
+			raw, err := repofiles.ReadFile(file)
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -12,7 +12,6 @@ import (
 	"slices"
 	"sort"
 	"strings"
-	"sync"
 	"time"
 
 	testrunv1 "zettel/proto/testrun/v1"
@@ -30,6 +29,7 @@ import (
 	"zettel/testrun/internal/selection"
 	"zettel/testrun/internal/suites"
 	"zettel/testrun/internal/testtimes"
+	"zettel/testrun/internal/unitout"
 	"zettel/testrun/roster"
 )
 
@@ -46,8 +46,13 @@ type Deps struct {
 	// GoCache keeps the Go build cache's trim out of every unit's time limit
 	// (run.Runner.GoCache).
 	GoCache run.GoCache
-	// Slots is how many units run at once: the host's core budget.
+	// Slots is how many slots of units may run at once: the host's core
+	// budget.
 	Slots int
+	// PlanSlots is how many of Slots the run is planned on: those open to the
+	// tests as it starts (cores.Plan.OpenSeats). A switch of the governor
+	// during the run changes what is open, never the plan.
+	PlanSlots int
 	// Cores is the host's core pool every run on the host shares.
 	Cores run.Cores
 	// HistoryPath is the host's timing history.
@@ -104,6 +109,9 @@ type Deps struct {
 type Reuser interface {
 	// Probe answers whether the host can confine a unit, once per run.
 	Probe() error
+	// StartDeciding starts the decision phase: every suite is built, and
+	// nothing changes the checkout until the last is decided.
+	StartDeciding() error
 	// Decide cuts suite s, built as u, into its units and decides which
 	// this run reuses.
 	Decide(s roster.Suite, u suites.Units, mode reuse.Mode, sandboxErr error) (reuse.SuiteVerdict, error)
@@ -267,51 +275,51 @@ func Run(ctx context.Context, d Deps, a Args) int {
 		log.Infof("reuse is off for this run, every unit runs and none is recorded: %v", sandboxErr)
 	}
 
-	// Building units can mean `go list`, `vitest list` and npm dependency
-	// checks, and deciding them hashes their inputs, so every suite builds
-	// and decides at once.
+	// Building units can mean `go list`, `vitest list` and npm installs, and
+	// deciding them hashes their inputs, so the suites build side by side and
+	// then decide side by side. NO SUITE IS DECIDED WHILE ANOTHER BUILDS: a
+	// build changes the checkout the decisions read (reuse.StartDeciding).
 	built := make([]suites.Units, len(selected))
 	buildErrs := make([]error, len(selected))
 	narrowErrs := make([]error, len(selected))
 	decided := make([]reuse.SuiteVerdict, len(selected))
 	decideErrs := make([]error, len(selected))
-	var wg sync.WaitGroup
-	for i, s := range selected {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			built[i], buildErrs[i] = d.Build(layout, s)
-			// NARROWED BEFORE IT IS CONFINED: confinement wraps each chunk's
-			// command, and a chunk narrowed after it would escape the wrap.
-			if buildErrs[i] == nil && a.Selection != "" {
-				built[i], narrowErrs[i] = resolved.Narrow(s, built[i])
-			}
-			if buildErrs[i] != nil || narrowErrs[i] != nil {
-				return
-			}
-			// Reuse after the narrowing (a targeted run reuses nothing) and
-			// before confinement, which wraps each unit in its own profile.
-			decided[i], decideErrs[i] = d.Reuse.Decide(s, built[i], mode, sandboxErr)
-			// A DECLARED INPUT THE CHECKOUT LACKS FAILS ITS SUITE ALONE: it
-			// is the checkout's defect, as a suite that will not build is,
-			// never the runner's own failure that stops the whole run.
-			var missing *reuse.MissingInputError
-			if errors.As(decideErrs[i], &missing) {
-				buildErrs[i], decideErrs[i] = decideErrs[i], nil
-				return
-			}
-			if decideErrs[i] != nil || decided[i].AllReused() {
-				return
-			}
-			built[i] = d.Reuse.Confine(decided[i], reuse.SkipReused(decided[i], built[i]))
-		}()
-	}
-	wg.Wait()
+	buildStart := d.Clock.Now()
+	reuse.SideBySide(len(selected), len(selected), func(i int) {
+		built[i], buildErrs[i] = d.Build(layout, selected[i])
+		// NARROWED BEFORE IT IS CONFINED: confinement wraps each chunk's
+		// command, and a chunk narrowed after it would escape the wrap.
+		if buildErrs[i] == nil && a.Selection != "" {
+			built[i], narrowErrs[i] = resolved.Narrow(selected[i], built[i])
+		}
+	})
+	log.Infof("built the units of %d suites in %.1fs", len(selected), d.Clock.Now().Sub(buildStart).Seconds())
 	if err := errors.Join(narrowErrs...); err != nil {
 		log.Errorf("the selection cannot be run: %v", err)
 		ev.Refused(err.Error())
 		return 1
 	}
+	decideStart := d.Clock.Now()
+	if err := d.Reuse.StartDeciding(); err != nil {
+		return abort("starting to decide which units an earlier run's pass covers failed: %v", err)
+	}
+	reuse.SideBySide(len(selected), len(selected), func(i int) {
+		if buildErrs[i] != nil {
+			return
+		}
+		// Reuse after the narrowing (a targeted run reuses nothing) and
+		// before confinement, which wraps each unit in its own profile.
+		decided[i], decideErrs[i] = d.Reuse.Decide(selected[i], built[i], mode, sandboxErr)
+		if reuse.FailsItsSuiteAlone(decideErrs[i]) {
+			buildErrs[i], decideErrs[i] = decideErrs[i], nil
+			return
+		}
+		if decideErrs[i] != nil || decided[i].AllReused() {
+			return
+		}
+		built[i] = d.Reuse.Confine(decided[i], reuse.SkipReused(decided[i], built[i]))
+	})
+	log.Infof("decided the units of %d suites in %.1fs", len(selected), d.Clock.Now().Sub(decideStart).Seconds())
 	if err := errors.Join(decideErrs...); err != nil {
 		return abort("deciding which units an earlier run's pass covers failed: %v", err)
 	}
@@ -340,9 +348,18 @@ func Run(ctx context.Context, d Deps, a Args) int {
 	// on 2026-12-24 a run of one named Go package made 33 listings, most of
 	// them for this check, and waited ten minutes for their core seats while
 	// it held a RAM disk.
+	//
+	// A SUITE WHOSE INPUTS CANNOT BE DERIVED leaves the check unmade, which
+	// fails the run once its units ended, as an unplaced file does: the suite
+	// may be one this run did not select, and the rest are still judged.
 	var unplaced []string
+	var placementErr error
 	if !a.Targeted {
-		if unplaced, err = d.Reuse.Unplaced(verdicts); err != nil {
+		unplaced, err = d.Reuse.Unplaced(verdicts)
+		if reuse.FailsItsSuiteAlone(err) {
+			placementErr = err
+			log.Errorf("placement: which files no suite reads could not be told: %v", err)
+		} else if err != nil {
 			return abort("the placement check could not run: %v", err)
 		}
 	}
@@ -382,7 +399,7 @@ func Run(ctx context.Context, d Deps, a Args) int {
 		}
 	}
 
-	p, err := plan.Build(hist, planned, d.Slots, a.Remeasure)
+	p, err := plan.Build(hist, planned, d.PlanSlots, a.Remeasure)
 	if err != nil {
 		return abort("planning the run failed: %v", err)
 	}
@@ -392,7 +409,7 @@ func Run(ctx context.Context, d Deps, a Args) int {
 	}
 	sort.Strings(chunkNote)
 	log.Infof("plan: %d units on %d core slots, predicted %.1fs; chunks: %s",
-		len(p.Specs), d.Slots, p.Makespan, strings.Join(chunkNote, " "))
+		len(p.Specs), d.PlanSlots, p.Makespan, strings.Join(chunkNote, " "))
 
 	// A PROFILING RUN'S UNITS ARE INSTRUMENTED BEFORE IT STATES ITS PLAN, so
 	// a run that cannot profile aborts as one that never planned. A plan-only
@@ -420,7 +437,7 @@ func Run(ctx context.Context, d Deps, a Args) int {
 		ev.PlannedOnly(len(p.Specs))
 		return 0
 	}
-	runner := &run.Runner{Slots: d.Slots, Cores: d.Cores, Exec: d.Exec, Clock: d.Clock, At: d.At, GoCache: d.GoCache, Log: log, Ended: ev.UnitEnded, CPU: d.CPU, Used: d.Used, Pid: d.Pid}
+	runner := &run.Runner{Slots: d.Slots, PlanSlots: d.PlanSlots, Cores: d.Cores, Exec: d.Exec, Clock: d.Clock, At: d.At, GoCache: d.GoCache, Log: log, Ended: ev.UnitEnded, CPU: d.CPU, Used: d.Used, Pid: d.Pid}
 	start := d.Clock.Now()
 	results, suiteResults, runErr := runner.Run(ctx, p.Specs)
 	end := d.Clock.Now()
@@ -441,7 +458,7 @@ func Run(ctx context.Context, d Deps, a Args) int {
 		results: results, suiteResults: inRosterOrder(append(unbuilt, suiteResults...)),
 		verdicts: verdicts, mode: mode, hist: hist,
 		times:  runTimes{start: start, end: end, predicted: p.Makespan, verdicts: verdicts},
-		placed: placed, unplaced: unplaced,
+		placed: placed, unplaced: unplaced, placementErr: placementErr,
 		repo: layout.Repo, startBranch: startBranch, startCommit: startCommit,
 	})
 	var runFailures []string
@@ -469,6 +486,8 @@ type settleInputs struct {
 	times        runTimes
 	placed       bool
 	unplaced     []string
+	// placementErr is why the placement check could not be made.
+	placementErr error
 	repo         string
 	startBranch  string
 	startCommit  string
@@ -496,11 +515,14 @@ func settleRun(ctx context.Context, d Deps, a Args, in settleInputs) (int, strin
 	}
 	reuse.Summarize(log, in.verdicts)
 
-	printUnitSummary(log, in.results, d.Slots, in.times.start, in.times.end, in.times.predicted)
+	printUnitSummary(log, in.results, d.PlanSlots, in.times.start, in.times.end, in.times.predicted)
 	passed, failed := partition(in.suiteResults)
 	printSuiteSummaries(log, passed, failed)
 	if len(failed) > 0 {
 		return 1, ""
+	}
+	if in.placementErr != nil {
+		return fail("placement: which files no suite reads could not be told: %v", in.placementErr)
 	}
 	if !in.placed {
 		return fail("placement: %d file(s) are read by no suite and listed nowhere (%s); place each in testrun/roster",
@@ -537,9 +559,9 @@ func inRosterOrder(rs []run.SuiteResult) []run.SuiteResult {
 
 // suiteOutcomes is the outcome a suite's time is labeled with.
 var suiteOutcomes = map[run.Outcome]string{
-	run.Passed:    testtimes.Pass,
-	run.Failed:    testtimes.Fail,
-	run.Cancelled: testtimes.Fail,
+	run.Passed:    unitout.Pass,
+	run.Failed:    unitout.Fail,
+	run.Cancelled: unitout.Fail,
 }
 
 // unitOutcomes is the outcome a unit's resource use is labeled with.
@@ -564,10 +586,10 @@ func pushTimes(ctx context.Context, d Deps, results []run.Result, suiteResults [
 	}
 	end := rt.end
 	report := testtimes.Report{Batching: suites.BatchingLabel(roster.Suites)}
-	outcome := testtimes.Pass
+	outcome := unitout.Pass
 	for _, s := range suiteResults {
 		if s.Outcome != run.Passed {
-			outcome = testtimes.Fail
+			outcome = unitout.Fail
 		}
 	}
 	var completed []cores.Completion
@@ -633,7 +655,7 @@ func decisions(entries []cores.JournalEntry) []testtimes.Decision {
 	for _, e := range entries {
 		out = append(out, testtimes.Decision{
 			At: e.At, Cause: e.Cause, Took: e.Took.Seconds(), Since: e.Since.Seconds(), HasSince: e.Since > 0,
-			Measured: e.Measured, Host: e.HostCores, Tests: e.TestsCores, Ramp: e.RampCores, Other: e.OtherCores(),
+			Measured: e.Measured, Host: e.HostCores, Tests: e.TestsCores, Ramp: e.RampCores, Ended: e.EndedCores, Other: e.OtherCores(),
 			Limits: e.Limits, Target: e.TargetCores, Ceiling: e.CeilingCores, Waiting: e.Waiting, Admitted: e.Admitted,
 			Held: e.HeldCounts(),
 		})
@@ -686,8 +708,8 @@ func partition(rs []run.SuiteResult) (passed, failed []run.SuiteResult) {
 	return
 }
 
-// printUnitSummary is the distribution report: how well the run used its
-// slots, and the units that set its length.
+// printUnitSummary is the distribution report: how well the run used the
+// slots it was planned on, and the units that set its length.
 func printUnitSummary(log *run.Log, results []run.Result, slots int, start, end time.Time, predicted float64) {
 	wall := end.Sub(start).Seconds()
 	busy, cpu := 0.0, 0.0

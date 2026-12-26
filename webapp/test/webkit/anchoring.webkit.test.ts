@@ -98,7 +98,7 @@ describe("the feed's scroll anchoring in WebKit", () => {
   let grownRecords: string[];
 
   beforeAll(async () => {
-    const assets = await pageAssets("anchoring-page.ts", "anchoringPage");
+    const assets = await pageAssets(new URL("./anchoring-page.ts", import.meta.url), "anchoringPage");
     browser = await webkit.launch();
     const { page } = await bootPage(browser, { ...assets, global: "anchoring", viewport: { width: 800, height: 800 } });
     first = await scrollUpPass(page);

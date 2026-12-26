@@ -8,7 +8,9 @@ set -euo pipefail
 
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT_SRC="$THIS_DIR/report-logging-density.sh"
-TMP="$(mktemp -d "${TMPDIR:-/tmp}/zettel-logging-density-test.XXXXXX")"
+# The report resolves its root, so the paths it names are only found in its output
+# when this one is resolved too (macOS's TMPDIR ends in a slash).
+TMP="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/zettel-logging-density-test.XXXXXX")" && pwd -P)"
 trap 'rm -rf "$TMP"' EXIT
 
 # shellcheck source=lib-harness-report.sh
@@ -265,6 +267,54 @@ test_binary_marked_source_is_counted_as_authored_text() {
     fi
 }
 
+test_source_lines_are_summed_over_every_file() {
+    local tree="$TMP/many-files" report
+
+    # Arrange: 7 lines in main.go, 3 in the first file, and 1 in the second,
+    # whose last line has no line break and so is not counted.
+    make_tree "$tree"
+    printf 'package daemon\n\nvar a = 1\n' >"$tree/daemon/a file.go"
+    printf 'package daemon\nvar b = 2' >"$tree/daemon/b.go"
+
+    # Act
+    report="$(run_report "$tree" daemon)"
+
+    # Assert
+    if [ "$(field "$report" daemon 3)" = 3 ] &&
+        [ "$(field "$report" daemon 4)" = 11 ]; then
+        pass "source lines are summed over every file"
+    else
+        fail "source lines are summed over every file" "$report"
+    fi
+}
+
+test_an_unreadable_source_fails_the_report() {
+    local tree="$TMP/unreadable" output rc=0
+
+    # Root reads a file whatever its mode, so it cannot provoke this failure.
+    if [ "$EUID" -eq 0 ]; then
+        pass "an unreadable source fails the report: skipped as root"
+        return
+    fi
+
+    # Arrange
+    make_tree "$tree"
+    printf 'package daemon\n' >"$tree/daemon/locked.go"
+    chmod 000 "$tree/daemon/locked.go"
+
+    # Act
+    output="$(run_report "$tree" daemon 2>&1)" || rc=$?
+
+    # Assert
+    if [ "$rc" -eq 1 ] &&
+        grep -Fq "$tree/daemon/locked.go" <<<"$output" &&
+        grep -Fq '[zettel-logging-density] ERROR: daemon source lines could not be counted' <<<"$output"; then
+        pass "an unreadable source fails the report and is named as the cause"
+    else
+        fail "an unreadable source fails the report and is named as the cause" "rc=$rc" "$output"
+    fi
+}
+
 test_repository_sources_have_no_unexpected_zero_calls() {
     local report violations
 
@@ -293,6 +343,8 @@ test_unknown_component_fails
 test_zero_call_guard_rejects_a_sourced_system
 test_zero_call_guard_allows_the_shared_package
 test_binary_marked_source_is_counted_as_authored_text
+test_source_lines_are_summed_over_every_file
+test_an_unreadable_source_fails_the_report
 test_repository_sources_have_no_unexpected_zero_calls
 
 harness_finish

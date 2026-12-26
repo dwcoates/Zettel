@@ -4,10 +4,10 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"os"
 	"strings"
 	"testing"
 
+	"zettel/daemon/reposcans/internal/repofiles"
 	"zettel/daemon/reposcans/internal/sourcescan"
 )
 
@@ -27,7 +27,7 @@ func TestStandDownSitesShareCutShort(t *testing.T) {
 	for _, file := range cases {
 		t.Run(file, func(t *testing.T) {
 			// Arrange
-			src, err := os.ReadFile(file)
+			src, err := repofiles.ReadFile(file)
 			if err != nil {
 				t.Fatalf("read %s: %v", file, err)
 			}

@@ -13,8 +13,6 @@
  * dropped: never a trimmable character before the `…`, and never a word
  * character more dropped than that.
  */
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import type { Browser, Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ELLIPSIS_CAP_LINES } from "../../src/bubble/draw.js";
@@ -24,8 +22,6 @@ import { TITLE_FOLD_CLASS } from "../../src/feed/title-fold.js";
 import { bundlePage } from "./bundle";
 import { screenshotPixels } from "./pixels";
 import { openFeedPage } from "./feed-page";
-
-const here = path.dirname(fileURLToPath(import.meta.url));
 
 /** Solid red text over solid blue boxes with no shadow or motion: a red pixel is ink. */
 const SENTINEL = `
@@ -228,7 +224,7 @@ describe("a collapsed one-line clamp's ellipsis in WebKit", () => {
   beforeAll(async () => {
     let page: Page;
     ({ browser, page } = await openFeedPage({ width: 800, height: 9000, deviceScaleFactor: 1, styles: [SENTINEL] }));
-    await page.addScriptTag({ content: await bundlePage(path.join(here, "bubble-more-page.ts"), "EllipsisTrim") });
+    await page.addScriptTag({ content: await bundlePage(new URL("./bubble-more-page.ts", import.meta.url), "EllipsisTrim") });
     for (const key of Object.keys(TEXTS) as TextKey[]) {
       titles[key] = await shownAcross(page, TITLE, TEXTS[key], WIDTHS);
       bubbles[key] = await shownAcross(page, BUBBLE, TEXTS[key], BUBBLE_WIDTHS);

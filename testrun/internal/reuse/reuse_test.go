@@ -12,9 +12,12 @@ import (
 	"testing"
 	"time"
 
+	"zettel/testrun/internal/confine"
+	"zettel/testrun/internal/confine/confinetest"
 	"zettel/testrun/internal/run"
 	"zettel/testrun/internal/suites"
 	"zettel/testrun/roster"
+	"zettel/testrun/testenv"
 )
 
 type logLines struct{ info, errs []string }
@@ -32,46 +35,73 @@ type fixture struct {
 
 func newFixture(t *testing.T) fixture {
 	t.Helper()
-	root := writeTree(t, map[string]string{
-		"go.work":          "go 1.24.0\nuse ./lock\n",
-		"lock/go.mod":      "module lock",
-		"lock/lock.go":     "package lock",
-		"testrun/go.mod":   "module testrun",
-		"testrun/main.go":  "package main",
-		"prompts/p.md":     "brief",
-		"bin/test-x.sh":    "#!/bin/sh",
-		"bin/lib-x.sh":     "x() { :; }",
-		"vocab/words.json": "{}",
+	root := confinetest.WriteTree(t, map[string]string{
+		"go.work":                               "go 1.24.0\nuse ./lock\n",
+		"lock/go.mod":                           "module lock",
+		"lock/lock.go":                          "package lock",
+		"testrun/go.mod":                        "module testrun",
+		"testrun/main.go":                       "package main",
+		"testrun/internal/confine/confine.go":   "package confine",
+		"testrun/internal/gobuild/gobuild.go":   "package gobuild",
+		"testrun/internal/unitcmd/unitcmd.go":   "package unitcmd",
+		"testrun/internal/unitout/unitout.go":   "package unitout",
+		"testrun/internal/unitproc/unitproc.go": "package unitproc",
+		"testrun/internal/verdict/verdict.go":   "package verdict",
+		"prompts/p.md":                          "brief",
+		"bin/test-x.sh":                         "#!/bin/sh",
+		"bin/lib-x.sh":                          "x() { :; }",
+		"vocab/words.json":                      "{}",
 	})
 	log := &logLines{}
 	d := Deps{
 		Repo: root, DenyRoots: []string{root},
-		Store:       Store{Dir: t.TempDir()},
-		GoList:      fakeGoList,
-		Toolchain:   func(roster.Kind) (map[string]string, error) { return map[string]string{"go": "go1.24"}, nil },
-		Environ:     []string{"PATH=/bin", "TMPDIR=/t"},
-		Self:        "/bin/testrun",
-		ProfileDir:  t.TempDir(),
-		Probe:       func() error { return nil },
-		Head:        func() (string, string, bool, error) { return "feature", "c0ffee", false, nil },
-		Now:         func() time.Time { return time.Date(2026, 10, 14, 12, 0, 0, 0, time.UTC) },
-		Log:         log,
-		Hashes:      NewHashCache(),
-		ListIgnored: func() (Ignored, error) { return nil, nil },
+		Store:        Store{Dir: t.TempDir()},
+		GoList:       fakeGoList,
+		Toolchain:    func(roster.Kind) (map[string]string, error) { return map[string]string{"go": "go1.24"}, nil },
+		Environ:      []string{"PATH=/bin", "TMPDIR=/t"},
+		Self:         "/bin/testrun",
+		ProfileDir:   t.TempDir(),
+		Probe:        func() error { return nil },
+		Head:         func() (string, string, bool, error) { return "feature", "c0ffee", false, nil },
+		Now:          func() time.Time { return time.Date(2026, 10, 14, 12, 0, 0, 0, time.UTC) },
+		Log:          log,
+		ListIgnored:  func() (Ignored, error) { return nil, nil },
+		IgnoredAmong: func([]string) ([]string, error) { return nil, nil },
+		ReadBindings: func() (*Bindings, error) { return nil, nil },
 	}
 	return fixture{d: d, log: log}
 }
 
 // fakeGoList answers a listing of dir as one package named for dir's base,
-// and, for a test listing, its test binary linking it.
+// and, for a test listing, its test binary linking it. The runner's build is
+// its main package and the packages whose code runs in its units.
 func fakeGoList(dir, _ string, tests bool, _ ...string) ([]GoPackage, error) {
 	name := filepath.Base(dir)
 	mod := &GoModule{GoMod: filepath.Join(dir, "go.mod")}
 	pkgs := []GoPackage{{ImportPath: name, Dir: dir, Module: mod}}
 	if tests {
-		pkgs = append(pkgs, GoPackage{ImportPath: name + ".test", Dir: dir, Module: mod, Deps: []string{name}})
+		return append(pkgs, GoPackage{ImportPath: name + ".test", Dir: dir, Module: mod, Deps: []string{name}}), nil
+	}
+	if name == "testrun" {
+		for _, p := range []string{"confine", "gobuild", "unitcmd", "unitout", "unitproc", "verdict"} {
+			pkgs = append(pkgs, GoPackage{ImportPath: "zettel/testrun/internal/" + p, Dir: filepath.Join(dir, "internal", p), Module: mod, GoFiles: []string{p + ".go"}})
+		}
 	}
 	return pkgs, nil
+}
+
+// derive is Derive over a suite's hand-built units, with how each runs as
+// suites.Build spells it.
+func derive(d Deps, s roster.Suite, u suites.Units, check bool) (SuiteUnits, error) {
+	planned, err := planned(d, s, u)
+	if err != nil {
+		return SuiteUnits{}, err
+	}
+	return Derive(d, s, planned, check)
+}
+
+func planned(d Deps, s roster.Suite, u suites.Units) (suites.Units, error) {
+	return suites.Planned(suites.Layout{Repo: d.Repo, Work: "/work", Self: d.Self}, s, u)
 }
 
 var harnessSuite = roster.Suite{Name: "harness", Kind: roster.Script, Path: "bin/test-x.sh", Reuse: &roster.Reuse{Inputs: []string{"bin/lib-x.sh"}}}
@@ -87,9 +117,12 @@ func harnessUnits() suites.Units {
 func lockUnits() suites.Units {
 	return suites.Units{
 		Atomic: []run.Spec{spec("lock:vet"), spec("lock:build")},
-		Splits: []suites.Split{{Group: "lock:.", Suite: "lock", Package: ".", Chunk: func(id string, _ []string) run.Spec { return spec(id) }}},
+		Splits: []suites.Split{{Group: "lock:.", Suite: "lock", Package: ".", Chunk: specChunk}},
 	}
 }
+
+// specChunk is a split's chunk that is spec, whatever its items.
+func specChunk(id string, _ []string) run.Spec { return spec(id) }
 
 func spec(id string) run.Spec {
 	sp := run.Spec{Argv: []string{"go", "test"}, Env: []string{"GOMAXPROCS=2"}}
@@ -97,9 +130,11 @@ func spec(id string) run.Spec {
 	return sp
 }
 
+// decide is one run's decision of suite s, a phase with a cache of its own.
 func (f fixture) decide(t *testing.T, mode Mode, s roster.Suite, u suites.Units) SuiteVerdict {
 	t.Helper()
-	su, err := Derive(f.d, s, u, mode != Targeted)
+	f.d.Hashes = NewHashCache()
+	su, err := derive(f.d, s, u, mode != Targeted)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -241,7 +276,7 @@ func TestDecideFailures(t *testing.T) {
 			}
 
 			// Act
-			su, err := Derive(f.d, s, u, true)
+			su, err := derive(f.d, s, u, true)
 			if err == nil {
 				_, err = Decide(f.d, su, Reusing, nil)
 			}
@@ -439,7 +474,7 @@ func TestSummarizeOfARunThatReusedNothingSaysNoneWholly(t *testing.T) {
 // infraUnits is a suite of two file units and the build both depend on.
 func infraUnits() (SuiteUnits, suites.Units) {
 	split := func(g string) suites.Split {
-		return suites.Split{Group: g, Deps: []string{"s:build"}, Chunk: func(id string, _ []string) run.Spec { return spec(id) }}
+		return suites.Split{Group: g, Deps: []string{"s:build"}, Chunk: specChunk}
 	}
 	su := SuiteUnits{Suite: roster.Suite{Name: "s"}, Infra: []string{"s:build"}, Units: []Unit{
 		{Suite: "s", Name: "a", Specs: []string{"s/a"}},
@@ -524,7 +559,7 @@ func TestConfineWrapsEachSpecInItsUnitsProfile(t *testing.T) {
 	}}
 
 	// Act
-	got := Confine("/bin/testrun", v, u)
+	got := Confine("/bin/testrun", "/repo", v, u)
 
 	// Assert
 	want := func(profile string) []string {
@@ -550,7 +585,7 @@ func TestConfineStampsOnlyAConfinedKeyedUnitsSpecsWithItsDigest(t *testing.T) {
 	}}
 
 	// Act
-	got := Confine("/bin/testrun", v, u)
+	got := Confine("/bin/testrun", "/repo", v, u)
 
 	// Assert
 	cases := []struct {
@@ -581,7 +616,7 @@ func TestConfineStampsAKeyedBatchsSpecsWithEachMembersOwnDigest(t *testing.T) {
 	}}
 
 	// Act
-	got := Confine("/bin/testrun", v, u)
+	got := Confine("/bin/testrun", "/repo", v, u)
 
 	// Assert
 	cases := []struct {
@@ -625,6 +660,48 @@ func TestMemberDigests(t *testing.T) {
 	}
 }
 
+func TestATargetedGoRunConfinesItsTestsAndNotTheBuildsItHasNoEnvelopeFor(t *testing.T) {
+	// Arrange
+	f := newFixture(t)
+	v := f.decide(t, Targeted, lockSuite, lockUnits())
+
+	// Act
+	got := Confine("/bin/testrun", "/repo", v, lockUnits())
+
+	// Assert
+	test, plain := got.Splits[0].Chunk("lock:.#00", nil), spec("lock:.#00")
+	i := slices.IndexFunc(v.Units, func(u UnitVerdict) bool { return u.Name == "." })
+	if want := confine.ConfineCommand("/bin/testrun", v.Units[i].Profile, plain.Env, plain.Argv); !slices.Equal(test.Argv, want) || test.InputsDigest != v.Units[i].Key.Digest || test.InputsDigest == "" {
+		t.Errorf("the test runs %v under digest %q, want %v under its unit's %q", test.Argv, test.InputsDigest, want, v.Units[i].Key.Digest)
+	}
+	for _, sp := range got.Atomic {
+		if sp.ID == "lock:build" && (!slices.Equal(sp.Argv, plain.Argv) || sp.InputsDigest != "") {
+			t.Errorf("the build runs %v under digest %q, want it unwrapped and with none", sp.Argv, sp.InputsDigest)
+		}
+	}
+}
+
+func TestOnlyATargetedRunMayLackAnEnvelope(t *testing.T) {
+	for _, mode := range []Mode{Reusing, NoReuse} {
+		// Arrange
+		f := newFixture(t)
+		f.d.Hashes = NewHashCache()
+		su, err := derive(f.d, lockSuite, lockUnits(), true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		su.Envelope = nil
+
+		// Act
+		_, err = Decide(f.d, su, mode, nil)
+
+		// Assert
+		if err == nil || !strings.Contains(err.Error(), "lock has no envelope") {
+			t.Errorf("mode %v: err = %v, want the missing envelope named", mode, err)
+		}
+	}
+}
+
 func TestAnUnconfinedVerdictsUnitsCarryNoDigest(t *testing.T) {
 	// Arrange
 	su, u := infraUnits()
@@ -633,7 +710,7 @@ func TestAnUnconfinedVerdictsUnitsCarryNoDigest(t *testing.T) {
 		{Unit: su.Units[1], Keyed: true, Key: Key{Digest: "bbbb"}, Profile: "b.sb"}}}
 
 	// Act
-	got := Confine("/bin/testrun", v, u)
+	got := Confine("/bin/testrun", "/repo", v, u)
 
 	// Assert
 	sp := got.Splits[0].Chunk("s/a#00", nil)
@@ -657,7 +734,7 @@ func TestATargetedRunIsConfinedAsTheUntargetedRunWhoseDigestItNames(t *testing.T
 
 	// Act
 	targeted := f.decide(t, Targeted, harnessSuite, harnessUnits())
-	got := Confine("/bin/testrun", targeted, harnessUnits()).Atomic[0]
+	got := Confine("/bin/testrun", "/repo", targeted, harnessUnits()).Atomic[0]
 
 	// Assert
 	want := untargeted.Units[0].Key.Digest
@@ -665,7 +742,7 @@ func TestATargetedRunIsConfinedAsTheUntargetedRunWhoseDigestItNames(t *testing.T
 		t.Fatalf("spec InputsDigest = %q, want the untargeted %q", got.InputsDigest, want)
 	}
 	plain := harnessUnits().Atomic[0]
-	if argv := ConfineCommand("/bin/testrun", targeted.Units[0].Profile, plain.Env, plain.Argv); !slices.Equal(got.Argv, argv) {
+	if argv := confine.ConfineCommand("/bin/testrun", targeted.Units[0].Profile, plain.Env, plain.Argv); !slices.Equal(got.Argv, argv) {
 		t.Fatalf("argv = %v, want it under its unit's profile: %v", got.Argv, argv)
 	}
 	profile, err := os.ReadFile(targeted.Units[0].Profile)
@@ -682,7 +759,7 @@ func TestAnUnconfinedSuiteIsLeftAsItIs(t *testing.T) {
 	su, u := infraUnits()
 
 	// Act
-	got := Confine("/bin/testrun", SuiteVerdict{SuiteUnits: su}, u)
+	got := Confine("/bin/testrun", "/repo", SuiteVerdict{SuiteUnits: su}, u)
 
 	// Assert
 	if argv := got.Atomic[0].Argv; !slices.Equal(argv, []string{"go", "test"}) {
@@ -739,6 +816,102 @@ func TestRecordOutcomes(t *testing.T) {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+// TestWhatChangesWhileAUnitRunsMovesItsRekey pins that the recording reads
+// the checkout afresh: whatever kind of read the decision's cache kept, the
+// re-key after the run sees it changed, and records nothing.
+func TestWhatChangesWhileAUnitRunsMovesItsRekey(t *testing.T) {
+	tests := []struct {
+		name string
+		edit func(t *testing.T, root string)
+		// moved is the input the refusal names, "" for a unit that records.
+		moved string
+	}{
+		{name: "nothing changed"},
+		{name: "an edited file", moved: "prompts/p.md", edit: func(t *testing.T, root string) { write(t, root, "prompts/p.md", "BRIEF") }},
+		{name: "an added file", moved: "prompts/q.md", edit: func(t *testing.T, root string) { write(t, root, "prompts/q.md", "new") }},
+		{name: "an added directory", moved: "prompts/more/", edit: func(t *testing.T, root string) { write(t, root, "prompts/more/q.md", "new") }},
+		{name: "a changed mode", moved: "prompts/p.md", edit: func(t *testing.T, root string) { chmod(t, root, "prompts/p.md", 0o755) }},
+		{name: "a removed file", moved: "prompts/p.md", edit: func(t *testing.T, root string) { removeAll(t, root, "prompts/p.md") }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: the unit that reads prompts/ alone ran, keyed through the
+			// decision's cache.
+			f := newFixture(t)
+			f.d.Hashes = NewHashCache()
+			su, err := derive(f.d, lockSuite, lockUnits(), true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			v, err := Decide(f.d, su, Reusing, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(f.d.Hashes.parts.cells) == 0 {
+				t.Fatal("the decision kept nothing in its cache, so this proves nothing about the re-key")
+			}
+			var results []run.Result
+			for _, u := range v.Units {
+				if u.Name == "." {
+					r := run.Result{Outcome: run.Passed}
+					r.Spec.ID = u.Specs[0]
+					results = append(results, r)
+				}
+			}
+			if tt.edit != nil {
+				tt.edit(t, f.d.Repo)
+			}
+
+			// Act
+			err = RecordOutcomes(f.d, Reusing, []SuiteVerdict{v}, results)
+
+			// Assert
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, passed, err := f.d.Store.Newest("lock@.")
+			_, last, err2 := f.d.Store.Last("lock@.")
+			if err := errors.Join(err, err2); err != nil {
+				t.Fatal(err)
+			}
+			if want := tt.moved == ""; passed != want || last != want {
+				t.Fatalf("recorded a pass %v and a last outcome %v, want both %v", passed, last, want)
+			}
+			if tt.moved == "" {
+				if len(f.log.errs) != 0 {
+					t.Fatalf("errors = %q, want none", f.log.errs)
+				}
+				return
+			}
+			if len(f.log.errs) != 1 || !strings.Contains(f.log.errs[0], "its inputs changed while it ran") || !strings.Contains(f.log.errs[0], tt.moved) {
+				t.Fatalf("errors = %q, want one naming %s", f.log.errs, tt.moved)
+			}
+		})
+	}
+}
+
+// TestEachSuitesTallyCountsItsOwnOutcomes records two suites together, one
+// passed and one failed.
+func TestEachSuitesTallyCountsItsOwnOutcomes(t *testing.T) {
+	// Arrange
+	f := newFixture(t)
+	harness, lock := f.decide(t, Reusing, harnessSuite, harnessUnits()), f.decide(t, Reusing, lockSuite, lockUnits())
+	results := append(outcome([]SuiteVerdict{harness}, run.Failed), outcome([]SuiteVerdict{lock}, run.Passed)...)
+
+	// Act
+	err := RecordOutcomes(f.d, Reusing, []SuiteVerdict{harness, lock}, results)
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"harness: reuse: recorded 0 passed and 1 failed units", fmt.Sprintf("lock: reuse: recorded %d passed and 0 failed units", len(lock.Units))} {
+		if !slices.Contains(f.log.info, want) {
+			t.Errorf("info = %q, want %q", f.log.info, want)
+		}
+	}
+}
 
 func TestAPassedUnitIsRecordedThoughItsSuiteFailed(t *testing.T) {
 	// Arrange
@@ -834,25 +1007,6 @@ func TestAFailedConfinedSuiteIsToldItRanConfined(t *testing.T) {
 	// Assert
 	if !slices.ContainsFunc(f.log.info, func(l string) bool { return strings.HasPrefix(l, "harness ran confined to each unit's own inputs") }) {
 		t.Fatalf("info = %v", f.log.info)
-	}
-}
-
-func TestDescribeSpellsTheReuseDeclarationNotItsAddress(t *testing.T) {
-	// Arrange
-	s := lockSuite
-	s.Reuse = &roster.Reuse{Inputs: []string{"prompts/"}, Units: map[string][]string{"p": {"vocab/"}}, Never: map[string]string{"q": "it walks the module"}}
-
-	// Act
-	got := Describe(s)
-
-	// Assert
-	for _, want := range []string{`Inputs:[]string{"prompts/"}`, `"p":[]string{"vocab/"}`, `"q":"it walks the module"`} {
-		if !strings.Contains(got, want) {
-			t.Errorf("Describe = %s, want %s in it", got, want)
-		}
-	}
-	if strings.Contains(got, "0x") {
-		t.Errorf("Describe = %s spells an address", got)
 	}
 }
 
@@ -1222,7 +1376,11 @@ func TestAnE2ESuiteRerunsOnlyForAChangeToWhatItDeclares(t *testing.T) {
 		{name: "a lockfile", edit: "web/package-lock.json"},
 		{name: "a brief", edit: "prompts/p.md"},
 		{name: "a program's source", edit: "learn/main.go"},
-		{name: "the runner", edit: "testrun/main.go"},
+		{name: "how the runner plans", edit: "testrun/main.go", reused: true},
+		{name: "how the runner confines", edit: "testrun/internal/confine/confine.go"},
+		{name: "how the runner starts a unit", edit: "testrun/internal/unitproc/unitproc.go"},
+		{name: "how the runner reads a unit's report", edit: "testrun/internal/unitout/unitout.go"},
+		{name: "how the runner judges", edit: "testrun/internal/verdict/verdict.go"},
 	}
 	units := harnessUnits
 	for _, tt := range tests {
@@ -1245,19 +1403,15 @@ func TestAnE2ESuiteRerunsOnlyForAChangeToWhatItDeclares(t *testing.T) {
 	}
 }
 
-func TestAnE2EEnvelopeListsItsTaggedFilesPackagesAndLeavesOutTheRoster(t *testing.T) {
+func TestAnE2EEnvelopeListsItsTaggedFilesPackagesAndLeavesOutTheRunner(t *testing.T) {
 	// Arrange
 	f := e2eFixture(t)
 	write(t, f.d.Repo, "tagged/dep.go", "package dep")
-	write(t, f.d.Repo, "testrun/roster/roster.go", "package roster")
 	f.d.GoList = func(dir, tags string, tests bool, patterns ...string) ([]GoPackage, error) {
 		pkgs, err := fakeGoList(dir, tags, tests, patterns...)
 		mod := &GoModule{GoMod: filepath.Join(f.d.Repo, "testrun", "go.mod")}
-		switch {
-		case tags == "perf":
+		if tags == "perf" {
 			pkgs = append(pkgs, GoPackage{ImportPath: "tagged", Dir: filepath.Join(f.d.Repo, "tagged"), Module: mod})
-		case filepath.Base(dir) == "testrun":
-			pkgs = append(pkgs, GoPackage{ImportPath: rosterPackage, Dir: filepath.Join(f.d.Repo, "testrun", "roster"), Module: mod})
 		}
 		return pkgs, err
 	}
@@ -1272,8 +1426,10 @@ func TestAnE2EEnvelopeListsItsTaggedFilesPackagesAndLeavesOutTheRoster(t *testin
 	if !set.Contains("tagged/dep.go") {
 		t.Error("the envelope does not place a tagged file's package")
 	}
-	if set.Contains("testrun/roster/roster.go") {
-		t.Error("the envelope places the roster, which keys a suite only through its own entry")
+	for _, p := range []string{"testrun/main.go", "testrun/internal/verdict/verdict.go"} {
+		if set.Contains(p) {
+			t.Errorf("the envelope places the runner's %s, which each unit's own key holds", p)
+		}
 	}
 }
 
@@ -1283,13 +1439,16 @@ func TestAnEnvelopeHoldsWhatItsDeclaredImportsImport(t *testing.T) {
 		imports []string
 		holds   []string
 		fails   string
+		// alone is a failure of the suite, and not of the run.
+		alone bool
 	}{
 		{name: "a directory's files and what they import", imports: []string{"web/layer/"},
 			holds: []string{"web/layer/a.ts", "web/other/helper.ts", "web/other/deeper.ts"}},
 		{name: "one file and what it imports", imports: []string{"web/other/helper.ts"},
 			holds: []string{"web/other/helper.ts", "web/other/deeper.ts"}},
-		{name: "a directory holding no script", imports: []string{"web/data/"}, fails: "holds no script file"},
-		{name: "a file that is not there", imports: []string{"web/layer/gone.ts"}, fails: "is not a file"},
+		{name: "a directory holding no script", imports: []string{"web/data/"}, alone: true, fails: "holds no script file"},
+		{name: "a file that is not there", imports: []string{"web/layer/gone.ts"}, alone: true, fails: "input web/layer/gone.ts is declared, but the checkout does not hold it"},
+		{name: "a directory that is not there", imports: []string{"web/gone/"}, alone: true, fails: "input web/gone is declared, but the checkout does not hold it"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1311,7 +1470,7 @@ func TestAnEnvelopeHoldsWhatItsDeclaredImportsImport(t *testing.T) {
 
 			// Assert
 			if tt.fails != "" {
-				if err == nil || !strings.Contains(err.Error(), tt.fails) {
+				if err == nil || !strings.Contains(err.Error(), tt.fails) || FailsItsSuiteAlone(err) != tt.alone {
 					t.Fatalf("err = %v, want it to say %q", err, tt.fails)
 				}
 				return
@@ -1329,4 +1488,87 @@ func TestAnEnvelopeHoldsWhatItsDeclaredImportsImport(t *testing.T) {
 			}
 		})
 	}
+}
+
+// startFixture is a runner over a fixture whose git ignores ignored now.
+func startFixture(t *testing.T, ignored Ignored) *Runner {
+	t.Helper()
+	f := newFixture(t)
+	f.d.ListIgnored = func() (Ignored, error) { return ignored, nil }
+	return &Runner{Deps: f.d, IgnoredList: filepath.Join(t.TempDir(), "ignored.json")}
+}
+
+func TestStartDecidingReadsWhatTheBuildsLeftIgnored(t *testing.T) {
+	// Arrange: a list read before the builds, and a cache already used.
+	want := Ignored{".git/", "prompts/node_modules/"}
+	r := startFixture(t, want)
+	before := NewHashCache()
+	r.Deps.Ignored, r.Deps.Hashes = Ignored{".git/"}, before
+
+	// Act
+	err := r.StartDeciding()
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(r.Deps.Ignored, want) {
+		t.Errorf("Ignored = %q, want %q", r.Deps.Ignored, want)
+	}
+	if r.Deps.Hashes == nil || r.Deps.Hashes == before {
+		t.Errorf("the phase did not start with a cache of its own")
+	}
+	handed, err := testenv.ReadIgnored(func(string) string { return r.IgnoredList })
+	if err != nil || handed.Repo != r.Deps.Repo || !slices.Equal(handed.Ignored, want) {
+		t.Errorf("the units are handed %+v (%v), want the same list", handed, err)
+	}
+}
+
+func TestAFailedStartOfDecidingStartsNothing(t *testing.T) {
+	tests := []struct {
+		name  string
+		spoil func(r *Runner)
+		want  string
+	}{
+		{"no lister", func(r *Runner) { r.Deps.ListIgnored = nil }, "no ListIgnored"},
+		{"no reader of the generated code", func(r *Runner) { r.Deps.ReadBindings = nil }, "no ReadBindings"},
+		{"generated code that does not read", func(r *Runner) {
+			r.Deps.ReadBindings = func() (*Bindings, error) { return nil, errors.New("no raw descriptor") }
+		}, "no raw descriptor"},
+		{"a failed listing", func(r *Runner) {
+			r.Deps.ListIgnored = func() (Ignored, error) { return nil, errors.New("ls-files failed") }
+		}, "ls-files failed"},
+		{"an unwritable list", func(r *Runner) { r.IgnoredList = filepath.Join(r.Deps.Repo, "gone", "ignored.json") }, "write the ignored list"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			r := startFixture(t, Ignored{"built/"})
+			tt.spoil(r)
+
+			// Act
+			err := r.StartDeciding()
+
+			// Assert
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("err = %v, want %q", err, tt.want)
+			}
+			if r.Deps.Ignored != nil || r.Deps.Hashes != nil {
+				t.Fatalf("a failed start left Ignored %q and a cache %v", r.Deps.Ignored, r.Deps.Hashes != nil)
+			}
+		})
+	}
+}
+
+func TestDecidingBeforeThePhaseStartsIsABug(t *testing.T) {
+	// Arrange
+	r := startFixture(t, nil)
+	defer func() {
+		if got := recover(); got == nil || !strings.Contains(got.(string), "decided before StartDeciding") {
+			t.Fatalf("recovered %v, want the early decision refused", got)
+		}
+	}()
+
+	// Act
+	_, _ = r.Decide(harnessSuite, harnessUnits(), Reusing, nil)
 }

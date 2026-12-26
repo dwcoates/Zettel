@@ -2,8 +2,6 @@ package daemonrules
 
 import (
 	"go/ast"
-	"go/parser"
-	"go/token"
 	"testing"
 
 	"zettel/daemon/reposcans/internal/sourcescan"
@@ -18,10 +16,9 @@ const internalProseDir = "internal/prose"
 func TestEveryFencedTreeTestGoesThroughHoldsTree(t *testing.T) {
 	sourcescan.InPackage(t, internalProseDir)
 	// Arrange.
-	fset := token.NewFileSet()
 	calls := map[string]map[string]bool{}
 	for _, src := range sourcescan.Production(t, internalProseDir) {
-		f, err := parser.ParseFile(fset, src.Name, src.Source, 0)
+		f, err := src.Parse()
 		if err != nil {
 			t.Fatalf("parse %s: %v", src.Name, err)
 		}

@@ -33,7 +33,7 @@ func TestNoProductionCodeHandBuildsAHook(t *testing.T) {
 			strings.HasSuffix(path, ".pb.go") || filepath.Dir(path) == filepath.Join(daemon, "internal", "lifecycleconfig") {
 			return nil
 		}
-		raw, err := os.ReadFile(path)
+		raw, err := repofiles.ReadFile(path)
 		if err != nil {
 			return err
 		}
@@ -56,7 +56,7 @@ func TestEveryScriptIsCheckedByCheckScript(t *testing.T) {
 	sourcescan.InPackage(t, internalLifecycleconfigDir)
 	// Arrange: a stage's script hook and a queue_drained script are held to
 	// one set of rules, so the timeout rule is spelled once.
-	raw, err := os.ReadFile("lifecycleconfig.go")
+	raw, err := repofiles.ReadFile("lifecycleconfig.go")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +88,7 @@ func TestNoProductionCodeReadsTheTestScriptByHand(t *testing.T) {
 			strings.HasSuffix(path, ".pb.go") || filepath.Dir(path) == filepath.Join(daemon, "internal", "lifecycleconfig") {
 			return nil
 		}
-		raw, err := os.ReadFile(path)
+		raw, err := repofiles.ReadFile(path)
 		if err != nil {
 			return err
 		}
@@ -127,7 +127,7 @@ func TestNoProductionCodeRunsAScriptHookByItsOwnPath(t *testing.T) {
 		if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") || strings.HasSuffix(path, ".pb.go") {
 			return nil
 		}
-		raw, err := os.ReadFile(path)
+		raw, err := repofiles.ReadFile(path)
 		if err != nil {
 			return err
 		}
@@ -165,7 +165,7 @@ func TestEveryWorkspaceScriptHookEnvironmentIsHookEnvs(t *testing.T) {
 		if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") || filepath.Base(filepath.Dir(path)) == "lifecycleconfig" {
 			return nil
 		}
-		raw, err := os.ReadFile(path)
+		raw, err := repofiles.ReadFile(path)
 		if err != nil {
 			return err
 		}

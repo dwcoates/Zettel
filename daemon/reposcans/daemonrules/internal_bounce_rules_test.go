@@ -40,7 +40,7 @@ func TestDoneOutcomesAreClassifiedOnlyThroughOutcomeOf(t *testing.T) {
 		if strings.HasPrefix(rel, exempt) {
 			return nil
 		}
-		src, err := os.ReadFile(path)
+		src, err := repofiles.ReadFile(path)
 		if err != nil {
 			return err
 		}

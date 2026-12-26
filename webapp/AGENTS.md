@@ -235,7 +235,9 @@ engine. `playwright-core` is a pinned devDependency (1.48.2, whose WebKit build
 is `webkit-2083`); a machine without that build fetches it once with
 `npx playwright-core install webkit`. Each test bundles a page entry
 (`test/webkit/*-page.ts`) into one classic script with vite and loads it with
-`src/styles.css` through `setContent`, with no server and no network. It is out
+`src/styles.css` through `setContent`, with no server and no network. The test
+names that page as `new URL("./x-page.ts", import.meta.url)`: the merge gate
+follows the URL to learn what the file reads, and reruns it only for that. It is out
 of `npm test` because it takes seconds; a file is named to
 `zettel test run -vitest` like any other, and the merge queue's gate runs
 the suite. `anchoring.webkit.test.ts`, for one, scrolls a fresh 400-row feed up

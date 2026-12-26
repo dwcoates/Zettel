@@ -15,7 +15,7 @@ import (
 	"zettel/testrun/internal/cover"
 	"zettel/testrun/internal/gotest"
 	"zettel/testrun/internal/run"
-	"zettel/testrun/internal/testtimes"
+	"zettel/testrun/internal/unitout"
 	"zettel/testrun/roster"
 	"zettel/testrun/testenv"
 )
@@ -294,32 +294,6 @@ func TestSplitScriptUnitsChunkSelectedItems(t *testing.T) {
 	}
 }
 
-func TestParseItemLinesRejectsInvalidReports(t *testing.T) {
-	tests := []struct {
-		name    string
-		out     string
-		want    []string
-		wantErr string
-	}{
-		{name: "missing", out: "TESTRUN-ITEM core 1\n", want: []string{"core", "stamps"}, wantErr: "no timing reported"},
-		{name: "duplicate", out: "TESTRUN-ITEM core 1\nTESTRUN-ITEM core 2\n", want: []string{"core"}, wantErr: "reported twice"},
-		{name: "not numeric", out: "TESTRUN-ITEM core slow\n", want: []string{"core"}, wantErr: "unreadable item timing"},
-		{name: "negative", out: "TESTRUN-ITEM core -1\n", want: []string{"core"}, wantErr: "unreadable item timing"},
-		{name: "unrequested", out: "TESTRUN-ITEM core 1\nTESTRUN-ITEM extra 2\n", want: []string{"core"}, wantErr: "timings reported for 2 items"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Act
-			_, err := ParseItemLines([]byte(tt.out), tt.want)
-
-			// Assert
-			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
-				t.Fatalf("err = %v, want it to mention %q", err, tt.wantErr)
-			}
-		})
-	}
-}
-
 func TestERTRoster(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -489,41 +463,6 @@ func TestTheRealERTRosterMatchesEveryTestFile(t *testing.T) {
 	}
 }
 
-func TestParseItemLines(t *testing.T) {
-	tests := []struct {
-		name    string
-		out     string
-		want    []string
-		wantErr string
-	}{
-		{
-			name: "one line per file",
-			out:  "Ran 3 tests\nTESTRUN-ITEM test-a.el 1.500000\nnoise\nTESTRUN-ITEM test-b.el 0.250000\n",
-			want: []string{"test-a.el", "test-b.el"},
-		},
-		{name: "a file with no line fails", out: "TESTRUN-ITEM test-a.el 1.0\n", want: []string{"test-a.el", "test-b.el"}, wantErr: "no timing reported for [test-b.el]"},
-		{name: "a file reported twice fails", out: "TESTRUN-ITEM test-a.el 1.0\nTESTRUN-ITEM test-a.el 1.0\n", want: []string{"test-a.el"}, wantErr: "reported twice"},
-		{name: "an unrequested file fails", out: "TESTRUN-ITEM test-a.el 1.0\nTESTRUN-ITEM test-z.el 1.0\n", want: []string{"test-a.el"}, wantErr: "timings reported for 2 items"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Act
-			got, err := ParseItemLines([]byte(tt.out), tt.want)
-
-			// Assert
-			if tt.wantErr != "" {
-				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
-					t.Fatalf("err = %v, want it to mention %q", err, tt.wantErr)
-				}
-				return
-			}
-			if err != nil || got["test-a.el"] != 1.5 || got["test-b.el"] != 0.25 {
-				t.Fatalf("ParseItemLines = %v, %v", got, err)
-			}
-		})
-	}
-}
-
 func TestLispList(t *testing.T) {
 	// Act
 	got := lispList([]string{"a.el", `q"uote.el`})
@@ -531,49 +470,6 @@ func TestLispList(t *testing.T) {
 	// Assert
 	if want := `'("a.el" "q\"uote.el")`; got != want {
 		t.Fatalf("lispList = %s, want %s", got, want)
-	}
-}
-
-func TestParseGoTestItems(t *testing.T) {
-	tests := []struct {
-		name    string
-		out     string
-		want    []string
-		wantA   float64
-		wantB   float64
-		wantErr string
-	}{
-		{
-			name:  "parallel subtest time belongs to its top-level item",
-			out:   "=== RUN   TestA\n--- PASS: TestA (1.25s)\n    --- PASS: TestA/sub (9.00s)\n--- SKIP: TestB (0.00s)\n",
-			want:  []string{"TestA", "TestB"},
-			wantA: 9,
-		},
-		{
-			name:  "a sequential parent's inclusive time is not double counted",
-			out:   "--- PASS: TestA (10.00s)\n    --- PASS: TestA/one (4.00s)\n    --- PASS: TestA/two (5.00s)\n--- PASS: TestB (0.50s)\n",
-			want:  []string{"TestA", "TestB"},
-			wantA: 10,
-			wantB: 0.5,
-		},
-		{name: "a test with no result line fails", out: "--- PASS: TestA (1.00s)\n", want: []string{"TestA", "TestC"}, wantErr: "no timing reported for [TestC]"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Act
-			got, err := ParseGoTestItems([]byte(tt.out), tt.want)
-
-			// Assert
-			if tt.wantErr != "" {
-				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
-					t.Fatalf("err = %v, want it to mention %q", err, tt.wantErr)
-				}
-				return
-			}
-			if err != nil || got["TestA"] != tt.wantA || got["TestB"] != tt.wantB {
-				t.Fatalf("ParseGoTestItems = %v, %v", got, err)
-			}
-		})
 	}
 }
 
@@ -700,6 +596,9 @@ func TestGoPkgUnits(t *testing.T) {
 			if !reflect.DeepEqual(subst(chunk.Argv), tt.wantChunk) || chunk.Dir != filepath.Join(module, "p") {
 				t.Fatalf("chunk = %v in %s, want %v in the package dir", subst(chunk.Argv), chunk.Dir, tt.wantChunk)
 			}
+			if split.Overlap != tt.parallel.Tests {
+				t.Fatalf("the split says its chunks overlap %d tests, want the %d their -test.parallel runs", split.Overlap, tt.parallel.Tests)
+			}
 			if split.Slots != tt.wantSlots {
 				t.Fatalf("the split's chunks hold %d slots, want %d", split.Slots, tt.wantSlots)
 			}
@@ -825,6 +724,9 @@ func TestVitestCoverageModes(t *testing.T) {
 			if loadedOnly != coverage {
 				t.Fatalf("coverage=%v: chunk env %v, want %s=1 exactly in a coverage run", coverage, chunk.Env, CoverageLoadedOnlyEnv)
 			}
+			if isolated := slices.Contains(chunk.Argv, "--isolate"); isolated != coverage {
+				t.Fatalf("coverage=%v: chunk argv %v, want --isolate exactly in a coverage run", coverage, chunk.Argv)
+			}
 		})
 	}
 }
@@ -867,7 +769,7 @@ func TestVitestChecksRunInThePackageOnTheCoresTheyUse(t *testing.T) {
 
 func TestQuietGoTestOutput(t *testing.T) {
 	// Arrange: exec-test stamped each start.
-	stamp := testtimes.StartLine(time.Unix(1_800_000_000, 0), "TestA") + "\n"
+	stamp := unitout.StartLine(time.Unix(1_800_000_000, 0), "TestA") + "\n"
 	bare := "=== RUN   TestA\n=== PAUSE TestA\n=== CONT  TestA\n    a_test.go:3: a log line\n--- PASS: TestA (0.10s)\n    --- PASS: TestA/sub (0.00s)\nPASS\ncoverage: 50.0% of statements\n"
 	out := []byte(stamp + "=== RUN   TestA\n=== PAUSE TestA\n" + stamp + bare[len("=== RUN   TestA\n=== PAUSE TestA\n"):])
 
@@ -893,51 +795,6 @@ func TestRunPatternMatchesExactlyTheNamedTests(t *testing.T) {
 		if got := re.MatchString(name); got != want {
 			t.Errorf("match(%s) = %v, want %v", name, got, want)
 		}
-	}
-}
-
-func TestParseVitestItems(t *testing.T) {
-	tests := []struct {
-		name    string
-		body    string
-		want    []string
-		wantErr string
-	}{
-		{name: "costs keyed relative to the package", body: `{"/p/test/a.test.ts": 2.5, "/p/test/b.test.ts": 0.5}`, want: []string{"test/a.test.ts", "test/b.test.ts"}},
-		{name: "not json fails", body: `{`, want: []string{"test/a.test.ts"}, wantErr: "is not an items-reporter file"},
-		{name: "a negative cost fails", body: `{"/p/test/a.test.ts": -1}`, want: []string{"test/a.test.ts"}, wantErr: "negative cost"},
-		{name: "a missing file fails", body: `{"/p/test/a.test.ts": 1}`, want: []string{"test/a.test.ts", "test/b.test.ts"}, wantErr: "no timing reported"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Arrange
-			path := filepath.Join(t.TempDir(), "items.json")
-			write(t, path, tt.body, 0o644)
-
-			// Act
-			got, err := ParseVitestItems(path, "/p", tt.want)
-
-			// Assert
-			if tt.wantErr != "" {
-				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
-					t.Fatalf("err = %v, want it to mention %q", err, tt.wantErr)
-				}
-				return
-			}
-			if err != nil || got["test/a.test.ts"] != 2.5 || got["test/b.test.ts"] != 0.5 {
-				t.Fatalf("ParseVitestItems = %v, %v", got, err)
-			}
-		})
-	}
-}
-
-func TestParseVitestItemsOfAMissingReportFails(t *testing.T) {
-	// Act
-	_, err := ParseVitestItems(filepath.Join(t.TempDir(), "none.json"), "/p", nil)
-
-	// Assert
-	if err == nil || !strings.Contains(err.Error(), "read the chunk's per-file costs") {
-		t.Fatalf("err = %v", err)
 	}
 }
 
@@ -1021,19 +878,6 @@ func TestQuietGoTestOutputTerminatesAnUnterminatedLastLine(t *testing.T) {
 	// Assert
 	if string(quiet) != "ok tail\n" {
 		t.Fatalf("quiet = %q", quiet)
-	}
-}
-
-func TestParseGoTestItemsReadsPastALineLongerThanAnyScanBuffer(t *testing.T) {
-	// Arrange
-	out := []byte(strings.Repeat("y", 65*1024*1024) + "\n--- PASS: TestA (1.50s)\n")
-
-	// Act
-	got, err := ParseGoTestItems(out, []string{"TestA"})
-
-	// Assert
-	if err != nil || got["TestA"] != 1.5 {
-		t.Fatalf("ParseGoTestItems = %v, %v", got, err)
 	}
 }
 
@@ -1151,35 +995,6 @@ func TestGoVetRunsTheAnalyzersGoTestRuns(t *testing.T) {
 		"-ifaceassert", "-nilfunc", "-printf", "-stringintconv", "-tests", "./..."}
 	if v.ID != "m:vet" || v.Suite != "m" || v.Dir != "/mod" || !reflect.DeepEqual(v.Argv, want) {
 		t.Fatalf("goVet = %+v", v)
-	}
-}
-
-func TestUnder(t *testing.T) {
-	tests := []struct {
-		name, path, want, wantErr string
-	}{
-		{name: "a file inside", path: "/p/test/a.ts", want: "test/a.ts"},
-		{name: "the directory itself", path: "/p", want: "."},
-		{name: "a sibling", path: "/q/a.ts", wantErr: "/q/a.ts is not under /p"},
-		{name: "the parent", path: "/", wantErr: "/ is not under /p"},
-		{name: "a name that only starts with dots", path: "/p/..a", want: "..a"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Act
-			got, err := under("/p", tt.path)
-
-			// Assert
-			if tt.wantErr != "" {
-				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
-					t.Fatalf("err = %v, want it to mention %q", err, tt.wantErr)
-				}
-				return
-			}
-			if err != nil || got != tt.want {
-				t.Fatalf("under = %q, %v; want %q", got, err, tt.want)
-			}
-		})
 	}
 }
 
@@ -1478,7 +1293,7 @@ func TestEveryChunkKindReadsItsTestTimes(t *testing.T) {
 	}
 	vitestChunk := vitest.Splits[0].Chunk("webapp#00", []string{"a.test.ts"})
 	for _, kv := range vitestChunk.Env {
-		if path, ok := strings.CutPrefix(kv, testtimes.VitestTestsEnv+"="); ok {
+		if path, ok := strings.CutPrefix(kv, unitout.VitestTestsEnv+"="); ok {
 			write(t, path, `[{"file":"`+vitestDir+`/a.test.ts","name":"x","state":"pass","seconds":2.5}]`, 0o644)
 		}
 	}
@@ -1486,16 +1301,16 @@ func TestEveryChunkKindReadsItsTestTimes(t *testing.T) {
 		kind  string
 		chunk run.Spec
 		out   string
-		want  testtimes.Test
+		want  unitout.Test
 	}{
 		{kind: "ert", chunk: ert.Splits[0].Chunk("ert#00", []string{"x"}), out: "   passed  1/1  x (2.500000 sec)\n",
-			want: testtimes.Test{Suite: "ert", Name: "x", Outcome: testtimes.Pass, Seconds: 2.5}},
+			want: unitout.Test{Suite: "ert", Name: "x", Outcome: unitout.Pass, Seconds: 2.5}},
 		{kind: "harness", chunk: harness.Splits[0].Chunk("h#00", []string{"x"}), out: "TESTRUN-ITEM x 2.5\n",
-			want: testtimes.Test{Suite: "h", Name: "x", Outcome: testtimes.Pass, Seconds: 2.5}},
+			want: unitout.Test{Suite: "h", Name: "x", Outcome: unitout.Pass, Seconds: 2.5}},
 		{kind: "go", chunk: goSplit.Chunk("m:p#00", []string{"TestA"}), out: "--- PASS: TestA (2.5s)\n",
-			want: testtimes.Test{Suite: "m", Name: "p.TestA", Outcome: testtimes.Pass, Seconds: 2.5}},
+			want: unitout.Test{Suite: "m", Name: "p.TestA", Outcome: unitout.Pass, Seconds: 2.5}},
 		{kind: "vitest", chunk: vitestChunk,
-			want: testtimes.Test{Suite: "webapp", Name: "a.test.ts > x", Outcome: testtimes.Pass, File: "a.test.ts", Seconds: 2.5}},
+			want: unitout.Test{Suite: "webapp", Name: "a.test.ts > x", Outcome: unitout.Pass, File: "a.test.ts", Seconds: 2.5}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.kind, func(t *testing.T) {

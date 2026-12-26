@@ -14,7 +14,7 @@
     "pretest:integration": "../../../bin/background.sh sh -c 'npm run build && npm run build:lock && npm run build:holder'",
     "test:integration": "../../../bin/background.sh vitest run --config vitest.integration.config.ts",
     "precoverage": "../../../bin/background.sh npm run ensure-deps",
-    "coverage": "../../../bin/background.sh vitest run --coverage",
+    "coverage": "../../../bin/background.sh vitest run --coverage --isolate",
     "precoverage:verify": "../../../bin/background.sh npm run ensure-deps",
     "coverage:verify": "../../../bin/background.sh node ../../../bin/coverage-honesty.mjs --probe test/api-usage.test.ts=src/api-usage.ts --probe test/service=src/service/server.ts",
     "prelint": "npm run ensure-deps",

@@ -3,9 +3,7 @@ package daemonrules
 import (
 	"fmt"
 	"go/ast"
-	"go/parser"
 	"go/token"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -84,7 +82,7 @@ func TestAHeadExtendsItsChainOnlyOnceItKnowsItsDeploy(t *testing.T) {
 	sourcescan.InPackage(t, internalMergeDir)
 	// Arrange: the admission's own chain extension is the one that follows
 	// the head's session; a sourcescan finds it after takeSession.
-	src, err := os.ReadFile("run.go")
+	src, err := repofiles.ReadFile("run.go")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,7 +150,7 @@ func TestEveryScriptOutsideADeployRunRunsThroughRunKeptScript(t *testing.T) {
 		if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
 			continue
 		}
-		raw, err := os.ReadFile(name)
+		raw, err := repofiles.ReadFile(name)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -173,7 +171,7 @@ func TestEveryScriptOutsideADeployRunRunsThroughRunKeptScript(t *testing.T) {
 func TestEverySubmissionFilterGoesThroughSubmissionsTo(t *testing.T) {
 	sourcescan.InPackage(t, internalMergeDir)
 	for _, file := range []string{"deploycheck_test.go", "escalation_test.go"} {
-		src, err := os.ReadFile(file)
+		src, err := repofiles.ReadFile(file)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -242,7 +240,7 @@ func TestEveryExhaustedGateGivesUpThroughFixesExhausted(t *testing.T) {
 	// Act
 	calls, copies := 0, 0
 	for _, name := range sources {
-		body, err := os.ReadFile(name)
+		body, err := repofiles.ReadFile(name)
 		if err != nil {
 			t.Fatalf("reading %s: %v", name, err)
 		}
@@ -263,7 +261,7 @@ func TestEveryRunEndingSettlesThroughEndRun(t *testing.T) {
 	sourcescan.InPackage(t, internalMergeDir)
 	// Arrange.
 	for _, file := range []string{"gate.go", "chain.go", "process.go"} {
-		body, err := os.ReadFile(file)
+		body, err := repofiles.ReadFile(file)
 		if err != nil {
 			t.Fatalf("reading %s: %v", file, err)
 		}
@@ -293,7 +291,7 @@ func TestOnlyRegisteredQueuesKeysTheRegistry(t *testing.T) {
 		if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
 			continue
 		}
-		raw, err := os.ReadFile(name)
+		raw, err := repofiles.ReadFile(name)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -311,7 +309,7 @@ func TestOnlyRegisteredQueuesKeysTheRegistry(t *testing.T) {
 func TestNoopPauseRefusalsAllGoThroughRefuseNoopPause(t *testing.T) {
 	sourcescan.InPackage(t, internalMergeDir)
 	// Arrange.
-	src, err := os.ReadFile("queue.go")
+	src, err := repofiles.ReadFile("queue.go")
 	if err != nil {
 		t.Fatalf("read queue.go: %v", err)
 	}
@@ -333,7 +331,7 @@ func TestNoopPauseRefusalsAllGoThroughRefuseNoopPause(t *testing.T) {
 func TestEveryRebaseIsStartedFromShasOf(t *testing.T) {
 	sourcescan.InPackage(t, internalMergeDir)
 	// Arrange.
-	body, err := os.ReadFile("process.go")
+	body, err := repofiles.ReadFile("process.go")
 	if err != nil {
 		t.Fatalf("reading process.go: %v", err)
 	}
@@ -354,9 +352,9 @@ func TestEveryRebaseIsStartedFromShasOf(t *testing.T) {
 func TestEveryRebaseRecordIsWrittenByRecordRebase(t *testing.T) {
 	sourcescan.InPackage(t, internalMergeDir)
 	// Arrange
-	fset := token.NewFileSet()
+	fset := sourcescan.Files()
 	for _, source := range sourcescan.Production(t, internalMergeDir) {
-		parsed, err := parser.ParseFile(fset, source.Name, source.Source, 0)
+		parsed, err := source.Parse()
 		if err != nil {
 			t.Fatalf("parsing %s: %v", source.Name, err)
 		}
@@ -406,7 +404,7 @@ func TestEveryQueueReorderingRunsThroughReorder(t *testing.T) {
 	// Arrange.
 	var calls []string
 	for _, file := range []string{"queue.go", "terminal.go"} {
-		code, err := os.ReadFile(file)
+		code, err := repofiles.ReadFile(file)
 		if err != nil {
 			t.Fatalf("read %s: %v", file, err)
 		}
@@ -452,7 +450,7 @@ func TestEveryContainingLogMatchRunsThroughLoggedLike(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, file := range files {
-		body, err := os.ReadFile(file)
+		body, err := repofiles.ReadFile(file)
 		if err != nil {
 			t.Fatalf("reading %s: %v", file, err)
 		}
@@ -473,7 +471,7 @@ func TestBothDisplacedPutBacksSubmitTheOneShape(t *testing.T) {
 	for _, file := range []string{"terminal.go", "recover.go"} {
 		t.Run(file, func(t *testing.T) {
 			// Arrange
-			raw, err := os.ReadFile(file)
+			raw, err := repofiles.ReadFile(file)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -538,11 +536,11 @@ func TestEveryWriteThatMovesTheChainsEntriesHoldsTheLineLock(t *testing.T) {
 		"ReturnRemediatedMerge": nil,
 		"leave":                 {"terminal.go"},
 	}
-	fset := token.NewFileSet()
+	fset := sourcescan.Files()
 	seen := map[string]int{}
 	for _, source := range sourcescan.Production(t, internalMergeDir) {
 		file := source.Name
-		parsed, err := parser.ParseFile(fset, file, source.Source, 0)
+		parsed, err := source.Parse()
 		if err != nil {
 			t.Fatalf("parsing %s: %v", file, err)
 		}
@@ -620,10 +618,10 @@ func underLineLock(stack []ast.Node) bool {
 func TestEveryStepAsideGoesThroughHandOff(t *testing.T) {
 	sourcescan.InPackage(t, internalMergeDir)
 	// Arrange
-	fset := token.NewFileSet()
+	fset := sourcescan.Files()
 	reasons := map[string]int{}
 	for _, source := range sourcescan.Production(t, internalMergeDir) {
-		parsed, err := parser.ParseFile(fset, source.Name, source.Source, 0)
+		parsed, err := source.Parse()
 		if err != nil {
 			t.Fatalf("parsing %s: %v", source.Name, err)
 		}
@@ -736,7 +734,7 @@ func TestEveryAgenticRoundOpensThroughDrawLive(t *testing.T) {
 	// Act.
 	sites := 0
 	for _, name := range sources {
-		body, err := os.ReadFile(name)
+		body, err := repofiles.ReadFile(name)
 		if err != nil {
 			t.Fatalf("reading %s: %v", name, err)
 		}
@@ -815,7 +813,7 @@ func TestEveryTestRunWithACauseIsBuiltByCausedRun(t *testing.T) {
 	// Act.
 	sites := 0
 	for _, name := range files {
-		src, err := os.ReadFile(name)
+		src, err := repofiles.ReadFile(name)
 		if err != nil {
 			t.Fatalf("reading %s: %v", name, err)
 		}
@@ -845,10 +843,10 @@ func TestEveryRunOpensItsLedgerThroughOpenLedger(t *testing.T) {
 func TestEveryHeadChangeGoesThroughTheHeadHelpers(t *testing.T) {
 	sourcescan.InPackage(t, internalMergeDir)
 	// Arrange
-	fset := token.NewFileSet()
+	fset := sourcescan.Files()
 	owners := map[string]bool{"takeHeadLocked": true, "vacateHeadLocked": true}
 	for _, source := range sourcescan.Production(t, internalMergeDir) {
-		parsed, err := parser.ParseFile(fset, source.Name, source.Source, 0)
+		parsed, err := source.Parse()
 		if err != nil {
 			t.Fatalf("parsing %s: %v", source.Name, err)
 		}
@@ -913,7 +911,7 @@ func TestEveryAbandonedSentenceIsReadThroughAbandonedSentence(t *testing.T) {
 	sourcescan.InPackage(t, internalMergeDir)
 	// Arrange.
 	for _, file := range []string{"terminal.go", "queue.go"} {
-		body, err := os.ReadFile(file)
+		body, err := repofiles.ReadFile(file)
 		if err != nil {
 			t.Fatalf("reading %s: %v", file, err)
 		}
@@ -1122,9 +1120,9 @@ func TestEverySuspensionCutsAndLetsGoThroughTheSharedHelpers(t *testing.T) {
 func callersOf(t *testing.T, needle string) []string {
 	t.Helper()
 	var out []string
-	fset := token.NewFileSet()
+	fset := sourcescan.Files()
 	for _, file := range sourcescan.Production(t, internalMergeDir) {
-		parsed, err := parser.ParseFile(fset, file.Name, file.Source, 0)
+		parsed, err := file.Parse()
 		if err != nil {
 			t.Fatalf("parsing %s: %v", file.Name, err)
 		}
@@ -1201,7 +1199,7 @@ func declaredCauseNames(t *testing.T) []string {
 	t.Helper()
 	var names []string
 	for _, file := range sourcescan.Production(t, internalMergeDir) {
-		parsed, err := parser.ParseFile(token.NewFileSet(), file.Name, file.Source, 0)
+		parsed, err := file.Parse()
 		if err != nil {
 			t.Fatalf("parse %s: %v", file.Name, err)
 		}
@@ -1234,7 +1232,7 @@ func declaredCauseNames(t *testing.T) []string {
 func tabledCauseNames(t *testing.T) []string {
 	t.Helper()
 	path := filepath.Join(sourcescan.DaemonRoot(t), internalMergeDir, "offqueue_test.go")
-	file, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
+	file, err := sourcescan.ParseFile(path)
 	if err != nil {
 		t.Fatalf("parse %s: %v", path, err)
 	}

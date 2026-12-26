@@ -1,3 +1,8 @@
+import { restoreWorker } from "./worker-hygiene.js";
+
+// What earlier files of this worker changed goes first (test/worker-hygiene.ts).
+restoreWorker();
+
 // Global vitest setup: forbid real Claude Agent SDK calls for the whole suite.
 //
 // Set here rather than per-test so no individual test can forget. With this

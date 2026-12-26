@@ -28,6 +28,10 @@ var (
 	// stat git's index does not hold: 1.18s at worst, for an index holding
 	// none, as a fresh checkout's may.
 	gitStatusLimit = command.Limit{Expected: 1200 * time.Millisecond, Bound: 3600 * time.Millisecond}
+	// gitIgnoresLimit bounds `git check-ignore`, which costs by the path: 880ms
+	// for 9,730, as many as the whole checkout tracks (2026-12-24, at a load
+	// average of 40). A run asks about the few that appeared while it ran.
+	gitIgnoresLimit = command.Limit{Expected: 900 * time.Millisecond, Bound: 2700 * time.Millisecond}
 )
 
 // Output runs `git -C repo args...` and answers its standard output, killing
@@ -41,6 +45,36 @@ func Output(repo string, args ...string) ([]byte, error) {
 		What: "git " + strings.Join(args, " "), Limit: limit,
 		Name: gitBinary, Args: append([]string{"-C", repo}, args...),
 	})
+}
+
+// Ignores answers which of paths, repository-relative, git ignores, as they
+// were given. A path need not exist any more. A DIRECTORY ENDS IN "/": git
+// matches a pattern such as "dist/" against a path that is gone only so. A
+// tracked file is never ignored, whatever pattern it matches, nor is a
+// directory holding one.
+func Ignores(repo string, paths []string) ([]string, error) {
+	if len(paths) == 0 {
+		return nil, nil
+	}
+	// "./" keeps git from reading a name that starts with ":" as a pathspec's
+	// magic, which check-ignore cannot be told to leave off.
+	out, err := command.Output(command.Call{
+		What: "git check-ignore", Limit: gitIgnoresLimit,
+		Name: gitBinary, Args: []string{"-C", repo, "check-ignore", "-z", "--stdin"},
+		Stdin: []byte("./" + strings.Join(paths, "\x00./") + "\x00"),
+		// It exits 1 when it ignores none of them.
+		Answers: []int{1},
+	})
+	if err != nil {
+		return nil, err
+	}
+	var ignored []string
+	for p := range strings.SplitSeq(string(out), "\x00") {
+		if p != "" {
+			ignored = append(ignored, strings.TrimPrefix(p, "./"))
+		}
+	}
+	return ignored, nil
 }
 
 // Head answers the checkout's branch ("" when detached) and HEAD commit.

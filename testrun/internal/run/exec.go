@@ -7,10 +7,10 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"slices"
-	"strings"
 	"syscall"
 	"time"
+
+	"zettel/testrun/internal/unitproc"
 )
 
 // KillGrace is how long a unit's process group has to exit after its kill
@@ -46,17 +46,14 @@ type OSExec struct {
 	// SIGKILL.
 	Grace time.Duration
 	// TmpParent is where each unit's temp root is made. It is kept short
-	// (DefaultTmpParent): a unix socket path is capped at 104 bytes on macOS,
-	// and the user temp directory's own path spends 49 of them.
+	// (unitproc.DefaultTmpParent): a unix socket path is capped at 104 bytes on
+	// macOS, and the user temp directory's own path spends 49 of them.
 	TmpParent string
 	// Prefix, when set, is prepended to every unit's command line: a run
 	// whose root is on a RAM disk starts each unit under
 	// `taskpolicy -d default` (see ramdisk.UnitPrefix).
 	Prefix []string
 }
-
-// DefaultTmpParent is the parent of every unit's temp root.
-const DefaultTmpParent = "/tmp"
 
 type osProcess struct {
 	cmd   *exec.Cmd
@@ -78,7 +75,7 @@ func (e OSExec) Start(spec Spec, out *bytes.Buffer) (Process, error) {
 	if len(spec.Argv) == 0 {
 		return nil, fmt.Errorf("run: unit %s has no command", spec.ID)
 	}
-	root, err := os.MkdirTemp(e.TmpParent, "tu-")
+	root, err := unitproc.NewRoot(e.TmpParent)
 	if err != nil {
 		return nil, fmt.Errorf("run: make the temp root of %s: %w", spec.ID, err)
 	}
@@ -92,45 +89,6 @@ func (e OSExec) Start(spec Spec, out *bytes.Buffer) (Process, error) {
 	return p, nil
 }
 
-// installEnv names the running install, which the daemon sets for every session
-// it starts. A unit that inherited them would test against the user's own
-// files, and as a second install wherever it sets a HOME of its own.
-var installEnv = map[string]bool{"ZETTEL_HOME": true, "ZETTEL_STATE_DIR": true}
-
-// withoutInstall is environ without installEnv.
-func withoutInstall(environ []string) []string {
-	return slices.DeleteFunc(environ, func(kv string) bool {
-		name, _, _ := strings.Cut(kv, "=")
-		return installEnv[name]
-	})
-}
-
-// BashCompatName, set to BashCompatLevel, makes every bash that a unit starts
-// write a here-document or here-string to a regular file, as bash did before
-// 5.1.
-//
-// A UNIT'S BASH NEVER WAITS TO WRITE ITS OWN HERE-DOCUMENT. Later versions
-// write a short one into a pipe before its reader starts, and that write never
-// returns when macOS, short of pipe memory, hands out a pipe smaller than the
-// text. On 2026-12-24 bin/test-build-frontend.sh stood 29 minutes in a merge
-// gate so, on 0.1s of CPU, and the whole queue behind it.
-//
-// OSExec sets it for every unit, and reuse's canonicalEnv again for a confined
-// one, whose environment is scrubbed after OSExec started it.
-//
-// Scripts run outside a unit at bash's own level, so level 50 must change
-// nothing else they rely on. Read on 2026-12-24 over every bash script of the
-// repository: none uses `hash -l`, `test -v`, an unset array element, an
-// extended glob in a command substitution or `${v:=x}` on a variable whose
-// case is folded, and none depends on the sequence RANDOM gives.
-const (
-	BashCompatName  = "BASH_COMPAT"
-	BashCompatLevel = "50"
-)
-
-// BashCompat is the setting as an environment entry.
-const BashCompat = BashCompatName + "=" + BashCompatLevel
-
 func (e OSExec) start(spec Spec, out *bytes.Buffer, root string) (Process, error) {
 	f, err := os.CreateTemp(root, "unit-output-*")
 	if err != nil {
@@ -140,13 +98,7 @@ func (e OSExec) start(spec Spec, out *bytes.Buffer, root string) (Process, error
 		f.Close()
 		return nil, fmt.Errorf("run: unlink the output file %s of %s: %w", f.Name(), spec.ID, err)
 	}
-	argv := append(append([]string(nil), e.Prefix...), spec.Argv...)
-	cmd := exec.Command(argv[0], argv[1:]...)
-	cmd.Dir = spec.Dir
-	// The unit's own Env comes last, so a unit that names its TMPDIR keeps it.
-	cmd.Env = append(append(withoutInstall(os.Environ()), "TMPDIR="+root, BashCompat), spec.Env...)
-	cmd.Stdout, cmd.Stderr = f, f
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd := unitproc.Command(unitproc.Unit{Prefix: e.Prefix, Argv: spec.Argv, Dir: spec.Dir, Env: spec.Env, Root: root}, os.Environ(), f)
 	if err := cmd.Start(); err != nil {
 		f.Close()
 		return nil, fmt.Errorf("run: start %s (%v in %s): %w", spec.ID, spec.Argv, spec.Dir, err)
@@ -158,17 +110,11 @@ func (e OSExec) start(spec Spec, out *bytes.Buffer, root string) (Process, error
 	return &osProcess{cmd: cmd, file: f, out: out, done: make(chan struct{}), log: e.Log, grace: e.Grace, kill: kill, id: spec.ID, root: root}, nil
 }
 
-// Wait implements Process. The unit's temp root is removed once it has exited;
-// a root that cannot be removed fails the wait, whatever the unit's status.
+// Wait implements Process. The unit's temp root is removed once it has exited
+// (unitproc.Ended).
 func (p *osProcess) Wait() (int, Usage, error) {
 	exit, usage, err := p.wait()
-	if rmErr := os.RemoveAll(p.root); rmErr != nil {
-		rmErr = fmt.Errorf("run: remove the temp root %s of %s: %w", p.root, p.id, rmErr)
-		if err != nil {
-			return exit, usage, fmt.Errorf("%w; %w", err, rmErr)
-		}
-		return -1, usage, rmErr
-	}
+	exit, err = unitproc.Ended(p.id, p.root, exit, err)
 	return exit, usage, err
 }
 
@@ -194,18 +140,8 @@ func (p *osProcess) wait() (int, Usage, error) {
 		return -1, Usage{}, fmt.Errorf("run: read the output of pid %d: %w", p.cmd.Process.Pid, err)
 	}
 	usage := usageOf(p.cmd.ProcessState)
-	var exitErr *exec.ExitError
-	switch {
-	case waitErr == nil:
-		return 0, usage, nil
-	case errors.As(waitErr, &exitErr):
-		if ws, ok := exitErr.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
-			return 128 + int(ws.Signal()), usage, nil
-		}
-		return exitErr.ExitCode(), usage, nil
-	default:
-		return -1, usage, waitErr
-	}
+	exit, err := unitproc.Status(waitErr)
+	return exit, usage, err
 }
 
 // Kill implements Process: the unit's kill signal (SIGTERM unless its Spec

@@ -305,6 +305,173 @@ func TestMeasurements(t *testing.T) {
 	}
 }
 
+func TestBuildCostsAnOverlappedChunkAtItsSpanAndBoundsItAtItsSum(t *testing.T) {
+	// Arrange
+	est := peaked{
+		estimates: estimates{OverheadKey("g"): 1, ItemKey("g", "a"): 8, ItemKey("g", "b"): 8, ItemKey("g", "c"): 8, ItemKey("g", "d"): 8},
+		peaks:     map[string]float64{OverheadKey("g"): 2, ItemKey("g", "a"): 12, ItemKey("g", "b"): 12, ItemKey("g", "c"): 12, ItemKey("g", "d"): 12},
+	}
+	sp := split("g", "a", "b", "c", "d")
+	sp.Overlap = 4
+
+	// Act
+	p, err := Build(est, []suites.Units{{Splits: []suites.Split{sp}}}, 1, false)
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := specByID(p)["g#00"]
+	if s.Est != 9 || s.Expected != secs(50) {
+		t.Fatalf("est %v, expected %v; want the span's 9, and the 50s its tests take when none of them overlaps", s.Est, s.Expected)
+	}
+}
+
+func TestBuildBoundsAnUnmeasuredOverlappedChunkAtItsSerialTime(t *testing.T) {
+	// Arrange: four tests of 100s that may overlap, one of them never peaked,
+	// so the chunk is unmeasured. Its span is 101s; one after another they take
+	// 401s, longer than any unit the host has measured.
+	est := peaked{
+		estimates: estimates{OverheadKey("g"): 1, ItemKey("g", "a"): 100, ItemKey("g", "b"): 100, ItemKey("g", "c"): 100, ItemKey("g", "d"): 100},
+		peaks:     map[string]float64{OverheadKey("g"): 1, ItemKey("g", "a"): 100, ItemKey("g", "b"): 100, ItemKey("g", "c"): 100},
+	}
+	sp := split("g", "a", "b", "c", "d")
+	sp.Overlap = 4
+
+	// Act
+	p, err := Build(est, []suites.Units{{Splits: []suites.Split{sp}}}, 1, false)
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := specByID(p)["g#00"]
+	if s.Est != 101 || s.Expected != secs(401) {
+		t.Fatalf("est %v, expected %v; want the span's 101, and the 401s its tests take when none of them overlaps", s.Est, s.Expected)
+	}
+}
+
+func TestHistoryKey(t *testing.T) {
+	tests := []struct {
+		name     string
+		packages int
+		want     string
+	}{
+		{"a unit that covers no packages keeps its unit key", 0, UnitKey("m:build")},
+		{"a build of one package", 1, UnitKey("m:build") + " packages<2"},
+		{"the last size of a power of two", 255, UnitKey("m:build") + " packages<256"},
+		{"the first of the next", 256, UnitKey("m:build") + " packages<512"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			s := atomic("m:build", "m")
+			s.Packages = tt.packages
+
+			// Act
+			got := HistoryKey(s)
+
+			// Assert
+			if got != tt.want {
+				t.Fatalf("HistoryKey = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestBuildEstimatesAModuleBuildByItsSize(t *testing.T) {
+	// Arrange: the module's build was measured whole, then over one package.
+	whole, one := atomic("m:build", "m"), atomic("m:build", "m")
+	whole.Packages, one.Packages = 270, 1
+	est := estimates{HistoryKey(whole): 90, HistoryKey(one): 2, UnitKey("m:build"): 10}
+	tests := []struct {
+		name     string
+		packages int
+		want     float64
+	}{
+		{"the whole module", 280, 90},
+		{"one package", 1, 2},
+		{"a size never measured takes the unit's time over every size", 20, 10},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			s := atomic("m:build", "m")
+			s.Packages = tt.packages
+
+			// Act
+			p, err := Build(est, []suites.Units{{Atomic: []run.Spec{s}}}, 1, false)
+
+			// Assert
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := specByID(p)["m:build"].Est; got != tt.want {
+				t.Fatalf("est = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestBuildBoundsAModuleBuildAtTheLargestPeakOfAnySize(t *testing.T) {
+	// Arrange: nine packages were measured warm, the whole module cold.
+	nine := atomic("m:build", "m")
+	nine.Packages = 9
+	est := peaked{
+		estimates: estimates{HistoryKey(nine): 3, UnitKey("m:build"): 10, UnitKey("long"): 200},
+		peaks:     map[string]float64{HistoryKey(nine): 3, UnitKey("m:build"): 72},
+	}
+	one := atomic("warm:build", "m")
+	one.Packages = 1
+	est.estimates[HistoryKey(one)], est.peaks[HistoryKey(one)], est.peaks[UnitKey("warm:build")] = 2, 2, 4
+	tests := []struct {
+		name     string
+		id       string
+		packages int
+		want     time.Duration
+	}{
+		{"a measured size holds a cold build", "m:build", 9, secs(72)},
+		{"a size never measured is bounded as an unmeasured unit", "m:build", 100, secs(200)},
+		{"a size whose every peak has decayed to warm builds still holds a cold one", "warm:build", 1, secs(UnknownUnit)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			s := atomic(tt.id, "m")
+			s.Packages = tt.packages
+
+			// Act
+			p, err := Build(est, []suites.Units{{Atomic: []run.Spec{s}}}, 1, false)
+
+			// Assert
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := specByID(p)[tt.id].Expected; got != tt.want {
+				t.Fatalf("expected = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestMeasurementsRecordAModuleBuildUnderItsSizeAndItsUnit(t *testing.T) {
+	// Arrange
+	r := result("m:build", run.Passed, 90, nil)
+	r.Spec.Packages = 270
+
+	// Act
+	got := Measurements([]run.Result{r})
+
+	// Assert
+	want := map[string]history.Sample{
+		HistoryKey(r.Spec): {Seconds: 90, Peak: 90},
+		UnitKey("m:build"): {Seconds: 90, Peak: 90},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("Measurements = %v, want %v", got, want)
+	}
+}
+
 func TestBuildCostsEachUnitInCoresByItsOwnHistory(t *testing.T) {
 	// Arrange: the heavy unit and the group's chunks were measured, the new
 	// unit never was.

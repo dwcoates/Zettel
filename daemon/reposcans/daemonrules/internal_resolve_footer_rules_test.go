@@ -1,11 +1,11 @@
 package daemonrules
 
 import (
-	"os"
 	"regexp"
 	"strings"
 	"testing"
 
+	"zettel/daemon/reposcans/internal/repofiles"
 	"zettel/daemon/reposcans/internal/sourcescan"
 )
 
@@ -18,7 +18,7 @@ const internalResolveFooterDir = "internal/resolve/footer"
 func TestChipsReadsAPromptOnlyThroughTheSharedHelpers(t *testing.T) {
 	sourcescan.InPackage(t, internalResolveFooterDir)
 	// Arrange
-	source, err := os.ReadFile("chips.go")
+	source, err := repofiles.ReadFile("chips.go")
 	if err != nil {
 		t.Fatalf("read chips.go: %v", err)
 	}
@@ -40,7 +40,7 @@ func TestMinimalRowsAreBuiltOnlyByTheSharedHelper(t *testing.T) {
 	sourcescan.InPackage(t, internalResolveFooterDir)
 	for _, file := range []string{"chips.go", "livework.go", "netresume.go"} {
 		// Arrange
-		source, err := os.ReadFile(file)
+		source, err := repofiles.ReadFile(file)
 		if err != nil {
 			t.Fatalf("read %s: %v", file, err)
 		}

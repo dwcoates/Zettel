@@ -1,3 +1,21 @@
+// Package reuse lets a run skip a suite whose every input is byte-identical to
+// one an earlier run passed whole.
+//
+// A system's unit and integration suites run every OTHER system as a mock
+// (AGENTS.md, "A system's integration tests run that system alone"), so what
+// they can observe is exactly what they read: their own sources, the code they
+// import, the files they open, the environment they are given and the
+// toolchain that builds and runs them. The suite's KEY is a hash of all of it.
+// A pass record stored under that key says "these bytes passed", which stays
+// true on any branch, in any worktree, after any rebase and in any queue
+// order, so reusing it needs no walk of history.
+//
+// THE INPUT SET IS ENFORCED, NOT TRUSTED. Every unit of a keyed suite runs
+// under a seatbelt profile (confine.Profile) that denies every file read under the
+// checkout except the suite's input set, in the unit's whole process tree, and
+// under an environment holding only the variables the key covers (Confine). A
+// test that reads anything else fails, so an input left off the set is a loud
+// failure, never a stale pass.
 package reuse
 
 import (
@@ -10,9 +28,11 @@ import (
 	"strings"
 	"time"
 
+	"zettel/testrun/internal/confine"
 	"zettel/testrun/internal/run"
 	"zettel/testrun/internal/suites"
 	"zettel/testrun/roster"
+	"zettel/testrun/testenv"
 )
 
 // Mode is how a run treats pass records.
@@ -49,6 +69,9 @@ type Deps struct {
 	// Toolchain answers the versions a keyed suite of kind k is built and run
 	// with.
 	Toolchain func(k roster.Kind) (map[string]string, error)
+	// HostFact answers one host fact a unit declares: the digest of what its
+	// command prints (execHostFact).
+	HostFact func(roster.HostFact) (string, error)
 	// Environ is the environment the run's units inherit.
 	Environ []string
 	// Self is the testrun binary, which every confined unit re-executes.
@@ -66,53 +89,51 @@ type Deps struct {
 	// npm install's node_modules) is never an input, though Ignored, read
 	// before the run, could not name it. REQUIRED to record.
 	ListIgnored func() (Ignored, error)
-	// Bindings is the generated protobuf code's symbols (ExecBindings),
-	// which every key reads that code by.
+	// IgnoredAmong answers which of the repository-relative paths git ignores,
+	// whether or not they still exist (gitinfo.Ignores). REQUIRED to record.
+	IgnoredAmong func(paths []string) ([]string, error)
+	// Bindings is the generated protobuf code's symbols, which every key reads
+	// that code by, as the decision phase started (StartDeciding).
 	Bindings *Bindings
+	// ReadBindings reads those symbols NOW (ReadBindings). A run's subjects
+	// are re-keyed with what it answers after they ran, so generated code
+	// written meanwhile moves their keys. REQUIRED to decide and to record.
+	ReadBindings func() (*Bindings, error)
 	// Head answers the checkout's branch, commit and whether its files
 	// differ from that commit.
 	Head func() (branch, commit string, dirty bool, err error)
 	Now  func() time.Time
 	Log  Logger
-	// Hashes caches the decision's file digests across its units (nil reads
-	// every file each time).
+	// Hashes is the decision phase's cache, which every suite's units are
+	// keyed through (HashCache); nil reads every input for each. The recording
+	// keys nothing through it, and reads in it only which paths were there.
 	Hashes *HashCache
 }
 
 // maxWhyEntries bounds how many changed inputs a reason names.
 const maxWhyEntries = 4
 
-func nameEntries(names []string) string {
-	if len(names) <= maxWhyEntries {
+func nameEntries(names []string) string { return nameFirst(maxWhyEntries, names) }
+
+// nameFirst names the first n of names, and says how many more there are.
+func nameFirst(n int, names []string) string {
+	if len(names) <= n {
 		return strings.Join(names, ", ")
 	}
-	return fmt.Sprintf("%s and %d more", strings.Join(names[:maxWhyEntries], ", "), len(names)-maxWhyEntries)
-}
-
-// Describe spells a roster entry for the key: every field that decides how
-// the suite is built and run, its reuse declaration's contents included
-// (never a pointer's address).
-func Describe(s roster.Suite) string {
-	r := s.Reuse
-	s.Reuse = nil
-	out := fmt.Sprintf("%#v", s)
-	if r != nil {
-		out += fmt.Sprintf(" reuse=%#v", *r)
-	}
-	return out
+	return fmt.Sprintf("%s and %d more", strings.Join(names[:n], ", "), len(names)-n)
 }
 
 // SuiteInputs is a keyed suite's ENVELOPE: everything any of its units, and
 // the infra units serving them, read -- its build graph, the programs its
-// tests run, the runner that runs it, and every input its Reuse declares,
-// each unit's included. The infra units run under its profile, a whole-suite
-// unit (a script or e2e suite) is keyed on it, and the placement check places
-// it.
-func SuiteInputs(d Deps, s roster.Suite) (*InputSet, error) {
+// tests run, and every input its Reuse declares, each unit's included. The
+// infra units run under its profile, a whole-suite unit (a script or e2e
+// suite) is keyed on it, and the placement check places it. The runner's own
+// code is each unit's alone (runnerCode).
+func SuiteInputs(d Deps, s roster.Suite) (*confine.InputSet, error) {
 	if s.Reuse == nil {
 		return nil, fmt.Errorf("reuse: %s declares no reuse", s.Name)
 	}
-	set := NewInputSet()
+	set := confine.NewInputSet()
 	switch s.Kind {
 	case roster.Script, roster.SplitScript:
 		// A script suite reads its script, the scripts it names
@@ -121,7 +142,7 @@ func SuiteInputs(d Deps, s roster.Suite) (*InputSet, error) {
 			return nil, err
 		}
 		if len(s.Reuse.Scripts) > 0 {
-			if err := addScriptGraph(d, set, s.Path, s.Reuse.Scripts); err != nil {
+			if err := addScriptGraph(d, set, s.Path, s.Reuse.Inputs, s.Reuse.Scripts); err != nil {
 				return nil, fmt.Errorf("reuse: %s's scripts: %w", s.Name, err)
 			}
 		}
@@ -201,16 +222,6 @@ func SuiteInputs(d Deps, s roster.Suite) (*InputSet, error) {
 	if err := addPrograms(d, set, s); err != nil {
 		return nil, err
 	}
-	// The runner decides how every unit is built, split and run, so its own
-	// code is an input of every keyed suite, but for the roster, which keys a
-	// unit only through its suite's own entry (runnerPackages).
-	runner, err := runnerPackages(d)
-	if err != nil {
-		return nil, err
-	}
-	if err := AddGoPackages(set, d.Repo, runner); err != nil {
-		return nil, err
-	}
 	if err := addDeclared(d, set, s.Reuse); err != nil {
 		return nil, fmt.Errorf("reuse: %s: %w", s.Name, err)
 	}
@@ -237,7 +248,7 @@ func sortedKeys[V any](m map[string]V) []string {
 
 // addSuiteTree places a suite's own directory (a roster path) as a hashed
 // subtree.
-func addSuiteTree(d Deps, set *InputSet, p string) error {
+func addSuiteTree(d Deps, set *confine.InputSet, p string) error {
 	rel, _, err := RepoPath(d, p)
 	if err != nil {
 		return err
@@ -247,7 +258,7 @@ func addSuiteTree(d Deps, set *InputSet, p string) error {
 
 // addRunnerDir places one of the runner's per-kind directories (its vitest
 // reporter, its ERT driver) flat.
-func addRunnerDir(d Deps, set *InputSet, p string) error {
+func addRunnerDir(d Deps, set *confine.InputSet, p string) error {
 	rel, _, err := RepoPath(d, p)
 	if err != nil {
 		return err
@@ -257,7 +268,7 @@ func addRunnerDir(d Deps, set *InputSet, p string) error {
 
 // addPrograms places the build graph of every shared program the suite's
 // tests run, each once (addProgramGraphs).
-func addPrograms(d Deps, set *InputSet, s roster.Suite) error {
+func addPrograms(d Deps, set *confine.InputSet, s roster.Suite) error {
 	names := map[string]bool{}
 	for _, ps := range s.Programs {
 		for _, p := range ps {
@@ -276,7 +287,7 @@ func RepoPath(d Deps, p string) (string, bool, error) {
 	if err != nil {
 		return "", false, err
 	}
-	c, err := clean(filepath.ToSlash(rel))
+	c, err := confine.Clean(filepath.ToSlash(rel))
 	if err != nil {
 		return "", false, fmt.Errorf("the roster path %q: %w", p, err)
 	}
@@ -285,7 +296,7 @@ func RepoPath(d Deps, p string) (string, bool, error) {
 
 // addDeclared places what r declares every unit reads: its Inputs, hashed,
 // and its Generated subtrees, readable.
-func addDeclared(d Deps, set *InputSet, r *roster.Reuse) error {
+func addDeclared(d Deps, set *confine.InputSet, r *roster.Reuse) error {
 	if err := addInputs(d, set, r.Inputs); err != nil {
 		return err
 	}
@@ -307,7 +318,7 @@ func addDeclared(d Deps, set *InputSet, r *roster.Reuse) error {
 // addInputs places declared input paths. A module resolver (esbuild, node)
 // lists a file's directory to find it, so a declared file's directory
 // listing is read too, and hashed.
-func addInputs(d Deps, set *InputSet, paths []string) error {
+func addInputs(d Deps, set *confine.InputSet, paths []string) error {
 	for _, p := range paths {
 		if err := placeRosterPath(d, set, p, true); err != nil {
 			return err
@@ -318,7 +329,7 @@ func addInputs(d Deps, set *InputSet, paths []string) error {
 
 // placeRosterPath places one roster path in set: a subtree when it ends in
 // "/", else one file, and with listDir also the file's directory listing.
-func placeRosterPath(d Deps, set *InputSet, p string, listDir bool) error {
+func placeRosterPath(d Deps, set *confine.InputSet, p string, listDir bool) error {
 	rel, tree, err := RepoPath(d, p)
 	if err != nil {
 		return err
@@ -355,6 +366,40 @@ func Source(r Record) string {
 type Runner struct {
 	Deps  Deps
 	Files func() ([]string, error)
+	// IgnoredList is the file StartDeciding names what git ignores in, for
+	// the suites whose tests read sources alone (testenv.IgnoredFile).
+	IgnoredList string
+}
+
+// StartDeciding starts the run's decision phase, once every suite is built
+// and before the first is decided.
+//
+// A BUILD CHANGES THE CHECKOUT: it installs a package's node_modules, under a
+// lock directory beside it, and lists tests through a vitest that keeps a
+// cache of its own. All of it is ignored by git, though no list read before
+// the builds names what they made. So what git ignores is read here, for the
+// keys, the profiles and the list the units are handed alike, and the phase's
+// cache starts empty here, holding nothing a build then removes.
+func (r *Runner) StartDeciding() error {
+	if r.Deps.ListIgnored == nil {
+		return errors.New("reuse: start deciding: no ListIgnored to read what git ignores now")
+	}
+	ignored, err := r.Deps.ListIgnored()
+	if err != nil {
+		return fmt.Errorf("reuse: start deciding: %w", err)
+	}
+	if err := testenv.WriteIgnored(r.IgnoredList, testenv.IgnoredList{Repo: r.Deps.Repo, Ignored: ignored}); err != nil {
+		return fmt.Errorf("reuse: start deciding: %w", err)
+	}
+	if r.Deps.ReadBindings == nil {
+		return errors.New("reuse: start deciding: no ReadBindings to read the generated protobuf code by")
+	}
+	bindings, err := r.Deps.ReadBindings()
+	if err != nil {
+		return fmt.Errorf("reuse: start deciding: %w", err)
+	}
+	r.Deps.Ignored, r.Deps.Bindings, r.Deps.Hashes = ignored, bindings, NewHashCache()
+	return nil
 }
 
 // Probe is whether this host can confine a unit (Deps.Probe), asked once
@@ -363,8 +408,11 @@ func (r Runner) Probe() error { return r.Deps.Probe() }
 
 // Decide cuts suite s, whose units the run built as u, into its reuse units
 // (Derive) and decides which this run reuses (Decide). sandboxErr is the
-// run's Probe answer.
+// run's Probe answer. The decision phase has started (StartDeciding).
 func (r Runner) Decide(s roster.Suite, u suites.Units, mode Mode, sandboxErr error) (SuiteVerdict, error) {
+	if r.Deps.Hashes == nil {
+		panic(fmt.Sprintf("reuse: %s is decided before StartDeciding", s.Name))
+	}
 	su, err := Derive(r.Deps, s, u, mode != Targeted)
 	if err != nil {
 		return SuiteVerdict{}, err
@@ -376,7 +424,7 @@ func (r Runner) Decide(s roster.Suite, u suites.Units, mode Mode, sandboxErr err
 // the envelope of every keyed suite of the roster, selected or not, reusing
 // the envelopes verdicts already hold.
 func (r Runner) Unplaced(verdicts []SuiteVerdict) ([]string, error) {
-	sets := map[string]*InputSet{}
+	sets := map[string]*confine.InputSet{}
 	for _, v := range verdicts {
 		if v.Envelope != nil {
 			sets[v.Suite.Name] = v.Envelope
@@ -405,30 +453,12 @@ func (r Runner) Unplaced(verdicts []SuiteVerdict) ([]string, error) {
 
 // Confine is Confine with r's runner binary.
 func (r Runner) Confine(v SuiteVerdict, u suites.Units) suites.Units {
-	return Confine(r.Deps.Self, v, u)
+	return Confine(r.Deps.Self, r.Deps.Repo, v, u)
 }
 
 // Record is RecordOutcomes over r's Deps.
 func (r Runner) Record(mode Mode, verdicts []SuiteVerdict, results []run.Result) error {
 	return RecordOutcomes(r.Deps, mode, verdicts, results)
-}
-
-// staleInstall names the first generated node_modules tree of set that was
-// not installed from its package's lock (NodeModulesMismatch), or "".
-func staleInstall(repo string, set *InputSet) (string, error) {
-	for _, g := range set.Generated() {
-		if path.Base(g) != "node_modules" {
-			continue
-		}
-		why, err := NodeModulesMismatch(repo, g)
-		if err != nil {
-			return "", err
-		}
-		if why != "" {
-			return g + ": " + why, nil
-		}
-	}
-	return "", nil
 }
 
 // keyEnv is what this run's keys are computed with, through CACHE.

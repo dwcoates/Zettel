@@ -577,7 +577,7 @@ func TestOSExecLeavesNoTempRootForAUnitThatCouldNotStart(t *testing.T) {
 	}
 }
 
-// A here-document in a pipe can block its writer for ever (BashCompatName), so
+// A here-document in a pipe can block its writer for ever (unitproc.BashCompatName), so
 // each kind is asked what the command reading it finds on its input.
 func TestOSExecsUnitsWriteHereDocumentsToRegularFiles(t *testing.T) {
 	const says = `if [ -p /dev/stdin ]; then echo pipe; elif [ -f /dev/stdin ]; then echo file; else echo neither; fi`

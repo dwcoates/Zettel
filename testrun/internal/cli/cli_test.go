@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -26,6 +27,7 @@ import (
 	"zettel/testrun/internal/sched"
 	"zettel/testrun/internal/suites"
 	"zettel/testrun/internal/testtimes"
+	"zettel/testrun/internal/unitout"
 	"zettel/testrun/roster"
 	"zettel/testrun/testenv"
 
@@ -427,13 +429,19 @@ type fakeReuser struct {
 	reused   map[string]bool
 	units    map[string]bool
 	unplaced []string
-	mode     *reuse.Mode
-	// decideErr fails every decision.
-	decideErr error
 	// unplacedErr fails the placement check.
 	unplacedErr error
+	mode        *reuse.Mode
+	// decideErr fails every decision.
+	decideErr error
 	// suiteDecideErrs fails the decision of each suite named.
 	suiteDecideErrs map[string]error
+	// started is whether StartDeciding was called: a decision before it
+	// panics, as reuse.Runner's does.
+	started *atomic.Bool
+	// startErr fails StartDeciding, and onStart is called at its start.
+	startErr error
+	onStart  func()
 	// recordErr fails Record.
 	recordErr error
 	// recordedUnits are the unit IDs Record was handed.
@@ -442,7 +450,18 @@ type fakeReuser struct {
 
 func (f fakeReuser) Probe() error { return nil }
 
+func (f fakeReuser) StartDeciding() error {
+	f.started.Store(true)
+	if f.onStart != nil {
+		f.onStart()
+	}
+	return f.startErr
+}
+
 func (f fakeReuser) Decide(s roster.Suite, u suites.Units, mode reuse.Mode, _ error) (reuse.SuiteVerdict, error) {
+	if !f.started.Load() {
+		panic(s.Name + " is decided before StartDeciding")
+	}
 	*f.mode = mode
 	if f.decideErr != nil {
 		return reuse.SuiteVerdict{}, f.decideErr
@@ -529,6 +548,7 @@ func newHarness(t *testing.T, exits map[string]int, buildErr map[string]error) h
 		At:          func(time.Time) <-chan time.Time { return nil },
 		GoCache:     untrimmed{},
 		Slots:       4,
+		PlanSlots:   4,
 		Cores:       freeCores{},
 		HistoryPath: filepath.Join(root, "history.json"),
 		Roster:      roster.Lookup,
@@ -547,7 +567,7 @@ func newHarness(t *testing.T, exits map[string]int, buildErr map[string]error) h
 		},
 		Pid: 7,
 	}
-	fr := &fakeReuser{mode: new(reuse.Mode), recordedUnits: &[]string{}}
+	fr := &fakeReuser{started: new(atomic.Bool), mode: new(reuse.Mode), recordedUnits: &[]string{}}
 	d.Reuse = fr
 	return harness{deps: d, reuser: fr, exec: e, out: out, errOut: errOut, module: module, recordOut: filepath.Join(root, "pending-record.json"), git: gitCalls}
 }
@@ -576,6 +596,61 @@ func TestRunRefusesAWorkspaceThatWouldBuildSomethingElse(t *testing.T) {
 	}
 	if !strings.Contains(h.errOut.String(), "the Go workspace is refused: lib/go.mod is behind") {
 		t.Fatalf("stderr:\n%s\nwant the refusal and its cause", h.errOut)
+	}
+}
+
+func TestRunPlansOnTheSeatsOpenToIt(t *testing.T) {
+	// Arrange: a pool of four seats, two of them withheld as the run starts,
+	// and a suite whose four equal items a plan cuts to one chunk a slot.
+	h := newHarness(t, nil, nil)
+	h.deps.Slots, h.deps.PlanSlots = 4, 2
+	h.deps.Build = func(_ suites.Layout, s roster.Suite) (suites.Units, error) {
+		return suites.Units{Splits: []suites.Split{{Group: s.Name, Suite: s.Name, Items: []string{"a", "b", "c", "d"},
+			Chunk: func(id string, _ []string) run.Spec {
+				sp := run.Spec{Argv: []string{s.Name}}
+				sp.ID, sp.Suite = id, s.Name
+				return sp
+			}}}}, nil
+	}
+
+	// Act
+	code := h.run(t, "--suites", "testrun")
+
+	// Assert
+	if want := "plan: 2 units on 2 core slots"; code != 0 || !strings.Contains(h.out.String(), want) {
+		t.Fatalf("exit %d, log = %s; want %q", code, h.out, want)
+	}
+}
+
+func TestRunOrdersItsUnitsAndReportsItsUseByTheSeatsOpenToIt(t *testing.T) {
+	// Arrange: a pool of four seats, two of them withheld, and two builds of
+	// unmeasured units (60s each): a chain of three waits on one, eight units
+	// on the other. On two seats the eight leave the run 300s against the
+	// chain's 240; on four they would leave it 180.
+	h := newHarness(t, nil, nil)
+	h.deps.Slots, h.deps.PlanSlots = 4, 2
+	h.deps.Build = func(_ suites.Layout, s roster.Suite) (suites.Units, error) {
+		unit := func(id string, deps ...string) run.Spec {
+			sp := run.Spec{Argv: []string{id}}
+			sp.ID, sp.Suite, sp.Deps = id, s.Name, deps
+			return sp
+		}
+		us := suites.Units{Atomic: []run.Spec{unit("chain"), unit("chain-1", "chain"), unit("chain-2", "chain-1"), unit("chain-3", "chain-2"), unit("fan")}}
+		for i := range 8 {
+			us.Atomic = append(us.Atomic, unit(fmt.Sprintf("fan-%d", i), "fan"))
+		}
+		return us, nil
+	}
+
+	// Act
+	code := h.run(t, "--suites", "testrun")
+
+	// Assert
+	if code != 0 || len(h.exec.ran) != 13 || h.exec.ran[0] != "fan" {
+		t.Fatalf("exit %d, ran %v; want all 13 units, fan first", code, h.exec.ran)
+	}
+	if want := "unit-seconds on 2 slots"; !strings.Contains(h.out.String(), want) {
+		t.Fatalf("log = %s; want %q", h.out, want)
 	}
 }
 
@@ -721,7 +796,7 @@ func TestRunRecordStagesEveryPassingSuiteWithoutTouchingTheCSV(t *testing.T) {
 	h := newHarness(t, nil, nil)
 	// One slot runs the units one after another, so the tick clock gives
 	// each exactly 1s.
-	h.deps.Slots = 1
+	h.deps.Slots, h.deps.PlanSlots = 1, 1
 
 	// Act
 	code := h.run(t, "--record", "--record-out", h.recordOut, "--suites", "ert,daemon")
@@ -783,7 +858,7 @@ func TestRunRecordRefusesAMovedHeadAndStagesNothing(t *testing.T) {
 func TestFinishRecordAppendsStagedRowsAndReportsRegressions(t *testing.T) {
 	// Arrange: run --record stages, then finish-record commits.
 	h := newHarness(t, nil, nil)
-	h.deps.Slots = 1
+	h.deps.Slots, h.deps.PlanSlots = 1, 1
 	if code := h.run(t, "--record", "--record-out", h.recordOut, "--suites", "ert,daemon"); code != 0 {
 		t.Fatalf("staging run exit = %d, stderr:\n%s", code, h.errOut)
 	}
@@ -811,7 +886,7 @@ func TestFinishRecordAppendsStagedRowsAndReportsRegressions(t *testing.T) {
 func TestFinishRecordRefusesAMovedCommitAndRecordsNothing(t *testing.T) {
 	// Arrange: stage under one commit, then move it before finish-record runs.
 	h := newHarness(t, nil, nil)
-	h.deps.Slots = 1
+	h.deps.Slots, h.deps.PlanSlots = 1, 1
 	if code := h.run(t, "--record", "--record-out", h.recordOut, "--suites", "ert"); code != 0 {
 		t.Fatalf("staging run exit = %d, stderr:\n%s", code, h.errOut)
 	}
@@ -914,36 +989,93 @@ func TestRunASuiteThatCannotBePlannedFailsAloneAndTheRestRun(t *testing.T) {
 	}
 }
 
-func TestRunASuiteDeclaringAnInputTheCheckoutLacksFailsAloneAndTheRestRun(t *testing.T) {
+// TestRunDecidesNoSuiteUntilEveryOneIsBuilt pins the order a build, which
+// changes the checkout, and a decision, which reads it, must have.
+func TestRunDecidesNoSuiteUntilEveryOneIsBuilt(t *testing.T) {
+	// Arrange: a run in which one build fails, which is still a build ended.
+	h := newHarness(t, nil, map[string]error{"webapp": errors.New("vitest list exploded")})
+	var ended, atStart, starts atomic.Int64
+	build := h.deps.Build
+	h.deps.Build = func(l suites.Layout, s roster.Suite) (suites.Units, error) {
+		defer ended.Add(1)
+		return build(l, s)
+	}
+	h.reuser.onStart = func() { starts.Add(1); atStart.Store(ended.Load()) }
+
+	// Act
+	h.run(t)
+
+	// Assert
+	if starts.Load() != 1 || atStart.Load() != ended.Load() || int(ended.Load()) != fullRunSize() {
+		t.Fatalf("deciding started %d times, with %d of %d builds ended; want once, after all %d", starts.Load(), atStart.Load(), ended.Load(), fullRunSize())
+	}
+	for _, want := range []string{"built the units of %d suites in 1.0s", "decided the units of %d suites in 1.0s"} {
+		if want = fmt.Sprintf(want, fullRunSize()); !strings.Contains(h.out.String(), want) {
+			t.Errorf("stdout lacks %q:\n%s", want, h.out)
+		}
+	}
+}
+
+func TestRunThatCannotStartDecidingRunsNothing(t *testing.T) {
 	// Arrange
 	h := newHarness(t, nil, nil)
-	var stream bytes.Buffer
-	h.deps.Events = events.New(&stream, h.deps.Log)
-	missing := &reuse.MissingInputError{Path: "metaprompt-gone.md", Err: fs.ErrNotExist}
-	h.reuser.suiteDecideErrs = map[string]error{"webapp": fmt.Errorf("reuse: key webapp@file: %w", missing)}
+	h.reuser.startErr = errors.New("ls-files failed")
 
 	// Act
 	code := h.run(t)
 
 	// Assert
-	if code != 1 {
-		t.Fatalf("exit = %d, want 1", code)
+	want := "ERROR: starting to decide which units an earlier run's pass covers failed: ls-files failed"
+	if code != 1 || !strings.Contains(h.errOut.String(), want) {
+		t.Fatalf("exit = %d, stderr:\n%s", code, h.errOut)
 	}
-	for _, want := range []string{
-		"webapp could not be planned: reuse: key webapp@file: reuse: input metaprompt-gone.md is declared, but the checkout does not hold it",
-		"webapp failed after 0.000s with exit code 1",
-	} {
-		if !strings.Contains(h.errOut.String(), want) {
-			t.Errorf("stderr lacks %q:\n%s", want, h.errOut)
-		}
+	if len(h.exec.ran) != 0 {
+		t.Fatalf("units ran though nothing was decided: %v", h.exec.ran)
 	}
-	for _, ev := range eventsOf(t, &stream) {
-		if ev.GetAborted() != nil {
-			t.Fatalf("the run aborted: %v", ev.GetAborted())
-		}
+}
+
+func TestRunASuiteWhoseDeclarationCannotBeReadFailsAloneAndTheRestRun(t *testing.T) {
+	tests := []struct {
+		name string
+		err  error
+		want string
+	}{
+		{name: "an input the checkout lacks", err: &reuse.MissingInputError{Path: "metaprompt-gone.md", Err: fs.ErrNotExist},
+			want: "webapp could not be planned: reuse: key webapp@file: reuse: input metaprompt-gone.md is declared, but the checkout does not hold it"},
+		{name: "a host fact that cannot be read", err: &reuse.HostFactError{Suite: "webapp", Fact: "clamp", Err: errors.New("no python3")},
+			want: `webapp could not be planned: reuse: key webapp@file: reuse: webapp's host fact "clamp": no python3`},
+		{name: "generated code that cannot be read", err: &reuse.UnreadableBindingError{Path: "proto/gen/ts/x_pb.ts", Err: errors.New("it holds no file descriptor")},
+			want: "webapp could not be planned: reuse: key webapp@file: reuse: the symbols of the generated file proto/gen/ts/x_pb.ts cannot be read: it holds no file descriptor"},
 	}
-	if len(h.exec.ran) != fullRunSize()-1 {
-		t.Fatalf("ran %d units, want every other suite", len(h.exec.ran))
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t, nil, nil)
+			var stream bytes.Buffer
+			h.deps.Events = events.New(&stream, h.deps.Log)
+			h.reuser.suiteDecideErrs = map[string]error{"webapp": fmt.Errorf("reuse: key webapp@file: %w", tt.err)}
+
+			// Act
+			code := h.run(t)
+
+			// Assert
+			if code != 1 {
+				t.Fatalf("exit = %d, want 1", code)
+			}
+			for _, want := range []string{tt.want, "webapp failed after 0.000s with exit code 1"} {
+				if !strings.Contains(h.errOut.String(), want) {
+					t.Errorf("stderr lacks %q:\n%s", want, h.errOut)
+				}
+			}
+			for _, ev := range eventsOf(t, &stream) {
+				if ev.GetAborted() != nil {
+					t.Fatalf("the run aborted: %v", ev.GetAborted())
+				}
+			}
+			if len(h.exec.ran) != fullRunSize()-1 {
+				t.Fatalf("ran %d units, want every other suite", len(h.exec.ran))
+			}
+		})
 	}
 }
 
@@ -1099,8 +1231,8 @@ func withTestTimes(h *harness, target testtimes.Target, err error) *[]pushed {
 		u, berr := build(l, s)
 		for i := range u.Atomic {
 			name := s.Name
-			u.Atomic[i].Tests = func([]byte, bool) ([]testtimes.Test, error) {
-				return []testtimes.Test{{Suite: name, Name: name + ".TestA", Outcome: testtimes.Pass, Seconds: 1}}, nil
+			u.Atomic[i].Tests = func([]byte, bool) ([]unitout.Test, error) {
+				return []unitout.Test{{Suite: name, Name: name + ".TestA", Outcome: unitout.Pass, Seconds: 1}}, nil
 			}
 		}
 		return u, berr
@@ -1182,9 +1314,9 @@ func TestARunToldAMetricsTargetPushesEveryTestAndSuite(t *testing.T) {
 		}
 	}
 	for _, s := range got.Suites {
-		want := testtimes.Pass
+		want := unitout.Pass
 		if s.Name == "ert" {
-			want = testtimes.Fail
+			want = unitout.Fail
 		}
 		if s.Outcome != want {
 			t.Errorf("suite %s pushed %s, want %s", s.Name, s.Outcome, want)
@@ -1232,7 +1364,7 @@ func TestAPushLeavesOutACancelledUnit(t *testing.T) {
 	err := pushTimes(context.Background(), d, results, nil, runTimes{start: at, end: at})
 
 	// Assert
-	if err != nil || len(got.Units) != 1 || got.Units[0].ID != "a" || got.Units[0].Outcome != testtimes.Fail || got.Units[0].Wall != 1 {
+	if err != nil || len(got.Units) != 1 || got.Units[0].ID != "a" || got.Units[0].Outcome != unitout.Fail || got.Units[0].Wall != 1 {
 		t.Fatalf("pushTimes = %v, units %+v; want only the failed unit, with its wall time", err, got.Units)
 	}
 }
@@ -1272,8 +1404,8 @@ func TestAPushReportsTheWholeRunAndEachSuitesUnitsUnderItsBatching(t *testing.T)
 		outcomes    []run.Outcome
 		wantOutcome string
 	}{
-		{name: "every suite passed", outcomes: []run.Outcome{run.Passed, run.Passed}, wantOutcome: testtimes.Pass},
-		{name: "a suite failed", outcomes: []run.Outcome{run.Passed, run.Failed}, wantOutcome: testtimes.Fail},
+		{name: "every suite passed", outcomes: []run.Outcome{run.Passed, run.Passed}, wantOutcome: unitout.Pass},
+		{name: "a suite failed", outcomes: []run.Outcome{run.Passed, run.Failed}, wantOutcome: unitout.Fail},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1472,6 +1604,11 @@ func TestTheRunsEndedEventAgreesWithItsExitStatus(t *testing.T) {
 			wantFailures: []string{"placement: 1 file(s) are read by no suite and listed nowhere (newdir/thing.go); place each in testrun/roster"},
 		},
 		{name: "a targeted run never asks where the checkout's files are placed", unplacedErr: errors.New("go list failed"), selected: harnessSelection(), wantPassed: true},
+		{
+			name:        "a suite whose inputs cannot be derived fails the run once its units ended",
+			unplacedErr: fmt.Errorf("reuse: derive shim's inputs: %w", &reuse.MissingInputError{Path: "bin/gone.sh", Err: fs.ErrNotExist}), wantCode: 1,
+			wantFailures: []string{"placement: which files no suite reads could not be told: reuse: derive shim's inputs: reuse: input bin/gone.sh is declared, but the checkout does not hold it (the roster or an import names a path the tree lacks): file does not exist"},
+		},
 		{
 			name: "passes that cannot be recorded fail the run", recordErr: errors.New("disk full"), wantCode: 1,
 			wantFailures: []string{"recording this run's passes failed: disk full"},
@@ -2159,7 +2296,7 @@ func TestAPushCarriesEachUnitsAdmissionAndTheGovernorsDecisions(t *testing.T) {
 				},
 				IdleCapacity: 3 * time.Second,
 				Decisions: []cores.JournalEntry{{At: start, Kind: cores.EntryDecided, Cause: cores.CauseTick, Took: time.Millisecond, Since: time.Second,
-					Measured: true, HostCores: 6, TestsCores: 4, Limits: "base", TargetCores: 5.6, CeilingCores: 8, Waiting: 1,
+					Measured: true, HostCores: 6, TestsCores: 4, EndedCores: 1.5, Limits: "base", TargetCores: 5.6, CeilingCores: 8, Waiting: 1,
 					HeldUnits: map[string]string{"x": cores.HoldTarget}}},
 			}, nil
 		},
@@ -2192,7 +2329,7 @@ func TestAPushCarriesEachUnitsAdmissionAndTheGovernorsDecisions(t *testing.T) {
 		t.Fatalf("units = %+v; want b's admission alone, and no gap for b", byID)
 	}
 	wantDecision := testtimes.Decision{At: start, Cause: cores.CauseTick, Took: 0.001, Since: 1, HasSince: true, Measured: true,
-		Host: 6, Tests: 4, Other: 2, Limits: "base", Target: 5.6, Ceiling: 8, Waiting: 1, Held: map[string]int{cores.HoldTarget: 1}}
+		Host: 6, Tests: 4, Ended: 1.5, Other: 2, Limits: "base", Target: 5.6, Ceiling: 8, Waiting: 1, Held: map[string]int{cores.HoldTarget: 1}}
 	if got.Run.IdleCapacitySeconds != 3 || len(got.Decisions) != 1 || !reflect.DeepEqual(got.Decisions[0], wantDecision) {
 		t.Fatalf("run %+v, decisions %+v; want 3s of idle capacity and the one decision", got.Run, got.Decisions)
 	}

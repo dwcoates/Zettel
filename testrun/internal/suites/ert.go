@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"zettel/testrun/internal/run"
-	"zettel/testrun/internal/testtimes"
+	"zettel/testrun/internal/unitout"
 	"zettel/testrun/roster"
 )
 
@@ -112,8 +112,8 @@ func ertUnits(l Layout, s roster.Suite) (Units, error) {
 		sp := spec(id, s.Name, lispDir,
 			[]string{"emacs", "-batch", "-Q", "-l", "ert", "-l", driver, "--eval", form},
 			"ZETTEL_ITEST_FAKEDAEMON="+fake)
-		sp.Items = func(out []byte) (map[string]float64, error) { return ParseItemLines(out, items) }
-		sp.Tests = func(out []byte, _ bool) ([]testtimes.Test, error) { return testtimes.ParseERT(s.Name, out) }
+		sp.Items = func(out []byte) (map[string]float64, error) { return unitout.ParseItemLines(out, items) }
+		sp.Tests = func(out []byte, _ bool) ([]unitout.Test, error) { return unitout.ParseERT(s.Name, out) }
 		return sp
 	}
 	chunk := func(id string, items []string) run.Spec { return named(id, items, nil) }

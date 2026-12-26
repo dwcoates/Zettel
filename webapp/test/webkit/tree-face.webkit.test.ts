@@ -12,14 +12,10 @@
  * connector it continues, no line is broken again by the engine or runs past
  * the body, and the text end the renderer records is the one drawn.
  */
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { DrawnLine } from "./tree-face-page";
 import { bundlePage } from "./bundle";
 import { openFeedPage, type FeedPage } from "./feed-page";
-
-const here = path.dirname(fileURLToPath(import.meta.url));
 
 /** A tree whose branches wrap at the bubble's cap, one of them over a child rail. */
 const TREE = [
@@ -45,7 +41,7 @@ describe.each(FACES)("a metaprompt tree in $name, in WebKit", ({ styles, face })
   let bubbleFace: string;
 
   beforeAll(async () => {
-    const script = await bundlePage(path.join(here, "tree-face-page.ts"), "treeFacePage");
+    const script = await bundlePage(new URL("./tree-face-page.ts", import.meta.url), "treeFacePage");
     feed = await openFeedPage({ width: 700, height: 900, styles });
     await feed.page.addScriptTag({ content: script });
     ({ lines, bodyRight, bubbleFace } = await feed.page.evaluate((text) => window.treeFace.measure(text), TREE));
@@ -115,7 +111,7 @@ describe("a metaprompt tree when the feed text scale moves, in WebKit", () => {
   let bodyRight: number;
 
   beforeAll(async () => {
-    const script = await bundlePage(path.join(here, "tree-face-page.ts"), "treeFacePage");
+    const script = await bundlePage(new URL("./tree-face-page.ts", import.meta.url), "treeFacePage");
     feed = await openFeedPage({ width: 700, height: 900 });
     await feed.page.addScriptTag({ content: script });
     await feed.page.evaluate((text) => window.treeFace.measure(text), TREE);
@@ -141,7 +137,7 @@ describe("the feed text zoom gliding over a metaprompt tree, in WebKit", () => {
   let down: { drawn: number; brokenAcross: number }[];
 
   beforeAll(async () => {
-    const script = await bundlePage(path.join(here, "tree-face-page.ts"), "treeFacePage");
+    const script = await bundlePage(new URL("./tree-face-page.ts", import.meta.url), "treeFacePage");
     feed = await openFeedPage({ width: 700, height: 900 });
     await feed.page.addScriptTag({ content: script });
     await feed.page.evaluate((text) => window.treeFace.measure(text), TREE);
