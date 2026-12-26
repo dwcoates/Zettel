@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"sync"
+	"sync/atomic"
 
 	storev1 "zettel/proto/store/v1"
 	"zettel/shim-store/internal/logging"
@@ -658,34 +660,78 @@ func (d *DB) pageLines(ctx context.Context, tx *sql.Tx, agentID string, texts op
 	}
 	defer rows.Close() //nolint:errcheck // the deferred close of a read
 
-	var lines []*storev1.StoreLineAt
+	stored := make([]storedLine, 0, PageSize)
 	more := false
 	for rows.Next() {
-		if len(lines) == PageSize {
+		if len(stored) == PageSize {
 			more = true
 			break
 		}
-		var position int64
-		var frame []byte
+		var row storedLine
 		var atMs, ordinal, recorded sql.NullInt64
-		if err := rows.Scan(&position, &frame, &atMs, &ordinal, &recorded); err != nil {
+		if err := rows.Scan(&row.position, &row.frame, &atMs, &ordinal, &recorded); err != nil {
 			return nil, false, storagef(err, "scanning a page row of book %q", agentID)
 		}
-		place, err := scanPlace(position, atMs, ordinal, recorded)
-		if err != nil {
+		if row.place, err = scanPlace(row.position, atMs, ordinal, recorded); err != nil {
 			return nil, false, err
 		}
-		line, err := decodeLineAt(frame, position, place)
-		if err != nil {
-			return nil, false, err
-		}
-		texts.overlay(position, line)
-		lines = append(lines, line)
+		stored = append(stored, row)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, false, storagef(err, "iterating a page of book %q", agentID)
 	}
+	lines, err := decodeLines(stored)
+	if err != nil {
+		return nil, false, err
+	}
+	for i, line := range lines {
+		texts.overlay(stored[i].position, line)
+	}
 	return lines, more, nil
+}
+
+// storedLine is a page line as its row and its place in the book hold it.
+type storedLine struct {
+	position int64
+	frame    []byte
+	place    servedPlace
+}
+
+// pageDecoders is how many of a page's lines are decoded at once.
+//
+// A PAGE IS DECODED BESIDE ITSELF because its long lines are compressed, and
+// decompressing them one after another took as long again as the whole page did
+// before (STORE.md has the timings). The decoder of the frames works on as many
+// at once by default.
+const pageDecoders = 4
+
+// decodeLines decodes a page's rows, and answers its lines in the rows' order. A
+// page with several rows that cannot be decoded fails on the first of them,
+// whichever was met first.
+func decodeLines(stored []storedLine) ([]*storev1.StoreLineAt, error) {
+	lines, errs := make([]*storev1.StoreLineAt, len(stored)), make([]error, len(stored))
+	var next atomic.Int64
+	work := func() {
+		for i := int(next.Add(1)) - 1; i < len(stored); i = int(next.Add(1)) - 1 {
+			lines[i], errs[i] = decodeLineAt(stored[i].frame, stored[i].position, stored[i].place)
+		}
+	}
+	var beside sync.WaitGroup
+	for range min(pageDecoders, len(stored)) - 1 {
+		beside.Add(1)
+		go func() {
+			defer beside.Done()
+			work()
+		}()
+	}
+	work()
+	beside.Wait()
+	for _, err := range errs {
+		if err != nil {
+			return nil, err
+		}
+	}
+	return lines, nil
 }
 
 // decodeLineAt recovers the served line, at its position and with the turn its
