@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 
@@ -483,6 +484,26 @@ func TestAPromptTriedBeforeStepsInNoMore(t *testing.T) {
 				t.Fatalf("take-backs = %+v, withdrawals = %+v; want neither", h.Verbs.api.takeBacks, h.Verbs.api.withdrawals)
 			}
 		})
+	}
+}
+
+func TestAHeldPromptToADisabledWorkspaceStepsInNowhere(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	record := h.DB.workspaces[testWorkspaceID]
+	at := time.Unix(1, 0)
+	record.DisabledAt = &at
+	h.DB.workspaces[testWorkspaceID] = record
+
+	// Act
+	_, err := submitHeld(h, heldPrompt(h, nil))
+
+	// Assert
+	if !errors.Is(err, promptqueue.ErrWorkspaceDisabled) || h.Prompts.submits != 0 {
+		t.Fatalf("SubmitHeld = %v with %d submissions, want ErrWorkspaceDisabled and none", err, h.Prompts.submits)
+	}
+	if len(h.Verbs.api.takeBacks) != 0 || len(h.Verbs.api.withdrawals) != 0 {
+		t.Fatalf("take-backs = %+v, withdrawals = %+v; want neither", h.Verbs.api.takeBacks, h.Verbs.api.withdrawals)
 	}
 }
 

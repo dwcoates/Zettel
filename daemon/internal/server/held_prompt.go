@@ -19,6 +19,7 @@ import (
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/promptorigin"
+	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/replyquote"
 	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/revision"
@@ -99,6 +100,12 @@ func (s *server) SubmitHeld(ctx context.Context, p heldingress.Prompt) (heldingr
 // submitHeldSaid submits SAID, P's words with what they refer to, to SUBJECT
 // itself.
 func (s *server) submitHeldSaid(ctx context.Context, subject resolved, p heldingress.Prompt, said *conversationv1.UserSaid) (heldingress.Answer, error) {
+	// A DISABLED WORKSPACE REFUSES A PROMPT BEFORE ITS KEY IS CLAIMED
+	// (prompthandler.Handler.Submit), so each of the entry's retries would step
+	// in again. It is refused here first, and steps in once it is taken.
+	if p.Workspace.Disabled() {
+		return heldingress.Answer{}, fmt.Errorf("submit the held prompt to %q: %w", subject.Record.ID, promptqueue.ErrWorkspaceDisabled)
+	}
 	if promptorigin.UserSent(p.Origin) {
 		if err := s.personStepsIn(ctx, subject, p.Key); err != nil {
 			return heldingress.Answer{}, err
