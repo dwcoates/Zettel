@@ -64,6 +64,80 @@ func TestHashFileCachedUsesTheSidecarWhileTheIdentityHolds(t *testing.T) {
 	}
 }
 
+// TestHashFileCachedSharesOneSidecarAmongAFilesLinks pins what a link to a
+// binary costs: nothing, once the file was hashed under any name.
+func TestHashFileCachedSharesOneSidecarAmongAFilesLinks(t *testing.T) {
+	// Arrange: the file's own sidecar carries a hash the bytes do not have.
+	p := writeBinary(t, t.TempDir(), "one build")
+	id, err := identityOf(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	planted := strings.Repeat("ab", 32)
+	if err := os.WriteFile(p+".buildid", []byte(id+" "+planted+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "installed")
+	if err := os.Symlink(p, link); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	got, err := HashFileCached(link)
+
+	// Assert
+	if err != nil || got != planted {
+		t.Fatalf("HashFileCached = %q, %v; want the file's own sidecar's %q", got, err, planted)
+	}
+	if _, err := os.Lstat(link + ".buildid"); !os.IsNotExist(err) {
+		t.Fatalf("a sidecar beside the link = %v, want none", err)
+	}
+}
+
+// TestHashFileCachedWritesNothingIntoAnAppBundle pins that a bundle keeps the
+// seal it was signed with, whether its file is named directly or by a link.
+func TestHashFileCachedWritesNothingIntoAnAppBundle(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		// named answers the path the bundle's file EXE is hashed by.
+		named func(t *testing.T, exe string) string
+	}{
+		{name: "named directly", named: func(_ *testing.T, exe string) string { return exe }},
+		{name: "named by a link outside it", named: func(t *testing.T, exe string) string {
+			link := filepath.Join(t.TempDir(), "installed")
+			if err := os.Symlink(exe, link); err != nil {
+				t.Fatal(err)
+			}
+			return link
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			dir := filepath.Join(t.TempDir(), "Zettel.app", "Contents", "MacOS")
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			exe := writeBinary(t, dir, "one build")
+			path := tc.named(t, exe)
+
+			// Act
+			got, err := HashFileCached(path)
+
+			// Assert
+			if err != nil || got != fileHash(t, exe) {
+				t.Fatalf("HashFileCached = %q, %v; want the file's own hash", got, err)
+			}
+			held, err := os.ReadDir(dir)
+			if err != nil || len(held) != 1 {
+				t.Fatalf("the bundle's directory holds %v (%v), want the executable alone", held, err)
+			}
+			if _, err := os.Lstat(path + ".buildid"); !os.IsNotExist(err) {
+				t.Fatalf("a sidecar beside the name = %v, want none", err)
+			}
+		})
+	}
+}
+
 func TestHashFileCachedRehashesAFileRewrittenInPlace(t *testing.T) {
 	// Arrange
 	p := writeBinary(t, t.TempDir(), "one build")

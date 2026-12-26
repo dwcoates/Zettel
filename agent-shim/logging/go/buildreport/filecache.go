@@ -10,8 +10,8 @@ import (
 )
 
 // HashFileCached answers a file's content hash, as HashFile does, remembering
-// it in a sidecar `<path>.buildid` keyed by the file's identity so an unchanged
-// file is not hashed again.
+// it in a sidecar `<file>.buildid` beside the file PATH names, keyed by the
+// file's identity, so an unchanged file is not hashed again.
 //
 // WHY. Every Go process of Zettel hashes its own binary at every start (the
 // build a deploy compares against). Profiled, the daemon's ~49MB one was 31% of
@@ -31,12 +31,24 @@ import (
 // unreadable or for another identity is ignored and rewritten, and one that
 // cannot be written (a read-only directory) leaves the freshly taken hash
 // standing. Only a failure to hash the file itself is an error.
+//
+// A FILE INSIDE AN APP BUNDLE IS HASHED EVERY TIME: a file added beside it
+// breaks the seal the bundle was signed with.
 func HashFileCached(path string) (string, error) {
 	id, err := identityOf(path)
 	if err != nil {
 		return "", fmt.Errorf("buildreport: identify %s: %w", path, err)
 	}
-	sidecar := path + ".buildid"
+	// THE FILE'S OWN PLACE, past any symbolic link, so every link to one file
+	// shares what was remembered of it.
+	file, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return "", fmt.Errorf("buildreport: find the file %s names: %w", path, err)
+	}
+	if inAppBundle(file) {
+		return HashFile(path)
+	}
+	sidecar := file + ".buildid"
 	if hash, ok := readSidecar(sidecar, id); ok {
 		return hash, nil
 	}
@@ -51,6 +63,16 @@ func HashFileCached(path string) (string, error) {
 		writeSidecar(sidecar, id, hash)
 	}
 	return hash, nil
+}
+
+// inAppBundle reports whether FILE lies inside a macOS app bundle.
+func inAppBundle(file string) bool {
+	for dir := filepath.Dir(file); dir != filepath.Dir(dir); dir = filepath.Dir(dir) {
+		if filepath.Ext(dir) == ".app" {
+			return true
+		}
+	}
+	return false
 }
 
 // readSidecar answers the cached hash when the sidecar names exactly id.
