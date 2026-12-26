@@ -141,6 +141,13 @@ type verbs struct {
 	// A rename's move holds it too (HoldMove): no settle reads a directory
 	// half moved, and a second run of one move finds it done.
 	dirGates keyedmutex.Set[ids.WorkspaceID]
+	// rowDeletions keeps a workspace's row standing while its views are brought
+	// up from it (holdRow): a bring-up holds the read half from its read
+	// of the row to its last install, and every deletion of rows a serving daemon
+	// makes (forgetRepository, purge) holds the write half across the store's
+	// deletion alone. Nothing is waited for under the write half but the store,
+	// and no bring-up nests in another.
+	rowDeletions sync.RWMutex
 	// leftDirs are the gone directories left to another daemon or to a move
 	// (missingdir.go).
 	leftDirs leftDirs

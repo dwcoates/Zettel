@@ -120,7 +120,7 @@ func (v *verbs) purgeHeld(ctx context.Context, log dlog.Logger, record workspace
 	if err := v.deps.Accounts.DeleteProject(ctx, record.Dir); err != nil {
 		return fmt.Errorf("purge %q: delete its transcripts: %w", ws, err)
 	}
-	report, err := v.deps.DB.Forget(ctx, ws)
+	report, err := deleteRows(v, func() (workspacestate.ForgetReport, error) { return v.deps.DB.Forget(ctx, ws) })
 	if err != nil {
 		log.Error(opPurge, "could not forget the workspace's record; its transcripts are deleted, and the purge stays owed", dlog.Context{"cause": err.Error()})
 		return fmt.Errorf("purge %q: forget: %w", ws, err)

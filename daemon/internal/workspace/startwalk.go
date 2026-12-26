@@ -436,10 +436,15 @@ func newStartBindings() *startBindings {
 
 // withDirectories are those of WORKSPACES whose directory stands, the only ones a
 // walk brings up: no row of a finished workspace whose directory is gone is read,
-// so none that cannot be read stops a start that has no use for it. A stat that
-// does not say "not exist" is never read as gone.
+// so none that cannot be read stops a start that has no use for it. One that
+// still owes its worktree is left out too, as the walk passes over it
+// (settleGoneDirectory). A stat that does not say "not exist" is never read as
+// gone.
 func withDirectories(workspaces []workspacestate.Workspace) []workspacestate.Workspace {
 	return slices.DeleteFunc(slices.Clone(workspaces), func(ws workspacestate.Workspace) bool {
+		if ws.WorktreeOwed() {
+			return true
+		}
 		_, err := os.Stat(ws.Dir)
 		return errors.Is(err, fs.ErrNotExist)
 	})

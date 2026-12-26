@@ -74,6 +74,12 @@ type Deps struct {
 	// (rollout's elders-gone signal for a joining successor, at once for a
 	// fresh boot). It is read when Run starts. REQUIRED.
 	Begin func() <-chan struct{}
+	// Made brings up the views of a lead whose worktree was just made and
+	// settled (workspace.Verbs.BringUpMadeLead), before its latch opens, so a
+	// session start finds them. It records its own failures, and one never holds
+	// the latch shut: the lead has its worktree. Its context outlives the
+	// service's own, bounded by Bound (bringUp). REQUIRED.
+	Made func(ctx context.Context, lead ids.WorkspaceID) error
 	// Bound bounds one worktree's git step and one session start's wait for
 	// its lead's worktree: the create's measured worktree bound
 	// (workspace.DefaultWorktreeBound). REQUIRED.
@@ -101,8 +107,8 @@ type Service struct {
 
 // New builds the service. A non-positive bound is a defect, refused loudly.
 func New(deps Deps) (*Service, error) {
-	if deps.DB == nil || deps.Git == nil || deps.Worktrees == nil || deps.Log == nil || deps.Begin == nil || deps.Bound <= 0 {
-		return nil, fmt.Errorf("owedworktrees: a store, git, a worktree maker, a log, a begin latch and a positive bound are required (bound %s)", deps.Bound)
+	if deps.DB == nil || deps.Git == nil || deps.Worktrees == nil || deps.Log == nil || deps.Begin == nil || deps.Made == nil || deps.Bound <= 0 {
+		return nil, fmt.Errorf("owedworktrees: a store, git, a worktree maker, a log, a begin latch, a made hook and a positive bound are required (bound %s)", deps.Bound)
 	}
 	return &Service{deps: deps, clock: clock.System{}, wake: make(chan struct{}, 1), latches: map[ids.WorkspaceID]chan struct{}{}}, nil
 }
@@ -226,8 +232,24 @@ func (s *Service) make(ctx context.Context, lead workspacestate.Workspace, repos
 		log.Error(op, "could not make the worktree a space's lead owes; the lead is failed and is not tried again unasked", dlog.WithCause(fields, cause))
 	} else {
 		log.Info(op, "made the worktree a space's lead owed", fields)
+		s.bringUp(ctx, log, lead.ID, fields)
 	}
 	s.open(lead.ID)
+}
+
+// bringUp brings up the views of LEAD, whose worktree was just made
+// (Deps.Made), bounded.
+//
+// THE DAEMON'S END DOES NOT CUT IT: it is a few reads of the state database and
+// one of git, and the exit joins this service's loop before it closes either.
+// Cut halfway, each read that failed was recorded as an ERROR at an orderly exit
+// (2026-12-26).
+func (s *Service) bringUp(ctx context.Context, log dlog.Logger, lead ids.WorkspaceID, fields dlog.Context) {
+	ctx, cancel := s.clock.WithTimeout(context.WithoutCancel(ctx), s.deps.Bound)
+	defer cancel()
+	if err := s.deps.Made(ctx, lead); err != nil {
+		log.Debug(op, "the made lead's views were not brought up, as their own record says", dlog.WithCause(fields, err))
+	}
 }
 
 // cut makes LEAD's worktree in the repository at REPODIR, resuming a cut an

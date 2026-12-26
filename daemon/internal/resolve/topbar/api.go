@@ -370,8 +370,8 @@ type options struct {
 
 // WithWorkspaceDir sets how the topbar resolves the directory of a workspace
 // it was never bound to: a space's lead whose worktree did not exist at
-// registration or at boot is bound only when its session starts, yet its
-// participant streams open before that (2026-12-06: a row click on
+// registration or at boot is bound once that worktree is made, yet its
+// participant streams may open before that (2026-12-06: a row click on
 // space-one-shots set its participants unbound). The registry answers its
 // directory, and a directory since removed routes its records to the
 // central sink.

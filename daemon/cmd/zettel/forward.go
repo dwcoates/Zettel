@@ -254,6 +254,16 @@ func (f *verbsForwarder) holdDirectory(ctx context.Context, op string, ws ids.Wo
 	return verbs.HoldDirectory(ctx, op, ws)
 }
 
+// bringUpMadeLead brings up the views of a space's lead for the owed worktrees'
+// maker, which is built before the verbs.
+func (f *verbsForwarder) bringUpMadeLead(ctx context.Context, lead ids.WorkspaceID) error {
+	verbs, err := f.bound("a lead's owed worktree was made")
+	if err != nil {
+		return err
+	}
+	return verbs.BringUpMadeLead(ctx, lead)
+}
+
 // answerColdGate is the cold gate's answer for the fleet, built BEFORE the
 // verbs, which own it: the fleet answers a standing gate by compaction through
 // it when remote control is turned on at the gate.

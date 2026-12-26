@@ -490,7 +490,9 @@ type fakeDB struct {
 	// repository after the verb listed it.
 	forgottenRepositories []ids.RepoID
 	forgetRepositoryErr   error
-	lateWorkspaces        []ids.WorkspaceID
+	// onDeleteRows, when set, runs as Forget or ForgetRepository deletes.
+	onDeleteRows   func()
+	lateWorkspaces []ids.WorkspaceID
 	// owedNukes is every nuke OwePurge recorded, in order; oweNukeErr fails it.
 	owedNukes  []ids.WorkspaceID
 	oweNukeErr error
@@ -1092,7 +1094,14 @@ func (d *fakeDB) ReadArrangement(ctx context.Context) (viewstate.Arrangement, er
 		return viewstate.Arrangement{}, err
 	}
 	held := d.heldSpaceLeads()
-	leads := append(held, workspacestatetest.SpaceLeads(append(slices.Clone(workspaces), held...), repositories, d.subsections)...)
+	made := workspacestatetest.SpaceLeads(append(slices.Clone(workspaces), held...), repositories, d.subsections)
+	// A LEAD MADE UP HERE HAS NO ROW TO BRING VIEWS UP FROM, so each owes its
+	// worktree, a repository's lead too, and the roster's walks pass over it.
+	for i := range made {
+		owed := workspacestatetest.LeadWorktreeOwedAt
+		made[i].WorktreeOwedAt = &owed
+	}
+	leads := append(held, made...)
 	arrangement := viewstate.Arrangement{Revision: revision, Workspaces: workspaces, Repositories: repositories, Subsections: d.subsections, SpaceLeads: leads}
 	if d.afterReadArrangement != nil {
 		d.afterReadArrangement()
@@ -2013,6 +2022,9 @@ func (d *fakeDB) Forget(_ context.Context, id ids.WorkspaceID) (workspacestate.F
 	if err := d.forgetErrFor[id]; err != nil {
 		return workspacestate.ForgetReport{}, err
 	}
+	if d.onDeleteRows != nil {
+		d.onDeleteRows()
+	}
 	d.forgotten = append(d.forgotten, id)
 	delete(d.workspaces, id)
 	// THE ROW'S DIRECTORY IS FREE AGAIN, as the store's delete leaves it.
@@ -2032,6 +2044,9 @@ func (d *fakeDB) ForgetRepository(_ context.Context, id ids.RepoID) (workspacest
 	repo, found := workspacestate.RepositoryWithID(d.repositories, id)
 	if !found {
 		return workspacestate.RetireReport{}, fmt.Errorf("fake: repository %s: %w", id, state.ErrNotFound)
+	}
+	if d.onDeleteRows != nil {
+		d.onDeleteRows()
 	}
 	report := workspacestate.RetireReport{RepositoryDir: repo.Dir}
 	for wsID, ws := range d.workspaces {

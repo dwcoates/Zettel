@@ -120,7 +120,10 @@ func walkEachAlone(t *testing.T, v *verbs) {
 	if err != nil {
 		t.Fatalf("read the production standings: %v", err)
 	}
-	for _, ws := range arrangement.Workspaces {
+	for _, ws := range arrangement.RosterWorkspaces() {
+		if ws.WorktreeOwed() {
+			continue
+		}
 		if _, err := os.Stat(ws.Dir); err != nil {
 			continue
 		}
@@ -329,7 +332,8 @@ func TestTheStartReadsByKindNeverByWorkspace(t *testing.T) {
 }
 
 // variedRegistry arranges workspaces whose views differ in everything a walk
-// draws: two repositories, a lead, a thread, a queue bypass held by another, a
+// draws: two repositories, a repository's, a subsection's and the one-shots'
+// leads, a thread, a queue bypass held by another, a
 // login outside the roster, links, remote control and production checks.
 func variedRegistry(t *testing.T, f *fixture) {
 	t.Helper()
@@ -343,6 +347,8 @@ func variedRegistry(t *testing.T, f *fixture) {
 	other := worktreeDir(t)
 	f.db.repositories = append(f.db.repositories, workspacestate.Repository{ID: "repo-2", Dir: other, Name: "second"})
 	f.db.with(workspacestate.Workspace{ID: "second", Kind: workspacestate.WorkspaceKindRepository, Dir: other, Repo: "repo-2", Name: "second"})
+	f.db.with(workspacestate.Workspace{ID: "subsection", Kind: workspacestate.WorkspaceKindRepository, Dir: worktreeDir(t), Repo: "repo-1", Name: "Docs", Leads: workspacestate.SpaceSubsection})
+	f.db.with(workspacestate.Workspace{ID: "one-shots", Kind: workspacestate.WorkspaceKindRepository, Dir: worktreeDir(t), Repo: "repo-1", Name: "One-shots", Leads: workspacestate.SpaceOneShots})
 	f.db.with(workspacestate.Workspace{ID: "thread", Kind: workspacestate.WorkspaceKindThread, Dir: worktreeDir(t), Name: "a thread"})
 
 	f.pullOwners["/config"] = "owner"
@@ -386,7 +392,7 @@ func TestEveryWalkDrawsTheSameViews(t *testing.T) {
 			tc.walk(t, f.mutable(t))
 
 			// Assert.
-			if len(alone.views.Namings) != 5 || !reflect.DeepEqual(drawn.views, alone.views) {
+			if len(alone.views.Namings) != 7 || !reflect.DeepEqual(drawn.views, alone.views) {
 				t.Errorf("drawn = %+v, want %+v", drawn.views, alone.views)
 			}
 			if !reflect.DeepEqual(f.footer.dirs, footerDirs) {
@@ -460,6 +466,179 @@ func TestPublishOpeningViewsBindsOnlyWhatBindViewsDidNot(t *testing.T) {
 			}
 			if got := f.feed.pullTargets["w1"]; got == nil || *got != (pullrefs.Target{Owner: "owner", Repo: "fixture-repo"}) {
 				t.Errorf("pull request target = %v, want the fixture's repository", got)
+			}
+		})
+	}
+}
+
+// TestBringUpMadeLead covers a lead whose owed worktree was just made: its
+// topbar holds the naming and the account it publishes on.
+func TestBringUpMadeLead(t *testing.T) {
+	// Arrange.
+	f := newFixture(t)
+	dir := worktreeDir(t)
+	f.workspace("w1", worktreeDir(t))
+	f.db.with(workspacestate.Workspace{ID: "docs", Kind: workspacestate.WorkspaceKindRepository, Dir: dir, Repo: "repo-1", Name: "Docs", Leads: workspacestate.SpaceSubsection})
+	drawn := drawInto(t, f)
+
+	// Act.
+	err := f.verbs.BringUpMadeLead(context.Background(), "docs")
+
+	// Assert.
+	if err != nil {
+		t.Fatalf("BringUpMadeLead: %v", err)
+	}
+	if _, account := drawn.views.Account["docs"]; !account || drawn.views.Namings["docs"].Name == "" || drawn.views.Dirs["docs"] != dir {
+		t.Fatalf("drawn = %+v, want the lead's directory, naming and account", drawn.views)
+	}
+}
+
+func TestBringUpMadeLeadRecordsALeadItCannotRead(t *testing.T) {
+	// Arrange.
+	f := newFixture(t)
+	drawn := drawInto(t, f)
+	f.db.workspaceErr = errFake
+
+	// Act.
+	err := f.verbs.BringUpMadeLead(context.Background(), "docs")
+
+	// Assert.
+	if !errors.Is(err, errFake) || len(drawn.views.Namings) != 0 {
+		t.Fatalf("BringUpMadeLead = %v drawing %+v, want a failure and nothing drawn", err, drawn.views.Namings)
+	}
+	const message = "could not read the lead whose worktree was just made; its topbar is not drawn"
+	if _, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: opRegister, Message: message}); !ok {
+		t.Fatalf("records = %+v, want the failed read at ERROR", f.log.logger.Records())
+	}
+}
+
+// TestBringUpMadeLeadPassesOverALeadForgottenMeanwhile covers a lead deleted
+// with its repository between its worktree's settle and its bring-up: nothing is
+// drawn, and nothing failed.
+func TestBringUpMadeLeadPassesOverALeadForgottenMeanwhile(t *testing.T) {
+	// Arrange.
+	f := newFixture(t)
+	drawn := drawInto(t, f)
+
+	// Act.
+	err := f.verbs.BringUpMadeLead(context.Background(), "forgotten")
+
+	// Assert.
+	if err != nil || len(drawn.binds) != 0 {
+		t.Fatalf("BringUpMadeLead = %v binding %v, want no failure and nothing bound", err, drawn.binds)
+	}
+	requireRecord(t, f, "info", opRegister, "the workspace was forgotten before its views were brought up; there is nothing to draw")
+	if _, failed := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: dlog.LevelError}); failed {
+		t.Fatalf("records = %+v, want none at ERROR", f.log.logger.Records())
+	}
+}
+
+// TestPublishRegistryPassesOverAWorkspaceForgottenMeanwhile covers one deleted
+// after the walk read the arrangement and before it reached it.
+func TestPublishRegistryPassesOverAWorkspaceForgottenMeanwhile(t *testing.T) {
+	// Arrange.
+	f := newFixture(t)
+	f.workspace("w1", worktreeDir(t))
+	f.workspace("w2", worktreeDir(t))
+	drawn := drawInto(t, f)
+	f.db.afterReadArrangement = func() { delete(f.db.workspaces, "w1") }
+
+	// Act.
+	err := f.verbs.PublishRegistry(context.Background())
+
+	// Assert.
+	if err != nil || drawn.binds["w1"] != 0 || drawn.binds["w2"] != 1 {
+		t.Fatalf("PublishRegistry = %v binding %v, want w2 alone bound", err, drawn.binds)
+	}
+}
+
+func TestPublishRegistryRecordsAWorkspaceItCannotReadAgain(t *testing.T) {
+	// Arrange.
+	f := newFixture(t)
+	f.workspace("w1", worktreeDir(t))
+	drawInto(t, f)
+	f.db.afterReadArrangement = func() { f.db.workspaceErr = errFake }
+
+	// Act.
+	err := f.verbs.PublishRegistry(context.Background())
+
+	// Assert.
+	if !errors.Is(err, errFake) {
+		t.Fatalf("PublishRegistry = %v, want %v", err, errFake)
+	}
+	requireRecord(t, f, "error", opRegister, "could not read the workspace again to bring its views up")
+}
+
+// TestNoRowIsDeletedWhileItsViewsAreBroughtUp pins both halves of
+// verbs.rowDeletions: a deletion cannot begin at any read a bring-up makes, and
+// no bring-up can begin while rows are being deleted.
+func TestNoRowIsDeletedWhileItsViewsAreBroughtUp(t *testing.T) {
+	bringUps := map[string]func(*fixture) error{
+		"a made lead's":      func(f *fixture) error { return f.verbs.BringUpMadeLead(context.Background(), "w1") },
+		"the serving walk's": func(f *fixture) error { return f.verbs.PublishRegistry(context.Background()) },
+	}
+	for name, bringUp := range bringUps {
+		t.Run("bring-up: "+name, func(t *testing.T) {
+			// Arrange.
+			f := newFixture(t)
+			f.workspace("w1", worktreeDir(t))
+			drawInto(t, f)
+			v := f.mutable(t)
+			reads := 0
+			f.db.onWorkspace = func() {
+				reads++
+				if v.rowDeletions.TryLock() {
+					v.rowDeletions.Unlock()
+					t.Error("a deletion could begin while the views were brought up")
+				}
+			}
+
+			// Act.
+			err := bringUp(f)
+
+			// Assert.
+			if err != nil || reads == 0 {
+				t.Fatalf("bring-up = %v over %d reads, want the row read", err, reads)
+			}
+			if !v.rowDeletions.TryLock() {
+				t.Fatal("the row is still held after the bring-up")
+			}
+		})
+	}
+	deletions := map[string]func(*testing.T, *fixture) error{
+		"a repository's forget": func(t *testing.T, f *fixture) error {
+			repo, _ := forgettableRepository(t, f, "repo-a", "", 1)
+			pointGitAt(f, repo.Dir)
+			_, err := f.verbs.ForgetRepository(context.Background(), repoFile(t, repo.Dir))
+			return err
+		},
+		"a purge": func(t *testing.T, f *fixture) error {
+			return purgeOf(f, f.threadToPurge(t))
+		},
+	}
+	for name, deletion := range deletions {
+		t.Run("deletion: "+name, func(t *testing.T) {
+			// Arrange.
+			f := newFixture(t)
+			v := f.mutable(t)
+			deleted := 0
+			f.db.onDeleteRows = func() {
+				deleted++
+				if v.rowDeletions.TryRLock() {
+					v.rowDeletions.RUnlock()
+					t.Error("a bring-up could begin while the rows were deleted")
+				}
+			}
+
+			// Act.
+			err := deletion(t, f)
+
+			// Assert.
+			if err != nil || deleted != 1 {
+				t.Fatalf("deletion = %v, run %d times, want once", err, deleted)
+			}
+			if !v.rowDeletions.TryRLock() {
+				t.Fatal("the rows are still held after the deletion")
 			}
 		})
 	}
@@ -758,8 +937,9 @@ func TestPublishOpeningViewsIsTimedByKindOfRead(t *testing.T) {
 		"arrangement": 1, "stat": 1, "production_standings": 1, "repositories": 1, "install_roster": 1,
 		"sessions": 1, "remote_control": 1, "queue_bypass": 1, "links": 1, "summaries": 1,
 		"account_roster": 1, "default_model": 1, "effort_settings": 1,
-		// The leads are the repository's own and its merge queue's.
-		"lead_directories": 2, "directories": 2, "draw_account": 2, "draw_naming": 2, "draw_links": 2,
+		// Four directories: the two workspaces', and the made-up repository and
+		// merge queue leads', which owe theirs and are brought up no further.
+		"directories": 4, "draw_account": 2, "draw_naming": 2, "draw_links": 2,
 		"read_again": 1, "read_again.workspaces": 1, "read_again.sessions": 1, "read_again.remote_control": 1,
 		"read_again.queue_bypass": 1, "read_again.links": 1, "read_again.summaries": 1,
 	}

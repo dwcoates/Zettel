@@ -433,6 +433,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		Git:       git,
 		Worktrees: worktrees,
 		Begin:     func() <-chan struct{} { return lastDaemon() },
+		Made:      verbsRef.bringUpMadeLead,
 		Bound:     workspace.DefaultWorktreeBound,
 		Log:       p.Surfaces,
 	})

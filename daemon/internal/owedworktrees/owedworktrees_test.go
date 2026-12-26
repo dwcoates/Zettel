@@ -138,6 +138,28 @@ type harness struct {
 	logs *dlog.TestSurfaces
 	// clock is the service's clock, which stands until a test moves it.
 	clock *clocktest.Fake
+	// made is each lead whose views were brought up, madeErr what that answers,
+	// and latchOpen whether a watched latch was open by then.
+	made      []ids.WorkspaceID
+	madeErr   error
+	watched   chan struct{}
+	latchOpen bool
+	// onMade, when set, runs as a lead's views are brought up.
+	onMade func(ctx context.Context)
+}
+
+// bringUp is the harness's Deps.Made.
+func (h *harness) bringUp(ctx context.Context, id ids.WorkspaceID) error {
+	h.made = append(h.made, id)
+	if h.onMade != nil {
+		h.onMade(ctx)
+	}
+	select {
+	case <-h.watched:
+		h.latchOpen = true
+	default:
+	}
+	return h.madeErr
 }
 
 // bound is the bound the harness gives a git step and a start's wait: the
@@ -158,7 +180,7 @@ func newHarness(t *testing.T, answer func(ctx context.Context) error) *harness {
 		logs:  dlog.NewTestSurfaces(),
 		clock: clocktest.NewFake(t, time.Unix(100, 0)),
 	}
-	s, err := New(Deps{DB: h.db, Git: h.git, Worktrees: h.git, Begin: func() <-chan struct{} { return begun }, Bound: bound, Log: h.logs})
+	s, err := New(Deps{DB: h.db, Git: h.git, Worktrees: h.git, Begin: func() <-chan struct{} { return begun }, Made: h.bringUp, Bound: bound, Log: h.logs})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -178,7 +200,7 @@ func succeed(context.Context) error { return nil }
 
 func TestNewRefusesAMissingCollaborator(t *testing.T) {
 	full := func() Deps {
-		return Deps{DB: &fakeDB{}, Git: &fakeGit{}, Worktrees: &fakeGit{}, Begin: func() <-chan struct{} { return begun }, Bound: time.Second, Log: dlog.NewTestSurfaces()}
+		return Deps{DB: &fakeDB{}, Git: &fakeGit{}, Worktrees: &fakeGit{}, Begin: func() <-chan struct{} { return begun }, Made: func(context.Context, ids.WorkspaceID) error { return nil }, Bound: time.Second, Log: dlog.NewTestSurfaces()}
 	}
 	tests := []struct {
 		name  string
@@ -189,6 +211,7 @@ func TestNewRefusesAMissingCollaborator(t *testing.T) {
 		{name: "no worktree maker", strip: func(d *Deps) { d.Worktrees = nil }},
 		{name: "no log", strip: func(d *Deps) { d.Log = nil }},
 		{name: "no begin latch", strip: func(d *Deps) { d.Begin = nil }},
+		{name: "no made hook", strip: func(d *Deps) { d.Made = nil }},
 		{name: "no bound", strip: func(d *Deps) { d.Bound = 0 }},
 	}
 	for _, tt := range tests {
@@ -261,6 +284,68 @@ func TestMakeAllMakesEachOwedWorktreeAndSettlesIt(t *testing.T) {
 	}
 	if _, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: op, Message: "made the worktree a space's lead owed"}); !ok {
 		t.Fatalf("records = %+v, want the made worktree recorded", h.logs.Records())
+	}
+}
+
+// TestMakeAllBringsUpAMadeLeadsViewsBeforeItsLatchOpens covers a made worktree,
+// whose bring-up may fail without holding a session start, and one that could
+// not be made, which has no directory to bring views up in.
+func TestMakeAllBringsUpAMadeLeadsViewsBeforeItsLatchOpens(t *testing.T) {
+	tests := []struct {
+		name    string
+		gitErr  error
+		madeErr error
+		want    []ids.WorkspaceID
+	}{
+		{name: "made", want: []ids.WorkspaceID{lead}},
+		{name: "made, and its views could not be brought up", madeErr: errors.New("database is locked"), want: []ids.WorkspaceID{lead}},
+		{name: "not made", gitErr: errors.New("git refused")},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t, func(context.Context) error { return tt.gitErr })
+			h.madeErr = tt.madeErr
+			h.watched = h.s.latch(lead)
+
+			// Act
+			h.s.makeAll(context.Background())
+
+			// Assert
+			if !slices.Equal(h.made, tt.want) || h.latchOpen {
+				t.Fatalf("brought up %v with the latch open %v, want %v before it opens", h.made, h.latchOpen, tt.want)
+			}
+			select {
+			case <-h.watched:
+			default:
+				t.Fatal("the latch stayed shut")
+			}
+		})
+	}
+}
+
+// TestADaemonsEndDoesNotCutAMadeLeadsBringUp covers the daemon ending while a
+// made lead's views are brought up: the bring-up goes on, under a bound.
+func TestADaemonsEndDoesNotCutAMadeLeadsBringUp(t *testing.T) {
+	// Arrange
+	h := newHarness(t, succeed)
+	ctx, end := context.WithCancel(context.Background())
+	defer end()
+	var cut, overran error
+	h.onMade = func(bringUp context.Context) {
+		end()
+		cut = bringUp.Err()
+		h.clock.Advance(bound)
+		<-bringUp.Done()
+		overran = bringUp.Err()
+	}
+
+	// Act
+	h.s.makeAll(ctx)
+
+	// Assert
+	if len(h.made) != 1 || cut != nil || !errors.Is(overran, context.DeadlineExceeded) {
+		t.Fatalf("brought up %v, cut by %v, ended at its bound by %v; want one bring-up, ended by its bound alone", h.made, cut, overran)
 	}
 }
 
