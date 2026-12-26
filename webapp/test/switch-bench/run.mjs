@@ -4,7 +4,7 @@
 //
 //   node test/switch-bench/run.mjs [--bundle NAME=DIR]... [--repeats N]
 //        [--pages N] [--rows N] [--kinds a,b,c] [--feed FILE]...
-//        [--rounds N] [--dwell S] [--open-delay MS]
+//        [--rounds N] [--dwell S] [--open-delay MS] [--arriving MS]
 //        [--spare] [--spare-idle S]
 //        [--sample-first FILE] [--sample-repeats FILE] [--out FILE]
 //
@@ -26,6 +26,9 @@
 // A --feed is a served feed page (a zettel.v1.GetFeedPageResponse in protojson)
 // shown in place of built rows, one page a file. A page read from a live daemon
 // holds a conversation, so such a file never enters the repository.
+//
+// --arriving runs a turn in every workspace, a push of its response every MS, so
+// a page is switched to with states it has not drawn (src/draw-pace.ts).
 //
 // --sample-first and --sample-repeats write the first page's process through
 // `sample`: from its first load, or across the repeated switches. An
@@ -53,6 +56,7 @@ const { values: args } = parseArgs({
     rounds: { type: "string", default: "3" },
     dwell: { type: "string", default: "1.2" },
     "open-delay": { type: "string", default: "0" },
+    arriving: { type: "string" },
     spare: { type: "boolean", default: false },
     "spare-idle": { type: "string", default: "10" },
     "sample-first": { type: "string", default: "" },
@@ -116,6 +120,7 @@ try {
       rows: Number(args.rows),
       servedPages: Object.fromEntries(feeds.map((feed, i) => [workspaces[i], feed])),
       openDelayMs: Number(args["open-delay"]),
+      arrivingEveryMs: args.arriving === undefined ? undefined : Number(args.arriving),
     });
     const planFile = join(scratch, "plan.json");
     writeFileSync(

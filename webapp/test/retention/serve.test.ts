@@ -1,10 +1,13 @@
 // @vitest-environment jsdom
-import { create } from "@bufbuild/protobuf";
+import { create, toJsonString } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
+import { FeedRowSchema } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import { ClientLogRequestSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_client_log_pb";
 import { readWebappBuild } from "../../src/webapp-build";
 import {
   answerDelayMs,
+  ARRIVING_PUSHES,
+  arrivingPush,
   bundleBuildOf,
   bundleFileFor,
   contentTypeOf,
@@ -65,6 +68,25 @@ describe("retentionFeed", () => {
   it("refuses a feed with no kinds", () => {
     // Act / Assert
     expect(() => retentionFeed("rt1", [], 3)).toThrow(/at least one row kind/);
+  });
+});
+
+describe("arrivingPush", () => {
+  /** The text of the response ROW carries. */
+  const textOf = (push: number): string => toJsonString(FeedRowSchema, create(FeedRowSchema, { row: arrivingPush("rt1", push).row }));
+
+  it("grows one response of the workspace push by push", () => {
+    // Act
+    const [first, later] = [arrivingPush("rt1", 0), arrivingPush("rt1", ARRIVING_PUSHES - 1)];
+    // Assert
+    expect([first.id?.value, later.id?.value]).toEqual(["rt1-live0", "rt1-live0"]);
+    expect(textOf(ARRIVING_PUSHES - 1).length).toBeGreaterThan(textOf(0).length);
+  });
+
+  it("begins the next response once one is written", () => {
+    // Act / Assert
+    expect(arrivingPush("rt1", ARRIVING_PUSHES).id?.value).toBe("rt1-live1");
+    expect(textOf(ARRIVING_PUSHES)).toBe(textOf(0));
   });
 });
 
