@@ -277,7 +277,7 @@ The ties left, each with what cutting it alone would save (`--cut`):
 | `internal/lifecycleconfig` | 0.1 |
 | `internal/chat`, which reads `internal/resolve/viewbind` | under 0.1 |
 
-Two steps below were weighed again the same day and do not go ahead as planned:
+Three steps were weighed again the same day and do not go ahead as planned:
 
 - **Component suites (step 3) are dropped.** `test-tier-moves` left about 45
   integration tests, and the suite costs 52 CPU-seconds a gate (the last four
@@ -290,11 +290,13 @@ Two steps below were weighed again the same day and do not go ahead as planned:
   store would rerun for, so at most half of its 33 to 40 CPU-seconds a commit can
   go. `test-shared-setup` and `test-pruning` are making the same tests cheaper.
   Weigh it again with their result.
-
-What follows is `internal/merge` split into packages of its own (it is edited
-itself on 131 of 390 commits), from the contracts a and d made. The build of the
-test binaries is now the dearest unit of a gate, at 110 CPU-seconds, and the same
-cuts lower what it compiles.
+- **`internal/merge` is not split into packages.** Two types, `orchestrator` and
+  `run`, own 26,000 of its 44,800 lines, and 11 of its 108 files (2,400 lines) use
+  none of its largest types, so a split is a redesign of the queue and not a move
+  of declarations. Its 63 CPU-seconds are spread evenly over 2,247 tests of one
+  harness. It reruns on 59% of commits and is edited itself on a third of them:
+  what is left to gain is a cheaper harness and fewer tests, which
+  `test-shared-setup` and `test-pruning` own.
 
 The steps as first planned, whose content still holds:
 
