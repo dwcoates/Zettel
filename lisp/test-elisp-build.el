@@ -1329,12 +1329,29 @@ Its value and declared default are restored afterwards."
 does."
   (put 'zettel-workspace-test-eb--option 'standard-value (list (list 'quote default))))
 
+(ert-deftest zettel-workspace-test-eb-the-symbols-are-the-prefixed-ones ()
+  "Every interned symbol named `zettel...' is answered once, and no other.
+A user's completion settings change nothing."
+  (let ((completion-ignore-case t)
+        (completion-regexp-list '("nothing-matches-this"))
+        (expected nil))
+    (mapatoms (lambda (symbol)
+                (when (string-prefix-p "zettel" (symbol-name symbol)) (push symbol expected))))
+    (should (equal (sort (zettel-workspace--elisp-symbols) #'string<) (sort expected #'string<)))))
+
+(ert-deftest zettel-workspace-test-eb-the-kinds-are-those-of-the-functions ()
+  "A function and a macro are answered with their kind, a symbol of neither not."
+  (should (equal (zettel-workspace--elisp-function-kinds
+                  '(zettel-workspace-test-eb--with-harness zettel-workspace-test-eb--settle zettel-workspace-test-eb--logs))
+                 '((zettel-workspace-test-eb--settle . function)
+                   (zettel-workspace-test-eb--with-harness . macro)))))
+
 (ert-deftest zettel-workspace-test-eb-defaults-snapshot-holds-each-options-default ()
   "The snapshot holds every Zettel option with its declared default evaluated."
   (zettel-workspace-test-eb--with-harness
     (zettel-workspace-test-eb--with-option "set by hand"
       ;; Act
-      (let ((snapshot (zettel-workspace--elisp-defaults-snapshot)))
+      (let ((snapshot (zettel-workspace--elisp-defaults-snapshot (zettel-workspace--elisp-symbols))))
         ;; Assert
         (should (equal (assq 'zettel-workspace-test-eb--option snapshot)
                        '(zettel-workspace-test-eb--option . "old")))))))
@@ -1343,7 +1360,7 @@ does."
   "An option outside Zettel is never in the snapshot."
   (zettel-workspace-test-eb--with-harness
     ;; Act
-    (let ((snapshot (zettel-workspace--elisp-defaults-snapshot)))
+    (let ((snapshot (zettel-workspace--elisp-defaults-snapshot (zettel-workspace--elisp-symbols))))
       ;; Assert
       (should (and (custom-variable-p 'fill-column) (null (assq 'fill-column snapshot)))))))
 
