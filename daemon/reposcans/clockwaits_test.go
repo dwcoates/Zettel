@@ -72,13 +72,13 @@ var ownWaits = map[string]excuse{
 // ownPolls are the test files, or with a trailing slash the directories, that
 // still poll, each with the names it polls by and why no event ends its wait.
 var ownPolls = map[string]excuse{
-	"agent-shim/claude/shim-sidecar/integration/":       {names: []string{"time.NewTicker"}, why: "its polls go with the tests the tier moves delete (docs/optimization/tier-moves/STAY.tsv)"},
 	"agent-shim/logging/go/clock/system_test.go":        {names: []string{"time.NewTicker"}, why: "holds the shared clock's ticker to time.NewTicker itself"},
 	"agent-shim/shim-store/integration/helpers_test.go": {names: []string{"time.NewTicker"}, why: "reads a live store's CPU against its failure bound, and the kernel raises no event for CPU spent"},
 	"daemon/integration/grantedclock/beat.go":           {names: []string{"time.NewTicker"}, why: "the granted clock itself, a reading of the kernel's CPU accounting, which raises no event as it grows"},
 	"daemon/integration/harness/daemon.go":              {names: []string{"runtime.Gosched"}, why: "an exited process leaves the kernel's listing with no event"},
 	"daemon/integration/harness/procstate.go":           {names: []string{"time.NewTicker"}, why: "a stop taking hold of every thread raises no event"},
 	"daemon/integration/harness/proctable_darwin.go":    {names: []string{"time.NewTicker"}, why: "a process stopped before its exec ends raises no event, and its argv is unreadable until then"},
+	"daemon/internal/wsm/passstore_test.go":             {names: []string{"runtime.Gosched"}, why: "a semaphore tells nobody that a caller has joined its queue"},
 }
 
 // testSupport are the directories of code only tests run, beside every _test.go
