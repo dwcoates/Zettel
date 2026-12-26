@@ -27,8 +27,8 @@ func TestEverySpaceFoldReadsItsScopeFromSpaceFoldOf(t *testing.T) {
 			if !strings.Contains(string(src), "wsm.SpaceFoldOf(") {
 				t.Fatalf("%s reads no space's fold through wsm.SpaceFoldOf", file)
 			}
-			for _, byHand := range []string{"wsm.RepositoryMembers(", "wsm.SubsectionMembers(", "wsm.DescendantMembers("} {
-				if strings.Contains(string(src), byHand) {
+			for _, byHand := range []string{"RepositoryMembers(", "SubsectionMembers(", "DescendantMembers("} {
+				if storeName(byHand).Match(src) {
 					t.Fatalf("%s maps a space's members by hand (%s)", file, byHand)
 				}
 			}

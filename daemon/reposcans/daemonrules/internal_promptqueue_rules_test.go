@@ -643,7 +643,7 @@ func TestEveryJoinIsSentBySendJoinLocked(t *testing.T) {
 func TestNoSiteHandRollsTheStandingSessionHoldTest(t *testing.T) {
 	sourcescan.InPackage(t, internalPromptqueueDir)
 	// Arrange
-	handRolled := regexp.MustCompile(`Tombstone\s*[!=]=\s*nil\s*(&&|\|\|)\s*\w+\.Hold\s*[!=]=\s*nil\s*(&&|\|\|)\s*\*\w+\.Hold\s*[!=]=\s*wsm\.HoldReconnect`)
+	handRolled := regexp.MustCompile(`Tombstone\s*[!=]=\s*nil\s*(&&|\|\|)\s*\w+\.Hold\s*[!=]=\s*nil\s*(&&|\|\|)\s*\*\w+\.Hold\s*[!=]=\s*\w+\.HoldReconnect`)
 	const definition = "return h.Tombstone == nil && h.Hold != nil && waitsOnSession(*h.Hold)"
 	definitions := 0
 	for _, file := range sourcescan.Production(t, internalPromptqueueDir) {

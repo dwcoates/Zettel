@@ -245,7 +245,7 @@ func TestTallyLogSitesAddsAChunkAndMovesItsCursor(t *testing.T) {
 			name:        "a first chunk adds its row and moves the cursor to its end",
 			chunks:      []LogSiteChunk{{File: "f", Path: "/l/a.log", From: 0, To: 10, Counts: []LogSiteCount{logSiteCount(deploy, "aaaaaaaaaaaa", "info", early, "said x")}}},
 			wantApplied: []bool{true},
-			wantRows:    []LogSiteRow{{logSiteCount(deploy, "aaaaaaaaaaaa", "info", early, "said x")}},
+			wantRows:    []LogSiteRow{{LogSiteCount: logSiteCount(deploy, "aaaaaaaaaaaa", "info", early, "said x")}},
 			wantOffset:  10,
 		},
 		{
@@ -258,7 +258,7 @@ func TestTallyLogSitesAddsAChunkAndMovesItsCursor(t *testing.T) {
 			wantRows: func() []LogSiteRow {
 				n := logSiteCount(deploy, "aaaaaaaaaaaa", "info", late, "said y")
 				n.Count, n.FirstSeen = 2, early
-				return []LogSiteRow{{n}}
+				return []LogSiteRow{{LogSiteCount: n}}
 			}(),
 			wantOffset: 20,
 		},
@@ -272,7 +272,7 @@ func TestTallyLogSitesAddsAChunkAndMovesItsCursor(t *testing.T) {
 			wantRows: func() []LogSiteRow {
 				n := logSiteCount(deploy, "aaaaaaaaaaaa", "info", late, "said y")
 				n.Count, n.FirstSeen = 2, early
-				return []LogSiteRow{{n}}
+				return []LogSiteRow{{LogSiteCount: n}}
 			}(),
 			wantOffset: 10,
 		},
@@ -283,7 +283,7 @@ func TestTallyLogSitesAddsAChunkAndMovesItsCursor(t *testing.T) {
 				{File: "f", Path: "/l/a.log", From: 0, To: 10, Counts: []LogSiteCount{logSiteCount(deploy, "aaaaaaaaaaaa", "info", early, "said x")}},
 			},
 			wantApplied: []bool{true, false},
-			wantRows:    []LogSiteRow{{logSiteCount(deploy, "aaaaaaaaaaaa", "info", early, "said x")}},
+			wantRows:    []LogSiteRow{{LogSiteCount: logSiteCount(deploy, "aaaaaaaaaaaa", "info", early, "said x")}},
 			wantOffset:  10,
 		},
 	}

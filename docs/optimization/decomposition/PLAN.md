@@ -89,6 +89,9 @@ Rules of the design:
 - A contract package, rows included, imports the foundation and other contracts
   only, and does no I/O. `daemon/components.json` lists the contracts, and a rule
   test holds both.
+- Reading a row that an older build stored in a shape since retired stays with the
+  store, and so does the form a row is stored in. Carrying one forward can need
+  the code that draws it, which no contract may import.
 - No contract imports generated Connect code, which `test-builds` measured at 70
   to 160 MB of archive for about 12 MB of code. It reaches the components through
   about ten client packages (`shimclient`, `learnclient`, `rollout` and others),

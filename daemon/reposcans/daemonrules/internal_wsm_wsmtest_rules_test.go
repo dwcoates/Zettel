@@ -17,6 +17,7 @@ import (
 // hand-rolls a divergent lead of its own: the store always holds every
 // space's lead (wsm's spaces.go), and the fixtures hold it the one way.
 func TestEveryFakeStoreCompletesItsLeadsThroughWsmtest(t *testing.T) {
+	repositoryLead := regexp.MustCompile(`Leads: ` + storeName("SpaceRepository, ChildrenFolded").String())
 	root := sourcescan.DaemonRoot(t)
 	for _, file := range []string{"internal/workspace/fakes_test.go", "internal/server/fakes_test.go", "internal/resolve/sidebar/helpers_test.go", "internal/bringup/visible_test.go"} {
 		t.Run(filepath.Dir(file), func(t *testing.T) {
@@ -30,7 +31,7 @@ func TestEveryFakeStoreCompletesItsLeadsThroughWsmtest(t *testing.T) {
 			if !strings.Contains(string(src), "wsmtest.SpaceLeads(") {
 				t.Fatalf("%s completes no lead through wsmtest.SpaceLeads", file)
 			}
-			if strings.Contains(string(src), "Leads: wsm.SpaceRepository, ChildrenFolded") {
+			if repositoryLead.Match(src) {
 				t.Fatalf("%s builds a repository lead of its own", file)
 			}
 		})
