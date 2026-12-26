@@ -32,7 +32,6 @@ import (
 	"fmt"
 	"net/url"
 	"os"
-	"path/filepath"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -219,9 +218,6 @@ func requireOpenSubscriber(ctx context.Context, tx *sql.Tx, ws WorkspaceID, life
 	}
 	return nil
 }
-
-// stateDir is where the file lives, for the temporary build (create.go).
-func stateDir(path string) string { return filepath.Dir(path) }
 
 // dropDeadInTx deletes SUBSCRIBER's rows of TABLE that WHERE (over ARGS)
 // selects and that belong to a life other than LIFE, the subscriber's current

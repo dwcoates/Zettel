@@ -168,7 +168,7 @@ func TestAFreshFileIsBuiltWholeAndLeavesNothingHalfBuilt(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, e := range entries {
-		if strings.Contains(e.Name(), ".building-") {
+		if strings.Contains(e.Name(), ".building") {
 			t.Fatalf("the state directory holds %q, a leftover of the build", e.Name())
 		}
 	}

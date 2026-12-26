@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -19,6 +20,7 @@ import (
 	"zettel/daemon/internal/dirpath"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/lastdaemon"
+	"zettel/daemon/internal/sqlfile"
 	"zettel/daemon/internal/sqlrows"
 	"zettel/daemon/internal/tempdirs"
 	"zettel/logging/logsite"
@@ -259,11 +261,38 @@ func Open(ctx context.Context, path string, opts ...Option) (DB, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, fmt.Errorf("wsm: create db dir for %q: %w", path, err)
 	}
+	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
+		if err := createFile(ctx, path, opts); err != nil {
+			return nil, err
+		}
+	} else if err != nil {
+		return nil, fmt.Errorf("wsm: stat %q: %w", path, err)
+	}
 	s, err := openStore(ctx, path, writingDSN(path, opts), false, opts)
 	if err != nil {
 		return nil, err
 	}
 	return s.finishWritingOpen(ctx, nil)
+}
+
+// createFile makes the state database at PATH, whole (sqlfile.CreateWhole), so
+// a process that waits for the file, as the Watcher service does, never finds
+// it without its tables.
+func createFile(ctx context.Context, path string, opts []Option) error {
+	s := resolveOptions(opts)
+	s.path = path
+	if s.log == nil {
+		s.log = dlog.Nowhere()
+	}
+	pragmas := ""
+	if s.unsynced {
+		pragmas = unsyncedPragma
+	}
+	if err := sqlfile.CreateWhole(ctx, path, pragmas, s.createSchema); err != nil {
+		return fmt.Errorf("wsm: create %q: %w", path, err)
+	}
+	s.log.Info("daemon.wsm.open", "created a fresh state database", dlog.Context{"path": path, "layout": LayoutVersion})
+	return nil
 }
 
 // writingPragmas are the pragmas of every WRITING connection on the file.
@@ -538,10 +567,10 @@ func (s *store) ensureLayout(ctx context.Context) (copied string, err error) {
 		return "", fmt.Errorf("wsm: probe layout table in %q: %w", s.path, err)
 	}
 	if count == 0 {
-		if err := s.createSchema(ctx); err != nil {
+		if err := s.createSchema(ctx, s.db()); err != nil {
 			return "", err
 		}
-		s.log.Info("daemon.wsm.open", "created a fresh state database", dlog.Context{"path": s.path, "layout": LayoutVersion})
+		s.log.Info("daemon.wsm.open", "gave a database file that held no tables the schema", dlog.Context{"path": s.path, "layout": LayoutVersion})
 		return "", nil
 	}
 	stamp, err := s.layoutStamp(ctx)
@@ -603,12 +632,12 @@ func (s *store) refuseLayout(version int, reason string) error {
 	return refusal
 }
 
-// createSchema writes the whole schema (freshSchema) and the layout stamp in
+// createSchema writes the whole schema (freshSchema) and the layout stamp to DB in
 // ONE transaction, so a crash mid-create can never leave a half-schema file that
 // the next open would read as a valid store. The stamp states this daemon alone
 // on the file (alone.go), since no older build has ever read a file just made.
-func (s *store) createSchema(ctx context.Context) error {
-	tx, err := s.db().BeginTx(ctx, nil)
+func (s *store) createSchema(ctx context.Context, db *sql.DB) error {
+	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("wsm: begin schema creation on %q: %w", s.path, err)
 	}

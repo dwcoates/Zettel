@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -431,6 +432,71 @@ func TestOpenCreatesTheSchemaOnAFreshFile(t *testing.T) {
 	}
 	if !loggedOperation(log, "daemon.wsm.open", "info") {
 		t.Fatalf("a fresh database's creation was not logged: %v", log.Records())
+	}
+}
+
+// TestOpenMakesAFreshFileWhole pins that a fresh file is made through
+// sqlfile.CreateWhole, whose own tests hold that nothing stands at the path
+// before the tables do: only it clears a half-made build.
+func TestOpenMakesAFreshFileWhole(t *testing.T) {
+	// Arrange
+	dir := t.TempDir()
+	path := filepath.Join(dir, "wsm.db")
+	halfMade := filepath.Join(dir, ".wsm.db.building")
+	if err := os.WriteFile(halfMade, []byte("left behind"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	db, err := Open(context.Background(), path)
+
+	// Assert
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer db.Close()
+	if _, err := os.Stat(halfMade); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("the half-made build stands (%v); want it cleared", err)
+	}
+}
+
+func TestOpenGivesAnEmptyFileTheSchema(t *testing.T) {
+	// Arrange
+	path, log := filepath.Join(t.TempDir(), "wsm.db"), dlog.NewTestLogger()
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	db, err := Open(context.Background(), path, WithLogger(log))
+
+	// Assert
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer db.Close()
+	if got := scalar[int](t, db.(*store), `SELECT version FROM layout WHERE id = 1`); got != LayoutVersion || !loggedOperation(log, "daemon.wsm.open", "info") {
+		t.Fatalf("layout version = %d with records %v, want %d and the schema's record", got, log.Records(), LayoutVersion)
+	}
+}
+
+func TestOpenNamesAFreshFileItCannotMake(t *testing.T) {
+	// Arrange: the name the build goes to is a directory that cannot be cleared.
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, ".wsm.db.building", "entry"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "wsm.db")
+
+	// Act
+	_, err := Open(context.Background(), path)
+
+	// Assert
+	if err == nil || !strings.Contains(err.Error(), "wsm: create") {
+		t.Fatalf("Open = %v, want the file it could not make named", err)
+	}
+	if _, serr := os.Stat(path); !errors.Is(serr, fs.ErrNotExist) {
+		t.Fatalf("a file stands at the path (%v) after a create that failed", serr)
 	}
 }
 
