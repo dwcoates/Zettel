@@ -36,6 +36,7 @@ import { readWebappBuild } from "./webapp-build.js";
 import { logBootTiming } from "./boot-timing.js";
 import { installGateDock, setGateDockAdmitted, setGateDockSlot } from "./feed/gate-dock.js";
 import { pageSidebarOffset } from "./host/sidebar-offset.js";
+import { awaitAssignment, type SpareAssignment } from "./host/spare.js";
 import { pageKeptLayers } from "./host/kept-layers.js";
 import { installPopupLayer, SIDEBAR_DISMISS_KEY_CAUSE } from "./host/sidebar-popups.js";
 import { pagePopupRelay } from "./host/sidebar-popup-relay.js";
@@ -55,6 +56,7 @@ import { mountFeed } from "./feed/feed.js";
 import { mountChat } from "./chat/chat.js";
 import { landChatAtEnd } from "./scroll.js";
 import { mountFooter } from "./footer/footer.js";
+import { createOpenPanel, type OpenPanel } from "./footer/open-panel.js";
 import { installHoverStamp } from "./feed/hover-stamp.js";
 import { mountMarginStamp } from "./feed/margin-stamp.js";
 import { pageFocusLeft } from "./focus-left.js";
@@ -107,7 +109,7 @@ import { createFirstTextTiming, installFirstTextTiming } from "./first-text.js";
 import { createPromptEcho, installPromptEcho } from "./prompt-echo.js";
 import { createPageSeen } from "./page-seen.js";
 import { createAppContext, type AppContext } from "./rpc/context.js";
-import { isHostAddress, isSidebarAddress, pageAddress } from "./rpc/page-address.js";
+import { isHostAddress, isSidebarAddress, isSpareAddress, pageAddress } from "./rpc/page-address.js";
 import { bootWebhostDocument } from "./host/boot.js";
 import { workspaceRef } from "./rpc/workspace-ref.js";
 import type { SubmitPromptCommandPanel } from "../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
@@ -120,7 +122,12 @@ import { recordedBeforeThrown } from "./uncaught-errors.js";
 
 const log = createLogger("webapp.main");
 
-export async function boot(): Promise<void> {
+/**
+ * Boot the page as the workspace its address names. SPARE is how it came by
+ * that address when it was the spare page (host/spare.ts); undefined for a page
+ * loaded at it.
+ */
+export async function boot(spare?: SpareAssignment): Promise<void> {
   let failures: LocalFailures | null = null;
   // HOISTED SO A FAILED BOOT CAN STOP DIALING. The page's one stream is opened
   // by `createAppContext`, which is several steps ABOVE `adoptAtBoot` — so a
@@ -279,7 +286,7 @@ export async function boot(): Promise<void> {
       latencies.record(kind, seconds);
     }));
     if (pagePresence().embedded) {
-      stopAtPageTeardown(watchSwitchLatency(pagePresence(), latencyEnv, (kind, seconds) => latencies.record(kind, seconds)));
+      stopAtPageTeardown(watchSwitchLatency(pagePresence(), latencyEnv, (kind, seconds) => latencies.record(kind, seconds), spare !== undefined));
       stopAtPageTeardown(watchReloadBlank(pagePresence(), latencyEnv, (kind, seconds) => latencies.record(kind, seconds)));
       stopAtPageTeardown(watchViewedDowntime(pagePresence(), latencyEnv, (kind, seconds) => latencies.record(kind, seconds)));
     }
@@ -300,7 +307,7 @@ export async function boot(): Promise<void> {
     stopAtPageTeardown(installFirstTextTiming(
       createFirstTextTiming(pagePresence(), latencyEnv.wallNow, (kind, seconds) => latencies.record(kind, seconds)),
     ));
-    logBootTiming();
+    logBootTiming(spare?.atMs);
     log.info("the webapp booted", {
       operation: "main.boot",
       context: {
@@ -321,6 +328,13 @@ export async function boot(): Promise<void> {
     start.leave();
     const adopted = await adoptAtBoot(ctx);
     start.enter("mount");
+    // A SPARE PAGE HAS NO CHOICE OF ITS OWN TO GO ON WITH: it stands at a host
+    // name no page of this workspace had. Emacs hands one only to a workspace
+    // whose choice the daemon was told (HostWorkspace.spare_page_allowed).
+    if (spare !== undefined && adopted.footerPanel === "never-told") {
+      throw new Error("a spare page was handed a workspace whose footer panel the daemon was never told");
+    }
+    const openPanel = createOpenPanel(ctx, adopted.footerPanel);
 
     // THE LIFECYCLE COMES NEXT, BEFORE ANY VIEW. `transferring_away` is the
     // `transferred` push arriving as an ANSWER, and it can come back at the
@@ -343,7 +357,7 @@ export async function boot(): Promise<void> {
     const workspaceMove = createWorkspaceMove();
     // THE DAEMON RESTART IN PLAY, held the same way (footer/restart-line.ts).
     const restart = createRestartStanding();
-    startLifecycle(ctx, { restart, deployPulseHost: shell.sidebar, newsDigest, reveals, promptEcho, workspaceMove });
+    startLifecycle(ctx, { restart, deployPulseHost: shell.sidebar, newsDigest, reveals, promptEcho, workspaceMove, openPanel });
 
     // The dev-mode composer is the only shell element the boot itself reveals;
     // production runs composer-less, so the host ships hidden.
@@ -476,7 +490,7 @@ export async function boot(): Promise<void> {
       shell.footer.hidden = true;
       log.info("a chat thread's page mounts no footer", { operation: "main.thread-no-footer" });
     } else {
-      mountWorkspaceFooter(shell, ctx, workspaceFeed, gate, editorNotices, workspaceMove, restart);
+      mountWorkspaceFooter(shell, ctx, workspaceFeed, gate, editorNotices, workspaceMove, restart, openPanel);
       // A WORKSPACE'S NAME IN A RESPONSE'S TREE SWITCHES TO IT
       // (feed/workspace-mentions.ts): the daemon serves the names, a push
       // draws again the bubbles whose links it changes, and a click selects.
@@ -516,6 +530,7 @@ function mountWorkspaceFooter(
   editorNotices: EditorNotices,
   workspaceMove: WorkspaceMove,
   restart: RestartStanding,
+  openPanel: OpenPanel,
 ): void {
   const footer = mountFooter(shell.footer, ctx, {
     selectDetachedWork: (id) => feed.selectDetachedWork(id),
@@ -523,6 +538,7 @@ function mountWorkspaceFooter(
     editorNotices,
     workspaceMove,
     restart,
+    openPanel,
   });
   // A HOVERED RESPONSE'S USAGE IS READ IN THE FOOTER (owner request,
   // 2026-10-25): the bubble draws no figure of its own, and the footer's
@@ -618,8 +634,10 @@ function reportBootFailure(err: unknown, failures: LocalFailures | null): void {
 // THE SIDEBAR PAGE, `?sidebar=1` (src/host/sidebar-page.ts), is reached the
 // same way: the rail in Emacs's second web view.
 // Each installs its logger before that import (src/host/boot.ts).
+// THE SPARE PAGE, `?spare=1` (src/host/spare.ts), is a workspace page with its
+// boot held back: this bundle has run by the time Emacs says whose it is.
 //
-// EVERY ONE OF THE THREE FREES WHAT IT REDRAWS OVER, which must be in place
+// EVERY ONE OF THEM FREES WHAT IT REDRAWS OVER, which must be in place
 // before anything draws (src/removed-children.ts).
 releaseRemovedChildren(window);
 const started = isHostAddress(window.location.search)
@@ -638,10 +656,12 @@ const started = isHostAddress(window.location.search)
         () => import("./host/sidebar-page.js"),
         (sidebar, runtime) => sidebar.startSidebarPage(document, window, { runtime }),
       )
-    : boot();
+    : isSpareAddress(window.location.search)
+      ? awaitAssignment(window).then(boot)
+      : boot();
 started.catch((err: unknown) => {
   queueMicrotask(() => {
-    // Each of the three recorded its own failure, so the window's listener
+    // Each of them recorded its own failure, so the window's listener
     // (uncaught-errors.ts) does not record it again.
     recordedBeforeThrown(err);
     throw err;

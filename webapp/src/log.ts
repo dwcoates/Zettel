@@ -84,7 +84,7 @@ export interface RuntimeLogContext {
   claude_session_id?: string;
   connection_id?: string;
   request_id?: string;
-  /** Which of Emacs's two web views wrote the record (host/document.ts); absent in a workspace page. */
+  /** Which of Emacs's two web views wrote the record (host/document.ts), or the waiting spare page (host/spare.ts); absent in a workspace page. */
   webhost_document?: string;
 }
 

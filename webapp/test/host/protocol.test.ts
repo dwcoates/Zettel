@@ -2,7 +2,7 @@
 // See src/host/protocol.ts.
 import { describe, expect, it } from "vitest";
 
-import { HOST_CHANNEL, onHostChannel, parseHostToPage, parsePageToHost } from "../../src/host/protocol.js";
+import { HOST_CHANNEL, onHostChannel, parseAssign, parseHostToPage, parsePageToHost } from "../../src/host/protocol.js";
 
 describe("parseHostToPage", () => {
   it.each([
@@ -58,6 +58,7 @@ describe("parseHostToPage", () => {
     ["another channel", { channel: "other", kind: "presence", shown: true }],
     ["a non-object", "presence"],
     ["null", null],
+    ["an assign, which only a waiting spare page takes", { channel: HOST_CHANNEL, kind: "assign", query: "?workspace=w" }],
     ["an unknown kind", { channel: HOST_CHANNEL, kind: "teleport" }],
     ["presence without a boolean", { channel: HOST_CHANNEL, kind: "presence", shown: "yes" }],
     ["quiet without a boolean", { channel: HOST_CHANNEL, kind: "quiet", quiet: 1 }],
@@ -97,8 +98,27 @@ describe("parseHostToPage", () => {
   });
 });
 
+describe("parseAssign", () => {
+  it("reads an assignment", () => {
+    const data = { channel: HOST_CHANNEL, kind: "assign", query: "?workspace=ws-1&dir=%2Fw" };
+    expect(parseAssign(data)).toEqual(data);
+  });
+
+  it.each([
+    ["another channel", { channel: "other", kind: "assign", query: "?workspace=ws-1" }],
+    ["another kind", { channel: HOST_CHANNEL, kind: "quiet", quiet: true }],
+    ["a query that is no address's", { channel: HOST_CHANNEL, kind: "assign", query: "workspace=ws-1" }],
+    ["no query", { channel: HOST_CHANNEL, kind: "assign" }],
+    ["null", null],
+  ])("refuses %s", (_name, data) => {
+    expect(parseAssign(data)).toBeNull();
+  });
+});
+
 describe("parsePageToHost", () => {
   it.each([
+    ["spareReady", { channel: HOST_CHANNEL, kind: "spareReady" }],
+    ["spareLost", { channel: HOST_CHANNEL, kind: "spareLost", cause: "its stream ended" }],
     ["hello", { channel: HOST_CHANNEL, kind: "hello" }],
     ["drawn page", { channel: HOST_CHANNEL, kind: "drawn", what: "page" }],
     ["drawn refused", { channel: HOST_CHANNEL, kind: "drawn", what: "refused" }],
@@ -119,6 +139,8 @@ describe("parsePageToHost", () => {
   it.each([
     ["another channel", { channel: "other", kind: "hello" }],
     ["an unknown kind", { channel: HOST_CHANNEL, kind: "wave" }],
+    ["a spareLost with no cause", { channel: HOST_CHANNEL, kind: "spareLost" }],
+    ["a spareLost of an empty cause", { channel: HOST_CHANNEL, kind: "spareLost", cause: "" }],
     ["a drawn of an unknown sort", { channel: HOST_CHANNEL, kind: "drawn", what: "half" }],
     ["a painted without an instant", { channel: HOST_CHANNEL, kind: "painted" }],
     ["a painted at a fraction of a millisecond", { channel: HOST_CHANNEL, kind: "painted", atMs: 1.5 }],

@@ -104,8 +104,8 @@ export function createDaemonTransport(base: string | DaemonOrigin, opts: DaemonT
   });
 }
 
-/** Which document a page transport serves: a workspace page, or the webhost. */
-export type PageClient = "page" | "webhost";
+/** Which document a page transport serves: a workspace page, the spare page that waits to be one, or the webhost. */
+export type PageClient = "page" | "spare" | "webhost";
 
 /**
  * THE TRANSPORT OF A DOCUMENT the daemon serves: every request aborted at the

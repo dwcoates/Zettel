@@ -91,6 +91,7 @@ import { msOf, requireCase, requireMessage, unreachableArm, unreachablePushArm }
 import type { RevealRelay } from "./reveal-relay.js";
 import type { PromptEcho } from "../prompt-echo.js";
 import type { WorkspaceMove } from "../footer/moved.js";
+import { keptPanel, type KeptPanel, type OpenPanel } from "../footer/open-panel.js";
 import type { RestartLine, RestartStanding } from "../footer/restart-line.js";
 import { watchStream } from "../rpc/streams.js";
 import { callUnary } from "../rpc/unary.js";
@@ -120,6 +121,8 @@ export interface LifecycleDeps {
   deployPulseHost: HTMLElement;
   /** Where a move to another webapp build is drawn: the footer's activity line. */
   workspaceMove: Pick<WorkspaceMove, "moved">;
+  /** The reader's open footer panel, which the daemon a move lands on keeps next. */
+  openPanel: Pick<OpenPanel, "settle">;
 }
 
 /** The adoption retry shape, injected by tests running on fake timers. */
@@ -219,10 +222,11 @@ export function startLifecycle(ctx: AppContext, deps: LifecycleDeps): Handle {
     // out at once.
     ctx.holdForAdoption();
     void adoptInPlace(ctx, webappBuild).then(
-      (outcome) => {
+      (adopted) => {
         moving = false;
         ctx.adoptionSettled();
-        if (outcome === "rehomed") {
+        if (adopted.moved === "rehomed") {
+          deps.openPanel.settle(adopted.footerPanel);
           log.info("the workspace is adopted where it is served now; this page keeps its streams until its daemon hands them on", {
             operation: "lifecycle.adopted-in-place",
             context: { address },
@@ -688,13 +692,13 @@ async function adopt(
     }
     const result = requireCase(response.result, "AdoptWebWorkspaceResponse.result");
     if (result.case === "success") {
-      const page = webPage(result.value.page, "AdoptWebWorkspaceSuccess.page");
+      const named = namedPage(result.value.page, "AdoptWebWorkspaceSuccess.page");
       const webappBuild = result.value.webappBuild;
       if (webappBuild === "") {
         throw new MalformedView("AdoptWebWorkspaceSuccess.webapp_build", "REQUIRED and empty");
       }
-      log.info("this workspace was adopted", { operation: "lifecycle.adopted", context: { page, webapp_build: webappBuild } });
-      return { outcome: "adopted", page, webappBuild };
+      log.info("this workspace was adopted", { operation: "lifecycle.adopted", context: { page: named.page, webapp_build: webappBuild } });
+      return { outcome: "adopted", webappBuild, ...named };
     }
     if (result.case !== "error") {
       const other: { case: string } = result;
@@ -706,7 +710,7 @@ async function adopt(
         operation: "lifecycle.adopt-no-transfer",
         context: { page: outcome.page },
       });
-      return { outcome: "no-transfer", page: outcome.page };
+      return { outcome: "no-transfer", page: outcome.page, footerPanel: outcome.footerPanel };
     }
     if (outcome.kind === "deferred") {
       // THE INCUMBENT KEPT THIS WORKSPACE until it is free, and serves it
@@ -716,7 +720,7 @@ async function adopt(
         operation: "lifecycle.adopt-deferred",
         context: { page: outcome.page },
       });
-      return { outcome: "deferred", page: outcome.page };
+      return { outcome: "deferred", page: outcome.page, footerPanel: outcome.footerPanel };
     }
     if (outcome.kind === "terminal") {
       log.error("this page cannot be adopted: {detail}", {
@@ -749,24 +753,45 @@ export async function adoptInPlace(
   ctx: AppContext,
   build: string,
   backoff: AdoptBackoff = {},
-): Promise<"rehomed" | "other-build"> {
+): Promise<AdoptedInPlace> {
   const adopted = await adopt(ctx, backoff, "retry");
-  if (adopted.outcome !== "adopted") return "rehomed";
-  return adopted.webappBuild === build ? "rehomed" : "other-build";
+  const otherBuild = adopted.outcome === "adopted" && adopted.webappBuild !== build;
+  return { moved: otherBuild ? "other-build" : "rehomed", footerPanel: adopted.footerPanel };
+}
+
+/** What moving in place came to (`adoptInPlace`). */
+export interface AdoptedInPlace {
+  readonly moved: "rehomed" | "other-build";
+  /** The footer's panel as the daemon the page is on now keeps it; undefined from one that keeps none. */
+  readonly footerPanel?: KeptPanel;
 }
 
 /** Which body a workspace page mounts below its topbar: a feed, or a chat. */
 export type WebPage = "agent" | "thread";
 
 /** A page that goes on to mount its body, and which body that is. */
-export type AdoptedPage =
+export type AdoptedPage = (
   | {
       outcome: "adopted";
-      page: WebPage;
       /** The webapp build the adopting daemon serves (AdoptWebWorkspaceSuccess.webapp_build). */
       webappBuild: string;
     }
-  | { outcome: "no-transfer" | "deferred"; page: WebPage };
+  | { outcome: "no-transfer" | "deferred" }
+) & NamedPage;
+
+/** What the daemon says of the page with every answer that lets it go on. */
+interface NamedPage {
+  page: WebPage;
+  /** The panel the reader left open, as the daemon keeps it; undefined from a daemon that keeps none, and for a thread. */
+  footerPanel?: KeptPanel;
+}
+
+/** The page the daemon named, and the footer panel it keeps for it. */
+function namedPage(page: WebWorkspacePage | undefined, path: string): NamedPage {
+  const kind = page?.kind;
+  const standing = kind?.case === "agent" ? kind.value.footerPanel : undefined;
+  return { page: webPage(page, path), footerPanel: standing === undefined ? undefined : keptPanel(standing) };
+}
 
 /** The page the daemon named (WebWorkspacePage), as the boot switches on it. */
 export function webPage(page: WebWorkspacePage | undefined, path: string): WebPage {
@@ -785,8 +810,8 @@ export function webPage(page: WebWorkspacePage | undefined, path: string): WebPa
 
 /** What the adoption loop does about one refusal. */
 export type AdoptionOutcome =
-  | { kind: "no-transfer"; page: WebPage }
-  | { kind: "deferred"; page: WebPage }
+  | ({ kind: "no-transfer" } & NamedPage)
+  | ({ kind: "deferred" } & NamedPage)
   | { kind: "retry"; arm: string }
   | { kind: "terminal"; arm: string; detail: string };
 
@@ -802,13 +827,13 @@ export function classifyAdoptionRefusal(error: AdoptWebWorkspaceError): Adoption
   const arm = requireCase(error.cause, "AdoptWebWorkspaceError.cause");
   switch (arm.case) {
     case "noTransferAnnounced":
-      return { kind: "no-transfer", page: webPage(arm.value.page, "AdoptWebWorkspaceNoTransferAnnounced.page") };
+      return { kind: "no-transfer", ...namedPage(arm.value.page, "AdoptWebWorkspaceNoTransferAnnounced.page") };
     case "notYetAdopted":
       return { kind: "retry", arm: arm.case };
     // The successor refused a mid-work adoption and the incumbent took the
     // workspace back: not a rendezvous under way, so never retried.
     case "transferDeferred":
-      return { kind: "deferred", page: webPage(arm.value.page, "AdoptWebWorkspaceTransferDeferred.page") };
+      return { kind: "deferred", ...namedPage(arm.value.page, "AdoptWebWorkspaceTransferDeferred.page") };
     case "unknownWorkspace":
       return {
         kind: "terminal",

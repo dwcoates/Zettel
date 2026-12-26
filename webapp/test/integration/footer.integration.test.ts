@@ -32,7 +32,7 @@ import {
 } from "../../../proto/gen/ts/frontend/v1/footer_pb";
 
 import { sharedMount, startHarness, type Harness } from "./harness";
-import { panelStorageKey } from "../../src/footer/footer";
+import { panelStorageKey } from "../../src/footer/open-panel";
 import {
   assertVocabCoversArms,
   RENDER_COLORS,
@@ -1258,11 +1258,10 @@ describe("the agents panel's stop-all", () => {
 });
 
 // ---------------------------------------------------------------------------
-// R14: THE OPEN PANEL IS A WEBVIEW-LOCAL PREFERENCE (audit 1, item 16)
-//
-// Nothing is persisted client-side except the webview's own preferences, in
-// `localStorage`, behind try/catch. So the selection survives a reload, and a
-// storage that throws costs the memory and nothing else.
+// THE OPEN PANEL UNDER A DAEMON THAT KEEPS NONE (open-panel.ts), as this fake
+// one answers: it is remembered in `localStorage`, behind try/catch. So the
+// selection survives a reload, and a storage that throws costs the memory and
+// nothing else. What the daemon keeps is test/footer/open-panel.test.ts's.
 // ---------------------------------------------------------------------------
 
 describe("the remembered panel", () => {

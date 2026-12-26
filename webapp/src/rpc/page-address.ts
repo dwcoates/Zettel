@@ -32,6 +32,9 @@
  * workspace and is read by {@link isHostAddress}, before any of the above.
  * `?sidebar=1` is the other: the workspaces rail in a web view of its own
  * (src/host/sidebar-page.ts), read by {@link isSidebarAddress}.
+ * `?spare=1` is a workspace page that is no workspace's yet (src/host/spare.ts),
+ * read by {@link isSpareAddress}: Emacs hands it a workspace's address, which
+ * replaces this one, and it boots from there as any other page.
  *
  * Any other query parameter is IGNORED, not refused: the address is what this
  * page reads out of the URL, and an unrecognized parameter is somebody else's
@@ -82,6 +85,11 @@ export function pageAddress(search: string): PageAddress {
 /** Whether a `location.search` string addresses the host page (`?host=1`). */
 export function isHostAddress(search: string): boolean {
   return new URLSearchParams(search).get("host") === "1";
+}
+
+/** Whether a `location.search` string addresses the spare page (`?spare=1`). */
+export function isSpareAddress(search: string): boolean {
+  return new URLSearchParams(search).get("spare") === "1";
 }
 
 /** Whether a `location.search` string addresses the sidebar page (`?sidebar=1`). */

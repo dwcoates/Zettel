@@ -20,6 +20,8 @@
  *   Emacs -> page  `window.zettelPage.post(MESSAGE)` (host/embed.ts):
  *                  presence, the commands Emacs gives a workspace page, and
  *                  its gate band's slot;
+ *                  one more to the SPARE PAGE, which boots as nobody's
+ *                  (host/spare.ts): the workspace it becomes;
  *   page -> Emacs  `window.webkit.messageHandlers.zettel.postMessage(JSON)`
  *                  (an xwidget `script-message` event): hello (replay my
  *                  state), and the facts Emacs reads back.
@@ -221,6 +223,18 @@ interface PaintAwaitedMessage {
   readonly kind: "paintAwaited";
 }
 
+/**
+ * host -> spare page: become the workspace's page QUERY addresses. The one
+ * message a waiting spare page takes, and one a booted page never does: to a
+ * booted page it is unreadable, like any other it does not know.
+ */
+export interface AssignMessage {
+  readonly channel: typeof HOST_CHANNEL;
+  readonly kind: "assign";
+  /** A workspace page's `location.search`, as its own address would carry it. */
+  readonly query: string;
+}
+
 /** Every message the host sends a page. */
 export type HostToPage =
   | GateAdmittedMessage
@@ -290,8 +304,26 @@ interface EditingMessage {
   readonly editing: boolean;
 }
 
+/** spare page -> host: its bundle ran and the daemon counts it; it can be assigned. */
+interface SpareReadyMessage {
+  readonly channel: typeof HOST_CHANNEL;
+  readonly kind: "spareReady";
+}
+
+/**
+ * spare page -> host: its daemon ended its stream or serves another build, so
+ * it is no longer a page to become a workspace's. The host ends it.
+ */
+interface SpareLostMessage {
+  readonly channel: typeof HOST_CHANNEL;
+  readonly kind: "spareLost";
+  readonly cause: string;
+}
+
 /** Every message a page sends the host. */
 export type PageToHost =
+  | SpareReadyMessage
+  | SpareLostMessage
   | HelloMessage
   | DrawnMessage
   | PaintedMessage
@@ -380,6 +412,14 @@ export function parseHostToPage(data: unknown): HostToPage | null {
   }
 }
 
+/** DATA as the assignment of a spare page, or null when it is not one. */
+export function parseAssign(data: unknown): AssignMessage | null {
+  if (!isRecord(data) || data.channel !== HOST_CHANNEL || data.kind !== "assign") return null;
+  return typeof data.query === "string" && data.query.startsWith("?")
+    ? { channel: HOST_CHANNEL, kind: "assign", query: data.query }
+    : null;
+}
+
 /** Whether VALUE names a log level of the shared vocabulary. */
 function isWindowLevel(value: unknown): value is WindowLevel {
   return value === "debug" || value === "info" || value === "warn" || value === "error";
@@ -414,6 +454,12 @@ export function parsePageToHost(data: unknown): PageToHost | null {
     case "responseHighlight":
       return data.words === null || (typeof data.words === "string" && data.words !== "")
         ? { channel: HOST_CHANNEL, kind: "responseHighlight", words: data.words }
+        : null;
+    case "spareReady":
+      return { channel: HOST_CHANNEL, kind: "spareReady" };
+    case "spareLost":
+      return typeof data.cause === "string" && data.cause !== ""
+        ? { channel: HOST_CHANNEL, kind: "spareLost", cause: data.cause }
         : null;
     case "editing":
       return typeof data.editing === "boolean" ? { channel: HOST_CHANNEL, kind: "editing", editing: data.editing } : null;
