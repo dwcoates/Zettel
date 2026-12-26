@@ -1747,3 +1747,4 @@ internal/rollout	Resumed	internal/deployapi
 internal/rollout	StaleCheck	internal/deployapi
 internal/rollout	Survivors	internal/deployapi
 internal/rollout	UnadoptedSession	internal/deployapi
+internal/drain	ScheduleID	internal/state/deploystate

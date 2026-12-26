@@ -3,6 +3,7 @@ package drain
 import (
 	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/shimapi"
+	"zettel/daemon/internal/state/deploystate"
 )
 
 const (
@@ -28,4 +29,8 @@ const (
 var (
 	ErrNoLiveSession = deployapi.ErrNoLiveSession
 	ErrSessionLive   = deployapi.ErrSessionLive
+)
+
+var (
+	ScheduleID = deploystate.ScheduleID
 )
