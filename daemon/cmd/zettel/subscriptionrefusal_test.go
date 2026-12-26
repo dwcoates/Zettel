@@ -38,6 +38,13 @@ var subscriptionRefusals = func() []describedRefusal {
 				{name: "unknown_followed", err: armed(follow, "unknown_followed", nil), want: "the daemon has no workspace peer"},
 				{name: "subscriber_finished", err: armed(follow, "subscriber_finished", nil), want: closed},
 				{name: "follows_itself", err: armed(follow, "follows_itself", nil), want: "peer is the subscriber itself, which never follows itself"},
+				{name: "followed_finished", err: armed(follow, "followed_finished", nil), want: "peer has finished, and nothing more of it is left to tell, so there is nothing to follow"},
+				{name: "followed_finished, landed", err: armed(follow, "followed_finished", &zettelv1.SubscribeWorkspaceFollowedFinished{Outcome: &zettelv1.SubscribeWorkspaceFollowedFinished_Landed{Landed: &zettelv1.SubscribeWorkspaceFollowedFinishedLanded{}}}),
+					want: "peer has finished (its work landed), and nothing more of it is left to tell, so there is nothing to follow"},
+				{name: "followed_finished, delivered", err: armed(follow, "followed_finished", &zettelv1.SubscribeWorkspaceFollowedFinished{Outcome: &zettelv1.SubscribeWorkspaceFollowedFinished_Delivered{Delivered: &zettelv1.SubscribeWorkspaceFollowedFinishedDelivered{}}}),
+					want: "peer has finished (its work was delivered with nothing to land), and nothing more of it is left to tell, so there is nothing to follow"},
+				{name: "followed_finished, abandoned", err: armed(follow, "followed_finished", &zettelv1.SubscribeWorkspaceFollowedFinished{Outcome: &zettelv1.SubscribeWorkspaceFollowedFinished_Abandoned{Abandoned: &zettelv1.SubscribeWorkspaceFollowedFinishedAbandoned{}}}),
+					want: "peer has finished (its work was abandoned), and nothing more of it is left to tell, so there is nothing to follow"},
 			},
 			describe: func(e proto.Message) (string, error) {
 				return describeWorkspaceSubscribeRefusal("ws", "peer", e.(*zettelv1.SubscribeWorkspaceError))
