@@ -124,7 +124,7 @@ export function drawPromptAddressHeader(names: readonly string[], direction: Pee
   const el = document.createElement("span");
   el.className = "prompt-author prompt-address";
   const drawn = names.map((name) => drawPeerName(name, mention));
-  const line = drawn.length === 1 ? drawn[0]! : drawPeerNames(drawn);
+  const line = drawn.length === 1 ? drawn[0] : drawPeerNames(drawn);
   if (direction === "out") el.append(line, drawPeerArrow("out"));
   else el.append(drawPeerArrow("in"), line);
   return el;

@@ -215,7 +215,7 @@ describe("drawFeedAgentPrompt: the arrow says which way it went", () => {
   it("refuses a send to several workspaces with one unnamed", () => {
     const address = sentToWorkspaces("perf-shim", "docs");
     if (address.direction.case !== "sent" || address.direction.value.recipient.case !== "workspaces") throw new Error("no workspaces arm");
-    address.direction.value.recipient.value.recipients[1]!.name = undefined;
+    address.direction.value.recipient.value.recipients[1].name = undefined;
     expect(() => drawFeedAgentPrompt(agentPrompt(address), "row-1")).toThrow(MalformedView);
   });
 

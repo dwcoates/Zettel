@@ -162,10 +162,10 @@ type SentTo struct {
 // however many workspaces it went to: a call naming more of them redraws it.
 // A send to nobody is a bug in the caller.
 func (r *resolver) SentPrompt(sender ids.WorkspaceID, key string, said *conversationv1.UserSaid, to []SentTo) {
+	r.prime(sender)
 	if len(to) == 0 {
 		panic("feed: a sent prompt names no workspace it was sent to")
 	}
-	r.prime(sender)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	at := placement{feed: feedid.Feed{Root: true}, pin: pinSettle}
