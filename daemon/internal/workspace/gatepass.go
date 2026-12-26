@@ -145,3 +145,18 @@ func (v *verbs) TellColdGatePassFailed(ctx context.Context, sender, ws ids.Works
 	}
 	log.Info(opColdGate, "told the sender its prompt's pass of the cold gate failed", dlog.Context{"gated": string(ws), "turn": string(turn), "pass": pass.End.String()})
 }
+
+// phaseSink is what takes each compaction phase the shim relays: a compaction
+// that states a phase has begun, and OnPhase is told it. Nil when nobody asks
+// for either.
+func (r ColdResume) phaseSink() func(*conversationv1.SessionCompactionProgress) {
+	if r.CompactionBegan == nil {
+		return r.OnPhase
+	}
+	return func(progress *conversationv1.SessionCompactionProgress) {
+		r.CompactionBegan.Store(true)
+		if r.OnPhase != nil {
+			r.OnPhase(progress)
+		}
+	}
+}

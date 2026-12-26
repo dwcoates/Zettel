@@ -3,17 +3,21 @@ package workspace
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/bringup"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/headless"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/prompts"
+	"zettel/daemon/internal/shimclient"
 	conversationv1 "zettel/proto/conversation/v1"
+	shimv1 "zettel/proto/shim/v1"
 )
 
 // gatedFixture is a fixture whose workspace w1 stands at its cold gate.
@@ -238,13 +242,29 @@ func TestTellColdGatePassFailedWithNoBriefTellsNobody(t *testing.T) {
 func TestAReOpenSaysWhetherItsCompactionBegan(t *testing.T) {
 	compact := &conversationv1.SessionColdRemediation{Remediation: &conversationv1.SessionColdRemediation_Compact{Compact: wantSummarizer}}
 	tests := []struct {
-		name         string
-		remedy       *conversationv1.SessionColdRemediation
-		summarizeErr error
-		want         bool
+		name    string
+		remedy  *conversationv1.SessionColdRemediation
+		arrange func(f *fleetFixture)
+		want    bool
+		wantErr bool
 	}{
 		{name: "a compaction that ran", remedy: compact, want: true},
-		{name: "a compaction that failed", remedy: compact, summarizeErr: errors.New("the summarizer refused"), want: true},
+		{name: "a summarizer that failed", remedy: compact, want: true, wantErr: true, arrange: func(f *fleetFixture) {
+			f.client.summarizeResponse = summarizerRefusal(rejectedVendorStart(), "the summarizer refused")
+		}},
+		{name: "a conversation with no transcript to compact", remedy: compact, wantErr: true, arrange: func(f *fleetFixture) {
+			f.client.summarizeResponse = &shimv1.SummarizeConversationResponse{Result: &shimv1.SummarizeConversationResponse_Failure{
+				Failure: &shimv1.SummarizeConversationFailure{
+					Cause:  &shimv1.SummarizeConversationFailure_UnknownSession{UnknownSession: &shimv1.StartSessionUnknownSession{}},
+					Detail: "no transcript"}}}
+		}},
+		{name: "a call that broke with no phase relayed", remedy: compact, wantErr: true, arrange: func(f *fleetFixture) {
+			f.client.summarizeErr = errors.New("unavailable: unexpected EOF")
+		}},
+		{name: "a re-open whose shim relayed a compaction's phase", remedy: payRemediation(), want: true, arrange: func(f *fleetFixture) {
+			f.client.sessionFrames = []*shimv1.WatchSessionResponse{
+				compactionFrame(conversationv1.SessionCompactionPhase_SESSION_COMPACTION_PHASE_SUMMARIZING, 90_000, 0)}
+		}},
 		{name: "a paid read", remedy: payRemediation()},
 	}
 	for _, tt := range tests {
@@ -253,15 +273,88 @@ func TestAReOpenSaysWhetherItsCompactionBegan(t *testing.T) {
 			f := newFleetFixture(t)
 			ws := f.workspace("w1")
 			parkedGate(t, f, ws)
-			f.client.summarizeErr = tt.summarizeErr
+			if tt.arrange != nil {
+				tt.arrange(f)
+			}
 			var began atomic.Bool
 
 			// Act
 			err := f.fleet.ResumeCold(context.Background(), ws.ID, ColdResume{VendorSessionID: "vendor-1", Remediation: tt.remedy, CompactionBegan: &began})
 
 			// Assert
-			if (err != nil) != (tt.summarizeErr != nil) || began.Load() != tt.want {
-				t.Fatalf("ResumeCold = %v, compaction began %v; want failure %v, began %v", err, began.Load(), tt.summarizeErr, tt.want)
+			if (err != nil) != tt.wantErr || began.Load() != tt.want {
+				t.Fatalf("ResumeCold = %v, compaction began %v; want failure %v, began %v", err, began.Load(), tt.wantErr, tt.want)
+			}
+		})
+	}
+}
+
+func TestAReOpenRefusedAsAStandDownIsCutNotFailed(t *testing.T) {
+	tests := []struct {
+		name        string
+		err         error
+		wantSettled []string
+	}{
+		{name: "another daemon serves the workspace", err: bringup.ErrServedElsewhere, wantSettled: []string{"vendor-1"}},
+		{name: "the workspace was disabled", err: bringup.ErrWorkspaceDisabled, wantSettled: []string{"vendor-1"}},
+		{name: "this daemon's supervisor stands down, so no gate stands again on it", err: shimclient.ErrStandingDown},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			f := gatedFixture(t)
+			gate := servedGateOf(t, f)
+			f.fleet.resumeErr = fmt.Errorf("start session: %w", tt.err)
+
+			// Act
+			got := gate.Pass(context.Background())
+
+			// Assert
+			if got.End != promptqueue.GatePassNone || !errors.Is(got.Err, tt.err) {
+				t.Fatalf("Pass = {%s %v}, want it cut by %v", got.End, got.Err, tt.err)
+			}
+			if len(f.health.opened) != 0 || len(f.cards.reraised) != 0 || !slices.Equal(f.cards.settledTaken, tt.wantSettled) {
+				t.Fatalf("faults = %v, gates raised again as failed = %v, gates settled = %v; want none, none, %v",
+					f.health.opened, f.cards.reraised, f.cards.settledTaken, tt.wantSettled)
+			}
+		})
+	}
+}
+
+func TestPhaseSinkOpensAWatchOnlyForSomebodyWhoAsks(t *testing.T) {
+	tests := []struct {
+		name                string
+		began, onPhase      bool
+		wantSink, wantBegan bool
+		wantRelayed         int
+	}{
+		{name: "nobody asks"},
+		{name: "the footer asks for the phases", onPhase: true, wantSink: true, wantRelayed: 1},
+		{name: "the pass asks whether it began", began: true, wantSink: true, wantBegan: true},
+		{name: "both ask", began: true, onPhase: true, wantSink: true, wantBegan: true, wantRelayed: 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			var began atomic.Bool
+			relayed := 0
+			var resume ColdResume
+			if tt.began {
+				resume.CompactionBegan = &began
+			}
+			if tt.onPhase {
+				resume.OnPhase = func(*conversationv1.SessionCompactionProgress) { relayed++ }
+			}
+
+			// Act
+			sink := resume.phaseSink()
+			if sink != nil {
+				sink(&conversationv1.SessionCompactionProgress{})
+			}
+
+			// Assert
+			if (sink != nil) != tt.wantSink || began.Load() != tt.wantBegan || relayed != tt.wantRelayed {
+				t.Fatalf("sink %v, began %v, relayed %d; want %v, %v, %d", sink != nil, began.Load(), relayed, tt.wantSink, tt.wantBegan, tt.wantRelayed)
 			}
 		})
 	}

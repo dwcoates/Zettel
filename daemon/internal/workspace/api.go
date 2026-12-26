@@ -1390,9 +1390,10 @@ type ColdResume struct {
 	// drawing them. The verb owns the surface; the fleet owns the stream.
 	// Nil is legal and means nobody is watching.
 	OnPhase func(*conversationv1.SessionCompactionProgress)
-	// CompactionBegan is set once the shim is asked for the compaction the
-	// `compact` remediation is, before the ask. A re-open that fails with it
-	// unset (no shim came up) compacted nothing. Nil is legal and means nobody
+	// CompactionBegan is set on the shim's word that the compaction the
+	// `compact` remediation is ran: a phase it relayed, or the ask's answer
+	// (compactionRan). A re-open that fails with it unset compacted nothing (no
+	// shim came up, the shim refused the ask). Nil is legal and means nobody
 	// asks.
 	CompactionBegan *atomic.Bool
 }

@@ -295,3 +295,74 @@ func TestAGateRaisedDrivesOnlyAnAgentsPromptAlreadyWaitingAtIt(t *testing.T) {
 		})
 	}
 }
+
+func TestThePromptsDrivenToTheGateAsAPassEndedShareOneMore(t *testing.T) {
+	tests := []struct {
+		name string
+		end  adoption
+	}{
+		{name: "the workspace was transferred away"},
+		{name: "the adoption did not come within its bound", end: adoption{err: errors.New("not adopted within the bound")}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: t2 and t3 are driven to the gate while t1's pass waits.
+			h := newHarness(t)
+			parkAtGate(h)
+			waiting, ends := unadopted(h)
+			submitAgents(t, h, "t1", "t2", "t3")
+			<-waiting
+
+			// Act: that wait ends unserved, and the next ends the same way.
+			ends <- tt.end
+			<-waiting
+			ends <- tt.end
+
+			// Assert: the two shared one more wait, and nothing passed.
+			passesOfTheWorkspace(t, h, 0)
+			if len(waiting) != 0 {
+				t.Fatalf("further waits for the adoption = %d, want none", len(waiting))
+			}
+		})
+	}
+}
+
+func TestAWorkspaceTakenBackOverAStandingGatePassesItAsItsLeaseEnds(t *testing.T) {
+	// Arrange: the transfer refused the pass, and its lease stands.
+	h := newHarness(t)
+	parkAtGate(h)
+	waiting, ends := unadopted(h)
+	submitAgents(t, h, "t1")
+	<-waiting
+	ends <- adoption{}
+	h.q.gatePasses.Wait()
+	h.gatePass.mu.Lock()
+	h.gatePass.await = nil
+	h.gatePass.mu.Unlock()
+
+	// Act: the transfer failed, and the lease it took is gone.
+	h.q.OnLeaseChanged(theWorkspace)
+
+	// Assert
+	passesOfTheWorkspace(t, h, 1)
+	waitsUnder(t, h, "t1", wsm.WaitColdGate)
+}
+
+func TestALeaseTakenOverAStandingGatePassesNothing(t *testing.T) {
+	// Arrange: t1's pass was refused by the transfer.
+	h := newHarness(t)
+	parkAtGate(h)
+	waiting, ends := unadopted(h)
+	submitAgents(t, h, "t1")
+	<-waiting
+	ends <- adoption{}
+	h.q.gatePasses.Wait()
+	h.lease(wsm.HolderRestart, wsm.PolicyHold)
+
+	// Act
+	h.q.OnLeaseChanged(theWorkspace)
+
+	// Assert
+	passesOfTheWorkspace(t, h, 0)
+	waitsUnder(t, h, "t1", wsm.WaitColdGate)
+}

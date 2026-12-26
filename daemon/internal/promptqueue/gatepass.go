@@ -59,7 +59,9 @@ import (
 // later daemon makes it again. A pass that never began, or that a handover or
 // an exit cut, spends nothing: the daemon that serves the workspace next makes
 // it when it raises the gate (arrivalGateRaised drives an agent's prompt
-// already waiting there) or boots (DriveArrivalWaits). Within one daemon, a
+// already waiting there) or boots (DriveArrivalWaits). A daemon that takes the
+// workspace back over a gate that never fell raises none, and makes it as the
+// move's lease ends (OnLeaseChanged). Within one daemon, a
 // pass that failed before its compaction is not asked for again either, or the
 // gate it stood again would ask for it in a loop (wsState.gatePassTurns).
 //
@@ -97,42 +99,79 @@ func (q *queue) awaitColdGateLocked(ctx context.Context, d *delivery, sub Submis
 	if err != nil || !passesColdGate(sub.Origin) {
 		return disposition, err
 	}
-	q.passGate(d.ws, sub.Turn, sub.gatePassSpent, log)
+	if sub.gatePassSpent {
+		recordGatePassSpent(sub.Turn, log)
+		return disposition, nil
+	}
+	q.passGate(d.ws, []ids.TurnID{sub.Turn}, log)
 	return disposition, nil
 }
 
-// passGate starts the pass of the gate WS stands at for TURN, or joins the one
-// running. A turn whose pass already ran starts none: SPENT says one failed,
-// under this daemon or an earlier one, as the prompt's row records it.
-func (q *queue) passGate(ws ids.WorkspaceID, turn ids.TurnID, spent bool, log dlog.Logger) {
-	fields := dlog.Context{"turn": string(turn)}
+// passGate starts one pass of the gate WS stands at for TURNS, or joins them to
+// the one running. A turn whose pass failed under this daemon starts none.
+func (q *queue) passGate(ws ids.WorkspaceID, turns []ids.TurnID, log dlog.Logger) {
 	s := q.state(ws)
 	q.mu.Lock()
-	if _, asked := s.gatePassTurns[turn]; spent || (asked && !s.gatePass) {
-		q.mu.Unlock()
-		log.Info(opGatePass, "the prompt's own pass of the cold gate already ran; it waits at the gate for the user's answer", fields)
-		return
-	}
-	if s.gatePassTurns == nil {
-		s.gatePassTurns = map[ids.TurnID]struct{}{}
-	}
-	s.gatePassTurns[turn] = struct{}{}
 	running := s.gatePass
-	s.gatePass = true
-	if running {
-		s.gatePassJoined = append(s.gatePassJoined, turn)
+	var refused, taken []ids.TurnID
+	for _, turn := range turns {
+		if _, asked := s.gatePassTurns[turn]; asked && !running {
+			refused = append(refused, turn)
+			continue
+		}
+		taken = append(taken, turn)
 	}
+	for _, turn := range taken {
+		if s.gatePassTurns == nil {
+			s.gatePassTurns = map[ids.TurnID]struct{}{}
+		}
+		s.gatePassTurns[turn] = struct{}{}
+		if running && !slices.Contains(s.gatePassJoined, turn) {
+			s.gatePassJoined = append(s.gatePassJoined, turn)
+		}
+	}
+	s.gatePass = running || len(taken) > 0
 	q.mu.Unlock()
-	if running {
-		log.Info(opGatePass, "an agent's prompt waits at the cold gate a pass is already compacting; it joins that pass", fields)
+	for _, turn := range refused {
+		recordGatePassSpent(turn, log)
+	}
+	if len(taken) == 0 {
 		return
 	}
-	log.Info(opGatePass, "an agent's prompt waits at the cold gate; the gate is passed at once by a Haiku compaction of the whole context", fields)
+	if running {
+		for _, turn := range taken {
+			log.Info(opGatePass, "an agent's prompt waits at the cold gate a pass is already compacting; it joins that pass", dlog.Context{"turn": string(turn)})
+		}
+		return
+	}
+	for _, turn := range taken {
+		log.Info(opGatePass, "an agent's prompt waits at the cold gate; the gate is passed at once by a Haiku compaction of the whole context", dlog.Context{"turn": string(turn)})
+	}
 	q.gatePasses.Add(1)
 	inflight.ForWorkspace(string(ws)).Go(func() {
 		defer q.gatePasses.Done()
 		q.runGatePass(ws, log)
 	})
+}
+
+// recordGatePassSpent records that TURN's one pass of the cold gate failed
+// before, so it starts none.
+func recordGatePassSpent(turn ids.TurnID, log dlog.Logger) {
+	log.Info(opGatePass, "the prompt's own pass of the cold gate already ran; it waits at the gate for the user's answer", dlog.Context{"turn": string(turn)})
+}
+
+// passGateForCreates passes WS's gate for each of PROMPTS whose pass is not
+// spent.
+func (q *queue) passGateForCreates(ws ids.WorkspaceID, prompts []wsm.HeldPrompt, log dlog.Logger) {
+	var turns []ids.TurnID
+	for _, h := range prompts {
+		if h.GatePassSpent {
+			recordGatePassSpent(h.Turn, log)
+			continue
+		}
+		turns = append(turns, h.Turn)
+	}
+	q.passGate(ws, turns, log)
 }
 
 // agentCreatePrompts answers the entries of STANDING that are the first prompt
@@ -179,9 +218,7 @@ func (q *queue) passGateForCreatePrompts(ctx context.Context, ws ids.WorkspaceID
 		log.Error(opGatePass, "could not read whether an agent created the workspace; its create prompt's pass of the cold gate is not started", dlog.Context{"cause": err.Error()})
 		return err
 	}
-	for _, h := range prompts {
-		q.passGate(ws, h.Turn, h.GatePassSpent, log)
-	}
+	q.passGateForCreates(ws, prompts, log)
 	return nil
 }
 
@@ -230,9 +267,7 @@ func (q *queue) driveCreatePrompt(ctx context.Context, ws ids.WorkspaceID) {
 		return
 	}
 	if _, gate := q.coldGate(ws); gate == GateStanding {
-		for _, h := range prompts {
-			q.passGate(ws, h.Turn, h.GatePassSpent, log)
-		}
+		q.passGateForCreates(ws, prompts, log)
 		return
 	}
 	if _, shim := q.deps.Client(ws); shim {
@@ -286,12 +321,13 @@ func (q *queue) runGatePass(ws ids.WorkspaceID, log dlog.Logger) {
 		}
 		// THE GATE IS READ AFTER THE PASS LET GO: a prompt that met the gate
 		// before that joined this pass and is passed for here, and one that
-		// meets it after starts its own.
+		// meets it after starts its own. THIS IS NO RETRY: a prompt joins only
+		// as an edge drives it to the gate while the pass runs (the gate raised
+		// again, the workspace taken back), and that edge may be the last word
+		// on the state the pass ended over. They start one pass together.
 		if len(joined) > 0 && q.life.Err() == nil && q.standsAtColdGate(ws) {
 			log.Info(opGatePass, "the pass of the cold gate was abandoned and the gate stands again; it is passed again for the prompts that joined the pass", fields)
-			for _, turn := range joined {
-				q.passGate(ws, turn, false, log)
-			}
+			q.passGate(ws, joined, log)
 			return
 		}
 		log.Info(opGatePass, "the pass of the cold gate found no gate to answer or was abandoned; the prompts wait for the gate's next answer", fields)

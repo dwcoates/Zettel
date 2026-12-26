@@ -10,6 +10,7 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
+	"zettel/daemon/internal/bringup"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/ids"
@@ -17,6 +18,7 @@ import (
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/topbar"
 	"zettel/daemon/internal/sessionwatcher"
+	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -381,6 +383,9 @@ func (v *verbs) reraiseRefusedColdGate(log dlog.Logger, ws ids.WorkspaceID, vend
 // that outran its bound fails with context.DeadlineExceeded too, and on
 // 2026-10-20 that deadline was read as the daemon standing down: no fault, no
 // gate, and a workspace left neither parked nor up, with nothing to retry it.
+// The one error read as it is shimclient.ErrStandingDown, the supervisor's own
+// word that this daemon exits: no gate stands again on it, since every answer
+// it then drew would be refused the same way.
 func (v *verbs) coldGateSettled(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, vendorSessionID, choice string, err error) ColdGateAnswerSettled {
 	switch {
 	case err == nil:
@@ -397,15 +402,17 @@ func (v *verbs) coldGateSettled(ctx context.Context, log dlog.Logger, ws ids.Wor
 		v.deps.ColdGateAnswers.CountColdGateAnswer(ws, choice, GateAnswerResumed)
 		log.Info(opColdGate, "answered the cold gate", dlog.Context{"choice": choice})
 		return ColdGateAnswerSettled{Outcome: GateAnswerResumed}
-	case ctx.Err() != nil:
+	case ctx.Err() != nil || errors.Is(err, shimclient.ErrStandingDown):
 		v.deps.ColdGateAnswers.CountColdGateAnswer(ws, choice, GateAnswerAbandoned)
 		v.deps.Footer.SetColdGateAnswer(ws, nil)
 		log.Info(opColdGate, "the answered cold gate's re-open was abandoned as the daemon stood down",
 			dlog.Context{"choice": choice, "cause": err.Error()})
 		return ColdGateAnswerSettled{Outcome: GateAnswerAbandoned, Err: err}
-	case errors.Is(err, ErrShimTaken):
+	case errors.Is(err, ErrShimTaken) || bringup.IsStandDown(err):
 		// A RE-OPEN WHOSE SHIM WAS TAKEN FROM IT (a handover's transfer, or a
-		// kill) ended because the workspace left this daemon's hands, as a
+		// kill), or whose start was refused as a stand-down before it had one
+		// (the workspace moved or was disabled),
+		// ended because the workspace left this daemon's hands, as a
 		// restart counts it (startNotZettelFault): no fault. The gate it took
 		// is settled with it, since the act that took the shim may have left
 		// the gate taken (SettleTakenColdGate): no gate stands again for a
@@ -441,8 +448,8 @@ func (v *verbs) coldGateSettled(ctx context.Context, log dlog.Logger, ws ids.Wor
 type ColdGateAnswerSettled struct {
 	Outcome string
 	Err     error
-	// CompactionBegan is that the re-open asked the shim for the answer's
-	// compaction (ColdResume.CompactionBegan), however it then ended.
+	// CompactionBegan is that the answer's compaction ran
+	// (ColdResume.CompactionBegan), however it then ended.
 	CompactionBegan bool
 }
 

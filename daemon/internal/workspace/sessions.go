@@ -2181,7 +2181,7 @@ func (f *Fleet) resumeThrough(ctx context.Context, log dlog.Logger, ws ids.Works
 	if err := f.recordColdAnswer(ctx, log, ws, resume); err != nil {
 		return err
 	}
-	stopPhases := f.relayCompactionPhases(ctx, log, ws, session.client, resume.OnPhase)
+	stopPhases := f.relayCompactionPhases(ctx, log, ws, session.client, resume.phaseSink())
 	runCtx, finishRun := f.beginVendorStart(ctx, ws)
 	started, err := f.startSession(runCtx, log, ws, session.client, source{
 		VendorSessionID: resume.VendorSessionID,
@@ -3274,10 +3274,10 @@ func (f *Fleet) askToStartSession(ctx context.Context, log dlog.Logger, ws ids.W
 	// THE SUMMARIES COME FIRST, EACH UNDER ITS OWN BOUND, so the start below
 	// is bounded by the vendor opening alone.
 	summarizing := f.now()
-	if src.CompactionBegan != nil && req.GetResume().GetColdRemediation().GetCompact() != nil {
+	summary, err := f.summarizeBeforeStart(ctx, log, ws, client, req, carried)
+	if src.CompactionBegan != nil && req.GetResume().GetColdRemediation().GetCompact() != nil && compactionRan(err) {
 		src.CompactionBegan.Store(true)
 	}
-	summary, err := f.summarizeBeforeStart(ctx, log, ws, client, req, carried)
 	if asksForSummary(req, carried) {
 		attempt.summarized(summarizing, err)
 	}

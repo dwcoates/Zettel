@@ -402,7 +402,8 @@ func (e arrivalEdge) ends(reason wsm.ArrivalWaitReason) bool {
 // cold gate was raised over an agent's prompt that waits at it. That prompt
 // may still owe the gate its pass, which the daemon it met the gate under
 // never made (gatepass.go), and a handover raises the gate on the daemon that
-// makes it.
+// makes it. A lease ending over a standing gate is that edge too
+// (OnLeaseChanged).
 func (e arrivalEdge) drives(w wsm.ArrivalWait) bool {
 	return e.ends(w.Reason) ||
 		(e == arrivalGateRaised && w.Reason == wsm.WaitColdGate && passesColdGate(promptorigin.Named(w.Origin)))
