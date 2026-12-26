@@ -29,12 +29,12 @@ func TestClassifyOnLinux(t *testing.T) {
 	}{
 		{
 			name: "the user's systemd runs the store and the sidecar",
-			ids:  linuxHost(Identity{PID: 70, PPID: 2, Name: storeName}, Identity{PID: 71, PPID: 2, Name: sidecarName}),
+			ids:  linuxHost(Identity{PID: 70, PPID: 2, Name: "shim-store"}, Identity{PID: 71, PPID: 2, Name: "shim-claude-sidecar"}),
 			want: map[int]Group{70: {Process: ProcessStore}, 71: {Process: ProcessSidecar}},
 		},
 		{
 			name: "a store a test started is not ours",
-			ids:  linuxHost(Identity{PID: 80, PPID: 2, Name: "go"}, Identity{PID: 70, PPID: 80, Name: storeName}),
+			ids:  linuxHost(Identity{PID: 80, PPID: 2, Name: "go"}, Identity{PID: 70, PPID: 80, Name: "shim-store"}),
 			want: map[int]Group{},
 		},
 		{
@@ -51,12 +51,14 @@ func TestClassifyOnLinux(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			got := classify(Linux, tt.ids, testService, testSelf, testEmacs, testSock, testHolders, argvOf(nil))
+			got := classify(Linux, tt.ids, testRoots(), argvOf(nil))
 
 			// Assert
 			want := map[int]Group{
 				testSelf: {Process: ProcessDaemon}, testEmacs: {Process: ProcessEmacs},
 				62: {Process: ProcessWebKitWebContent}, 63: {Process: ProcessWebKitNetworking},
+				// The sandbox around a web process is a tool of Emacs's.
+				60: {Process: "emacs_tools", Tool: ToolOther}, 61: {Process: "emacs_tools", Tool: ToolOther},
 			}
 			for pid, g := range tt.want {
 				want[pid] = g
@@ -73,7 +75,7 @@ func TestClassifyOnLinuxNamesAnUnknownWebKitRole(t *testing.T) {
 	ids := linuxHost(Identity{PID: 64, PPID: testEmacs, Name: "WebKitStorageProcess"})
 
 	// Act
-	got := classify(Linux, ids, testService, testSelf, testEmacs, testSock, testHolders, argvOf(nil))
+	got := classify(Linux, ids, testRoots(), argvOf(nil))
 
 	// Assert
 	if _, grouped := got.groups[64]; grouped || !reflect.DeepEqual(got.unknownWebKit, []string{"WebKitStorageProcess"}) {

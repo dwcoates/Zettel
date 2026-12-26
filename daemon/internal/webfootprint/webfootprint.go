@@ -183,7 +183,7 @@ func (s *Sampler) list() ([]Process, error) {
 		if err != nil {
 			return nil, err
 		}
-		if id.Name != name {
+		if id.Exited || id.Name != name {
 			continue
 		}
 		started := time.UnixMicro(id.StartUnixMicros)

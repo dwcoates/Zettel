@@ -1876,7 +1876,7 @@ func nameClaimHolder(record dlog.Context, err error, procs identityReader) {
 	record["holder_pid"] = held.Holder.PID
 	id, ierr := procs.Identity(held.Holder.PID)
 	switch {
-	case errors.Is(ierr, procmetrics.ErrGone):
+	case errors.Is(ierr, procmetrics.ErrGone), ierr == nil && id.Exited:
 		record["holder"] = "exited since the refusal"
 	case ierr != nil:
 		record["holder"] = "could not be read: " + ierr.Error()

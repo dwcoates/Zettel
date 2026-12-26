@@ -2505,6 +2505,12 @@ func TestABootRefusalNamesTheProcessHoldingTheLock(t *testing.T) {
 			want:  dlog.Context{"held_lock": "/state/daemon.serving", "holder_pid": 4242, "holder": "exited since the refusal"},
 		},
 		{
+			name:  "a holder awaiting its reap has exited too",
+			err:   held(4242),
+			procs: fakeIdentities{ids: map[int]procmetrics.Identity{4242: {PID: 4242, PPID: 1, Name: "zettel-shim", Exited: true}}},
+			want:  dlog.Context{"held_lock": "/state/daemon.serving", "holder_pid": 4242, "holder": "exited since the refusal"},
+		},
+		{
 			name:  "a holder that cannot be read says why",
 			err:   held(4242),
 			procs: fakeIdentities{err: errors.New("denied")},

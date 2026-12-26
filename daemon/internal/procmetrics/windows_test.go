@@ -231,3 +231,21 @@ func TestAClosedWindowIsLabelledByThePowerWhenItCloses(t *testing.T) {
 		t.Fatalf("the window was also recorded under the power it opened in")
 	}
 }
+
+func TestAWindowDoesNotReadAProcessTheLastSampleLeftUnmeasured(t *testing.T) {
+	// Arrange: the daemon stops answering for itself inside the window.
+	h, ws, clk := newWindowsHarness(t)
+	closeWindow := ws.OpenWindow(restarttiming.DaemonBoot, "sessions_up", time.Minute, restarttiming.Watched{Process: ProcessDaemon})
+	h.scrape(t)
+	h.host.processes.Daemon = 0
+	clk.Set(windowEpoch.Add(time.Second))
+
+	// Act
+	closeWindow()
+	ws.Sample(context.Background())
+
+	// Assert
+	if _, count := h.histogram(t, WindowResidentName, windowLabels(ProcessDaemon, statMean)...); count != 0 {
+		t.Fatalf("the window recorded %d reads of a daemon no sample measures", count)
+	}
+}

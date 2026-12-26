@@ -18,18 +18,25 @@
 //     states too;
 //   - the WebKit processes are the ones macOS holds Emacs responsible for,
 //     or on Linux WebKitGTK's processes descending from Emacs (Platform);
-//   - the store and the sidecar are the processes named for their binaries
-//     that the platform's service manager runs;
+//   - a service (the store, the sidecar, the metrics store and the rest,
+//     serviceNames) is a process named for its binary that the platform's
+//     service manager runs;
+//   - a daemon a successor took over from is one measured as the daemon
+//     before, until it exits;
+//   - a process that exited keeps the group it had until its parent reaps it;
 //   - a shim is a node process whose argv listens on
 //     a shim socket, and the socket's name is its workspace;
 //   - a vendor-holder listening on a socket in the holders' directory holds
 //     one workspace's vendor CLI, and the socket's name is that workspace. It
 //     is counted by its own argv because it outlives the shim that spawned it
 //     and is then no shim's descendant;
-//   - a shim's and a vendor-holder's descendants are its workspace's tools
-//     (the vendor CLI, shim-lock, every command the agent runs), the daemon's
-//     other descendants are its tools,
-//     and the Resource Manager's are its own.
+//   - every other descendant of one of these is a tool of its nearest one
+//     (restarttiming.ToolsOf): a shim's and a vendor-holder's are its
+//     workspace's (the vendor CLI, shim-lock, every command the agent runs),
+//     the daemon's its own, split by what they are (Tool).
+//
+// A process and what it runs are never one group, so a group's CPU is its
+// processes' own (Collector).
 package procmetrics
 
 import (
@@ -39,7 +46,7 @@ import (
 	"zettel/logging/hostcpu"
 )
 
-// ErrGone is a process that exited between the listing and the read: an
+// ErrGone is a process that left between the listing and the read: an
 // ordinary schedule, never an error worth recording.
 var ErrGone = errors.New("procmetrics: the process is gone")
 
@@ -54,6 +61,10 @@ type Identity struct {
 	Responsible int
 	// StartUnixMicros tells a reused pid from the process that held it.
 	StartUnixMicros int64
+	// Exited is a process that exited and awaits its parent's reap. Its
+	// usage is still read, and final; its argv, its memory and its
+	// descriptors are gone.
+	Exited bool
 }
 
 // Usage is what is measured, read only for Zettel's processes.
@@ -97,9 +108,10 @@ type Reader interface {
 	Platform() Platform
 	// PIDs lists every process on the host.
 	PIDs() ([]int, error)
-	// Identity reads one process's identity; ErrGone when it already exited.
+	// Identity reads one process's identity; ErrGone when it was reaped.
 	Identity(pid int) (Identity, error)
-	// Usage reads one process's usage; ErrGone when it already exited.
+	// Usage reads one process's usage; ErrGone when it was reaped. An exited
+	// one its parent has not reaped answers its final CPU.
 	Usage(pid int) (Usage, error)
 	// Args reads one process's argv; ErrGone when it already exited.
 	Args(pid int) ([]string, error)

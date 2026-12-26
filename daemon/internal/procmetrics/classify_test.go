@@ -15,6 +15,12 @@ const (
 	testHolders = "/state/vh"
 )
 
+// testRoots are the processes classify is told of: the daemon at testSelf and
+// the Emacs at testEmacs.
+func testRoots() roots {
+	return roots{self: testService, daemon: testSelf, emacs: testEmacs, sockDir: testSock, holderDir: testHolders}
+}
+
 // host builds an identity table from (pid, ppid, name, responsible) rows.
 func host(rows ...Identity) map[int]Identity {
 	out := map[int]Identity{}
@@ -64,22 +70,22 @@ func TestClassify(t *testing.T) {
 			want: map[int]Group{testSelf: {Process: ProcessDaemon}, testEmacs: {Process: ProcessEmacs}, 10: {Process: ProcessStore}, 11: {Process: ProcessSidecar}},
 		},
 		{
-			name: "launchd's persistent-wifi service and the tools it runs are one group, a test's service is not",
+			name: "launchd's persistent-wifi service and the tools it runs are two groups, a test's service is not",
 			ids: baseHost(
 				Identity{PID: 13, PPID: 1, Name: "zettel-wifi"},
 				Identity{PID: 14, PPID: 13, Name: "pmset"},
 				Identity{PID: 15, PPID: 900, Name: "zettel-wifi"},
 			),
-			want: map[int]Group{testSelf: {Process: ProcessDaemon}, testEmacs: {Process: ProcessEmacs}, 13: {Process: ProcessPersistentWifi}, 14: {Process: ProcessPersistentWifi}},
+			want: map[int]Group{testSelf: {Process: ProcessDaemon}, testEmacs: {Process: ProcessEmacs}, 13: {Process: ProcessPersistentWifi}, 14: {Process: "persistent_wifi_tools", Tool: ToolOther}},
 		},
 		{
-			name: "launchd's Watcher service and the gns it runs are one group, a test's service is not",
+			name: "launchd's Watcher service and the gns it runs are two groups, a test's service is not",
 			ids: baseHost(
 				Identity{PID: 16, PPID: 1, Name: "zettel-watcher"},
 				Identity{PID: 17, PPID: 16, Name: "gns"},
 				Identity{PID: 18, PPID: 900, Name: "zettel-watcher"},
 			),
-			want: map[int]Group{testSelf: {Process: ProcessDaemon}, testEmacs: {Process: ProcessEmacs}, 16: {Process: ProcessWatcher}, 17: {Process: ProcessWatcher}},
+			want: map[int]Group{testSelf: {Process: ProcessDaemon}, testEmacs: {Process: ProcessEmacs}, 16: {Process: ProcessWatcher}, 17: {Process: "watcher_tools", Tool: ToolOther}},
 		},
 		{
 			name: "Emacs's WebKit processes by role, another app's are not",
@@ -125,8 +131,8 @@ func TestClassify(t *testing.T) {
 				30: {Process: ProcessShim, Workspace: "aaaa000011112222"},
 				40: {Process: ProcessShimTools, Workspace: "aaaa000011112222"},
 				41: {Process: ProcessShimTools, Workspace: "aaaa000011112222"},
-				42: {Process: ProcessDaemonTools},
-				43: {Process: ProcessDaemonTools},
+				42: {Process: ProcessDaemonTools, Tool: ToolGit},
+				43: {Process: ProcessDaemonTools, Tool: ToolGit},
 			},
 		},
 		{
@@ -176,7 +182,7 @@ func TestClassify(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			got := classify(Darwin, tt.ids, testService, testSelf, testEmacs, testSock, testHolders, argvOf(tt.argv))
+			got := classify(Darwin, tt.ids, testRoots(), argvOf(tt.argv))
 
 			// Assert
 			if len(got.errs) != 0 {
@@ -205,7 +211,7 @@ func TestClassifyFoldsAWebKitDevelopmentBuildIntoItsRole(t *testing.T) {
 			ids := baseHost(Identity{PID: 20, PPID: 1, Name: tt.proc, Responsible: testEmacs})
 
 			// Act
-			got := classify(Darwin, ids, testService, testSelf, testEmacs, testSock, testHolders, argvOf(nil))
+			got := classify(Darwin, ids, testRoots(), argvOf(nil))
 
 			// Assert
 			if got.groups[20] != (Group{Process: tt.want}) || len(got.unknownWebKit) != 0 {
@@ -220,7 +226,7 @@ func TestClassifyLeavesAWebKitRoleNoGroupNamesOutAndSaysWhich(t *testing.T) {
 	ids := baseHost(Identity{PID: 20, PPID: 1, Name: "com.apple.WebKit.Model", Responsible: testEmacs})
 
 	// Act
-	got := classify(Darwin, ids, testService, testSelf, testEmacs, testSock, testHolders, argvOf(nil))
+	got := classify(Darwin, ids, testRoots(), argvOf(nil))
 
 	// Assert
 	if _, ok := got.groups[20]; ok {
@@ -237,7 +243,7 @@ func TestClassifyReportsAnArgvReadThatFailedForAnotherReason(t *testing.T) {
 	denied := errors.New("procmetrics: read the argv of pid 30: operation not permitted")
 
 	// Act
-	got := classify(Darwin, ids, testService, testSelf, testEmacs, testSock, testHolders, func(int) ([]string, error) { return nil, denied })
+	got := classify(Darwin, ids, testRoots(), func(int) ([]string, error) { return nil, denied })
 
 	// Assert
 	if len(got.errs) != 1 || !errors.Is(got.errs[0], denied) {
@@ -279,11 +285,102 @@ func TestClassifyWithNoEmacsStreamHasNoEmacsAndNoWebKit(t *testing.T) {
 	// Arrange
 	ids := baseHost(Identity{PID: 20, PPID: 1, Name: "com.apple.WebKit.WebContent", Responsible: testEmacs})
 
+	withoutEmacs := testRoots()
+	withoutEmacs.emacs = 0
+
 	// Act
-	got := classify(Darwin, ids, testService, testSelf, 0, testSock, testHolders, argvOf(nil))
+	got := classify(Darwin, ids, withoutEmacs, argvOf(nil))
 
 	// Assert
 	if want := map[int]Group{testSelf: {Process: ProcessDaemon}}; !reflect.DeepEqual(got.groups, want) {
 		t.Fatalf("groups = %v, want %v", got.groups, want)
+	}
+}
+
+func TestClassifyGivesEveryServiceItsGroup(t *testing.T) {
+	tests := map[string]string{
+		"shim-store": "store", "shim-claude-sidecar": "sidecar", "zettel-wifi": "persistent_wifi",
+		"zettel-watcher": "watcher", "zettel-chessboard": "chessboard", "zettel-newsdigest": "news_digest",
+		"zettel-login": "login", "zettel-tests": "tests", "learn": "learn", "sockethold": "socket_holders",
+		"Zettel": "launcher", "victoria-metrics": "metrics_store", "victoria-metrics-prod": "metrics_store",
+	}
+	if len(tests) != len(serviceNames) {
+		t.Fatalf("the table holds %d services and serviceNames %d", len(tests), len(serviceNames))
+	}
+	for name, want := range tests {
+		t.Run(name, func(t *testing.T) {
+			// Arrange: the service itself, and one a test started.
+			ids := baseHost(Identity{PID: 10, PPID: 1, Name: name}, Identity{PID: 11, PPID: 900, Name: name})
+
+			// Act
+			got := classify(Darwin, ids, testRoots(), argvOf(nil))
+
+			// Assert
+			if got.groups[10] != (Group{Process: want}) {
+				t.Fatalf("group = %+v, want %s", got.groups[10], want)
+			}
+			if g, ok := got.groups[11]; ok {
+				t.Fatalf("a test's own %s was classified as %+v", name, g)
+			}
+		})
+	}
+}
+
+func TestClassifyKeepsAKnownProcessInItsGroup(t *testing.T) {
+	// Arrange
+	ids := baseHost(
+		Identity{PID: 600, PPID: 1, Name: "zettel"},
+		Identity{PID: 601, PPID: 600, Name: "git"},
+	)
+	r := testRoots()
+	r.known = map[int]Group{600: {Process: ProcessDaemonOutgoing}}
+
+	// Act
+	got := classify(Darwin, ids, r, argvOf(nil))
+
+	// Assert
+	if got.groups[testSelf] != (Group{Process: ProcessDaemon}) || got.groups[600] != (Group{Process: ProcessDaemonOutgoing}) ||
+		got.groups[601] != (Group{Process: ProcessDaemonTools, Tool: ToolGit}) {
+		t.Fatalf("groups = %v, want the daemon, the outgoing one and its git among the daemon's tools", got.groups)
+	}
+}
+
+func TestClassifyTakesAnExitedEmacsForNone(t *testing.T) {
+	// Arrange: Emacs awaits its reap, and one of its WebKit processes lives.
+	ids := baseHost(Identity{PID: 20, PPID: 1, Name: "com.apple.WebKit.WebContent", Responsible: testEmacs})
+	emacs := ids[testEmacs]
+	emacs.PID, emacs.Exited = testEmacs, true
+	ids[testEmacs] = emacs
+
+	// Act
+	got := classify(Darwin, ids, testRoots(), argvOf(nil))
+
+	// Assert
+	for _, pid := range []int{testEmacs, 20} {
+		if g, ok := got.groups[pid]; ok {
+			t.Fatalf("pid %d was classified as %+v, want no group", pid, g)
+		}
+	}
+}
+
+func TestClassifyLeavesWhatAnUnnamedWebKitProcessRunsOut(t *testing.T) {
+	// Arrange: on Linux the process descends from Emacs, so it is no tool of
+	// Emacs's either.
+	ids := baseHost(
+		Identity{PID: 20, PPID: testEmacs, Name: "WebKitModelProcess"},
+		Identity{PID: 21, PPID: 20, Name: "helper"},
+	)
+
+	// Act
+	got := classify(Linux, ids, testRoots(), argvOf(nil))
+
+	// Assert
+	for _, pid := range []int{20, 21} {
+		if g, ok := got.groups[pid]; ok {
+			t.Fatalf("pid %d was classified as %+v, want no group", pid, g)
+		}
+	}
+	if len(got.unknownWebKit) != 1 {
+		t.Fatalf("unknownWebKit = %v, want the Model process named", got.unknownWebKit)
 	}
 }

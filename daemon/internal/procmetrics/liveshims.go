@@ -32,7 +32,7 @@ func LiveShims(reader Reader, sockDir string) ([]string, error) {
 		case err != nil:
 			errs = append(errs, fmt.Errorf("procmetrics: read process %d: %w", pid, err))
 			continue
-		case id.Name != nodeName:
+		case id.Exited, id.Name != nodeName:
 			continue
 		}
 		argv, err := reader.Args(pid)

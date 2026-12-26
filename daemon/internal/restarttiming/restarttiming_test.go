@@ -169,3 +169,22 @@ func TestAStartViaNamesItsRestartCause(t *testing.T) {
 		})
 	}
 }
+
+func TestToolsOf(t *testing.T) {
+	cases := map[string]string{
+		restarttiming.ProcessDaemon:         restarttiming.ProcessDaemonTools,
+		restarttiming.ProcessDaemonOutgoing: restarttiming.ProcessDaemonTools,
+		restarttiming.ProcessDaemonTools:    restarttiming.ProcessDaemonTools,
+		restarttiming.ProcessShim:           restarttiming.ProcessShimTools,
+		restarttiming.ProcessShimTools:      restarttiming.ProcessShimTools,
+		restarttiming.ProcessWatcher:        "watcher_tools",
+	}
+	for process, want := range cases {
+		t.Run(process, func(t *testing.T) {
+			// Act and assert
+			if got := restarttiming.ToolsOf(process); got != want {
+				t.Fatalf("ToolsOf(%s) = %s, want %s", process, got, want)
+			}
+		})
+	}
+}
