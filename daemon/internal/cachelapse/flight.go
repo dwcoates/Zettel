@@ -20,10 +20,10 @@ import (
 // from asking, and a keep-alive from going out to a shim being parked. Only the
 // keeper's own stand-downs used to wait for the answer (answer.go); the drain
 // takes parks other owners ask for too (a queued merge's, a fold's, the idle
-// sweep's), and none of those knew of the
-// keep-alive. 2026-12-24 03:33:46: a handover's successor sent a keep-alive,
-// its merge recovery asked for the queued merge's park 1.1s later, the park
-// cut the keep-alive, and the cache lapsed at its old anchor.
+// sweep's), and none of those knew of the keep-alive. 2026-12-24 03:33:46: a
+// handover's successor sent a keep-alive, its merge recovery asked for the
+// queued merge's park 1.1s later, the park cut the keep-alive, and the cache
+// lapsed at its old anchor.
 //
 // THE TWO EXCLUDE EACH OTHER UNDER ONE LOCK (flights.mu). A keep-alive is
 // claimed before the shim is asked for it, and refused while a park holds the
