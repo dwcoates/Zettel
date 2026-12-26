@@ -3,7 +3,7 @@ Your finish's full test gate failed on your branch rebased onto the main branch,
 
 {{failing_tests}}
 
-Run only the failing test cases, and keep fixing and rerunning them until they pass. Run each through `zettel test run`, naming only the failing cases and the tests your fix adds or changes -- never the whole suite, and never a test command by hand. Fix the code or, where a test states something your change legitimately changed, the test, with a reason. Then commit and finish again: `zettel workspace finished here -version-part patch -changelog-line "<what the fix changes>"`. Your finish does not join the merge queue: Zettel runs the full gate again, then lands your branch directly on the main branch and deploys it.
+Run only the failing test cases, and keep fixing and rerunning them until they pass. Run each through `zettel test run`, naming only the failing cases and the tests your fix adds or changes -- never the whole suite, and never a test command by hand. Fix the code or, where a test states something your change legitimately changed, the test, with a reason. Then commit and finish again: `zettel workspace finished here -changelog-line "<what the fix changes>"`. Your finish does not join the merge queue: Zettel runs the full gate again, then lands your branch directly on the main branch and deploys it.
 
 This is fixing attempt {{attempt}} of {{max_attempts}}; past the last, the deploy is escalated to the user.
 

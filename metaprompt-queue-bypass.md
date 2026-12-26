@@ -36,10 +36,10 @@
   3. If the main branch moved since the work began, rebase onto it and resolve every conflict.
   4. Land it with `land-direct.sh` (below).
   5. Resume the queue.
-- Land it: `"$ZETTEL_HOME/checkout/bin/land-direct.sh" <repository-dir> <minor|patch|none> "<changelog line>" <branch>`.
+- Land it: `"$ZETTEL_HOME/checkout/bin/land-direct.sh" <repository-dir> "<changelog line>" <branch>`.
   - It lands one branch, and only through its gate: the branch checked out and committed in its worktree, rebased onto the main branch, and the full suite passing on it (`zettel test run -every-suite`, run by the script itself).
   - It then merges the branch into the main branch, writes the changelog line, and tags the next version.
-  - `minor` for a feature, `patch` for a fix or a visual change, `none` for a repository whose lifecycle config versions nothing.
+  - The script decides the version increment itself; `--major`, before the repository, is given only as `/zettel-merge-queue` says.
   - Exit 4 is the gate's refusal, which it names: fix it on the branch, with the queue resumed meanwhile, and land again.
   - Exit 1 is a branch that did not merge cleanly; resolve it on the branch and land again.
   - Exit 5 is a landing the daemon did not record: the branch landed, so never land it again; run the record command it prints once the daemon answers.

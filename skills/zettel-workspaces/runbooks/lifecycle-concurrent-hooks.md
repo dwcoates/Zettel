@@ -40,7 +40,8 @@
 - `local_merge:` is the built-in local landing: `tests:` names the test
   runner (`zettel_suites: {script_path: ...}`) or states there is none
   (`untested: {}`, which lands the rebased branch with no gate), and
-  `version_tag: {}` makes every agent's deploy onto main carry a version increment and tag the
-  landing. A local merge's steps run only at the head (waiting merges
+  `version_tag: {}` tags every landing on main with the next version, and makes
+  every agent's deploy onto main give its changelog line. A local merge's
+  steps run only at the head (waiting merges
   are only rebased in the background, git alone); a repository with
   `concurrent:` runs its concurrent stages ahead of its turn.
