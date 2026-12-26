@@ -210,10 +210,10 @@ limits for the next unit admitted. The governor
 (`testrun/internal/cores`) measures the tests' CPU apart from the host (every
 process carrying `cores.NestedEnv`), averages the last 3 one-second reads, and
 admits a unit when tests + its cores fit the target and other + tests + its
-cores fit the ceiling. A unit costs its own history (`plan.CoresKey`), else 2
-cores per slot. It admits, never pauses. Tests keep normal CPU and disk
-priority (a lower one made their time depend on the owner's work and tripped
-limits). The mechanics are in `AGENTS.md`,
+cores fit the ceiling. A unit costs its own history at the size it runs at
+(`plan.SizedCoresKey`), else at any size, else 2 cores per slot. It admits,
+never pauses. Tests keep normal CPU and disk priority (a lower one made their
+time depend on the owner's work and tripped limits). The mechanics are in `AGENTS.md`,
 "THE TESTS HAVE A TARGET AND THE HOST A CEILING" and "A UNIT'S WIDTH MUST BE THE CORES IT
 USES"; read those for how it works, not restated here.
 

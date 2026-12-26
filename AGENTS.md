@@ -635,8 +635,13 @@ memory; under it the merge queue's overlapping runs, 13 slots each on a
       (`testrun/internal/cli/phases.go`).
   - A UNIT IS COSTED BY ITS OWN HISTORY: the cores its passing runs used
     (CPU over wall time, from the runner's per-unit accounting), kept per unit
-    (per group for chunks) in the timing history (`plan.CoresKey`); a unit
-    never measured costs `cores.DefaultCoresPerSlot` (2) a slot. A unit states
+    (per group for chunks) in the timing history. They are kept by size too
+    (`plan.SizedCoresKey`), in bands of powers of two: how many items the
+    chunk's whole group runs in the run, or how many packages a module's build
+    or vet covers, so runs of one or two tests do not move what a large group
+    run whole is costed. A size never measured is costed by the unit's cores
+    over every size (`plan.CoresKey`), and a unit never measured costs
+    `cores.DefaultCoresPerSlot` (2) a slot. A unit states
     its rank, width and cores on the ledger in the seat pool's directory
     before it asks for seats, and its start once it holds them
     (`cores/ledger.go`; a dead run's records go with its lock), and wakes the
