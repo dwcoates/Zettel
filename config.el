@@ -92,6 +92,7 @@
 (zettel-workspace--load-module "webview-recovery")
 (zettel-workspace--load-module "page-report")
 (zettel-workspace--load-module "page-unload")
+(zettel-workspace--load-module "spare-page")
 (zettel-workspace--load-module "notes")
 (zettel-workspace--load-module "profiling")
 (zettel-workspace--load-module "prompt-summary")

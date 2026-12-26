@@ -1,0 +1,73 @@
+// endpoint_set_footer_panel.proto — SetFooterPanel: a workspace's page tells
+// the daemon which panel of the footer the reader has open now. WEB section.
+//
+// THE PAGE DECIDES AND THE DAEMON REMEMBERS. The page draws the reader's click
+// at once and tells it here only when it changed, so that the page's next load
+// opens on it (WebWorkspacePageAgent.footer_panel). It used to be kept in the
+// page's own storage, which belongs to the page's host name: a spare page, tied
+// to a workspace after it loaded, has another host name than the workspace's
+// own page and so none of what that one stored.
+//
+// THE LAST WORD TOLD STANDS. A page sends its calls one at a time, in the order
+// the choices were made. Telling what already stands changes nothing.
+
+syntax = "proto3";
+
+package zettel.v1;
+
+import "frontend/v1/footer.proto";
+import "workspace/v1/workspace.proto";
+
+option go_package = "zettel/proto/zettel/v1;zettelv1";
+
+message SetFooterPanelRequest {
+  // The workspace whose footer it is.
+  workspace.v1.WorkspaceRef workspace = 1;
+  // What the reader has open. Required: an unset choice is InvalidArgument, and
+  // so is a panel with no arm set.
+  oneof choice {
+    // The section is closed.
+    SetFooterPanelClosed closed = 2;
+    // This panel is open.
+    frontend.v1.FooterPanel open = 3;
+  }
+}
+message SetFooterPanelClosed {}
+
+message SetFooterPanelResponse {
+  oneof result {
+    SetFooterPanelSuccess success = 1;
+    SetFooterPanelError error = 2;
+  }
+}
+
+// The choice is stored.
+message SetFooterPanelSuccess {}
+
+message SetFooterPanelError {
+  oneof cause {
+    // The workspace id is not in the daemon's registry.
+    SetFooterPanelUnknownWorkspace unknown_workspace = 1;
+    // The echoed dir disagrees with the registry's dir for this id.
+    SetFooterPanelWorkspaceRefMismatch workspace_ref_mismatch = 2;
+    // This daemon released the workspace to a successor; dial `address`.
+    SetFooterPanelTransferringAway transferring_away = 3;
+    // A joining daemon has not finished adopting this workspace yet.
+    SetFooterPanelNotYetAdopted not_yet_adopted = 4;
+  }
+}
+message SetFooterPanelUnknownWorkspace {}
+message SetFooterPanelWorkspaceRefMismatch {
+  // The dir the registry holds for this id.
+  string registry_dir = 1;
+}
+message SetFooterPanelTransferringAway {
+  // The successor's `127.0.0.1:<port>`.
+  string address = 1;
+}
+message SetFooterPanelNotYetAdopted {
+  // The `127.0.0.1:<port>` of the daemon that serves this workspace until the
+  // joining daemon adopts it, as for every per-workspace rpc. UNSET when no
+  // live daemon serves the workspace.
+  optional string address = 1;
+}

@@ -27,6 +27,10 @@ const (
 	PagesLoadedName = "zettel_pages_loaded"
 	// PageLoadsName counts every page load Emacs reported, by reason.
 	PageLoadsName = "zettel_page_loads_total"
+	// SparePagesName is how many spare pages stand now: pages Emacs keeps
+	// loaded and tied to no workspace, for the next first switch to take. None
+	// of them is in PagesLoadedName.
+	SparePagesName = "zettel_spare_pages"
 	// PageUnloadsName counts every page unload Emacs reported, by reason.
 	PageUnloadsName = "zettel_page_unloads_total"
 )
@@ -101,8 +105,8 @@ func (s *Surface) CountPageUnload(reason pageheld.UnloadReason) {
 // turn, and the scrape ran past its bound (pageSessionsReadBound).
 type SessionsRecorded func(ctx context.Context) (map[ids.WorkspaceID]bool, error)
 
-// pagesCollector serves zettel_pages_loaded from the held-page table and
-// the sessions census at scrape.
+// pagesCollector serves zettel_pages_loaded and zettel_spare_pages from the
+// held-page table and the sessions census at scrape.
 type pagesCollector struct {
 	pages    *pageheld.Table
 	census   sessionwhy.Census
@@ -110,15 +114,20 @@ type pagesCollector struct {
 	log      dlog.Logger
 	causes   causelog.Tracker
 	loaded   *prometheus.Desc
+	spares   *prometheus.Desc
 }
 
 // Describe implements prometheus.Collector.
-func (c *pagesCollector) Describe(ch chan<- *prometheus.Desc) { ch <- c.loaded }
+func (c *pagesCollector) Describe(ch chan<- *prometheus.Desc) {
+	ch <- c.loaded
+	ch <- c.spares
+}
 
 // Collect implements prometheus.Collector. When the session records cannot be
 // read, only the pages whose workspace holds no shim are omitted, recorded
 // once per cause.
 func (c *pagesCollector) Collect(ch chan<- prometheus.Metric) {
+	ch <- prometheus.MustNewConstMetric(c.spares, prometheus.GaugeValue, float64(c.pages.Spares()))
 	up := c.census.Up()
 	type key struct{ reason, session string }
 	counts := map[key]float64{}
@@ -192,6 +201,7 @@ func (s *Surface) RegisterPages(pages *pageheld.Table, census sessionwhy.Census,
 	c := &pagesCollector{
 		pages: pages, census: census, recorded: recorded, log: s.log,
 		loaded: prometheus.NewDesc(PagesLoadedName, "Pages Emacs's web views hold now, as their page views' streams stand, by the reason Emacs gave for each load (or unreported) and its workspace's session state.", []string{"reason", "session"}, nil),
+		spares: prometheus.NewDesc(SparePagesName, "Spare pages Emacs keeps loaded now, tied to no workspace and counted in no other page series.", nil, nil),
 	}
 	if err := s.srv.Registry().Register(c); err != nil {
 		return fmt.Errorf("runtimemetrics: register the loaded-pages collector: %w", err)

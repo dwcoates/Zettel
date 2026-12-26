@@ -14,6 +14,9 @@
  *         (feed/conversation-drawn.ts), the moment a never-shown page stops
  *         being blank. A page hidden again before it drew measures nothing:
  *         that switch never finished.
+ *       - `switch_first_spare` besides, when the page was the spare Emacs kept
+ *         loaded (host/spare.ts): the first switches a spare made short, among
+ *         all of them.
  *     Both clocks are the host's wall clock (wall-latency.ts).
  *   - `page_boot` runs from this page booting to its conversation drawn, on
  *     the page's own monotonic clock.
@@ -66,8 +69,8 @@ export function pageSwitchLatencyEnv(doc: Document): SwitchLatencyEnv {
   };
 }
 
-/** Measure every switch to the page PRESENCE describes; answers the stop. */
-export function watchSwitchLatency(presence: Presence, env: SwitchLatencyEnv, record: RecordLatency): () => void {
+/** Measure every switch to the page PRESENCE describes, SPARE when it was the spare page; answers the stop. */
+export function watchSwitchLatency(presence: Presence, env: SwitchLatencyEnv, record: RecordLatency, spare: boolean): () => void {
   let shown = presence.shown();
   let cancelFirst: (() => void) | undefined;
   const stop = presence.onChange(() => {
@@ -91,7 +94,9 @@ export function watchSwitchLatency(presence: Presence, env: SwitchLatencyEnv, re
     }
     cancelFirst = env.onDrawn(() => {
       cancelFirst = undefined;
-      recordWallLatency(ReportedLatencyKind.SWITCH_FIRST, startedAtMs, env.wallNow(), record);
+      const drawnAtMs = env.wallNow();
+      recordWallLatency(ReportedLatencyKind.SWITCH_FIRST, startedAtMs, drawnAtMs, record);
+      if (spare) recordWallLatency(ReportedLatencyKind.SWITCH_FIRST_SPARE, startedAtMs, drawnAtMs, record);
     });
   });
   return () => {

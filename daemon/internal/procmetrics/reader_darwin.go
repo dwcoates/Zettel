@@ -246,6 +246,16 @@ func (Kernel) Args(pid int) ([]string, error) {
 	return args, nil
 }
 
+// MemoryPressure answers the kernel's memory pressure level
+// (MemoryPressureNormal, 2 warning, 4 critical).
+func (Kernel) MemoryPressure() (int, error) {
+	level, err := unix.SysctlUint32("kern.memorystatus_vm_pressure_level")
+	if err != nil {
+		return 0, fmt.Errorf("procmetrics: read kern.memorystatus_vm_pressure_level: %w", err)
+	}
+	return int(level), nil
+}
+
 // Host implements Reader.
 func (Kernel) Host(path string) (Host, error) {
 	cpu, err := hostCPUSeconds()
@@ -269,9 +279,9 @@ func (Kernel) Host(path string) (Host, error) {
 	if err != nil {
 		return Host{}, fmt.Errorf("procmetrics: read hw.memsize: %w", err)
 	}
-	pressure, err := unix.SysctlUint32("kern.memorystatus_vm_pressure_level")
+	pressure, err := Kernel{}.MemoryPressure()
 	if err != nil {
-		return Host{}, fmt.Errorf("procmetrics: read kern.memorystatus_vm_pressure_level: %w", err)
+		return Host{}, err
 	}
 	openFiles, err := unix.SysctlUint32("kern.num_files")
 	if err != nil {
@@ -289,7 +299,7 @@ func (Kernel) Host(path string) (Host, error) {
 		CPUSeconds:       cpu,
 		MemoryBytes:      memory,
 		MemoryTotalBytes: total,
-		MemoryPressure:   int(pressure),
+		MemoryPressure:   pressure,
 		OpenFiles:        uint64(openFiles),
 		OpenFilesLimit:   uint64(openFilesLimit),
 		DiskFreeBytes:    volume.FreeBytes,

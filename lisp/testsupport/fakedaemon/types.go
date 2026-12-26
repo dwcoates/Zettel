@@ -64,6 +64,8 @@ var unaryResponseTypes = map[string]func() proto.Message{
 	"ReportVendorSpend":          func() proto.Message { return &v1.ReportVendorSpendResponse{} },
 	"UpdatePersistentWifiMode":   func() proto.Message { return &v1.UpdatePersistentWifiModeResponse{} },
 	"UpdateRemoteControlMode":    func() proto.Message { return &v1.UpdateRemoteControlModeResponse{} },
+	"SetFooterPanel":             func() proto.Message { return &v1.SetFooterPanelResponse{} },
+	"AdmitSparePage":             func() proto.Message { return &v1.AdmitSparePageResponse{} },
 	"UpdateTreeWrapColumns":      func() proto.Message { return &v1.UpdateTreeWrapColumnsResponse{} },
 	"UpdateQueueBypassMode":      func() proto.Message { return &v1.UpdateQueueBypassModeResponse{} },
 	"SendBackloggedKeepalives":   func() proto.Message { return &v1.SendBackloggedKeepalivesResponse{} },

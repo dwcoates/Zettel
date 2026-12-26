@@ -606,6 +606,9 @@ var migrations = []migration{
 	// IT IS ADDITIVE: a table and triggers the previous build never names,
 	// which its own writes fire (registryrevision.go).
 	{To: 276, Name: "registry_revision", Kind: MigrationAdditive, DDL: registryRevisionDDL},
+	// IT IS ADDITIVE: a nullable column the previous build never names
+	// (footerpanel.go).
+	{To: 277, Name: "footer_panel", Kind: MigrationAdditive, DDL: footerPanelDDL},
 }
 
 // coldGateHoldsDDL is the layout-265 rewrite (owner ruling, 2026-12-22): a

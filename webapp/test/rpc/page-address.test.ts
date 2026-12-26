@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isHostAddress, pageAddress } from "../../src/rpc/page-address.js";
+import { isHostAddress, isSpareAddress, pageAddress } from "../../src/rpc/page-address.js";
 
 const BOTH = "?workspace=ws-1&dir=%2Fhome%2Fu%2Fw";
 
@@ -102,5 +102,15 @@ describe("isHostAddress", () => {
 
   it("does not address the host for another value of host", () => {
     expect(isHostAddress("?host=0")).toBe(false);
+  });
+});
+
+describe("isSpareAddress", () => {
+  it.each([
+    ["the spare page", "?spare=1", true],
+    ["a workspace page", "?workspace=a&dir=%2Ftmp", false],
+    ["another value of spare", "?spare=0", false],
+  ])("says whether %s is one", (_name, search, want) => {
+    expect(isSpareAddress(search)).toBe(want);
   });
 });

@@ -12,7 +12,7 @@
 // (test/retention/serve.ts), compiles SwitchBench.swift, which shows and hides
 // the pages as Emacs does, and prints each phase of its switches (phases.ts).
 // Run it from webapp/. Its window stands in front while it runs and never
-// takes the keyboard.
+// takes the keyboard. The screen must be unlocked and awake, or no page paints.
 //
 // COMPARE TWO BUILDS IN ONE RUN: name each with --bundle, and --repeats of them
 // alternate, so the host's load falls on both alike. With no --bundle it
@@ -20,8 +20,8 @@
 //
 // --spare measures the tree it stands in three ways, alternating: as it is, with
 // a spare page standing at every first switch, and with one only starting
-// (docs/optimization/SPARE-PAGE.md, spare.ts). It builds its own bundle, whose
-// workspace pages boot when a spare is assigned, so it takes no --bundle.
+// (docs/optimization/SPARE-PAGE.md). It takes no --bundle, since one from before
+// the spare page has none.
 //
 // A --feed is a served feed page (a zettel.v1.GetFeedPageResponse in protojson)
 // shown in place of built rows, one page a file. A page read from a live daemon
@@ -81,17 +81,10 @@ try {
   if (args.spare && bundles.length > 0) throw new Error("switch bench: --spare builds the tree it stands in, so it takes no --bundle");
   if (bundles.length === 0) {
     const dir = join(scratch, "bundle");
-    const spare = await vite.ssrLoadModule(join(here, "spare.ts"));
-    const holdBoot = {
-      name: "zettel-switch-bench-spare",
-      enforce: "pre",
-      transform: (code, id) => (id === join(webapp, "src/main.ts") ? spare.holdBootUntilAssigned(code, join(here, "spare.ts")) : null),
-    };
     await build({
       root: webapp,
       configFile: join(webapp, "vite.config.ts"),
       logLevel: "warn",
-      plugins: args.spare ? [holdBoot] : [],
       build: { outDir: dir, emptyOutDir: true },
     });
     bundles.push({ name: "this tree", dir });

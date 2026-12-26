@@ -4,7 +4,7 @@
  * service declares.
  */
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
@@ -75,6 +75,20 @@ describe("the page's connection budget", () => {
     // Assert: a page holds ONE connection because there is nowhere else in the
     // tree that opens one, not because six components each remembered not to.
     expect(offenders).toEqual([]);
+  });
+
+  it("opens the page's own stream from the page mux and the waiting spare page alone", () => {
+    // Arrange: a spare page holds the one stream of a page that subscribes
+    // nothing, and ends it before the mux of the page it becomes opens its own.
+    const srcRoot = join(fileURLToPath(new URL(".", import.meta.url)), "../../src");
+
+    // Act.
+    const openers = filesUnder(srcRoot)
+      .filter((file) => readFileSync(file, "utf8").includes(".watchPage("))
+      .map((file) => relative(srcRoot, file));
+
+    // Assert.
+    expect(openers.sort()).toEqual([join("host", "spare.ts"), join("rpc", "page-streams.ts")]);
   });
 
   it("guards every server-streaming rpc the service declares but the mux's own", () => {

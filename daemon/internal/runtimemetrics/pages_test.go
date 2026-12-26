@@ -29,6 +29,29 @@ func pagesCensus() sessionwhy.Census {
 	}
 }
 
+func TestASparePageIsServedApartFromTheLoadedPages(t *testing.T) {
+	// Arrange
+	s, _ := openSurface(t)
+	pages := pageheld.New(s, dlog.NewTestLogger())
+	recorded := func(context.Context) (map[ids.WorkspaceID]bool, error) { return nil, nil }
+	if err := s.RegisterPages(pages, pagesCensus(), recorded); err != nil {
+		t.Fatalf("RegisterPages: %v", err)
+	}
+	gone := pages.SpareAttached()
+
+	// Act
+	standing := scrape(t, s)
+	gone()
+	after := scrape(t, s)
+
+	// Assert
+	mustContain(t, standing, "zettel_spare_pages 1")
+	if strings.Contains(standing, "zettel_pages_loaded{") {
+		t.Fatalf("the spare is counted among the loaded pages:\n%s", standing)
+	}
+	mustContain(t, after, "zettel_spare_pages 0")
+}
+
 func TestLoadedPagesAreServedByReasonAndSessionState(t *testing.T) {
 	// Arrange
 	s, _ := openSurface(t)

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { createRevealRelay } from "../../src/lifecycle/reveal-relay.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { create } from "@bufbuild/protobuf";
+import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { Code, ConnectError, createRouterTransport } from "@connectrpc/connect";
 import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
 import {
@@ -472,9 +472,12 @@ const NO_DIGEST: Pick<NewsDigestHandle, "apply"> = { apply: () => undefined };
 /** A prompt echo timing that times nothing: these tests are not about it. */
 const NO_ECHO: Pick<PromptEcho, "echoed" | "heldEchoed"> = { echoed: () => undefined, heldEchoed: () => undefined };
 
+/** A keeper of the footer's open panel that keeps nothing: these tests are not about it. */
+const NO_PANEL: LifecycleDeps["openPanel"] = { settle: () => undefined };
+
 /** The deps a lifecycle needs, raising restarts on RESTART, recording a move on MOVE. */
 function lifecycleDeps(restart: RestartStanding, move: WorkspaceMove = createWorkspaceMove()): LifecycleDeps {
-  return { restart, deployPulseHost: document.createElement("div"), newsDigest: NO_DIGEST, reveals: createRevealRelay(), promptEcho: NO_ECHO, workspaceMove: move };
+  return { restart, deployPulseHost: document.createElement("div"), newsDigest: NO_DIGEST, reveals: createRevealRelay(), promptEcho: NO_ECHO, workspaceMove: move, openPanel: NO_PANEL };
 }
 
 describe("startLifecycle: a row the daemon asks the page to reveal", () => {
@@ -580,6 +583,33 @@ describe("startLifecycle: the handover", () => {
     create(AdoptWebWorkspaceResponseSchema, {
       result: { case: "success", value: { page: AGENT_PAGE, webappBuild: build } },
     });
+
+  it.each([
+    ["hands the footer's panel on as the daemon it moved to keeps it", "testbuild", [{ panel: "crons" }]],
+    ["hands nothing on when it goes quiet for another build", "other", []],
+  ])("%s", async (_name, build, want) => {
+    // ARRANGE
+    const page = {
+      kind: { case: "agent" as const, value: { footerPanel: { standing: { case: "open" as const, value: { panel: { case: "crons" as const, value: {} } } } } } },
+    };
+    const settled: unknown[] = [];
+    const { client } = lifecycleClient({
+      web: transferred,
+      adopt: () => create(AdoptWebWorkspaceResponseSchema, { result: { case: "success", value: { page, webappBuild: build } } }),
+    });
+    const ctx = lifecycleContext(client, new RecordingSink(), fakeTicker());
+
+    // ACT
+    const handle = startLifecycle(ctx, {
+      ...lifecycleDeps(createRestartStanding()),
+      openPanel: { settle: (kept) => settled.push(kept) },
+    });
+    await settle();
+    handle.dispose();
+
+    // ASSERT
+    expect(settled).toEqual(want);
+  });
 
   it("adopts the workspace in place, once", async () => {
     // ARRANGE
@@ -1275,7 +1305,13 @@ describe("adoptInPlace", () => {
     ["no transfer left to join", { case: "error", value: { cause: { case: "noTransferAnnounced", value: { page: AGENT_PAGE } } } }, "rehomed"],
   ])("answers %s as %s", async (_name, result, want) => {
     const ctx = answering(() => create(AdoptWebWorkspaceResponseSchema, { result: result as never }));
-    await expect(adoptInPlace(ctx, "testbuild")).resolves.toBe(want);
+    await expect(adoptInPlace(ctx, "testbuild")).resolves.toEqual({ moved: want });
+  });
+
+  it("answers the footer's panel as the daemon it moved to keeps it", async () => {
+    const page = { kind: { case: "agent" as const, value: { footerPanel: { standing: { case: "closed" as const, value: {} } } } } };
+    const ctx = answering(() => create(AdoptWebWorkspaceResponseSchema, { result: { case: "success", value: { page, webappBuild: "testbuild" } } }));
+    await expect(adoptInPlace(ctx, "testbuild")).resolves.toEqual({ moved: "rehomed", footerPanel: { panel: null } });
   });
 
   it("throws a terminal refusal, as the boot does", async () => {
@@ -1298,7 +1334,7 @@ describe("adoptInPlace", () => {
     await vi.advanceTimersByTimeAsync(250);
     await vi.advanceTimersByTimeAsync(500);
     // ASSERT
-    await expect(moved).resolves.toBe("rehomed");
+    await expect(moved).resolves.toEqual({ moved: "rehomed" });
     expect(calls).toBe(3);
   });
 
@@ -1393,6 +1429,25 @@ describe("adoptAtBoot", () => {
     const { client } = lifecycleClient({});
     const ctx = lifecycleContext(client, new RecordingSink(), fakeTicker());
     await expect(adoptAtBoot(ctx)).resolves.toEqual({ outcome: "adopted", page: "agent", webappBuild: "testbuild" });
+  });
+
+  it.each([
+    ["an adoption", (page: MessageInitShape<typeof WebWorkspacePageSchema>) => ({ case: "success" as const, value: { page, webappBuild: "testbuild" } })],
+    ["no transfer", (page: MessageInitShape<typeof WebWorkspacePageSchema>) => ({ case: "error" as const, value: { cause: { case: "noTransferAnnounced" as const, value: { page } } } })],
+    ["a deferred transfer", (page: MessageInitShape<typeof WebWorkspacePageSchema>) => ({ case: "error" as const, value: { cause: { case: "transferDeferred" as const, value: { page } } } })],
+  ])("reads the footer's panel the daemon keeps off %s", async (_name, result) => {
+    // ARRANGE
+    const page: MessageInitShape<typeof WebWorkspacePageSchema> = {
+      kind: { case: "agent", value: { footerPanel: { standing: { case: "open", value: { panel: { case: "tasks", value: {} } } } } } },
+    };
+    const { client } = lifecycleClient({ adopt: () => create(AdoptWebWorkspaceResponseSchema, { result: result(page) }) });
+    const ctx = lifecycleContext(client, new RecordingSink(), fakeTicker());
+
+    // ACT
+    const adopted = await adoptAtBoot(ctx);
+
+    // ASSERT
+    expect(adopted.footerPanel).toEqual({ panel: "tasks" });
   });
 
   it("refuses a success naming no webapp build", async () => {

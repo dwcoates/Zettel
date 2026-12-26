@@ -87,10 +87,11 @@ type WatchPageRequest struct {
 	// end, and the second is issued its own `PageAttachment`, so a call still
 	// carrying the first's is answered `page_gone`.
 	Page string `protobuf:"bytes,1,opt,name=page,proto3" json:"page,omitempty"`
-	// WHICH DOCUMENT OPENS THE STREAM. Every web document Emacs shows is one of
-	// two kinds, each in a web view of its own and so in a WebKit web content
+	// WHICH DOCUMENT OPENS THE STREAM. Every web document Emacs holds is one of
+	// three kinds, each in a web view of its own and so in a WebKit web content
 	// process of its own: one of Emacs's own web views (the chrome webhost and
-	// the sidebar), or one workspace's page. The set arm IS the kind. Unset is a
+	// the sidebar), one workspace's page, or the spare page that waits to become
+	// one. The set arm IS the kind. Unset is a
 	// document of a build before the arm, which the daemon serves and counts as
 	// neither.
 	//
@@ -98,6 +99,7 @@ type WatchPageRequest struct {
 	//
 	//	*WatchPageRequest_Webhost
 	//	*WatchPageRequest_WorkspacePage
+	//	*WatchPageRequest_SparePage
 	Document      isWatchPageRequest_Document `protobuf_oneof:"document"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -165,6 +167,15 @@ func (x *WatchPageRequest) GetWorkspacePage() *WorkspacePageDocument {
 	return nil
 }
 
+func (x *WatchPageRequest) GetSparePage() *SparePageDocument {
+	if x != nil {
+		if x, ok := x.Document.(*WatchPageRequest_SparePage); ok {
+			return x.SparePage
+		}
+	}
+	return nil
+}
+
 type isWatchPageRequest_Document interface {
 	isWatchPageRequest_Document()
 }
@@ -188,9 +199,57 @@ type WatchPageRequest_WorkspacePage struct {
 	WorkspacePage *WorkspacePageDocument `protobuf:"bytes,3,opt,name=workspace_page,json=workspacePage,proto3,oneof"`
 }
 
+type WatchPageRequest_SparePage struct {
+	// THE SPARE PAGE an Emacs keeps loaded and tied to no workspace, waiting to
+	// be the next one the user switches to. It subscribes nothing: the stream
+	// is only how the daemon counts it, apart from the workspaces' pages. The
+	// page ends the stream as it is tied to a workspace, and opens another as
+	// that workspace's page.
+	SparePage *SparePageDocument `protobuf:"bytes,4,opt,name=spare_page,json=sparePage,proto3,oneof"`
+}
+
 func (*WatchPageRequest_Webhost) isWatchPageRequest_Document() {}
 
 func (*WatchPageRequest_WorkspacePage) isWatchPageRequest_Document() {}
+
+func (*WatchPageRequest_SparePage) isWatchPageRequest_Document() {}
+
+// A waiting spare page's stream. Presence is the fact.
+type SparePageDocument struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SparePageDocument) Reset() {
+	*x = SparePageDocument{}
+	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SparePageDocument) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SparePageDocument) ProtoMessage() {}
+
+func (x *SparePageDocument) ProtoReflect() protoreflect.Message {
+	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SparePageDocument.ProtoReflect.Descriptor instead.
+func (*SparePageDocument) Descriptor() ([]byte, []int) {
+	return file_zettel_v1_endpoint_watch_page_proto_rawDescGZIP(), []int{1}
+}
 
 // A workspace page's stream: which workspace's page view opened it.
 type WorkspacePageDocument struct {
@@ -211,7 +270,7 @@ type WorkspacePageDocument struct {
 
 func (x *WorkspacePageDocument) Reset() {
 	*x = WorkspacePageDocument{}
-	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[1]
+	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -223,7 +282,7 @@ func (x *WorkspacePageDocument) String() string {
 func (*WorkspacePageDocument) ProtoMessage() {}
 
 func (x *WorkspacePageDocument) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[1]
+	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -236,7 +295,7 @@ func (x *WorkspacePageDocument) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkspacePageDocument.ProtoReflect.Descriptor instead.
 func (*WorkspacePageDocument) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_watch_page_proto_rawDescGZIP(), []int{1}
+	return file_zettel_v1_endpoint_watch_page_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *WorkspacePageDocument) GetWorkspace() *v1.WorkspaceRef {
@@ -286,7 +345,7 @@ type WebhostPage struct {
 
 func (x *WebhostPage) Reset() {
 	*x = WebhostPage{}
-	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[2]
+	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -298,7 +357,7 @@ func (x *WebhostPage) String() string {
 func (*WebhostPage) ProtoMessage() {}
 
 func (x *WebhostPage) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[2]
+	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -311,7 +370,7 @@ func (x *WebhostPage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WebhostPage.ProtoReflect.Descriptor instead.
 func (*WebhostPage) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_watch_page_proto_rawDescGZIP(), []int{2}
+	return file_zettel_v1_endpoint_watch_page_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *WebhostPage) GetWebappBuild() string {
@@ -344,7 +403,7 @@ type WatchPageResponse struct {
 
 func (x *WatchPageResponse) Reset() {
 	*x = WatchPageResponse{}
-	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[3]
+	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -356,7 +415,7 @@ func (x *WatchPageResponse) String() string {
 func (*WatchPageResponse) ProtoMessage() {}
 
 func (x *WatchPageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[3]
+	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -369,7 +428,7 @@ func (x *WatchPageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchPageResponse.ProtoReflect.Descriptor instead.
 func (*WatchPageResponse) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_watch_page_proto_rawDescGZIP(), []int{3}
+	return file_zettel_v1_endpoint_watch_page_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *WatchPageResponse) GetFrame() isWatchPageResponse_Frame {
@@ -477,7 +536,7 @@ type PageAttached struct {
 
 func (x *PageAttached) Reset() {
 	*x = PageAttached{}
-	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[4]
+	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -489,7 +548,7 @@ func (x *PageAttached) String() string {
 func (*PageAttached) ProtoMessage() {}
 
 func (x *PageAttached) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[4]
+	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -502,7 +561,7 @@ func (x *PageAttached) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PageAttached.ProtoReflect.Descriptor instead.
 func (*PageAttached) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_watch_page_proto_rawDescGZIP(), []int{4}
+	return file_zettel_v1_endpoint_watch_page_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *PageAttached) GetWebappBuild() string {
@@ -543,7 +602,7 @@ type PageAttachment struct {
 
 func (x *PageAttachment) Reset() {
 	*x = PageAttachment{}
-	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[5]
+	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -555,7 +614,7 @@ func (x *PageAttachment) String() string {
 func (*PageAttachment) ProtoMessage() {}
 
 func (x *PageAttachment) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[5]
+	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -568,7 +627,7 @@ func (x *PageAttachment) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PageAttachment.ProtoReflect.Descriptor instead.
 func (*PageAttachment) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_watch_page_proto_rawDescGZIP(), []int{5}
+	return file_zettel_v1_endpoint_watch_page_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *PageAttachment) GetInstance() string {
@@ -614,7 +673,7 @@ type PageFrame struct {
 
 func (x *PageFrame) Reset() {
 	*x = PageFrame{}
-	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[6]
+	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -626,7 +685,7 @@ func (x *PageFrame) String() string {
 func (*PageFrame) ProtoMessage() {}
 
 func (x *PageFrame) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[6]
+	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -639,7 +698,7 @@ func (x *PageFrame) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PageFrame.ProtoReflect.Descriptor instead.
 func (*PageFrame) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_watch_page_proto_rawDescGZIP(), []int{6}
+	return file_zettel_v1_endpoint_watch_page_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *PageFrame) GetSubscription() string {
@@ -870,7 +929,7 @@ type PageSubscriptionEnded struct {
 
 func (x *PageSubscriptionEnded) Reset() {
 	*x = PageSubscriptionEnded{}
-	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[7]
+	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -882,7 +941,7 @@ func (x *PageSubscriptionEnded) String() string {
 func (*PageSubscriptionEnded) ProtoMessage() {}
 
 func (x *PageSubscriptionEnded) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[7]
+	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -895,7 +954,7 @@ func (x *PageSubscriptionEnded) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PageSubscriptionEnded.ProtoReflect.Descriptor instead.
 func (*PageSubscriptionEnded) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_watch_page_proto_rawDescGZIP(), []int{7}
+	return file_zettel_v1_endpoint_watch_page_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *PageSubscriptionEnded) GetSubscription() string {
@@ -999,7 +1058,7 @@ type PageSubscriptionUnsubscribed struct {
 
 func (x *PageSubscriptionUnsubscribed) Reset() {
 	*x = PageSubscriptionUnsubscribed{}
-	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[8]
+	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1011,7 +1070,7 @@ func (x *PageSubscriptionUnsubscribed) String() string {
 func (*PageSubscriptionUnsubscribed) ProtoMessage() {}
 
 func (x *PageSubscriptionUnsubscribed) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[8]
+	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1024,7 +1083,7 @@ func (x *PageSubscriptionUnsubscribed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PageSubscriptionUnsubscribed.ProtoReflect.Descriptor instead.
 func (*PageSubscriptionUnsubscribed) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_watch_page_proto_rawDescGZIP(), []int{8}
+	return file_zettel_v1_endpoint_watch_page_proto_rawDescGZIP(), []int{9}
 }
 
 // Presence is the fact: the source finished of its own accord.
@@ -1036,7 +1095,7 @@ type PageSubscriptionSourceEnded struct {
 
 func (x *PageSubscriptionSourceEnded) Reset() {
 	*x = PageSubscriptionSourceEnded{}
-	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[9]
+	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1048,7 +1107,7 @@ func (x *PageSubscriptionSourceEnded) String() string {
 func (*PageSubscriptionSourceEnded) ProtoMessage() {}
 
 func (x *PageSubscriptionSourceEnded) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[9]
+	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1061,7 +1120,7 @@ func (x *PageSubscriptionSourceEnded) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PageSubscriptionSourceEnded.ProtoReflect.Descriptor instead.
 func (*PageSubscriptionSourceEnded) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_watch_page_proto_rawDescGZIP(), []int{9}
+	return file_zettel_v1_endpoint_watch_page_proto_rawDescGZIP(), []int{10}
 }
 
 // Presence is the fact: the serving daemon ended the view cleanly, and the
@@ -1074,7 +1133,7 @@ type PageSubscriptionMoved struct {
 
 func (x *PageSubscriptionMoved) Reset() {
 	*x = PageSubscriptionMoved{}
-	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[10]
+	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1086,7 +1145,7 @@ func (x *PageSubscriptionMoved) String() string {
 func (*PageSubscriptionMoved) ProtoMessage() {}
 
 func (x *PageSubscriptionMoved) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[10]
+	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1099,7 +1158,7 @@ func (x *PageSubscriptionMoved) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PageSubscriptionMoved.ProtoReflect.Descriptor instead.
 func (*PageSubscriptionMoved) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_watch_page_proto_rawDescGZIP(), []int{10}
+	return file_zettel_v1_endpoint_watch_page_proto_rawDescGZIP(), []int{11}
 }
 
 // A subscription that ended in FAILURE, carrying the error verbatim.
@@ -1139,7 +1198,7 @@ type PageSubscriptionFailed struct {
 
 func (x *PageSubscriptionFailed) Reset() {
 	*x = PageSubscriptionFailed{}
-	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[11]
+	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1151,7 +1210,7 @@ func (x *PageSubscriptionFailed) String() string {
 func (*PageSubscriptionFailed) ProtoMessage() {}
 
 func (x *PageSubscriptionFailed) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[11]
+	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1164,7 +1223,7 @@ func (x *PageSubscriptionFailed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PageSubscriptionFailed.ProtoReflect.Descriptor instead.
 func (*PageSubscriptionFailed) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_watch_page_proto_rawDescGZIP(), []int{11}
+	return file_zettel_v1_endpoint_watch_page_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *PageSubscriptionFailed) GetCode() string {
@@ -1205,7 +1264,7 @@ type PageSubscriptionWithheld struct {
 
 func (x *PageSubscriptionWithheld) Reset() {
 	*x = PageSubscriptionWithheld{}
-	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[12]
+	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1217,7 +1276,7 @@ func (x *PageSubscriptionWithheld) String() string {
 func (*PageSubscriptionWithheld) ProtoMessage() {}
 
 func (x *PageSubscriptionWithheld) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[12]
+	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1230,7 +1289,7 @@ func (x *PageSubscriptionWithheld) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PageSubscriptionWithheld.ProtoReflect.Descriptor instead.
 func (*PageSubscriptionWithheld) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_watch_page_proto_rawDescGZIP(), []int{12}
+	return file_zettel_v1_endpoint_watch_page_proto_rawDescGZIP(), []int{13}
 }
 
 // The successor daemon a handed-away workspace now belongs to.
@@ -1245,7 +1304,7 @@ type PageSubscriptionHandedAway struct {
 
 func (x *PageSubscriptionHandedAway) Reset() {
 	*x = PageSubscriptionHandedAway{}
-	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[13]
+	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1257,7 +1316,7 @@ func (x *PageSubscriptionHandedAway) String() string {
 func (*PageSubscriptionHandedAway) ProtoMessage() {}
 
 func (x *PageSubscriptionHandedAway) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[13]
+	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1270,7 +1329,7 @@ func (x *PageSubscriptionHandedAway) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PageSubscriptionHandedAway.ProtoReflect.Descriptor instead.
 func (*PageSubscriptionHandedAway) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_watch_page_proto_rawDescGZIP(), []int{13}
+	return file_zettel_v1_endpoint_watch_page_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *PageSubscriptionHandedAway) GetAddress() string {
@@ -1322,7 +1381,7 @@ type SubscribePageRequest struct {
 
 func (x *SubscribePageRequest) Reset() {
 	*x = SubscribePageRequest{}
-	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[14]
+	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1334,7 +1393,7 @@ func (x *SubscribePageRequest) String() string {
 func (*SubscribePageRequest) ProtoMessage() {}
 
 func (x *SubscribePageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[14]
+	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1347,7 +1406,7 @@ func (x *SubscribePageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubscribePageRequest.ProtoReflect.Descriptor instead.
 func (*SubscribePageRequest) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_watch_page_proto_rawDescGZIP(), []int{14}
+	return file_zettel_v1_endpoint_watch_page_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *SubscribePageRequest) GetPage() string {
@@ -1581,7 +1640,7 @@ type SubscribePageResponse struct {
 
 func (x *SubscribePageResponse) Reset() {
 	*x = SubscribePageResponse{}
-	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[15]
+	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1593,7 +1652,7 @@ func (x *SubscribePageResponse) String() string {
 func (*SubscribePageResponse) ProtoMessage() {}
 
 func (x *SubscribePageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[15]
+	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1606,7 +1665,7 @@ func (x *SubscribePageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubscribePageResponse.ProtoReflect.Descriptor instead.
 func (*SubscribePageResponse) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_watch_page_proto_rawDescGZIP(), []int{15}
+	return file_zettel_v1_endpoint_watch_page_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *SubscribePageResponse) GetResult() isSubscribePageResponse_Result {
@@ -1650,7 +1709,7 @@ type SubscribePageSuccess struct {
 
 func (x *SubscribePageSuccess) Reset() {
 	*x = SubscribePageSuccess{}
-	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[16]
+	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1662,7 +1721,7 @@ func (x *SubscribePageSuccess) String() string {
 func (*SubscribePageSuccess) ProtoMessage() {}
 
 func (x *SubscribePageSuccess) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[16]
+	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1675,7 +1734,7 @@ func (x *SubscribePageSuccess) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubscribePageSuccess.ProtoReflect.Descriptor instead.
 func (*SubscribePageSuccess) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_watch_page_proto_rawDescGZIP(), []int{16}
+	return file_zettel_v1_endpoint_watch_page_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *SubscribePageSuccess) GetOutcome() isSubscribePageSuccess_Outcome {
@@ -1734,7 +1793,7 @@ type SubscribePageSubscribed struct {
 
 func (x *SubscribePageSubscribed) Reset() {
 	*x = SubscribePageSubscribed{}
-	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[17]
+	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1746,7 +1805,7 @@ func (x *SubscribePageSubscribed) String() string {
 func (*SubscribePageSubscribed) ProtoMessage() {}
 
 func (x *SubscribePageSubscribed) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[17]
+	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1759,7 +1818,7 @@ func (x *SubscribePageSubscribed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubscribePageSubscribed.ProtoReflect.Descriptor instead.
 func (*SubscribePageSubscribed) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_watch_page_proto_rawDescGZIP(), []int{17}
+	return file_zettel_v1_endpoint_watch_page_proto_rawDescGZIP(), []int{18}
 }
 
 // Presence is the fact: the attachment the call carried is over.
@@ -1771,7 +1830,7 @@ type SubscribePagePageGone struct {
 
 func (x *SubscribePagePageGone) Reset() {
 	*x = SubscribePagePageGone{}
-	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[18]
+	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1783,7 +1842,7 @@ func (x *SubscribePagePageGone) String() string {
 func (*SubscribePagePageGone) ProtoMessage() {}
 
 func (x *SubscribePagePageGone) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[18]
+	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1796,7 +1855,7 @@ func (x *SubscribePagePageGone) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubscribePagePageGone.ProtoReflect.Descriptor instead.
 func (*SubscribePagePageGone) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_watch_page_proto_rawDescGZIP(), []int{18}
+	return file_zettel_v1_endpoint_watch_page_proto_rawDescGZIP(), []int{19}
 }
 
 // Ends one subscription without disturbing the page's other ones.
@@ -1813,7 +1872,7 @@ type UnsubscribePageRequest struct {
 
 func (x *UnsubscribePageRequest) Reset() {
 	*x = UnsubscribePageRequest{}
-	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[19]
+	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1825,7 +1884,7 @@ func (x *UnsubscribePageRequest) String() string {
 func (*UnsubscribePageRequest) ProtoMessage() {}
 
 func (x *UnsubscribePageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[19]
+	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1838,7 +1897,7 @@ func (x *UnsubscribePageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnsubscribePageRequest.ProtoReflect.Descriptor instead.
 func (*UnsubscribePageRequest) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_watch_page_proto_rawDescGZIP(), []int{19}
+	return file_zettel_v1_endpoint_watch_page_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *UnsubscribePageRequest) GetPage() string {
@@ -1874,7 +1933,7 @@ type UnsubscribePageResponse struct {
 
 func (x *UnsubscribePageResponse) Reset() {
 	*x = UnsubscribePageResponse{}
-	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[20]
+	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1886,7 +1945,7 @@ func (x *UnsubscribePageResponse) String() string {
 func (*UnsubscribePageResponse) ProtoMessage() {}
 
 func (x *UnsubscribePageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[20]
+	mi := &file_zettel_v1_endpoint_watch_page_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1899,20 +1958,23 @@ func (x *UnsubscribePageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnsubscribePageResponse.ProtoReflect.Descriptor instead.
 func (*UnsubscribePageResponse) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_watch_page_proto_rawDescGZIP(), []int{20}
+	return file_zettel_v1_endpoint_watch_page_proto_rawDescGZIP(), []int{21}
 }
 
 var File_zettel_v1_endpoint_watch_page_proto protoreflect.FileDescriptor
 
 const file_zettel_v1_endpoint_watch_page_proto_rawDesc = "" +
 	"\n" +
-	"#zettel/v1/endpoint_watch_page.proto\x12\tzettel.v1\x1a$zettel/v1/daemon_stream_ending.proto\x1a/zettel/v1/endpoint_watch_workspace_roster.proto\x1a,zettel/v1/endpoint_watch_web_workspace.proto\x1a%zettel/v1/endpoint_watch_daemon.proto\x1a%zettel/v1/endpoint_watch_topbar.proto\x1a%zettel/v1/endpoint_watch_footer.proto\x1a#zettel/v1/endpoint_watch_feed.proto\x1a-zettel/v1/endpoint_watch_login_terminal.proto\x1a#zettel/v1/endpoint_watch_chat.proto\x1a1zettel/v1/endpoint_watch_workspace_mentions.proto\x1a-zettel/v1/endpoint_watch_sidebar_popups.proto\x1a1zettel/v1/endpoint_watch_sidebar_text_scale.proto\x1a4zettel/v1/endpoint_watch_sidebar_popup_replies.proto\x1a\x1cworkspace/v1/workspace.proto\x1a\x1fzettel/v1/editor_instance.proto\"\xb1\x01\n" +
+	"#zettel/v1/endpoint_watch_page.proto\x12\tzettel.v1\x1a$zettel/v1/daemon_stream_ending.proto\x1a/zettel/v1/endpoint_watch_workspace_roster.proto\x1a,zettel/v1/endpoint_watch_web_workspace.proto\x1a%zettel/v1/endpoint_watch_daemon.proto\x1a%zettel/v1/endpoint_watch_topbar.proto\x1a%zettel/v1/endpoint_watch_footer.proto\x1a#zettel/v1/endpoint_watch_feed.proto\x1a-zettel/v1/endpoint_watch_login_terminal.proto\x1a#zettel/v1/endpoint_watch_chat.proto\x1a1zettel/v1/endpoint_watch_workspace_mentions.proto\x1a-zettel/v1/endpoint_watch_sidebar_popups.proto\x1a1zettel/v1/endpoint_watch_sidebar_text_scale.proto\x1a4zettel/v1/endpoint_watch_sidebar_popup_replies.proto\x1a\x1cworkspace/v1/workspace.proto\x1a\x1fzettel/v1/editor_instance.proto\"\xf0\x01\n" +
 	"\x10WatchPageRequest\x12\x12\n" +
 	"\x04page\x18\x01 \x01(\tR\x04page\x122\n" +
 	"\awebhost\x18\x02 \x01(\v2\x16.zettel.v1.WebhostPageH\x00R\awebhost\x12I\n" +
-	"\x0eworkspace_page\x18\x03 \x01(\v2 .zettel.v1.WorkspacePageDocumentH\x00R\rworkspacePageB\n" +
+	"\x0eworkspace_page\x18\x03 \x01(\v2 .zettel.v1.WorkspacePageDocumentH\x00R\rworkspacePage\x12=\n" +
 	"\n" +
-	"\bdocument\"\x94\x01\n" +
+	"spare_page\x18\x04 \x01(\v2\x1c.zettel.v1.SparePageDocumentH\x00R\tsparePageB\n" +
+	"\n" +
+	"\bdocument\"\x13\n" +
+	"\x11SparePageDocument\"\x94\x01\n" +
 	"\x15WorkspacePageDocument\x128\n" +
 	"\tworkspace\x18\x01 \x01(\v2\x1a.workspace.v1.WorkspaceRefR\tworkspace\x126\n" +
 	"\x06editor\x18\x02 \x01(\v2\x19.zettel.v1.EditorInstanceH\x00R\x06editor\x88\x01\x01B\t\n" +
@@ -2023,107 +2085,109 @@ func file_zettel_v1_endpoint_watch_page_proto_rawDescGZIP() []byte {
 	return file_zettel_v1_endpoint_watch_page_proto_rawDescData
 }
 
-var file_zettel_v1_endpoint_watch_page_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
+var file_zettel_v1_endpoint_watch_page_proto_msgTypes = make([]protoimpl.MessageInfo, 22)
 var file_zettel_v1_endpoint_watch_page_proto_goTypes = []any{
 	(*WatchPageRequest)(nil),                 // 0: zettel.v1.WatchPageRequest
-	(*WorkspacePageDocument)(nil),            // 1: zettel.v1.WorkspacePageDocument
-	(*WebhostPage)(nil),                      // 2: zettel.v1.WebhostPage
-	(*WatchPageResponse)(nil),                // 3: zettel.v1.WatchPageResponse
-	(*PageAttached)(nil),                     // 4: zettel.v1.PageAttached
-	(*PageAttachment)(nil),                   // 5: zettel.v1.PageAttachment
-	(*PageFrame)(nil),                        // 6: zettel.v1.PageFrame
-	(*PageSubscriptionEnded)(nil),            // 7: zettel.v1.PageSubscriptionEnded
-	(*PageSubscriptionUnsubscribed)(nil),     // 8: zettel.v1.PageSubscriptionUnsubscribed
-	(*PageSubscriptionSourceEnded)(nil),      // 9: zettel.v1.PageSubscriptionSourceEnded
-	(*PageSubscriptionMoved)(nil),            // 10: zettel.v1.PageSubscriptionMoved
-	(*PageSubscriptionFailed)(nil),           // 11: zettel.v1.PageSubscriptionFailed
-	(*PageSubscriptionWithheld)(nil),         // 12: zettel.v1.PageSubscriptionWithheld
-	(*PageSubscriptionHandedAway)(nil),       // 13: zettel.v1.PageSubscriptionHandedAway
-	(*SubscribePageRequest)(nil),             // 14: zettel.v1.SubscribePageRequest
-	(*SubscribePageResponse)(nil),            // 15: zettel.v1.SubscribePageResponse
-	(*SubscribePageSuccess)(nil),             // 16: zettel.v1.SubscribePageSuccess
-	(*SubscribePageSubscribed)(nil),          // 17: zettel.v1.SubscribePageSubscribed
-	(*SubscribePagePageGone)(nil),            // 18: zettel.v1.SubscribePagePageGone
-	(*UnsubscribePageRequest)(nil),           // 19: zettel.v1.UnsubscribePageRequest
-	(*UnsubscribePageResponse)(nil),          // 20: zettel.v1.UnsubscribePageResponse
-	(*v1.WorkspaceRef)(nil),                  // 21: workspace.v1.WorkspaceRef
-	(*EditorInstance)(nil),                   // 22: zettel.v1.EditorInstance
-	(*DaemonStreamEnding)(nil),               // 23: zettel.v1.DaemonStreamEnding
-	(*WatchWorkspaceRosterResponse)(nil),     // 24: zettel.v1.WatchWorkspaceRosterResponse
-	(*WatchWebWorkspaceResponse)(nil),        // 25: zettel.v1.WatchWebWorkspaceResponse
-	(*WatchDaemonResponse)(nil),              // 26: zettel.v1.WatchDaemonResponse
-	(*WatchTopbarResponse)(nil),              // 27: zettel.v1.WatchTopbarResponse
-	(*WatchFooterResponse)(nil),              // 28: zettel.v1.WatchFooterResponse
-	(*WatchFeedResponse)(nil),                // 29: zettel.v1.WatchFeedResponse
-	(*LoginTerminalOutput)(nil),              // 30: zettel.v1.LoginTerminalOutput
-	(*WatchChatResponse)(nil),                // 31: zettel.v1.WatchChatResponse
-	(*WatchWorkspaceMentionsResponse)(nil),   // 32: zettel.v1.WatchWorkspaceMentionsResponse
-	(*WatchSidebarPopupsResponse)(nil),       // 33: zettel.v1.WatchSidebarPopupsResponse
-	(*WatchSidebarPopupRepliesResponse)(nil), // 34: zettel.v1.WatchSidebarPopupRepliesResponse
-	(*WatchSidebarTextScaleResponse)(nil),    // 35: zettel.v1.WatchSidebarTextScaleResponse
-	(*WatchWorkspaceRosterRequest)(nil),      // 36: zettel.v1.WatchWorkspaceRosterRequest
-	(*WatchWebWorkspaceRequest)(nil),         // 37: zettel.v1.WatchWebWorkspaceRequest
-	(*WatchDaemonRequest)(nil),               // 38: zettel.v1.WatchDaemonRequest
-	(*WatchTopbarRequest)(nil),               // 39: zettel.v1.WatchTopbarRequest
-	(*WatchFooterRequest)(nil),               // 40: zettel.v1.WatchFooterRequest
-	(*WatchFeedRequest)(nil),                 // 41: zettel.v1.WatchFeedRequest
-	(*WatchLoginTerminalRequest)(nil),        // 42: zettel.v1.WatchLoginTerminalRequest
-	(*WatchChatRequest)(nil),                 // 43: zettel.v1.WatchChatRequest
-	(*WatchWorkspaceMentionsRequest)(nil),    // 44: zettel.v1.WatchWorkspaceMentionsRequest
-	(*WatchSidebarPopupsRequest)(nil),        // 45: zettel.v1.WatchSidebarPopupsRequest
-	(*WatchSidebarPopupRepliesRequest)(nil),  // 46: zettel.v1.WatchSidebarPopupRepliesRequest
-	(*WatchSidebarTextScaleRequest)(nil),     // 47: zettel.v1.WatchSidebarTextScaleRequest
+	(*SparePageDocument)(nil),                // 1: zettel.v1.SparePageDocument
+	(*WorkspacePageDocument)(nil),            // 2: zettel.v1.WorkspacePageDocument
+	(*WebhostPage)(nil),                      // 3: zettel.v1.WebhostPage
+	(*WatchPageResponse)(nil),                // 4: zettel.v1.WatchPageResponse
+	(*PageAttached)(nil),                     // 5: zettel.v1.PageAttached
+	(*PageAttachment)(nil),                   // 6: zettel.v1.PageAttachment
+	(*PageFrame)(nil),                        // 7: zettel.v1.PageFrame
+	(*PageSubscriptionEnded)(nil),            // 8: zettel.v1.PageSubscriptionEnded
+	(*PageSubscriptionUnsubscribed)(nil),     // 9: zettel.v1.PageSubscriptionUnsubscribed
+	(*PageSubscriptionSourceEnded)(nil),      // 10: zettel.v1.PageSubscriptionSourceEnded
+	(*PageSubscriptionMoved)(nil),            // 11: zettel.v1.PageSubscriptionMoved
+	(*PageSubscriptionFailed)(nil),           // 12: zettel.v1.PageSubscriptionFailed
+	(*PageSubscriptionWithheld)(nil),         // 13: zettel.v1.PageSubscriptionWithheld
+	(*PageSubscriptionHandedAway)(nil),       // 14: zettel.v1.PageSubscriptionHandedAway
+	(*SubscribePageRequest)(nil),             // 15: zettel.v1.SubscribePageRequest
+	(*SubscribePageResponse)(nil),            // 16: zettel.v1.SubscribePageResponse
+	(*SubscribePageSuccess)(nil),             // 17: zettel.v1.SubscribePageSuccess
+	(*SubscribePageSubscribed)(nil),          // 18: zettel.v1.SubscribePageSubscribed
+	(*SubscribePagePageGone)(nil),            // 19: zettel.v1.SubscribePagePageGone
+	(*UnsubscribePageRequest)(nil),           // 20: zettel.v1.UnsubscribePageRequest
+	(*UnsubscribePageResponse)(nil),          // 21: zettel.v1.UnsubscribePageResponse
+	(*v1.WorkspaceRef)(nil),                  // 22: workspace.v1.WorkspaceRef
+	(*EditorInstance)(nil),                   // 23: zettel.v1.EditorInstance
+	(*DaemonStreamEnding)(nil),               // 24: zettel.v1.DaemonStreamEnding
+	(*WatchWorkspaceRosterResponse)(nil),     // 25: zettel.v1.WatchWorkspaceRosterResponse
+	(*WatchWebWorkspaceResponse)(nil),        // 26: zettel.v1.WatchWebWorkspaceResponse
+	(*WatchDaemonResponse)(nil),              // 27: zettel.v1.WatchDaemonResponse
+	(*WatchTopbarResponse)(nil),              // 28: zettel.v1.WatchTopbarResponse
+	(*WatchFooterResponse)(nil),              // 29: zettel.v1.WatchFooterResponse
+	(*WatchFeedResponse)(nil),                // 30: zettel.v1.WatchFeedResponse
+	(*LoginTerminalOutput)(nil),              // 31: zettel.v1.LoginTerminalOutput
+	(*WatchChatResponse)(nil),                // 32: zettel.v1.WatchChatResponse
+	(*WatchWorkspaceMentionsResponse)(nil),   // 33: zettel.v1.WatchWorkspaceMentionsResponse
+	(*WatchSidebarPopupsResponse)(nil),       // 34: zettel.v1.WatchSidebarPopupsResponse
+	(*WatchSidebarPopupRepliesResponse)(nil), // 35: zettel.v1.WatchSidebarPopupRepliesResponse
+	(*WatchSidebarTextScaleResponse)(nil),    // 36: zettel.v1.WatchSidebarTextScaleResponse
+	(*WatchWorkspaceRosterRequest)(nil),      // 37: zettel.v1.WatchWorkspaceRosterRequest
+	(*WatchWebWorkspaceRequest)(nil),         // 38: zettel.v1.WatchWebWorkspaceRequest
+	(*WatchDaemonRequest)(nil),               // 39: zettel.v1.WatchDaemonRequest
+	(*WatchTopbarRequest)(nil),               // 40: zettel.v1.WatchTopbarRequest
+	(*WatchFooterRequest)(nil),               // 41: zettel.v1.WatchFooterRequest
+	(*WatchFeedRequest)(nil),                 // 42: zettel.v1.WatchFeedRequest
+	(*WatchLoginTerminalRequest)(nil),        // 43: zettel.v1.WatchLoginTerminalRequest
+	(*WatchChatRequest)(nil),                 // 44: zettel.v1.WatchChatRequest
+	(*WatchWorkspaceMentionsRequest)(nil),    // 45: zettel.v1.WatchWorkspaceMentionsRequest
+	(*WatchSidebarPopupsRequest)(nil),        // 46: zettel.v1.WatchSidebarPopupsRequest
+	(*WatchSidebarPopupRepliesRequest)(nil),  // 47: zettel.v1.WatchSidebarPopupRepliesRequest
+	(*WatchSidebarTextScaleRequest)(nil),     // 48: zettel.v1.WatchSidebarTextScaleRequest
 }
 var file_zettel_v1_endpoint_watch_page_proto_depIdxs = []int32{
-	2,  // 0: zettel.v1.WatchPageRequest.webhost:type_name -> zettel.v1.WebhostPage
-	1,  // 1: zettel.v1.WatchPageRequest.workspace_page:type_name -> zettel.v1.WorkspacePageDocument
-	21, // 2: zettel.v1.WorkspacePageDocument.workspace:type_name -> workspace.v1.WorkspaceRef
-	22, // 3: zettel.v1.WorkspacePageDocument.editor:type_name -> zettel.v1.EditorInstance
-	4,  // 4: zettel.v1.WatchPageResponse.attached:type_name -> zettel.v1.PageAttached
-	6,  // 5: zettel.v1.WatchPageResponse.push:type_name -> zettel.v1.PageFrame
-	7,  // 6: zettel.v1.WatchPageResponse.ended:type_name -> zettel.v1.PageSubscriptionEnded
-	23, // 7: zettel.v1.WatchPageResponse.ending:type_name -> zettel.v1.DaemonStreamEnding
-	5,  // 8: zettel.v1.PageAttached.attachment:type_name -> zettel.v1.PageAttachment
-	24, // 9: zettel.v1.PageFrame.roster:type_name -> zettel.v1.WatchWorkspaceRosterResponse
-	25, // 10: zettel.v1.PageFrame.web_workspace:type_name -> zettel.v1.WatchWebWorkspaceResponse
-	26, // 11: zettel.v1.PageFrame.daemon:type_name -> zettel.v1.WatchDaemonResponse
-	27, // 12: zettel.v1.PageFrame.topbar:type_name -> zettel.v1.WatchTopbarResponse
-	28, // 13: zettel.v1.PageFrame.footer:type_name -> zettel.v1.WatchFooterResponse
-	29, // 14: zettel.v1.PageFrame.feed:type_name -> zettel.v1.WatchFeedResponse
-	30, // 15: zettel.v1.PageFrame.login_terminal:type_name -> zettel.v1.LoginTerminalOutput
-	31, // 16: zettel.v1.PageFrame.chat:type_name -> zettel.v1.WatchChatResponse
-	32, // 17: zettel.v1.PageFrame.workspace_mentions:type_name -> zettel.v1.WatchWorkspaceMentionsResponse
-	33, // 18: zettel.v1.PageFrame.sidebar_popups:type_name -> zettel.v1.WatchSidebarPopupsResponse
-	34, // 19: zettel.v1.PageFrame.sidebar_popup_replies:type_name -> zettel.v1.WatchSidebarPopupRepliesResponse
-	35, // 20: zettel.v1.PageFrame.sidebar_text_scale:type_name -> zettel.v1.WatchSidebarTextScaleResponse
-	8,  // 21: zettel.v1.PageSubscriptionEnded.unsubscribed:type_name -> zettel.v1.PageSubscriptionUnsubscribed
-	9,  // 22: zettel.v1.PageSubscriptionEnded.source_ended:type_name -> zettel.v1.PageSubscriptionSourceEnded
-	11, // 23: zettel.v1.PageSubscriptionEnded.failed:type_name -> zettel.v1.PageSubscriptionFailed
-	10, // 24: zettel.v1.PageSubscriptionEnded.moved:type_name -> zettel.v1.PageSubscriptionMoved
-	13, // 25: zettel.v1.PageSubscriptionFailed.handed_away:type_name -> zettel.v1.PageSubscriptionHandedAway
-	12, // 26: zettel.v1.PageSubscriptionFailed.withheld:type_name -> zettel.v1.PageSubscriptionWithheld
-	5,  // 27: zettel.v1.SubscribePageRequest.attachment:type_name -> zettel.v1.PageAttachment
-	36, // 28: zettel.v1.SubscribePageRequest.roster:type_name -> zettel.v1.WatchWorkspaceRosterRequest
-	37, // 29: zettel.v1.SubscribePageRequest.web_workspace:type_name -> zettel.v1.WatchWebWorkspaceRequest
-	38, // 30: zettel.v1.SubscribePageRequest.daemon:type_name -> zettel.v1.WatchDaemonRequest
-	39, // 31: zettel.v1.SubscribePageRequest.topbar:type_name -> zettel.v1.WatchTopbarRequest
-	40, // 32: zettel.v1.SubscribePageRequest.footer:type_name -> zettel.v1.WatchFooterRequest
-	41, // 33: zettel.v1.SubscribePageRequest.feed:type_name -> zettel.v1.WatchFeedRequest
-	42, // 34: zettel.v1.SubscribePageRequest.login_terminal:type_name -> zettel.v1.WatchLoginTerminalRequest
-	43, // 35: zettel.v1.SubscribePageRequest.chat:type_name -> zettel.v1.WatchChatRequest
-	44, // 36: zettel.v1.SubscribePageRequest.workspace_mentions:type_name -> zettel.v1.WatchWorkspaceMentionsRequest
-	45, // 37: zettel.v1.SubscribePageRequest.sidebar_popups:type_name -> zettel.v1.WatchSidebarPopupsRequest
-	46, // 38: zettel.v1.SubscribePageRequest.sidebar_popup_replies:type_name -> zettel.v1.WatchSidebarPopupRepliesRequest
-	47, // 39: zettel.v1.SubscribePageRequest.sidebar_text_scale:type_name -> zettel.v1.WatchSidebarTextScaleRequest
-	16, // 40: zettel.v1.SubscribePageResponse.success:type_name -> zettel.v1.SubscribePageSuccess
-	17, // 41: zettel.v1.SubscribePageSuccess.subscribed:type_name -> zettel.v1.SubscribePageSubscribed
-	18, // 42: zettel.v1.SubscribePageSuccess.page_gone:type_name -> zettel.v1.SubscribePagePageGone
-	5,  // 43: zettel.v1.UnsubscribePageRequest.attachment:type_name -> zettel.v1.PageAttachment
-	44, // [44:44] is the sub-list for method output_type
-	44, // [44:44] is the sub-list for method input_type
-	44, // [44:44] is the sub-list for extension type_name
-	44, // [44:44] is the sub-list for extension extendee
-	0,  // [0:44] is the sub-list for field type_name
+	3,  // 0: zettel.v1.WatchPageRequest.webhost:type_name -> zettel.v1.WebhostPage
+	2,  // 1: zettel.v1.WatchPageRequest.workspace_page:type_name -> zettel.v1.WorkspacePageDocument
+	1,  // 2: zettel.v1.WatchPageRequest.spare_page:type_name -> zettel.v1.SparePageDocument
+	22, // 3: zettel.v1.WorkspacePageDocument.workspace:type_name -> workspace.v1.WorkspaceRef
+	23, // 4: zettel.v1.WorkspacePageDocument.editor:type_name -> zettel.v1.EditorInstance
+	5,  // 5: zettel.v1.WatchPageResponse.attached:type_name -> zettel.v1.PageAttached
+	7,  // 6: zettel.v1.WatchPageResponse.push:type_name -> zettel.v1.PageFrame
+	8,  // 7: zettel.v1.WatchPageResponse.ended:type_name -> zettel.v1.PageSubscriptionEnded
+	24, // 8: zettel.v1.WatchPageResponse.ending:type_name -> zettel.v1.DaemonStreamEnding
+	6,  // 9: zettel.v1.PageAttached.attachment:type_name -> zettel.v1.PageAttachment
+	25, // 10: zettel.v1.PageFrame.roster:type_name -> zettel.v1.WatchWorkspaceRosterResponse
+	26, // 11: zettel.v1.PageFrame.web_workspace:type_name -> zettel.v1.WatchWebWorkspaceResponse
+	27, // 12: zettel.v1.PageFrame.daemon:type_name -> zettel.v1.WatchDaemonResponse
+	28, // 13: zettel.v1.PageFrame.topbar:type_name -> zettel.v1.WatchTopbarResponse
+	29, // 14: zettel.v1.PageFrame.footer:type_name -> zettel.v1.WatchFooterResponse
+	30, // 15: zettel.v1.PageFrame.feed:type_name -> zettel.v1.WatchFeedResponse
+	31, // 16: zettel.v1.PageFrame.login_terminal:type_name -> zettel.v1.LoginTerminalOutput
+	32, // 17: zettel.v1.PageFrame.chat:type_name -> zettel.v1.WatchChatResponse
+	33, // 18: zettel.v1.PageFrame.workspace_mentions:type_name -> zettel.v1.WatchWorkspaceMentionsResponse
+	34, // 19: zettel.v1.PageFrame.sidebar_popups:type_name -> zettel.v1.WatchSidebarPopupsResponse
+	35, // 20: zettel.v1.PageFrame.sidebar_popup_replies:type_name -> zettel.v1.WatchSidebarPopupRepliesResponse
+	36, // 21: zettel.v1.PageFrame.sidebar_text_scale:type_name -> zettel.v1.WatchSidebarTextScaleResponse
+	9,  // 22: zettel.v1.PageSubscriptionEnded.unsubscribed:type_name -> zettel.v1.PageSubscriptionUnsubscribed
+	10, // 23: zettel.v1.PageSubscriptionEnded.source_ended:type_name -> zettel.v1.PageSubscriptionSourceEnded
+	12, // 24: zettel.v1.PageSubscriptionEnded.failed:type_name -> zettel.v1.PageSubscriptionFailed
+	11, // 25: zettel.v1.PageSubscriptionEnded.moved:type_name -> zettel.v1.PageSubscriptionMoved
+	14, // 26: zettel.v1.PageSubscriptionFailed.handed_away:type_name -> zettel.v1.PageSubscriptionHandedAway
+	13, // 27: zettel.v1.PageSubscriptionFailed.withheld:type_name -> zettel.v1.PageSubscriptionWithheld
+	6,  // 28: zettel.v1.SubscribePageRequest.attachment:type_name -> zettel.v1.PageAttachment
+	37, // 29: zettel.v1.SubscribePageRequest.roster:type_name -> zettel.v1.WatchWorkspaceRosterRequest
+	38, // 30: zettel.v1.SubscribePageRequest.web_workspace:type_name -> zettel.v1.WatchWebWorkspaceRequest
+	39, // 31: zettel.v1.SubscribePageRequest.daemon:type_name -> zettel.v1.WatchDaemonRequest
+	40, // 32: zettel.v1.SubscribePageRequest.topbar:type_name -> zettel.v1.WatchTopbarRequest
+	41, // 33: zettel.v1.SubscribePageRequest.footer:type_name -> zettel.v1.WatchFooterRequest
+	42, // 34: zettel.v1.SubscribePageRequest.feed:type_name -> zettel.v1.WatchFeedRequest
+	43, // 35: zettel.v1.SubscribePageRequest.login_terminal:type_name -> zettel.v1.WatchLoginTerminalRequest
+	44, // 36: zettel.v1.SubscribePageRequest.chat:type_name -> zettel.v1.WatchChatRequest
+	45, // 37: zettel.v1.SubscribePageRequest.workspace_mentions:type_name -> zettel.v1.WatchWorkspaceMentionsRequest
+	46, // 38: zettel.v1.SubscribePageRequest.sidebar_popups:type_name -> zettel.v1.WatchSidebarPopupsRequest
+	47, // 39: zettel.v1.SubscribePageRequest.sidebar_popup_replies:type_name -> zettel.v1.WatchSidebarPopupRepliesRequest
+	48, // 40: zettel.v1.SubscribePageRequest.sidebar_text_scale:type_name -> zettel.v1.WatchSidebarTextScaleRequest
+	17, // 41: zettel.v1.SubscribePageResponse.success:type_name -> zettel.v1.SubscribePageSuccess
+	18, // 42: zettel.v1.SubscribePageSuccess.subscribed:type_name -> zettel.v1.SubscribePageSubscribed
+	19, // 43: zettel.v1.SubscribePageSuccess.page_gone:type_name -> zettel.v1.SubscribePagePageGone
+	6,  // 44: zettel.v1.UnsubscribePageRequest.attachment:type_name -> zettel.v1.PageAttachment
+	45, // [45:45] is the sub-list for method output_type
+	45, // [45:45] is the sub-list for method input_type
+	45, // [45:45] is the sub-list for extension type_name
+	45, // [45:45] is the sub-list for extension extendee
+	0,  // [0:45] is the sub-list for field type_name
 }
 
 func init() { file_zettel_v1_endpoint_watch_page_proto_init() }
@@ -2148,16 +2212,17 @@ func file_zettel_v1_endpoint_watch_page_proto_init() {
 	file_zettel_v1_endpoint_watch_page_proto_msgTypes[0].OneofWrappers = []any{
 		(*WatchPageRequest_Webhost)(nil),
 		(*WatchPageRequest_WorkspacePage)(nil),
+		(*WatchPageRequest_SparePage)(nil),
 	}
-	file_zettel_v1_endpoint_watch_page_proto_msgTypes[1].OneofWrappers = []any{}
 	file_zettel_v1_endpoint_watch_page_proto_msgTypes[2].OneofWrappers = []any{}
-	file_zettel_v1_endpoint_watch_page_proto_msgTypes[3].OneofWrappers = []any{
+	file_zettel_v1_endpoint_watch_page_proto_msgTypes[3].OneofWrappers = []any{}
+	file_zettel_v1_endpoint_watch_page_proto_msgTypes[4].OneofWrappers = []any{
 		(*WatchPageResponse_Attached)(nil),
 		(*WatchPageResponse_Push)(nil),
 		(*WatchPageResponse_Ended)(nil),
 		(*WatchPageResponse_Ending)(nil),
 	}
-	file_zettel_v1_endpoint_watch_page_proto_msgTypes[6].OneofWrappers = []any{
+	file_zettel_v1_endpoint_watch_page_proto_msgTypes[7].OneofWrappers = []any{
 		(*PageFrame_Roster)(nil),
 		(*PageFrame_WebWorkspace)(nil),
 		(*PageFrame_Daemon)(nil),
@@ -2171,14 +2236,14 @@ func file_zettel_v1_endpoint_watch_page_proto_init() {
 		(*PageFrame_SidebarPopupReplies)(nil),
 		(*PageFrame_SidebarTextScale)(nil),
 	}
-	file_zettel_v1_endpoint_watch_page_proto_msgTypes[7].OneofWrappers = []any{
+	file_zettel_v1_endpoint_watch_page_proto_msgTypes[8].OneofWrappers = []any{
 		(*PageSubscriptionEnded_Unsubscribed)(nil),
 		(*PageSubscriptionEnded_SourceEnded)(nil),
 		(*PageSubscriptionEnded_Failed)(nil),
 		(*PageSubscriptionEnded_Moved)(nil),
 	}
-	file_zettel_v1_endpoint_watch_page_proto_msgTypes[11].OneofWrappers = []any{}
-	file_zettel_v1_endpoint_watch_page_proto_msgTypes[14].OneofWrappers = []any{
+	file_zettel_v1_endpoint_watch_page_proto_msgTypes[12].OneofWrappers = []any{}
+	file_zettel_v1_endpoint_watch_page_proto_msgTypes[15].OneofWrappers = []any{
 		(*SubscribePageRequest_Roster)(nil),
 		(*SubscribePageRequest_WebWorkspace)(nil),
 		(*SubscribePageRequest_Daemon)(nil),
@@ -2192,10 +2257,10 @@ func file_zettel_v1_endpoint_watch_page_proto_init() {
 		(*SubscribePageRequest_SidebarPopupReplies)(nil),
 		(*SubscribePageRequest_SidebarTextScale)(nil),
 	}
-	file_zettel_v1_endpoint_watch_page_proto_msgTypes[15].OneofWrappers = []any{
+	file_zettel_v1_endpoint_watch_page_proto_msgTypes[16].OneofWrappers = []any{
 		(*SubscribePageResponse_Success)(nil),
 	}
-	file_zettel_v1_endpoint_watch_page_proto_msgTypes[16].OneofWrappers = []any{
+	file_zettel_v1_endpoint_watch_page_proto_msgTypes[17].OneofWrappers = []any{
 		(*SubscribePageSuccess_Subscribed)(nil),
 		(*SubscribePageSuccess_PageGone)(nil),
 	}
@@ -2205,7 +2270,7 @@ func file_zettel_v1_endpoint_watch_page_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_zettel_v1_endpoint_watch_page_proto_rawDesc), len(file_zettel_v1_endpoint_watch_page_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   21,
+			NumMessages:   22,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

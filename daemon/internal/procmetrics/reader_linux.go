@@ -64,3 +64,7 @@ func (Kernel) Host(path string) (Host, error) {
 		DiskTotalBytes:   volume.TotalBytes,
 	}, nil
 }
+
+// MemoryPressure answers normal: this kernel keeps no level
+// (Platform.MeasuresMemoryPressure).
+func (Kernel) MemoryPressure() (int, error) { return MemoryPressureNormal, nil }

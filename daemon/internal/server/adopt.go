@@ -8,7 +8,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/rollout"
-	"zettel/daemon/internal/wsm"
 
 	"connectrpc.com/connect"
 
@@ -107,6 +106,11 @@ func (s *server) AdoptWebWorkspace(
 		subject.Log.Error(rpc, "could not read the installed webapp's build; the webview's adoption is refused", dlog.WithCause(nil, err))
 		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("%s: read the installed webapp's build: %w", rpc, err))
 	}
+	// THE ANSWER NAMES THE PAGE, read before the rendezvous for the same reason.
+	page, err := s.webPageFor(ctx, subject.Record)
+	if err != nil {
+		return nil, fail(subject.Log, rpc, err)
+	}
 	if err := s.deps.Rollout.AdoptWeb(ctx, subject.Record.ID); err != nil {
 		refused, ok := s.asRefusal(err)
 		if !ok {
@@ -119,14 +123,14 @@ func (s *server) AdoptWebWorkspace(
 		// THE PLAIN BOOT'S ANSWER NAMES THE PAGE, as the success arm does, and
 		// so does a deferred transfer's: both pages go on to mount their body.
 		if refused.Arm == "no_transfer_announced" || refused.Arm == "transfer_deferred" {
-			refused.Fields["page"] = webPageOf(subject.Record)
+			refused.Fields["page"] = page
 		}
 		return answer(resp, s.refuse(subject.Log, rpc, resp, refused))
 	}
 	subject.Log.Info("daemon.server.adopt_web", "the webview adopted the workspace",
 		dlog.Merge(s.adoptionCall(req.Header(), began), dlog.Context{"thread": subject.Record.IsThread(), "webapp_build": webapp}))
 	resp.Result = &zettelv1.AdoptWebWorkspaceResponse_Success{
-		Success: &zettelv1.AdoptWebWorkspaceSuccess{Page: webPageOf(subject.Record), WebappBuild: webapp},
+		Success: &zettelv1.AdoptWebWorkspaceSuccess{Page: page, WebappBuild: webapp},
 	}
 	return connect.NewResponse(resp), nil
 }
@@ -182,13 +186,4 @@ func (s *server) subjectForAdoption(
 		return resolved{}, s.refuse(s.log, rpc, resp, *r), true
 	}
 	return subject, nil, false
-}
-
-// webPageOf is the page a webview mounts for a workspace: a chat thread's
-// chat view, or an agent workspace's feed.
-func webPageOf(record wsm.WorkspaceHead) *zettelv1.WebWorkspacePage {
-	if record.IsThread() {
-		return &zettelv1.WebWorkspacePage{Kind: &zettelv1.WebWorkspacePage_Thread{Thread: &zettelv1.WebWorkspacePageThread{}}}
-	}
-	return &zettelv1.WebWorkspacePage{Kind: &zettelv1.WebWorkspacePage_Agent{Agent: &zettelv1.WebWorkspacePageAgent{}}}
 }

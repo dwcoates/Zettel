@@ -581,6 +581,11 @@ returning the SHA string (or the sentinel \"unknown\" when undetermined)."
 ;; frontend.el's detach and webhost.el's host, and decides which pages
 ;; webview-recovery.el's slots are made with; it loads after both.
 (zettel-workspace--load-module "page-unload")
+;; WHY: spare-page.el keeps one page loaded ahead in webhost.el's shape of a
+;; page view, by the memory verdict rpc.el asks for and host.el's pushed
+;; state; webhost.el calls it only once Emacs runs, and it considers a spare
+;; at its load, so it loads after all of them.
+(zettel-workspace--load-module "spare-page")
 ;; WHY: notes.el owns the per-workspace org notes file, all that survives
 ;; of tasks.el.  It reads core.el's state-dir resolver, workspace.el's
 ;; `--ws-current-name' and autosave.el's save-on-kill helper — all loaded

@@ -241,6 +241,18 @@ func (s *server) composeHostWorkspace(
 	}
 	view.InitialPrompt = initial
 
+	// A SPARE PAGE may be tied to the workspace once the daemon keeps its
+	// footer's panel: until then only the page at the workspace's own address
+	// can say what the reader left open.
+	panel, err := s.deps.DB.FooterPanel(ctx, ws)
+	if err != nil {
+		logHostStreamRead(log, op, logsite.Msg("the host view was not composed, its footer panel unread; the stream's context was cancelled"), logsite.Msg("could not read the workspace's footer panel"), err, nil)
+		return nil, false
+	}
+	if panel != wsm.FooterPanelNeverTold {
+		view.SparePageAllowed = &zettelv1.HostSparePageAllowed{}
+	}
+
 	facts, live := s.deps.SessionFacts.HostSessionFacts(ws)
 	switch {
 	case live:

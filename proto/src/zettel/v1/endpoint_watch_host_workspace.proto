@@ -365,7 +365,18 @@ message HostWorkspace {
   // workspace exists, and the editor records it once however often it is
   // restated.
   optional conversation.v1.UserSaid initial_prompt = 8;
+  // THIS WORKSPACE'S PAGE MAY BE A SPARE ONE: a page Emacs loaded at an address
+  // of no workspace's, kept waiting, and tied to the workspace by the switch
+  // that shows it. Set once the daemon has been told the workspace's footer
+  // panel (SetFooterPanel). Until then only the page at the workspace's own
+  // address can say what the reader left open, since it stands in that
+  // address's storage, so Emacs loads that page. ABSENT, always, from a daemon
+  // that knows no spare pages, so an Emacs never makes one for it.
+  optional HostSparePageAllowed spare_page_allowed = 9;
 }
+
+// A spare page may be tied to the workspace. Presence is the fact.
+message HostSparePageAllowed {}
 
 // What the daemon reads of the composer's reported entries.
 message HostComposerEntries {

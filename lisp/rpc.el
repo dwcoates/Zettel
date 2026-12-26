@@ -185,6 +185,8 @@
 (declare-function zettel-workspace-wire-decode-list-slash-commands-response "wire-host" (alist))
 (declare-function zettel-workspace-wire-encode-report-composer-selection-request "wire-host" (request))
 (declare-function zettel-workspace-wire-decode-report-composer-selection-response "wire-host" (alist))
+(declare-function zettel-workspace-wire-encode-admit-spare-page-request "wire-host" (&optional request))
+(declare-function zettel-workspace-wire-decode-admit-spare-page-response "wire-host" (alist))
 (declare-function zettel-workspace-wire-encode-list-slack-channels-request "wire-host" (&optional request))
 (declare-function zettel-workspace-wire-decode-list-slack-channels-response "wire-host" (alist))
 (declare-function zettel-workspace-wire-decode-session-health-response "wire-verbs" (alist))
@@ -894,6 +896,14 @@ follow.")
 The answer is the list the daemon last read, `pending' while its first
 read runs, or the error arm when no read has succeeded: the composer's
 `#' completion source.")
+
+(zettel-workspace-rpc--defverb zettel-workspace-rpc-admit-spare-page
+  "AdmitSparePage"
+  zettel-workspace-wire-encode-admit-spare-page-request
+  zettel-workspace-wire-decode-admit-spare-page-response
+  "Ask the daemon whether the host has the memory for a spare page now.
+Asked right before one is made (spare-page.el), and only of a daemon that
+allows some workspace a spare, so one without this rpc is never called.")
 
 ;;;; ---- Streams ----
 

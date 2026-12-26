@@ -45,6 +45,7 @@ import type { PageStart } from "../src/page-start.js";
 import { resetAppModules } from "./fresh-modules.js";
 import { trackPageListeners } from "./listener-track.js";
 import { settle } from "./settled.js";
+import { HOST_CHANNEL } from "../src/host/protocol.js";
 
 /** One `ClientLog` call the installed logger forwarded. */
 type ClientLogCall = { record: { message: string; context?: Record<string, unknown> } };
@@ -68,6 +69,8 @@ interface BootRecord {
   transport: { client: PageClient; connectionId: string } | null;
   /** Whether the mocked `ClientLog` rejects every record. */
   clientLogFails: boolean;
+  /** What the daemon says on a page's stream before it stands quiet: nothing, or that it attached. */
+  spareStream: "quiet" | "attached";
   /** The `ClientLog` calls the installed logger forwarded. */
   clientLogs: ClientLogCall[];
   /** The rejection `main.ts` handed to `queueMicrotask` to re-raise. */
@@ -116,6 +119,7 @@ function freshRecord(): BootRecord {
     order: [],
     transport: null,
     clientLogFails: false,
+    spareStream: "quiet",
     clientLogs: [],
     rethrown: [],
     adopt: async () => ({ outcome: "no-transfer", page: "agent" }),
@@ -244,7 +248,10 @@ async function runBoot(rec: BootRecord): Promise<void> {
           ? Promise.reject(new Error("no route to the daemon"))
           : Promise.resolve(create(ClientLogResponseSchema, { result: { case: "success", value: {} } }));
       },
-      watchPage: async function* (_request: unknown, options: { signal: AbortSignal }) {
+      watchPage: async function* (request: { document: { case?: string } }, options: { signal: AbortSignal }) {
+        if (rec.spareStream === "attached" && request.document.case === "sparePage") {
+          yield { frame: { case: "attached", value: { webappBuild: "test-webapp-build" } } };
+        }
         await new Promise<void>((resolve) => {
           options.signal.addEventListener("abort", () => resolve(), { once: true });
         });
@@ -483,6 +490,45 @@ describe("the boot", { timeout: BOOT_TIMEOUT_MS }, () => {
     expect(page.transport?.client).toBe("page");
     expect(typeof page.transport?.connectionId).toBe("string");
     expect(page.transport?.connectionId).not.toBe("");
+  });
+
+  test("waits as the spare page and boots as the workspace it is assigned", async () => {
+    // Arrange
+    const posted: { kind: string }[] = [];
+    vi.stubGlobal("webkit", { messageHandlers: { zettel: { postMessage: (body: string) => posted.push(JSON.parse(body) as { kind: string }) } } });
+    page.spareStream = "attached";
+    addressPage("?spare=1");
+    await bootMain();
+    const waited = { client: page.transport?.client, order: [...page.order], kinds: posted.map(({ kind }) => kind) };
+
+    // Act
+    window.zettelPage?.post({ channel: HOST_CHANNEL, kind: "assign", query: "?workspace=ws-1&dir=/tmp/ws-1" });
+    await settle();
+
+    // Assert
+    expect(waited).toEqual({ client: "spare", order: [], kinds: ["spareReady"] });
+    expect(page.transport?.client).toBe("page");
+    expect(page.bootedContext?.workspace.id).toBe("ws-1");
+    expect(page.order).toContain("footer");
+    expect(posted.map(({ kind }) => kind)).toContain("hello");
+  });
+
+  test("a spare page handed a workspace the daemon was never told a panel of fails its boot", async () => {
+    // Arrange
+    vi.stubGlobal("webkit", { messageHandlers: { zettel: { postMessage: () => undefined } } });
+    page.spareStream = "attached";
+    page.adopt = async () => ({ outcome: "no-transfer", page: "agent", footerPanel: "never-told" });
+    addressPage("?spare=1");
+    await bootMain();
+
+    // Act
+    window.zettelPage?.post({ channel: HOST_CHANNEL, kind: "assign", query: "?workspace=ws-1&dir=/tmp/ws-1" });
+    await settle();
+
+    // Assert
+    expect(page.rethrown).toHaveLength(1);
+    expect(page.rethrown[0]).toThrow("a spare page was handed a workspace whose footer panel the daemon was never told");
+    expect(page.mounts.footer).not.toHaveBeenCalled();
   });
 
   test("mounts every component on the shell element that names it", async () => {

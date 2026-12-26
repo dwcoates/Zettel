@@ -9,11 +9,11 @@
  * is not on the screen.
  *
  * THE ONE PIECE OF LOCAL STATE IS WHICH PANEL IS OPEN. Every panel arrives
- * fully resolved on every push and the daemon never learns the selection, so
- * opening one is a redraw and not a round trip. It survives pushes (a redraw
- * must not close a panel the reader opened) and it survives a reload, in
- * `localStorage` per workspace, behind try/catch — a webview-local preference,
- * which R14 allows and which is the only thing this component persists.
+ * fully resolved on every push whatever is selected, so opening one is a redraw
+ * and not a round trip. It survives pushes (a redraw must not close a panel the
+ * reader opened) and it survives a reload: the daemon is told each choice and
+ * keeps it for the page's next load (open-panel.ts), which is the only thing
+ * this component persists.
  *
  * THE DAEMON MAY MOVE IT, ONCE PER GENERATION. `FooterView.focus` names the
  * panel the daemon wants in front of the reader when detached work starts; the
@@ -81,12 +81,12 @@ import {
   arrivalPanel,
   createJumpNotices,
   drawFooterExpanded,
-  FOOTER_PANELS,
   shownPanel,
   WORK_ID_ATTRIBUTE,
   type FooterPanel,
 } from "./expanded.js";
 import { replaceActivityCell } from "./activity-cell.js";
+import type { OpenPanel } from "./open-panel.js";
 import { createNoticeExpiry } from "./expiry.js";
 import {
   drawEditorNoticeActivity,
@@ -103,11 +103,6 @@ import { drawRestartActivity, type RestartStanding } from "./restart-line.js";
 
 const log = createLogger("webapp.footer.footer");
 
-/** Where the open panel is remembered, per workspace. */
-export function panelStorageKey(workspaceId: string): string {
-  return `zettel.footer.panel.${workspaceId}`;
-}
-
 export interface FooterDeps {
   /** The reader picked a detached-work item: scroll to its card (feed.ts). */
   readonly selectDetachedWork: (id: FeedId) => Promise<boolean>;
@@ -119,6 +114,8 @@ export interface FooterDeps {
   readonly workspaceMove: Pick<WorkspaceMove, "current" | "subscribe">;
   /** The daemon restart in play, drawn until it is over (restart-line.ts). */
   readonly restart: Pick<RestartStanding, "current" | "subscribe">;
+  /** The panel the reader left open, and where each choice of one is kept (open-panel.ts). */
+  readonly openPanel: Pick<OpenPanel, "initial" | "choose">;
 }
 
 export interface FooterHandle extends Handle {
@@ -155,7 +152,7 @@ export function mountFooter(
   // SHOWS is resolved from it on every draw (`shownPanel`), so a wanted panel
   // with no entries is never drawn empty; `shown` is the last draw's answer,
   // and it is what the strip highlights and what a chip click toggles.
-  let selection: FooterPanel | null = readSelection(ctx);
+  let selection: FooterPanel | null = deps.openPanel.initial;
   let shown: FooterPanel | null = null;
   // THE SECOND PIECE OF LOCAL STATE, and for the same reason as the first: it
   // is the reader's, not the daemon's. A stop's answer -- the note, the
@@ -476,7 +473,7 @@ export function mountFooter(
       operation: "footer.select-panel",
       context: { panel: selection },
     }, { selection: selection ?? "none" });
-    writeSelection(ctx, selection);
+    deps.openPanel.choose(selection);
     draw();
   }
 
@@ -503,7 +500,7 @@ export function mountFooter(
       operation: "footer.focus-applied",
       context: { generation: String(focus.generation) },
     }, { panel });
-    writeSelection(ctx, selection);
+    deps.openPanel.choose(selection);
   }
 
   /**
@@ -518,7 +515,7 @@ export function mountFooter(
       context: { wanted: arrived, previous: selection },
     }, { arrived: arrived ?? "closed" });
     selection = arrived;
-    writeSelection(ctx, selection);
+    deps.openPanel.choose(selection);
   }
 
   /** Tell every subscriber which status arm this push carried. */
@@ -580,75 +577,6 @@ export function drawFooterDivider(): HTMLElement {
   divider.className = "footer-divider";
   divider.setAttribute("role", "presentation");
   return divider;
-}
-
-/**
- * The remembered panel, or null.
- *
- * BEHIND try/catch: a webview with site data disabled throws on the accessor
- * itself, and a lost preference is not worth a footer that fails to mount. A
- * stored value that is not a panel name (an older bundle's spelling, a hand-
- * edited entry) is discarded rather than trusted into the panel switch.
- */
-/**
- * Panel names an older build stored and this one no longer draws: the merge
- * tests panel (`mergeTests`), retired when a merge stopped drawing anything in
- * the expanded footer.
- */
-export const RETIRED_FOOTER_PANELS: readonly string[] = ["mergeTests"];
-
-export function readSelection(ctx: AppContext): FooterPanel | null {
-  try {
-    const stored = window.localStorage.getItem(
-      panelStorageKey(ctx.workspace.id),
-    );
-    if (stored === null) return null;
-    if (RETIRED_FOOTER_PANELS.includes(stored)) {
-      // A PANEL THIS BUILD RETIRED is a preference an older build wrote, not
-      // a corrupt one: it is forgotten quietly, so a page that last showed it
-      // raises no warning after the deploy that removed it.
-      log.debug("forgetting the retired footer panel {stored}", {
-        operation: "footer.selection-retired",
-        context: {},
-      }, { stored });
-      window.localStorage.removeItem(panelStorageKey(ctx.workspace.id));
-      return null;
-    }
-    if (!FOOTER_PANELS.includes(stored as FooterPanel)) {
-      log.warn("discarding an unrecognized stored footer panel: {stored}", {
-        operation: "footer.selection-unrecognized",
-        context: {},
-      }, { stored });
-      return null;
-    }
-    return stored as FooterPanel;
-  } catch (err) {
-    log.warn("could not read the footer's panel preference: {err}", {
-      operation: "footer.selection-read-failed",
-      context: { cause: err },
-    }, { err: String(err) });
-    return null;
-  }
-}
-
-/** Remember the panel, or forget it when nothing is open. */
-export function writeSelection(
-  ctx: AppContext,
-  selection: FooterPanel | null,
-): void {
-  try {
-    const key = panelStorageKey(ctx.workspace.id);
-    if (selection === null) {
-      window.localStorage.removeItem(key);
-      return;
-    }
-    window.localStorage.setItem(key, selection);
-  } catch (err) {
-    log.warn("could not store the footer's panel preference: {err}", {
-      operation: "footer.selection-write-failed",
-      context: { cause: err },
-    }, { err: String(err) });
-  }
 }
 
 /** The status the strip draws while the client's own verdict stands. */

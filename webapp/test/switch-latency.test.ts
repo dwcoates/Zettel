@@ -18,10 +18,10 @@ afterEach(() => {
   presence = null;
 });
 
-function watched(env: FakeEnv): { presence: PresenceSource; recorded: Recorded[] } {
+function watched(env: FakeEnv, spare = false): { presence: PresenceSource; recorded: Recorded[] } {
   presence = createPresence(document, true);
   const recorded: Recorded[] = [];
-  watchSwitchLatency(presence, env, (kind, seconds) => recorded.push([kind, seconds]));
+  watchSwitchLatency(presence, env, (kind, seconds) => recorded.push([kind, seconds]), spare);
   return { presence, recorded };
 }
 
@@ -41,6 +41,39 @@ describe("watchSwitchLatency", () => {
 
     // Assert
     expect(recorded).toEqual([[ReportedLatencyKind.SWITCH_REPEAT, 0.06]]);
+  });
+
+  it("measures the first switch to a page that was the spare as one of those too", () => {
+    // Arrange
+    const env = new FakeEnv();
+    const { presence, recorded } = watched(env, true);
+
+    // Act
+    presence.setShown(true, 1_000);
+    env.wall = 1_200;
+    env.draw();
+
+    // Assert
+    expect(recorded).toEqual([
+      [ReportedLatencyKind.SWITCH_FIRST, 0.2],
+      [ReportedLatencyKind.SWITCH_FIRST_SPARE, 0.2],
+    ]);
+  });
+
+  it("measures a later switch to a page that was the spare as any other", () => {
+    // Arrange
+    const env = new FakeEnv();
+    env.isDrawn = true;
+    const { presence, recorded } = watched(env, true);
+
+    // Act
+    presence.setShown(true, 1_000);
+    env.wall = 1_050;
+    env.runFrames();
+    env.runFrames();
+
+    // Assert
+    expect(recorded).toEqual([[ReportedLatencyKind.SWITCH_REPEAT, 0.05]]);
   });
 
   it("measures a first switch to a page not yet drawn to its conversation drawn", () => {

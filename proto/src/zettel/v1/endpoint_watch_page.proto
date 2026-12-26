@@ -84,10 +84,11 @@ message WatchPageRequest {
   // end, and the second is issued its own `PageAttachment`, so a call still
   // carrying the first's is answered `page_gone`.
   string page = 1;
-  // WHICH DOCUMENT OPENS THE STREAM. Every web document Emacs shows is one of
-  // two kinds, each in a web view of its own and so in a WebKit web content
+  // WHICH DOCUMENT OPENS THE STREAM. Every web document Emacs holds is one of
+  // three kinds, each in a web view of its own and so in a WebKit web content
   // process of its own: one of Emacs's own web views (the chrome webhost and
-  // the sidebar), or one workspace's page. The set arm IS the kind. Unset is a
+  // the sidebar), one workspace's page, or the spare page that waits to become
+  // one. The set arm IS the kind. Unset is a
   // document of a build before the arm, which the daemon serves and counts as
   // neither.
   oneof document {
@@ -104,8 +105,17 @@ message WatchPageRequest {
     // page no web view holds: the stream ends with the view's document. The
     // page states its build on WatchWebWorkspace, not here.
     WorkspacePageDocument workspace_page = 3;
+    // THE SPARE PAGE an Emacs keeps loaded and tied to no workspace, waiting to
+    // be the next one the user switches to. It subscribes nothing: the stream
+    // is only how the daemon counts it, apart from the workspaces' pages. The
+    // page ends the stream as it is tied to a workspace, and opens another as
+    // that workspace's page.
+    SparePageDocument spare_page = 4;
   }
 }
+
+// A waiting spare page's stream. Presence is the fact.
+message SparePageDocument {}
 
 // A workspace page's stream: which workspace's page view opened it.
 message WorkspacePageDocument {

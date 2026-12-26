@@ -10,6 +10,7 @@ syntax = "proto3";
 
 package zettel.v1;
 
+import "frontend/v1/footer.proto";
 import "workspace/v1/workspace.proto";
 
 option go_package = "zettel/proto/zettel/v1;zettelv1";
@@ -51,7 +52,32 @@ message WebWorkspacePage {
 }
 
 // An agent workspace: the page mounts the feed.
-message WebWorkspacePageAgent {}
+message WebWorkspacePageAgent {
+  // The panel of the footer the reader left open, as the daemon keeps it for
+  // this workspace. The page reads it once, as it boots, and from then on its
+  // own selection stands: a change of it is told with SetFooterPanel, and
+  // nothing pushes it back, so a click can never be undone by an older answer.
+  //
+  // UNSET is a daemon from before the field, which keeps no choice: the page
+  // then keeps it in its own host name's storage, as pages did before.
+  optional WebWorkspacePageFooterPanel footer_panel = 1;
+}
+
+// What the daemon keeps of a workspace's footer panel. THE ARM IS WHAT STANDS.
+message WebWorkspacePageFooterPanel {
+  oneof standing {
+    // NO PAGE HAS EVER TOLD the daemon this workspace's choice. A page at the
+    // workspace's own address may hold one in its storage from before the
+    // daemon kept it: it goes on with that one, and tells it once.
+    WebWorkspacePageFooterPanelNeverTold never_told = 1;
+    // The reader closed the section, or never opened it.
+    WebWorkspacePageFooterPanelClosed closed = 2;
+    // The reader left this panel open.
+    frontend.v1.FooterPanel open = 3;
+  }
+}
+message WebWorkspacePageFooterPanelNeverTold {}
+message WebWorkspacePageFooterPanelClosed {}
 
 // A chat thread: the page mounts the chat view (WatchChat) in place of the
 // feed.

@@ -185,6 +185,8 @@ import "zettel/v1/endpoint_update_merge_queue.proto";
 import "zettel/v1/endpoint_update_persistent_wifi_mode.proto";
 import "zettel/v1/endpoint_update_remote_control_mode.proto";
 import "zettel/v1/endpoint_update_tree_wrap_columns.proto";
+import "zettel/v1/endpoint_set_footer_panel.proto";
+import "zettel/v1/endpoint_admit_spare_page.proto";
 import "zettel/v1/endpoint_update_queue_bypass_mode.proto";
 import "zettel/v1/endpoint_update_question_draft.proto";
 import "zettel/v1/endpoint_update_shutdown_schedule.proto";
@@ -602,6 +604,10 @@ service Zettel {
   // The footer's stream: the view, whole.
   rpc WatchFooter(WatchFooterRequest) returns (stream WatchFooterResponse);
 
+  // The page's word on which panel of the footer the reader has open, kept for
+  // the page's next load. See endpoint_set_footer_panel.proto.
+  rpc SetFooterPanel(SetFooterPanelRequest) returns (SetFooterPanelResponse);
+
   // ---- HELD SECTION ----
   //
   // The section itself rides the root feed's own connection: OpenFeed's
@@ -749,6 +755,10 @@ service Zettel {
   // sidebar's loaded-page count read the reason, and compare what Emacs
   // reports with the web host's frames. See endpoint_report_page_state.proto.
   rpc ReportPageState(ReportPageStateRequest) returns (ReportPageStateResponse);
+
+  // Whether the host has the memory for a spare page, which Emacs asks right
+  // before it makes one. See endpoint_admit_spare_page.proto.
+  rpc AdmitSparePage(AdmitSparePageRequest) returns (AdmitSparePageResponse);
 
   // Emacs gained or lost desktop focus; the daemon decides every desktop
   // banner on it, and a gain answers the newest held banner's workspace,

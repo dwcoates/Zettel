@@ -35,6 +35,11 @@
 ;; held-back page's load button, and the cold gate of a workspace with no
 ;; page loaded.  A loaded page docks its own gate (webapp/src/feed/gate-dock.ts).
 ;;
+;; ONE VIEW BELONGS TO NO WORKSPACE: the SPARE PAGE, loaded ahead so the first
+;; switch to an unloaded workspace need not wait for a web view, its process
+;; and the bundle.  `zettel-workspace--webhost-spare' holds it, and
+;; spare-page.el decides when it is made, taken and ended.
+;;
 ;; EMACS OWNS THE DESIRED STATE AND THE VIEWS.  Which pages exist (and at
 ;; which URL), which one is shown, and the gates' height and each page's held
 ;; ingress are recorded here.  A page says hello when it boots and is handed
@@ -57,6 +62,7 @@
 
 (require 'cl-lib)
 (require 'json)
+(require 'subr-x)
 (require 'url-parse)
 
 (declare-function zettel-workspace-open-tabs-waits-on-page-p "open-tabs" (id))
@@ -99,6 +105,12 @@
 (declare-function zettel-workspace-sidebar-view-focus-moved "sidebar-view" (cause))
 (declare-function zettel-workspace-sidebar-view-navigate "sidebar-view" (conn))
 (declare-function zettel-workspace-sidebar-view-kill "sidebar-view" ())
+(declare-function zettel-workspace-spare-page-want "spare-page" ())
+(declare-function zettel-workspace-spare-page-end "spare-page" (why))
+(declare-function zettel-workspace-spare-page-take "spare-page" (id url pending))
+(declare-function zettel-workspace-spare-page-on-message "spare-page" (view message))
+(declare-function zettel-workspace-spare-page-on-commit "spare-page" ())
+(declare-function zettel-workspace-spare-page-follow-daemon "spare-page" ())
 (declare-function zettel-workspace-startup-reach "startup" (milestone &optional at))
 (declare-function xwidget-get "xwidget" (xwidget propname))
 (declare-function xwidget-put "xwidget" (xwidget propname value))
@@ -263,18 +275,20 @@ chrome views, each with its web content process)."
   (when-let ((buf (zettel-workspace-webhost-buffer)))
     (zettel-workspace--frontend-owned-widget buf)))
 
+(defun zettel-workspace-webhost-port (conn)
+  "The port CONN's daemon serves the webapp at, as a string, or signal."
+  (let ((address (and conn (zettel-workspace-connect-connection-address conn))))
+    (if (and address (string-match ":\\([0-9]+\\)\\'" address))
+        (match-string 1 address)
+      (error "zettel: the web view host has no daemon address to load from (address=%S)" address))))
+
 (defun zettel-workspace-webhost-origin (conn)
   "Return the host page's origin on CONN's daemon.
   http://host.localhost:<daemon port>
 The host page is the webapp's own bundle, served by the daemon like a
 workspace's page, at a host name of its own so its loads share no
 connection budget with any workspace's page (frontend.el's page origin)."
-  (let* ((address (and conn (zettel-workspace-connect-connection-address conn)))
-         (port (and address (string-match ":\\([0-9]+\\)\\'" address)
-                    (match-string 1 address))))
-    (unless port
-      (error "zettel: the web view host has no daemon address to load from (address=%S)" address))
-    (format "http://host.localhost:%s" port)))
+  (format "http://host.localhost:%s" (zettel-workspace-webhost-port conn)))
 
 (defun zettel-workspace-webhost-url (conn)
   "Return the host page's URL on CONN's daemon.
@@ -632,6 +646,7 @@ of the buffer, and signals an error naming WHAT.  Returns the buffer."
   (let (ids)
     (maphash (lambda (id _view) (push id ids)) zettel-workspace--webhost-views)
     (dolist (id ids) (zettel-workspace--webhost-drop-views id "killed")))
+  (zettel-workspace-spare-page-end "killed")
   (when-let ((buf (zettel-workspace-webhost-buffer)))
     (let ((zettel-workspace--webhost-killing t))
       (zettel-workspace--frontend-kill-webview buf))
@@ -814,6 +829,19 @@ replacement says it has drawn, so the person looking at the page never
 sees it blank.  The bound is
 `zettel-workspace-webhost-replacement-bound-seconds'.")
 
+(defvar zettel-workspace--webhost-spare nil
+  "The SPARE PAGE's view, or nil when none stands: a page tied to no workspace.
+Its id is `zettel-workspace-spare-page-id' and its `ready' says it waits to be
+assigned.  IT IS IN NO TABLE, so nothing that walks the workspaces' pages
+meets it; what must reach every web view asks
+`zettel-workspace--webhost-standing-views'.  Written by spare-page.el alone.")
+
+(defun zettel-workspace--webhost-standing-views ()
+  "Every page view standing: each workspace's, each replacement, and the spare."
+  (append (hash-table-values zettel-workspace--webhost-views)
+          (hash-table-values zettel-workspace--webhost-incoming)
+          (and zettel-workspace--webhost-spare (list zettel-workspace--webhost-spare))))
+
 (defconst zettel-workspace-webhost-first-draw-bound-seconds 10
   "How long a new page view may take to say it has drawn before its slot
 shows it as it is.  Until it draws, its slot shows the chrome view, which
@@ -915,17 +943,15 @@ board popup split a window, a nested redisplay made the view lookup transiently
 nil, and `xwidget-webkit-attach-hidden' signaled \"shown in another window\",
 killing the caller's buffer).  Each failure is recorded at ERROR with the view
 and the anchor window, and the next window change attaches the view again."
-  (dolist (table (list zettel-workspace--webhost-views zettel-workspace--webhost-incoming))
-    (maphash (lambda (id view)
-               (condition-case err
-                   (zettel-workspace--webhost-attach view)
-                 (error
-                  (zettel-workspace--error zettel-workspace--webhost-central
-                                     "elisp.webhost.reattach-failed id={id} window={window} error={error}: the page view stays unattached until the next window change"
-                                     :id id
-                                     :window (prin1-to-string (zettel-workspace--webhost-anchor-window))
-                                     :error (error-message-string err)))))
-             table)))
+  (dolist (view (zettel-workspace--webhost-standing-views))
+    (condition-case err
+        (zettel-workspace--webhost-attach view)
+      (error
+       (zettel-workspace--error zettel-workspace--webhost-central
+                          "elisp.webhost.reattach-failed id={id} window={window} error={error}: the page view stays unattached until the next window change"
+                          :id (zettel-workspace-webhost-view-id view)
+                          :window (prin1-to-string (zettel-workspace--webhost-anchor-window))
+                          :error (error-message-string err))))))
 
 (add-hook 'window-configuration-change-hook #'zettel-workspace--webhost-reattach-pages)
 
@@ -972,11 +998,22 @@ WHY names the end in the record."
   (zettel-workspace--log zettel-workspace--webhost-central "elisp.webhost.page-view-ended id={id} why={why}"
                    :id (zettel-workspace-webhost-view-id view) :why why))
 
+(defun zettel-workspace--webhost-bound-view (view seconds overdue &rest args)
+  "Call OVERDUE with ARGS in SECONDS, unless VIEW's page speaks first.
+What it is waited for ends the bound (`zettel-workspace--webhost-end-bound')."
+  (setf (zettel-workspace-webhost-view-timer view)
+        (apply #'run-at-time seconds nil overdue args)))
+
+(defun zettel-workspace--webhost-end-bound (view)
+  "End the bound VIEW's page stands under, if one still stands."
+  (when-let ((timer (zettel-workspace-webhost-view-timer view)))
+    (cancel-timer timer)
+    (setf (zettel-workspace-webhost-view-timer view) nil)))
+
 (defun zettel-workspace--webhost-arm-first-draw (view)
   "Bound VIEW's first draw: its slot shows it once it draws, or at the bound."
-  (setf (zettel-workspace-webhost-view-timer view)
-        (run-at-time zettel-workspace-webhost-first-draw-bound-seconds nil
-                     #'zettel-workspace--webhost-first-draw-overdue view)))
+  (zettel-workspace--webhost-bound-view view zettel-workspace-webhost-first-draw-bound-seconds
+                                  #'zettel-workspace--webhost-first-draw-overdue view))
 
 (defun zettel-workspace--webhost-first-draw-overdue (view)
   "VIEW did not draw within its bound: its slot shows it as it is."
@@ -992,11 +1029,11 @@ WHY names the end in the record."
   (setf (zettel-workspace-webhost-view-ready view) t)
   (zettel-workspace--webhost-refresh-slot (zettel-workspace-webhost-view-id view)))
 
-(defun zettel-workspace--webhost-create-view (id url pending)
-  "Make page ID's view at URL its view, handing it PENDING, and answer it.
+(defun zettel-workspace--webhost-place-view (view pending)
+  "Make VIEW, whose page is about to boot, its page's view, handing it PENDING.
 PENDING is (:switch MS :reload MS :downtime MS), what its first hello's
-presence carries."
-  (let ((view (zettel-workspace--webhost-make-view id url)))
+presence carries.  Answers VIEW."
+  (let ((id (zettel-workspace-webhost-view-id view)))
     (setf (zettel-workspace-webhost-view-pending-switch view) (plist-get pending :switch)
           (zettel-workspace-webhost-view-pending-reload view) (plist-get pending :reload)
           (zettel-workspace-webhost-view-pending-downtime view) (plist-get pending :downtime))
@@ -1004,6 +1041,24 @@ presence carries."
     (zettel-workspace--webhost-arm-first-draw view)
     (zettel-workspace--webhost-refresh-slot id)
     view))
+
+(defun zettel-workspace--webhost-give-view (view id path)
+  "Give VIEW, the spare page's, to page ID, whose address on its host is PATH.
+It keeps the host name it was loaded at, which its page's address keeps too.
+Its slot may not display it until it has drawn as ID's page."
+  (let ((name (zettel-workspace--webhost-page-buffer-name id)))
+    (setf (zettel-workspace-webhost-view-id view) id
+          (zettel-workspace-webhost-view-url view)
+          (concat (zettel-workspace--webhost-url-origin (zettel-workspace-webhost-view-url view)) path)
+          (zettel-workspace-webhost-view-ready view) nil)
+    (with-current-buffer (zettel-workspace-webhost-view-buffer view)
+      (setq-local xwidget-webkit-buffer-name-format name)
+      (rename-buffer name t))))
+
+(defun zettel-workspace--webhost-create-view (id url pending)
+  "Make page ID's view at URL its view, handing it PENDING, and answer it.
+PENDING is as `zettel-workspace--webhost-place-view' takes it."
+  (zettel-workspace--webhost-place-view (zettel-workspace--webhost-make-view id url) pending))
 
 (defun zettel-workspace--webhost-drop-views (id why)
   "End page ID's view and any replacement, forgetting each once it is dead.
@@ -1017,14 +1072,9 @@ view stays held rather than leaking an untracked buffer and process."
     (remhash id zettel-workspace--webhost-views)))
 
 (defun zettel-workspace--webhost-view-of-xwidget (xw)
-  "The view, current or replacing, whose xwidget is XW, or nil."
-  (catch 'found
-    (dolist (table (list zettel-workspace--webhost-views zettel-workspace--webhost-incoming))
-      (maphash (lambda (_id view)
-                 (when (eq (zettel-workspace--webhost-view-xwidget view) xw)
-                   (throw 'found view)))
-               table))
-    nil))
+  "The view, current, replacing or spare, whose xwidget is XW, or nil."
+  (seq-find (lambda (view) (eq (zettel-workspace--webhost-view-xwidget view) xw))
+            (zettel-workspace--webhost-standing-views)))
 
 ;;;; ---- Slots -------------------------------------------------------------------
 
@@ -1249,7 +1299,10 @@ read."
       (zettel-workspace--webview-on-commit
        status url uri
        (lambda (strayed) (zettel-workspace--webhost-take-page-back view strayed))
-       (lambda () (zettel-workspace--webhost-note-process view)))
+       (lambda ()
+         (if (eq view zettel-workspace--webhost-spare)
+             (zettel-workspace-spare-page-on-commit)
+           (zettel-workspace--webhost-note-process view))))
       (zettel-workspace--webview-on-finish status url uri xw "zettelPage" 'zettel-workspace--webhost-on-page-boot))))
 
 (defun zettel-workspace--webhost-on-page-boot (raw)
@@ -1341,14 +1394,14 @@ may move it to another: each new pid is restated
 
 (defun zettel-workspace-webhost-page-buffers ()
   "Answers (NAME . BUFFER) for every page view standing, replacements too.
-NAME is the page's workspace, or its id when no workspace is known by it."
+NAME is the page's workspace, or its id when no workspace is known by it, as
+none is by the spare page's."
   (let (out)
-    (dolist (table (list zettel-workspace--webhost-views zettel-workspace--webhost-incoming))
-      (maphash (lambda (id view)
-                 (let ((buf (zettel-workspace-webhost-view-buffer view)))
-                   (when (buffer-live-p buf)
-                     (push (cons (or (zettel-workspace--webhost-ws-of id) id) buf) out))))
-               table))
+    (dolist (view (zettel-workspace--webhost-standing-views))
+      (let ((buf (zettel-workspace-webhost-view-buffer view))
+            (id (zettel-workspace-webhost-view-id view)))
+        (when (buffer-live-p buf)
+          (push (cons (or (zettel-workspace--webhost-ws-of id) id) buf) out))))
     (nreverse out)))
 
 (defun zettel-workspace-webhost-page-pid (ws)
@@ -1385,11 +1438,10 @@ NAME is the page's workspace, or its id when no workspace is known by it."
         ((eq view (gethash id zettel-workspace--webhost-incoming))
          (zettel-workspace--webhost-swap-in id))
         ((not (zettel-workspace-webhost-view-ready view))
-         (when-let ((timer (zettel-workspace-webhost-view-timer view)))
-           (cancel-timer timer)
-           (setf (zettel-workspace-webhost-view-timer view) nil))
+         (zettel-workspace--webhost-end-bound view)
          (zettel-workspace--webhost-set-ready view)))
-       (zettel-workspace--webhost-ask-first-paint))
+       (zettel-workspace--webhost-ask-first-paint)
+       (zettel-workspace-spare-page-want))
       ("painted"
        (zettel-workspace--webhost-first-page-painted id (plist-get message :atMs)))
       ("selection"
@@ -1399,6 +1451,8 @@ NAME is the page's workspace, or its id when no workspace is known by it."
        (setf (zettel-workspace-webhost-view-highlight view) (plist-get message :words)))
       ("editing"
        (setf (zettel-workspace-webhost-view-editing view) (plist-get message :editing)))
+      ((or "spareReady" "spareLost")
+       (zettel-workspace-spare-page-on-message view message))
       (kind
        ;; A PAGE FROM ANOTHER BUILD, which a rollout makes for a moment.
        (zettel-workspace--info zettel-workspace--webhost-central
@@ -1408,9 +1462,7 @@ NAME is the page's workspace, or its id when no workspace is known by it."
   "Page ID's replacement takes the old view's place, on screen if it is shown."
   (when-let ((fresh (gethash id zettel-workspace--webhost-incoming)))
     (remhash id zettel-workspace--webhost-incoming)
-    (when-let ((timer (zettel-workspace-webhost-view-timer fresh)))
-      (cancel-timer timer)
-      (setf (zettel-workspace-webhost-view-timer fresh) nil))
+    (zettel-workspace--webhost-end-bound fresh)
     (let ((old (gethash id zettel-workspace--webhost-views)))
       (setf (zettel-workspace-webhost-view-ready fresh) t)
       (puthash id fresh zettel-workspace--webhost-views)
@@ -1452,10 +1504,31 @@ the chrome view.  Nil when WS has no slot standing."
   "WS's workspace id, the key its page is held under; nil without a ref."
   (plist-get (and (fboundp 'zettel-workspace-host-ref) (zettel-workspace-host-ref ws)) :id))
 
+(defun zettel-workspace--webhost-same-page-p (a b)
+  "Non-nil when URLs A and B load one page: one daemon, one workspace.
+Their host names are left out.  Every one is this machine's, and which one a
+page was loaded at says only which connections it shares
+\(`zettel-workspace--frontend-page-origin')."
+  (let ((a (url-generic-parse-url a))
+        (b (url-generic-parse-url b)))
+    (and (equal (url-port a) (url-port b))
+         (equal (url-filename a) (url-filename b)))))
+
+(defconst zettel-workspace--webhost-watched-reasons '(shown load-requested ungated)
+  "The load reasons of a page the user is looking at the place of.
+Such a page may be the spare one; any other loads in the background, and
+leaves the spare for the user's next switch.")
+
 (defun zettel-workspace--webhost-point (id url pending)
   "Make page ID's view stand at URL, handing a page this loads PENDING.
-PENDING is as `zettel-workspace--webhost-create-view' takes it.  Answers what
-was done: `created', `unchanged', `replacing' or `navigated'.
+PENDING is as `zettel-workspace--webhost-place-view' takes it, and its `:spare'
+says the user waits on the page, so one with no view may take the spare page.
+Answers what was done: `spare-taken', `created', `unchanged', `replacing' or
+`navigated'.
+
+A VIEW STANDS AT URL WHEN IT NAMES THE SAME DAEMON AND THE SAME WORKSPACE
+\(`zettel-workspace--webhost-same-page-p'): a page that was the spare keeps the
+host name it was loaded at.
 
 A RE-POINTED PAGE IS A NEW VIEW.  Navigating the old view left its
 document running until the new one committed, so a page re-pointed while
@@ -1466,12 +1539,14 @@ ready stays on screen until its replacement has drawn
   (let ((view (gethash id zettel-workspace--webhost-views))
         (incoming (gethash id zettel-workspace--webhost-incoming)))
     (cond
+     ((and (null view) (plist-get pending :spare)
+           (zettel-workspace-spare-page-take id url pending))
+      'spare-taken)
      ((null view)
       (zettel-workspace--webhost-create-view id url pending)
       'created)
-     ((if incoming
-          (equal (zettel-workspace-webhost-view-url incoming) url)
-        (equal (zettel-workspace-webhost-view-url view) url))
+     ((zettel-workspace--webhost-same-page-p
+       (zettel-workspace-webhost-view-url (or incoming view)) url)
       'unchanged)
      ((and (equal id zettel-workspace--webhost-shown) (zettel-workspace-webhost-view-ready view))
       (when incoming
@@ -1479,10 +1554,9 @@ ready stays on screen until its replacement has drawn
         (zettel-workspace--webhost-kill-view incoming "superseded"))
       (let ((fresh (zettel-workspace--webhost-make-view id url)))
         (setf (zettel-workspace-webhost-view-pending-reload fresh) (plist-get pending :reload)
-              (zettel-workspace-webhost-view-pending-downtime fresh) (plist-get pending :downtime)
-              (zettel-workspace-webhost-view-timer fresh)
-              (run-at-time zettel-workspace-webhost-replacement-bound-seconds nil
-                           #'zettel-workspace--webhost-replacement-overdue id))
+              (zettel-workspace-webhost-view-pending-downtime fresh) (plist-get pending :downtime))
+        (zettel-workspace--webhost-bound-view fresh zettel-workspace-webhost-replacement-bound-seconds
+                                        #'zettel-workspace--webhost-replacement-overdue id)
         (puthash id fresh zettel-workspace--webhost-incoming))
       'replacing)
      (t
@@ -1510,7 +1584,8 @@ when WS has no ref or no connection: its URL cannot be built
       (remhash id zettel-workspace--webhost-held-back)
       (zettel-workspace--webhost-call "endHoldBack" id))
     (let ((outcome (zettel-workspace--webhost-point
-                    id url (list :downtime (zettel-workspace--webhost-take-downtime id)))))
+                    id url (list :downtime (zettel-workspace--webhost-take-downtime id)
+                                 :spare (memq why zettel-workspace--webhost-watched-reasons)))))
       (zettel-workspace--log ws "elisp.webhost.page-pointed ws={ws} id={id} outcome={outcome}"
                        :ws ws :id id :outcome outcome))
     id))
@@ -1636,6 +1711,7 @@ the show, so the page can measure it."
               (zettel-workspace--webhost-post-id id (zettel-workspace--webhost-presence id switch-started))
             (setf (zettel-workspace-webhost-view-pending-switch next) switch-started)))
         (zettel-workspace--webhost-ask-first-paint)
+        (zettel-workspace-spare-page-want)
         ;; NOW THE PAGES ONE TOO MANY, after the page the user waits on.
         (dolist (one dropped)
           (zettel-workspace--webhost-post-id one (zettel-workspace--webhost-presence one)))
@@ -1685,6 +1761,7 @@ recorded at DEBUG with its cause, so the teardown that asked stays visible."
         (zettel-workspace--webhost-refresh-slot id)
         (zettel-workspace--info ws "elisp.webhost.page-removed ws={ws} id={id}" :ws ws :id id)
         (when page
+          (zettel-workspace-spare-page-want)
           (run-hook-with-args 'zettel-workspace-webhost-page-removed-functions ws))
         (and page t)))))
 
@@ -1761,7 +1838,7 @@ handover never finished)."
        ((zettel-workspace--webhost-deferred-p id)
         (puthash id (plist-put (copy-sequence (gethash id zettel-workspace--webhost-pages)) :url url)
                  zettel-workspace--webhost-pages))
-       ((and target (equal (zettel-workspace-webhost-view-url target) url))
+       ((and target (zettel-workspace--webhost-same-page-p (zettel-workspace-webhost-view-url target) url))
         (zettel-workspace--webhost-reload-view target started downtime))
        (t
         ;; A RE-POINTED PAGE KEEPS THE REASON IT WAS LOADED FOR: it is the same
@@ -1787,7 +1864,8 @@ promotion edges, never by a page."
       (setq zettel-workspace--webhost-daemon-origin origin)
       (zettel-workspace--info zettel-workspace--webhost-central "elisp.webhost.follows-daemon to={to}" :to origin)
       (zettel-workspace--webhost-call "setDaemon" origin)
-      (zettel-workspace-sidebar-view-follow-daemon origin))))
+      (zettel-workspace-sidebar-view-follow-daemon origin)))
+  (zettel-workspace-spare-page-follow-daemon))
 
 (defun zettel-workspace-webhost-on-link-up (_conn)
   "Move the chrome view and the sidebar onto the daemon the link just came up on."
@@ -1899,7 +1977,8 @@ again by its hello or its replay."
   (zettel-workspace-sidebar-view-set-quiet quiet)
   (zettel-workspace--webhost-broadcast (zettel-workspace--webhost-message "quiet" :quiet (if quiet t :json-false)))
   (when (zettel-workspace-webhost-xwidget)
-    (zettel-workspace--webhost-call "setQuiet" (if quiet t :json-false))))
+    (zettel-workspace--webhost-call "setQuiet" (if quiet t :json-false)))
+  (zettel-workspace-spare-page-want))
 
 (add-hook 'zettel-workspace-persistent-wifi-quiet-functions #'zettel-workspace-webhost-set-quiet)
 
@@ -1993,7 +2072,8 @@ WHY, recorded, is what waits: `shown', `adopting' or `opening'
                       "elisp.webhost.page-handed-over id={id} why={why}" :id id :why why)
     (zettel-workspace--webhost-set-deferred id nil)
     (zettel-workspace--webhost-point id (zettel-workspace--webhost-page-url id)
-                               (list :downtime (zettel-workspace--webhost-take-downtime id)))
+                               (list :downtime (zettel-workspace--webhost-take-downtime id)
+                                     :spare (memq why zettel-workspace--webhost-watched-reasons)))
     (zettel-workspace--webhost-restate-page id)
     t))
 
@@ -2147,6 +2227,7 @@ the reload itself when it serves another webapp."
   (let ((xw (zettel-workspace-webhost-xwidget))
         (conn (zettel-workspace-webhost-daemon-conn))
         (started (zettel-workspace--now-unix-ms)))
+    (zettel-workspace-spare-page-end "reloaded")
     (zettel-workspace--webhost-reload-pages started)
     (cond
      ((null xw)
@@ -2265,8 +2346,8 @@ displaying it are pointed at what outlives it in the same kill
 kills nothing."
   (let ((tracked (delq nil (list (zettel-workspace-webhost-buffer))))
         (killed 0))
-    (dolist (table (list zettel-workspace--webhost-views zettel-workspace--webhost-incoming))
-      (maphash (lambda (_id view) (push (zettel-workspace-webhost-view-buffer view) tracked)) table))
+    (dolist (view (zettel-workspace--webhost-standing-views))
+      (push (zettel-workspace-webhost-view-buffer view) tracked))
     (dolist (buf (buffer-list))
       (when-let ((kind (zettel-workspace--webhost-untracked-kind buf tracked)))
         (zettel-workspace--info zettel-workspace--webhost-central

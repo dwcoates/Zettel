@@ -12,6 +12,8 @@
 
 import type { GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
+import type { FooterPanel } from "../../frontend/v1/footer_pb";
+import { file_frontend_v1_footer } from "../../frontend/v1/footer_pb";
 import type { WorkspaceRef } from "../../workspace/v1/workspace_pb";
 import { file_workspace_v1_workspace } from "../../workspace/v1/workspace_pb";
 import type { Message } from "@bufbuild/protobuf";
@@ -20,7 +22,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file zettel/v1/endpoint_adopt_web_workspace.proto.
  */
 export const file_zettel_v1_endpoint_adopt_web_workspace: GenFile = /*@__PURE__*/
-  fileDesc("Cix6ZXR0ZWwvdjEvZW5kcG9pbnRfYWRvcHRfd2ViX3dvcmtzcGFjZS5wcm90bxIJemV0dGVsLnYxIkkKGEFkb3B0V2ViV29ya3NwYWNlUmVxdWVzdBItCgl3b3Jrc3BhY2UYASABKAsyGi53b3Jrc3BhY2UudjEuV29ya3NwYWNlUmVmIpEBChlBZG9wdFdlYldvcmtzcGFjZVJlc3BvbnNlEjYKB3N1Y2Nlc3MYASABKAsyIy56ZXR0ZWwudjEuQWRvcHRXZWJXb3Jrc3BhY2VTdWNjZXNzSAASMgoFZXJyb3IYAiABKAsyIS56ZXR0ZWwudjEuQWRvcHRXZWJXb3Jrc3BhY2VFcnJvckgAQggKBnJlc3VsdCJbChhBZG9wdFdlYldvcmtzcGFjZVN1Y2Nlc3MSKQoEcGFnZRgBIAEoCzIbLnpldHRlbC52MS5XZWJXb3Jrc3BhY2VQYWdlEhQKDHdlYmFwcF9idWlsZBgCIAEoCSKCAQoQV2ViV29ya3NwYWNlUGFnZRIxCgVhZ2VudBgBIAEoCzIgLnpldHRlbC52MS5XZWJXb3Jrc3BhY2VQYWdlQWdlbnRIABIzCgZ0aHJlYWQYAiABKAsyIS56ZXR0ZWwudjEuV2ViV29ya3NwYWNlUGFnZVRocmVhZEgAQgYKBGtpbmQiFwoVV2ViV29ya3NwYWNlUGFnZUFnZW50IhgKFldlYldvcmtzcGFjZVBhZ2VUaHJlYWQixgQKFkFkb3B0V2ViV29ya3NwYWNlRXJyb3ISSQoRdW5rbm93bl93b3Jrc3BhY2UYASABKAsyLC56ZXR0ZWwudjEuQWRvcHRXZWJXb3Jrc3BhY2VVbmtub3duV29ya3NwYWNlSAASUgoWd29ya3NwYWNlX3JlZl9taXNtYXRjaBgCIAEoCzIwLnpldHRlbC52MS5BZG9wdFdlYldvcmtzcGFjZVdvcmtzcGFjZVJlZk1pc21hdGNoSAASSQoRdHJhbnNmZXJyaW5nX2F3YXkYAyABKAsyLC56ZXR0ZWwudjEuQWRvcHRXZWJXb3Jrc3BhY2VUcmFuc2ZlcnJpbmdBd2F5SAASRAoPbm90X3lldF9hZG9wdGVkGAQgASgLMikuemV0dGVsLnYxLkFkb3B0V2ViV29ya3NwYWNlTm90WWV0QWRvcHRlZEgAElAKFW5vX3RyYW5zZmVyX2Fubm91bmNlZBgFIAEoCzIvLnpldHRlbC52MS5BZG9wdFdlYldvcmtzcGFjZU5vVHJhbnNmZXJBbm5vdW5jZWRIABJWChhwYXJ0aWNpcGFudF9ub3RfZXhwZWN0ZWQYBiABKAsyMi56ZXR0ZWwudjEuQWRvcHRXZWJXb3Jrc3BhY2VQYXJ0aWNpcGFudE5vdEV4cGVjdGVkSAASSQoRdHJhbnNmZXJfZGVmZXJyZWQYByABKAsyLC56ZXR0ZWwudjEuQWRvcHRXZWJXb3Jrc3BhY2VUcmFuc2ZlckRlZmVycmVkSABCBwoFY2F1c2UiIwohQWRvcHRXZWJXb3Jrc3BhY2VVbmtub3duV29ya3NwYWNlIj0KJUFkb3B0V2ViV29ya3NwYWNlV29ya3NwYWNlUmVmTWlzbWF0Y2gSFAoMcmVnaXN0cnlfZGlyGAEgASgJIjQKIUFkb3B0V2ViV29ya3NwYWNlVHJhbnNmZXJyaW5nQXdheRIPCgdhZGRyZXNzGAEgASgJIkIKHkFkb3B0V2ViV29ya3NwYWNlTm90WWV0QWRvcHRlZBIUCgdhZGRyZXNzGAEgASgJSACIAQFCCgoIX2FkZHJlc3MiUQokQWRvcHRXZWJXb3Jrc3BhY2VOb1RyYW5zZmVyQW5ub3VuY2VkEikKBHBhZ2UYASABKAsyGy56ZXR0ZWwudjEuV2ViV29ya3NwYWNlUGFnZSIpCidBZG9wdFdlYldvcmtzcGFjZVBhcnRpY2lwYW50Tm90RXhwZWN0ZWQiTgohQWRvcHRXZWJXb3Jrc3BhY2VUcmFuc2ZlckRlZmVycmVkEikKBHBhZ2UYASABKAsyGy56ZXR0ZWwudjEuV2ViV29ya3NwYWNlUGFnZUIhWh96ZXR0ZWwvcHJvdG8vemV0dGVsL3YxO3pldHRlbHYxYgZwcm90bzM", [file_workspace_v1_workspace]);
+  fileDesc("Cix6ZXR0ZWwvdjEvZW5kcG9pbnRfYWRvcHRfd2ViX3dvcmtzcGFjZS5wcm90bxIJemV0dGVsLnYxIkkKGEFkb3B0V2ViV29ya3NwYWNlUmVxdWVzdBItCgl3b3Jrc3BhY2UYASABKAsyGi53b3Jrc3BhY2UudjEuV29ya3NwYWNlUmVmIpEBChlBZG9wdFdlYldvcmtzcGFjZVJlc3BvbnNlEjYKB3N1Y2Nlc3MYASABKAsyIy56ZXR0ZWwudjEuQWRvcHRXZWJXb3Jrc3BhY2VTdWNjZXNzSAASMgoFZXJyb3IYAiABKAsyIS56ZXR0ZWwudjEuQWRvcHRXZWJXb3Jrc3BhY2VFcnJvckgAQggKBnJlc3VsdCJbChhBZG9wdFdlYldvcmtzcGFjZVN1Y2Nlc3MSKQoEcGFnZRgBIAEoCzIbLnpldHRlbC52MS5XZWJXb3Jrc3BhY2VQYWdlEhQKDHdlYmFwcF9idWlsZBgCIAEoCSKCAQoQV2ViV29ya3NwYWNlUGFnZRIxCgVhZ2VudBgBIAEoCzIgLnpldHRlbC52MS5XZWJXb3Jrc3BhY2VQYWdlQWdlbnRIABIzCgZ0aHJlYWQYAiABKAsyIS56ZXR0ZWwudjEuV2ViV29ya3NwYWNlUGFnZVRocmVhZEgAQgYKBGtpbmQiawoVV2ViV29ya3NwYWNlUGFnZUFnZW50EkEKDGZvb3Rlcl9wYW5lbBgBIAEoCzImLnpldHRlbC52MS5XZWJXb3Jrc3BhY2VQYWdlRm9vdGVyUGFuZWxIAIgBAUIPCg1fZm9vdGVyX3BhbmVsItoBChtXZWJXb3Jrc3BhY2VQYWdlRm9vdGVyUGFuZWwSRQoKbmV2ZXJfdG9sZBgBIAEoCzIvLnpldHRlbC52MS5XZWJXb3Jrc3BhY2VQYWdlRm9vdGVyUGFuZWxOZXZlclRvbGRIABI+CgZjbG9zZWQYAiABKAsyLC56ZXR0ZWwudjEuV2ViV29ya3NwYWNlUGFnZUZvb3RlclBhbmVsQ2xvc2VkSAASKAoEb3BlbhgDIAEoCzIYLmZyb250ZW5kLnYxLkZvb3RlclBhbmVsSABCCgoIc3RhbmRpbmciJgokV2ViV29ya3NwYWNlUGFnZUZvb3RlclBhbmVsTmV2ZXJUb2xkIiMKIVdlYldvcmtzcGFjZVBhZ2VGb290ZXJQYW5lbENsb3NlZCIYChZXZWJXb3Jrc3BhY2VQYWdlVGhyZWFkIsYEChZBZG9wdFdlYldvcmtzcGFjZUVycm9yEkkKEXVua25vd25fd29ya3NwYWNlGAEgASgLMiwuemV0dGVsLnYxLkFkb3B0V2ViV29ya3NwYWNlVW5rbm93bldvcmtzcGFjZUgAElIKFndvcmtzcGFjZV9yZWZfbWlzbWF0Y2gYAiABKAsyMC56ZXR0ZWwudjEuQWRvcHRXZWJXb3Jrc3BhY2VXb3Jrc3BhY2VSZWZNaXNtYXRjaEgAEkkKEXRyYW5zZmVycmluZ19hd2F5GAMgASgLMiwuemV0dGVsLnYxLkFkb3B0V2ViV29ya3NwYWNlVHJhbnNmZXJyaW5nQXdheUgAEkQKD25vdF95ZXRfYWRvcHRlZBgEIAEoCzIpLnpldHRlbC52MS5BZG9wdFdlYldvcmtzcGFjZU5vdFlldEFkb3B0ZWRIABJQChVub190cmFuc2Zlcl9hbm5vdW5jZWQYBSABKAsyLy56ZXR0ZWwudjEuQWRvcHRXZWJXb3Jrc3BhY2VOb1RyYW5zZmVyQW5ub3VuY2VkSAASVgoYcGFydGljaXBhbnRfbm90X2V4cGVjdGVkGAYgASgLMjIuemV0dGVsLnYxLkFkb3B0V2ViV29ya3NwYWNlUGFydGljaXBhbnROb3RFeHBlY3RlZEgAEkkKEXRyYW5zZmVyX2RlZmVycmVkGAcgASgLMiwuemV0dGVsLnYxLkFkb3B0V2ViV29ya3NwYWNlVHJhbnNmZXJEZWZlcnJlZEgAQgcKBWNhdXNlIiMKIUFkb3B0V2ViV29ya3NwYWNlVW5rbm93bldvcmtzcGFjZSI9CiVBZG9wdFdlYldvcmtzcGFjZVdvcmtzcGFjZVJlZk1pc21hdGNoEhQKDHJlZ2lzdHJ5X2RpchgBIAEoCSI0CiFBZG9wdFdlYldvcmtzcGFjZVRyYW5zZmVycmluZ0F3YXkSDwoHYWRkcmVzcxgBIAEoCSJCCh5BZG9wdFdlYldvcmtzcGFjZU5vdFlldEFkb3B0ZWQSFAoHYWRkcmVzcxgBIAEoCUgAiAEBQgoKCF9hZGRyZXNzIlEKJEFkb3B0V2ViV29ya3NwYWNlTm9UcmFuc2ZlckFubm91bmNlZBIpCgRwYWdlGAEgASgLMhsuemV0dGVsLnYxLldlYldvcmtzcGFjZVBhZ2UiKQonQWRvcHRXZWJXb3Jrc3BhY2VQYXJ0aWNpcGFudE5vdEV4cGVjdGVkIk4KIUFkb3B0V2ViV29ya3NwYWNlVHJhbnNmZXJEZWZlcnJlZBIpCgRwYWdlGAEgASgLMhsuemV0dGVsLnYxLldlYldvcmtzcGFjZVBhZ2VCIVofemV0dGVsL3Byb3RvL3pldHRlbC92MTt6ZXR0ZWx2MWIGcHJvdG8z", [file_frontend_v1_footer, file_workspace_v1_workspace]);
 
 /**
  * @generated from message zettel.v1.AdoptWebWorkspaceRequest
@@ -144,6 +146,18 @@ export const WebWorkspacePageSchema: GenMessage<WebWorkspacePage> = /*@__PURE__*
  * @generated from message zettel.v1.WebWorkspacePageAgent
  */
 export type WebWorkspacePageAgent = Message<"zettel.v1.WebWorkspacePageAgent"> & {
+  /**
+   * The panel of the footer the reader left open, as the daemon keeps it for
+   * this workspace. The page reads it once, as it boots, and from then on its
+   * own selection stands: a change of it is told with SetFooterPanel, and
+   * nothing pushes it back, so a click can never be undone by an older answer.
+   *
+   * UNSET is a daemon from before the field, which keeps no choice: the page
+   * then keeps it in its own host name's storage, as pages did before.
+   *
+   * @generated from field: optional zettel.v1.WebWorkspacePageFooterPanel footer_panel = 1;
+   */
+  footerPanel?: WebWorkspacePageFooterPanel | undefined;
 };
 
 /**
@@ -152,6 +166,77 @@ export type WebWorkspacePageAgent = Message<"zettel.v1.WebWorkspacePageAgent"> &
  */
 export const WebWorkspacePageAgentSchema: GenMessage<WebWorkspacePageAgent> = /*@__PURE__*/
   messageDesc(file_zettel_v1_endpoint_adopt_web_workspace, 4);
+
+/**
+ * What the daemon keeps of a workspace's footer panel. THE ARM IS WHAT STANDS.
+ *
+ * @generated from message zettel.v1.WebWorkspacePageFooterPanel
+ */
+export type WebWorkspacePageFooterPanel = Message<"zettel.v1.WebWorkspacePageFooterPanel"> & {
+  /**
+   * @generated from oneof zettel.v1.WebWorkspacePageFooterPanel.standing
+   */
+  standing: {
+    /**
+     * NO PAGE HAS EVER TOLD the daemon this workspace's choice. A page at the
+     * workspace's own address may hold one in its storage from before the
+     * daemon kept it: it goes on with that one, and tells it once.
+     *
+     * @generated from field: zettel.v1.WebWorkspacePageFooterPanelNeverTold never_told = 1;
+     */
+    value: WebWorkspacePageFooterPanelNeverTold;
+    case: "neverTold";
+  } | {
+    /**
+     * The reader closed the section, or never opened it.
+     *
+     * @generated from field: zettel.v1.WebWorkspacePageFooterPanelClosed closed = 2;
+     */
+    value: WebWorkspacePageFooterPanelClosed;
+    case: "closed";
+  } | {
+    /**
+     * The reader left this panel open.
+     *
+     * @generated from field: frontend.v1.FooterPanel open = 3;
+     */
+    value: FooterPanel;
+    case: "open";
+  } | { case: undefined; value?: undefined };
+};
+
+/**
+ * Describes the message zettel.v1.WebWorkspacePageFooterPanel.
+ * Use `create(WebWorkspacePageFooterPanelSchema)` to create a new message.
+ */
+export const WebWorkspacePageFooterPanelSchema: GenMessage<WebWorkspacePageFooterPanel> = /*@__PURE__*/
+  messageDesc(file_zettel_v1_endpoint_adopt_web_workspace, 5);
+
+/**
+ * @generated from message zettel.v1.WebWorkspacePageFooterPanelNeverTold
+ */
+export type WebWorkspacePageFooterPanelNeverTold = Message<"zettel.v1.WebWorkspacePageFooterPanelNeverTold"> & {
+};
+
+/**
+ * Describes the message zettel.v1.WebWorkspacePageFooterPanelNeverTold.
+ * Use `create(WebWorkspacePageFooterPanelNeverToldSchema)` to create a new message.
+ */
+export const WebWorkspacePageFooterPanelNeverToldSchema: GenMessage<WebWorkspacePageFooterPanelNeverTold> = /*@__PURE__*/
+  messageDesc(file_zettel_v1_endpoint_adopt_web_workspace, 6);
+
+/**
+ * @generated from message zettel.v1.WebWorkspacePageFooterPanelClosed
+ */
+export type WebWorkspacePageFooterPanelClosed = Message<"zettel.v1.WebWorkspacePageFooterPanelClosed"> & {
+};
+
+/**
+ * Describes the message zettel.v1.WebWorkspacePageFooterPanelClosed.
+ * Use `create(WebWorkspacePageFooterPanelClosedSchema)` to create a new message.
+ */
+export const WebWorkspacePageFooterPanelClosedSchema: GenMessage<WebWorkspacePageFooterPanelClosed> = /*@__PURE__*/
+  messageDesc(file_zettel_v1_endpoint_adopt_web_workspace, 7);
 
 /**
  * A chat thread: the page mounts the chat view (WatchChat) in place of the
@@ -167,7 +252,7 @@ export type WebWorkspacePageThread = Message<"zettel.v1.WebWorkspacePageThread">
  * Use `create(WebWorkspacePageThreadSchema)` to create a new message.
  */
 export const WebWorkspacePageThreadSchema: GenMessage<WebWorkspacePageThread> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_adopt_web_workspace, 5);
+  messageDesc(file_zettel_v1_endpoint_adopt_web_workspace, 8);
 
 /**
  * Arms derived from the daemon's refusal sites (landing 4, 2026-08-29).
@@ -246,7 +331,7 @@ export type AdoptWebWorkspaceError = Message<"zettel.v1.AdoptWebWorkspaceError">
  * Use `create(AdoptWebWorkspaceErrorSchema)` to create a new message.
  */
 export const AdoptWebWorkspaceErrorSchema: GenMessage<AdoptWebWorkspaceError> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_adopt_web_workspace, 6);
+  messageDesc(file_zettel_v1_endpoint_adopt_web_workspace, 9);
 
 /**
  * @generated from message zettel.v1.AdoptWebWorkspaceUnknownWorkspace
@@ -259,7 +344,7 @@ export type AdoptWebWorkspaceUnknownWorkspace = Message<"zettel.v1.AdoptWebWorks
  * Use `create(AdoptWebWorkspaceUnknownWorkspaceSchema)` to create a new message.
  */
 export const AdoptWebWorkspaceUnknownWorkspaceSchema: GenMessage<AdoptWebWorkspaceUnknownWorkspace> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_adopt_web_workspace, 7);
+  messageDesc(file_zettel_v1_endpoint_adopt_web_workspace, 10);
 
 /**
  * @generated from message zettel.v1.AdoptWebWorkspaceWorkspaceRefMismatch
@@ -278,7 +363,7 @@ export type AdoptWebWorkspaceWorkspaceRefMismatch = Message<"zettel.v1.AdoptWebW
  * Use `create(AdoptWebWorkspaceWorkspaceRefMismatchSchema)` to create a new message.
  */
 export const AdoptWebWorkspaceWorkspaceRefMismatchSchema: GenMessage<AdoptWebWorkspaceWorkspaceRefMismatch> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_adopt_web_workspace, 8);
+  messageDesc(file_zettel_v1_endpoint_adopt_web_workspace, 11);
 
 /**
  * @generated from message zettel.v1.AdoptWebWorkspaceTransferringAway
@@ -297,7 +382,7 @@ export type AdoptWebWorkspaceTransferringAway = Message<"zettel.v1.AdoptWebWorks
  * Use `create(AdoptWebWorkspaceTransferringAwaySchema)` to create a new message.
  */
 export const AdoptWebWorkspaceTransferringAwaySchema: GenMessage<AdoptWebWorkspaceTransferringAway> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_adopt_web_workspace, 9);
+  messageDesc(file_zettel_v1_endpoint_adopt_web_workspace, 12);
 
 /**
  * @generated from message zettel.v1.AdoptWebWorkspaceNotYetAdopted
@@ -321,7 +406,7 @@ export type AdoptWebWorkspaceNotYetAdopted = Message<"zettel.v1.AdoptWebWorkspac
  * Use `create(AdoptWebWorkspaceNotYetAdoptedSchema)` to create a new message.
  */
 export const AdoptWebWorkspaceNotYetAdoptedSchema: GenMessage<AdoptWebWorkspaceNotYetAdopted> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_adopt_web_workspace, 10);
+  messageDesc(file_zettel_v1_endpoint_adopt_web_workspace, 13);
 
 /**
  * THE PLAIN BOOT'S ANSWER, and every page's ordinary one: no handover is in
@@ -346,7 +431,7 @@ export type AdoptWebWorkspaceNoTransferAnnounced = Message<"zettel.v1.AdoptWebWo
  * Use `create(AdoptWebWorkspaceNoTransferAnnouncedSchema)` to create a new message.
  */
 export const AdoptWebWorkspaceNoTransferAnnouncedSchema: GenMessage<AdoptWebWorkspaceNoTransferAnnounced> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_adopt_web_workspace, 11);
+  messageDesc(file_zettel_v1_endpoint_adopt_web_workspace, 14);
 
 /**
  * @generated from message zettel.v1.AdoptWebWorkspaceParticipantNotExpected
@@ -359,7 +444,7 @@ export type AdoptWebWorkspaceParticipantNotExpected = Message<"zettel.v1.AdoptWe
  * Use `create(AdoptWebWorkspaceParticipantNotExpectedSchema)` to create a new message.
  */
 export const AdoptWebWorkspaceParticipantNotExpectedSchema: GenMessage<AdoptWebWorkspaceParticipantNotExpected> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_adopt_web_workspace, 12);
+  messageDesc(file_zettel_v1_endpoint_adopt_web_workspace, 15);
 
 /**
  * The successor refused a mid-work adoption and the incumbent serves the
@@ -387,5 +472,5 @@ export type AdoptWebWorkspaceTransferDeferred = Message<"zettel.v1.AdoptWebWorks
  * Use `create(AdoptWebWorkspaceTransferDeferredSchema)` to create a new message.
  */
 export const AdoptWebWorkspaceTransferDeferredSchema: GenMessage<AdoptWebWorkspaceTransferDeferred> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_adopt_web_workspace, 13);
+  messageDesc(file_zettel_v1_endpoint_adopt_web_workspace, 16);
 

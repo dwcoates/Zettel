@@ -75,16 +75,17 @@ var openShownBuckets = []float64{0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 5, 8, 13, 3
 
 // ReportedKinds are the latencies Emacs and the webapp report.
 var ReportedKinds = map[zettelv1.ReportedLatencyKind]LatencyKind{
-	zettelv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_SWITCH_REPEAT:    {Name: "switch_repeat", Buckets: navigationBuckets},
-	zettelv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_SWITCH_FIRST:     {Name: "switch_first", Buckets: navigationBuckets},
-	zettelv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_PAGE_BOOT:        {Name: "page_boot", Buckets: pageBootBuckets},
-	zettelv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_PROMPT_ECHO:      {Name: "prompt_echo", Buckets: navigationBuckets},
-	zettelv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_PAGE_STALL:       {Name: "page_stall", Buckets: stallBuckets, Floor: 0.05},
-	zettelv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_RELOAD_BLANK:     {Name: "reload_blank", Buckets: stallBuckets},
-	zettelv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_SWITCH_SIDEBAR:   {Name: "switch_sidebar", Buckets: navigationBuckets},
-	zettelv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_VIEWED_DOWNTIME:  {Name: "viewed_downtime", Buckets: downtimeBuckets},
-	zettelv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_HELD_PROMPT_ECHO: {Name: "held_prompt_echo", Buckets: navigationBuckets},
-	zettelv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_FIRST_TEXT_DRAWN: {Name: "first_text_drawn", Buckets: textBuckets},
+	zettelv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_SWITCH_REPEAT:      {Name: "switch_repeat", Buckets: navigationBuckets},
+	zettelv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_SWITCH_FIRST:       {Name: "switch_first", Buckets: navigationBuckets},
+	zettelv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_SWITCH_FIRST_SPARE: {Name: "switch_first_spare", Buckets: navigationBuckets},
+	zettelv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_PAGE_BOOT:          {Name: "page_boot", Buckets: pageBootBuckets},
+	zettelv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_PROMPT_ECHO:        {Name: "prompt_echo", Buckets: navigationBuckets},
+	zettelv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_PAGE_STALL:         {Name: "page_stall", Buckets: stallBuckets, Floor: 0.05},
+	zettelv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_RELOAD_BLANK:       {Name: "reload_blank", Buckets: stallBuckets},
+	zettelv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_SWITCH_SIDEBAR:     {Name: "switch_sidebar", Buckets: navigationBuckets},
+	zettelv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_VIEWED_DOWNTIME:    {Name: "viewed_downtime", Buckets: downtimeBuckets},
+	zettelv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_HELD_PROMPT_ECHO:   {Name: "held_prompt_echo", Buckets: navigationBuckets},
+	zettelv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_FIRST_TEXT_DRAWN:   {Name: "first_text_drawn", Buckets: textBuckets},
 }
 
 // EditorKinds are the editor-wide latencies Emacs reports, which name no

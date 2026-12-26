@@ -324,6 +324,11 @@ func (s *server) WatchPage(
 		s.deps.HeldPages.ViewAttached(stream, editorPage(view.Editor, ids.WorkspaceID(view.GetWorkspace().GetId())))
 		defer s.deps.HeldPages.ViewGone(stream)
 	}
+	// A SPARE PAGE IS COUNTED APART from the workspaces' pages, for as long as
+	// its stream stands: it is no workspace's.
+	if req.Msg.GetSparePage() != nil {
+		defer s.deps.HeldPages.SpareAttached()()
+	}
 
 	// THE ATTACH STATES THE INSTALLED WEBAPP, so a page on another build
 	// subscribes nothing it could not decode until it is reloaded onto it. A

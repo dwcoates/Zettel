@@ -709,6 +709,20 @@ func (s *requestLoggingServer) UpdatePersistentWifiMode(
 	return serveUnary(s, ctx, "UpdatePersistentWifiMode", req, s.server.UpdatePersistentWifiMode)
 }
 
+func (s *requestLoggingServer) SetFooterPanel(
+	ctx context.Context,
+	req *connect.Request[zettelv1.SetFooterPanelRequest],
+) (*connect.Response[zettelv1.SetFooterPanelResponse], error) {
+	return serveUnary(s, ctx, "SetFooterPanel", req, s.server.SetFooterPanel)
+}
+
+func (s *requestLoggingServer) AdmitSparePage(
+	ctx context.Context,
+	req *connect.Request[zettelv1.AdmitSparePageRequest],
+) (*connect.Response[zettelv1.AdmitSparePageResponse], error) {
+	return serveUnary(s, ctx, "AdmitSparePage", req, s.server.AdmitSparePage)
+}
+
 func (s *requestLoggingServer) UpdateTreeWrapColumns(
 	ctx context.Context,
 	req *connect.Request[zettelv1.UpdateTreeWrapColumnsRequest],

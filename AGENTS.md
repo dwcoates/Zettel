@@ -3797,6 +3797,7 @@ and a reader who does not know the code cannot.
 | feed | a workspace page's conversation (`webapp/src/feed/`) | transcript view, log |
 | tab bar | Emacs's row of workspace tabs | tab strip |
 | webhost | the chrome view: the web view a workspace's slot shows while it has no page loaded, drawing its gate and load button (`lisp/webhost.el`, `webapp/src/host/host.ts`, the webapp at `?host=1`) | host, host page, wrapper, shell page |
+| spare page | the one page Emacs keeps loaded ahead and tied to no workspace, which the next first switch takes (`lisp/spare-page.el`, `webapp/src/host/spare.ts`, the webapp at `?spare=1` until it is taken) | preloaded page, pool, warm page |
 | daemon, shim, sidecar, store, webapp | the cooperating programs (`daemon/`, `agent-shim/`, `shim-claude-sidecar`, `shim-store`, `webapp/`) | backend, server, agent process |
 
 "HOST" ALONE NAMES NOTHING, so it is never written bare (owner ruling,

@@ -1,0 +1,36 @@
+// endpoint_admit_spare_page.proto — AdmitSparePage: Emacs asks whether the host
+// has the memory for a spare page, right before it makes one. HOST section.
+//
+// A SPARE PAGE is one web view Emacs keeps loaded and tied to no workspace, so
+// that the first switch to a workspace whose page is not loaded need not start
+// a web content process and run the bundle. It is worth its memory only while
+// memory is not wanted elsewhere, and the daemon is what reads the host's
+// memory pressure. Emacs asks when it is idle, never during a switch, and asks
+// only a daemon whose host views allow spares
+// (HostWorkspace.spare_page_allowed), so a daemon that predates this rpc is
+// never called.
+
+syntax = "proto3";
+
+package zettel.v1;
+
+option go_package = "zettel/proto/zettel/v1;zettelv1";
+
+message AdmitSparePageRequest {}
+
+// THE ARM IS THE ANSWER.
+message AdmitSparePageResponse {
+  oneof answer {
+    // Make it.
+    AdmitSparePageAdmitted admitted = 1;
+    // The host is short of memory: make none now, and ask again when the next
+    // occasion comes.
+    AdmitSparePageMemoryShort memory_short = 2;
+  }
+}
+message AdmitSparePageAdmitted {}
+message AdmitSparePageMemoryShort {
+  // The kernel's memory pressure level read for the answer, as the metric
+  // zettel_host_memory_pressure states it: 2 warning, 4 critical.
+  int32 pressure_level = 1;
+}

@@ -90,6 +90,10 @@ enum ReportedLatencyKind {
   // (WatchFeedResponse.first_text), on the host's wall clock. A page not shown
   // when it draws, and a page drawing history, report nothing.
   REPORTED_LATENCY_KIND_FIRST_TEXT_DRAWN = 10;
+  // A first switch that TOOK THE SPARE PAGE, from the keystroke to the page
+  // painted. The same interaction is reported as SWITCH_FIRST too, which goes
+  // on meaning every first switch: this one says what the spare gave.
+  REPORTED_LATENCY_KIND_SWITCH_FIRST_SPARE = 11;
 }
 
 // One finished interaction.

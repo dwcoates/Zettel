@@ -124,10 +124,24 @@ describe("logBootTiming", () => {
     const perf = performanceOf({ navigation: [navigation] });
 
     // Act
-    logBootTiming(perf);
+    logBootTiming(undefined, perf);
 
     // Assert
     const record = await forwardedRecord(capture, "page.boot-timing");
     expect(record.level.case).toBe("info");
+    expect(record.context).not.toHaveProperty("assigned_ms");
+  });
+
+  it("says when a page that was the spare was given its workspace", async () => {
+    // Arrange
+    const capture = captureLogRecords();
+    const perf = performanceOf({ navigation: [navigation] });
+
+    // Act
+    logBootTiming(90_000.26, perf);
+
+    // Assert
+    const record = await forwardedRecord(capture, "page.boot-timing");
+    expect(record.context).toMatchObject({ assigned_ms: 90_000.3 });
   });
 });

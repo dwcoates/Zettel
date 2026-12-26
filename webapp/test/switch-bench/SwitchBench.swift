@@ -13,7 +13,7 @@
 // each switch it makes.
 //
 // A FIRST SWITCH MAY TAKE A SPARE (docs/optimization/SPARE-PAGE.md): a view
-// already loaded for no page, its bundle run and its boot held (spare.ts),
+// already loaded for no page, its bundle run and its boot held (src/host/spare.ts),
 // which the switch hands the page's address. The plan says which case runs.
 // "ready": every first switch finds the spare standing, and what the spare
 // costs while it stands idle is printed once. "starting": every first switch
@@ -26,7 +26,8 @@
 // switch pays for the program's first web view.
 //
 // Its window is ordered front without activating, so its pages paint and the
-// keyboard focus stays where it was.
+// keyboard focus stays where it was. On a locked or sleeping screen no page is
+// ever given a frame, so it refuses to start on one.
 //
 // Usage: SwitchBench <plan.json> (run.mjs writes it).
 
@@ -107,6 +108,8 @@ final class PageView: NSObject, WKScriptMessageHandler {
       drawn = true
     } else if kind == "spareReady" {
       spareReady = true
+    } else if kind == "spareLost" {
+      fail("\(id) was lost: \(told["cause"] ?? "it said no cause")")
     }
   }
 
@@ -116,7 +119,8 @@ final class PageView: NSObject, WKScriptMessageHandler {
     spareReady = false
     id = page.id
     let query = URLComponents(string: page.url)!.percentEncodedQuery!
-    web.evaluateJavaScript("window.zettelSpare.assign(\(json(["query": "?" + query])).query)") { _, error in
+    let message = ["channel": "zettel-workspace-host", "kind": "assign", "query": "?" + query]
+    web.evaluateJavaScript("window.zettelPage.post(\(json(message)))") { _, error in
       if let error { fail("assigning \(page.id) threw: \(error)") }
     }
   }
@@ -321,6 +325,16 @@ guard let planData = FileManager.default.contents(atPath: CommandLine.arguments[
 }
 let plan: Plan
 do { plan = try JSONDecoder().decode(Plan.self, from: planData) } catch { fail("the plan does not parse: \(error)") }
+
+/// Why no page would be painted on this screen now, or nil when one would be.
+func unpaintedScreen() -> String? {
+  let session = CGSessionCopyCurrentDictionary() as? [String: Any]
+  if session?["CGSSessionScreenIsLocked"] as? Bool == true { return "locked" }
+  if CGDisplayIsAsleep(CGMainDisplayID()) != 0 { return "asleep" }
+  return nil
+}
+
+if let why = unpaintedScreen() { fail("the screen is \(why), so no page would paint") }
 
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)

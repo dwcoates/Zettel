@@ -17,10 +17,8 @@ import {
   buildWatchFooterRequest,
   mountFooter,
   type FooterHandle,
-  panelStorageKey,
-  readSelection,
-  writeSelection,
 } from "../../src/footer/footer.js";
+import { createOpenPanel, panelStorageKey } from "../../src/footer/open-panel.js";
 import { EDITOR_NOTICE_WINDOW_MS, createEditorNotices, type EditorNotices } from "../../src/footer/editor-notice.js";
 import { createWorkspaceMove, type WorkspaceMove } from "../../src/footer/moved.js";
 import { createRestartStanding, type RestartLine, type RestartStanding } from "../../src/footer/restart-line.js";
@@ -87,6 +85,7 @@ function mount(
     editorNotices,
     workspaceMove,
     restart,
+    openPanel: createOpenPanel(h.ctx, undefined),
   });
   mounted.push(footer);
   return { host, h, footer };
@@ -1070,59 +1069,6 @@ describe("mountFooter: a switch to the workspace", () => {
 
     // Assert
     expect([host.childElementCount, window.localStorage.getItem(panelStorageKey("ws-1"))]).toEqual([0, null]);
-  });
-});
-
-describe("the persisted selection, read and written behind try/catch", () => {
-  it("answers null when nothing was stored", () => {
-    expect(readSelection(harness().ctx)).toBeNull();
-  });
-
-  it("round-trips a stored panel", () => {
-    const { ctx } = harness();
-    writeSelection(ctx, "tasks");
-    expect(readSelection(ctx)).toBe("tasks");
-  });
-
-  it("forgets the retired merge tests panel", () => {
-    // Arrange
-    const { ctx } = harness();
-    window.localStorage.setItem(panelStorageKey("ws-1"), "mergeTests");
-
-    // Act
-    const read = readSelection(ctx);
-
-    // Assert
-    expect(read).toBeNull();
-    expect(window.localStorage.getItem(panelStorageKey("ws-1"))).toBeNull();
-  });
-
-  it("discards a stored value that is not a panel name", () => {
-    const { ctx } = harness();
-    window.localStorage.setItem(panelStorageKey("ws-1"), "workflow");
-    expect(readSelection(ctx)).toBeNull();
-  });
-
-  it("survives a browser that throws on the storage accessor", () => {
-    const { ctx } = harness();
-    const getItem = vi
-      .spyOn(Storage.prototype, "getItem")
-      .mockImplementation(() => {
-        throw new Error("site data is blocked");
-      });
-    expect(readSelection(ctx)).toBeNull();
-    getItem.mockRestore();
-  });
-
-  it("survives a storage that throws on write", () => {
-    const { ctx } = harness();
-    const setItem = vi
-      .spyOn(Storage.prototype, "setItem")
-      .mockImplementation(() => {
-        throw new Error("quota exceeded");
-      });
-    expect(() => writeSelection(ctx, "tokens")).not.toThrow();
-    setItem.mockRestore();
   });
 });
 

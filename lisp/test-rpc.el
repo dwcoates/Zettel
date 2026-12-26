@@ -181,6 +181,9 @@ would abort the very branch a test is asserting."
     ("ListSlackChannels" zettel-workspace-rpc-list-slack-channels
      zettel-workspace-wire-encode-list-slack-channels-request
      zettel-workspace-wire-decode-list-slack-channels-response)
+    ("AdmitSparePage" zettel-workspace-rpc-admit-spare-page
+     zettel-workspace-wire-encode-admit-spare-page-request
+     zettel-workspace-wire-decode-admit-spare-page-response)
     ("ReportComposerSelection" zettel-workspace-rpc-report-composer-selection
      zettel-workspace-wire-encode-report-composer-selection-request
      zettel-workspace-wire-decode-report-composer-selection-response))

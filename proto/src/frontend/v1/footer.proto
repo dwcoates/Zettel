@@ -30,10 +30,11 @@
 //                  panel.
 //
 // THE EXPANDED SECTION opens above the strip when a selectable element (the
-// tokens cell or a chip) is selected. The selection is WEBVIEW-LOCAL, so the
-// daemon ships EVERY panel fully resolved on every push and the client draws
-// whichever one the local selection picks — opening a panel needs no
-// round-trip (the folded-menu convention).
+// tokens cell or a chip) is selected. The page decides the selection and draws
+// it at once, so the daemon ships EVERY panel fully resolved on every push and
+// the client draws whichever one the selection picks — opening a panel needs no
+// round-trip (the folded-menu convention). The daemon only REMEMBERS the
+// selection between loads of the page (FooterPanel).
 //
 // EVERY FIELD IS AN ELEMENT MESSAGE, nested as the UI nests. The daemon
 // resolves every level; the client renders and derives nothing — there is no
@@ -55,8 +56,9 @@ option go_package = "zettel/proto/frontend/v1;frontendv1";
 // ==========================================================================
 
 // The footer: the always-drawn strip plus the expanded section's panels.
-// EVERY panel is always resolved on every push: which panel is open is a
-// webview-local selection the daemon never learns.
+// EVERY panel is always resolved on every push: which panel is open is the
+// page's own selection, and nothing here depends on it. The daemon keeps it for
+// the page's next load (FooterPanel).
 // PUSH CADENCE, the convention for this view and every frontend.v1 view:
 // EVENT-DRIVEN, WHOLE-VIEW, NO TICKS. The daemon pushes the view WHOLE
 // whenever ANY resolved fact changes — never a partial, never a delta —
@@ -2068,6 +2070,38 @@ message FooterExpanded {
   // The subscribed workspaces — the ⇉ chip's expansion.
   FooterExpandedSubscriptions subscriptions = 10;
 }
+
+// ---- The reader's open panel -----------------------------------------------
+
+// One panel of the expanded section, NAMED: the one the reader left open. The
+// daemon keeps it per workspace so that a page loaded again opens on it
+// (zettel.v1.WebWorkspacePageAgent.footer_panel, which hands it to a page as it
+// boots; zettel.v1.SetFooterPanel, by which the page says it changed). It never
+// decides whether the section opens: the page's own rules do that, from the
+// chips that stand.
+//
+// THE ARM IS THE PANEL. A name with no arm set is a panel this build does not
+// know, which a page opens as nothing.
+message FooterPanel {
+  oneof panel {
+    FooterPanelTokens tokens = 1;
+    FooterPanelAgents agents = 2;
+    FooterPanelTasks tasks = 3;
+    FooterPanelShells shells = 4;
+    FooterPanelMonitors monitors = 5;
+    FooterPanelCrons crons = 6;
+    FooterPanelChildren children = 7;
+    FooterPanelSubscriptions subscriptions = 8;
+  }
+}
+message FooterPanelTokens {}
+message FooterPanelAgents {}
+message FooterPanelTasks {}
+message FooterPanelShells {}
+message FooterPanelMonitors {}
+message FooterPanelCrons {}
+message FooterPanelChildren {}
+message FooterPanelSubscriptions {}
 
 // ---- The daemon's focus ----------------------------------------------------
 

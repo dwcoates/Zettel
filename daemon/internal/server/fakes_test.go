@@ -308,6 +308,25 @@ type fakeDB struct {
 	workspaceRelease chan struct{}
 	// headReads and rowReads count the WorkspaceHead and Workspace reads.
 	headReads, rowReads atomic.Int64
+	// footerPanels is every footer panel recorded, footerPanelErr failing the
+	// read of one and setFooterPanelErr the write.
+	footerPanels                      map[ids.WorkspaceID]wsm.FooterPanel
+	footerPanelErr, setFooterPanelErr error
+}
+
+func (f *fakeDB) FooterPanel(_ context.Context, id ids.WorkspaceID) (wsm.FooterPanel, error) {
+	return f.footerPanels[id], f.footerPanelErr
+}
+
+func (f *fakeDB) SetFooterPanel(_ context.Context, id ids.WorkspaceID, panel wsm.FooterPanel) error {
+	if f.setFooterPanelErr != nil {
+		return f.setFooterPanelErr
+	}
+	if f.footerPanels == nil {
+		f.footerPanels = map[ids.WorkspaceID]wsm.FooterPanel{}
+	}
+	f.footerPanels[id] = panel
+	return nil
 }
 
 func (f *fakeDB) Session(_ context.Context, id ids.WorkspaceID) (wsm.Session, bool, error) {
@@ -3426,6 +3445,8 @@ type harness struct {
 	// ProcessAges is how long the host was awake since an editor started, as
 	// ReportLatencies asks.
 	ProcessAges *fakeProcessAges
+	// HostMemory is the host's memory pressure, normal unless a test says.
+	HostMemory *fakeHostMemory
 	// HeldPages is the held-page table ReportPageState writes, counting
 	// through PageCounts.
 	HeldPages  *pageheld.Table
@@ -3604,6 +3625,7 @@ func newHarness(t *testing.T, opts ...option) *harness {
 		Latencies:            &fakeLatencies{enabled: true},
 		HostSleep:            &fakeHostSleep{},
 		ProcessAges:          &fakeProcessAges{},
+		HostMemory:           &fakeHostMemory{level: 1},
 		PageCounts:           &fakePageCounts{},
 		VendorSpend:          &fakeVendorSpend{enabled: true},
 		RPCs:                 &fakeRPCs{},
@@ -3727,6 +3749,7 @@ func newHarness(t *testing.T, opts ...option) *harness {
 		Latencies:            h.Latencies,
 		HostSleep:            h.HostSleep,
 		ProcessAges:          h.ProcessAges,
+		HostMemory:           h.HostMemory,
 		HeldPages:            h.HeldPages,
 		PopupRelay:           h.PopupRelay,
 		VendorSpend:          h.VendorSpend,
@@ -4387,6 +4410,15 @@ func (f *fakeHostSleep) Slept(from, to time.Time) time.Duration {
 	}
 	return max(0, to.Sub(from))
 }
+
+// fakeHostMemory is a host at one memory pressure level, or one whose level
+// cannot be read.
+type fakeHostMemory struct {
+	level int
+	err   error
+}
+
+func (f *fakeHostMemory) MemoryPressure() (int, error) { return f.level, f.err }
 
 // fakeProcessAges is a kernel that has one process, awake as long as it says
 // when read at readAt, or fails every read with err.

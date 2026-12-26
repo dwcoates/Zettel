@@ -65,6 +65,7 @@ import { mountFeed, type FeedHandle } from "../../src/feed/feed";
 import { installProseLinkRouting } from "../../src/link";
 import { createRowRenderers } from "../../src/feed/row-renderers";
 import { mountFooter, type FooterHandle } from "../../src/footer/footer";
+import { createOpenPanel } from "../../src/footer/open-panel";
 import { createEditorNotices } from "../../src/footer/editor-notice";
 import { createWorkspaceMove } from "../../src/footer/moved";
 import { createRestartStanding } from "../../src/footer/restart-line";
@@ -77,7 +78,7 @@ import { drawCommandPanel } from "../../src/panels/panels";
 import { forgetOwnTurns } from "../../src/composer/own-turns";
 import { mountLoginOverlay, type LoginHandle } from "../../src/login/login";
 import type { TerminalFactory } from "../../src/login/terminal";
-import { adoptAtBoot, startLifecycle } from "../../src/lifecycle/lifecycle";
+import { adoptAtBoot, startLifecycle, type AdoptedPage } from "../../src/lifecycle/lifecycle";
 import { mountNewsDigest } from "../../src/news-digest/news-digest";
 import type { SubmitPromptCommandPanel } from "../../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
 
@@ -905,8 +906,9 @@ async function mountApp(
     vi.useRealTimers();
   };
 
+  let adopted: AdoptedPage;
   try {
-    await adoptAtBoot(ctx);
+    adopted = await adoptAtBoot(ctx);
   } catch (err) {
     // The topbar is LEFT MOUNTED on purpose: its warning chip is the only
     // account of the failed boot a test can read.
@@ -924,7 +926,9 @@ async function mountApp(
   const workspaceMove = createWorkspaceMove();
   // THE RESTART, which the lifecycle raises and the footer draws, likewise.
   const restart = createRestartStanding();
-  handles.push(startLifecycle(ctx, { restart, deployPulseHost: shell.sidebar, newsDigest, reveals: createRevealRelay(), promptEcho, workspaceMove }));
+  // THE FOOTER'S OPEN PANEL, as the adoption told it, likewise.
+  const openPanel = createOpenPanel(ctx, adopted.footerPanel);
+  handles.push(startLifecycle(ctx, { restart, deployPulseHost: shell.sidebar, newsDigest, reveals: createRevealRelay(), promptEcho, workspaceMove, openPanel }));
 
   const feed = mountFeed(shell.feed, ctx, {
     renderers: createRowRenderers(ctx),
@@ -941,6 +945,7 @@ async function mountApp(
     editorNotices: createEditorNotices(),
     workspaceMove,
     restart,
+    openPanel,
   });
   handles.push(footer);
   // A HOVERED RESPONSE'S USAGE IS READ IN THE FOOTER, as main.ts wires it.

@@ -13,6 +13,10 @@
  * load on the same clock as the rest of the switch (`timeOrigin` is epoch
  * milliseconds, so each offset converts to the instant the daemon and Emacs
  * stamp their records with).
+ *
+ * A SPARE PAGE (host/spare.ts) paid for its load before any switch wanted it,
+ * so its record also says when it was given its workspace: the switch's phases
+ * begin there, not at the load.
  */
 import { createLogger } from "./log.js";
 
@@ -90,11 +94,15 @@ export function readBootTiming(perf: BootPerformance): BootTiming {
   };
 }
 
-/** Record the page's load timing, once, at info (`page.boot-timing`). */
-export function logBootTiming(perf: BootPerformance = performance): void {
+/**
+ * Record the page's load timing, once, at info (`page.boot-timing`).
+ * ASSIGNED_AT_MS is when a page that was the spare got its workspace, on the
+ * page's own clock; undefined for a page loaded at its workspace's address.
+ */
+export function logBootTiming(assignedAtMs?: number, perf: BootPerformance = performance): void {
   const timing = readBootTiming(perf);
   log.info("the page's own load: document and resource fetches before its first JS ran", {
     operation: "page.boot-timing",
-    context: { ...timing },
+    context: { ...timing, ...(assignedAtMs === undefined ? {} : { assigned_ms: round(assignedAtMs) }) },
   });
 }

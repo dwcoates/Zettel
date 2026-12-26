@@ -103,6 +103,8 @@ which every runtime stops by itself.
     | the daemon's opening read and the page placed | webapp `feed.page-placed` |
     | the placed page, to the frame that paints its rows | webapp `feed.page-painted` |
 
+    A switch that took the spare page (`lisp/spare-page.el`: one page kept loaded ahead, tied to no workspace) is in a table of its own, **given the spare page**, because its document and scripts came long before the key: its first phase ends where the page was given its workspace (`page.boot-timing` `assigned_ms`), the next at `page.host-joined`, and the rest are the ones above. `elisp.spare-page.taken` names each, and `elisp.spare-page.not-taken` says why (`why=`) a first switch had none.
+
     The daemon's share of the opening read is its own record (`daemon.feed.opening_reads`: `read_ms`, `replay_ms`). The sidebar's share of a click is `webapp sidebar.row.select` to `daemon.workspace.select` and `webapp sidebar.selection-painted`.
   - e. **JS heap of a web content process**: what each page holds in the JS heap is read from a heap snapshot in Safari's Web Inspector, which the pinned Emacs allows on every web view (the `emacs` requirement).
     - i. Turn on Safari → Settings → Advanced → "Show features for web developers" once. The user does this; it is Safari's own setting.
