@@ -4,13 +4,13 @@ The sidebar draws what the daemon decides. Every rule below is derived in the
 daemon's roster (`daemon/internal/resolve/sidebar`) and carried on the wire;
 the webapp and Emacs draw and carry it out, and derive none of it themselves.
 The settled rulings and their reasons are in
-`docs/protobuf-design/2026-11-24-sidebar-visibility-and-allocation.md`.
+`docs/design/protobuf-design/2026-11-24-sidebar-visibility-and-allocation.md`.
 
 ## Folds
 
 - A fold means "what is under this is not pertinent right now". What folds
   is a SPACE: a repository, a subsection, the one-shots space, the merge
-  queue's space, or a parent workspace (`docs/PLAN-sidebar-spaces-and-leads.md`,
+  queue's space, or a parent workspace (`docs/archive/PLAN-sidebar-spaces-and-leads.md`,
   B1 and B18).
 - THE OPEN SECTION IS ONE TREE (`frontend.v1.RosterRepositoryView.spaces`):
   each repository's LEAD at a root, a space's members its lead's children. A
@@ -68,7 +68,7 @@ The settled rulings and their reasons are in
   leaves the header's own ink. A green lead's header wears the green while the
   lead is unviewed, though a green row's name is grey: a header draws no mark.
 - A SHIFT-CLICK NARROWS THE NUMBER KEYS (B21, stage 8;
-  `docs/protobuf-design/2026-12-05-narrowed-keys.md`): `selectOrFold` takes the
+  `docs/design/protobuf-design/2026-12-05-narrowed-keys.md`): `selectOrFold` takes the
   modifier as an input, and a shift-click on a row or a header always selects,
   with `SelectInEditorRequest.narrow_keys` set, the selection included, never
   folding. The daemon decides the narrowing and states it in the tabs: the
@@ -99,7 +99,7 @@ The settled rulings and their reasons are in
 ## The section heading
 
 - Open, Recently Merged and Backlog are mutually exclusive (owner rulings A6,
-  A14, B25; `docs/protobuf-design/2026-12-05-section-heading-menu.md`): the
+  A14, B25; `docs/design/protobuf-design/2026-12-05-section-heading-menu.md`): the
   rail draws only the section `WorkspaceRoster.section_menu.shown` names,
   first in the pane where Open stands. The other
   two are not drawn (`roster.ts`), and Recently Merged loads its pages only

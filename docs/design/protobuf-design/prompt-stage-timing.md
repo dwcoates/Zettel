@@ -9,7 +9,7 @@ Assumptions, each read from the code on 2026-12-23:
 
 - The runtime that sees an interaction end measures it, from an instant that
   rides the channel already carrying the interaction (`/zettel-metrics` step
-  4, `docs/protobuf-design/runtime-metrics.md` entry 8).
+  4, `docs/design/protobuf-design/runtime-metrics.md` entry 8).
 - Every runtime of one Zettel runs on one host, so a wall-clock instant is
   comparable across them, as `prompt_echo` already takes it to be.
 - The shim forwards each response fragment as the vendor emits it, and the

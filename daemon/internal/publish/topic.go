@@ -4,7 +4,7 @@
 // subscribes to one. An EVENT (a click, a reload request) is not a view and is
 // emitted through Events instead, which neither replays nor deduplicates. The subscription guarantee — never miss an update, never
 // end on a stale one — is implemented here once so no handler reimplements it.
-// See ARCHITECTURE.md "publish (internal/publish)" and docs/overhaul/daemon.md
+// See ARCHITECTURE.md "publish (internal/publish)" and docs/archive/overhaul/daemon.md
 // "Resolvers and push duties".
 package publish
 

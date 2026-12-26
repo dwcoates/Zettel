@@ -1428,7 +1428,7 @@ export function createFakeQuery(
    * compaction and nothing for a clear, so the retirement record written here
    * is the closest DECLARED shape (`SDKConversationResetMessage` on the stream,
    * a `compact_boundary`-shaped system record on the retired file) rather than
-   * an observed one — flagged in `docs/overhaul/shim.md`'s mock section.
+   * an observed one — flagged in `docs/archive/overhaul/shim.md`'s mock section.
    */
   /**
    * A `/clear`, in THE SHAPE THE REAL BINARY USES.

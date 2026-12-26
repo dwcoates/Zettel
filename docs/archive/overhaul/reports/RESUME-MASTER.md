@@ -30,17 +30,17 @@ everything needed, so re-derive nothing.
 
 | System | Branch @ tip | STOP file (on that branch) | Left in place |
 |---|---|---|---|
-| Daemon | overhaul/daemon @ 892fab33e (FINAL 2026-09-02; opus-medium finisher; itest 539/0/4 skip) | docs/overhaul/reports/STOP-daemon.md | see STOP |
-| Shim | overhaul/shim @ f9dcbaa80 (STOP-shim.md; code 032a9f0ab) — RESOLVED 2026-09-02: itest 302/0/3, unit 3806, landing 6 merged, dead-code lists STOP §7, capture-checklist answers in STOP | docs/overhaul/reports/STOP-shim.md | none |
-| Webapp | overhaul/webapp @ a2bc62c88 (STOP-webapp.md; code 3c2c632fb) — RESOLVED 2026-09-02: integration 13 files/1601/0, unit 3279, landing 6 merged, dead-code done | docs/overhaul/reports/STOP-webapp.md (+ webapp-briefs/UX-LIST.md for the user) | none |
-| Elisp | overhaul/elisp @ 53bc5b96e (STOP-elisp.md; code 05c49d574) — RESOLVED 2026-09-02: 3517/3518 (one order-dependent red documented), audits 2+3, dead-code lists elisp-fanout.md §17, user toss-ups STOP §Toss-ups | docs/overhaul/reports/STOP-elisp.md | none |
-| Store+sidecar | overhaul/store @ 00b8be0c1 (STOP-store.md; code 6e2795771) — RESOLVED 2026-09-01: gates green -race, staticcheck zero, landing 6 merged, dead-code lists in STOP | docs/overhaul/reports/STOP-store.md | none |
+| Daemon | overhaul/daemon @ 892fab33e (FINAL 2026-09-02; opus-medium finisher; itest 539/0/4 skip) | docs/archive/overhaul/reports/STOP-daemon.md | see STOP |
+| Shim | overhaul/shim @ f9dcbaa80 (STOP-shim.md; code 032a9f0ab) — RESOLVED 2026-09-02: itest 302/0/3, unit 3806, landing 6 merged, dead-code lists STOP §7, capture-checklist answers in STOP | docs/archive/overhaul/reports/STOP-shim.md | none |
+| Webapp | overhaul/webapp @ a2bc62c88 (STOP-webapp.md; code 3c2c632fb) — RESOLVED 2026-09-02: integration 13 files/1601/0, unit 3279, landing 6 merged, dead-code done | docs/archive/overhaul/reports/STOP-webapp.md (+ webapp-briefs/UX-LIST.md for the user) | none |
+| Elisp | overhaul/elisp @ 53bc5b96e (STOP-elisp.md; code 05c49d574) — RESOLVED 2026-09-02: 3517/3518 (one order-dependent red documented), audits 2+3, dead-code lists elisp-fanout.md §17, user toss-ups STOP §Toss-ups | docs/archive/overhaul/reports/STOP-elisp.md | none |
+| Store+sidecar | overhaul/store @ 00b8be0c1 (STOP-store.md; code 6e2795771) — RESOLVED 2026-09-01: gates green -race, staticcheck zero, landing 6 merged, dead-code lists in STOP | docs/archive/overhaul/reports/STOP-store.md | none |
 | Cross-system e2e | overhaul/e2e @ 9dc3b148e | STOPPING-POINT section in the e2e README | suite has NEVER run |
 | Contract | overhaul/integration @ dc65c084f (landing 6 landed: protos d46e601e7, bindings 8a98e4fca) | this file; PROTO-CHANGES.md (landings 1–6 + lock ruling) | landing-7 list below |
 
 Directives: ~/.config/doom-overhaul/directives/{COMMON,DAEMON,SHIM,WEBAPP,ELISP,STORE}.md.
 A recreated lead's mandatory reading order: TEAMLEAD.md → its system PLAN DOC
-(docs/overhaul/<system>.md — the durable rulings record, current through
+(docs/archive/overhaul/<system>.md — the durable rulings record, current through
 landing 5, incl. every "Landing N relay" section) → its STOP file → the
 directives. The plan docs are authoritative over memory of any prior session.
 The shim's 138-scenario mock table lives on overhaul/shim (AGENTS.md) and

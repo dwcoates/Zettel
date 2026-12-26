@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// A CHAT THREAD IS A KIND OF WORKSPACE (learn, docs/knowledge-graph/PLAN.md).
+// A CHAT THREAD IS A KIND OF WORKSPACE (learn, docs/plans/knowledge-graph/PLAN.md).
 // It reuses the whole session lifecycle a workspace has -- a shim, its turns,
 // interrupt, rollback, hibernation, its name and summary -- and has nothing a
 // repository gives a workspace: no worktree, no branch, no merge, no deploy.

@@ -209,7 +209,7 @@ Prior art: `~/workspace/notertame` (a question-and-answer card app with
   It looks much like the ChatGPT and claude.ai chat interfaces, slick and
   professional, in Zettel's existing colors (the light and dark themes'
   variables in `webapp/src/styles.css`).
-- Design mock: `docs/knowledge-graph/chat-mock.html` (open it directly in a
+- Design mock: `docs/plans/knowledge-graph/chat-mock.html` (open it directly in a
   browser). Its chat stream is the reference; its sidebar is not.
 - The sidebar's head stays exactly as it is (the purple search icon, the
   version, everything else). The only change to existing UI is that the
@@ -287,7 +287,7 @@ Prior art: `~/workspace/notertame` (a question-and-answer card app with
 ## Phase 1 as built (2026-10-24)
 
 What landed, by system. The contract decisions are in
-`docs/protobuf-design/learn-phase1.md`.
+`docs/design/protobuf-design/learn-phase1.md`.
 
 - **learn** (`learn/`): the service, a launchd singleton
   (`com.zettel.learn`) serving `learn.v1` on

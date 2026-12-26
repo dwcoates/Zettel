@@ -610,7 +610,7 @@ export function logLevelSelection(selection: LevelSelection): void {
  * new key. A dynamic value goes in VALUES under a name the template writes as
  * `{name}` (a literal brace is `{{` or `}}`); a missing or an extra value is a
  * type error. Each value is rendered into the message and recorded in the
- * record's context under its name. See logging-contract.md "Log sites".
+ * record's context under its name. See docs/developer/logging-contract.md "Log sites".
  */
 export type WebappLogMethod = <T extends string>(template: Literal<T>, options: LogOptions, ...values: LogValuesArg<T>) => void;
 

@@ -15,7 +15,7 @@ import (
 var daemonLogCalls = scan.Calls(3, 1, 2, "Debug", "Info", "Warn", "Error")
 
 // TestEveryDaemonLogSiteIsSound scans the daemon's source for every log call
-// and fails on each site logging-contract.md "Log sites" refuses: a template
+// and fails on each site docs/developer/logging-contract.md "Log sites" refuses: a template
 // that does not parse (a literal brace not doubled), a placeholder the call's
 // own context literal does not hold, two calls of one function writing one
 // template, and two sites sharing a key. Every fault is listed, not just the

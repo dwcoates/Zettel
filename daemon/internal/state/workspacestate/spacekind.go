@@ -1,7 +1,7 @@
 package workspacestate
 
 // SpaceKind is the kind of space a workspace LEADS (owner rulings,
-// 2026-12-04; docs/PLAN-sidebar-spaces-and-leads.md). A space is what the
+// 2026-12-04; docs/archive/PLAN-sidebar-spaces-and-leads.md). A space is what the
 // sidebar draws as a thing that holds workspaces: a repository, a subsection,
 // the merge queue, the one-shots. Its lead is the one workspace that belongs
 // to it, a normal workspace the daemon makes, and the zero value is a

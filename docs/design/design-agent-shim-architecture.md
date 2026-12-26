@@ -735,7 +735,7 @@ M = modification, D = deletion; ✓ = already landed on `master`.
 Zettel/
 ├── AGENTS.md                                                M ✓ (protocol gate, doctrine, shim scope)
 ├── bin/zettel-install                                          M ✓ (build + launchctl bootstrap both services)
-├── design-agent-shim-architecture.md                    A ✓
+├── docs/design/design-agent-shim-architecture.md                    A ✓
 ├── metaprompt.md                                        M ✓ (no-fallbacks rule)
 ├── bin/build-frontend.sh                                M ✓ (SHIM_DIR → agent-shim/claude/shim; S5: SHIM_ARTIFACT is the esbuild bundle at dist/main.js)
 ├── proto/                                                 ✓ (G1)

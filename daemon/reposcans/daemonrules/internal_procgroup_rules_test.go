@@ -53,7 +53,7 @@ func TestOnlyProcgroupReadsAProcessState(t *testing.T) {
 // TestEveryDaemonProcFileIsParsedByProcstat holds the daemon's sources to
 // procstat.HandParsed: every /proc read goes through zettel/logging/procstat.
 // The logging module's own tests run in a sandbox that may read only their
-// package, so that module, and testrun, are not yet held to it (org/todo.md).
+// package, so that module, and testrun, are not yet held to it (docs/todo.md).
 func TestEveryDaemonProcFileIsParsedByProcstat(t *testing.T) {
 	sourcescan.InPackage(t, internalProcgroupDir)
 	// Arrange

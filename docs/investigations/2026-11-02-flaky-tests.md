@@ -38,7 +38,7 @@ the shell harnesses.
   | `TestHandoverTransfersAFreeWorkspaceThroughTheAdoptionRendezvous` | 2 | the test read a `not_yet_adopted` gap the successor closes on its own | fixed structurally (`a2919872e8`, a seam holds the adoption for its participants) |
   | `TestASelectOnTheSuccessor...`, `TestAHeadHandedOver...`, `TestDuringAHandover...` | 1 | same gap | fixed by the same seam |
   | `TestTwoMergesOfARepositoryAlternateTheTestTurn...` | 2 | merge chain races | fixed (`3126446013`, `ff10ce334b`, `34d6861399`) |
-  | `TestEmacsUnfocusedTurnEndRaisesTheDaemonsBanner` | 1 | a page never reported drawn | open in `org/todo.md`; the drawn report is now at info |
+  | `TestEmacsUnfocusedTurnEndRaisesTheDaemonsBanner` | 1 | a page never reported drawn | open in `docs/todo.md`; the drawn report is now at info |
   | `TestDoom/*` (4 steps, one gate) | 1 | `await the workspace ... to appear in Emacs's registry: never satisfied within 5s`, CPU wait under 1s | the registration failed and nothing said so: the wait reported a bound, not the cause |
 
 - Since the scenario consolidation (`c2c46badc5`, 2026-11-01 18:07), 49 gate
@@ -157,10 +157,10 @@ time".
   (`elisp.core.log-routing-error ... window-panel-buffer`), an ERROR every
   Emacs session writes. Scoping it globally (`zettel-workspace--ws-log-scope`) made
   the removed `TestEmacsLayout` steps fail with "Cannot split side window";
-  why was never diagnosed (the `org/todo.md` row).
+  why was never diagnosed (the `docs/todo.md` row).
 - **The WebKit suite's** `webapp/test/webkit/containment-page.ts:236` still
   sleeps 10ms in a loop: no roster suite runs that suite, so a change to it
-  cannot be run (the existing `org/todo.md` row).
+  cannot be run (the existing `docs/todo.md` row).
 - **Fixtures built per step that are not the subject**: each e2e `NewWorld`
   (45 sites against 25 `SharedWorld`) starts its own store and sidecar, about
   2.7s of a 3.4s step; the webapp integration suite cold-boots once per file

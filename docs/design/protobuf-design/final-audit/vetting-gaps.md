@@ -1,8 +1,8 @@
-# Vetting register → docs/overhaul coverage audit
+# Vetting register → docs/archive/overhaul coverage audit
 
 Scope: every item and every "Owed to later stages" entry in
-`docs/protobuf-design/figma-to-idl-redesign.vetting.md`, checked against the six
-system documents under `docs/overhaul/`, the two prompt documents, and
+`docs/design/protobuf-design/figma-to-idl-redesign.vetting.md`, checked against the six
+system documents under `docs/archive/overhaul/`, the two prompt documents, and
 ORCHESTRATION-META.md. An item counts as ADDRESSED when an overhaul document
 states it, implies it necessarily, or carries the ruling that superseded it.
 Contract files under `proto/src/` were consulted only to settle whether a
@@ -26,7 +26,7 @@ Findings are ordered most significant first.
   `AgentPermissionDeniedForWantOfDecider`; the abandoned/rotation/context-cut
   fields likewise stand), and no overhaul document mentions any of them. The
   words "abandoned", "decider", "rotation reason", and the two context-cut
-  token fields appear nowhere in `docs/overhaul/`.
+  token fields appear nowhere in `docs/archive/overhaul/`.
 - CLOSEST NEAR-MISS. `shim.md`'s permission section enumerates the shim's emit
   points exhaustively — "`AgentPermission.start` from the gate callback;
   `success` from the shim's own resolve; `denied.by_policy` from the vendor's
@@ -51,7 +51,7 @@ Findings are ordered most significant first.
   "SDK→conversation.v1 conversion: golden transcripts (real captures per
   deferred vetting item 5)", and `sidecar.md`'s says "golden real captures …
   (rides item 5's capture harness)". No document assigns building it, and item
-  5 is named nowhere else in `docs/overhaul/`.
+  5 is named nowhere else in `docs/archive/overhaul/`.
 - CLOSEST NEAR-MISS, AND THE TENSION IN IT. `prompts/PROJECTLEAD.md` §"The
   mocked vendor — a hard prerequisite" mandates a mock shim SDK before any e2e
   test or playtest, with "no test or playtest may ever make a real Claude call".

@@ -6948,7 +6948,7 @@ a session command — never a record by `session_command.proto`'s own rule;
 - `ContentArriving`: shape unchanged; `block_index` is stated as the
   zero-based NODE index into `AgentContent.blocks`; the "tool arguments are a
   typed Struct" sentence now says they arrive typed as `ToolCallBlock.call`;
-  the dead `DESIGN-protobuf-surfaces.md` pointer now names the superseded
+  the dead `docs/design/DESIGN-protobuf-surfaces.md` pointer now names the superseded
   file.
 - `AgentSaid`, `AgentContent`, `AgentContentBlock` unchanged.
 
@@ -7243,7 +7243,7 @@ scratch than to confuse ourselves with preexisting junk.
   break to every daemon, webapp and elisp site that named a request or
   response type. That is intended, per the land-whether-or-not-it-breaks rule.
 - Ten deleted endpoint files carried the comment "see
-  DESIGN-protobuf-surfaces.md for why a directory is not available here" (the
+  docs/design/DESIGN-protobuf-surfaces.md for why a directory is not available here" (the
   `--go_opt=paths=source_relative` argument for the `endpoint_` prefix). The
   argument still holds and lives in the superseded record; re-added files
   cite the new record.
@@ -7783,7 +7783,7 @@ case on those functions. Prescribing unit gaps would duplicate that
 machinery's output and anchor implementers to a list instead of the
 mapping.
 
-### The per-subsystem IMPLEMENTATION PLANNING DOCS open at docs/overhaul/ — dead code is NAMED WORK
+### The per-subsystem IMPLEMENTATION PLANNING DOCS open at docs/archive/overhaul/ — dead code is NAMED WORK
 
 The user's ruling: dead code the redesign stranded (reconciliation
 deliberately leaves it standing where deleting it would be design work) is
@@ -7800,7 +7800,7 @@ reports; store/sidecar/webapp/daemon follow as their reports land.
 Five subsystems reconciled green in isolated worktrees and merged (shim
 277 tests; elisp 5614; webapp 4901; store all packages race-checked;
 sidecar all packages) — each report's dead-code inventory, blockers, and
-integration replacement specs seeded into docs/overhaul/. The
+integration replacement specs seeded into docs/archive/overhaul/. The
 DAEMON's agent correctly refused: it was never repointed off protocol.v1/
 data.v1/state.v1 (9,724 dangling reference sites, 452/830 files), so
 "minimum adaptation" would hollow it into an empty shell — its

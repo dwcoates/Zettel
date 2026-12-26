@@ -8,13 +8,13 @@
 // position it landed at, and the store-internal write ordinal a watcher is
 // pinned to.
 //
-// EVERY RECORD NAMES ITS SITE (logging-contract.md "Log sites"): the key of
+// EVERY RECORD NAMES ITS SITE (docs/developer/logging-contract.md "Log sites"): the key of
 // the log call that wrote it (logsite.Key over the runtime "store", the
 // function the call is written in and its template) and the template itself,
 // right after the message.
 //
 // A RECORD THAT REPEATS ONE WRITTEN LESS THAN A MINUTE AGO IS COUNTED, not
-// written (zettel/logging/repeats, logging-contract.md "Repeated records");
+// written (zettel/logging/repeats, docs/developer/logging-contract.md "Repeated records");
 // warnings and errors never are.
 package logging
 

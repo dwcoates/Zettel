@@ -59,7 +59,7 @@ owed before landing.
    merge-born rows and label restart re-drives.
 5. + 6. Forbidden pointers — DOC/SWEEP: remove every "see the
    deferred-work metadocument" (and any pointer to planning docs or
-   skills) from proto comments and docs/protobuf-design files; only real
+   skills) from proto comments and docs/design/protobuf-design files; only real
    source/proto files may be suggested reading.
 7. /status near-empty — DOC: one-line notes in daemon.md + webapp.md
    predicting the degraded panel (version + spliced rows only).
@@ -347,6 +347,6 @@ owed before landing.
   task verbs, typed notification kinds, drain-schedule reason + push,
   shim build sha, compacting arm.
 - SWEEP: planning-doc/skill pointers out of proto comments and
-  docs/protobuf-design files.
+  docs/design/protobuf-design files.
 - Doc landings across all six system docs + both prompt docs per the
   rulings above.

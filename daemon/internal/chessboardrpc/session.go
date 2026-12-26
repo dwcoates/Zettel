@@ -10,7 +10,7 @@
 // passthrough services/AGENTS.md describes: its messages mirror the
 // service's on purpose and are not a consolidation candidate.
 //
-// Design record: docs/protobuf-design/chessboard.md.
+// Design record: docs/design/protobuf-design/chessboard.md.
 package chessboardrpc
 
 import (

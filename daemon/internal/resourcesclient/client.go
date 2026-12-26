@@ -1,5 +1,5 @@
 // Package resourcesclient is the daemon's side of the Resource Manager
-// service (resourcemanager.v1; docs/protobuf-design/resource-manager.md):
+// service (resourcemanager.v1; docs/design/protobuf-design/resource-manager.md):
 // the client the daemon passes the agent API's storage prune and worktree
 // reap through, asks for the memory popups' process snapshot and sends its
 // restart windows to, and the host verb the daemon serves the service.

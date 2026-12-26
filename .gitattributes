@@ -1,6 +1,6 @@
 # The remediation changelog is append-only: every landed fix adds one line, so
 # concurrent branches never truly conflict on it. Union-merge keeps both sides.
-docs/REMEDIATION-CHANGELOG.md merge=union
+docs/operations/REMEDIATION-CHANGELOG.md merge=union
 # The owner's open questions grow the same way: each branch adds its own entries.
 # They stood in 14 of the 34 waiting merges that conflicted with master on
 # 2026-12-25. A file whose old lines are edited must not be merged this way: the

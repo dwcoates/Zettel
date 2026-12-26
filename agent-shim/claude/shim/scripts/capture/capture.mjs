@@ -2,7 +2,7 @@
 /**
  * THE CAPTURE HARNESS — the one sanctioned exception to the no-real-calls rule.
  *
- * Deferred vetting item 5 (`docs/overhaul/shim.md`) assigns this script here:
+ * Deferred vetting item 5 (`docs/archive/overhaul/shim.md`) assigns this script here:
  * the golden transcripts the converter suites are graded against must be REAL
  * captures from the actual agent binary, taken in a one-time supervised run
  * the PROJECT LEAD dispatches. The mocked vendor's scenario scripts are then

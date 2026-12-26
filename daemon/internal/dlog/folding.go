@@ -1,7 +1,7 @@
 package dlog
 
 // folding.go -- A RECORD THAT REPEATS ONE WRITTEN LESS THAN A MINUTE AGO IS
-// COUNTED, not written (zettel/logging/repeats, logging-contract.md "Repeated
+// COUNTED, not written (zettel/logging/repeats, docs/developer/logging-contract.md "Repeated
 // records"). Every file the daemon alone writes counts its own: the run log and
 // each workspace's daemon, webapp and sidecar logs. A warnings file's records
 // are each written, and so are the shim's, which it writes itself.

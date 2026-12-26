@@ -1,7 +1,7 @@
-# Webapp feature-coverage audit — what `docs/overhaul/webapp.md` does not account for
+# Webapp feature-coverage audit — what `docs/archive/overhaul/webapp.md` does not account for
 
 Method: every module under `webapp/src/` was read for the USER-FACING feature it
-carries, then checked against `docs/overhaul/webapp.md` for accounting — a port,
+carries, then checked against `docs/archive/overhaul/webapp.md` for accounting — a port,
 a named removal / dead-code entry, or a deliberate ignore. Implicit accounting
 counts (e.g. "no client-side derivation" covers `permission-preview.ts`; "type-out
 pacing is the client's" in `feed.proto` covers `smooth.ts`). Contract files under

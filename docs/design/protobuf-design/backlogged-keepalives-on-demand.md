@@ -8,7 +8,7 @@ countdown to it) moves later. Contracts are the owner's standing delegation
 ## Premise, verified
 
 - A backlogged workspace's session is kept running until its prompt cache lapses
-  (`docs/protobuf-design/backlogged-cache-lapse.md`,
+  (`docs/design/protobuf-design/backlogged-cache-lapse.md`,
   `daemon/internal/cachelapse/keeper.go`), with its keep-alives HELD.
   - The owner called the lapse "the compaction gate"; the code calls it the
     cold gate. Same moment: the lapse is where the cold gate would ask.

@@ -5,7 +5,7 @@ import (
 )
 
 // A WORKSPACE THE USER WITHHELD RUNS NOTHING (owner principle 1,
-// docs/protobuf-design/open-tabs.md). Collapsing a repository's section, and a
+// docs/design/protobuf-design/open-tabs.md). Collapsing a repository's section, and a
 // backlogged workspace's cache lapsing (cachelapse.Keeper), stands its session down
 // exactly as the idle sweep does — the same gate, the same hibernate directive, graceful
 // KillSession, parked terminal and cleared pids (park) — with its own reason

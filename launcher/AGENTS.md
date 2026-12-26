@@ -13,7 +13,7 @@ no Dock icon), bundle ID `app.zettel`, run by launchd as `app.zettel.launcher`
 launcher: there the daemon's banner program (`notify-send`) posts.
 
 None of its names carries `zettel`: Zettel is being renamed zettel
-(`docs/protobuf-design/zettel-launcher.md`).
+(`docs/design/protobuf-design/zettel-launcher.md`).
 
 ## What it does, and what it never does
 
@@ -218,10 +218,10 @@ SDK, so no worktree compiles it again. A file the launcher comes to import is ad
 
 Every record goes through `FileLogger`, the launcher's one logging path, into
 `$ZETTEL_HOME/log/launcher.log` (runtime `launcher`), in the shared
-JSONL shape and timestamp (`logging-contract.md`; `LogTests` holds the
+JSONL shape and timestamp (`docs/developer/logging-contract.md`; `LogTests` holds the
 timestamp to `proto/vocab/log-timestamp.json`).
 
-Every log call follows "Log sites" in `logging-contract.md`: `log.<level>(operation,
+Every log call follows "Log sites" in `docs/developer/logging-contract.md`: `log.<level>(operation,
 "literal template with {named} placeholders", ["named": value])`. The template
 is a `StaticString`, so the compiler refuses anything but a literal; its
 placeholders are filled from the named values, which stay `context` fields,

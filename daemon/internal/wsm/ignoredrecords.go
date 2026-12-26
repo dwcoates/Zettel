@@ -23,7 +23,7 @@ import (
 // A KIND IS UNCONDITIONAL. It matches every record of its operation, or
 // every one whose message holds a text. A record that is ignorable only in
 // some circumstance is not a kind: it is the lead's judgement, which it
-// keeps in its notes file (docs/LEAD-NOTES.md).
+// keeps in its notes file (docs/operations/LEAD-NOTES.md).
 //
 // The table is the machine's, not a repository's: the checks of every
 // repository read the same logs.

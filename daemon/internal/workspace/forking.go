@@ -22,7 +22,7 @@ import (
 	"zettel/daemon/internal/inflight"
 )
 
-// A FORK IS MADE AT ITS FIRST BRING-UP (docs/protobuf-design/fork-lineage.md).
+// A FORK IS MADE AT ITS FIRST BRING-UP (docs/design/protobuf-design/fork-lineage.md).
 //
 // The create records a pending fork and nothing else. The bring-up spawns the
 // child's shim, then — while the PARENT's turn sequence is held, so the parent

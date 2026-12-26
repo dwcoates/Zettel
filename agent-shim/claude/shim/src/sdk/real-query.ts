@@ -3,7 +3,7 @@
  *
  * One place assembles the options for a live vendor session, so a session, a
  * compaction pass, and any future probe cannot drift into asking the vendor for
- * different postures. Everything here is load-bearing (docs/overhaul/shim.md,
+ * different postures. Everything here is load-bearing (docs/archive/overhaul/shim.md,
  * "SYSTEM PROMPT AND SETTINGS"):
  *
  *   - the `claude_code` SYSTEM-PROMPT PRESET carries the environment block

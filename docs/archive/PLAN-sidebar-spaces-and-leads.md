@@ -47,7 +47,7 @@ the proposals built on these, and the open questions.
 - A14. The sidebar does not return to Open on its own when focus leaves the
   page.
 - A7. The merge queue's graphic form is chosen from mock options drawn in the
-  browser (`docs/mocks/sidebar-overhaul/merge-queue-options.html`).
+  browser (`docs/archive/mocks/sidebar-overhaul/merge-queue-options.html`).
 
 - A8. A merge queue member is ONE line, like every row. Nothing makes a
   workspace's entry taller: no second line, and no header line for the
@@ -415,7 +415,7 @@ The webapp, proposed:
 ## 4. The approved sidebar design
 
 The owner approved this design in the workspace `merge-queue-row-mocks`. The
-reference is `docs/mocks/sidebar-overhaul/merge-queue-options.html`.
+reference is `docs/archive/mocks/sidebar-overhaul/merge-queue-options.html`.
 
 Where the mock and section 0 differ, section 0 holds: the mock's notes say a
 click outside the sidebar deselects a space, which B11 replaced.
@@ -648,7 +648,7 @@ Needs every other stage landed and deployed. Asked for by the owner on
   and the merge queue space running, paused, folded and holding an evicted
   member.
 - It sends them to the workspace `merge-queue-row-mocks`, which made the
-  approved mock (`docs/mocks/sidebar-overhaul/merge-queue-options.html`), and
+  approved mock (`docs/archive/mocks/sidebar-overhaul/merge-queue-options.html`), and
   asks it to say where the running sidebar differs from the mock.
 - Every difference is either fixed by the workspace whose stage drew it, or
   put to the owner when the mock and a later ruling disagree.

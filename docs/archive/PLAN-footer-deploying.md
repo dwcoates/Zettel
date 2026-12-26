@@ -170,7 +170,7 @@ In every combination the client sees ONE transfer, from step 3 to step 6 (`deplo
   - The misreading is codified at `daemon/internal/rollout/handover.go:275` and in the rollout's
     tests and docs, and is corrected with this work.
 
-## Held prompts (to be codified in `docs/USER-GUIDE.md` and `daemon/AGENTS.md`)
+## Held prompts (to be codified in `docs/user/USER-GUIDE.md` and `daemon/AGENTS.md`)
 
 - Every held prompt lands in the feed's held-prompt section.
 - Every held prompt has exactly one well-defined classification, drawn as its badge.
@@ -300,8 +300,8 @@ the canonical log record), and keep the tracked suites green.
 9. Lisp: the transfer notices (no fault or blue status during an expected transfer), the force
    confirmation, the lisp reload after the old daemon's connection is gone.
 10. Emacs restart path: build, install and start every stale component.
-11. Docs: `docs/USER-GUIDE.md` (deploy footer, held prompts), `daemon/AGENTS.md` (held prompt
-   classifications, the corrected drain rule), `docs/REMEDIATION-CHANGELOG.md`.
+11. Docs: `docs/user/USER-GUIDE.md` (deploy footer, held prompts), `daemon/AGENTS.md` (held prompt
+   classifications, the corrected drain rule), `docs/operations/REMEDIATION-CHANGELOG.md`.
 
 ## Before starting
 

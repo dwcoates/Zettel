@@ -128,7 +128,7 @@ selection round; each decision below records the reasoning a reviewer needs.
   `deploys` value (4) and never read. That build serves the same store across
   a handover, reads the column, and refuses a row without a detail it knows.
   Dropping the column is a breaking layout step and waits until no running
-  build reads it (`org/todo.md`).
+  build reads it (`docs/todo.md`).
 - **A pause is said, not told**: the queue's few words end "paused" on the
   next notice that is told, so a subscriber waiting for a landing learns why
   none comes without being woken by the pause itself.

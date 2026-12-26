@@ -37,7 +37,7 @@ live at a time per implementer.
 
 ## 1. What to read before coding
 
-- `docs/overhaul/webapp.md` — the planning document (transport approach, dead
+- `docs/archive/overhaul/webapp.md` — the planning document (transport approach, dead
   code, merge bubble, topbar, visual-quality directives, contract context,
   rulings). Read it whole.
 - The protos your scope names, under `proto/src/` — the proto COMMENTS are the
@@ -50,7 +50,7 @@ live at a time per implementer.
   (`@bufbuild/protobuf` 2.x, `codegenv2`): `create(XSchema, init)`, oneofs are
   `{ case: "lowerCamelArm", value }`, message fields are `T | undefined`,
   `optional` scalars are `T | undefined`, `int64` is `bigint`.
-- NEVER read `docs/protobuf-design/` (project-lead-only material).
+- NEVER read `docs/design/protobuf-design/` (project-lead-only material).
 - `webapp/legacy/` (once it exists) holds the OLD renderers as read-only
   reference for the existing look and feel. Port the look; never import from it.
 

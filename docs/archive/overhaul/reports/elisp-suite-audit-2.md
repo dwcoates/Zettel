@@ -1,6 +1,6 @@
 # Elisp integration-suite adversarial audit 2 (2026-09-01)
 
-Fresh-context fable auditor, pointed at docs/overhaul/elisp.md, elisp-fanout.md
+Fresh-context fable auditor, pointed at docs/archive/overhaul/elisp.md, elisp-fanout.md
 (ledger through R-VERBS-SUITE), the Emacs-facing passages of daemon.md/webapp.md,
 the consumed protos and the merged suite at 0677708d1. Teamlead triage: ALL 46
 findings accepted for R-SUITE-2. Production defects surfaced by the audit:

@@ -10,7 +10,7 @@ What you have:
   - Sites an open child already owns, sites whose fix landed only after the span ended (so production had not run it yet), and sites of an ignored kind are left out, each counted.
 - The same, read live: `zettel logs sites -since {{span_since}} -until {{span_until}} -level warn`
 - Performance: the `/zettel-metrics` skill. Compare the build that served {{metrics_window}} with the one before it: latencies, CPU and memory per runtime, and the tests' CPU (`zettel_test_cpu_seconds`) by landing.
-- Your own notes on records that need judgement: `docs/LEAD-NOTES.md`, shared with the merge queue lead.
+- Your own notes on records that need judgement: `docs/operations/LEAD-NOTES.md`, shared with the merge queue lead.
 - Your children that were open at any moment of the span: those still at work, with the sites each owns, and those that ended since it began, with how and when each ended and the sites it was given. A site a child's landed fix covers is not a problem to dispatch again, unless it fired after that landing. {{span_children}}
   - The same, read live: `zettel workspace find -parent here -ended-since {{span_since}} -all`
 

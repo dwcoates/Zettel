@@ -111,7 +111,7 @@ Layout:
     unread and unwritten, because dropping it is a breaking step that would
     turn the deploy into a restart; `wsm/migrate.go`'s own rule ships a drop
     as a later deploy once no running build reads the column. The drop is a
-    row in `org/todo.md`.
+    row in `docs/todo.md`.
   - The CLI's `workspace set -principal-link` / `-no-principal-link` flags
     are replaced by a `workspace link` verb.
   - The metaprompt's "Principal links" section becomes "Workspace links".

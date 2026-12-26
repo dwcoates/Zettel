@@ -983,7 +983,7 @@ var manifestInputs = []string{
 	"agent-shim/shim-store/requirements.json", "agent-shim/claude/shim-sidecar/requirements.json",
 	"learn/requirements.json", "testservice/requirements.json", "webapp/requirements.json", "e2e/requirements.json",
 	"lisp/requirements.json", "metrics/requirements.json", "launcher/requirements.json",
-	"docs/USER-GUIDE.md", ".githooks/", "skills/", "skills/zettel-install/SKILL.md", "emacs/packages.json", "doom/app/zettel/packages.el",
+	"docs/user/USER-GUIDE.md", ".githooks/", "skills/", "skills/zettel-install/SKILL.md", "emacs/packages.json", "doom/app/zettel/packages.el",
 }
 
 // fakeGitScripts are the script directories a harness built on
@@ -1308,15 +1308,7 @@ var AlwaysRunRegions = append([]string{
 // enough to take in code a suite should test.
 var ReadByNoSuite = []string{
 	// The module's prose.
-	"docs/", "plans/", "org/", "AGENTS.md", "agent-shim/AGENTS.md", "logging-contract.md", ".gitattributes", ".gitignore",
-	"DESIGN-protobuf-surfaces.md", "design-agent-shim-architecture.md", "design-async-response-streaming.md",
-	"design-chessboard-widget.md", "design-compact-orange.html", "design-dark-accent-tuner.html", "design-dark-palette-tuner.html", "design-green-lighter.html", "design-red-blue-darker.html", "design-selection-less-intense.html", "design-sidebar-selection-options.html", "design-progress-footer-samples.html", "design-progress-footer.md",
-	"design-shim-transport-inversion.md", "design-watcher-bubble-expansion.md", "design-workspace-sidebar-mock.html",
-	"output-navigation-assessment.md",
-	"test-coverage-autosave.md", "test-coverage-commands.md", "test-coverage-core.md", "test-coverage-history.md",
-	"test-coverage-input.md", "test-coverage-keybindings.md", "test-coverage-notifications.md",
-	"test-coverage-overlay.md", "test-coverage-panels.md", "test-coverage-sentinel.md", "test-coverage-session.md",
-	"test-coverage-status.md", "test-coverage-worktree.md",
+	"docs/", "AGENTS.md", "agent-shim/AGENTS.md", ".gitattributes", ".gitignore",
 	"CLAUDE.md", "README.md", "LICENSE", ".github/",
 }
 

@@ -68,7 +68,7 @@ func TestAChangeToARealInputMovesTheKeyOfAHarnessThatWasNeverReused(t *testing.T
 		{suite: "requirements-harness", scripts: []string{"bin/requirements.sh"},
 			moves: []string{"bin/test-requirements.sh", "bin/requirements.sh", "launcher/EmacsStarter/starter.c"}, stays: "bin/unnamed.sh"},
 		{suite: "requirements-manifests-harness", scripts: []string{"bin/requirements.sh"},
-			moves: []string{"bin/requirements.sh", "requirements.json", "daemon/requirements.json", "docs/USER-GUIDE.md", ".githooks/stub",
+			moves: []string{"bin/requirements.sh", "requirements.json", "daemon/requirements.json", "docs/user/USER-GUIDE.md", ".githooks/stub",
 				"skills/stub", "emacs/packages.json", "doom/app/zettel/packages.el"}, stays: "bin/unnamed.sh"},
 		{suite: "proto",
 			moves: []string{"proto/Makefile", "proto/package-lock.json", "proto/src/stub", "proto/gen/stub", "proto/scripts/generator-id.sh",

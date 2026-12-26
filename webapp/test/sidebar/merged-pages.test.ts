@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * THE RECENTLY MERGED BAND'S PAGES, LOADED AND LET GO FOR REAL
- * (src/sidebar/merged-pages.ts; docs/protobuf-design/sidebar-roster-streams.md,
+ * (src/sidebar/merged-pages.ts; docs/design/protobuf-design/sidebar-roster-streams.md,
  * sections 2 and 7): what is fetched as the band folds and the reader
  * scrolls, and the draw rule that holds a push until its pages agree with its
  * summary.

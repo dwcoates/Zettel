@@ -1,5 +1,5 @@
 > **SUPERSEDED (2026-10-07).** The chess board was rebuilt from scratch; the
-> current design is `docs/protobuf-design/chess-board-feed.md` at the repository
+> current design is `docs/design/protobuf-design/chess-board-feed.md` at the repository
 > root. Nothing below describes the running system.
 
 # Design proposal: interactive chessboard widget in Zettel response bubbles

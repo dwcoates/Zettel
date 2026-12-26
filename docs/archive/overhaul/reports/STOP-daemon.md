@@ -8,7 +8,7 @@ seams, every landed ruling — read it first and in full), `daemon/AGENTS.md`
 (flags, env contracts, test knobs, the wait-bound table, the conventions),
 `daemon/integration/SPEC.md` (the integration suite's specification and its
 "Settled behaviors"), `daemon/ERROR-ARMS.md` (the refusal-arm ledger), and
-`docs/overhaul/daemon.md` (the durable rulings record, current through the
+`docs/archive/overhaul/daemon.md` (the durable rulings record, current through the
 landing 7 relay).
 
 ## Board
@@ -52,7 +52,7 @@ mapping), the cmd graph wiring, and the deploy chain (`bin/deploy-all.sh` →
 `(zettel-runtime-restart-await)`; `agent-shim/wire` deleted). Integration
 harness + fakeshim + fakegit + 14 suites.
 
-## Deviations from docs/overhaul/daemon.md (all recorded there or in ARCHITECTURE.md)
+## Deviations from docs/archive/overhaul/daemon.md (all recorded there or in ARCHITECTURE.md)
 
 1. Merge recovery re-queues at the FRONT and re-runs from the queue tab
    (daemon.md override, 2026-08-29).
@@ -193,7 +193,7 @@ read by hand and routed to a deduplication remediation (see below).
 
 ## Landing 7 (merged and adapted, 2026-09-02)
 
-Protos ab7e681f2, bindings c10714a41, relay in `docs/overhaul/daemon.md`
+Protos ab7e681f2, bindings c10714a41, relay in `docs/archive/overhaul/daemon.md`
 "Landing 7 relay". All five adaptations landed:
 
 1. `SubmitPromptError.bubble_refused{detail, kind}` replaces `server.UnlandedArm`

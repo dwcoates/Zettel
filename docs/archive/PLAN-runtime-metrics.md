@@ -2,8 +2,8 @@
 
 Status: agreed with the owner 2026-10-17; built 2026-10-18 on branch
 `metrics-o11y`. Where the build departed from this plan, the reason is in
-`docs/METRICS-JUDGEMENT-CALLS.md`, and the reporting contract's record is
-`docs/protobuf-design/runtime-metrics.md`. The built catalog is the last
+`docs/decisions/METRICS-JUDGEMENT-CALLS.md`, and the reporting contract's record is
+`docs/design/protobuf-design/runtime-metrics.md`. The built catalog is the last
 section below.
 
 ## Goal
@@ -80,7 +80,7 @@ same data.
 - Every runtime exposes `zettel_build_info{program, version, build}` with
   value 1. `version` is the semver the merge queue tags each landing on
   master with (`daemon/internal/semver`,
-  `docs/protobuf-design/merge-version-increment.md`); `build` is the content
+  `docs/design/protobuf-design/merge-version-increment.md`); `build` is the content
   hash from `daemon/internal/buildid`.
 - The version is `git describe --tags --match '[0-9]*.[0-9]*.[0-9]*'` at
   build time. A build of a landing reads exactly `0.109.0`; a build between
@@ -142,7 +142,7 @@ same data.
 - Never through `com.apple.network.statistics` kernel-control sockets: the
   removed vendor-traffic sampler leaked those sockets and is the inferred
   cause of the kernel mbuf exhaustion recorded in
-  `docs/protobuf-design/drop-vendor-traffic.md`.
+  `docs/design/protobuf-design/drop-vendor-traffic.md`.
 
 ### Host
 

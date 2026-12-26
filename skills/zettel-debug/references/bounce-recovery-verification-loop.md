@@ -17,7 +17,7 @@ go-ahead.
 
 This runbook owns the bounce-and-verdict discipline and nothing else. The
 iteration mechanics belong to `iterative-fix-verify-loop.md`, the log routing
-and JSONL shape belong to `../../logging-contract.md`, the deploy ordering
+and JSONL shape belong to `../../docs/developer/logging-contract.md`, the deploy ordering
 belongs to the daemon's own deploy (`daemon/internal/deploy`), the suite invocations belong to the component
 `AGENTS.md` files, and the pre-conclusion audit belongs to
 `observability-gaps.md`.

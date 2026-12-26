@@ -1,7 +1,7 @@
 # A repository's own one-shot policy
 
 **Every repository states its own policy, in its own tree.** Owner ruling,
-2026-09-12 (`docs/REALTEST-JUDGEMENT-CALLS.md`, "one-shot policy is the
+2026-09-12 (`docs/decisions/REALTEST-JUDGEMENT-CALLS.md`, "one-shot policy is the
 repository's").
 
 A one-shot workspace is fire-and-forget: the daemon wraps your prompt in your

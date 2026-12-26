@@ -1,8 +1,8 @@
 # Store + sidecar: existing-feature coverage against the overhaul docs
 
 Scope: every behavior-bearing feature found in `agent-shim/shim-store/` and
-`agent-shim/claude/shim-sidecar/`, checked against `docs/overhaul/store.md` and
-`docs/overhaul/sidecar.md`. A FINDING is a real existing feature with no
+`agent-shim/claude/shim-sidecar/`, checked against `docs/archive/overhaul/store.md` and
+`docs/archive/overhaul/sidecar.md`. A FINDING is a real existing feature with no
 accounting in either doc (no port, no ruled removal, no deliberate ignore).
 Implicit coverage counts as accounted. Paths are repo-relative to
 `modules/app/zettel/`.

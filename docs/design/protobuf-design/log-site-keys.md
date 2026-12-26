@@ -102,7 +102,7 @@ AGENT API section, and two fields on an existing message), the conventions
 - WHAT: comment only. The file's comment said the daemon tallies each record
   "as it is written"; it now says a pass reads each log file from its own
   cursor before every removal of log files, at each deploy's start and
-  before every window is answered (logging-contract.md "Sites are tallied
+  before every window is answered (docs/developer/logging-contract.md "Sites are tallied
   per deploy, independently of the logs").
 - WHY: the daemon writes only some of the records; the rest are other
   processes' files, which only a reader of the files can tally, and a pass

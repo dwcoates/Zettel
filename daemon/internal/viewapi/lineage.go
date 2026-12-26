@@ -5,7 +5,7 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 )
 
-// A FORK'S INHERITED PAST IS ITS PARENT'S BOOK (docs/protobuf-design/
+// A FORK'S INHERITED PAST IS ITS PARENT'S BOOK (docs/design/protobuf-design/
 // fork-lineage.md).
 //
 // A forked workspace's own book holds only what the fork itself said: the file

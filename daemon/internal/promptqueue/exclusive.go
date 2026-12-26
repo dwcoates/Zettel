@@ -32,7 +32,7 @@ const opExclusive = "daemon.promptqueue.exclusive"
 // A FORK IS ITS CALLER: the fork point is read from the parent's shim and the
 // vendor's fork made from the parent's transcript while the parent can start no
 // turn, so the fork carries exactly the turns that were finished when it was
-// taken (docs/protobuf-design/fork-lineage.md).
+// taken (docs/design/protobuf-design/fork-lineage.md).
 func (q *queue) Exclusively(ctx context.Context, ws ids.WorkspaceID, what string, perform func(context.Context) error) error {
 	log, err := q.logger(ctx, ws)
 	if err != nil {

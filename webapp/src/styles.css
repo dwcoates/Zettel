@@ -560,7 +560,7 @@
        ruling, 2026-10-17), sampled from a screenshot of it: near-pure gray (warmed a touch by owner ruling 2026-12-19)
        grounds, with the warmth carried by the text at a yellow-leaning hue.
        Each token takes the lightness of its Claude counterpart, named on it.
-       design-dark-palette-tuner.html beside this module tunes the set. */
+       docs/archive/design-dark-palette-tuner.html beside this module tunes the set. */
     /* The shared panel fill, Claude's code block. */
     --panel-bg: #1f1c18;
     /* The tool card and --assistant: --panel-bg moved 60% of the way to --bg,
@@ -601,7 +601,7 @@
     --held-prompt-bg: var(--user);
     /* THE DARK ACCENTS ARE THE PASTEL SET (owner ruling, 2026-10-17): each hue
        kept, drawn at one lightness with its strength capped, as
-       design-dark-accent-tuner.html beside this module derives them. The six
+       docs/archive/design-dark-accent-tuner.html beside this module derives them. The six
        status colors come from render-colors.json#color_values (src/vocab.ts),
        and EVERY PURPLE IS THE ONE PURPLE, the purple status --blocked, the
        tool title's purple. The greens are THE ONE GREEN, the green status
@@ -810,7 +810,7 @@ body {
 
 /* ---- The workspaces rail (sidebar.ts) ----------------------------------
    A left dock listing every editor workspace, ported from
-   design-workspace-sidebar-mock.html. It ships `hidden` and stays that way
+   docs/archive/design-workspace-sidebar-mock.html. It ships `hidden` and stays that way
    until Emacs pushes the first roster, so a bare-browser session keeps the
    single-column layout. Fixed at a fifth of the window; the main column's
    `flex: 1 1 auto` absorbs the rest. */
@@ -1286,7 +1286,7 @@ body {
 }
 #ws-sidebar:not(.sb-hover-suspended) .sb-subsection-head:hover .sb-subsection-delete { visibility: visible; }
 #ws-sidebar:not(.sb-hover-suspended) .sb-subsection-delete:hover { color: var(--fg); }
-/* A RINGED SPACE (docs/PLAN-sidebar-spaces-and-leads.md section 4;
+/* A RINGED SPACE (docs/archive/PLAN-sidebar-spaces-and-leads.md section 4;
    src/sidebar/space-header.ts) is drawn inside the feed's selected-bubble
    ring (.bubble.entry-selected, a 0.5px inset outline), around its header
    and its rows. The ring is a layer over the space, inset from the rail's
@@ -1974,7 +1974,7 @@ html.sb-resizing, html.sb-resizing * { cursor: row-resize !important; }
    a hover (--card) still lifts the selected row; then the fill (45%) was
    taken a few steps less intense, with
    the Emacs tab bar's selected grey (owner ruling, 2026-10-18;
-   design-selection-less-intense.html beside this module). The fill was
+   docs/archive/design-selection-less-intense.html beside this module). The fill was
    then taken down again to 30% (owner request, 2026-10-19: "a bit darker
    and less intense"), sitting closer still to the rail's ground, and then
    back up to 38% (owner request, 2026-10-20: "slightly lighter"). Then
@@ -1991,7 +1991,7 @@ html.sb-resizing, html.sb-resizing * { cursor: row-resize !important; }
 /* THE SELECTION'S HIGHLIGHT IS ONE, A WORKSPACE ROW'S AND A SPACE HEADER'S
    ALIKE (owner request, 2026-12-22). A space's header is its lead's row
    (src/sidebar/space-header.ts; owner rulings B8 and B9,
-   docs/PLAN-sidebar-spaces-and-leads.md), so while its lead is the selection
+   docs/archive/PLAN-sidebar-spaces-and-leads.md), so while its lead is the selection
    a repository's or a subsection's header wears the selected row's rounded
    fill, and its tab number, when its lead takes one, turns white as a row's
    does. The fill holds under the pointer: the last selector outranks a
@@ -5369,7 +5369,7 @@ html[data-feed-text-live] :is(.mp-tree, .mp-prefix, .mp-content) {
 /* ---- The consolidated progress footer (progress-footer.ts) ---------------
    THE in-flight indicator: one raised, flat, segmented dock replacing every
    scattered progress signal the feed used to carry. The V4 "segmented dock"
-   from design-progress-footer-samples.html — a row of bordered cells, with an
+   from docs/archive/design-progress-footer-samples.html — a row of bordered cells, with an
    error row and an expansion sheet under it.
 
    The slot is a flex sibling wedged between the scrolling #feed-scroll and
@@ -10308,7 +10308,7 @@ bubble-body.bubble-body { display: block; }
 }
 
 /* ── The chat (src/chat/): a learn thread's page, drawn as a chat stream ──
-   As the design mock draws it (docs/knowledge-graph/chat-mock.html): questions
+   As the design mock draws it (docs/plans/knowledge-graph/chat-mock.html): questions
    are user bubbles on the right rail, a question with siblings is a stack of
    cards with a "2 of 3" control, answers are cards on the answer fill on the
    left rail.
@@ -10423,7 +10423,7 @@ bubble-body.bubble-body { display: block; }
 }
 #ws-sidebar:not(.sb-hover-suspended) .sb-apps-menu ar-button:hover { background: var(--card); }
 #ws-sidebar .sb-app-check { width: 12px; color: var(--muted); }
-/* THE SECTION HEADING (owner ruling A6, docs/PLAN-sidebar-spaces-and-leads.md
+/* THE SECTION HEADING (owner ruling A6, docs/archive/PLAN-sidebar-spaces-and-leads.md
    section 4; src/sidebar/section-heading.ts): the shown section's own header,
    in the rail's one title menu, drawn as the approved mock draws it: today's
    purple, in normal capitals, its parenthetical after the name, and its menu

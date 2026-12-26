@@ -48,5 +48,5 @@ and its leaf messages.
   are one decision in `footer.resolver.thinking()`.
 - Consequences: a long tool-argument stream reads as `stalled` after the
   preceding text or thinking frame, which is honest about what the daemon
-  saw; the shim gap is recorded in `org/todo.md`.
+  saw; the shim gap is recorded in `docs/todo.md`.
 - Sweep: nothing obviated.

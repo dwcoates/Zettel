@@ -33,7 +33,7 @@ const opNetworkChanged = "daemon.workspace.network_changed"
 // on record (2026-12-07 02:25Z, nine shims) was the host stalling as it woke
 // from sleep, which HostStalls now tells apart. The bound is resized to two to
 // three times that histogram's healthy worst case, wakes included, once it
-// holds enough changes (org/todo.md).
+// holds enough changes (docs/todo.md).
 const networkChangedBound = 2 * time.Second
 
 // HostStalls measures how long the host went unscheduled (hoststall.Monitor).

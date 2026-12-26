@@ -338,7 +338,7 @@ How a start of the app is timed (`editor_start`):
 Not built, each recorded with its reason:
 
 - `prompt_first_output` stays profile-only. `prompt_echo` is reported by
-  the webapp (`docs/protobuf-design/runtime-metrics.md`, entry 8) and
+  the webapp (`docs/design/protobuf-design/runtime-metrics.md`, entry 8) and
   `workspace_open` is measured by the daemon (judgement call 16).
 - Vendor bytes: no shim counts them (judgement call 6).
 - A vendor call's spend in dollars: the series count tokens; the skill

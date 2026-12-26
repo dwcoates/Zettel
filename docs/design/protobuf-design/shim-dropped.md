@@ -1,4 +1,4 @@
-# Shim — instructions deliberately NOT carried into docs/overhaul/shim.md
+# Shim — instructions deliberately NOT carried into docs/archive/overhaul/shim.md
 
 Final-audit triage, 2026-08-29. Absence is silence, not prohibition,
 unless marked FORBIDDEN.

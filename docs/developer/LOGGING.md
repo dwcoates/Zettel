@@ -5,9 +5,9 @@ function per codebase; every record guarantees time and debugging context;
 debug/info/warn/error coverage is thorough; a workspace's whole log is
 retrievable efficiently; and all of it is codified in AGENTS.md.
 
-## The contract is `logging-contract.md`
+## The contract is `docs/developer/logging-contract.md`
 
-`logging-contract.md` already states the shared
+`docs/developer/logging-contract.md` already states the shared
 record schema, the per-workspace persistence layout
 (`<workspace>/.claude/emacs/{emacs,daemon,shim,webapp,sidecar}.log`, each a
 canonical symlink to a runtime-owned target), runtime ownership, the
@@ -37,7 +37,7 @@ audit found, which are the work.
    One switch, `ZETTEL_LOG_LEVEL` (`debug|info|warn|error`, default
    `info`), honored by every system without a rebuild; a level other than
    `info` is a window of at most five minutes named by
-   `ZETTEL_LOG_LEVEL_UNTIL` (`../logging-contract.md`).
+   `ZETTEL_LOG_LEVEL_UNTIL` (`../docs/developer/logging-contract.md`).
 4. Retrieval: ONE reader, `bin/logs.sh`, that answers a workspace (by id, dir
    or name), the central records, or everything, merged by timestamp,
   filtered by level and runtime, and `--harvest <from> <to>` for every
@@ -122,7 +122,7 @@ Emacs (lisp) — closed
   `<workspace>/.claude/emacs/emacs.log` symlink continues to name the active
   target path. Oversized single records remain whole.
 - Every log file is deleted three days after its last write, by its own
-  writer or by a pruner that proves no writer holds it (`logging-contract.md`
+  writer or by a pruner that proves no writer holds it (`docs/developer/logging-contract.md`
   "Retention").
 - `zettel-workspace--log-verbose` emits `level=debug`, `verbosity=verbose` and is
   durably governed by `ZETTEL_LOG_LEVEL` like every other Emacs record.
@@ -143,6 +143,6 @@ Webapp (closed 2026-09-10)
 Reader and docs
 - Landed in this work: `bin/logs.sh` as specified; the module AGENTS.md "Logs"
   section (path, writer, format, window selection, attribution field, level switch, recipe);
-  per-system AGENTS.md sections; `logging-contract.md` amended for rotation,
+  per-system AGENTS.md sections; `docs/developer/logging-contract.md` amended for rotation,
   the level switch, and the reader. The sidecar seam remains owned by the
   sidecar/daemon implementation work above.

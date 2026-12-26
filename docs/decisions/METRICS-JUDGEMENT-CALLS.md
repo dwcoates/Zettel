@@ -1,6 +1,6 @@
 # Runtime metrics: judgement calls
 
-Calls made while building `docs/PLAN-runtime-metrics.md` without the owner,
+Calls made while building `docs/archive/PLAN-runtime-metrics.md` without the owner,
 per the owner's instruction (2026-10-18) to log ambiguities and keep going.
 Each entry says what was decided, why, and what it departs from.
 
@@ -103,7 +103,7 @@ Each entry says what was decided, why, and what it departs from.
     decrypting. Accurate, userspace only, but every session's vendor traffic
     would then depend on it: a defect in it takes every session down;
   - per-process kernel network statistics, ruled out by the mbuf incident
-    (`docs/protobuf-design/drop-vendor-traffic.md`).
+    (`docs/design/protobuf-design/drop-vendor-traffic.md`).
 - Decided for now: the contract's `vendor_traffic` is optional, no shim sets
   it, and the daemon publishes no traffic series rather than a zero. The
   proxy is a change to the vendor path of every session, so it waits for the
@@ -259,9 +259,9 @@ Each entry says what was decided, why, and what it departs from.
   Emacs's, and Emacs reports no latency of its own (call 8).
 - `prompt_echo` is measured by the webapp from the instant Emacs stamps as
   the send command begins, which the daemon hands back on the web stream once the prompt's
-  row is drawn (`docs/protobuf-design/runtime-metrics.md`, entry 8). A held
+  row is drawn (`docs/design/protobuf-design/runtime-metrics.md`, entry 8). A held
   prompt's row is not timed, since it draws when delivered; its card's first
-  draw is `held_prompt_echo` (`docs/protobuf-design/prompt-stage-timing.md`).
+  draw is `held_prompt_echo` (`docs/design/protobuf-design/prompt-stage-timing.md`).
 
 ## 16. A session's start is timed step by step
 
@@ -287,7 +287,7 @@ Each entry says what was decided, why, and what it departs from.
   says whether this Emacs spawned the daemon or linked to one running.
 - Reported once the startup's open ends, as one batch in
   `ReportLatencies`, kept and resent on the next link-up until a daemon
-  acknowledges it (`docs/protobuf-design/runtime-metrics.md`, entry 9).
+  acknowledges it (`docs/design/protobuf-design/runtime-metrics.md`, entry 9).
 - Not timed: an elisp reload, which is no new startup, so the milestones
   survive it.
 - Its base, its milestones and its buckets are call 20's since 2026-12-24.

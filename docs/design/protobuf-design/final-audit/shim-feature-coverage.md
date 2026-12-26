@@ -1,7 +1,7 @@
-# Shim feature coverage against `docs/overhaul/shim.md`
+# Shim feature coverage against `docs/archive/overhaul/shim.md`
 
 Scope: every behavior-bearing feature in `agent-shim/claude/shim/src/` (4,628 lines,
-16 files), checked against what `docs/overhaul/shim.md` accounts for — as a port,
+16 files), checked against what `docs/archive/overhaul/shim.md` accounts for — as a port,
 a replacement, a ruled removal, or a deliberate ignore. Implicit coverage counts.
 A FINDING is a real existing feature with NO accounting of any of those kinds.
 

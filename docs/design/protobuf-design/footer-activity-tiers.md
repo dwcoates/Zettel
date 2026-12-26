@@ -23,7 +23,7 @@ below is recorded here, so the owner can review each one and reverse it.
 This record now covers the COMBINED footer: this branch's tiers
 (`footer-activity-updates`) merged with the other workspace's plan that
 landed on `master` on 2026-09-29
-(`docs/protobuf-design/footer-working-status-and-lull-activity.md`: the
+(`docs/design/protobuf-design/footer-working-status-and-lull-activity.md`: the
 `working` status, its step substatuses, and the quiet-stretch line). The
 combined model is "The combined model" below, and it governs wherever an
 older entry in this file disagrees with it.
@@ -60,7 +60,7 @@ older entry in this file disagrees with it.
 3. **Docs:** `AGENTS.md` "Footer activity lines are salient, transient,
    quiet, or enduring" (already written 2026-09-30; keep it matching what is
    built); the webapp `AGENTS.md` one-line activity rule (from `master`);
-   one line per landed fix in `docs/REMEDIATION-CHANGELOG.md`.
+   one line per landed fix in `docs/operations/REMEDIATION-CHANGELOG.md`.
 4. **Green everywhere:** daemon `make test` and `make integration`; shim
    `npm run typecheck`, `lint`, `npm test`, `test:integration`; webapp
    `typecheck`, `lint`, `npm test`, `test:integration`, `test:webkit`; proto
@@ -925,7 +925,7 @@ unchanged.
     18 CPU-seconds every five minutes.
   - The plan has no five-hour window to draw.
 - **What changed, on the wire** (record:
-  `docs/protobuf-design/retire-account-usage.md`):
+  `docs/design/protobuf-design/retire-account-usage.md`):
   - `conversation.v1.SessionUpdate.account_usage` (tag 6) is retired and
     reserved, with every message only it used.
   - `frontend.v1.FooterActivityEnduring.seat_spend` (tag 5) is retired, with
@@ -949,7 +949,7 @@ unchanged.
   entry 9's reason for retiring the spend (no source but a sample) no longer
   holds. No sample is reintroduced.
 - **What changed, on the wire** (record:
-  `docs/protobuf-design/2026-11-18-monthly-spend.md`):
+  `docs/design/protobuf-design/2026-11-18-monthly-spend.md`):
   - `conversation.v1.SessionPlanUsage.monthly_spend` (tag 4).
   - `frontend.v1.FooterActivityEnduringUsage.monthly_spend` (tag 7), an
     element beside weekly and overage rather than entry 8's line of its own,

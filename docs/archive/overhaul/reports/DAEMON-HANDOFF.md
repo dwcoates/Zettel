@@ -2,14 +2,14 @@
 > confirming integration run, the dead-code pass, landing 7's five adaptations
 > and a duplication remediation. The six landing-7 sentinels in the table below
 > are LANDED, not owed. Read
-> `docs/overhaul/reports/STOP-daemon.md` for the current state; this file is
+> `docs/archive/overhaul/reports/STOP-daemon.md` for the current state; this file is
 > kept as the record of how the tip got here.
 
 # DAEMON HANDOFF — overhaul/daemon, 2026-09-02
 
 For an opus-medium agent with none of the outgoing lead's context. Read this,
 then `daemon/ARCHITECTURE.md`, `daemon/AGENTS.md`, `daemon/ERROR-ARMS.md`,
-`daemon/integration/SPEC.md`, and `docs/overhaul/daemon.md` (the durable
+`daemon/integration/SPEC.md`, and `docs/archive/overhaul/daemon.md` (the durable
 rulings record, current through landing 6 plus the 2026-09-02 shim-lock
 section). The lead's running notes are at
 `/private/tmp/claude-501/-Users-ada--config-doom/6a1b0e3a-9be5-4fdb-b4f7-d5c97ccdec15/scratchpad/daemon-lead-notes.md`
@@ -32,7 +32,7 @@ section). The lead's running notes are at
 - Run logs (verbose, `-json`-free): scratchpad `daemon-integration-run{1..8}.log`.
   The >1 s profile table: scratchpad `daemon-slow-tests.md`.
 
-## (a) What was built vs docs/overhaul/daemon.md, and every deviation
+## (a) What was built vs docs/archive/overhaul/daemon.md, and every deviation
 
 Built, all landed and unit-green: shimclient (spawn/supervise/redial/adopt),
 gitclient (fake-git tests only), wsm (17 tables incl. merge ledger,
@@ -140,7 +140,7 @@ call site with a live session.
    "Dead code is hunted programmatically" (overhaul/integration 7deb982cc,
    amendment 25bf69341). Known candidates: `topbar.SetPermissionModePicker`
    (no caller), any `unwiredSessionFacts` remnant.
-3. Rewrite `docs/overhaul/reports/STOP-daemon.md` for the new state (board,
+3. Rewrite `docs/archive/overhaul/reports/STOP-daemon.md` for the new state (board,
    red list, landing-7 ledger, resume queue) — the current one describes the
    2026-08-31 pause.
 4. Final report to the project lead per COMMON.md: commit range, every suite

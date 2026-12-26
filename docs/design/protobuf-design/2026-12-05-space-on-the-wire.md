@@ -4,7 +4,7 @@ The sidebar drew three things that hold workspaces and fold (a repository
 section, a subsection, a parent workspace's children) with three wire
 messages, two fold requests and two webapp fold modules. Stage 1 stored them
 as one tree: every space is its lead's workspace row and its members are the
-lead's children (`docs/PLAN-sidebar-spaces-and-leads.md`, rulings B1, B3,
+lead's children (`docs/archive/PLAN-sidebar-spaces-and-leads.md`, rulings B1, B3,
 B13, B18, B19, B32). This change carries that one tree on the wire, so a
 space is drawn, folded and selected one way whatever its kind. The contract's
 shape was delegated by the owner to the coordinator (`container-sidebar-overhaul`),

@@ -150,7 +150,7 @@ func BashRowIsTerminal(row *storev1.StoreAgentBash) bool {
 //
 // A LOST TERMINAL IS NOT THE LAST WORD. It says "we stopped seeing it", and the
 // run's true ending replaces it on the same row whenever it is learned
-// (docs/protobuf-design/run-settlements.md). A stream that stopped at it left
+// (docs/design/protobuf-design/run-settlements.md). A stream that stopped at it left
 // every open page drawing LOST for good.
 func BashRowEndsRun(row *storev1.StoreAgentBash) bool {
 	return BashRowIsTerminal(row) && !bashIsLost(row.GetFrame())

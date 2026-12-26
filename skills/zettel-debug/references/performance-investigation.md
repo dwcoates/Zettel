@@ -2,7 +2,7 @@
 
 Use this playbook to answer "where is the time going?" — latency, stalls, and
 hitching — across every Zettel runtime. The normative record shape is
-`../../../logging-contract.md`. The resolver script owns its accepted
+`../../../docs/developer/logging-contract.md`. The resolver script owns its accepted
 arguments. `/zettel-profile` owns live sampling of every runtime. This runbook owns only the
 operator workflow that chooses and composes them.
 

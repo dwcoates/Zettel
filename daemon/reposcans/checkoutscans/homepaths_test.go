@@ -116,7 +116,7 @@ func TestHomePathSites(t *testing.T) {
 		{name: "a file named as a resolver elsewhere", file: "x/bin/lib-home.sh", body: cache, want: []string{"x/bin/lib-home.sh:1"}},
 		{name: "the rename's tooling", file: "scripts/rename/a.mjs", body: cache},
 		{name: "an investigation", file: "docs/investigations/a.md", body: cache},
-		{name: "the changelog", file: "docs/REMEDIATION-CHANGELOG.md", body: cache},
+		{name: "the changelog", file: "docs/operations/REMEDIATION-CHANGELOG.md", body: cache},
 		{name: "built output", file: "webapp/dist/a.json", body: cache},
 		{name: "a dot-directory", file: "webapp/.x/a.json", body: cache},
 	}

@@ -16,7 +16,7 @@ import (
 
 // This file is the user's keep-alive for the backlog
 // (zettel.v1.SendBackloggedKeepalives, `SPC j R`;
-// docs/protobuf-design/backlogged-keepalives-on-demand.md): one keep-alive to
+// docs/design/protobuf-design/backlogged-keepalives-on-demand.md): one keep-alive to
 // every backlogged workspace's shim (shim.v1.SendKeepalive), each cadence left
 // held. The keep-alive's answer re-anchors the cache, the held shim restates
 // its projected lapse, and record takes it as it takes any projection: the

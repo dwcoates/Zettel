@@ -4,7 +4,7 @@ Audit date: 2026-08-28. Read-only pass; nothing but this file was written.
 
 ## Method
 
-1. `docs/protobuf-design/digests/webapp.md` read in full (876 lines) as the
+1. `docs/design/protobuf-design/digests/webapp.md` read in full (876 lines) as the
    agreed-treatment baseline.
 2. Every `proto/src/frontend/v1/*.proto` read in full — feed (1841), footer
    (1219), failure (533), sidebar (399), daemon_hold (269), topbar (255), and

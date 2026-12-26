@@ -5,7 +5,7 @@ sanctioned exception to this repository's no-real-vendor-calls rule.
 
 ## Why it exists
 
-`docs/overhaul/shim.md` (deferred vetting item 5) rules that the golden
+`docs/archive/overhaul/shim.md` (deferred vetting item 5) rules that the golden
 transcripts the SDK→`conversation.v1` converter is graded against must be REAL
 captures from the actual agent binary, and that **the mocked vendor's scenario
 scripts are rebuilt FROM these captures**. That ordering is the whole point: if

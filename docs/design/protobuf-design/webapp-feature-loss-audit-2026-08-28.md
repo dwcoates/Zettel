@@ -8,7 +8,7 @@
    `zettel/v1` endpoint the webapp calls and the `service.proto` rpc list
    (39 rpcs), plus `conversation/v1/user.proto`, `api.proto` (ModelOption),
    and `workspace/v1/workspace.proto`.
-2. Read `docs/protobuf-design/digests/webapp.md` in full (876 lines) and
+2. Read `docs/design/protobuf-design/digests/webapp.md` in full (876 lines) and
    grep-verified every candidate against `figma-to-idl-redesign.md`,
    `.deferred.md` and `.vetting.md` before calling it loss.
 3. Walked `webapp/src/` exhaustively — all 97 source modules, via three

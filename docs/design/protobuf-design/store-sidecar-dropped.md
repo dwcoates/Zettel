@@ -1,5 +1,5 @@
 # Store + sidecar — instructions deliberately NOT carried into
-# docs/overhaul/store.md / sidecar.md
+# docs/archive/overhaul/store.md / sidecar.md
 
 Final-audit triage, 2026-08-29. Absence is silence, not prohibition.
 

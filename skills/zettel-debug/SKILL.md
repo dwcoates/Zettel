@@ -18,7 +18,7 @@ runtime boundary.
 
 Keep facts in one place:
 
-1. `../../logging-contract.md` owns durable log routing, JSONL shape, identity
+1. `../../docs/developer/logging-contract.md` owns durable log routing, JSONL shape, identity
    fields, and runtime ownership.
 2. Executable scripts own their accepted arguments and report semantics.
 3. Component `AGENTS.md` files own contributor requirements for logging,
@@ -97,7 +97,7 @@ For runtime investigations:
 4. Read canonical logs through the resolver rather than guessing paths.
    - Records themselves are read with `bin/logs.sh`, by the rules of `AGENTS.md` "Logs", "EVERY READ IS A WINDOW, NARROWED BEFORE IT IS DECODED".
    - Which log sites fired across a window, and what is new since a deploy, is read with `zettel logs sites -since WHEN [-until WHEN] [-level warn]`.
-     - It answers from the daemon's per-deploy tally of every runtime's log sites (`logging-contract.md` "Log sites"), whether or not the log files still exist.
+     - It answers from the daemon's per-deploy tally of every runtime's log sites (`docs/developer/logging-contract.md` "Log sites"), whether or not the log files still exist.
      - Each site carries its template, its count, its first and last sighting, and its latest record.
 5. Query SQLite only when the question concerns resolved state or persisted
    conversation data.

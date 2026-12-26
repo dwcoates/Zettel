@@ -1310,7 +1310,7 @@ log by that op."
 
 ;;;; ---- Audit-2 additions (R-SUITE-2) ----
 ;;
-;; Findings 24-31 of docs/overhaul/reports/elisp-suite-audit-2.md.  Kept in
+;; Findings 24-31 of docs/archive/overhaul/reports/elisp-suite-audit-2.md.  Kept in
 ;; their own section so they merge cleanly beside concurrent edits above.
 
 (declare-function zettel-workspace-link-connect "daemon-link")
@@ -1612,7 +1612,7 @@ report a workspace the daemon has never heard of as fine."
 
 ;;;; ---- Audit-3 additions (R-SUITE-3) ----
 ;;
-;; Findings 52-58 of docs/overhaul/reports/elisp-suite-audit-3.md.  Kept in
+;; Findings 52-58 of docs/archive/overhaul/reports/elisp-suite-audit-3.md.  Kept in
 ;; their own section so they merge cleanly beside concurrent edits above.
 
 (defconst zettel-workspace-itest-verbs--repo-protojson

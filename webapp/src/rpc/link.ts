@@ -3,11 +3,11 @@
  * a failure this end observed becomes something the footer can draw.
  *
  * THE ONE DELIBERATE EXCEPTION TO THE STATELESS RENDERER RULE (owner ruling,
- * 2026-09-13, `docs/REALTEST-JUDGEMENT-CALLS.md`, "webapp-side failures reach
+ * 2026-09-13, `docs/decisions/REALTEST-JUDGEMENT-CALLS.md`, "webapp-side failures reach
  * the footer"). `FooterView` is written only by the daemon, and
  * `FooterStatusDisconnected` describes the daemon→shim link, not this one — so
  * a webapp that cannot reach the daemon has no arm to be pushed and no link to
- * be pushed it over (`docs/FOOTER-TOPOLOGY-AUDIT.md`, F1 and F2). When the
+ * be pushed it over (`docs/archive/FOOTER-TOPOLOGY-AUDIT.md`, F1 and F2). When the
  * webapp knows the link is down it knows it ALONE, so it draws it itself: the
  * footer overlays a locally composed disconnected strip while a verdict
  * stands, and the daemon's pushed view returns the moment one does not.
@@ -56,7 +56,7 @@ export type ClientFailureKind =
  *
  * THE STATUS IS ALWAYS `disconnected` (the ruling), and the default substatus
  * is the ruling's own "daemon unreachable". Three kinds deviate, the first two
- * argued in `docs/REALTEST-JUDGEMENT-CALLS.md`:
+ * argued in `docs/decisions/REALTEST-JUDGEMENT-CALLS.md`:
  *
  *   - `frame_undecodable_card`: the daemon was reached and answered; one frame
  *     could not be read. Calling that "daemon unreachable" would say something

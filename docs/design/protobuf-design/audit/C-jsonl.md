@@ -1597,7 +1597,7 @@ Distinct collapsed key paths (dynamic map keys folded to `{file}`/`{question}`):
 | `toolUseResult.timestamp` | 5 | str | 2026-08-21T19:01:31.685Z / 2026-08-21T19:01:42.472Z |
 ## 2. Classification
 
-Legend: **REP** = REPRESENTED (names the conversation.v1 field it fills; "join" = a key used only to resolve another record, never carried); **DROP** = DROPPED-WITH-REASON (proto comment or design-record sentence cited); **UNS** = UNSUPPORTED (no home, no recorded reason). Design record = `docs/protobuf-design/figma-to-idl-redesign.md` (cited as `DR:<line>`).
+Legend: **REP** = REPRESENTED (names the conversation.v1 field it fills; "join" = a key used only to resolve another record, never carried); **DROP** = DROPPED-WITH-REASON (proto comment or design-record sentence cited); **UNS** = UNSUPPORTED (no home, no recorded reason). Design record = `docs/design/protobuf-design/figma-to-idl-redesign.md` (cited as `DR:<line>`).
 
 ### 2.1 Envelope keys shared by `user` / `assistant` / `system` / `attachment`
 

@@ -110,7 +110,7 @@ The audit read every `.Name` read of a `wsm.Workspace` in the daemon
     operation reads the field.
 - `workspace/sessions.go:841` (`StartSessionRequest.workspace_name`): the
   session's system prompt states the name at bring-up. A live session keeps
-  the old name until its next bring-up. This is recorded in `org/todo.md` as
+  the old name until its next bring-up. This is recorded in `docs/todo.md` as
   a deficiency, because telling a live session about the change is a notice
   feature of its own, like the retarget notice.
 - CLI resolution (`cliCall.named`) reads roster names, so the new name

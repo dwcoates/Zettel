@@ -4,7 +4,7 @@ Sources (tier: declared types):
 - `T` = `agent-shim/claude/shim/node_modules/@anthropic-ai/claude-agent-sdk/sdk-tools.d.ts` (3807 lines; line refs below are `T:NNN`)
 - `S` = `.../claude-agent-sdk/sdk.d.ts` — structured output delivery is `SDKUserMessage.tool_use_result?: unknown` (S:4591) and `SDKUserMessageReplay.tool_use_result` (S:4637): "the tool's full Output object ... keyed by the matching tool_use block's name". There is NO per-tool typed `structured` field on `SDKAssistantMessage`; delivery is on the USER-role message carrying the `tool_result` block. Per-call progress is `SDKTaskProgressMessage` (S:4478: `task_id, tool_use_id?, description, subagent_type?, usage{total_tokens,tool_uses,duration_ms}, last_tool_name?, summary?`).
 - `P` = `proto/src/conversation/v1/agent_activity.proto`, `question.proto`, `detached_work.proto`, `workflow.proto`
-- `D` = `docs/protobuf-design/figma-to-idl-redesign.md` (line refs `D:NNNN`)
+- `D` = `docs/design/protobuf-design/figma-to-idl-redesign.md` (line refs `D:NNNN`)
 
 Current shim state (load-bearing for the "lands in AgentUnmodeled?" question): the shim does NOT yet produce `conversation.v1` activities. `protocol.ts:404-417` forwards `tool_use_result` verbatim as `ToolResultEvt.structured` ("Forwarded verbatim rather than projected"); `session.ts:673` attaches it; `uds/proto.ts:27-31` re-exports `content_pb/message_pb/payloads_pb/tokens_pb` which do not correspond to the landed `agent_activity.proto`. So TODAY nothing lands in `AgentUnmodeled`; every answer below about "lands in AgentUnmodeled" is about the mapping the shim MUST implement, classified per `AgentUnmodeled`'s own comment (P:1367-1381: "A recognizable built-in arriving here is a PRODUCER DEFECT").
 

@@ -10,7 +10,7 @@ import (
 	"zettel/daemon/internal/ids"
 )
 
-// A PAGE CARRIES THE PROMPTS OF THE TURNS IT TOUCHES (docs/protobuf-design/
+// A PAGE CARRIES THE PROMPTS OF THE TURNS IT TOUCHES (docs/design/protobuf-design/
 // complete-pages.md; conversation.v1 HistoryPage.heads). A long turn's
 // newest store page holds only its steps, and an entry of a turn whose prompt
 // this feed has not drawn is withheld until that prompt's page loads

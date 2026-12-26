@@ -46,4 +46,4 @@ landed the same way once everything below was done.
   after the process's first open (measured 2026-11-09); the first open's
   ~29ms is driver setup a template cannot skip.
 - The harness's process-state polls and the 26 unverified tier-audit
-  candidates: rows in `org/todo.md`.
+  candidates: rows in `docs/todo.md`.

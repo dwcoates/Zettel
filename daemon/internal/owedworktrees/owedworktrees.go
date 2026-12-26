@@ -1,5 +1,5 @@
 // Package owedworktrees makes the worktree every space's lead owes (stage 1
-// of the spaces plan, docs/PLAN-sidebar-spaces-and-leads.md). A lead is
+// of the spaces plan, docs/archive/PLAN-sidebar-spaces-and-leads.md). A lead is
 // written in the same transaction as its space, at its planned directory,
 // owing its worktree (wsm's worktreeowed.go); this service makes that
 // worktree through the same git step a create takes, then settles the debt:

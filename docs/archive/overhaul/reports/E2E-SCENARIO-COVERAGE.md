@@ -160,7 +160,7 @@ proves*, honestly reported:
   skip at line 353) and **`TestCtrlBDetachOfForegroundSubagent`**
   (`:374`, skip at line 397) — golden `ctrl-b-detach-of-foreground-work` and
   `ctrl-b-detach-of-foreground-subagent`. Skipped per the file's own header
-  citing `docs/overhaul/PROTO-CHANGES.md`, Landing 8, RULED-no-proto:
+  citing `docs/archive/overhaul/PROTO-CHANGES.md`, Landing 8, RULED-no-proto:
   "Ctrl-b detach of foreground work has no daemon verb; out of scope for the
   overhaul, recorded as a follow-up; the two e2e tests stay skipped pointing
   here." The subagent variant adds a second reason: no fake-SDK scenario
@@ -414,7 +414,7 @@ This is now a CLOSED reconciliation, not an open blocker. The full table:
   `ctrl-b-detach-of-foreground-subagent` → `!subagent` are each the closest
   REACHABLE scenario, not a true reproduction: no scenario backgrounds a
   subagent, and nothing makes a real `DetachForeground` resolve a parked
-  foreground call. Per `docs/overhaul/PROTO-CHANGES.md`, Landing 8,
+  foreground call. Per `docs/archive/overhaul/PROTO-CHANGES.md`, Landing 8,
   RULED-no-proto, both e2e tests stay `t.Skip`. No alias was added for
   either, since aliasing a golden name to a scenario that does not actually
   reproduce it would misstate the mapping.

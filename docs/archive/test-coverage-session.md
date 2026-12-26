@@ -27,7 +27,7 @@ at; re-derive them before relying on a headline number.
 | `zettel-workspace--log-session-start` | **No** | pure logging, low value |
 
 (Session startup was merged into `zettel-workspace--initialize-claude` in panels.el; see
-`test-coverage-panels.md`.)
+`docs/archive/test-coverage-panels.md`.)
 
 ### Session Completion Handling
 

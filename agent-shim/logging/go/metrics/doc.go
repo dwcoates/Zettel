@@ -1,7 +1,7 @@
 // Package metrics is the ALWAYS-ON performance metrics surface every
 // long-lived Go runtime of Zettel (the daemon, the store, the sidecar)
 // exposes through one shared implementation
-// (docs/PLAN-runtime-metrics.md).
+// (docs/archive/PLAN-runtime-metrics.md).
 //
 // METRICS ARE NOT PROFILING. A metric is a running number updated in
 // nanoseconds and safe to expose always; a profile samples call stacks, costs

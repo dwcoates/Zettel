@@ -25,9 +25,9 @@ purged automatically three days later.
   - `KillWorkspace` no longer ends a workspace. It is a forced stop of the
     session, and the workspace stays open.
 - Decisions it reopens: the kill and nuke contracts
-  (`docs/protobuf-design/workspace-teardown-immediate-ack.md`), the forget
+  (`docs/design/protobuf-design/workspace-teardown-immediate-ack.md`), the forget
   contract, the standing close request (`WithdrawWorkspaceClose`), and the
-  roster's close record (`docs/protobuf-design/roster-closure.md`).
+  roster's close record (`docs/design/protobuf-design/roster-closure.md`).
 - What it does not claim: it does not end the backlog. A backlogged workspace
   is still open, only out of sight.
 

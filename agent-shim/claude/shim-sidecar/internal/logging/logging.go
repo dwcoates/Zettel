@@ -14,13 +14,13 @@
 // address and outage window in the global sink and does not fail the file-plane
 // operation that produced the diagnostic.
 //
-// EVERY RECORD NAMES ITS SITE (logging-contract.md "Log sites"): the key of
+// EVERY RECORD NAMES ITS SITE (docs/developer/logging-contract.md "Log sites"): the key of
 // the log call that wrote it (logsite.Key over the runtime "sidecar", the
 // function the call is written in and its template) and the template itself,
 // right after the message; a forwarded record carries both to the daemon.
 //
 // A RECORD THAT REPEATS ONE WRITTEN LESS THAN A MINUTE AGO IS COUNTED, not
-// written (zettel/logging/repeats, logging-contract.md "Repeated records"):
+// written (zettel/logging/repeats, docs/developer/logging-contract.md "Repeated records"):
 // the global file and the forwarding queue each count their own. Warnings,
 // errors and sink emergencies never are.
 package logging
@@ -72,7 +72,7 @@ type Values map[string]any
 // WARN against a daemon that was replaced or exited mid-flight. A forward
 // failure against a target whose advertised pid IS alive remains a genuine
 // WARN: this sentinel names an absence, not a fault, mirroring the
-// daemon.addr pid invariant (see logging-contract.md).
+// daemon.addr pid invariant (see docs/developer/logging-contract.md).
 var ErrForwardTargetNotThere = errors.New("sidecar logging: forward target daemon is not there")
 
 // ErrForwardTargetBooting marks a forwarding failure against a daemon ADDRESS
@@ -88,7 +88,7 @@ var ErrForwardTargetNotThere = errors.New("sidecar logging: forward target daemo
 // that has simply not finished coming up. Only a forward failure against an
 // address that WAS previously seen accepting remains a genuine WARN candidate
 // — this refines the pid-liveness check of ErrForwardTargetNotThere with
-// PER-ADDRESS boot tolerance (see logging-contract.md).
+// PER-ADDRESS boot tolerance (see docs/developer/logging-contract.md).
 var ErrForwardTargetBooting = errors.New("sidecar logging: forward target daemon has never been seen accepting")
 
 // ErrForwardWorkspaceUnresolvable marks a forwarding failure whose record
@@ -262,7 +262,7 @@ type ForwardRecord struct {
 	Operation string
 	Message   string
 	// Site and Template are the record's log site: the key of the call that
-	// wrote it and the call's template (logging-contract.md "Log sites").
+	// wrote it and the call's template (docs/developer/logging-contract.md "Log sites").
 	Site            string
 	Template        string
 	WorkspaceDir    string

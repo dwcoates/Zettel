@@ -198,7 +198,7 @@ embeds another's new messages.
   BEFORE (`merge.SortFindings`). The `--doctor` faults and the latency
   comparison are left to the intake's brief as commands to read; sorting
   them NEW or SEEN BEFORE needs the doctor's and the metrics' state before
-  the deploy, which nothing keeps yet (`org/todo.md`).
+  the deploy, which nothing keeps yet (`docs/todo.md`).
 - A check's round is claimed per check (queue and deploy instant), never per
   queue, so a round still awaiting the turn of a check a newer deploy
   replaced never keeps the newer check untold (2026-11-14, a 19:03 deploy's
@@ -227,7 +227,7 @@ embeds another's new messages.
 
 The label words quoted above (`hot reloading`, `assessing reload`, `fixing
 reload`) and the later `finishing` arm are superseded by
-`docs/protobuf-design/2026-11-16-learn-deploy-check-labels.md`: the labels
+`docs/design/protobuf-design/2026-11-16-learn-deploy-check-labels.md`: the labels
 read `HOT-LOADING LEARN`, `ASSESSING LEARN HEALTH`, `FIXING LEARN ISSUES`
 and `TESTING LEARN FIXES`.
 
@@ -241,7 +241,7 @@ it fixes. The recurring refusal had refused the fix of a roster field Emacs
 could not decode, because the same window held handover records the dispatch
 never cited. The arms and the field stay declared, as `problems_unowned` (19)
 does, so a build from before the change still decodes them; their removal is
-a row of `org/todo.md`.
+a row of `docs/todo.md`.
 
 ## A failed finish step goes back to the mediator (2026-11-29)
 

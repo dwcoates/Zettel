@@ -575,7 +575,7 @@ existing bug-capture path WITHOUT dropping ARGS on the floor."
 
 (ert-deftest zettel-workspace-test-warn-operation-drops-the-severity-tag ()
   "A warned operation is recorded under its BARE slug, not a warning- one.
-logging-contract.md reserves `level' for severity and requires
+docs/developer/logging-contract.md reserves `level' for severity and requires
 `operation' to be stable, so the same logical operation must not change
 name because the warn rung logged it."
   (should (equal (zettel-workspace-test--recorded-log-field
@@ -767,7 +767,7 @@ area."
                    'returned))))
 
 (ert-deftest zettel-workspace-test-error-persists-record-at-level-error ()
-  "The persisted JSONL record carries `level' = \"error\" per logging-contract.md."
+  "The persisted JSONL record carries `level' = \"error\" per docs/developer/logging-contract.md."
   (let ((captured nil))
     (cl-letf (((symbol-function 'zettel-workspace--emit-message) #'ignore)
               ((symbol-function 'zettel-workspace--emit-log-record)

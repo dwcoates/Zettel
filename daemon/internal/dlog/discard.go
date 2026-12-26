@@ -67,7 +67,7 @@ func pairedSinkNames() []string {
 //
 // EMACS'S OWN FILES (its `emacs` targets) ARE NOT TOUCHED: Emacs
 // opens them per write and holds no lock, so nothing can prove them unheld,
-// so they are never the daemon's to remove (logging-contract.md "Retention").
+// so they are never the daemon's to remove (docs/developer/logging-contract.md "Retention").
 //
 // NO TALLY NEED BE BOUND, unlike the hourly pass's prune (tallied): the storage
 // sweep discards from zettel-resources, which binds none. The report says so

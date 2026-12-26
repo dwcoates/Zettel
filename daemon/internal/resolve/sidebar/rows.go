@@ -531,7 +531,7 @@ func recedes(rec workspacestate.Workspace, session *sessionstate.Session) bool {
 // (wsm LastTurnEndedAt), and draws "0s" if none has ended.
 //
 // A BACKLOGGED ROW IS THE STANDARD ROW (A17,
-// docs/PLAN-sidebar-spaces-and-leads.md): its column is the turn clock an
+// docs/archive/PLAN-sidebar-spaces-and-leads.md): its column is the turn clock an
 // open row's is, never its hide or its cache's lapse. The
 // RosterRowWhenBacklogged arm is no longer sent; a page of this build still
 // draws it from a daemon of the previous one through a handover.

@@ -4,13 +4,13 @@ Status: investigation only. Nothing here is fixed. Each item states what is
 CONFIRMED (read in code or logs), what is INFERRED, and what is OPEN.
 
 Evidence base: `bin/logs.sh --workspace doom`, `--central`, `--all`; the code at
-master `54a53fa1e`; `docs/overhaul/daemon.md`; the one-shot agent's transcript.
+master `54a53fa1e`; `docs/archive/overhaul/daemon.md`; the one-shot agent's transcript.
 
 ---
 
 ## 1. A deploy kills every running turn
 
-### What the design says (`docs/overhaul/daemon.md`, item 9 and item 10)
+### What the design says (`docs/archive/overhaul/daemon.md`, item 9 and item 10)
 
 - Item 9, ruled 2026-08-28: "teardown NEVER interrupts the vendor — graceful
   shutdown means waiting for freeness".

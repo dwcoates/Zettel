@@ -1,6 +1,6 @@
 {
   "system": "metrics",
-  "about": "The always-on metrics store: VictoriaMetrics scraping the daemon, the store and the sidecar (docs/PLAN-runtime-metrics.md).",
+  "about": "The always-on metrics store: VictoriaMetrics scraping the daemon, the store and the sidecar (docs/archive/PLAN-runtime-metrics.md).",
   "requirements": [
     {
       "id": "victoria-metrics",

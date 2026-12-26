@@ -15,7 +15,7 @@ import (
 )
 
 // ONLY OPEN AND VISIBLE WORKSPACES ARE OPENED AND KEPT WARM (owner principle
-// 1, docs/protobuf-design/open-tabs.md). A workspace the user hid, or whose
+// 1, docs/design/protobuf-design/open-tabs.md). A workspace the user hid, or whose
 // repository section or subsection is collapsed, is answered hidden by an
 // open and beats no keep-alive. Whether a boot or a takeover brings a shim
 // back is NOT this file's: only the record of which shims were up decides

@@ -14,7 +14,7 @@ audit — remediation is landing concurrently — so every citation is at that S
 
 **What counts as a gap.** A vendor fact with **no home and no recorded
 reason**. A fact dropped WITH a reason in
-`docs/protobuf-design/figma-to-idl-redesign.md` is not a gap; those are
+`docs/design/protobuf-design/figma-to-idl-redesign.md` is not a gap; those are
 collected in [Appendix A](#appendix-a--recorded-drops-not-gaps) so the survey is
 not re-purchased. Three further classes are called out rather than silently
 counted:

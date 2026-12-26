@@ -19,7 +19,7 @@
  *     menu (`section-heading.ts`, owner ruling A6).
  *
  * A space is folded by a click on its header or row while its lead is the
- * selection (owner rulings B8 and B9, `docs/PLAN-sidebar-spaces-and-leads.md`);
+ * selection (owner rulings B8 and B9, `docs/archive/PLAN-sidebar-spaces-and-leads.md`);
  * the drawers (`row.ts`, `roster.ts`, `subsections.ts`) apply that click rule
  * and ask the fold through here.
  */

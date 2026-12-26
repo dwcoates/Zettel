@@ -214,7 +214,7 @@ changes.
 
 ## Built (2026-11-23)
 
-- The contract record is `docs/protobuf-design/2026-11-23-production-mediator.md`.
+- The contract record is `docs/design/protobuf-design/2026-11-23-production-mediator.md`.
 - The store keeps each role's mediator in its own table (`deploy_mediators`, `production_mediators`). `wsm.Workspace.Mediator` reads the role from them.
 - A production span is owed when its landing's deploy begins (`wsm.OweProductionCheck`), and its landing start is read in the same write. The deploy's end makes it due, and a crash drops it so the span runs on.
 - A repository that no check has read starts its span at the deploy before. With no deploy check, no landing is read twice.

@@ -18,7 +18,7 @@ Design ran autonomously (no co-design was asked for).
 
 **REVERSED for the workspaces stream's rows (owner ruling, 2026-11-27):** a
 change now carries only the rows that changed, keyed by workspace, apart from
-the tree. See `docs/protobuf-design/roster-row-changes.md`. The 2026-11-16
+the tree. See `docs/design/protobuf-design/roster-row-changes.md`. The 2026-11-16
 text below is kept as it stood; "never a diff" no longer holds for rows, and
 a whole roster is still every subscription's first frame.
 

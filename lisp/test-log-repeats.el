@@ -3,7 +3,7 @@
 ;;; Commentary:
 
 ;; WHAT THIS GUARDS: that Emacs's log writer counts a repeated record as
-;; logging-contract.md "Repeated records" says, held to the cases every writer
+;; docs/developer/logging-contract.md "Repeated records" says, held to the cases every writer
 ;; is held to (proto/vocab/log-repeats.json); that two records which differ in
 ;; anything are never taken for one; that what is held is bounded, with one
 ;; timer and only while a repeat waits; and that every count is written, or

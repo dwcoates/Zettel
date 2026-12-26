@@ -1,6 +1,6 @@
 # One standard workspace row
 
-The owner ruled (2026-12-04, `docs/PLAN-sidebar-spaces-and-leads.md`, rulings
+The owner ruled (2026-12-04, `docs/archive/PLAN-sidebar-spaces-and-leads.md`, rulings
 S1, S2, A1 and A2) that a workspace is drawn ONE way in the sidebar's Open,
 Recently Merged and Backlog lists, as the Open section draws it, and that the
 consolidation reaches the code at every layer, not only the picture. This is

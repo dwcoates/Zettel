@@ -9,7 +9,7 @@ import (
 	"zettel/daemon/internal/dlog"
 )
 
-// A FORK IS A POINTER, NEVER A COPY (docs/protobuf-design/fork-lineage.md).
+// A FORK IS A POINTER, NEVER A COPY (docs/design/protobuf-design/fork-lineage.md).
 //
 // A forked workspace's vendor conversation is the vendor's own fork of its
 // parent's (shim.v1 ForkSession), and its feed reads the conversation it

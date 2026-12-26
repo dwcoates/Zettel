@@ -278,7 +278,7 @@ change into DDL.
 
 ### `residue_shapes` — the catalog of what nobody stored
 
-Owner ruling 2026-09-13 (`docs/REALTEST-JUDGEMENT-CALLS.md`, "the
+Owner ruling 2026-09-13 (`docs/decisions/REALTEST-JUDGEMENT-CALLS.md`, "the
 unmodelled-line shape catalog"). The sidecar persists no residue, which takes
 the bytes out of the store and with them the only evidence the vendor emits
 that line at all. THE SHAPE IS KEPT INSTEAD: `residue_shapes` holds one row per
@@ -1287,7 +1287,7 @@ serialized message begins with a zero byte, so a frame says which form it is.
   (`position > mark`, write order, not place), ordered by descending place, so
   a late-written line placed earlier is delivered rather than skipped.
 - **EVERY PAGE CARRIES ITS TURN HEADS** (`heads`, owner ruling
-  2026-10-12, `docs/protobuf-design/complete-pages.md`): the open's page (a
+  2026-10-12, `docs/design/protobuf-design/complete-pages.md`): the open's page (a
   tail-only page has no lines and so none), an `after` page and a `through`
   page. For each turn a line of the page is stamped with, its prompt line when
   that is placed strictly below the page's lowest line (same place ordering as
@@ -1300,7 +1300,7 @@ serialized message begins with a zero byte, so a frame says which form it is.
   page's lowest line, else `adjacent`, answered in the same statement by one
   EXISTS per head that seeks `turn_line`'s ordered index.
 - **ONE PAGE SIZE, THE STORE'S: `db.PageSize` = 50 lines** (owner ruling,
-  `docs/protobuf-design/feed-paging-on-demand.md` change 1). Every page — the
+  `docs/design/protobuf-design/feed-paging-on-demand.md` change 1). Every page — the
   open's, a continuation, a `through` read — holds at most that many lines, and
   no request field carries a budget (`page_size` is retired on both verbs), so
   no caller can make a page bigger or smaller. A test that needs a boundary
@@ -1381,7 +1381,7 @@ serialized message begins with a zero byte, so a frame says which form it is.
   writes, still in the channel, are stale.
 - **A CUT WATCH IS RESUMED BY A WRITE MARK, NEVER BY A POINTER ALONE**
   (`StoreWriteMark`, `internal/db/writemark.go`,
-  `../../docs/protobuf-design/feed-watch-write-mark.md`). A `known_through`
+  `../../docs/design/protobuf-design/feed-watch-write-mark.md`). A `known_through`
   catch-up serves lines FIRST WRITTEN after its pointer, so an update or a
   retirement of a line at or below it, made while no watch stood, is on no page
   and before every pin. The open's `written_through` states the mark its tail
@@ -1463,7 +1463,7 @@ serialized message begins with a zero byte, so a frame says which form it is.
   a `SendMessage`, whose resumed subagent runs on under the send's id until its own
   `subagent` terminal.
   Empty `run_ids` or an empty id is refused (`run_id_empty`). Design record:
-  `../../docs/protobuf-design/run-settlements.md`.
+  `../../docs/design/protobuf-design/run-settlements.md`.
 - **`GetDetachedWork` IS ONE UNIT'S KIND AND END, BY UNIT AND UNSCOPED**
   (`internal/db/detachedwork.go`, 2026-10-06). The shim asks it before folding a
   task message whose kind it does not hold (a `task_notification` never states
@@ -1472,7 +1472,7 @@ serialized message begins with a zero byte, so a frame says which form it is.
   `detached` marker is the `unstated` arm, never a guess. No row is
   `not_found`; two rows for one unit, or a kind the store never writes, is a
   storage failure at ERROR. An unset unit is refused (`unit_empty`). Design
-  record: `../../docs/protobuf-design/task-kind-from-store.md`.
+  record: `../../docs/design/protobuf-design/task-kind-from-store.md`.
 - **`GetLiveWork` IS SCOPED TO ONE SESSION, AND NEVER ANSWERED UNSCOPED.** This
   store serves every workspace and session on the host, and the shim writes a
   closing terminal for every item its own vendor does not hold — so on

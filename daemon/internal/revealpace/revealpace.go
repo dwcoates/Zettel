@@ -1,7 +1,7 @@
 // Package revealpace keeps the daemon's record of how fast streamed text
 // arrives, per model and per block kind, and turns it into the bounds the
 // webapp types a response's text out within (frontend.v1.FeedResponseRevealPace,
-// docs/protobuf-design/learned-rate-reveal.md).
+// docs/design/protobuf-design/learned-rate-reveal.md).
 //
 // THE DAEMON MEASURES, THE CLIENT PACES. Each key holds a rolling window of the
 // WindowSize most recent BLOCK SPEEDS: a settled block's characters over the

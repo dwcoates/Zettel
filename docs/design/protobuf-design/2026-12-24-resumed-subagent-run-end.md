@@ -73,7 +73,7 @@ since it names a call that launched no agent.
   A run that ends before it does, with the sidecar down or behind, has its terminal
   answered unplaced and dropped, at ERROR in both logs. The row then stays live until the
   next `StartSession` records it as LOST. The store would have to keep the terminal and
-  file it once the card lands (`modules/app/zettel/org/todo.md`).
+  file it once the card lands (`modules/app/zettel/docs/todo.md`).
 
 ## What an old and a new build do together
 

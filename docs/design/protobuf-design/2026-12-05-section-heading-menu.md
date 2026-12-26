@@ -1,7 +1,7 @@
 # The section heading's menu (stage 9 of the sidebar spaces plan)
 
 Open, Recently Merged and Backlog become mutually exclusive under one
-heading whose menu picks the one shown (`docs/PLAN-sidebar-spaces-and-leads.md`:
+heading whose menu picks the one shown (`docs/archive/PLAN-sidebar-spaces-and-leads.md`:
 A6, A14, A17, B24, B25; section 4, "Section heading"). Designed autonomously.
 
 ## Assumptions

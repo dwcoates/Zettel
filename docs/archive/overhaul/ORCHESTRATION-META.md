@@ -17,7 +17,7 @@ survive compaction. It joins the post-compaction mandatory-reload set.
   publishers), and the by-endpoint sequence diagrams (meta rule 5) are
   UNSTARTED.
 - ORCHESTRATOR PROMPT DOCS opened (2026-08-28) at
-  docs/overhaul/prompts/ — TEAMLEAD.md (shared by all five) and
+  docs/archive/overhaul/prompts/ — TEAMLEAD.md (shared by all five) and
   PROJECTLEAD.md; running tallies per rule 22. The client-facing walk LANDED
   (2026-08-28): Connect server + publishers DISCRETIONARY (daemon.md
   12) and the never-miss-never-end-stale subscription invariant (13).
@@ -35,7 +35,7 @@ survive compaction. It joins the post-compaction mandatory-reload set.
   digest-only.
 - FINAL-AUDIT TRIAGE COMPLETE (2026-08-29): all 144 findings from the
   seven coverage audits were walked and ruled with the user
-  (docs/protobuf-design/final-audit/TRIAGE-RULINGS.md is the ledger);
+  (docs/design/protobuf-design/final-audit/TRIAGE-RULINGS.md is the ledger);
   every DOC ruling is LANDED in the six system docs and both prompt
   docs; the proto comments were swept of planning-doc/skill pointers
   (build green). OWED: the ~17 sanctioned contract increments listed in
@@ -113,7 +113,7 @@ survive compaction. It joins the post-compaction mandatory-reload set.
   config dir + ports transcripts itself). The create-time selection gap DISSOLVED by
   ruling: the account is DETERMINED (repo-under-root), never selected —
   landed as an invariant. Two webapp audit reports parked in
-  docs/protobuf-design/ for webapp planning.
+  docs/design/protobuf-design/ for webapp planning.
 - STANDING INSTRUCTIONS: STOP just before invoking /cross-system-fanout
   — the user gates that invocation personally; digests regenerate when
   the record grows; nothing lands without explicit approval.
@@ -225,7 +225,7 @@ survive compaction. It joins the post-compaction mandatory-reload set.
     mandate.
 
 16. DIGESTS. The canonical design record stays intact and authoritative;
-    per-system DIGEST documents (docs/protobuf-design/digests/) are
+    per-system DIGEST documents (docs/design/protobuf-design/digests/) are
     DERIVED extracts, each headed with its generation SHA and "the
     record wins on any conflict"; they are regenerated (or appended)
     whenever the record gains entries, and the bootstrap points at
@@ -276,7 +276,7 @@ survive compaction. It joins the post-compaction mandatory-reload set.
       definitionally not-the-design; rulings later move items out.
     - SUBAGENT REPORTS GET A DURABLE HOME. A report whose findings are
       not fully ruled in the same conversation is saved verbatim under
-      docs/overhaul/reports/, and the OPEN items cite it — the
+      docs/archive/overhaul/reports/, and the OPEN items cite it — the
       evidence outlives the transcript even when the summary is lossy.
     - PARKING IS A WRITE, NOT A NOTE. Suspending any walk or triage
       REQUIRES flushing its complete remaining state — every unruled
@@ -293,7 +293,7 @@ survive compaction. It joins the post-compaction mandatory-reload set.
     rule-8 automatic-recording obligation.
 
 23. NO PLANNING-DOC POINTERS IN THE CONTRACT. Proto comments and
-    docs/protobuf-design files never direct the reader to planning
+    docs/design/protobuf-design files never direct the reader to planning
     documents or skills; they may only suggest real source or proto
     files. (The 2026-08-29 sweep enforced this retroactively; every
     future landing obeys it.)

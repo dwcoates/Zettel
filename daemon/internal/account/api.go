@@ -3,7 +3,7 @@
 //
 // Routing is BY PATH and resolved AT CREATE TIME, with the no-inheritance
 // asymmetry: a parent merely under $MULTI_REPO_ROOT has chosen nothing. See
-// docs/overhaul/daemon.md decision 3, "ACCOUNT SELECTION (MULTI_REPO_ROOT)".
+// docs/archive/overhaul/daemon.md decision 3, "ACCOUNT SELECTION (MULTI_REPO_ROOT)".
 //
 // INVARIANT — THE PATH IS THE ONLY INPUT THIS PACKAGE TAKES. ConfigDirFor has
 // no override parameter and inherits nothing from a parent workspace, so a

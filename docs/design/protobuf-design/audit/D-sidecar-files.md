@@ -9,7 +9,7 @@ Sources cited:
 - `agent-shim/claude/shim-sidecar/internal/convert/{journal,detached}.go`
 - `agent-shim/claude/shim-sidecar/main.go`, `owner.go`, `internal/stale/stale.go`
 - `proto/src/conversation/v1/{detached_work,workflow,agent,agent_activity}.proto`
-- `docs/protobuf-design/figma-to-idl-redesign.md` (the "record")
+- `docs/design/protobuf-design/figma-to-idl-redesign.md` (the "record")
 
 ---
 

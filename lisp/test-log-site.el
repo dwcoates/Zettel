@@ -2,7 +2,7 @@
 
 ;;; Commentary:
 
-;; WHAT THIS GUARDS: that every log call is a site (logging-contract.md "Log
+;; WHAT THIS GUARDS: that every log call is a site (docs/developer/logging-contract.md "Log
 ;; sites") -- its key derived exactly as the Go reference derives it, its
 ;; template rendered from its named values, every malformed call refused at
 ;; macroexpansion, its function found the same whether its file is loaded

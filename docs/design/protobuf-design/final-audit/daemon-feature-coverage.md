@@ -1,6 +1,6 @@
-# Daemon feature-coverage audit — `docs/overhaul/daemon.md` vs. the existing daemon
+# Daemon feature-coverage audit — `docs/archive/overhaul/daemon.md` vs. the existing daemon
 
-METHOD. `docs/overhaul/daemon.md` was read in full. The existing daemon
+METHOD. `docs/archive/overhaul/daemon.md` was read in full. The existing daemon
 (`daemon/cmd/**`, all 38 packages under `daemon/internal/**`, ~106k non-test
 lines) was swept in five clusters. Each behavior-bearing feature was checked
 against the plan for accounting of ANY kind — a prescribed port, a

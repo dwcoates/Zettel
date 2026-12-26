@@ -54,7 +54,7 @@ CREATE TABLE merge_queue_subscriptions (
 // refuses a row without a detail it knows, and both builds serve the store
 // across a handover. 4 is that build's "deploys", the level whose notices are
 // closest to what every subscription is now told. Dropping the column is a
-// breaking layout step, left until no running build reads it (org/todo.md).
+// breaking layout step, left until no running build reads it (docs/todo.md).
 const legacyMergeQueueDetail = 4
 
 // SubscribeMergeQueue records SUB, standing in for the subscription its

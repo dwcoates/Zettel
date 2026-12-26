@@ -1054,7 +1054,7 @@ export function createFeedController(
   /**
    * See FeedController.applyResumed.
    *
-   * A REATTACH RESUMES, IT NEVER REDRAWS (docs/protobuf-design/feed-resume.md).
+   * A REATTACH RESUMES, IT NEVER REDRAWS (docs/design/protobuf-design/feed-resume.md).
    * Each row the answer carries goes through `upsert`, which draws nothing for
    * a row equal to the one held, so even a daemon that sent every row again
    * could not redraw an unchanged one; and the daemon sends only rows whose

@@ -79,7 +79,7 @@ not "stop".
    rule, submitting stages, retry countdown/restored; prompt queue: acts are
    held entries, FIFO, judge-ahead, coalescing, verdict split; detached-work
    claims/waiting watch; auto-collapse visibility rule); webapp `AGENTS.md`;
-   one line per landed fix in `docs/REMEDIATION-CHANGELOG.md` (combined
+   one line per landed fix in `docs/operations/REMEDIATION-CHANGELOG.md` (combined
    model, compaction-failed clearing, cold-gate flash, composer height,
    toggle style, item centering, expanded ceiling, footer percent gradient,
    token-heat stamp, visible-only collapse, liveness fix, held-queue fix,

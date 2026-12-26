@@ -12,7 +12,7 @@ import (
 const DeployedVersionName = "zettel_deployed_version_info"
 
 // deployedVersion is the version the daemon last resolved for its checkout,
-// exposed as DeployedVersionName (docs/METRICS-JUDGEMENT-CALLS.md, call 3).
+// exposed as DeployedVersionName (docs/decisions/METRICS-JUDGEMENT-CALLS.md, call 3).
 // It is resolved off every hot path, by deployedversion.Loop, and only read
 // here, so a scrape runs no git.
 type deployedVersion struct {

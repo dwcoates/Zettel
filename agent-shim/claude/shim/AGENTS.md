@@ -12,7 +12,7 @@ Agent SDK.
 | `store.v1` | the shim **WRITES** and **READS** it | `proto/src/store/v1/` |
 | `conversation.v1` | the shim **PRODUCES** it into the store | `proto/src/conversation/v1/` |
 | the Claude Agent SDK | the shim **DRIVES** it | `node_modules/@anthropic-ai/claude-agent-sdk/sdk.d.ts` |
-| the vendor's files | the shim's transcript backup **READS** them; `--fake` **WRITES** them | `docs/overhaul/shim.md`, mock section |
+| the vendor's files | the shim's transcript backup **READS** them; `--fake` **WRITES** them | `docs/archive/overhaul/shim.md`, mock section |
 | the kernel locks | the shim **HOLDS** them; the daemon **PROBES** them | `$ZETTEL_HOME/run/` (`$ZETTEL_LOCK_DIR`) |
 
 Everything the shim says on the wire is one of the first three. Nothing
@@ -687,7 +687,7 @@ at build time and is not a vendor import site.
   `src/log.ts`.
 - Every `warn` call is immediately preceded by `// warn: a defect because …`
   or `// warn: a decision because …`; ESLint rejects a warning without one.
-- The full contract is `logging-contract.md`.
+- The full contract is `docs/developer/logging-contract.md`.
 
 Read shim records and harvest run windows through `../../../bin/logs.sh`; the
 full path, rotation, attribution, and level-switch table is in
@@ -789,7 +789,7 @@ way a refusal does.
 
 ## Pages are the store's; openings say only WHICH entries
 
-Owner ruling (`docs/protobuf-design/feed-paging-on-demand.md`, changes 1–2):
+Owner ruling (`docs/design/protobuf-design/feed-paging-on-demand.md`, changes 1–2):
 ONE page size for the whole stack, owned by the STORE (`db.PageSize`, 50) and
 stated nowhere else. `page_size` is retired on `WatchAgent`, `StartTurn` and
 on both store verbs; the shim holds no page budget of its own.
@@ -831,7 +831,7 @@ re-open from the last served pointer never carries a line at or below it that
 was updated or retired while no watch stood. The store's write mark
 (store.v1 `StoreWriteMark`) covers every write, and `store/reader.ts` resumes a
 cut tail by it (`reopenCutTail`). The design and its refusals are
-`docs/protobuf-design/feed-watch-write-mark.md`.
+`docs/design/protobuf-design/feed-watch-write-mark.md`.
 
 - The mark the tail holds is the open's, then the last one a frame stated. A
   frame that states none moves none: the store replays what was missed in place
@@ -1266,7 +1266,7 @@ so a stale shim can let a RUNNING session go (`DetachSession`,
 `src/engine/detach.ts`) and a fresh one take it up (`StartSession`'s `attach`
 source). The procedure across the daemon and the reasons for the design are
 `docs/developer/shim-lifecycle.md`, "A stale shim is replaced under its running
-work", and `docs/protobuf-design/shim-detach-attach.md`. What a change to the
+work", and `docs/design/protobuf-design/shim-detach-attach.md`. What a change to the
 engine must keep:
 
 - **STATE THE ENGINE KEEPS ABOUT A SESSION IS IN THE CARRY**
@@ -1454,7 +1454,7 @@ forever, and the run's announcement stayed open in the record.
 ## A shell run's detachment is CLAIMED for the sidecar (2026-09-30)
 
 `convert/detached.ts` (`shellRunClaimEntry`); design record
-`docs/protobuf-design/footer-activity-tiers.md`, landed change 4.
+`docs/design/protobuf-design/footer-activity-tiers.md`, landed change 4.
 
 - **EVERY DETACHMENT FACT THE TASK STREAM STATES FOR A SHELL WRITES A CLAIM**
   (`store.v1.EntryBatch.shell_run_claims`): `task_started` in the background,
@@ -1727,7 +1727,7 @@ every shim-authored prompt shares, `src/engine/shim-prompt.ts`).
   `outcome` = `waiting`, `resumed`, `not_resumed`, `abandoned` or `gave_up`
   (ERROR).
 - **Visible on the session stream, and only there** (visibility only,
-  `docs/protobuf-design/footer-activity-tiers.md`, landed change 2).
+  `docs/design/protobuf-design/footer-activity-tiers.md`, landed change 2).
   `NetworkResume`'s injected `emit` states the WHOLE waiting set as
   `SessionUpdate.network_resume_waits` on every change, and one
   `network_resume_outcome` (resumed, gave_up, abandoned with its reason) per
@@ -2001,7 +2001,7 @@ serves one on every entry it hands out.
   traced at debug; the proto defines that as "the serving side states no
   places", which the consumer orders by its own receipt.
 - **A PAGE CARRIES ITS TURN HEADS** (`heads`,
-  `docs/protobuf-design/complete-pages.md`). `toHistoryPage`
+  `docs/design/protobuf-design/complete-pages.md`). `toHistoryPage`
   (`store/reader.ts`) is the one place a store page (an open's
   `AgentSessionPage` or a `ReadAgentPageSuccess`) becomes a `HistoryPage`, and
   it converts each head's line with `toHistoryEntryAt` (`toHistoryTurnHead`),

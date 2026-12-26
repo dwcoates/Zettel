@@ -1,9 +1,9 @@
 # Resume file: bring realtest 9 home (written 2026-09-13 22:00, before a compaction)
 
-Read this first after compaction. Then read `docs/REMEDIATION-CHANGELOG.md`
-(regression watch), the tail of `docs/REALTEST-JUDGEMENT-CALLS.md` (every
+Read this first after compaction. Then read `docs/operations/REMEDIATION-CHANGELOG.md`
+(regression watch), the tail of `docs/decisions/REALTEST-JUDGEMENT-CALLS.md` (every
 ruling of 2026-09-13), `docs/REALTEST-PLAN.md` "Status", and
-`docs/FOOTER-TOPOLOGY-AUDIT.md`.
+`docs/archive/FOOTER-TOPOLOGY-AUDIT.md`.
 
 ## Standing orders in force
 

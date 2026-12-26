@@ -128,7 +128,7 @@ func TargetPath(root, program string) string {
 // when a counter went down, and a new process often counts as much as the old
 // one by its first scrape: a handover's successor that booted once and started
 // 17 workspaces read as no boot and a counter dropping from 18 to 17, which no
-// query counts (docs/METRICS-JUDGEMENT-CALLS.md, call 12). Two processes cannot
+// query counts (docs/decisions/METRICS-JUDGEMENT-CALLS.md, call 12). Two processes cannot
 // share a run: one pid is never live twice at the same nanosecond.
 var Run = fmt.Sprintf("%d-%d", os.Getpid(), time.Now().UnixNano())
 

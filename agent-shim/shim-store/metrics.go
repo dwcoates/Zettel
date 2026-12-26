@@ -19,7 +19,7 @@ import (
 )
 
 // openMetricsSurface opens and advertises the store's ALWAYS-ON metrics
-// surface under root (docs/PLAN-runtime-metrics.md), every decision recorded
+// surface under root (docs/archive/PLAN-runtime-metrics.md), every decision recorded
 // as store.metrics (metrics.OpenService). A configured surface that cannot
 // open is a boot error. It serves the sizes of the database at dbPath
 // (metrics.NewDBFiles, db="events").

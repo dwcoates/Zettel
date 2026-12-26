@@ -4,7 +4,7 @@
 // It holds in-memory accumulation per workspace and publishes only COMPLETE
 // rows. Page walks are per READER (per open connection), never persisted:
 // a fresh or re-attached webview lands at the tail and pages back. See
-// ARCHITECTURE.md "resolvers" and docs/overhaul/daemon.md "Resolvers and push
+// ARCHITECTURE.md "resolvers" and docs/archive/overhaul/daemon.md "Resolvers and push
 // duties".
 package feed
 

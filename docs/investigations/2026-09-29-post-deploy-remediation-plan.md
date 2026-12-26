@@ -36,7 +36,7 @@ WAIT for the owner's go-ahead before starting.
 - Standing rules still apply: atomic commits, unit tests for every change and
   every error path, canonical logging, structural fixes over probabilistic
   ones, consolidation sweep before landing, changelog lines in
-  `docs/REMEDIATION-CHANGELOG.md`.
+  `docs/operations/REMEDIATION-CHANGELOG.md`.
 
 ## The items
 

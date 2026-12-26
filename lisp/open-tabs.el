@@ -3,7 +3,7 @@
 ;;; Commentary:
 
 ;; THE EDITOR ASKS, THE DAEMON OPENS, THE EDITOR SHOWS (owner rulings
-;; 2026-10-12, docs/protobuf-design/open-tabs.md).  A workspace's tab is
+;; 2026-10-12, docs/design/protobuf-design/open-tabs.md).  A workspace's tab is
 ;; drawn only once the daemon has answered it `opened': its session served
 ;; by Zettel's services and, when this Emacs loads a web page for it,
 ;; that page drawn.  This file is the editor's half:

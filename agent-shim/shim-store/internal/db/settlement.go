@@ -19,7 +19,7 @@ import (
 // memory. A restarted sidecar resumes each file at its committed cursor, past
 // the terminator it already converted, so it re-tracked a finished run from its
 // quiet file and later concluded it LOST — and that LOST terminal superseded
-// the real one (2026-09-30, docs/protobuf-design/run-settlements.md). The
+// the real one (2026-09-30, docs/design/protobuf-design/run-settlements.md). The
 // settle is durable in exactly one place, the run's `detached_work` row, so
 // that is what answers.
 //

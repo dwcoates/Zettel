@@ -45,4 +45,4 @@ One increment: `frontend.v1.RosterMergeQueueHeadMerging.step`.
 
 - Nothing else is obviated by this change. `frontend.v1.RosterMergeQueueHeadWaiting.queued_at_ms`
   was already read by no consumer before this change; it is recorded in
-  `org/todo.md` rather than retired here.
+  `docs/todo.md` rather than retired here.

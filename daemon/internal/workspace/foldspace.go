@@ -22,7 +22,7 @@ const (
 // FoldSpace records whether the space workspace LEAD leads is folded (its
 // children fold), then republishes the roster: the sidebar hides the rows the
 // fold covers and the Emacs tab bar folds their tabs, both off the one pushed
-// fold. EVERY KIND OF SPACE FOLDS HERE (docs/PLAN-sidebar-spaces-and-leads.md,
+// fold. EVERY KIND OF SPACE FOLDS HERE (docs/archive/PLAN-sidebar-spaces-and-leads.md,
 // B1): a repository's, a subsection's, the one-shots', the merge queue's and
 // a parent workspace's children. COLLAPSING HIDES THE SPACE'S OPEN
 // WORKSPACES and stands down the sessions of those it does not spare

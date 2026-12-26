@@ -1109,7 +1109,7 @@ actually pins IT."
 
 ;;;; ---- Audit-2 additions (R-SUITE-2) ----
 ;;
-;; Findings 6-16 of docs/overhaul/reports/elisp-suite-audit-2.md.  Kept in
+;; Findings 6-16 of docs/archive/overhaul/reports/elisp-suite-audit-2.md.  Kept in
 ;; their own section so they merge cleanly beside concurrent edits above.
 
 (declare-function zettel-workspace-host-stream "host")
@@ -1508,7 +1508,7 @@ nothing here leaks into another scenario."
 
 ;;;; ---- Audit-3 additions (R-SUITE-3) ----
 ;;
-;; Findings 18-32 of docs/overhaul/reports/elisp-suite-audit-3.md.  Kept in
+;; Findings 18-32 of docs/archive/overhaul/reports/elisp-suite-audit-3.md.  Kept in
 ;; their own section so they merge cleanly beside concurrent edits above.
 ;;
 ;; Finding #30 ("`transferring_away' naming an address DIFFERENT from the

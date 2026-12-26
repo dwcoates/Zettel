@@ -6,7 +6,7 @@
  * WHY. Zettel is run by more than one person, so no file in it may name
  * the person who wrote it: not their home directory, not their account
  * emails, not their name. Per-user values are configuration (see the Setup
- * section of docs/USER-GUIDE.md), and recordings are scrubbed by the capture
+ * section of docs/user/USER-GUIDE.md), and recordings are scrubbed by the capture
  * tooling. This check is what keeps a value from creeping back in.
  *
  * WHAT IS LOOKED FOR. The values the capture scrub uses, with the same
@@ -244,7 +244,7 @@ function main(argv, env) {
     process.stderr.write(
       `[check-personal-values] ${found.length} personal value(s) under ${root}:\n` +
         found.map((f) => `  ${f}\n`).join("") +
-        "[check-personal-values] make the value configuration (docs/USER-GUIDE.md, Setup), or for a recording run " +
+        "[check-personal-values] make the value configuration (docs/user/USER-GUIDE.md, Setup), or for a recording run " +
         "agent-shim/claude/shim/scripts/capture/scrub-recordings.mjs over it\n",
     );
     return 1;

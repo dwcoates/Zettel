@@ -190,7 +190,7 @@ Work uninterrupted, no questions, in-session (no implementation subagents).
     make recovery the structural end of the line. Tests for each.
 5. Docs: `AGENTS.md` footer section matches what is built (four tiers, shared
    salient kinds, 80% rule, submitting stages); prompt-queue act handling;
-   one line per landed fix in `docs/REMEDIATION-CHANGELOG.md` (combined model,
+   one line per landed fix in `docs/operations/REMEDIATION-CHANGELOG.md` (combined model,
    compaction-failed clearing, cold-gate flash, composer height, toggle style,
    item centering, expanded ceiling, footer percent gradient, liveness fix,
    held-queue fix).

@@ -820,7 +820,7 @@ func (v *verbs) validateCreate(log dlog.Logger, spec CreateSpec) error {
 	}
 	// THE SUBAGENT FORK WAITS ON THE SHIM: the vendor forks a session by its
 	// id, and whether it can fork a subagent's side transcript is unverified
-	// (docs/protobuf-design/2026-11-26-children-replace-async-merges.vetting.md,
+	// (docs/design/protobuf-design/2026-11-26-children-replace-async-merges.vetting.md,
 	// item 1). Until the shim forks one, the create fails here rather than
 	// fork the spawner's own conversation in its place.
 	if spec.ForkSubagent != "" {

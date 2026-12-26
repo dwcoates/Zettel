@@ -1,7 +1,7 @@
 // Command zettel-resources is the Resource Manager service: a singleton
 // the platform's service manager keeps running, like the persistent-wifi
 // service. It owns Zettel's resource measures and sweeps
-// (docs/protobuf-design/resource-manager.md): the process collector and its
+// (docs/design/protobuf-design/resource-manager.md): the process collector and its
 // restart windows (internal/procmetrics), the web-content sampler
 // (internal/webfootprint), the daily storage sweep (internal/storagesweep)
 // and the daily landed-worktree reaper (internal/worktreereap). It serves

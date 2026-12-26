@@ -231,7 +231,7 @@ would otherwise reason out, and hands it facts, not questions:
 
 ## Implementation stages (contract landed 2026-11-14; every stage built 2026-11-14, deviations in the contract record's implementation notes)
 
-The contract is in `docs/protobuf-design/2026-11-14-deploy-intake.md` and
+The contract is in `docs/design/protobuf-design/2026-11-14-deploy-intake.md` and
 the `.proto` files. Every stage below lands with the rest, on one branch:
 the live daemon reads the doom repository's `deploy_mediator` config until
 the daemon that understands `deploy_checks` is deployed with it.

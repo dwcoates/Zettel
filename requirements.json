@@ -544,7 +544,7 @@
       "profile": "run",
       "optional": true,
       "name": "MULTI_REPO_ROOT",
-      "doc": "docs/USER-GUIDE.md#setup"
+      "doc": "docs/user/USER-GUIDE.md#setup"
     },
     {
       "id": "multi-repo-config-dir",
@@ -553,7 +553,7 @@
       "profile": "run",
       "optional": true,
       "name": "MULTI_REPO_CONFIG_DIR",
-      "doc": "docs/USER-GUIDE.md#setup"
+      "doc": "docs/user/USER-GUIDE.md#setup"
     },
     {
       "id": "chesscom",
@@ -562,7 +562,7 @@
       "profile": "run",
       "optional": true,
       "name": "ZETTEL_CHESSCOM",
-      "doc": "docs/USER-GUIDE.md#setup"
+      "doc": "docs/user/USER-GUIDE.md#setup"
     },
     {
       "id": "slack",
@@ -571,7 +571,7 @@
       "profile": "run",
       "optional": true,
       "name": "ZETTEL_SLACK",
-      "doc": "docs/USER-GUIDE.md#setup"
+      "doc": "docs/user/USER-GUIDE.md#setup"
     },
     {
       "id": "workspace-prefix",
@@ -580,7 +580,7 @@
       "profile": "run",
       "optional": true,
       "name": "AGENT_WORKSPACE_PREFIX",
-      "doc": "docs/USER-GUIDE.md#setup"
+      "doc": "docs/user/USER-GUIDE.md#setup"
     },
     {
       "id": "github-owners",
@@ -589,7 +589,7 @@
       "profile": "run",
       "optional": true,
       "name": "ZETTEL_GITHUB_OWNERS",
-      "doc": "docs/USER-GUIDE.md#setup"
+      "doc": "docs/user/USER-GUIDE.md#setup"
     },
     {
       "id": "slack-teams",
@@ -598,7 +598,7 @@
       "profile": "run",
       "optional": true,
       "name": "ZETTEL_SLACK_TEAMS",
-      "doc": "docs/USER-GUIDE.md#setup"
+      "doc": "docs/user/USER-GUIDE.md#setup"
     },
     {
       "id": "persistent-wifi-hotspot",
@@ -607,7 +607,7 @@
       "profile": "run",
       "optional": true,
       "name": "ZETTEL_PERSISTENT_WIFI_HOTSPOT",
-      "doc": "docs/USER-GUIDE.md#setup"
+      "doc": "docs/user/USER-GUIDE.md#setup"
     },
     {
       "id": "persistent-wifi-pause-warp",
@@ -616,7 +616,7 @@
       "profile": "run",
       "optional": true,
       "name": "ZETTEL_PERSISTENT_WIFI_PAUSE_WARP",
-      "doc": "docs/USER-GUIDE.md#setup"
+      "doc": "docs/user/USER-GUIDE.md#setup"
     },
     {
       "id": "skill-zettel-profile",

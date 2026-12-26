@@ -553,7 +553,7 @@ func coldChoiceName(answer *zettelv1.AnswerColdGateRequest) string {
 // noteColdGateReopenFailed records the failed re-open as the workspace's OWN
 // fault, which is what puts its line on the footer.
 //
-// GROUNDED (docs/FOOTER-TOPOLOGY-AUDIT.md section 4): ResumeCold never called
+// GROUNDED (docs/archive/FOOTER-TOPOLOGY-AUDIT.md section 4): ResumeCold never called
 // noteStartFailed, so unlike an ordinary bring-up death this raised no fault,
 // no start-failed line and no dead link. The gate stayed standing, the strip
 // kept saying the session was parked, and the user's answer did nothing —

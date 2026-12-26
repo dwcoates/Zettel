@@ -1,7 +1,7 @@
 /**
  * section-heading — THE ONE SECTION HEADING (owner rulings A6, A14 and B25,
- * `docs/PLAN-sidebar-spaces-and-leads.md`, section 4 "Section heading";
- * `docs/protobuf-design/2026-12-05-section-heading-menu.md`).
+ * `docs/archive/PLAN-sidebar-spaces-and-leads.md`, section 4 "Section heading";
+ * `docs/design/protobuf-design/2026-12-05-section-heading-menu.md`).
  *
  * Open, Recently Merged and Backlog are mutually exclusive: the rail draws
  * only the section `WorkspaceRoster.section_menu.shown` names, where the Open

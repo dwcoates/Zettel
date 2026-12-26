@@ -1,6 +1,6 @@
 # Runtime metrics reporting contract
 
-The always-on metrics (`docs/PLAN-runtime-metrics.md`) need measurements that
+The always-on metrics (`docs/archive/PLAN-runtime-metrics.md`) need measurements that
 only Emacs, the webapp and the shim can take: how long a workspace switch
 took until the page showed it, how long a page took to boot, how long the
 vendor took to answer, how many bytes went to the vendor. VictoriaMetrics
@@ -126,7 +126,7 @@ owner's delegation.
     whole.
   - The shim counts vendor bytes in memory at its HTTP layer, never through
     kernel network-statistics sockets
-    (`docs/protobuf-design/drop-vendor-traffic.md`).
+    (`docs/design/protobuf-design/drop-vendor-traffic.md`).
 
 ### 3. Prompt echo is not reported yet (superseded by entry 8)
 
@@ -154,8 +154,8 @@ owner's delegation.
 - What would set it: either a byte-counting proxy in the shim that the child
   is pointed at (`HTTPS_PROXY`), which puts a new mechanism on the vendor
   path of every session, or per-process kernel network statistics, which are
-  ruled out by `docs/protobuf-design/drop-vendor-traffic.md`. Choosing the
-  proxy is the owner's call (`docs/METRICS-JUDGEMENT-CALLS.md`, call 6).
+  ruled out by `docs/design/protobuf-design/drop-vendor-traffic.md`. Choosing the
+  proxy is the owner's call (`docs/decisions/METRICS-JUDGEMENT-CALLS.md`, call 6).
 - Correction kept visible: entry 2 above stated the shim counts vendor bytes
   "in memory at its HTTP layer". That rested on a name-tier reading of
   "shim drives the vendor" and was wrong; the code shows the child process
@@ -188,7 +188,7 @@ owner's delegation.
   already carries the switch from Emacs to the page.
 - Correction kept visible: entry 1's consequences named an Emacs encoder
   in `lisp/rpc.el`; none is needed until Emacs measures a latency itself
-  (`docs/METRICS-JUDGEMENT-CALLS.md`, call 8).
+  (`docs/decisions/METRICS-JUDGEMENT-CALLS.md`, call 8).
 
 ### 7. The shim measures its own event loop and heap
 
@@ -220,7 +220,7 @@ owner's delegation.
   - `zettel.v1.SubmitPromptRequest` gains `optional int64
     submitted_at_unix_ms`, which Emacs sets on a person's send and leaves
     unset on a retry. It is the send command's start
-    (`docs/protobuf-design/prompt-stage-timing.md`, entry 1).
+    (`docs/design/protobuf-design/prompt-stage-timing.md`, entry 1).
   - `zettel.v1.WatchWebWorkspaceResponse` gains the push arm
     `prompt_echo = 4`, carrying `zettel.v1.WebWorkspacePromptEcho` (the
     minted `conversation.v1.TurnId` and the submit instant).
@@ -240,7 +240,7 @@ owner's delegation.
   the running turn are drawn by the acceptance mirror before `SubmitPrompt`
   answers; a held prompt's row draws when it is delivered later, so its time
   to draw is the hold, not the echo. Its card's draw is a latency of its own
-  (`docs/protobuf-design/prompt-stage-timing.md`, entry 2).
+  (`docs/design/protobuf-design/prompt-stage-timing.md`, entry 2).
 - The page pairs the push and its row's first draw in either order, because
   they travel different streams; both waits are bounded.
 - Decided under the owner's delegation; additive, so no consumer breaks.
@@ -251,7 +251,7 @@ owner's delegation.
   - `zettel.v1.ReportLatenciesRequest` gains `repeated ReportedEditorStartup editor_startup = 2`.
   - `zettel.v1.ReportedEditorStartup` carries a milestone (`EditorStartupMilestone`: init, daemon linked, first tab, all tabs), how the editor came to a daemon (a `oneof` of spawned and running), and the seconds since the editor process started.
   - The daemon records each milestone as the `editor_start` restart: the milestone is the phase and the daemon arm is the cause.
-- Why: the owner asked for solid visibility into every area of startup (2026-10-20), and Emacs's own launch, from its process start until every tab is open, had no metric (`docs/METRICS-JUDGEMENT-CALLS.md`, call 9 recorded it as not timed).
+- Why: the owner asked for solid visibility into every area of startup (2026-10-20), and Emacs's own launch, from its process start until every tab is open, had no metric (`docs/decisions/METRICS-JUDGEMENT-CALLS.md`, call 9 recorded it as not timed).
 - Why milestones from the process start and not step durations: the editor's startup is one timeline from launch, and the user's question is "how long until I can work", which is the cumulative time. The daemon's boot phases take the same shape for the same reason.
 - Why the milestone is an enum and the daemon is a `oneof`: the milestone is a closed set of moments that no sibling field depends on, while how the editor came to a daemon is a condition of the startup, which this project's design principles model as a `oneof`.
 - Why it rides `ReportLatencies` rather than a new RPC: the batch already has the acknowledgment and resend-with-the-next-batch semantics a report needs to survive a daemon handover mid-startup, and a second endpoint would be a second copy of that protocol.
@@ -308,7 +308,7 @@ owner's delegation.
   - `zettel.v1.EditorStartupMilestone` gains `EMACS_STARTED = 5`, `CONFIGURED = 6`, `ZETTEL_LOADED = 7` and `FIRST_PAGE = 8`.
   - `zettel.v1.ReportLatenciesRequest` gains `EditorStartupTimeline editor_startup_timeline = 6`: the editor's pid, when the kernel started it, and the milestones, each counted from that start. `repeated ReportedEditorStartup editor_startup = 2` is retired with `reserved`.
   - The host-to-page protocol (webapp `host/protocol.ts`, not a protobuf) gains `paintAwaited`, which Emacs sends the page the startup landed on once it is drawn and shown, and its answer `painted`, which carries the instant.
-- Why the process and not only longer seconds: the milestones are instants of the wall clock, and only the kernel can say whether that clock held since the process started. The daemon needs the pid to ask it and the start to compare with. A start that slept or was set through is recorded not at all (`docs/METRICS-JUDGEMENT-CALLS.md`, call 20).
+- Why the process and not only longer seconds: the milestones are instants of the wall clock, and only the kernel can say whether that clock held since the process started. The daemon needs the pid to ask it and the start to compare with. A start that slept or was set through is recorded not at all (`docs/decisions/METRICS-JUDGEMENT-CALLS.md`, call 20).
 - Why one message around the milestones: one batch comes from one Emacs, so one process stands for all of it, and milestones without a process cannot be sent.
 - Why not the pid of the `WatchDaemon` stream (decision 10): a report is kept and sent again across a handover, and may reach a daemon before the stream does.
 - Why a new field and not the process beside the old one: the old field's seconds count from a later instant, so the same field would mean two things. A daemon from before the new milestones would also refuse the whole batch for a milestone it does not know. With a field of its own, each side passes over the other's and records the rest of the batch.

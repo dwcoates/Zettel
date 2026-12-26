@@ -1,4 +1,4 @@
-# Elisp — instructions deliberately NOT carried into docs/overhaul/elisp.md
+# Elisp — instructions deliberately NOT carried into docs/archive/overhaul/elisp.md
 
 Final-audit triage, 2026-08-29. The big removals ARE noted in elisp.md's
 removals slates (rename, codex, explain-config, readiness/SLO, debug

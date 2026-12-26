@@ -118,7 +118,7 @@
 - Check performance on every span, from the `/zettel-metrics` skill.
   - Compare the build that served the span with the one before it: user-facing latencies, CPU and memory per runtime, and the tests' CPU by landing (`zettel_test_cpu_seconds`).
   - A regression is a finding like any other. Its evidence is the metrics store's numbers, quoted, and it names no log site.
-- A record that needs judgement is noted in `docs/LEAD-NOTES.md`, which both leads share. A child lands the note with its fix.
+- A record that needs judgement is noted in `docs/operations/LEAD-NOTES.md`, which both leads share. A child lands the note with its fix.
 - A kind of record that is a fault outside Zettel, or a one-off the user's own action causes, is recorded with `zettel merge-queue check ignore`, which both leads share.
 
 ### Decide the span with one command

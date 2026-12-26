@@ -40,7 +40,7 @@ extension Logger {
     /// Logs one record at `level`. THE TEMPLATE IS A STRING LITERAL (a
     /// `StaticString` accepts nothing else): its `{name}` placeholders are
     /// filled from `context`, which keeps every value as a field too
-    /// (logging-contract.md "Log sites"). The record's site is keyed by the
+    /// (docs/developer/logging-contract.md "Log sites"). The record's site is keyed by the
     /// calling file's module-qualified name and function.
     public func log(_ level: LogLevel, _ operation: String, _ template: StaticString, _ context: LogContext = [:],
                     file: StaticString = #fileID, function: StaticString = #function) {

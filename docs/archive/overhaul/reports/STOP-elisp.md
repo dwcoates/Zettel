@@ -4,7 +4,7 @@ Branch `overhaul/elisp`; STOP tip is the commit that adds this file (its parent
 05c49d574 is the last code/ledger commit). Zero agent worktrees under
 ~/.config/doom-overhaul/elisp-agents; no agents running; nothing queued for
 dispatch (parked per the user's pause directive). The live ledger is
-docs/overhaul/elisp-fanout.md §0c (every ruling of this session is recorded
+docs/archive/overhaul/elisp-fanout.md §0c (every ruling of this session is recorded
 there in dispatch order); §17 carries the dead-code lists; the audit records are
 reports/elisp-suite-audit-{1,2,3}.md.
 

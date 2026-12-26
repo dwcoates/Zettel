@@ -3,7 +3,7 @@ package mergeapi
 // This file is a deploy's VERSION INCREMENT
 // (zettel.v1.MergeWorkspaceVersionIncrement): the check that a request
 // carries its changelog line exactly where it must, and the annotated version
-// tag the landing creates (docs/protobuf-design/merge-version-increment.md).
+// tag the landing creates (docs/design/protobuf-design/merge-version-increment.md).
 // The landing decides which part moves (semver.PartFor).
 //
 // THE VERSION IS COMPUTED WHEN THE MERGE LANDS, from the highest version tag

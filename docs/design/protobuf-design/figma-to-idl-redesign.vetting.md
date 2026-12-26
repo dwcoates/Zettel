@@ -83,7 +83,7 @@ meaningless without the first.
    and it is the one that cannot be done by reading our own protos.
 
 **Status.** RUN (2026-08-22/24), results persisted at
-`docs/protobuf-design/audit/` — five reports (A: SDK stream messages, B:
+`docs/design/protobuf-design/audit/` — five reports (A: SDK stream messages, B:
 per-tool I/O types, C: real JSONL corpus 641k records, D: sidecar file
 sources, E: control surface), each a per-field forward/reverse
 classification. FINDINGS NOT YET JUDGED: the unsupported/non-static lists

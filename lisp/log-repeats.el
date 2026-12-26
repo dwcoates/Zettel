@@ -3,7 +3,7 @@
 ;;; Commentary:
 
 ;; A record that says what one written less than a minute ago said tells a
-;; reader nothing but that it happened again (logging-contract.md "Repeated
+;; reader nothing but that it happened again (docs/developer/logging-contract.md "Repeated
 ;; records").  core.el's log writer asks this file whether a record repeats one
 ;; it wrote, before it builds the record at all, and is handed each COUNT to
 ;; write when one is due.  `proto/vocab/log-repeats.json' holds this writer and

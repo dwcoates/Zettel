@@ -1,4 +1,4 @@
-# Webapp — instructions deliberately NOT carried into docs/overhaul/webapp.md
+# Webapp — instructions deliberately NOT carried into docs/archive/overhaul/webapp.md
 
 Final-audit triage, 2026-08-29. The removals ARE noted in webapp.md's
 2026-08-29 slate (chess widget, host hooks, search, nav, copy chords,

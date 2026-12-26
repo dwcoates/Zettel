@@ -1,4 +1,4 @@
-# Daemon — instructions deliberately NOT carried into docs/overhaul/daemon.md
+# Daemon — instructions deliberately NOT carried into docs/archive/overhaul/daemon.md
 
 Final-audit triage, 2026-08-29. Each item below existed in the old daemon
 (or was proposed by an auditor) and was ruled NOT to become a prescription.

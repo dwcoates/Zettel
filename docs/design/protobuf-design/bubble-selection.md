@@ -8,7 +8,7 @@
 > and `RET` on it, stand as designed below.
 
 This rebuilds the feature first designed in
-`docs/protobuf-design/response-search.md` (branch `response-search`). Read that
+`docs/design/protobuf-design/response-search.md` (branch `response-search`). Read that
 record for the owner's rulings and the reasoning behind them. While that
 branch was in progress, `master` landed its own redesign of the same contract:
 `zettel.v1.SelectFeedRow` replaced `zettel.v1.SelectResponse`, and

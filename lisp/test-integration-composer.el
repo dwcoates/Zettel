@@ -1234,7 +1234,7 @@ the editor situation that caused it."
                         (expand-file-name zettel-workspace-itest-composer--dir))))))))
 ;;;; ---- Audit-2 additions (R-SUITE-2) ----
 ;;
-;; Findings 32-38 of docs/overhaul/reports/elisp-suite-audit-2.md.  Kept in
+;; Findings 32-38 of docs/archive/overhaul/reports/elisp-suite-audit-2.md.  Kept in
 ;; their own section so they merge cleanly beside concurrent edits above.
 
 (declare-function zettel-workspace-link-connect "daemon-link")
@@ -1548,7 +1548,7 @@ prompt the user deliberately deferred to its own turn."
 
 ;;;; ---- Audit-3 additions (R-SUITE-3) ----
 ;;
-;; Findings 43-51 of docs/overhaul/reports/elisp-suite-audit-3.md.  Kept in
+;; Findings 43-51 of docs/archive/overhaul/reports/elisp-suite-audit-3.md.  Kept in
 ;; their own section so they merge cleanly beside concurrent edits above.
 
 (declare-function zettel-workspace-link-successor "daemon-link" ())

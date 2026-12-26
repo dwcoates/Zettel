@@ -37,7 +37,7 @@ func TestTheDefaultSourcesAreTheDesignDocsEleven(t *testing.T) {
 
 	// Assert
 	if n != 11 {
-		t.Fatalf("len(DefaultSources) = %d, want the 11 sources docs/protobuf-design/news-digest.md names", n)
+		t.Fatalf("len(DefaultSources) = %d, want the 11 sources docs/design/protobuf-design/news-digest.md names", n)
 	}
 }
 

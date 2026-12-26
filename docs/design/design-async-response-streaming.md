@@ -302,7 +302,7 @@ already 90% the same code, both built on `Fold` (`:605-619`).
 
 ### 2.2 Retention: why this does not evict the ring
 
-The existing constraint stands (`design-watcher-bubble-expansion.md` §5.1): the WS replay ring is
+The existing constraint stands (`docs/design/design-watcher-bubble-expansion.md` §5.1): the WS replay ring is
 a fixed 4096 frames, so no high-frequency stream may enter it. The `async-source` frame is
 **one frame per spawn** — it is a descriptor, not a stream. Bulk content keeps today's split:
 `task-output-delta` for shells (coalesced + 64 KB-budgeted, `tailer.go:33-38`), and the poll

@@ -23,7 +23,7 @@ import (
 	"zettel/daemon/internal/restarttiming"
 )
 
-// THE VENDOR-START RETRY RUN (docs/protobuf-design/vendor-start-resilience.md,
+// THE VENDOR-START RETRY RUN (docs/design/protobuf-design/vendor-start-resilience.md,
 // landed change 2; owner rulings 1-5).
 //
 // THE SHIM LABELS, THE DAEMON LOOPS. A StartSession refusal carries the shim's

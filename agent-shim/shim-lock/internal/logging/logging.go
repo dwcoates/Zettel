@@ -12,7 +12,7 @@
 // message, and a flat context map — so a shim-lock record joins against the
 // daemon's, the store's and the sidecar's by the same keys.
 //
-// EVERY RECORD NAMES ITS SITE (logging-contract.md "Log sites"): the key of
+// EVERY RECORD NAMES ITS SITE (docs/developer/logging-contract.md "Log sites"): the key of
 // the log call that wrote it (logsite.Key over Runtime, the function the call
 // is written in and its template) and the template itself, right after the
 // message.

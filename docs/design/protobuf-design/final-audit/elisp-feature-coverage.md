@@ -1,6 +1,6 @@
-# Elisp feature-coverage audit — `docs/overhaul/elisp.md`
+# Elisp feature-coverage audit — `docs/archive/overhaul/elisp.md`
 
-Method: read `docs/overhaul/elisp.md` in full, then enumerated the user-facing
+Method: read `docs/archive/overhaul/elisp.md` in full, then enumerated the user-facing
 feature surface of `lisp/*.el` (47k lines, 56 sources, ~152 interactive
 commands, the `SPC o` / `SPC j` / `SPC TAB` / chord keymaps, the tab-bar,
 the sidebar, notifications, and the workspace lifecycle). Each feature was
@@ -11,7 +11,7 @@ A FINDING is a real, currently-shipping user-facing feature with **no**
 accounting of either kind.
 
 Contract evidence is cited from `proto/src/` (the plan names the protos as
-authoritative); no design-record or `docs/protobuf-design/` material outside
+authoritative); no design-record or `docs/design/protobuf-design/` material outside
 this file was consulted.
 
 ---

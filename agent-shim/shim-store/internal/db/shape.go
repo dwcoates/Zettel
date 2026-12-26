@@ -9,7 +9,7 @@ import (
 )
 
 // shape.go — the residue shape catalog (owner ruling 2026-09-13,
-// docs/REALTEST-JUDGEMENT-CALLS.md "the unmodelled-line shape catalog").
+// docs/decisions/REALTEST-JUDGEMENT-CALLS.md "the unmodelled-line shape catalog").
 //
 // A residue line a producer no longer persists takes its bytes out of the store
 // with it, and with them the only evidence the vendor emits that line at all.

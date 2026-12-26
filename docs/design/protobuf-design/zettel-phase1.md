@@ -3,7 +3,7 @@
 The owner wants Zettel to also be a general knowledge tool: a chat, in the
 style of claude.ai, whose questions and answers land in a knowledge graph
 (zettel). Phase 1 gets chats working locally in Emacs and its xwidget webapp.
-The planning record is `docs/knowledge-graph/PLAN.md`; this file records the
+The planning record is `docs/plans/knowledge-graph/PLAN.md`; this file records the
 contract decisions. The owner delegated every contract decision on 2026-10-24
 ("implement everything, contracts included"), so every entry below is the
 implementer's call, recorded with its reasoning.
@@ -84,7 +84,7 @@ too, because every query the shim opens is built from it.
 ### 3. `frontend.v1.ChatView` (`chat.proto`)
 
 What: the chat page's component, designed figma→idl from the agreed mock
-(`docs/knowledge-graph/chat-mock.html`); the layout drawing is in the file
+(`docs/plans/knowledge-graph/chat-mock.html`); the layout drawing is in the file
 header. `ChatView` is `empty` or `conversation`; a conversation is the shown
 path's exchanges (root first, one per node) and an optional pending question.
 

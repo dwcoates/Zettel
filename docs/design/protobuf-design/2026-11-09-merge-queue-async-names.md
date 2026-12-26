@@ -23,7 +23,7 @@ This change ran as a one-shot workspace with contract changes pre-approved by th
 
 - What: `frontend.v1.RosterMergeQueueSubject.workspace` stays the requester, and `reveal` stays the head row of that merge's bubble on the requester's root feed.
 - Why: the merge workspace is hidden until it needs the user. Selecting it from the queue would reveal it for good. The requester's feed already draws this very merge's bubble, so the click lands on the merge named, not just on its requester.
-- Consequences: the queue controls that address a merge by `workspace` (move, move-to, evict) still resolve the requester. That gap is recorded in `org/todo.md`.
+- Consequences: the queue controls that address a merge by `workspace` (move, move-to, evict) still resolve the requester. That gap is recorded in `docs/todo.md`.
 
 ### 3. `frontend.v1.RosterMergeQueueHead.stages` states that a waiting rebase can precede the queue stage
 

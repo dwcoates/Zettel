@@ -14,7 +14,7 @@ var logCalls = scan.Calls(2, 0, 1, "Log", "LogVerbose")
 // fails on each fault scan.Check finds: a template that does not parse, a
 // placeholder its call's own context literal does not hold, two calls of one
 // function writing one template, two sites sharing a key
-// (logging-contract.md "Log sites").
+// (docs/developer/logging-contract.md "Log sites").
 func TestEveryLogSiteIsSound(t *testing.T) {
 	// Arrange
 	spec := scan.Spec{Runtime: logging.Runtime, Module: "zettel/shim-claude-sidecar", Root: ".", Calls: logCalls}

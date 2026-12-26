@@ -2,7 +2,7 @@
  * The real query's OPTIONS are the contract; the factory itself needs the live
  * SDK and is therefore unreachable from a hermetic suite (the vendor guard
  * throws). Every option asserted here is load-bearing per
- * docs/overhaul/shim.md.
+ * docs/archive/overhaul/shim.md.
  */
 import { mkdtempSync, writeFileSync, writeSync } from "node:fs";
 import os from "node:os";

@@ -41,7 +41,7 @@ import (
 //
 // A SHELL CONCLUDED LOST KEEPS ITS WATCH, as a record read that is not live
 // work. LOST is "we stopped seeing it", and the run's true ending may replace it
-// later (docs/protobuf-design/run-settlements.md): the watch is the only way it
+// later (docs/design/protobuf-design/run-settlements.md): the watch is the only way it
 // reaches the views that drew LOST, and that ending reaps it (routeBashLocked).
 
 // liveItem is one detached item the shim has announced and not concluded.

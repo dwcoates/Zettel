@@ -2,7 +2,7 @@
 
 Use this playbook for historical ordering, branch outcomes, errors, and
 cross-runtime correlation. The normative persistence and schema contract is
-`../../../logging-contract.md`.
+`../../../docs/developer/logging-contract.md`.
 
 ## Canonical persistence
 

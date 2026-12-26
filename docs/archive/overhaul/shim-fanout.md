@@ -6,7 +6,7 @@ default; refine it in its own style; never dissolve a module or muddy an
 ownership line. Where it prescribes a mechanism (a file name, a key format, a
 retry shape) that is an implementation detail you may override with a note in
 your report. The protos under `proto/src/` are the authority over everything
-here; `docs/overhaul/shim.md` carries the contract context; COMMON rulings
+here; `docs/archive/overhaul/shim.md` carries the contract context; COMMON rulings
 R1–R14 apply.
 
 ## Module layout (src/), ownership, and seams
@@ -260,7 +260,7 @@ TS for shim/v1, store/v1, conversation/v1). Tests move with their modules.
 `src/log.ts` (the moved `uds/log.ts`) is the only API; every logical branch
 logs (warnings at `warn`, errors at `error`); records carry
 `zettel_session_id`/`claude_session_id` where known. The workspace sink
-is fd 3; the contract is `modules/app/zettel/logging-contract.md`.
+is fd 3; the contract is `modules/app/zettel/docs/developer/logging-contract.md`.
 
 ## The mocked vendor (fake/)
 
@@ -440,7 +440,7 @@ every UX or contract gap you surfaced instead of improvising.
 - NEXT: merge each landing (verify typecheck/test/build/smoke); run
   `npm run test:integration` (pretest builds); remediation dispatches at
   `opus-low` in hand-made worktrees `overhaul/shim-<slug>`; fresh fable
-  auditor (`subagent_type: "claude"`, `model: "fable"`) over docs/overhaul/
+  auditor (`subagent_type: "claude"`, `model: "fable"`) over docs/archive/overhaul/
   {shim,daemon,store,sidecar}.md vs test/integration; loop; landing 4 merge
   (retired context_budget_warning arm; daemon error arms); final report per
   COMMON.md (must include the R9 rule + evidence, the mock file layout, the
@@ -483,7 +483,7 @@ every UX or contract gap you surfaced instead of improvising.
   (GetLiveWork/OpenAgentSession/ReadAgentPage/WatchBashRun counts) for the
   detached todo; then every integration failure the first run surfaces.
 - LEDGER: fable auditor #1 `aa66e99f6df4f018c` running read-only over the
-  merged suite (04703c1c3) vs docs/overhaul specs; its critiques feed the
+  merged suite (04703c1c3) vs docs/archive/overhaul specs; its critiques feed the
   first remediation dispatch together with the first integration run.
 - REMEDIATION PRIORITY (project lead): FIRST (a) fold converter defect →
   SessionFault.converter_defect + degraded window on diagnostics, recovery
@@ -701,7 +701,7 @@ every UX or contract gap you surfaced instead of improvising.
   remediation #3 (opus-low, shim-agents/engine3) for the nine engine
   failures; fable auditor #2 (read-only, fresh) over 3dc64a89b.
 - LEDGER: auditor #2 returned 61 items over 3dc64a89b; triaged at
-  docs/overhaul/reports/shim-audit-2.md (accept all; dispositions on 32/57
+  docs/archive/overhaul/reports/shim-audit-2.md (accept all; dispositions on 32/57
   standing lever, 58 three declared-only terminals to mark, 59 label
   synthetic, 56 never invent a cut, 61 keep the bounded re-drain and fix its
   docstrings). Many are audit-1 carry-overs remediation #2 did not reach.

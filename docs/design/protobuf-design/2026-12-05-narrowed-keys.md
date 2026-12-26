@@ -2,7 +2,7 @@
 
 `M-<number>` reaches only the first nine numbered tabs. Stage 8 narrows the
 keys to a selected space, numbering its members from 1, so every member of
-it is reachable (`docs/PLAN-sidebar-spaces-and-leads.md`: B11, B12, B13, B21,
+it is reachable (`docs/archive/PLAN-sidebar-spaces-and-leads.md`: B11, B12, B13, B21,
 B24, B31, B36, A18). Designed autonomously; the contract's shape is the
 coordinator's call, delegated to this workspace.
 

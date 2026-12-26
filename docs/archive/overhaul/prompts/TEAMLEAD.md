@@ -79,18 +79,18 @@ Escalate — never guess through — anything that is:
 
 ## What you read
 
-- START by reading, fully: your system's document in docs/overhaul/
-  (docs/overhaul/<your-system>.md) — it carries your architecture
+- START by reading, fully: your system's document in docs/archive/overhaul/
+  (docs/archive/overhaul/<your-system>.md) — it carries your architecture
   prescriptions AND your contract context. The standing conventions
   are in THIS document; the proto comments carry the rest.
 - AVAILABLE AS NEEDED: the other systems' documents under
-  docs/overhaul/, and the protobuf files themselves under proto/src/ —
+  docs/archive/overhaul/, and the protobuf files themselves under proto/src/ —
   they are well documented and authoritative; read them as needed (they
   carry real context cost, so read selectively, not wholesale).
-- NEVER look inside docs/protobuf-design/ — that is the design-process
+- NEVER look inside docs/design/protobuf-design/ — that is the design-process
   directory, the PROJECT LEAD's context exclusively; it is enormous and
   full of material that does not apply to implementation. Your world is
-  docs/overhaul/ plus the code and proto directories.
+  docs/archive/overhaul/ plus the code and proto directories.
 
 ## Your implementation subagents
 
@@ -134,8 +134,8 @@ Escalate — never guess through — anything that is:
   production-code agents if you like.
 - THE ADVERSARIAL SUITE AUDIT: refine the integration suite through an
   adversarial agent loop. Dispatch a FRESH-CONTEXT fable agent, pointed
-  at `docs/overhaul/` — specifically your system's spec document
-  (`docs/overhaul/<service>.md`) and the spec documents of the services
+  at `docs/archive/overhaul/` — specifically your system's spec document
+  (`docs/archive/overhaul/<service>.md`) and the spec documents of the services
   that surface your system — and ask it to find holes in the suite
   relative to those specifications: behaviors specified but untested,
   edge cases the spec implies that no test exercises. Feed real critiques

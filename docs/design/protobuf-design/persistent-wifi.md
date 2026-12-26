@@ -110,7 +110,7 @@ quiet state, not the switch.
     recorded at WARN, exactly like a failed display step.
   - The write goes through the same `sudo -n pmset -a` helper as the power
     settings, so the sudoers grant needs `powermode 1` and `powermode 2` lines
-    (see the Setup section of `docs/USER-GUIDE.md`).
+    (see the Setup section of `docs/user/USER-GUIDE.md`).
   - The energy mode is written, never read back, so the standing does not
     carry it.
 
@@ -242,7 +242,7 @@ quiet state, not the switch.
     so a booting daemon's bounded wait covers the thaw alone; a daemon
     booting meanwhile reaches the same answer by state.
   - The sudoers grant gains `powermode 0`, since the mode restored may be
-    Automatic (`docs/USER-GUIDE.md`).
+    Automatic (`docs/user/USER-GUIDE.md`).
 
 ### 10a. Low Power Mode under a closed lid follows the power source (2026-11-14, comments only)
 
@@ -346,7 +346,7 @@ quiet state, not the switch.
     again from the installed helper.
   - A scan is bounded at 20s (one measured 3.9s, two back to back 7.8s). Each join is recorded at INFO
     with its duration, bounded at 30s until those records measure it
-    (`org/todo.md`).
+    (`docs/todo.md`).
   - Without the permission a scan names nothing: it is recorded once at
     ERROR, and only the hotspot is joined.
   - While on the hotspot with the lid closed, the helper scans every 15s; it

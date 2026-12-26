@@ -13,7 +13,7 @@ import (
 )
 
 // "IPO outlook": the best guess at when Anthropic and OpenAI go public, drawn
-// first in every digest (docs/protobuf-design/news-digest.md, Addendum).
+// first in every digest (docs/design/protobuf-design/news-digest.md, Addendum).
 const (
 	// IpoBrief is the prompts-directory brief the outlook call is composed
 	// from.

@@ -5,7 +5,7 @@ ends once it scrolls out of view, prompts can be selected like responses
 (`C-S-p` / `C-S-n`), `C-c C-RET` rolls the conversation back to just before
 the selected prompt (or the latest one, which is "cancel"), and `C-c M-RET`
 does the same and also restores files. The full agreed plan is
-`docs/PLAN-prompt-rollback.md`. The owner delegated every proto decision to
+`docs/archive/PLAN-prompt-rollback.md`. The owner delegated every proto decision to
 the lead for this change ("don't ask for protobuf approval"), so each entry
 below is the lead's decision, recorded with its reasoning.
 

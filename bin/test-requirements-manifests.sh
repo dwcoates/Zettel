@@ -103,7 +103,7 @@ test_every_value_the_user_supplies_has_a_guide_row() {
     | xargs -0 jq -r '.requirements[]? | select(.kind | IN("env", "freeze_apps", "hotspot_low_data")) | .name' | sort -u)"
   [ -n "$names" ] || { fail "no manifest names a value the user supplies: the kinds this test reads moved"; return; }
   while IFS= read -r name; do
-    grep -q "^| \`$name\` |" "$MODULE/docs/USER-GUIDE.md" || missing="$missing $name"
+    grep -q "^| \`$name\` |" "$MODULE/docs/user/USER-GUIDE.md" || missing="$missing $name"
   done <<<"$names"
   if [ -z "$missing" ]; then pass "every value the user supplies has a row in the guide's Setup table"; else fail "values with no Setup row in the user guide:$missing"; fi
 }

@@ -15,7 +15,7 @@
  * against these files, which means they must be written exactly where the real
  * binary writes them, in the real line shapes. Every shape here is copied from
  * `testdata/corpus`; where the corpus is silent the field is OMITTED rather
- * than invented (see `docs/overhaul/shim.md`'s mock section for the list).
+ * than invented (see `docs/archive/overhaul/shim.md`'s mock section for the list).
  *
  * # The three trees
  *

@@ -1,7 +1,7 @@
 /**
  * engine/measurements.ts — the shim's performance counters for the daemon's
- * always-on metrics (docs/PLAN-runtime-metrics.md,
- * docs/protobuf-design/runtime-metrics.md).
+ * always-on metrics (docs/archive/PLAN-runtime-metrics.md,
+ * docs/design/protobuf-design/runtime-metrics.md).
  *
  * WHAT IS MEASURED HERE: what only the shim can see (proto/vocab/latencies.json).
  * `vendor_first_output` is from the vendor taking a prompt into a turn (its
@@ -28,7 +28,7 @@
  *
  * VENDOR TRAFFIC IS NOT COUNTED. The vendor's HTTP is made by the agent SDK's
  * own child process, outside this one, so `vendorTraffic` is left unset
- * rather than reported as zero (docs/METRICS-JUDGEMENT-CALLS.md, call 6).
+ * rather than reported as zero (docs/decisions/METRICS-JUDGEMENT-CALLS.md, call 6).
  */
 import { create } from "@bufbuild/protobuf";
 import { bindLog } from "../log.js";

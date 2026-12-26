@@ -10,7 +10,7 @@ subagent dispatch to the opus-medium tier.
 Proto changes are the lead's to design. Load `/create-or-update-protobufs`
 for its conventions only once the owner says to start implementing, and skip
 its steps that ask the owner. Record each proto decision in a design record
-under `docs/protobuf-design/`.
+under `docs/design/protobuf-design/`.
 
 ## 1. Drop the vendor's rate-limit line from the footer
 
@@ -21,7 +21,7 @@ under `docs/protobuf-design/`.
   the owner ruled it covers this information.
 - The vendor's rate-limit events still feed the enduring usage figures; only
   the separate line goes.
-- Update `docs/protobuf-design/footer-activity-tiers.md` (the "Rate limiting
+- Update `docs/design/protobuf-design/footer-activity-tiers.md` (the "Rate limiting
   is salient" ruling is superseded), `AGENTS.md`, the e2e and webapp tests,
   and the changelog.
 
@@ -117,7 +117,7 @@ under `docs/protobuf-design/`.
 
 ## 5. User guide
 
-- Add `docs/USER-GUIDE.md`, starting with the controls in sections 2-4.
+- Add `docs/user/USER-GUIDE.md`, starting with the controls in sections 2-4.
 - Add a rule to `AGENTS.md`: any new or changed user
   control lands with a matching `USER-GUIDE.md` update. Existing features are
   not backfilled now.

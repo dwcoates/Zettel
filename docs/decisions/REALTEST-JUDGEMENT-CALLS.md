@@ -565,7 +565,7 @@ against the mock and asserts the uuid the VENDOR was handed names an
 | 2026-09-11 | Per-instance daemon workspace log generations hid the previous instance | A new instance appends to the current sink under the cap | Rotating to a new generation on every instance lost the previous instance's tail | Revert dlog change |
 | 2026-09-11 | Focus moved to Emacs on launch under `open -g` | The cause is inside our own module: webview pre-creation on link-up (lisp/webview-recovery.el → frontend.el) creates a native WebKit view, which macOS answers by activating Emacs regardless of `open -g`. The pre-creation drain parks while Emacs is known unfocused and resumes on the focus edge (commit 3db3d6271) | The mechanism is inferred from the code path and confirmed only by the rerun | Revert that commit |
 | 2026-09-11 | Heartbeat `owner-not-loaded` warns and `link-up-skipped ws=none` warn | The keys `:readiness-poll` and `:workspace-status-export` named arm functions from modules deleted in commit 79faac1c7, so the assertion could never be satisfied. The two keys were removed from the required-timer contract while the assertion and its warning were kept (commit 148e32948) | The assertion was checking for arm functions that no longer exist | Restore the keys only together with owners |
-| 2026-09-11 | logging-contract.md held two contradicting rules for a workspace sink (mint a new unique target on every restart vs append and rotate only at the cap) | Append governs all four daemon-owned workspace sinks including `shim.log`; the contract, `docs/LOGGING.md`, and `daemon/AGENTS.md` were updated (daemon commit c574bd5c8) | The two rules could not both be true, and `shim.log` needed the same append guarantee already settled for the others | Restore the per-restart minting rule in dlog and the docs |
+| 2026-09-11 | docs/developer/logging-contract.md held two contradicting rules for a workspace sink (mint a new unique target on every restart vs append and rotate only at the cap) | Append governs all four daemon-owned workspace sinks including `shim.log`; the contract, `docs/developer/LOGGING.md`, and `daemon/AGENTS.md` were updated (daemon commit c574bd5c8) | The two rules could not both be true, and `shim.log` needed the same append guarantee already settled for the others | Restore the per-restart minting rule in dlog and the docs |
 | 2026-09-11 | The reader could not see the orphan generations an earlier daemon instance left behind before that fix | `bin/logs.sh --workspace` now globs the sibling unique targets minted for the same workspace and runtime and merges their records into the stream (this branch) | Otherwise a workspace's history from before the append fix stayed invisible to every operator query | Revert |
 | 2026-09-11 | Whether auto-closing a workspace whose directory is gone bypasses the quiet close gate | Yes, a vanished directory can hold no undelivered intent (daemon commit bb9803cd7) | The quiet gate exists to protect undelivered intent, and a directory that no longer exists cannot be waiting on anything | Route the close through the gate |
 | 2026-09-11 | Where the missing-directory check runs | Boot reconciliation and the opening roster publish only, not the per-verb republish | The per-verb republish is the hot path, and paying one stat per workspace per verb there was not worth it | Add the stat to republishRegistry |
@@ -632,7 +632,7 @@ to the front of its priority band, so cycling right then left did not return the
 user where they started.
 
 **Why it is a judgement call.** A most-recently-used order is a defensible design
-someone might have wanted on purpose. Nothing states it: `docs/overhaul/daemon.md`
+someone might have wanted on purpose. Nothing states it: `docs/archive/overhaul/daemon.md`
 says the resolver orders by priority, and no doc or ruling mentions selection.
 The behavior was also invisible until the default-branch nesting fix made these
 rows top-level, so it had never been seen or ruled on.
@@ -1065,7 +1065,7 @@ automatically (`COLD_GATE_FLOOR_TOKENS = 120_000`, `coldGateAsks` is `>`).
 The `!cold-seed` scenario now states 180,000 tokens.
 RAISED AGAIN 2026-11-11 (owner): the floor is now 150,000 tokens (`COLD_GATE_FLOOR_TOKENS = 150_000`); the `!cold-seed` scenario states 180,000.
 Also ruled: hook attachments and total-token reminders are not stored
-(docs/STORE-VOLUME-PROPOSAL.md item 1, first two kinds).
+(docs/plans/STORE-VOLUME-PROPOSAL.md item 1, first two kinds).
 ## Sidebar chevron and detail panel, owner ruling 3 (2026-09-13)
 
 | Date | Question | Decision | Why | How to reverse |

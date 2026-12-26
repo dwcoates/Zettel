@@ -1,6 +1,6 @@
 # Spaces stages 3 and 4: one filing verb, and the leads consolidated
 
-Stages 3 and 4 of `docs/PLAN-sidebar-spaces-and-leads.md`. Stage 3 makes a
+Stages 3 and 4 of `docs/archive/PLAN-sidebar-spaces-and-leads.md`. Stage 3 makes a
 space addressable by its own name, and makes one verb, `workspace set WS
 -parent SPACE`, file, move and adopt a workspace. Stage 4 makes a
 repository's lead, which is today's main workspace, take on the production

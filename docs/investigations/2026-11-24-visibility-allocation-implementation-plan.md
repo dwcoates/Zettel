@@ -3,7 +3,7 @@
 Branch: `outline-subsection-visibility` (workspace `outline-subsection-visibility`).
 Companion records, read both first:
 
-- `docs/protobuf-design/2026-11-24-sidebar-visibility-and-allocation.md` (the
+- `docs/design/protobuf-design/2026-11-24-sidebar-visibility-and-allocation.md` (the
   design record; its "settled rules" section is partly SUPERSEDED by this plan
   where they differ: this plan is newer and wins).
 - `webapp/src/sidebar/AGENTS.md` (the harness home of these rules; update it

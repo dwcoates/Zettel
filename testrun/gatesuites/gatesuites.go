@@ -246,25 +246,25 @@ var suiteRules = []suiteRule{
 	// fail every merge's brief, so prompts/ selects the daemon suite.
 	{Kind: matchSubtree, Path: "prompts/", Suites: []string{"daemon", "e2e"}},
 
-	// DOCUMENTATION SELECTS NOTHING, but for the user guide. The module's docs/, plans/ and org/
-	// (the todo table of noticed deficiencies) hold prose, and so does every Markdown file at
-	// the module root -- except the metaprompts, whose committed text the shim's
-	// own suite reads back (test/metaprompt.test.ts). Markdown deeper in the
-	// tree belongs to its system's region above: a suite may read it (the
-	// shim's AGENTS.md, a testdata MANIFEST.md, a skill's SKILL.md).
+	// DOCUMENTATION SELECTS ONLY THE REPO SCANS, which hold the root's and
+	// docs/'s entries to their approved list (reposcans/layout_test.go), so a
+	// stray document fails its own landing. The module's docs/ holds prose, and
+	// so does every Markdown file at the module root -- except the metaprompts,
+	// whose committed text the shim's own suite reads back
+	// (test/metaprompt.test.ts). Markdown deeper in the tree belongs to its
+	// system's region above: a suite may read it (the shim's AGENTS.md, a
+	// testdata MANIFEST.md, a skill's SKILL.md).
 	// The user guide is the one page a check reads: every value a manifest says
 	// the user supplies has a row in its Setup table.
-	{Kind: matchExact, Path: "docs/USER-GUIDE.md", Suites: []string{manifestsHarness}},
-	{Kind: matchSubtree, Path: "docs/", Suites: []string{}},
-	{Kind: matchSubtree, Path: "plans/", Suites: []string{}},
-	{Kind: matchSubtree, Path: "org/", Suites: []string{}},
+	{Kind: matchExact, Path: "docs/user/USER-GUIDE.md", Suites: []string{manifestsHarness, repoScans}},
+	{Kind: matchSubtree, Path: "docs/", Suites: []string{repoScans}},
 	// input.el reads the metaprompt as it loads, and compiledModules loads every
 	// module.
 	{Kind: matchExact, Path: "metaprompt.md", Suites: []string{"shim", "sidecar", "e2e", compiledModules}},
 	// Every metaprompt the shim composes a session's metaprompt from, which its suite,
 	// the sidecar's and the e2e suites read back.
 	{Kind: matchDirFile, Path: "", Prefix: "metaprompt", Suffix: ".md", Suites: []string{"shim", "sidecar", "e2e"}},
-	{Kind: matchDirFile, Path: "", Suffix: ".md", Suites: []string{}},
+	{Kind: matchDirFile, Path: "", Suffix: ".md", Suites: []string{repoScans}},
 
 	// The module's elisp: every source and suite lives in lisp/, while the
 	// files a Doom configuration reads stand at the root and in doom/. `ert` carries Emacs's unit

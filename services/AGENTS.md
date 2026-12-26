@@ -149,7 +149,7 @@ passed; every other flag keeps its default.
   and `ZETTEL_PERSISTENT_WIFI_SOCKET` is the daemon's test-only socket
   override, deliberately not set. The service owns the lid and power-source
   watchers, the `pmset` settings, the display sleep, the application freeze
-  and the Wi-Fi failover (`docs/protobuf-design/persistent-wifi.md`, section
+  and the Wi-Fi failover (`docs/design/protobuf-design/persistent-wifi.md`, section
   15); the daemon passes the topbar's mode change through to it and follows
   its standing. The service is a command of the daemon's module
   (`daemon/cmd/zettel-wifi`), and its source stamp is its own package
@@ -169,7 +169,7 @@ passed; every other flag keeps its default.
   GitHub merge queues and workflow runs, and Slack threads, posts on GitHub
   and Slack itself, and reaches workspaces only through the daemon's
   `watcher.v1.WatcherHost`, which it dials at the address `daemon.addr`
-  names at each dial (`docs/protobuf-design/watcher.md`). Its definition
+  names at each dial (`docs/design/protobuf-design/watcher.md`). Its definition
   carries `PATH` through `env_passthrough` (it runs `gh` and `gns`). Once a
   daemon has withdrawn `daemon.addr` it waits for the next one
   (`daemonaddr.Mark`), and records the absence and the return once each; a call
@@ -190,7 +190,7 @@ passed; every other flag keeps its default.
   `ZETTEL_CHESSBOARD_SOCKET` is the daemon's test-only socket override,
   deliberately not set. The service builds the widget and `cee-webapp` from the
   explanation-engine checkout, starts `cee-webapp`, and keeps each feed chess
-  board's state (`docs/protobuf-design/chessboard.md`); the daemon passes the
+  board's state (`docs/design/protobuf-design/chessboard.md`); the daemon passes the
   feed's boards, the square clicks and the widget bundle through to it. It is a
   command of the daemon's module (`daemon/cmd/zettel-chessboard`) whose
   closure imports only `chessboard.v1`, and its source stamp is that closure
@@ -212,7 +212,7 @@ passed; every other flag keeps its default.
   test-only socket override, deliberately not set. The service owns the
   process collector and its restart windows, the web-content sampler, the
   storage sweep and the landed-worktree reaper
-  (`docs/protobuf-design/resource-manager.md`); the daemon passes
+  (`docs/design/protobuf-design/resource-manager.md`); the daemon passes
   `PruneStorage` and `ReapWorktrees` through to it and serves it one host verb.
   Its source stamp is its own package closure (`bin/lib-deploy-stamp.sh`).
   The reaper's `ZETTEL_WORKTREE_REAP_*` knobs are read from its
@@ -242,7 +242,7 @@ can move a production service off it.
 daemon's launcher passes (`zettel-workspace-daemon-metrics-root`): each service
 listens on an ephemeral loopback port and advertises it in
 `targets/<program>.json` under it, which VictoriaMetrics reads
-(`docs/PLAN-runtime-metrics.md`). Profiling (`--pprof`) stays opt-in and
+(`docs/archive/PLAN-runtime-metrics.md`). Profiling (`--pprof`) stays opt-in and
 separate.
 
 The store serves `store.v1` with Connect over that socket and has no health
@@ -251,7 +251,7 @@ judge store health.
 
 Dependencies: the built `agent-shim/shim-store/` and
 `agent-shim/claude/shim-sidecar/` binaries. The binding designs are
-`docs/overhaul/store.md` and `docs/overhaul/sidecar.md`.
+`docs/archive/overhaul/store.md` and `docs/archive/overhaul/sidecar.md`.
 
 ## An auxiliary service is isolated from the daemon
 

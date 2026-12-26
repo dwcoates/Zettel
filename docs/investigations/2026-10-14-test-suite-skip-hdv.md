@@ -43,7 +43,7 @@ KEYED suite whose exact inputs an earlier run passed whole, and says so:
 - **`testrun plan [--json]`** prints the decision without running anything,
   for the governor's `/run-tests`.
 - **The merge gate draws a reused suite.** `frontend.v1.FeedMergeTestSuite`
-  gained the `reused` arm (`docs/protobuf-design/2026-10-14-merge-test-suite-reused.md`).
+  gained the `reused` arm (`docs/design/protobuf-design/2026-10-14-merge-test-suite-reused.md`).
   - The Tests tab draws ✓ and "reused: passed <when> on <branch> <sha>".
   - The footer draws no edge (owner ruling).
 

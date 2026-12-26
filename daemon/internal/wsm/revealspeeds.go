@@ -9,7 +9,7 @@ import (
 	"zettel/daemon/internal/dlog"
 )
 
-// revealGapsDDL is the layout-27 addition (docs/protobuf-design/
+// revealGapsDDL is the layout-27 addition (docs/design/protobuf-design/
 // streaming-reveal-window.md): the rolling windows of gaps between consecutive
 // streamed FRAGMENTS, per model and per block kind.
 //
@@ -31,7 +31,7 @@ CREATE TABLE reveal_gaps (
 );
 `
 
-// revealBurstGapsDDL is the layout-30 addition (docs/protobuf-design/
+// revealBurstGapsDDL is the layout-30 addition (docs/design/protobuf-design/
 // streaming-reveal-window.md): the rolling windows of gaps from one streamed
 // BURST's start to the next's, per model and per block kind, that the daemon
 // averaged into the reveal window of the build before layout 31.
@@ -57,7 +57,7 @@ CREATE TABLE reveal_burst_gaps (
 );
 `
 
-// revealBlockSpeedsDDL is the layout-31 addition (docs/protobuf-design/
+// revealBlockSpeedsDDL is the layout-31 addition (docs/design/protobuf-design/
 // learned-rate-reveal.md): the rolling windows of settled blocks' arrival
 // speeds, in chars/sec, per model and per block kind, whose low percentiles
 // the daemon serves as frontend.v1.FeedResponseRevealPace (internal/revealpace).

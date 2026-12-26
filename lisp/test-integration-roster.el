@@ -1433,7 +1433,7 @@ arm's own mark once it stops (owner ruling, 2026-10-13)."
 
 ;;;; ---- Audit-2 additions (R-SUITE-2) ----
 ;;
-;; Findings 17-23 of docs/overhaul/reports/elisp-suite-audit-2.md.  Kept in
+;; Findings 17-23 of docs/archive/overhaul/reports/elisp-suite-audit-2.md.  Kept in
 ;; their own section so they merge cleanly beside concurrent edits above.
 
 (declare-function zettel-workspace-wire-decode-watch-workspace-roster-response "wire-roster")

@@ -748,7 +748,7 @@ are the owner's.
 `CreateWorkspaceError.cause` gains `one_shot_policy_missing = 12`, carrying
 `repository_root`, `policy_dir` and the repeated `missing_files`.
 
-USER-RULED, 2026-09-12 (`docs/REALTEST-JUDGEMENT-CALLS.md`, "one-shot policy is
+USER-RULED, 2026-09-12 (`docs/decisions/REALTEST-JUDGEMENT-CALLS.md`, "one-shot policy is
 the repository's"): a repository defines its one-shot policy through files in
 its tree, this module's `prompts/` corpus is the policy of exactly one
 repository, and a repository with no such config does NOT inherit it. The
@@ -765,7 +765,7 @@ no policy source at all, versus a hole in the one there is.
 `CreateWorkspaceError.cause` gains `naming_failed = 13`, carrying `model`,
 `cause`, `attempts` and `answer`.
 
-USER-RULED, 2026-09-12 (`docs/REALTEST-JUDGEMENT-CALLS.md`, "the workspace
+USER-RULED, 2026-09-12 (`docs/decisions/REALTEST-JUDGEMENT-CALLS.md`, "the workspace
 name is a headless haiku call"): every dynamically created workspace whose
 client supplied no name is named by a headless Haiku call the daemon makes
 inside `Create`, and the word-truncation path (`workspace.Slug`) is DELETED
@@ -812,7 +812,7 @@ deleted. `CreateWorkspaceError.cause` loses `finish_required` (tag 3) and
 `finish_not_one_shot` (tag 4), both reserved, and their two empty messages go
 with them.
 
-USER-RULED, 2026-09-12 (`docs/REALTEST-JUDGEMENT-CALLS.md`, "Owner rulings:
+USER-RULED, 2026-09-12 (`docs/decisions/REALTEST-JUDGEMENT-CALLS.md`, "Owner rulings:
 dynamic creation design questions"): THERE IS NO "OPEN PR" OPTION AND NO FINISH
 CHOICE AT ALL. A repository states, in one canonical plain-English file, what
 is to be done on completion; the daemon concatenates it to the one-shot's
@@ -850,7 +850,7 @@ prompts — is now asserted directly on `items`.
 `TopbarView` gains `TopbarHibernated hibernated = 11`, and the new message
 `TopbarHibernated { int64 since_ms = 1; }`.
 
-USER-RULED, 2026-09-13 (`docs/REALTEST-JUDGEMENT-CALLS.md`, "Owner rulings,
+USER-RULED, 2026-09-13 (`docs/decisions/REALTEST-JUDGEMENT-CALLS.md`, "Owner rulings,
 second batch", item 1): while a workspace is hibernated the topbar is still
 published, as ONE topbar-level state rather than per-cell arms. When the field
 is set the session-scoped elements — model selector, permission-mode picker,
@@ -904,7 +904,7 @@ key_structure = 3; bytes first_example = 4; int64 seen_ms = 5; }`. A new unary
 limit, bool include_example}`, success `repeated ResidueShapeRow`, the standard
 two-arm failure).
 
-USER-RULED, 2026-09-13 (docs/REALTEST-JUDGEMENT-CALLS.md, "Owner ruling: the
+USER-RULED, 2026-09-13 (docs/decisions/REALTEST-JUDGEMENT-CALLS.md, "Owner ruling: the
 unmodelled-line shape catalog"). A residue line the sidecar no longer persists
 takes its bytes out of the store, and with them the only evidence that the
 vendor emits that line at all. The catalog keeps ONE ROW PER DISTINCT RECURSIVE
@@ -942,7 +942,7 @@ root's login flow afterwards, exactly as the logged-out cell's own click does.
 
 ## Landing — topbar fixed schema, and the vendor's title (2026-09-13)
 
-USER-RULED (docs/REALTEST-JUDGEMENT-CALLS.md, "Owner rulings: the topbar's
+USER-RULED (docs/decisions/REALTEST-JUDGEMENT-CALLS.md, "Owner rulings: the topbar's
 fixed schema and the vendor's title").
 
 ### `frontend.v1` — THE TOPBAR SCHEMA AND ORGANIZATION ARE FIXED
@@ -975,7 +975,7 @@ Claude-Session: https://claude.ai/code/session_01GEXRT62v8zC9WXtBtZBjp4
 ## Landing — every daemon fault kind reaches the footer (2026-09-13)
 
 USER-RULED (owner, evening batch of 2026-09-13,
-`docs/REALTEST-JUDGEMENT-CALLS.md`): every daemon fault kind reaches the
+`docs/decisions/REALTEST-JUDGEMENT-CALLS.md`): every daemon fault kind reaches the
 footer; proto additions and modest changes are pre-approved for it; reuse an
 existing status where one fits; substatuses are buckets forming an onto
 relation over the activity values; status is most general, substatus less,
@@ -1009,7 +1009,7 @@ activity least.
   { string detail = 1; }`) — the failed re-open is a REFUSAL with an arm, not
   the bare Connect internal the webapp words as "the daemon could not be
   reached" about a daemon that answered
-  (`docs/FOOTER-TOPOLOGY-AUDIT.md` section 4, rows N1 4 and N1 5).
+  (`docs/archive/FOOTER-TOPOLOGY-AUDIT.md` section 4, rows N1 4 and N1 5).
 
 Claude-Session: https://claude.ai/code/session_01GEXRT62v8zC9WXtBtZBjp4
 

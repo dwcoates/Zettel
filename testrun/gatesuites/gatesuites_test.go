@@ -139,9 +139,9 @@ func TestSelectNarrowsByBlastRadius(t *testing.T) {
 			want:  []string{"shim", "sidecar", "e2e"},
 		},
 		{
-			name:  "other Markdown at the module root selects nothing",
+			name:  "other Markdown at the module root selects the repo scans alone",
 			paths: []string{"README.md"},
-			want:  []string{},
+			want:  []string{"repo-scans"},
 		},
 		{
 			name:  "documentation beside a daemon change adds nothing to the daemon's selection",
@@ -446,6 +446,32 @@ func TestSelectABinScriptSelectsEveryHarness(t *testing.T) {
 	}
 }
 
+// TestProseSelectsTheRepoScansAlone covers the documents and root Markdown:
+// the scan of the root's and docs/'s entries must run when one is added.
+func TestProseSelectsTheRepoScansAlone(t *testing.T) {
+	tests := []struct {
+		name  string
+		paths []string
+	}{
+		{name: "a document", paths: []string{"docs/a-plan.md"}},
+		{name: "a stray document directory", paths: []string{"docs/plans-of-mine/a.md"}},
+		{name: "the todo table", paths: []string{"docs/todo.md"}},
+		{name: "Markdown at the module root", paths: []string{"AGENTS.md"}},
+		{name: "a stray root document", paths: []string{"NOTES.md"}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Act.
+			got := Select(tc.paths)
+
+			// Assert.
+			if got.Full || !slices.Equal(got.Suites, []string{"repo-scans"}) {
+				t.Fatalf("%v selected %v (full=%v), want repo-scans alone", tc.paths, got.Suites, got.Full)
+			}
+		})
+	}
+}
+
 // TestSelectSelectsNothing covers every change that runs no suite.
 func TestSelectSelectsNothing(t *testing.T) {
 	tests := []struct {
@@ -453,10 +479,6 @@ func TestSelectSelectsNothing(t *testing.T) {
 		paths []string
 	}{
 		{name: "an empty diff", paths: nil},
-		{name: "the module's docs", paths: []string{"docs/a-plan.md"}},
-		{name: "the module's plans", paths: []string{"plans/lazy-tail-first-replay-plan.md"}},
-		{name: "the module's todo table", paths: []string{"org/todo.md"}},
-		{name: "Markdown at the module root", paths: []string{"AGENTS.md"}},
 		{name: "the license", paths: []string{"LICENSE"}},
 		{name: "git's attributes", paths: []string{".gitattributes"}},
 		{name: "the workflows GitHub runs", paths: []string{".github/workflows/install.yml"}},
@@ -480,10 +502,10 @@ func TestSelectSelectsNothing(t *testing.T) {
 // names the paths that select nothing.
 func TestSelectNamesWhyNothingRuns(t *testing.T) {
 	// Act.
-	got := Select([]string{"docs/a-plan.md"})
+	got := Select([]string{"LICENSE"})
 
 	// Assert.
-	if !strings.Contains(got.Reason, "docs/a-plan.md") || !strings.Contains(got.Reason, "select no suite") {
+	if !strings.Contains(got.Reason, "LICENSE") || !strings.Contains(got.Reason, "select no suite") {
 		t.Fatalf("reason = %q, want the path and why it selects nothing", got.Reason)
 	}
 }

@@ -1,7 +1,7 @@
 # Deferred-item gaps in the overhaul plans
 
-Audit scope: `docs/protobuf-design/figma-to-idl-redesign.deferred.md` (the
-deferred metadocument) read against EVERY document under `docs/overhaul/`
+Audit scope: `docs/design/protobuf-design/figma-to-idl-redesign.deferred.md` (the
+deferred metadocument) read against EVERY document under `docs/archive/overhaul/`
 (README, ORCHESTRATION-META, daemon, shim, sidecar, store, elisp, webapp,
 prompts/PROJECTLEAD, prompts/TEAMLEAD, reports/merge-variants-2026-08-27),
 with the frozen contract under `proto/src/` consulted to settle whether a
@@ -9,7 +9,7 @@ producer exists.
 
 Two questions asked of every deferred item: (1) does an overhaul plan
 promise or depend on it; (2) does its absence leave a flow that silently
-needs it. Deliberate absence acknowledged anywhere in docs/overhaul is
+needs it. Deliberate absence acknowledged anywhere in docs/archive/overhaul is
 treated as fine and appears in the checked-and-clear list at the end.
 
 ---
@@ -85,7 +85,7 @@ depth}`. Per-item labels, nesting depth and window share are exactly
 USAGE-11's `memoryFiles[]` / `mcpTools[]` / `percentage` — the parked half.
 
 The flat category list can populate ONE section with depth 0 rows and no
-shares. Nothing in docs/overhaul says the panel is meant to draw only that,
+shares. Nothing in docs/archive/overhaul says the panel is meant to draw only that,
 so the webapp teamlead will build a tree renderer the daemon can never fill,
 and the daemon teamlead will either invent a heading or escalate a
 "prescription gap" that is really a deliberate deferral nobody told it about.
@@ -186,9 +186,9 @@ addresses:
 DEFERRED ITEM: all of them, structurally.
 
 OVERHAUL TEXT IMPLICATED:
-- `prompts/TEAMLEAD.md` — "**NEVER look inside `docs/protobuf-design/`** —
+- `prompts/TEAMLEAD.md` — "**NEVER look inside `docs/design/protobuf-design/`** —
   that is the design-process directory, the PROJECT LEAD's context
-  exclusively … Your world is `docs/overhaul/` plus the code and proto
+  exclusively … Your world is `docs/archive/overhaul/` plus the code and proto
   directories." All five teamleads receive this, and relay it downward.
 - `prompts/TEAMLEAD.md` — "THE PROTOBUF COMMENTS ARE RICH DOCUMENTATION …
   More information is available there whenever you need it."
@@ -207,7 +207,7 @@ target is off-limits, gets "this was deliberately removed" with no way to
 learn WHAT was removed or WHY. Under the standing "surface any concern around
 unexpected or undefined UX — missing protobuf fields … rather than improvise"
 rule, every retired tag becomes an escalation the project lead must answer
-from a document only it may read. No `docs/overhaul/` document restates the
+from a document only it may read. No `docs/archive/overhaul/` document restates the
 deferred inventory.
 
 ---
@@ -217,20 +217,20 @@ deferred inventory.
 DEFERRED ITEM: all of them, structurally (companion to finding 5).
 
 OVERHAUL TEXT IMPLICATED — `prompts/PROJECTLEAD.md`:
-"`docs/protobuf-design/` EXISTS and is YOURS ALONE to access — but it is
+"`docs/design/protobuf-design/` EXISTS and is YOURS ALONE to access — but it is
 HISTORICAL: the design-era record, registers and digests. It is NOT
-necessarily a source of truth — where it conflicts with `docs/overhaul` or
-the protos, the `docs/overhaul` version settles it. **Do not routinely read
+necessarily a source of truth — where it conflicts with `docs/archive/overhaul` or
+the protos, the `docs/archive/overhaul` version settles it. **Do not routinely read
 it**; be aware it exists and consult a specific file only when a specific
 question genuinely demands the history."
 
 THE CONTRADICTION: the deferred metadocument is not history and is not
 superseded — it is the live, forward-looking inventory of what deliberately
 does not exist, and it is the ONLY place several of those decisions are
-recorded (`docs/overhaul/` restates none of them). The instruction's
+recorded (`docs/archive/overhaul/` restates none of them). The instruction's
 conflict-resolution rule actively inverts the truth for findings 1-4: in each
-of those, `docs/overhaul/` promises a capability the deferral parked, and the
-lead is told docs/overhaul wins.
+of those, `docs/archive/overhaul/` promises a capability the deferral parked, and the
+lead is told docs/archive/overhaul wins.
 
 The one place the lead is pointed back at the directory is webapp-specific
 and narrow: "audit reports in the historical directory enumerate known gaps
@@ -271,7 +271,7 @@ consequence of a deferral.
 ## Checked and clear
 
 Each below was chased to the contract and found either sourced, deliberately
-absent with the absence acknowledged in `docs/overhaul/`, or genuinely
+absent with the absence acknowledged in `docs/archive/overhaul/`, or genuinely
 independent of the deferred item.
 
 - **CTRL-6 (rate-limit push, overage story)** — `FooterStatusActivityRateLimited`

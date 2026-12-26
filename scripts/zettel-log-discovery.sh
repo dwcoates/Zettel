@@ -69,7 +69,7 @@ replaced with spaces so a row is always exactly one line.
                 before_message  after_message
                 Rows follow the selected stream in chronological order.
 
-A count of repeated records (logging-contract.md "Repeated records") is left
+A count of repeated records (docs/developer/logging-contract.md "Repeated records") is left
 out of every performance verb: it is stamped when it was written, not when
 anything happened.  Between its first_repeat and its last_repeat records were
 said that no log holds, so no time measured across that stretch is known to be

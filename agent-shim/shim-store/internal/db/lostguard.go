@@ -18,7 +18,7 @@ import (
 // vendor's notification, a person's stop, or an earlier LOST. On 2026-09-30 a
 // restarted sidecar re-tracked a finished run and its LOST terminal superseded
 // the real one, rewriting `detached_work.ended_at_ms` to the LOST instant
-// (docs/protobuf-design/run-settlements.md). The sidecar now asks
+// (docs/design/protobuf-design/run-settlements.md). The sidecar now asks
 // GetRunSettlements before tracking, so a LOST reaching an ended row here is
 // an invariant violation: the batch is refused whole, the record stands, and
 // the server records the refusal at ERROR under SiteLostOverSettled.

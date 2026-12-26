@@ -19,7 +19,7 @@ import (
 	"zettel/logging/clock"
 )
 
-// FEED PAGING ON DEMAND (docs/protobuf-design/feed-paging-on-demand.md).
+// FEED PAGING ON DEMAND (docs/design/protobuf-design/feed-paging-on-demand.md).
 //
 // A PAGE IS THE STORE'S PAGE. The store owns the one page size of the whole
 // stack; this package states none. The daemon holds only what a reader asked

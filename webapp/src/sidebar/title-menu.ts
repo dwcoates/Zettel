@@ -4,7 +4,7 @@
  * shown. Two titles draw it and nothing else does: the rail head's app
  * switcher (Workspaces, Chat; `threads.ts`) and the section heading (Open,
  * Recently Merged, Backlog; `section-heading.ts`, owner ruling A6 of
- * `docs/PLAN-sidebar-spaces-and-leads.md`), so the two look and behave alike.
+ * `docs/archive/PLAN-sidebar-spaces-and-leads.md`), so the two look and behave alike.
  *
  * The menu is one of the rail's dropdowns (`dropdowns.ts`): opening it closes
  * any other, and the rail's one dismiss rule closes it.

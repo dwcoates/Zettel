@@ -26,7 +26,7 @@ import (
 )
 
 // LogRecord is one JSONL record from a daemon log sink, per
-// logging-contract.md.
+// docs/developer/logging-contract.md.
 type LogRecord struct {
 	Timestamp string         `json:"timestamp"`
 	Runtime   string         `json:"runtime"`

@@ -40,7 +40,7 @@ type OpenedPage struct {
 
 // PageSize IS THE PAGE: the number of lines every page this store serves holds
 // at most — the opening page, a continuation, a bounded `through` read. ONE size
-// for the whole stack (owner ruling, docs/protobuf-design/feed-paging-on-demand.md
+// for the whole stack (owner ruling, docs/design/protobuf-design/feed-paging-on-demand.md
 // change 1), owned by the store and stated nowhere else: no request field
 // carries a budget, so no caller can make a page bigger or smaller.
 const PageSize = 50

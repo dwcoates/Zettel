@@ -6,7 +6,7 @@ import (
 )
 
 // EVERY SPACE IS ITS LEAD'S ROW (stage 1 of the spaces plan,
-// docs/PLAN-sidebar-spaces-and-leads.md, ruling B32). A subsection is the
+// docs/archive/PLAN-sidebar-spaces-and-leads.md, ruling B32). A subsection is the
 // workspace that leads it (SpaceSubsection, SpaceOneShots), its id the lead's,
 // its name the lead's name, its fold the lead's children fold, and its
 // members the lead's quiet children. The repository's own space is the

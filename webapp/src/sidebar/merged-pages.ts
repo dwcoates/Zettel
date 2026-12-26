@@ -1,6 +1,6 @@
 /**
  * merged-pages — THE RECENTLY MERGED BAND'S ROWS, LOADED AND LET GO FOR REAL
- * (docs/protobuf-design/sidebar-roster-streams.md, sections 2 and 7).
+ * (docs/design/protobuf-design/sidebar-roster-streams.md, sections 2 and 7).
  *
  * A merged workspace is in no roster stream: the band's stream is a summary
  * (frontend.v1.RosterMergedSection), and its rows come ten at a time from

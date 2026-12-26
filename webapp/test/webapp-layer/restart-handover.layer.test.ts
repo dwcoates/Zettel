@@ -23,7 +23,7 @@
  * the one shared address every daemon serves (the incumbent forwards the call
  * to the successor), and keeps every stream where it stands until the
  * incumbent ends the page's stream at the promotion; the page then attaches
- * once, at the successor (docs/protobuf-design/feed-resume.md). So the
+ * once, at the successor (docs/design/protobuf-design/feed-resume.md). So the
  * contract's promises to THIS end are:
  *
  *  1. the page attaches again, and no stream is moved by the adoption;

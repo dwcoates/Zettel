@@ -448,7 +448,7 @@ func readJSON(path string, v any) error {
 }
 
 // isCount answers whether R stands for records its writer did not write, each
-// of which said what one already written said (logging-contract.md "Repeated
+// of which said what one already written said (docs/developer/logging-contract.md "Repeated
 // records"; proto/vocab/log-repeats.json names the fields).
 func (r record) isCount() bool {
 	for _, field := range [...]string{"repeats", "first_repeat", "last_repeat"} {

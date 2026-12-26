@@ -80,7 +80,7 @@ ticked when its commit lands on the branch `main-white-foreground-selection`.
   - Remove the hidden merge workspace
 - [ ] E2. The `zettel-merge-queue` and `zettel-workspaces` skills,
   through `/create-or-update-skill`
-- [ ] E3. `docs/USER-GUIDE.md`, the `AGENTS.md` files, and
+- [ ] E3. `docs/user/USER-GUIDE.md`, the `AGENTS.md` files, and
   `daemon/ARCHITECTURE.md`
 
 ## Replacement test specs

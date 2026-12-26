@@ -482,7 +482,7 @@ one, so `:code' is asserted here instead."
 
 ;;;; ---- Audit-2 additions (R-SUITE-2) ----
 ;;
-;; Findings 43-45 of docs/overhaul/reports/elisp-suite-audit-2.md.  Kept in
+;; Findings 43-45 of docs/archive/overhaul/reports/elisp-suite-audit-2.md.  Kept in
 ;; their own section so they merge cleanly beside concurrent edits above.
 
 ;; audit-2 #43
@@ -595,7 +595,7 @@ the idempotency key that makes it safe."
 
 ;;;; ---- Audit-3 additions (R-SUITE-3) ----
 ;;
-;; Findings 1-3 of docs/overhaul/reports/elisp-suite-audit-3.md.  Kept in
+;; Findings 1-3 of docs/archive/overhaul/reports/elisp-suite-audit-3.md.  Kept in
 ;; their own section so they merge cleanly beside concurrent edits above.
 
 ;; audit-3 #1

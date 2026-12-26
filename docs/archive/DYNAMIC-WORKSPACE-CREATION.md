@@ -13,7 +13,7 @@ owner to rule on.
 
 ### 1.1 Four creation modes
 
-Owner ruling, 2026-09-12 (`docs/REALTEST-JUDGEMENT-CALLS.md`, "Owner ruling:
+Owner ruling, 2026-09-12 (`docs/decisions/REALTEST-JUDGEMENT-CALLS.md`, "Owner ruling:
 workspace creation modes").
 
 | mode | asks the user | repository | name | prompt |
@@ -540,7 +540,7 @@ Ordered, small, each landable alone. Two are already written.
 
 | # | change | status |
 | --- | --- | --- |
-| 1 | **Repository one-shot and merge policy.** `prompts.Source`/`Files`, `requireOneShotPolicy`, the merge `actions` rule, the `one_shot_policy_missing` arm, the Emacs and webapp refusal wording, `docs/ONE-SHOT-POLICY.md`. | **written**, branch `policy/repo-oneshot`, 9 commits, unmerged pending this design |
+| 1 | **Repository one-shot and merge policy.** `prompts.Source`/`Files`, `requireOneShotPolicy`, the merge `actions` rule, the `one_shot_policy_missing` arm, the Emacs and webapp refusal wording, `docs/decisions/ONE-SHOT-POLICY.md`. | **written**, branch `policy/repo-oneshot`, 9 commits, unmerged pending this design |
 | 2 | **Four creation modes and the child commands.** `zettel-workspace-verbs--dynamic-repository`, `--create-standard`, `SPC TAB n/N/c/C`. | **landed on master** |
 | 3 | `internal/headless`: the shared guarded exec, extracted from `classifier.runVendor`, with the classifier moved onto it and its empty-binary hole (`graph.go:1000`) closed. Pure refactor plus one bug fix; no naming yet. | **landed** (`create/headless-naming`) |
 | 4 | The naming brief, and retirement of the two `workspace-generation-name-*.md` fragments. Docs and corpus only. Landed as `prompts/workspace-name-from-prompt.md`, which declares `{{prompt}}` and `{{correction}}` — the retry's correction is spliced into the corpus's own words rather than appended by the daemon. | **landed** (`create/headless-naming`) |

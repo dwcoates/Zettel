@@ -2,7 +2,7 @@
 // fact inventory and of the occupancy lease's policy metadata.
 //
 // It holds no orchestration logic. Peers call it; it calls only the database.
-// See docs/overhaul/daemon.md decision 3 "WSM, THE STATE CLIENT" and
+// See docs/archive/overhaul/daemon.md decision 3 "WSM, THE STATE CLIENT" and
 // ARCHITECTURE.md "wsm (internal/wsm)".
 package wsm
 

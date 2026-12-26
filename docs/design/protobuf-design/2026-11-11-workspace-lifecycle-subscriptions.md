@@ -32,7 +32,7 @@ conversation that produced this record.
   ends. A landing into a parent workspace has no deploy.
 - CONSEQUENCE: a nuke forgets the workspace and its subscriptions right after
   its close edge, so a `nuked` notice depends on the notifier reaching the edge
-  first (recorded in `org/todo.md`).
+  first (recorded in `docs/todo.md`).
 
 ### 2. `zettel.v1.SubscribeMergeQueue` tells only depleted, paused and resumed (2026-11-11)
 

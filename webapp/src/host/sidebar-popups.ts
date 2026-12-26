@@ -58,7 +58,7 @@
  * it while the page says the pointer is on the copy (`pointer`). The page
  * says so as the pointer arrives, ahead of any press there, but the notice
  * and the `blur` reach the sidebar by different paths, so it is the pointer's
- * own travel that orders them, not the relay (org/todo.md). Once the page
+ * own travel that orders them, not the relay (docs/todo.md). Once the page
  * holds the focus, its own `blur` answers `dismiss` (cause `blur`), which the
  * sidebar heeds only while it has not taken the focus back itself: a press
  * back in the rail is the rail's to judge (`dropdowns.ts`).

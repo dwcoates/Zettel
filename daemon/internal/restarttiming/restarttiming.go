@@ -1,5 +1,5 @@
 // Package restarttiming is the vocabulary of how long Zettel's RESTARTS
-// take, for the daemon's always-on metrics (docs/PLAN-runtime-metrics.md,
+// take, for the daemon's always-on metrics (docs/archive/PLAN-runtime-metrics.md,
 // "Restarts").
 //
 // A restart is anything that takes what serves the user down and brings it

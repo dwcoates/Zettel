@@ -1,7 +1,7 @@
 /**
  * The response type-out's pacing: how many rendered characters of an
  * arriving bubble are on screen at each animation frame
- * (docs/protobuf-design/learned-rate-reveal.md).
+ * (docs/design/protobuf-design/learned-rate-reveal.md).
  *
  * THE DAEMON STATES THE BOUNDS, THE CLIENT FOLLOWS THE ARRIVALS. Every live
  * draw carries `frontend.v1.FeedResponseRevealPace`: a minimum and maximum

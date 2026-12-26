@@ -8,7 +8,7 @@ import (
 )
 
 // turnhead.go — THE TURN HEADS OF A PAGE (store.v1 AgentSessionPage.heads and
-// ReadAgentPageSuccess.heads; docs/protobuf-design/complete-pages.md).
+// ReadAgentPageSuccess.heads; docs/design/protobuf-design/complete-pages.md).
 //
 // A PAGE CARRIES EVERYTHING IT TOUCHES THAT IS PERSISTED IN THE STORE (owner
 // ruling, 2026-10-12). What a page's lines depend on to draw is their turn's

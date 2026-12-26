@@ -21,7 +21,7 @@ installed.
 
 ## Documentation
 
-- [`docs/USER-GUIDE.md`](docs/USER-GUIDE.md): how to use and configure Zettel.
+- [`docs/user/USER-GUIDE.md`](docs/user/USER-GUIDE.md): how to use and configure Zettel.
 - [`AGENTS.md`](AGENTS.md): the rules for working on it.
 - [`docs/developer/`](docs/developer/): how its subsystems behave.
 

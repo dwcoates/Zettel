@@ -1,6 +1,6 @@
 # Elisp integration-suite adversarial audit 1 (2026-08-29)
 
-Fresh-context fable auditor, pointed at docs/overhaul/elisp.md, elisp-fanout.md,
+Fresh-context fable auditor, pointed at docs/archive/overhaul/elisp.md, elisp-fanout.md,
 the Emacs-facing passages of daemon.md/webapp.md, the consumed protos and the
 merged suite at 942659cd6. Teamlead triage: ALL findings accepted for the
 suite-extension pass except #93 (no finding). Ruling on #66: a prompt re-sent

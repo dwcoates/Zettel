@@ -1,6 +1,6 @@
 // Package semver is Zettel's own version arithmetic: the bare
 // `MAJOR.MINOR.PATCH` tags the merge queue reads and writes on Zettel's
-// master (docs/protobuf-design/merge-version-increment.md).
+// master (docs/design/protobuf-design/merge-version-increment.md).
 //
 // A TAG IS A VERSION ONLY WHEN IT IS EXACTLY THREE DECIMAL NUMBERS. No `v`
 // prefix, no pre-release or build suffix, no leading zeros: every other tag a

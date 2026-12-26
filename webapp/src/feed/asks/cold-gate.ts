@@ -749,7 +749,7 @@ const OWN_CAUSES = {
   // this arm existed the whole branch arrived as a Connect internal and the
   // line beside the buttons read "the daemon could not be reached" about a
   // daemon that had answered — twice on 2026-09-13
-  // (docs/FOOTER-TOPOLOGY-AUDIT.md section 4). The gate stays answerable and
+  // (docs/archive/FOOTER-TOPOLOGY-AUDIT.md section 4). The gate stays answerable and
   // the footer carries the same sentence as a standing fault.
   reopenFailed: (v: AnswerColdGateReopenFailed) =>
     v.detail === ""

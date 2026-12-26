@@ -1,5 +1,5 @@
 /**
- * The static scan of a TypeScript runtime's log sites (logging-contract.md
+ * The static scan of a TypeScript runtime's log sites (docs/developer/logging-contract.md
  * "Log sites"), shared by the shim and the webapp: every log call in a
  * runtime's `src/`, read from source, with the scope its logger was built
  * with and the key the runtime derives for it, and every fault that would

@@ -91,7 +91,7 @@
 //     failed one included), detached work running, a wakeup pending, or
 //     nothing at all.
 //
-// THE FAULT DOMAINS (owner ruling, 2026-10-02; docs/protobuf-design/
+// THE FAULT DOMAINS (owner ruling, 2026-10-02; docs/design/protobuf-design/
 // startup-and-fault-domains.md): zettel_fault > network_fault >
 // vendor_fault. The first two are BLUE and close the composer; a vendor fault
 // is TURQUOISE and leaves it open. The precedence is the SESSION's faults':

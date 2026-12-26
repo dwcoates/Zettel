@@ -48,15 +48,15 @@ lead — the one orchestrator above the five system teamleads.
 ## What you read, and the historical directory
 
 - YOUR FIRST ACT, before anything else: read ALL the system-specific
-  documents in docs/overhaul/ IMMEDIATELY and in full — daemon.md,
+  documents in docs/archive/overhaul/ IMMEDIATELY and in full — daemon.md,
   elisp.md, webapp.md, shim.md, store.md, sidecar.md — plus the meta
   doc and the contract under proto/src/. You must hold a good
   understanding of every system in flight so you can answer
   cross-cutting questions from any teamlead the moment they arrive.
-- docs/protobuf-design/ EXISTS and is YOURS ALONE to access — but it
+- docs/design/protobuf-design/ EXISTS and is YOURS ALONE to access — but it
   is HISTORICAL: the design-era record, registers and digests. It is
   NOT necessarily a source of truth — where it conflicts with
-  docs/overhaul or the protos, the docs/overhaul version settles it.
+  docs/archive/overhaul or the protos, the docs/archive/overhaul version settles it.
   Do not routinely read it; be aware it exists and consult a specific
   file only when a specific question genuinely demands the history.
   The teamleads are told never to look inside it, and you never point
@@ -67,7 +67,7 @@ lead — the one orchestrator above the five system teamleads.
   the files it instructs you to read.
 - DO YOUR OWN PRELIMINARY INVESTIGATION before dispatching the
   teamleads, exactly as they investigate before dispatching
-  implementers: the documents under docs/overhaul/ and the contract —
+  implementers: the documents under docs/archive/overhaul/ and the contract —
   enough to brief each teamlead with the service-specific picture
   below and anything else you find.
 
@@ -147,7 +147,7 @@ question with options — never silently decided.
   authoring agent for it if you like; ONLY YOU ever run the suite.
 - THE ADVERSARIAL SUITE AUDIT: refine the e2e suite through an
   adversarial agent loop. Dispatch a FRESH-CONTEXT fable agent, pointed
-  at `docs/overhaul/` — the per-service spec documents (`<service>.md`)
+  at `docs/archive/overhaul/` — the per-service spec documents (`<service>.md`)
   across every system the suite spans — and ask it to find holes in the
   suite relative to those specifications: cross-system behaviors
   specified but untested, seams and sequences the specs imply that no

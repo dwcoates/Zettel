@@ -1,6 +1,6 @@
 # Partition A — SDK stream message surface vs conversation.v1
 
-Source of truth: `agent-shim/claude/shim/node_modules/@anthropic-ai/claude-agent-sdk/sdk.d.ts` (`SDKMessage` union at L4019, 39 members). Embedded vendor types from `node_modules/@anthropic-ai/sdk/resources/beta/messages/messages.d.ts` (cited as `beta:L`) and `resources/messages/messages.d.ts` (cited as `msg:L`). Design record: `docs/protobuf-design/figma-to-idl-redesign.md` (cited as `rec:L`).
+Source of truth: `agent-shim/claude/shim/node_modules/@anthropic-ai/claude-agent-sdk/sdk.d.ts` (`SDKMessage` union at L4019, 39 members). Embedded vendor types from `node_modules/@anthropic-ai/sdk/resources/beta/messages/messages.d.ts` (cited as `beta:L`) and `resources/messages/messages.d.ts` (cited as `msg:L`). Design record: `docs/design/protobuf-design/figma-to-idl-redesign.md` (cited as `rec:L`).
 
 Status key: **REP** = represented (home named) · **DROP** = dropped with a recorded reason · **UNS** = unsupported (no home, no recorded reason) · **OTHER** = producer/consumer belongs to another partition (tool input/output types, Query control methods, daemon). "static" annotations follow the rule at rec:197-235: bounded number of keyed single lookups.
 

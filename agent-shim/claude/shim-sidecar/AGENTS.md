@@ -1987,7 +1987,7 @@ and a subagent's commission rides `AgentSubagentStart.prompt`.
 
 ### Residue is never persisted
 
-Owner ruling 2026-09-13 (`docs/STORE-VOLUME-PROPOSAL.md` item 1). ONLY TYPED
+Owner ruling 2026-09-13 (`docs/plans/STORE-VOLUME-PROPOSAL.md` item 1). ONLY TYPED
 ENTRIES ARE PERSISTED. Every residue outcome — `vendor_specific` of any kind,
 `unknown`, and `unparsed` —
 is classified, counted, and NOT WRITTEN.
@@ -2035,7 +2035,7 @@ for nothing.
 
 ### The residue shape catalog
 
-Owner ruling 2026-09-13 (`docs/REALTEST-JUDGEMENT-CALLS.md`, "the
+Owner ruling 2026-09-13 (`docs/decisions/REALTEST-JUDGEMENT-CALLS.md`, "the
 unmodelled-line shape catalog"). Withholding a residue line takes its bytes out
 of the store and, with them, the only evidence the vendor emits that line at
 all. THE SHAPE IS WHAT SURVIVES: one row per distinct recursive key structure,

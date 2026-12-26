@@ -2,7 +2,7 @@
 
 Supersedes the 2026-08-31 STOP file. Everything below is the state at the
 final tip named in "Where things stand"; the LIVE LEDGER in
-docs/overhaul/shim-fanout.md carries the per-dispatch history.
+docs/archive/overhaul/shim-fanout.md carries the per-dispatch history.
 
 ## Where things stand
 
@@ -137,15 +137,15 @@ docs/overhaul/shim-fanout.md carries the per-dispatch history.
    it, retire the "synthetic" label.
 6. Next fresh-context audit (#3) only if the lead wants another loop; #2's
    61 items are all closed or dispositioned in
-   docs/overhaul/reports/shim-audit-2.md.
+   docs/archive/overhaul/reports/shim-audit-2.md.
 
 ## Where everything is written down
 
-- docs/overhaul/shim-fanout.md — architecture + LIVE LEDGER (every
+- docs/archive/overhaul/shim-fanout.md — architecture + LIVE LEDGER (every
   dispatch, merge, ruling, override).
-- docs/overhaul/shim.md — contract context; mock section; R9 + ROTATION
+- docs/archive/overhaul/shim.md — contract context; mock section; R9 + ROTATION
   OBSERVED; the gate ruling; capture-run negatives.
-- docs/overhaul/reports/shim-audit-1.md, shim-audit-2.md — the audits,
+- docs/archive/overhaul/reports/shim-audit-1.md, shim-audit-2.md — the audits,
   triaged.
 - agent-shim/claude/shim/AGENTS.md — module map, process shell, the
   prompt→scenario table with capture-grounded marks.

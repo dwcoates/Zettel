@@ -1,7 +1,7 @@
 # The Backlog grouped by repository and space, and the space counts
 
 Stage 10 compared the live sidebar against the mocks
-(`docs/mocks/sidebar-overhaul/merge-queue-options.html`). Two of its differences
+(`docs/archive/mocks/sidebar-overhaul/merge-queue-options.html`). Two of its differences
 need the wire: the Backlog is drawn as a flat list, where A1, A2 and A17 say it
 is the Open section's list holding other workspaces, so grouped the same way;
 and a subsection's and the one-shots space's headers draw no count while

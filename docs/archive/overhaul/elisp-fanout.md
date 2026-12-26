@@ -3,7 +3,7 @@
 This is the shared contract the parallel implementation agents code against.
 Function names and representations below are FIXED so agents in separate
 worktrees agree without seeing each other's code. Behavior comes from the
-protos (authoritative) and docs/overhaul/elisp.md; this file only pins names,
+protos (authoritative) and docs/archive/overhaul/elisp.md; this file only pins names,
 shapes, seams and ownership. When a name here conflicts with a proto comment,
 the proto wins and the agent reports the conflict.
 
@@ -68,7 +68,7 @@ STATE as of 2026-08-29 evening (tip after 6d97fe768):
   R-DAEMON in elisp-agents/remed2. Resume by SendMessage to the existing
   agent, never re-dispatch.
 - PRE-CUT, unassigned: elisp-agents/suite2 (overhaul/elisp-suite2) for
-  R-SUITE-1 (the 92 audit findings, docs/overhaul/reports/
+  R-SUITE-1 (the 92 audit findings, docs/archive/overhaul/reports/
   elisp-suite-audit-1.md) — dispatch as `opus-low` when a slot frees.
 - LANDING 4 merged (41d7c3321): typed `<Rpc>Error` arms on every rpc
   Emacs calls (cross-cutting unknown_workspace / workspace_ref_mismatch
@@ -91,7 +91,7 @@ STATE as of 2026-08-29 evening (tip after 6d97fe768):
 - R-VERBS MERGED (1f433f54d): integration-verbs 30/30 (oneof shapes built
   at the verb boundary; verbs fall back to `zettel-workspace-link-connect`).
   REVERSED deviation in flight (same agent, remed5): verb records must
-  stay WORKSPACE-owned per logging-contract.md; the harness reader now
+  stay WORKSPACE-owned per docs/developer/logging-contract.md; the harness reader now
   searches the workspace sinks too; link teardown added to the fixture.
 - R-VERBS follow-up MERGED (33b3d2e81): workspace-owned verb records
   restored; harness reader searches global + workspace sinks; fixture
@@ -1125,7 +1125,7 @@ names; each brief owns every file listed for its constituent rows.
   host.el); R-HANDOVER (link dual attach/promotion, host transferred ×4 —
   re-run after R-ACCEPT/R-STREAMCLOSE land; remediate what remains).
 
-- R-SUITE-1 (adversarial audit 1, docs/overhaul/reports/elisp-suite-audit-1.md):
+- R-SUITE-1 (adversarial audit 1, docs/archive/overhaul/reports/elisp-suite-audit-1.md):
   92 findings, all accepted; a suite-extension agent implements them
   (MISSING first, then WEAK), never running the suite itself. Ruling folded
   in: a drained resend reuses the failed attempt's idempotency key.

@@ -49,7 +49,7 @@ func TestErrorf(t *testing.T) {
 
 func TestDocNamesTheUserGuideSetupSection(t *testing.T) {
 	// Assert.
-	if !strings.Contains(usersetup.Doc, "docs/USER-GUIDE.md") || !strings.Contains(usersetup.Doc, "Setup") {
+	if !strings.Contains(usersetup.Doc, "docs/user/USER-GUIDE.md") || !strings.Contains(usersetup.Doc, "Setup") {
 		t.Fatalf("Doc = %q, want the user guide's Setup section", usersetup.Doc)
 	}
 }
