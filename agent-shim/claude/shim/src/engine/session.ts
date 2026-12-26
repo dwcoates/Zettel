@@ -1269,19 +1269,27 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    */
   const childOf = new WeakMap<QueryLike, VendorChild>();
   /**
+   * How the vendor child of CLOSED ended, waited for until BOUND_MS has passed
+   * and thrown past it. A query whose child was never spawned (the mocked
+   * vendor has none) owes no end, and answers none.
+   */
+  async function childExitWithin(closed: QueryLike, boundMs: number, waitingFor: string): Promise<VendorEnd | undefined> {
+    const child = childOf.get(closed);
+    if (child === undefined || !child.spawned) return undefined;
+    return withinBound(child.ended.promise, boundMs, waitingFor);
+  }
+  /**
    * Wait for the vendor child of REPLACED, which was just closed, to exit:
    * until it has, it may still write the transcript the next child loads
-   * ({@link VENDOR_EXIT_BOUND_MS}). A query whose child was never spawned (the
-   * mocked vendor has none) owes no end. A child that outlives the bound is a
+   * ({@link VENDOR_EXIT_BOUND_MS}). A child that outlives the bound is a
    * process that could not be killed: recorded and thrown, never waited past.
    */
   async function awaitChildExit(replaced: QueryLike): Promise<void> {
-    const child = childOf.get(replaced);
-    if (child === undefined || !child.spawned) return;
     const boundMs = deps.vendorExitBoundMs ?? VENDOR_EXIT_BOUND_MS;
     const startedMs = performance.now();
     try {
-      const exit = await withinBound(child.ended.promise, boundMs, "the replaced vendor child's exit");
+      const exit = await childExitWithin(replaced, boundMs, "the replaced vendor child's exit");
+      if (exit === undefined) return;
       LOGGER.debug(
         { waited_ms: Math.round(performance.now() - startedMs), vendor_exit_code: exit.code ?? -1, vendor_exit_signal: exit.signal ?? "" },
         "the replaced vendor child exited; its replacement may load the transcript",
@@ -10343,11 +10351,9 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    * comparison of the whole backup, and the stand-down goes on.
    */
   async function exitsBeforeLastBackup(ending: QueryLike): Promise<boolean> {
-    const child = childOf.get(ending);
-    if (child === undefined || !child.spawned) return true;
     const boundMs = deps.vendorExitBoundMs ?? LAST_BACKUP_EXIT_BOUND_MS;
     try {
-      await withinBound(child.ended.promise, boundMs, "the closed vendor child's exit");
+      await childExitWithin(ending, boundMs, "the closed vendor child's exit");
       return true;
     } catch (err) {
       // warn: a defect because the closed vendor child was still running after three times its slowest measured exit.
