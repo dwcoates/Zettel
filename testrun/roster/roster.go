@@ -730,7 +730,7 @@ var Suites = []Suite{
 			// The files that restate one fact, each held to the others.
 			"agreements": {
 				"agent-shim/logging/go/retention.go", "bin/logs-reader.go", "lisp/core.el", "doom/app/zettel/adapter-ui.el",
-				"daemon/AGENTS.md", "src/services/resources/internal/storagesweep/sweep.go", "src/services/resources/internal/storagesweep/buildcache.go",
+				"src/services/resources/AGENTS.md", "src/services/resources/internal/storagesweep/sweep.go", "src/services/resources/internal/storagesweep/buildcache.go",
 				"src/services/resources/internal/storagesweep/growth.go",
 				"src/services/resources/internal/worktreereap/reaper.go", "skills/zettel-runtime/SKILL.md", "skills/zettel-workspaces/",
 				"proto/src/zettel/v1/endpoint_prune_storage.proto", "proto/src/zettel/v1/endpoint_reap_worktrees.proto",
@@ -1242,7 +1242,11 @@ var daemonUnitInputs = map[string][]string{
 	// script, and the pinned checkout copies the module's requirements
 	// manifest. Its stand-in requirements script carries the shell's own rule
 	// for a service's label (bin/lib-home.sh).
-	"integration/harness": {"prompts/", "bin/deploy-landing.sh", "bin/lib-home.sh", "requirements.json"},
+	// Its seam probe is built in the daemon's module, whose go.mod requires each
+	// of these services, so the go command reads every one's go.mod.
+	"integration/harness": {"prompts/", "bin/deploy-landing.sh", "bin/lib-home.sh", "requirements.json",
+		"src/services/chessboard/go.mod", "src/services/login/go.mod", "src/services/news-digest/go.mod",
+		"src/services/watcher/go.mod", "src/services/wifi/go.mod"},
 	// prose holds the daemon's parse to the old webapp parser's golden
 	// answers, and to the webapp's parsed-prose fixture.
 	"internal/prose": {"tree-sitter-tldr/tldr/test/golden/golden.json", "webapp/test/fixtures/"},

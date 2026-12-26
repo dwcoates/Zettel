@@ -167,24 +167,6 @@ updated for a while.
 - Waits on the answer: the Lisp function inside each stall
 - Goes ahead without it: everything else in `EDITOR.md`
 
-## May the next merge be tested while the last deploy is still being checked?
-
-- Raised by: Admission, `test-admission`, 2026-12-23
-- Why: the queue does nothing while a deploy is checked. Six of 38 checks sent
-  work to the merge queue lead and held the queue about 17 minutes each. Spread
-  over the landings, that is about 278 seconds each, as much as the gates. You
-  ruled that the queue is held from a deploy's start until it is approved.
-- Options:
-  - Leave it.
-  - Test the next merge during the check, and land it only once the deploy is
-    approved. Recommended: it saves 35 to 60 seconds a landing and lands nothing
-    early. Your ruling of 2026-11-14 stays: no test starts once a fix is
-    dispatched. A test already running then goes on, so it can overlap the test
-    of the fix, and part of it is repeated after the fix lands.
-- You would see: a merge being tested while the last one still reads deploying.
-- Waits on the answer: building it.
-- Goes ahead without it: everything else on the Admission list.
-
 ## May a waiting merge run the quick rule checks before its turn?
 
 - Raised by: Admission, `test-admission`, 2026-12-23

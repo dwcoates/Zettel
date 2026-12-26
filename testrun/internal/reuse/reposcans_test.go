@@ -23,7 +23,8 @@ func TestALandingRerunsOnlyTheRepoScansItCanAffect(t *testing.T) {
 	if !ok || suite.Reuse == nil {
 		t.Fatal("the roster has no repo-scans suite declaring its inputs")
 	}
-	files := map[string]string{"docs/x.md": "prose", "learn/AGENTS.md": "prose", "webapp/style.css": "a {}"}
+	files := map[string]string{"docs/x.md": "prose", "daemon/AGENTS.md": "prose", "src/services/learn/AGENTS.md": "prose",
+		"src/services/learn/probe.txt": "before", "webapp/style.css": "a {}"}
 	for _, inputs := range suite.Reuse.Units {
 		for _, p := range inputs {
 			if p == "./" {
@@ -45,15 +46,16 @@ func TestALandingRerunsOnlyTheRepoScansItCanAffect(t *testing.T) {
 		want         []string
 	}{
 		{name: "prose no scan names", change: "docs/x.md", want: []string{".", "checkoutscans"}},
-		{name: "prose beside code a scan reads", change: "daemon/AGENTS.md", want: []string{".", "agreements", "checkoutscans"}},
-		{name: "prose beside a Go system's code", change: "learn/AGENTS.md", want: []string{".", "checkoutscans"}},
+		{name: "prose a scan holds to the code", change: "src/services/resources/AGENTS.md", want: []string{".", "agreements", "checkoutscans"}},
+		{name: "prose beside code a scan reads", change: "daemon/AGENTS.md", want: []string{".", "checkoutscans"}},
+		{name: "prose beside a Go system's code", change: "src/services/learn/AGENTS.md", want: []string{".", "checkoutscans"}},
 		{name: "a brief's Markdown", change: "prompts/probe.md", want: []string{".", "checkoutscans", "daemonrules"}},
 		{name: "a webapp file outside its sources", change: "webapp/style.css", want: []string{".", "checkoutscans"}},
 		{name: "a webapp source", change: "webapp/src/probe.txt", want: []string{".", "checkoutscans", "selection"}},
 		{name: "a file of the daemon", change: "daemon/probe.txt", want: []string{".", "checkoutscans", "daemonrules", "goscans", "internal/sourcescan"}},
 		{name: "a daemon integration test", change: "daemon/integration/probe.txt", want: []string{".", "checkoutscans", "daemonrules", "goscans", "internal/sourcescan", "selection"}},
-		{name: "another Go system", change: "learn/probe.txt", want: []string{".", "checkoutscans", "goscans"}},
-		{name: "a Go module's go.mod", change: "learn/go.mod", want: []string{".", "checkoutscans", "goscans", "selection"}},
+		{name: "another Go system", change: "src/services/learn/probe.txt", want: []string{".", "checkoutscans", "daemonrules", "goscans"}},
+		{name: "a Go module's go.mod", change: "src/services/learn/go.mod", want: []string{".", "checkoutscans", "daemonrules", "goscans", "selection"}},
 		{name: "the contract", change: "proto/src/zettel/v1/endpoint_prune_storage.proto", want: []string{".", "agreements", "checkoutscans", "goscans"}},
 		{name: "the elisp", change: "lisp/core.el", want: []string{".", "agreements", "checkoutscans", "selection", "wiredecoders"}},
 		{name: "a brief", change: "prompts/probe.txt", want: []string{".", "checkoutscans", "daemonrules"}},

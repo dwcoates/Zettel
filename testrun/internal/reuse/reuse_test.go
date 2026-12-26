@@ -1189,8 +1189,8 @@ func TestAnEnvelopeWithoutAWorkspaceIsAnError(t *testing.T) {
 func TestAnEnvelopeListsEachSharedProgramsGraphOnce(t *testing.T) {
 	// Arrange: two packages running the one program.
 	f := newFixture(t)
-	write(t, f.d.Repo, "learn/go.mod", "module learn")
-	write(t, f.d.Repo, "learn/main.go", "package main")
+	write(t, f.d.Repo, "src/services/learn/go.mod", "module learn")
+	write(t, f.d.Repo, "src/services/learn/main.go", "package main")
 	listed := 0
 	f.d.GoList = func(dir, tags string, tests bool, patterns ...string) ([]GoPackage, error) {
 		if filepath.Base(dir) == "learn" {
@@ -1208,8 +1208,8 @@ func TestAnEnvelopeListsEachSharedProgramsGraphOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if listed != 1 || !set.Contains("learn/main.go") {
-		t.Fatalf("listed the program %d times, placed=%v, want once and placed", listed, set.Contains("learn/main.go"))
+	if listed != 1 || !set.Contains("src/services/learn/main.go") {
+		t.Fatalf("listed the program %d times, placed=%v, want once and placed", listed, set.Contains("src/services/learn/main.go"))
 	}
 }
 
@@ -1401,7 +1401,7 @@ func e2eFixture(t *testing.T) fixture {
 	t.Helper()
 	f := newFixture(t)
 	for p, body := range map[string]string{
-		"e2e/go.mod": "module e2e", "e2e/a_test.go": "package e2e", "e2e/AGENTS.md": "prose", "learn/go.mod": "module learn", "learn/main.go": "package main",
+		"e2e/go.mod": "module e2e", "e2e/a_test.go": "package e2e", "e2e/AGENTS.md": "prose", "src/services/learn/go.mod": "module learn", "src/services/learn/main.go": "package main",
 		"web/src/a.ts": "a", "web/package-lock.json": "{}", "web/node_modules/dep/i.js": "x", "web/node_modules/.package-lock.json": "{}", "web/dist/app.js": "built",
 	} {
 		write(t, f.d.Repo, p, body)
@@ -1426,7 +1426,7 @@ func TestAnE2ESuiteRerunsOnlyForAChangeToWhatItDeclares(t *testing.T) {
 		{name: "a webapp source", edit: "web/src/a.ts"},
 		{name: "a lockfile", edit: "web/package-lock.json"},
 		{name: "a brief", edit: "prompts/p.md"},
-		{name: "a program's source", edit: "learn/main.go"},
+		{name: "a program's source", edit: "src/services/learn/main.go"},
 		{name: "how the runner plans", edit: "testrun/main.go", reused: true},
 		{name: "how the runner confines", edit: "testrun/internal/confine/confine.go"},
 		{name: "how the runner starts a unit", edit: "testrun/internal/unitproc/unitproc.go"},

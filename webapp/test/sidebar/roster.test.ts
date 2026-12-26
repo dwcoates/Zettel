@@ -15,7 +15,6 @@ import {
   WorkspaceRosterSchema,
   RosterFoldHidesSchema,
   RosterRepositoryViewSchema,
-  type RosterOpenRow,
   type RosterBacklogSection,
 } from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
 import { FOLD_HIDES_ATTRIBUTE, FOLD_HIDES_CLASS } from "../../src/sidebar/fold-hides.js";

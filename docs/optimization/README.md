@@ -48,8 +48,8 @@ judged on 2026-12-26, 7 were met, 39 were not, and 14 were too early to say.
 
 1. **Admission.** Goal: the tests use all the cores they may. A fixed core budget and
    better estimates replaced seats. The daemon's build unit went from 169 to 50 s.
-   Missed: with 12 cores, 45% of a gate still runs under half the budget; the goal is 10%.
-   `scoreboard/admission.md`
+   Met in the one large gate with 12 cores since the fixes: 4% of it ran under half the
+   budget, where the goal is 10%. Its tests used 10.4 cores. `scoreboard/admission.md`
 2. **Pruning.** Goal: a third of the unit test lines gone, with no fault left uncaught.
    A tool injects faults and proposes the tests that add nothing. One package was done:
    128 of 666 tests, 2,622 lines. Missed: nearly all of about 200,000 lines. `PRUNING.md`

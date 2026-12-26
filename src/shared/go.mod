@@ -39,23 +39,3 @@ replace zettel/proto => ../../proto/gen/go
 replace zettel/protohelpers => ../../proto/helpers/go
 
 replace zettel/logging => ../../agent-shim/logging/go
-
-replace zettel/testrun => ../../testrun
-
-replace zettel/tldr => ../../tree-sitter-tldr/tldr/src
-
-replace zettel/tldrprompt => ../../tree-sitter-tldr/tldr_prompt/src
-
-replace zettel/daemon => ../../daemon
-
-replace zettel/services/chessboard => ../services/chessboard
-
-replace zettel/services/login => ../services/login
-
-replace zettel/services/news-digest => ../services/news-digest
-
-replace zettel/services/resources => ../services/resources
-
-replace zettel/services/watcher => ../services/watcher
-
-replace zettel/services/wifi => ../services/wifi

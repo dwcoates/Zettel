@@ -11,8 +11,9 @@ Workspace `test-admission`.
 **Measured.** Real gates of 2026-12-26 under the core budget: the main run of a gate of
 about 1,000 units took 226 to 231s, from 355 to 373s, partly because its tests used
 about half the CPU. At 6 cores the goal for core use is nearly met, and a later gate's
-tests met it, at 5.8 cores; at 12 cores it is not met over a whole gate, and no gate has
-run there since ("The core budget" below)
+tests met it, at 5.8 cores. At 12 cores the one large gate since the fixes spent 4% of its
+time under half the budget, against a goal of 10%, and its tests used 10.4 cores, just
+short of the 10.8 the goal asks ("The core budget" below)
 
 ## How it was measured
 
@@ -171,10 +172,10 @@ force, or under 6 cores before, when there was no budget.
 - At 6 cores the goal is nearly met. While units ran, one gate of the three was within
   a tenth of the budget. All three spent 16 to 19% of the main run under half of it,
   against a goal of a tenth.
-- At 12 cores it is not met over a whole gate. Units use 8 to 9 cores, but the rule
-  suites run first, at 1.5 to 5 cores for 22 to 26s, held by two one-core units:
-  `compiled-modules` and `shellcheck`, which script-suites is shortening. No large
-  gate has run at 12 cores with every fix yet: the lid has been open since about 09:28.
+- At 12 cores these two gates did not meet it over a whole gate. Units used 8 to 9 cores,
+  but the rule suites ran first, at 1.5 to 5 cores for 22 to 26s, held by two one-core
+  units: `compiled-modules` and `shellcheck`. The large gate with every fix is the last
+  one below.
 - Not all of the fall from 355 to 373s to 226 to 231s is the budget's. These gates'
   tests also used about half the CPU of those before, which is other areas' work.
 
@@ -225,8 +226,28 @@ The first gate with short units charged what they use, `9d7c0b48892d4a9c-tests-1
   gap, not idle time. The gate replayed through the corrected reading, each unit's CPU
   spread evenly over its wall: 5.8 cores, 0% under half. For its last ten seconds, 4.9
   cores where the log's readings average 0.7.
-- No gate has run at 12 cores since, as the lid has been open. That figure is still to be
-  read.
+
+The first large gate at 12 cores with every fix, `1b77cad13db24365-tests-2` on
+2026-12-26, 16:18 to 16:20 (795 units, the lid closed), from its own log:
+
+| Part | Wall | Average cores, of 12 | Under half the budget |
+| --- | --- | --- | --- |
+| Planning | 8.9s | 6.7 | 25% |
+| Tests (predicted 76.5s) | 95.2s | 10.4 | 2% |
+| Recording | 4.2s | 8.6 | 0% |
+| Whole | 108.3s | 10.0 | 4% |
+
+- The goal of under a tenth of the gate under half the budget is met. The tests were 13%
+  below the budget, where the goal is within a tenth.
+- The units' own CPU agrees: 954.7s, or 10.0 cores over the tests.
+- The large 12-core gate before it, `706a1d00104b422b-tests-2`, read 45% under half. Part
+  of that was the old reading, which missed short units, so the whole difference is not a
+  gain.
+- The tests took 24% longer than predicted, against a goal of 15%.
+- The gate failed on five `internal/merge` tests that its own branch had made out of date,
+  not on the budget.
+- It is one gate. A small one of the same merge, `1b77cad13db24365-tests-1` (126 units,
+  44.4s), was under half for 64% of its time.
 
 Fault measurements starved gates of it: on 2026-12-26, 02:16 to 02:22, a gate of
 435 units took 287s where 131s was planned, at 2.6 cores, and 422 units waited while
