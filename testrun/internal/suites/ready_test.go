@@ -7,9 +7,9 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"syscall"
 	"testing"
 
+	"zettel/testrun/internal/scripttest"
 	"zettel/testrun/roster"
 )
 
@@ -90,23 +90,14 @@ func TestReadyAnswersAnInstallThatFails(t *testing.T) {
 
 func TestReadyKillsItsInstallsOnceItIsCut(t *testing.T) {
 	// Arrange: a package whose install says it runs, then never ends.
-	fifo := filepath.Join(t.TempDir(), "began")
-	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	repo := readyRepo(t, `echo "$1" > "`+fifo+`"; exec /bin/sleep 300`)
+	// It is cut once it says so.
 	stopped := errors.New("the run was stopped")
 	ctx, cancel := context.WithCancelCause(context.Background())
 	defer cancel(nil)
-	ended := make(chan error, 1)
-	go func() { ended <- Ready(ctx, repo, readyRoster[:1]) }()
-	if _, err := os.ReadFile(fifo); err != nil {
-		t.Fatal(err)
-	}
+	repo := readyRepo(t, scripttest.Hangs(t, func() { cancel(stopped) }))
 
 	// Act
-	cancel(stopped)
-	err := <-ended
+	err := Ready(ctx, repo, readyRoster[:1])
 
 	// Assert
 	if !errors.Is(err, stopped) {

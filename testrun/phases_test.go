@@ -8,46 +8,35 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
 	"zettel/testrun/internal/cli"
 	"zettel/testrun/internal/run"
+	"zettel/testrun/internal/scripttest"
 )
 
 func TestARunCutWhileItMakesTheCheckoutReadyGoesNoFurther(t *testing.T) {
-	// Arrange: an npm install that says it runs, then never ends, in a directory
-	// that is no git checkout, so reading its state would fail with another error.
-	repo, fifo := t.TempDir(), filepath.Join(t.TempDir(), "began")
-	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	// Arrange: an npm install that says it runs, then never ends, and is cut once
+	// it says so, in a directory that is no git checkout, so reading its state
+	// would fail with another error.
+	repo := t.TempDir()
+	stopped := errors.New("a signal")
+	ctx, cancel := context.WithCancelCause(context.Background())
+	defer cancel(nil)
 	for _, dir := range []string{"bin", "webapp"} {
 		if err := os.Mkdir(filepath.Join(repo, dir), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
-	script := "#!/bin/sh\necho began > \"" + fifo + "\"\nexec /bin/sleep 300\n"
+	script := "#!/bin/sh\n" + scripttest.Hangs(t, func() { cancel(stopped) }) + "\n"
 	if err := os.WriteFile(filepath.Join(repo, "bin", "ensure-deps.sh"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	stopped := errors.New("a signal")
-	ctx, cancel := context.WithCancelCause(context.Background())
-	defer cancel(nil)
-	ended := make(chan error, 1)
-	go func() {
-		_, err := readyPhases(ctx, cli.Args{Module: repo, Selected: []string{"webapp"}}, time.Now, &run.Log{Out: &out, Err: &out})
-		ended <- err
-	}()
-	if _, err := os.ReadFile(fifo); err != nil {
-		t.Fatal(err)
-	}
 
 	// Act
-	cancel(stopped)
-	err := <-ended
+	_, err := readyPhases(ctx, cli.Args{Module: repo, Selected: []string{"webapp"}}, time.Now, &run.Log{Out: &out, Err: &out})
 
 	// Assert
 	if !errors.Is(err, stopped) || !strings.Contains(err.Error(), "the run was cut while it made the checkout ready") {

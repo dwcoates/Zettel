@@ -7,7 +7,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -193,7 +192,7 @@ func TestACutCallIsKilledAndSaysWhatCutIt(t *testing.T) {
 	stopped := errors.New("the run was stopped")
 	tests := []struct {
 		name string
-		// began waits for the command's own word that it runs, before the cut.
+		// began is a cut that comes once the command says it runs.
 		began bool
 	}{
 		{name: "while the command runs", began: true},
@@ -202,30 +201,16 @@ func TestACutCallIsKilledAndSaysWhatCutIt(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange: a command that says it runs, then never ends.
-			fifo := filepath.Join(t.TempDir(), "began")
-			if err := syscall.Mkfifo(fifo, 0o600); err != nil {
-				t.Fatal(err)
-			}
 			ctx, cancel := context.WithCancelCause(context.Background())
 			defer cancel(nil)
-			call := Call{What: "make it ready", Limit: ample, Ctx: ctx, Name: "/bin/sh", Args: []string{"-c", "echo printed; echo began > \"$0\"; exec /bin/sleep 300", fifo}}
-			ended := make(chan error, 1)
-
-			// Act
 			if !tt.began {
 				cancel(stopped)
 			}
-			go func() {
-				_, err := Combined(call)
-				ended <- err
-			}()
-			if tt.began {
-				if _, err := os.ReadFile(fifo); err != nil {
-					t.Fatal(err)
-				}
-				cancel(stopped)
-			}
-			err := <-ended
+			hangs := scripttest.Hangs(t, func() { cancel(stopped) })
+			call := Call{What: "make it ready", Limit: ample, Ctx: ctx, Name: "/bin/sh", Args: []string{"-c", "echo printed; " + hangs}}
+
+			// Act
+			_, err := Combined(call)
 
 			// Assert
 			if !errors.Is(err, stopped) || !strings.Contains(err.Error(), "make it ready was cut before it ended") {
