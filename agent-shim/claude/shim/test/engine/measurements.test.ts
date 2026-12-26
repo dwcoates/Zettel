@@ -325,6 +325,37 @@ describe("withMeasurements", () => {
   });
 });
 
+describe("withMeasurements' waits", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("leaves nothing on an idle watch's pull, however many ticks pass", async () => {
+    // Arrange: the watch's next pull stays pending under every tick.
+    const feed = new Feed();
+    const ticks = new Ticks();
+    const stream = withMeasurements(feed, new Measurements(() => 1, fixedHeap), ticks.wait);
+    feed.push(frame("opening"));
+    await stream.next();
+    const race = vi.spyOn(Promise, "race");
+    const parked = stream.next();
+
+    // Act
+    for (let i = 0; i < 20; i++) {
+      await settled();
+      ticks.tick();
+    }
+    await settled();
+    feed.push(frame("late"));
+    const late = await parked;
+
+    // Assert: every wait went through first-of.ts, whose own tests hold it to one registration.
+    expect(late.done === true ? undefined : nameOf(late.value)).toBe("late");
+    expect(ticks.intervals).toHaveLength(21);
+    expect(race).not.toHaveBeenCalled();
+  });
+});
+
 describe.each([
   ["timerWait", timerWait],
   ["backgroundTimerWait", backgroundTimerWait],
