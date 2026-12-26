@@ -26,24 +26,25 @@ import (
 // ruling, 2026-10-31).
 //
 // THE SHIM HOLDS THE BRIDGE FOR ITS LIFE, NOT THE DAEMON'S. A shim puts the
-// request's state in force on every vendor process it opens, so the daemon
-// sends it once per shim: at every bring-up whose mode is on (sessionUp, and
-// Fleet.Resume for a relaunched shim), and on every change. AN ADOPTED SHIM IS
-// SENT NOTHING. A shim a previous daemon started (a boot adoption, a
-// handover's successor) kept the bridge that daemon put in force, exactly as
-// it kept its effort; the mode cannot have changed meanwhile, because only a
-// daemon changes it, and the daemon that changed it sent the change to that
-// same shim. A shim that predates the feature is a stale build, and its
-// replacement is a relaunch, which comes through Fleet.Resume.
+// state in force on every vendor process it opens, so the daemon states it once
+// per shim, IN THE START ITSELF (startingRemoteControl), and sends every change
+// after that. AN ADOPTED SHIM IS SENT NOTHING. A shim a previous daemon started
+// (a boot adoption, a handover's successor) holds what that daemon stated, even
+// when the start was still under way at the handover; the mode cannot have
+// changed meanwhile, because only a daemon changes it, and the daemon that
+// changed it sent the change to that same shim. A shim that predates the
+// feature is a stale build, and its replacement is a relaunch, which starts it.
 //
 // THE SAME claude.ai SESSION ACROSS SHIMS. The bridge session an on answers is
 // kept in wsm and handed back on the next shim's request, so claude.ai lists
 // one session for the workspace rather than one per shim.
 //
-// ONE GATE PER WORKSPACE. Every read of the mode that a send acts on, and the
-// send, happen under the workspace's remote-control gate, so a change racing a
-// bring-up cannot leave the shim in the mode before it: whichever sends last
-// read the mode the other wrote.
+// ONE GATE PER WORKSPACE. Every read of the mode that a SetSessionRemoteControl
+// acts on, and the send, happen under the workspace's remote-control gate, so
+// two changes cannot leave the shim in the older one. A StartSession is composed
+// outside the gate: it states when it read the mode
+// (remote_control_read_at_ms), and the shim orders a change it was asked against
+// that instant.
 
 const (
 	opRemoteControl = "daemon.workspace.remote_control"
@@ -53,10 +54,9 @@ const (
 // window, not a bound on the daemon's own work: what it covers is the vendor
 // connecting its bridge to claude.ai. No measurement of a healthy connect
 // exists yet (the bridge is new), so it is sized at half of
-// DefaultStartSessionBound, the window for the vendor work a start covers.
-// The put-back (reapplyRemoteControl) records the call's took_ms on its INFO
-// success and its ERROR failure, the failure with bound_ms beside it, so the
-// bound is re-sized from those records. An overrun is the refusal path:
+// DefaultStartSessionBound, the window for the vendor work a start covers. The
+// shim reports its own vendor call overdue at the same window and records its
+// took_ms, so the bound is re-sized from those records. An overrun is the refusal path:
 // logged at ERROR.
 const RemoteControlBound = 30 * time.Second
 
@@ -82,8 +82,8 @@ func (v *verbs) UpdateRemoteControlMode(ctx context.Context, ws ids.WorkspaceID,
 		log.Info(opRemoteControl, "no shim holds a session; remote control off is recorded alone", nil)
 		return on, nil
 	}
-	// A MODE TURNED ON WITH NO SHIM STARTS ONE, which every bring-up puts in
-	// remote control (reapplyRemoteControl). A shim held with no session yet
+	// A MODE TURNED ON WITH NO SHIM STARTS ONE, whose start states it
+	// (startingRemoteControl). A shim held with no session yet
 	// is left to the start that is coming: the revival finds it up.
 	if err := v.deps.Queue.ReviveForSettings(ctx, ws); err != nil {
 		log.Error(opRemoteControl, "remote control was turned on and the workspace's shim could not be started", dlog.Context{"cause": err.Error()})
@@ -118,7 +118,7 @@ func (f *Fleet) SetRemoteControl(ctx context.Context, log dlog.Logger, ws ids.Wo
 // (wsm.RemoteControl.LiftedByQueueBypass). The mode is derived in the store
 // alone, so this only states what the store now reads to the topbar and the
 // live shim. No shim holding a session is no failure: the next bring-up reads
-// the same mode (reapplyRemoteControl).
+// the same mode (startingRemoteControl).
 //
 // A FAILURE IS LOGGED HERE, the one ownership point, with the transition and
 // its cause, and answered to the caller.
@@ -153,7 +153,7 @@ func (f *Fleet) putRemoteControlInForce(ctx context.Context, log dlog.Logger, ws
 	// where it once compacted, 2026-12-19): turned on while an ordinary
 	// workspace stands at its cold gate, the gate is passed by the pay answer
 	// that stands in its place, which brings the session up
-	// and puts the bridge in force (reapplyRemoteControl). An off at a gate
+	// with a start that states the mode (startingRemoteControl). An off at a gate
 	// leaves the gate to the user, and no live session is asked anything.
 	if _, gated := f.StandingColdGate(ws); gated {
 		if !on {
@@ -189,109 +189,75 @@ func (f *Fleet) putRemoteControlInForce(ctx context.Context, log dlog.Logger, ws
 	return nil
 }
 
-// reapplyRemoteControl puts a freshly started shim in remote control when the
-// workspace's mode is on, read at this moment. An off needs nothing: a new
-// shim starts with no bridge.
+// startingRemoteControl is the remote control a start of WS's session states
+// (startSessionRequest): set when the mode is on, read at this moment, with the
+// bridge session to re-bind; nil when it is off, a new shim having no bridge.
 //
-// A REFUSAL IS LOUD, NEVER FATAL. The session runs either way; the chip still
-// says the mode is on, so the failure is logged at ERROR, as a failed effort
-// put-back is.
+// THE START CARRIES IT, so nothing is owed once the session is up. It used to
+// be put in force by a SetSessionRemoteControl after the start answered, and a
+// daemon that handed the workspace over between the two never sent it, leaving
+// a session with no bridge under a chip saying on. The shim holds it, puts the
+// bridge up once the session is up, keeps a bridge the network refused until
+// the network is restored, states any other refusal on its session stream, and
+// announces the bridge session it was given (BridgeKeeper).
 //
-// THE PUT-BACK OUTLIVES ITS CALLER'S CANCEL, the mode's read included: it
-// runs once the session is up, while the bring-up's caller may already have
-// gone (2026-11-17 13:43: store-peer-messages-timeout's read was canceled
-// right after "the session is up", and its new shim came up with no bridge).
-// The whole put-back is bounded by RemoteControlBound, which applyRemoteControl's
-// own call sits within. The daemon's exit ends it (remoteControlContext).
-func (f *Fleet) reapplyRemoteControl(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, client shimclientRemoteControl) {
-	settled := context.WithoutCancel(ctx)
-	ctx, cancel := f.remoteControlContext(ctx)
-	defer cancel()
-	gate := f.remoteControlGate(ws)
-	gate.Lock()
-	defer gate.Unlock()
-	standing, err := f.deps.DB.RemoteControl(settled, ws)
+// AN UNREADABLE MODE IS LOUD, NEVER FATAL: the session runs either way.
+func (f *Fleet) startingRemoteControl(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID) (*shimv1.StartSessionRemoteControl, int64) {
+	began := f.now()
+	standing, err := f.deps.DB.RemoteControl(ctx, ws)
 	if err != nil {
 		log.Error(opRemoteControl, "could not read the workspace's remote-control mode for its new shim", dlog.Context{"cause": err.Error()})
-		return
+		return nil, 0
 	}
 	if !standing.On {
 		log.Debug(opRemoteControl, "remote control is off; the new shim is left with no bridge", dlog.Context{"remote_control_recorded": standing.Recorded})
-		return
+		return nil, began.UnixMilli()
 	}
-	asked := f.now()
-	err = f.applyRemoteControl(ctx, log, ws, client, true)
-	took := f.now().Sub(asked)
-	if err != nil {
-		if shimGone(err) {
-			// THE DEATH IS RECORDED ONCE, by daemon.shimclient.exit, and the
-			// shim that replaces it comes up through here again.
-			log.Info(opRemoteControl, "the new shim went before its bridge was asked; the next bring-up puts it in force", dlog.Context{"cause": err.Error()})
-			return
-		}
-		if refusedNoSession(err) {
-			// THE SESSION DIED BEFORE ITS BRIDGE WAS ASKED (its vendor query
-			// ended). Its turn's end records the death, and the session that
-			// replaces it comes up through here again.
-			log.Info(opRemoteControl, "the new shim's session ended before its bridge was asked; the next bring-up puts it in force", dlog.Context{"cause": err.Error()})
-			return
-		}
-		if ctxend.Is(err) && f.detachedCtx.Err() != nil {
-			// THE DAEMON IS LEAVING: nothing refused the bridge, and the next
-			// daemon's start puts it in force.
-			log.Info(opRemoteControl, "the daemon left before the new shim's bridge answered; the next bring-up puts it in force", dlog.Context{
-				"cause": err.Error(), "took_ms": took.Milliseconds(),
-			})
-			return
-		}
-		if f.owedForNetwork(ctx, log, ws, client, err) {
-			return
-		}
-		log.Error(opRemoteControl, "the new shim could not be put in remote control", dlog.Context{
-			"remote_control_recorded": standing.Recorded, "cause": err.Error(),
-			"took_ms": took.Milliseconds(), "bound_ms": RemoteControlBound.Milliseconds(),
-		})
-		return
-	}
-	log.Info(opRemoteControl, "put the new shim in remote control", dlog.Context{
-		"remote_control_recorded": standing.Recorded, "took_ms": took.Milliseconds(),
-	})
+	return &shimv1.StartSessionRemoteControl{ReattachBridgeSessionId: reattachOf(standing)}, began.UnixMilli()
 }
 
-// owedForNetwork answers whether ERR, the vendor's refusal of a new shim's
-// bridge, was the network's (netstate's verdict); when it was, the put-back is
-// owed and asked again once the network is restored.
-//
-// A BRIDGE THE NETWORK REFUSED IS OWED, NEVER DROPPED: the vendor cannot reach
-// claude.ai while the network is down, and nothing else asks for the bridge
-// again once it is back (2026-11-17 13:39:16, eval-cache-torch-human: "Couldn't
-// reconnect to your Remote Control session" twenty seconds after its shim
-// recorded ENOTFOUND, and no bridge after the network returned at 13:42:10).
-// The latch is taken before this returns, so a restoration racing the
-// classification is never missed, and the put-back runs again whole: it reads
-// the mode afresh, and a shim gone by then is recorded as gone.
-func (f *Fleet) owedForNetwork(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, client shimclientRemoteControl, err error) bool {
-	var refusal *ShimRefusal
-	if !errors.As(err, &refusal) || refusal.Arm != ArmShimVendorRefused {
+// reattachOf is the bridge session STANDING keeps to re-bind, nil for none.
+func reattachOf(standing wsm.RemoteControl) *string {
+	if standing.BridgeSessionID == "" {
+		return nil
+	}
+	reattach := standing.BridgeSessionID
+	return &reattach
+}
+
+// bridgeSessions is the slice of the state client that keeps a bridge session.
+type bridgeSessions interface {
+	SetRemoteControlBridgeSession(ctx context.Context, id wsm.WorkspaceID, bridge string) error
+}
+
+// keepBridgeSession records BRIDGE as the claude.ai session WS's next shim
+// re-binds. A BRIDGE SESSION THAT CANNOT BE KEPT IS NOT A FAILED BRIDGE: the
+// session is reachable now, and only the next shim lists a new claude.ai
+// session, so the failure is recorded here and goes no further.
+func keepBridgeSession(ctx context.Context, log dlog.Logger, db bridgeSessions, ws ids.WorkspaceID, bridge string) bool {
+	if err := db.SetRemoteControlBridgeSession(ctx, ws, bridge); err != nil {
+		log.Error(opRemoteControl, "could not keep the bridge session; the next shim lists a new claude.ai session", dlog.Context{
+			"bridge_session_id": bridge, "cause": err.Error(),
+		})
 		return false
 	}
-	verdict, restored := f.restorationOf(ctx, err.Error())
-	if !verdict.Network {
-		return false
-	}
-	// INFO, MARKED TRANSIENT: the outage is the machine's surroundings, which
-	// netstate records, and the restoration answers it.
-	log.Info(opRemoteControl, "the vendor could not bridge the new shim while the network is down; it is asked again once the network is restored",
-		dlog.AsTransient(dlog.Context{"evidence": string(verdict.Evidence), "cause": err.Error()}))
-	f.Detach(ws, func(life context.Context) {
-		select {
-		case <-restored:
-		case <-life.Done():
-			return
-		}
-		f.reapplyRemoteControl(life, f.logFor(life, ws), ws, client)
-	})
 	return true
+}
+
+// BridgeKeeper keeps the bridge session a shim announces on its session stream
+// (sessionwatcher.RemoteControlSink). A bridge a start put up has no rpc answer
+// to carry it, and whichever daemon watches the shim keeps it.
+type BridgeKeeper struct {
+	DB  bridgeSessions
+	Log dlog.Surfaces
+}
+
+// OnRemoteControlBridged records BRIDGE for WS.
+func (k BridgeKeeper) OnRemoteControlBridged(ws ids.WorkspaceID, bridge string) {
+	log := k.Log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(ws)})
+	if keepBridgeSession(context.Background(), log, k.DB, ws, bridge) {
+		log.Debug(opRemoteControl, "kept the bridge session the shim announced", dlog.Context{"bridge_session_id": bridge})
+	}
 }
 
 // shimclientRemoteControl is the slice of the shim client a remote-control
@@ -350,12 +316,7 @@ func (f *Fleet) applyRemoteControl(ctx context.Context, log dlog.Logger, ws ids.
 		// broken shim, and an id nobody stated is never kept.
 		return fmt.Errorf("the shim answered SetSessionRemoteControl success with no bridge session")
 	}
-	// A BRIDGE SESSION THAT CANNOT BE KEPT IS NOT A FAILED BRIDGE: the session
-	// is reachable now, and only the next shim lists a new claude.ai session.
-	if err := f.deps.DB.SetRemoteControlBridgeSession(context.WithoutCancel(ctx), ws, success.GetBridgeSessionId()); err != nil {
-		log.Error(opRemoteControl, "could not keep the bridge session; the next shim lists a new claude.ai session", dlog.Context{
-			"bridge_session_id": success.GetBridgeSessionId(), "cause": err.Error(),
-		})
+	if !keepBridgeSession(context.WithoutCancel(ctx), log, f.deps.DB, ws, success.GetBridgeSessionId()) {
 		return nil
 	}
 	log.Debug(opRemoteControl, "kept the bridge session for the next shim to re-bind", dlog.Context{
@@ -383,10 +344,7 @@ func (f *Fleet) remoteControlRequest(ctx context.Context, ws ids.WorkspaceID, on
 		return nil, fmt.Errorf("read the bridge session to re-bind: %w", err)
 	}
 	req.Name = record.Name
-	if standing.BridgeSessionID != "" {
-		reattach := standing.BridgeSessionID
-		req.ReattachBridgeSessionId = &reattach
-	}
+	req.ReattachBridgeSessionId = reattachOf(standing)
 	return req, nil
 }
 

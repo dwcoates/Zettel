@@ -421,6 +421,13 @@ message SessionUpdate {
     // opened and only the model's answer is outstanding. See
     // SessionSummarizerRunning, which carries the arm's whole contract.
     SessionSummarizerRunning summarizer_running = 45;
+    // THE REMOTE CONTROL BRIDGE IN FORCE, by its claude.ai session. A STANDING
+    // LEVEL: stated whenever the vendor accepts a bridge, restated on every
+    // WatchSession open while it stands, and no longer restated once the bridge
+    // is turned off. The daemon keeps the id to re-bind the same claude.ai
+    // session on the workspace's next shim: a bridge put up by a start has no
+    // rpc answer to carry it, and the daemon that sent the start may be gone.
+    SessionRemoteControlBridged remote_control_bridged = 46;
   }
   // Tag 6 (`account_usage`, the account's sampled usage allowance, with its
   // outcomes, unavailability reasons and seat spend) is RETIRED: its sample
@@ -1235,6 +1242,12 @@ message SessionVendorActivityBusy {}
 message SessionModelChanged {
   // The model now in effect.
   AgentModel effective_model = 1;
+}
+
+// The Remote Control bridge in force (SessionUpdate.remote_control_bridged).
+message SessionRemoteControlBridged {
+  // The bridge's claude.ai session id. Never empty.
+  string bridge_session_id = 1;
 }
 
 // The reasoning effort in effect for subsequent responses.

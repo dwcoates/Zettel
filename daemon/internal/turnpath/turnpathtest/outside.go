@@ -212,6 +212,7 @@ func (o *Outside) deps(ctx context.Context, t *testing.T, sessions func(turnpath
 		Observers: func(turnpath.Views) (turnpath.Observers, error) {
 			return turnpath.Observers{
 				Summaries: summaries{told}, CacheKeeper: cacheKeeper{told},
+				RemoteControl: remoteControl{told},
 				Resumptions: func(ws ids.WorkspaceID, report promptqueue.ResumeReport) {
 					told.note("Observers.Resumptions", ws, report)
 				},
@@ -520,6 +521,12 @@ type summaries struct{ *Told }
 func (t summaries) OnContextReset(ws ids.WorkspaceID) { t.note("Summaries.OnContextReset", ws, nil) }
 func (t summaries) OnVendorTitle(ws ids.WorkspaceID, title string) {
 	t.note("Summaries.OnVendorTitle", ws, title)
+}
+
+type remoteControl struct{ *Told }
+
+func (t remoteControl) OnRemoteControlBridged(ws ids.WorkspaceID, bridge string) {
+	t.note("RemoteControl.OnRemoteControlBridged", ws, bridge)
 }
 
 type cacheKeeper struct{ *Told }

@@ -10,8 +10,9 @@
 //
 // THE SETTING OUTLIVES THE VENDOR PROCESS, NOT THE SHIM. The shim holds the
 // request's state and puts it in force on every vendor process it opens for the
-// session from now on (a resume after a rollback or a compaction included), so
-// the daemon sends it once per shim: after StartSession, and on every change.
+// session from now on (a resume after a rollback or a compaction included). A
+// starting shim is told in its StartSession (StartSessionRequest.remote_control),
+// and this rpc carries every change after that.
 //
 // THE SAME claude.ai SESSION ACROSS SHIMS. The bridge's session id the answer
 // states is the daemon's to keep; passed back as `reattach_bridge_session_id`
@@ -323,7 +324,9 @@ type isSetSessionRemoteControlFailure_Cause interface {
 }
 
 type SetSessionRemoteControlFailure_NoSession struct {
-	// The shim holds no session to bridge.
+	// The shim holds no session to bridge. Asked before its session is up, the
+	// shim keeps the state: the session it starts opens with it, whatever its
+	// StartSession states.
 	NoSession *SetSessionRemoteControlNoSession `protobuf:"bytes,1,opt,name=no_session,json=noSession,proto3,oneof"`
 }
 

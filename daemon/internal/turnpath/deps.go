@@ -214,6 +214,8 @@ type CacheKeeper interface {
 type Observers struct {
 	// Summaries keeps the workspaces' summaries, which a /clear drops.
 	Summaries sessionwatcher.SummarySink
+	// RemoteControl keeps the bridge session a shim announces.
+	RemoteControl sessionwatcher.RemoteControlSink
 	// CacheKeeper keeps the backlogged workspaces' caches warm.
 	CacheKeeper CacheKeeper
 	// Resumptions is told what became of each owed resumption
@@ -327,6 +329,7 @@ func (o Observers) refuseMissing() error {
 	return refuseMissing("Observers", []requirement{
 		{"Summaries", o.Summaries != nil},
 		{"CacheKeeper", o.CacheKeeper != nil},
+		{"RemoteControl", o.RemoteControl != nil},
 		{"Resumptions", o.Resumptions != nil},
 	})
 }

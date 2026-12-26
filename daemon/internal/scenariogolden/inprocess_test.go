@@ -202,7 +202,7 @@ func newInProcess(t *testing.T) *inProcess {
 	w, err := sessionwatcher.Start(ctx, d.ws, d.client, sessionwatcher.Session{Started: started, Opening: sessionwatcher.WorkspaceOpened()},
 		sessionwatcher.Sinks{
 			Feed: resolver, Footer: nopFooter{}, Topbar: nop{}, Sidebar: nop{}, Holds: nop{}, Lifecycle: nop{},
-			Commands: nop{}, CacheLapse: nop{}, Clock: clock.System{},
+			Commands: nop{}, CacheLapse: nop{}, RemoteControl: nop{}, Clock: clock.System{},
 		}, log)
 	if err != nil {
 		t.Fatalf("start the session watcher: %v", err)

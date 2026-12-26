@@ -77,6 +77,30 @@ message StartSessionRequest {
   // at it instead; one asked for before is older, and `effort` stands. Zero
   // beside `attach`.
   int64 effort_read_at_ms = 9;
+  // THE WORKSPACE'S REMOTE CONTROL, SET WHEN ITS MODE IS ON
+  // (endpoint_set_session_remote_control.proto). The shim holds it and puts the
+  // bridge up once the session is up, under `workspace_name`, then states the
+  // bridge's claude.ai session on the session stream
+  // (conversation.v1.SessionUpdate.remote_control_bridged). Stated here, in the
+  // start itself, so a daemon that hands the workspace over while the start is
+  // under way leaves nothing to put back.
+  //
+  // UNSET when the mode is off: a new shim has no bridge. Unset beside
+  // `attach`, whose running session holds its bridge already.
+  StartSessionRemoteControl remote_control = 10;
+  // When the daemon began reading the mode from its record, on or off, on the
+  // host's clock. A SetSessionRemoteControl this shim was asked with no session
+  // at or after that instant is newer than `remote_control`, and the session
+  // starts as asked; one asked before is older, and `remote_control` stands.
+  // Zero beside `attach`, and when the record could not be read.
+  int64 remote_control_read_at_ms = 11;
+}
+
+// The bridge a started session is owed.
+message StartSessionRemoteControl {
+  // The bridge session a previous shim of this workspace answered, to re-bind
+  // rather than create.
+  optional string reattach_bridge_session_id = 1;
 }
 
 // What kind of session the shim drives. The set arm IS the kind.

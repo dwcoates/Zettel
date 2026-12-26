@@ -86,8 +86,6 @@ type fakeClient struct {
 	remoteControls        []*shimv1.SetSessionRemoteControlRequest
 	remoteControlResponse *shimv1.SetSessionRemoteControlResponse
 	remoteControlErr      error
-	// onRemoteControl, when set, runs as each SetSessionRemoteControl is asked.
-	onRemoteControl func()
 	// detached counts Detach calls: the link let go, the process left running.
 	detached int
 
@@ -460,9 +458,6 @@ func (c *fakeClient) SetSessionAutoCompaction(_ context.Context, req *shimv1.Set
 
 func (c *fakeClient) SetSessionRemoteControl(_ context.Context, req *shimv1.SetSessionRemoteControlRequest) (*shimv1.SetSessionRemoteControlResponse, error) {
 	c.remoteControls = append(c.remoteControls, req)
-	if c.onRemoteControl != nil {
-		c.onRemoteControl()
-	}
 	if c.remoteControlErr != nil || c.remoteControlResponse != nil {
 		return c.remoteControlResponse, c.remoteControlErr
 	}
@@ -5308,7 +5303,10 @@ func TestStartSessionRequest(t *testing.T) {
 			if got.GetEffortReadAtMs() != f.now.UnixMilli() {
 				t.Errorf("effort_read_at_ms = %d, want the fleet's clock %d", got.GetEffortReadAtMs(), f.now.UnixMilli())
 			}
-			got.EffortReadAtMs = 0
+			if got.GetRemoteControlReadAtMs() != f.now.UnixMilli() {
+				t.Errorf("remote_control_read_at_ms = %d, want the fleet's clock %d", got.GetRemoteControlReadAtMs(), f.now.UnixMilli())
+			}
+			got.EffortReadAtMs, got.RemoteControlReadAtMs = 0, 0
 			if !proto.Equal(got, tt.want) {
 				t.Fatalf("request = %v, want %v", got, tt.want)
 			}

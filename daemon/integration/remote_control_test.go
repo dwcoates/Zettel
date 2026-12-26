@@ -42,9 +42,9 @@ func TestRemoteControlIsPutInForceAndTurnedOverThroughTheShim(t *testing.T) {
 
 	t.Run("the bring-up puts a main worktree's default on in force", func(t *testing.T) {
 		// Arrange: the opened fixture. Act: its bring-up. Assert.
-		req := f.shim.ExpectSetSessionRemoteControl()
-		if !req.GetEnabled() || req.GetName() == "" || req.ReattachBridgeSessionId != nil {
-			t.Fatalf("SetSessionRemoteControl = %v, want on under the workspace's name, re-binding nothing", req)
+		req := f.shim.ExpectStartSession()
+		if stated := req.GetRemoteControl(); stated == nil || req.GetWorkspaceName() == "" || stated.ReattachBridgeSessionId != nil {
+			t.Fatalf("StartSession = %v, want remote control on under the workspace's name, re-binding nothing", req)
 		}
 		awaitTopbar(t, f, topbar, "the chip on", func(v *frontendv1.TopbarView) bool {
 			return v.GetRemoteControl().GetOn() != nil

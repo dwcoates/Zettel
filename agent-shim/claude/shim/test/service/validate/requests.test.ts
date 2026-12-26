@@ -34,6 +34,21 @@ describe("validateStartSessionRequest", () => {
     expect(codeOf(() => validate.validateStartSessionRequest(request))).toBe(want);
   });
 
+  it.each([
+    { name: "accepts a start that states Remote Control with no bridge to re-bind", reattach: undefined, want: undefined },
+    { name: "accepts a start that states a bridge to re-bind", reattach: "session_prev", want: undefined },
+    { name: "refuses a start whose bridge to re-bind is empty", reattach: "", want: Code.InvalidArgument },
+  ])("$name", ({ reattach, want }) => {
+    // Arrange
+    const request = requests.startSessionRequest();
+    request.remoteControl = create(shimv1.StartSessionRemoteControlSchema, {
+      ...(reattach === undefined ? {} : { reattachBridgeSessionId: reattach }),
+    });
+
+    // Act, Assert
+    expect(codeOf(() => validate.validateStartSessionRequest(request))).toBe(want);
+  });
+
   it("refuses a start that names no workspace", () => {
     // Arrange
     const request = requests.startSessionRequest();

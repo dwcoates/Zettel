@@ -198,6 +198,8 @@ type server struct {
 	// has ended yet. The re-announcement states it as turn_in_flight, as the
 	// real shim's reannounceStart does, so an adopting daemon learns from the
 	// shim which of its open turn rows are still running.
+	// bridge is the Remote Control bridge in force, "" while off.
+	bridge       string
 	turnInFlight *conversationv1.TurnId
 	// adoptedTurn is the turn a VENDOR_STARTED prompt pushed to the main agent
 	// opened, beside turnInFlight, until its own main-agent terminal. It runs
@@ -426,7 +428,42 @@ func (s *server) startSession(ctx context.Context, req *connect.Request[shimv1.S
 		}},
 	}
 	s.noteVendorSession(resp)
+	if remote := req.Msg.GetRemoteControl(); remote != nil {
+		s.holdBridge(bridgeFor(remote.GetReattachBridgeSessionId()))
+	}
 	return connect.NewResponse(resp), nil
+}
+
+// bridgeFor is the bridge session an on answers: the one it re-binds, else the
+// fake's own.
+func bridgeFor(reattach string) string {
+	if reattach != "" {
+		return reattach
+	}
+	return FakeBridgeSessionID
+}
+
+// holdBridge puts BRIDGE in force, "" for off, and announces one as the real
+// shim does: live, and again on every WatchSession open while it stands.
+func (s *server) holdBridge(bridge string) {
+	s.mu.Lock()
+	s.bridge = bridge
+	s.mu.Unlock()
+	if bridge != "" {
+		s.sessions.publish(bridgedUpdate(bridge))
+	}
+}
+
+func (s *server) heldBridge() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.bridge
+}
+
+func bridgedUpdate(bridge string) *conversationv1.SessionUpdate {
+	return &conversationv1.SessionUpdate{Update: &conversationv1.SessionUpdate_RemoteControlBridged{
+		RemoteControlBridged: &conversationv1.SessionRemoteControlBridged{BridgeSessionId: bridge},
+	}}
 }
 
 // FakeCarriedSummary is the summary text the fake answers every
@@ -747,6 +784,13 @@ func (s *server) WatchSession(ctx context.Context, req *connect.Request[shimv1.W
 		// SessionStarted, once per watch, right after the opening
 		// diagnostics — on EVERY new watch, so a daemon that adopts an
 		// already-started shim learns the facts from the shim.
+		if bridge := s.heldBridge(); bridge != "" {
+			if err := stream.Send(&shimv1.WatchSessionResponse{
+				Frame: &shimv1.WatchSessionResponse_Update{Update: bridgedUpdate(bridge)},
+			}); err != nil {
+				return err
+			}
+		}
 		if started := s.startedSession(); started != nil {
 			if err := stream.Send(&shimv1.WatchSessionResponse{
 				Frame: &shimv1.WatchSessionResponse_SessionStarted{SessionStarted: started},
@@ -1132,11 +1176,9 @@ func (s *server) SetSessionRemoteControl(ctx context.Context, req *connect.Reque
 	}
 	success := &shimv1.SetSessionRemoteControlSuccess{Enabled: req.Msg.GetEnabled()}
 	if req.Msg.GetEnabled() {
-		success.BridgeSessionId = FakeBridgeSessionID
-		if reattach := req.Msg.GetReattachBridgeSessionId(); reattach != "" {
-			success.BridgeSessionId = reattach
-		}
+		success.BridgeSessionId = bridgeFor(req.Msg.GetReattachBridgeSessionId())
 	}
+	s.holdBridge(success.BridgeSessionId)
 	return connect.NewResponse(&shimv1.SetSessionRemoteControlResponse{
 		Result: &shimv1.SetSessionRemoteControlResponse_Success{Success: success},
 	}), nil

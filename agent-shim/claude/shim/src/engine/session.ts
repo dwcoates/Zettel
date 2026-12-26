@@ -110,7 +110,8 @@ import type {
   ModelInfoLike,
   SlashCommandLike,
 } from "../sdk/types.js";
-import { RemoteControl } from "./remote-control.js";
+import { askOutranksStart } from "./outranks.js";
+import { RemoteControl, type RemoteControlRequest } from "./remote-control.js";
 import { classifyReplay, isReplay, OwnSends } from "./replays.js";
 import {
   forkPointAnswered,
@@ -1041,7 +1042,13 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    * daemon last asked for that the vendor accepted, put back in force on every
    * vendor process the session opens.
    */
-  const remoteControl = new RemoteControl();
+  const remoteControl = new RemoteControl(noteBridge, deps.nowMs);
+  /**
+   * The last SetSessionRemoteControl asked of this shim before any session
+   * stood, and when. It outranks what StartSession states only when that start
+   * read its own no later (`remote_control_read_at_ms`).
+   */
+  let bridgeAskedBeforeStart: { readonly request: RemoteControlRequest; readonly atMs: number } | undefined;
   /**
    * THE QUERY OWED ITS BRIDGE ONCE THE NETWORK IS RESTORED: its put-back was
    * refused while the API could not be reached ({@link reapplyRemoteControl}),
@@ -6408,10 +6415,48 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     // the same claude.ai session (engine/remote-control.ts). Not awaited: the
     // bridge is the vendor's own connection, and nothing the query does next
     // waits on it.
-    if (remoteControl.enabled && attach === undefined) {
+    // A SESSION STILL STARTING is bridged once it is up (`runStartSession`).
+    if (started && remoteControl.owed && attach === undefined) {
       inBackground("Remote Control's put-back", reapplyRemoteControl(created, "a new vendor process"));
     }
     return created;
+  }
+
+  /** State the bridge a fresh or resumed session is to have, from its start or a later ask. */
+  function stateStartingBridge(request: shimv1.StartSessionRequest): void {
+    const stated: RemoteControlRequest = {
+      enabled: request.remoteControl !== undefined,
+      name: request.workspaceName,
+      ...(request.remoteControl?.reattachBridgeSessionId === undefined
+        ? {}
+        : { reattachBridgeSessionId: request.remoteControl.reattachBridgeSessionId }),
+    };
+    const asked = bridgeAskedBeforeStart;
+    if (asked !== undefined && askOutranksStart(asked.atMs, request.remoteControlReadAtMs)) {
+      LOGGER.info(
+        { asked: asked.request.enabled, stated: stated.enabled },
+        "the session starts with the Remote Control asked of this shim before it, not the one its StartSession states",
+      );
+      remoteControl.state(asked.request);
+      return;
+    }
+    remoteControl.state(stated);
+  }
+
+  /** Announce the bridge in force, or withdraw the announcement once it is off. */
+  function noteBridge(bridgeSessionId: string | undefined): void {
+    if (bridgeSessionId === undefined) {
+      pushes.withdraw("remoteControlBridged");
+      return;
+    }
+    pushes.push(
+      create(conversationv1.SessionUpdateSchema, {
+        update: {
+          case: "remoteControlBridged",
+          value: create(conversationv1.SessionRemoteControlBridgedSchema, { bridgeSessionId }),
+        },
+      }),
+    );
   }
 
   /** Put the held bridge back in force on `created`, the query just opened. */
@@ -6434,8 +6479,10 @@ export function createEngine(deps: EngineDeps): SessionEngine {
         return;
       }
       if (query !== created) return;
+      // A STATED BRIDGE REFUSED IS NOT ASKED FOR AGAIN, as an asked one is not.
+      remoteControl.abandonStated();
       LOGGER.error(
-        { cause: outcome.detail, bridge_session_id: remoteControl.bridgeSessionId ?? "" },
+        { why, cause: outcome.detail, bridge_session_id: remoteControl.bridgeSessionId ?? "" },
         "the Remote Control bridge could not be put back on the new vendor process; claude.ai cannot reach the session",
       );
       pushes.fault(sessionFault({ kind: "vendorQueryFailed" }, REMOTE_CONTROL_COMPONENT, outcome.detail));
@@ -6869,7 +6916,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     workspaceName = request.workspaceName;
     profile = profileFromProto(request.profile);
     autoCompaction = startingAutoCompaction(request.profile);
-    if (sessionlessPickAtMs !== undefined && BigInt(sessionlessPickAtMs) >= request.effortReadAtMs) {
+    if (askOutranksStart(sessionlessPickAtMs, request.effortReadAtMs)) {
       LOGGER.info(
         {
           asked: conversationv1.AgentEffortLevel[pickedEffort ?? conversationv1.AgentEffortLevel.UNSPECIFIED],
@@ -6880,6 +6927,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     } else {
       pickedEffort = request.effort;
     }
+    stateStartingBridge(request);
     // WHEN THIS ATTEMPT BEGAN, for the failed start's record: how long the
     // vendor was given before the start was refused is half its diagnosis.
     const timeline = new StartTimeline(deps.nowMs);
@@ -7327,6 +7375,13 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     // THE START REACHED THE VENDOR, so whatever outage an earlier attempt saw
     // is over (conversation.v1 SessionFaultNetworkUnreachable).
     noteNetworkReach({ kind: "reached" });
+    // THE BRIDGE THIS START OWES goes up now, not awaited: the session is whole
+    // (its MCP servers settled, so a prompt typed on claude.ai finds the same
+    // request a local one would), and the answer is not kept waiting on
+    // claude.ai.
+    if (query !== undefined && remoteControl.owed) {
+      inBackground("Remote Control's put-back", reapplyRemoteControl(query, "the session started"));
+    }
     return startSessionStarted(started_);
   }
 
@@ -9021,7 +9076,25 @@ export function createEngine(deps: EngineDeps): SessionEngine {
   async function setSessionRemoteControl(
     request: shimv1.SetSessionRemoteControlRequest,
   ): Promise<shimv1.SetSessionRemoteControlResponse> {
+    const asked: RemoteControlRequest = {
+      enabled: request.enabled,
+      name: request.name,
+      ...(request.reattachBridgeSessionId === undefined ? {} : { reattachBridgeSessionId: request.reattachBridgeSessionId }),
+    };
+    // WHEN IT ARRIVED, not when the replacement below ends (askOutranksStart).
+    const askedAtMs = deps.nowMs();
+    // A REPLACEMENT UNDER WAY HAS NO QUERY TO BRIDGE YET, so the change is put
+    // on the process it leaves standing.
+    for (let work = replacing.settling; work !== undefined; work = replacing.settling) {
+      LOGGER.debug({ enabled: request.enabled }, "the Remote Control change waits for the vendor process being started");
+      await work;
+    }
     if (!started || identity === undefined) {
+      // KEPT FOR THE START THAT COMES (stateStartingBridge).
+      if (!started) {
+        bridgeAskedBeforeStart = { request: asked, atMs: askedAtMs };
+        remoteControl.state(asked);
+      }
       return setSessionRemoteControlRefused({ kind: "noSession" }, "no session has been started on this shim");
     }
     const active = query;
@@ -9035,11 +9108,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
         "the session's vendor query is gone, and nothing in this process restarts it",
       );
     }
-    const outcome = await remoteControl.set(active, {
-      enabled: request.enabled,
-      name: request.name,
-      ...(request.reattachBridgeSessionId === undefined ? {} : { reattachBridgeSessionId: request.reattachBridgeSessionId }),
-    });
+    const outcome = await remoteControl.set(active, asked);
     // A STATE THE VENDOR TOOK SETTLES WHAT WAS OWED: the bridge is in force
     // or turned off, so nothing is asked again once the network returns.
     if (outcome.kind !== "refused") bridgeOwedToNetwork = undefined;

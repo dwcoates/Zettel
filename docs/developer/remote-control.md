@@ -126,12 +126,20 @@ id).
     `transition` (`entered` or `left`) and its cause, and rides the warning
     strip. The transition stands either way: the stored mode is already right,
     and the next bring-up puts it in force.
-- **Every shim start.** If the mode is on, the daemon sends
-  `SetSessionRemoteControl` once the session is up, with the bridge session id
-  the last shim answered (`reattach_bridge_session_id`). claude.ai then keeps
-  the same session instead of listing a new one. The shim puts the state back
-  in force on every vendor process it opens after that, and reattaches with the
-  id it last learned.
+- **Every shim start.** If the mode is on, `shim.v1.StartSessionRequest`
+  states it (`remote_control`), with the bridge session id the last shim
+  announced (`reattach_bridge_session_id`), so claude.ai keeps the same session
+  instead of listing a new one. The shim holds it and brings the bridge up once
+  the session is up. It puts it back in force on every vendor process it opens
+  after that, and reattaches with the id it last learned.
+  - Nothing is owed after the start, so a start a daemon handover cuts short
+    loses nothing. The daemon sends an adopted shim nothing.
+  - The shim announces the bridge in force (`remote_control_bridged`, replayed
+    to a new watcher), and whichever daemon hosts the shim keeps the id
+    (`zettel.internal.workspace.BridgeKeeper`).
+  - A refusal is logged at ERROR in the shim and raises the session fault
+    `vendor-remote-control`. A refusal because the network is unreachable is
+    put back once it is restored.
 
 ## The two lifecycles
 

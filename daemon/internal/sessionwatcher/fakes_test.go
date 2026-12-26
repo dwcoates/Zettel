@@ -534,6 +534,14 @@ func (s *cacheLapseSink) OnKeepaliveFailed(_ ids.WorkspaceID, failed *conversati
 	s.rec.emit(event{sink: "cachelapse", method: "OnKeepaliveFailed", detail: failed.GetDetail()})
 }
 
+type remoteControlSink struct {
+	rec *recorder
+}
+
+func (s *remoteControlSink) OnRemoteControlBridged(_ ids.WorkspaceID, bridge string) {
+	s.rec.emit(event{sink: "remotecontrol", method: "OnRemoteControlBridged", detail: bridge})
+}
+
 type lifecycleSink struct {
 	rec *recorder
 	// onTurnEnded, when set, runs inside OnTurnEnded: what the queue would do
@@ -793,18 +801,19 @@ func startHarnessFeed(t *testing.T, session Session, prep func(*watchtest.Client
 	feed.rec = h.rec
 	h.feed = feed
 	started, err := Start(context.Background(), ids.WorkspaceID("ws-1"), h.client, session, Sinks{
-		Feed:         feed,
-		Footer:       &footerSink{rec: h.rec},
-		Topbar:       &topbarSink{rec: h.rec},
-		Sidebar:      &sidebarSink{rec: h.rec},
-		Lifecycle:    h.lifecycle,
-		Commands:     &commandSink{rec: h.rec},
-		CacheLapse:   &cacheLapseSink{rec: h.rec},
-		Merge:        mergeSinkOf(merge, h.rec),
-		Stalls:       stalls,
-		Measurements: h.measurementsSink(),
-		Clock:        h.clock,
-		Asks:         &asksSink{rec: h.rec},
+		Feed:          feed,
+		Footer:        &footerSink{rec: h.rec},
+		Topbar:        &topbarSink{rec: h.rec},
+		Sidebar:       &sidebarSink{rec: h.rec},
+		Lifecycle:     h.lifecycle,
+		Commands:      &commandSink{rec: h.rec},
+		CacheLapse:    &cacheLapseSink{rec: h.rec},
+		RemoteControl: &remoteControlSink{rec: h.rec},
+		Merge:         mergeSinkOf(merge, h.rec),
+		Stalls:        stalls,
+		Measurements:  h.measurementsSink(),
+		Clock:         h.clock,
+		Asks:          &asksSink{rec: h.rec},
 	}, h.log)
 	if err != nil {
 		t.Fatalf("Start: %v", err)

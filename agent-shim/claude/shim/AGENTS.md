@@ -1440,7 +1440,18 @@ The contract is `endpoint_set_session_remote_control.proto`,
   claude.ai session outlives its vendor process, and re-binds a bridge session
   (`reattachSessionId`): the request's, else the latest the vendor answered.
   Only a request the vendor accepted is held; calls reach the vendor one at a
-  time, in order. An OFF is always sent, even with no bridge held.
+  time, in order. An OFF is always sent, even with no bridge held. A call past
+  `REMOTE_CONTROL_BOUND_MS` is recorded at ERROR and still awaited, since the
+  vendor offers no cancel.
+- **A STARTING SESSION IS TOLD ITS BRIDGE IN ITS START**
+  (`StartSessionRequest.remote_control`), so a daemon handover that cuts the
+  start loses nothing. The shim puts it up once the session is up. A change
+  asked with no session is answered `no_session` AND kept; it outranks the
+  start when asked no earlier than `remote_control_read_at_ms`
+  (`src/engine/outranks.ts`, shared with the effort pick).
+- **EVERY BRIDGE IN FORCE IS ANNOUNCED**
+  (`SessionUpdate.remote_control_bridged`, a replayed level, withdrawn by an
+  OFF): the daemon keeps the claude.ai session it names.
 - **THE STATE OUTLIVES THE VENDOR PROCESS, NOT THE SHIM.** `startQuery` puts a
   held bridge back on every vendor process it opens (a rollback's restart, a
   keep-alive rewind, a plain resume), without awaiting it; a refusal there is
