@@ -522,6 +522,9 @@ once they are done with them. `bin/store-reset.sh` leaves them.
   otherwise the next start sets it aside again. Stop the sidecar and the store, move
   the new `events.db` away WITH its `-wal`, `-shm` and `-journal`, and only then give
   the old files their names. A log left there would be replayed into the old database.
+  RENAME them, never link them: a start takes a second name of the live database for a
+  setting-aside that did not finish (`clearSetAsideNames`), and fails when a log beside
+  that name is not the live one.
 - **ITS LOG IS OFTEN IN THE FILE ALREADY**: the attempt to open the database ends with
   SQLite's own close, which copies the log into the file. Of a log that is damaged
   too, only the frames before the damage are copied, and the rest goes with the log.
@@ -590,7 +593,8 @@ LOSES RECORDS: the sidecar re-reads the vendor's transcripts from offset zero on
 its `cursor` rows are gone, but the stream-plane rows and every conversation whose
 transcript the vendor has purged are gone for good. Still, a store that has grown past what its host wants
 to carry is THROWN AWAY, never pruned: `../../bin/store-reset.sh` stops the
-sidecar and the store, removes `events.db` with its `-wal`/`-shm` siblings, then
+sidecar and the store, removes `events.db` with its `-wal`/`-shm` siblings and
+the files a rewrite keeps beside it (`.before-rewrite` holds every old record), then
 starts the store, waits for `store.sock`, and starts the sidecar.
 
 - **THE SIDECAR GOES DOWN FIRST AND COMES UP LAST**, which is the daemon's
@@ -638,6 +642,18 @@ start, and a database that opens is served, with one ERROR.
 - Only a REGULAR FILE leaves its place. A directory at `--db` is reported, never
   replaced: moving whatever sits at an operator-supplied path is how a service
   loses somebody's data.
+- **NOT WHILE `.before-rewrite` IS THERE** (`rewriteswap.go`), the file the records
+  can still be repaired from. The start fails and names it. A superseded version is
+  the one exception, and takes that file along. A live file that is missing or holds
+  no table beside it fails the start too (`errRecordsKept`). A file set aside is not
+  that file: it stops no start and no rewrite.
+- **NOT WITHOUT THE DATABASE A LOG BELONGS TO** (`logalone.go`). SQLite deletes a log it
+  finds beside a missing or empty database, and replays one of another database into the
+  file beside it. So a start that finds one with frames beside no database
+  (`errLogWithoutDatabase`), or beside one that has left WAL mode as `.before-rewrite`
+  has (`errLogOfAnother`), fails and changes nothing. Every start and every swap flushes
+  the file in full once it is in WAL mode and before its log has a frame
+  (`makeWALModeLast`), so a power cut leaves neither state.
 
 ### THE STORE IS THE SINGLE WRITER, AND IT SERIALIZES ITS WRITES ITSELF
 
@@ -738,6 +754,14 @@ than a silent second writer the gate knows nothing about. The read pool is
 opened AFTER the schema exists (`query_only` would refuse the DDL) and closed
 with the write handle, neither failure swallowed.
 
+**EVERY READ HOLDS A LEASE ON THE READ POOL (`internal/db/readpool.go`).**
+`beginRead` answers a release beside its transaction, and `d.read.QueryContext`
+and `d.read.queryRow` give theirs back themselves. A swap of the file waits for
+the leases that are out while it holds the write slot. So a lease is always given
+back, which every test store checks as it closes, and NO CODE WAITS FOR THE WRITE
+SLOT, THE CHECKPOINTS' LOCK OR A SECOND LEASE WHILE IT HOLDS ONE, which
+`TestAReadLeaseIsNeverHeldAcrossAWait` checks in the source.
+
 The per-call-site `sql.TxOptions{ReadOnly: true}` below is kept and still
 correct; the pool is what makes it unforgettable. `_txlock` is a property of the
 CONNECTION, so a single DSN carrying `immediate` made every transaction a
@@ -766,9 +790,9 @@ appended before its COMMIT returned. On a copy of the owner's 1.1 GB events.db
 under concurrent sidecar ingestion, about 4% of interactive commits ran that
 checkpoint inline (p50 28ms, p99 ~90ms), paying for bulk pages.
 
-- **`DB.RunCheckpoints` (`internal/db/checkpoint.go`) is the only thing that
-  folds the WAL back.** `main.go` runs it beside the ledger sweep and stops it
-  BEFORE the database closes.
+- **`DB.RunCheckpoints` (`internal/db/checkpoint.go`) is what folds the WAL
+  back**, beside the copies a rewrite of the file makes. `main.go` runs it beside
+  the ledger sweep and stops it BEFORE the database closes.
 - **THE CHECKPOINT RUNS BESIDE THE WRITER**, but for the one copy at the bound
   (below). It runs on a THIRD handle, the
   checkpoint connection (`DB.ckpt`): one connection, `query_only(true)`,
@@ -788,7 +812,7 @@ checkpoint inline (p50 28ms, p99 ~90ms), paying for bulk pages.
   separate connection meets: the pass copies the whole log, a producer's commit
   restarts it, and the pass then reads the NEW log's backfill mark. A changed
   salt therefore means the pass copied every frame it saw, because a restart
-  needs every frame copied and nothing but this job checkpoints.
+  needs every frame copied and one checkpoint runs at a time.
 - **GROWTH TRIGGER.** Every writer's release (`releaseWrite`, `writer.go`)
   reads the WAL-index header from `-shm` while it still holds the writer. That
   is SQLite's documented WAL-index format: `mxFrame` and `nBackfill`, with both
@@ -807,7 +831,7 @@ checkpoint inline (p50 28ms, p99 ~90ms), paying for bulk pages.
   by itself, and at one that moved nothing, since a reader holds the log.
 - **THE BOUND.** At `CheckpointBoundFactor` (4) times the growth trigger, 256 MB,
   the last short copy holds the writer. It is the ONE case in which a write
-  waits for a copy, and an `info` record says so with the frames copied and the
+  waits for a copy of the job's, and an `info` record says so with the frames copied and the
   time the writer was held. It is taken only when the copy before it left
   nothing it saw behind, so the writer never waits for a backlog. A pinned log
   therefore never takes the writer, and ends in the pin's report.
@@ -819,15 +843,15 @@ checkpoint inline (p50 28ms, p99 ~90ms), paying for bulk pages.
     landing during the sync). What does land then is copied while the writer is held.
   - A sync that fails is an `error` record. The writer is not taken, and the next
     trigger tries again.
-- **EVERY PASS STARTS FROM ITS OWN READING UNDER THE WRITER, AND NOTHING ELSE
-  CHECKPOINTS.** A pass that finds nothing waiting is skipped. This is what keeps
+- **EVERY PASS STARTS FROM ITS OWN READING UNDER THE WRITER, AND ONE
+  RUNS AT A TIME.** A pass that finds nothing waiting is skipped. This is what keeps
   out the WAL-reset bug of the bundled SQLite 3.51.2
   (https://www.sqlite.org/wal.html, section 11), in which a commit restarts the
   log as a checkpoint starts and a later checkpoint skips pages, so the database is
   corrupt. The log restarts only when every frame is copied, so it cannot restart
-  under a pass that found frames waiting while this job alone copies them. Never
-  checkpoint this database beside the job
-  (`TestOnlyTheCheckpointJobsStatementCheckpoints`).
+  under a pass that found frames waiting while the pass holds `lockCheckpoints`. Only
+  the job and a rewrite checkpoint, both under that lock
+  (`TestOnlyTheTwoSafePathsRunTheCheckpointStatement`).
   - A writer outside the store is not covered. A `sqlite3` shell that writes to the
     file checkpoints it by itself once the log passes 1,000 pages, so open the live
     database from outside with `-readonly` only.
@@ -899,11 +923,69 @@ checkpoint inline (p50 28ms, p99 ~90ms), paying for bulk pages.
   WHILE SQLITE HOLDS THE FILES.** SQLite locks both with POSIX fcntl locks, and
   closing any descriptor a process holds on a file drops every fcntl lock that
   process holds on it. The store opens each once, on first use after the database
-  is fully open, and `Close` closes them only after all three handles have closed.
+  is fully open, and `Close` closes them only after all three handles have closed. A
+  swap of the file closes the one on `-shm` once every connection has left the old
+  file's log, and keeps the one on the old file with its last connection.
+- **ONE CHECKPOINT AT A TIME, AND NONE THAT FOUND NOTHING WAITING**
+  (`lockCheckpoints`). SQLite 3.51.2 can corrupt a database when the log restarts
+  as a checkpoint starts (https://sqlite.org/wal.html, section 11). The log cannot
+  restart while frames wait, so every checkpoint begins from a reading under the
+  writer that found some, or runs while its caller holds the writer. The job and
+  the rewrite's parts hold `lockCheckpoints` and go through `copyWAL`, and the one
+  copy a part makes inside the write slot goes through `runPass`.
 - Test seams: `runCheckpoint` makes a checkpoint fail and then succeed, or
   holds it inside its pass, `syncDatabase` stands in for the sync before the copy
   at the bound, `checkpointDone` is what a test waits on, and `newCheckpointTimer` fires the
   idle trigger by hand. None of them sleeps.
+
+### The store rewrites its own file while it serves
+
+`DB.RunRewrites` (`internal/db/rewrite.go`) looks at the file 10 minutes after a
+start and then daily. When at least a third of it would go, it writes a second,
+compact file, proves it row by row, and swaps it in. The design, its measurements and
+its crash table are in `../../docs/optimization/STORE.md`, "the store rewrites its
+own file while it serves".
+
+- **THE LOCKS ARE TAKEN IN ONE ORDER:** the checkpoints' lock, the write slot,
+  the read leases.
+- **THE FILES BESIDE THE DATABASE** (`rewritefiles.go`): `.rewrite` is the second
+  file while it is written, and the next start deletes one left over. A start that
+  finds it, or the kept file, beside a missing or empty database refuses to begin
+  and deletes nothing: it may be the last whole copy.
+  `.rewrite-attempt` marks a rewrite that has not ended well, and none starts for
+  24 hours after its date. `.before-rewrite` is the old file, kept three days for
+  a person to repair from, and none starts while it is there.
+- **THE STORE KEEPS `.before-rewrite` LOCKED** (`replacedFile`) until it deletes it
+  or ends: a process that opened the old file before the swap would otherwise read
+  it beside the new file's log. To read that file, stop the store first. Deleting it
+  by hand gives its space back only at the next daily look or restart.
+- **A SCHEMA CHANGE HAS TO STAY COPYABLE.** A trigger, a view, a virtual table, a
+  computed column or a table without a rowid makes every rewrite fail
+  (`errSchemaNotCarried`), and so does a statement that moves a row to another
+  rowid.
+- **WHAT NO STATEMENT NEEDS GOES THERE, NOT IN PLACE.** An index that is retired
+  goes from `schemaDDL` and into `retiredIndexes`. A ledger row is left behind only by
+  `ledgerLeftBehind` (`rewriterules.go`), which both the copy and the comparison
+  ask.
+- **A COLUMN STORED IN ANOTHER FORM** states how it is written and read back in a
+  `columnForm`, so the comparison goes on comparing what a row says.
+- **NOBODY ELSE MAY WRITE TO THE FILE DURING A REWRITE.** The hook sees the store's
+  one write connection, so a commit from a shell ends the rewrite
+  (`errWrittenElsewhere`) and is never lost.
+- **AFTER THE RENAME THERE IS NO WAY BACK.** A failure there is
+  `errStoreUnusable`: `RunRewrites` answers it, `main.go` ends the process with
+  it, and the next start opens the new file.
+- **A SWAP THAT FAILS BEFORE THE RENAME** closes every connection and descriptor on
+  the old file and opens it again (`serveOldFile`), rather than undoing the settings
+  of a connection in doubt.
+- **LOGGING.** Every step is one record at `store.db.rewrite`: the look with what
+  it would save, the start, the copy, the indexes, `integrity_check`, the comparison
+  with both halves timed, each swap try that has to be made again, and the end with
+  both sizes and every held time. A failure is one `error` record with its cause.
+- Test seams: `rewriteStep` fails a step of the swap or reads the disk there,
+  `files` fails a file operation or records its order, and `newRewriteTimer` fires
+  the job's timers by hand. The three series are in `rewritejob.go` and
+  the metrics catalog.
 
 ### The page cache and the map are sized, and this is what they cost
 
@@ -913,16 +995,17 @@ checkpoint inline (p50 28ms, p99 ~90ms), paying for bulk pages.
 | `cache_size` | each reader | -16384 (16 MiB) | up to 16 MiB per open reader; 32 MiB for database/sql's two idle readers |
 | `mmap_size` | every connection | 256 MiB | none: this is the kernel's file cache, shared and reclaimable |
 
-- **WHY 64 MiB FOR THE WRITER.** An upsert seeks four indexes by a hashed key
-  (`entry.upsert_key`, `entry.write_id`, the ledger's primary key and
-  `write_ledger_upsert_key`), which total about 140 MB on the owner's box
-  (`dbstat`) and are hit at random. The `write_seq` and position indexes are
+- **WHY 64 MiB FOR THE WRITER.** An upsert seeks three indexes by a hashed key
+  (`entry.upsert_key`, `entry.write_id` and the ledger's primary key), which are
+  hit at random. They were four when this was sized, about 140 MB on the owner's
+  box (`dbstat`), with one since retired. The `write_seq` and position indexes are
   only appended at their right edge. 64 MiB holds every interior page and about
   half of those leaves.
 - **WHY READERS KEEP A SMALL CACHE AND USE THE MAP.** The read pool is not
   capped, and a reader's private cache dies with its connection, while the map
-  is shared by all of them. Writes still go through the WAL. The file only
-  grows (no VACUUM, and a nuke unlinks after closing), so nothing truncates a
+  is shared by all of them. Writes still go through the WAL. A file is never cut
+  shorter in place (a nuke unlinks it after closing, and a rewrite puts another
+  file under its name once nothing reads it any more), so nothing truncates a
   mapped region.
 - `TestEveryConnectionCarriesTheCacheAndMapSizes` reads each pragma back on
   the writer and on two readers that are open at the same time.
