@@ -8,6 +8,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/workspaceapi"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 	"zettel/proto/zettel/v1/zettelv1connect"
@@ -18,7 +19,6 @@ import (
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/promptroute"
 	"zettel/daemon/internal/protoarm"
-	"zettel/daemon/internal/workspace"
 	"zettel/logging/clock"
 )
 
@@ -54,7 +54,7 @@ func (s *server) tellLinkFollowed(rpc string, source resolved, at time.Time) {
 				return s.sendLinkFollowed(address, ws, at)
 			}
 			err := s.deps.Verbs.RecordLinkFollowed(s.life, ws, at)
-			if _, elsewhere := workspace.StandingRefusal(err); elsewhere {
+			if _, elsewhere := workspaceapi.StandingRefusal(err); elsewhere {
 				return promptroute.MovedAway(err)
 			}
 			return err

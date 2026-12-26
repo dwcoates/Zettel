@@ -19,6 +19,12 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/deployapi"
+	"zettel/daemon/internal/hostapi"
+	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/metricsapi"
+	"zettel/daemon/internal/promptapi"
+	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/linkstate"
@@ -29,6 +35,8 @@ import (
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/visibilitystate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
+	"zettel/daemon/internal/workspaceapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	rmv1 "zettel/proto/resourcemanager/v1"
@@ -44,7 +52,6 @@ import (
 	"zettel/daemon/internal/classifierupdate"
 	"zettel/daemon/internal/commandcatalog"
 	"zettel/daemon/internal/creategate"
-	"zettel/daemon/internal/deploy"
 	"zettel/daemon/internal/desktopnotify"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/drain"
@@ -73,9 +80,7 @@ import (
 	"zettel/daemon/internal/resourcesclient"
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/restarttiming/restarttimingtest"
-	"zettel/daemon/internal/revision"
 	"zettel/daemon/internal/rollout"
-	"zettel/daemon/internal/runtimemetrics"
 	"zettel/daemon/internal/stallbeat"
 	"zettel/daemon/internal/state/workspacestate/workspacestatetest"
 	"zettel/daemon/internal/streamslot"
@@ -599,17 +604,17 @@ func (f *fakeDB) FeedTextScale(context.Context) (float64, error) {
 
 // fakeOwnership answers a fixed serving standing.
 type fakeOwnership struct {
-	standing workspace.Standing
+	standing workspaceapi.Standing
 	err      error
 	// adoptErr fails AwaitAdopted alone.
 	adoptErr error
 }
 
-func (f *fakeOwnership) Standing(context.Context, ids.WorkspaceID) (workspace.Standing, error) {
+func (f *fakeOwnership) Standing(context.Context, ids.WorkspaceID) (workspaceapi.Standing, error) {
 	return f.standing, f.err
 }
 
-func (f *fakeOwnership) AwaitAdopted(context.Context, ids.WorkspaceID) (workspace.Standing, error) {
+func (f *fakeOwnership) AwaitAdopted(context.Context, ids.WorkspaceID) (workspaceapi.Standing, error) {
 	if f.adoptErr != nil {
 		return f.standing, f.adoptErr
 	}
@@ -675,7 +680,7 @@ type fakeVerbs struct {
 	fileErr error
 	// restatedProduction records every RestateProductionChecks, and
 	// restateErr fails it.
-	restatedProduction []merge.RepositoryScope
+	restatedProduction []mergeapi.RepositoryScope
 	restateErr         error
 	// catalogChecked records every model RequireCatalogModel checked, and
 	// catalogErr refuses it.
@@ -686,7 +691,7 @@ type fakeVerbs struct {
 	republished  []ids.WorkspaceID
 	republishErr error
 	// follows answers every LinkFollowsOf.
-	follows workspace.LinkFollows
+	follows workspaceapi.LinkFollows
 	workspace.Verbs
 	// api answers the agent API's verbs.
 	api agentAPI
@@ -706,7 +711,7 @@ type fakeVerbs struct {
 	passColdGateErr error
 
 	// createSpecs records every Create spec, in order.
-	createSpecs []workspace.CreateSpec
+	createSpecs []workspaceapi.CreateSpec
 	// questionsBegun is the keys CardQuestionBegun answers of, and
 	// questionBegunErr its failure.
 	questionsBegun   map[string]bool
@@ -725,15 +730,15 @@ type fakeVerbs struct {
 	// beginQuestionErr fails BeginCardQuestion.
 	beginQuestionErr error
 	// intakeSpecs records every CreateIntake spec, in order.
-	intakeSpecs []workspace.IntakeSpec
+	intakeSpecs []workspaceapi.IntakeSpec
 	// createJoined, when set, makes EnterCreate answer a ticket that joined
 	// that pending create; createHeld makes a ticket's run answer the create held
 	// for the network under that ref.
-	createJoined workspace.PendingCreateID
-	createHeld   workspace.PendingCreateID
+	createJoined workspaceapi.PendingCreateID
+	createHeld   workspaceapi.PendingCreateID
 	// createTurnHeld makes a ticket's run answer the create held for its
 	// requester's turn under this ref, telling its reporter.
-	createTurnHeld workspace.PendingCreateID
+	createTurnHeld workspaceapi.PendingCreateID
 	// swaps records every Swap pair; swapErr is what it answers.
 	swaps   [][2]ids.WorkspaceID
 	swapErr error
@@ -747,18 +752,18 @@ type fakeVerbs struct {
 	editorOpens     []string
 	openInEditorErr error
 	// feedLinkUnresolved and feedLinkErr are what OpenFeedLink answers.
-	feedLinkUnresolved *workspace.UnresolvedLink
+	feedLinkUnresolved *workspaceapi.UnresolvedLink
 	feedLinkErr        error
 	// feedLinkReport is each OpenFeedLink call's report flag, in order.
 	feedLinkReport []bool
 
-	interruptOutcome workspace.InterruptOutcome
+	interruptOutcome workspaceapi.InterruptOutcome
 	interruptErr     error
-	interruptTarget  workspace.InterruptTarget
+	interruptTarget  workspaceapi.InterruptTarget
 
 	// idleRestart and idleRestartErr are what RestartWhenIdle answers;
 	// restarts and idleRestarts count each restart verb asked.
-	idleRestart    workspace.IdleRestart
+	idleRestart    workspaceapi.IdleRestart
 	idleRestartErr error
 	restarts       int
 	idleRestarts   int
@@ -805,7 +810,7 @@ type fakeVerbs struct {
 	names      []string
 	setNameErr error
 	// renamed is the move SetName answers, its name being the one asked.
-	renamed workspace.Renamed
+	renamed workspaceapi.Renamed
 	// summaries records every summary SetSummary received; setSummaryErr is
 	// what it answers, and a success answers the summary it received.
 	summaries     []workspacestate.WorkspaceSummary
@@ -817,7 +822,7 @@ type fakeVerbs struct {
 	// opens and selects count every Open and Select the handlers made: the
 	// two verbs that bring a workspace up.
 	opens, selects atomic.Int32
-	// lastSelectHistory is the workspace.SelectionHistory the newest Select
+	// lastSelectHistory is the workspaceapi.SelectionHistory the newest Select
 	// was asked for, and lastSelectNarrows whether it narrowed the keys.
 	lastSelectHistory atomic.Int32
 	lastSelectNarrows atomic.Bool
@@ -835,7 +840,7 @@ type fakeVerbs struct {
 	// registerAllDirs records every dir list RegisterAll was handed, and
 	// registerAllAnswers is what it answers.
 	registerAllDirs    [][]string
-	registerAllAnswers []workspace.Registered
+	registerAllAnswers []workspaceapi.Registered
 	// registerRecord is what a lone Register answers, or registerErr when
 	// set.
 	registerRecord workspacestate.Workspace
@@ -849,15 +854,15 @@ type fakeVerbs struct {
 	// what they answer (its first entry for a `containing' forget), or
 	// forgetRepositoryErr instead.
 	forgetRepositoryCalls    []string
-	forgetRepositoryAnswer   []workspace.ForgottenRepository
+	forgetRepositoryAnswer   []workspaceapi.ForgottenRepository
 	forgetRepositoryErr      error
-	registerRepositoryAnswer workspace.RegisteredRepository
+	registerRepositoryAnswer workspaceapi.RegisteredRepository
 	registerRepositoryErr    error
 	// createdProjects records every CreateProject call, spelled
 	// "<kind> <name>"; createProjectAnswer is what it answers, or
 	// createProjectErr when set.
 	createdProjects     []string
-	createProjectAnswer workspace.RegisteredRepository
+	createProjectAnswer workspaceapi.RegisteredRepository
 	createProjectErr    error
 	// arrangements records every ArrangeSidebar verb call, spelled
 	// "<method> <args>", and arrangeErr is what each answers instead.
@@ -865,7 +870,7 @@ type fakeVerbs struct {
 	arrangeErr   error
 	// arrangement is what SidebarArrangement answers, arrangementErr its
 	// failure instead.
-	arrangement    []sidebar.ArrangedRepository
+	arrangement    []sidebarapi.ArrangedRepository
 	arrangementErr error
 
 	// sectionFolds records every sidebar view change
@@ -885,8 +890,8 @@ type fakeVerbs struct {
 
 	// openStages are replayed into whatever reporter the rpc armed, and
 	// openProgress is the reporter itself so a test can assert its absence.
-	openStages   []workspace.OpenStage
-	openProgress workspace.OpenProgress
+	openStages   []workspaceapi.OpenStage
+	openProgress workspaceapi.OpenProgress
 	// revertOpens counts every OpenToRevertMerge the handler made, and
 	// revertErr is what each answers.
 	revertOpens atomic.Int32
@@ -900,8 +905,8 @@ type fakeVerbs struct {
 	// bindProgress is the reporter itself so a test can assert its absence,
 	// bindID the conversation the server resolved onto the verb, and bindErr
 	// the refusal the verb answers with.
-	bindStages   []workspace.BindStage
-	bindProgress workspace.BindProgress
+	bindStages   []workspaceapi.BindStage
+	bindProgress workspaceapi.BindProgress
 	bindID       string
 	bindErr      error
 
@@ -931,8 +936,8 @@ type fakeVerbs struct {
 	remoteErr        error
 	// bypassChanges and bypassContexts are every UpdateQueueBypassMode's
 	// change and context, answered with bypassOn and bypassErr.
-	bypassChanges  []workspace.QueueBypassChange
-	bypassContexts []workspace.QueueBypassContext
+	bypassChanges  []workspaceapi.QueueBypassChange
+	bypassContexts []workspaceapi.QueueBypassContext
 	bypassOn       bool
 	bypassErr      error
 
@@ -968,7 +973,7 @@ type fakeVerbs struct {
 	// creationCatalog is what CreationCatalog answers; creationCatalogErr
 	// fails it. creationCatalogDirs records each repository dir it was asked
 	// about.
-	creationCatalog    workspace.CreationCatalog
+	creationCatalog    workspaceapi.CreationCatalog
 	creationCatalogErr error
 	// namingReports is every create prompt report, in order; readyNamingErr
 	// fails an opening.
@@ -978,7 +983,7 @@ type fakeVerbs struct {
 	// createStages are the stages Create reports through spec.Progress, in
 	// order, before it returns — so a test can drive the server's progress
 	// relay without the real naming/worktree steps.
-	createStages []workspace.CreateStage
+	createStages []workspaceapi.CreateStage
 	// createEntered, when set, is closed once Create has been called and has
 	// reported its stages; createRelease, when set, blocks Create until the
 	// test closes it. Together they let a test cancel the accepting request
@@ -986,7 +991,7 @@ type fakeVerbs struct {
 	createEntered chan struct{}
 	createRelease chan struct{}
 	// createPanic, when set, is what a ticket's run panics with, as a create whose
-	// invariant broke does once it is undone (workspace.CreatePanicError).
+	// invariant broke does once it is undone (workspaceapi.CreatePanicError).
 	createPanic any
 
 	// beginErr refuses a kill's or a nuke's fast half; teardownErr is what
@@ -1002,24 +1007,24 @@ type fakeVerbs struct {
 
 	// rollBackReq records every RollBack request, whole, in order;
 	// rollBackResult and rollBackErr answer it.
-	rollBackReq    []workspace.RollbackRequest
-	rollBackResult workspace.RollbackResult
+	rollBackReq    []workspaceapi.RollbackRequest
+	rollBackResult workspaceapi.RollbackResult
 	rollBackErr    error
 }
 
 // RollBack records the request and answers the scripted result or error.
-func (f *fakeVerbs) RollBack(_ context.Context, _ ids.WorkspaceID, req workspace.RollbackRequest) (workspace.RollbackResult, error) {
+func (f *fakeVerbs) RollBack(_ context.Context, _ ids.WorkspaceID, req workspaceapi.RollbackRequest) (workspaceapi.RollbackResult, error) {
 	f.rollBackReq = append(f.rollBackReq, req)
 	return f.rollBackResult, f.rollBackErr
 }
 
 // BeginKill answers the scripted fast half and a teardown that reports the
 // context it ran under.
-func (f *fakeVerbs) BeginKill(context.Context, ids.WorkspaceID) (workspace.Teardown, error) {
+func (f *fakeVerbs) BeginKill(context.Context, ids.WorkspaceID) (workspaceapi.Teardown, error) {
 	return f.begin()
 }
 
-func (f *fakeVerbs) begin() (workspace.Teardown, error) {
+func (f *fakeVerbs) begin() (workspaceapi.Teardown, error) {
 	if f.beginErr != nil {
 		return nil, f.beginErr
 	}
@@ -1042,7 +1047,7 @@ func (f *fakeVerbs) begin() (workspace.Teardown, error) {
 // at the point of return is itself returned as the failure, so a test proves
 // detachment by asserting Create still SUCCEEDED after the request was
 // cancelled.
-func (f *fakeVerbs) Create(ctx context.Context, spec workspace.CreateSpec) (workspacestate.Workspace, error) {
+func (f *fakeVerbs) Create(ctx context.Context, spec workspaceapi.CreateSpec) (workspacestate.Workspace, error) {
 	f.createSpecs = append(f.createSpecs, spec)
 	for _, stage := range f.createStages {
 		if spec.Progress != nil {
@@ -1065,7 +1070,7 @@ func (f *fakeVerbs) Create(ctx context.Context, spec workspace.CreateSpec) (work
 }
 
 // CreationCatalog answers creationCatalog, or fails with creationCatalogErr.
-func (f *fakeVerbs) CreationCatalog(_ context.Context, repoDir string) (workspace.CreationCatalog, error) {
+func (f *fakeVerbs) CreationCatalog(_ context.Context, repoDir string) (workspaceapi.CreationCatalog, error) {
 	f.creationCatalogDirs = append(f.creationCatalogDirs, repoDir)
 	return f.creationCatalog, f.creationCatalogErr
 }
@@ -1084,21 +1089,21 @@ func (f *fakeVerbs) UnreadyNaming(prompt string) {
 
 // EnterCreate answers a ticket for the spec, joined to createJoined when that
 // names a pending create.
-func (f *fakeVerbs) EnterCreate(spec workspace.CreateSpec) *workspace.CreateTicket {
+func (f *fakeVerbs) EnterCreate(spec workspaceapi.CreateSpec) *workspaceapi.CreateTicket {
 	if f.createJoined != "" {
-		return workspace.NewCreateTicket(spec, f.createJoined, true, f.runCreate(spec))
+		return workspaceapi.NewCreateTicket(spec, f.createJoined, true, f.runCreate(spec))
 	}
-	return workspace.NewCreateTicket(spec, "create-own", false, f.runCreate(spec))
+	return workspaceapi.NewCreateTicket(spec, "create-own", false, f.runCreate(spec))
 }
 
 // runCreate is the run of a ticket for SPEC (runEnteredCreate).
-func (f *fakeVerbs) runCreate(spec workspace.CreateSpec) func(context.Context) (workspacestate.Workspace, error) {
+func (f *fakeVerbs) runCreate(spec workspaceapi.CreateSpec) func(context.Context) (workspacestate.Workspace, error) {
 	return func(ctx context.Context) (workspacestate.Workspace, error) { return f.runEnteredCreate(ctx, spec) }
 }
 
 // runEnteredCreate runs SPEC through Create, or answers the create held for
 // the network when createHeld names one, telling its reporter.
-func (f *fakeVerbs) runEnteredCreate(ctx context.Context, spec workspace.CreateSpec) (workspacestate.Workspace, error) {
+func (f *fakeVerbs) runEnteredCreate(ctx context.Context, spec workspaceapi.CreateSpec) (workspacestate.Workspace, error) {
 	if f.createPanic != nil {
 		panic(f.createPanic)
 	}
@@ -1107,14 +1112,14 @@ func (f *fakeVerbs) runEnteredCreate(ctx context.Context, spec workspace.CreateS
 		if spec.Progress != nil {
 			spec.Progress.WaitingForRequesterTurn(f.createTurnHeld)
 		}
-		return workspacestate.Workspace{}, &workspace.RequesterTurnWaitError{ID: f.createTurnHeld, Requester: "ws-requester"}
+		return workspacestate.Workspace{}, &workspaceapi.RequesterTurnWaitError{ID: f.createTurnHeld, Requester: "ws-requester"}
 	}
 	if f.createHeld != "" {
 		f.createSpecs = append(f.createSpecs, spec)
 		if spec.Progress != nil {
 			spec.Progress.WaitingForNetwork(f.createHeld)
 		}
-		return workspacestate.Workspace{}, &workspace.NetworkWaitError{ID: f.createHeld, Evidence: netstate.EvidenceFaultOpen}
+		return workspacestate.Workspace{}, &workspaceapi.NetworkWaitError{ID: f.createHeld, Evidence: netstate.EvidenceFaultOpen}
 	}
 	return f.Create(ctx, spec)
 }
@@ -1134,12 +1139,12 @@ func (f *fakeVerbs) UpdateRemoteControlMode(_ context.Context, ws ids.WorkspaceI
 }
 
 // RestateProductionChecks records the scope and answers restateErr.
-func (f *fakeVerbs) RestateProductionChecks(_ context.Context, scope merge.RepositoryScope) error {
+func (f *fakeVerbs) RestateProductionChecks(_ context.Context, scope mergeapi.RepositoryScope) error {
 	f.restatedProduction = append(f.restatedProduction, scope)
 	return f.restateErr
 }
 
-func (f *fakeVerbs) UpdateQueueBypassMode(_ context.Context, _ ids.WorkspaceID, change workspace.QueueBypassChange, bypassContext workspace.QueueBypassContext) (bool, error) {
+func (f *fakeVerbs) UpdateQueueBypassMode(_ context.Context, _ ids.WorkspaceID, change workspaceapi.QueueBypassChange, bypassContext workspaceapi.QueueBypassContext) (bool, error) {
 	f.bypassChanges = append(f.bypassChanges, change)
 	f.bypassContexts = append(f.bypassContexts, bypassContext)
 	return f.bypassOn, f.bypassErr
@@ -1182,7 +1187,7 @@ func (f *fakeVerbs) SetDefaultModel(_ context.Context, _ ids.WorkspaceID, model 
 
 // openStages records every stage the server's reporter relayed into the verb,
 // so a test can assert the rpc armed a reporter (or deliberately did not).
-func (f *fakeVerbs) Open(_ context.Context, _ ids.WorkspaceID, progress workspace.OpenProgress) error {
+func (f *fakeVerbs) Open(_ context.Context, _ ids.WorkspaceID, progress workspaceapi.OpenProgress) error {
 	f.opens.Add(1)
 	f.openProgress = progress
 	for _, stage := range f.openStages {
@@ -1194,7 +1199,7 @@ func (f *fakeVerbs) Open(_ context.Context, _ ids.WorkspaceID, progress workspac
 }
 
 // OpenToRevertMerge counts the revert-merge opens the rpc routed here.
-func (f *fakeVerbs) OpenToRevertMerge(context.Context, ids.WorkspaceID, workspace.OpenProgress) error {
+func (f *fakeVerbs) OpenToRevertMerge(context.Context, ids.WorkspaceID, workspaceapi.OpenProgress) error {
 	f.revertOpens.Add(1)
 	return f.revertErr
 }
@@ -1209,7 +1214,7 @@ func (f *fakeVerbs) ListTranscripts(context.Context, ids.WorkspaceID) ([]*zettel
 // BindSession records the conversation the server resolved onto it and replays
 // its scripted stages, so a test can drive the server's progress relay without
 // a session fleet.
-func (f *fakeVerbs) BindSession(_ context.Context, _ ids.WorkspaceID, vendorSessionID string, progress workspace.BindProgress) error {
+func (f *fakeVerbs) BindSession(_ context.Context, _ ids.WorkspaceID, vendorSessionID string, progress workspaceapi.BindProgress) error {
 	f.bindID = vendorSessionID
 	f.bindProgress = progress
 	for _, stage := range f.bindStages {
@@ -1238,12 +1243,12 @@ func (f *fakeVerbs) Restart(context.Context, ids.WorkspaceID) error {
 	return nil
 }
 
-func (f *fakeVerbs) RestartWhenIdle(context.Context, ids.WorkspaceID) (workspace.IdleRestart, error) {
+func (f *fakeVerbs) RestartWhenIdle(context.Context, ids.WorkspaceID) (workspaceapi.IdleRestart, error) {
 	f.idleRestarts++
 	return f.idleRestart, f.idleRestartErr
 }
 
-func (f *fakeVerbs) Interrupt(_ context.Context, _ ids.WorkspaceID, target workspace.InterruptTarget, _ bool) (workspace.InterruptOutcome, error) {
+func (f *fakeVerbs) Interrupt(_ context.Context, _ ids.WorkspaceID, target workspaceapi.InterruptTarget, _ bool) (workspaceapi.InterruptOutcome, error) {
 	f.interruptTarget = target
 	return f.interruptOutcome, f.interruptErr
 }
@@ -1257,7 +1262,7 @@ func (f *fakeVerbs) CreateTask(context.Context, string) (workspacestate.Task, er
 	return f.createTask, f.createTaskErr
 }
 
-func (f *fakeVerbs) Select(ctx context.Context, ws ids.WorkspaceID, sw workspace.Switch) error {
+func (f *fakeVerbs) Select(ctx context.Context, ws ids.WorkspaceID, sw workspaceapi.Switch) error {
 	f.selects.Add(1)
 	f.lastSelectHistory.Store(int32(sw.History))
 	f.lastSelectNarrows.Store(sw.NarrowKeys)
@@ -1339,10 +1344,10 @@ func (f *fakeVerbs) RelabelLinks(_ context.Context, _ ids.WorkspaceID, labels []
 	return f.linkChange("relabel " + strings.Join(named, ","))
 }
 
-func (f *fakeVerbs) SetName(_ context.Context, _ ids.WorkspaceID, name string) (workspace.Renamed, error) {
+func (f *fakeVerbs) SetName(_ context.Context, _ ids.WorkspaceID, name string) (workspaceapi.Renamed, error) {
 	f.names = append(f.names, name)
 	if f.setNameErr != nil {
-		return workspace.Renamed{}, f.setNameErr
+		return workspaceapi.Renamed{}, f.setNameErr
 	}
 	renamed := f.renamed
 	renamed.Name = name
@@ -1374,36 +1379,36 @@ func (f *fakeVerbs) Register(context.Context, string, workspacestate.RegisterFac
 }
 
 // RegisterAll answers registerAllAnswers, recording the dirs it was handed.
-func (f *fakeVerbs) RegisterAll(_ context.Context, dirs []string) []workspace.Registered {
+func (f *fakeVerbs) RegisterAll(_ context.Context, dirs []string) []workspaceapi.Registered {
 	f.registerAllDirs = append(f.registerAllDirs, dirs)
 	return f.registerAllAnswers
 }
 
-func (f *fakeVerbs) CreateProject(_ context.Context, name string, kind workspace.ProjectKind) (workspace.RegisteredRepository, error) {
+func (f *fakeVerbs) CreateProject(_ context.Context, name string, kind workspaceapi.ProjectKind) (workspaceapi.RegisteredRepository, error) {
 	f.createdProjects = append(f.createdProjects, kind.String()+" "+name)
 	if f.createProjectErr != nil {
-		return workspace.RegisteredRepository{}, f.createProjectErr
+		return workspaceapi.RegisteredRepository{}, f.createProjectErr
 	}
 	return f.createProjectAnswer, nil
 }
 
-func (f *fakeVerbs) RegisterRepository(_ context.Context, path string) (workspace.RegisteredRepository, error) {
+func (f *fakeVerbs) RegisterRepository(_ context.Context, path string) (workspaceapi.RegisteredRepository, error) {
 	f.registeredPaths = append(f.registeredPaths, path)
 	if f.registerRepositoryErr != nil {
-		return workspace.RegisteredRepository{}, f.registerRepositoryErr
+		return workspaceapi.RegisteredRepository{}, f.registerRepositoryErr
 	}
 	return f.registerRepositoryAnswer, nil
 }
 
-func (f *fakeVerbs) ForgetRepository(_ context.Context, path string) (workspace.ForgottenRepository, error) {
+func (f *fakeVerbs) ForgetRepository(_ context.Context, path string) (workspaceapi.ForgottenRepository, error) {
 	f.forgetRepositoryCalls = append(f.forgetRepositoryCalls, "containing "+path)
 	if f.forgetRepositoryErr != nil {
-		return workspace.ForgottenRepository{}, f.forgetRepositoryErr
+		return workspaceapi.ForgottenRepository{}, f.forgetRepositoryErr
 	}
 	return f.forgetRepositoryAnswer[0], nil
 }
 
-func (f *fakeVerbs) ForgetRepositoriesUnder(_ context.Context, dir string) ([]workspace.ForgottenRepository, error) {
+func (f *fakeVerbs) ForgetRepositoriesUnder(_ context.Context, dir string) ([]workspaceapi.ForgottenRepository, error) {
 	f.forgetRepositoryCalls = append(f.forgetRepositoryCalls, "under "+dir)
 	if f.forgetRepositoryErr != nil {
 		return nil, f.forgetRepositoryErr
@@ -1416,7 +1421,7 @@ func (f *fakeVerbs) UpdateTask(_ context.Context, _ ids.TaskID, change workspace
 	return f.updateTaskErr
 }
 
-func (f *fakeVerbs) RecordInteraction(_ context.Context, ws ids.WorkspaceID, kind workspace.Interaction) error {
+func (f *fakeVerbs) RecordInteraction(_ context.Context, ws ids.WorkspaceID, kind workspaceapi.Interaction) error {
 	f.interactions = append(f.interactions, interactionCall{ws: ws, kind: kind})
 	return f.interactionErr
 }
@@ -1438,7 +1443,7 @@ type followedLink struct {
 // interactionCall is one interaction the fake verbs took.
 type interactionCall struct {
 	ws   ids.WorkspaceID
-	kind workspace.Interaction
+	kind workspaceapi.Interaction
 }
 
 // agentAPI is what the fake verbs answer, and record, for the agent API's
@@ -1451,11 +1456,11 @@ type agentAPI struct {
 	selfFinishes    []fakeSelfFinish
 	finishesLater   bool
 	finishSelfErr   error
-	selfFinishWaits *workspace.FinishWaits
+	selfFinishWaits *workspaceapi.FinishWaits
 	// standingFinishes records every FinishStanding; standingWaits is what
 	// each answers it waits on, and standingErr refuses it.
 	standingFinishes []fakeFinish
-	standingWaits    *workspace.FinishWaits
+	standingWaits    *workspaceapi.FinishWaits
 	standingErr      error
 	// withdrawals records every WithdrawFinishRequest; withdrawn is what each
 	// answers, and withdrawErr fails it.
@@ -1482,7 +1487,7 @@ type agentAPI struct {
 // fakeWithdrawal is one WithdrawFinishRequest the fake verbs were asked for.
 type fakeWithdrawal struct {
 	ws ids.WorkspaceID
-	by workspace.FinishWithdrawal
+	by workspaceapi.FinishWithdrawal
 	// submitsBefore is how many prompts had been handed on when it was asked
 	// for, -1 when the test wired no prompts.
 	submitsBefore int
@@ -1491,7 +1496,7 @@ type fakeWithdrawal struct {
 // fakeTakeBack is one TakeBackOneShot the fake verbs were asked for.
 type fakeTakeBack struct {
 	ws ids.WorkspaceID
-	by workspace.OneShotTakeBack
+	by workspaceapi.OneShotTakeBack
 	// send is the idempotency key of the prompt that took it back.
 	send string
 	// submitsBefore is how many prompts had been handed on when it was asked
@@ -1532,17 +1537,17 @@ type fakeSelfFinish struct {
 	children workspacestate.ChildrenPolicy
 }
 
-func (f *fakeVerbs) FinishSelf(_ context.Context, ws ids.WorkspaceID, outcome workspacestate.FinishOutcome, children workspacestate.ChildrenPolicy) (bool, *workspace.FinishWaits, error) {
+func (f *fakeVerbs) FinishSelf(_ context.Context, ws ids.WorkspaceID, outcome workspacestate.FinishOutcome, children workspacestate.ChildrenPolicy) (bool, *workspaceapi.FinishWaits, error) {
 	f.api.selfFinishes = append(f.api.selfFinishes, fakeSelfFinish{ws: ws, outcome: outcome, children: children})
 	return f.api.finishesLater, f.api.selfFinishWaits, f.api.finishSelfErr
 }
 
-func (f *fakeVerbs) FinishStanding(_ context.Context, ws ids.WorkspaceID, by workspacestate.FinishCause, outcome workspacestate.FinishOutcome, children workspacestate.ChildrenPolicy) (*workspace.FinishWaits, error) {
+func (f *fakeVerbs) FinishStanding(_ context.Context, ws ids.WorkspaceID, by workspacestate.FinishCause, outcome workspacestate.FinishOutcome, children workspacestate.ChildrenPolicy) (*workspaceapi.FinishWaits, error) {
 	f.api.standingFinishes = append(f.api.standingFinishes, fakeFinish{ws: ws, by: by, outcome: outcome, children: children})
 	return f.api.standingWaits, f.api.standingErr
 }
 
-func (f *fakeVerbs) WithdrawFinishRequest(_ context.Context, ws ids.WorkspaceID, by workspace.FinishWithdrawal) (bool, error) {
+func (f *fakeVerbs) WithdrawFinishRequest(_ context.Context, ws ids.WorkspaceID, by workspaceapi.FinishWithdrawal) (bool, error) {
 	f.api.withdrawals = append(f.api.withdrawals, fakeWithdrawal{ws: ws, by: by, submitsBefore: f.promptsHandedOn()})
 	return f.api.withdrawn, f.api.withdrawErr
 }
@@ -1555,7 +1560,7 @@ func (f *fakeVerbs) SetOneShot(_ context.Context, ws ids.WorkspaceID, asker *ids
 	return "", f.api.oneShotErr
 }
 
-func (f *fakeVerbs) TakeBackOneShot(_ context.Context, ws ids.WorkspaceID, by workspace.OneShotTakeBack, send string) (bool, error) {
+func (f *fakeVerbs) TakeBackOneShot(_ context.Context, ws ids.WorkspaceID, by workspaceapi.OneShotTakeBack, send string) (bool, error) {
 	f.api.takeBacks = append(f.api.takeBacks, fakeTakeBack{ws: ws, by: by, send: send, submitsBefore: f.promptsHandedOn()})
 	return f.api.tookBack, f.api.takeBackErr
 }
@@ -1604,10 +1609,10 @@ func (f *fakeVerbs) AnswerQuestion(_ context.Context, _ ids.WorkspaceID, answer 
 // fakeServerDraftEdit is one UpdateQuestionDraft call.
 type fakeServerDraftEdit struct {
 	ask  string
-	edit feed.QuestionEdit
+	edit viewapi.QuestionEdit
 }
 
-func (f *fakeVerbs) UpdateQuestionDraft(_ context.Context, _ ids.WorkspaceID, ask string, edit feed.QuestionEdit) error {
+func (f *fakeVerbs) UpdateQuestionDraft(_ context.Context, _ ids.WorkspaceID, ask string, edit viewapi.QuestionEdit) error {
 	f.draftEdits = append(f.draftEdits, fakeServerDraftEdit{ask: ask, edit: edit})
 	return f.draftErr
 }
@@ -1617,7 +1622,7 @@ func (f *fakeVerbs) UpdateQuestionDraft(_ context.Context, _ ids.WorkspaceID, as
 // the referenced response before delivery.
 type fakePrompts struct {
 	prompthandler.Handler
-	outcome  prompthandler.Outcome
+	outcome  promptapi.Outcome
 	err      error
 	lastSaid *conversationv1.UserSaid
 	// lastKey is the idempotency key the last submission was handed with.
@@ -1659,7 +1664,7 @@ type handOffKey struct {
 // EarlierTry answers earlierTry, and a duplicate for a key already handed off.
 func (f *fakePrompts) EarlierTry(_ context.Context, ws ids.WorkspaceID, key string) error {
 	if f.handOffs[handOffKey{ws, key}] {
-		return prompthandler.ErrDuplicateSubmission
+		return promptapi.ErrDuplicateSubmission
 	}
 	return f.earlierTry
 }
@@ -1674,7 +1679,7 @@ func (f *fakePrompts) HandOff(_ context.Context, ws ids.WorkspaceID, key string,
 	}
 	k := handOffKey{ws, key}
 	if f.handOffs[k] {
-		return prompthandler.ErrDuplicateSubmission
+		return promptapi.ErrDuplicateSubmission
 	}
 	taken, err := send()
 	if taken && err == nil {
@@ -1697,7 +1702,7 @@ type threadSubmission struct {
 
 // lap laps ctx's stage timer through every scripted stage.
 func (f *fakePrompts) lap(ctx context.Context) {
-	stages, _ := prompthandler.TakeStages(ctx)
+	stages, _ := promptapi.TakeStages(ctx)
 	for _, stage := range f.laps {
 		stages.Lap(stage)
 	}
@@ -1722,20 +1727,20 @@ func (f *fakeStages) observed() []promptstage.Stage {
 	return append([]promptstage.Stage(nil), f.got...)
 }
 
-func (f *fakePrompts) SubmitThreadQuestion(ctx context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, key string, origin conversationv1.PromptOrigin, ask *promptstate.ThreadAsk) (prompthandler.Outcome, error) {
+func (f *fakePrompts) SubmitThreadQuestion(ctx context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, key string, origin conversationv1.PromptOrigin, ask *promptstate.ThreadAsk) (promptapi.Outcome, error) {
 	f.threadSubmissions = append(f.threadSubmissions, threadSubmission{ws, said, key, origin, ask})
 	f.lap(ctx)
 	return f.outcome, f.err
 }
 
-func (f *fakePrompts) Submit(ctx context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, key string, origin conversationv1.PromptOrigin, sentBy *ids.WorkspaceID, delivery promptstate.Delivery, _ *feedid.Ref) (prompthandler.Outcome, error) {
+func (f *fakePrompts) Submit(ctx context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, key string, origin conversationv1.PromptOrigin, sentBy *ids.WorkspaceID, delivery promptstate.Delivery, _ *feedid.Ref) (promptapi.Outcome, error) {
 	f.lastWorkspace = ws
 	f.lastKey = key
 	f.lastSaid = said
 	f.lastSentBy = sentBy
 	f.lastDelivery = delivery
 	f.lastOrigin = origin
-	f.lastRedrive = promptqueue.IsRedrive(ctx)
+	f.lastRedrive = promptapi.IsRedrive(ctx)
 	f.submits++
 	f.lap(ctx)
 	return f.outcome, f.err
@@ -1796,7 +1801,7 @@ type fakeQueue struct {
 	goneMu     sync.Mutex
 	editorGone []ids.WorkspaceID
 	// edit is the standing edit Editing answers, nil when none stands.
-	edit *promptqueue.Edit
+	edit *promptapi.Edit
 	// foldErr answers a fold; folds records every fold's two turns, in order.
 	foldErr error
 	folds   [][2]ids.TurnID
@@ -1841,7 +1846,7 @@ func (f *fakeQueue) Fold(_ context.Context, _ ids.WorkspaceID, turn, above ids.T
 	return f.foldErr
 }
 
-func (f *fakeQueue) BeginEdit(_ context.Context, _ ids.WorkspaceID, _ ids.TurnID, editor promptqueue.EditorProbe) error {
+func (f *fakeQueue) BeginEdit(_ context.Context, _ ids.WorkspaceID, _ ids.TurnID, editor promptapi.EditorProbe) error {
 	f.editorLive = append(f.editorLive, editor())
 	return f.beginErr
 }
@@ -1869,9 +1874,9 @@ func (f *fakeQueue) editorsGone() []ids.WorkspaceID {
 	return append([]ids.WorkspaceID(nil), f.editorGone...)
 }
 
-func (f *fakeQueue) Editing(ids.WorkspaceID) (promptqueue.Edit, bool) {
+func (f *fakeQueue) Editing(ids.WorkspaceID) (promptapi.Edit, bool) {
 	if f.edit == nil {
-		return promptqueue.Edit{}, false
+		return promptapi.Edit{}, false
 	}
 	return *f.edit, true
 }
@@ -1916,13 +1921,13 @@ type fakeMerge struct {
 	// productionDecisions and folds are every DecideProduction and
 	// FoldProduction asked; productionMade answers a dispatch and
 	// productionErr fails either.
-	productionDecisions []merge.ProductionDecisionRequest
+	productionDecisions []mergeapi.ProductionDecisionRequest
 	// productionApproved is every DispatchApprovedProduction asked; it
 	// answers productionMade and productionErr as a decision does.
-	productionApproved []merge.ProductionDecisionRequest
+	productionApproved []mergeapi.ProductionDecisionRequest
 	// productionRunScopes is every RunProduction asked; it answers
 	// productionRunLead and productionRunErr.
-	productionRunScopes []merge.RepositoryScope
+	productionRunScopes []mergeapi.RepositoryScope
 	productionRunLead   ids.WorkspaceID
 	productionRunErr    error
 	folds               [][3]ids.WorkspaceID
@@ -1930,7 +1935,7 @@ type fakeMerge struct {
 	productionErr       error
 	// releasedEscalations is every ReleaseEscalation asked, and
 	// escalationReleaseErr what each answers.
-	releasedEscalations  []merge.RepositoryScope
+	releasedEscalations  []mergeapi.RepositoryScope
 	escalationReleaseErr error
 	// contextChanges is every SetContextOptimization asked with its scope, and
 	// contextErr what each answers.
@@ -1943,9 +1948,9 @@ type fakeMerge struct {
 	// productionPauseScopes and productionResumeScopes are every pause and
 	// resume asked; productionPaused answers a pause and productionPauseErr
 	// fails either.
-	productionPauseScopes  []merge.RepositoryScope
-	productionResumeScopes []merge.RepositoryScope
-	productionPaused       merge.ProductionPaused
+	productionPauseScopes  []mergeapi.RepositoryScope
+	productionResumeScopes []mergeapi.RepositoryScope
+	productionPaused       mergeapi.ProductionPaused
 	productionPauseErr     error
 	merge.Orchestrator
 	// entered is every run put under the test service's hold; enterErr refuses
@@ -1962,17 +1967,17 @@ type fakeMerge struct {
 	observing chan fakeObservedRun
 	// landings answers Landings, which landingsErr fails; landingsAsked is
 	// every window asked for.
-	landings merge.LandingsWindow
+	landings mergeapi.LandingsWindow
 	// summaries answer Summary, which summaryErr fails; summaryScopes is every
 	// scope it was asked.
-	summaries     []merge.SummaryFacts
+	summaries     []mergeapi.SummaryFacts
 	summaryErr    error
-	summaryScopes []*merge.RepositoryScope
+	summaryScopes []*mergeapi.RepositoryScope
 	landingsErr   error
 	landingsAsked []fakeLandingsAsk
 	// directReports is every RecordDirectLanding, answered directPath or
 	// directErr.
-	directReports []merge.DirectLanding
+	directReports []mergeapi.DirectLanding
 	directPath    mergestate.LandingPath
 	directErr     error
 	// ignoredKinds and unignoredKinds record every IgnoreRecords and
@@ -1991,28 +1996,28 @@ type fakeMerge struct {
 	remediationFinishErr error
 	enqueueErr           error
 	pauseErr             error
-	pauseScope           *merge.RepositoryScope
+	pauseScope           *mergeapi.RepositoryScope
 	// pauser is who the last pause or hard stop was asked by.
-	pauser *merge.Pauser
+	pauser *mergeapi.Pauser
 	// unpaused records whether Unpause was asked, and unpauseScope its scope.
 	unpaused     bool
-	unpauseScope *merge.RepositoryScope
+	unpauseScope *mergeapi.RepositoryScope
 	// movesTo are the moves to a place asked of the queue, in order.
 	movesTo             []fakeMoveTo
 	places              []fakePlace
-	hardStopScope       *merge.RepositoryScope
+	hardStopScope       *mergeapi.RepositoryScope
 	hardStopped         bool
 	answerQueueOfferErr error
 	// queueOfferAnswers is every AnswerQueueOffer answer, in order.
-	queueOfferAnswers []merge.QueueOfferAnswer
+	queueOfferAnswers []mergeapi.QueueOfferAnswer
 	evictErr          error
 	holdErr           error
 	releaseErr        error
 	// holds and releases count the deploy-hold verbs, and holdScopes every
 	// repository they named; release is what a release answers.
 	holds, releases int
-	holdScopes      []merge.RepositoryScope
-	release         merge.DeployRelease
+	holdScopes      []mergeapi.RepositoryScope
+	release         mergeapi.DeployRelease
 	// rollOuts records every RollOutLanding ledger; rollOutRegistered and
 	// rollOutErr are its answer.
 	rollOuts          []ids.LeaseID
@@ -2035,8 +2040,8 @@ type fakeMerge struct {
 	// requeues records every Requeue, answered requeued and requeueErr;
 	// discards every Discard, answered discarded and discardErr, each running
 	// the close it was handed when discarded is async.
-	requeues   []merge.Requeue
-	requeued   merge.Requeued
+	requeues   []mergeapi.Requeue
+	requeued   mergeapi.Requeued
 	requeueErr error
 	discards   []ids.WorkspaceID
 	discardErr error
@@ -2048,8 +2053,8 @@ type fakeMerge struct {
 	moves []fakeMove
 	// enqueuedBy records who each enqueue said asked for the merge, and
 	// requests every request whole.
-	enqueuedBy []merge.Requester
-	requests   []merge.Request
+	enqueuedBy []mergeapi.Requester
+	requests   []mergeapi.Request
 	// logPaths answers TestLogPath by token; logErr refuses every one.
 	logPaths map[string]string
 	logErr   error
@@ -2067,12 +2072,12 @@ type fakeMerge struct {
 	// replaced is what Subscribe answers; statuses and statusErr answer
 	// Status, whose scopes are recorded in statusScopes.
 	replaced     bool
-	statuses     []merge.QueueStatus
+	statuses     []mergeapi.QueueStatus
 	statusErr    error
-	statusScopes []*merge.RepositoryScope
+	statusScopes []*mergeapi.RepositoryScope
 }
 
-func (f *fakeMerge) Status(_ context.Context, scope *merge.RepositoryScope) ([]merge.QueueStatus, error) {
+func (f *fakeMerge) Status(_ context.Context, scope *mergeapi.RepositoryScope) ([]mergeapi.QueueStatus, error) {
 	f.statusScopes = append(f.statusScopes, scope)
 	return f.statuses, f.statusErr
 }
@@ -2098,23 +2103,23 @@ func (f *fakeMetrics) Query(_ context.Context, query string) ([]metricsquery.Sam
 
 // Summary answers the merge queue summary's facts, which summaryErr fails;
 // summaryScopes is every scope asked.
-func (f *fakeMerge) Summary(_ context.Context, scope *merge.RepositoryScope) ([]merge.SummaryFacts, error) {
+func (f *fakeMerge) Summary(_ context.Context, scope *mergeapi.RepositoryScope) ([]mergeapi.SummaryFacts, error) {
 	f.summaryScopes = append(f.summaryScopes, scope)
 	return f.summaries, f.summaryErr
 }
 
 // fakeLandingsAsk is one Landings the fake was asked for.
 type fakeLandingsAsk struct {
-	scope        merge.RepositoryScope
+	scope        mergeapi.RepositoryScope
 	since, until time.Time
 }
 
-func (f *fakeMerge) Landings(_ context.Context, scope merge.RepositoryScope, since, until time.Time) (merge.LandingsWindow, error) {
+func (f *fakeMerge) Landings(_ context.Context, scope mergeapi.RepositoryScope, since, until time.Time) (mergeapi.LandingsWindow, error) {
 	f.landingsAsked = append(f.landingsAsked, fakeLandingsAsk{scope: scope, since: since, until: until})
 	return f.landings, f.landingsErr
 }
 
-func (f *fakeMerge) RecordDirectLanding(_ context.Context, report merge.DirectLanding) (mergestate.LandingPath, error) {
+func (f *fakeMerge) RecordDirectLanding(_ context.Context, report mergeapi.DirectLanding) (mergestate.LandingPath, error) {
 	f.directReports = append(f.directReports, report)
 	return f.directPath, f.directErr
 }
@@ -2122,15 +2127,15 @@ func (f *fakeMerge) RecordDirectLanding(_ context.Context, report merge.DirectLa
 // fakeSubscription is one Subscribe or Unsubscribe the fake was asked for.
 type fakeSubscription struct {
 	ws    ids.WorkspaceID
-	scope *merge.RepositoryScope
+	scope *mergeapi.RepositoryScope
 }
 
-func (f *fakeMerge) Subscribe(_ context.Context, ws ids.WorkspaceID, scope *merge.RepositoryScope) (bool, error) {
+func (f *fakeMerge) Subscribe(_ context.Context, ws ids.WorkspaceID, scope *mergeapi.RepositoryScope) (bool, error) {
 	f.subscriptions = append(f.subscriptions, fakeSubscription{ws: ws, scope: scope})
 	return f.replaced, f.subscribeErr
 }
 
-func (f *fakeMerge) Unsubscribe(_ context.Context, ws ids.WorkspaceID, scope *merge.RepositoryScope) error {
+func (f *fakeMerge) Unsubscribe(_ context.Context, ws ids.WorkspaceID, scope *mergeapi.RepositoryScope) error {
 	f.unsubscriptions = append(f.unsubscriptions, fakeSubscription{ws: ws, scope: scope})
 	return f.unsubscribeErr
 }
@@ -2140,7 +2145,7 @@ func (f *fakeMerge) InterruptTab(_ context.Context, _ ids.WorkspaceID, tab feedi
 	return f.tabRunning, f.tabErr
 }
 
-func (f *fakeMerge) Enqueue(_ context.Context, req merge.Request) error {
+func (f *fakeMerge) Enqueue(_ context.Context, req mergeapi.Request) error {
 	f.enqueuedBy = append(f.enqueuedBy, req.By)
 	f.requests = append(f.requests, req)
 	return f.enqueueErr
@@ -2175,7 +2180,7 @@ func (v *fakeVerbs) OpenExternal(_ context.Context, _ ids.WorkspaceID, link stri
 
 // OpenFeedLink records the link and answers the seeded unresolved question
 // and error.
-func (v *fakeVerbs) OpenFeedLink(_ context.Context, _ ids.WorkspaceID, href string, report bool) (*workspace.UnresolvedLink, error) {
+func (v *fakeVerbs) OpenFeedLink(_ context.Context, _ ids.WorkspaceID, href string, report bool) (*workspaceapi.UnresolvedLink, error) {
 	v.editorOpens = append(v.editorOpens, "link:"+href)
 	v.feedLinkReport = append(v.feedLinkReport, report)
 	return v.feedLinkUnresolved, v.feedLinkErr
@@ -2203,7 +2208,7 @@ func (f *fakeMerge) TestLogPath(_ context.Context, _ ids.WorkspaceID, token stri
 	return f.logPaths[token], nil
 }
 
-func (f *fakeMerge) AnswerQueueOffer(_ context.Context, ws ids.WorkspaceID, answer merge.QueueOfferAnswer) error {
+func (f *fakeMerge) AnswerQueueOffer(_ context.Context, ws ids.WorkspaceID, answer mergeapi.QueueOfferAnswer) error {
 	f.queueOfferAnswers = append(f.queueOfferAnswers, answer)
 	return f.answerQueueOfferErr
 }
@@ -2214,12 +2219,12 @@ func (f *fakeMerge) OffQueueMergeNamed(_ context.Context, name string) (ids.Work
 	}
 	ws, ok := f.named[name]
 	if !ok {
-		return "", &merge.RefusalError{Arm: merge.ArmUnknownMerge, Reason: "no such merge"}
+		return "", &mergeapi.RefusalError{Arm: mergeapi.ArmUnknownMerge, Reason: "no such merge"}
 	}
 	return ws, nil
 }
 
-func (f *fakeMerge) Requeue(_ context.Context, req merge.Requeue) (merge.Requeued, error) {
+func (f *fakeMerge) Requeue(_ context.Context, req mergeapi.Requeue) (mergeapi.Requeued, error) {
 	f.requeues = append(f.requeues, req)
 	return f.requeued, f.requeueErr
 }
@@ -2268,10 +2273,10 @@ func (f *fakeMerge) MoveTo(_ context.Context, ws, anchor ids.WorkspaceID, side m
 
 type fakePlace struct {
 	ws    ids.WorkspaceID
-	place merge.MovePlace
+	place mergeapi.MovePlace
 }
 
-func (f *fakeMerge) Place(_ context.Context, ws ids.WorkspaceID, place merge.MovePlace) (bool, error) {
+func (f *fakeMerge) Place(_ context.Context, ws ids.WorkspaceID, place mergeapi.MovePlace) (bool, error) {
 	f.places = append(f.places, fakePlace{ws: ws, place: place})
 	return f.moveErr == nil, f.moveErr
 }
@@ -2283,28 +2288,28 @@ func (f *fakeMerge) Move(_ context.Context, ws ids.WorkspaceID, move mergestate.
 
 // PauseProduction records the scope and answers productionPaused and
 // productionPauseErr.
-func (f *fakeMerge) PauseProduction(_ context.Context, scope merge.RepositoryScope) (merge.ProductionPaused, error) {
+func (f *fakeMerge) PauseProduction(_ context.Context, scope mergeapi.RepositoryScope) (mergeapi.ProductionPaused, error) {
 	f.productionPauseScopes = append(f.productionPauseScopes, scope)
 	return f.productionPaused, f.productionPauseErr
 }
 
 // ResumeProduction records the scope and answers productionPauseErr.
-func (f *fakeMerge) ResumeProduction(_ context.Context, scope merge.RepositoryScope) error {
+func (f *fakeMerge) ResumeProduction(_ context.Context, scope mergeapi.RepositoryScope) error {
 	f.productionResumeScopes = append(f.productionResumeScopes, scope)
 	return f.productionPauseErr
 }
 
-func (f *fakeMerge) HoldDeploys(_ context.Context, scope merge.RepositoryScope) error {
+func (f *fakeMerge) HoldDeploys(_ context.Context, scope mergeapi.RepositoryScope) error {
 	f.holds++
 	f.holdScopes = append(f.holdScopes, scope)
 	return f.holdErr
 }
 
-func (f *fakeMerge) ReleaseDeploys(_ context.Context, scope merge.RepositoryScope) (merge.DeployRelease, error) {
+func (f *fakeMerge) ReleaseDeploys(_ context.Context, scope mergeapi.RepositoryScope) (mergeapi.DeployRelease, error) {
 	f.releases++
 	f.holdScopes = append(f.holdScopes, scope)
 	if f.releaseErr != nil {
-		return merge.DeployRelease{}, f.releaseErr
+		return mergeapi.DeployRelease{}, f.releaseErr
 	}
 	return f.release, nil
 }
@@ -2314,18 +2319,18 @@ func (f *fakeMerge) RollOutLanding(_ context.Context, ledger ids.LeaseID) (bool,
 	return f.rollOutRegistered, f.rollOutErr
 }
 
-func (f *fakeMerge) Pause(_ context.Context, scope *merge.RepositoryScope, by merge.Pauser) error {
+func (f *fakeMerge) Pause(_ context.Context, scope *mergeapi.RepositoryScope, by mergeapi.Pauser) error {
 	f.pauseScope, f.pauser = scope, &by
 	return f.pauseErr
 }
 
-func (f *fakeMerge) HardStop(_ context.Context, scope *merge.RepositoryScope, by merge.Pauser) error {
+func (f *fakeMerge) HardStop(_ context.Context, scope *mergeapi.RepositoryScope, by mergeapi.Pauser) error {
 	f.hardStopScope, f.hardStopped, f.pauser = scope, true, &by
 	return f.pauseErr
 }
 
 // Unpause records the resume's scope and answers pauseErr.
-func (f *fakeMerge) Unpause(_ context.Context, scope *merge.RepositoryScope) error {
+func (f *fakeMerge) Unpause(_ context.Context, scope *mergeapi.RepositoryScope) error {
 	f.unpauseScope, f.unpaused = scope, true
 	return f.pauseErr
 }
@@ -2333,10 +2338,10 @@ func (f *fakeMerge) Unpause(_ context.Context, scope *merge.RepositoryScope) err
 // fakeDecision is one DecideDeployCheck the fake was asked for.
 type fakeDecision struct {
 	ws       ids.WorkspaceID
-	decision merge.Decision
+	decision mergeapi.Decision
 }
 
-func (f *fakeMerge) DecideProduction(_ context.Context, ws ids.WorkspaceID, d merge.ProductionDecisionRequest) ([]workspacestate.Workspace, error) {
+func (f *fakeMerge) DecideProduction(_ context.Context, ws ids.WorkspaceID, d mergeapi.ProductionDecisionRequest) ([]workspacestate.Workspace, error) {
 	f.productionDecisions = append(f.productionDecisions, d)
 	if f.productionErr != nil {
 		return nil, f.productionErr
@@ -2344,7 +2349,7 @@ func (f *fakeMerge) DecideProduction(_ context.Context, ws ids.WorkspaceID, d me
 	return f.productionMade, nil
 }
 
-func (f *fakeMerge) DispatchApprovedProduction(_ context.Context, ws ids.WorkspaceID, d merge.ProductionDecisionRequest) ([]workspacestate.Workspace, error) {
+func (f *fakeMerge) DispatchApprovedProduction(_ context.Context, ws ids.WorkspaceID, d mergeapi.ProductionDecisionRequest) ([]workspacestate.Workspace, error) {
 	f.productionApproved = append(f.productionApproved, d)
 	if f.productionErr != nil {
 		return nil, f.productionErr
@@ -2354,7 +2359,7 @@ func (f *fakeMerge) DispatchApprovedProduction(_ context.Context, ws ids.Workspa
 
 // RunProduction records the scope and answers productionRunLead and
 // productionRunErr.
-func (f *fakeMerge) RunProduction(_ context.Context, scope merge.RepositoryScope) (ids.WorkspaceID, error) {
+func (f *fakeMerge) RunProduction(_ context.Context, scope mergeapi.RepositoryScope) (ids.WorkspaceID, error) {
 	f.productionRunScopes = append(f.productionRunScopes, scope)
 	return f.productionRunLead, f.productionRunErr
 }
@@ -2364,7 +2369,7 @@ func (f *fakeMerge) FoldProduction(_ context.Context, ws, folded, surviving ids.
 	return f.productionErr
 }
 
-func (f *fakeMerge) DecideDeployCheck(_ context.Context, ws ids.WorkspaceID, d merge.Decision) error {
+func (f *fakeMerge) DecideDeployCheck(_ context.Context, ws ids.WorkspaceID, d mergeapi.Decision) error {
 	f.decisions = append(f.decisions, fakeDecision{ws: ws, decision: d})
 	return f.decideErr
 }
@@ -2409,16 +2414,16 @@ type fakeIgnoredKind struct {
 
 // fakeContextChange is one SetContextOptimization the fake was asked for.
 type fakeContextChange struct {
-	scope  merge.RepositoryScope
-	change merge.ContextOptimizationChange
+	scope  mergeapi.RepositoryScope
+	change mergeapi.ContextOptimizationChange
 }
 
-func (f *fakeMerge) SetContextOptimization(_ context.Context, scope merge.RepositoryScope, change merge.ContextOptimizationChange) error {
+func (f *fakeMerge) SetContextOptimization(_ context.Context, scope mergeapi.RepositoryScope, change mergeapi.ContextOptimizationChange) error {
 	f.contextChanges = append(f.contextChanges, fakeContextChange{scope: scope, change: change})
 	return f.contextErr
 }
 
-func (f *fakeMerge) SetBatching(_ context.Context, scope merge.RepositoryScope, on bool) error {
+func (f *fakeMerge) SetBatching(_ context.Context, scope mergeapi.RepositoryScope, on bool) error {
 	f.batchCalls = append(f.batchCalls, fmt.Sprintf("set %s %v", scope.ID, on))
 	return f.batchErr
 }
@@ -2438,7 +2443,7 @@ func (f *fakeMerge) DropFromBatch(_ context.Context, ws ids.WorkspaceID, merge, 
 	return f.batchErr
 }
 
-func (f *fakeMerge) ReleaseEscalation(_ context.Context, scope merge.RepositoryScope) error {
+func (f *fakeMerge) ReleaseEscalation(_ context.Context, scope mergeapi.RepositoryScope) error {
 	f.releasedEscalations = append(f.releasedEscalations, scope)
 	return f.escalationReleaseErr
 }
@@ -2491,23 +2496,23 @@ type fakeRollout struct {
 	// adoption runs while the call is held.
 	adopting func()
 	// awaitAdopted, when set, answers AwaitAdopted; unset, it answers owned.
-	awaitAdopted func(ws ids.WorkspaceID) (rollout.Standing, error)
+	awaitAdopted func(ws ids.WorkspaceID) (deployapi.Standing, error)
 	// awaitMoveSettled, when set, answers AwaitMoveSettled; unset, it answers
 	// the workspace's standing.
-	awaitMoveSettled func(ws ids.WorkspaceID) (rollout.Standing, error)
+	awaitMoveSettled func(ws ids.WorkspaceID) (deployapi.Standing, error)
 	// rendezvousArmed answers RendezvousArmed.
 	rendezvousArmed bool
 	// standings answers Standing by workspace, owned for any it does not name,
 	// and successor answers SuccessorAddress.
-	standings map[ids.WorkspaceID]rollout.Standing
+	standings map[ids.WorkspaceID]deployapi.Standing
 	successor string
 }
 
-func (f *fakeRollout) Standing(ws ids.WorkspaceID) rollout.Standing {
+func (f *fakeRollout) Standing(ws ids.WorkspaceID) deployapi.Standing {
 	if standing, named := f.standings[ws]; named {
 		return standing
 	}
-	return rollout.StandingOwned
+	return deployapi.StandingOwned
 }
 
 func (f *fakeRollout) SuccessorAddress() string { return f.successor }
@@ -2515,14 +2520,14 @@ func (f *fakeRollout) SuccessorAddress() string { return f.successor }
 // RendezvousArmed answers rendezvousArmed for every workspace.
 func (f *fakeRollout) RendezvousArmed(ids.WorkspaceID) bool { return f.rendezvousArmed }
 
-func (f *fakeRollout) AwaitAdopted(_ context.Context, ws ids.WorkspaceID) (rollout.Standing, error) {
+func (f *fakeRollout) AwaitAdopted(_ context.Context, ws ids.WorkspaceID) (deployapi.Standing, error) {
 	if f.awaitAdopted == nil {
-		return rollout.StandingOwned, nil
+		return deployapi.StandingOwned, nil
 	}
 	return f.awaitAdopted(ws)
 }
 
-func (f *fakeRollout) AwaitMoveSettled(_ context.Context, ws ids.WorkspaceID) (rollout.Standing, error) {
+func (f *fakeRollout) AwaitMoveSettled(_ context.Context, ws ids.WorkspaceID) (deployapi.Standing, error) {
 	if f.awaitMoveSettled == nil {
 		return f.Standing(ws), nil
 	}
@@ -2550,7 +2555,7 @@ func (f *fakeMakers) Find(_ context.Context, _ ids.RepoID, agentID string) (work
 type fakeDeployer struct {
 	mu     sync.Mutex
 	forced []bool
-	result deploy.Result
+	result deployapi.Result
 	err    error
 	// edges are the web view host reconciles asked for, in order.
 	edges []string
@@ -2573,17 +2578,17 @@ const freshElisp = "elisp-fresh"
 // fakeModuleRoot is the checkout a fake deployer's stale verdict reloads from.
 const fakeModuleRoot = "/fake/zettel"
 
-func (f *fakeDeployer) ElispVerdict(stream, running string) (deploy.ElispVerdict, error) {
+func (f *fakeDeployer) ElispVerdict(stream, running string) (deployapi.ElispVerdict, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.verdicts = append(f.verdicts, stream)
 	if f.verdictErr != nil {
-		return deploy.ElispVerdict{}, f.verdictErr
+		return deployapi.ElispVerdict{}, f.verdictErr
 	}
 	if f.staleElisp[running] {
-		return deploy.ElispVerdict{Fresh: freshElisp, ModuleRoot: fakeModuleRoot, Stale: true}, nil
+		return deployapi.ElispVerdict{Fresh: freshElisp, ModuleRoot: fakeModuleRoot, Stale: true}, nil
 	}
-	return deploy.ElispVerdict{Fresh: running, ModuleRoot: fakeModuleRoot}, nil
+	return deployapi.ElispVerdict{Fresh: running, ModuleRoot: fakeModuleRoot}, nil
 }
 
 // decided answers the Emacs streams a verdict was asked for so far.
@@ -2623,7 +2628,7 @@ func (f *fakeDeployer) reconciled() []string {
 	return append([]string(nil), f.edges...)
 }
 
-func (f *fakeDeployer) Deploy(_ context.Context, force bool) (deploy.Result, error) {
+func (f *fakeDeployer) Deploy(_ context.Context, force bool) (deployapi.Result, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.forced = append(f.forced, force)
@@ -2637,7 +2642,7 @@ func (f *fakeRollout) AdoptHost(context.Context, ids.WorkspaceID) error {
 	return f.adoptHostErr
 }
 
-func (f *fakeRollout) AcceptHanded(_ context.Context, ws ids.WorkspaceID, outgoing ids.InstanceID, expected rollout.Participants) error {
+func (f *fakeRollout) AcceptHanded(_ context.Context, ws ids.WorkspaceID, outgoing ids.InstanceID, expected deployapi.Participants) error {
 	f.accepted = append(f.accepted, fmt.Sprintf("%s from %s host=%v web=%v", ws, outgoing, expected.Host, expected.Web))
 	return f.acceptErr
 }
@@ -2748,7 +2753,7 @@ type fakeFeed struct {
 	// the reply each ComposerTargets call was asked for, in order.
 	targets map[string]string
 	// cards is each card a question may name, keyed by row id (CardText).
-	cards map[string]feed.CardText
+	cards map[string]viewapi.CardText
 	// findRow answers FindRow, which stands for loading older pages; nil finds
 	// no row. findRows records the rows it was asked for.
 	findRow  func(row string) error
@@ -2757,7 +2762,7 @@ type fakeFeed struct {
 	// answers.
 	onTextRead func()
 	// revisable is each final response a highlight may name, keyed by row id.
-	revisable     map[string]feed.RevisableResponse
+	revisable     map[string]viewapi.RevisableResponse
 	targetReplies []string
 	// neighbors is each label's neighbor (EntryNeighbor), keyed by the
 	// label, a NUL, and the way's name ("next", "previous", "following", "parent").
@@ -2828,20 +2833,20 @@ type fakeFeed struct {
 	// when set, is what every fold is answered instead, and keeps none.
 	mergeHeads  map[string]bool
 	mergeFolds  map[string]bool
-	foldOutcome feed.MergeFoldOutcome
+	foldOutcome mergeapi.MergeFoldOutcome
 
 	// rollbackTarget and rollbackTargetOK are what RollbackTarget answers —
 	// one scripted answer suffices, since no rollback test asks it about more
 	// than one row at a time. rollbackTargetRows records every row it was
 	// asked about, in order, so a test can assert WHICH row a plan targeted.
-	rollbackTarget   feed.RollbackTarget
+	rollbackTarget   viewapi.RollbackTarget
 	rollbackTargetOK bool
 	// onRollbackTarget, when set, runs as RollbackTarget is read, before it
 	// answers.
 	onRollbackTarget   func()
 	rollbackTargetRows []*frontendv1.FeedId
 	// rollbackChoices is what RollbackChoices answers.
-	rollbackChoices []feed.RollbackChoice
+	rollbackChoices []viewapi.RollbackChoice
 	// promptFollowed is what PromptFollowed answers; promptFollowedRows
 	// records every row it was asked about.
 	promptFollowed     bool
@@ -2939,32 +2944,32 @@ func (f *fakeFeed) RollbackPrompts(ids.WorkspaceID) []*frontendv1.FeedId {
 // TurnBoundaries answers prompts and finals as one walk. The fake's feed order
 // is the rows' FeedId value order, so a test spells the interleaving it wants
 // in its row names.
-func (f *fakeFeed) TurnBoundaries(ids.WorkspaceID) []feed.TurnBoundary {
-	out := make([]feed.TurnBoundary, 0, len(f.prompts)+len(f.finals))
+func (f *fakeFeed) TurnBoundaries(ids.WorkspaceID) []viewapi.TurnBoundary {
+	out := make([]viewapi.TurnBoundary, 0, len(f.prompts)+len(f.finals))
 	for _, row := range f.prompts {
-		out = append(out, feed.TurnBoundary{Row: row, Kind: feed.TurnBoundaryPrompt})
+		out = append(out, viewapi.TurnBoundary{Row: row, Kind: viewapi.TurnBoundaryPrompt})
 	}
 	for _, row := range f.finals {
-		out = append(out, feed.TurnBoundary{Row: row, Kind: feed.TurnBoundaryResponse})
+		out = append(out, viewapi.TurnBoundary{Row: row, Kind: viewapi.TurnBoundaryResponse})
 	}
-	slices.SortStableFunc(out, func(a, b feed.TurnBoundary) int {
+	slices.SortStableFunc(out, func(a, b viewapi.TurnBoundary) int {
 		return strings.Compare(a.Row.GetValue(), b.Row.GetValue())
 	})
 	return out
 }
 
-func (f *fakeFeed) SetMergeFold(_ ids.WorkspaceID, id *frontendv1.FeedId, folded bool) feed.MergeFoldOutcome {
+func (f *fakeFeed) SetMergeFold(_ ids.WorkspaceID, id *frontendv1.FeedId, folded bool) mergeapi.MergeFoldOutcome {
 	if f.foldOutcome != 0 {
 		return f.foldOutcome
 	}
 	if !f.mergeHeads[id.GetValue()] {
-		return feed.MergeFoldNoHead
+		return mergeapi.MergeFoldNoHead
 	}
 	if f.mergeFolds == nil {
 		f.mergeFolds = map[string]bool{}
 	}
 	f.mergeFolds[id.GetValue()] = folded
-	return feed.MergeFoldKept
+	return mergeapi.MergeFoldKept
 }
 
 // SelectableText answers a row's scripted text. Like the resolver, it
@@ -2985,7 +2990,7 @@ func (f *fakeFeed) ComposerTargets(_ ids.WorkspaceID, reply *frontendv1.FeedId, 
 	return out
 }
 
-func (f *fakeFeed) EntryNeighbor(_ ids.WorkspaceID, _ *frontendv1.FeedId, label string, way feed.NeighborWay) (string, bool) {
+func (f *fakeFeed) EntryNeighbor(_ ids.WorkspaceID, _ *frontendv1.FeedId, label string, way viewapi.NeighborWay) (string, bool) {
 	neighbor, ok := f.neighbors[label+"\x00"+way.String()]
 	return neighbor, ok
 }
@@ -3011,38 +3016,38 @@ func (f *fakeFeed) ResponseNode(_ ids.WorkspaceID, id *frontendv1.FeedId, label 
 	return f.nodes[id.GetValue()+"\x00"+label]
 }
 
-func (f *fakeFeed) SelectableText(_ ids.WorkspaceID, id *frontendv1.FeedId) (feed.RowText, bool) {
+func (f *fakeFeed) SelectableText(_ ids.WorkspaceID, id *frontendv1.FeedId) (viewapi.RowText, bool) {
 	text, ok := f.selectableText(id)
 	text.BeforeCompaction = f.beforeCompaction[id.GetValue()]
 	return text, ok
 }
 
 // selectableText is SelectableText's answer before BeforeCompaction is stamped.
-func (f *fakeFeed) selectableText(id *frontendv1.FeedId) (feed.RowText, bool) {
+func (f *fakeFeed) selectableText(id *frontendv1.FeedId) (viewapi.RowText, bool) {
 	prompt := indexOfFeedID(f.prompts, id) >= 0 || f.promptRows[id.GetValue()]
 	if f.unreadable[id.GetValue()] {
-		return feed.RowText{}, false
+		return viewapi.RowText{}, false
 	}
 	if md, ok := f.markdown[id.GetValue()]; ok {
-		return feed.RowText{Markdown: md, Prompt: prompt}, true
+		return viewapi.RowText{Markdown: md, Prompt: prompt}, true
 	}
 	if indexOfFeedID(f.finals, id) >= 0 || prompt {
-		return feed.RowText{Markdown: "text of " + id.GetValue(), Prompt: prompt}, true
+		return viewapi.RowText{Markdown: "text of " + id.GetValue(), Prompt: prompt}, true
 	}
-	return feed.RowText{}, false
+	return viewapi.RowText{}, false
 }
 
 // FindRow records the row and answers findRow.
 func (f *fakeFeed) FindRow(_ context.Context, _ ids.WorkspaceID, row *frontendv1.FeedId) error {
 	f.findRows = append(f.findRows, row.GetValue())
 	if f.findRow == nil {
-		return feed.ErrTargetNotFound
+		return viewapi.ErrTargetNotFound
 	}
 	return f.findRow(row.GetValue())
 }
 
 // CardText answers the seeded card.
-func (f *fakeFeed) CardText(_ ids.WorkspaceID, row *frontendv1.FeedId) (feed.CardText, bool) {
+func (f *fakeFeed) CardText(_ ids.WorkspaceID, row *frontendv1.FeedId) (viewapi.CardText, bool) {
 	if f.onTextRead != nil {
 		f.onTextRead()
 	}
@@ -3052,19 +3057,19 @@ func (f *fakeFeed) CardText(_ ids.WorkspaceID, row *frontendv1.FeedId) (feed.Car
 
 // BubbleText answers an unselectable row's text, and otherwise what
 // SelectableText does: every selectable row is a bubble with text.
-func (f *fakeFeed) BubbleText(ws ids.WorkspaceID, id *frontendv1.FeedId) (feed.RowText, bool) {
+func (f *fakeFeed) BubbleText(ws ids.WorkspaceID, id *frontendv1.FeedId) (viewapi.RowText, bool) {
 	if f.onTextRead != nil {
 		f.onTextRead()
 	}
 	if md, ok := f.unselectable[id.GetValue()]; ok {
-		return feed.RowText{Markdown: md, BeforeCompaction: f.beforeCompaction[id.GetValue()]}, true
+		return viewapi.RowText{Markdown: md, BeforeCompaction: f.beforeCompaction[id.GetValue()]}, true
 	}
 	return f.SelectableText(ws, id)
 }
 
 // RollbackTarget records the row it was asked about and answers the seeded
 // target and ok.
-func (f *fakeFeed) RollbackTarget(_ ids.WorkspaceID, row *frontendv1.FeedId) (feed.RollbackTarget, bool) {
+func (f *fakeFeed) RollbackTarget(_ ids.WorkspaceID, row *frontendv1.FeedId) (viewapi.RollbackTarget, bool) {
 	f.rollbackTargetRows = append(f.rollbackTargetRows, row)
 	if f.onRollbackTarget != nil {
 		f.onRollbackTarget()
@@ -3073,7 +3078,7 @@ func (f *fakeFeed) RollbackTarget(_ ids.WorkspaceID, row *frontendv1.FeedId) (fe
 }
 
 // RollbackChoices answers the seeded choices.
-func (f *fakeFeed) RollbackChoices(ids.WorkspaceID) []feed.RollbackChoice {
+func (f *fakeFeed) RollbackChoices(ids.WorkspaceID) []viewapi.RollbackChoice {
 	return f.rollbackChoices
 }
 
@@ -3110,7 +3115,7 @@ func (f *fakeFeed) OlderPage(_ context.Context, ws ids.WorkspaceID, target feedi
 	return f.olderPage, f.olderErr
 }
 
-func (f *fakeFeed) Tail(context.Context, ids.WorkspaceID, feedid.Feed, *zettelv1.FeedWatchToken) (feed.Tail, error) {
+func (f *fakeFeed) Tail(context.Context, ids.WorkspaceID, feedid.Feed, *zettelv1.FeedWatchToken) (viewapi.Tail, error) {
 	if f.tailErr != nil {
 		return nil, f.tailErr
 	}
@@ -3119,11 +3124,11 @@ func (f *fakeFeed) Tail(context.Context, ids.WorkspaceID, feedid.Feed, *zettelv1
 
 // fakeTail hands the handler a publication channel the test drives.
 type fakeTail struct {
-	pubs  chan feed.Publication
+	pubs  chan viewapi.Publication
 	token *zettelv1.FeedWatchToken
 }
 
-func (t *fakeTail) Publications(context.Context) (<-chan feed.Publication, func()) {
+func (t *fakeTail) Publications(context.Context) (<-chan viewapi.Publication, func()) {
 	return t.pubs, func() {}
 }
 
@@ -3137,23 +3142,23 @@ type fakeFooter struct {
 
 	// faults are the faults the server opened on the footer.
 	faultsMu sync.Mutex
-	faults   []footer.Fault
+	faults   []viewapi.Fault
 
 	edges participantRecorder
 }
 
 // OpenFault records a fault the server opened.
-func (f *fakeFooter) OpenFault(_ ids.WorkspaceID, fault footer.Fault) {
+func (f *fakeFooter) OpenFault(_ ids.WorkspaceID, fault viewapi.Fault) {
 	f.faultsMu.Lock()
 	defer f.faultsMu.Unlock()
 	f.faults = append(f.faults, fault)
 }
 
 // openedFaults answers the faults opened so far.
-func (f *fakeFooter) openedFaults() []footer.Fault {
+func (f *fakeFooter) openedFaults() []viewapi.Fault {
 	f.faultsMu.Lock()
 	defer f.faultsMu.Unlock()
-	return append([]footer.Fault(nil), f.faults...)
+	return append([]viewapi.Fault(nil), f.faults...)
 }
 
 func (f *fakeFooter) Topic(ids.WorkspaceID) *publish.Topic[*frontendv1.FooterView] {
@@ -3273,7 +3278,7 @@ type fakeSidebar struct {
 	revision uint64
 	// recency is the recency reach Emacs streams attach and reports replace,
 	// held as the real roster holds it: scoped to the stream.
-	recency streamslot.Slot[sidebar.RecencyReach]
+	recency streamslot.Slot[sidebarapi.RecencyReach]
 	// recencyReleased, when a test sets it before a stream opens, is told
 	// each stream's release of its reach.
 	recencyReleased chan struct{}
@@ -3281,12 +3286,12 @@ type fakeSidebar struct {
 	// latest push.
 	merged []*frontendv1.RosterRow
 	// page answers MergedPage, and pages records every query it was asked.
-	page  func(sidebar.MergedPageQuery) (sidebar.MergedPage, error)
-	pages []sidebar.MergedPageQuery
+	page  func(sidebarapi.MergedPageQuery) (sidebarapi.MergedPage, error)
+	pages []sidebarapi.MergedPageQuery
 }
 
 func (f *fakeSidebar) AttachRecencyReach(moved bool) (release func()) {
-	reach := sidebar.RecencyReach{}
+	reach := sidebarapi.RecencyReach{}
 	if held, standing := f.recency.Get(); moved && standing {
 		reach = held
 	}
@@ -3300,15 +3305,15 @@ func (f *fakeSidebar) AttachRecencyReach(moved bool) (release func()) {
 	}
 }
 
-func (f *fakeSidebar) ReportRecencyReach(reach sidebar.RecencyReach) error {
+func (f *fakeSidebar) ReportRecencyReach(reach sidebarapi.RecencyReach) error {
 	if _, _, attached := f.recency.Update(reach); !attached {
-		return sidebar.ErrNoEmacsStream
+		return sidebarapi.ErrNoEmacsStream
 	}
 	return nil
 }
 
 // heldRecencyReach answers the reach standing, and whether a stream stands.
-func (f *fakeSidebar) heldRecencyReach() (sidebar.RecencyReach, bool) { return f.recency.Get() }
+func (f *fakeSidebar) heldRecencyReach() (sidebarapi.RecencyReach, bool) { return f.recency.Get() }
 
 func (f *fakeSidebar) Topic() *publish.Topic[*frontendv1.RosterPush] { return &f.topic }
 
@@ -3320,7 +3325,7 @@ func (f *fakeSidebar) MergedRows() ([]*frontendv1.RosterRow, *frontendv1.RosterP
 }
 
 // MergedPage records Q and answers it through page.
-func (f *fakeSidebar) MergedPage(q sidebar.MergedPageQuery) (sidebar.MergedPage, error) {
+func (f *fakeSidebar) MergedPage(q sidebarapi.MergedPageQuery) (sidebarapi.MergedPage, error) {
 	f.pages = append(f.pages, q)
 	return f.page(q)
 }
@@ -3510,11 +3515,11 @@ type fakeBanners struct {
 	focus *desktopnotify.Focus
 
 	mu      sync.Mutex
-	claim   desktopnotify.Claim
+	claim   hostapi.Claim
 	claims  int
 	forgets []string
 	// decision is what every Notify answers (Dispatched by default).
-	decision desktopnotify.Decision
+	decision hostapi.Decision
 	// noProgramCause is what NoProgramCause answers.
 	noProgramCause string
 	notified       []fakeNotify
@@ -3530,7 +3535,7 @@ type fakeNotify struct {
 
 func (b *fakeBanners) Focus() *desktopnotify.Focus { return b.focus }
 
-func (b *fakeBanners) Notify(ws ids.WorkspaceID, message string) desktopnotify.Decision {
+func (b *fakeBanners) Notify(ws ids.WorkspaceID, message string) hostapi.Decision {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.notified = append(b.notified, fakeNotify{ws: ws, message: message})
@@ -3561,7 +3566,7 @@ func (b *fakeBanners) NoProgramCause() string {
 	return b.noProgramCause
 }
 
-func (b *fakeBanners) Claim() desktopnotify.Claim {
+func (b *fakeBanners) Claim() hostapi.Claim {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.claims++
@@ -3608,7 +3613,7 @@ func newHarness(t *testing.T, opts ...option) *harness {
 		DB: &fakeDB{workspaces: map[ids.WorkspaceID]workspacestate.Workspace{
 			testWorkspaceID: {ID: testWorkspaceID, Dir: testWorkspaceDir, Name: "test"},
 		}},
-		Ownership:    &fakeOwnership{standing: workspace.StandingOwned},
+		Ownership:    &fakeOwnership{standing: workspaceapi.StandingOwned},
 		Verbs:        &fakeVerbs{followed: make(chan followedLink, 8)},
 		Watcher:      &fakeWatcher{},
 		Remotes:      &fakeRemotes{},
@@ -4034,7 +4039,7 @@ func (v *fakeVerbs) PlaceWorkspacesByAgent(_ context.Context, ws []ids.Workspace
 	return v.arrange(fmt.Sprintf("PlaceWorkspacesByAgent %v %s %s", ws, ids.Optional(into), viewstate.AnchorField(at)))
 }
 
-func (v *fakeVerbs) SidebarArrangement(context.Context) ([]sidebar.ArrangedRepository, error) {
+func (v *fakeVerbs) SidebarArrangement(context.Context) ([]sidebarapi.ArrangedRepository, error) {
 	return v.arrangement, v.arrangementErr
 }
 
@@ -4410,13 +4415,13 @@ type fakeLatencies struct {
 	editor   []observedLatency
 	stalls   []observedEditorStall
 	pages    []observedPageStall
-	memory   []runtimemetrics.EditorMemory
+	memory   []metricsapi.EditorMemory
 }
 
 // observedEditorStall is one editor stall recorded with its culprit.
 type observedEditorStall struct {
 	kind    string
-	culprit runtimemetrics.StallCulprit
+	culprit metricsapi.StallCulprit
 	seconds float64
 }
 
@@ -4464,7 +4469,7 @@ func (f *fakeProcessAges) AwakeAge(pid int) (time.Duration, time.Time, error) {
 	return f.awake, f.readAt, nil
 }
 
-func (f *fakeLatencies) ObserveEditorStall(kind runtimemetrics.LatencyKind, culprit runtimemetrics.StallCulprit, seconds float64) {
+func (f *fakeLatencies) ObserveEditorStall(kind metricsapi.LatencyKind, culprit metricsapi.StallCulprit, seconds float64) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.stalls = append(f.stalls, observedEditorStall{kind: kind.Name, culprit: culprit, seconds: seconds})
@@ -4474,11 +4479,11 @@ func (f *fakeLatencies) ObserveEditorStall(kind runtimemetrics.LatencyKind, culp
 type observedPageStall struct {
 	workspace ids.WorkspaceID
 	kind      string
-	culprit   runtimemetrics.StallCulprit
+	culprit   metricsapi.StallCulprit
 	seconds   float64
 }
 
-func (f *fakeLatencies) ObservePageStall(ws ids.WorkspaceID, kind runtimemetrics.LatencyKind, culprit runtimemetrics.StallCulprit, seconds float64) {
+func (f *fakeLatencies) ObservePageStall(ws ids.WorkspaceID, kind metricsapi.LatencyKind, culprit metricsapi.StallCulprit, seconds float64) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.pages = append(f.pages, observedPageStall{workspace: ws, kind: kind.Name, culprit: culprit, seconds: seconds})
@@ -4491,17 +4496,17 @@ func (f *fakeLatencies) pageStalls() []observedPageStall {
 	return append([]observedPageStall(nil), f.pages...)
 }
 
-func (f *fakeLatencies) ObserveEditorMemory(m runtimemetrics.EditorMemory) {
+func (f *fakeLatencies) ObserveEditorMemory(m metricsapi.EditorMemory) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.memory = append(f.memory, m)
 }
 
 // editorMemory answers every editor memory window recorded.
-func (f *fakeLatencies) editorMemory() []runtimemetrics.EditorMemory {
+func (f *fakeLatencies) editorMemory() []metricsapi.EditorMemory {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return append([]runtimemetrics.EditorMemory(nil), f.memory...)
+	return append([]metricsapi.EditorMemory(nil), f.memory...)
 }
 
 // editorStalls answers every editor stall recorded.
@@ -4511,7 +4516,7 @@ func (f *fakeLatencies) editorStalls() []observedEditorStall {
 	return append([]observedEditorStall(nil), f.stalls...)
 }
 
-func (f *fakeLatencies) ObserveEditorLatency(kind runtimemetrics.LatencyKind, seconds float64) {
+func (f *fakeLatencies) ObserveEditorLatency(kind metricsapi.LatencyKind, seconds float64) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.editor = append(f.editor, observedLatency{kind: kind.Name, seconds: seconds})
@@ -4532,7 +4537,7 @@ func (f *fakeLatencies) ObserveRestart(o restarttiming.Observation) {
 	f.restarts = append(f.restarts, o)
 }
 
-func (f *fakeLatencies) ObserveLatency(ws ids.WorkspaceID, kind runtimemetrics.LatencyKind, seconds float64) {
+func (f *fakeLatencies) ObserveLatency(ws ids.WorkspaceID, kind metricsapi.LatencyKind, seconds float64) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.observed = append(f.observed, observedLatency{workspace: ws, kind: kind.Name, seconds: seconds})
@@ -4591,7 +4596,7 @@ func (f *fakeDB) UnsubscribeWorkspace(_ context.Context, subscriber, followed id
 
 // FoldSpace records the space's fold as an arrangement call and answers
 // arrangeErr, so a test can refuse it.
-func (v *fakeVerbs) FoldSpace(_ context.Context, lead ids.WorkspaceID, folded bool, requester workspace.FoldRequester) error {
+func (v *fakeVerbs) FoldSpace(_ context.Context, lead ids.WorkspaceID, folded bool, requester workspaceapi.FoldRequester) error {
 	return v.arrange(fmt.Sprintf("FoldSpace %s %v by %s %q", lead, folded, requester.RPC, requester.RequestID))
 }
 
@@ -4608,13 +4613,13 @@ func (h *harness) reconnects() *restarttiming.Reconnects {
 type sentRow struct {
 	sender ids.WorkspaceID
 	key    string
-	to     []feed.SentTo
+	to     []viewapi.SentTo
 }
 
-func (f *fakeFeed) SentPrompt(sender ids.WorkspaceID, key string, _ *conversationv1.UserSaid, to []feed.SentTo) {
+func (f *fakeFeed) SentPrompt(sender ids.WorkspaceID, key string, _ *conversationv1.UserSaid, to []viewapi.SentTo) {
 	f.sentMu.Lock()
 	defer f.sentMu.Unlock()
-	f.sent = append(f.sent, sentRow{sender: sender, key: key, to: append([]feed.SentTo(nil), to...)})
+	f.sent = append(f.sent, sentRow{sender: sender, key: key, to: append([]viewapi.SentTo(nil), to...)})
 }
 
 // sentRows answers the sent rows drawn so far.
@@ -4768,7 +4773,7 @@ func (f *fakeFeed) ReadNewest(_ context.Context, ws ids.WorkspaceID) error {
 
 // fakeRevisions records every revision asked for, and answers err.
 type fakeRevisions struct {
-	asks []revision.Ask
+	asks []promptapi.Ask
 	err  error
 	// running is how many revisions Stop finds and stops.
 	running int
@@ -4783,7 +4788,7 @@ func (f *fakeRevisions) Stop(ws ids.WorkspaceID) int {
 	return stopped
 }
 
-func (f *fakeRevisions) Revise(_ ids.WorkspaceID, ask revision.Ask) error {
+func (f *fakeRevisions) Revise(_ ids.WorkspaceID, ask promptapi.Ask) error {
 	if f.err != nil {
 		return f.err
 	}
@@ -4792,7 +4797,7 @@ func (f *fakeRevisions) Revise(_ ids.WorkspaceID, ask revision.Ask) error {
 }
 
 // RevisableFinalResponse answers the seeded revisable responses.
-func (f *fakeFeed) RevisableFinalResponse(_ ids.WorkspaceID, row *frontendv1.FeedId) (feed.RevisableResponse, bool) {
+func (f *fakeFeed) RevisableFinalResponse(_ ids.WorkspaceID, row *frontendv1.FeedId) (viewapi.RevisableResponse, bool) {
 	response, ok := f.revisable[row.GetValue()]
 	return response, ok
 }
@@ -4870,27 +4875,27 @@ type fakeIntakeQuestion struct {
 // AskAboutCard records the call, then sends the question to cardAddressee
 // when one is set, as the verb does for a card already addressed, and answers
 // questionIntake otherwise.
-func (f *fakeVerbs) AskAboutCard(ctx context.Context, card workspacestate.IntakeCard, key, question string, send workspace.CardQuestionSend) (workspace.CardQuestionAnswer, error) {
+func (f *fakeVerbs) AskAboutCard(ctx context.Context, card workspacestate.IntakeCard, key, question string, send workspaceapi.CardQuestionSend) (workspaceapi.CardQuestionAnswer, error) {
 	f.intakeQuestions = append(f.intakeQuestions, fakeIntakeQuestion{asker: card.Asker, row: card.Row, key: key, question: question})
 	if f.duringIntakeQuestion != nil {
 		if err := f.duringIntakeQuestion(ctx); err != nil {
-			return workspace.CardQuestionAnswer{}, err
+			return workspaceapi.CardQuestionAnswer{}, err
 		}
 	}
 	if f.cardAddressee != nil {
 		refused, err := send(ctx, *f.cardAddressee)
 		if err != nil {
-			return workspace.CardQuestionAnswer{}, err
+			return workspaceapi.CardQuestionAnswer{}, err
 		}
-		return workspace.CardQuestionAnswer{Recipient: *f.cardAddressee, Refused: refused}, nil
+		return workspaceapi.CardQuestionAnswer{Recipient: *f.cardAddressee, Refused: refused}, nil
 	}
 	if f.questionIntakeErr != nil {
-		return workspace.CardQuestionAnswer{}, f.questionIntakeErr
+		return workspaceapi.CardQuestionAnswer{}, f.questionIntakeErr
 	}
-	return workspace.CardQuestionAnswer{Recipient: f.questionIntake}, nil
+	return workspaceapi.CardQuestionAnswer{Recipient: f.questionIntake}, nil
 }
 
-func (f *fakeVerbs) CreateIntake(_ context.Context, spec workspace.IntakeSpec) (workspacestate.Workspace, error) {
+func (f *fakeVerbs) CreateIntake(_ context.Context, spec workspaceapi.IntakeSpec) (workspacestate.Workspace, error) {
 	f.intakeSpecs = append(f.intakeSpecs, spec)
 	return f.questionIntake, nil
 }
@@ -5165,7 +5170,7 @@ func (w *fakeWatcher) UpdateSlackReactionSettings(_ context.Context, req *watche
 }
 
 // LinkFollowsOf answers follows.
-func (v *fakeVerbs) LinkFollowsOf(context.Context, ids.WorkspaceID, []linkstate.WorkspaceLink) workspace.LinkFollows {
+func (v *fakeVerbs) LinkFollowsOf(context.Context, ids.WorkspaceID, []linkstate.WorkspaceLink) workspaceapi.LinkFollows {
 	return v.follows
 }
 
@@ -5189,7 +5194,7 @@ type fakeForkPoints struct {
 	waiting  chan struct{}
 }
 
-func (f *fakeForkPoints) HoldForkPoint(ctx context.Context, _ dlog.Logger, _ ids.WorkspaceID, use workspace.ForkUse) error {
+func (f *fakeForkPoints) HoldForkPoint(ctx context.Context, _ dlog.Logger, _ ids.WorkspaceID, use workspaceapi.ForkUse) error {
 	if f.holdErr != nil {
 		return f.holdErr
 	}
@@ -5240,7 +5245,7 @@ func (f *fakeMerge) EnterTestService(ctx context.Context, run string) (context.C
 		go func() {
 			select {
 			case <-f.restarts:
-				cut(merge.ErrTestServiceRestart)
+				cut(mergeapi.ErrTestServiceRestart)
 			case <-on.Done():
 			}
 		}()

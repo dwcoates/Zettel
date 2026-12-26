@@ -6,12 +6,12 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/mergeapi"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/merge"
 )
 
 // The merges off their queues (merge/offqueue.go): putting one back in line
@@ -55,8 +55,8 @@ func (s *server) RequeueMerge(
 }
 
 // requeueOf reads the request into the orchestrator's requeue of WS.
-func requeueOf(ws ids.WorkspaceID, req *zettelv1.RequeueMergeRequest) merge.Requeue {
-	out := merge.Requeue{Workspace: ws, Model: req.GetModel().GetName()}
+func requeueOf(ws ids.WorkspaceID, req *zettelv1.RequeueMergeRequest) mergeapi.Requeue {
+	out := mergeapi.Requeue{Workspace: ws, Model: req.GetModel().GetName()}
 	out.By, out.Asker = askerOf(req.GetRequester())
 	out.Front = req.GetPlacement().GetFront() != nil
 	out.PlaceBehind = placedBehind(req.GetPlacement())
@@ -100,7 +100,7 @@ func (s *server) offQueueSubject(
 ) (resolved, *connect.Error, bool) {
 	if ref == nil {
 		ws, err := s.deps.Merge.OffQueueMergeNamed(ctx, name)
-		if refusal, refused := merge.Refused(err); refused {
+		if refusal, refused := mergeapi.Refused(err); refused {
 			fields := offQueueAskFields(rpc, name, requester)
 			fields["arm"], fields["reason"] = refusal.Arm, refusal.Reason
 			s.log.Info(opOffQueueMerge, "refused to act on a merge off its queue: its name resolves to none", fields)
@@ -142,14 +142,14 @@ func offQueueAskFields(rpc, name string, requester *zettelv1.WorkspaceRequester)
 
 // offQueueStatusOf renders one repository's merges off its queue
 // (zettel.v1.MergeQueueStatus.off_queue).
-func offQueueStatusOf(members []merge.OffQueueMember) []*zettelv1.MergeQueueStatusOffQueue {
+func offQueueStatusOf(members []mergeapi.OffQueueMember) []*zettelv1.MergeQueueStatusOffQueue {
 	out := make([]*zettelv1.MergeQueueStatusOffQueue, 0, len(members))
 	for _, member := range members {
 		out = append(out, &zettelv1.MergeQueueStatusOffQueue{
 			Workspace: &workspacev1.WorkspaceRef{Id: string(member.Workspace)},
 			Name:      member.Name,
 			Branch:    member.Branch,
-			Cause:     merge.OffQueueCause(member.Cause),
+			Cause:     mergeapi.OffQueueCause(member.Cause),
 			LeftAtMs:  member.LeftAt.UnixMilli(),
 		})
 	}

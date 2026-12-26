@@ -6,9 +6,8 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/lifecycleconfig"
 	"zettel/daemon/internal/state/workspacestate"
-	"zettel/daemon/internal/workspace"
+	"zettel/daemon/internal/workspaceapi"
 )
 
 func TestStartBackgroundCreateReportsOnItsOpAndSurvivesTheCallersContext(t *testing.T) {
@@ -26,7 +25,7 @@ func TestStartBackgroundCreateReportsOnItsOpAndSurvivesTheCallersContext(t *test
 	callerCtx, callerCancel := context.WithCancel(admitted)
 	bgCtx, cancel := s.backgroundContext(callerCtx)
 
-	spec := workspace.NewCreateSpec(lifecycleconfig.OriginatorUserOrWorkspace)
+	spec := workspaceapi.NewCreateSpec(workspaceapi.OriginatorUserOrWorkspace)
 	spec.RepoDir = "/tmp/repo"
 
 	// Act.
@@ -89,7 +88,7 @@ func TestABackgroundCreateThatPanicsIsAnsweredFailedOnItsOp(t *testing.T) {
 			s := h.Server.(*server)
 			h.Verbs.createPanic = value
 			stream := proveDaemonSubscription(t, h)
-			spec := workspace.NewCreateSpec(lifecycleconfig.OriginatorUserOrWorkspace)
+			spec := workspaceapi.NewCreateSpec(workspaceapi.OriginatorUserOrWorkspace)
 			spec.RepoDir = "/tmp/repo"
 			reporter := s.CreateProgress("op-panics")
 			spec.Progress = reporter
@@ -117,6 +116,6 @@ func TestABackgroundCreateThatPanicsIsAnsweredFailedOnItsOp(t *testing.T) {
 
 // answerBackgroundCreateForTest runs runBackgroundCreate in the caller's
 // goroutine, so a test recovers what it panics with.
-func (s *server) answerBackgroundCreateForTest(ticket *workspace.CreateTicket, reporter workspace.CreateProgress) {
+func (s *server) answerBackgroundCreateForTest(ticket *workspaceapi.CreateTicket, reporter workspaceapi.CreateProgress) {
 	s.runBackgroundCreate(context.Background(), ticket, reporter)
 }

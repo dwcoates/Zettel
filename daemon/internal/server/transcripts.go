@@ -5,10 +5,10 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/workspaceapi"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/workspace"
 )
 
 // ListWorkspaceTranscripts answers every vendor conversation filed under a
@@ -55,7 +55,7 @@ func (s *server) BindWorkspaceSession(
 	// WatchDaemon keyed on it while this rpc is still in flight. A client that
 	// minted none gets no pushes at all, exactly as the contract states. The
 	// terminal outcome stays on this answer either way.
-	var progress workspace.BindProgress
+	var progress workspaceapi.BindProgress
 	if opID := req.Msg.GetOpId(); opID != "" {
 		progress = bindProgressReporter{server: s, opID: opID}
 	}
@@ -73,7 +73,7 @@ func (s *server) BindWorkspaceSession(
 
 // bindProgressReporter relays a bind's stage transitions onto the
 // mutation-progress channel, keyed on the op_id the request supplied. It
-// satisfies workspace.BindProgress, keeping the verb itself proto-free.
+// satisfies workspaceapi.BindProgress, keeping the verb itself proto-free.
 //
 // IT REPORTS THROUGH THE OPEN ARM, because a bind IS a session bring-up: it
 // ends the current session and starts one on the chosen conversation through
@@ -92,9 +92,9 @@ type bindProgressReporter struct {
 	opID   string
 }
 
-func (r bindProgressReporter) Stage(stage workspace.BindStage) {
+func (r bindProgressReporter) Stage(stage workspaceapi.BindStage) {
 	switch stage {
-	case workspace.BindStageStartingSession:
+	case workspaceapi.BindStageStartingSession:
 		r.server.MutationProgress(&zettelv1.WorkspaceMutationProgress{
 			OpId: r.opID,
 			Event: &zettelv1.WorkspaceMutationProgress_Open{
@@ -107,7 +107,7 @@ func (r bindProgressReporter) Stage(stage workspace.BindStage) {
 				},
 			},
 		})
-	case workspace.BindStageReadingTranscripts, workspace.BindStageStoppingSession, workspace.BindStageRecordingBinding:
+	case workspaceapi.BindStageReadingTranscripts, workspaceapi.BindStageStoppingSession, workspaceapi.BindStageRecordingBinding:
 		r.server.log.Debug("daemon.server.bind_workspace_session", "a bind stage with no wire spelling was not relayed",
 			dlog.Context{"op_id": r.opID, "stage": int(stage)})
 	default:

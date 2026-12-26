@@ -11,6 +11,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -18,7 +19,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/feed"
 )
 
 // page is one answered feed page.
@@ -352,7 +352,7 @@ func TestWatchFeedRecordsARefusedToken(t *testing.T) {
 			global, workspace := &recordingLogger{}, &recordingLogger{}
 			h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: global, workspace: workspace} })
 			h.Feed.token = &zettelv1.FeedWatchToken{Value: "ft-1", Instance: string(testInstance)}
-			h.Feed.tailErr = feed.ErrTokenExpired
+			h.Feed.tailErr = viewapi.ErrTokenExpired
 			if _, err := h.Client.OpenFeed(context.Background(), connect.NewRequest(&zettelv1.OpenFeedRequest{Workspace: ref()})); err != nil {
 				t.Fatalf("OpenFeed: %v", err)
 			}
@@ -394,7 +394,7 @@ func TestWatchFeedTailsFromTheMintedToken(t *testing.T) {
 	h := newHarness(t)
 	h.Feed.page = page()
 	h.Feed.token = &zettelv1.FeedWatchToken{Value: "ft-1", Instance: string(testInstance)}
-	h.Feed.tail = &fakeTail{pubs: make(chan feed.Publication, 1), token: h.Feed.token}
+	h.Feed.tail = &fakeTail{pubs: make(chan viewapi.Publication, 1), token: h.Feed.token}
 	if _, err := h.Client.OpenFeed(context.Background(),
 		connect.NewRequest(&zettelv1.OpenFeedRequest{Workspace: ref()})); err != nil {
 		t.Fatalf("OpenFeed: %v", err)
@@ -409,7 +409,7 @@ func TestWatchFeedTailsFromTheMintedToken(t *testing.T) {
 	if err != nil {
 		t.Fatalf("WatchFeed: %v", err)
 	}
-	h.Feed.tail.pubs <- feed.Publication{Row: &frontendv1.FeedRow{Id: &frontendv1.FeedId{Value: "row-1"}}}
+	h.Feed.tail.pubs <- viewapi.Publication{Row: &frontendv1.FeedRow{Id: &frontendv1.FeedId{Value: "row-1"}}}
 	// A root watch opens on the response highlight's state, so the row is
 	// read past the pushes ahead of it (endpoint_watch_feed.proto).
 	row := receivePush(t, stream, "a row", (*zettelv1.WatchFeedResponse).GetRow)
@@ -426,7 +426,7 @@ func openRootWatch(t *testing.T, h *harness, ctx context.Context) *connect.Serve
 	t.Helper()
 	h.Feed.page = page()
 	h.Feed.token = &zettelv1.FeedWatchToken{Value: "ft-1", Instance: string(testInstance)}
-	h.Feed.tail = &fakeTail{pubs: make(chan feed.Publication, 1), token: h.Feed.token}
+	h.Feed.tail = &fakeTail{pubs: make(chan viewapi.Publication, 1), token: h.Feed.token}
 	if _, err := h.Client.OpenFeed(context.Background(),
 		connect.NewRequest(&zettelv1.OpenFeedRequest{Workspace: ref()})); err != nil {
 		t.Fatalf("OpenFeed: %v", err)
@@ -725,14 +725,14 @@ func TestFeedFrameCarriesAFirstTextBesideItsRow(t *testing.T) {
 	held := &zettelv1.WatchFeedHeldChange{}
 	tests := []struct {
 		name string
-		pub  feed.Publication
+		pub  viewapi.Publication
 		want *zettelv1.WatchFeedResponse
 	}{
-		{"a row drawing a first text", feed.Publication{Row: row, FirstTextReceivedAtMs: 1_700_000_000_123},
+		{"a row drawing a first text", viewapi.Publication{Row: row, FirstTextReceivedAtMs: 1_700_000_000_123},
 			&zettelv1.WatchFeedResponse{Row: row, FirstText: &zettelv1.WatchFeedFirstText{ReceivedAtUnixMs: 1_700_000_000_123}}},
-		{"any other row", feed.Publication{Row: row}, &zettelv1.WatchFeedResponse{Row: row}},
-		{"a held change", feed.Publication{Held: held}, &zettelv1.WatchFeedResponse{Held: held}},
-		{"an empty publication", feed.Publication{}, nil},
+		{"any other row", viewapi.Publication{Row: row}, &zettelv1.WatchFeedResponse{Row: row}},
+		{"a held change", viewapi.Publication{Held: held}, &zettelv1.WatchFeedResponse{Held: held}},
+		{"an empty publication", viewapi.Publication{}, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

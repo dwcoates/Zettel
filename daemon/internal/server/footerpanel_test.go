@@ -7,6 +7,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/viewstate"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -14,7 +15,6 @@ import (
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/rollout"
 )
 
 // openPanels is every panel that can stand open.
@@ -113,7 +113,7 @@ func TestAnAdoptingPageIsToldItsFootersPanel(t *testing.T) {
 			if panel != viewstate.FooterPanelNeverTold {
 				h.DB.footerPanels = map[ids.WorkspaceID]viewstate.FooterPanel{testWorkspaceID: panel}
 			}
-			h.Rollout.adoptWebErr = rollout.ErrNoTransferAnnounced
+			h.Rollout.adoptWebErr = deployapi.ErrNoTransferAnnounced
 
 			// Act
 			resp, err := h.Client.AdoptWebWorkspace(context.Background(), connect.NewRequest(&zettelv1.AdoptWebWorkspaceRequest{Workspace: ref()}))

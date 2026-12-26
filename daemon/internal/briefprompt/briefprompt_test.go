@@ -6,13 +6,13 @@ import (
 	"reflect"
 	"testing"
 
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/briefprompt/briefprompttest"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/prompthandler"
 )
 
 type fakePrompts struct {
@@ -24,12 +24,12 @@ type fakePrompts struct {
 	delivery promptstate.Delivery
 }
 
-func (p *fakePrompts) Submit(_ context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, key string, origin conversationv1.PromptOrigin, _ *ids.WorkspaceID, delivery promptstate.Delivery, _ *feedid.Ref) (prompthandler.Outcome, error) {
+func (p *fakePrompts) Submit(_ context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, key string, origin conversationv1.PromptOrigin, _ *ids.WorkspaceID, delivery promptstate.Delivery, _ *feedid.Ref) (promptapi.Outcome, error) {
 	if p.err != nil {
-		return prompthandler.Outcome{}, p.err
+		return promptapi.Outcome{}, p.err
 	}
 	p.ws, p.text, p.key, p.origin, p.delivery = ws, said.GetContent().GetBlocks()[0].GetText().GetText(), key, origin, delivery
-	return prompthandler.Outcome{Turn: "turn-1"}, nil
+	return promptapi.Outcome{Turn: "turn-1"}, nil
 }
 
 func composer(briefErr, mintErr error) Composer {

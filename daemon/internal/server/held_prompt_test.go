@@ -10,8 +10,11 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
+	"zettel/daemon/internal/workspaceapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	learnv1 "zettel/proto/learn/v1"
@@ -22,11 +25,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/heldsubmit"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/prompthandler"
-	"zettel/daemon/internal/promptqueue"
-	"zettel/daemon/internal/resolve/feed"
-	"zettel/daemon/internal/revision"
-	"zettel/daemon/internal/workspace"
 )
 
 // The references a held prompt of these tests is held with.
@@ -55,7 +53,7 @@ func heldPrompt(h *harness, reference *zettelv1.HostWorkspaceNextPromptReference
 // answering what the next look at it answers.
 func submitHeld(h *harness, p heldsubmit.Prompt) (heldsubmit.Answer, error) {
 	answer, err := h.Server.SubmitHeld(context.Background(), p)
-	var running *prompthandler.InFlightError
+	var running *promptapi.InFlightError
 	if !errors.As(err, &running) {
 		return answer, err
 	}
@@ -67,7 +65,7 @@ func TestAHeldReplyIsDeliveredWithTheQuoteItWasSentWith(t *testing.T) {
 	// Arrange: the person has selected another bubble since.
 	h := newHarness(t)
 	h.Feed.finals = feedIDs("row-1", "row-2")
-	h.Prompts.outcome = prompthandler.Outcome{Turn: "turn-1"}
+	h.Prompts.outcome = promptapi.Outcome{Turn: "turn-1"}
 	clickRow(t, h, "row-2")
 
 	// Act
@@ -179,7 +177,7 @@ func TestAHeldQuestionIsHandedToTheCardsWorkspaceOnItsOwn(t *testing.T) {
 
 	// Act: the caller is told it runs, and at its end that it is accepted.
 	_, first := h.Server.SubmitHeld(context.Background(), p)
-	var running *prompthandler.InFlightError
+	var running *promptapi.InFlightError
 	if !errors.As(first, &running) {
 		t.Fatalf("SubmitHeld = %v, want the hand-off running", first)
 	}
@@ -187,7 +185,7 @@ func TestAHeldQuestionIsHandedToTheCardsWorkspaceOnItsOwn(t *testing.T) {
 	_, second := h.Server.SubmitHeld(context.Background(), p)
 
 	// Assert
-	if !errors.Is(second, prompthandler.ErrDuplicateSubmission) {
+	if !errors.Is(second, promptapi.ErrDuplicateSubmission) {
 		t.Fatalf("SubmitHeld after the hand-off = %v, want a duplicate", second)
 	}
 	asked := h.Verbs.intakeQuestions
@@ -214,7 +212,7 @@ func TestAHeldQuestionSentOnToAWorkspaceIsNoRedriveThere(t *testing.T) {
 	_, err := submitHeld(h, heldPrompt(h, heldQuestionAbout("row-1")))
 
 	// Assert
-	if !errors.Is(err, prompthandler.ErrDuplicateSubmission) || h.Prompts.submits != 1 || h.Prompts.lastWorkspace != work.ID {
+	if !errors.Is(err, promptapi.ErrDuplicateSubmission) || h.Prompts.submits != 1 || h.Prompts.lastWorkspace != work.ID {
 		t.Fatalf("SubmitHeld = %v with %d submissions, the last to %s; want the question sent to %s once", err, h.Prompts.submits, h.Prompts.lastWorkspace, work.ID)
 	}
 	if h.Prompts.lastRedrive {
@@ -256,7 +254,7 @@ func TestAHeldQuestionsFailureIsToldOnceThenTriedAgain(t *testing.T) {
 			if told == nil || !tc.is(told) {
 				t.Fatalf("the look after the hand-off = %v, want its failure", told)
 			}
-			var running *prompthandler.InFlightError
+			var running *promptapi.InFlightError
 			if !errors.As(again, &running) {
 				t.Fatalf("the look after that = %v, want the question handed over again", again)
 			}
@@ -273,7 +271,7 @@ func TestAHeldQuestionInAWorkspaceThatAnswersItsOwnIsDeliveredToIt(t *testing.T)
 	h := newHarness(t)
 	withAskable(h)
 	h.DB.bypass = map[ids.WorkspaceID]sessionstate.QueueBypass{testWorkspaceID: {Holds: true}}
-	h.Prompts.outcome = prompthandler.Outcome{Turn: "turn-1"}
+	h.Prompts.outcome = promptapi.Outcome{Turn: "turn-1"}
 
 	// Act
 	answer, err := submitHeld(h, heldPrompt(h, heldQuestionAbout("row-1")))
@@ -300,7 +298,7 @@ func TestAHeldQuestionAlreadyBeingHandedOverIsNeverDeliveredToItsAsker(t *testin
 	_, err := submitHeld(h, heldPrompt(h, heldQuestionAbout("row-1")))
 
 	// Assert
-	if !errors.Is(err, prompthandler.ErrDuplicateSubmission) || len(h.Verbs.intakeQuestions) != 1 || h.Prompts.submits != 0 {
+	if !errors.Is(err, promptapi.ErrDuplicateSubmission) || len(h.Verbs.intakeQuestions) != 1 || h.Prompts.submits != 0 {
 		t.Fatalf("SubmitHeld = %v with questions %+v and %d submissions, want the hand-off carried on and nothing sent to the asker", err, h.Verbs.intakeQuestions, h.Prompts.submits)
 	}
 }
@@ -330,7 +328,7 @@ func TestAHeldPromptWhoseReferenceReadMeetsTheReleaseHasMovedAway(t *testing.T) 
 		name  string
 		found error
 	}{
-		{name: "the walk is refused", found: feed.ErrReleased},
+		{name: "the walk is refused", found: viewapi.ErrReleased},
 		{name: "the walk ends and the row no longer reads"},
 	}
 	for _, tc := range tests {
@@ -355,7 +353,7 @@ func TestAHeldPromptWhoseReferenceReadMeetsTheReleaseHasMovedAway(t *testing.T) 
 }
 
 func TestAHeldPromptWhoseReferenceIsGoneIsNeverDelivered(t *testing.T) {
-	unread := func(string) error { return feed.ErrHistoryUnavailable }
+	unread := func(string) error { return viewapi.ErrHistoryUnavailable }
 	tests := []struct {
 		name       string
 		reference  *zettelv1.HostWorkspaceNextPromptReference
@@ -367,7 +365,7 @@ func TestAHeldPromptWhoseReferenceIsGoneIsNeverDelivered(t *testing.T) {
 		{name: "highlighted words", reference: heldWords("row-9", "entropy"), wantDetail: lostWords},
 		{name: "a response revisable no more", reference: heldWords("row-1", "entropy"), wantDetail: lostWords, arrange: func(h *harness) {
 			withRevisable(h)
-			h.Revisions.err = revision.ErrNotRevisable
+			h.Revisions.err = promptapi.ErrNotRevisable
 		}},
 		{name: "a question", reference: heldQuestionAbout("row-9"), wantDetail: lostCard},
 		{name: "a row found that no longer reads", reference: heldReply("row-9"), wantDetail: lostReply, arrange: func(h *harness) {
@@ -421,8 +419,8 @@ func TestAHeldPromptIsAskedAboutItsEarlierTryFirst(t *testing.T) {
 		name string
 		err  error
 	}{
-		{name: "accepted", err: prompthandler.ErrDuplicateSubmission},
-		{name: "still running", err: &prompthandler.InFlightError{Done: make(chan struct{})}},
+		{name: "accepted", err: promptapi.ErrDuplicateSubmission},
+		{name: "still running", err: &promptapi.InFlightError{Done: make(chan struct{})}},
 		{name: "not readable", err: errors.New("the store is gone")},
 	}
 	for _, tc := range tests {
@@ -472,8 +470,8 @@ func TestAHeldPromptOfThePersonsStepsInAsADirectOneDoes(t *testing.T) {
 			var backs []fakeTakeBack
 			var withdrawals []fakeWithdrawal
 			if tc.want {
-				backs = []fakeTakeBack{{ws: testWorkspaceID, by: workspace.TakenBackByUserPrompt, send: "k1"}}
-				withdrawals = []fakeWithdrawal{{ws: testWorkspaceID, by: workspace.WithdrawnByUserPrompt}}
+				backs = []fakeTakeBack{{ws: testWorkspaceID, by: workspaceapi.TakenBackByUserPrompt, send: "k1"}}
+				withdrawals = []fakeWithdrawal{{ws: testWorkspaceID, by: workspaceapi.WithdrawnByUserPrompt}}
 			}
 			if !reflect.DeepEqual(h.Verbs.api.takeBacks, backs) || !reflect.DeepEqual(h.Verbs.api.withdrawals, withdrawals) {
 				t.Fatalf("take-backs = %+v, withdrawals = %+v; want %+v and %+v, before the prompt",
@@ -556,7 +554,7 @@ func TestAPromptTriedBeforeStepsInNoMore(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
-			h.Prompts.outcome = prompthandler.Outcome{Turn: "turn-1", Disposition: promptqueue.Disposition{Delivered: true}}
+			h.Prompts.outcome = promptapi.Outcome{Turn: "turn-1", Disposition: promptapi.Disposition{Delivered: true}}
 			h.DB.claimed = map[handOffKey]bool{{testWorkspaceID, "k1"}: true}
 
 			// Act
@@ -585,7 +583,7 @@ func TestAHeldPromptToADisabledWorkspaceStepsInNowhere(t *testing.T) {
 	_, err := submitHeld(h, heldPrompt(h, nil))
 
 	// Assert
-	if !errors.Is(err, promptqueue.ErrWorkspaceDisabled) || h.Prompts.submits != 0 {
+	if !errors.Is(err, promptapi.ErrWorkspaceDisabled) || h.Prompts.submits != 0 {
 		t.Fatalf("SubmitHeld = %v with %d submissions, want ErrWorkspaceDisabled and none", err, h.Prompts.submits)
 	}
 	if len(h.Verbs.api.takeBacks) != 0 || len(h.Verbs.api.withdrawals) != 0 {
@@ -620,12 +618,12 @@ func TestAHeldPromptThatCannotBeSubmittedAnswersWhy(t *testing.T) {
 		reference *zettelv1.HostWorkspaceNextPromptReference
 		want      error
 	}{
-		{name: "a merge", arrange: func(h *harness) { h.Prompts.err = promptqueue.ErrMerging }, want: promptqueue.ErrMerging},
+		{name: "a merge", arrange: func(h *harness) { h.Prompts.err = promptapi.ErrMerging }, want: promptapi.ErrMerging},
 		{name: "a take-back that fails", arrange: func(h *harness) { h.Verbs.api.takeBackErr = broken }, want: broken},
 		{name: "a withdrawal that fails", arrange: func(h *harness) { h.Verbs.api.withdrawErr = broken }, want: broken},
 		{name: "an earlier try that cannot be read", arrange: func(h *harness) { h.DB.claimedErr = broken }, want: broken},
 		{name: "a question's record that cannot be read", arrange: func(h *harness) { h.Verbs.questionBegunErr = broken }, want: broken},
-		{name: "a workspace that moved away", arrange: func(h *harness) { h.Ownership.standing = workspace.StandingTransferringAway }, want: bounce.ErrMovedAway},
+		{name: "a workspace that moved away", arrange: func(h *harness) { h.Ownership.standing = workspaceapi.StandingTransferringAway }, want: bounce.ErrMovedAway},
 		{name: "a question's record that cannot be read in a workspace that answers its own", reference: heldQuestionAbout("row-1"), want: broken, arrange: func(h *harness) {
 			withAskable(h)
 			h.DB.bypass = map[ids.WorkspaceID]sessionstate.QueueBypass{testWorkspaceID: {Holds: true}}

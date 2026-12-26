@@ -16,16 +16,15 @@ import (
 	"fmt"
 	"strings"
 
+	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/merge"
-	"zettel/daemon/internal/prompthandler"
-	"zettel/daemon/internal/promptqueue"
-	"zettel/daemon/internal/resolve/feed"
 	"zettel/logging/logsite"
 )
 
@@ -57,7 +56,7 @@ type Family interface {
 
 // Prompts is the submission path every prompt takes: SubmitPrompt's own
 // body, the one the command file's `prompt` entry calls.
-type Prompts = prompthandler.Submitter
+type Prompts = promptapi.Submitter
 
 // Retargeter is the one operation both surfaces call.
 type Retargeter interface {
@@ -73,7 +72,7 @@ type Deps struct {
 	Prompts Prompts
 	Family  Family
 	// Briefs loads and splices a brief at use time.
-	Briefs merge.BriefLoader
+	Briefs mergeapi.BriefLoader
 	Log    dlog.Surfaces
 	// NewKey mints the notice's idempotency key; nil mints a random one.
 	NewKey func() (string, error)
@@ -113,11 +112,11 @@ func (s *Service) Retarget(ctx context.Context, ws ids.WorkspaceID, retarget wor
 		// A SESSION PARKED AT ITS COLD GATE takes no prompt until the gate is
 		// answered: that is the queue answering, refused by the gate's own
 		// name (the rpc's cold_gate arm), not the notice breaking.
-		var coldGate *promptqueue.ColdGateRefusal
+		var coldGate *promptapi.ColdGateRefusal
 		if errors.As(err, &coldGate) {
 			log.Info(op, "the session is parked at its cold gate, so the notice cannot be queued; undoing the retarget", dlog.Context{"cause": err.Error()})
 		} else {
-			log.Log(prompthandler.FailureLevel(err), op, logsite.Msg("could not queue the retarget's notice; undoing the retarget"), dlog.Context{"cause": err.Error()})
+			log.Log(promptapi.FailureLevel(err), op, logsite.Msg("could not queue the retarget's notice; undoing the retarget"), dlog.Context{"cause": err.Error()})
 		}
 		// UNDONE THOUGH THE CALLER HAS LEFT: a notice may wait out a move of the
 		// workspace longer than its caller waits, and a retarget left standing
@@ -158,7 +157,7 @@ func (s *Service) notify(ctx context.Context, change workspacestate.ParentChange
 	if err != nil {
 		return "", fmt.Errorf("mint the idempotency key: %w", err)
 	}
-	outcome, err := s.deps.Prompts.Submit(ctx, change.Workspace, feed.SaidText(text), key, Origin, nil, promptstate.DeliveryDeferred, nil)
+	outcome, err := s.deps.Prompts.Submit(ctx, change.Workspace, viewapi.SaidText(text), key, Origin, nil, promptstate.DeliveryDeferred, nil)
 	if err != nil {
 		return "", fmt.Errorf("submit: %w", err)
 	}
@@ -189,5 +188,5 @@ func Describe(target workspacestate.MergeTarget) string {
 // randomKey mints a notice's idempotency key: every retarget is its own
 // notice.
 func randomKey() (string, error) {
-	return prompthandler.MintKey("workspace-retargeted")
+	return promptapi.MintKey("workspace-retargeted")
 }

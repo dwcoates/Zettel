@@ -7,9 +7,8 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/mergeapi"
 	zettelv1 "zettel/proto/zettel/v1"
-
-	"zettel/daemon/internal/merge"
 )
 
 // productionRunRequest asks RunProductionCheck of theHeldRepository.
@@ -40,16 +39,16 @@ func TestTheRunProductionCheckRefusalsAreAnswers(t *testing.T) {
 		arm  string
 		got  func(*zettelv1.RunProductionCheckError) bool
 	}{
-		{name: "an unknown repository", arm: merge.ArmUnknownRepository,
+		{name: "an unknown repository", arm: mergeapi.ArmUnknownRepository,
 			got: func(e *zettelv1.RunProductionCheckError) bool { return e.GetUnknownRepository() != nil }},
-		{name: "a repository that checks no production", arm: merge.ArmProductionChecksOff,
+		{name: "a repository that checks no production", arm: mergeapi.ArmProductionChecksOff,
 			got: func(e *zettelv1.RunProductionCheckError) bool { return e.GetChecksOff() != nil }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
-			h.Merge.productionRunErr = &merge.RefusalError{Arm: tc.arm, Reason: "no run"}
+			h.Merge.productionRunErr = &mergeapi.RefusalError{Arm: tc.arm, Reason: "no run"}
 
 			// Act
 			resp, err := h.Client.RunProductionCheck(context.Background(), productionRunRequest())

@@ -8,20 +8,20 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/deployapi"
+	"zettel/daemon/internal/workspaceapi"
 	"zettel/logging/logsite"
 	frontendv1 "zettel/proto/frontend/v1"
 	learnv1 "zettel/proto/learn/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 	"zettel/protohelpers/rosterwalk"
 
-	"zettel/daemon/internal/deploy"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/pageheld"
 	"zettel/daemon/internal/publish"
 	"zettel/daemon/internal/restarttiming"
-	"zettel/daemon/internal/workspace"
 )
 
 // THE SUBSCRIPTION INVARIANT, served once here for every standing stream:
@@ -281,7 +281,7 @@ func refuseStream(log dlog.Logger, rpc string, r refusal) *connect.Error {
 // refusalAddress is the daemon address R's handover arm names, or "" for any
 // other arm and for a not_yet_adopted with no live incumbent (fill).
 func refusalAddress(r refusal) string {
-	if r.Arm != workspace.ArmTransferringAway && r.Arm != workspace.ArmNotYetAdopted {
+	if r.Arm != workspaceapi.ArmTransferringAway && r.Arm != workspaceapi.ArmNotYetAdopted {
 		return ""
 	}
 	address, _ := r.Fields["address"].(string)
@@ -956,7 +956,7 @@ func (s *server) watchDaemon(
 		// AN EMACS ATTACHING CAN CARRY A WEB VIEW HOST'S RELOAD that no
 		// stream stood to take before it (deploy/webhost.go): the push waits
 		// on this stream's own queue until its loop below sends it.
-		s.deps.Deploy.ReconcileWebhost(deploy.WebhostEdgeEmacsAttached)
+		s.deps.Deploy.ReconcileWebhost(deployapi.WebhostEdgeEmacsAttached)
 	}
 	s.acceptStream(ctx, "WatchDaemon")
 	s.log.Debug("WatchDaemon", "accepted a standing stream", dlog.Context{
@@ -1092,14 +1092,14 @@ func (s *server) watchDaemon(
 func (s *server) reloadOnly(
 	ctx context.Context,
 	stream, running string,
-	verdict deploy.ElispVerdict,
+	verdict deployapi.ElispVerdict,
 	out streamSink[zettelv1.WatchDaemonResponse],
 ) error {
 	s.acceptStream(ctx, "WatchDaemon")
 	push := reloadElispPush(verdict.ModuleRoot, verdict.Fresh)
 	fields := dlog.Context{
 		"stream": stream, "build": verdict.Fresh, "module_root": verdict.ModuleRoot,
-		"running": running, "trigger": deploy.ElispOnConnect,
+		"running": running, "trigger": deployapi.ElispOnConnect,
 	}
 	if err := out.Send(push); err != nil {
 		s.log.Info("daemon.server.reload_elisp", "the Emacs stream went away before its reload was written", dlog.WithCause(fields, err))

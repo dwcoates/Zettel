@@ -9,15 +9,15 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/workspaceapi"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/refusalarm"
-	"zettel/daemon/internal/workspace"
 )
 
 // madeProject is the verb's answer for a project made at /work/fresh.
-var madeProject = workspace.RegisteredRepository{
+var madeProject = workspaceapi.RegisteredRepository{
 	Repository: workspacestate.Repository{ID: "repo-fresh", Dir: "/work/fresh"},
 	Workspace:  workspacestate.Workspace{ID: "ws-fresh-main", Dir: "/work/fresh"},
 }
@@ -143,31 +143,31 @@ func TestCreateProjectSucceedsWithNoEditorConnected(t *testing.T) {
 func TestCreateProjectAnswersTheVerbsRefusalsOnTheirArms(t *testing.T) {
 	tests := []struct {
 		name    string
-		refusal *workspace.Refusal
+		refusal *workspaceapi.Refusal
 		got     func(*zettelv1.CreateProjectError) bool
 	}{
 		{name: "an invalid name",
-			refusal: &workspace.Refusal{Rpc: "CreateProject", Arm: workspace.ArmInvalidName, Reason: "bad", Fields: map[string]any{"name": "../x"}},
+			refusal: &workspaceapi.Refusal{Rpc: "CreateProject", Arm: workspaceapi.ArmInvalidName, Reason: "bad", Fields: map[string]any{"name": "../x"}},
 			got:     func(e *zettelv1.CreateProjectError) bool { return e.GetInvalidName().GetName() == "../x" }},
 		{name: "a directory that exists",
-			refusal: &workspace.Refusal{Rpc: "CreateProject", Arm: workspace.ArmDirectoryExists, Reason: "taken", Fields: map[string]any{"dir": "/work/taken"}},
+			refusal: &workspaceapi.Refusal{Rpc: "CreateProject", Arm: workspaceapi.ArmDirectoryExists, Reason: "taken", Fields: map[string]any{"dir": "/work/taken"}},
 			got:     func(e *zettelv1.CreateProjectError) bool { return e.GetDirectoryExists().GetDir() == "/work/taken" }},
 		{name: "no multi-repo root",
-			refusal: &workspace.Refusal{Rpc: "CreateProject", Arm: workspace.ArmMultiRepoRootUnset, Reason: "unset"},
+			refusal: &workspaceapi.Refusal{Rpc: "CreateProject", Arm: workspaceapi.ArmMultiRepoRootUnset, Reason: "unset"},
 			got:     func(e *zettelv1.CreateProjectError) bool { return e.GetMultiRepoRootUnset() != nil }},
 		{name: "git init failed",
-			refusal: &workspace.Refusal{Rpc: "CreateProject", Arm: workspace.ArmGitFailed, Reason: "init",
+			refusal: &workspaceapi.Refusal{Rpc: "CreateProject", Arm: workspaceapi.ArmGitFailed, Reason: "init",
 				Fields: map[string]any{"dir": "/work/x", "step": refusalarm.Nested("init"), "detail": "fatal: no"}},
 			got: func(e *zettelv1.CreateProjectError) bool {
 				arm := e.GetGitFailed()
 				return arm.GetInit() != nil && arm.GetDir() == "/work/x" && arm.GetDetail() == "fatal: no"
 			}},
 		{name: "the first commit failed",
-			refusal: &workspace.Refusal{Rpc: "CreateProject", Arm: workspace.ArmGitFailed, Reason: "commit",
+			refusal: &workspaceapi.Refusal{Rpc: "CreateProject", Arm: workspaceapi.ArmGitFailed, Reason: "commit",
 				Fields: map[string]any{"dir": "/work/x", "step": refusalarm.Nested("first_commit"), "detail": "Author identity unknown"}},
 			got: func(e *zettelv1.CreateProjectError) bool { return e.GetGitFailed().GetFirstCommit() != nil }},
 		{name: "inside a temporary directory",
-			refusal: &workspace.Refusal{Rpc: "CreateProject", Arm: workspace.ArmInsideTemporaryDirectory, Reason: "scratch",
+			refusal: &workspaceapi.Refusal{Rpc: "CreateProject", Arm: workspaceapi.ArmInsideTemporaryDirectory, Reason: "scratch",
 				Fields: map[string]any{"dir": "/tmp/fresh", "temporary_root": "/tmp"}},
 			got: func(e *zettelv1.CreateProjectError) bool {
 				return e.GetInsideTemporaryDirectory().GetDir() == "/tmp/fresh"

@@ -6,10 +6,9 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/workspaceapi"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
-
-	"zettel/daemon/internal/workspace"
 )
 
 func TestListWorkspaceTranscriptsAnswersWhatTheVerbListed(t *testing.T) {
@@ -53,8 +52,8 @@ func TestListWorkspaceTranscriptsAnswersAnEmptyListAsASuccess(t *testing.T) {
 func TestListWorkspaceTranscriptsAnswersTheNoSessionArm(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Verbs.listTranscriptsErr = &workspace.Refusal{
-		Rpc: "ListWorkspaceTranscripts", Arm: workspace.ArmNoSession, Reason: "no live session",
+	h.Verbs.listTranscriptsErr = &workspaceapi.Refusal{
+		Rpc: "ListWorkspaceTranscripts", Arm: workspaceapi.ArmNoSession, Reason: "no live session",
 	}
 
 	// Act.
@@ -73,8 +72,8 @@ func TestListWorkspaceTranscriptsAnswersTheNoSessionArm(t *testing.T) {
 func TestListWorkspaceTranscriptsAnswersTheUnreadableArmWithItsEvidence(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Verbs.listTranscriptsErr = &workspace.Refusal{
-		Rpc: "ListWorkspaceTranscripts", Arm: workspace.ArmUnreadable, Reason: "EACCES",
+	h.Verbs.listTranscriptsErr = &workspaceapi.Refusal{
+		Rpc: "ListWorkspaceTranscripts", Arm: workspaceapi.ArmUnreadable, Reason: "EACCES",
 		Fields: map[string]any{"searched_path": "/p", "detail": "EACCES"},
 	}
 
@@ -139,8 +138,8 @@ func TestBindWorkspaceSessionRefusesABlankVendorSessionID(t *testing.T) {
 func TestBindWorkspaceSessionAnswersTheUnknownTranscriptArmNamingTheID(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Verbs.bindErr = &workspace.Refusal{
-		Rpc: "BindWorkspaceSession", Arm: workspace.ArmUnknownTranscript, Reason: "no such transcript",
+	h.Verbs.bindErr = &workspaceapi.Refusal{
+		Rpc: "BindWorkspaceSession", Arm: workspaceapi.ArmUnknownTranscript, Reason: "no such transcript",
 		NotFound: true, Fields: map[string]any{"vendor_session_id": "invented"},
 	}
 
@@ -160,8 +159,8 @@ func TestBindWorkspaceSessionAnswersTheUnknownTranscriptArmNamingTheID(t *testin
 func TestBindWorkspaceSessionAnswersTheAlreadyBoundArm(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Verbs.bindErr = &workspace.Refusal{
-		Rpc: "BindWorkspaceSession", Arm: workspace.ArmAlreadyBound, Reason: "already running it",
+	h.Verbs.bindErr = &workspaceapi.Refusal{
+		Rpc: "BindWorkspaceSession", Arm: workspaceapi.ArmAlreadyBound, Reason: "already running it",
 	}
 
 	// Act.
@@ -180,8 +179,8 @@ func TestBindWorkspaceSessionAnswersTheAlreadyBoundArm(t *testing.T) {
 func TestBindWorkspaceSessionAnswersTheTranscriptActiveArmWithTheWriteInstant(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Verbs.bindErr = &workspace.Refusal{
-		Rpc: "BindWorkspaceSession", Arm: workspace.ArmTranscriptActive, Reason: "something is writing to it",
+	h.Verbs.bindErr = &workspaceapi.Refusal{
+		Rpc: "BindWorkspaceSession", Arm: workspaceapi.ArmTranscriptActive, Reason: "something is writing to it",
 		Fields: map[string]any{"at_ms": int64(1_700_000_000_000)},
 	}
 
@@ -201,8 +200,8 @@ func TestBindWorkspaceSessionAnswersTheTranscriptActiveArmWithTheWriteInstant(t 
 func TestBindWorkspaceSessionAnswersTheTranscriptHeldArmNamingTheHolder(t *testing.T) {
 	// Arrange: an arm whose evidence is itself a message.
 	h := newHarness(t)
-	h.Verbs.bindErr = &workspace.Refusal{
-		Rpc: "BindWorkspaceSession", Arm: workspace.ArmTranscriptHeld, Reason: "w2 holds it",
+	h.Verbs.bindErr = &workspaceapi.Refusal{
+		Rpc: "BindWorkspaceSession", Arm: workspaceapi.ArmTranscriptHeld, Reason: "w2 holds it",
 		Fields: map[string]any{"workspace": &workspacev1.WorkspaceRef{Id: "w2", Dir: "/w2"}},
 	}
 
@@ -222,8 +221,8 @@ func TestBindWorkspaceSessionAnswersTheTranscriptHeldArmNamingTheHolder(t *testi
 func TestBindWorkspaceSessionAnswersTheTurnInFlightArm(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Verbs.bindErr = &workspace.Refusal{
-		Rpc: "BindWorkspaceSession", Arm: workspace.ArmTurnInFlight, Reason: "a turn is running",
+	h.Verbs.bindErr = &workspaceapi.Refusal{
+		Rpc: "BindWorkspaceSession", Arm: workspaceapi.ArmTurnInFlight, Reason: "a turn is running",
 	}
 
 	// Act.
@@ -242,8 +241,8 @@ func TestBindWorkspaceSessionAnswersTheTurnInFlightArm(t *testing.T) {
 func TestBindWorkspaceSessionAnswersTheStopFailedArmWithItsDetail(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Verbs.bindErr = &workspace.Refusal{
-		Rpc: "BindWorkspaceSession", Arm: workspace.ArmStopFailed, Reason: "it would not die",
+	h.Verbs.bindErr = &workspaceapi.Refusal{
+		Rpc: "BindWorkspaceSession", Arm: workspaceapi.ArmStopFailed, Reason: "it would not die",
 		Fields: map[string]any{"detail": "it would not die"},
 	}
 
@@ -263,8 +262,8 @@ func TestBindWorkspaceSessionAnswersTheStopFailedArmWithItsDetail(t *testing.T) 
 func TestBindWorkspaceSessionAnswersTheStartFailedArmWithItsDetail(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Verbs.bindErr = &workspace.Refusal{
-		Rpc: "BindWorkspaceSession", Arm: workspace.ArmStartFailed, Reason: "it would not come up",
+	h.Verbs.bindErr = &workspaceapi.Refusal{
+		Rpc: "BindWorkspaceSession", Arm: workspaceapi.ArmStartFailed, Reason: "it would not come up",
 		Fields: map[string]any{"detail": "it would not come up"},
 	}
 
@@ -284,7 +283,7 @@ func TestBindWorkspaceSessionAnswersTheStartFailedArmWithItsDetail(t *testing.T)
 func TestBindWorkspaceSessionRelaysTheStartingSessionStage(t *testing.T) {
 	// Arrange: the one stage a bind shares with an open, and the slow one.
 	h := newHarness(t)
-	h.Verbs.bindStages = []workspace.BindStage{workspace.BindStageStartingSession}
+	h.Verbs.bindStages = []workspaceapi.BindStage{workspaceapi.BindStageStartingSession}
 	stream := proveDaemonSubscription(t, h)
 
 	// Act.

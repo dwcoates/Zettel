@@ -6,12 +6,12 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/workspaceapi"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/workspace"
 )
 
 // holdHostStream opens the workspace's host stream and waits for its opening
@@ -126,7 +126,7 @@ func TestSelectInEditorWithNoEditorSelectsTheWorkspace(t *testing.T) {
 	if got := h.Verbs.selects.Load(); got != 1 {
 		t.Fatalf("selects = %d, want the daemon's one select", got)
 	}
-	if got := workspace.SelectionHistory(h.Verbs.lastSelectHistory.Load()); got != workspace.RecordSelection {
+	if got := workspaceapi.SelectionHistory(h.Verbs.lastSelectHistory.Load()); got != workspaceapi.RecordSelection {
 		t.Fatalf("history = %v, want RecordSelection: a click is a choice", got)
 	}
 }
@@ -493,20 +493,20 @@ func TestSelectSwitchCarriesTheRollback(t *testing.T) {
 	tests := []struct {
 		name string
 		req  *zettelv1.SelectWorkspaceRequest
-		want *workspace.Rollback
+		want *workspaceapi.Rollback
 	}{
 		{"no rollback", &zettelv1.SelectWorkspaceRequest{}, nil},
 		{"no perspective", &zettelv1.SelectWorkspaceRequest{Rollback: &zettelv1.SelectionRollback{
 			Unshown: unshown,
 			Cause:   &zettelv1.SelectionRollbackCause{Cause: &zettelv1.SelectionRollbackCause_NoPerspective{NoPerspective: &zettelv1.SelectionRollbackNoPerspective{}}},
-		}}, &workspace.Rollback{Unshown: "w2", Cause: "no_perspective"}},
+		}}, &workspaceapi.Rollback{Unshown: "w2", Cause: "no_perspective"}},
 		{"switch failed", &zettelv1.SelectWorkspaceRequest{Rollback: &zettelv1.SelectionRollback{
 			Unshown: unshown,
 			Cause:   &zettelv1.SelectionRollbackCause{Cause: &zettelv1.SelectionRollbackCause_SwitchFailed{SwitchFailed: &zettelv1.SelectionRollbackSwitchFailed{Error: "boom"}}},
-		}}, &workspace.Rollback{Unshown: "w2", Cause: "switch_failed: boom"}},
+		}}, &workspaceapi.Rollback{Unshown: "w2", Cause: "switch_failed: boom"}},
 		{"a cause this revision does not name", &zettelv1.SelectWorkspaceRequest{Rollback: &zettelv1.SelectionRollback{
 			Unshown: unshown, Cause: &zettelv1.SelectionRollbackCause{},
-		}}, &workspace.Rollback{Unshown: "w2", Cause: "unnamed"}},
+		}}, &workspaceapi.Rollback{Unshown: "w2", Cause: "unnamed"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

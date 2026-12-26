@@ -7,12 +7,12 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/workspaceapi"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/merge"
-	"zettel/daemon/internal/workspace"
 )
 
 // The merge queue's agent-facing reads and follows: its status, and a
@@ -20,7 +20,7 @@ import (
 
 // subscriberRenames spells an unknown subscriber as the subscription rpcs'
 // own arm.
-var subscriberRenames = map[string]string{workspace.ArmUnknownWorkspace: "unknown_subscriber"}
+var subscriberRenames = map[string]string{workspaceapi.ArmUnknownWorkspace: "unknown_subscriber"}
 
 // GetMergeQueueStatus answers each repository's merge queue as it stands.
 func (s *server) GetMergeQueueStatus(
@@ -97,7 +97,7 @@ func (s *server) UnsubscribeMergeQueue(
 	success := &zettelv1.UnsubscribeMergeQueueSuccess{Ended: &zettelv1.UnsubscribeMergeQueueSuccess_Unsubscribed{
 		Unsubscribed: &zettelv1.UnsubscribeMergeQueueSuccessUnsubscribed{}}}
 	err := s.deps.Merge.Unsubscribe(ctx, subject.Record.ID, scopeOf(req.Msg.Repository))
-	if refusal, ok := merge.Refused(err); ok && refusal.Arm == merge.ArmNotSubscribed {
+	if refusal, ok := mergeapi.Refused(err); ok && refusal.Arm == mergeapi.ArmNotSubscribed {
 		success.Ended = &zettelv1.UnsubscribeMergeQueueSuccess_NotSubscribed{
 			NotSubscribed: &zettelv1.UnsubscribeMergeQueueSuccessNotSubscribed{}}
 		err = nil
@@ -125,19 +125,19 @@ func (s *server) mergeQueueStatus(ctx context.Context, ref *workspacev1.Reposito
 
 // checkingOf renders the deploy check a queue waits on: its stage, the
 // repository's merge queue lead, and the chain's remediations in a row.
-func checkingOf(m merge.OwedDeployCheck) *zettelv1.MergeQueueStatusAdvanceChecking {
+func checkingOf(m mergeapi.OwedDeployCheck) *zettelv1.MergeQueueStatusAdvanceChecking {
 	out := &zettelv1.MergeQueueStatusAdvanceChecking{RemediationsInARow: uint32(m.InARow)}
 	if m.Lead != "" {
 		out.MergeQueueLead = &workspacev1.WorkspaceRef{Id: string(m.Lead)}
 	}
 	switch m.Stage {
-	case merge.CheckRollingOut:
+	case mergeapi.CheckRollingOut:
 		out.Stage = &zettelv1.MergeQueueStatusAdvanceChecking_RollingOut{RollingOut: &zettelv1.MergeQueueStatusAdvanceCheckingRollingOut{}}
-	case merge.CheckAssessing:
+	case mergeapi.CheckAssessing:
 		out.Stage = &zettelv1.MergeQueueStatusAdvanceChecking_Assessing{Assessing: &zettelv1.MergeQueueStatusAdvanceCheckingAssessing{}}
-	case merge.CheckFixing:
+	case mergeapi.CheckFixing:
 		out.Stage = &zettelv1.MergeQueueStatusAdvanceChecking_Fixing{Fixing: &zettelv1.MergeQueueStatusAdvanceCheckingFixing{}}
-	case merge.CheckEscalated:
+	case mergeapi.CheckEscalated:
 		out.Stage = &zettelv1.MergeQueueStatusAdvanceChecking_Escalated{Escalated: &zettelv1.MergeQueueStatusAdvanceCheckingEscalated{}}
 	default:
 		panic(fmt.Sprintf("server: a deploy check stands at no stage (%+v)", m))
@@ -146,7 +146,7 @@ func checkingOf(m merge.OwedDeployCheck) *zettelv1.MergeQueueStatusAdvanceChecki
 }
 
 // mergeQueueStatusOf renders one queue's status.
-func mergeQueueStatusOf(status merge.QueueStatus) *zettelv1.MergeQueueStatus {
+func mergeQueueStatusOf(status mergeapi.QueueStatus) *zettelv1.MergeQueueStatus {
 	advance := &zettelv1.MergeQueueStatusAdvance{State: &zettelv1.MergeQueueStatusAdvance_Running{Running: &zettelv1.MergeQueueStatusAdvanceRunning{}}}
 	switch {
 	case status.Queue.Paused:
@@ -166,26 +166,26 @@ func mergeQueueStatusOf(status merge.QueueStatus) *zettelv1.MergeQueueStatus {
 	// holder, then the merges awaiting each slot in the order each will be
 	// granted it (zettel.v1.MergeQueueStatus.entries).
 	outOfLine := slices.Clone(status.Queue.Remediating)
-	slices.SortStableFunc(outOfLine, func(a, b merge.QueueMember) int { return int(a.Repair) - int(b.Repair) })
+	slices.SortStableFunc(outOfLine, func(a, b mergeapi.QueueMember) int { return int(a.Repair) - int(b.Repair) })
 	// THE LANDED MERGE STILL DEPLOYING STANDS AT THE FRONT, running its
-	// deploying step until its deploy's check ends (merge.QueueStatus.Deploying).
-	var members []merge.QueueMember
+	// deploying step until its deploy's check ends (mergeapi.QueueStatus.Deploying).
+	var members []mergeapi.QueueMember
 	if status.Deploying != nil {
 		members = append(members, *status.Deploying)
 	}
 	members = append(append(members, status.Queue.Members...), outOfLine...)
-	awaiting := map[merge.QueueRepair]uint32{}
+	awaiting := map[mergeapi.RepairSlot]uint32{}
 	for _, member := range members {
 		stage := &zettelv1.MergeQueueStatusEntryStage{Stage: &zettelv1.MergeQueueStatusEntryStage_Waiting{Waiting: waitingStageOf(member)}}
 		switch member.Repair {
-		case merge.RepairNone:
+		case mergeapi.RepairNone:
 			if member.Started {
 				stage.Stage = &zettelv1.MergeQueueStatusEntryStage_Running{Running: &zettelv1.MergeQueueStatusEntryStageRunning{
 					StepDescription: member.Step.Words()}}
 			}
-		case merge.RepairFixingTests:
+		case mergeapi.RepairFixingTests:
 			stage.Stage = &zettelv1.MergeQueueStatusEntryStage_FixingTests{FixingTests: &zettelv1.MergeQueueStatusEntryStageFixingTests{}}
-		case merge.RepairResolvingConflicts:
+		case mergeapi.RepairResolvingConflicts:
 			stage.Stage = &zettelv1.MergeQueueStatusEntryStage_ResolvingConflicts{ResolvingConflicts: &zettelv1.MergeQueueStatusEntryStageResolvingConflicts{}}
 		default:
 			awaiting[member.Repair]++
@@ -206,7 +206,7 @@ func mergeQueueStatusOf(status merge.QueueStatus) *zettelv1.MergeQueueStatus {
 
 // batchingStatusOf renders whether a queue lands its merges in batches, and the
 // batch at hand.
-func batchingStatusOf(b merge.BatchingStatus) *zettelv1.MergeQueueStatusBatching {
+func batchingStatusOf(b mergeapi.BatchingStatus) *zettelv1.MergeQueueStatusBatching {
 	if !b.On {
 		return &zettelv1.MergeQueueStatusBatching{Mode: &zettelv1.MergeQueueStatusBatching_Off{Off: &zettelv1.MergeQueueStatusBatchingOff{}}}
 	}
@@ -226,18 +226,18 @@ func batchingStatusOf(b merge.BatchingStatus) *zettelv1.MergeQueueStatusBatching
 }
 
 // batchStatusOf renders one batch.
-func batchStatusOf(b merge.BatchStatus) *zettelv1.MergeQueueStatusBatch {
+func batchStatusOf(b mergeapi.BatchStatus) *zettelv1.MergeQueueStatusBatch {
 	out := &zettelv1.MergeQueueStatusBatch{Merges: b.Merges, Why: b.Why, Mediator: b.Mediator}
 	switch b.Stage {
-	case merge.BatchTesting:
+	case mergeapi.BatchStageTesting:
 		out.Stage = &zettelv1.MergeQueueStatusBatch_Testing{Testing: &zettelv1.MergeQueueStatusBatchTesting{}}
-	case merge.BatchResolvingConflicts:
+	case mergeapi.BatchStageResolvingConflicts:
 		out.Stage = &zettelv1.MergeQueueStatusBatch_ResolvingConflicts{ResolvingConflicts: &zettelv1.MergeQueueStatusBatchResolvingConflicts{Merge: b.Resolving}}
-	case merge.BatchFixingTests:
+	case mergeapi.BatchStageFixingTests:
 		out.Stage = &zettelv1.MergeQueueStatusBatch_FixingTests{FixingTests: &zettelv1.MergeQueueStatusBatchFixingTests{}}
-	case merge.BatchLanded:
+	case mergeapi.BatchStageLanded:
 		out.Stage = &zettelv1.MergeQueueStatusBatch_Landed{Landed: &zettelv1.MergeQueueStatusBatchLanded{Head: b.Landed}}
-	case merge.BatchWaiting:
+	case mergeapi.BatchStageWaiting:
 		out.Stage = &zettelv1.MergeQueueStatusBatch_Waiting{Waiting: &zettelv1.MergeQueueStatusBatchWaiting{}}
 	default:
 		panic(fmt.Sprintf("server: a batch stands at no stage (%+v)", b))
@@ -247,7 +247,7 @@ func batchStatusOf(b merge.BatchStatus) *zettelv1.MergeQueueStatusBatch {
 
 // waitingStageOf renders a waiting merge's stage, with why it is passed over
 // when it waits for a workspace another daemon serves.
-func waitingStageOf(member merge.QueueMember) *zettelv1.MergeQueueStatusEntryStageWaiting {
+func waitingStageOf(member mergeapi.QueueMember) *zettelv1.MergeQueueStatusEntryStageWaiting {
 	w := member.Elsewhere
 	if w == nil {
 		return &zettelv1.MergeQueueStatusEntryStageWaiting{}
@@ -280,9 +280,9 @@ func queueSizeOf(status *zettelv1.MergeQueueStatus) *zettelv1.MergeQueueStatusSi
 // awaitedSlotOf renders the slot a merge awaiting a repair slot waits for.
 // Only an awaiting repair reaches it, so any other is a defect in the
 // snapshot, and panics.
-func awaitedSlotOf(repair merge.QueueRepair) *zettelv1.MergeQueueStatusEntryStageAwaitingRepairSlot {
+func awaitedSlotOf(repair mergeapi.RepairSlot) *zettelv1.MergeQueueStatusEntryStageAwaitingRepairSlot {
 	switch repair {
-	case merge.RepairAwaitingFixingTests:
+	case mergeapi.RepairAwaitingFixingTests:
 		return &zettelv1.MergeQueueStatusEntryStageAwaitingRepairSlot{Slot: &zettelv1.MergeQueueStatusEntryStageAwaitingRepairSlot_FixingTests{
 			FixingTests: &zettelv1.MergeQueueStatusEntryStageFixingTests{}}}
 	}

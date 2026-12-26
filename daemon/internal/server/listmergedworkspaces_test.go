@@ -14,6 +14,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -39,37 +40,37 @@ func byMerge() *zettelv1.ListMergedWorkspacesOrder {
 
 // mergedHarness is a harness whose sidebar answers every page with PAGE and
 // ERR, its records in the returned logger.
-func mergedHarness(t *testing.T, page sidebar.MergedPage, err error) (*harness, *dlog.TestLogger) {
+func mergedHarness(t *testing.T, page sidebarapi.MergedPage, err error) (*harness, *dlog.TestLogger) {
 	t.Helper()
 	log := dlog.NewTestLogger()
 	h := newHarness(t, logsInto(log))
-	h.Sidebar.page = func(sidebar.MergedPageQuery) (sidebar.MergedPage, error) { return page, err }
+	h.Sidebar.page = func(sidebarapi.MergedPageQuery) (sidebarapi.MergedPage, error) { return page, err }
 	return h, log
 }
 
 func TestListMergedWorkspacesAnswersThePage(t *testing.T) {
 	tests := []struct {
 		name string
-		page sidebar.MergedPage
+		page sidebarapi.MergedPage
 		want *zettelv1.ListMergedWorkspacesSuccess
 	}{
 		{
 			name: "a page with more after it is the more arm",
-			page: sidebar.MergedPage{Revision: 4, Rows: []*frontendv1.RosterMergedRow{mergedRow("a")}, More: true, Omitted: 3},
+			page: sidebarapi.MergedPage{Revision: 4, Rows: []*frontendv1.RosterMergedRow{mergedRow("a")}, More: true, Omitted: 3},
 			want: &zettelv1.ListMergedWorkspacesSuccess{Revision: &frontendv1.RosterMergedRevision{Revision: 4},
 				Extent: &zettelv1.ListMergedWorkspacesSuccess_More{More: &zettelv1.ListMergedWorkspacesSuccessMore{
 					Rows: &frontendv1.RosterMergedRows{Rows: []*frontendv1.RosterMergedRow{mergedRow("a")}}, Omitted: 3}}},
 		},
 		{
 			name: "the last page is the last arm",
-			page: sidebar.MergedPage{Revision: 4, Rows: []*frontendv1.RosterMergedRow{mergedRow("a")}},
+			page: sidebarapi.MergedPage{Revision: 4, Rows: []*frontendv1.RosterMergedRow{mergedRow("a")}},
 			want: &zettelv1.ListMergedWorkspacesSuccess{Revision: &frontendv1.RosterMergedRevision{Revision: 4},
 				Extent: &zettelv1.ListMergedWorkspacesSuccess_Last{Last: &zettelv1.ListMergedWorkspacesSuccessLast{
 					Rows: &frontendv1.RosterMergedRows{Rows: []*frontendv1.RosterMergedRow{mergedRow("a")}}}}},
 		},
 		{
 			name: "a page past the end is a last page with no rows",
-			page: sidebar.MergedPage{Revision: 4},
+			page: sidebarapi.MergedPage{Revision: 4},
 			want: &zettelv1.ListMergedWorkspacesSuccess{Revision: &frontendv1.RosterMergedRevision{Revision: 4},
 				Extent: &zettelv1.ListMergedWorkspacesSuccess_Last{Last: &zettelv1.ListMergedWorkspacesSuccessLast{
 					Rows: &frontendv1.RosterMergedRows{}}}},
@@ -95,27 +96,27 @@ func TestListMergedWorkspacesAsksTheSidebarWhatTheRequestNames(t *testing.T) {
 	tests := []struct {
 		name string
 		req  *zettelv1.ListMergedWorkspacesRequest
-		want sidebar.MergedPageQuery
+		want sidebarapi.MergedPageQuery
 	}{
 		{name: "every repository by merge", req: &zettelv1.ListMergedWorkspacesRequest{Order: byMerge(), Page: 1},
-			want: sidebar.MergedPageQuery{Order: sidebar.MergedByMerge, Page: 1}},
+			want: sidebarapi.MergedPageQuery{Order: sidebarapi.MergedByMerge, Page: 1}},
 		{name: "one repository by creation", req: &zettelv1.ListMergedWorkspacesRequest{
 			Repository: &workspacev1.RepositoryRef{Id: "repo-1"},
 			Order: &zettelv1.ListMergedWorkspacesOrder{Order: &zettelv1.ListMergedWorkspacesOrder_MostRecentlyCreated{
 				MostRecentlyCreated: &zettelv1.ListMergedWorkspacesOrderCreated{}}}},
-			want: sidebar.MergedPageQuery{Repository: &workspacev1.RepositoryRef{Id: "repo-1"}, Order: sidebar.MergedByCreation}},
+			want: sidebarapi.MergedPageQuery{Repository: &workspacev1.RepositoryRef{Id: "repo-1"}, Order: sidebarapi.MergedByCreation}},
 		{name: "a reach of pages", req: &zettelv1.ListMergedWorkspacesRequest{Order: byMerge(), Page: 1,
 			Reach: &zettelv1.ListMergedWorkspacesReach{Reach: &zettelv1.ListMergedWorkspacesReach_Pages{Pages: 3}}},
-			want: sidebar.MergedPageQuery{Order: sidebar.MergedByMerge, Page: 1, Pages: 3}},
+			want: sidebarapi.MergedPageQuery{Order: sidebarapi.MergedByMerge, Page: 1, Pages: 3}},
 		{name: "a reach to the last", req: &zettelv1.ListMergedWorkspacesRequest{Order: byMerge(),
 			Reach: &zettelv1.ListMergedWorkspacesReach{Reach: &zettelv1.ListMergedWorkspacesReach_ToLast{
 				ToLast: &zettelv1.ListMergedWorkspacesReachToLast{}}}},
-			want: sidebar.MergedPageQuery{Order: sidebar.MergedByMerge, ToLast: true}},
+			want: sidebarapi.MergedPageQuery{Order: sidebarapi.MergedByMerge, ToLast: true}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange.
-			h, _ := mergedHarness(t, sidebar.MergedPage{}, nil)
+			h, _ := mergedHarness(t, sidebarapi.MergedPage{}, nil)
 
 			// Act.
 			if _, err := h.Client.ListMergedWorkspaces(context.Background(), connect.NewRequest(tt.req)); err != nil {
@@ -143,10 +144,10 @@ func TestListMergedWorkspacesRefusals(t *testing.T) {
 		check   func(*zettelv1.ListMergedWorkspacesError) bool
 		message string
 	}{
-		{name: "no registry yet is not_ready", err: sidebar.ErrMergedNotReady,
+		{name: "no registry yet is not_ready", err: sidebarapi.ErrMergedNotReady,
 			check:   func(e *zettelv1.ListMergedWorkspacesError) bool { return e.GetNotReady() != nil },
 			message: "answered not_ready: the roster has published no registry yet"},
-		{name: "an unregistered repository is unknown_repository", err: &sidebar.UnknownRepositoryError{Ref: ref},
+		{name: "an unregistered repository is unknown_repository", err: &sidebarapi.UnknownRepositoryError{Ref: ref},
 			check: func(e *zettelv1.ListMergedWorkspacesError) bool {
 				return proto.Equal(e.GetUnknownRepository().GetRepository(), ref)
 			},
@@ -155,7 +156,7 @@ func TestListMergedWorkspacesRefusals(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange.
-			h, log := mergedHarness(t, sidebar.MergedPage{}, tt.err)
+			h, log := mergedHarness(t, sidebarapi.MergedPage{}, tt.err)
 
 			// Act.
 			resp, err := h.Client.ListMergedWorkspaces(context.Background(), connect.NewRequest(&zettelv1.ListMergedWorkspacesRequest{Repository: ref, Order: byMerge()}))
@@ -174,7 +175,7 @@ func TestListMergedWorkspacesRefusals(t *testing.T) {
 
 func TestListMergedWorkspacesFailsAndRecordsAnUnexpectedError(t *testing.T) {
 	// Arrange.
-	h, log := mergedHarness(t, sidebar.MergedPage{}, errors.New("the resolver broke"))
+	h, log := mergedHarness(t, sidebarapi.MergedPage{}, errors.New("the resolver broke"))
 
 	// Act.
 	resp, err := h.Client.ListMergedWorkspaces(context.Background(), connect.NewRequest(&zettelv1.ListMergedWorkspacesRequest{Order: byMerge(), Page: 3}))
@@ -204,7 +205,7 @@ func TestListMergedWorkspacesRefusesAMalformedRequest(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange.
-			h, _ := mergedHarness(t, sidebar.MergedPage{}, nil)
+			h, _ := mergedHarness(t, sidebarapi.MergedPage{}, nil)
 
 			// Act.
 			_, err := h.Client.ListMergedWorkspaces(context.Background(), connect.NewRequest(tt.req))

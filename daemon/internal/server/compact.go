@@ -6,15 +6,15 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/promptapi"
+	"zettel/daemon/internal/workspaceapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/agentverbs"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/holdfold"
-	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/sessioncommand"
-	"zettel/daemon/internal/workspace"
 )
 
 // CompactWorkspace submits the vendor's compaction to a workspace's prompt
@@ -33,7 +33,7 @@ func (s *server) CompactWorkspace(
 	if done {
 		return answer(resp, cerr)
 	}
-	outcome, refused, err := s.submitCompaction(ctx, subject, req.Msg.GetInstructions(), prompthandler.MintKey)
+	outcome, refused, err := s.submitCompaction(ctx, subject, req.Msg.GetInstructions(), promptapi.MintKey)
 	if err != nil {
 		return nil, fail(subject.Log, rpc, err)
 	}
@@ -59,26 +59,26 @@ func (s *server) submitCompaction(
 	subject resolved,
 	instructions *zettelv1.CompactWorkspaceInstructions,
 	mint func(prefix string) (string, error),
-) (outcome prompthandler.Outcome, refused error, err error) {
+) (outcome promptapi.Outcome, refused error, err error) {
 	if subject.Record.Closed {
-		return prompthandler.Outcome{}, &workspace.Refusal{Arm: "finished", Reason: "a finished workspace runs no session to compact"}, nil
+		return promptapi.Outcome{}, &workspaceapi.Refusal{Arm: "finished", Reason: "a finished workspace runs no session to compact"}, nil
 	}
-	outcome, err = prompthandler.SubmitCompaction(ctx, s.deps.Prompts, subject.Record.ID, instructions.GetText(),
+	outcome, err = promptapi.SubmitCompaction(ctx, s.deps.Prompts, subject.Record.ID, instructions.GetText(),
 		conversationv1.PromptOrigin_PROMPT_ORIGIN_WORKSPACE_COMPACT, mint, "workspace-compact")
-	if errors.Is(err, prompthandler.ErrCompactionKey) {
-		return prompthandler.Outcome{}, nil, err
+	if errors.Is(err, promptapi.ErrCompactionKey) {
+		return promptapi.Outcome{}, nil, err
 	}
 	if err != nil {
-		return prompthandler.Outcome{}, err, nil
+		return promptapi.Outcome{}, err, nil
 	}
 	return outcome, nil, nil
 }
 
 // CompactionPrompt is the compaction a CompactWorkspace request submits: the
 // vendor's command, followed by the summary's instructions when it names any
-// (prompthandler.CompactionText).
+// (promptapi.CompactionText).
 func CompactionPrompt(instructions *zettelv1.CompactWorkspaceInstructions) string {
-	return prompthandler.CompactionText(instructions.GetText())
+	return promptapi.CompactionText(instructions.GetText())
 }
 
 // agentSlashCommand answers the slash command an agent-sent prompt begins

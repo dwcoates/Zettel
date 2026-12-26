@@ -10,6 +10,8 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/deployapi"
+	"zettel/daemon/internal/workspaceapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -19,8 +21,6 @@ import (
 	"zettel/daemon/internal/forkpeer"
 	"zettel/daemon/internal/h2cclient"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/rollout"
-	"zettel/daemon/internal/workspace"
 )
 
 func probePurpose() *zettelv1.HoldForkPointRequest {
@@ -152,10 +152,10 @@ func TestHoldForkPointAnswersEachReasonNoPointIsGiven(t *testing.T) {
 		err  error
 		arm  func(*zettelv1.HoldForkPointError) bool
 	}{
-		{name: "served elsewhere", err: fmt.Errorf("%w: moved", workspace.ErrForkParentMoved), arm: func(e *zettelv1.HoldForkPointError) bool { return e.GetNotServedHere() != nil }},
+		{name: "served elsewhere", err: fmt.Errorf("%w: moved", workspaceapi.ErrForkParentMoved), arm: func(e *zettelv1.HoldForkPointError) bool { return e.GetNotServedHere() != nil }},
 		{name: "moved away under the hold", err: bounce.ErrMovedAway, arm: func(e *zettelv1.HoldForkPointError) bool { return e.GetNotServedHere() != nil }},
-		{name: "nothing finished", err: fmt.Errorf("%w: %w", workspace.ErrForkRefused, workspace.ErrForkNothingFinished), arm: func(e *zettelv1.HoldForkPointError) bool { return e.GetNothingFinished() != nil }},
-		{name: "no point", err: fmt.Errorf("%w: the shim said no", workspace.ErrForkRefused), arm: func(e *zettelv1.HoldForkPointError) bool {
+		{name: "nothing finished", err: fmt.Errorf("%w: %w", workspaceapi.ErrForkRefused, workspaceapi.ErrForkNothingFinished), arm: func(e *zettelv1.HoldForkPointError) bool { return e.GetNothingFinished() != nil }},
+		{name: "no point", err: fmt.Errorf("%w: the shim said no", workspaceapi.ErrForkRefused), arm: func(e *zettelv1.HoldForkPointError) bool {
 			return e.GetNoPoint().GetDetail() == "workspace: the fork could not be made: the shim said no"
 		}},
 	}
@@ -403,7 +403,7 @@ func TestAReleaseProvesNothingUnlessThePointStoodUnderTheHold(t *testing.T) {
 		code    connect.Code
 	}{
 		{name: "the point no longer stands", arrange: func(h *harness, leave func()) {
-			h.ForkPoints.standsErr = fmt.Errorf("%w: handed on", workspace.ErrForkPointPassed)
+			h.ForkPoints.standsErr = fmt.Errorf("%w: handed on", workspaceapi.ErrForkPointPassed)
 		}},
 		{name: "the hold lapses while the point is checked", arrange: func(h *harness, leave func()) {
 			h.ForkPoints.onStands = func() {
@@ -449,9 +449,9 @@ func TestAReleaseProvesNothingUnlessThePointStoodUnderTheHold(t *testing.T) {
 // serves is a daemon that serves every workspace it is asked about.
 type serves struct{}
 
-func (serves) Standing(ids.WorkspaceID) rollout.Standing { return rollout.StandingOwned }
-func (serves) AwaitAdopted(context.Context, ids.WorkspaceID) (rollout.Standing, error) {
-	return rollout.StandingOwned, nil
+func (serves) Standing(ids.WorkspaceID) deployapi.Standing { return deployapi.StandingOwned }
+func (serves) AwaitAdopted(context.Context, ids.WorkspaceID) (deployapi.Standing, error) {
+	return deployapi.StandingOwned, nil
 }
 func (serves) SuccessorAddress() string { return "" }
 
@@ -483,11 +483,11 @@ func TestAnotherDaemonsForkIsProvenByTheHold(t *testing.T) {
 		saying string
 	}{
 		{name: "held throughout", bound: time.Hour, use: func(*harness, func()) {}},
-		{name: "the hold lapsed first", bound: time.Millisecond, want: workspace.ErrForkRefused, saying: "lapsed while the fork was being made", use: func(h *harness, _ func()) {
+		{name: "the hold lapsed first", bound: time.Millisecond, want: workspaceapi.ErrForkRefused, saying: "lapsed while the fork was being made", use: func(h *harness, _ func()) {
 			<-h.ForkPoints.returned
 		}},
-		{name: "the point stopped standing meanwhile", bound: time.Hour, want: workspace.ErrForkRefused, saying: "lapsed while the fork was being made", use: func(h *harness, _ func()) {
-			h.ForkPoints.standsErr = workspace.ErrForkPointPassed
+		{name: "the point stopped standing meanwhile", bound: time.Hour, want: workspaceapi.ErrForkRefused, saying: "lapsed while the fork was being made", use: func(h *harness, _ func()) {
+			h.ForkPoints.standsErr = workspaceapi.ErrForkPointPassed
 		}},
 		{name: "the caller left meanwhile", bound: time.Hour, want: context.Canceled, saying: "the caller went away", use: func(h *harness, leave func()) {
 			leave()
@@ -539,7 +539,7 @@ func TestAnotherDaemonsWaitFollowsAParentWhoseDaemonStops(t *testing.T) {
 	}
 
 	// Assert
-	if err := <-ended; !errors.Is(err, workspace.ErrForkParentMoved) {
+	if err := <-ended; !errors.Is(err, workspaceapi.ErrForkParentMoved) {
 		t.Fatalf("Await = %v, want the parent looked for again", err)
 	}
 }

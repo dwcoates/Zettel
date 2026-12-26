@@ -36,6 +36,8 @@ import (
 	"strings"
 	"time"
 
+	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/noticestate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -47,9 +49,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ghrefs"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/noticeloop"
-	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/untoldnotice"
 )
 
@@ -114,7 +114,7 @@ type Deps struct {
 	// end for.
 	Judging Judging
 	// Briefs loads and splices a brief at use time.
-	Briefs merge.BriefLoader
+	Briefs mergeapi.BriefLoader
 	// Notices measures every notice this service submits
 	// (briefprompt.Composer.Meter). REQUIRED.
 	Notices briefprompt.Meter
@@ -184,7 +184,7 @@ func (s *Service) Landed(ws ids.WorkspaceID) {
 
 // DeployJudged implements merge.DeployJudgments: a deploy that ended is the change
 // deployed for each landing it carried, or its deploy failed.
-func (s *Service) DeployJudged(j merge.DeployJudgment) {
+func (s *Service) DeployJudged(j mergeapi.DeployJudgment) {
 	for _, ws := range j.Landed {
 		e := edge{ws: ws, event: noticestate.WorkspaceEventDeployed}
 		if !j.Deployed {
@@ -219,7 +219,7 @@ func (s *Service) PullRequestOwned(ws ids.WorkspaceID, pr linkstate.PullRequestK
 
 // Run delivers every reported edge, in order, through PROMPTS until ctx ends,
 // then delivers every edge still pending before it returns.
-func (s *Service) Run(ctx context.Context, prompts prompthandler.Submitter) {
+func (s *Service) Run(ctx context.Context, prompts promptapi.Submitter) {
 	s.loop.Run(ctx, func(ctx context.Context, e edge) { s.deliver(ctx, prompts, e) })
 }
 
@@ -230,7 +230,7 @@ func (s *Service) Run(ctx context.Context, prompts prompthandler.Submitter) {
 // A LANDING WHOSE DEPLOY IS STILL TO END TELLS NOTHING AT THE LANDING
 // (awaitsDeploy): the build that carries it does not run yet. The deploy's own
 // edge (DeployJudged) tells it then.
-func (s *Service) deliver(ctx context.Context, prompts prompthandler.Submitter, e edge) {
+func (s *Service) deliver(ctx context.Context, prompts promptapi.Submitter, e edge) {
 	if e.landing && s.awaitsDeploy(ctx, e) {
 		return
 	}
@@ -258,7 +258,7 @@ func (s *Service) awaitsDeploy(ctx context.Context, e edge) bool {
 }
 
 // tell tells E to every subscriber of its workspace that asked for it.
-func (s *Service) tell(ctx context.Context, prompts prompthandler.Submitter, e edge) {
+func (s *Service) tell(ctx context.Context, prompts promptapi.Submitter, e edge) {
 	log := s.deps.Log.Global()
 	fields := edgeFields(e)
 	subs, err := s.deps.Subscribers.WorkspaceSubscribers(ctx, e.ws)
@@ -303,7 +303,7 @@ func (s *Service) tell(ctx context.Context, prompts prompthandler.Submitter, e e
 // notify composes and submits one notice of edge E to SUBSCRIBER, saying first
 // every change of the subscriber's untold notice it supersedes, and records it
 // as the subscriber's untold notice about the workspace.
-func (s *Service) notify(ctx context.Context, prompts prompthandler.Submitter, sub noticestate.WorkspaceSubscription, e edge, status *zettelv1.WorkspaceStatus, edgeFields dlog.Context) {
+func (s *Service) notify(ctx context.Context, prompts promptapi.Submitter, sub noticestate.WorkspaceSubscription, e edge, status *zettelv1.WorkspaceStatus, edgeFields dlog.Context) {
 	log := s.deps.Log.Global()
 	subscriber := sub.Subscriber
 	fields := dlog.Merge(edgeFields, dlog.Context{"subscriber": string(subscriber), "parent_follows": sub.ParentFollows})
@@ -311,7 +311,7 @@ func (s *Service) notify(ctx context.Context, prompts prompthandler.Submitter, s
 	fields["changes"] = len(sentences)
 	turn, failure, err := s.submit(ctx, prompts, sub, e, sentences, status)
 	if err != nil {
-		log.Log(prompthandler.FailureLevel(err), op, failure, dlog.WithCause(fields, err))
+		log.Log(promptapi.FailureLevel(err), op, failure, dlog.WithCause(fields, err))
 	} else {
 		log.Info(op, "told a subscriber about the followed workspace's edge", dlog.Merge(fields, dlog.Context{"turn": string(turn)}))
 		// A PARENT'S ONE UPDATE IS SPENT ONCE TOLD: it follows nothing of the
@@ -332,7 +332,7 @@ func (s *Service) notify(ctx context.Context, prompts prompthandler.Submitter, s
 // submit composes the notice of SENTENCES, the latest being E's, about the
 // workspace standing STATUS, and submits it to SUBSCRIBER, answering the turn
 // it was submitted as, or the record a failure is written with and why.
-func (s *Service) submit(ctx context.Context, prompts prompthandler.Submitter, sub noticestate.WorkspaceSubscription, e edge, sentences []string, status *zettelv1.WorkspaceStatus) (ids.TurnID, logsite.Message, error) {
+func (s *Service) submit(ctx context.Context, prompts promptapi.Submitter, sub noticestate.WorkspaceSubscription, e edge, sentences []string, status *zettelv1.WorkspaceStatus) (ids.TurnID, logsite.Message, error) {
 	brief, values := BriefNotice, NoticeValues(e.event, e.detail, sentences, status, sub)
 	if sub.ParentFollows && e.event == noticestate.WorkspaceEventDeployed && e.detail == "" {
 		brief, values = BriefChildDeployed, map[string]string{"child": status.GetName()}
@@ -577,10 +577,10 @@ var storeEvents = func() map[zettelv1.WorkspaceNoticeEvent]noticestate.Workspace
 
 // compactRequester sends the requester of landed workspace WS its /compact
 // when WS's creator asked for it (mergestate.LandingEffects.CompactRequester),
-// through the one compaction path (prompthandler.SubmitCompaction): deferred
+// through the one compaction path (promptapi.SubmitCompaction): deferred
 // behind the landing notice's turn. Every failure
 // is recorded here and ends the compaction; the landing stands.
-func (s *Service) compactRequester(ctx context.Context, prompts prompthandler.Submitter, ws ids.WorkspaceID) {
+func (s *Service) compactRequester(ctx context.Context, prompts promptapi.Submitter, ws ids.WorkspaceID) {
 	log := s.deps.Log.Global()
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws)}
 	record, err := s.deps.Records.Workspace(ctx, ws)
@@ -599,14 +599,14 @@ func (s *Service) compactRequester(ctx context.Context, prompts prompthandler.Su
 		panic(fmt.Sprintf("workspacesubs: %s asks to compact a requester it does not record", ws))
 	}
 	fields["requester"] = string(*record.RequestedBy)
-	outcome, err := prompthandler.SubmitCompaction(ctx, prompts, *record.RequestedBy, "",
+	outcome, err := promptapi.SubmitCompaction(ctx, prompts, *record.RequestedBy, "",
 		conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_COMPACT_AFTER, s.deps.MintKey, "compact-requester")
-	if errors.Is(err, prompthandler.ErrCompactionKey) {
+	if errors.Is(err, promptapi.ErrCompactionKey) {
 		log.Error(op, "could not mint the idempotency key of a landed one-shot's compaction; its requester is not compacted", dlog.WithCause(fields, err))
 		return
 	}
 	if err != nil {
-		log.Log(prompthandler.FailureLevel(err), op, logsite.Msg("could not submit the compaction a landed one-shot asked for; its requester is not compacted"), dlog.WithCause(fields, err))
+		log.Log(promptapi.FailureLevel(err), op, logsite.Msg("could not submit the compaction a landed one-shot asked for; its requester is not compacted"), dlog.WithCause(fields, err))
 		return
 	}
 	fields["turn"] = string(outcome.Turn)

@@ -11,7 +11,7 @@ import (
 	"time"
 
 	idspkg "zettel/daemon/internal/ids"
-	"zettel/daemon/internal/prompthandler"
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/promptorigin"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
@@ -176,9 +176,9 @@ func Summaries(summaries map[idspkg.WorkspaceID]workspacestate.WorkspaceSummary,
 // IsAgentTurn reports whether TURN set the agent working: its origin starts an
 // agent turn (promptorigin.StartsAgentTurn), and its text is no session
 // command the daemon acts on itself, such as a typed /compact or /clear
-// (prompthandler.RecognizeText).
+// (promptapi.RecognizeText).
 func IsAgentTurn(turn promptstate.TurnStart) bool {
-	return promptorigin.StartsAgentTurn(turn.Origin) && prompthandler.RecognizeText(turn.CommandText) == prompthandler.RecognizedNone
+	return promptorigin.StartsAgentTurn(turn.Origin) && promptapi.RecognizeText(turn.CommandText) == promptapi.RecognizedNone
 }
 
 // agentTurns is one workspace's agent turns, as a find reads them.

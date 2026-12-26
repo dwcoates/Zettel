@@ -7,9 +7,8 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/promptapi"
 	zettelv1 "zettel/proto/zettel/v1"
-
-	"zettel/daemon/internal/prompthandler"
 )
 
 // updateRequest is a submission asking for the update delivery with TEXT.
@@ -63,7 +62,7 @@ func TestAnUpdatePromptTakesAStandingHighlight(t *testing.T) {
 	if _, err := h.Client.SubmitPrompt(context.Background(), connect.NewRequest(updateRequest("1 - more"))); err != nil {
 		t.Fatalf("SubmitPrompt: %v", err)
 	}
-	h.Prompts.outcome = prompthandler.Outcome{Turn: "turn-2"}
+	h.Prompts.outcome = promptapi.Outcome{Turn: "turn-2"}
 	next, err := h.Client.SubmitPrompt(context.Background(), connect.NewRequest(submitRequest()))
 
 	// Assert.

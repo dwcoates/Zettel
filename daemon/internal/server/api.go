@@ -18,8 +18,10 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/workspaceapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	"zettel/proto/resourcemanager/v1/resourcemanagerv1connect"
@@ -137,7 +139,7 @@ type Deps struct {
 	// TurnEnds answers the turn-end latches HoldForkPoint's wait stands on.
 	TurnEnds workspace.TurnEnds
 	// ForkHoldBound bounds one held parent; zero means
-	// workspace.DefaultForkHoldBound.
+	// workspaceapi.DefaultForkHoldBound.
 	ForkHoldBound time.Duration
 	// Drain backs UpdateShutdownSchedule.
 	Drain drain.Controller
@@ -440,7 +442,7 @@ type Server interface {
 	// CreateProgress answers the reporter of a create's op (workspace
 	// Deps.CreateProgressFor): a held create a previous daemon recorded is
 	// answered on its op through it.
-	CreateProgress(opID string) workspace.CreateProgress
+	CreateProgress(opID string) workspaceapi.CreateProgress
 
 	// Submitter submits the prompts the held-prompt ingress finds
 	// (held_prompt.go).
@@ -1327,10 +1329,10 @@ func (s *server) RetractTransferred(ws ids.WorkspaceID) {
 
 // Participants reports which of a workspace's two per-workspace streams are
 // held right now.
-func (s *server) Participants(ws ids.WorkspaceID) rollout.Participants {
+func (s *server) Participants(ws ids.WorkspaceID) deployapi.Participants {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return rollout.Participants{Host: s.hostHeld[ws] > 0, Web: s.webHeld[ws] > 0}
+	return deployapi.Participants{Host: s.hostHeld[ws] > 0, Web: s.webHeld[ws] > 0}
 }
 
 // Daemon pushes a daemon-scoped fact onto every WatchDaemon stream. The push is
@@ -1585,7 +1587,7 @@ func transportClosed(log dlog.Logger, rpc, cause, reason string, notFound bool, 
 	// (SuccessorHeader), so a client follows the handover the same way for
 	// every rpc; read as a transport failure, every page filed the daemon
 	// unreachable at ERROR on every deploy (2026-11-18).
-	if address != "" && cause == workspace.ArmTransferringAway {
+	if address != "" && cause == workspaceapi.ArmTransferringAway {
 		nameInMetadata(err, SuccessorHeader, address)
 	}
 	// A STREAM WITHHELD FROM A WORKSPACE THAT IS NOT VISIBLE SAYS SO BY TYPE

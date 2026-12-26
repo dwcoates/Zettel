@@ -13,17 +13,17 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/structpb"
 
+	"zettel/daemon/internal/deployapi"
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/workspaceapi"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/drain"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/refusalarm"
-	"zettel/daemon/internal/workspace"
 )
 
 // TestScheduleEncodesTheReasonBeforeItIsDurable pins that the drain reason is
@@ -51,7 +51,7 @@ func TestScheduleEncodesTheReasonBeforeItIsDurable(t *testing.T) {
 	if len(h.Drain.scheduled) != 1 {
 		t.Fatalf("scheduled %d times, want 1", len(h.Drain.scheduled))
 	}
-	decoded, err := drain.DecodeReason(h.Drain.scheduled[0].Reason)
+	decoded, err := deployapi.DecodeReason(h.Drain.scheduled[0].Reason)
 	if err != nil {
 		t.Fatalf("the stored reason does not decode: %v", err)
 	}
@@ -64,7 +64,7 @@ func TestScheduleEncodesTheReasonBeforeItIsDurable(t *testing.T) {
 func TestCancelWithNothingScheduledIsRefused(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Drain.cancelErr = drain.ErrNothingScheduled
+	h.Drain.cancelErr = deployapi.ErrNothingScheduled
 
 	// Act.
 	resp, err := h.Client.UpdateShutdownSchedule(context.Background(),
@@ -294,8 +294,8 @@ func TestAPauseCarriesWhetherItWasMadeToLand(t *testing.T) {
 func TestUnknownRepositoryIsAnAnswer(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Merge.pauseErr = &merge.RefusalError{
-		Arm: merge.ArmUnknownRepository, Reason: "no such repository",
+	h.Merge.pauseErr = &mergeapi.RefusalError{
+		Arm: mergeapi.ArmUnknownRepository, Reason: "no such repository",
 	}
 
 	// Act.
@@ -503,11 +503,11 @@ func TestAPauseNamesWhoAskedForIt(t *testing.T) {
 		name      string
 		requester *zettelv1.WorkspaceRequester
 		hard      bool
-		want      merge.Pauser
+		want      mergeapi.Pauser
 	}{
-		{name: "the user's pause", requester: userRequester(), want: merge.Pauser{By: merge.RequestedByUser}},
-		{name: "a workspace's pause", requester: workspaceRequester(ref()), want: merge.Pauser{By: merge.RequestedByAgent, Asker: ids.WorkspaceID(ref().GetId())}},
-		{name: "a workspace's hard stop", requester: workspaceRequester(ref()), hard: true, want: merge.Pauser{By: merge.RequestedByAgent, Asker: ids.WorkspaceID(ref().GetId())}},
+		{name: "the user's pause", requester: userRequester(), want: mergeapi.Pauser{By: mergeapi.RequestedByUser}},
+		{name: "a workspace's pause", requester: workspaceRequester(ref()), want: mergeapi.Pauser{By: mergeapi.RequestedByAgent, Asker: ids.WorkspaceID(ref().GetId())}},
+		{name: "a workspace's hard stop", requester: workspaceRequester(ref()), hard: true, want: mergeapi.Pauser{By: mergeapi.RequestedByAgent, Asker: ids.WorkspaceID(ref().GetId())}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -537,7 +537,7 @@ func TestMoveOfNothingQueuedIsAnAnswer(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange.
 			h := newHarness(t)
-			h.Merge.moveErr = &merge.RefusalError{Arm: merge.ArmNoSuchQueuedMerge, Reason: "nothing queued"}
+			h.Merge.moveErr = &mergeapi.RefusalError{Arm: mergeapi.ArmNoSuchQueuedMerge, Reason: "nothing queued"}
 
 			// Act.
 			resp, err := h.Client.UpdateMergeQueue(context.Background(), connect.NewRequest(tt.req))
@@ -587,7 +587,7 @@ func TestAMoveThatMovesNothingIsAnsweredMoveBlocked(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange.
 			h := newHarness(t)
-			h.Merge.moveErr = &merge.RefusalError{Arm: merge.ArmMoveBlocked, Reason: "stays", Fields: tt.fields}
+			h.Merge.moveErr = &mergeapi.RefusalError{Arm: mergeapi.ArmMoveBlocked, Reason: "stays", Fields: tt.fields}
 
 			// Act.
 			resp, err := h.Client.UpdateMergeQueue(context.Background(), connect.NewRequest(moveRequests()[0].req))
@@ -1098,10 +1098,10 @@ func TestClientLogRecordsNoEchoForACurrentRef(t *testing.T) {
 func TestClientLogIsFiledWhateverTheServingStanding(t *testing.T) {
 	tests := []struct {
 		name     string
-		standing workspace.Standing
+		standing workspaceapi.Standing
 	}{
-		{name: "a workspace this daemon transferred away", standing: workspace.StandingTransferringAway},
-		{name: "a workspace this daemon has not adopted yet", standing: workspace.StandingNotYetAdopted},
+		{name: "a workspace this daemon transferred away", standing: workspaceapi.StandingTransferringAway},
+		{name: "a workspace this daemon has not adopted yet", standing: workspaceapi.StandingNotYetAdopted},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1240,7 +1240,7 @@ func TestEveryQueuedMergeArmSharesOneAnswer(t *testing.T) {
 				// Arrange.
 				h := newHarness(t)
 				if tc.refused {
-					refusal := &merge.RefusalError{Arm: merge.ArmNoSuchQueuedMerge, Reason: "nothing queued"}
+					refusal := &mergeapi.RefusalError{Arm: mergeapi.ArmNoSuchQueuedMerge, Reason: "nothing queued"}
 					h.Merge.evictErr, h.Merge.moveErr, h.Merge.giveUpErr = refusal, refusal, refusal
 				}
 
@@ -1316,7 +1316,7 @@ func TestUpdateMergeQueueRefusesAGiveUpThatIsNotTheMergesOwnAgents(t *testing.T)
 func TestUpdateMergeQueueAnswersAGiveUpWithNoRepairTurnAsItsArm(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Merge.giveUpErr = &merge.RefusalError{Arm: merge.ArmNoRepairTurn, Reason: "no repair turn runs"}
+	h.Merge.giveUpErr = &mergeapi.RefusalError{Arm: mergeapi.ArmNoRepairTurn, Reason: "no repair turn runs"}
 
 	// Act.
 	resp, err := h.Client.UpdateMergeQueue(context.Background(), connect.NewRequest(giveUpRequest(ref(), ref(), "the conflict needs a redesign")))
@@ -1380,7 +1380,7 @@ func TestUpdateMergeQueueRefusesAnAlreadyLandedDeclarationThatIsNotTheMergesOwnA
 func TestUpdateMergeQueueAnswersAnAlreadyLandedDeclarationWithNoRepairTurnAsItsArm(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Merge.declareLandedErr = &merge.RefusalError{Arm: merge.ArmNoRepairTurn, Reason: "no conflict resolution runs"}
+	h.Merge.declareLandedErr = &mergeapi.RefusalError{Arm: mergeapi.ArmNoRepairTurn, Reason: "no conflict resolution runs"}
 
 	// Act.
 	resp, err := h.Client.UpdateMergeQueue(context.Background(), connect.NewRequest(alreadyLandedRequest(ref(), ref(), "on master")))
@@ -1445,7 +1445,7 @@ func TestUpdateMergeQueueRefusesADroppedCommitItCannotRecord(t *testing.T) {
 func TestUpdateMergeQueueAnswersADroppedCommitWithNoRepairTurnAsItsArm(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Merge.declareDroppedErr = &merge.RefusalError{Arm: merge.ArmNoRepairTurn, Reason: "no conflict resolution runs"}
+	h.Merge.declareDroppedErr = &mergeapi.RefusalError{Arm: mergeapi.ArmNoRepairTurn, Reason: "no conflict resolution runs"}
 
 	// Act.
 	resp, err := h.Client.UpdateMergeQueue(context.Background(), connect.NewRequest(droppedCommitRequest(ref(), ref(), "774e33bd4b", "reverted")))
@@ -1515,7 +1515,7 @@ func TestUpdateMergeQueueRecordsWhoAsked(t *testing.T) {
 			action: func() *zettelv1.UpdateMergeQueueRequest {
 				return &zettelv1.UpdateMergeQueueRequest{Action: &zettelv1.UpdateMergeQueueRequest_Evict{Evict: &zettelv1.UpdateMergeQueueEvict{Workspace: ref()}}}
 			},
-			want: dlog.Context{"action": "evict", "requested_by": merge.RequestedByAgent.String(), "asker": "ws-asker", "target": ref().GetId()},
+			want: dlog.Context{"action": "evict", "requested_by": mergeapi.RequestedByAgent.String(), "asker": "ws-asker", "target": ref().GetId()},
 		},
 		{
 			name:      "a workspace's agent moving a merge to the front",
@@ -1524,7 +1524,7 @@ func TestUpdateMergeQueueRecordsWhoAsked(t *testing.T) {
 				return &zettelv1.UpdateMergeQueueRequest{Action: &zettelv1.UpdateMergeQueueRequest_Move{Move: &zettelv1.UpdateMergeQueueMove{
 					Workspace: ref(), Place: &zettelv1.UpdateMergeQueueMove_Front{Front: &zettelv1.UpdateMergeQueueMoveFront{}}}}}
 			},
-			want: dlog.Context{"action": "move", "requested_by": merge.RequestedByAgent.String(), "asker": "ws-asker", "target": ref().GetId()},
+			want: dlog.Context{"action": "move", "requested_by": mergeapi.RequestedByAgent.String(), "asker": "ws-asker", "target": ref().GetId()},
 		},
 		{
 			name:      "the user pausing every queue",
@@ -1532,7 +1532,7 @@ func TestUpdateMergeQueueRecordsWhoAsked(t *testing.T) {
 			action: func() *zettelv1.UpdateMergeQueueRequest {
 				return &zettelv1.UpdateMergeQueueRequest{Action: &zettelv1.UpdateMergeQueueRequest_Pause{Pause: &zettelv1.UpdateMergeQueuePause{}}}
 			},
-			want: dlog.Context{"action": "pause", "requested_by": merge.RequestedByUser.String()},
+			want: dlog.Context{"action": "pause", "requested_by": mergeapi.RequestedByUser.String()},
 		},
 		{
 			name:      "the user resuming every queue",
@@ -1540,7 +1540,7 @@ func TestUpdateMergeQueueRecordsWhoAsked(t *testing.T) {
 			action: func() *zettelv1.UpdateMergeQueueRequest {
 				return &zettelv1.UpdateMergeQueueRequest{Action: &zettelv1.UpdateMergeQueueRequest_Resume{Resume: &zettelv1.UpdateMergeQueueResume{}}}
 			},
-			want: dlog.Context{"action": "resume", "requested_by": merge.RequestedByUser.String()},
+			want: dlog.Context{"action": "resume", "requested_by": mergeapi.RequestedByUser.String()},
 		},
 	}
 	for _, tt := range tests {
@@ -1577,33 +1577,33 @@ func aDispatch(remediation *zettelv1.UpdateMergeQueueDeployCheckDispatch) *zette
 }
 
 func TestUpdateMergeQueueHandsTheIntakesDecisionOn(t *testing.T) {
-	problems := []merge.DeployProblem{{Statement: "the reaper errors", Evidence: []string{"{record}"}}}
+	problems := []mergeapi.DeployProblem{{Statement: "the reaper errors", Evidence: []string{"{record}"}}}
 	tests := []struct {
 		name     string
 		decision *zettelv1.UpdateMergeQueueDeployCheck
-		want     merge.Decision
+		want     mergeapi.Decision
 	}{
 		{name: "an approval", decision: &zettelv1.UpdateMergeQueueDeployCheck{Summary: "clean",
 			Decision: &zettelv1.UpdateMergeQueueDeployCheck_Approve{Approve: &zettelv1.UpdateMergeQueueDeployCheckApprove{}}},
-			want: merge.Decision{Kind: merge.DeployCheckApprove, Summary: "clean"}},
+			want: mergeapi.Decision{Kind: mergeapi.DeployCheckApprove, Summary: "clean"}},
 		{name: "an approval naming its ignored groups", decision: &zettelv1.UpdateMergeQueueDeployCheck{Summary: "clean",
 			Decision: &zettelv1.UpdateMergeQueueDeployCheck_Approve{Approve: &zettelv1.UpdateMergeQueueDeployCheckApprove{
 				Ignored: []*zettelv1.DeployProblem{{Statement: "the reaper errors", Evidence: []string{"{record}"}}}}}},
-			want: merge.Decision{Kind: merge.DeployCheckApprove, Summary: "clean", Problems: problems}},
+			want: mergeapi.Decision{Kind: mergeapi.DeployCheckApprove, Summary: "clean", Problems: problems}},
 		{name: "an escalation", decision: &zettelv1.UpdateMergeQueueDeployCheck{Summary: "clean",
 			Decision: &zettelv1.UpdateMergeQueueDeployCheck_Escalate{Escalate: &zettelv1.UpdateMergeQueueDeployCheckEscalate{}}},
-			want: merge.Decision{Kind: merge.DeployCheckEscalate, Summary: "clean"}},
+			want: mergeapi.Decision{Kind: mergeapi.DeployCheckEscalate, Summary: "clean"}},
 		{name: "an escalation with its findings", decision: &zettelv1.UpdateMergeQueueDeployCheck{Summary: "clean",
 			Decision: &zettelv1.UpdateMergeQueueDeployCheck_Escalate{Escalate: &zettelv1.UpdateMergeQueueDeployCheckEscalate{
 				Problems: []*zettelv1.DeployProblem{{Statement: "the reaper errors", Evidence: []string{"{record}"}}}}}},
-			want: merge.Decision{Kind: merge.DeployCheckEscalate, Summary: "clean", Problems: problems}},
+			want: mergeapi.Decision{Kind: mergeapi.DeployCheckEscalate, Summary: "clean", Problems: problems}},
 		{name: "a dispatch", decision: aDispatch(&zettelv1.UpdateMergeQueueDeployCheckDispatch{}),
-			want: merge.Decision{Kind: merge.DeployCheckDispatch, Summary: "clean", Problems: problems}},
+			want: mergeapi.Decision{Kind: mergeapi.DeployCheckDispatch, Summary: "clean", Problems: problems}},
 		{name: "a dispatch naming the race findings a problem is", decision: &zettelv1.UpdateMergeQueueDeployCheck{Summary: "clean",
 			Decision: &zettelv1.UpdateMergeQueueDeployCheck_Dispatch{Dispatch: &zettelv1.UpdateMergeQueueDeployCheckDispatch{
 				Problems: []*zettelv1.DeployProblem{{Statement: "TestRacy races", Evidence: []string{"lost"},
 					RaceFindings: []*zettelv1.QueueRaceFindingRef{{Suite: "daemon", Test: "TestRacy"}}}}}}},
-			want: merge.Decision{Kind: merge.DeployCheckDispatch, Summary: "clean", Problems: []merge.DeployProblem{{Statement: "TestRacy races", Evidence: []string{"lost"},
+			want: mergeapi.Decision{Kind: mergeapi.DeployCheckDispatch, Summary: "clean", Problems: []mergeapi.DeployProblem{{Statement: "TestRacy races", Evidence: []string{"lost"},
 				RaceFindings: []deploystate.RaceFindingRef{{Suite: "daemon", Test: "TestRacy"}}}}}},
 	}
 	for _, tt := range tests {
@@ -1640,7 +1640,7 @@ func TestUpdateMergeQueueReleasesTheRepositorysEscalation(t *testing.T) {
 	if err != nil || resp.Msg.GetSuccess() == nil {
 		t.Fatalf("UpdateMergeQueue = (%v, %v), want success", resp, err)
 	}
-	if len(h.Merge.releasedEscalations) != 1 || h.Merge.releasedEscalations[0] != (merge.RepositoryScope{ID: "repo-1", Dir: "/tmp/repo"}) {
+	if len(h.Merge.releasedEscalations) != 1 || h.Merge.releasedEscalations[0] != (mergeapi.RepositoryScope{ID: "repo-1", Dir: "/tmp/repo"}) {
 		t.Fatalf("releases = %+v, want the repository's", h.Merge.releasedEscalations)
 	}
 }
@@ -1663,30 +1663,30 @@ func TestUpdateMergeQueueRefusesAReleaseNamingNoRepository(t *testing.T) {
 func TestUpdateMergeQueueAnswersADeployCheckRefusal(t *testing.T) {
 	tests := []struct {
 		name    string
-		refusal *merge.RefusalError
+		refusal *mergeapi.RefusalError
 		got     func(*zettelv1.UpdateMergeQueueError) bool
 	}{
-		{name: "not the intake", refusal: &merge.RefusalError{Arm: merge.ArmNotMergeQueueLead, Reason: "no intake"},
+		{name: "not the intake", refusal: &mergeapi.RefusalError{Arm: mergeapi.ArmNotMergeQueueLead, Reason: "no intake"},
 			got: func(e *zettelv1.UpdateMergeQueueError) bool { return e.GetNotMergeQueueLead() != nil }},
-		{name: "no escalation held", refusal: &merge.RefusalError{Arm: merge.ArmNoEscalationHeld, Reason: "none"},
+		{name: "no escalation held", refusal: &mergeapi.RefusalError{Arm: mergeapi.ArmNoEscalationHeld, Reason: "none"},
 			got: func(e *zettelv1.UpdateMergeQueueError) bool { return e.GetNoEscalationHeld() != nil }},
-		{name: "the bound reached", refusal: &merge.RefusalError{Arm: merge.ArmRemediationBoundReached, Reason: "four",
+		{name: "the bound reached", refusal: &mergeapi.RefusalError{Arm: mergeapi.ArmRemediationBoundReached, Reason: "four",
 			Fields: map[string]any{"remediations_before_escalation": uint32(4)}},
 			got: func(e *zettelv1.UpdateMergeQueueError) bool {
 				return e.GetRemediationBoundReached().GetRemediationsBeforeEscalation() == 4
 			}},
-		{name: "groups no one owns", refusal: &merge.RefusalError{Arm: merge.ArmProblemsUnowned, Reason: "one",
+		{name: "groups no one owns", refusal: &mergeapi.RefusalError{Arm: mergeapi.ArmProblemsUnowned, Reason: "one",
 			Fields: map[string]any{"groups": []string{"op: msg (new)"}}},
 			got: func(e *zettelv1.UpdateMergeQueueError) bool {
 				groups := e.GetProblemsUnowned().GetGroups()
 				return len(groups) == 1 && groups[0] == "op: msg (new)"
 			}},
-		{name: "an unknown race finding", refusal: &merge.RefusalError{Arm: merge.ArmUnknownRaceFinding, Reason: "none",
+		{name: "an unknown race finding", refusal: &mergeapi.RefusalError{Arm: mergeapi.ArmUnknownRaceFinding, Reason: "none",
 			Fields: map[string]any{"finding": &zettelv1.QueueRaceFindingRef{Suite: "e2e", Test: "TestLanding"}}},
 			got: func(e *zettelv1.UpdateMergeQueueError) bool {
 				return e.GetUnknownRaceFinding().GetFinding().GetTest() == "TestLanding"
 			}},
-		{name: "groups past their fixes", refusal: &merge.RefusalError{Arm: merge.ArmProblemsRecurring, Reason: "one",
+		{name: "groups past their fixes", refusal: &mergeapi.RefusalError{Arm: mergeapi.ArmProblemsRecurring, Reason: "one",
 			Fields: map[string]any{"groups": []string{"op: msg (3 fixes)"}}},
 			got: func(e *zettelv1.UpdateMergeQueueError) bool {
 				groups := e.GetProblemsRecurring().GetGroups()
@@ -1763,7 +1763,7 @@ func TestUpdateMergeQueueChangesTheIgnoredRecordsOnTheLeadsWord(t *testing.T) {
 func TestUpdateMergeQueueAnswersARefusedChangeToTheIgnoredRecords(t *testing.T) {
 	// Arrange: the asking workspace is no merge queue lead.
 	h := newHarness(t)
-	h.Merge.ignoreErr = &merge.RefusalError{Arm: merge.ArmNotMergeQueueLead, Reason: "this workspace is no repository's merge queue lead"}
+	h.Merge.ignoreErr = &mergeapi.RefusalError{Arm: mergeapi.ArmNotMergeQueueLead, Reason: "this workspace is no repository's merge queue lead"}
 
 	// Act.
 	resp, err := h.Client.UpdateMergeQueue(context.Background(), connect.NewRequest(&zettelv1.UpdateMergeQueueRequest{
@@ -1872,18 +1872,18 @@ func TestMovePutsTheNamedMergeOnItsPlace(t *testing.T) {
 	tests := []struct {
 		name  string
 		place func(*zettelv1.UpdateMergeQueueMove)
-		want  merge.MovePlace
+		want  mergeapi.MovePlace
 	}{
-		{name: "front", want: merge.MovePlace{Kind: mergestate.MergePlaceFront}, place: func(m *zettelv1.UpdateMergeQueueMove) {
+		{name: "front", want: mergeapi.MovePlace{Kind: mergestate.MergePlaceFront}, place: func(m *zettelv1.UpdateMergeQueueMove) {
 			m.Place = &zettelv1.UpdateMergeQueueMove_Front{Front: &zettelv1.UpdateMergeQueueMoveFront{}}
 		}},
-		{name: "back", want: merge.MovePlace{Kind: mergestate.MergePlaceBack}, place: func(m *zettelv1.UpdateMergeQueueMove) {
+		{name: "back", want: mergeapi.MovePlace{Kind: mergestate.MergePlaceBack}, place: func(m *zettelv1.UpdateMergeQueueMove) {
 			m.Place = &zettelv1.UpdateMergeQueueMove_Back{Back: &zettelv1.UpdateMergeQueueMoveBack{}}
 		}},
-		{name: "behind", want: merge.MovePlace{Kind: mergestate.MergePlaceBehind, Behind: "two"}, place: func(m *zettelv1.UpdateMergeQueueMove) {
+		{name: "behind", want: mergeapi.MovePlace{Kind: mergestate.MergePlaceBehind, Behind: "two"}, place: func(m *zettelv1.UpdateMergeQueueMove) {
 			m.Place = &zettelv1.UpdateMergeQueueMove_Behind{Behind: &zettelv1.UpdateMergeQueueMoveBehind{Merge: "two"}}
 		}},
-		{name: "index", want: merge.MovePlace{Kind: mergestate.MergePlaceIndex, Index: 3}, place: func(m *zettelv1.UpdateMergeQueueMove) {
+		{name: "index", want: mergeapi.MovePlace{Kind: mergestate.MergePlaceIndex, Index: 3}, place: func(m *zettelv1.UpdateMergeQueueMove) {
 			m.Place = &zettelv1.UpdateMergeQueueMove_Index{Index: &zettelv1.UpdateMergeQueueMoveIndex{Index: 3}}
 		}},
 	}
@@ -1914,16 +1914,16 @@ func TestMovePutsTheNamedMergeOnItsPlace(t *testing.T) {
 func TestMoveAnswersEachRefusalAsItsArm(t *testing.T) {
 	tests := []struct {
 		name    string
-		refusal *merge.RefusalError
+		refusal *mergeapi.RefusalError
 		wantArm func(*zettelv1.UpdateMergeQueueResponse) bool
 	}{
-		{name: "no waiting merge", refusal: &merge.RefusalError{Arm: merge.ArmNoSuchQueuedMerge, Reason: "nothing waiting"},
+		{name: "no waiting merge", refusal: &mergeapi.RefusalError{Arm: mergeapi.ArmNoSuchQueuedMerge, Reason: "nothing waiting"},
 			wantArm: func(r *zettelv1.UpdateMergeQueueResponse) bool { return r.GetError().GetNoSuchQueuedMerge() != nil }},
-		{name: "behind a merge not in line", refusal: &merge.RefusalError{Arm: merge.ArmPlacementBehindNotInLine, Reason: "none", Fields: map[string]any{"behind": "nowhere"}},
+		{name: "behind a merge not in line", refusal: &mergeapi.RefusalError{Arm: mergeapi.ArmPlacementBehindNotInLine, Reason: "none", Fields: map[string]any{"behind": "nowhere"}},
 			wantArm: func(r *zettelv1.UpdateMergeQueueResponse) bool {
 				return r.GetError().GetPlacementBehindNotInLine().GetBehind() == "nowhere"
 			}},
-		{name: "an index out of range", refusal: &merge.RefusalError{Arm: merge.ArmIndexOutOfRange, Reason: "past the end", Fields: map[string]any{"index": uint32(5), "waiting": uint32(2)}},
+		{name: "an index out of range", refusal: &mergeapi.RefusalError{Arm: mergeapi.ArmIndexOutOfRange, Reason: "past the end", Fields: map[string]any{"index": uint32(5), "waiting": uint32(2)}},
 			wantArm: func(r *zettelv1.UpdateMergeQueueResponse) bool {
 				arm := r.GetError().GetIndexOutOfRange()
 				return arm.GetIndex() == 5 && arm.GetWaiting() == 2
@@ -2002,7 +2002,7 @@ func TestUpdateMergeQueueSetsTheContextOptimization(t *testing.T) {
 		t.Fatalf("changes = %+v, want one", h.Merge.contextChanges)
 	}
 	got := h.Merge.contextChanges[0]
-	if got.scope != (merge.RepositoryScope{ID: "repo-1", Dir: "/tmp/repo"}) || got.change.Compaction != nil || got.change.ModelSwitch == nil || *got.change.ModelSwitch {
+	if got.scope != (mergeapi.RepositoryScope{ID: "repo-1", Dir: "/tmp/repo"}) || got.change.Compaction != nil || got.change.ModelSwitch == nil || *got.change.ModelSwitch {
 		t.Fatalf("change = %+v, want the model switch alone turned off for the repository", got)
 	}
 }
@@ -2010,7 +2010,7 @@ func TestUpdateMergeQueueSetsTheContextOptimization(t *testing.T) {
 func TestUpdateMergeQueueAnswersAContextOptimizationRefusal(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Merge.contextErr = &merge.RefusalError{Arm: merge.ArmUnknownRepository, Reason: "no such repository"}
+	h.Merge.contextErr = &mergeapi.RefusalError{Arm: mergeapi.ArmUnknownRepository, Reason: "no such repository"}
 	on := true
 
 	// Act.
@@ -2086,21 +2086,21 @@ func TestUpdateMergeQueueTakesBatchingAndTheLeadsWord(t *testing.T) {
 }
 
 func TestUpdateMergeQueueAnswersEveryBatchRefusal(t *testing.T) {
-	batchRefusal := func(why merge.BatchRefusal) error {
-		return &merge.RefusalError{Arm: merge.ArmBatchRefused, Reason: "refused", Fields: map[string]any{merge.BatchRefusalField: why}}
+	batchRefusal := func(why mergeapi.BatchRefusal) error {
+		return &mergeapi.RefusalError{Arm: mergeapi.ArmBatchRefused, Reason: "refused", Fields: map[string]any{mergeapi.BatchRefusalField: why}}
 	}
 	tests := []struct {
 		name string
 		err  error
 		want *zettelv1.UpdateMergeQueueBatchRefused
 	}{
-		{name: "not asked", err: batchRefusal(merge.BatchRefusal{NotAsked: true}),
+		{name: "not asked", err: batchRefusal(mergeapi.BatchRefusal{NotAsked: true}),
 			want: &zettelv1.UpdateMergeQueueBatchRefused{Cause: &zettelv1.UpdateMergeQueueBatchRefused_NotAsked{NotAsked: &zettelv1.UpdateMergeQueueBatchRefusedNotAsked{}}}},
-		{name: "the mediator's name", err: batchRefusal(merge.BatchRefusal{Name: "a branch has it"}),
+		{name: "the mediator's name", err: batchRefusal(mergeapi.BatchRefusal{Name: "a branch has it"}),
 			want: &zettelv1.UpdateMergeQueueBatchRefused{Cause: &zettelv1.UpdateMergeQueueBatchRefused_Name{Name: &zettelv1.UpdateMergeQueueBatchRefusedName{Why: "a branch has it"}}}},
-		{name: "a batch that takes no more", err: batchRefusal(merge.BatchRefusal{Closed: "its tests have begun"}),
+		{name: "a batch that takes no more", err: batchRefusal(mergeapi.BatchRefusal{Closed: "its tests have begun"}),
 			want: &zettelv1.UpdateMergeQueueBatchRefused{Cause: &zettelv1.UpdateMergeQueueBatchRefused_Closed{Closed: &zettelv1.UpdateMergeQueueBatchRefusedClosed{Why: "its tests have begun"}}}},
-		{name: "merges", err: batchRefusal(merge.BatchRefusal{Merges: []merge.RefusedBatchMerge{{Name: "x", Why: "none", Closest: []string{"y"}}}}),
+		{name: "merges", err: batchRefusal(mergeapi.BatchRefusal{Merges: []mergeapi.RefusedBatchMerge{{Name: "x", Why: "none", Closest: []string{"y"}}}}),
 			want: &zettelv1.UpdateMergeQueueBatchRefused{Cause: &zettelv1.UpdateMergeQueueBatchRefused_Merges{Merges: &zettelv1.UpdateMergeQueueBatchRefusedMerges{
 				Refused: []*zettelv1.UpdateMergeQueueBatchRefusedMerge{{Name: "x", Why: "none", Closest: []string{"y"}}}}}}},
 	}

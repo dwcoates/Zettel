@@ -29,6 +29,8 @@ import (
 	"fmt"
 	"sync"
 
+	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -37,9 +39,7 @@ import (
 	"zettel/daemon/internal/briefprompt"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/noticeloop"
-	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/unconfigured"
 	"zettel/daemon/internal/usersetup"
 	"zettel/logging/logsite"
@@ -67,7 +67,7 @@ type Store interface {
 type Deps struct {
 	Store Store
 	// Briefs loads and splices a brief at use time.
-	Briefs merge.BriefLoader
+	Briefs mergeapi.BriefLoader
 	// Notices measures every notice submitted (briefprompt.Composer.Meter).
 	Notices briefprompt.Meter
 	// MintKey mints an idempotency key for one submission.
@@ -167,7 +167,7 @@ func (g gaps) Unconfigured(feature *zettelv1.UnconfiguredFeature) { g.m.Report(g
 
 // Run delivers every reported meeting until ctx ends, then every one still
 // pending.
-func (m *Monitor) Run(ctx context.Context, prompts prompthandler.Submitter) {
+func (m *Monitor) Run(ctx context.Context, prompts promptapi.Submitter) {
 	m.loop.Run(ctx, func(ctx context.Context, mt meeting) { m.deliver(ctx, prompts, mt) })
 }
 
@@ -182,7 +182,7 @@ func Values(d Description) map[string]string {
 }
 
 // deliver tells MT's workspace, unless it is closed or was told already.
-func (m *Monitor) deliver(ctx context.Context, prompts prompthandler.Submitter, mt meeting) {
+func (m *Monitor) deliver(ctx context.Context, prompts promptapi.Submitter, mt meeting) {
 	log := m.deps.Log.Global()
 	fields := mt.fields()
 	key := reportKey{ws: mt.ws, feature: mt.description.Key}
@@ -217,7 +217,7 @@ func (m *Monitor) deliver(ctx context.Context, prompts prompthandler.Submitter, 
 		if rerr := m.deps.Store.ReleaseConfigurationNotice(ctx, mt.ws, mt.description.Key); rerr != nil {
 			log.Error(op, "could not release the claim of a configuration notice that was never submitted; the workspace is not told of this feature again", dlog.WithCause(fields, rerr))
 		}
-		log.Log(prompthandler.FailureLevel(err), op, logsite.Msg("could not submit the configuration notice; the workspace is not told"), dlog.WithCause(dlog.Merge(fields, dlog.Context{"step": stepWord(briefprompt.StepOf(err))}), err))
+		log.Log(promptapi.FailureLevel(err), op, logsite.Msg("could not submit the configuration notice; the workspace is not told"), dlog.WithCause(dlog.Merge(fields, dlog.Context{"step": stepWord(briefprompt.StepOf(err))}), err))
 		return
 	}
 	fields["turn"] = string(turn)

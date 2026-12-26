@@ -6,14 +6,14 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/viewapi"
+	"zettel/daemon/internal/workspaceapi"
 	frontendv1 "zettel/proto/frontend/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/publish"
-	"zettel/daemon/internal/resolve/feed"
-	"zettel/daemon/internal/workspace"
 )
 
 const opSelectFeedRow = "daemon.server.select_feed_row"
@@ -68,7 +68,7 @@ func (s *server) moveSelection(ctx context.Context, subject resolved, msg *zette
 	switch move := msg.GetMove().(type) {
 	case *zettelv1.SelectFeedRowRequest_TurnBoundary:
 		direction := move.TurnBoundary.GetDirection()
-		var rows []feed.TurnBoundary
+		var rows []viewapi.TurnBoundary
 		rows, err = s.turnBoundaries(ctx, subject.Log, ws, direction)
 		if err == nil {
 			success, err = s.stepSelection(subject.Log, ws, rows, direction)
@@ -200,8 +200,8 @@ func selectedNone() *zettelv1.SelectFeedRowSuccess {
 }
 
 // turnBoundaryKind is the selection kind a turn-boundary row is selected as.
-func turnBoundaryKind(k feed.TurnBoundaryKind) selectionKind {
-	if k == feed.TurnBoundaryPrompt {
+func turnBoundaryKind(k viewapi.TurnBoundaryKind) selectionKind {
+	if k == viewapi.TurnBoundaryPrompt {
 		return selectionPrompt
 	}
 	return selectionResponse
@@ -218,8 +218,8 @@ func (s *server) turnBoundaries(
 	log dlog.Logger,
 	ws ids.WorkspaceID,
 	direction zettelv1.SelectFeedRowDirection,
-) ([]feed.TurnBoundary, error) {
-	read := func() []feed.TurnBoundary { return s.deps.Feed.TurnBoundaries(ws) }
+) ([]viewapi.TurnBoundary, error) {
+	read := func() []viewapi.TurnBoundary { return s.deps.Feed.TurnBoundaries(ws) }
 	rows := read()
 	loads := 0
 	for direction == zettelv1.SelectFeedRowDirection_SELECT_FEED_ROW_DIRECTION_OLDER && s.atOldestOf(ws, rows) {
@@ -243,7 +243,7 @@ func (s *server) turnBoundaries(
 // atOldestOf reports whether a step older along ROWS would run past the
 // oldest loaded turn boundary: none is loaded, or the selection stands on the
 // oldest one.
-func (s *server) atOldestOf(ws ids.WorkspaceID, rows []feed.TurnBoundary) bool {
+func (s *server) atOldestOf(ws ids.WorkspaceID, rows []viewapi.TurnBoundary) bool {
 	if len(rows) == 0 {
 		return true
 	}
@@ -255,7 +255,7 @@ func (s *server) atOldestOf(ws ids.WorkspaceID, rows []feed.TurnBoundary) bool {
 // indexOfTurnBoundary answers the position in ROWS of the row SEL selects, or
 // -1 when SEL selects nothing or a row the walk does not hold as that kind (a
 // clicked bubble selected as `bubble`).
-func indexOfTurnBoundary(rows []feed.TurnBoundary, sel *frontendv1.FeedSelection) int {
+func indexOfTurnBoundary(rows []viewapi.TurnBoundary, sel *frontendv1.FeedSelection) int {
 	current, currentKind, held := selectedRow(sel)
 	if !held {
 		return -1
@@ -275,7 +275,7 @@ func indexOfTurnBoundary(rows []feed.TurnBoundary, sel *frontendv1.FeedSelection
 func (s *server) stepSelection(
 	log dlog.Logger,
 	ws ids.WorkspaceID,
-	rows []feed.TurnBoundary,
+	rows []viewapi.TurnBoundary,
 	direction zettelv1.SelectFeedRowDirection,
 ) (*zettelv1.SelectFeedRowSuccess, error) {
 	s.selectionMu.Lock()
@@ -625,10 +625,10 @@ func (s *server) currentSelection(ws ids.WorkspaceID) (row *frontendv1.FeedId, k
 }
 
 // contextSelection answers the workspace's selected bubble as a one-shot
-// about it quotes it (workspace.CreateSpec.ContextSelection), nil when
+// about it quotes it (workspaceapi.CreateSpec.ContextSelection), nil when
 // nothing is selected. It is read once, under selectionMu, so the kind, the
 // row and the text are of one selection.
-func (s *server) contextSelection(ws ids.WorkspaceID) *workspace.ContextSelection {
+func (s *server) contextSelection(ws ids.WorkspaceID) *workspaceapi.ContextSelection {
 	s.selectionMu.Lock()
 	defer s.selectionMu.Unlock()
 	state := s.selections[ws]
@@ -636,18 +636,18 @@ func (s *server) contextSelection(ws ids.WorkspaceID) *workspace.ContextSelectio
 	if !held {
 		return nil
 	}
-	return &workspace.ContextSelection{Kind: kind.contextKind(), Row: row.GetValue(), Markdown: state.markdown}
+	return &workspaceapi.ContextSelection{Kind: kind.contextKind(), Row: row.GetValue(), Markdown: state.markdown}
 }
 
 // contextKind is the kind as a one-shot's context selection names it.
-func (k selectionKind) contextKind() workspace.ContextSelectionKind {
+func (k selectionKind) contextKind() workspaceapi.ContextSelectionKind {
 	switch k {
 	case selectionPrompt:
-		return workspace.ContextSelectionPrompt
+		return workspaceapi.ContextSelectionPrompt
 	case selectionBubble:
-		return workspace.ContextSelectionBubble
+		return workspaceapi.ContextSelectionBubble
 	}
-	return workspace.ContextSelectionResponse
+	return workspaceapi.ContextSelectionResponse
 }
 
 // selectionState is one workspace's selection as every client receives it:

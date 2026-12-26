@@ -9,29 +9,29 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/deployapi"
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/viewapi"
+	"zettel/daemon/internal/workspaceapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/promptroute"
-	"zettel/daemon/internal/resolve/feed"
-	"zettel/daemon/internal/rollout"
-	"zettel/daemon/internal/workspace"
 )
 
 // adoptingOwnership is a workspace whose adoption is under way: it stands at
 // REACHED once awaited.
 type adoptingOwnership struct {
 	fakeOwnership
-	reached  workspace.Standing
+	reached  workspaceapi.Standing
 	awaitErr error
 	awaits   int
 }
 
-func (o *adoptingOwnership) AwaitAdopted(context.Context, ids.WorkspaceID) (workspace.Standing, error) {
+func (o *adoptingOwnership) AwaitAdopted(context.Context, ids.WorkspaceID) (workspaceapi.Standing, error) {
 	o.awaits++
 	o.standing = o.reached
 	return o.reached, o.awaitErr
@@ -39,7 +39,7 @@ func (o *adoptingOwnership) AwaitAdopted(context.Context, ids.WorkspaceID) (work
 
 func daemonPrompt() *connect.Request[zettelv1.SubmitPromptRequest] {
 	req := connect.NewRequest(&zettelv1.SubmitPromptRequest{
-		Workspace: ref(), Said: feed.SaidText("a notice"), IdempotencyKey: "key-1",
+		Workspace: ref(), Said: viewapi.SaidText("a notice"), IdempotencyKey: "key-1",
 		Origin:   conversationv1.PromptOrigin_PROMPT_ORIGIN_WORKSPACE_NOTICE,
 		Delivery: zettelv1.SubmitPromptDelivery_SUBMIT_PROMPT_DELIVERY_DEFERRED.Enum(),
 	})
@@ -51,22 +51,22 @@ func daemonPrompt() *connect.Request[zettelv1.SubmitPromptRequest] {
 func TestAnotherDaemonsPromptWaitsOutAnAdoptionUnderWay(t *testing.T) {
 	tests := []struct {
 		name        string
-		standing    workspace.Standing
-		reached     workspace.Standing
+		standing    workspaceapi.Standing
+		reached     workspaceapi.Standing
 		awaitErr    error
 		wantAwaits  int
 		wantSubmits int
 	}{
-		{name: "a workspace served here takes it at once", standing: workspace.StandingOwned, wantSubmits: 1},
-		{name: "one being adopted takes it once adopted", standing: workspace.StandingNotYetAdopted, reached: workspace.StandingOwned, wantAwaits: 1, wantSubmits: 1},
-		{name: "one never adopted refuses it", standing: workspace.StandingNotYetAdopted, reached: workspace.StandingNotYetAdopted, awaitErr: errors.New("the bound fired"), wantAwaits: 1},
+		{name: "a workspace served here takes it at once", standing: workspaceapi.StandingOwned, wantSubmits: 1},
+		{name: "one being adopted takes it once adopted", standing: workspaceapi.StandingNotYetAdopted, reached: workspaceapi.StandingOwned, wantAwaits: 1, wantSubmits: 1},
+		{name: "one never adopted refuses it", standing: workspaceapi.StandingNotYetAdopted, reached: workspaceapi.StandingNotYetAdopted, awaitErr: errors.New("the bound fired"), wantAwaits: 1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			owner := &adoptingOwnership{fakeOwnership: fakeOwnership{standing: tt.standing}, reached: tt.reached, awaitErr: tt.awaitErr}
 			h := newHarness(t, func(d *Deps) { d.Ownership = owner })
-			h.Prompts.outcome = prompthandler.Outcome{Turn: "turn-1"}
+			h.Prompts.outcome = promptapi.Outcome{Turn: "turn-1"}
 
 			// Act
 			resp, err := h.Unmarked.SubmitPrompt(context.Background(), daemonPrompt())
@@ -98,22 +98,22 @@ func TestAnotherDaemonsPromptWaitsOutAMoveUnderWay(t *testing.T) {
 	refused := fmt.Errorf("submit: %w", bounce.ErrMovedAway)
 	tests := []struct {
 		name        string
-		standing    rollout.Standing
+		standing    deployapi.Standing
 		settleErr   error
 		wantSubmits int
 		wantTaken   bool
 	}{
-		{name: "one undone has it taken here", standing: rollout.StandingOwned, wantSubmits: 2, wantTaken: true},
-		{name: "one that landed sends it on", standing: rollout.StandingTransferringAway, wantSubmits: 1},
-		{name: "one whose end is never seen refuses it", standing: rollout.StandingOwned, settleErr: errors.New("the bound fired"), wantSubmits: 1},
+		{name: "one undone has it taken here", standing: deployapi.StandingOwned, wantSubmits: 2, wantTaken: true},
+		{name: "one that landed sends it on", standing: deployapi.StandingTransferringAway, wantSubmits: 1},
+		{name: "one whose end is never seen refuses it", standing: deployapi.StandingOwned, settleErr: errors.New("the bound fired"), wantSubmits: 1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
 			h.Prompts.err = refused
-			h.Rollout.awaitMoveSettled = func(ids.WorkspaceID) (rollout.Standing, error) {
-				h.Prompts.err, h.Prompts.outcome = nil, prompthandler.Outcome{Turn: "turn-1"}
+			h.Rollout.awaitMoveSettled = func(ids.WorkspaceID) (deployapi.Standing, error) {
+				h.Prompts.err, h.Prompts.outcome = nil, promptapi.Outcome{Turn: "turn-1"}
 				return tt.standing, tt.settleErr
 			}
 
@@ -138,7 +138,7 @@ func TestAnotherDaemonsPromptThatIsNotTakenIsAnswered(t *testing.T) {
 		err      error
 		wantCode connect.Code
 	}{
-		{name: "a typed refusal answers its arm", err: &workspace.Refusal{Arm: workspace.ArmTransferringAway, Reason: "moved"}},
+		{name: "a typed refusal answers its arm", err: &workspaceapi.Refusal{Arm: workspaceapi.ArmTransferringAway, Reason: "moved"}},
 		{name: "a failure is an error", err: errors.New("boom"), wantCode: connect.CodeInternal},
 	}
 	for _, tt := range tests {
@@ -169,7 +169,7 @@ func TestAnotherDaemonsPromptTakesNothingOfTheUsers(t *testing.T) {
 	h := newHarness(t)
 	h.Feed.finals = feedIDs("resp-1-old", "resp-2-new")
 	h.Feed.markdown = map[string]string{"resp-2-new": "prior answer"}
-	h.Prompts.outcome = prompthandler.Outcome{Turn: "turn-1"}
+	h.Prompts.outcome = promptapi.Outcome{Turn: "turn-1"}
 	if _, err := h.Client.SelectFeedRow(context.Background(), connect.NewRequest(boundaryStep(older))); err != nil {
 		t.Fatalf("seed selection: %v", err)
 	}

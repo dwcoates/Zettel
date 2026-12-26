@@ -10,6 +10,7 @@ import (
 
 	"google.golang.org/protobuf/encoding/protojson"
 
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/noticestate"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -21,7 +22,6 @@ import (
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/merge"
-	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/wsm"
 	"zettel/daemon/internal/wsm/wsmtest"
 	"zettel/logging/clock/clocktest"
@@ -91,18 +91,18 @@ type prompts struct {
 	took chan submitted
 }
 
-func (p *prompts) Submit(_ context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, key string, origin conversationv1.PromptOrigin, _ *ids.WorkspaceID, _ promptstate.Delivery, _ *feedid.Ref) (prompthandler.Outcome, error) {
+func (p *prompts) Submit(_ context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, key string, origin conversationv1.PromptOrigin, _ *ids.WorkspaceID, _ promptstate.Delivery, _ *feedid.Ref) (promptapi.Outcome, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.err != nil {
-		return prompthandler.Outcome{}, p.err
+		return promptapi.Outcome{}, p.err
 	}
 	s := submitted{ws: ws, text: said.GetContent().GetBlocks()[0].GetText().GetText(), key: key, origin: origin}
 	p.got = append(p.got, s)
 	if p.took != nil {
 		p.took <- s
 	}
-	return prompthandler.Outcome{Turn: "notice-turn"}, nil
+	return promptapi.Outcome{Turn: "notice-turn"}, nil
 }
 
 func (p *prompts) all() []submitted {
@@ -718,7 +718,7 @@ func TestTellingANotice(t *testing.T) {
 		wantLevel string
 		message   string
 	}{
-		{"a notice already submitted before a restart stands told", func(h *harness) { h.prompts.err = prompthandler.ErrDuplicateSubmission },
+		{"a notice already submitted before a restart stands told", func(h *harness) { h.prompts.err = promptapi.ErrDuplicateSubmission },
 			0, true, "info", "the notice was already submitted before a restart; it stands told"},
 		{"a notice that cannot be submitted stays owed", func(h *harness) { h.prompts.err = errors.New("io") },
 			0, false, "error", "could not submit a gather notice to its caller; it is told at the next event or boot"},

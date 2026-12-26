@@ -7,9 +7,8 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/mergeapi"
 	zettelv1 "zettel/proto/zettel/v1"
-
-	"zettel/daemon/internal/merge"
 )
 
 // productionPauseRequest asks UpdateProductionPause to pause, or (resume) to
@@ -24,19 +23,19 @@ func productionPauseRequest(resume bool) *connect.Request[zettelv1.UpdateProduct
 }
 
 // theProductionScope is theHeldRepository as the orchestrator is asked it.
-var theProductionScope = merge.RepositoryScope{ID: "repo-1", Dir: "/repos/one/.git"}
+var theProductionScope = mergeapi.RepositoryScope{ID: "repo-1", Dir: "/repos/one/.git"}
 
 func TestAProductionPauseAnswersWhatItStoppedAndRestatesTheChip(t *testing.T) {
 	cases := []struct {
 		name   string
-		paused merge.ProductionPaused
+		paused mergeapi.ProductionPaused
 		check  func(*zettelv1.UpdateProductionPauseSuccessPaused) bool
 	}{
-		{name: "a pause that interrupted the lead names it", paused: merge.ProductionPaused{Interrupted: "ws-lead", Dropped: 2},
+		{name: "a pause that interrupted the lead names it", paused: mergeapi.ProductionPaused{Interrupted: "ws-lead", Dropped: 2},
 			check: func(p *zettelv1.UpdateProductionPauseSuccessPaused) bool {
 				return p.GetInterrupted().GetId() == "ws-lead" && p.GetDroppedSpans() == 2
 			}},
-		{name: "a pause that interrupted nothing leaves it unset", paused: merge.ProductionPaused{},
+		{name: "a pause that interrupted nothing leaves it unset", paused: mergeapi.ProductionPaused{},
 			check: func(p *zettelv1.UpdateProductionPauseSuccessPaused) bool {
 				return p.Interrupted == nil && p.GetDroppedSpans() == 0
 			}},
@@ -84,20 +83,20 @@ func TestTheProductionPauseRefusalsAreAnswersAndRestateNothing(t *testing.T) {
 		arm    string
 		got    func(*zettelv1.UpdateProductionPauseError) bool
 	}{
-		{name: "a pause of paused checks", arm: merge.ArmAlreadyPaused,
+		{name: "a pause of paused checks", arm: mergeapi.ArmAlreadyPaused,
 			got: func(e *zettelv1.UpdateProductionPauseError) bool { return e.GetAlreadyPaused() != nil }},
-		{name: "a resume of running checks", resume: true, arm: merge.ArmNotPaused,
+		{name: "a resume of running checks", resume: true, arm: mergeapi.ArmNotPaused,
 			got: func(e *zettelv1.UpdateProductionPauseError) bool { return e.GetNotPaused() != nil }},
-		{name: "an unknown repository", arm: merge.ArmUnknownRepository,
+		{name: "an unknown repository", arm: mergeapi.ArmUnknownRepository,
 			got: func(e *zettelv1.UpdateProductionPauseError) bool { return e.GetUnknownRepository() != nil }},
-		{name: "a repository that checks no production", resume: true, arm: merge.ArmProductionChecksOff,
+		{name: "a repository that checks no production", resume: true, arm: mergeapi.ArmProductionChecksOff,
 			got: func(e *zettelv1.UpdateProductionPauseError) bool { return e.GetChecksOff() != nil }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
-			h.Merge.productionPauseErr = &merge.RefusalError{Arm: tc.arm, Reason: "nothing to change"}
+			h.Merge.productionPauseErr = &mergeapi.RefusalError{Arm: tc.arm, Reason: "nothing to change"}
 
 			// Act
 			resp, err := h.Client.UpdateProductionPause(context.Background(), productionPauseRequest(tc.resume))

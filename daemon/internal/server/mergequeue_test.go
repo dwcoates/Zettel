@@ -12,14 +12,13 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/workspacestate"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/merge"
-	"zettel/daemon/internal/resolve/footer"
 )
 
 // subscribeRequest subscribes the harness workspace, scoped to REPO when it
@@ -30,11 +29,11 @@ func subscribeRequest(repo *workspacev1.RepositoryRef) *connect.Request[zettelv1
 
 // aQueue is a repository's queue with one merge running and one waiting at
 // the front.
-func aQueue() merge.QueueStatus {
-	return merge.QueueStatus{
+func aQueue() mergeapi.QueueStatus {
+	return mergeapi.QueueStatus{
 		Repository: workspacestate.Repository{ID: "repo-1", Dir: "/repo"},
-		Queue: merge.QueueSnapshot{Paused: true, Members: []merge.QueueMember{
-			{Workspace: "ws-merge", Name: "merge", Branch: "agent/merge", Started: true, Step: footer.StepTesting},
+		Queue: mergeapi.QueueSnapshot{Paused: true, Members: []mergeapi.QueueMember{
+			{Workspace: "ws-merge", Name: "merge", Branch: "agent/merge", Started: true, Step: mergeapi.StepTesting},
 			{Workspace: "ws-own", Name: "own", Branch: "agent/own", Front: true},
 		}},
 	}
@@ -43,7 +42,7 @@ func aQueue() merge.QueueStatus {
 func TestGetMergeQueueStatusRendersEachQueue(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.Merge.statuses = []merge.QueueStatus{aQueue()}
+	h.Merge.statuses = []mergeapi.QueueStatus{aQueue()}
 
 	// Act
 	resp, err := h.Client.GetMergeQueueStatus(context.Background(), connect.NewRequest(&zettelv1.GetMergeQueueStatusRequest{}))
@@ -61,7 +60,7 @@ func TestGetMergeQueueStatusRendersEachQueue(t *testing.T) {
 		t.Fatalf("entries = %v, want two", entries)
 	}
 	running, waiting := entries[0], entries[1]
-	if running.GetName() != "merge" || running.GetStage().GetRunning().GetStepDescription() != footer.StepTesting.Words() {
+	if running.GetName() != "merge" || running.GetStage().GetRunning().GetStepDescription() != mergeapi.StepTesting.Words() {
 		t.Errorf("running entry = %v, want the merge at its testing step", running)
 	}
 	if waiting.GetName() != "own" || waiting.GetStage().GetWaiting() == nil || waiting.GetStage().GetWaiting().PassedOver != nil || !waiting.GetPlacedAtFront() {
@@ -75,7 +74,7 @@ func TestGetMergeQueueStatusRendersEachQueue(t *testing.T) {
 func TestAMergeWaitingForAnotherDaemonsWorkspaceSaysSoOnTheWire(t *testing.T) {
 	// Arrange
 	queue := aQueue()
-	queue.Queue.Members[1].Elsewhere = &merge.WaitElsewhere{Workspace: "ws-closed", Name: "old-fix", Daemon: "daemon-1"}
+	queue.Queue.Members[1].Elsewhere = &mergeapi.WaitElsewhere{Workspace: "ws-closed", Name: "old-fix", Daemon: "daemon-1"}
 
 	// Act
 	entries := mergeQueueStatusOf(queue).GetEntries()
@@ -90,14 +89,14 @@ func TestAMergeWaitingForAnotherDaemonsWorkspaceSaysSoOnTheWire(t *testing.T) {
 func TestGetMergeQueueStatusListsEachRepairSlotAfterTheLine(t *testing.T) {
 	cases := []struct {
 		name   string
-		repair merge.QueueRepair
+		repair mergeapi.RepairSlot
 		want   func(*zettelv1.MergeQueueStatusEntryStage) bool
 	}{
-		{name: "the merge holding the fixing-tests slot", repair: merge.RepairFixingTests,
+		{name: "the merge holding the fixing-tests slot", repair: mergeapi.RepairFixingTests,
 			want: func(s *zettelv1.MergeQueueStatusEntryStage) bool { return s.GetFixingTests() != nil }},
-		{name: "the merge holding the resolving-conflicts slot", repair: merge.RepairResolvingConflicts,
+		{name: "the merge holding the resolving-conflicts slot", repair: mergeapi.RepairResolvingConflicts,
 			want: func(s *zettelv1.MergeQueueStatusEntryStage) bool { return s.GetResolvingConflicts() != nil }},
-		{name: "a merge awaiting the fixing-tests slot", repair: merge.RepairAwaitingFixingTests,
+		{name: "a merge awaiting the fixing-tests slot", repair: mergeapi.RepairAwaitingFixingTests,
 			want: func(s *zettelv1.MergeQueueStatusEntryStage) bool {
 				return s.GetAwaitingRepair().GetSlot().GetFixingTests() != nil && s.GetAwaitingRepair().GetPlace() == 1
 			}},
@@ -107,8 +106,8 @@ func TestGetMergeQueueStatusListsEachRepairSlotAfterTheLine(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
 			queue := aQueue()
-			queue.Queue.Remediating = []merge.QueueMember{{Workspace: "ws-fixing", Name: "fixing", Branch: "agent/fixing", Started: true, Repair: tc.repair}}
-			h.Merge.statuses = []merge.QueueStatus{queue}
+			queue.Queue.Remediating = []mergeapi.QueueMember{{Workspace: "ws-fixing", Name: "fixing", Branch: "agent/fixing", Started: true, Repair: tc.repair}}
+			h.Merge.statuses = []mergeapi.QueueStatus{queue}
 
 			// Act
 			resp, err := h.Client.GetMergeQueueStatus(context.Background(), connect.NewRequest(&zettelv1.GetMergeQueueStatusRequest{}))
@@ -130,12 +129,12 @@ func TestGetMergeQueueStatusListsTheHoldersBeforeTheMergesAwaitingInOrder(t *tes
 	// the fixing slot around its holder.
 	h := newHarness(t)
 	queue := aQueue()
-	queue.Queue.Remediating = []merge.QueueMember{
-		{Workspace: "ws-1", Name: "first-awaiting", Repair: merge.RepairAwaitingFixingTests},
-		{Workspace: "ws-2", Name: "holder", Repair: merge.RepairFixingTests},
-		{Workspace: "ws-3", Name: "second-awaiting", Repair: merge.RepairAwaitingFixingTests},
+	queue.Queue.Remediating = []mergeapi.QueueMember{
+		{Workspace: "ws-1", Name: "first-awaiting", Repair: mergeapi.RepairAwaitingFixingTests},
+		{Workspace: "ws-2", Name: "holder", Repair: mergeapi.RepairFixingTests},
+		{Workspace: "ws-3", Name: "second-awaiting", Repair: mergeapi.RepairAwaitingFixingTests},
 	}
-	h.Merge.statuses = []merge.QueueStatus{queue}
+	h.Merge.statuses = []mergeapi.QueueStatus{queue}
 
 	// Act
 	resp, err := h.Client.GetMergeQueueStatus(context.Background(), connect.NewRequest(&zettelv1.GetMergeQueueStatusRequest{}))
@@ -156,7 +155,7 @@ func TestGetMergeQueueStatusListsTheHoldersBeforeTheMergesAwaitingInOrder(t *tes
 func TestGetMergeQueueStatusAnswersAnUnknownRepository(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.Merge.statusErr = &merge.RefusalError{Arm: merge.ArmUnknownRepository, Reason: "no such repository"}
+	h.Merge.statusErr = &mergeapi.RefusalError{Arm: mergeapi.ArmUnknownRepository, Reason: "no such repository"}
 
 	// Act
 	resp, err := h.Client.GetMergeQueueStatus(context.Background(), connect.NewRequest(&zettelv1.GetMergeQueueStatusRequest{
@@ -171,7 +170,7 @@ func TestGetMergeQueueStatusAnswersAnUnknownRepository(t *testing.T) {
 func TestSubscribeMergeQueueReachesTheOrchestrator(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.Merge.statuses = []merge.QueueStatus{aQueue()}
+	h.Merge.statuses = []mergeapi.QueueStatus{aQueue()}
 
 	// Act
 	resp, err := h.Client.SubscribeMergeQueue(context.Background(), subscribeRequest(nil))
@@ -229,10 +228,10 @@ func TestSubscribeMergeQueueRefuses(t *testing.T) {
 		got     func(*zettelv1.SubscribeMergeQueueError) bool
 	}{
 		{name: "a closed subscriber", arrange: func(h *harness) {
-			h.Merge.subscribeErr = &merge.RefusalError{Arm: merge.ArmSubscriberClosed, Reason: "closed"}
+			h.Merge.subscribeErr = &mergeapi.RefusalError{Arm: mergeapi.ArmSubscriberClosed, Reason: "closed"}
 		}, got: func(e *zettelv1.SubscribeMergeQueueError) bool { return e.GetSubscriberFinished() != nil }},
 		{name: "an unknown repository", arrange: func(h *harness) {
-			h.Merge.subscribeErr = &merge.RefusalError{Arm: merge.ArmUnknownRepository, Reason: "none"}
+			h.Merge.subscribeErr = &mergeapi.RefusalError{Arm: mergeapi.ArmUnknownRepository, Reason: "none"}
 		}, got: func(e *zettelv1.SubscribeMergeQueueError) bool { return e.GetUnknownRepository() != nil }},
 	}
 	for _, tt := range tests {
@@ -306,7 +305,7 @@ func TestUnsubscribeMergeQueueAnswersWhetherOneStood(t *testing.T) {
 		unsubbd bool
 	}{
 		{name: "a subscription ended", unsubbd: true},
-		{name: "none held", err: &merge.RefusalError{Arm: merge.ArmNotSubscribed, Reason: "none"}},
+		{name: "none held", err: &mergeapi.RefusalError{Arm: mergeapi.ArmNotSubscribed, Reason: "none"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -351,28 +350,28 @@ func TestMergeQueueStatusOfSaysHowTheQueueAdvances(t *testing.T) {
 	tests := []struct {
 		name        string
 		paused      bool
-		deployCheck *merge.OwedDeployCheck
+		deployCheck *mergeapi.OwedDeployCheck
 		want        string
 	}{
 		{name: "a queue neither paused nor owing a check runs", want: "running"},
 		{name: "a paused queue is paused", paused: true, want: "paused"},
 		{name: "a paused queue owing a check is paused", paused: true, want: "paused",
-			deployCheck: &merge.OwedDeployCheck{Stage: merge.CheckAssessing, Lead: "ws-lead"}},
+			deployCheck: &mergeapi.OwedDeployCheck{Stage: mergeapi.CheckAssessing, Lead: "ws-lead"}},
 		{name: "a repository's first deploy rolls out with no lead", want: "rolling_out: in a row 0",
-			deployCheck: &merge.OwedDeployCheck{Stage: merge.CheckRollingOut}},
+			deployCheck: &mergeapi.OwedDeployCheck{Stage: mergeapi.CheckRollingOut}},
 		{name: "a later deploy rolls out naming the lead", want: "rolling_out ws-lead: in a row 1",
-			deployCheck: &merge.OwedDeployCheck{Stage: merge.CheckRollingOut, Lead: "ws-lead", InARow: 1}},
+			deployCheck: &mergeapi.OwedDeployCheck{Stage: mergeapi.CheckRollingOut, Lead: "ws-lead", InARow: 1}},
 		{name: "an assessed deploy names the lead", want: "assessing ws-lead: in a row 0",
-			deployCheck: &merge.OwedDeployCheck{Stage: merge.CheckAssessing, Lead: "ws-lead"}},
+			deployCheck: &mergeapi.OwedDeployCheck{Stage: mergeapi.CheckAssessing, Lead: "ws-lead"}},
 		{name: "a fixed deploy names the lead", want: "fixing ws-lead: in a row 2",
-			deployCheck: &merge.OwedDeployCheck{Stage: merge.CheckFixing, Lead: "ws-lead", InARow: 2}},
+			deployCheck: &mergeapi.OwedDeployCheck{Stage: mergeapi.CheckFixing, Lead: "ws-lead", InARow: 2}},
 		{name: "an escalated deploy names the lead", want: "escalated ws-lead: in a row 1",
-			deployCheck: &merge.OwedDeployCheck{Stage: merge.CheckEscalated, Lead: "ws-lead", InARow: 1}},
+			deployCheck: &mergeapi.OwedDeployCheck{Stage: mergeapi.CheckEscalated, Lead: "ws-lead", InARow: 1}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			status := merge.QueueStatus{Repository: workspacestate.Repository{ID: "r1", Dir: "/r"}, DeployCheck: tt.deployCheck}
+			status := mergeapi.QueueStatus{Repository: workspacestate.Repository{ID: "r1", Dir: "/r"}, DeployCheck: tt.deployCheck}
 			status.Queue.Paused = tt.paused
 
 			// Act
@@ -411,12 +410,12 @@ func TestGetMergeQueueStatusCountsTheQueueFromItsEntries(t *testing.T) {
 	// queue.
 	h := newHarness(t)
 	queue := aQueue()
-	queue.Queue.Remediating = []merge.QueueMember{
-		{Workspace: "ws-2", Name: "holder", Repair: merge.RepairFixingTests},
-		{Workspace: "ws-3", Name: "awaiting", Repair: merge.RepairAwaitingFixingTests},
+	queue.Queue.Remediating = []mergeapi.QueueMember{
+		{Workspace: "ws-2", Name: "holder", Repair: mergeapi.RepairFixingTests},
+		{Workspace: "ws-3", Name: "awaiting", Repair: mergeapi.RepairAwaitingFixingTests},
 	}
-	queue.OffQueue = []merge.OffQueueMember{{Workspace: "ws-off", Name: "off", Branch: "agent/off", Cause: string(merge.CauseUserDrop), LeftAt: time.Unix(100, 0)}}
-	h.Merge.statuses = []merge.QueueStatus{queue}
+	queue.OffQueue = []mergeapi.OffQueueMember{{Workspace: "ws-off", Name: "off", Branch: "agent/off", Cause: string(mergeapi.CauseUserDrop), LeftAt: time.Unix(100, 0)}}
+	h.Merge.statuses = []mergeapi.QueueStatus{queue}
 
 	// Act
 	resp, err := h.Client.GetMergeQueueStatus(context.Background(), connect.NewRequest(&zettelv1.GetMergeQueueStatusRequest{}))
@@ -437,16 +436,16 @@ func TestGetMergeQueueStatusCountsTheQueueFromItsEntries(t *testing.T) {
 
 func TestMergeQueueStatusOfListsTheMergeStillDeployingFirst(t *testing.T) {
 	// Arrange
-	status := merge.QueueStatus{Repository: workspacestate.Repository{ID: "r1", Dir: "/r"},
-		Deploying: &merge.QueueMember{Workspace: "ws-landed", Name: "landed", Branch: "agent/landed", Started: true, Step: footer.StepDeploying}}
-	status.Queue.Members = []merge.QueueMember{{Workspace: "ws-next", Name: "next", Branch: "agent/next"}}
+	status := mergeapi.QueueStatus{Repository: workspacestate.Repository{ID: "r1", Dir: "/r"},
+		Deploying: &mergeapi.QueueMember{Workspace: "ws-landed", Name: "landed", Branch: "agent/landed", Started: true, Step: mergeapi.StepDeploying}}
+	status.Queue.Members = []mergeapi.QueueMember{{Workspace: "ws-next", Name: "next", Branch: "agent/next"}}
 
 	// Act
 	got := mergeQueueStatusOf(status)
 
 	// Assert
 	entries := got.GetEntries()
-	if len(entries) != 2 || entries[0].GetWorkspace().GetId() != "ws-landed" || entries[0].GetStage().GetRunning().GetStepDescription() != footer.StepDeploying.Words() {
+	if len(entries) != 2 || entries[0].GetWorkspace().GetId() != "ws-landed" || entries[0].GetStage().GetRunning().GetStepDescription() != mergeapi.StepDeploying.Words() {
 		t.Fatalf("entries = %v, want the landed merge first, running its deploying step", entries)
 	}
 	if entries[1].GetWorkspace().GetId() != "ws-next" || entries[1].GetStage().GetWaiting() == nil {
@@ -473,38 +472,38 @@ func TestMergeQueueStatusOfSaysWhatTheQueueDoesToAnEnteringContext(t *testing.T)
 
 func TestMergeQueueStatusOfSaysWhereTheBatchStands(t *testing.T) {
 	asked := time.UnixMilli(1700000000000)
-	batch := func(stage merge.BatchStage) *merge.BatchStatus {
-		return &merge.BatchStatus{Merges: []string{"a", "b"}, Why: "one subsystem", Stage: stage, Resolving: "b", Landed: "abc"}
+	batch := func(stage mergeapi.BatchStage) *mergeapi.BatchStatus {
+		return &mergeapi.BatchStatus{Merges: []string{"a", "b"}, Why: "one subsystem", Stage: stage, Resolving: "b", Landed: "abc"}
 	}
 	tests := []struct {
 		name   string
-		status merge.BatchingStatus
+		status mergeapi.BatchingStatus
 		want   *zettelv1.MergeQueueStatusBatching
 	}{
 		{name: "off", want: &zettelv1.MergeQueueStatusBatching{Mode: &zettelv1.MergeQueueStatusBatching_Off{Off: &zettelv1.MergeQueueStatusBatchingOff{}}}},
-		{name: "idle", status: merge.BatchingStatus{On: true}, want: batchingOn(&zettelv1.MergeQueueStatusBatchingOn{
+		{name: "idle", status: mergeapi.BatchingStatus{On: true}, want: batchingOn(&zettelv1.MergeQueueStatusBatchingOn{
 			Stage: &zettelv1.MergeQueueStatusBatchingOn_Idle{Idle: &zettelv1.MergeQueueStatusBatchingIdle{}}})},
-		{name: "choosing", status: merge.BatchingStatus{On: true, AskedAt: asked}, want: batchingOn(&zettelv1.MergeQueueStatusBatchingOn{
+		{name: "choosing", status: mergeapi.BatchingStatus{On: true, AskedAt: asked}, want: batchingOn(&zettelv1.MergeQueueStatusBatchingOn{
 			Stage: &zettelv1.MergeQueueStatusBatchingOn_Choosing{Choosing: &zettelv1.MergeQueueStatusBatchingChoosing{AskedAtMs: 1700000000000}}})},
-		{name: "waiting for a choice asked for twice", status: merge.BatchingStatus{On: true, AskedAt: asked, Unanswered: true}, want: batchingOn(&zettelv1.MergeQueueStatusBatchingOn{
+		{name: "waiting for a choice asked for twice", status: mergeapi.BatchingStatus{On: true, AskedAt: asked, Unanswered: true}, want: batchingOn(&zettelv1.MergeQueueStatusBatchingOn{
 			Stage: &zettelv1.MergeQueueStatusBatchingOn_Choosing{Choosing: &zettelv1.MergeQueueStatusBatchingChoosing{AskedAtMs: 1700000000000, Unanswered: true}}})},
-		{name: "one repaired while the lead chooses the next", status: merge.BatchingStatus{On: true, AskedAt: asked, Repairing: []merge.BatchStatus{{Merges: []string{"c"}, Why: "alone", Mediator: "c-fixes", Stage: merge.BatchFixingTests}}},
+		{name: "one repaired while the lead chooses the next", status: mergeapi.BatchingStatus{On: true, AskedAt: asked, Repairing: []mergeapi.BatchStatus{{Merges: []string{"c"}, Why: "alone", Mediator: "c-fixes", Stage: mergeapi.BatchStageFixingTests}}},
 			want: batchingOn(&zettelv1.MergeQueueStatusBatchingOn{
 				Stage: &zettelv1.MergeQueueStatusBatchingOn_Choosing{Choosing: &zettelv1.MergeQueueStatusBatchingChoosing{AskedAtMs: 1700000000000}},
 				Repairing: []*zettelv1.MergeQueueStatusBatch{{Merges: []string{"c"}, Why: "alone", Mediator: "c-fixes",
 					Stage: &zettelv1.MergeQueueStatusBatch_FixingTests{FixingTests: &zettelv1.MergeQueueStatusBatchFixingTests{}}}}})},
-		{name: "one waiting while the lead chooses the next", status: merge.BatchingStatus{On: true, AskedAt: asked, Repairing: []merge.BatchStatus{{Merges: []string{"c"}, Why: "alone", Stage: merge.BatchWaiting}}},
+		{name: "one waiting while the lead chooses the next", status: mergeapi.BatchingStatus{On: true, AskedAt: asked, Repairing: []mergeapi.BatchStatus{{Merges: []string{"c"}, Why: "alone", Stage: mergeapi.BatchStageWaiting}}},
 			want: batchingOn(&zettelv1.MergeQueueStatusBatchingOn{
 				Stage: &zettelv1.MergeQueueStatusBatchingOn_Choosing{Choosing: &zettelv1.MergeQueueStatusBatchingChoosing{AskedAtMs: 1700000000000}},
 				Repairing: []*zettelv1.MergeQueueStatusBatch{{Merges: []string{"c"}, Why: "alone",
 					Stage: &zettelv1.MergeQueueStatusBatch_Waiting{Waiting: &zettelv1.MergeQueueStatusBatchWaiting{}}}}})},
-		{name: "testing", status: merge.BatchingStatus{On: true, Batch: batch(merge.BatchTesting)}, want: batchAt(&zettelv1.MergeQueueStatusBatch{
+		{name: "testing", status: mergeapi.BatchingStatus{On: true, Batch: batch(mergeapi.BatchStageTesting)}, want: batchAt(&zettelv1.MergeQueueStatusBatch{
 			Stage: &zettelv1.MergeQueueStatusBatch_Testing{Testing: &zettelv1.MergeQueueStatusBatchTesting{}}})},
-		{name: "resolving a conflict", status: merge.BatchingStatus{On: true, Batch: batch(merge.BatchResolvingConflicts)}, want: batchAt(&zettelv1.MergeQueueStatusBatch{
+		{name: "resolving a conflict", status: mergeapi.BatchingStatus{On: true, Batch: batch(mergeapi.BatchStageResolvingConflicts)}, want: batchAt(&zettelv1.MergeQueueStatusBatch{
 			Stage: &zettelv1.MergeQueueStatusBatch_ResolvingConflicts{ResolvingConflicts: &zettelv1.MergeQueueStatusBatchResolvingConflicts{Merge: "b"}}})},
-		{name: "fixing tests", status: merge.BatchingStatus{On: true, Batch: batch(merge.BatchFixingTests)}, want: batchAt(&zettelv1.MergeQueueStatusBatch{
+		{name: "fixing tests", status: mergeapi.BatchingStatus{On: true, Batch: batch(mergeapi.BatchStageFixingTests)}, want: batchAt(&zettelv1.MergeQueueStatusBatch{
 			Stage: &zettelv1.MergeQueueStatusBatch_FixingTests{FixingTests: &zettelv1.MergeQueueStatusBatchFixingTests{}}})},
-		{name: "landed", status: merge.BatchingStatus{On: true, Batch: batch(merge.BatchLanded)}, want: batchAt(&zettelv1.MergeQueueStatusBatch{
+		{name: "landed", status: mergeapi.BatchingStatus{On: true, Batch: batch(mergeapi.BatchStageLanded)}, want: batchAt(&zettelv1.MergeQueueStatusBatch{
 			Stage: &zettelv1.MergeQueueStatusBatch_Landed{Landed: &zettelv1.MergeQueueStatusBatchLanded{Head: "abc"}}})},
 	}
 	for _, tt := range tests {

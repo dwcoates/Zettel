@@ -8,15 +8,14 @@ import (
 
 	"connectrpc.com/connect"
 
-	"zettel/daemon/internal/promptqueue"
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/workspaceapi"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/prompthandler"
-	"zettel/daemon/internal/workspace"
 )
 
 const opSetWorkspaceModel = "daemon.server.set_workspace_model"
@@ -82,9 +81,9 @@ func (s *server) SetWorkspaceModel(
 	log = log.With(dlog.Context{"turn": string(turn)})
 
 	closed, err := s.compactionEnd(ctx, subject.Record.ID, turn)
-	if errors.Is(err, workspace.ErrTurnMovedAway) {
+	if errors.Is(err, workspaceapi.ErrTurnMovedAway) {
 		return answer(resp, s.refuse(log, opSetWorkspaceModel, resp, s.fill(refusal{
-			Arm:    workspace.ArmTransferringAway,
+			Arm:    workspaceapi.ArmTransferringAway,
 			Reason: "the workspace was handed to a successor daemon while its compaction ran; the model is set there once it ends",
 			Info:   true,
 		})))
@@ -112,11 +111,11 @@ func (s *server) SetWorkspaceModel(
 // submitModelCompaction submits the compaction a model change under KEY is made
 // behind and answers its turn. A REPEATED REQUEST ANSWERS THE TURN IT ALREADY
 // HAS: the key's earlier submission stands, so nothing is submitted. The
-// submission is marked as a re-drive (promptqueue.WithRedrive), since a
+// submission is marked as a re-drive (promptapi.WithRedrive), since a
 // duplicate is what a repeat after a handover expects.
 func (s *server) submitModelCompaction(ctx context.Context, subject resolved, key string) (turn ids.TurnID, refused error, err error) {
-	outcome, refused, err := s.submitCompaction(promptqueue.WithRedrive(ctx), subject, nil, func(string) (string, error) { return key, nil })
-	var duplicate *prompthandler.DuplicateSubmission
+	outcome, refused, err := s.submitCompaction(promptapi.WithRedrive(ctx), subject, nil, func(string) (string, error) { return key, nil })
+	var duplicate *promptapi.DuplicateSubmission
 	if errors.As(refused, &duplicate) {
 		return duplicate.Turn, nil, nil
 	}
@@ -171,7 +170,7 @@ func (s *server) checkCatalogModel(ctx context.Context, record workspacestate.Wo
 	if slices.Contains(names, model) {
 		return nil, nil
 	}
-	return &refusal{Arm: workspace.ArmModelNotInCatalog, Info: true,
+	return &refusal{Arm: workspaceapi.ArmModelNotInCatalog, Info: true,
 		Reason: fmt.Sprintf("the model %q is not in the catalog of login %q %v", model, catalog.ConfigDir, names),
 		Fields: map[string]any{"model": model, "config_dir": catalog.ConfigDir, "options": names}}, nil
 }

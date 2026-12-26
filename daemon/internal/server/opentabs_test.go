@@ -10,11 +10,11 @@ import (
 
 	"zettel/daemon/internal/state/visibilitystate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/workspaceapi"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/workspace"
 )
 
 // openBound is how long a test waits on one open's next frame: a small
@@ -120,7 +120,7 @@ func TestOpenTabsRefusesAWorkspaceItWillNotOpen(t *testing.T) {
 		{
 			name: "a workspace handed to a successor",
 			arrange: func(h *harness) *workspacev1.WorkspaceRef {
-				h.Ownership.standing = workspace.StandingTransferringAway
+				h.Ownership.standing = workspaceapi.StandingTransferringAway
 				return ref()
 			},
 			want: func(r *zettelv1.OpenTabsOpenedRefused) bool {
@@ -130,7 +130,7 @@ func TestOpenTabsRefusesAWorkspaceItWillNotOpen(t *testing.T) {
 		{
 			name: "a workspace not yet adopted",
 			arrange: func(h *harness) *workspacev1.WorkspaceRef {
-				h.Ownership.standing = workspace.StandingNotYetAdopted
+				h.Ownership.standing = workspaceapi.StandingNotYetAdopted
 				return ref()
 			},
 			want: func(r *zettelv1.OpenTabsOpenedRefused) bool { return r.GetNotYetAdopted() != nil },
@@ -425,7 +425,7 @@ func TestOpenTabsOpensAWorkspaceAnOlderDaemonServesThere(t *testing.T) {
 	// Arrange: the shared address both daemons are reached at.
 	older := newHarness(t)
 	newest := newHarness(t, func(d *Deps) {
-		d.Ownership = &fakeOwnership{standing: workspace.StandingNotYetAdopted}
+		d.Ownership = &fakeOwnership{standing: workspaceapi.StandingNotYetAdopted}
 		d.SharedAddress = func() string { return "127.0.0.1:7000" }
 		d.ServingElsewhere = func(context.Context, ids.WorkspaceID) (string, bool, error) { return hostOf(t, older), true, nil }
 	})
@@ -461,7 +461,7 @@ func TestOpenTabsNamesNoDaemonForAWorkspaceNoneServes(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t, func(d *Deps) {
-				d.Ownership = &fakeOwnership{standing: workspace.StandingNotYetAdopted}
+				d.Ownership = &fakeOwnership{standing: workspaceapi.StandingNotYetAdopted}
 				d.SharedAddress = func() string { return "127.0.0.1:7000" }
 				d.ServingElsewhere = tc.serving
 			})
@@ -490,7 +490,7 @@ func TestOpenTabsNamesNoDaemonForAWorkspaceNoneServes(t *testing.T) {
 func TestOpenTabsEndsWithTheErrorWhenTheServingRowCannotBeRead(t *testing.T) {
 	// Arrange
 	h := newHarness(t, func(d *Deps) {
-		d.Ownership = &fakeOwnership{standing: workspace.StandingNotYetAdopted}
+		d.Ownership = &fakeOwnership{standing: workspaceapi.StandingNotYetAdopted}
 		d.ServingElsewhere = func(context.Context, ids.WorkspaceID) (string, bool, error) { return "", false, errors.New("locked") }
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), openBound)

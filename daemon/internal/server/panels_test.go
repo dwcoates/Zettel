@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
@@ -17,7 +18,7 @@ import (
 type panelTopbar struct {
 	topbar.Resolver
 	panel     *frontendv1.ContextPanelView
-	facts     topbar.StatusFacts
+	facts     viewapi.StatusFacts
 	factsHeld bool
 	mcp       *frontendv1.McpPanelView
 }
@@ -33,7 +34,7 @@ func (p *panelTopbar) ContextPanel(ids.WorkspaceID) (*frontendv1.ContextPanelVie
 	return p.panel, p.panel != nil
 }
 
-func (p *panelTopbar) StatusFacts(ids.WorkspaceID) (topbar.StatusFacts, bool) {
+func (p *panelTopbar) StatusFacts(ids.WorkspaceID) (viewapi.StatusFacts, bool) {
 	return p.facts, p.factsHeld
 }
 
@@ -61,7 +62,7 @@ func TestPanelsAnswersTheStatusPanel(t *testing.T) {
 	// Arrange.
 	source := Panels(&panelTopbar{
 		factsHeld: true,
-		facts: topbar.StatusFacts{
+		facts: viewapi.StatusFacts{
 			Account: "someone@example.com", Model: "opus", PermissionMode: "default",
 		},
 	}, stamp("abc123"), dlog.Nowhere())
@@ -97,7 +98,7 @@ func TestStatusPanelOmitsARowTheSessionHasNotStated(t *testing.T) {
 	// Arrange: a logged-out config root states no account.
 	source := Panels(&panelTopbar{
 		factsHeld: true,
-		facts:     topbar.StatusFacts{Model: "opus", PermissionMode: "plan"},
+		facts:     viewapi.StatusFacts{Model: "opus", PermissionMode: "plan"},
 	}, stamp("abc123"), dlog.Nowhere())
 
 	// Act.
@@ -189,7 +190,7 @@ func TestStatusPanelOmitsTheVersionRowWhenNoStampWasWritten(t *testing.T) {
 	// Arrange.
 	source := Panels(&panelTopbar{
 		factsHeld: true,
-		facts:     topbar.StatusFacts{Model: "opus", PermissionMode: "plan"},
+		facts:     viewapi.StatusFacts{Model: "opus", PermissionMode: "plan"},
 	}, stamp(""), dlog.Nowhere())
 
 	// Act.

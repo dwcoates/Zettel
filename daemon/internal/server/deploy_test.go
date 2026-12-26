@@ -12,12 +12,11 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/deployapi"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/bounce"
-	"zettel/daemon/internal/deploy"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/rollout"
 )
 
 func TestDeployPassesTheForceThrough(t *testing.T) {
@@ -50,25 +49,25 @@ func TestDeployPassesTheForceThrough(t *testing.T) {
 func TestDeployAnswersEveryDecision(t *testing.T) {
 	tests := []struct {
 		name    string
-		outcome deploy.Outcome
+		outcome deployapi.Outcome
 		check   func(*zettelv1.DeployComponentOutcome) bool
 	}{
 		{
 			name:    "up to date",
-			outcome: deploy.Outcome{Component: deploy.ComponentStore, Build: "b", Kind: deploy.UpToDate},
+			outcome: deployapi.Outcome{Component: deployapi.ComponentStore, Build: "b", Kind: deployapi.UpToDate},
 			check: func(o *zettelv1.DeployComponentOutcome) bool {
 				return o.GetUpToDate() != nil && o.GetComponent() == zettelv1.DeployComponent_DEPLOY_COMPONENT_STORE && o.GetBuild() == "b"
 			},
 		},
 		{
 			name:    "restarted",
-			outcome: deploy.Outcome{Component: deploy.ComponentSidecar, Build: "b", Kind: deploy.Restarted},
+			outcome: deployapi.Outcome{Component: deployapi.ComponentSidecar, Build: "b", Kind: deployapi.Restarted},
 			check:   func(o *zettelv1.DeployComponentOutcome) bool { return o.GetRestarted() != nil },
 		},
 		{
 			name: "handing over",
-			outcome: deploy.Outcome{Component: deploy.ComponentDaemon, Build: "b", Kind: deploy.HandingOver,
-				Handover: rollout.HandoverAcceptance{Workspaces: 3, Busy: 1, Forced: true}},
+			outcome: deployapi.Outcome{Component: deployapi.ComponentDaemon, Build: "b", Kind: deployapi.HandingOver,
+				Handover: deployapi.HandoverAcceptance{Workspaces: 3, Busy: 1, Forced: true}},
 			check: func(o *zettelv1.DeployComponentOutcome) bool {
 				h := o.GetHandingOver()
 				return h.GetWorkspaces() == 3 && h.GetBusy() == 1 && h.GetForced()
@@ -76,7 +75,7 @@ func TestDeployAnswersEveryDecision(t *testing.T) {
 		},
 		{
 			name: "shims bouncing now and registered",
-			outcome: deploy.Outcome{Component: deploy.ComponentShim, Build: "b", Kind: deploy.ShimsBouncing, Shims: []deploy.ShimBounce{
+			outcome: deployapi.Outcome{Component: deployapi.ComponentShim, Build: "b", Kind: deployapi.ShimsBouncing, Shims: []deployapi.ShimBounce{
 				{Workspace: "ws-now", Decision: bounce.Decision{Now: true, Forced: true}},
 				{Workspace: "ws-later", Decision: bounce.Decision{TurnInFlight: true, DetachedWork: 2}},
 			}},
@@ -88,9 +87,9 @@ func TestDeployAnswersEveryDecision(t *testing.T) {
 		},
 		{
 			name: "restarting across a layout change",
-			outcome: deploy.Outcome{Component: deploy.ComponentDaemon, Build: "b", Kind: deploy.RestartingAcrossLayout,
-				Handover: rollout.HandoverAcceptance{Workspaces: 4, Busy: 2, Forced: true},
-				Layouts:  deploy.LayoutChange{Running: 7, Fresh: 8}},
+			outcome: deployapi.Outcome{Component: deployapi.ComponentDaemon, Build: "b", Kind: deployapi.RestartingAcrossLayout,
+				Handover: deployapi.HandoverAcceptance{Workspaces: 4, Busy: 2, Forced: true},
+				Layouts:  deployapi.LayoutChange{Running: 7, Fresh: 8}},
 			check: func(o *zettelv1.DeployComponentOutcome) bool {
 				r := o.GetRestarting()
 				return r.GetRunningStateLayout() == 7 && r.GetFreshStateLayout() == 8 &&
@@ -99,17 +98,17 @@ func TestDeployAnswersEveryDecision(t *testing.T) {
 		},
 		{
 			name:    "reload pushed",
-			outcome: deploy.Outcome{Component: deploy.ComponentElisp, Build: "b", Kind: deploy.ReloadPushed, Recipients: 2},
+			outcome: deployapi.Outcome{Component: deployapi.ComponentElisp, Build: "b", Kind: deployapi.ReloadPushed, Recipients: 2},
 			check:   func(o *zettelv1.DeployComponentOutcome) bool { return o.GetReloadPushed().GetRecipients() == 2 },
 		},
 		{
 			name:    "deferred to the successor",
-			outcome: deploy.Outcome{Component: deploy.ComponentWebapp, Build: "b", Kind: deploy.DeferredToSuccessor},
+			outcome: deployapi.Outcome{Component: deployapi.ComponentWebapp, Build: "b", Kind: deployapi.DeferredToSuccessor},
 			check:   func(o *zettelv1.DeployComponentOutcome) bool { return o.GetDeferredToSuccessor() != nil },
 		},
 		{
 			name:    "no editor connected",
-			outcome: deploy.Outcome{Component: deploy.ComponentElisp, Build: "b", Kind: deploy.NoEditor},
+			outcome: deployapi.Outcome{Component: deployapi.ComponentElisp, Build: "b", Kind: deployapi.NoEditor},
 			check:   func(o *zettelv1.DeployComponentOutcome) bool { return o.GetNoEditor() != nil && o.GetBuild() == "b" },
 		},
 	}
@@ -117,7 +116,7 @@ func TestDeployAnswersEveryDecision(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
-			h.Deployer.result = deploy.Result{Outcomes: []deploy.Outcome{tc.outcome}}
+			h.Deployer.result = deployapi.Result{Outcomes: []deployapi.Outcome{tc.outcome}}
 
 			// Act
 			resp, err := h.Client.Deploy(context.Background(), connect.NewRequest(&zettelv1.DeployRequest{}))
@@ -142,7 +141,7 @@ func TestDeployAnswersEveryRefusalAsItsArm(t *testing.T) {
 	}{
 		{
 			name: "a build failure",
-			err:  &deploy.BuildFailed{Step: "webapp", Detail: "tsc failed", Log: "/l"},
+			err:  &deployapi.BuildFailed{Step: "webapp", Detail: "tsc failed", Log: "/l"},
 			check: func(e *zettelv1.DeployError) bool {
 				b := e.GetBuildFailed()
 				return b.GetStep() == "webapp" && b.GetDetail() == "tsc failed" && b.GetLog() == "/l"
@@ -150,12 +149,12 @@ func TestDeployAnswersEveryRefusalAsItsArm(t *testing.T) {
 		},
 		{
 			name:  "a deploy already running",
-			err:   deploy.ErrAlreadyDeploying,
+			err:   deployapi.ErrAlreadyDeploying,
 			check: func(e *zettelv1.DeployError) bool { return e.GetAlreadyDeploying() != nil },
 		},
 		{
 			name: "a handover in flight",
-			err:  &rollout.ErrAlreadyRollingOut{WaitingOn: []ids.WorkspaceID{"ws-busy"}},
+			err:  &deployapi.ErrAlreadyRollingOut{WaitingOn: []ids.WorkspaceID{"ws-busy"}},
 			check: func(e *zettelv1.DeployError) bool {
 				w := e.GetAlreadyRollingOut().GetWaitingOn()
 				return len(w) == 1 && w[0] == "ws-busy"
@@ -163,12 +162,12 @@ func TestDeployAnswersEveryRefusalAsItsArm(t *testing.T) {
 		},
 		{
 			name:  "a successor still joining",
-			err:   rollout.ErrJoining,
+			err:   deployapi.ErrJoining,
 			check: func(e *zettelv1.DeployError) bool { return e.GetJoining() != nil },
 		},
 		{
 			name: "a service that did not come back",
-			err:  &deploy.ServiceRestartFailed{Component: deploy.ComponentStore, Detail: "died"},
+			err:  &deployapi.ServiceRestartFailed{Component: deployapi.ComponentStore, Detail: "died"},
 			check: func(e *zettelv1.DeployError) bool {
 				s := e.GetServiceRestartFailed()
 				return s.GetComponent() == zettelv1.DeployComponent_DEPLOY_COMPONENT_STORE && s.GetDetail() == "died"
@@ -176,7 +175,7 @@ func TestDeployAnswersEveryRefusalAsItsArm(t *testing.T) {
 		},
 		{
 			name: "an install that failed",
-			err:  &deploy.InstallFailed{Component: deploy.ComponentShim, Detail: "rename failed"},
+			err:  &deployapi.InstallFailed{Component: deployapi.ComponentShim, Detail: "rename failed"},
 			check: func(e *zettelv1.DeployError) bool {
 				return e.GetInstallFailed().GetComponent() == zettelv1.DeployComponent_DEPLOY_COMPONENT_SHIM
 			},
@@ -233,25 +232,25 @@ func TestDeployAnswersAnUntypedFailureAsAFailure(t *testing.T) {
 func TestDeployRefusesADecisionTheContractDoesNotName(t *testing.T) {
 	tests := []struct {
 		name    string
-		outcome deploy.Outcome
+		outcome deployapi.Outcome
 		cause   string
 	}{
-		{name: "a component", outcome: deploy.Outcome{Component: "lint", Kind: deploy.UpToDate}, cause: "a component the contract does not name"},
-		{name: "a decision", outcome: deploy.Outcome{Component: deploy.ComponentShim, Kind: "vanished"}, cause: "a decision the contract does not name"},
+		{name: "a component", outcome: deployapi.Outcome{Component: "lint", Kind: deployapi.UpToDate}, cause: "a component the contract does not name"},
+		{name: "a decision", outcome: deployapi.Outcome{Component: deployapi.ComponentShim, Kind: "vanished"}, cause: "a decision the contract does not name"},
 		// DeployRestarting's two layouts always differ: that difference is why
 		// the outcome is a restart. A decision without one is refused loudly
 		// rather than answered with layouts that say nothing changed.
-		{name: "a layout restart with equal layouts", outcome: deploy.Outcome{Component: deploy.ComponentDaemon, Kind: deploy.RestartingAcrossLayout,
-			Layouts: deploy.LayoutChange{Running: 3, Fresh: 3}}, cause: "a layout restart the contract cannot state"},
-		{name: "a layout restart with a negative layout", outcome: deploy.Outcome{Component: deploy.ComponentDaemon, Kind: deploy.RestartingAcrossLayout,
-			Layouts: deploy.LayoutChange{Running: -1, Fresh: 3}}, cause: "a layout restart the contract cannot state"},
+		{name: "a layout restart with equal layouts", outcome: deployapi.Outcome{Component: deployapi.ComponentDaemon, Kind: deployapi.RestartingAcrossLayout,
+			Layouts: deployapi.LayoutChange{Running: 3, Fresh: 3}}, cause: "a layout restart the contract cannot state"},
+		{name: "a layout restart with a negative layout", outcome: deployapi.Outcome{Component: deployapi.ComponentDaemon, Kind: deployapi.RestartingAcrossLayout,
+			Layouts: deployapi.LayoutChange{Running: -1, Fresh: 3}}, cause: "a layout restart the contract cannot state"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
 			log := &recordingLogger{}
 			h := newHarness(t, func(d *Deps) { d.Log = &fakeSurfaces{global: log} })
-			h.Deployer.result = deploy.Result{Outcomes: []deploy.Outcome{tc.outcome}}
+			h.Deployer.result = deployapi.Result{Outcomes: []deployapi.Outcome{tc.outcome}}
 
 			// Act
 			_, err := h.Client.Deploy(context.Background(), connect.NewRequest(&zettelv1.DeployRequest{}))
@@ -600,13 +599,13 @@ func TestTheEdgesThatCanReloadTheWebviewHostReconcileIt(t *testing.T) {
 			if err != nil || !stream.Receive() {
 				t.Fatalf("the host's page stream did not attach: %v", err)
 			}
-		}, want: []string{deploy.WebhostEdgeHostAttached}},
+		}, want: []string{deployapi.WebhostEdgeHostAttached}},
 		{name: "a workspace page's stream attaching", open: func(t *testing.T, h *harness, ctx context.Context) {
 			attachPageStream(t, h, ctx, "page-1")
 		}},
 		{name: "an Emacs's daemon stream attaching", open: func(t *testing.T, h *harness, ctx context.Context) {
 			openDaemonStream(t, h, ctx, emacsDaemonRequest)
-		}, want: []string{deploy.WebhostEdgeEmacsAttached}},
+		}, want: []string{deployapi.WebhostEdgeEmacsAttached}},
 		{name: "a webview's daemon stream attaching", open: func(t *testing.T, h *harness, ctx context.Context) {
 			openDaemonStream(t, h, ctx, &zettelv1.WatchDaemonRequest{Client: &zettelv1.WatchDaemonRequest_Webview{Webview: &zettelv1.WatchDaemonWebview{}}})
 		}},

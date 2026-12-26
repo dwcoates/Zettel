@@ -13,14 +13,14 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/deployapi"
+	"zettel/daemon/internal/workspaceapi"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 	"zettel/proto/zettel/v1/zettelv1connect"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/rollout"
-	"zettel/daemon/internal/workspace"
 )
 
 // The records one telling ends on, and the one it follows a move with.
@@ -76,8 +76,8 @@ func newLinkDaemons(t *testing.T) *linkDaemons {
 }
 
 // stands sets this daemon's standing toward ws-2.
-func (d *linkDaemons) stands(standing rollout.Standing) {
-	d.here.Rollout.standings = map[ids.WorkspaceID]rollout.Standing{"ws-2": standing}
+func (d *linkDaemons) stands(standing deployapi.Standing) {
+	d.here.Rollout.standings = map[ids.WorkspaceID]deployapi.Standing{"ws-2": standing}
 }
 
 // click follows a link of ws-2's page to the harness's own workspace.
@@ -111,31 +111,31 @@ func TestAFollowedLinkIsToldToTheDaemonThatServesItsWorkspace(t *testing.T) {
 	}{
 		{name: "served here", wantHere: 1, arrange: func(*testing.T, *linkDaemons) {}},
 		{name: "served by the older daemon", wantThere: 1, arrange: func(t *testing.T, d *linkDaemons) {
-			d.stands(rollout.StandingNotYetAdopted)
+			d.stands(deployapi.StandingNotYetAdopted)
 			d.rows = []string{hostOf(t, d.there)}
 		}},
 		{name: "handed on to the newer daemon", wantThere: 1, arrange: func(t *testing.T, d *linkDaemons) {
-			d.stands(rollout.StandingTransferringAway)
+			d.stands(deployapi.StandingTransferringAway)
 			d.here.Rollout.successor = hostOf(t, d.there)
 		}},
 		{name: "being adopted here", wantHere: 1, arrange: func(_ *testing.T, d *linkDaemons) {
-			d.stands(rollout.StandingNotYetAdopted)
+			d.stands(deployapi.StandingNotYetAdopted)
 		}},
 		{name: "moved here while the older daemon was asked", wantHere: 1, wantMoves: 1, arrange: func(t *testing.T, d *linkDaemons) {
-			d.stands(rollout.StandingNotYetAdopted)
+			d.stands(deployapi.StandingNotYetAdopted)
 			d.rows = []string{hostOf(t, d.there), ""}
-			d.there.Server.(*server).deps.Ownership = standingOf{"ws-2": workspace.StandingTransferringAway}
+			d.there.Server.(*server).deps.Ownership = standingOf{"ws-2": workspaceapi.StandingTransferringAway}
 		}},
 		{name: "moved on while it was being recorded here", wantHere: 1, wantThere: 1, wantMoves: 1, arrange: func(t *testing.T, d *linkDaemons) {
 			successor := hostOf(t, d.there)
 			d.here.Verbs.followErr = func(ids.WorkspaceID) error {
-				d.stands(rollout.StandingTransferringAway)
+				d.stands(deployapi.StandingTransferringAway)
 				d.here.Rollout.successor = successor
-				return &workspace.Refusal{Arm: workspace.ArmTransferringAway, Reason: "handed on"}
+				return &workspaceapi.Refusal{Arm: workspaceapi.ArmTransferringAway, Reason: "handed on"}
 			}
 		}},
 		{name: "the older daemon is gone and this one adopts it", wantHere: 1, wantMoves: 1, arrange: func(t *testing.T, d *linkDaemons) {
-			d.stands(rollout.StandingNotYetAdopted)
+			d.stands(deployapi.StandingNotYetAdopted)
 			d.rows = []string{goneAddress(t), ""}
 		}},
 	}
@@ -173,7 +173,7 @@ func TestAFollowedLinkIsToldToTheDaemonThatServesItsWorkspace(t *testing.T) {
 func TestAFollowedLinkNoDaemonTookIsAnErrorRecord(t *testing.T) {
 	older := func(address func(t *testing.T) string) func(*testing.T, *linkDaemons) {
 		return func(t *testing.T, d *linkDaemons) {
-			d.stands(rollout.StandingNotYetAdopted)
+			d.stands(deployapi.StandingNotYetAdopted)
 			d.rows = []string{address(t)}
 		}
 	}
@@ -200,7 +200,7 @@ func TestAFollowedLinkNoDaemonTookIsAnErrorRecord(t *testing.T) {
 		})},
 		{name: "the other daemon is gone and no other serves it", wantCause: "no daemon asked serves the workspace", arrange: older(goneAddress)},
 		{name: "who serves it could not be read", wantCause: "could not be resolved", arrange: func(_ *testing.T, d *linkDaemons) {
-			d.stands(rollout.StandingNotYetAdopted)
+			d.stands(deployapi.StandingNotYetAdopted)
 			d.rowErr = errors.New("the serving row is unreadable")
 		}},
 	}
@@ -230,7 +230,7 @@ func TestAFollowedLinkNoDaemonTookIsAnErrorRecord(t *testing.T) {
 func TestAFollowedLinkAnOlderBuildCannotBeToldOfIsNoError(t *testing.T) {
 	// Arrange
 	d := newLinkDaemons(t)
-	d.stands(rollout.StandingNotYetAdopted)
+	d.stands(deployapi.StandingNotYetAdopted)
 	d.rows = []string{answeringDaemon(t, func() (*zettelv1.ReportUserInteractionResponse, error) {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("interaction: no kind"))
 	})}
@@ -269,7 +269,7 @@ func answeringDaemon(t *testing.T, answer func() (*zettelv1.ReportUserInteractio
 func (d *linkDaemons) holdTelling(t *testing.T) (asked <-chan struct{}, letGo func()) {
 	t.Helper()
 	reached, held := make(chan struct{}), make(chan struct{})
-	d.stands(rollout.StandingNotYetAdopted)
+	d.stands(deployapi.StandingNotYetAdopted)
 	d.rows = []string{brokenDaemon(t, func(w http.ResponseWriter) {
 		close(reached)
 		<-held
@@ -346,15 +346,15 @@ func TestARefusedSwitchStillTellsOfTheLinkItFollowed(t *testing.T) {
 func TestAnotherDaemonsFollowedLinkWaitsOutAnAdoptionUnderWay(t *testing.T) {
 	tests := []struct {
 		name       string
-		standing   workspace.Standing
-		reached    workspace.Standing
+		standing   workspaceapi.Standing
+		reached    workspaceapi.Standing
 		awaitErr   error
 		wantAwaits int
 		wantTold   int
 	}{
-		{name: "a workspace served here takes it at once", standing: workspace.StandingOwned, wantTold: 1},
-		{name: "one being adopted takes it once adopted", standing: workspace.StandingNotYetAdopted, reached: workspace.StandingOwned, wantAwaits: 1, wantTold: 1},
-		{name: "one never adopted refuses it", standing: workspace.StandingNotYetAdopted, reached: workspace.StandingNotYetAdopted, awaitErr: errors.New("the bound fired"), wantAwaits: 1},
+		{name: "a workspace served here takes it at once", standing: workspaceapi.StandingOwned, wantTold: 1},
+		{name: "one being adopted takes it once adopted", standing: workspaceapi.StandingNotYetAdopted, reached: workspaceapi.StandingOwned, wantAwaits: 1, wantTold: 1},
+		{name: "one never adopted refuses it", standing: workspaceapi.StandingNotYetAdopted, reached: workspaceapi.StandingNotYetAdopted, awaitErr: errors.New("the bound fired"), wantAwaits: 1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -388,7 +388,7 @@ func TestAnotherDaemonsFollowedLinkWaitsOutAnAdoptionUnderWay(t *testing.T) {
 
 func TestAClientsReportWaitsOnNoAdoption(t *testing.T) {
 	// Arrange
-	owner := &adoptingOwnership{fakeOwnership: fakeOwnership{standing: workspace.StandingNotYetAdopted}, reached: workspace.StandingOwned}
+	owner := &adoptingOwnership{fakeOwnership: fakeOwnership{standing: workspaceapi.StandingNotYetAdopted}, reached: workspaceapi.StandingOwned}
 	h := newHarness(t, func(d *Deps) { d.Ownership = owner })
 
 	// Act

@@ -5,10 +5,10 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/promptapi"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/promptroute"
 )
 
@@ -40,11 +40,11 @@ func (s *server) submitDaemonPrompt(ctx context.Context, msg *zettelv1.SubmitPro
 	if r != nil {
 		return answer(resp, s.refuse(s.log, rpc, resp, submitRefusal(*r)))
 	}
-	delivery, err := prompthandler.DeliveryOf(msg.Delivery)
+	delivery, err := promptapi.DeliveryOf(msg.Delivery)
 	if err != nil {
 		return nil, fail(subject.Log, rpc, err)
 	}
-	var outcome prompthandler.Outcome
+	var outcome promptapi.Outcome
 	err = promptroute.AskHere(ctx, s.deps.Rollout, ws, func() (err error) {
 		outcome, err = s.deps.Prompts.Submit(ctx, subject.Record.ID, msg.GetSaid(), msg.GetIdempotencyKey(), msg.GetOrigin(), nil, delivery, nil)
 		return err

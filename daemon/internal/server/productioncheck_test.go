@@ -4,14 +4,13 @@ import (
 	"context"
 	"testing"
 
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/workspacestate"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"connectrpc.com/connect"
-
-	"zettel/daemon/internal/merge"
 )
 
 // productionDispatch is a decision dispatching one remediation child.
@@ -55,7 +54,7 @@ func TestUpdateProductionCheckDispatchesWhatTheUserApproved(t *testing.T) {
 func TestUpdateProductionCheckAnswersAnApprovedDispatchsRefusalOnItsArm(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.Merge.productionErr = &merge.RefusalError{Arm: merge.ArmSiteOwned, Reason: "owned", Fields: map[string]any{"site": "0123456789ab", "holder": "child-9"}}
+	h.Merge.productionErr = &mergeapi.RefusalError{Arm: mergeapi.ArmSiteOwned, Reason: "owned", Fields: map[string]any{"site": "0123456789ab", "holder": "child-9"}}
 
 	// Act
 	resp, err := h.Client.UpdateProductionCheck(context.Background(), connect.NewRequest(productionApprovedDispatch()))
@@ -125,23 +124,23 @@ func TestUpdateProductionCheckAnswersTheOrchestratorsRefusalsOnTheirArms(t *test
 		err  error
 		got  func(*zettelv1.UpdateProductionCheckError) bool
 	}{
-		{name: "not the repository lead", err: &merge.RefusalError{Arm: merge.ArmNotRepositoryLead, Reason: "no"},
+		{name: "not the repository lead", err: &mergeapi.RefusalError{Arm: mergeapi.ArmNotRepositoryLead, Reason: "no"},
 			got: func(e *zettelv1.UpdateProductionCheckError) bool { return e.GetNotRepositoryLead() != nil }},
-		{name: "no check owed", err: &merge.RefusalError{Arm: merge.ArmNoProductionCheckOwed, Reason: "no"},
+		{name: "no check owed", err: &mergeapi.RefusalError{Arm: mergeapi.ArmNoProductionCheckOwed, Reason: "no"},
 			got: func(e *zettelv1.UpdateProductionCheckError) bool { return e.GetNoCheckOwed() != nil }},
-		{name: "a site an open child owns", err: &merge.RefusalError{Arm: merge.ArmSiteOwned, Reason: "owned", Fields: map[string]any{"site": "0123456789ab", "holder": "child-9"}},
+		{name: "a site an open child owns", err: &mergeapi.RefusalError{Arm: mergeapi.ArmSiteOwned, Reason: "owned", Fields: map[string]any{"site": "0123456789ab", "holder": "child-9"}},
 			got: func(e *zettelv1.UpdateProductionCheckError) bool {
 				return e.GetSiteOwned().GetSite().GetHex() == "0123456789ab" && e.GetSiteOwned().GetOpenChild().GetId() == "child-9"
 			}},
-		{name: "a site two children name", err: &merge.RefusalError{Arm: merge.ArmSiteOwned, Reason: "twice", Fields: map[string]any{"site": "0123456789ab", "index": 1}},
+		{name: "a site two children name", err: &mergeapi.RefusalError{Arm: mergeapi.ArmSiteOwned, Reason: "twice", Fields: map[string]any{"site": "0123456789ab", "index": 1}},
 			got: func(e *zettelv1.UpdateProductionCheckError) bool {
 				return e.GetSiteOwned().GetRepeatedInChild() == 1
 			}},
-		{name: "a child refused", err: &merge.RefusalError{Arm: merge.ArmChildRefused, Reason: "the name is taken", Fields: map[string]any{"child": 0}},
+		{name: "a child refused", err: &mergeapi.RefusalError{Arm: mergeapi.ArmChildRefused, Reason: "the name is taken", Fields: map[string]any{"child": 0}},
 			got: func(e *zettelv1.UpdateProductionCheckError) bool {
 				return e.GetChildRefused().GetDetail() == "the name is taken" && e.GetChildRefused().GetChild() == 0
 			}},
-		{name: "paused production checks", err: &merge.RefusalError{Arm: merge.ArmProductionPaused, Reason: "paused"},
+		{name: "paused production checks", err: &mergeapi.RefusalError{Arm: mergeapi.ArmProductionPaused, Reason: "paused"},
 			got: func(e *zettelv1.UpdateProductionCheckError) bool { return e.GetPaused() != nil }},
 	}
 	for _, tt := range tests {

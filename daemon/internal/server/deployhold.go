@@ -5,11 +5,11 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/mergeapi"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/merge"
 )
 
 const (
@@ -50,18 +50,18 @@ func (s *server) UpdateDeployHold(
 }
 
 // releasedOf renders what a release ran for the deploys its hold skipped.
-func releasedOf(r merge.DeployRelease) *zettelv1.UpdateDeployHoldSuccessReleased {
+func releasedOf(r mergeapi.DeployRelease) *zettelv1.UpdateDeployHoldSuccessReleased {
 	out := &zettelv1.UpdateDeployHoldSuccessReleased{SkippedDeploys: uint32(r.Skipped)}
 	switch r.Kind {
-	case merge.ReleaseNothingSkipped:
+	case mergeapi.ReleaseNothingSkipped:
 		out.Skipped = &zettelv1.UpdateDeployHoldSuccessReleased_NothingSkipped{NothingSkipped: &zettelv1.UpdateDeployHoldSuccessReleasedNothingSkipped{}}
-	case merge.ReleaseScriptRan:
+	case mergeapi.ReleaseScriptRan:
 		out.Skipped = &zettelv1.UpdateDeployHoldSuccessReleased_ScriptRan{ScriptRan: &zettelv1.UpdateDeployHoldSuccessReleasedScriptRan{Path: r.Path, LogPath: r.LogPath}}
-	case merge.ReleaseScriptFailed:
+	case mergeapi.ReleaseScriptFailed:
 		out.Skipped = &zettelv1.UpdateDeployHoldSuccessReleased_ScriptFailed{ScriptFailed: &zettelv1.UpdateDeployHoldSuccessReleasedScriptFailed{Path: r.Path, LogPath: r.LogPath, Detail: r.Detail}}
-	case merge.ReleasePromptNotRun:
+	case mergeapi.ReleasePromptNotRun:
 		out.Skipped = &zettelv1.UpdateDeployHoldSuccessReleased_PromptNotRun{PromptNotRun: &zettelv1.UpdateDeployHoldSuccessReleasedPromptNotRun{}}
-	case merge.ReleaseNoDeployHook:
+	case mergeapi.ReleaseNoDeployHook:
 		out.Skipped = &zettelv1.UpdateDeployHoldSuccessReleased_NoDeployHook{NoDeployHook: &zettelv1.UpdateDeployHoldSuccessReleasedNoDeployHook{Detail: r.Detail}}
 	default:
 		panic("server: a deploy release names no kind the contract draws")

@@ -11,25 +11,24 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/deployapi"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/deploy"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/protoarm"
-	"zettel/daemon/internal/rollout"
 )
 
 // Deployer is the daemon's deploy, as the Deploy rpc asks it.
 type Deployer interface {
-	Deploy(ctx context.Context, force bool) (deploy.Result, error)
+	Deploy(ctx context.Context, force bool) (deployapi.Result, error)
 	// ReconcileWebhost reloads a web view host standing on another webapp
 	// than the installed one, on EDGE: a host's page stream or an Emacs's
 	// daemon stream attaching (deploy/webhost.go).
 	ReconcileWebhost(edge string) int
 	// ElispVerdict decides an Emacs WatchDaemon stream as it connects:
 	// whether the elisp it runs is the checkout's (deploy.Deployer).
-	ElispVerdict(stream, running string) (deploy.ElispVerdict, error)
+	ElispVerdict(stream, running string) (deployapi.ElispVerdict, error)
 	// InstalledWebapp answers the installed webapp's build, which a page's
 	// attach states (zettel.v1.PageAttached.webapp_build).
 	InstalledWebapp() (string, error)
@@ -69,7 +68,7 @@ func (s *server) Deploy(
 }
 
 // deploySuccessOf renders a deploy's decisions, one per component.
-func deploySuccessOf(result deploy.Result) (*zettelv1.DeploySuccess, error) {
+func deploySuccessOf(result deployapi.Result) (*zettelv1.DeploySuccess, error) {
 	success := &zettelv1.DeploySuccess{}
 	for _, o := range result.Outcomes {
 		out, err := deployOutcome(o)
@@ -85,17 +84,17 @@ func deploySuccessOf(result deploy.Result) (*zettelv1.DeploySuccess, error) {
 // no arm is not a refusal and is answered as a failure.
 func deployError(err error) (*zettelv1.DeployError, bool) {
 	var (
-		build    *deploy.BuildFailed
-		service  *deploy.ServiceRestartFailed
-		install  *deploy.InstallFailed
-		inFlight *rollout.ErrAlreadyRollingOut
+		build    *deployapi.BuildFailed
+		service  *deployapi.ServiceRestartFailed
+		install  *deployapi.InstallFailed
+		inFlight *deployapi.ErrAlreadyRollingOut
 	)
 	switch {
 	case errors.As(err, &build):
 		return &zettelv1.DeployError{Cause: &zettelv1.DeployError_BuildFailed{
 			BuildFailed: &zettelv1.DeployBuildFailed{Step: build.Step, Detail: build.Detail, Log: build.Log},
 		}}, true
-	case errors.Is(err, deploy.ErrAlreadyDeploying):
+	case errors.Is(err, deployapi.ErrAlreadyDeploying):
 		return &zettelv1.DeployError{Cause: &zettelv1.DeployError_AlreadyDeploying{
 			AlreadyDeploying: &zettelv1.DeployAlreadyDeploying{},
 		}}, true
@@ -103,7 +102,7 @@ func deployError(err error) (*zettelv1.DeployError, bool) {
 		return &zettelv1.DeployError{Cause: &zettelv1.DeployError_AlreadyRollingOut{
 			AlreadyRollingOut: &zettelv1.DeployAlreadyRollingOut{WaitingOn: ids.Strings(inFlight.WaitingOn)},
 		}}, true
-	case errors.Is(err, rollout.ErrJoining):
+	case errors.Is(err, deployapi.ErrJoining):
 		return &zettelv1.DeployError{Cause: &zettelv1.DeployError_Joining{
 			Joining: &zettelv1.DeployJoining{},
 		}}, true
@@ -121,22 +120,22 @@ func deployError(err error) (*zettelv1.DeployError, bool) {
 
 // deployOutcome renders one decision. A component or a decision this handler
 // cannot name is an invariant violation, never a defaulted arm.
-func deployOutcome(o deploy.Outcome) (*zettelv1.DeployComponentOutcome, error) {
+func deployOutcome(o deployapi.Outcome) (*zettelv1.DeployComponentOutcome, error) {
 	component := o.Component.Arm()
 	if component == zettelv1.DeployComponent_DEPLOY_COMPONENT_UNSPECIFIED {
 		return nil, fmt.Errorf("server: the deploy decided for a component the contract does not name: %q", o.Component)
 	}
 	out := &zettelv1.DeployComponentOutcome{Component: component, Build: o.Build}
 	switch o.Kind {
-	case deploy.UpToDate:
+	case deployapi.UpToDate:
 		out.Outcome = &zettelv1.DeployComponentOutcome_UpToDate{UpToDate: &zettelv1.DeployUpToDate{}}
-	case deploy.Restarted:
+	case deployapi.Restarted:
 		out.Outcome = &zettelv1.DeployComponentOutcome_Restarted{Restarted: &zettelv1.DeployServiceRestarted{}}
-	case deploy.HandingOver:
+	case deployapi.HandingOver:
 		out.Outcome = &zettelv1.DeployComponentOutcome_HandingOver{HandingOver: &zettelv1.DeployHandingOver{
 			Workspaces: uint32(o.Handover.Workspaces), Busy: uint32(o.Handover.Busy), Forced: o.Handover.Forced,
 		}}
-	case deploy.RestartingAcrossLayout:
+	case deployapi.RestartingAcrossLayout:
 		// THE TWO LAYOUTS DIFFER BY CONTRACT: their difference is why this is a
 		// restart and not a handover. Equal or negative layouts are a decision
 		// the arm cannot state, never one rendered with a wrapped or made-up
@@ -149,7 +148,7 @@ func deployOutcome(o deploy.Outcome) (*zettelv1.DeployComponentOutcome, error) {
 			RunningStateLayout: uint32(o.Layouts.Running), FreshStateLayout: uint32(o.Layouts.Fresh),
 			Workspaces: uint32(o.Handover.Workspaces), Busy: uint32(o.Handover.Busy), Forced: o.Handover.Forced,
 		}}
-	case deploy.ShimsBouncing:
+	case deployapi.ShimsBouncing:
 		bounces := &zettelv1.DeployShimBounces{}
 		for _, b := range o.Shims {
 			one := &zettelv1.DeployShimBounce{Workspace: string(b.Workspace)}
@@ -163,13 +162,13 @@ func deployOutcome(o deploy.Outcome) (*zettelv1.DeployComponentOutcome, error) {
 			bounces.Bounces = append(bounces.Bounces, one)
 		}
 		out.Outcome = &zettelv1.DeployComponentOutcome_Shims{Shims: bounces}
-	case deploy.ReloadPushed:
+	case deployapi.ReloadPushed:
 		out.Outcome = &zettelv1.DeployComponentOutcome_ReloadPushed{ReloadPushed: &zettelv1.DeployReloadPushed{
 			Recipients: uint32(o.Recipients),
 		}}
-	case deploy.DeferredToSuccessor:
+	case deployapi.DeferredToSuccessor:
 		out.Outcome = &zettelv1.DeployComponentOutcome_DeferredToSuccessor{DeferredToSuccessor: &zettelv1.DeployDeferredToSuccessor{}}
-	case deploy.NoEditor:
+	case deployapi.NoEditor:
 		out.Outcome = &zettelv1.DeployComponentOutcome_NoEditor{NoEditor: &zettelv1.DeployNoEditor{}}
 	default:
 		return nil, fmt.Errorf("server: the deploy made a decision the contract does not name: %q", o.Kind)
@@ -181,13 +180,13 @@ func deployOutcome(o deploy.Outcome) (*zettelv1.DeployComponentOutcome, error) {
 
 // EmacsBuilds answers every open Emacs WatchDaemon stream's elisp build. A
 // relayed Emacs is the daemon's holding its stream to reload.
-func (s *server) EmacsBuilds() []deploy.EmacsClient {
+func (s *server) EmacsBuilds() []deployapi.EmacsClient {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	out := make([]deploy.EmacsClient, 0, len(s.daemonWatchers))
+	out := make([]deployapi.EmacsClient, 0, len(s.daemonWatchers))
 	for w := range s.daemonWatchers {
 		if w.emacs && !w.relayed && !w.superseded {
-			out = append(out, deploy.EmacsClient{ID: w.id, Build: w.elispBuild})
+			out = append(out, deployapi.EmacsClient{ID: w.id, Build: w.elispBuild})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
@@ -214,7 +213,7 @@ func (s *server) PushReloadElisp(streams []string, moduleRoot, build string) int
 		func(w *daemonWatcher) {
 			s.log.Info("daemon.server.reload_elisp", "pushed the elisp reload to an Emacs", dlog.Context{
 				"stream": w.id, "build": build, "module_root": moduleRoot,
-				"state": "elisp_build", "before": w.elispBuild, "after": build, "trigger": deploy.ElispOnDeploy,
+				"state": "elisp_build", "before": w.elispBuild, "after": build, "trigger": deployapi.ElispOnDeploy,
 			})
 			w.elispBuild = build
 		})

@@ -7,9 +7,9 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/hostapi"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/desktopnotify"
 	"zettel/daemon/internal/dlog"
 )
 
@@ -43,18 +43,18 @@ func (s *server) NotifyWorkspace(
 	decision := s.deps.Banners.Notify(subject.Record.ID, req.Msg.GetMessage())
 	success := &zettelv1.NotifyWorkspaceSuccess{}
 	switch decision {
-	case desktopnotify.Dispatched:
+	case hostapi.Dispatched:
 		success.Delivery = &zettelv1.NotifyWorkspaceSuccess_Posting{Posting: &zettelv1.NotifyWorkspacePosting{}}
-	case desktopnotify.EditorFocused:
+	case hostapi.EditorFocused:
 		success.Delivery = &zettelv1.NotifyWorkspaceSuccess_EditorFocused{EditorFocused: &zettelv1.NotifyWorkspaceEditorFocused{}}
-	case desktopnotify.NoProgram:
+	case hostapi.NoProgram:
 		resp.Result = &zettelv1.NotifyWorkspaceResponse_Error{Error: &zettelv1.NotifyWorkspaceError{
 			Cause: &zettelv1.NotifyWorkspaceError_NoBannerProgram{NoBannerProgram: &zettelv1.NotifyWorkspaceNoBannerProgram{
 				Cause: s.deps.Banners.NoProgramCause(),
 			}},
 		}}
 		return connect.NewResponse(resp), nil
-	case desktopnotify.StandingDown:
+	case hostapi.StandingDown:
 		resp.Result = &zettelv1.NotifyWorkspaceResponse_Error{Error: &zettelv1.NotifyWorkspaceError{
 			Cause: &zettelv1.NotifyWorkspaceError_StandingDown{StandingDown: &zettelv1.NotifyWorkspaceStandingDown{}},
 		}}

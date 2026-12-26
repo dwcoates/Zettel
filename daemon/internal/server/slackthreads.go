@@ -9,6 +9,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"zettel/daemon/internal/state/linkstate"
+	"zettel/daemon/internal/workspaceapi"
 	watcherv1 "zettel/proto/watcher/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
@@ -18,7 +19,6 @@ import (
 	"zettel/daemon/internal/slacklink"
 	"zettel/daemon/internal/watcherapi"
 	"zettel/daemon/internal/watchkeys"
-	"zettel/daemon/internal/workspace"
 )
 
 // The agent API's Slack follows: a workspace's subscription to a Slack
@@ -228,7 +228,7 @@ func (s *server) ReadSlackThread(
 		limit = req.Msg.GetLimit()
 	}
 	resp := &zettelv1.ReadSlackThreadResponse{}
-	reader, refused, done := s.resolveRegisteredNaming(ctx, rpc, resp, req.Msg.GetReader(), map[string]string{workspace.ArmUnknownWorkspace: "unknown_reader"})
+	reader, refused, done := s.resolveRegisteredNaming(ctx, rpc, resp, req.Msg.GetReader(), map[string]string{workspaceapi.ArmUnknownWorkspace: "unknown_reader"})
 	if done {
 		return answer(resp, refused)
 	}
@@ -258,7 +258,7 @@ func (s *server) PostToSlackThread(
 		return nil, invalid("text", "a post says something")
 	}
 	resp := &zettelv1.PostToSlackThreadResponse{}
-	poster, refused, done := s.resolveRegisteredNaming(ctx, rpc, resp, req.Msg.GetPoster(), map[string]string{workspace.ArmUnknownWorkspace: "unknown_poster"})
+	poster, refused, done := s.resolveRegisteredNaming(ctx, rpc, resp, req.Msg.GetPoster(), map[string]string{workspaceapi.ArmUnknownWorkspace: "unknown_poster"})
 	if done {
 		return answer(resp, refused)
 	}

@@ -10,12 +10,12 @@ import (
 	"connectrpc.com/connect"
 
 	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/viewapi"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/feed"
 )
 
 // listRollbackPrompts calls ListRollbackPrompts for the harness workspace.
@@ -34,7 +34,7 @@ func TestListRollbackPromptsAnswersNewestFirstWithWhatTellsThemApart(t *testing.
 	h := newHarness(t)
 	h.Topbar.contextWindow = 200_000
 	tokens := uint64(42_000)
-	h.Feed.rollbackChoices = []feed.RollbackChoice{
+	h.Feed.rollbackChoices = []viewapi.RollbackChoice{
 		{Row: feedIDs("p1")[0], Turn: "t1", Said: said("the first prompt")},
 		{Row: feedIDs("p2")[0], Turn: "t2", Said: said("the second prompt"), ContextTokens: &tokens},
 	}
@@ -68,7 +68,7 @@ func TestListRollbackPromptsAnswersALongPromptsTextInFull(t *testing.T) {
 	h := newHarness(t)
 	h.Topbar.contextWindow = 200_000
 	long := strings.Repeat("every word counts ", 20)
-	h.Feed.rollbackChoices = []feed.RollbackChoice{{Row: feedIDs("p1")[0], Turn: "t1", Said: said(long)}}
+	h.Feed.rollbackChoices = []viewapi.RollbackChoice{{Row: feedIDs("p1")[0], Turn: "t1", Said: said(long)}}
 	h.DB.turnStarted = map[ids.TurnID]time.Time{"t1": time.UnixMilli(1_000)}
 
 	// Act.
@@ -87,7 +87,7 @@ func TestListRollbackPromptsLeavesAnAdoptedPromptsSendTimeUnset(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	h.Topbar.contextWindow = 200_000
-	h.Feed.rollbackChoices = []feed.RollbackChoice{{Row: feedIDs("p1")[0], Turn: "t1", Said: said("adopted")}}
+	h.Feed.rollbackChoices = []viewapi.RollbackChoice{{Row: feedIDs("p1")[0], Turn: "t1", Said: said("adopted")}}
 	h.DB.turnStartedErr = state.ErrNotFound
 
 	// Act.
@@ -125,7 +125,7 @@ func TestListRollbackPromptsSurfacesATurnReadFailure(t *testing.T) {
 	h := newHarness(t)
 	h.Surfaces.workspace = log
 	h.Topbar.contextWindow = 200_000
-	h.Feed.rollbackChoices = []feed.RollbackChoice{{Row: feedIDs("p1")[0], Turn: "t1", Said: said("x")}}
+	h.Feed.rollbackChoices = []viewapi.RollbackChoice{{Row: feedIDs("p1")[0], Turn: "t1", Said: said("x")}}
 	h.DB.turnStartedErr = errors.New("database is locked")
 
 	// Act.
@@ -166,7 +166,7 @@ func TestListRollbackPromptsNamesEachPromptWithoutInjectedSpans(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	h.Topbar.contextWindow = 200_000
-	h.Feed.rollbackChoices = []feed.RollbackChoice{{Row: feedIDs("p1")[0], Turn: "t1", Said: injected("my words")}}
+	h.Feed.rollbackChoices = []viewapi.RollbackChoice{{Row: feedIDs("p1")[0], Turn: "t1", Said: injected("my words")}}
 
 	// Act.
 	msg, err := listRollbackPrompts(t, h)

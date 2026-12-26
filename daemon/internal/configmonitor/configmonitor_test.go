@@ -8,6 +8,7 @@ import (
 	"sync"
 	"testing"
 
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -19,7 +20,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/usersetup"
 )
 
@@ -92,14 +92,14 @@ type fakePrompts struct {
 	err error
 }
 
-var _ prompthandler.Submitter = (*fakePrompts)(nil)
+var _ promptapi.Submitter = (*fakePrompts)(nil)
 
-func (p *fakePrompts) Submit(_ context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, _ string, origin conversationv1.PromptOrigin, _ *ids.WorkspaceID, _ promptstate.Delivery, _ *feedid.Ref) (prompthandler.Outcome, error) {
+func (p *fakePrompts) Submit(_ context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, _ string, origin conversationv1.PromptOrigin, _ *ids.WorkspaceID, _ promptstate.Delivery, _ *feedid.Ref) (promptapi.Outcome, error) {
 	if p.err != nil {
-		return prompthandler.Outcome{}, p.err
+		return promptapi.Outcome{}, p.err
 	}
 	p.got = append(p.got, submission{ws: ws, text: said.GetContent().GetBlocks()[0].GetText().GetText(), origin: origin})
-	return prompthandler.Outcome{Turn: "turn-1"}, nil
+	return promptapi.Outcome{Turn: "turn-1"}, nil
 }
 
 type fixture struct {

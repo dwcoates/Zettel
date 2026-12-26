@@ -7,12 +7,12 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/workspaceapi"
 	frontendv1 "zettel/proto/frontend/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/workspace"
 )
 
 // UpdateQueueBypassMode takes or releases a workspace's queue bypass mode.
@@ -43,14 +43,14 @@ func (s *server) UpdateQueueBypassMode(
 }
 
 // queueBypassChange is the change a validated request's action arm asks.
-func queueBypassChange(req *zettelv1.UpdateQueueBypassModeRequest) workspace.QueueBypassChange {
+func queueBypassChange(req *zettelv1.UpdateQueueBypassModeRequest) workspaceapi.QueueBypassChange {
 	switch req.GetAction().(type) {
 	case *zettelv1.UpdateQueueBypassModeRequest_On:
-		return workspace.QueueBypassOn
+		return workspaceapi.QueueBypassOn
 	case *zettelv1.UpdateQueueBypassModeRequest_Off:
-		return workspace.QueueBypassOff
+		return workspaceapi.QueueBypassOff
 	case *zettelv1.UpdateQueueBypassModeRequest_Toggle:
-		return workspace.QueueBypassToggle
+		return workspaceapi.QueueBypassToggle
 	}
 	// validateUpdateQueueBypassModeRequest refused every other arm, so one
 	// reaching here is a contract this build does not know.
@@ -59,8 +59,8 @@ func queueBypassChange(req *zettelv1.UpdateQueueBypassModeRequest) workspace.Que
 
 // queueBypassContext is the context a validated request's on arm names, the
 // default for an on naming none and for every other arm.
-func queueBypassContext(req *zettelv1.UpdateQueueBypassModeRequest) workspace.QueueBypassContext {
-	named, err := workspace.QueueBypassContextFrom(req.GetOn().GetContext())
+func queueBypassContext(req *zettelv1.UpdateQueueBypassModeRequest) workspaceapi.QueueBypassContext {
+	named, err := workspaceapi.QueueBypassContextFrom(req.GetOn().GetContext())
 	if err != nil {
 		// validateUpdateQueueBypassModeRequest refused every such context.
 		panic(fmt.Sprintf("server: an unvalidated queue-bypass context reached the verb: %v", err))
@@ -89,7 +89,7 @@ func validateUpdateQueueBypassModeRequest(req *zettelv1.UpdateQueueBypassModeReq
 // validateQueueBypassContext refuses a context that is set with no arm, or
 // with one this contract does not define. Unset is the default.
 func validateQueueBypassContext(named *frontendv1.TopbarQueueBypassContext) *connect.Error {
-	if _, err := workspace.QueueBypassContextFrom(named); err != nil {
+	if _, err := workspaceapi.QueueBypassContextFrom(named); err != nil {
 		return invalid("on.context", err.Error())
 	}
 	return nil

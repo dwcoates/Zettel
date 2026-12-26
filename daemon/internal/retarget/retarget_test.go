@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -16,8 +18,6 @@ import (
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/merge"
-	"zettel/daemon/internal/prompthandler"
-	"zettel/daemon/internal/promptqueue"
 )
 
 // fakeVerbs records the retarget and the undo asked of it.
@@ -78,18 +78,18 @@ type fakePrompts struct {
 	calls *[]string
 }
 
-func (p *fakePrompts) Submit(_ context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, key string, origin conversationv1.PromptOrigin, _ *ids.WorkspaceID, delivery promptstate.Delivery, target *feedid.Ref) (prompthandler.Outcome, error) {
+func (p *fakePrompts) Submit(_ context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, key string, origin conversationv1.PromptOrigin, _ *ids.WorkspaceID, delivery promptstate.Delivery, target *feedid.Ref) (promptapi.Outcome, error) {
 	*p.calls = append(*p.calls, "submit")
 	text := said.GetContent().GetBlocks()[0].GetText().GetText()
 	p.got = append(p.got, submission{ws: ws, text: text, key: key, origin: origin, delivery: delivery, target: target})
-	return prompthandler.Outcome{Turn: "t-1"}, p.err
+	return promptapi.Outcome{Turn: "t-1"}, p.err
 }
 
 type fixture struct {
 	verbs   *fakeVerbs
 	prompts *fakePrompts
 	logs    *dlog.TestSurfaces
-	briefs  merge.BriefLoader
+	briefs  mergeapi.BriefLoader
 	keyErr  error
 	calls   []string
 	family  *fakeFamily
@@ -302,13 +302,13 @@ func TestRetargetUndoesTheRetargetOfACallerThatLeft(t *testing.T) {
 func TestRetargetAtAColdGateIsTheGatesRefusalRecordedAtInfo(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
-	f.prompts.err = &promptqueue.ColdGateRefusal{Detail: "resumed cold"}
+	f.prompts.err = &promptapi.ColdGateRefusal{Detail: "resumed cold"}
 
 	// Act
 	err := f.svc.Retarget(context.Background(), "w1", workspacestate.ToParent(nil))
 
 	// Assert
-	var coldGate *promptqueue.ColdGateRefusal
+	var coldGate *promptapi.ColdGateRefusal
 	if !errors.As(err, &coldGate) {
 		t.Fatalf("err = %v, want the cold gate's refusal", err)
 	}

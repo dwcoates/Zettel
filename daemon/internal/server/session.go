@@ -6,12 +6,12 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/workspaceapi"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/merge"
-	"zettel/daemon/internal/workspace"
 )
 
 // The session-shape verbs (model, permission mode) and the daemon-hold tray's
@@ -39,7 +39,7 @@ func (s *server) SetModel(
 		// an unlanded arm: a refused model must come back as a refused model,
 		// never as a daemon the client could not reach.
 		return answer(resp, s.answerRefusal(subject.Log, rpc, resp, err,
-			map[string]string{workspace.ArmShimModelNotInCatalog: workspace.ArmNotInCatalog}))
+			map[string]string{workspaceapi.ArmShimModelNotInCatalog: workspaceapi.ArmNotInCatalog}))
 	}
 	resp.Result = &zettelv1.SetModelResponse_Success{Success: &zettelv1.SetModelSuccess{}}
 	return connect.NewResponse(resp), nil
@@ -169,7 +169,7 @@ func (s *server) UpdateHeldPrompt(
 		// RELEASING A HELD PROMPT DELIVERS THE USER'S OWN INTENT: the user
 		// works with the workspace again, so its standing close is withdrawn
 		// before the prompt reaches the session.
-		if _, err := s.deps.Verbs.WithdrawFinishRequest(ctx, subject.Record.ID, workspace.WithdrawnByHeldPromptRelease); err != nil {
+		if _, err := s.deps.Verbs.WithdrawFinishRequest(ctx, subject.Record.ID, workspaceapi.WithdrawnByHeldPromptRelease); err != nil {
 			return answer(resp, s.answerRefusal(subject.Log, rpc, resp, err, nil))
 		}
 		err = s.deps.Queue.Release(ctx, subject.Record.ID, turn)
@@ -292,14 +292,14 @@ func (s *server) AnswerMergeQueueOffer(
 // queueOfferAnswer maps a validated request's decision arm to the
 // orchestrator's answer. Validation has already refused an unset arm, so an
 // arm this switch does not know is an invariant violation.
-func queueOfferAnswer(req *zettelv1.AnswerMergeQueueOfferRequest) merge.QueueOfferAnswer {
+func queueOfferAnswer(req *zettelv1.AnswerMergeQueueOfferRequest) mergeapi.QueueOfferAnswer {
 	switch req.GetDecision().(type) {
 	case *zettelv1.AnswerMergeQueueOfferRequest_Evict:
-		return merge.QueueOfferEvict
+		return mergeapi.QueueOfferEvict
 	case *zettelv1.AnswerMergeQueueOfferRequest_Prioritize:
-		return merge.QueueOfferPrioritize
+		return mergeapi.QueueOfferPrioritize
 	case *zettelv1.AnswerMergeQueueOfferRequest_Cancel:
-		return merge.QueueOfferCancel
+		return mergeapi.QueueOfferCancel
 	}
 	panic(fmt.Sprintf("server: undeclared AnswerMergeQueueOfferRequest.decision arm %T", req.GetDecision()))
 }

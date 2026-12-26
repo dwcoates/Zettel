@@ -4,13 +4,13 @@ import (
 	"context"
 	"fmt"
 
+	"zettel/daemon/internal/promptapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/resolve/topbar"
 )
 
@@ -35,7 +35,7 @@ type VersionFunc func() (string, error)
 // Panels builds the prompt handler's panel source from the topbar resolver and
 // the daemon's build stamp. A command whose panel has no producer is answered
 // LOUDLY: the handler surfaces the failure rather than drawing an empty card.
-func Panels(resolver topbar.Resolver, version VersionFunc, log dlog.Logger) prompthandler.PanelFunc {
+func Panels(resolver topbar.Resolver, version VersionFunc, log dlog.Logger) promptapi.PanelFunc {
 	return func(_ context.Context, ws ids.WorkspaceID, command conversationv1.SessionCommand) (*zettelv1.SubmitPromptCommandPanel, error) {
 		switch command {
 		case conversationv1.SessionCommand_SESSION_COMMAND_CONTEXT:

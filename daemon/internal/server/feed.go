@@ -8,6 +8,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/viewapi"
 	"zettel/logging/logsite"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
@@ -16,7 +17,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/feed"
 )
 
 // The feed's three rpcs. OpenFeed mints the watch token and answers the newest
@@ -242,11 +242,11 @@ func (s *server) watchFeed(
 	tail, err := s.deps.Feed.Tail(streamCtx, target.WS, target.Feed, token)
 	if err != nil {
 		switch {
-		case errors.Is(err, feed.ErrUnknownToken):
+		case errors.Is(err, viewapi.ErrUnknownToken):
 			return TransportClosed(log, rpc, "unknown_token", err.Error(), true)
-		case errors.Is(err, feed.ErrTokenExpired):
+		case errors.Is(err, viewapi.ErrTokenExpired):
 			return TransportClosed(log, rpc, "token_expired", err.Error(), false)
-		case errors.Is(err, feed.ErrReleased):
+		case errors.Is(err, viewapi.ErrReleased):
 			return refuseStream(log, rpc, s.transferringAway(target.WS))
 		}
 		return endStream(log, rpc, err)
@@ -488,7 +488,7 @@ func (s *server) GetFeedPage(
 // feedFrame is one publication of the feed resolver as the WatchFeed frame that
 // carries it: a row frame, or a held-section frame. False is a publication
 // carrying neither, which is not sent.
-func feedFrame(pub feed.Publication) (*zettelv1.WatchFeedResponse, bool) {
+func feedFrame(pub viewapi.Publication) (*zettelv1.WatchFeedResponse, bool) {
 	switch {
 	case pub.Row != nil:
 		frame := &zettelv1.WatchFeedResponse{Row: pub.Row}

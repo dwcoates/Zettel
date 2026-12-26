@@ -7,11 +7,11 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/sidebarapi"
 	frontendv1 "zettel/proto/frontend/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/resolve/sidebar"
 )
 
 // ListMergedWorkspaces answers one page of merged workspaces' rows, resolved
@@ -33,9 +33,9 @@ func (s *server) ListMergedWorkspaces(
 		"pages": query.Pages, "to_last": query.ToLast,
 	}
 	page, err := s.deps.Sidebar.MergedPage(query)
-	var unknown *sidebar.UnknownRepositoryError
+	var unknown *sidebarapi.UnknownRepositoryError
 	switch {
-	case errors.Is(err, sidebar.ErrMergedNotReady):
+	case errors.Is(err, sidebarapi.ErrMergedNotReady):
 		s.log.Info(rpc, "answered not_ready: the roster has published no registry yet", dlog.WithCause(ctx, err))
 		return connect.NewResponse(&zettelv1.ListMergedWorkspacesResponse{Result: &zettelv1.ListMergedWorkspacesResponse_Error{
 			Error: &zettelv1.ListMergedWorkspacesError{Cause: &zettelv1.ListMergedWorkspacesError_NotReady{
@@ -62,32 +62,32 @@ func (s *server) ListMergedWorkspaces(
 
 // validateListMergedWorkspacesRequest is ListMergedWorkspacesRequest's base
 // function: it answers the query the request names, its order and its reach.
-func validateListMergedWorkspacesRequest(req *zettelv1.ListMergedWorkspacesRequest) (sidebar.MergedPageQuery, *connect.Error) {
-	query := sidebar.MergedPageQuery{Repository: req.Repository, Page: req.GetPage()}
+func validateListMergedWorkspacesRequest(req *zettelv1.ListMergedWorkspacesRequest) (sidebarapi.MergedPageQuery, *connect.Error) {
+	query := sidebarapi.MergedPageQuery{Repository: req.Repository, Page: req.GetPage()}
 	if req.Repository != nil {
 		if err := validateRepositoryRef("repository", req.GetRepository()); err != nil {
-			return sidebar.MergedPageQuery{}, err
+			return sidebarapi.MergedPageQuery{}, err
 		}
 	}
 	switch req.GetOrder().GetOrder().(type) {
 	case *zettelv1.ListMergedWorkspacesOrder_MostRecentlyMerged:
-		query.Order = sidebar.MergedByMerge
+		query.Order = sidebarapi.MergedByMerge
 	case *zettelv1.ListMergedWorkspacesOrder_MostRecentlyCreated:
-		query.Order = sidebar.MergedByCreation
+		query.Order = sidebarapi.MergedByCreation
 	default:
-		return sidebar.MergedPageQuery{}, invalid("order", "an order names its arm")
+		return sidebarapi.MergedPageQuery{}, invalid("order", "an order names its arm")
 	}
 	if req.Reach != nil {
 		switch reach := req.GetReach().GetReach().(type) {
 		case *zettelv1.ListMergedWorkspacesReach_Pages:
 			if reach.Pages == 0 {
-				return sidebar.MergedPageQuery{}, invalid("reach.pages", "a reach of pages reaches at least one")
+				return sidebarapi.MergedPageQuery{}, invalid("reach.pages", "a reach of pages reaches at least one")
 			}
 			query.Pages = reach.Pages
 		case *zettelv1.ListMergedWorkspacesReach_ToLast:
 			query.ToLast = true
 		default:
-			return sidebar.MergedPageQuery{}, invalid("reach", "a reach names its arm")
+			return sidebarapi.MergedPageQuery{}, invalid("reach", "a reach names its arm")
 		}
 	}
 	return query, nil

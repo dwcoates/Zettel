@@ -9,14 +9,14 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/workspaceapi"
 	frontendv1 "zettel/proto/frontend/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/envc"
 	"zettel/daemon/internal/loginrpc"
-	"zettel/daemon/internal/merge"
-	"zettel/daemon/internal/workspace"
 )
 
 // TestOpenLoginAnswersTheConfigDir pins that the caller learns which account
@@ -300,7 +300,7 @@ func TestOpenInEditorAnswersTheVerbsRefusalOfAWorkspaceFile(t *testing.T) {
 	h := newHarness(t)
 	log := dlog.NewTestLogger()
 	h.Surfaces.workspace = log
-	h.Verbs.openInEditorErr = &workspace.Refusal{Arm: workspace.ArmPathEscapesWorkspace, Reason: "/etc/passwd lies outside the workspace"}
+	h.Verbs.openInEditorErr = &workspaceapi.Refusal{Arm: workspaceapi.ArmPathEscapesWorkspace, Reason: "/etc/passwd lies outside the workspace"}
 
 	// Act.
 	resp, err := h.Client.OpenInEditor(context.Background(), connect.NewRequest(&zettelv1.OpenInEditorRequest{Workspace: ref(),
@@ -314,7 +314,7 @@ func TestOpenInEditorAnswersTheVerbsRefusalOfAWorkspaceFile(t *testing.T) {
 		t.Fatalf("result = %v, want path_escapes_workspace", resp.Msg.GetResult())
 	}
 	if _, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Operation: "OpenInEditor", Message: "answered a typed refusal",
-		Match: func(r dlog.Record) bool { return r.Context["arm"] == workspace.ArmPathEscapesWorkspace }}); !ok {
+		Match: func(r dlog.Record) bool { return r.Context["arm"] == workspaceapi.ArmPathEscapesWorkspace }}); !ok {
 		t.Fatalf("records = %+v, want the path_escapes_workspace refusal recorded", log.Records())
 	}
 }
@@ -404,7 +404,7 @@ func TestOpenInEditorOpensAMergeTestLogByItsToken(t *testing.T) {
 func TestOpenInEditorAnswersAnUnknownMergeTestLog(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Merge.logErr = &merge.RefusalError{Arm: merge.ArmUnknownMergeTestLog, Reason: "no such log"}
+	h.Merge.logErr = &mergeapi.RefusalError{Arm: mergeapi.ArmUnknownMergeTestLog, Reason: "no such log"}
 
 	// Act.
 	resp, err := h.Client.OpenInEditor(context.Background(), connect.NewRequest(&zettelv1.OpenInEditorRequest{Workspace: ref(),
@@ -492,17 +492,17 @@ func TestOpenExternalOpensTheLinkItTellsOf(t *testing.T) {
 func TestOpenExternalAnswersTheVerbsRefusalsOnTheirArms(t *testing.T) {
 	tests := []struct {
 		name    string
-		refusal *workspace.Refusal
+		refusal *workspaceapi.Refusal
 		got     func(*zettelv1.OpenExternalError) bool
 	}{
 		{name: "an unparseable url",
-			refusal: &workspace.Refusal{Rpc: "OpenExternal", Arm: workspace.ArmInvalidUrl, Reason: "not an absolute url"},
+			refusal: &workspaceapi.Refusal{Rpc: "OpenExternal", Arm: workspaceapi.ArmInvalidUrl, Reason: "not an absolute url"},
 			got:     func(e *zettelv1.OpenExternalError) bool { return e.GetInvalidUrl() != nil }},
 		{name: "no browser configured",
-			refusal: &workspace.Refusal{Rpc: "OpenExternal", Arm: workspace.ArmNoBrowserConfigured, Reason: "no browser"},
+			refusal: &workspaceapi.Refusal{Rpc: "OpenExternal", Arm: workspaceapi.ArmNoBrowserConfigured, Reason: "no browser"},
 			got:     func(e *zettelv1.OpenExternalError) bool { return e.GetNoBrowserConfigured() != nil }},
 		{name: "a launcher that failed",
-			refusal: &workspace.Refusal{Rpc: "OpenExternal", Arm: workspace.ArmLaunchFailed, Reason: "did not open",
+			refusal: &workspaceapi.Refusal{Rpc: "OpenExternal", Arm: workspaceapi.ArmLaunchFailed, Reason: "did not open",
 				Fields: map[string]any{"detail": "exit status 1"}},
 			got: func(e *zettelv1.OpenExternalError) bool { return e.GetLaunchFailed().GetDetail() == "exit status 1" }},
 	}

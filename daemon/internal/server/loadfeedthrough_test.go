@@ -8,13 +8,13 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/resolve/feed"
 )
 
 // loadThrough calls LoadFeedThrough for TARGET and answers every frame.
@@ -100,7 +100,7 @@ func TestLoadFeedThroughNotFoundEndsWithTheArm(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	h.Feed.throughPages = []*frontendv1.FeedPage{onePage("r-1")}
-	h.Feed.throughErr = feed.ErrTargetNotFound
+	h.Feed.throughErr = viewapi.ErrTargetNotFound
 
 	// Act.
 	frames := h.loadThrough(t, feedIDFor(testWorkspaceID))
@@ -114,7 +114,7 @@ func TestLoadFeedThroughNotFoundEndsWithTheArm(t *testing.T) {
 func TestLoadFeedThroughNotFoundIsAFooterFaultLine(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Feed.throughErr = feed.ErrTargetNotFound
+	h.Feed.throughErr = viewapi.ErrTargetNotFound
 
 	// Act.
 	h.loadThrough(t, feedIDFor(testWorkspaceID))
@@ -129,7 +129,7 @@ func TestLoadFeedThroughNotFoundIsAFooterFaultLine(t *testing.T) {
 func TestLoadFeedThroughHistoryUnavailableCarriesTheDetail(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Feed.throughErr = fmt.Errorf("%w: store unreachable", feed.ErrHistoryUnavailable)
+	h.Feed.throughErr = fmt.Errorf("%w: store unreachable", viewapi.ErrHistoryUnavailable)
 
 	// Act.
 	frames := h.loadThrough(t, feedIDFor(testWorkspaceID))
@@ -144,7 +144,7 @@ func TestLoadFeedThroughHistoryUnavailableCarriesTheDetail(t *testing.T) {
 func TestLoadFeedThroughHistoryUnavailableIsAFooterFaultLine(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Feed.throughErr = fmt.Errorf("%w: store unreachable", feed.ErrHistoryUnavailable)
+	h.Feed.throughErr = fmt.Errorf("%w: store unreachable", viewapi.ErrHistoryUnavailable)
 
 	// Act.
 	h.loadThrough(t, feedIDFor(testWorkspaceID))

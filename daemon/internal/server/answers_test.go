@@ -8,6 +8,8 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/workspaceapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
@@ -16,8 +18,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/merge"
-	"zettel/daemon/internal/workspace"
 )
 
 // TestInterruptAnswersNothingRunningAsASuccess pins that "nothing was running"
@@ -25,7 +25,7 @@ import (
 func TestInterruptAnswersNothingRunningAsASuccess(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Verbs.interruptOutcome = workspace.InterruptOutcome{NothingRunning: true}
+	h.Verbs.interruptOutcome = workspaceapi.InterruptOutcome{NothingRunning: true}
 
 	// Act.
 	resp, err := h.Client.Interrupt(context.Background(),
@@ -50,7 +50,7 @@ func TestInterruptOfATurnStopsTheWorkspacesRevisionsFirst(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	h.Revisions.running = 2
-	h.Verbs.interruptOutcome = workspace.InterruptOutcome{Turn: true}
+	h.Verbs.interruptOutcome = workspaceapi.InterruptOutcome{Turn: true}
 
 	// Act.
 	resp, err := h.Client.Interrupt(context.Background(),
@@ -78,7 +78,7 @@ func TestInterruptOfATurnStopsTheWorkspacesRevisionsFirst(t *testing.T) {
 func TestInterruptOfATurnWithNoRevisionStopsTheTurn(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Verbs.interruptOutcome = workspace.InterruptOutcome{Turn: true}
+	h.Verbs.interruptOutcome = workspaceapi.InterruptOutcome{Turn: true}
 
 	// Act.
 	resp, err := h.Client.Interrupt(context.Background(),
@@ -105,7 +105,7 @@ func TestInterruptOfAgentsLeavesRevisionsRunning(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	h.Revisions.running = 1
-	h.Verbs.interruptOutcome = workspace.InterruptOutcome{DetachedCount: 1}
+	h.Verbs.interruptOutcome = workspaceapi.InterruptOutcome{DetachedCount: 1}
 
 	// Act.
 	_, err := h.Client.Interrupt(context.Background(),
@@ -143,7 +143,7 @@ func TestInterruptSucceededAnswersTheSuccessItIsGiven(t *testing.T) {
 func TestInterruptAnswersTheMergeQueueQuestionWithNoRollback(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Verbs.interruptOutcome = workspace.InterruptOutcome{MergeQueueOffered: true}
+	h.Verbs.interruptOutcome = workspaceapi.InterruptOutcome{MergeQueueOffered: true}
 
 	// Act.
 	resp, err := h.Client.Interrupt(context.Background(),
@@ -166,7 +166,7 @@ func TestInterruptAnswersTheMergeQueueQuestionWithNoRollback(t *testing.T) {
 func TestInterruptAnswersTheDetachedCount(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Verbs.interruptOutcome = workspace.InterruptOutcome{DetachedCount: 3}
+	h.Verbs.interruptOutcome = workspaceapi.InterruptOutcome{DetachedCount: 3}
 
 	// Act.
 	resp, err := h.Client.Interrupt(context.Background(),
@@ -191,7 +191,7 @@ func TestInterruptAnswersTheTurnStillRunningNamingTheTurn(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	turn := ids.TurnID("t-busy")
-	h.Verbs.interruptOutcome = workspace.InterruptOutcome{TurnStillRunning: &turn}
+	h.Verbs.interruptOutcome = workspaceapi.InterruptOutcome{TurnStillRunning: &turn}
 
 	// Act.
 	resp, err := h.Client.Interrupt(context.Background(),
@@ -214,7 +214,7 @@ func TestInterruptAnswersTheTurnStillRunningNamingTheTurn(t *testing.T) {
 func TestInterruptRaisesTheConfirmChallenge(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Verbs.interruptErr = &workspace.ConfirmRequired{LiveAgentCount: 2}
+	h.Verbs.interruptErr = &workspaceapi.ConfirmRequired{LiveAgentCount: 2}
 
 	// Act.
 	resp, err := h.Client.Interrupt(context.Background(),
@@ -237,7 +237,7 @@ func TestInterruptRaisesTheConfirmChallenge(t *testing.T) {
 func TestInterruptDecodesTheDetachedTarget(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Verbs.interruptOutcome = workspace.InterruptOutcome{DetachedCount: 1}
+	h.Verbs.interruptOutcome = workspaceapi.InterruptOutcome{DetachedCount: 1}
 
 	// Act.
 	if _, err := h.Client.Interrupt(context.Background(),
@@ -283,7 +283,7 @@ func TestInterruptHandsAMergeTabToTheMergeOrchestrator(t *testing.T) {
 	if len(h.Merge.tabInterrupts) != 1 || h.Merge.tabInterrupts[0].Row.ID != "conflicts" {
 		t.Fatalf("tab interrupts = %+v, want the decoded tab", h.Merge.tabInterrupts)
 	}
-	if h.Verbs.interruptTarget != (workspace.InterruptTarget{}) {
+	if h.Verbs.interruptTarget != (workspaceapi.InterruptTarget{}) {
 		t.Fatalf("the verbs were asked to interrupt %+v, want the merge alone", h.Verbs.interruptTarget)
 	}
 }
@@ -324,7 +324,7 @@ func TestInterruptOfAnotherWorkspacesMergeTabIsNotMergeTab(t *testing.T) {
 func TestInterruptAnswersTheOrchestratorsNotMergeTabRefusal(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Merge.tabErr = &merge.RefusalError{Arm: merge.ArmNotMergeTab, Workspace: testWorkspaceID, Reason: "no live tab"}
+	h.Merge.tabErr = &mergeapi.RefusalError{Arm: mergeapi.ArmNotMergeTab, Workspace: testWorkspaceID, Reason: "no live tab"}
 
 	// Act.
 	resp, err := h.Client.Interrupt(context.Background(), connect.NewRequest(&zettelv1.InterruptRequest{
@@ -342,8 +342,8 @@ func TestInterruptAnswersTheOrchestratorsNotMergeTabRefusal(t *testing.T) {
 func TestAnswerPermissionMapsTheNoStandingOfferArm(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Verbs.answerPermissionErr = &workspace.Refusal{
-		Arm: workspace.ArmNoStandingOffer, Reason: "the ask offered none",
+	h.Verbs.answerPermissionErr = &workspaceapi.Refusal{
+		Arm: workspaceapi.ArmNoStandingOffer, Reason: "the ask offered none",
 	}
 
 	// Act.
@@ -452,8 +452,8 @@ func TestAnswerPermissionHandsTheVerbTheDecisionAsked(t *testing.T) {
 func TestAnswerPermissionAnswersAShimUnknownAgentAsUnlanded(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Verbs.answerPermissionErr = &workspace.Refusal{
-		Rpc: "AnswerPermission", Arm: workspace.ArmShimUnknownAgent, Reason: "no such agent",
+	h.Verbs.answerPermissionErr = &workspaceapi.Refusal{
+		Rpc: "AnswerPermission", Arm: workspaceapi.ArmShimUnknownAgent, Reason: "no such agent",
 	}
 
 	// Act.
@@ -478,8 +478,8 @@ func TestAnswerPermissionAnswersAShimUnknownAgentAsUnlanded(t *testing.T) {
 func TestAnswerPermissionRenamesUnservedToAskNotStanding(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Verbs.answerPermissionErr = &workspace.Refusal{
-		Arm: workspace.ArmUnservedAnswer, Reason: "no ask standing", NotFound: true,
+	h.Verbs.answerPermissionErr = &workspaceapi.Refusal{
+		Arm: workspaceapi.ArmUnservedAnswer, Reason: "no ask standing", NotFound: true,
 	}
 
 	// Act.
@@ -507,8 +507,8 @@ func TestAnswerPermissionRenamesUnservedToAskNotStanding(t *testing.T) {
 func TestAnswerQuestionAnswersAskNotStanding(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Verbs.answerQuestionErr = &workspace.Refusal{
-		Arm: workspace.ArmAskNotStanding, Reason: "no question batch is standing", NotFound: true,
+	h.Verbs.answerQuestionErr = &workspaceapi.Refusal{
+		Arm: workspaceapi.ArmAskNotStanding, Reason: "no question batch is standing", NotFound: true,
 	}
 
 	// Act.
@@ -603,8 +603,8 @@ func TestAnswerQuestionOnAnUndecodableCardAnswersAskNotStanding(t *testing.T) {
 func TestAnswerQuestionRenamesUnservedToUnservedValue(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Verbs.answerQuestionErr = &workspace.Refusal{
-		Arm: workspace.ArmUnservedAnswer, Reason: "that label was never offered",
+	h.Verbs.answerQuestionErr = &workspaceapi.Refusal{
+		Arm: workspaceapi.ArmUnservedAnswer, Reason: "that label was never offered",
 	}
 
 	// Act.
@@ -686,7 +686,7 @@ func TestAnswerColdGateAnswersTheVerbsRefusalInBand(t *testing.T) {
 	h := newHarness(t)
 	log := dlog.NewTestLogger()
 	h.Surfaces.workspace = log
-	h.Verbs.answerColdGateErr = &workspace.Refusal{Arm: workspace.ArmNoColdGate, Reason: "no cold gate stands"}
+	h.Verbs.answerColdGateErr = &workspaceapi.Refusal{Arm: workspaceapi.ArmNoColdGate, Reason: "no cold gate stands"}
 
 	// Act.
 	resp, err := h.Client.AnswerColdGate(context.Background(),
@@ -704,7 +704,7 @@ func TestAnswerColdGateAnswersTheVerbsRefusalInBand(t *testing.T) {
 		t.Fatalf("result = %v, want no_cold_gate", resp.Msg.GetResult())
 	}
 	if _, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Operation: "AnswerColdGate", Message: "answered a typed refusal",
-		Match: func(r dlog.Record) bool { return r.Context["arm"] == workspace.ArmNoColdGate }}); !ok {
+		Match: func(r dlog.Record) bool { return r.Context["arm"] == workspaceapi.ArmNoColdGate }}); !ok {
 		t.Fatalf("records = %+v, want the no_cold_gate refusal recorded", log.Records())
 	}
 }
@@ -719,7 +719,7 @@ func TestInterruptAnswersNotDetachedWorkAsTheTypedArm(t *testing.T) {
 	tests := []struct {
 		name      string
 		detached  *frontendv1.FeedId
-		refusedBy *workspace.Refusal
+		refusedBy *workspaceapi.Refusal
 	}{
 		{
 			name:     "the transport, on an id it cannot decode",
@@ -728,8 +728,8 @@ func TestInterruptAnswersNotDetachedWorkAsTheTypedArm(t *testing.T) {
 		{
 			name:     "the verb, on a row that is not detached work",
 			detached: feedIDFor(testWorkspaceID),
-			refusedBy: &workspace.Refusal{
-				Arm:    workspace.ArmNotDetachedWork,
+			refusedBy: &workspaceapi.Refusal{
+				Arm:    workspaceapi.ArmNotDetachedWork,
 				Reason: `row kind "prompt" addresses no detached work`,
 			},
 		},
@@ -765,8 +765,8 @@ func TestInterruptAnswersNotDetachedWorkAsTheTypedArm(t *testing.T) {
 func TestInterruptAnswersTheShimsNoSessionAsTheTypedArm(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Verbs.interruptErr = &workspace.Refusal{
-		Rpc: "Interrupt", Arm: workspace.ArmShimNoSession, Reason: "no session is open on this shim",
+	h.Verbs.interruptErr = &workspaceapi.Refusal{
+		Rpc: "Interrupt", Arm: workspaceapi.ArmShimNoSession, Reason: "no session is open on this shim",
 	}
 
 	// Act.
@@ -857,16 +857,16 @@ func TestPassColdGateAnswersTheVerbsRefusalAsItsArm(t *testing.T) {
 		arm  string
 		got  func(*zettelv1.PassColdGateError) bool
 	}{
-		{name: "no gate stands", arm: workspace.ArmNoColdGate,
+		{name: "no gate stands", arm: workspaceapi.ArmNoColdGate,
 			got: func(e *zettelv1.PassColdGateError) bool { return e.GetNoColdGate() != nil }},
-		{name: "the gate served no Haiku compaction", arm: workspace.ArmUnservedRemediation,
+		{name: "the gate served no Haiku compaction", arm: workspaceapi.ArmUnservedRemediation,
 			got: func(e *zettelv1.PassColdGateError) bool { return e.GetUnservedRemediation() != nil }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange.
 			h := newHarness(t)
-			h.Verbs.passColdGateErr = &workspace.Refusal{Arm: tt.arm, Reason: tt.name}
+			h.Verbs.passColdGateErr = &workspaceapi.Refusal{Arm: tt.arm, Reason: tt.name}
 
 			// Act.
 			resp, err := h.Client.PassColdGate(context.Background(), connect.NewRequest(passColdGateRequest()))

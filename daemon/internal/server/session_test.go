@@ -8,13 +8,13 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/promptapi"
+	"zettel/daemon/internal/workspaceapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/merge"
-	"zettel/daemon/internal/promptqueue"
-	"zettel/daemon/internal/workspace"
 )
 
 // releaseRequest is the release action on one held prompt.
@@ -68,7 +68,7 @@ func TestUpdateHeldPromptDropReachesTheQueue(t *testing.T) {
 func TestUpdateHeldPromptMapsNoSuchHold(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Queue.releaseErr = promptqueue.ErrNoSuchHold
+	h.Queue.releaseErr = promptapi.ErrNoSuchHold
 
 	// Act.
 	resp, err := h.Client.UpdateHeldPrompt(context.Background(), connect.NewRequest(releaseRequest()))
@@ -94,8 +94,8 @@ func TestUpdateHeldPromptMapsBeingDelivered(t *testing.T) {
 		request func() *zettelv1.UpdateHeldPromptRequest
 		arrange func(q *fakeQueue)
 	}{
-		{"a drop", dropRequest, func(q *fakeQueue) { q.dropErr = promptqueue.ErrBeingDelivered }},
-		{"a release", releaseRequest, func(q *fakeQueue) { q.releaseErr = promptqueue.ErrBeingDelivered }},
+		{"a drop", dropRequest, func(q *fakeQueue) { q.dropErr = promptapi.ErrBeingDelivered }},
+		{"a release", releaseRequest, func(q *fakeQueue) { q.releaseErr = promptapi.ErrBeingDelivered }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -123,15 +123,15 @@ func TestAnswerMergeQueueOfferHandsEachAnswerToTheMerge(t *testing.T) {
 	tests := []struct {
 		name     string
 		decision func(*zettelv1.AnswerMergeQueueOfferRequest)
-		want     merge.QueueOfferAnswer
+		want     mergeapi.QueueOfferAnswer
 	}{
-		{name: "evict", want: merge.QueueOfferEvict, decision: func(r *zettelv1.AnswerMergeQueueOfferRequest) {
+		{name: "evict", want: mergeapi.QueueOfferEvict, decision: func(r *zettelv1.AnswerMergeQueueOfferRequest) {
 			r.Decision = &zettelv1.AnswerMergeQueueOfferRequest_Evict{Evict: &zettelv1.AnswerMergeQueueOfferEvict{}}
 		}},
-		{name: "prioritize", want: merge.QueueOfferPrioritize, decision: func(r *zettelv1.AnswerMergeQueueOfferRequest) {
+		{name: "prioritize", want: mergeapi.QueueOfferPrioritize, decision: func(r *zettelv1.AnswerMergeQueueOfferRequest) {
 			r.Decision = &zettelv1.AnswerMergeQueueOfferRequest_Prioritize{Prioritize: &zettelv1.AnswerMergeQueueOfferPrioritize{}}
 		}},
-		{name: "cancel", want: merge.QueueOfferCancel, decision: func(r *zettelv1.AnswerMergeQueueOfferRequest) {
+		{name: "cancel", want: mergeapi.QueueOfferCancel, decision: func(r *zettelv1.AnswerMergeQueueOfferRequest) {
 			r.Decision = &zettelv1.AnswerMergeQueueOfferRequest_Cancel{Cancel: &zettelv1.AnswerMergeQueueOfferCancel{}}
 		}},
 	}
@@ -163,7 +163,7 @@ func TestAnswerMergeQueueOfferHandsEachAnswerToTheMerge(t *testing.T) {
 func TestAnswerMergeQueueOfferMapsNoOfferStanding(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Merge.answerQueueOfferErr = &merge.RefusalError{Arm: merge.ArmNoOfferStanding, Workspace: "w1", Reason: "none standing"}
+	h.Merge.answerQueueOfferErr = &mergeapi.RefusalError{Arm: mergeapi.ArmNoOfferStanding, Workspace: "w1", Reason: "none standing"}
 
 	// Act.
 	resp, err := h.Client.AnswerMergeQueueOffer(context.Background(),
@@ -205,8 +205,8 @@ func TestAnswerMergeQueueOfferRefusesAnUnsetDecision(t *testing.T) {
 func TestSetPermissionModeMapsTheModeNotServedArm(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Verbs.setPermissionModeErr = &workspace.Refusal{
-		Arm: workspace.ArmModeNotServed, Reason: "the picker never served it",
+	h.Verbs.setPermissionModeErr = &workspaceapi.Refusal{
+		Arm: workspaceapi.ArmModeNotServed, Reason: "the picker never served it",
 	}
 
 	// Act.
@@ -262,8 +262,8 @@ func TestSetModelRelaysTheEchoedTokenToTheVerb(t *testing.T) {
 func TestSetModelAnswersTheUnservedTokenByItsOwnArm(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Verbs.setModelErr = &workspace.Refusal{
-		Arm:    workspace.ArmNotInCatalog,
+	h.Verbs.setModelErr = &workspaceapi.Refusal{
+		Arm:    workspaceapi.ArmNotInCatalog,
 		Reason: "the model \"gpt\" is not in the served catalog [opus sonnet]",
 	}
 
@@ -315,12 +315,12 @@ func TestSetDefaultModelAnswersEachRefusalByItsArm(t *testing.T) {
 	}{
 		{
 			name: "a model outside the served catalog",
-			arm:  workspace.ArmNotInCatalog,
+			arm:  workspaceapi.ArmNotInCatalog,
 			want: func(e *zettelv1.SetDefaultModelError) bool { return e.GetNotInCatalog() != nil },
 		},
 		{
 			name: "a workspace with no session",
-			arm:  workspace.ArmNoSession,
+			arm:  workspaceapi.ArmNoSession,
 			want: func(e *zettelv1.SetDefaultModelError) bool { return e.GetNoSession() != nil },
 		},
 	}
@@ -328,7 +328,7 @@ func TestSetDefaultModelAnswersEachRefusalByItsArm(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange.
 			h := newHarness(t)
-			h.Verbs.setDefaultModelErr = &workspace.Refusal{Arm: tc.arm, Reason: "refused"}
+			h.Verbs.setDefaultModelErr = &workspaceapi.Refusal{Arm: tc.arm, Reason: "refused"}
 
 			// Act.
 			resp, err := h.Client.SetDefaultModel(context.Background(), connect.NewRequest(setDefaultModelRequest("gpt")))
@@ -388,7 +388,7 @@ func TestSetModelRelaysAShimRefusalByName(t *testing.T) {
 	}{
 		{
 			name: "the shim's catalog refusal, renamed onto the rpc's arm",
-			arm:  workspace.ArmShimModelNotInCatalog,
+			arm:  workspaceapi.ArmShimModelNotInCatalog,
 			want: func(e *zettelv1.SetModelError) bool { return e.GetNotInCatalog() != nil },
 		},
 		{
@@ -398,12 +398,12 @@ func TestSetModelRelaysAShimRefusalByName(t *testing.T) {
 		},
 		{
 			name: "the shim raised the cold gate on the switch",
-			arm:  workspace.ArmShimCold,
+			arm:  workspaceapi.ArmShimCold,
 			want: func(e *zettelv1.SetModelError) bool { return e.GetCold() != nil },
 		},
 		{
 			name: "no session to set a model on",
-			arm:  workspace.ArmShimNoSession,
+			arm:  workspaceapi.ArmShimNoSession,
 			want: func(e *zettelv1.SetModelError) bool { return e.GetNoSession() != nil },
 		},
 	}
@@ -411,7 +411,7 @@ func TestSetModelRelaysAShimRefusalByName(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			// Arrange.
 			h := newHarness(t)
-			h.Verbs.setModelErr = &workspace.ShimRefusal{
+			h.Verbs.setModelErr = &workspaceapi.ShimRefusal{
 				Verb: "SetSessionModel", Arm: test.arm, Detail: "the shim said so",
 			}
 
@@ -486,8 +486,8 @@ func TestSelectAccountSaysWhenTheChosenRootIsLoggedOut(t *testing.T) {
 func TestSelectAccountMapsTheUnknownAccountArm(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Verbs.selectAccountErr = &workspace.Refusal{
-		Arm: workspace.ArmUnknownAccount, Reason: "no such root",
+	h.Verbs.selectAccountErr = &workspaceapi.Refusal{
+		Arm: workspaceapi.ArmUnknownAccount, Reason: "no such root",
 	}
 
 	// Act.
@@ -619,27 +619,27 @@ func TestEditHeldPromptMapsEveryRefusal(t *testing.T) {
 		arrange func(q *fakeQueue, err error)
 		armOf   func(*zettelv1.EditHeldPromptError) bool
 	}{
-		{"no such hold", "begin", promptqueue.ErrNoSuchHold, func(q *fakeQueue, err error) { q.beginErr = err },
+		{"no such hold", "begin", promptapi.ErrNoSuchHold, func(q *fakeQueue, err error) { q.beginErr = err },
 			func(e *zettelv1.EditHeldPromptError) bool { return e.GetNoSuchHold() != nil }},
-		{"not held", "begin", promptqueue.ErrNotHeld, func(q *fakeQueue, err error) { q.beginErr = err },
+		{"not held", "begin", promptapi.ErrNotHeld, func(q *fakeQueue, err error) { q.beginErr = err },
 			func(e *zettelv1.EditHeldPromptError) bool { return e.GetNotHeld() != nil }},
-		{"already delivered", "begin", promptqueue.ErrAlreadyDelivered, func(q *fakeQueue, err error) { q.beginErr = err },
+		{"already delivered", "begin", promptapi.ErrAlreadyDelivered, func(q *fakeQueue, err error) { q.beginErr = err },
 			func(e *zettelv1.EditHeldPromptError) bool { return e.GetAlreadyDelivered() != nil }},
-		{"being delivered on begin", "begin", promptqueue.ErrBeingDelivered, func(q *fakeQueue, err error) { q.beginErr = err },
+		{"being delivered on begin", "begin", promptapi.ErrBeingDelivered, func(q *fakeQueue, err error) { q.beginErr = err },
 			func(e *zettelv1.EditHeldPromptError) bool { return e.GetBeingDelivered() != nil }},
-		{"being delivered on commit", "commit", promptqueue.ErrBeingDelivered, func(q *fakeQueue, err error) { q.commitErr = err },
+		{"being delivered on commit", "commit", promptapi.ErrBeingDelivered, func(q *fakeQueue, err error) { q.commitErr = err },
 			func(e *zettelv1.EditHeldPromptError) bool { return e.GetBeingDelivered() != nil }},
-		{"being delivered on cancel", "cancel", promptqueue.ErrBeingDelivered, func(q *fakeQueue, err error) { q.cancelErr = err },
+		{"being delivered on cancel", "cancel", promptapi.ErrBeingDelivered, func(q *fakeQueue, err error) { q.cancelErr = err },
 			func(e *zettelv1.EditHeldPromptError) bool { return e.GetBeingDelivered() != nil }},
-		{"being edited", "begin", &promptqueue.BeingEditedError{Turn: "turn-0"}, func(q *fakeQueue, err error) { q.beginErr = err },
+		{"being edited", "begin", &promptapi.BeingEditedError{Turn: "turn-0"}, func(q *fakeQueue, err error) { q.beginErr = err },
 			func(e *zettelv1.EditHeldPromptError) bool {
 				return e.GetBeingEdited().GetEditingTurn().GetValue() == "turn-0"
 			}},
-		{"no editor", "begin", promptqueue.ErrNoEditor, func(q *fakeQueue, err error) { q.beginErr = err },
+		{"no editor", "begin", promptapi.ErrNoEditor, func(q *fakeQueue, err error) { q.beginErr = err },
 			func(e *zettelv1.EditHeldPromptError) bool { return e.GetNoEditor() != nil }},
-		{"not editing on commit", "commit", promptqueue.ErrNotEditing, func(q *fakeQueue, err error) { q.commitErr = err },
+		{"not editing on commit", "commit", promptapi.ErrNotEditing, func(q *fakeQueue, err error) { q.commitErr = err },
 			func(e *zettelv1.EditHeldPromptError) bool { return e.GetNotEditing() != nil }},
-		{"not editing on cancel", "cancel", promptqueue.ErrNotEditing, func(q *fakeQueue, err error) { q.cancelErr = err },
+		{"not editing on cancel", "cancel", promptapi.ErrNotEditing, func(q *fakeQueue, err error) { q.cancelErr = err },
 			func(e *zettelv1.EditHeldPromptError) bool { return e.GetNotEditing() != nil }},
 	}
 	for _, tt := range tests {
@@ -707,27 +707,27 @@ func TestFoldHeldPromptMapsEveryRefusal(t *testing.T) {
 		err   error
 		armOf func(*zettelv1.FoldHeldPromptError) bool
 	}{
-		{"no such hold", promptqueue.ErrNoSuchHold,
+		{"no such hold", promptapi.ErrNoSuchHold,
 			func(e *zettelv1.FoldHeldPromptError) bool { return e.GetNoSuchHold() != nil }},
-		{"not held", promptqueue.ErrNotHeld,
+		{"not held", promptapi.ErrNotHeld,
 			func(e *zettelv1.FoldHeldPromptError) bool { return e.GetNotHeld() != nil }},
-		{"being delivered", promptqueue.ErrBeingDelivered,
+		{"being delivered", promptapi.ErrBeingDelivered,
 			func(e *zettelv1.FoldHeldPromptError) bool { return e.GetBeingDelivered() != nil }},
-		{"not a prompt", promptqueue.ErrNotAPrompt,
+		{"not a prompt", promptapi.ErrNotAPrompt,
 			func(e *zettelv1.FoldHeldPromptError) bool { return e.GetNotAPrompt() != nil }},
-		{"above moved, naming the entry ahead now", &promptqueue.AboveMovedError{Current: "turn-0"},
+		{"above moved, naming the entry ahead now", &promptapi.AboveMovedError{Current: "turn-0"},
 			func(e *zettelv1.FoldHeldPromptError) bool {
 				return e.GetAboveMoved().GetCurrentAbove().GetValue() == "turn-0"
 			}},
-		{"above moved, with nothing ahead now", &promptqueue.AboveMovedError{},
+		{"above moved, with nothing ahead now", &promptapi.AboveMovedError{},
 			func(e *zettelv1.FoldHeldPromptError) bool {
 				return e.GetAboveMoved() != nil && e.GetAboveMoved().CurrentAbove == nil
 			}},
-		{"above not a prompt", promptqueue.ErrAboveNotAPrompt,
+		{"above not a prompt", promptapi.ErrAboveNotAPrompt,
 			func(e *zettelv1.FoldHeldPromptError) bool { return e.GetAboveNotAPrompt() != nil }},
-		{"above another author's", promptqueue.ErrAboveOtherAuthor,
+		{"above another author's", promptapi.ErrAboveOtherAuthor,
 			func(e *zettelv1.FoldHeldPromptError) bool { return e.GetAboveOtherAuthor() != nil }},
-		{"being edited", &promptqueue.BeingEditedError{Turn: "turn-1"},
+		{"being edited", &promptapi.BeingEditedError{Turn: "turn-1"},
 			func(e *zettelv1.FoldHeldPromptError) bool {
 				return e.GetBeingEdited().GetEditingTurn().GetValue() == "turn-1"
 			}},
@@ -774,7 +774,7 @@ func TestUpdateHeldPromptWithdrawsTheStandingCloseOnlyOnARelease(t *testing.T) {
 		req  *zettelv1.UpdateHeldPromptRequest
 		want []fakeWithdrawal
 	}{
-		{name: "a release", req: releaseRequest(), want: []fakeWithdrawal{{ws: testWorkspaceID, by: workspace.WithdrawnByHeldPromptRelease, submitsBefore: -1}}},
+		{name: "a release", req: releaseRequest(), want: []fakeWithdrawal{{ws: testWorkspaceID, by: workspaceapi.WithdrawnByHeldPromptRelease, submitsBefore: -1}}},
 		{name: "a drop", req: dropRequest()},
 	}
 	for _, tt := range tests {

@@ -8,11 +8,10 @@ import (
 	"connectrpc.com/connect"
 
 	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/workspaceapi"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
-
-	"zettel/daemon/internal/workspace"
 )
 
 func foldChange(section *zettelv1.SidebarViewFoldSection) *zettelv1.UpdateSidebarViewRequest {
@@ -185,7 +184,7 @@ func TestUpdateSidebarViewHandsASpaceFoldToTheVerb(t *testing.T) {
 func TestUpdateSidebarViewAnswersAnUnknownWorkspace(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.Verbs.arrangeErr = &workspace.Refusal{Rpc: "UpdateSidebarView", Arm: workspace.ArmUnknownWorkspace, Reason: "gone", NotFound: true}
+	h.Verbs.arrangeErr = &workspaceapi.Refusal{Rpc: "UpdateSidebarView", Arm: workspaceapi.ArmUnknownWorkspace, Reason: "gone", NotFound: true}
 
 	// Act
 	resp, err := h.Client.UpdateSidebarView(context.Background(), connect.NewRequest(

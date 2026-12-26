@@ -8,26 +8,26 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/workspaceapi"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/workspace"
 )
 
 // adoptionCases are the standings a page's call may find its workspace in when
 // it is served here.
 var adoptionCases = []struct {
 	name       string
-	standing   workspace.Standing
-	reached    workspace.Standing
+	standing   workspaceapi.Standing
+	reached    workspaceapi.Standing
 	awaitErr   error
 	wantAwaits int
 	wantServed bool
 }{
-	{name: "a workspace served here is served at once", standing: workspace.StandingOwned, wantServed: true},
-	{name: "one being adopted is served once adopted", standing: workspace.StandingNotYetAdopted, reached: workspace.StandingOwned, wantAwaits: 1, wantServed: true},
-	{name: "one never adopted is refused", standing: workspace.StandingNotYetAdopted, reached: workspace.StandingNotYetAdopted, awaitErr: errors.New("the bound fired"), wantAwaits: 1},
+	{name: "a workspace served here is served at once", standing: workspaceapi.StandingOwned, wantServed: true},
+	{name: "one being adopted is served once adopted", standing: workspaceapi.StandingNotYetAdopted, reached: workspaceapi.StandingOwned, wantAwaits: 1, wantServed: true},
+	{name: "one never adopted is refused", standing: workspaceapi.StandingNotYetAdopted, reached: workspaceapi.StandingNotYetAdopted, awaitErr: errors.New("the bound fired"), wantAwaits: 1},
 }
 
 // TestAFeedOpenWaitsOutAnAdoptionUnderWay pins that a page reopening its feed
@@ -71,14 +71,14 @@ type childAdoption struct {
 	awaited []ids.WorkspaceID
 }
 
-func (o *childAdoption) Standing(_ context.Context, ws ids.WorkspaceID) (workspace.Standing, error) {
+func (o *childAdoption) Standing(_ context.Context, ws ids.WorkspaceID) (workspaceapi.Standing, error) {
 	if ws == o.child && o.adopted {
-		return workspace.StandingOwned, nil
+		return workspaceapi.StandingOwned, nil
 	}
-	return workspace.StandingNotYetAdopted, nil
+	return workspaceapi.StandingNotYetAdopted, nil
 }
 
-func (o *childAdoption) AwaitAdopted(_ context.Context, ws ids.WorkspaceID) (workspace.Standing, error) {
+func (o *childAdoption) AwaitAdopted(_ context.Context, ws ids.WorkspaceID) (workspaceapi.Standing, error) {
 	o.awaited = append(o.awaited, ws)
 	o.adopted = o.adopted || ws == o.child
 	return o.Standing(context.Background(), ws)
@@ -149,11 +149,11 @@ func TestAwaitingAnAdoptionRecordsHowItEnded(t *testing.T) {
 		wantAwaits  int
 		wantMessage string
 	}{
-		{name: "an adoption that landed", owner: &adoptingOwnership{fakeOwnership: fakeOwnership{standing: workspace.StandingNotYetAdopted}, reached: workspace.StandingOwned},
+		{name: "an adoption that landed", owner: &adoptingOwnership{fakeOwnership: fakeOwnership{standing: workspaceapi.StandingNotYetAdopted}, reached: workspaceapi.StandingOwned},
 			wantAwaits: 1, wantMessage: "a call that arrived while its workspace was being adopted waited for the adoption"},
-		{name: "an adoption that did not land", owner: &adoptingOwnership{fakeOwnership: fakeOwnership{standing: workspace.StandingNotYetAdopted}, awaitErr: errors.New("the bound fired")},
+		{name: "an adoption that did not land", owner: &adoptingOwnership{fakeOwnership: fakeOwnership{standing: workspaceapi.StandingNotYetAdopted}, awaitErr: errors.New("the bound fired")},
 			wantAwaits: 1, wantMessage: "a call waited on its workspace's adoption, which did not land; its workspace's standing answers it"},
-		{name: "a standing that cannot be read", owner: &adoptingOwnership{fakeOwnership: fakeOwnership{standing: workspace.StandingNotYetAdopted, err: errors.New("no standing")}}},
+		{name: "a standing that cannot be read", owner: &adoptingOwnership{fakeOwnership: fakeOwnership{standing: workspaceapi.StandingNotYetAdopted, err: errors.New("no standing")}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

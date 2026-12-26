@@ -7,8 +7,11 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
+	"zettel/daemon/internal/workspaceapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
@@ -17,14 +20,10 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/promptorigin"
-	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/promptroute"
 	"zettel/daemon/internal/promptstage"
 	"zettel/daemon/internal/refusalarm"
-	"zettel/daemon/internal/resolve/feed"
-	"zettel/daemon/internal/workspace"
 )
 
 // HeldPrompts is what the held-prompt ingress is told of the prompts it does
@@ -120,11 +119,11 @@ func (s *server) submitPrompt(
 	}
 	if !admitted {
 		r := s.fanOutRefusal()
-		s.drawSent(sent, feed.SentFate{Refused: &r.Reason})
+		s.drawSent(sent, viewapi.SentFate{Refused: &r.Reason})
 		return answer(resp, s.refuse(subject.Log, rpc, resp, r))
 	}
 	refuse := func(r refusal) (*connect.Response[zettelv1.SubmitPromptResponse], error) {
-		s.drawSent(sent, feed.SentFate{Refused: &r.Reason})
+		s.drawSent(sent, viewapi.SentFate{Refused: &r.Reason})
 		return answer(resp, s.refuse(subject.Log, rpc, resp, r))
 	}
 	if command, refused := agentSlashCommand(req.Msg.GetOrigin(), req.Msg.GetSaid()); refused {
@@ -246,7 +245,7 @@ func (s *server) submitPrompt(
 
 	// VALIDATED ABOVE through the same mapping, so a failure here is a
 	// defect, surfaced as one.
-	delivery, err := prompthandler.DeliveryOf(req.Msg.Delivery)
+	delivery, err := promptapi.DeliveryOf(req.Msg.Delivery)
 	if err != nil {
 		return nil, fail(subject.Log, rpc, err)
 	}
@@ -265,7 +264,7 @@ func (s *server) submitPrompt(
 	if forward := req.Msg.GetSlackForward(); forward != nil {
 		said = withSlackForward(said, forward.GetThreadUrl(), subject.Record.Name)
 	}
-	outcome, err := s.deps.Prompts.Submit(prompthandler.WithStages(ctx, stages), subject.Record.ID, said,
+	outcome, err := s.deps.Prompts.Submit(promptapi.WithStages(ctx, stages), subject.Record.ID, said,
 		req.Msg.GetIdempotencyKey(), req.Msg.GetOrigin(), sentBy, delivery, target)
 	if err != nil {
 		if refused, ok := s.asRefusal(err); ok {
@@ -298,7 +297,7 @@ func (s *server) submitPrompt(
 	// returns to the tail where the new prompt lands.
 	// A TYPED ANSWER TO A STANDING ASK is not the prompt the selection was
 	// chosen for, so it leaves the selection standing.
-	if sentWithSelection && cerr == nil && resp.GetError() == nil && outcome.Recognition != prompthandler.RecognizedAskAnswer {
+	if sentWithSelection && cerr == nil && resp.GetError() == nil && outcome.Recognition != promptapi.RecognizedAskAnswer {
 		s.endSelection(subject.Log, subject.Record.ID, sentWith, returnToTail(), "prompt_sent")
 	}
 	if cerr == nil && resp.GetError() == nil {
@@ -318,27 +317,27 @@ type sentPrompt struct {
 
 // drawSent draws SENT's row in its sender's feed with FATE, and nothing for a
 // prompt no agent sent or one of a batched send.
-func (s *server) drawSent(sent sentPrompt, fate feed.SentFate) {
+func (s *server) drawSent(sent sentPrompt, fate viewapi.SentFate) {
 	if sent.sentBy == nil {
 		return
 	}
-	s.deps.Feed.SentPrompt(*sent.sentBy, sent.key, sent.said, []feed.SentTo{{Name: sent.recipient, Fate: fate}})
+	s.deps.Feed.SentPrompt(*sent.sentBy, sent.key, sent.said, []viewapi.SentTo{{Name: sent.recipient, Fate: fate}})
 }
 
 // sentFateOf is how an accepted send fared: held behind the recipient's work,
 // or refused outright by a merge's refusing lease (RefusedArm), or delivered.
-func sentFateOf(d promptqueue.Disposition) feed.SentFate {
+func sentFateOf(d promptapi.Disposition) viewapi.SentFate {
 	if d.RefusedArm != "" {
 		return refusedFate(d.RefusedArm)
 	}
-	return feed.SentFate{Queued: d.Parked()}
+	return viewapi.SentFate{Queued: d.Parked()}
 }
 
 // refusedFate is the fate of a send refused under ARM, for a refusal that
 // carries no sentence of its own.
-func refusedFate(arm string) feed.SentFate {
+func refusedFate(arm string) viewapi.SentFate {
 	why := fmt.Sprintf("the workspace refused the prompt (%s)", arm)
-	return feed.SentFate{Refused: &why}
+	return viewapi.SentFate{Refused: &why}
 }
 
 // submitSender resolves the workspace an agent-sent prompt names as its
@@ -383,10 +382,10 @@ func (s *server) submitSender(ctx context.Context, subject resolved, ref *worksp
 func (s *server) encodeSubmitOutcome(
 	log dlog.Logger,
 	resp *zettelv1.SubmitPromptResponse,
-	outcome prompthandler.Outcome,
+	outcome promptapi.Outcome,
 ) *connect.Error {
 	switch outcome.Recognition {
-	case prompthandler.RecognizedPanel:
+	case promptapi.RecognizedPanel:
 		log.Debug("daemon.server.submit_prompt", "answered a recognized command panel", nil)
 		resp.Result = &zettelv1.SubmitPromptResponse_Success{
 			Success: &zettelv1.SubmitPromptSuccess{
@@ -394,7 +393,7 @@ func (s *server) encodeSubmitOutcome(
 			},
 		}
 		return nil
-	case prompthandler.RecognizedRefused:
+	case promptapi.RecognizedRefused:
 		log.Debug("daemon.server.submit_prompt", "answered a recognized command refusal",
 			dlog.Context{"command": outcome.RefusedCommand})
 		resp.Result = &zettelv1.SubmitPromptResponse_Success{
@@ -407,7 +406,7 @@ func (s *server) encodeSubmitOutcome(
 			},
 		}
 		return nil
-	case prompthandler.RecognizedAskAnswer:
+	case promptapi.RecognizedAskAnswer:
 		log.Debug("daemon.server.submit_prompt", "answered that the send was a standing ask's typed answer", nil)
 		resp.Result = &zettelv1.SubmitPromptResponse_Success{
 			Success: &zettelv1.SubmitPromptSuccess{
@@ -415,7 +414,7 @@ func (s *server) encodeSubmitOutcome(
 			},
 		}
 		return nil
-	case prompthandler.RecognizedAct:
+	case promptapi.RecognizedAct:
 		if outcome.Turn != "" {
 			log.Debug("daemon.server.submit_prompt", "answered the turn a context-cutting act runs as",
 				dlog.Context{"act": outcome.Act.Kind, "turn": string(outcome.Turn)})
@@ -560,12 +559,12 @@ const (
 // than hold the prompt as if the daemon were unreachable. Every other refusal
 // passes through unchanged.
 func modelActRefused(err error, r refusal) refusal {
-	var shim *workspace.ShimRefusal
+	var shim *workspaceapi.ShimRefusal
 	if !errors.As(err, &shim) || shim.Verb != "SetSessionModel" {
 		return r
 	}
 	switch shim.Arm {
-	case workspace.ArmShimModelNotInCatalog:
+	case workspaceapi.ArmShimModelNotInCatalog:
 		r.Arm = armModelNotInCatalog
 	case "vendor_refused":
 		r.Arm = armModelRefused
@@ -578,8 +577,8 @@ func modelActRefused(err error, r refusal) refusal {
 // first: the shim's `no_open_ask` (the agent stopped asking before the answer
 // reached it) is that same fact said by the shim.
 func askRefused(r refusal) refusal {
-	if r.Arm == workspace.ArmShimNoOpenAsk {
-		r.Arm = workspace.ArmAskNotStanding
+	if r.Arm == workspaceapi.ArmShimNoOpenAsk {
+		r.Arm = workspaceapi.ArmAskNotStanding
 	}
 	return r
 }

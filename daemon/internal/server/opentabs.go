@@ -8,6 +8,7 @@ import (
 	"connectrpc.com/connect"
 
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/workspaceapi"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/bringup"
@@ -15,7 +16,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/opentabs"
 	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/workspace"
 )
 
 // Opens is what OpenTabs and ReportPageDrawn drive (internal/opentabs): the
@@ -130,7 +130,7 @@ func (s *server) resolveOpens(ctx context.Context, rpc string, req *connect.Requ
 		if err != nil {
 			return nil, failResolution(s.log, rpc, err)
 		}
-		if r != nil && r.Arm == workspace.ArmNotYetAdopted {
+		if r != nil && r.Arm == workspaceapi.ArmNotYetAdopted {
 			// AN OPEN CARRIED HERE IS NEVER CARRIED ON, as no forwarded call is.
 			target, elsewhere := "", false
 			if req.Header().Get(ForwardedHeader) == "" {

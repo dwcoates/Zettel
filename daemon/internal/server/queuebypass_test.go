@@ -6,10 +6,9 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/workspaceapi"
 	frontendv1 "zettel/proto/frontend/v1"
 	zettelv1 "zettel/proto/zettel/v1"
-
-	"zettel/daemon/internal/workspace"
 )
 
 // bypassOn is an on request naming CONTEXT (nil: none).
@@ -22,19 +21,19 @@ func TestUpdateQueueBypassModeHandsTheVerbTheNamedContext(t *testing.T) {
 	tests := []struct {
 		name string
 		req  *zettelv1.UpdateQueueBypassModeRequest
-		want workspace.QueueBypassContext
+		want workspaceapi.QueueBypassContext
 	}{
-		{name: "an on naming no context keeps the default", req: bypassOn(nil), want: workspace.QueueBypassContextDefault},
+		{name: "an on naming no context keeps the default", req: bypassOn(nil), want: workspaceapi.QueueBypassContextDefault},
 		{name: "full main context", req: bypassOn(&frontendv1.TopbarQueueBypassContext{
-			Context: &frontendv1.TopbarQueueBypassContext_FullMain{FullMain: &frontendv1.TopbarQueueBypassContextFullMain{}}}), want: workspace.QueueBypassContextFullMain},
+			Context: &frontendv1.TopbarQueueBypassContext_FullMain{FullMain: &frontendv1.TopbarQueueBypassContextFullMain{}}}), want: workspaceapi.QueueBypassContextFullMain},
 		{name: "compacted main context", req: bypassOn(&frontendv1.TopbarQueueBypassContext{
-			Context: &frontendv1.TopbarQueueBypassContext_CompactedMain{CompactedMain: &frontendv1.TopbarQueueBypassContextCompactedMain{}}}), want: workspace.QueueBypassContextCompactedMain},
+			Context: &frontendv1.TopbarQueueBypassContext_CompactedMain{CompactedMain: &frontendv1.TopbarQueueBypassContextCompactedMain{}}}), want: workspaceapi.QueueBypassContextCompactedMain},
 		{name: "existing context", req: bypassOn(&frontendv1.TopbarQueueBypassContext{
-			Context: &frontendv1.TopbarQueueBypassContext_Existing{Existing: &frontendv1.TopbarQueueBypassContextExisting{}}}), want: workspace.QueueBypassContextExisting},
+			Context: &frontendv1.TopbarQueueBypassContext_Existing{Existing: &frontendv1.TopbarQueueBypassContextExisting{}}}), want: workspaceapi.QueueBypassContextExisting},
 		{name: "existing plus compacted main context", req: bypassOn(&frontendv1.TopbarQueueBypassContext{
-			Context: &frontendv1.TopbarQueueBypassContext_ExistingPlusCompactedMain{ExistingPlusCompactedMain: &frontendv1.TopbarQueueBypassContextExistingPlusCompactedMain{}}}), want: workspace.QueueBypassContextExistingPlusCompactedMain},
+			Context: &frontendv1.TopbarQueueBypassContext_ExistingPlusCompactedMain{ExistingPlusCompactedMain: &frontendv1.TopbarQueueBypassContextExistingPlusCompactedMain{}}}), want: workspaceapi.QueueBypassContextExistingPlusCompactedMain},
 		{name: "a toggle keeps the default", req: &zettelv1.UpdateQueueBypassModeRequest{Workspace: ref(),
-			Action: &zettelv1.UpdateQueueBypassModeRequest_Toggle{Toggle: &zettelv1.UpdateQueueBypassModeToggle{}}}, want: workspace.QueueBypassContextDefault},
+			Action: &zettelv1.UpdateQueueBypassModeRequest_Toggle{Toggle: &zettelv1.UpdateQueueBypassModeToggle{}}}, want: workspaceapi.QueueBypassContextDefault},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -80,7 +79,7 @@ func TestUpdateQueueBypassModeAnswersTheContextRefusals(t *testing.T) {
 	}{
 		{
 			name: "no bypass conversation",
-			err:  &workspace.Refusal{Arm: workspace.ArmNoBypassConversation, Reason: "nothing parked"},
+			err:  &workspaceapi.Refusal{Arm: workspaceapi.ArmNoBypassConversation, Reason: "nothing parked"},
 			assert: func(t *testing.T, e *zettelv1.UpdateQueueBypassModeError) {
 				if e.GetNoBypassConversation() == nil {
 					t.Fatalf("error = %v, want no_bypass_conversation", e)
@@ -89,7 +88,7 @@ func TestUpdateQueueBypassModeAnswersTheContextRefusals(t *testing.T) {
 		},
 		{
 			name: "compaction failed",
-			err:  &workspace.Refusal{Arm: workspace.ArmCompactionFailed, Reason: "failed", Fields: map[string]any{"detail": "the summarizer failed"}},
+			err:  &workspaceapi.Refusal{Arm: workspaceapi.ArmCompactionFailed, Reason: "failed", Fields: map[string]any{"detail": "the summarizer failed"}},
 			assert: func(t *testing.T, e *zettelv1.UpdateQueueBypassModeError) {
 				if got := e.GetCompactionFailed().GetDetail(); got != "the summarizer failed" {
 					t.Fatalf("compaction_failed detail = %q, want the shim's account", got)

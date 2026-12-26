@@ -15,7 +15,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state"
-	"zettel/daemon/internal/workspace"
+	"zettel/daemon/internal/workspaceapi"
 )
 
 const requestIDHeader = "X-Zettel-Request-Id"
@@ -64,7 +64,7 @@ func (s *server) beginRequest(
 			s.log.Error("daemon.server.request_boundary", "could not resolve the request's serving standing",
 				dlog.Context{"rpc": rpc, "workspace_id": workspaceIDText, "cause": err.Error()})
 			return requestBoundary{}, err
-		case standing != workspace.StandingOwned:
+		case standing != workspaceapi.StandingOwned:
 			log = log.With(dlog.Context{"workspace_id": workspaceIDText, "workspace_owned": false})
 		default:
 			// THE BOUNDARY'S READ IS ORDERED AGAINST CLOSE, as every

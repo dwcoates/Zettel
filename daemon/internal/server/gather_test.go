@@ -8,18 +8,17 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/noticestate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
+	"zettel/daemon/internal/workspaceapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/gather"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/prompthandler"
-	"zettel/daemon/internal/promptqueue"
-	"zettel/daemon/internal/resolve/feed"
-	"zettel/daemon/internal/workspace"
 )
 
 // fakeGathers is the gather service: Create submits once to the harness
@@ -57,7 +56,7 @@ func (f *fakeGathers) Status(_ context.Context, id noticestate.GatherID) (*zette
 }
 
 func gatherRequest(sentBy *workspacev1.WorkspaceRef) *zettelv1.GatherWorkspacesRequest {
-	return &zettelv1.GatherWorkspacesRequest{Caller: sentBy, TargetNames: []string{"target"}, Said: workspace.SaidText("status?"), IdempotencyKey: "k-1", AsUser: true}
+	return &zettelv1.GatherWorkspacesRequest{Caller: sentBy, TargetNames: []string{"target"}, Said: workspaceapi.SaidText("status?"), IdempotencyKey: "k-1", AsUser: true}
 }
 
 func TestValidateGatherWorkspacesRequest(t *testing.T) {
@@ -68,11 +67,11 @@ func TestValidateGatherWorkspacesRequest(t *testing.T) {
 		valid bool
 	}{
 		{"a whole request", gatherRequest(caller), true},
-		{"no caller", &zettelv1.GatherWorkspacesRequest{TargetNames: []string{"a"}, Said: workspace.SaidText("x"), IdempotencyKey: "k"}, false},
-		{"no target", &zettelv1.GatherWorkspacesRequest{Caller: caller, Said: workspace.SaidText("x"), IdempotencyKey: "k"}, false},
-		{"a blank target name", &zettelv1.GatherWorkspacesRequest{Caller: caller, TargetNames: []string{"a", " "}, Said: workspace.SaidText("x"), IdempotencyKey: "k"}, false},
+		{"no caller", &zettelv1.GatherWorkspacesRequest{TargetNames: []string{"a"}, Said: workspaceapi.SaidText("x"), IdempotencyKey: "k"}, false},
+		{"no target", &zettelv1.GatherWorkspacesRequest{Caller: caller, Said: workspaceapi.SaidText("x"), IdempotencyKey: "k"}, false},
+		{"a blank target name", &zettelv1.GatherWorkspacesRequest{Caller: caller, TargetNames: []string{"a", " "}, Said: workspaceapi.SaidText("x"), IdempotencyKey: "k"}, false},
 		{"no prompt", &zettelv1.GatherWorkspacesRequest{Caller: caller, TargetNames: []string{"a"}, IdempotencyKey: "k"}, false},
-		{"no key", &zettelv1.GatherWorkspacesRequest{Caller: caller, TargetNames: []string{"a"}, Said: workspace.SaidText("x")}, false},
+		{"no key", &zettelv1.GatherWorkspacesRequest{Caller: caller, TargetNames: []string{"a"}, Said: workspaceapi.SaidText("x")}, false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -115,7 +114,7 @@ func TestGatherWorkspacesPromptsEachTargetAsAnAgentSentPromptFromTheCaller(t *te
 	h := newHarness(t)
 	sentBy := registerSender(h)
 	h.Gathers.target = h.DB.workspaces[testWorkspaceID]
-	h.Prompts.outcome = prompthandler.Outcome{Turn: "minted"}
+	h.Prompts.outcome = promptapi.Outcome{Turn: "minted"}
 
 	// Act
 	resp, err := h.Client.GatherWorkspaces(context.Background(), connect.NewRequest(gatherRequest(sentBy)))
@@ -139,22 +138,22 @@ func TestAnAgentSentPromptGoesToTheDaemonThatServesItsWorkspace(t *testing.T) {
 	boom := errors.New("boom")
 	tests := []struct {
 		name     string
-		standing workspace.Standing
+		standing workspaceapi.Standing
 		gone     bool
 		rowErr   error
 		want     string
 	}{
-		{name: "one served here is submitted here", standing: workspace.StandingOwned, want: "here"},
-		{name: "one another daemon serves is submitted there", standing: workspace.StandingNotYetAdopted, want: "there"},
-		{name: "one whose daemon is gone is answered here", standing: workspace.StandingNotYetAdopted, gone: true},
-		{name: "one whose serving row cannot be read fails", standing: workspace.StandingNotYetAdopted, rowErr: boom},
+		{name: "one served here is submitted here", standing: workspaceapi.StandingOwned, want: "here"},
+		{name: "one another daemon serves is submitted there", standing: workspaceapi.StandingNotYetAdopted, want: "there"},
+		{name: "one whose daemon is gone is answered here", standing: workspaceapi.StandingNotYetAdopted, gone: true},
+		{name: "one whose serving row cannot be read fails", standing: workspaceapi.StandingNotYetAdopted, rowErr: boom},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
 			there := newHarness(t)
 			registerSender(there)
-			there.Prompts.outcome = prompthandler.Outcome{Turn: "there"}
+			there.Prompts.outcome = promptapi.Outcome{Turn: "there"}
 			target := hostOf(t, there)
 			if tc.gone {
 				ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -172,7 +171,7 @@ func TestAnAgentSentPromptGoesToTheDaemonThatServesItsWorkspace(t *testing.T) {
 			})
 			sentBy := registerSender(here)
 			here.Gathers.target = here.DB.workspaces[testWorkspaceID]
-			here.Prompts.outcome = prompthandler.Outcome{Turn: "here"}
+			here.Prompts.outcome = promptapi.Outcome{Turn: "here"}
 
 			// Act
 			if _, err := here.Client.GatherWorkspaces(context.Background(), connect.NewRequest(gatherRequest(sentBy))); err != nil {
@@ -201,7 +200,7 @@ func TestGatherWorkspacesHandsATargetsRefusalBackTyped(t *testing.T) {
 	h := newHarness(t)
 	sentBy := registerSender(h)
 	h.Gathers.target = h.DB.workspaces[testWorkspaceID]
-	h.Prompts.err = &promptqueue.NoSessionError{Cause: "no revival is wired for this workspace"}
+	h.Prompts.err = &promptapi.NoSessionError{Cause: "no revival is wired for this workspace"}
 
 	// Act
 	_, err := h.Client.GatherWorkspaces(context.Background(), connect.NewRequest(gatherRequest(sentBy)))
@@ -217,7 +216,7 @@ func TestGatherWorkspacesFailsAnAcceptanceThatMintedNoTurn(t *testing.T) {
 	h := newHarness(t)
 	sentBy := registerSender(h)
 	h.Gathers.target = h.DB.workspaces[testWorkspaceID]
-	h.Prompts.outcome = prompthandler.Outcome{Recognition: prompthandler.RecognizedAskAnswer}
+	h.Prompts.outcome = promptapi.Outcome{Recognition: promptapi.RecognizedAskAnswer}
 
 	// Act
 	if _, err := h.Client.GatherWorkspaces(context.Background(), connect.NewRequest(gatherRequest(sentBy))); err != nil {
@@ -294,7 +293,7 @@ func TestAgentSentPrompt(t *testing.T) {
 			sender := &workspacev1.WorkspaceRef{Id: "w-from", Dir: "/tmp/w-from"}
 
 			// Act
-			req := agentSentPrompt(to.Ref(), sender, feed.SaidText("hello"), "k1", tt.asUser)
+			req := agentSentPrompt(to.Ref(), sender, viewapi.SaidText("hello"), "k1", tt.asUser)
 
 			// Assert
 			if req.GetWorkspace().GetId() != "w-to" || req.GetWorkspace().GetDir() != "/tmp/w-to" {

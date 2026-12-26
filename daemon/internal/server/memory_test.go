@@ -7,12 +7,12 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/workspaceapi"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/memorypopup"
-	"zettel/daemon/internal/workspace"
 )
 
 func TestGetMemoryOverviewAnswersTheMeasuredOverview(t *testing.T) {
@@ -122,11 +122,11 @@ func TestGetWorkspaceMemoryRefusesAnUnknownWorkspace(t *testing.T) {
 func TestGetWorkspaceMemoryNeverAnswersForAnotherDaemonsWorkspace(t *testing.T) {
 	tests := []struct {
 		name     string
-		standing workspace.Standing
+		standing workspaceapi.Standing
 		refused  func(e *zettelv1.GetWorkspaceMemoryError) bool
 	}{
-		{"not adopted here yet", workspace.StandingNotYetAdopted, func(e *zettelv1.GetWorkspaceMemoryError) bool { return e.GetNotYetAdopted() != nil }},
-		{"handed away", workspace.StandingTransferringAway, func(e *zettelv1.GetWorkspaceMemoryError) bool { return e.GetTransferringAway() != nil }},
+		{"not adopted here yet", workspaceapi.StandingNotYetAdopted, func(e *zettelv1.GetWorkspaceMemoryError) bool { return e.GetNotYetAdopted() != nil }},
+		{"handed away", workspaceapi.StandingTransferringAway, func(e *zettelv1.GetWorkspaceMemoryError) bool { return e.GetTransferringAway() != nil }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

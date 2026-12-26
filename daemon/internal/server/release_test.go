@@ -12,6 +12,9 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/promptapi"
+	"zettel/daemon/internal/viewapi"
+	"zettel/daemon/internal/workspaceapi"
 	frontendv1 "zettel/proto/frontend/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
@@ -19,9 +22,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/publish"
-	"zettel/daemon/internal/resolve/feed"
-	"zettel/daemon/internal/revision"
-	"zettel/daemon/internal/workspace"
 )
 
 // heldFor names what the server holds for WS that a release drops, read off
@@ -256,7 +256,7 @@ func TestALateStreamOfAReleasedWorkspaceIsRefused(t *testing.T) {
 			if code := connectCode(t, err); code != connect.CodeFailedPrecondition {
 				t.Fatalf("code = %v (%v), want FailedPrecondition", code, err)
 			}
-			if want := tc.rpc + " closed the stream: " + workspace.ArmTransferringAway; !strings.Contains(err.Error(), want) {
+			if want := tc.rpc + " closed the stream: " + workspaceapi.ArmTransferringAway; !strings.Contains(err.Error(), want) {
 				t.Fatalf("error = %v, want %q", err, want)
 			}
 			for _, rec := range log.at("WARN") {
@@ -274,7 +274,7 @@ func TestAFeedReadTheResolverReleasedIsRefusedAsTransferred(t *testing.T) {
 		// Arrange.
 		h := newHarness(t)
 		h.Server.(*server).rememberToken("ft-1", tokenTarget{WS: testWorkspaceID})
-		h.Feed.tailErr = feed.ErrReleased
+		h.Feed.tailErr = viewapi.ErrReleased
 
 		// Act.
 		stream, err := h.Client.WatchFeed(context.Background(), connect.NewRequest(&zettelv1.WatchFeedRequest{
@@ -283,14 +283,14 @@ func TestAFeedReadTheResolverReleasedIsRefusedAsTransferred(t *testing.T) {
 		err = firstStreamErr(stream, err)
 
 		// Assert.
-		if err == nil || !strings.Contains(err.Error(), "WatchFeed closed the stream: "+workspace.ArmTransferringAway) {
+		if err == nil || !strings.Contains(err.Error(), "WatchFeed closed the stream: "+workspaceapi.ArmTransferringAway) {
 			t.Fatalf("error = %v, want the transferring_away cause", err)
 		}
 	})
 	t.Run("LoadFeedThrough", func(t *testing.T) {
 		// Arrange.
 		h := newHarness(t)
-		h.Feed.throughErr = feed.ErrReleased
+		h.Feed.throughErr = viewapi.ErrReleased
 
 		// Act.
 		frames := h.loadThrough(t, feedIDFor(testWorkspaceID))
@@ -325,7 +325,7 @@ func TestALateChatStreamIsRefusedAsTransferred(t *testing.T) {
 			err = firstStreamErr(stream, err)
 
 			// Assert.
-			if err == nil || !strings.Contains(err.Error(), "WatchChat closed the stream: "+workspace.ArmTransferringAway) {
+			if err == nil || !strings.Contains(err.Error(), "WatchChat closed the stream: "+workspaceapi.ArmTransferringAway) {
 				t.Fatalf("error = %v, want the transferring_away cause", err)
 			}
 		})
@@ -461,7 +461,7 @@ func TestAViewCallThatMeetsTheReleaseIsTheSuccessors(t *testing.T) {
 		call func(h *harness) (any, error)
 	}{
 		{"a step older whose page the feed no longer reads", func(h *harness) (any, error) {
-			h.Feed.loadOlderErr = feed.ErrReleased
+			h.Feed.loadOlderErr = viewapi.ErrReleased
 			return selectRow(h, boundaryStep(older))
 		}},
 		{"a click on a row the feed let go", func(h *harness) (any, error) {
@@ -479,7 +479,7 @@ func TestAViewCallThatMeetsTheReleaseIsTheSuccessors(t *testing.T) {
 			return selectText(h, &zettelv1.SelectResponseTextSelection{State: &zettelv1.SelectResponseTextSelection_Cleared{Cleared: &zettelv1.SelectResponseTextCleared{}}})
 		}},
 		{"a question about a card the feed still answered", func(h *harness) (any, error) {
-			h.Feed.cards = map[string]feed.CardText{"row-1": {}}
+			h.Feed.cards = map[string]viewapi.CardText{"row-1": {}}
 			return ask(h)
 		}},
 		{"a question about a card the feed let go", ask},
@@ -535,7 +535,7 @@ func TestAViewCallThatMeetsTheReleaseIsTheSuccessors(t *testing.T) {
 		{"a prompt updating a response the feed let go", func(h *harness) (any, error) { return submit(h, updateRequest("1.1 - say more")) }},
 		{"a prompt revising a response the feed let go meanwhile", func(h *harness) (any, error) {
 			withUpdatable(h, "1 🔧 One")
-			h.Revisions.err = revision.ErrNotRevisable
+			h.Revisions.err = promptapi.ErrNotRevisable
 			return submit(h, updateRequest("1.1 - say more"))
 		}},
 		{"a load button's click with no editor left", func(h *harness) (any, error) {

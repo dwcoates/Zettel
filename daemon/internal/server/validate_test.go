@@ -7,13 +7,12 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/workspaceapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
-
-	"zettel/daemon/internal/workspace"
 )
 
 // said is one well-formed composed prompt.
@@ -630,13 +629,13 @@ func TestEachRequestValidatorNamesTheFieldItRefusesWithTargetsAndSources(t *test
 		}, field: "standard.landing_target.workspace.workspace.id"},
 		{name: "create of a one-shot with no relationship", check: func() *connect.Error {
 			return validateCreateWorkspaceRequest(validCreate(func(r *zettelv1.CreateWorkspaceRequest) {
-				r.Form = &zettelv1.CreateWorkspaceRequest_OneShot{OneShot: &zettelv1.CreateWorkspaceOneShot{Prompt: workspace.SaidText("fix the feed")}}
+				r.Form = &zettelv1.CreateWorkspaceRequest_OneShot{OneShot: &zettelv1.CreateWorkspaceOneShot{Prompt: workspaceapi.SaidText("fix the feed")}}
 			}))
 		}, field: "one_shot.relationship"},
 		{name: "create of a one-shot whose context names no workspace", check: func() *connect.Error {
 			return validateCreateWorkspaceRequest(validCreate(func(r *zettelv1.CreateWorkspaceRequest) {
 				r.Form = &zettelv1.CreateWorkspaceRequest_OneShot{OneShot: &zettelv1.CreateWorkspaceOneShot{
-					Prompt: workspace.SaidText("fix the feed"), Relationship: peerRelationship(), Context: &zettelv1.CreateWorkspaceOneShotContext{}}}
+					Prompt: workspaceapi.SaidText("fix the feed"), Relationship: peerRelationship(), Context: &zettelv1.CreateWorkspaceOneShotContext{}}}
 			}))
 		}, field: "one_shot.context.workspace"},
 		{name: "create with a placement naming no target", check: func() *connect.Error {

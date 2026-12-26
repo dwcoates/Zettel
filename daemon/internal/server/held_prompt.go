@@ -6,7 +6,10 @@ import (
 	"fmt"
 	"sync"
 
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/viewapi"
+	"zettel/daemon/internal/workspaceapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	learnv1 "zettel/proto/learn/v1"
@@ -18,13 +21,8 @@ import (
 	"zettel/daemon/internal/heldsubmit"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/promptorigin"
-	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/replyquote"
-	"zettel/daemon/internal/resolve/feed"
-	"zettel/daemon/internal/revision"
-	"zettel/daemon/internal/workspace"
 )
 
 const (
@@ -54,12 +52,12 @@ const (
 // ends as a direct send ends it, when it still stands.
 func (s *server) SubmitHeld(ctx context.Context, p heldsubmit.Prompt) (_ heldsubmit.Answer, failed error) {
 	var none heldsubmit.Answer
-	ctx = promptqueue.WithHeldRedrive(ctx)
+	ctx = promptapi.WithHeldRedrive(ctx)
 	subject, refused, err := s.resolveRef(ctx, opSubmitHeld, p.Workspace.Ref())
 	switch {
 	case err != nil:
 		return none, err
-	case refused != nil && (refused.Arm == workspace.ArmTransferringAway || refused.Arm == workspace.ArmNotYetAdopted):
+	case refused != nil && (refused.Arm == workspaceapi.ArmTransferringAway || refused.Arm == workspaceapi.ArmNotYetAdopted):
 		return none, fmt.Errorf("%w: %s", bounce.ErrMovedAway, refused.Reason)
 	case refused != nil:
 		return none, fmt.Errorf("server: the held prompt's workspace was refused (%s): %s", refused.Arm, refused.Reason)
@@ -112,7 +110,7 @@ func (s *server) submitHeldSaid(ctx context.Context, subject resolved, p heldsub
 	// (prompthandler.Handler.Submit), so each of the entry's retries would step
 	// in again. It is refused here first, and steps in once it is taken.
 	if p.Workspace.Disabled() {
-		return heldsubmit.Answer{}, fmt.Errorf("submit the held prompt to %q: %w", subject.Record.ID, promptqueue.ErrWorkspaceDisabled)
+		return heldsubmit.Answer{}, fmt.Errorf("submit the held prompt to %q: %w", subject.Record.ID, promptapi.ErrWorkspaceDisabled)
 	}
 	if promptorigin.UserSent(p.Origin) {
 		tookBack, err := s.personStepsIn(ctx, subject, p.Key)
@@ -155,11 +153,11 @@ func (s *server) personStepsIn(ctx context.Context, subject resolved, key string
 	if tried {
 		return false, nil
 	}
-	tookBack, err = s.deps.Verbs.TakeBackOneShot(ctx, ws, workspace.TakenBackByUserPrompt, key)
+	tookBack, err = s.deps.Verbs.TakeBackOneShot(ctx, ws, workspaceapi.TakenBackByUserPrompt, key)
 	if err != nil {
 		return tookBack, err
 	}
-	_, err = s.deps.Verbs.WithdrawFinishRequest(ctx, ws, workspace.WithdrawnByUserPrompt)
+	_, err = s.deps.Verbs.WithdrawFinishRequest(ctx, ws, workspaceapi.WithdrawnByUserPrompt)
 	return tookBack, err
 }
 
@@ -176,7 +174,7 @@ func (s *server) drawTakenBack(ctx context.Context) {
 // submitHeldReply submits P quoting the bubble ROW.
 func (s *server) submitHeldReply(ctx context.Context, subject resolved, p heldsubmit.Prompt, row *frontendv1.FeedId) (heldsubmit.Answer, error) {
 	ws := subject.Record.ID
-	quoted, err := heldText(ctx, s, ws, row, lostReply, func() (feed.RowText, bool) { return s.deps.Feed.BubbleText(ws, row) })
+	quoted, err := heldText(ctx, s, ws, row, lostReply, func() (viewapi.RowText, bool) { return s.deps.Feed.BubbleText(ws, row) })
 	if err != nil {
 		return heldsubmit.Answer{}, err
 	}
@@ -195,13 +193,13 @@ func (s *server) submitHeldReply(ctx context.Context, subject resolved, p heldsu
 // submitHeldRevision asks for the revision P's highlighted words name.
 func (s *server) submitHeldRevision(ctx context.Context, subject resolved, p heldsubmit.Prompt, held responseHighlight) (heldsubmit.Answer, error) {
 	ws := subject.Record.ID
-	if _, err := heldText(ctx, s, ws, held.row, lostWords, func() (feed.RevisableResponse, bool) {
+	if _, err := heldText(ctx, s, ws, held.row, lostWords, func() (viewapi.RevisableResponse, bool) {
 		return s.deps.Feed.RevisableFinalResponse(ws, held.row)
 	}); err != nil {
 		return heldsubmit.Answer{}, err
 	}
 	err := s.handRevision(ctx, subject, held, p.Key, p.Said)
-	if errors.Is(err, revision.ErrNotRevisable) {
+	if errors.Is(err, promptapi.ErrNotRevisable) {
 		return heldsubmit.Answer{}, &heldsubmit.LostReferenceError{Detail: lostWords, Cause: err}
 	}
 	if err != nil {
@@ -227,7 +225,7 @@ func (s *server) submitHeldRevision(ctx context.Context, subject resolved, p hel
 func (s *server) submitHeldQuestion(ctx context.Context, subject resolved, p heldsubmit.Prompt, row *frontendv1.FeedId) (heldsubmit.Answer, error) {
 	var none heldsubmit.Answer
 	ws := subject.Record.ID
-	card, err := heldText(ctx, s, ws, row, lostCard, func() (feed.CardText, bool) { return s.deps.Feed.CardText(ws, row) })
+	card, err := heldText(ctx, s, ws, row, lostCard, func() (viewapi.CardText, bool) { return s.deps.Feed.CardText(ws, row) })
 	if err != nil {
 		return none, err
 	}
@@ -259,7 +257,7 @@ func (s *server) submitHeldQuestion(ctx context.Context, subject resolved, p hel
 		defer cancel()
 		handed, err := s.handQuestion(life, subject, row, card, p.Key, p.Said)
 		switch {
-		case errors.Is(err, prompthandler.ErrDuplicateSubmission):
+		case errors.Is(err, promptapi.ErrDuplicateSubmission):
 			return nil
 		case err != nil:
 			return &heldsubmit.HandOffFailedError{Cause: err}
@@ -299,7 +297,7 @@ func (s *server) submitHeldThreadQuestion(ctx context.Context, subject resolved,
 
 // askThread submits SAID as SUBJECT's question asked FROM an answer or the
 // thread's start, quoting the words it is about.
-func (s *server) askThread(ctx context.Context, subject resolved, said *conversationv1.UserSaid, key string, origin conversationv1.PromptOrigin, from *learnv1.NodeParent) (prompthandler.Outcome, error) {
+func (s *server) askThread(ctx context.Context, subject resolved, said *conversationv1.UserSaid, key string, origin conversationv1.PromptOrigin, from *learnv1.NodeParent) (promptapi.Outcome, error) {
 	if words := from.GetNode().GetQuote().GetText(); words != "" {
 		said = replyquote.Highlighted(said, words)
 	}
@@ -318,7 +316,7 @@ func heldText[T any](ctx context.Context, s *server, ws ids.WorkspaceID, row *fr
 	var none T
 	err := s.deps.Feed.FindRow(ctx, ws, row)
 	switch {
-	case errors.Is(err, feed.ErrTargetNotFound):
+	case errors.Is(err, viewapi.ErrTargetNotFound):
 		return none, &heldsubmit.LostReferenceError{Detail: detail, Cause: err}
 	case err != nil:
 		return none, fmt.Errorf("%w: %w", heldsubmit.ErrReferenceUnread, err)
@@ -353,7 +351,7 @@ func newHeldQuestions() *heldQuestions {
 }
 
 // hand starts HANDOVER for the question WS's person sent under KEY and answers
-// that it runs (prompthandler.InFlightError). It starts nothing, and calls
+// that it runs (promptapi.InFlightError). It starts nothing, and calls
 // UNUSED, when one already runs or when the last one's failure is still to be
 // told.
 func (q *heldQuestions) hand(ws ids.WorkspaceID, key string, handover func() error, unused func()) error {
@@ -367,7 +365,7 @@ func (q *heldQuestions) hand(ws ids.WorkspaceID, key string, handover func() err
 	}
 	if done, ok := q.running[k]; ok {
 		unused()
-		return &prompthandler.InFlightError{Done: done}
+		return &promptapi.InFlightError{Done: done}
 	}
 	done := make(chan struct{})
 	q.running[k] = done
@@ -381,7 +379,7 @@ func (q *heldQuestions) hand(ws ids.WorkspaceID, key string, handover func() err
 		q.mu.Unlock()
 		close(done)
 	})
-	return &prompthandler.InFlightError{Done: done}
+	return &promptapi.InFlightError{Done: done}
 }
 
 // threadAsked tells the chat service a question asked FROM was submitted, which

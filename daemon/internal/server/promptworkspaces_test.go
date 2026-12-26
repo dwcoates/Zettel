@@ -7,16 +7,15 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/promptapi"
+	"zettel/daemon/internal/workspaceapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/prompthandler"
-	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/workspacestate"
-	"zettel/daemon/internal/workspace"
 )
 
 // secondRecipient registers a second workspace to prompt, named docs.
@@ -26,7 +25,7 @@ func secondRecipient(h *harness) *workspacev1.WorkspaceRef {
 }
 
 func promptSeveralRequest(sender *workspacev1.WorkspaceRef, to ...*workspacev1.WorkspaceRef) *zettelv1.PromptWorkspacesRequest {
-	return &zettelv1.PromptWorkspacesRequest{Sender: sender, Recipients: to, Said: workspace.SaidText("status?"), IdempotencyKey: "k-1"}
+	return &zettelv1.PromptWorkspacesRequest{Sender: sender, Recipients: to, Said: workspaceapi.SaidText("status?"), IdempotencyKey: "k-1"}
 }
 
 func TestValidatePromptWorkspacesRequest(t *testing.T) {
@@ -68,7 +67,7 @@ func TestPromptWorkspacesPromptsEachRecipientAndDrawsOneRow(t *testing.T) {
 	sentBy := registerSender(h)
 	docs := secondRecipient(h)
 	held := promptstate.HoldMerge
-	h.Prompts.outcome = prompthandler.Outcome{Turn: "minted", Disposition: promptqueue.Disposition{Held: &held}}
+	h.Prompts.outcome = promptapi.Outcome{Turn: "minted", Disposition: promptapi.Disposition{Held: &held}}
 
 	// Act
 	resp, err := h.Client.PromptWorkspaces(context.Background(), connect.NewRequest(promptSeveralRequest(sentBy, ref(), docs)))
@@ -115,7 +114,7 @@ func TestPromptWorkspacesGoesOnPastARecipientThatDoesNotTakeThePrompt(t *testing
 		{name: "one the registry does not name", first: ghost, wantDrawn: 1, check: func(r *zettelv1.PromptWorkspacesRecipient) bool {
 			return r.GetRefused().GetUnknownWorkspace() != nil
 		}},
-		{name: "every one refuses", first: ref(), err: &promptqueue.NoSessionError{Cause: "no revival is wired"}, wantDrawn: 2, check: func(r *zettelv1.PromptWorkspacesRecipient) bool {
+		{name: "every one refuses", first: ref(), err: &promptapi.NoSessionError{Cause: "no revival is wired"}, wantDrawn: 2, check: func(r *zettelv1.PromptWorkspacesRecipient) bool {
 			return r.GetRefused().GetNoSession() != nil
 		}},
 		{name: "every submission fails", first: ref(), err: errors.New("boom"), check: func(r *zettelv1.PromptWorkspacesRecipient) bool {
@@ -128,7 +127,7 @@ func TestPromptWorkspacesGoesOnPastARecipientThatDoesNotTakeThePrompt(t *testing
 			h := newHarness(t)
 			sentBy := registerSender(h)
 			docs := secondRecipient(h)
-			h.Prompts.outcome, h.Prompts.err = prompthandler.Outcome{Turn: "minted"}, tt.err
+			h.Prompts.outcome, h.Prompts.err = promptapi.Outcome{Turn: "minted"}, tt.err
 
 			// Act
 			resp, err := h.Client.PromptWorkspaces(context.Background(), connect.NewRequest(promptSeveralRequest(sentBy, tt.first, docs)))
@@ -187,7 +186,7 @@ func TestPromptWorkspacesFailsWhenItsRegistryCannotBeRead(t *testing.T) {
 
 func TestABatchedPromptNamesItsSender(t *testing.T) {
 	// Act
-	err := validateSubmitPromptRequest(&zettelv1.SubmitPromptRequest{Workspace: ref(), Said: workspace.SaidText("hi"), IdempotencyKey: "k",
+	err := validateSubmitPromptRequest(&zettelv1.SubmitPromptRequest{Workspace: ref(), Said: workspaceapi.SaidText("hi"), IdempotencyKey: "k",
 		Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, Batched: true})
 
 	// Assert
@@ -201,7 +200,7 @@ func TestAGatherIsDrawnAsOneSentRow(t *testing.T) {
 	h := newHarness(t)
 	sentBy := registerSender(h)
 	h.Gathers.target = h.DB.workspaces[testWorkspaceID]
-	h.Prompts.outcome = prompthandler.Outcome{Turn: "minted"}
+	h.Prompts.outcome = promptapi.Outcome{Turn: "minted"}
 
 	// Act
 	if _, err := h.Client.GatherWorkspaces(context.Background(), connect.NewRequest(gatherRequest(sentBy))); err != nil {

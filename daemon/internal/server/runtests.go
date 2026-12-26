@@ -16,7 +16,9 @@ import (
 	"google.golang.org/protobuf/encoding/protodelim"
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/workspaceapi"
 	testrunv1 "zettel/proto/testrun/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -26,9 +28,7 @@ import (
 	"zettel/daemon/internal/gitlayout"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycleconfig"
-	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/scriptrunner"
-	"zettel/daemon/internal/workspace"
 )
 
 // runtests.go — RunTests: the daemon is the one runner of tests on the host.
@@ -50,7 +50,7 @@ import (
 // its `ended` (or `refused`); the daemon then answers runner_failed with the
 // exit status and the script's last lines, never a silent close. It is an
 // ERROR of the daemon's record, except when the script exits
-// merge.TestRunnerDoesNotCompile: the workspace's own source did not compile,
+// mergeapi.TestRunnerDoesNotCompile: the workspace's own source did not compile,
 // which is the caller's to fix and is recorded at INFO.
 
 const opRunTests = "daemon.server.run_tests"
@@ -160,7 +160,7 @@ func (s *server) RunTests(
 		return sendRunnerFailed(stream, 1, -1, err.Error())
 	}
 	defer os.Remove(selection) //nolint:errcheck // a temp file the run is done with
-	argv := runTestsArgv(merge.TestCommandFor(dir, script, w.name), msg.GetCpuLoad().GetLoops(), selection)
+	argv := runTestsArgv(mergeapi.TestCommandFor(dir, script, w.name), msg.GetCpuLoad().GetLoops(), selection)
 	record, err := s.testRunWorkspace(ctx, w, dir)
 	if err != nil {
 		return err
@@ -178,13 +178,13 @@ func (s *server) RunTests(
 	// bypass holder tests ungoverned: its full run starved the machine).
 	switch {
 	case msg.GetUngoverned():
-		argv = merge.UngovernedTestArgv(argv)
+		argv = mergeapi.UngovernedTestArgv(argv)
 		log.Info(opRunTests, "the user asked for an ungoverned run; it takes every core at the test runs' best priority", dlog.Context{"dir": dir, dlog.KeyWorkspaceID: string(w.id)})
 	case record.LeadsMergeQueue():
-		argv = merge.LeadTestArgv(argv)
+		argv = mergeapi.LeadTestArgv(argv)
 		log.Info(opRunTests, "the merge queue's lead asked for this run; it goes ahead of every other but a merge's gate", dlog.Context{"dir": dir, dlog.KeyWorkspaceID: string(w.id)})
 	case repairs:
-		argv = merge.RepairTestArgv(argv)
+		argv = mergeapi.RepairTestArgv(argv)
 		log.Info(opRunTests, "the merge queue is working on this workspace's merge; the run goes ahead of every ordinary one", dlog.Context{"dir": dir, dlog.KeyWorkspaceID: string(w.id)})
 	}
 	// THE DAEMON'S EXIT STOPS THE RUN AND HANDS IT ON. A run is this daemon's
@@ -439,7 +439,7 @@ relay:
 	case result.err != nil:
 		log.Error(opRunTests, "a test run could not be run", dlog.Context{"dir": dir, "run": run, "cause": result.err.Error()})
 		return runUnended, sendRunnerFailed(stream, run, -1, fmt.Sprintf("run %s: %v", strings.Join(argv, " "), result.err))
-	case outcome == runUnended && result.run.ExitCode == merge.TestRunnerDoesNotCompile:
+	case outcome == runUnended && result.run.ExitCode == mergeapi.TestRunnerDoesNotCompile:
 		log.Info(opRunTests, "a test run's runner does not compile in its worktree, so no test ran", dlog.Context{"dir": dir, "run": run, "exit_code": result.run.ExitCode, "tail": tail.String()})
 		return runUncompiled, sendRunnerFailed(stream, run, int32(result.run.ExitCode), fmt.Sprintf(
 			"the test runner does not compile in %s, so no test ran; fix its source:\n%s", dir, tail.String()))
@@ -515,7 +515,7 @@ type testWorktree struct {
 	dir    string
 	script string
 	// name is the workspace's name, which its run names itself by in the RAM
-	// disk seat it holds (merge.TestCommandFor).
+	// disk seat it holds (mergeapi.TestCommandFor).
 	name string
 	// id is the workspace whose run this is.
 	id ids.WorkspaceID
@@ -532,7 +532,7 @@ func (s *server) testWorktreeOf(ctx context.Context, rpc, op string, ref *worksp
 	if err != nil {
 		return testWorktree{}, failResolution(s.log, rpc, err)
 	}
-	if refused != nil && refused.Arm == workspace.ArmNotYetAdopted {
+	if refused != nil && refused.Arm == workspaceapi.ArmNotYetAdopted {
 		// A RUN THE INCUMBENT SENT ON HERE MID-ADOPTION WAITS FOR IT. The
 		// incumbent answers transferring_away the moment it hands the
 		// workspace over, and the caller re-sends the run here before this
@@ -549,7 +549,7 @@ func (s *server) testWorktreeOf(ctx context.Context, rpc, op string, ref *worksp
 			return testWorktree{}, failResolution(s.log, rpc, err)
 		}
 	}
-	if refused != nil && refused.Arm == workspace.ArmTransferringAway {
+	if refused != nil && refused.Arm == workspaceapi.ArmTransferringAway {
 		address, _ := refused.Fields["address"].(string)
 		s.log.Info(op, "refused a test run for a workspace this daemon handed to its successor; the caller sends it there", dlog.Context{
 			"workspace_id": ref.GetId(), "successor": address})

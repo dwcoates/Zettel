@@ -7,12 +7,12 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/mergeapi"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/merge"
 )
 
 // theHeldRepository is the repository every deploy-hold request names.
@@ -40,7 +40,7 @@ func TestAHoldHoldsTheNamedRepository(t *testing.T) {
 	if err != nil || resp.Msg.GetSuccess().GetHeld() == nil {
 		t.Fatalf("UpdateDeployHold = %v, %v; want held", resp, err)
 	}
-	want := merge.RepositoryScope{ID: "repo-1", Dir: "/repos/one/.git"}
+	want := mergeapi.RepositoryScope{ID: "repo-1", Dir: "/repos/one/.git"}
 	if h.Merge.holds != 1 || len(h.Merge.holdScopes) != 1 || h.Merge.holdScopes[0] != want {
 		t.Fatalf("holds %d of %v; want one hold of %v", h.Merge.holds, h.Merge.holdScopes, want)
 	}
@@ -49,22 +49,22 @@ func TestAHoldHoldsTheNamedRepository(t *testing.T) {
 func TestAReleaseAnswersWhatRanForTheSkippedDeploys(t *testing.T) {
 	tests := []struct {
 		name    string
-		release merge.DeployRelease
+		release mergeapi.DeployRelease
 		check   func(*zettelv1.UpdateDeployHoldSuccessReleased) bool
 	}{
-		{name: "nothing skipped", release: merge.DeployRelease{Kind: merge.ReleaseNothingSkipped},
+		{name: "nothing skipped", release: mergeapi.DeployRelease{Kind: mergeapi.ReleaseNothingSkipped},
 			check: func(r *zettelv1.UpdateDeployHoldSuccessReleased) bool { return r.GetNothingSkipped() != nil }},
-		{name: "the script ran", release: merge.DeployRelease{Kind: merge.ReleaseScriptRan, Skipped: 2, Path: "bin/deploy.sh", LogPath: "/logs/release-1.log"},
+		{name: "the script ran", release: mergeapi.DeployRelease{Kind: mergeapi.ReleaseScriptRan, Skipped: 2, Path: "bin/deploy.sh", LogPath: "/logs/release-1.log"},
 			check: func(r *zettelv1.UpdateDeployHoldSuccessReleased) bool {
 				return r.GetScriptRan().GetPath() == "bin/deploy.sh" && r.GetScriptRan().GetLogPath() == "/logs/release-1.log" && r.GetSkippedDeploys() == 2
 			}},
-		{name: "the script failed", release: merge.DeployRelease{Kind: merge.ReleaseScriptFailed, Skipped: 1, Path: "bin/deploy.sh", LogPath: "/logs/release-1.log", Detail: "it exited 4"},
+		{name: "the script failed", release: mergeapi.DeployRelease{Kind: mergeapi.ReleaseScriptFailed, Skipped: 1, Path: "bin/deploy.sh", LogPath: "/logs/release-1.log", Detail: "it exited 4"},
 			check: func(r *zettelv1.UpdateDeployHoldSuccessReleased) bool {
 				return r.GetScriptFailed().GetDetail() == "it exited 4" && r.GetScriptFailed().GetPath() == "bin/deploy.sh"
 			}},
-		{name: "a prompt deploy hook", release: merge.DeployRelease{Kind: merge.ReleasePromptNotRun, Skipped: 1},
+		{name: "a prompt deploy hook", release: mergeapi.DeployRelease{Kind: mergeapi.ReleasePromptNotRun, Skipped: 1},
 			check: func(r *zettelv1.UpdateDeployHoldSuccessReleased) bool { return r.GetPromptNotRun() != nil }},
-		{name: "no deploy hook", release: merge.DeployRelease{Kind: merge.ReleaseNoDeployHook, Skipped: 1, Detail: "none named"},
+		{name: "no deploy hook", release: mergeapi.DeployRelease{Kind: mergeapi.ReleaseNoDeployHook, Skipped: 1, Detail: "none named"},
 			check: func(r *zettelv1.UpdateDeployHoldSuccessReleased) bool {
 				return r.GetNoDeployHook().GetDetail() == "none named"
 			}},
@@ -96,20 +96,20 @@ func TestTheHoldRefusalsAreAnswers(t *testing.T) {
 		arm     string
 		got     func(*zettelv1.UpdateDeployHoldError) bool
 	}{
-		{name: "a hold of a held repository", arm: merge.ArmDeploysAlreadyHeld,
+		{name: "a hold of a held repository", arm: mergeapi.ArmDeploysAlreadyHeld,
 			got: func(e *zettelv1.UpdateDeployHoldError) bool { return e.GetAlreadyHeld() != nil }},
-		{name: "a release of a repository not held", release: true, arm: merge.ArmDeploysNotHeld,
+		{name: "a release of a repository not held", release: true, arm: mergeapi.ArmDeploysNotHeld,
 			got: func(e *zettelv1.UpdateDeployHoldError) bool { return e.GetNotHeld() != nil }},
-		{name: "a hold of an unknown repository", arm: merge.ArmUnknownRepository,
+		{name: "a hold of an unknown repository", arm: mergeapi.ArmUnknownRepository,
 			got: func(e *zettelv1.UpdateDeployHoldError) bool { return e.GetUnknownRepository() != nil }},
-		{name: "a release of an unknown repository", release: true, arm: merge.ArmUnknownRepository,
+		{name: "a release of an unknown repository", release: true, arm: mergeapi.ArmUnknownRepository,
 			got: func(e *zettelv1.UpdateDeployHoldError) bool { return e.GetUnknownRepository() != nil }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
-			refusal := &merge.RefusalError{Arm: tt.arm, Reason: "nothing to change"}
+			refusal := &mergeapi.RefusalError{Arm: tt.arm, Reason: "nothing to change"}
 			h.Merge.holdErr, h.Merge.releaseErr = refusal, refusal
 
 			// Act
@@ -210,7 +210,7 @@ func TestRollOutLandingAnswersWhenTheRolloutRuns(t *testing.T) {
 func TestRollOutLandingAnswersAnUnknownDeploy(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.Merge.rollOutErr = &merge.RefusalError{Arm: merge.ArmUnknownDeploy, Reason: "no such deploy"}
+	h.Merge.rollOutErr = &mergeapi.RefusalError{Arm: mergeapi.ArmUnknownDeploy, Reason: "no such deploy"}
 
 	// Act
 	resp, err := h.Client.RollOutLanding(context.Background(), connect.NewRequest(&zettelv1.RollOutLandingRequest{

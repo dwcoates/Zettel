@@ -8,8 +8,11 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
+	"zettel/daemon/internal/workspaceapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
@@ -17,20 +20,17 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/replyquote"
-	"zettel/daemon/internal/resolve/feed"
-	"zettel/daemon/internal/workspace"
 )
 
 // withAskable seeds the cards a question may name and its prompt quotes:
 // row-1 and row-2 final responses, row-3 a prompt, row-4 a tool call card.
 func withAskable(h *harness) {
-	h.Feed.cards = map[string]feed.CardText{
-		"row-1": {Kind: feed.CardResponse, Arm: "activity.response", Text: "1 🔎 the answer"},
-		"row-2": {Kind: feed.CardResponse, Arm: "activity.response", Text: "2 🔎 another answer"},
-		"row-3": {Kind: feed.CardPrompt, Arm: "user_prompt", Text: "fix the footer"},
-		"row-4": {Kind: feed.CardRow, Arm: "activity.simple_tool_call", Text: `{"name": "Bash"}`},
+	h.Feed.cards = map[string]viewapi.CardText{
+		"row-1": {Kind: viewapi.CardResponse, Arm: "activity.response", Text: "1 🔎 the answer"},
+		"row-2": {Kind: viewapi.CardResponse, Arm: "activity.response", Text: "2 🔎 another answer"},
+		"row-3": {Kind: viewapi.CardPrompt, Arm: "user_prompt", Text: "fix the footer"},
+		"row-4": {Kind: viewapi.CardRow, Arm: "activity.simple_tool_call", Text: `{"name": "Bash"}`},
 	}
 }
 
@@ -290,11 +290,11 @@ type elsewhereOwnership struct {
 	elsewhere ids.WorkspaceID
 }
 
-func (o *elsewhereOwnership) Standing(_ context.Context, ws ids.WorkspaceID) (workspace.Standing, error) {
+func (o *elsewhereOwnership) Standing(_ context.Context, ws ids.WorkspaceID) (workspaceapi.Standing, error) {
 	if ws == o.elsewhere {
-		return workspace.StandingNotYetAdopted, nil
+		return workspaceapi.StandingNotYetAdopted, nil
 	}
-	return workspace.StandingOwned, nil
+	return workspaceapi.StandingOwned, nil
 }
 
 func TestAQuestionToAnAddresseeAnotherDaemonServesIsSentThere(t *testing.T) {
@@ -302,7 +302,7 @@ func TestAQuestionToAnAddresseeAnotherDaemonServesIsSentThere(t *testing.T) {
 	work := workspacestate.Workspace{ID: "ws-work", Dir: "/tmp/ws-work", Name: "card-work"}
 	there := newHarness(t)
 	there.DB.workspaces[work.ID] = work
-	there.Prompts.outcome = prompthandler.Outcome{Turn: "there"}
+	there.Prompts.outcome = promptapi.Outcome{Turn: "there"}
 	target := hostOf(t, there)
 	h := newHarness(t, func(d *Deps) {
 		d.Ownership = &elsewhereOwnership{elsewhere: work.ID}

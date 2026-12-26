@@ -7,10 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/runtimemetrics"
-
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/metricsapi"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
@@ -413,7 +412,7 @@ func TestReportLatenciesRecordsTheEditorsStallsByCulprit(t *testing.T) {
 	if err != nil || resp.GetSuccess().GetRecorded() == nil {
 		t.Fatalf("ReportLatencies = %v, %v; want recorded", resp, err)
 	}
-	want := observedEditorStall{kind: "editor_stall", culprit: runtimemetrics.StallCulprit{Source: "timer", Function: "zettel-workspace-roster--reconcile"}, seconds: 0.2}
+	want := observedEditorStall{kind: "editor_stall", culprit: metricsapi.StallCulprit{Source: "timer", Function: "zettel-workspace-roster--reconcile"}, seconds: 0.2}
 	if got := h.Latencies.editorStalls(); len(got) != 1 || got[0] != want {
 		t.Fatalf("editor stalls = %+v, want [%+v]", got, want)
 	}
@@ -454,7 +453,7 @@ func TestReportLatenciesRecordsTheEditorsMemoryWindows(t *testing.T) {
 	if err != nil || resp.GetSuccess().GetRecorded() == nil {
 		t.Fatalf("ReportLatencies = %v, %v; want recorded", resp, err)
 	}
-	want := []runtimemetrics.EditorMemory{
+	want := []metricsapi.EditorMemory{
 		{Collections: 7, CollectionSeconds: 1.5, AllocatedBytes: 100 << 20},
 		{Collections: 0, CollectionSeconds: 0, AllocatedBytes: 4096},
 	}
@@ -505,7 +504,7 @@ func TestReportLatenciesRecordsAPagesStallsByCulprit(t *testing.T) {
 	if err != nil || resp.GetSuccess().GetRecorded().GetRecorded() != 2 {
 		t.Fatalf("ReportLatencies = %v, %v; want the latency and the stall counted", resp, err)
 	}
-	want := observedPageStall{workspace: testWorkspaceID, kind: "page_stall", culprit: runtimemetrics.StallCulprit{Source: "stream", Function: "WatchPage"}, seconds: 0.2}
+	want := observedPageStall{workspace: testWorkspaceID, kind: "page_stall", culprit: metricsapi.StallCulprit{Source: "stream", Function: "WatchPage"}, seconds: 0.2}
 	if got := h.Latencies.pageStalls(); len(got) != 1 || got[0] != want {
 		t.Fatalf("page stalls = %+v, want [%+v]", got, want)
 	}

@@ -10,16 +10,18 @@ import (
 	"strings"
 	"zettel/daemon/internal/creategate"
 	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/runtimemetrics"
 	"zettel/daemon/internal/subagentmaker"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/metricsapi"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/workspaceapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
@@ -28,11 +30,8 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/holdfold"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/lifecycleconfig"
-	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/prioritywire"
 	"zettel/daemon/internal/semver"
-	"zettel/daemon/internal/workspace"
 )
 
 // The workspace lifecycle verbs. Every one of them resolves the echoed ref,
@@ -168,7 +167,7 @@ func (s *server) CreateWorkspace(
 		}
 	}
 
-	spec := workspace.NewCreateSpec(originatorOf(req.Msg.GetOriginator()))
+	spec := workspaceapi.NewCreateSpec(originatorOf(req.Msg.GetOriginator()))
 	spec.RepoDir = repository.Dir
 	spec.Requester = requesterID(req.Msg.GetRequester())
 	spec.ForkFrom = forkSourceID(req.Msg.GetContextOrigin())
@@ -218,7 +217,7 @@ func (s *server) CreateWorkspace(
 			// The context must be a registered workspace, whichever daemon
 			// serves it; a refusal names it on the create's own arm.
 			subject, refused, done := s.resolveRegisteredNaming(ctx, rpc, resp, about.GetWorkspace(),
-				map[string]string{workspace.ArmUnknownWorkspace: "unknown_context_workspace"})
+				map[string]string{workspaceapi.ArmUnknownWorkspace: "unknown_context_workspace"})
 			if done {
 				return answer(resp, refused)
 			}
@@ -291,7 +290,7 @@ func (s *server) CreateWorkspace(
 	defer cancel()
 	defer release()
 	created, err := s.deps.Verbs.EnterCreate(spec).Run(bgCtx)
-	var wait *workspace.NetworkWaitError
+	var wait *workspaceapi.NetworkWaitError
 	if errors.As(err, &wait) {
 		s.log.Info("daemon.server.create_workspace", "the create waits for the network; it completes once the network is restored",
 			dlog.Context{"create_id": string(wait.ID), "evidence": string(wait.Evidence)})
@@ -300,7 +299,7 @@ func (s *server) CreateWorkspace(
 		}
 		return connect.NewResponse(resp), nil
 	}
-	var turnWait *workspace.RequesterTurnWaitError
+	var turnWait *workspaceapi.RequesterTurnWaitError
 	if errors.As(err, &turnWait) {
 		s.log.Info("daemon.server.create_workspace", "the create waits for its requester's turn to end; it completes once that turn has ended",
 			dlog.Context{"create_id": string(turnWait.ID), "requester": string(turnWait.Requester)})
@@ -343,7 +342,7 @@ func (s *server) refuseUnadmitted(rpc string, resp proto.Message, err error) *co
 	}
 	if closed.Successor != "" {
 		return s.refuse(s.log, rpc, resp, s.fill(refusal{
-			Arm:    workspace.ArmTransferringAway,
+			Arm:    workspaceapi.ArmTransferringAway,
 			Reason: err.Error(),
 			Fields: map[string]any{"address": closed.Successor},
 			Info:   true,
@@ -381,7 +380,7 @@ func (s *server) refuseLeadCreate(ctx context.Context, rpc string, resp *zettelv
 	if !record.LeadsMergeQueue() {
 		return nil, false
 	}
-	return s.refuse(s.log, rpc, resp, s.fill(refusal{Arm: workspace.ArmRequestedByMergeQueueLead, Info: true, Reason: mergeQueueLeadCreateDetail,
+	return s.refuse(s.log, rpc, resp, s.fill(refusal{Arm: workspaceapi.ArmRequestedByMergeQueueLead, Info: true, Reason: mergeQueueLeadCreateDetail,
 		Fields: map[string]any{"workspace": record.Ref()}})), true
 }
 
@@ -410,7 +409,7 @@ func (s *server) refuseBypassingCreate(ctx context.Context, rpc string, resp *ze
 	if !standing.Holds {
 		return nil, false
 	}
-	return s.refuse(s.log, rpc, resp, s.fill(refusal{Arm: workspace.ArmRequestedWhileBypassingQueue, Info: true, Reason: bypassingCreateDetail,
+	return s.refuse(s.log, rpc, resp, s.fill(refusal{Arm: workspaceapi.ArmRequestedWhileBypassingQueue, Info: true, Reason: bypassingCreateDetail,
 		Fields: map[string]any{"workspace": &workspacev1.WorkspaceRef{Id: string(*id)}}})), true
 }
 
@@ -438,7 +437,7 @@ func (s *server) subagentSpawner(ctx context.Context, rpc string, resp *zettelv1
 	agentID = strings.TrimSpace(agentID)
 	spawner, err := s.deps.SubagentMakers.Find(ctx, repository.ID, agentID)
 	if errors.Is(err, subagentmaker.ErrNotFound) {
-		return "", s.refuse(s.log, rpc, resp, s.fill(refusal{Arm: workspace.ArmUnknownSubagent, NotFound: true,
+		return "", s.refuse(s.log, rpc, resp, s.fill(refusal{Arm: workspaceapi.ArmUnknownSubagent, NotFound: true,
 			Reason: fmt.Sprintf("no workspace's session of the repository holds the subagent %s", agentID),
 			Fields: map[string]any{"agent_id": agentID}})), true
 	}
@@ -455,7 +454,7 @@ func (s *server) subagentSpawner(ctx context.Context, rpc string, resp *zettelv1
 func (s *server) closeAfterOf(ctx context.Context, rpc string, resp *zettelv1.CreateWorkspaceResponse, repository workspacestate.Repository, requester *zettelv1.WorkspaceRequester, ref *workspacev1.WorkspaceRef) (ids.WorkspaceID, *connect.Error, bool) {
 	closes := ids.WorkspaceID(ref.GetId())
 	refuseIt := func(reason string) (ids.WorkspaceID, *connect.Error, bool) {
-		return "", s.refuse(s.log, rpc, resp, s.fill(refusal{Arm: workspace.ArmUnknownCloseAfter, NotFound: true,
+		return "", s.refuse(s.log, rpc, resp, s.fill(refusal{Arm: workspaceapi.ArmUnknownCloseAfter, NotFound: true,
 			Reason: reason, Fields: map[string]any{"workspace": ref}})), true
 	}
 	if asker := requesterID(requester); asker != nil && *asker == closes {
@@ -525,9 +524,9 @@ func (s *server) startBackgroundCreate(
 	bgCtx context.Context,
 	cancel context.CancelFunc,
 	release func(),
-	spec workspace.CreateSpec,
+	spec workspaceapi.CreateSpec,
 	opID string,
-) *workspace.CreateTicket {
+) *workspaceapi.CreateTicket {
 	reporter := s.CreateProgress(opID)
 	spec.Progress = reporter
 	ticket := s.deps.Verbs.EnterCreate(spec)
@@ -549,15 +548,15 @@ func (s *server) startBackgroundCreate(
 // A CREATE THAT PANICS IS ANSWERED FAILED ON ITS OP before the panic goes on
 // (answerPanickedBackgroundCreate), so its requester reads a failure rather
 // than an op whose stream simply ends.
-func (s *server) runBackgroundCreate(ctx context.Context, ticket *workspace.CreateTicket, reporter workspace.CreateProgress) {
+func (s *server) runBackgroundCreate(ctx context.Context, ticket *workspaceapi.CreateTicket, reporter workspaceapi.CreateProgress) {
 	defer s.answerPanickedBackgroundCreate(ticket, reporter)
 	created, err := ticket.Run(ctx)
-	if workspace.IsNetworkWait(err) {
+	if workspaceapi.IsNetworkWait(err) {
 		s.log.Info("daemon.server.create_workspace", "the background create waits for the network; its outcome follows on its op",
 			dlog.Context{"op_id": reporter.OpID(), "create_id": string(ticket.ID())})
 		return
 	}
-	if workspace.IsRequesterTurnWait(err) {
+	if workspaceapi.IsRequesterTurnWait(err) {
 		s.log.Info("daemon.server.create_workspace", "the background create waits for its requester's turn to end; its outcome follows on its op",
 			dlog.Context{"op_id": reporter.OpID(), "create_id": string(ticket.ID())})
 		return
@@ -575,12 +574,12 @@ func (s *server) runBackgroundCreate(ctx context.Context, ticket *workspace.Crea
 // and panics again with the original value. A panic is an invariant
 // violation; the daemon does not carry on as if the create had merely failed.
 // It does nothing for a create that did not panic.
-func (s *server) answerPanickedBackgroundCreate(ticket *workspace.CreateTicket, reporter workspace.CreateProgress) {
+func (s *server) answerPanickedBackgroundCreate(ticket *workspaceapi.CreateTicket, reporter workspaceapi.CreateProgress) {
 	r := recover()
 	if r == nil {
 		return
 	}
-	panicked := &workspace.CreatePanicError{Value: r, Stack: debug.Stack()}
+	panicked := &workspaceapi.CreatePanicError{Value: r, Stack: debug.Stack()}
 	s.log.Error("daemon.server.create_workspace", "a background create panicked: its op is answered failed, and the daemon panics again", dlog.Context{
 		"op_id": reporter.OpID(), "create_id": string(ticket.ID()), "panic": fmt.Sprint(r), "stack": string(panicked.Stack),
 	})
@@ -589,7 +588,7 @@ func (s *server) answerPanickedBackgroundCreate(ticket *workspace.CreateTicket, 
 }
 
 // pendingCreateRef is a pending create's wire identity.
-func pendingCreateRef(id workspace.PendingCreateID) *zettelv1.PendingCreateRef {
+func pendingCreateRef(id workspaceapi.PendingCreateID) *zettelv1.PendingCreateRef {
 	return &zettelv1.PendingCreateRef{Id: string(id)}
 }
 
@@ -597,7 +596,7 @@ func pendingCreateRef(id workspace.PendingCreateID) *zettelv1.PendingCreateRef {
 // stages, its wait for the network and its outcome onto the mutation-progress
 // channel. A held create a previous daemon recorded is answered on its op
 // through it.
-func (s *server) CreateProgress(opID string) workspace.CreateProgress {
+func (s *server) CreateProgress(opID string) workspaceapi.CreateProgress {
 	return createProgressReporter{server: s, opID: opID}
 }
 
@@ -643,20 +642,20 @@ func (s *server) publishCreateFailed(rpc, opID string, err error) {
 
 // createProgressReporter relays a create's stage transitions onto the
 // mutation-progress channel, keyed on the op_id the create was accepted under.
-// It satisfies workspace.CreateProgress, keeping the verb itself proto-free.
+// It satisfies workspaceapi.CreateProgress, keeping the verb itself proto-free.
 type createProgressReporter struct {
 	server *server
 	opID   string
 }
 
-func (r createProgressReporter) Stage(stage workspace.CreateStage) {
+func (r createProgressReporter) Stage(stage workspaceapi.CreateStage) {
 	wire := &zettelv1.WorkspaceCreateStage{}
 	switch stage {
-	case workspace.CreateStageDerivingName:
+	case workspaceapi.CreateStageDerivingName:
 		wire.Stage = &zettelv1.WorkspaceCreateStage_DerivingName{DerivingName: &zettelv1.WorkspaceCreateStageDerivingName{}}
-	case workspace.CreateStageCreatingWorktree:
+	case workspaceapi.CreateStageCreatingWorktree:
 		wire.Stage = &zettelv1.WorkspaceCreateStage_CreatingWorktree{CreatingWorktree: &zettelv1.WorkspaceCreateStageCreatingWorktree{}}
-	case workspace.CreateStageStartingSession:
+	case workspaceapi.CreateStageStartingSession:
 		wire.Stage = &zettelv1.WorkspaceCreateStage_StartingSession{StartingSession: &zettelv1.WorkspaceCreateStageStartingSession{}}
 	default:
 		// An unmapped stage is a bug in this switch, not a client condition —
@@ -672,7 +671,7 @@ func (r createProgressReporter) Stage(stage workspace.CreateStage) {
 }
 
 // WaitingForNetwork publishes the create's wait for the network on the op.
-func (r createProgressReporter) WaitingForNetwork(id workspace.PendingCreateID) {
+func (r createProgressReporter) WaitingForNetwork(id workspaceapi.PendingCreateID) {
 	r.server.publishCreateStep(r.opID, &zettelv1.WorkspaceCreateProgress{
 		Step: &zettelv1.WorkspaceCreateProgress_WaitingForNetwork{
 			WaitingForNetwork: &zettelv1.CreateWorkspaceWaitingForNetwork{Create: pendingCreateRef(id)},
@@ -682,7 +681,7 @@ func (r createProgressReporter) WaitingForNetwork(id workspace.PendingCreateID) 
 
 // WaitingForRequesterTurn publishes that the create is held until its
 // requester's turn ends.
-func (r createProgressReporter) WaitingForRequesterTurn(id workspace.PendingCreateID) {
+func (r createProgressReporter) WaitingForRequesterTurn(id workspaceapi.PendingCreateID) {
 	r.server.publishCreateStep(r.opID, &zettelv1.WorkspaceCreateProgress{
 		Step: &zettelv1.WorkspaceCreateProgress_WaitingForRequesterTurn{
 			WaitingForRequesterTurn: &zettelv1.CreateWorkspaceWaitingForRequesterTurn{Create: pendingCreateRef(id)},
@@ -705,22 +704,22 @@ func (r createProgressReporter) OpID() string { return r.opID }
 
 // openProgressReporter relays an open's stage transitions onto the
 // mutation-progress channel, keyed on the op_id the request supplied. It
-// satisfies workspace.OpenProgress, keeping the verb itself proto-free.
+// satisfies workspaceapi.OpenProgress, keeping the verb itself proto-free.
 type openProgressReporter struct {
 	server *server
 	opID   string
 }
 
-func (r openProgressReporter) Stage(stage workspace.OpenStage) {
+func (r openProgressReporter) Stage(stage workspaceapi.OpenStage) {
 	wire := &zettelv1.WorkspaceOpenStage{}
 	switch stage {
-	case workspace.OpenStageCheckingWorktree:
+	case workspaceapi.OpenStageCheckingWorktree:
 		wire.Stage = &zettelv1.WorkspaceOpenStage_CheckingWorktree{CheckingWorktree: &zettelv1.WorkspaceOpenStageCheckingWorktree{}}
-	case workspace.OpenStageClearingClosed:
+	case workspaceapi.OpenStageClearingClosed:
 		wire.Stage = &zettelv1.WorkspaceOpenStage_ClearingFinished{ClearingFinished: &zettelv1.WorkspaceOpenStageClearingFinished{}}
-	case workspace.OpenStageCheckingBuild:
+	case workspaceapi.OpenStageCheckingBuild:
 		wire.Stage = &zettelv1.WorkspaceOpenStage_CheckingBuild{CheckingBuild: &zettelv1.WorkspaceOpenStageCheckingBuild{}}
-	case workspace.OpenStageRestoringWorktree:
+	case workspaceapi.OpenStageRestoringWorktree:
 		wire.Stage = &zettelv1.WorkspaceOpenStage_RestoringWorktree{RestoringWorktree: &zettelv1.WorkspaceOpenStageRestoringWorktree{}}
 	default:
 		// An unmapped stage is a bug in this switch, not a client condition —
@@ -811,7 +810,7 @@ func (s *server) RegisterWorkspaces(
 }
 
 // registeredOutcome renders one dir's RegisterAll answer as its outcome.
-func (s *server) registeredOutcome(ctx context.Context, rpc string, answer workspace.Registered) *zettelv1.RegisterWorkspacesOutcome {
+func (s *server) registeredOutcome(ctx context.Context, rpc string, answer workspaceapi.Registered) *zettelv1.RegisterWorkspacesOutcome {
 	outcome := &zettelv1.RegisterWorkspacesOutcome{Dir: answer.Dir}
 	if answer.Err == nil {
 		success, err := s.registered(ctx, rpc, answer.Record)
@@ -892,14 +891,14 @@ func (s *server) ForgetRepository(
 		return nil, err
 	}
 	resp := &zettelv1.ForgetRepositoryResponse{}
-	var forgotten []workspace.ForgottenRepository
+	var forgotten []workspaceapi.ForgottenRepository
 	switch target := req.Msg.GetTarget().(type) {
 	case *zettelv1.ForgetRepositoryRequest_Containing:
 		one, err := s.deps.Verbs.ForgetRepository(ctx, target.Containing.GetPath())
 		if err != nil {
 			return answer(resp, s.answerRefusal(s.log, rpc, resp, err, nil))
 		}
-		forgotten = []workspace.ForgottenRepository{one}
+		forgotten = []workspaceapi.ForgottenRepository{one}
 	case *zettelv1.ForgetRepositoryRequest_Under:
 		under, err := s.deps.Verbs.ForgetRepositoriesUnder(ctx, target.Under.GetDir())
 		if err != nil {
@@ -964,12 +963,12 @@ func (s *server) CreateProject(
 }
 
 // projectKind maps a validated CreateProjectRequest's kind onto the verb's.
-func projectKind(req *zettelv1.CreateProjectRequest) workspace.ProjectKind {
+func projectKind(req *zettelv1.CreateProjectRequest) workspaceapi.ProjectKind {
 	switch req.GetKind().(type) {
 	case *zettelv1.CreateProjectRequest_Personal:
-		return workspace.ProjectPersonal
+		return workspaceapi.ProjectPersonal
 	case *zettelv1.CreateProjectRequest_Work:
-		return workspace.ProjectWork
+		return workspaceapi.ProjectWork
 	}
 	panic(fmt.Sprintf("invariant: a validated CreateProjectRequest carries kind %T", req.GetKind()))
 }
@@ -990,7 +989,7 @@ func (s *server) OpenWorkspace(
 	// WatchDaemon keyed on it while this rpc is still in flight. A client that
 	// minted none gets exactly the behavior it always had: no reporter, no
 	// pushes. The terminal outcome stays on this answer either way.
-	var progress workspace.OpenProgress
+	var progress workspaceapi.OpenProgress
 	if opID := req.Msg.GetOpId(); opID != "" {
 		progress = openProgressReporter{server: s, opID: opID}
 	}
@@ -1005,7 +1004,7 @@ func (s *server) OpenWorkspace(
 	}
 	// THE OPEN IS TIMED TO THE WORKSPACE BEING OPEN, which is when the verb
 	// returns: the live workspace_open latency.
-	s.deps.Latencies.ObserveLatency(subject.Record.ID, runtimemetrics.WorkspaceOpen, time.Since(began).Seconds())
+	s.deps.Latencies.ObserveLatency(subject.Record.ID, metricsapi.WorkspaceOpen, time.Since(began).Seconds())
 	// The verb moved the session's standing or the composer's gate; the host
 	// view is recomposed from what the change left behind.
 	s.PublishHostWorkspace(ctx, subject.Record.ID)
@@ -1030,7 +1029,7 @@ func (s *server) WithdrawWorkspaceFinish(
 	if done {
 		return answer(resp, cerr)
 	}
-	withdrawn, err := s.deps.Verbs.WithdrawFinishRequest(ctx, subject.Record.ID, workspace.WithdrawnByRequest)
+	withdrawn, err := s.deps.Verbs.WithdrawFinishRequest(ctx, subject.Record.ID, workspaceapi.WithdrawnByRequest)
 	if err != nil {
 		return answer(resp, s.answerRefusal(subject.Log, rpc, resp, err, nil))
 	}
@@ -1091,7 +1090,7 @@ func (s *server) KillWorkspace(
 // own goroutine, under a context detached from the accepting request (a client
 // that hangs up must never cut a session kill or a `git worktree remove`
 // short), and hands its outcome to END.
-func (s *server) runDetachedTeardown(ctx context.Context, log dlog.Logger, rpc, opID string, teardown workspace.Teardown, end func(error)) {
+func (s *server) runDetachedTeardown(ctx context.Context, log dlog.Logger, rpc, opID string, teardown workspaceapi.Teardown, end func(error)) {
 	bgCtx, cancel := s.backgroundContext(ctx)
 	log.Info(opServerTeardown, "accepted the verb and detached its teardown", dlog.Context{"rpc": rpc, "op_id": opID})
 	inflight.Go(func() {
@@ -1125,7 +1124,7 @@ const opServerTeardown = "daemon.server.workspace_teardown"
 
 // finishRenames spells the queue's refusals as FinishWorkspace's own arms.
 var finishRenames = map[string]string{
-	merge.ArmAlreadyMerging: "already_deploying",
+	mergeapi.ArmAlreadyMerging: "already_deploying",
 }
 
 // FinishWorkspace ends a workspace, the one way a workspace ends, as its
@@ -1206,14 +1205,14 @@ func (s *server) finishEnding(ctx context.Context, subject resolved, rpc string,
 	success := &zettelv1.FinishWorkspaceSuccess{Outcome: &zettelv1.FinishWorkspaceSuccess_Finished{Finished: &zettelv1.FinishWorkspaceSuccessFinished{}}}
 	// A FINISH THAT STANDS answers what it waits on, and the daemon carries it
 	// out once nothing blocks it (workspace.StandingFinishes).
-	stands := func(waits *workspace.FinishWaits) {
+	stands := func(waits *workspaceapi.FinishWaits) {
 		if waits != nil {
 			success.Outcome = &zettelv1.FinishWorkspaceSuccess_Stands{Stands: &zettelv1.FinishWorkspaceSuccessStands{Waits: waits.Proto()}}
 		}
 	}
 	by, asker := askerOf(requester)
 	cause := workspacestate.FinishByAgent
-	if by == merge.RequestedByUser {
+	if by == mergeapi.RequestedByUser {
 		cause = workspacestate.FinishByUser
 	}
 	switch {
@@ -1222,7 +1221,7 @@ func (s *server) finishEnding(ctx context.Context, subject resolved, rpc string,
 		if err := s.deps.Verbs.FinishForced(ctx, ws, outcome, children); err != nil {
 			return nil, s.answerRefusal(subject.Log, rpc, resp, err, nil), true
 		}
-	case by == merge.RequestedByAgent && asker == ws:
+	case by == mergeapi.RequestedByAgent && asker == ws:
 		later, waits, err := s.deps.Verbs.FinishSelf(ctx, ws, outcome, children)
 		if err != nil {
 			return nil, s.answerRefusal(subject.Log, rpc, resp, err, nil), true
@@ -1313,8 +1312,8 @@ func finishPlacementOf(p *zettelv1.MergeQueuePlacement) workspacestate.FinishPla
 // finishRequest reads a landing into the orchestrator's request: the
 // workspace's own branch, in place, asked by REQUESTER and joining the queue
 // at PLACEMENT. It finishes the workspace as landed once its deploy succeeds.
-func finishRequest(ws ids.WorkspaceID, requester *zettelv1.WorkspaceRequester, req *zettelv1.FinishWorkspaceLand, placement *zettelv1.MergeQueuePlacement) merge.Request {
-	out := merge.Request{Workspace: ws}
+func finishRequest(ws ids.WorkspaceID, requester *zettelv1.WorkspaceRequester, req *zettelv1.FinishWorkspaceLand, placement *zettelv1.MergeQueuePlacement) mergeapi.Request {
+	out := mergeapi.Request{Workspace: ws}
 	out.By, out.Asker = askerOf(requester)
 	out.Source = mergestate.MergeSource{Kind: mergestate.MergeSourceOwnBranch}
 	out.Source.Front = placement.GetFront() != nil
@@ -1333,11 +1332,11 @@ func placedBehind(p *zettelv1.MergeQueuePlacement) string {
 
 // askerOf is who asked, as the merge queue reads it: the user, or a
 // workspace's agent and that workspace.
-func askerOf(r *zettelv1.WorkspaceRequester) (merge.Requester, ids.WorkspaceID) {
+func askerOf(r *zettelv1.WorkspaceRequester) (mergeapi.Requester, ids.WorkspaceID) {
 	if id := requesterID(r); id != nil {
-		return merge.RequestedByAgent, *id
+		return mergeapi.RequestedByAgent, *id
 	}
-	return merge.RequestedByUser, ""
+	return mergeapi.RequestedByUser, ""
 }
 
 // versionIncrement reads the request's version increment, nil when it carries
@@ -1507,7 +1506,7 @@ func (s *server) SelectInEditor(
 		return connect.NewResponse(resp), nil
 	}
 	subject.Log.Info(rpc, "no Emacs daemon stream stands; the daemon selects the workspace", nil)
-	selected, cerr := s.selectSubject(ctx, rpc, subject, workspace.Switch{History: workspace.RecordSelection, NarrowKeys: narrow != nil}, reveal, resp)
+	selected, cerr := s.selectSubject(ctx, rpc, subject, workspaceapi.Switch{History: workspaceapi.RecordSelection, NarrowKeys: narrow != nil}, reveal, resp)
 	if selected == nil {
 		return answer(resp, cerr)
 	}
@@ -1552,10 +1551,10 @@ func (s *server) LoadPageInEditor(
 // selectSwitch is what a SelectWorkspace request states about the user's
 // switch: whether it keeps the selection history, when it began, and whether
 // it narrows the number keys to the selected space (a shift-click).
-func selectSwitch(req *zettelv1.SelectWorkspaceRequest) workspace.Switch {
-	sw := workspace.Switch{History: workspace.RecordSelection}
+func selectSwitch(req *zettelv1.SelectWorkspaceRequest) workspaceapi.Switch {
+	sw := workspaceapi.Switch{History: workspaceapi.RecordSelection}
 	if req.GetKeepSelectionHistory() {
-		sw.History = workspace.KeepSelectionHistory
+		sw.History = workspaceapi.KeepSelectionHistory
 	}
 	if req.SwitchStartedAtMs != nil {
 		at := time.UnixMilli(req.GetSwitchStartedAtMs())
@@ -1563,7 +1562,7 @@ func selectSwitch(req *zettelv1.SelectWorkspaceRequest) workspace.Switch {
 	}
 	sw.NarrowKeys = req.GetNarrowKeys() != nil
 	if rb := req.GetRollback(); rb != nil {
-		sw.Rollback = &workspace.Rollback{Unshown: ids.WorkspaceID(rb.GetUnshown().GetId()), Cause: rollbackCause(rb.GetCause())}
+		sw.Rollback = &workspaceapi.Rollback{Unshown: ids.WorkspaceID(rb.GetUnshown().GetId()), Cause: rollbackCause(rb.GetCause())}
 	}
 	return sw
 }
@@ -1593,7 +1592,7 @@ func (s *server) selectSubject(
 	ctx context.Context,
 	rpc string,
 	subject resolved,
-	sw workspace.Switch,
+	sw workspaceapi.Switch,
 	reveal *frontendv1.FeedId,
 	resp proto.Message,
 ) (*zettelv1.SelectWorkspaceSuccess, *connect.Error) {
@@ -1663,16 +1662,16 @@ func (s *server) ReportUserInteraction(
 // request's kind is validated set (validateReportUserInteractionRequest), a
 // followed link is no client's to report (recordReportedInteraction), and this
 // build knows every other arm the message declares.
-func interactionOf(u *zettelv1.UserInteraction) workspace.Interaction {
+func interactionOf(u *zettelv1.UserInteraction) workspaceapi.Interaction {
 	switch kind := u.GetKind().(type) {
 	case *zettelv1.UserInteraction_FeedScrolled:
-		return workspace.InteractionFeedScrolled
+		return workspaceapi.InteractionFeedScrolled
 	case *zettelv1.UserInteraction_ComposerTyped:
-		return workspace.InteractionComposerTyped
+		return workspaceapi.InteractionComposerTyped
 	case *zettelv1.UserInteraction_FeedNavigated:
-		return workspace.InteractionFeedNavigated
+		return workspaceapi.InteractionFeedNavigated
 	case *zettelv1.UserInteraction_LeftWithDraft:
-		return workspace.InteractionLeftWithDraft
+		return workspaceapi.InteractionLeftWithDraft
 	default:
 		panic(fmt.Sprintf("ReportUserInteraction: unhandled interaction arm %T", kind))
 	}
@@ -1748,7 +1747,7 @@ func (s *server) ChangeWorkspaceLinks(
 		return answer(resp, s.answerRefusal(subject.Log, rpc, resp, err, nil))
 	}
 	resp.Result = &zettelv1.ChangeWorkspaceLinksResponse_Success{
-		Success: &zettelv1.ChangeWorkspaceLinksSuccess{Links: workspace.LinksView(links, s.deps.Verbs.LinkFollowsOf(ctx, ws, links))},
+		Success: &zettelv1.ChangeWorkspaceLinksSuccess{Links: workspaceapi.LinksView(links, s.deps.Verbs.LinkFollowsOf(ctx, ws, links))},
 	}
 	return connect.NewResponse(resp), nil
 }
@@ -1781,15 +1780,15 @@ func (s *server) SetWorkspaceName(
 }
 
 // renameMove is where RENAMED's move stands, on the wire.
-func renameMove(renamed workspace.Renamed) *zettelv1.SetWorkspaceNameMove {
+func renameMove(renamed workspaceapi.Renamed) *zettelv1.SetWorkspaceNameMove {
 	switch renamed.Move {
-	case workspace.MoveOwed:
+	case workspaceapi.MoveOwed:
 		return &zettelv1.SetWorkspaceNameMove{State: &zettelv1.SetWorkspaceNameMove_Owed{
 			Owed: &zettelv1.SetWorkspaceNameMoveOwed{Branch: renamed.To.Branch, Dir: renamed.To.Dir}}}
-	case workspace.MoveMoved:
+	case workspaceapi.MoveMoved:
 		return &zettelv1.SetWorkspaceNameMove{State: &zettelv1.SetWorkspaceNameMove_Moved{
 			Moved: &zettelv1.SetWorkspaceNameMoved{Branch: renamed.To.Branch, Dir: renamed.To.Dir}}}
-	case workspace.MoveNone:
+	case workspaceapi.MoveNone:
 		return &zettelv1.SetWorkspaceNameMove{State: &zettelv1.SetWorkspaceNameMove_None{None: &zettelv1.SetWorkspaceNameMoveNone{}}}
 	}
 	panic(fmt.Sprintf("SetWorkspaceName: a rename's move %d has no wire arm", renamed.Move))
@@ -1848,7 +1847,7 @@ func (s *server) SetWorkspaceActivity(
 }
 
 // ValidateWorkspaceName judges a supplied name by the naming rule a create and
-// a rename refuse with (workspace.ValidateSuppliedName), so a client asks
+// a rename refuse with (workspaceapi.ValidateSuppliedName), so a client asks
 // while the user can still edit the name and holds no copy of the rule. A
 // read: nothing is recorded or reserved, and whether the name is free stays
 // the create's to decide.
@@ -1862,7 +1861,7 @@ func (s *server) ValidateWorkspaceName(
 	}
 	supplied := strings.TrimSpace(req.Msg.GetName())
 	success := &zettelv1.ValidateWorkspaceNameSuccess{}
-	if breach := workspace.ValidateSuppliedName(supplied); breach != nil {
+	if breach := workspaceapi.ValidateSuppliedName(supplied); breach != nil {
 		s.log.Debug(op, "the supplied name breaks the naming rule", dlog.Context{
 			"name": supplied, "component": breach.Component, "rule": string(breach.Rule),
 		})
@@ -1913,7 +1912,7 @@ func (s *server) ReportCreatePrompt(
 
 // ListCreationModels answers the models a create in a repository may name:
 // the catalog of the login its workspace would spend as, read by the very
-// verb CreateWorkspace's model check reads (workspace.CreationCatalog). A
+// verb CreateWorkspace's model check reads (workspaceapi.CreationCatalog). A
 // read: nothing is recorded and no session starts.
 func (s *server) ListCreationModels(
 	ctx context.Context,
@@ -2126,8 +2125,8 @@ func (s *server) MoveWorkspace(
 // SetWorkspaceParentError's parent arms. A resolution answers exactly these
 // two, so any other arm is a defect, failed at ERROR rather than renamed.
 var parentArms = map[string]string{
-	workspace.ArmUnknownWorkspace:     workspace.ArmUnknownParent,
-	workspace.ArmWorkspaceRefMismatch: "parent_ref_mismatch",
+	workspaceapi.ArmUnknownWorkspace:     workspaceapi.ArmUnknownParent,
+	workspaceapi.ArmWorkspaceRefMismatch: "parent_ref_mismatch",
 }
 
 // resolveRegisteredNaming resolves a workspace a request NAMES and does not act
@@ -2240,24 +2239,24 @@ func (s *server) resolveField(
 }
 
 // originatorOf is the kind a create's validated originator names.
-func originatorOf(originator *zettelv1.WorkspaceOriginator) lifecycleconfig.Originator {
+func originatorOf(originator *zettelv1.WorkspaceOriginator) workspaceapi.Originator {
 	if originator.GetEmojiAck() != nil {
-		return lifecycleconfig.OriginatorEmojiAck
+		return workspaceapi.OriginatorEmojiAck
 	}
-	return lifecycleconfig.OriginatorUserOrWorkspace
+	return workspaceapi.OriginatorUserOrWorkspace
 }
 
 // createPlacementOf is the request's placement as the create verb carries it,
 // nil when the request files nothing. validateCreateWorkspaceRequest has
 // already required exactly one target.
-func createPlacementOf(p *zettelv1.CreateWorkspacePlacement) *workspace.CreatePlacement {
+func createPlacementOf(p *zettelv1.CreateWorkspacePlacement) *workspaceapi.CreatePlacement {
 	if p == nil {
 		return nil
 	}
 	if fresh := p.GetNewSubsection(); fresh != nil {
-		return &workspace.CreatePlacement{NewSubsection: &workspacestate.NewSubsectionPlacement{Name: fresh.GetName(), Gather: fresh.GetGather()}}
+		return &workspaceapi.CreatePlacement{NewSubsection: &workspacestate.NewSubsectionPlacement{Name: fresh.GetName(), Gather: fresh.GetGather()}}
 	}
-	return &workspace.CreatePlacement{Subsection: p.GetSubsection()}
+	return &workspaceapi.CreatePlacement{Subsection: p.GetSubsection()}
 }
 
 // slackSubscribeOf is the mode a create subscribes its workspace to its Slack

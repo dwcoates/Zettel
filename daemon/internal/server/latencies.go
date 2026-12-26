@@ -8,10 +8,10 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/metricsapi"
 	"zettel/daemon/internal/restarttiming"
-	"zettel/daemon/internal/runtimemetrics"
 	"zettel/daemon/internal/state"
-	"zettel/daemon/internal/workspace"
+	"zettel/daemon/internal/workspaceapi"
 
 	"connectrpc.com/connect"
 
@@ -26,16 +26,16 @@ type LatencyRecorder interface {
 	// Enabled reports whether anything is recorded.
 	Enabled() bool
 	// ObserveLatency records one validated latency for ws.
-	ObserveLatency(ws ids.WorkspaceID, kind runtimemetrics.LatencyKind, seconds float64)
+	ObserveLatency(ws ids.WorkspaceID, kind metricsapi.LatencyKind, seconds float64)
 	// ObserveEditorLatency records one validated editor-wide latency.
-	ObserveEditorLatency(kind runtimemetrics.LatencyKind, seconds float64)
+	ObserveEditorLatency(kind metricsapi.LatencyKind, seconds float64)
 	// ObserveEditorStall records one validated editor stall by its culprit.
-	ObserveEditorStall(kind runtimemetrics.LatencyKind, culprit runtimemetrics.StallCulprit, seconds float64)
+	ObserveEditorStall(kind metricsapi.LatencyKind, culprit metricsapi.StallCulprit, seconds float64)
 	// ObservePageStall records one validated stall of ws's page by its culprit.
-	ObservePageStall(ws ids.WorkspaceID, kind runtimemetrics.LatencyKind, culprit runtimemetrics.StallCulprit, seconds float64)
+	ObservePageStall(ws ids.WorkspaceID, kind metricsapi.LatencyKind, culprit metricsapi.StallCulprit, seconds float64)
 	// ObserveEditorMemory records one validated window of the editor's
 	// collections and allocation.
-	ObserveEditorMemory(m runtimemetrics.EditorMemory)
+	ObserveEditorMemory(m metricsapi.EditorMemory)
 	// The editor's startup milestones are recorded as restarts.
 	restarttiming.Recorder
 }
@@ -86,13 +86,13 @@ func (s *server) ReportLatencies(
 	req *connect.Request[zettelv1.ReportLatenciesRequest],
 ) (*connect.Response[zettelv1.ReportLatenciesResponse], error) {
 	const rpc = "ReportLatencies"
-	kinds := make([]runtimemetrics.LatencyKind, len(req.Msg.GetLatencies()))
+	kinds := make([]metricsapi.LatencyKind, len(req.Msg.GetLatencies()))
 	for i, l := range req.Msg.GetLatencies() {
 		field := fmt.Sprintf("latencies[%d]", i)
 		if err := validateWorkspaceRef(field+".workspace", l.GetWorkspace()); err != nil {
 			return nil, err
 		}
-		kind, err := runtimemetrics.ValidateReportedLatency(l)
+		kind, err := metricsapi.ValidateReportedLatency(l)
 		if err != nil {
 			return nil, invalid(field, err.Error())
 		}
@@ -102,39 +102,39 @@ func (s *server) ReportLatencies(
 	if err != nil {
 		return nil, err
 	}
-	editorKinds := make([]runtimemetrics.LatencyKind, len(req.Msg.GetEditorLatencies()))
+	editorKinds := make([]metricsapi.LatencyKind, len(req.Msg.GetEditorLatencies()))
 	for i, l := range req.Msg.GetEditorLatencies() {
-		kind, err := runtimemetrics.ValidateEditorLatency(l)
+		kind, err := metricsapi.ValidateEditorLatency(l)
 		if err != nil {
 			return nil, invalid(fmt.Sprintf("editor_latencies[%d]", i), err.Error())
 		}
 		editorKinds[i] = kind
 	}
-	stallKinds := make([]runtimemetrics.LatencyKind, len(req.Msg.GetEditorStalls()))
-	stallCulprits := make([]runtimemetrics.StallCulprit, len(req.Msg.GetEditorStalls()))
+	stallKinds := make([]metricsapi.LatencyKind, len(req.Msg.GetEditorStalls()))
+	stallCulprits := make([]metricsapi.StallCulprit, len(req.Msg.GetEditorStalls()))
 	for i, st := range req.Msg.GetEditorStalls() {
-		kind, culprit, err := runtimemetrics.ValidateEditorStall(st)
+		kind, culprit, err := metricsapi.ValidateEditorStall(st)
 		if err != nil {
 			return nil, invalid(fmt.Sprintf("editor_stalls[%d]", i), err.Error())
 		}
 		stallKinds[i], stallCulprits[i] = kind, culprit
 	}
-	pageStallKinds := make([]runtimemetrics.LatencyKind, len(req.Msg.GetPageStalls()))
-	pageStallCulprits := make([]runtimemetrics.StallCulprit, len(req.Msg.GetPageStalls()))
+	pageStallKinds := make([]metricsapi.LatencyKind, len(req.Msg.GetPageStalls()))
+	pageStallCulprits := make([]metricsapi.StallCulprit, len(req.Msg.GetPageStalls()))
 	for i, st := range req.Msg.GetPageStalls() {
 		field := fmt.Sprintf("page_stalls[%d]", i)
 		if err := validateWorkspaceRef(field+".workspace", st.GetWorkspace()); err != nil {
 			return nil, err
 		}
-		kind, culprit, err := runtimemetrics.ValidatePageStall(st)
+		kind, culprit, err := metricsapi.ValidatePageStall(st)
 		if err != nil {
 			return nil, invalid(field, err.Error())
 		}
 		pageStallKinds[i], pageStallCulprits[i] = kind, culprit
 	}
-	memory := make([]runtimemetrics.EditorMemory, len(req.Msg.GetEditorMemory()))
+	memory := make([]metricsapi.EditorMemory, len(req.Msg.GetEditorMemory()))
 	for i, m := range req.Msg.GetEditorMemory() {
-		window, err := runtimemetrics.ValidateEditorMemory(m)
+		window, err := metricsapi.ValidateEditorMemory(m)
 		if err != nil {
 			return nil, invalid(fmt.Sprintf("editor_memory[%d]", i), err.Error())
 		}
@@ -185,7 +185,7 @@ func (s *server) ReportLatencies(
 		}
 		if dir := ref.GetDir(); dir != "" && dir != record.Dir {
 			if cerr := s.refuse(s.log, rpc, resp, s.fill(refusal{
-				Arm:    workspace.ArmWorkspaceRefMismatch,
+				Arm:    workspaceapi.ArmWorkspaceRefMismatch,
 				Reason: fmt.Sprintf("the ref for workspace %q names dir %q; the registry holds %q", id, dir, record.Dir),
 				Fields: map[string]any{"workspace_id": string(id), "reported_dir": dir, "registry_dir": record.Dir},
 			})); cerr != nil {

@@ -8,12 +8,11 @@ import (
 	"connectrpc.com/connect"
 
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/workspacestate"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
-
-	"zettel/daemon/internal/merge"
 )
 
 // landingAt is a landing of HEAD by PATH at second AT.
@@ -40,7 +39,7 @@ func listLandings(t *testing.T, h *harness, since, until int64) *connect.Respons
 func TestListMergeLandingsSplitsTheQueuesFromEveryOther(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.Merge.landings = merge.LandingsWindow{
+	h.Merge.landings = mergeapi.LandingsWindow{
 		Repository:     workspacestate.Repository{ID: "repo-1", Dir: "/repo"},
 		ThroughQueue:   []mergestate.MergeLanding{landingAt("q1", mergestate.LandingThroughQueue, 110), landingAt("q2", mergestate.LandingThroughQueue, 120)},
 		Otherwise:      []mergestate.MergeLanding{landingAt("b1", mergestate.LandingQueueBypass, 115), landingAt("m1", mergestate.LandingMergeQueueLead, 130)},
@@ -71,7 +70,7 @@ func TestListMergeLandingsSplitsTheQueuesFromEveryOther(t *testing.T) {
 func TestListMergeLandingsFlagsAWindowBeforeRecordingBegan(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.Merge.landings = merge.LandingsWindow{Repository: workspacestate.Repository{ID: "repo-1"}, RecordingBegan: time.Unix(150, 0)}
+	h.Merge.landings = mergeapi.LandingsWindow{Repository: workspacestate.Repository{ID: "repo-1"}, RecordingBegan: time.Unix(150, 0)}
 
 	// Act
 	resp := listLandings(t, h, 100, 200)
@@ -85,7 +84,7 @@ func TestListMergeLandingsFlagsAWindowBeforeRecordingBegan(t *testing.T) {
 func TestListMergeLandingsCountsAWindowStartingAsRecordingBeganComplete(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.Merge.landings = merge.LandingsWindow{Repository: workspacestate.Repository{ID: "repo-1"}, RecordingBegan: time.Unix(100, 0)}
+	h.Merge.landings = mergeapi.LandingsWindow{Repository: workspacestate.Repository{ID: "repo-1"}, RecordingBegan: time.Unix(100, 0)}
 
 	// Act
 	resp := listLandings(t, h, 100, 200)
@@ -114,7 +113,7 @@ func TestListMergeLandingsEndsAnUnsetWindowNow(t *testing.T) {
 func TestListMergeLandingsAnswersAnUnknownRepository(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.Merge.landingsErr = &merge.RefusalError{Arm: merge.ArmUnknownRepository, Reason: "no such repository"}
+	h.Merge.landingsErr = &mergeapi.RefusalError{Arm: mergeapi.ArmUnknownRepository, Reason: "no such repository"}
 
 	// Act
 	resp := listLandings(t, h, 100, 200)

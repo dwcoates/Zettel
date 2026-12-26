@@ -11,10 +11,10 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/noticestate"
+	"zettel/daemon/internal/workspaceapi"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/workspace"
 	"zettel/daemon/internal/workspacesubs"
 )
 
@@ -23,7 +23,7 @@ import (
 
 // followedRenames spells an unknown followed workspace as SubscribeWorkspace's
 // own arm.
-var followedRenames = map[string]string{workspace.ArmUnknownWorkspace: "unknown_followed"}
+var followedRenames = map[string]string{workspaceapi.ArmUnknownWorkspace: "unknown_followed"}
 
 // GetWorkspaceStatus answers one workspace's status, open or closed.
 func (s *server) GetWorkspaceStatus(

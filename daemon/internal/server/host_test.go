@@ -10,10 +10,12 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/promptapi"
 	statepkg "zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -22,9 +24,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/replyquote"
-	"zettel/daemon/internal/resolve/feed"
 )
 
 // liveFacts is the arrangement a live session needs: an identity and a
@@ -325,7 +325,7 @@ func TestTheInitialPromptRidesTheHostView(t *testing.T) {
 			jobs: map[ids.WorkspaceID]workspacestate.CreationJob{
 				testWorkspaceID: {Workspace: testWorkspaceID, InitialPrompt: "fix the feed"},
 			},
-			want: feed.SaidText("fix the feed"),
+			want: viewapi.SaidText("fix the feed"),
 		},
 		{
 			name: "a workspace created without a prompt leaves it unset",
@@ -1178,7 +1178,7 @@ func TestAnUnresolvedFinalAnswerReachesTheHostView(t *testing.T) {
 func TestTheHostViewCarriesTheStandingEdit(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Queue.edit = &promptqueue.Edit{Turn: "turn-1", Said: &conversationv1.UserSaid{}, ID: 7}
+	h.Queue.edit = &promptapi.Edit{Turn: "turn-1", Said: &conversationv1.UserSaid{}, ID: 7}
 
 	// Act.
 	view := composeHost(t, h)
@@ -1193,7 +1193,7 @@ func TestTheHostViewCarriesTheStandingEdit(t *testing.T) {
 func TestTheHostViewHandsTheEditorTheWordsOfAQuotedPrompt(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Queue.edit = &promptqueue.Edit{Turn: "turn-1", Said: replyquote.Quote(said("my words"), "Paris.", false, ""), ID: 7}
+	h.Queue.edit = &promptapi.Edit{Turn: "turn-1", Said: replyquote.Quote(said("my words"), "Paris.", false, ""), ID: 7}
 
 	// Act.
 	view := composeHost(t, h)

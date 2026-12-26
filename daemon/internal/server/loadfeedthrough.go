@@ -7,14 +7,13 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/viewapi"
 	frontendv1 "zettel/proto/frontend/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/feed"
-	"zettel/daemon/internal/resolve/footer"
 )
 
 // The footer fault kinds a LoadFeedThrough's target-scoped failure is
@@ -82,18 +81,18 @@ func (s *server) LoadFeedThrough(
 		return out.Send(&zettelv1.LoadFeedThroughResponse{Frame: &zettelv1.LoadFeedThroughResponse_Reached{
 			Reached: &zettelv1.LoadFeedThroughReached{Target: reached},
 		}})
-	case errors.Is(err, feed.ErrTargetNotFound):
+	case errors.Is(err, viewapi.ErrTargetNotFound):
 		detail := fmt.Sprintf("the selected item's row %q is not in this conversation", target.GetValue())
 		s.announceWalkFault(subject.Log, ws, faultFeedEntryNotFound, detail, target, pages)
 		return sendTerminal(out, resp, s.refuse(subject.Log, rpc, resp, refusal{
 			Arm: "not_found", Reason: detail, Fields: map[string]any{}, Info: true,
 		}))
-	case errors.Is(err, feed.ErrHistoryUnavailable):
+	case errors.Is(err, viewapi.ErrHistoryUnavailable):
 		s.announceWalkFault(subject.Log, ws, faultFeedHistoryUnavailable, err.Error(), target, pages)
 		return sendTerminal(out, resp, s.refuse(subject.Log, rpc, resp, refusal{
 			Arm: "history_unavailable", Reason: err.Error(), Fields: map[string]any{"detail": err.Error()}, Info: true,
 		}))
-	case errors.Is(err, feed.ErrReleased):
+	case errors.Is(err, viewapi.ErrReleased):
 		return sendTerminal(out, resp, s.refuse(subject.Log, rpc, resp, s.transferringAway(ws)))
 	}
 	return fail(subject.Log, rpc, err)
@@ -124,7 +123,7 @@ func (s *server) announceWalkFault(log dlog.Logger, ws ids.WorkspaceID, kind, de
 	log.Info("daemon.server.load_feed_through_failed",
 		"a walk to a selected row could not bring it into the feed; the footer says so",
 		dlog.Context{"kind": kind, "detail": detail, "target": target.GetValue(), "pages": pages})
-	s.deps.Footer.OpenFault(ws, footer.Fault{
+	s.deps.Footer.OpenFault(ws, viewapi.Fault{
 		ID:     fmt.Sprintf("load_feed_through:%s:%d", target.GetValue(), at.UnixNano()),
 		Kind:   kind,
 		Detail: detail,

@@ -6,11 +6,10 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/viewapi"
+	"zettel/daemon/internal/workspaceapi"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
-
-	"zettel/daemon/internal/resolve/feed"
-	"zettel/daemon/internal/workspace"
 )
 
 // UpdateQuestionDraft: one click on a standing question card, decoded to the
@@ -36,14 +35,14 @@ func TestUpdateQuestionDraftDecodesEachArmIntoItsEdit(t *testing.T) {
 	tests := []struct {
 		name string
 		edit any
-		want feed.QuestionEdit
+		want viewapi.QuestionEdit
 	}{
 		{"show", &zettelv1.UpdateQuestionDraftShow{QuestionText: "which?"},
-			feed.QuestionEdit{Kind: feed.EditShow, Question: "which?"}},
+			viewapi.QuestionEdit{Kind: viewapi.EditShow, Question: "which?"}},
 		{"pick", &zettelv1.UpdateQuestionDraftPick{QuestionText: "which?", Label: "a"},
-			feed.QuestionEdit{Kind: feed.EditPick, Question: "which?", Label: "a"}},
+			viewapi.QuestionEdit{Kind: viewapi.EditPick, Question: "which?", Label: "a"}},
 		{"confirm", &zettelv1.UpdateQuestionDraftConfirm{QuestionText: "which?"},
-			feed.QuestionEdit{Kind: feed.EditConfirm, Question: "which?"}},
+			viewapi.QuestionEdit{Kind: viewapi.EditConfirm, Question: "which?"}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -104,13 +103,13 @@ func TestUpdateQuestionDraftNamesEachRefusalByItsArm(t *testing.T) {
 		err   error
 		check func(*zettelv1.UpdateQuestionDraftError) bool
 	}{
-		{"an ask that is not standing", &workspace.Refusal{Arm: workspace.ArmAskNotStanding, Reason: "gone", NotFound: true},
+		{"an ask that is not standing", &workspaceapi.Refusal{Arm: workspaceapi.ArmAskNotStanding, Reason: "gone", NotFound: true},
 			func(e *zettelv1.UpdateQuestionDraftError) bool { return e.GetAskNotStanding() != nil }},
-		{"the shim's closed ask", &workspace.Refusal{Arm: workspace.ArmShimNoOpenAsk, Reason: "closed"},
+		{"the shim's closed ask", &workspaceapi.Refusal{Arm: workspaceapi.ArmShimNoOpenAsk, Reason: "closed"},
 			func(e *zettelv1.UpdateQuestionDraftError) bool { return e.GetAskNotStanding() != nil }},
-		{"an unserved value", &workspace.Refusal{Arm: workspace.ArmUnservedAnswer, Reason: "never offered", Fields: map[string]any{"text": "c"}},
+		{"an unserved value", &workspaceapi.Refusal{Arm: workspaceapi.ArmUnservedAnswer, Reason: "never offered", Fields: map[string]any{"text": "c"}},
 			func(e *zettelv1.UpdateQuestionDraftError) bool { return e.GetUnservedValue().GetText() == "c" }},
-		{"no session", &workspace.Refusal{Arm: workspace.ArmNoSession, Reason: "down"},
+		{"no session", &workspaceapi.Refusal{Arm: workspaceapi.ArmNoSession, Reason: "down"},
 			func(e *zettelv1.UpdateQuestionDraftError) bool { return e.GetNoSession() != nil }},
 	}
 	for _, tc := range tests {

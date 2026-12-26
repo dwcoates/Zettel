@@ -8,19 +8,17 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/promptapi"
+	"zettel/daemon/internal/viewapi"
+	"zettel/daemon/internal/workspaceapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	zettelv1 "zettel/proto/zettel/v1"
-
-	"zettel/daemon/internal/prompthandler"
-	"zettel/daemon/internal/resolve/feed"
-	"zettel/daemon/internal/revision"
-	"zettel/daemon/internal/workspace"
 )
 
 // withRevisable seeds row-1 as a final response a highlight may name.
 func withRevisable(h *harness) {
-	h.Feed.revisable = map[string]feed.RevisableResponse{"row-1": {Unit: "msg_1:0", Markdown: "1 🔎 the answer"}}
+	h.Feed.revisable = map[string]viewapi.RevisableResponse{"row-1": {Unit: "msg_1:0", Markdown: "1 🔎 the answer"}}
 }
 
 // highlight holds WORDS of ROW as the workspace's highlight.
@@ -106,7 +104,7 @@ func TestTheRevisingPromptTakesTheHighlight(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	withRevisable(h)
-	h.Prompts.outcome = prompthandler.Outcome{Turn: "turn-2"}
+	h.Prompts.outcome = promptapi.Outcome{Turn: "turn-2"}
 	highlight(t, h, "row-1", "entropy")
 	if _, err := h.Client.SubmitPrompt(context.Background(), connect.NewRequest(submitRequest())); err != nil {
 		t.Fatalf("SubmitPrompt: %v", err)
@@ -125,7 +123,7 @@ func TestAClearedHighlightLeavesThePromptATurn(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	withRevisable(h)
-	h.Prompts.outcome = prompthandler.Outcome{Turn: "turn-2"}
+	h.Prompts.outcome = promptapi.Outcome{Turn: "turn-2"}
 	highlight(t, h, "row-1", "entropy")
 	clearHighlight(t, h)
 
@@ -143,12 +141,12 @@ func TestAnAgentsPromptLeavesTheHighlightStanding(t *testing.T) {
 	h := newHarness(t)
 	withRevisable(h)
 	sentBy := registerSender(h)
-	h.Prompts.outcome = prompthandler.Outcome{Turn: "turn-2"}
+	h.Prompts.outcome = promptapi.Outcome{Turn: "turn-2"}
 	highlight(t, h, "row-1", "entropy")
 
 	// Act.
 	if _, err := h.Client.SubmitPrompt(context.Background(), connect.NewRequest(&zettelv1.SubmitPromptRequest{
-		Workspace: ref(), Said: workspace.SaidText("from an agent"), IdempotencyKey: "k-2",
+		Workspace: ref(), Said: workspaceapi.SaidText("from an agent"), IdempotencyKey: "k-2",
 		Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_AGENT_SENT, SentBy: sentBy})); err != nil {
 		t.Fatalf("SubmitPrompt: %v", err)
 	}
@@ -168,7 +166,7 @@ func TestARevisingPromptWhoseResponseIsGoneIsRefused(t *testing.T) {
 	h := newHarness(t)
 	withRevisable(h)
 	highlight(t, h, "row-1", "entropy")
-	h.Revisions.err = revision.ErrNotRevisable
+	h.Revisions.err = promptapi.ErrNotRevisable
 
 	// Act.
 	_, err := h.Client.SubmitPrompt(context.Background(), connect.NewRequest(submitRequest()))
@@ -217,7 +215,7 @@ func TestARefusedHighlightHoldsNothing(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	withRevisable(h)
-	h.Prompts.outcome = prompthandler.Outcome{Turn: "turn-2"}
+	h.Prompts.outcome = promptapi.Outcome{Turn: "turn-2"}
 	highlight(t, h, "row-9", "entropy")
 
 	// Act.
@@ -380,7 +378,7 @@ func TestThePromptThatTakesTheHighlightStatesItTaken(t *testing.T) {
 		err  error
 	}{
 		{name: "a queued revision", err: nil},
-		{name: "a refused revision", err: revision.ErrNotRevisable},
+		{name: "a refused revision", err: promptapi.ErrNotRevisable},
 		{name: "a revision that could not be queued", err: errors.New("the lane is gone")},
 	}
 	for _, tc := range cases {

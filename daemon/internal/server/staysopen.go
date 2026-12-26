@@ -5,11 +5,11 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/workspaceapi"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/workspace"
 )
 
 // staysOpenUnstatedDetail is the stays_open_unstated refusal's sentence for
@@ -29,6 +29,6 @@ func (s *server) refuseUnstatedStaysOpen(rpc string, resp *zettelv1.CreateWorksp
 	if id == nil || standard == nil || req.GetOriginator().GetEmojiAck() != nil || strings.TrimSpace(standard.GetStaysOpen().GetReason()) != "" {
 		return nil, false
 	}
-	return s.refuse(s.log.With(dlog.Context{"requester": string(*id)}), rpc, resp, s.fill(refusal{Arm: workspace.ArmStaysOpenUnstated, Info: true, Reason: staysOpenUnstatedDetail,
+	return s.refuse(s.log.With(dlog.Context{"requester": string(*id)}), rpc, resp, s.fill(refusal{Arm: workspaceapi.ArmStaysOpenUnstated, Info: true, Reason: staysOpenUnstatedDetail,
 		Fields: map[string]any{"workspace": &workspacev1.WorkspaceRef{Id: string(*id)}}})), true
 }
