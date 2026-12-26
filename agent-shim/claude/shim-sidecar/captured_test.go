@@ -79,7 +79,9 @@ var capturedSites = []struct {
 	// says, are main_test.go's.
 	{name: "file watched", operation: "watch", keys: []string{"component", "path"}},
 	{name: "file classified", operation: "discover-classify", keys: []string{"component", "path"}},
-	{name: "cursor recovery", operation: "recover-cursors", keys: []string{"component", "store_socket"}},
+	// The record that begins a cycle names the store it recovered from. The
+	// records of one file's cursor are read under it and do not repeat it.
+	{name: "cursor recovery", operation: "recover-cursors", keys: []string{"component"}, whole: []string{"store_socket"}},
 }
 
 func TestTheCapturedSessionsRecordsKeepTheLoggingContract(t *testing.T) {
