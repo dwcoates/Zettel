@@ -25,7 +25,7 @@ import (
 // and remediation contract".
 //
 // THE ARCHIVE IS THE RUNNER'S OWN OUTPUT (testrun): each unit's output is
-// printed whole between "unit ID [SUITE] output:" and the unit's verdict line,
+// printed whole between "unit ID [SUITE] output:" and the line that closes it,
 // so every failure line is read inside the unit that printed it. Each kind of
 // suite prints its failures its own way, and each is read by its own pattern:
 //
@@ -193,8 +193,8 @@ func readFailingTests(output, worktree string, rosterOf func() (treeRoster, erro
 	for _, raw := range strings.Split(output, "\n") {
 		line := ansiEscape.ReplaceAllString(raw, "")
 		if open != nil {
-			if m := unitVerdict.FindStringSubmatch(line); m != nil && m[1] == open.unit {
-				if m[3] == "FAILED" {
+			if verdict, closed := closesUnit(line, open.unit); closed {
+				if verdict == "FAILED" {
 					units = append(units, *open)
 				}
 				open = nil

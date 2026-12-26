@@ -245,6 +245,32 @@ func TestInterleavedUnitBlocksAreAttributedToTheirOwnSuites(t *testing.T) {
 	}
 }
 
+func TestABlockOfAUnitStoppedWithItsRunEndsAtThatLine(t *testing.T) {
+	// Arrange: two units of different suites stopped with the run. The first
+	// one's output names the other's end, which closes nothing of its own.
+	output := strings.Join([]string{
+		"[zettel-tests] unit daemon:x#00 [daemon] output:",
+		"unit webapp#00 (webapp) was stopped with the run",
+		"daemon's last line",
+		"[zettel-tests] unit daemon:x#00 (daemon) was stopped with the run, so it has no verdict",
+		"[zettel-tests] unit webapp#00 [webapp] output:",
+		"webapp's last line",
+		"[zettel-tests] unit webapp#00 (webapp) was stopped with the run, so it has no verdict",
+	}, "\n")
+
+	// Act
+	sections := splitSuiteOutput(output, []string{"daemon", "webapp"})
+
+	// Assert
+	lines := strings.Split(output, "\n")
+	if want := strings.Join(lines[:4], "\n"); sections["daemon"] != want {
+		t.Errorf("the daemon section is\n%s\nwant\n%s", sections["daemon"], want)
+	}
+	if want := strings.Join(lines[4:], "\n"); sections["webapp"] != want {
+		t.Errorf("the webapp section is\n%s\nwant\n%s", sections["webapp"], want)
+	}
+}
+
 // TestClampTailStartsOnALineBoundary covers the excerpt the brief carries: it
 // starts at a line rather than mid-word.
 func TestClampTailStartsOnALineBoundary(t *testing.T) {

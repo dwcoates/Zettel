@@ -210,8 +210,7 @@ func reusedSuite(line string) (string, string, bool) {
 //
 // The runner (testrun) runs many suites' units at once and prints each unit's
 // output whole, bracketed by a line naming its unit and suite ("unit ID
-// [SUITE] output:") and by the unit's own verdict line ("unit ID [SUITE]
-// ok|FAILED ..."). So a line inside a bracket belongs to that
+// [SUITE] output:") and by the line that closes the unit (closesUnit). So a line inside a bracket belongs to that
 // bracket's suite, and a line that names a suite -- its starting and verdict
 // lines, its reuse tally and each of its units' reasons for running, a unit
 // cancelled before it ran -- belongs to the suite it names.
@@ -231,7 +230,7 @@ func splitSuiteOutput(output string, selected []string) map[string]string {
 	for _, line := range strings.Split(output, "\n") {
 		if blockUnit != "" {
 			lines[blockSuite] = append(lines[blockSuite], line)
-			if m := unitVerdict.FindStringSubmatch(line); m != nil && m[1] == blockUnit {
+			if _, closed := closesUnit(line, blockUnit); closed {
 				blockUnit, blockSuite = "", ""
 			}
 			continue
@@ -281,6 +280,22 @@ var unitBegin = regexp.MustCompile(`^.*?unit (\S+) \[([A-Za-z0-9_-]+)\] output:\
 // block, or names a unit cancelled before it ran. The third group is the
 // verdict.
 var unitVerdict = regexp.MustCompile(`^.*?unit (\S+) \[([A-Za-z0-9_-]+)\] (ok|FAILED|NOT RUN)\b`)
+
+// unitStopped is the runner's line closing the block of a unit the run was
+// stopped under, which has no verdict.
+var unitStopped = regexp.MustCompile(`^.*?unit (\S+) \([A-Za-z0-9_-]+\) was stopped with the run\b`)
+
+// closesUnit reports whether LINE closes the open block of UNIT, and the
+// verdict it gives: "" for a unit stopped with its run.
+func closesUnit(line, unit string) (verdict string, closed bool) {
+	if m := unitVerdict.FindStringSubmatch(line); m != nil && m[1] == unit {
+		return m[3], true
+	}
+	if m := unitStopped.FindStringSubmatch(line); m != nil && m[1] == unit {
+		return "", true
+	}
+	return "", false
+}
 
 // tabSuite is one suite's tab row at a state, with its counts when known.
 //

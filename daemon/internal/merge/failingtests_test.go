@@ -368,6 +368,24 @@ func TestReadFailingTestsLeavesAUnitThatNeverStartedUnnamed(t *testing.T) {
 	}
 }
 
+func TestReadFailingTestsClosesTheBlockOfAUnitStoppedWithItsRun(t *testing.T) {
+	// Arrange: a unit stopped with the run, then another suite's failed unit.
+	out := "[zettel-tests] unit daemon:x#00 [daemon] output:\n=== RUN   TestCut\n" +
+		"[zettel-tests] unit daemon:x#00 (daemon) was stopped with the run, so it has no verdict\n" +
+		failedUnit("store:.#00", "store", "--- FAIL: TestAfterTheCut (0.1s)")
+
+	// Act.
+	found := readFailing(t, out, testWorktree)
+
+	// Assert.
+	if len(found.suites) != 1 {
+		t.Fatalf("suites = %+v, want store alone: a stopped unit did not fail", found.suites)
+	}
+	if s := suiteOf(t, found, "store"); len(s.groups) != 1 || !slices.Equal(s.groups[0].shown, []string{"TestAfterTheCut"}) {
+		t.Fatalf("store = %+v, want TestAfterTheCut", s)
+	}
+}
+
 func TestReadFailingTestsLeavesASuiteThatFailedWithNoUnitUnnamed(t *testing.T) {
 	// Arrange.
 	out := "[zettel-tests] ERROR: sidecar failed after 1s with exit code 2\n"
