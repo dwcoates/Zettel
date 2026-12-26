@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // The merge queue as a space: a member's standing on its row, the queue's
-// header, and the head's stages. See src/sidebar/queue-space.ts.
+// header, and a row's merge record. See src/sidebar/queue-space.ts.
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { beforeEach, describe, expect, it } from "vitest";
 

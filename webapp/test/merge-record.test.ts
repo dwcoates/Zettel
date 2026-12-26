@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
 import { MergeRecordSchema } from "../../proto/gen/ts/frontend/v1/merge_record_pb";
