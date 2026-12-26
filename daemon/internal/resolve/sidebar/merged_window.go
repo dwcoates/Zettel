@@ -12,6 +12,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/sidebarapi"
 )
 
 // WithClock replaces the clock a status change is stamped by, the page verdicts
@@ -276,4 +277,34 @@ func (r *resolver) readRow(ws workspacestate.Workspace, rc rowContext) *frontend
 	r.readOnly = true
 	defer func() { r.readOnly = false }()
 	return r.row(ws, rc, r.logFor(ws.ID))
+}
+
+// MergedMentions implements Resolver.
+func (r *resolver) MergedMentions() *sidebarapi.MergedMentions { return r.mergedMentions.Load() }
+
+// keepMergedMentions puts the installed registry's merged mentions in place,
+// keeping the standing set when no fact of it moved. They are read off the
+// records, never off rows: a row is resolved from a workspace's whole state,
+// and a mention needs four facts of it. Caller holds mu.
+func (r *resolver) keepMergedMentions() {
+	repositories := make(map[ids.RepoID]string, len(r.state.reg.Repositories))
+	for _, repo := range r.state.reg.Repositories {
+		repositories[repo.ID] = repo.Name
+	}
+	merged := r.partition().merged
+	fresh := make([]sidebarapi.MergedMention, 0, len(merged))
+	for i := range merged {
+		ws := &merged[i]
+		// A CLOSE WITHOUT A RECORD IS NO MENTION: nothing vouches for when.
+		if ws.Finish == nil {
+			continue
+		}
+		fresh = append(fresh, sidebarapi.MergedMention{
+			ID: ws.ID, Dir: ws.Dir, Name: ws.Name, Repository: repositories[ws.Repo], ClosedAtMs: ws.Finish.At.UnixMilli(),
+		})
+	}
+	if kept := r.mergedMentions.Load(); kept != nil && slices.Equal(kept.Mentions, fresh) {
+		return
+	}
+	r.mergedMentions.Store(&sidebarapi.MergedMentions{Mentions: fresh})
 }

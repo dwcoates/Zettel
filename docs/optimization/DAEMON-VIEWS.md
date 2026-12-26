@@ -16,9 +16,26 @@ Every figure below was read on 2026-12-24 unless it says otherwise.
 | `roster-renders-on-change` | The sidebar is rendered only when something it draws changed | 1,164 logged renders in 24 h, 321 of them 250 ms or more |
 | `view-locks-watched`, with `feed-restored-when-read` | The footer, sidebar, topbar and logger read the state database under no shared lock, and long holds are recorded. A feed's recorded rows are decoded off the shared mutex | the holds were not recorded; 1.35 s under the feed's mutex over 298 feeds, 0.59 s after |
 
+| `perf-daemon-views` | The merged workspaces a page can link are held once for all pages (`mentionBoard`), and read off the registry's records with no row drawn | 27 of 110 MB of live heap at 7 pages, 2026-12-26: 20 MB of merged rows and 7 MB of targets, made again for each page at each landing |
+
 `feed-restored-when-read` also cut the test output a merge run's row carries. That
 part is not landed: layout 271 (`tests-output-on-demand`) moved the output out of
 the rows, so there is nothing left in them to cut.
+
+### Reading the mention targets' gain live
+
+- Live heap just after a collection, half of `go_memstats_next_gc_bytes{instance="daemon"}`,
+  against `zettel_pages_loaded`: compare hours with the same number of pages and
+  daemons of the same age. The estimate is 23 MB at 7 pages, 3 MB a page, and
+  about twice that in `zettel_process_footprint_bytes{process="daemon"}`.
+- `mentions_ms` on `daemon.server.open_feed`, once per page load: it used to draw
+  every merged row under the roster's lock, and now draws none.
+- The next heap profile settles it. `(*mentionTargetsTracker).targets` and
+  `(*resolver).MergedRows` should hold next to nothing, and
+  `(*mentionBoard).candidates` under 1 MB however many pages are open.
+- In that profile no other copy kept for each page or workspace reached 3 MB. The
+  feed's 17 MB of cloned rows are its only copy: the decoded rows are let go,
+  and the 8 MB of text under `readBack` is what the clones share.
 
 ## Written, not yet landed
 

@@ -36,9 +36,7 @@ func hostMentionsOf(selects *unansweredSelects, resolved *int) *hostMentions {
 	return &hostMentions{selects: selects, tracker: &mentionTargetsTracker{
 		viewer: "v",
 		now:    func() time.Time { *resolved++; return mentionNow },
-		mergedRows: func() ([]*frontendv1.RosterRow, *frontendv1.RosterPush, bool) {
-			return nil, &frontendv1.RosterPush{}, true
-		},
+		board:  boardOver(),
 	}}
 }
 

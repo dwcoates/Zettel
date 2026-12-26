@@ -469,6 +469,9 @@ type server struct {
 	linksTelling inflight.Tracker
 	// selects holds the select requests not answered yet (hostmentions.go).
 	selects unansweredSelects
+	// mentions is the one set of mention candidates every viewer's targets are
+	// resolved from (mentioncandidates.go).
+	mentions *mentionBoard
 
 	// frames counts every accepted standing stream's written frames, for the
 	// test barrier (AwaitIdle).
@@ -943,6 +946,7 @@ func New(deps Deps) (Server, error) {
 		handOff:                 handOff,
 		addressedPushes:         publish.StreamPushes,
 		deps:                    deps,
+		mentions:                &mentionBoard{merged: deps.Sidebar.MergedMentions},
 		log:                     deps.Log.Global(),
 		life:                    life,
 		cancel:                  cancel,

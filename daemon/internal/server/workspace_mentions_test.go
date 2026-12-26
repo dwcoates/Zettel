@@ -13,6 +13,9 @@ import (
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
+
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/sidebarapi"
 )
 
 // mentionRow is an open row naming workspace ID as NAME, in no stated
@@ -93,7 +96,33 @@ func withClosed(roster *frontendv1.WorkspaceRoster, merged, closed []*frontendv1
 
 // resolveMentions resolves VIEWER's targets from IN at mentionNow.
 func resolveMentions(in mentionInput, viewer string) *frontendv1.WorkspaceMentionTargets {
-	return mentionTargets(in.push, in.merged, viewer, mentionNow)
+	return candidatesOf(in.push, mergedMentionsOf(in.merged...), nil).targets(viewer, mentionNow)
+}
+
+// mergedMentionsOf is what the roster keeps of the merged ROWS: those that
+// carry a close record, in order.
+func mergedMentionsOf(rows ...*frontendv1.RosterRow) *sidebarapi.MergedMentions {
+	out := &sidebarapi.MergedMentions{}
+	for _, row := range rows {
+		if row.Finish == nil {
+			continue
+		}
+		ref := row.GetWorkspace().GetWorkspace()
+		out.Mentions = append(out.Mentions, sidebarapi.MergedMention{ID: ids.WorkspaceID(ref.GetId()), Dir: ref.GetDir(),
+			Name: row.GetName().GetText(), Repository: row.GetRepository().GetName(), ClosedAtMs: row.GetFinish().GetAtMs()})
+	}
+	return out
+}
+
+// boardOver is a mention board over the merged ROWS.
+func boardOver(rows ...*frontendv1.RosterRow) *mentionBoard {
+	merged := mergedMentionsOf(rows...)
+	return &mentionBoard{merged: func() *sidebarapi.MergedMentions { return merged }}
+}
+
+// trackerOf is VIEWER's tracker over BOARD at mentionNow.
+func trackerOf(viewer string, board *mentionBoard) *mentionTargetsTracker {
+	return &mentionTargetsTracker{viewer: viewer, now: func() time.Time { return mentionNow }, board: board}
 }
 
 // targetNames reads TARGETS back as "name=id" pairs, in order, a closed
@@ -368,10 +397,7 @@ func TestMentionTargetsStateEachTargetsRepository(t *testing.T) {
 // filter: the first set is a change, an equal set is not, a different one is.
 func TestMentionTargetsTrackerAnswersOnlyChanges(t *testing.T) {
 	// Arrange.
-	tracker := mentionTargetsTracker{viewer: "v", now: func() time.Time { return mentionNow },
-		mergedRows: func() ([]*frontendv1.RosterRow, *frontendv1.RosterPush, bool) {
-			return nil, &frontendv1.RosterPush{}, true
-		}}
+	tracker := trackerOf("v", boardOver())
 	alpha := mentionRoster([]*frontendv1.RosterOpenRow{mentionRow("a", "alpha")})
 	beta := mentionRoster([]*frontendv1.RosterOpenRow{mentionRow("a", "alpha"), mentionRow("b", "beta")})
 
@@ -399,73 +425,6 @@ func TestMentionTargetsTrackerAnswersOnlyChanges(t *testing.T) {
 			}
 		})
 	}
-}
-
-// TestMentionTargetsTrackerReadsMergedRowsOnlyWhenTheMergedStreamChanges
-// pins the tracker's merged-row cache: the merged rows are read for the
-// first push, not again for a push whose recently merged stream is the same
-// one, and again for a push carrying a new one, whose rows then link.
-func TestMentionTargetsTrackerReadsMergedRowsOnlyWhenTheMergedStreamChanges(t *testing.T) {
-	// Arrange.
-	reads := 0
-	merged := []*frontendv1.RosterRow{closedRow("m", "landed", time.Hour)}
-	tracker := mentionTargetsTracker{viewer: "v", now: func() time.Time { return mentionNow },
-		mergedRows: func() ([]*frontendv1.RosterRow, *frontendv1.RosterPush, bool) {
-			reads++
-			return merged, &frontendv1.RosterPush{}, true
-		}}
-	first := &frontendv1.RosterMergedSection{}
-	second := &frontendv1.RosterMergedSection{}
-	push := func(section *frontendv1.RosterMergedSection) *frontendv1.RosterPush {
-		return &frontendv1.RosterPush{Workspaces: mentionRoster(nil), RecentlyMerged: section, Finished: &frontendv1.RosterFinishedRows{}}
-	}
-
-	steps := []struct {
-		name      string
-		section   *frontendv1.RosterMergedSection
-		before    func()
-		wantReads int
-		wantNames []string
-	}{
-		{name: "the first push reads the merged rows", section: first, wantReads: 1, wantNames: []string{"landed=m (closed)"}},
-		{name: "the same merged stream reads nothing", section: first, before: func() { merged = nil }, wantReads: 1, wantNames: []string{"landed=m (closed)"}},
-		{name: "a new merged stream reads them again", section: second, wantReads: 2, wantNames: nil},
-	}
-	for _, step := range steps {
-		t.Run(step.name, func(t *testing.T) {
-			if step.before != nil {
-				step.before()
-			}
-
-			// Act.
-			set := tracker.targets(push(step.section))
-
-			// Assert.
-			if reads != step.wantReads {
-				t.Fatalf("merged reads = %d, want %d", reads, step.wantReads)
-			}
-			if got := targetNames(set); !slices.Equal(got, step.wantNames) {
-				t.Fatalf("targets = %v, want %v", got, step.wantNames)
-			}
-		})
-	}
-}
-
-// TestMentionTargetsTrackerPanicsWhenTheResolverNeverPublished pins the
-// invariant the tracker asserts: a push the roster topic delivered means the
-// resolver has published, so a merged read answering otherwise is a bug.
-func TestMentionTargetsTrackerPanicsWhenTheResolverNeverPublished(t *testing.T) {
-	// Arrange.
-	tracker := mentionTargetsTracker{viewer: "v", now: func() time.Time { return mentionNow },
-		mergedRows: func() ([]*frontendv1.RosterRow, *frontendv1.RosterPush, bool) { return nil, nil, false }}
-
-	// Act / Assert.
-	defer func() {
-		if recover() == nil {
-			t.Fatalf("the tracker did not panic on a merged read the resolver never published")
-		}
-	}()
-	tracker.targets(&frontendv1.RosterPush{Workspaces: mentionRoster(nil), RecentlyMerged: &frontendv1.RosterMergedSection{}})
 }
 
 // mentionSink records every frame a changedOnlySink let through, failing

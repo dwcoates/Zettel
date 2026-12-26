@@ -9,7 +9,6 @@ import (
 
 	frontendv1 "zettel/proto/frontend/v1"
 	zettelv1 "zettel/proto/zettel/v1"
-	"zettel/protohelpers/rosterwalk"
 
 	"zettel/daemon/internal/dlog"
 )
@@ -37,7 +36,7 @@ func workspaceMentionsEnding() *zettelv1.WatchWorkspaceMentionsResponse {
 // watchWorkspaceMentions is the body, written to whatever sink carries it.
 //
 // THE SET IS THE ROSTER'S, RESOLVED FOR ONE VIEWER. Every roster the sidebar
-// publishes is turned into the viewer's targets (`mentionTargets`), and a set
+// publishes is turned into the viewer's targets (`mentionCandidates.targets`), and a set
 // equal to the last one this stream sent is not sent again: the roster
 // publishes on every row change, and nearly none of those change a link.
 func (s *server) watchWorkspaceMentions(
@@ -70,10 +69,9 @@ func (s *server) watchWorkspaceMentions(
 // NOW less this window is a mention target, and a click on it reopens it.
 const RecentlyClosedMentionWindow = 5 * 24 * time.Hour
 
-// mentionTargets resolves VIEWER's workspace mention targets from PUSH, a
-// whole roster push, and MERGED, every merged workspace's row (which the
-// roster no longer carries), at NOW: the one set the viewer's page links and
-// the viewer's composer completes (frontend.v1.WorkspaceMentionTargets), so
+// targets resolves VIEWER's workspace mention targets from the candidates of
+// one roster (mentionCandidates), at NOW: the one set the viewer's page links
+// and the viewer's composer completes (frontend.v1.WorkspaceMentionTargets), so
 // the two cannot differ.
 //
 // Every workspace the workspaces stream carries is a LIVE candidate: the Open
@@ -88,142 +86,97 @@ const RecentlyClosedMentionWindow = 5 * 24 * time.Hour
 // The viewer's own workspace is never a target, and a name it carries names
 // no other workspace either, so a word the reader's own workspace is called
 // never switches somewhere else.
-func mentionTargets(push *frontendRoster, merged []*frontendv1.RosterRow, viewer string, now time.Time) *frontendv1.WorkspaceMentionTargets {
-	roster := push.GetWorkspaces()
-	var live, closed []*frontendv1.RosterRow
-	for _, open := range rosterwalk.OpenRows(roster) {
-		live = append(live, open.GetRow())
-	}
-	live = append(live, rosterwalk.BacklogRows(roster)...)
+//
+// The targets answered are the candidates' own messages, which every viewer
+// shares: nobody changes one.
+func (c *mentionCandidates) targets(viewer string, now time.Time) *frontendv1.WorkspaceMentionTargets {
 	since := now.Add(-RecentlyClosedMentionWindow).UnixMilli()
-	for _, row := range append(append([]*frontendv1.RosterRow(nil), merged...), rosterwalk.ClosedRows(push.GetFinished())...) {
-		if row.Finish != nil && row.GetFinish().GetAtMs() >= since {
-			closed = append(closed, row)
-		}
-	}
-
 	viewerRepository := ""
-	for _, row := range live {
-		if row.GetWorkspace().GetWorkspace().GetId() == viewer {
-			viewerRepository = row.GetRepository().GetName()
+	for _, live := range c.live {
+		if live.id() == viewer {
+			viewerRepository = live.repository()
 		}
 	}
-	liveByName := rowsByName(live)
-	closedByName := rowsByName(closed)
-
 	targets := &frontendv1.WorkspaceMentionTargets{}
-	add := func(row *frontendv1.RosterRow, carriers []*frontendv1.RosterRow, standing func(*frontendv1.WorkspaceMentionTarget)) {
-		name := row.GetName().GetText()
-		ref := row.GetWorkspace().GetWorkspace()
-		if name == "" || mentionNamed(carriers, viewerRepository) != row || ref.GetId() == viewer {
+	add := func(candidate *mentionCandidate, carriers []*mentionCandidate) {
+		if candidate.name() == "" || candidate.id() == viewer || mentionNamed(carriers, viewerRepository, since) != candidate {
 			return
 		}
-		target := &frontendv1.WorkspaceMentionTarget{
-			Name:      &frontendv1.WorkspaceMentionName{Text: name},
-			Workspace: ref,
-		}
-		standing(target)
-		if repository := row.GetRepository().GetName(); repository != "" {
-			target.Repository = &frontendv1.WorkspaceMentionRepository{Name: repository}
-		}
-		targets.Targets = append(targets.Targets, target)
+		targets.Targets = append(targets.Targets, candidate.target)
 	}
-	for _, row := range live {
-		add(row, liveByName[row.GetName().GetText()], func(t *frontendv1.WorkspaceMentionTarget) {
-			t.Standing = &frontendv1.WorkspaceMentionTarget_Open{Open: &frontendv1.WorkspaceMentionTargetOpen{}}
-		})
+	for _, live := range c.live {
+		add(live, c.liveByName[live.name()])
 	}
-	for _, row := range closed {
-		if len(liveByName[row.GetName().GetText()]) > 0 {
-			continue
+	for _, closed := range c.closed {
+		if len(c.liveByName[closed.name()]) == 0 {
+			add(closed, c.closedByName[closed.name()])
 		}
-		add(row, closedByName[row.GetName().GetText()], func(t *frontendv1.WorkspaceMentionTarget) {
-			t.Standing = &frontendv1.WorkspaceMentionTarget_Finished{Finished: &frontendv1.WorkspaceMentionTargetFinished{}}
-		})
 	}
 	return targets
 }
 
-// rowsByName groups the named rows of ROWS by name, each group in ROWS's order.
-func rowsByName(rows []*frontendv1.RosterRow) map[string][]*frontendv1.RosterRow {
-	byName := make(map[string][]*frontendv1.RosterRow, len(rows))
-	for _, row := range rows {
-		if name := row.GetName().GetText(); name != "" {
-			byName[name] = append(byName[name], row)
-		}
-	}
-	return byName
-}
-
-// mentionNamed answers the row a name CARRIERS share names, or nil: the one
-// carrier, or the one of several in VIEWERREPOSITORY ("" for a viewer whose
-// repository is unknown, which prefers no one).
-func mentionNamed(carriers []*frontendv1.RosterRow, viewerRepository string) *frontendv1.RosterRow {
-	if len(carriers) == 1 {
-		return carriers[0]
-	}
-	var named *frontendv1.RosterRow
-	for _, row := range carriers {
-		if viewerRepository == "" || row.GetRepository().GetName() != viewerRepository {
+// mentionNamed answers the candidate a name CARRIERS share names, or nil: the
+// one carrier, or the one of several in VIEWERREPOSITORY ("" for a viewer whose
+// repository is unknown, which prefers no one). A carrier that closed before
+// SINCE carries nothing any more.
+func mentionNamed(carriers []*mentionCandidate, viewerRepository string, since int64) *mentionCandidate {
+	var carrier, own *mentionCandidate
+	carrying, owned := 0, 0
+	for _, candidate := range carriers {
+		if candidate.closed && candidate.closedAtMs < since {
 			continue
 		}
-		if named != nil {
-			return nil
+		carrying, carrier = carrying+1, candidate
+		if viewerRepository != "" && candidate.repository() == viewerRepository {
+			owned, own = owned+1, candidate
 		}
-		named = row
 	}
-	return named
+	switch {
+	case carrying == 1:
+		return carrier
+	case owned == 1:
+		return own
+	}
+	return nil
 }
 
 // mentionTargetsTracker resolves one viewer's mention targets from each
 // roster in turn, answering whether the set differs from the last it
 // answered: the host stream's change filter (hostMentions), since the roster
-// publishes on every row change and nearly none of those change a target.
+// publishes on every row change and nearly none of those change a target. It
+// holds nothing of the roster but that last set, whose targets are shared.
 type mentionTargetsTracker struct {
 	viewer string
 	// now is the clock the recently closed window is measured against.
 	now func() time.Time
-	// mergedRows reads every merged workspace's row (sidebar.Resolver's
-	// MergedRows), which the roster no longer carries. It is read again
-	// only when a push's recently merged stream differs from the one merged
-	// was read for: the resolver reuses an unchanged stream's pointer, and
-	// a merged row read on every push would resolve the whole merged band
-	// for each viewer on every row change.
-	mergedRows func() ([]*frontendv1.RosterRow, *frontendv1.RosterPush, bool)
-	mergedFor  *frontendv1.RosterMergedSection
-	merged     []*frontendv1.RosterRow
-	last       *frontendv1.WorkspaceMentionTargets
+	// board holds the candidates every viewer resolves from.
+	board *mentionBoard
+	last  *frontendv1.WorkspaceMentionTargets
 }
 
-// targets resolves PUSH's targets, reading the merged rows again when PUSH's
-// recently merged stream is not the one they were read for.
+// targets resolves PUSH's targets.
 func (t *mentionTargetsTracker) targets(push *frontendRoster) *frontendv1.WorkspaceMentionTargets {
-	if section := push.GetRecentlyMerged(); t.mergedFor == nil || section != t.mergedFor {
-		rows, _, ok := t.mergedRows()
-		if !ok {
-			// The roster topic delivered PUSH, so the resolver has published.
-			panic("mention targets: the roster topic delivered a push the resolver says it never published")
-		}
-		t.mergedFor, t.merged = section, rows
-	}
-	return mentionTargets(push, t.merged, t.viewer, t.now())
+	return t.board.candidates(push).targets(t.viewer, t.now())
 }
 
-// mentionTracker answers VIEWER's tracker, reading merged rows from
-// the sidebar and the window's clock from the server.
+// mentionTracker answers VIEWER's tracker, resolving from the server's one
+// board by the server's clock.
 func (s *server) mentionTracker(viewer string) *mentionTargetsTracker {
-	return &mentionTargetsTracker{viewer: viewer, now: s.now, mergedRows: s.deps.Sidebar.MergedRows}
+	return &mentionTargetsTracker{viewer: viewer, now: s.now, board: s.mentions}
 }
 
 // mentionTargetsNow answers VIEWER's mention targets as the roster stands, or
 // nil while the sidebar has published none: the set a page's first open
 // carries, resolved as its mention stream resolves every later one.
 func (s *server) mentionTargetsNow(viewer string) *frontendv1.WorkspaceMentionTargets {
-	merged, push, ok := s.deps.Sidebar.MergedRows()
+	// REVISION RETURNS ONLY ONCE EVERY CHANGE MADE BEFORE THIS CALL IS IN THE
+	// LAST PUSH, so the push read below holds a workspace made just now.
+	s.deps.Sidebar.Revision()
+	push, ok := s.deps.Sidebar.Topic().Latest()
 	if !ok {
 		return nil
 	}
-	return mentionTargets(push, merged, viewer, s.now())
+	return s.mentionTracker(viewer).targets(push)
 }
 
 // next resolves ROSTER's targets, and whether they differ from the last set
