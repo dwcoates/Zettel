@@ -15,6 +15,7 @@ import (
 	"zettel/daemon/internal/dirpath"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/stateroot"
 
 	"zettel/logging"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -97,7 +98,7 @@ func IsLog(base string) bool { return logName.MatchString(base) }
 // first, under the shared lock the log retention pass honors, so a log is
 // never pruned while it is being written.
 func createLog(path string) (*os.File, error) {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	if err := stateroot.MkdirBelow(filepath.Dir(filepath.Dir(path)), filepath.Dir(path), 0o755); err != nil {
 		return nil, fmt.Errorf("merge: creating the log directory %s: %w", filepath.Dir(path), err)
 	}
 	file, err := logging.CreateLocked(path)
@@ -112,7 +113,7 @@ func createLog(path string) (*os.File, error) {
 // later gate of the same run, adds to the run's one log, and a run of a phase
 // that starts again replaces only that phase's own output.
 func openLogAt(path string, at int64) (*os.File, error) {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	if err := stateroot.MkdirBelow(filepath.Dir(filepath.Dir(path)), filepath.Dir(path), 0o755); err != nil {
 		return nil, fmt.Errorf("merge: creating the log directory %s: %w", filepath.Dir(path), err)
 	}
 	file, err := logging.AppendLocked(path)

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -421,9 +422,12 @@ func TestATrimAnotherSweepRefusedIsRetriedAtTheNextCheck(t *testing.T) {
 }
 
 func TestATrimThatCannotTakeTheLockIsRetriedAfterTheLeastRoom(t *testing.T) {
-	// Arrange: a file stands where the lock's directory must be made.
+	// Arrange: a file stands where the lock's directory is.
 	w := newWorld(t)
 	w.cached("0a")
+	if err := os.Remove(filepath.Join(w.root, "run")); err != nil {
+		t.Fatal(err)
+	}
 	w.write(filepath.Join(w.root, "run"), "not a directory", now)
 	w.volume.free = 100 * gib
 	attempts := func() int {

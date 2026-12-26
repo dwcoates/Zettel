@@ -1,6 +1,8 @@
 package jsonrecord
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -102,5 +104,19 @@ func TestAFileClearForgetsAndClearsNone(t *testing.T) {
 	}
 	if _, ok, _ := r.Load(); ok {
 		t.Fatal("the record outlived its clear")
+	}
+}
+
+func TestASaveNeverPutsAVanishedRootBack(t *testing.T) {
+	// Arrange: a state root that is gone.
+	root := filepath.Join(t.TempDir(), "root")
+	r := File[sample]{Path: filepath.Join(root, "sweeps", "r.json"), What: "the sample"}
+
+	// Act.
+	err := r.Save(sample{})
+
+	// Assert.
+	if _, statErr := os.Stat(root); !errors.Is(err, fs.ErrNotExist) || !errors.Is(statErr, fs.ErrNotExist) {
+		t.Fatalf("err = %v and the root %v, want a not-exist error and no root", err, statErr)
 	}
 }

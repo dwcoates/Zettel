@@ -69,9 +69,6 @@ func ReportJoiningAddr(stateDir, address string) error {
 		return fmt.Errorf("rollout: a joining daemon reports a non-blank address")
 	}
 	path := JoiningAddrPath(stateDir)
-	if err := os.MkdirAll(stateDir, 0o755); err != nil {
-		return fmt.Errorf("rollout: create the state root %s: %w", stateDir, err)
-	}
 	if err := atomicfile.Replace(path, []byte(address+"\n"), atomicfile.Options{Pattern: "joining-*.addr"}); err != nil {
 		return fmt.Errorf("rollout: write the joining address report: %w", err)
 	}

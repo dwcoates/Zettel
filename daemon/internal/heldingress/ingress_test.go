@@ -1591,3 +1591,23 @@ func TestAPromptOfThePersonsWakesRunOnlyForALostEntry(t *testing.T) {
 		t.Fatalf("wakes = %d for another workspace, %d for the entry's; want 0 and 1", other, own)
 	}
 }
+
+func TestAQuarantineNeverPutsAVanishedDirectoryBack(t *testing.T) {
+	// Arrange: the held-prompt directory is gone, as with its state root.
+	w := newWorld(t)
+	in := w.ingress().(*ingress)
+	if err := os.RemoveAll(w.dir); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	moved := in.moveAside(w.log.Global(), filepath.Join(w.dir, "held_x.json"), "malformed")
+
+	// Assert
+	if _, err := os.Stat(w.dir); moved || !os.IsNotExist(err) {
+		t.Fatalf("moved = %v and the directory %v, want neither", moved, err)
+	}
+	if got := len(w.records("error", opQuarantine)); got != 1 {
+		t.Fatalf("ERROR %s records = %d, want 1", opQuarantine, got)
+	}
+}

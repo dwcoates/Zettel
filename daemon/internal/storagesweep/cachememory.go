@@ -14,6 +14,7 @@ import (
 
 	"zettel/daemon/internal/atomicfile"
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/stateroot"
 )
 
 // cacheMemoryVersion is the layout of the file below. One of another layout is
@@ -191,7 +192,7 @@ func saveCacheMemory(path, dir string, entries []cacheEntry, began time.Time) er
 		// Strings and integers into a buffer: one that does not encode is a bug.
 		panic(fmt.Sprintf("storagesweep: the build cache's memory did not encode: %v", err))
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+	if err := stateroot.MkdirBelow(filepath.Dir(filepath.Dir(path)), filepath.Dir(path), 0o700); err != nil {
 		return fmt.Errorf("make the directory of the build cache's memory: %w", err)
 	}
 	if err := atomicfile.Replace(path, body.Bytes(), atomicfile.Options{Sync: true}); err != nil {

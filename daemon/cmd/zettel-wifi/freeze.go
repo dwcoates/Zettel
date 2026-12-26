@@ -23,6 +23,7 @@ import (
 	"zettel/daemon/internal/persistentwifi"
 	"zettel/daemon/internal/recordlock"
 	"zettel/daemon/internal/scriptrunner"
+	"zettel/daemon/internal/stateroot"
 
 	"zettel/logging"
 	"zettel/logging/clock"
@@ -85,7 +86,7 @@ func buildFreezer(cfg persistentwifi.Config, runner appfreeze.Runner, stateDir, 
 		signal = refuseSignal
 		spawns = idleSpawns
 	} else {
-		if err := os.MkdirAll(dir, 0o700); err != nil {
+		if err := stateroot.MkdirBelow(stateDir, dir, 0o700); err != nil {
 			return nil, fmt.Errorf("zettel-wifi: make the frozen set's directory: %w", err)
 		}
 		owners, err := appfreeze.HoldOwnership(filepath.Join(dir, appfreeze.OwnersFile), appfreeze.GuardThawBound)

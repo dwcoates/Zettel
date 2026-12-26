@@ -414,8 +414,11 @@ func TestReplaceLinkIsAtomicOverAnExistingLink(t *testing.T) {
 // target under TMPDIR is swept by the operating system, differs per launcher,
 // and leaves one orphan per run in a directory nothing owns.
 func TestCreateTargetMintsUnderTheGivenLogsDirectory(t *testing.T) {
-	// Arrange.
+	// Arrange: the surfaces made the logs directory as they opened.
 	logsDir := filepath.Join(t.TempDir(), "logs")
+	if err := os.Mkdir(logsDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
 
 	// Act.
 	target, err := createTarget(logsDir, "ws-abc", "daemon")

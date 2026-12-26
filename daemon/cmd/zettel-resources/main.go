@@ -180,6 +180,12 @@ func build(o options, surfaces dlog.Surfaces, log dlog.Logger) (built, error) {
 		log.Error(opBuild, "the kernel-lock directory could not be resolved", dlog.Context{"cause": err.Error()})
 		return built{}, err
 	}
+	// The sweeps' locks live there, and a lock makes no directory. It is not
+	// under the state root.
+	if err := os.MkdirAll(runDir, 0o755); err != nil {
+		log.Error(opBuild, "the kernel-lock directory could not be made", dlog.Context{"run_dir": runDir, "cause": err.Error()})
+		return built{}, fmt.Errorf("make the kernel-lock directory %q: %w", runDir, err)
+	}
 	peer := &resourcesrpc.HostPeer{AddrPath: o.layout.DaemonAddr(), Call: resourcesrpc.DialHost(&http.Client{}), Log: log}
 	host := &hostpower.Host{}
 	collector, err := procmetrics.New(procmetrics.Deps{

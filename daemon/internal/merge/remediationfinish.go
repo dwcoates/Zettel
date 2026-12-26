@@ -12,6 +12,7 @@ import (
 	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/stateroot"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
@@ -626,7 +627,7 @@ func (o *orchestrator) remediationGate(ctx context.Context, r *finishRun, f depl
 	argv = gateArgv(append([]string(nil), argv...), o.deps.TestMetricsRoot, card.log.events, nil)
 	// THE RESULTS FILE'S DIRECTORY EXISTS BEFORE THE RUNNER OPENS IT: the
 	// remediation's archive is written only after its run.
-	if err := os.MkdirAll(filepath.Dir(card.log.events), 0o755); err != nil {
+	if err := stateroot.MkdirBelow(o.deps.StateDir, filepath.Dir(card.log.events), 0o755); err != nil {
 		card.failed("the gate could not run: " + err.Error())
 		return fmt.Errorf("merge: make the remediation gate's log directory: %w", err)
 	}

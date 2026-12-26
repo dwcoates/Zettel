@@ -1,6 +1,9 @@
 package merge
 
 import (
+	"errors"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"testing"
 )
@@ -138,5 +141,18 @@ func TestRepoLockReleaseIsIdempotent(t *testing.T) {
 	// Assert.
 	if err != nil {
 		t.Fatalf("a second release errored: %v", err)
+	}
+}
+
+func TestARepositoryLockNeverPutsAVanishedStateRootBack(t *testing.T) {
+	// Arrange: a state root that is gone.
+	root := filepath.Join(t.TempDir(), "root")
+
+	// Act.
+	_, _, err := acquireRepoLock(filepath.Join(root, "merge-locks"), "/repos/a/.git")
+
+	// Assert.
+	if _, statErr := os.Stat(root); !errors.Is(err, fs.ErrNotExist) || !errors.Is(statErr, fs.ErrNotExist) {
+		t.Fatalf("err = %v and the root %v, want a not-exist error and no root", err, statErr)
 	}
 }

@@ -196,7 +196,7 @@ func TestSweepWithAnswersHeldElsewhereWhileAnotherProcessSweeps(t *testing.T) {
 	// Arrange.
 	w := newWorld(t)
 	w.addRepo("repo")
-	held, ok, err := recordlock.Hold(w.lockPath)
+	held, ok, err := recordlock.HoldIn(w.lockPath)
 	if err != nil || !ok {
 		t.Fatalf("taking the lock = (%v, %v)", ok, err)
 	}

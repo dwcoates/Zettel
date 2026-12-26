@@ -12,6 +12,7 @@ import (
 
 	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/stateroot"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"google.golang.org/protobuf/encoding/protojson"
@@ -448,7 +449,7 @@ func (c *controller) refusedMidWork(ws ids.WorkspaceID) bool {
 
 // writeAtomically writes body to path through a temporary file in dir.
 func writeAtomically(dir, path, pattern string, body []byte) error {
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := stateroot.MkdirBelow(filepath.Dir(filepath.Dir(dir)), dir, 0o755); err != nil {
 		return fmt.Errorf("create %s: %w", dir, err)
 	}
 	return atomicfile.Replace(path, body, atomicfile.Options{Pattern: pattern})

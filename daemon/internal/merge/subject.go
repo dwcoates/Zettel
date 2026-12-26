@@ -3,13 +3,13 @@ package merge
 import (
 	"context"
 	"fmt"
-	"os"
 	"path/filepath"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/gitclient"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/stateroot"
 )
 
 // This file resolves a request's SOURCE into what the merge works on: the
@@ -174,7 +174,7 @@ func (o *orchestrator) branchSubject(ctx context.Context, r *run) (subject, erro
 		return s, nil
 	}
 	s.dir = worktreeFor(o.deps.StateDir, r.lease.ID)
-	if err := os.MkdirAll(filepath.Dir(s.dir), 0o755); err != nil {
+	if err := stateroot.MkdirBelow(o.deps.StateDir, filepath.Dir(s.dir), 0o755); err != nil {
 		return subject{}, fmt.Errorf("merge: making the directory for the branch's worktree: %w", err)
 	}
 	if err := r.git.AddWorktree(ctx, main, s.dir, s.branch); err != nil {

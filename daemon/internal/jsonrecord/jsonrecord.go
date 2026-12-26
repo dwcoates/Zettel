@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 
 	"zettel/daemon/internal/atomicfile"
+	"zettel/daemon/internal/stateroot"
 )
 
 // File is THE ONE SHAPE of such a record: one JSON file, replaced atomically
@@ -47,7 +48,7 @@ func (r File[T]) Save(v T) error {
 		// marshal is a bug.
 		panic(fmt.Sprintf("jsonrecord: %s did not marshal: %v", r.What, err))
 	}
-	if err := os.MkdirAll(filepath.Dir(r.Path), 0o700); err != nil {
+	if err := stateroot.MkdirBelow(filepath.Dir(filepath.Dir(r.Path)), filepath.Dir(r.Path), 0o700); err != nil {
 		return fmt.Errorf("make %s's directory: %w", r.What, err)
 	}
 	if err := atomicfile.Replace(r.Path, body, atomicfile.Options{Sync: true}); err != nil {

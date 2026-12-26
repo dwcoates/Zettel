@@ -28,6 +28,7 @@ import (
 	"zettel/daemon/internal/sqlrows"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/stateroot"
 	"zettel/logging/clock"
 	"zettel/logging/logsite"
 	"zettel/logging/shortage"
@@ -855,7 +856,7 @@ func (i *ingress) quarantine(log dlog.Logger, path string, cause error) {
 // of BECAUSE, into the quarantine directory, answering whether it moved. A
 // failure is recorded here, and the entry stays for the next sweep.
 func (i *ingress) moveAside(log dlog.Logger, path, because string) bool {
-	if err := os.MkdirAll(i.deps.QuarantineDir, 0o755); err != nil {
+	if err := stateroot.MkdirBelow(filepath.Dir(i.deps.QuarantineDir), i.deps.QuarantineDir, 0o755); err != nil {
 		log.Error(opQuarantine, "could not create the quarantine directory for a held-prompt entry; it stays for the next sweep",
 			dlog.Context{"cause": because, "error": err.Error()})
 		return false

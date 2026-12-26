@@ -3,6 +3,7 @@ package daemonaddr
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"net"
 	"os"
 	"path/filepath"
@@ -1785,5 +1786,18 @@ func TestAnAdvertisementNamesItsDaemonByItsPrivateAddress(t *testing.T) {
 				t.Fatalf("Daemon() = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestAClaimNeverPutsAVanishedStateRootBack(t *testing.T) {
+	// Arrange: a state root that is gone.
+	root := filepath.Join(t.TempDir(), "root")
+
+	// Act.
+	_, err := Bind(filepath.Join(root, "daemon.addr"), 0)
+
+	// Assert.
+	if _, statErr := os.Stat(root); !errors.Is(err, fs.ErrNotExist) || !errors.Is(statErr, fs.ErrNotExist) {
+		t.Fatalf("err = %v and the root %v, want a not-exist error and no root", err, statErr)
 	}
 }

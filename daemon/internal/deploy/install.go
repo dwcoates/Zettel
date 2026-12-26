@@ -15,6 +15,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/recordlock"
+	"zettel/daemon/internal/stateroot"
 )
 
 const opInstall = "daemon.deploy.install"
@@ -278,7 +279,7 @@ func removeIfPresent(path string) error {
 // The directory is this deploy's alone, so all that can hold its lock first is
 // that sweep's look at it, which lets it go at once.
 func holdStaging(ctx context.Context, staging string) (release func(), err error) {
-	if err := os.MkdirAll(staging, 0o755); err != nil {
+	if err := stateroot.MkdirBelow(filepath.Dir(filepath.Dir(filepath.Dir(staging))), staging, 0o755); err != nil {
 		return nil, err
 	}
 	release, err = recordlock.HoldDirectory(ctx, staging, func() {})

@@ -13,6 +13,7 @@ import (
 	"zettel/daemon/internal/outputtext"
 	"zettel/daemon/internal/persistentwifi"
 	"zettel/daemon/internal/restarttiming"
+	"zettel/daemon/internal/stateroot"
 )
 
 const opBuild = "daemon.deploy.build"
@@ -110,7 +111,7 @@ type stepResult struct {
 // than a cancellation's. The build answers the first failed step in build
 // order, and every failed step is logged.
 func (b *ScriptBuilder) Build(ctx context.Context, staging string) error {
-	if err := os.MkdirAll(b.LogDir, 0o755); err != nil {
+	if err := stateroot.MkdirBelow(filepath.Dir(filepath.Dir(b.LogDir)), b.LogDir, 0o755); err != nil {
 		b.Log.Error(opBuild, "could not create the build-log directory; nothing was built", dlog.Context{"dir": b.LogDir, "cause": err.Error()})
 		return &BuildFailed{Step: "setup", Detail: err.Error(), Log: b.LogDir}
 	}

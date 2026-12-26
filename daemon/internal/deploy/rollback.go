@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/stateroot"
 )
 
 // A FAILED DEPLOY ROLLS BACK (owner ruling, 2026-09-28). Before the install
@@ -91,7 +92,7 @@ func (p *previous) keep(component Component, artifact, live string, tree, bundle
 		return fmt.Errorf("keep the previous %s: stat %s: %w", artifact, live, err)
 	}
 	k.backup = filepath.Join(p.root, strconv.Itoa(len(p.kept)), filepath.Base(live))
-	if err := os.MkdirAll(filepath.Dir(k.backup), 0o755); err != nil {
+	if err := stateroot.MkdirBelow(filepath.Dir(p.root), filepath.Dir(k.backup), 0o755); err != nil {
 		return fmt.Errorf("keep the previous %s: %w", artifact, err)
 	}
 	if tree {

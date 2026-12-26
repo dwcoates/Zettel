@@ -302,6 +302,10 @@ func newWorld(t *testing.T) *world {
 	if err != nil {
 		t.Fatalf("canonicalizing the temp root: %v", err)
 	}
+	// The Resource Manager makes the kernel-lock directory as it starts.
+	if err := os.Mkdir(filepath.Join(root, "locks"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	return &world{
 		t:        t,
 		git:      newFakeGit(),

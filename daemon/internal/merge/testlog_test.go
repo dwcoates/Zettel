@@ -3,6 +3,7 @@ package merge
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -362,5 +363,31 @@ func TestWriteLogAtReplacesWhatFollowsTheOffset(t *testing.T) {
 	body, readErr := os.ReadFile(path)
 	if err != nil || readErr != nil || string(body) != "one\ntwo\n" {
 		t.Fatalf("log = %q, %v, %v", body, err, readErr)
+	}
+}
+
+func TestAGateLogNeverPutsAVanishedStateRootBack(t *testing.T) {
+	// Arrange: a state root that is gone.
+	root := filepath.Join(t.TempDir(), "root")
+
+	// Act.
+	_, err := createLog(filepath.Join(LogsDir(root), "x.log"))
+
+	// Assert.
+	if _, statErr := os.Stat(root); !errors.Is(err, fs.ErrNotExist) || !errors.Is(statErr, fs.ErrNotExist) {
+		t.Fatalf("err = %v and the root %v, want a not-exist error and no root", err, statErr)
+	}
+}
+
+func TestAResumedGateLogNeverPutsAVanishedStateRootBack(t *testing.T) {
+	// Arrange: a state root that is gone.
+	root := filepath.Join(t.TempDir(), "root")
+
+	// Act.
+	_, err := openLogAt(filepath.Join(LogsDir(root), "x.log"), 0)
+
+	// Assert.
+	if _, statErr := os.Stat(root); !errors.Is(err, fs.ErrNotExist) || !errors.Is(statErr, fs.ErrNotExist) {
+		t.Fatalf("err = %v and the root %v, want a not-exist error and no root", err, statErr)
 	}
 }

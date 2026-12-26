@@ -3,6 +3,7 @@ package rollout
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -899,5 +900,18 @@ func TestSpawnReplacementRefusesANonExecutableBinary(t *testing.T) {
 	// Assert
 	if err == nil || pid != 0 || !strings.Contains(err.Error(), "not an executable file") {
 		t.Fatalf("SpawnReplacement = %d, %v; want no process and the binary refused", pid, err)
+	}
+}
+
+func TestAJoiningAddressReportNeverPutsAVanishedStateRootBack(t *testing.T) {
+	// Arrange: a state root that is gone.
+	root := filepath.Join(t.TempDir(), "root")
+
+	// Act.
+	err := ReportJoiningAddr(root, "127.0.0.1:1")
+
+	// Assert.
+	if _, statErr := os.Stat(root); !errors.Is(err, fs.ErrNotExist) || !errors.Is(statErr, fs.ErrNotExist) {
+		t.Fatalf("err = %v and the root %v, want a not-exist error and no root", err, statErr)
 	}
 }

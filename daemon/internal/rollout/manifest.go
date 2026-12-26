@@ -17,6 +17,7 @@ import (
 	"zettel/daemon/internal/sessionlock"
 	statepkg "zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/stateroot"
 )
 
 // Intent is what the outgoing daemon MEANT to happen to one session. It is half
@@ -238,7 +239,7 @@ func (c *controller) writeManifest(ctx context.Context, m Manifest) error {
 		return fmt.Errorf("rollout: encode the intent manifest: %w", err)
 	}
 	dir := filepath.Dir(c.deps.IntentManifest)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := stateroot.MkdirBelow(filepath.Dir(dir), dir, 0o755); err != nil {
 		c.log.Error(opManifest, "could not create the intent directory", dlog.WithCause(fields, err))
 		return fmt.Errorf("rollout: create %s: %w", dir, err)
 	}

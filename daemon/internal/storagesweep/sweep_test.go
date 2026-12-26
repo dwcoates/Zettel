@@ -53,7 +53,12 @@ type world struct {
 
 func newWorld(t *testing.T) *world {
 	t.Helper()
-	return &world{t: t, root: t.TempDir(), reg: &registry{}, clock: clocktest.NewFake(t, now), log: dlog.NewTestLogger(), logs: &fakeLogs{}, cache: newFakeCacheFS(), zone: time.UTC, bound: DefaultGoBuildCacheBound, volume: &fakeVolume{}}
+	root := t.TempDir()
+	// The Resource Manager makes the kernel-lock directory as it starts.
+	if err := os.Mkdir(filepath.Join(root, "run"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return &world{t: t, root: root, reg: &registry{}, clock: clocktest.NewFake(t, now), log: dlog.NewTestLogger(), logs: &fakeLogs{}, cache: newFakeCacheFS(), zone: time.UTC, bound: DefaultGoBuildCacheBound, volume: &fakeVolume{}}
 }
 
 func (w *world) logsDir() string { return filepath.Join(w.root, "logs") }

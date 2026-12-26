@@ -1,6 +1,7 @@
 package logging
 
 import (
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -272,5 +273,18 @@ func TestAppendLockedKeepsWhatTheLogHolds(t *testing.T) {
 	body, err := os.ReadFile(path)
 	if writeErr != nil || closeErr != nil || err != nil || string(body) != "first\nsecond\n" {
 		t.Fatalf("log = %q (%v, %v, %v), want both parts", body, writeErr, closeErr, err)
+	}
+}
+
+func TestOpenRotatingInMakesNoDirectory(t *testing.T) {
+	// Arrange.
+	dir := filepath.Join(t.TempDir(), "gone")
+
+	// Act.
+	file, err := OpenRotatingIn(filepath.Join(dir, "x.log"), 0, 0)
+
+	// Assert.
+	if _, statErr := os.Stat(dir); file != nil || !errors.Is(err, os.ErrNotExist) || !os.IsNotExist(statErr) {
+		t.Fatalf("OpenRotatingIn = (%v, %v), the directory %v; want a not-exist error and no directory", file, err, statErr)
 	}
 }

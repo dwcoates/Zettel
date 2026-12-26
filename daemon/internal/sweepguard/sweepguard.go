@@ -76,7 +76,7 @@ func (g *Guard) Do(log dlog.Logger, fn func()) (bool, error) {
 // acquire takes the cross-process sweep lock without blocking. The bool is
 // false when another daemon holds it.
 func acquire(pkg, path string) (*recordlock.Record, bool, error) {
-	lock, ok, err := recordlock.Hold(path)
+	lock, ok, err := recordlock.HoldIn(path)
 	if err != nil {
 		return nil, false, fmt.Errorf("%s: %w", pkg, err)
 	}

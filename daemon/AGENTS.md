@@ -1142,10 +1142,17 @@ See ARCHITECTURE.md "State root layout": `daemon.addr`, `wsm.db`,
 `sock/<workspace-id>.sock`, `intent/manifest.json`,
 `output/workspace_commands_*.json`, `held-prompts/held*.json` (the
 held-prompt ingress: ARCHITECTURE.md "heldingress"), `sweeps/` (what the
-Resource Manager's sweeps keep), `vendor/` (each held
+Resource Manager's sweeps keep), `vh/` (each held
 vendor child's socket and files), `merge-logs/`,
 `directory-gates/<workspace-id>/` (a workspace's directory gate while held:
 `internal/workspace/dirgate.go`).
+
+ONLY THE BOOT MAKES THE STATE ROOT, so a root that vanished stays gone and is
+named as gone. A directory under it is made with `stateroot.MkdirBelow` (never
+`os.MkdirAll`), a log opened while the program runs with
+`logging.OpenRotatingIn`, and a lock makes no directory at all.
+`reposcans/daemonrules` lists the calls that still make missing parents, each
+with why its path is not one of these.
 
 ## Wiring (wave 3: the graph is complete)
 

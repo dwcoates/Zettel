@@ -871,7 +871,7 @@ func TestASweepHeldByAnotherProcessIsSkippedAtInfo(t *testing.T) {
 	w := newWorld(t)
 	repo := w.addRepo("repo")
 	w.addTree(repo, tree{name: "landed"})
-	held, ok, err := recordlock.Hold(w.lockPath)
+	held, ok, err := recordlock.HoldIn(w.lockPath)
 	if err != nil || !ok {
 		t.Fatalf("taking the lock = (%v, %v)", ok, err)
 	}
@@ -889,6 +889,9 @@ func TestASweepHeldByAnotherProcessIsSkippedAtInfo(t *testing.T) {
 func TestASweepLockThatCannotBeToldAboutIsAnError(t *testing.T) {
 	// Arrange: the lock's directory is a regular file.
 	w := newWorld(t)
+	if err := os.Remove(filepath.Join(w.root, "locks")); err != nil {
+		t.Fatal(err)
+	}
 	w.writeAged(w.root+"/locks", longAgo)
 
 	// Act.

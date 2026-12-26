@@ -12,7 +12,7 @@ import (
 	"zettel/daemon/integration/harness"
 )
 
-// TestADaemonStandsDownWhenWhatItOwnsOnDiskVanishes removes, from under a
+// TestADaemonStandsDownWhenWhatItOwnsOnDiskVanishes takes, from under a
 // daemon serving a workspace, the whole state root it owns, and holds it to
 // exiting on its own -- within ONE harness wait -- non-zero, with the loss
 // named and its shim gone first.
@@ -38,8 +38,10 @@ func TestADaemonStandsDownWhenWhatItOwnsOnDiskVanishes(t *testing.T) {
 	f.d.ExpectFailedExit()
 
 	// Act
-	if err := os.RemoveAll(f.d.StateDir); err != nil {
-		t.Fatalf("remove: %v", err)
+	// ONE ATOMIC STEP takes the root: removing a tree the daemon still writes in
+	// can fail half done.
+	if err := os.Rename(f.d.StateDir, f.d.StateDir+".aside"); err != nil {
+		t.Fatalf("rename: %v", err)
 	}
 	code := f.d.AwaitExit()
 	// NOTHING CAN ADOPT A SHIM WHOSE ROOT IS GONE, so the stand-down stops it:

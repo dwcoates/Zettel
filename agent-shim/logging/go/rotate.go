@@ -112,6 +112,28 @@ func OpenRotating(path string, capBytes int64, backups int) (*RotatingFile, erro
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, fmt.Errorf("create rotating log directory %q: %w", dir, err)
 	}
+	return OpenRotatingIn(path, capBytes, backups)
+}
+
+// OpenRotatingIn is OpenRotating that NEVER makes the log's directory: a
+// missing one is an error wrapping os.ErrNotExist. It is for a log opened while
+// its program runs, whose open must not put back a directory that was removed.
+func OpenRotatingIn(path string, capBytes int64, backups int) (*RotatingFile, error) {
+	if path == "" {
+		return nil, fmt.Errorf("rotating log path is empty")
+	}
+	if capBytes < 0 {
+		return nil, fmt.Errorf("rotating log %q: cap %d bytes is negative", path, capBytes)
+	}
+	if backups < 0 {
+		return nil, fmt.Errorf("rotating log %q: backup count %d is negative", path, backups)
+	}
+	if capBytes == 0 {
+		capBytes = DefaultCapBytes
+	}
+	if backups == 0 {
+		backups = DefaultBackups
+	}
 	f, err := openLocked(path, appendFlags)
 	if err != nil {
 		return nil, err

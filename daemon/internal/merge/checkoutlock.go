@@ -51,6 +51,9 @@ func (o *orchestrator) mainCheckoutLock(repo mergestate.RepoKey) string {
 func (o *orchestrator) holdMainCheckout(ctx context.Context, repo mergestate.RepoKey, wait time.Duration) (*recordlock.Inheritable, error) {
 	const op = "daemon.merge.main_checkout"
 	path := o.mainCheckoutLock(repo)
+	if err := makeLockDir(o.lockDir); err != nil {
+		return nil, err
+	}
 	lock, err := recordlock.TryHoldInheritable(path)
 	if err != nil {
 		return nil, fmt.Errorf("merge: take the main checkout's lock: %w", err)
