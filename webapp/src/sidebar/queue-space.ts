@@ -105,6 +105,9 @@ export interface QueueStandingParts {
  */
 export const QUEUE_WORD_ATTRIBUTE = "data-queue-word";
 
+/** The class a word carries beside its own when the queue does nothing for its merge now: inked grey (owner ruling, 2026-12-25). */
+export const QUEUE_IDLE_WORD_CLASS = "sb-mq-idle";
+
 /** One queue word (a repair's is two), in the queue's label style. */
 function drawQueueWord(text: string, path: string): HTMLElement {
   if (text.trim() === "") throw new Error(`invariant: ${path} names a word, not ${JSON.stringify(text)}`);
@@ -142,7 +145,9 @@ export function drawRosterRowQueue(u: RosterRowQueue, status: string, sc: Sideba
       return { word: drawQueueWord(requireMessage(arm.value.word, `${path}.standing.active.word`).text, `${path}.standing.active.word`), waiting: false };
     case "awaitingRepair": {
       const wordPath = `${path}.standing.awaiting_repair.word`;
-      return { word: drawQueueWord(requireMessage(arm.value.word, wordPath).text, wordPath), waiting: false };
+      const word = drawQueueWord(requireMessage(arm.value.word, wordPath).text, wordPath);
+      word.classList.add(QUEUE_IDLE_WORD_CLASS);
+      return { word, waiting: false };
     }
     case "evicted": {
       const evictedPath = `${path}.standing.evicted`;
