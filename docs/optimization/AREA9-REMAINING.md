@@ -16,6 +16,7 @@ with its own.
 | `store-file-rewrite`, prompted 2026-12-26, at its cold gate until the user answers it | nothing |
 | `store-live-fragments`, the same | nothing |
 | `gate-pass-awaits-adoption`, queued 2026-12-26: why those two prompts stand at their gates | nothing |
+| `state-database-compaction`, begun 2026-12-26 | nothing |
 | `logs-age-and-close`, queued 2026-12-26: the ageing race, and programs that drop a log's close error | the documents of `perf-logs-and-disk` |
 | `settled-subagent-start`, queued 2026-12-26: finished subagents the page refuses to draw | nothing |
 
@@ -29,7 +30,6 @@ Nothing. An agent may prompt three workspaces an hour that are not its own child
 | --- | --- |
 | `view-locks-watched`, with `feed-restored-when-read` and `perf-daemon-views` | `roster-renders-on-change` |
 | `registry-follow-revision`, with `followed-link-serving-daemon` | `roster-renders-on-change`. Layout step 269 is taken on master |
-| `state-database-compaction` | the deploy of `state-reads-own-connections`, being checked |
 
 `perf-switching` is ready at 12f273c976, reviewed and tested on 2026-12-25. Its bench, p50
 and p95: a first switch from 461 and 535 ms to 321 and 419, a repeated one from 52 and 72 to
@@ -67,9 +67,9 @@ The sidecar's shutdown defect that `test-reuse` reported on 2026-12-26 is fixed 
   after each merge, and whatever the state database's own timings name.
 - Every write to the state database runs `pruneEmptySubsections`
   (`daemon/internal/wsm/open.go`), whatever the write is about. Found by
-  `daemon-decomposition` by reading, cost not measured. Measure it once
-  `state-reads-own-connections` has landed, which edits the same file and times every
-  operation, and run it only for writes that can empty a subsection if it pays.
+  `daemon-decomposition` by reading, cost not measured. Measure it from a
+  day of `zettel_state_operation_held_seconds_total` after 2026-12-26 07:14, when
+  `state-reads-own-connections` deployed, and run it only for writes that can empty a subsection if it pays.
 - Pages: the spare page for a first switch (`SPARE-PAGE.md` on `perf-switching`). Measured
   with one standing ready: 165 and 200 ms, for 57 MB while idle. And hidden pages taken out
   of their window, so that they give memory back (`perf-webapp-memory`).
