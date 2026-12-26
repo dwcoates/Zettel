@@ -180,14 +180,15 @@ func TestSinkExpireWhoseRollFailsIsNotPoison(t *testing.T) {
 	again, retried := sk.expire(stdioNow)
 
 	// Assert
-	if err != nil || poison != nil || len(reports) != 1 || reports[0].Step != logging.StepOpen {
-		t.Errorf("expire = %v with poison %v and reports %v, want the failed roll kept alone", err, poison, reports)
+	if poison != nil || len(reports) != 1 || reports[0].Step != logging.StepOpen {
+		t.Errorf("expire kept poison %v and reports %v, want the failed roll alone", poison, reports)
 	}
-	if out.rolled || len(out.removed) != 1 {
-		t.Errorf("expire = %+v, want the generation removed and nothing rolled", out)
+	// The generation is aged under the replacement the roll could not open.
+	if err == nil || out.rolled || len(out.removed) != 0 {
+		t.Errorf("expire = %+v, %v; want nothing rolled or removed, and the ageing's failure", out, err)
 	}
-	if retried != nil || !again.rolled {
-		t.Errorf("the next expire = %+v, %v; want it rolled", again, retried)
+	if retried != nil || !again.rolled || len(again.removed) != 2 {
+		t.Errorf("the next expire = %+v, %v; want it rolled and both generations removed", again, retried)
 	}
 }
 
@@ -474,6 +475,23 @@ func TestEveryFailureOfACloseIsAnswered(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestAFailedCloseOfTheSurfacesIsSaidOnTheTerminal(t *testing.T) {
+	// Arrange: the run log's descriptor is gone.
+	s, runLog := testSurfaces(t)
+	if err := s.runLog.file.File().Close(); err != nil {
+		t.Fatal(err)
+	}
+	var terminal strings.Builder
+
+	// Act: as every program of the daemon's closes its log.
+	logging.CloseReporting(&terminal, "zettel", s.Close)
+
+	// Assert
+	if got := terminal.String(); !strings.HasPrefix(got, "zettel: closing the log failed: ") || !strings.Contains(got, runLog) {
+		t.Errorf("terminal = %q, want the run log's failed close", got)
 	}
 }
 

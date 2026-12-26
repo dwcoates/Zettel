@@ -302,8 +302,8 @@ func LastSlot(backups int) int { return backups + 1 }
 // generationPath names the i-th retained generation.
 func generationPath(path string, i int) string { return path + "." + strconv.Itoa(i) }
 
-func removeIfPresent(path string) error {
-	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+func removeIfPresent(remove func(path string) error, path string) error {
+	if err := remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("remove rotating log generation %q: %w", path, err)
 	}
 	return nil

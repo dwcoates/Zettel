@@ -323,6 +323,36 @@ func TestRetainOnceAgesTheRunLogItHolds(t *testing.T) {
 	}
 }
 
+func TestRetainOnceLeavesTheGenerationsToAnotherDaemonsRoll(t *testing.T) {
+	// Arrange: an expired generation of the run log, which another daemon is rolling.
+	f := newRetentionFixture(t)
+	generation := f.file(t, filepath.Base(f.runLog)+".1", f.stale())
+	rolltest.Occupy(t, f.runLog)
+
+	// Act.
+	f.s.retainOnce(f.now)
+
+	// Assert: it stays, which is recorded and is no failure.
+	if !present(t, generation) {
+		t.Error("the generation is gone, want it left while the log is rolled")
+	}
+	var left []map[string]any
+	for _, rec := range readRecords(t, f.runLog) {
+		if rec["operation"] == "daemon.dlog.roll_elsewhere" {
+			left = append(left, rec)
+		}
+	}
+	if len(left) != 1 || left[0]["level"] != LevelInfo {
+		t.Fatalf("roll_elsewhere records %v, want one at info", left)
+	}
+	if ctx := left[0]["context"].(map[string]any); ctx["log"] != f.runLog || ctx["step"] != logging.StepAge {
+		t.Errorf("roll_elsewhere context %v, want the run log at %s", ctx, logging.StepAge)
+	}
+	if ctx := f.passRecord(t)["context"].(map[string]any); ctx["failures"] != float64(0) || ctx["removed"] != float64(0) {
+		t.Errorf("pass context %v, want nothing removed and no failure", ctx)
+	}
+}
+
 func TestRetainOnceAgesTheSinksItHolds(t *testing.T) {
 	// Arrange: an open workspace sink whose target is past the retention.
 	f := newRetentionFixture(t)

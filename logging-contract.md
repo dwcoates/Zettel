@@ -113,7 +113,12 @@ ANOTHER PROCESS MAY ROLL THE SAME LOG, as a daemon and its successor do during a
 handover. A writer that finds the other in the middle of a roll goes on with its
 file and tries again later, and one that finds the path already naming another
 file joins that file and rolls nothing. Neither is a failure, and neither is said
-to be a roll of this process, in a shim's rotation or a retention pass. Each is
+to be a roll of this process, in a shim's rotation or a retention pass. A process
+that ages the generations of a log it holds takes the lock a roll holds, the one on
+`<log>.next`, so no roll moves a generation between its being judged and its being
+removed. One that finds the lock taken removes nothing, and a generation that a
+process still holds open is never removed. Either is said at the step
+`age_generations` and tried again at the next pass. Each of these is
 one INFO record, `daemon.dlog.roll_elsewhere`, `store.log.roll_elsewhere`,
 `sidecar.log.roll_elsewhere` or `<runtime>.log.roll_elsewhere`, with the same six
 fields.

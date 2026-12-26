@@ -923,7 +923,7 @@ func (l *Logger) recordRolls() {
 	for _, r := range sharedlogging.TakeRollReports(l.file) {
 		if r.Elsewhere {
 			l.With(Context{Operation: "sidecar.log.roll_elsewhere"}).
-				Log("a roll of the sidecar's log {log} was left to another process at {step} (rolled: {rolled}, {size_bytes} bytes, cap {cap_bytes}): {cause}",
+				Log("rolling or ageing the sidecar's log {log} was left to another process at {step} (rolled: {rolled}, {size_bytes} bytes, cap {cap_bytes}): {cause}",
 					Values{
 						"log": r.Path, "step": r.Step, "rolled": r.Rolled, "size_bytes": r.Size, "cap_bytes": r.Cap, "cause": r.Cause.Error(),
 					})
