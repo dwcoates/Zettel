@@ -76,6 +76,56 @@ func (x *RollbackToken) GetValue() string {
 	return ""
 }
 
+// THE USER'S YES TO ENDING BACKGROUND WORK, as the daemon minted it
+// (RollBackConfirmRequired) and the client hands back unchanged
+// (RollBackRequest.confirmation). Opaque to the client. It names exactly the
+// work the question counted, so work that starts after the question was asked
+// is not covered by the answer to it.
+type RollbackConfirmation struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Opaque, daemon-minted; never parsed or constructed by a client.
+	Value         string `protobuf:"bytes,1,opt,name=value,proto3" json:"value,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RollbackConfirmation) Reset() {
+	*x = RollbackConfirmation{}
+	mi := &file_zettel_v1_rollback_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RollbackConfirmation) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RollbackConfirmation) ProtoMessage() {}
+
+func (x *RollbackConfirmation) ProtoReflect() protoreflect.Message {
+	mi := &file_zettel_v1_rollback_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RollbackConfirmation.ProtoReflect.Descriptor instead.
+func (*RollbackConfirmation) Descriptor() ([]byte, []int) {
+	return file_zettel_v1_rollback_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *RollbackConfirmation) GetValue() string {
+	if x != nil {
+		return x.Value
+	}
+	return ""
+}
+
 // Not rolled back. THE ARM IS WHY. Every arm leaves the conversation, the
 // feed, the held prompts and the files as they were, except that a running
 // turn may already have been interrupted.
@@ -92,6 +142,7 @@ type RollBackError struct {
 	//	*RollBackError_PromptNotRecorded
 	//	*RollBackError_UnseenPrompt
 	//	*RollBackError_FilesNotRestorable
+	//	*RollBackError_ConfirmRequired
 	Cause         isRollBackError_Cause `protobuf_oneof:"cause"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -99,7 +150,7 @@ type RollBackError struct {
 
 func (x *RollBackError) Reset() {
 	*x = RollBackError{}
-	mi := &file_zettel_v1_rollback_proto_msgTypes[1]
+	mi := &file_zettel_v1_rollback_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -111,7 +162,7 @@ func (x *RollBackError) String() string {
 func (*RollBackError) ProtoMessage() {}
 
 func (x *RollBackError) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_rollback_proto_msgTypes[1]
+	mi := &file_zettel_v1_rollback_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -124,7 +175,7 @@ func (x *RollBackError) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RollBackError.ProtoReflect.Descriptor instead.
 func (*RollBackError) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_rollback_proto_rawDescGZIP(), []int{1}
+	return file_zettel_v1_rollback_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *RollBackError) GetCause() isRollBackError_Cause {
@@ -215,6 +266,15 @@ func (x *RollBackError) GetFilesNotRestorable() *RollBackFilesNotRestorable {
 	return nil
 }
 
+func (x *RollBackError) GetConfirmRequired() *RollBackConfirmRequired {
+	if x != nil {
+		if x, ok := x.Cause.(*RollBackError_ConfirmRequired); ok {
+			return x.ConfirmRequired
+		}
+	}
+	return nil
+}
+
 type isRollBackError_Cause interface {
 	isRollBackError_Cause()
 }
@@ -274,6 +334,15 @@ type RollBackError_FilesNotRestorable struct {
 	FilesNotRestorable *RollBackFilesNotRestorable `protobuf:"bytes,11,opt,name=files_not_restorable,json=filesNotRestorable,proto3,oneof"`
 }
 
+type RollBackError_ConfirmRequired struct {
+	// 12 (entry_not_found) is reserved: it refused a resend's entry edit,
+	// retired with the edit (endpoint_roll_back.proto).
+	// Background work is running that the rollback would end and the request
+	// does not confirm ending. Nothing was done; ask the user, and send the
+	// same token again with the confirmation this carries.
+	ConfirmRequired *RollBackConfirmRequired `protobuf:"bytes,13,opt,name=confirm_required,json=confirmRequired,proto3,oneof"`
+}
+
 func (*RollBackError_UnknownWorkspace) isRollBackError_Cause() {}
 
 func (*RollBackError_WorkspaceRefMismatch) isRollBackError_Cause() {}
@@ -292,6 +361,8 @@ func (*RollBackError_UnseenPrompt) isRollBackError_Cause() {}
 
 func (*RollBackError_FilesNotRestorable) isRollBackError_Cause() {}
 
+func (*RollBackError_ConfirmRequired) isRollBackError_Cause() {}
+
 // The workspace id is not in the daemon's registry.
 type RollBackUnknownWorkspace struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -301,7 +372,7 @@ type RollBackUnknownWorkspace struct {
 
 func (x *RollBackUnknownWorkspace) Reset() {
 	*x = RollBackUnknownWorkspace{}
-	mi := &file_zettel_v1_rollback_proto_msgTypes[2]
+	mi := &file_zettel_v1_rollback_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -313,7 +384,7 @@ func (x *RollBackUnknownWorkspace) String() string {
 func (*RollBackUnknownWorkspace) ProtoMessage() {}
 
 func (x *RollBackUnknownWorkspace) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_rollback_proto_msgTypes[2]
+	mi := &file_zettel_v1_rollback_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -326,7 +397,7 @@ func (x *RollBackUnknownWorkspace) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RollBackUnknownWorkspace.ProtoReflect.Descriptor instead.
 func (*RollBackUnknownWorkspace) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_rollback_proto_rawDescGZIP(), []int{2}
+	return file_zettel_v1_rollback_proto_rawDescGZIP(), []int{3}
 }
 
 // The echoed dir disagrees with the registry's dir for this id.
@@ -340,7 +411,7 @@ type RollBackWorkspaceRefMismatch struct {
 
 func (x *RollBackWorkspaceRefMismatch) Reset() {
 	*x = RollBackWorkspaceRefMismatch{}
-	mi := &file_zettel_v1_rollback_proto_msgTypes[3]
+	mi := &file_zettel_v1_rollback_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -352,7 +423,7 @@ func (x *RollBackWorkspaceRefMismatch) String() string {
 func (*RollBackWorkspaceRefMismatch) ProtoMessage() {}
 
 func (x *RollBackWorkspaceRefMismatch) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_rollback_proto_msgTypes[3]
+	mi := &file_zettel_v1_rollback_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -365,7 +436,7 @@ func (x *RollBackWorkspaceRefMismatch) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RollBackWorkspaceRefMismatch.ProtoReflect.Descriptor instead.
 func (*RollBackWorkspaceRefMismatch) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_rollback_proto_rawDescGZIP(), []int{3}
+	return file_zettel_v1_rollback_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *RollBackWorkspaceRefMismatch) GetRegistryDir() string {
@@ -386,7 +457,7 @@ type RollBackTransferringAway struct {
 
 func (x *RollBackTransferringAway) Reset() {
 	*x = RollBackTransferringAway{}
-	mi := &file_zettel_v1_rollback_proto_msgTypes[4]
+	mi := &file_zettel_v1_rollback_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -398,7 +469,7 @@ func (x *RollBackTransferringAway) String() string {
 func (*RollBackTransferringAway) ProtoMessage() {}
 
 func (x *RollBackTransferringAway) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_rollback_proto_msgTypes[4]
+	mi := &file_zettel_v1_rollback_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -411,7 +482,7 @@ func (x *RollBackTransferringAway) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RollBackTransferringAway.ProtoReflect.Descriptor instead.
 func (*RollBackTransferringAway) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_rollback_proto_rawDescGZIP(), []int{4}
+	return file_zettel_v1_rollback_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *RollBackTransferringAway) GetAddress() string {
@@ -437,7 +508,7 @@ type RollBackNotYetAdopted struct {
 
 func (x *RollBackNotYetAdopted) Reset() {
 	*x = RollBackNotYetAdopted{}
-	mi := &file_zettel_v1_rollback_proto_msgTypes[5]
+	mi := &file_zettel_v1_rollback_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -449,7 +520,7 @@ func (x *RollBackNotYetAdopted) String() string {
 func (*RollBackNotYetAdopted) ProtoMessage() {}
 
 func (x *RollBackNotYetAdopted) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_rollback_proto_msgTypes[5]
+	mi := &file_zettel_v1_rollback_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -462,7 +533,7 @@ func (x *RollBackNotYetAdopted) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RollBackNotYetAdopted.ProtoReflect.Descriptor instead.
 func (*RollBackNotYetAdopted) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_rollback_proto_rawDescGZIP(), []int{5}
+	return file_zettel_v1_rollback_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *RollBackNotYetAdopted) GetAddress() string {
@@ -481,7 +552,7 @@ type RollBackPlanStale struct {
 
 func (x *RollBackPlanStale) Reset() {
 	*x = RollBackPlanStale{}
-	mi := &file_zettel_v1_rollback_proto_msgTypes[6]
+	mi := &file_zettel_v1_rollback_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -493,7 +564,7 @@ func (x *RollBackPlanStale) String() string {
 func (*RollBackPlanStale) ProtoMessage() {}
 
 func (x *RollBackPlanStale) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_rollback_proto_msgTypes[6]
+	mi := &file_zettel_v1_rollback_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -506,7 +577,7 @@ func (x *RollBackPlanStale) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RollBackPlanStale.ProtoReflect.Descriptor instead.
 func (*RollBackPlanStale) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_rollback_proto_rawDescGZIP(), []int{6}
+	return file_zettel_v1_rollback_proto_rawDescGZIP(), []int{7}
 }
 
 // No running session.
@@ -518,7 +589,7 @@ type RollBackNoSession struct {
 
 func (x *RollBackNoSession) Reset() {
 	*x = RollBackNoSession{}
-	mi := &file_zettel_v1_rollback_proto_msgTypes[7]
+	mi := &file_zettel_v1_rollback_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -530,7 +601,7 @@ func (x *RollBackNoSession) String() string {
 func (*RollBackNoSession) ProtoMessage() {}
 
 func (x *RollBackNoSession) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_rollback_proto_msgTypes[7]
+	mi := &file_zettel_v1_rollback_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -543,7 +614,7 @@ func (x *RollBackNoSession) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RollBackNoSession.ProtoReflect.Descriptor instead.
 func (*RollBackNoSession) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_rollback_proto_rawDescGZIP(), []int{7}
+	return file_zettel_v1_rollback_proto_rawDescGZIP(), []int{8}
 }
 
 // The prompt has no record in the vendor transcript.
@@ -555,7 +626,7 @@ type RollBackPromptNotRecorded struct {
 
 func (x *RollBackPromptNotRecorded) Reset() {
 	*x = RollBackPromptNotRecorded{}
-	mi := &file_zettel_v1_rollback_proto_msgTypes[8]
+	mi := &file_zettel_v1_rollback_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -567,7 +638,7 @@ func (x *RollBackPromptNotRecorded) String() string {
 func (*RollBackPromptNotRecorded) ProtoMessage() {}
 
 func (x *RollBackPromptNotRecorded) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_rollback_proto_msgTypes[8]
+	mi := &file_zettel_v1_rollback_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -580,7 +651,7 @@ func (x *RollBackPromptNotRecorded) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RollBackPromptNotRecorded.ProtoReflect.Descriptor instead.
 func (*RollBackPromptNotRecorded) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_rollback_proto_rawDescGZIP(), []int{8}
+	return file_zettel_v1_rollback_proto_rawDescGZIP(), []int{9}
 }
 
 // An unseen prompt follows the cut point.
@@ -592,7 +663,7 @@ type RollBackUnseenPrompt struct {
 
 func (x *RollBackUnseenPrompt) Reset() {
 	*x = RollBackUnseenPrompt{}
-	mi := &file_zettel_v1_rollback_proto_msgTypes[9]
+	mi := &file_zettel_v1_rollback_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -604,7 +675,7 @@ func (x *RollBackUnseenPrompt) String() string {
 func (*RollBackUnseenPrompt) ProtoMessage() {}
 
 func (x *RollBackUnseenPrompt) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_rollback_proto_msgTypes[9]
+	mi := &file_zettel_v1_rollback_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -617,7 +688,7 @@ func (x *RollBackUnseenPrompt) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RollBackUnseenPrompt.ProtoReflect.Descriptor instead.
 func (*RollBackUnseenPrompt) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_rollback_proto_rawDescGZIP(), []int{9}
+	return file_zettel_v1_rollback_proto_rawDescGZIP(), []int{10}
 }
 
 // The files cannot be restored.
@@ -631,7 +702,7 @@ type RollBackFilesNotRestorable struct {
 
 func (x *RollBackFilesNotRestorable) Reset() {
 	*x = RollBackFilesNotRestorable{}
-	mi := &file_zettel_v1_rollback_proto_msgTypes[10]
+	mi := &file_zettel_v1_rollback_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -643,7 +714,7 @@ func (x *RollBackFilesNotRestorable) String() string {
 func (*RollBackFilesNotRestorable) ProtoMessage() {}
 
 func (x *RollBackFilesNotRestorable) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_rollback_proto_msgTypes[10]
+	mi := &file_zettel_v1_rollback_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -656,7 +727,7 @@ func (x *RollBackFilesNotRestorable) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RollBackFilesNotRestorable.ProtoReflect.Descriptor instead.
 func (*RollBackFilesNotRestorable) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_rollback_proto_rawDescGZIP(), []int{10}
+	return file_zettel_v1_rollback_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *RollBackFilesNotRestorable) GetVendorMessage() string {
@@ -666,13 +737,74 @@ func (x *RollBackFilesNotRestorable) GetVendorMessage() string {
 	return ""
 }
 
+// The rollback would end background work nobody agreed to end. A rollback
+// restarts the vendor's process, and every background shell, subagent and
+// monitor runs inside that process.
+type RollBackConfirmRequired struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// How many items of background work are running, of every kind together:
+	// the count the question states. Always at least one.
+	LiveWorkCount uint32 `protobuf:"varint,1,opt,name=live_work_count,json=liveWorkCount,proto3" json:"live_work_count,omitempty"`
+	// What a yes sends back (RollBackRequest.confirmation). The plan's token
+	// stays good for that one resend.
+	Confirmation  *RollbackConfirmation `protobuf:"bytes,2,opt,name=confirmation,proto3" json:"confirmation,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RollBackConfirmRequired) Reset() {
+	*x = RollBackConfirmRequired{}
+	mi := &file_zettel_v1_rollback_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RollBackConfirmRequired) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RollBackConfirmRequired) ProtoMessage() {}
+
+func (x *RollBackConfirmRequired) ProtoReflect() protoreflect.Message {
+	mi := &file_zettel_v1_rollback_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RollBackConfirmRequired.ProtoReflect.Descriptor instead.
+func (*RollBackConfirmRequired) Descriptor() ([]byte, []int) {
+	return file_zettel_v1_rollback_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *RollBackConfirmRequired) GetLiveWorkCount() uint32 {
+	if x != nil {
+		return x.LiveWorkCount
+	}
+	return 0
+}
+
+func (x *RollBackConfirmRequired) GetConfirmation() *RollbackConfirmation {
+	if x != nil {
+		return x.Confirmation
+	}
+	return nil
+}
+
 var File_zettel_v1_rollback_proto protoreflect.FileDescriptor
 
 const file_zettel_v1_rollback_proto_rawDesc = "" +
 	"\n" +
 	"\x18zettel/v1/rollback.proto\x12\tzettel.v1\"%\n" +
 	"\rRollbackToken\x12\x14\n" +
-	"\x05value\x18\x01 \x01(\tR\x05value\"\xa7\x06\n" +
+	"\x05value\x18\x01 \x01(\tR\x05value\",\n" +
+	"\x14RollbackConfirmation\x12\x14\n" +
+	"\x05value\x18\x01 \x01(\tR\x05value\"\xf8\x06\n" +
 	"\rRollBackError\x12R\n" +
 	"\x11unknown_workspace\x18\x01 \x01(\v2#.zettel.v1.RollBackUnknownWorkspaceH\x00R\x10unknownWorkspace\x12_\n" +
 	"\x16workspace_ref_mismatch\x18\x02 \x01(\v2'.zettel.v1.RollBackWorkspaceRefMismatchH\x00R\x14workspaceRefMismatch\x12R\n" +
@@ -684,7 +816,8 @@ const file_zettel_v1_rollback_proto_rawDesc = "" +
 	"no_session\x18\x06 \x01(\v2\x1c.zettel.v1.RollBackNoSessionH\x00R\tnoSession\x12V\n" +
 	"\x13prompt_not_recorded\x18\a \x01(\v2$.zettel.v1.RollBackPromptNotRecordedH\x00R\x11promptNotRecorded\x12F\n" +
 	"\runseen_prompt\x18\t \x01(\v2\x1f.zettel.v1.RollBackUnseenPromptH\x00R\funseenPrompt\x12Y\n" +
-	"\x14files_not_restorable\x18\v \x01(\v2%.zettel.v1.RollBackFilesNotRestorableH\x00R\x12filesNotRestorableB\a\n" +
+	"\x14files_not_restorable\x18\v \x01(\v2%.zettel.v1.RollBackFilesNotRestorableH\x00R\x12filesNotRestorable\x12O\n" +
+	"\x10confirm_required\x18\r \x01(\v2\".zettel.v1.RollBackConfirmRequiredH\x00R\x0fconfirmRequiredB\a\n" +
 	"\x05causeJ\x04\b\b\x10\tJ\x04\b\n" +
 	"\x10\vJ\x04\b\f\x10\rR\ffirst_promptR\x0evendor_refusedR\x0fentry_not_found\"\x1a\n" +
 	"\x18RollBackUnknownWorkspace\"A\n" +
@@ -701,7 +834,10 @@ const file_zettel_v1_rollback_proto_rawDesc = "" +
 	"\x19RollBackPromptNotRecorded\"\x16\n" +
 	"\x14RollBackUnseenPrompt\"C\n" +
 	"\x1aRollBackFilesNotRestorable\x12%\n" +
-	"\x0evendor_message\x18\x01 \x01(\tR\rvendorMessageB!Z\x1fzettel/proto/zettel/v1;zettelv1b\x06proto3"
+	"\x0evendor_message\x18\x01 \x01(\tR\rvendorMessage\"\x86\x01\n" +
+	"\x17RollBackConfirmRequired\x12&\n" +
+	"\x0flive_work_count\x18\x01 \x01(\rR\rliveWorkCount\x12C\n" +
+	"\fconfirmation\x18\x02 \x01(\v2\x1f.zettel.v1.RollbackConfirmationR\fconfirmationB!Z\x1fzettel/proto/zettel/v1;zettelv1b\x06proto3"
 
 var (
 	file_zettel_v1_rollback_proto_rawDescOnce sync.Once
@@ -715,35 +851,39 @@ func file_zettel_v1_rollback_proto_rawDescGZIP() []byte {
 	return file_zettel_v1_rollback_proto_rawDescData
 }
 
-var file_zettel_v1_rollback_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_zettel_v1_rollback_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
 var file_zettel_v1_rollback_proto_goTypes = []any{
 	(*RollbackToken)(nil),                // 0: zettel.v1.RollbackToken
-	(*RollBackError)(nil),                // 1: zettel.v1.RollBackError
-	(*RollBackUnknownWorkspace)(nil),     // 2: zettel.v1.RollBackUnknownWorkspace
-	(*RollBackWorkspaceRefMismatch)(nil), // 3: zettel.v1.RollBackWorkspaceRefMismatch
-	(*RollBackTransferringAway)(nil),     // 4: zettel.v1.RollBackTransferringAway
-	(*RollBackNotYetAdopted)(nil),        // 5: zettel.v1.RollBackNotYetAdopted
-	(*RollBackPlanStale)(nil),            // 6: zettel.v1.RollBackPlanStale
-	(*RollBackNoSession)(nil),            // 7: zettel.v1.RollBackNoSession
-	(*RollBackPromptNotRecorded)(nil),    // 8: zettel.v1.RollBackPromptNotRecorded
-	(*RollBackUnseenPrompt)(nil),         // 9: zettel.v1.RollBackUnseenPrompt
-	(*RollBackFilesNotRestorable)(nil),   // 10: zettel.v1.RollBackFilesNotRestorable
+	(*RollbackConfirmation)(nil),         // 1: zettel.v1.RollbackConfirmation
+	(*RollBackError)(nil),                // 2: zettel.v1.RollBackError
+	(*RollBackUnknownWorkspace)(nil),     // 3: zettel.v1.RollBackUnknownWorkspace
+	(*RollBackWorkspaceRefMismatch)(nil), // 4: zettel.v1.RollBackWorkspaceRefMismatch
+	(*RollBackTransferringAway)(nil),     // 5: zettel.v1.RollBackTransferringAway
+	(*RollBackNotYetAdopted)(nil),        // 6: zettel.v1.RollBackNotYetAdopted
+	(*RollBackPlanStale)(nil),            // 7: zettel.v1.RollBackPlanStale
+	(*RollBackNoSession)(nil),            // 8: zettel.v1.RollBackNoSession
+	(*RollBackPromptNotRecorded)(nil),    // 9: zettel.v1.RollBackPromptNotRecorded
+	(*RollBackUnseenPrompt)(nil),         // 10: zettel.v1.RollBackUnseenPrompt
+	(*RollBackFilesNotRestorable)(nil),   // 11: zettel.v1.RollBackFilesNotRestorable
+	(*RollBackConfirmRequired)(nil),      // 12: zettel.v1.RollBackConfirmRequired
 }
 var file_zettel_v1_rollback_proto_depIdxs = []int32{
-	2,  // 0: zettel.v1.RollBackError.unknown_workspace:type_name -> zettel.v1.RollBackUnknownWorkspace
-	3,  // 1: zettel.v1.RollBackError.workspace_ref_mismatch:type_name -> zettel.v1.RollBackWorkspaceRefMismatch
-	4,  // 2: zettel.v1.RollBackError.transferring_away:type_name -> zettel.v1.RollBackTransferringAway
-	5,  // 3: zettel.v1.RollBackError.not_yet_adopted:type_name -> zettel.v1.RollBackNotYetAdopted
-	6,  // 4: zettel.v1.RollBackError.plan_stale:type_name -> zettel.v1.RollBackPlanStale
-	7,  // 5: zettel.v1.RollBackError.no_session:type_name -> zettel.v1.RollBackNoSession
-	8,  // 6: zettel.v1.RollBackError.prompt_not_recorded:type_name -> zettel.v1.RollBackPromptNotRecorded
-	9,  // 7: zettel.v1.RollBackError.unseen_prompt:type_name -> zettel.v1.RollBackUnseenPrompt
-	10, // 8: zettel.v1.RollBackError.files_not_restorable:type_name -> zettel.v1.RollBackFilesNotRestorable
-	9,  // [9:9] is the sub-list for method output_type
-	9,  // [9:9] is the sub-list for method input_type
-	9,  // [9:9] is the sub-list for extension type_name
-	9,  // [9:9] is the sub-list for extension extendee
-	0,  // [0:9] is the sub-list for field type_name
+	3,  // 0: zettel.v1.RollBackError.unknown_workspace:type_name -> zettel.v1.RollBackUnknownWorkspace
+	4,  // 1: zettel.v1.RollBackError.workspace_ref_mismatch:type_name -> zettel.v1.RollBackWorkspaceRefMismatch
+	5,  // 2: zettel.v1.RollBackError.transferring_away:type_name -> zettel.v1.RollBackTransferringAway
+	6,  // 3: zettel.v1.RollBackError.not_yet_adopted:type_name -> zettel.v1.RollBackNotYetAdopted
+	7,  // 4: zettel.v1.RollBackError.plan_stale:type_name -> zettel.v1.RollBackPlanStale
+	8,  // 5: zettel.v1.RollBackError.no_session:type_name -> zettel.v1.RollBackNoSession
+	9,  // 6: zettel.v1.RollBackError.prompt_not_recorded:type_name -> zettel.v1.RollBackPromptNotRecorded
+	10, // 7: zettel.v1.RollBackError.unseen_prompt:type_name -> zettel.v1.RollBackUnseenPrompt
+	11, // 8: zettel.v1.RollBackError.files_not_restorable:type_name -> zettel.v1.RollBackFilesNotRestorable
+	12, // 9: zettel.v1.RollBackError.confirm_required:type_name -> zettel.v1.RollBackConfirmRequired
+	1,  // 10: zettel.v1.RollBackConfirmRequired.confirmation:type_name -> zettel.v1.RollbackConfirmation
+	11, // [11:11] is the sub-list for method output_type
+	11, // [11:11] is the sub-list for method input_type
+	11, // [11:11] is the sub-list for extension type_name
+	11, // [11:11] is the sub-list for extension extendee
+	0,  // [0:11] is the sub-list for field type_name
 }
 
 func init() { file_zettel_v1_rollback_proto_init() }
@@ -751,7 +891,7 @@ func file_zettel_v1_rollback_proto_init() {
 	if File_zettel_v1_rollback_proto != nil {
 		return
 	}
-	file_zettel_v1_rollback_proto_msgTypes[1].OneofWrappers = []any{
+	file_zettel_v1_rollback_proto_msgTypes[2].OneofWrappers = []any{
 		(*RollBackError_UnknownWorkspace)(nil),
 		(*RollBackError_WorkspaceRefMismatch)(nil),
 		(*RollBackError_TransferringAway)(nil),
@@ -761,15 +901,16 @@ func file_zettel_v1_rollback_proto_init() {
 		(*RollBackError_PromptNotRecorded)(nil),
 		(*RollBackError_UnseenPrompt)(nil),
 		(*RollBackError_FilesNotRestorable)(nil),
+		(*RollBackError_ConfirmRequired)(nil),
 	}
-	file_zettel_v1_rollback_proto_msgTypes[5].OneofWrappers = []any{}
+	file_zettel_v1_rollback_proto_msgTypes[6].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_zettel_v1_rollback_proto_rawDesc), len(file_zettel_v1_rollback_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   11,
+			NumMessages:   13,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

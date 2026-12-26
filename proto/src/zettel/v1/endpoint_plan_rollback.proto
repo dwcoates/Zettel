@@ -4,10 +4,10 @@
 // A rollback returns the main agent's conversation to just before one of its
 // prompts: the prompt the request names, else the selected prompt
 // (frontend.v1.FeedSelectionPrompt) when one is selected, else the latest
-// prompt — which is cancelling it. Emacs asks for a
-// plan with the user's key (`C-c C-RET` keeps files, `C-c M-RET` restores
-// them), shows its effects in the minibuffer, and on a yes sends the plan's
-// token to RollBack. Planning changes nothing.
+// prompt — which is cancelling it. Emacs asks for a plan with the user's key
+// (`C-c C-RET`, which keeps files) and sends its token to RollBack at once.
+// Planning changes nothing, and says nothing of the background work a rollback
+// ends: RollBack itself asks about that (RollBackError.confirm_required).
 syntax = "proto3";
 package zettel.v1;
 import "workspace/v1/workspace.proto";
@@ -66,7 +66,7 @@ message RollbackPlan {
   RollbackToken token = 1;
   // The prompt the conversation returns to just before.
   RollbackPlanTarget target = 2;
-  // What happens to files and detached work.
+  // What happens to files.
   RollbackPlanFiles files = 3;
   // A turn is running and will be interrupted. UNSET when none is.
   optional RollbackPlanInterrupt interrupt = 4;
@@ -98,16 +98,16 @@ message RollbackPlanTargetLatest {}
 // The prompt the request named, whether or not anything is selected.
 message RollbackPlanTargetNamed {}
 
-// What happens to files and detached work. Exactly one is set.
+// What happens to files. Exactly one is set.
 message RollbackPlanFiles {
   oneof files {
-    // Files and detached work are left as they are.
+    // Files are left as they are.
     RollbackPlanFilesKept kept = 1;
-    // Files are restored, and the dropped turns' detached work is stopped.
+    // Files are restored, once the dropped turns' detached work is stopped.
     RollbackPlanFilesRestored restored = 2;
   }
 }
-// Files and detached work are left alone.
+// Files are left alone.
 message RollbackPlanFilesKept {}
 // Files are restored. Only changes the agent's file-editing tools made are
 // restored: changes made by shell commands are not, and git commits are not

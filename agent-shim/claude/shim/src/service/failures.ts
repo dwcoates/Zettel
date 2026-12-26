@@ -907,7 +907,8 @@ export type RollBackSessionCause =
   | { readonly kind: "noSession" }
   | { readonly kind: "promptNotRecorded" }
   | { readonly kind: "unseenPrompt"; readonly vendorPromptUuid: string }
-  | { readonly kind: "filesNotRestorable"; readonly vendorMessage: string };
+  | { readonly kind: "filesNotRestorable"; readonly vendorMessage: string }
+  | { readonly kind: "liveWork"; readonly work: readonly conversationv1.DetachedWorkId[] };
 
 /** The base constructor for `shim.v1.RollBackSessionFailure`. */
 export function rollBackSessionFailure(cause: RollBackSessionCause, detail: string): shimv1.RollBackSessionFailure {
@@ -931,6 +932,8 @@ function rollBackSessionFailureArm(cause: RollBackSessionCause): shimv1.RollBack
         case: "filesNotRestorable",
         value: create(shimv1.RollBackSessionFilesNotRestorableSchema, { vendorMessage: cause.vendorMessage }),
       };
+    case "liveWork":
+      return { case: "liveWork", value: create(shimv1.RollBackSessionLiveWorkSchema, { work: [...cause.work] }) };
   }
 }
 

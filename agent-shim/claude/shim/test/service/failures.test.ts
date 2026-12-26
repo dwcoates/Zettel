@@ -701,6 +701,17 @@ describe("rollBackSessionFailure", () => {
     expect(failure.cause.case === "filesNotRestorable" ? failure.cause.value.vendorMessage : "").toBe("no checkpoint");
   });
 
+  it("names every live item of background work the rollback would end", () => {
+    // Arrange.
+    const work = ["toolu_a", "toolu_b"].map((value) => create(conversationv1.DetachedWorkIdSchema, { value }));
+
+    // Act.
+    const failure = failures.rollBackSessionFailure({ kind: "liveWork", work }, "why");
+
+    // Assert.
+    expect(failure.cause.case === "liveWork" ? failure.cause.value.work.map((id) => id.value) : []).toEqual(["toolu_a", "toolu_b"]);
+  });
+
   it("carries the shim's account in the detail", () => {
     // Arrange, Act.
     const failure = failures.rollBackSessionFailure({ kind: "noSession" }, "no session was started");

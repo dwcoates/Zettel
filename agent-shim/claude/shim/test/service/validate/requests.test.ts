@@ -821,6 +821,14 @@ describe("validateRollBackSessionRequest", () => {
     // Act, Assert.
     expect(codeOf(() => validate.validateRollBackSessionRequest(request))).toBe(Code.InvalidArgument);
   });
+
+  it("refuses a rollback that may end background work it gives no handle for", () => {
+    // Arrange.
+    const request = requests.rollBackSessionRequestFor("turn-1", ["turn-1"], "keep", [""]);
+
+    // Act, Assert.
+    expect(codeOf(() => validate.validateRollBackSessionRequest(request))).toBe(Code.InvalidArgument);
+  });
 });
 
 describe("validateWatchBashRequest", () => {

@@ -18,6 +18,14 @@
 //      newly minted id, announced as conversation.v1.SessionIdentityRotated
 //      once it booted (the AgentId does not move).
 //
+// THE RESTART ENDS EVERY ITEM OF LIVE BACKGROUND WORK, files kept or restored:
+// a detached shell, subagent, monitor or workflow runs inside the vendor's
+// process and ends with it. So the caller names the work the rollback may end
+// (`may_end_work`), and a rollback that would end any other is refused
+// (`live_work`) with nothing ended. The shim judges it because it alone sees
+// work start: work that starts after the caller last looked is never ended
+// unasked.
+//
 // THE PROMPT'S VENDOR IDENTITY IS DERIVED FROM ITS TURN ID. The shim sends each
 // prompt under a vendor message uuid computed from the turn id the daemon
 // minted (a turn id that is itself a uuid — a prompt the vendor recorded
@@ -33,6 +41,8 @@
 
 import type { GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
+import type { DetachedWorkId } from "../../conversation/v1/detached_work_pb";
+import { file_conversation_v1_detached_work } from "../../conversation/v1/detached_work_pb";
 import type { TurnId } from "../../conversation/v1/turn_pb";
 import { file_conversation_v1_turn } from "../../conversation/v1/turn_pb";
 import type { Message } from "@bufbuild/protobuf";
@@ -41,7 +51,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file shim/v1/endpoint_roll_back_session.proto.
  */
 export const file_shim_v1_endpoint_roll_back_session: GenFile = /*@__PURE__*/
-  fileDesc("CihzaGltL3YxL2VuZHBvaW50X3JvbGxfYmFja19zZXNzaW9uLnByb3RvEgdzaGltLnYxIvUBChZSb2xsQmFja1Nlc3Npb25SZXF1ZXN0EioKCXRvX2JlZm9yZRgBIAEoCzIXLmNvbnZlcnNhdGlvbi52MS5UdXJuSWQSLgoNZHJvcHBlZF90dXJucxgCIAMoCzIXLmNvbnZlcnNhdGlvbi52MS5UdXJuSWQSNwoKa2VlcF9maWxlcxgDIAEoCzIhLnNoaW0udjEuUm9sbEJhY2tTZXNzaW9uS2VlcEZpbGVzSAASPQoNcmVzdG9yZV9maWxlcxgEIAEoCzIkLnNoaW0udjEuUm9sbEJhY2tTZXNzaW9uUmVzdG9yZUZpbGVzSABCBwoFZmlsZXMiGgoYUm9sbEJhY2tTZXNzaW9uS2VlcEZpbGVzIh0KG1JvbGxCYWNrU2Vzc2lvblJlc3RvcmVGaWxlcyKLAQoXUm9sbEJhY2tTZXNzaW9uUmVzcG9uc2USMgoHc3VjY2VzcxgBIAEoCzIfLnNoaW0udjEuUm9sbEJhY2tTZXNzaW9uU3VjY2Vzc0gAEjIKB2ZhaWx1cmUYAiABKAsyHy5zaGltLnYxLlJvbGxCYWNrU2Vzc2lvbkZhaWx1cmVIAEIICgZyZXN1bHQibwoWUm9sbEJhY2tTZXNzaW9uU3VjY2VzcxJCCg5maWxlc19yZXN0b3JlZBgBIAEoCzIlLnNoaW0udjEuUm9sbEJhY2tTZXNzaW9uRmlsZXNSZXN0b3JlZEgAiAEBQhEKD19maWxlc19yZXN0b3JlZCItChxSb2xsQmFja1Nlc3Npb25GaWxlc1Jlc3RvcmVkEg0KBXBhdGhzGAEgAygJIukCChZSb2xsQmFja1Nlc3Npb25GYWlsdXJlEjcKCm5vX3Nlc3Npb24YASABKAsyIS5zaGltLnYxLlJvbGxCYWNrU2Vzc2lvbk5vU2Vzc2lvbkgAEkgKE3Byb21wdF9ub3RfcmVjb3JkZWQYAiABKAsyKS5zaGltLnYxLlJvbGxCYWNrU2Vzc2lvblByb21wdE5vdFJlY29yZGVkSAASPQoNdW5zZWVuX3Byb21wdBgEIAEoCzIkLnNoaW0udjEuUm9sbEJhY2tTZXNzaW9uVW5zZWVuUHJvbXB0SAASSgoUZmlsZXNfbm90X3Jlc3RvcmFibGUYBiABKAsyKi5zaGltLnYxLlJvbGxCYWNrU2Vzc2lvbkZpbGVzTm90UmVzdG9yYWJsZUgAEg4KBmRldGFpbBgHIAEoCUIHCgVjYXVzZUoECAMQBEoECAUQBlIMZmlyc3RfcHJvbXB0Ug52ZW5kb3JfcmVmdXNlZCIaChhSb2xsQmFja1Nlc3Npb25Ob1Nlc3Npb24iIgogUm9sbEJhY2tTZXNzaW9uUHJvbXB0Tm90UmVjb3JkZWQiOQobUm9sbEJhY2tTZXNzaW9uVW5zZWVuUHJvbXB0EhoKEnZlbmRvcl9wcm9tcHRfdXVpZBgBIAEoCSI7CiFSb2xsQmFja1Nlc3Npb25GaWxlc05vdFJlc3RvcmFibGUSFgoOdmVuZG9yX21lc3NhZ2UYASABKAlCHVobemV0dGVsL3Byb3RvL3NoaW0vdjE7c2hpbXYxYgZwcm90bzM", [file_conversation_v1_turn]);
+  fileDesc("CihzaGltL3YxL2VuZHBvaW50X3JvbGxfYmFja19zZXNzaW9uLnByb3RvEgdzaGltLnYxIqwCChZSb2xsQmFja1Nlc3Npb25SZXF1ZXN0EioKCXRvX2JlZm9yZRgBIAEoCzIXLmNvbnZlcnNhdGlvbi52MS5UdXJuSWQSLgoNZHJvcHBlZF90dXJucxgCIAMoCzIXLmNvbnZlcnNhdGlvbi52MS5UdXJuSWQSNwoKa2VlcF9maWxlcxgDIAEoCzIhLnNoaW0udjEuUm9sbEJhY2tTZXNzaW9uS2VlcEZpbGVzSAASPQoNcmVzdG9yZV9maWxlcxgEIAEoCzIkLnNoaW0udjEuUm9sbEJhY2tTZXNzaW9uUmVzdG9yZUZpbGVzSAASNQoMbWF5X2VuZF93b3JrGAUgAygLMh8uY29udmVyc2F0aW9uLnYxLkRldGFjaGVkV29ya0lkQgcKBWZpbGVzIhoKGFJvbGxCYWNrU2Vzc2lvbktlZXBGaWxlcyIdChtSb2xsQmFja1Nlc3Npb25SZXN0b3JlRmlsZXMiiwEKF1JvbGxCYWNrU2Vzc2lvblJlc3BvbnNlEjIKB3N1Y2Nlc3MYASABKAsyHy5zaGltLnYxLlJvbGxCYWNrU2Vzc2lvblN1Y2Nlc3NIABIyCgdmYWlsdXJlGAIgASgLMh8uc2hpbS52MS5Sb2xsQmFja1Nlc3Npb25GYWlsdXJlSABCCAoGcmVzdWx0Im8KFlJvbGxCYWNrU2Vzc2lvblN1Y2Nlc3MSQgoOZmlsZXNfcmVzdG9yZWQYASABKAsyJS5zaGltLnYxLlJvbGxCYWNrU2Vzc2lvbkZpbGVzUmVzdG9yZWRIAIgBAUIRCg9fZmlsZXNfcmVzdG9yZWQiLQocUm9sbEJhY2tTZXNzaW9uRmlsZXNSZXN0b3JlZBINCgVwYXRocxgBIAMoCSKgAwoWUm9sbEJhY2tTZXNzaW9uRmFpbHVyZRI3Cgpub19zZXNzaW9uGAEgASgLMiEuc2hpbS52MS5Sb2xsQmFja1Nlc3Npb25Ob1Nlc3Npb25IABJIChNwcm9tcHRfbm90X3JlY29yZGVkGAIgASgLMikuc2hpbS52MS5Sb2xsQmFja1Nlc3Npb25Qcm9tcHROb3RSZWNvcmRlZEgAEj0KDXVuc2Vlbl9wcm9tcHQYBCABKAsyJC5zaGltLnYxLlJvbGxCYWNrU2Vzc2lvblVuc2VlblByb21wdEgAEkoKFGZpbGVzX25vdF9yZXN0b3JhYmxlGAYgASgLMiouc2hpbS52MS5Sb2xsQmFja1Nlc3Npb25GaWxlc05vdFJlc3RvcmFibGVIABI1CglsaXZlX3dvcmsYCCABKAsyIC5zaGltLnYxLlJvbGxCYWNrU2Vzc2lvbkxpdmVXb3JrSAASDgoGZGV0YWlsGAcgASgJQgcKBWNhdXNlSgQIAxAESgQIBRAGUgxmaXJzdF9wcm9tcHRSDnZlbmRvcl9yZWZ1c2VkIhoKGFJvbGxCYWNrU2Vzc2lvbk5vU2Vzc2lvbiIiCiBSb2xsQmFja1Nlc3Npb25Qcm9tcHROb3RSZWNvcmRlZCI5ChtSb2xsQmFja1Nlc3Npb25VbnNlZW5Qcm9tcHQSGgoSdmVuZG9yX3Byb21wdF91dWlkGAEgASgJIjsKIVJvbGxCYWNrU2Vzc2lvbkZpbGVzTm90UmVzdG9yYWJsZRIWCg52ZW5kb3JfbWVzc2FnZRgBIAEoCSJIChdSb2xsQmFja1Nlc3Npb25MaXZlV29yaxItCgR3b3JrGAEgAygLMh8uY29udmVyc2F0aW9uLnYxLkRldGFjaGVkV29ya0lkQh1aG3pldHRlbC9wcm90by9zaGltL3YxO3NoaW12MWIGcHJvdG8z", [file_conversation_v1_detached_work, file_conversation_v1_turn]);
 
 /**
  * The rollback to perform.
@@ -77,7 +87,7 @@ export type RollBackSessionRequest = Message<"shim.v1.RollBackSessionRequest"> &
    */
   files: {
     /**
-     * Leave every file as it is, and leave detached work running.
+     * Leave every file as it is.
      *
      * @generated from field: shim.v1.RollBackSessionKeepFiles keep_files = 3;
      */
@@ -92,6 +102,15 @@ export type RollBackSessionRequest = Message<"shim.v1.RollBackSessionRequest"> &
     value: RollBackSessionRestoreFiles;
     case: "restoreFiles";
   } | { case: undefined; value?: undefined };
+
+  /**
+   * THE LIVE BACKGROUND WORK THIS ROLLBACK MAY END, of every kind, by the
+   * handle SessionLiveWork names it with. EMPTY means none may be ended. An
+   * item named here that has already ended is no refusal.
+   *
+   * @generated from field: repeated conversation.v1.DetachedWorkId may_end_work = 5;
+   */
+  mayEndWork: DetachedWorkId[];
 };
 
 /**
@@ -102,7 +121,7 @@ export const RollBackSessionRequestSchema: GenMessage<RollBackSessionRequest> = 
   messageDesc(file_shim_v1_endpoint_roll_back_session, 0);
 
 /**
- * Leave files and detached work alone.
+ * Leave files alone.
  *
  * @generated from message shim.v1.RollBackSessionKeepFiles
  */
@@ -261,6 +280,16 @@ export type RollBackSessionFailure = Message<"shim.v1.RollBackSessionFailure"> &
      */
     value: RollBackSessionFilesNotRestorable;
     case: "filesNotRestorable";
+  } | {
+    /**
+     * Background work the request does not name in `may_end_work` is live, and
+     * the restart would end it. None of it was ended. Asked before anything is
+     * done, and again once the open turn is stopped.
+     *
+     * @generated from field: shim.v1.RollBackSessionLiveWork live_work = 8;
+     */
+    value: RollBackSessionLiveWork;
+    case: "liveWork";
   } | { case: undefined; value?: undefined };
 
   /**
@@ -330,7 +359,6 @@ export const RollBackSessionUnseenPromptSchema: GenMessage<RollBackSessionUnseen
   messageDesc(file_shim_v1_endpoint_roll_back_session, 9);
 
 /**
- * The vendor refused the cut.
  * The files cannot be restored to the prompt.
  *
  * @generated from message shim.v1.RollBackSessionFilesNotRestorable
@@ -350,4 +378,26 @@ export type RollBackSessionFilesNotRestorable = Message<"shim.v1.RollBackSession
  */
 export const RollBackSessionFilesNotRestorableSchema: GenMessage<RollBackSessionFilesNotRestorable> = /*@__PURE__*/
   messageDesc(file_shim_v1_endpoint_roll_back_session, 10);
+
+/**
+ * Live background work the caller did not name stands in the way.
+ *
+ * @generated from message shim.v1.RollBackSessionLiveWork
+ */
+export type RollBackSessionLiveWork = Message<"shim.v1.RollBackSessionLiveWork"> & {
+  /**
+   * EVERY live item the restart would end, the ones the request named
+   * included, so the caller can ask about all of it at once.
+   *
+   * @generated from field: repeated conversation.v1.DetachedWorkId work = 1;
+   */
+  work: DetachedWorkId[];
+};
+
+/**
+ * Describes the message shim.v1.RollBackSessionLiveWork.
+ * Use `create(RollBackSessionLiveWorkSchema)` to create a new message.
+ */
+export const RollBackSessionLiveWorkSchema: GenMessage<RollBackSessionLiveWork> = /*@__PURE__*/
+  messageDesc(file_shim_v1_endpoint_roll_back_session, 11);
 

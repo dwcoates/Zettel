@@ -18,6 +18,14 @@
 //      newly minted id, announced as conversation.v1.SessionIdentityRotated
 //      once it booted (the AgentId does not move).
 //
+// THE RESTART ENDS EVERY ITEM OF LIVE BACKGROUND WORK, files kept or restored:
+// a detached shell, subagent, monitor or workflow runs inside the vendor's
+// process and ends with it. So the caller names the work the rollback may end
+// (`may_end_work`), and a rollback that would end any other is refused
+// (`live_work`) with nothing ended. The shim judges it because it alone sees
+// work start: work that starts after the caller last looked is never ended
+// unasked.
+//
 // THE PROMPT'S VENDOR IDENTITY IS DERIVED FROM ITS TURN ID. The shim sends each
 // prompt under a vendor message uuid computed from the turn id the daemon
 // minted (a turn id that is itself a uuid — a prompt the vendor recorded
@@ -28,6 +36,7 @@
 // the shim resumes the session plainly and answers the refusal.
 syntax = "proto3";
 package shim.v1;
+import "conversation/v1/detached_work.proto";
 import "conversation/v1/turn.proto";
 option go_package = "zettel/proto/shim/v1;shimv1";
 
@@ -46,13 +55,17 @@ message RollBackSessionRequest {
   repeated conversation.v1.TurnId dropped_turns = 2;
   // Whether the files go back too. Exactly one is set.
   oneof files {
-    // Leave every file as it is, and leave detached work running.
+    // Leave every file as it is.
     RollBackSessionKeepFiles keep_files = 3;
     // Stop the dropped turns' detached work and restore the files.
     RollBackSessionRestoreFiles restore_files = 4;
   }
+  // THE LIVE BACKGROUND WORK THIS ROLLBACK MAY END, of every kind, by the
+  // handle SessionLiveWork names it with. EMPTY means none may be ended. An
+  // item named here that has already ended is no refusal.
+  repeated conversation.v1.DetachedWorkId may_end_work = 5;
 }
-// Leave files and detached work alone.
+// Leave files alone.
 message RollBackSessionKeepFiles {}
 // Stop the dropped turns' detached work and restore the files.
 message RollBackSessionRestoreFiles {}
@@ -106,6 +119,10 @@ message RollBackSessionFailure {
     // is gone). Nothing was changed: the files are checked before the
     // conversation is cut.
     RollBackSessionFilesNotRestorable files_not_restorable = 6;
+    // Background work the request does not name in `may_end_work` is live, and
+    // the restart would end it. None of it was ended. Asked before anything is
+    // done, and again once the open turn is stopped.
+    RollBackSessionLiveWork live_work = 8;
   }
   // The shim's account, for a human and for logs; never switched on.
   string detail = 7;
@@ -119,9 +136,14 @@ message RollBackSessionUnseenPrompt {
   // The vendor uuid of the first such prompt record.
   string vendor_prompt_uuid = 1;
 }
-// The vendor refused the cut.
 // The files cannot be restored to the prompt.
 message RollBackSessionFilesNotRestorable {
   // The vendor's reason, verbatim.
   string vendor_message = 1;
+}
+// Live background work the caller did not name stands in the way.
+message RollBackSessionLiveWork {
+  // EVERY live item the restart would end, the ones the request named
+  // included, so the caller can ask about all of it at once.
+  repeated conversation.v1.DetachedWorkId work = 1;
 }

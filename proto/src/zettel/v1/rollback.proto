@@ -16,6 +16,16 @@ message RollbackToken {
   string value = 1;
 }
 
+// THE USER'S YES TO ENDING BACKGROUND WORK, as the daemon minted it
+// (RollBackConfirmRequired) and the client hands back unchanged
+// (RollBackRequest.confirmation). Opaque to the client. It names exactly the
+// work the question counted, so work that starts after the question was asked
+// is not covered by the answer to it.
+message RollbackConfirmation {
+  // Opaque, daemon-minted; never parsed or constructed by a client.
+  string value = 1;
+}
+
 // Not rolled back. THE ARM IS WHY. Every arm leaves the conversation, the
 // feed, the held prompts and the files as they were, except that a running
 // turn may already have been interrupted.
@@ -53,6 +63,10 @@ message RollBackError {
     RollBackFilesNotRestorable files_not_restorable = 11;
     // 12 (entry_not_found) is reserved: it refused a resend's entry edit,
     // retired with the edit (endpoint_roll_back.proto).
+    // Background work is running that the rollback would end and the request
+    // does not confirm ending. Nothing was done; ask the user, and send the
+    // same token again with the confirmation this carries.
+    RollBackConfirmRequired confirm_required = 13;
   }
 }
 // The workspace id is not in the daemon's registry.
@@ -89,4 +103,15 @@ message RollBackUnseenPrompt {}
 message RollBackFilesNotRestorable {
   // The vendor's reason, verbatim.
   string vendor_message = 1;
+}
+// The rollback would end background work nobody agreed to end. A rollback
+// restarts the vendor's process, and every background shell, subagent and
+// monitor runs inside that process.
+message RollBackConfirmRequired {
+  // How many items of background work are running, of every kind together:
+  // the count the question states. Always at least one.
+  uint32 live_work_count = 1;
+  // What a yes sends back (RollBackRequest.confirmation). The plan's token
+  // stays good for that one resend.
+  RollbackConfirmation confirmation = 2;
 }

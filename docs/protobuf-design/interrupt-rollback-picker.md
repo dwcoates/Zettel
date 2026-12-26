@@ -37,7 +37,8 @@ the latest prompt. So the feature needs a contract change in `zettel.v1`.
   no prompt is reachable.
 - WHY (owner's terms): with nothing after the prompt in the feed, the second
   press rolls it back at once with no confirmation, since nothing substantive
-  is rolled back. When a response bubble or a purple-titled card already
+  is rolled back. (Since 2026-12-26 it asks first when background work would
+  end with it: `rollback-asks-before-ending-work.md`.) When a response bubble or a purple-titled card already
   follows the prompt, the press opens a selection list instead.
 - "Something follows the prompt": any root-feed row ordered after the prompt
   row that draws agent output, namely an `activity` row (response, thinking or

@@ -393,7 +393,8 @@ export function validateKillTurnRequest(request: shimv1.KillTurnRequest): void {
 
 /**
  * `shim.v1.RollBackSessionRequest` — the turn cut before, every dropped turn
- * (`to_before` among them), and keep-or-restore, never neither.
+ * (`to_before` among them), keep-or-restore, never neither, and a handle for each
+ * item of background work it may end.
  */
 export function validateRollBackSessionRequest(request: shimv1.RollBackSessionRequest): void {
   try {
@@ -407,6 +408,9 @@ export function validateRollBackSessionRequest(request: shimv1.RollBackSessionRe
       );
     }
     if (request.files.case === undefined) throw unsetOneof("roll_back_session.files");
+    request.mayEndWork.forEach((work, index) => {
+      validateDetachedWorkId(work, `roll_back_session.may_end_work[${index}]`);
+    });
   } catch (err) {
     refuse("RollBackSession", err);
   }

@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file zettel/v1/rollback.proto.
  */
 export const file_zettel_v1_rollback: GenFile = /*@__PURE__*/
-  fileDesc("Chh6ZXR0ZWwvdjEvcm9sbGJhY2sucHJvdG8SCXpldHRlbC52MSIeCg1Sb2xsYmFja1Rva2VuEg0KBXZhbHVlGAEgASgJIpMFCg1Sb2xsQmFja0Vycm9yEkAKEXVua25vd25fd29ya3NwYWNlGAEgASgLMiMuemV0dGVsLnYxLlJvbGxCYWNrVW5rbm93bldvcmtzcGFjZUgAEkkKFndvcmtzcGFjZV9yZWZfbWlzbWF0Y2gYAiABKAsyJy56ZXR0ZWwudjEuUm9sbEJhY2tXb3Jrc3BhY2VSZWZNaXNtYXRjaEgAEkAKEXRyYW5zZmVycmluZ19hd2F5GAMgASgLMiMuemV0dGVsLnYxLlJvbGxCYWNrVHJhbnNmZXJyaW5nQXdheUgAEjsKD25vdF95ZXRfYWRvcHRlZBgEIAEoCzIgLnpldHRlbC52MS5Sb2xsQmFja05vdFlldEFkb3B0ZWRIABIyCgpwbGFuX3N0YWxlGAUgASgLMhwuemV0dGVsLnYxLlJvbGxCYWNrUGxhblN0YWxlSAASMgoKbm9fc2Vzc2lvbhgGIAEoCzIcLnpldHRlbC52MS5Sb2xsQmFja05vU2Vzc2lvbkgAEkMKE3Byb21wdF9ub3RfcmVjb3JkZWQYByABKAsyJC56ZXR0ZWwudjEuUm9sbEJhY2tQcm9tcHROb3RSZWNvcmRlZEgAEjgKDXVuc2Vlbl9wcm9tcHQYCSABKAsyHy56ZXR0ZWwudjEuUm9sbEJhY2tVbnNlZW5Qcm9tcHRIABJFChRmaWxlc19ub3RfcmVzdG9yYWJsZRgLIAEoCzIlLnpldHRlbC52MS5Sb2xsQmFja0ZpbGVzTm90UmVzdG9yYWJsZUgAQgcKBWNhdXNlSgQICBAJSgQIChALSgQIDBANUgxmaXJzdF9wcm9tcHRSDnZlbmRvcl9yZWZ1c2VkUg9lbnRyeV9ub3RfZm91bmQiGgoYUm9sbEJhY2tVbmtub3duV29ya3NwYWNlIjQKHFJvbGxCYWNrV29ya3NwYWNlUmVmTWlzbWF0Y2gSFAoMcmVnaXN0cnlfZGlyGAEgASgJIisKGFJvbGxCYWNrVHJhbnNmZXJyaW5nQXdheRIPCgdhZGRyZXNzGAEgASgJIjkKFVJvbGxCYWNrTm90WWV0QWRvcHRlZBIUCgdhZGRyZXNzGAEgASgJSACIAQFCCgoIX2FkZHJlc3MiEwoRUm9sbEJhY2tQbGFuU3RhbGUiEwoRUm9sbEJhY2tOb1Nlc3Npb24iGwoZUm9sbEJhY2tQcm9tcHROb3RSZWNvcmRlZCIWChRSb2xsQmFja1Vuc2VlblByb21wdCI0ChpSb2xsQmFja0ZpbGVzTm90UmVzdG9yYWJsZRIWCg52ZW5kb3JfbWVzc2FnZRgBIAEoCUIhWh96ZXR0ZWwvcHJvdG8vemV0dGVsL3YxO3pldHRlbHYxYgZwcm90bzM");
+  fileDesc("Chh6ZXR0ZWwvdjEvcm9sbGJhY2sucHJvdG8SCXpldHRlbC52MSIeCg1Sb2xsYmFja1Rva2VuEg0KBXZhbHVlGAEgASgJIiUKFFJvbGxiYWNrQ29uZmlybWF0aW9uEg0KBXZhbHVlGAEgASgJItMFCg1Sb2xsQmFja0Vycm9yEkAKEXVua25vd25fd29ya3NwYWNlGAEgASgLMiMuemV0dGVsLnYxLlJvbGxCYWNrVW5rbm93bldvcmtzcGFjZUgAEkkKFndvcmtzcGFjZV9yZWZfbWlzbWF0Y2gYAiABKAsyJy56ZXR0ZWwudjEuUm9sbEJhY2tXb3Jrc3BhY2VSZWZNaXNtYXRjaEgAEkAKEXRyYW5zZmVycmluZ19hd2F5GAMgASgLMiMuemV0dGVsLnYxLlJvbGxCYWNrVHJhbnNmZXJyaW5nQXdheUgAEjsKD25vdF95ZXRfYWRvcHRlZBgEIAEoCzIgLnpldHRlbC52MS5Sb2xsQmFja05vdFlldEFkb3B0ZWRIABIyCgpwbGFuX3N0YWxlGAUgASgLMhwuemV0dGVsLnYxLlJvbGxCYWNrUGxhblN0YWxlSAASMgoKbm9fc2Vzc2lvbhgGIAEoCzIcLnpldHRlbC52MS5Sb2xsQmFja05vU2Vzc2lvbkgAEkMKE3Byb21wdF9ub3RfcmVjb3JkZWQYByABKAsyJC56ZXR0ZWwudjEuUm9sbEJhY2tQcm9tcHROb3RSZWNvcmRlZEgAEjgKDXVuc2Vlbl9wcm9tcHQYCSABKAsyHy56ZXR0ZWwudjEuUm9sbEJhY2tVbnNlZW5Qcm9tcHRIABJFChRmaWxlc19ub3RfcmVzdG9yYWJsZRgLIAEoCzIlLnpldHRlbC52MS5Sb2xsQmFja0ZpbGVzTm90UmVzdG9yYWJsZUgAEj4KEGNvbmZpcm1fcmVxdWlyZWQYDSABKAsyIi56ZXR0ZWwudjEuUm9sbEJhY2tDb25maXJtUmVxdWlyZWRIAEIHCgVjYXVzZUoECAgQCUoECAoQC0oECAwQDVIMZmlyc3RfcHJvbXB0Ug52ZW5kb3JfcmVmdXNlZFIPZW50cnlfbm90X2ZvdW5kIhoKGFJvbGxCYWNrVW5rbm93bldvcmtzcGFjZSI0ChxSb2xsQmFja1dvcmtzcGFjZVJlZk1pc21hdGNoEhQKDHJlZ2lzdHJ5X2RpchgBIAEoCSIrChhSb2xsQmFja1RyYW5zZmVycmluZ0F3YXkSDwoHYWRkcmVzcxgBIAEoCSI5ChVSb2xsQmFja05vdFlldEFkb3B0ZWQSFAoHYWRkcmVzcxgBIAEoCUgAiAEBQgoKCF9hZGRyZXNzIhMKEVJvbGxCYWNrUGxhblN0YWxlIhMKEVJvbGxCYWNrTm9TZXNzaW9uIhsKGVJvbGxCYWNrUHJvbXB0Tm90UmVjb3JkZWQiFgoUUm9sbEJhY2tVbnNlZW5Qcm9tcHQiNAoaUm9sbEJhY2tGaWxlc05vdFJlc3RvcmFibGUSFgoOdmVuZG9yX21lc3NhZ2UYASABKAkiaQoXUm9sbEJhY2tDb25maXJtUmVxdWlyZWQSFwoPbGl2ZV93b3JrX2NvdW50GAEgASgNEjUKDGNvbmZpcm1hdGlvbhgCIAEoCzIfLnpldHRlbC52MS5Sb2xsYmFja0NvbmZpcm1hdGlvbkIhWh96ZXR0ZWwvcHJvdG8vemV0dGVsL3YxO3pldHRlbHYxYgZwcm90bzM");
 
 /**
  * THE PLAN THE USER CONFIRMED, as the daemon minted it (PlanRollback) and
@@ -41,6 +41,31 @@ export type RollbackToken = Message<"zettel.v1.RollbackToken"> & {
  */
 export const RollbackTokenSchema: GenMessage<RollbackToken> = /*@__PURE__*/
   messageDesc(file_zettel_v1_rollback, 0);
+
+/**
+ * THE USER'S YES TO ENDING BACKGROUND WORK, as the daemon minted it
+ * (RollBackConfirmRequired) and the client hands back unchanged
+ * (RollBackRequest.confirmation). Opaque to the client. It names exactly the
+ * work the question counted, so work that starts after the question was asked
+ * is not covered by the answer to it.
+ *
+ * @generated from message zettel.v1.RollbackConfirmation
+ */
+export type RollbackConfirmation = Message<"zettel.v1.RollbackConfirmation"> & {
+  /**
+   * Opaque, daemon-minted; never parsed or constructed by a client.
+   *
+   * @generated from field: string value = 1;
+   */
+  value: string;
+};
+
+/**
+ * Describes the message zettel.v1.RollbackConfirmation.
+ * Use `create(RollbackConfirmationSchema)` to create a new message.
+ */
+export const RollbackConfirmationSchema: GenMessage<RollbackConfirmation> = /*@__PURE__*/
+  messageDesc(file_zettel_v1_rollback, 1);
 
 /**
  * Not rolled back. THE ARM IS WHY. Every arm leaves the conversation, the
@@ -131,13 +156,22 @@ export type RollBackError = Message<"zettel.v1.RollBackError"> & {
      * The files cannot be restored to that prompt (it was sent before file
      * checkpointing was on, or its checkpoint is gone). Nothing was changed.
      *
-     * 12 (entry_not_found) is reserved: it refused a resend's entry edit,
-     * retired with the edit (endpoint_roll_back.proto).
-     *
      * @generated from field: zettel.v1.RollBackFilesNotRestorable files_not_restorable = 11;
      */
     value: RollBackFilesNotRestorable;
     case: "filesNotRestorable";
+  } | {
+    /**
+     * 12 (entry_not_found) is reserved: it refused a resend's entry edit,
+     * retired with the edit (endpoint_roll_back.proto).
+     * Background work is running that the rollback would end and the request
+     * does not confirm ending. Nothing was done; ask the user, and send the
+     * same token again with the confirmation this carries.
+     *
+     * @generated from field: zettel.v1.RollBackConfirmRequired confirm_required = 13;
+     */
+    value: RollBackConfirmRequired;
+    case: "confirmRequired";
   } | { case: undefined; value?: undefined };
 };
 
@@ -146,7 +180,7 @@ export type RollBackError = Message<"zettel.v1.RollBackError"> & {
  * Use `create(RollBackErrorSchema)` to create a new message.
  */
 export const RollBackErrorSchema: GenMessage<RollBackError> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_rollback, 1);
+  messageDesc(file_zettel_v1_rollback, 2);
 
 /**
  * The workspace id is not in the daemon's registry.
@@ -161,7 +195,7 @@ export type RollBackUnknownWorkspace = Message<"zettel.v1.RollBackUnknownWorkspa
  * Use `create(RollBackUnknownWorkspaceSchema)` to create a new message.
  */
 export const RollBackUnknownWorkspaceSchema: GenMessage<RollBackUnknownWorkspace> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_rollback, 2);
+  messageDesc(file_zettel_v1_rollback, 3);
 
 /**
  * The echoed dir disagrees with the registry's dir for this id.
@@ -182,7 +216,7 @@ export type RollBackWorkspaceRefMismatch = Message<"zettel.v1.RollBackWorkspaceR
  * Use `create(RollBackWorkspaceRefMismatchSchema)` to create a new message.
  */
 export const RollBackWorkspaceRefMismatchSchema: GenMessage<RollBackWorkspaceRefMismatch> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_rollback, 3);
+  messageDesc(file_zettel_v1_rollback, 4);
 
 /**
  * This daemon released the workspace to a successor.
@@ -203,7 +237,7 @@ export type RollBackTransferringAway = Message<"zettel.v1.RollBackTransferringAw
  * Use `create(RollBackTransferringAwaySchema)` to create a new message.
  */
 export const RollBackTransferringAwaySchema: GenMessage<RollBackTransferringAway> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_rollback, 4);
+  messageDesc(file_zettel_v1_rollback, 5);
 
 /**
  * A joining daemon has not finished adopting this workspace yet.
@@ -229,7 +263,7 @@ export type RollBackNotYetAdopted = Message<"zettel.v1.RollBackNotYetAdopted"> &
  * Use `create(RollBackNotYetAdoptedSchema)` to create a new message.
  */
 export const RollBackNotYetAdoptedSchema: GenMessage<RollBackNotYetAdopted> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_rollback, 5);
+  messageDesc(file_zettel_v1_rollback, 6);
 
 /**
  * The plan no longer describes what would happen.
@@ -244,7 +278,7 @@ export type RollBackPlanStale = Message<"zettel.v1.RollBackPlanStale"> & {
  * Use `create(RollBackPlanStaleSchema)` to create a new message.
  */
 export const RollBackPlanStaleSchema: GenMessage<RollBackPlanStale> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_rollback, 6);
+  messageDesc(file_zettel_v1_rollback, 7);
 
 /**
  * No running session.
@@ -259,7 +293,7 @@ export type RollBackNoSession = Message<"zettel.v1.RollBackNoSession"> & {
  * Use `create(RollBackNoSessionSchema)` to create a new message.
  */
 export const RollBackNoSessionSchema: GenMessage<RollBackNoSession> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_rollback, 7);
+  messageDesc(file_zettel_v1_rollback, 8);
 
 /**
  * The prompt has no record in the vendor transcript.
@@ -274,7 +308,7 @@ export type RollBackPromptNotRecorded = Message<"zettel.v1.RollBackPromptNotReco
  * Use `create(RollBackPromptNotRecordedSchema)` to create a new message.
  */
 export const RollBackPromptNotRecordedSchema: GenMessage<RollBackPromptNotRecorded> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_rollback, 8);
+  messageDesc(file_zettel_v1_rollback, 9);
 
 /**
  * An unseen prompt follows the cut point.
@@ -289,7 +323,7 @@ export type RollBackUnseenPrompt = Message<"zettel.v1.RollBackUnseenPrompt"> & {
  * Use `create(RollBackUnseenPromptSchema)` to create a new message.
  */
 export const RollBackUnseenPromptSchema: GenMessage<RollBackUnseenPrompt> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_rollback, 9);
+  messageDesc(file_zettel_v1_rollback, 10);
 
 /**
  * The files cannot be restored.
@@ -310,5 +344,37 @@ export type RollBackFilesNotRestorable = Message<"zettel.v1.RollBackFilesNotRest
  * Use `create(RollBackFilesNotRestorableSchema)` to create a new message.
  */
 export const RollBackFilesNotRestorableSchema: GenMessage<RollBackFilesNotRestorable> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_rollback, 10);
+  messageDesc(file_zettel_v1_rollback, 11);
+
+/**
+ * The rollback would end background work nobody agreed to end. A rollback
+ * restarts the vendor's process, and every background shell, subagent and
+ * monitor runs inside that process.
+ *
+ * @generated from message zettel.v1.RollBackConfirmRequired
+ */
+export type RollBackConfirmRequired = Message<"zettel.v1.RollBackConfirmRequired"> & {
+  /**
+   * How many items of background work are running, of every kind together:
+   * the count the question states. Always at least one.
+   *
+   * @generated from field: uint32 live_work_count = 1;
+   */
+  liveWorkCount: number;
+
+  /**
+   * What a yes sends back (RollBackRequest.confirmation). The plan's token
+   * stays good for that one resend.
+   *
+   * @generated from field: zettel.v1.RollbackConfirmation confirmation = 2;
+   */
+  confirmation?: RollbackConfirmation | undefined;
+};
+
+/**
+ * Describes the message zettel.v1.RollBackConfirmRequired.
+ * Use `create(RollBackConfirmRequiredSchema)` to create a new message.
+ */
+export const RollBackConfirmRequiredSchema: GenMessage<RollBackConfirmRequired> = /*@__PURE__*/
+  messageDesc(file_zettel_v1_rollback, 12);
 
