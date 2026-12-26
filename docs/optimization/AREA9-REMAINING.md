@@ -13,6 +13,7 @@ with its own.
 | `perf-prompt-path`, landing since 2026-12-26 10:22: four faults fixed | nothing |
 | `perf-webapp-memory`, opened again 2026-12-26: the two views that never end | nothing |
 | `perf-logs-and-disk`, prompted 2026-12-26: the records written most, and the deploy staging directories | the sidecar's records |
+| `ready-made-worktrees`, opened again 2026-12-26 on the user's word: ports its twelve commits onto master and lands | nothing |
 
 ## Free to start
 
@@ -57,9 +58,8 @@ owns it, two workspaces at a time, in this order:
    `page.stream-cost`.
 7. `perf-merge-and-tools`: time the steps of the queue's status read before changing it.
 
-Waiting for the owner: `ready-made-worktrees`, abandoned on 2026-12-24 at 12:32 in a bulk close after it
-left the queue without landing. It is purged on 2026-12-27 at 12:32; its branch stays. And whether
-`state/logs` gets a total size cap, which shortens the history kept for diagnosis.
+Asked and not yet ruled: whether `state/logs` gets a total size cap. The lead advises against it. The disk
+had 144 GB free on 2026-12-26 with 7.2 GB of logs, and a cap of 1 GB would keep under a day of history.
 
 ## Planned, not begun
 
