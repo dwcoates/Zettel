@@ -55,7 +55,7 @@ test runs stands any more.
 ## Planned, not begun
 
 - Store and sidecar: compressed large frames, fewer index pages, the daemon's half of the
-  missed update after a cut watch, keep-alive offsets, one record for each pickup burst.
+  missed update after a cut watch.
 - Daemon and prompts: the topbar's reads at a start (only if `daemon.cmd.start_steps` says
   they cost), the queue tabs' memory (measured again first), the retry edges left, the walk
   after each merge, and whatever the state database's own timings name.
