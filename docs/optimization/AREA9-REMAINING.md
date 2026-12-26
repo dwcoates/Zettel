@@ -64,6 +64,11 @@ test runs stands any more.
   `daemon-decomposition` by reading, cost not measured. Measure it once
   `state-reads-own-connections` has landed, which edits the same file and times every
   operation, and run it only for writes that can empty a subsection if it pays.
+- `git remote get-url origin` is started many times over, from `daemon/internal/gitclient`,
+  `ghrefs.OriginRepository` and the repository divergence check. Found by
+  `cheap-serving-daemon`, not counted. `daemon-serves-sooner` ends it for the start's two
+  walks only, and `rebase-in-memory` counts every git process by operation. Once both have
+  deployed, read `zettel_git_process_seconds` and fix what is left if it pays.
 - Pages: the spare page for a first switch (`SPARE-PAGE.md` on `perf-switching`).
 - Logs: the ageing race in `retention.go`, and eleven programs that drop a log's close error.
 - Rank processor time again after a day of the corrected attribution, from 2026-12-26.
