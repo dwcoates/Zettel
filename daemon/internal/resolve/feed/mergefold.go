@@ -115,25 +115,6 @@ func (r *resolver) resettleRestoredMergeFold(s *wsState, row *frontendv1.FeedRow
 	}
 }
 
-// MergeFoldOutcome is what became of a reader's fold (SetMergeFold). Its zero
-// value is no outcome, so a caller that switches over it fails on one.
-type MergeFoldOutcome int
-
-const (
-	// MergeFoldKept is a fold the bubble's head now carries. A served
-	// workspace's head carries it whether or not its record could be written,
-	// as every durable row stands (encodeDurable); a released workspace's is
-	// kept by its record alone.
-	MergeFoldKept MergeFoldOutcome = iota + 1
-	// MergeFoldNoHead is a row that is not a merge head this daemon holds, or,
-	// for a released workspace, one the store does not.
-	MergeFoldNoHead
-	// MergeFoldStoreFailed is a released workspace's fold that was not kept
-	// because the store could not be read or written. The feed has recorded
-	// the failure at ERROR with its cause, so a caller records it no more.
-	MergeFoldStoreFailed
-)
-
 // SetMergeFold records the reader's fold on a merge bubble's head row in the
 // workspace's root feed and restates the row with it. The merge orchestrator
 // closes a released merge's bubble through here, whichever daemon serves its

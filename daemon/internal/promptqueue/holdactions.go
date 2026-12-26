@@ -20,8 +20,7 @@ import (
 
 // The tombstone kinds a retired hold carries.
 const (
-	tombstoneDelivered = "delivered"
-	tombstoneDropped   = "dropped"
+	tombstoneDropped = "dropped"
 	// tombstoneRefused retires a held act the shim refused: the refusal is its
 	// answer, and the act is never delivered a second time (deliverHeld).
 	tombstoneRefused = "refused"
@@ -38,13 +37,6 @@ const (
 	// carrying everything it said replaced before it was told (Supersede).
 	tombstoneSuperseded = "superseded"
 )
-
-// RetiredUnsent reports whether H left the queue without going to the session: it
-// was dropped, folded into another prompt, or retired some other way that never
-// delivers it.
-func RetiredUnsent(h wsm.HeldPrompt) bool {
-	return h.Tombstone != nil && h.Tombstone.Kind != tombstoneDelivered
-}
 
 // Release is the user's "Send now" on a held prompt: SEND NOW MEANS SEND NOW
 // (owner ruling, 2026-11-10). The prompt goes to the shim at once, exactly as

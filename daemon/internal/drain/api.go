@@ -30,7 +30,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycle/ordinary"
 	"zettel/daemon/internal/sessionwhy"
-	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -395,54 +394,6 @@ type Announcer interface {
 	// ShutdownAnnounced publishes the stand-down announcement.
 	ShutdownAnnounced(push *zettelv1.DaemonShutdownAnnounced)
 }
-
-// shimTeardownWorstCase is the whole of the shim's own graceful teardown, as
-// the shim states it: the teardown spends at most FIVE of its per-stage
-// `WATCHER_CONCLUSION_BUDGET_MS` budgets back to back (1s each,
-// agent-shim/claude/shim/src/engine/session.ts) -- the vendor's interrupt and
-// per-task stops, the message loop's end, the book-head read, the tails' end
-// and the bash tails -- and that teardown runs INSIDE the `KillSession` rpc the
-// stand bound below covers. It was FOUR until the vendor's half was bounded
-// (2026-10-02): unbounded, a stuck vendor kept a forced KillSession from ever
-// answering.
-const shimTeardownWorstCase = 5 * time.Second
-
-// standBoundMargin is what separates the stand bound from the sum of the two
-// promises nested inside it. MEASURED, the whole daemon-side stop takes 9ms p50
-// and 15ms max across 104 e2e runs, so this is not headroom anything healthy
-// consumes -- it exists so that a shim spending its own last resort in full,
-// and a kill spending its grace in full, still both land INSIDE this bound
-// rather than exactly on it.
-const standBoundMargin = 500 * time.Millisecond
-
-// DefaultStandBound is how long the idle sweep gives ONE shim round trip --
-// the Hibernate directive, or the graceful KillSession that follows its ack --
-// before it gives that workspace up for this pass.
-//
-// THE SWEEP RUNS ON THE DRAIN LOOP'S OWN GOROUTINE, so an unbounded call there
-// is not one wedged workspace, it is the whole controller: no later pass, no
-// other workspace, and no standing schedule ever fires again.
-//
-// IT IS A SUM OF WHAT IT CONTAINS, not a round number chosen alongside them.
-// The graceful `KillSession(..., false)` this bounds is two stops in sequence,
-// and both are inside it:
-//
-//   - the shim's own teardown, inside the rpc: shimTeardownWorstCase, 5s;
-//   - the process stop that follows it: shimclient.GracefulKillBound, the
-//     SIGTERM grace (1.25s) plus the SIGKILL and the reap (250ms);
-//   - standBoundMargin, 500ms, so both land inside this rather than on it.
-//
-// IT USED TO BE 5s WHILE THE KILL GRACE WAS ALSO 5s, set independently, and
-// that is a bound that can never observe what it contains: the daemon gave up
-// on the workspace at the exact moment the shim would have been SIGKILLed and
-// reported a shim it was still stopping as leaked. Two equal numbers are two
-// different promises colliding, never a nesting.
-//
-// `now` FORCES, so a forced Kill skips the SIGTERM wait and pays only the
-// escalation half of GracefulKillBound. The graceful path (the idle sweep's
-// `KillSession(..., false)`) is the one that pays the grace, and it is the one
-// this is sized for.
-const DefaultStandBound = shimTeardownWorstCase + shimclient.GracefulKillBound + standBoundMargin
 
 // ExitFunc performs the daemon's orderly exit: flush the in-flight writes and
 // go. It returns only if the exit could not be started.

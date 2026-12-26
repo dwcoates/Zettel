@@ -1,0 +1,34 @@
+package footer
+
+import (
+	"zettel/daemon/internal/mergeapi"
+)
+
+type (
+	MergeFacts      = mergeapi.MergeFacts
+	MergeFailedArea = mergeapi.MergeFailedArea
+	MergeStep       = mergeapi.MergeStep
+	TurnSpent       = mergeapi.TurnSpent
+)
+
+const (
+	FailedConflicts        = mergeapi.FailedConflicts
+	FailedHook             = mergeapi.FailedHook
+	FailedOther            = mergeapi.FailedOther
+	FailedTests            = mergeapi.FailedTests
+	StepAwaitingFree       = mergeapi.StepAwaitingFree
+	StepAwaitingTurn       = mergeapi.StepAwaitingTurn
+	StepCommitting         = mergeapi.StepCommitting
+	StepConflictResolution = mergeapi.StepConflictResolution
+	StepDeploying          = mergeapi.StepDeploying
+	StepDeployingFix       = mergeapi.StepDeployingFix
+	StepEnqueued           = mergeapi.StepEnqueued
+	StepFinishing          = mergeapi.StepFinishing
+	StepFixing             = mergeapi.StepFixing
+	StepGithubMergeQueue   = mergeapi.StepGithubMergeQueue
+	StepPostDeploy         = mergeapi.StepPostDeploy
+	StepPreDeploy          = mergeapi.StepPreDeploy
+	StepRebasing           = mergeapi.StepRebasing
+	StepTesting            = mergeapi.StepTesting
+	StepTestingFix         = mergeapi.StepTestingFix
+)

@@ -13,39 +13,10 @@ const (
 	// KindMergeResolved is the banner a merge raises as it leaves the queue
 	// without landing: failed or abandoned.
 	KindMergeResolved = "merge_resolved"
-	// KindDeployChecked is the banner a merge queue lead raises for the user:
-	// a deploy it escalated, or one it decided nothing about.
-	KindDeployChecked = "deploy_mediated"
 )
 
 // opMergeBanner is the operation the merge banners' own records carry.
 const opMergeBanner = "daemon.desktopnotify.merge_banner"
-
-// MergeEnd is how a merge left the queue for good.
-type MergeEnd int
-
-const (
-	// MergeLanded is a merge whose branch landed on its target.
-	MergeLanded MergeEnd = iota
-	// MergeFailed is a merge that ran and gave up.
-	MergeFailed
-	// MergeAbandoned is a merge taken off the queue, or ended, before it
-	// could land.
-	MergeAbandoned
-)
-
-// String names the end for the log record.
-func (e MergeEnd) String() string {
-	switch e {
-	case MergeLanded:
-		return "landed"
-	case MergeFailed:
-		return "failed"
-	case MergeAbandoned:
-		return "abandoned"
-	}
-	return fmt.Sprintf("MergeEnd(%d)", int(e))
-}
 
 // MergeBanners raises the merge queue's banners: one as a merge leaves the
 // queue without landing (failed or abandoned), and the merge queue lead's.
