@@ -34,7 +34,13 @@ func Is(err error) bool {
 	case connect.CodeUnavailable:
 		return true
 	case connect.CodeInvalidArgument, connect.CodeUnknown:
-		return errors.Is(err, io.ErrUnexpectedEOF)
+		return EndedEarly(err)
 	}
 	return false
 }
+
+// EndedEarly answers whether err carries this side's own read of a stream
+// that ended before it was whole. It is narrower than Is, for a client that
+// tells a connection ended mid-call from the other causes of `unavailable`: a
+// peer that is not up, a dial that timed out, or an answer the peer gave.
+func EndedEarly(err error) bool { return errors.Is(err, io.ErrUnexpectedEOF) }

@@ -23,7 +23,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file watcher/v1/endpoint_create_intake.proto.
  */
 export const file_watcher_v1_endpoint_create_intake: GenFile = /*@__PURE__*/
-  fileDesc("Cid3YXRjaGVyL3YxL2VuZHBvaW50X2NyZWF0ZV9pbnRha2UucHJvdG8SCndhdGNoZXIudjEi+QEKE0NyZWF0ZUludGFrZVJlcXVlc3QSLQoHcmVxdWVzdBgBIAEoCzIcLndhdGNoZXIudjEuV2F0Y2hlclJlcXVlc3RJZBIqCgpyZXBvc2l0b3J5GAIgASgLMhYud2F0Y2hlci52MS5SZXBvc2l0b3J5EgwKBG5hbWUYAyABKAkSDQoFYnJpZWYYBCABKAkSOwoGdmFsdWVzGAUgAygLMisud2F0Y2hlci52MS5DcmVhdGVJbnRha2VSZXF1ZXN0LlZhbHVlc0VudHJ5Gi0KC1ZhbHVlc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEihAEKFENyZWF0ZUludGFrZVJlc3BvbnNlEjIKB3N1Y2Nlc3MYASABKAsyHy53YXRjaGVyLnYxLkNyZWF0ZUludGFrZVN1Y2Nlc3NIABIuCgVlcnJvchgCIAEoCzIdLndhdGNoZXIudjEuQ3JlYXRlSW50YWtlRXJyb3JIAEIICgZyZXN1bHQiPwoTQ3JlYXRlSW50YWtlU3VjY2VzcxIoCgl3b3Jrc3BhY2UYASABKAsyFS53YXRjaGVyLnYxLldvcmtzcGFjZSJlChFDcmVhdGVJbnRha2VFcnJvchJHChJ1bmtub3duX3JlcG9zaXRvcnkYASABKAsyKS53YXRjaGVyLnYxLkNyZWF0ZUludGFrZVVua25vd25SZXBvc2l0b3J5SABCBwoFY2F1c2UiHwodQ3JlYXRlSW50YWtlVW5rbm93blJlcG9zaXRvcnlCI1ohemV0dGVsL3Byb3RvL3dhdGNoZXIvdjE7d2F0Y2hlcnYxYgZwcm90bzM", [file_watcher_v1_host, file_watcher_v1_workspace]);
+  fileDesc("Cid3YXRjaGVyL3YxL2VuZHBvaW50X2NyZWF0ZV9pbnRha2UucHJvdG8SCndhdGNoZXIudjEi+QEKE0NyZWF0ZUludGFrZVJlcXVlc3QSLQoHcmVxdWVzdBgBIAEoCzIcLndhdGNoZXIudjEuV2F0Y2hlclJlcXVlc3RJZBIqCgpyZXBvc2l0b3J5GAIgASgLMhYud2F0Y2hlci52MS5SZXBvc2l0b3J5EgwKBG5hbWUYAyABKAkSDQoFYnJpZWYYBCABKAkSOwoGdmFsdWVzGAUgAygLMisud2F0Y2hlci52MS5DcmVhdGVJbnRha2VSZXF1ZXN0LlZhbHVlc0VudHJ5Gi0KC1ZhbHVlc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEihAEKFENyZWF0ZUludGFrZVJlc3BvbnNlEjIKB3N1Y2Nlc3MYASABKAsyHy53YXRjaGVyLnYxLkNyZWF0ZUludGFrZVN1Y2Nlc3NIABIuCgVlcnJvchgCIAEoCzIdLndhdGNoZXIudjEuQ3JlYXRlSW50YWtlRXJyb3JIAEIICgZyZXN1bHQiPwoTQ3JlYXRlSW50YWtlU3VjY2VzcxIoCgl3b3Jrc3BhY2UYASABKAsyFS53YXRjaGVyLnYxLldvcmtzcGFjZSKiAQoRQ3JlYXRlSW50YWtlRXJyb3ISRwoSdW5rbm93bl9yZXBvc2l0b3J5GAEgASgLMikud2F0Y2hlci52MS5DcmVhdGVJbnRha2VVbmtub3duUmVwb3NpdG9yeUgAEjsKDGludmFsaWRfbmFtZRgCIAEoCzIjLndhdGNoZXIudjEuQ3JlYXRlSW50YWtlSW52YWxpZE5hbWVIAEIHCgVjYXVzZSIfCh1DcmVhdGVJbnRha2VVbmtub3duUmVwb3NpdG9yeSIpChdDcmVhdGVJbnRha2VJbnZhbGlkTmFtZRIOCgZkZXRhaWwYASABKAlCI1ohemV0dGVsL3Byb3RvL3dhdGNoZXIvdjE7d2F0Y2hlcnYxYgZwcm90bzM", [file_watcher_v1_host, file_watcher_v1_workspace]);
 
 /**
  * One intake to create.
@@ -129,7 +129,9 @@ export const CreateIntakeSuccessSchema: GenMessage<CreateIntakeSuccess> = /*@__P
 
 /**
  * Why no intake was created. A failure of the create itself is a Connect
- * error, which the Watcher records; the trigger stays fired.
+ * error: the intake stays owed, and the Watcher asks again. AN ARM HERE IS FOR
+ * GOOD: the same request would be refused at every asking, so the intake is
+ * owed no more.
  *
  * @generated from message watcher.v1.CreateIntakeError
  */
@@ -145,6 +147,14 @@ export type CreateIntakeError = Message<"watcher.v1.CreateIntakeError"> & {
      */
     value: CreateIntakeUnknownRepository;
     case: "unknownRepository";
+  } | {
+    /**
+     * The name can never be a workspace's.
+     *
+     * @generated from field: watcher.v1.CreateIntakeInvalidName invalid_name = 2;
+     */
+    value: CreateIntakeInvalidName;
+    case: "invalidName";
   } | { case: undefined; value?: undefined };
 };
 
@@ -169,4 +179,25 @@ export type CreateIntakeUnknownRepository = Message<"watcher.v1.CreateIntakeUnkn
  */
 export const CreateIntakeUnknownRepositorySchema: GenMessage<CreateIntakeUnknownRepository> = /*@__PURE__*/
   messageDesc(file_watcher_v1_endpoint_create_intake, 4);
+
+/**
+ * The name breaks the workspace naming rule.
+ *
+ * @generated from message watcher.v1.CreateIntakeInvalidName
+ */
+export type CreateIntakeInvalidName = Message<"watcher.v1.CreateIntakeInvalidName"> & {
+  /**
+   * What is wrong with it, for the log.
+   *
+   * @generated from field: string detail = 1;
+   */
+  detail: string;
+};
+
+/**
+ * Describes the message watcher.v1.CreateIntakeInvalidName.
+ * Use `create(CreateIntakeInvalidNameSchema)` to create a new message.
+ */
+export const CreateIntakeInvalidNameSchema: GenMessage<CreateIntakeInvalidName> = /*@__PURE__*/
+  messageDesc(file_watcher_v1_endpoint_create_intake, 5);
 

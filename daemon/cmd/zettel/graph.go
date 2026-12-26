@@ -1972,6 +1972,8 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		Deployments: mergeOrchestrator,
 		Comments:    desktopnotify.NewCommentBanners(notifier, bannerSummaries),
 		Hotspot:     hotspot,
+		Creates:     creates,
+		Lifetime:    ctx,
 		Log:         log,
 	})
 	if err != nil {

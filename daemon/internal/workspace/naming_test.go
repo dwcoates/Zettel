@@ -2,6 +2,7 @@ package workspace
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -579,5 +580,27 @@ func TestEveryReservedLeadNameIsAStandingName(t *testing.T) {
 		if !IsStandingName(name) {
 			t.Errorf("%q is no standing name", name)
 		}
+	}
+}
+
+func TestIsInvalidNameIsOnlyARefusalForGood(t *testing.T) {
+	tests := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{name: "nothing"},
+		{name: "a failure", err: errors.New("the disk is full")},
+		{name: "a name another create claims", err: &Refusal{Arm: ArmNameReserved}},
+		{name: "a name a workspace holds", err: &Refusal{Arm: ArmNameHeld}},
+		{name: "a name a branch has", err: &Refusal{Arm: ArmNameBranchExists}},
+		{name: "an invalid name, wrapped", err: fmt.Errorf("create: %w", &Refusal{Arm: ArmInvalidName}), want: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := IsInvalidName(tt.err); got != tt.want {
+				t.Fatalf("IsInvalidName(%v) = %v, want %v", tt.err, got, tt.want)
+			}
+		})
 	}
 }

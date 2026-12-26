@@ -134,13 +134,20 @@ func (g *fakeGNS) ListMyChannels(context.Context) ([]gnsclient.Channel, error) {
 	panic("slackwatch listed the user's channels")
 }
 
-// fakeIntakes records every intake asked for.
+// fakeIntakes records every intake asked for, and every one made.
 type fakeIntakes struct {
-	got  []IntakeRequest
-	fail error
+	asked []IntakeRequest
+	got   []IntakeRequest
+	fail  error
+	// onAsk, when set, runs as an intake is asked for.
+	onAsk func()
 }
 
 func (f *fakeIntakes) CreateSlackIntake(_ context.Context, req IntakeRequest) error {
+	f.asked = append(f.asked, req)
+	if f.onAsk != nil {
+		f.onAsk()
+	}
 	if f.fail != nil {
 		return f.fail
 	}
@@ -213,6 +220,12 @@ func newRig(t *testing.T) *rig {
 		t.Fatal(err)
 	}
 	return r
+}
+
+// poll runs one reaction poll and one asking for the intakes it left owed.
+func (r *rig) poll() {
+	r.w.PollReactions(context.Background())
+	r.w.AskOwedIntakes(context.Background())
 }
 
 // told answers every digest text submitted so far.

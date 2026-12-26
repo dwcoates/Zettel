@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -12,6 +13,8 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"golang.org/x/net/http2"
+	"golang.org/x/net/http2/h2c"
 
 	watcherv1 "zettel/proto/watcher/v1"
 	"zettel/proto/watcher/v1/watcherv1connect"
@@ -384,3 +387,66 @@ func TestAHostCallWhoseAdvertisementCannotBeReadIsNotAbsence(t *testing.T) {
 		t.Fatalf("WatchHotspot = %v, want the unreadable advertisement as a failure of its own", err)
 	}
 }
+
+// standingDownHost answers every intake with a stand-down.
+type standingDownHost struct {
+	watcherv1connect.UnimplementedWatcherHostHandler
+}
+
+func (standingDownHost) CreateIntake(context.Context, *connect.Request[watcherv1.CreateIntakeRequest]) (*connect.Response[watcherv1.CreateIntakeResponse], error) {
+	return nil, StandingDown(errors.New("handing over"))
+}
+
+func TestAStandDownReadsBackAcrossTheWire(t *testing.T) {
+	// Arrange
+	_, handler := watcherv1connect.NewWatcherHostHandler(standingDownHost{})
+	served := httptest.NewServer(handler)
+	defer served.Close()
+	host := NewHostClient(watcherv1connect.NewWatcherHostClient(served.Client(), served.URL))
+
+	// Act
+	_, err := host.CreateIntake(context.Background(), &watcherv1.CreateIntakeRequest{})
+
+	// Assert
+	if !DaemonStandingDown(err) || DaemonAbsent(err) || DaemonLeft(err) {
+		t.Fatalf("CreateIntake = %v, want the daemon's own stand-down", err)
+	}
+	if DaemonStandingDown(connect.NewError(connect.CodeUnavailable, errors.New("busy"))) || DaemonStandingDown(nil) {
+		t.Fatal("an answer that says no stand-down reads as one")
+	}
+}
+
+func TestADaemonThatDiesMidCallReadsAsLeft(t *testing.T) {
+	// Arrange: a daemon whose connection closes while it works on the call.
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &http.Server{Handler: h2c.NewHandler(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		_ = r.Context().Value(connKey{}).(net.Conn).Close()
+		<-r.Context().Done()
+	}), &http2.Server{}), ConnContext: func(ctx context.Context, c net.Conn) context.Context { return context.WithValue(ctx, connKey{}, c) }}
+	served := make(chan struct{})
+	go func() { defer close(served); _ = srv.Serve(ln) }()
+	defer func() { _ = srv.Close(); <-served }()
+	addrPath := filepath.Join(t.TempDir(), "daemon.addr")
+	if err := os.WriteFile(addrPath, []byte(ln.Addr().String()+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	host, closeIdle := DialHost(addrPath)
+	defer closeIdle()
+
+	// Act
+	_, err = host.CreateIntake(context.Background(), &watcherv1.CreateIntakeRequest{})
+
+	// Assert
+	if !DaemonLeft(err) || DaemonAbsent(err) {
+		t.Fatalf("CreateIntake = %v, want a daemon that left", err)
+	}
+	if !DaemonLeft(connect.NewError(connect.CodeUnavailable, http2.GoAwayError{})) {
+		t.Fatal("a GOAWAY does not read as a daemon that left")
+	}
+}
+
+// connKey carries a request's connection.
+type connKey struct{}

@@ -197,6 +197,7 @@ func TestOpenCarriesALayoutOneFileForward(t *testing.T) {
 	s, logs := testStore(t)
 	corrupt(t, s, `ALTER TABLE main.pull_request_states DROP COLUMN title`)
 	corrupt(t, s, `INSERT INTO main.pull_request_states (owner, repo, number, state, read_at) VALUES ('ChessCom', 'doom', 7, 'open', 1)`)
+	corrupt(t, s, `DROP TABLE main.slack_reaction_intakes_owed`)
 	corrupt(t, s, `UPDATE main.layout SET version = 1`)
 	s.Close()
 
@@ -214,6 +215,9 @@ func TestOpenCarriesALayoutOneFileForward(t *testing.T) {
 	}
 	if title := scalar[string](t, rig, `SELECT title FROM main.pull_request_states WHERE number = 7`); title != "" {
 		t.Fatalf("title of the carried row = %q, want empty until the next read", title)
+	}
+	if owed, err := got.OwedSlackReactionIntakes(context.Background()); err != nil || len(owed) != 0 {
+		t.Fatalf("owed intakes of the carried file = %+v, %v; want none", owed, err)
 	}
 	if !hasRecord(logs, "info", "watcher.store.migrate", "carried the Watcher's state file one layout forward") {
 		t.Fatalf("no record of the step: %+v", logs.Records())

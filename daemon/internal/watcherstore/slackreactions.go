@@ -3,6 +3,7 @@ package watcherstore
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -18,8 +19,11 @@ import (
 // that fired or was recorded by the baseline. Its tables are schema.go's.
 //
 // A TRIGGER FIRES AT MOST ONCE, EVER: MarkSlackReactionFired inserts its
-// dispatch id or answers that it stood, in one statement, before the
-// workspace it creates is asked for.
+// dispatch id or answers that it stood, before the workspace it creates is
+// asked for. THE INTAKE IT IS OWED is recorded in the same transaction and
+// stays owed until the daemon answers it, so no failure between the two loses
+// a reaction. ONLY A BOUND EMOJI IS OWED ONE: a mark reads the binding in its
+// own transaction, and an unbinding drops what the emoji is owed in its own.
 
 // SlackReactionThread is how a binding's workspace relates to the thread
 // (watcher.v1.SlackReactionAction.thread). ITS VALUES ARE DURABLE.
@@ -237,11 +241,14 @@ func (s *Store) BindSlackReaction(ctx context.Context, b SlackReactionBinding) (
 	return out, err
 }
 
-// UnbindSlackReaction removes EMOJI's binding. An emoji with none is
-// ErrNotFound.
+// UnbindSlackReaction removes EMOJI's binding, and drops every intake still
+// owed to a trigger of it. An emoji with none is ErrNotFound.
 func (s *Store) UnbindSlackReaction(ctx context.Context, emoji string) (SlackReactionSettings, error) {
 	const op = "watcher.store.unbind_slack_reaction"
-	var out SlackReactionSettings
+	var (
+		out     SlackReactionSettings
+		dropped int64
+	)
 	err := s.write(ctx, op, dlog.Context{"emoji": emoji}, func(ctx context.Context, tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `DELETE FROM slack_reaction_bindings WHERE emoji = ?`, emoji)
 		if err != nil {
@@ -252,9 +259,19 @@ func (s *Store) UnbindSlackReaction(ctx context.Context, emoji string) (SlackRea
 		} else if !removed {
 			return ErrNotFound
 		}
+		res, err = tx.ExecContext(ctx, `DELETE FROM slack_reaction_intakes_owed WHERE dispatch_id IN (SELECT dispatch_id FROM slack_reaction_fired WHERE emoji = ?)`, emoji)
+		if err != nil {
+			return fmt.Errorf("drop the intakes %q is owed: %w", emoji, err)
+		}
+		if dropped, err = res.RowsAffected(); err != nil {
+			return err
+		}
 		out, err = reactionSettings(ctx, tx)
 		return err
 	})
+	if err == nil && dropped > 0 {
+		s.log.Info(op, "an emoji was unbound while its triggers were owed intakes; they are owed no more", dlog.Context{"emoji": emoji, "dropped": dropped})
+	}
 	return out, err
 }
 
@@ -266,22 +283,116 @@ type SlackReactionTrigger struct {
 	Emoji      string
 }
 
-// MarkSlackReactionFired records T as fired at AT, answering true when it is
-// newly recorded and false when it stood already, which is how a trigger
-// fires at most once.
-func (s *Store) MarkSlackReactionFired(ctx context.Context, t SlackReactionTrigger, at time.Time) (bool, error) {
+// SlackReactionIntake is the intake workspace a fired trigger is owed: the
+// whole request, kept as it was composed when the trigger fired, so every
+// asking is the same one however its emoji is bound since. Unbinding the emoji
+// drops it.
+type SlackReactionIntake struct {
+	// DispatchID is the trigger's.
+	DispatchID string
+	RepoID     string
+	Name       string
+	Brief      string
+	Values     map[string]string
+	// FailingSince is when asking for it began to fail, nil while it has not.
+	FailingSince *time.Time
+}
+
+// SlackReactionFired answers whether the trigger DISPATCHID stands in the
+// fired ledger.
+func (s *Store) SlackReactionFired(ctx context.Context, dispatchID string) (bool, error) {
+	var fired bool
+	err := s.read(ctx, "watcher.store.slack_reaction_fired", dlog.Context{"dispatch_id": dispatchID}, func(ctx context.Context) error {
+		return s.q(ctx).QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM slack_reaction_fired WHERE dispatch_id = ?)`, dispatchID).Scan(&fired)
+	})
+	return fired, err
+}
+
+// MarkSlackReactionFired records T as fired at AT and INTAKE as owed to it,
+// in one transaction, answering true when it is newly recorded and false when
+// it stood already, which is how a trigger fires at most once and is never
+// recorded fired without the intake it is owed. A trigger whose emoji is bound
+// no more, unbound since the caller read the settings, answers false and
+// records nothing.
+func (s *Store) MarkSlackReactionFired(ctx context.Context, t SlackReactionTrigger, intake SlackReactionIntake, at time.Time) (bool, error) {
 	const op = "watcher.store.mark_slack_reaction_fired"
 	var fresh bool
-	err := s.write(ctx, op, dlog.Context{"dispatch_id": t.DispatchID, "channel": t.Channel, "ts": t.TS, "emoji": t.Emoji}, func(ctx context.Context, tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `INSERT INTO slack_reaction_fired (dispatch_id, channel, ts, emoji, fired_at, baseline) VALUES (?, ?, ?, ?, ?, 0)
-			ON CONFLICT(dispatch_id) DO NOTHING`, t.DispatchID, t.Channel, t.TS, t.Emoji, sqlrows.Nanos(at))
+	err := s.write(ctx, op, dlog.Context{"dispatch_id": t.DispatchID, "channel": t.Channel, "ts": t.TS, "emoji": t.Emoji, "intake": intake.Name}, func(ctx context.Context, tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `INSERT INTO slack_reaction_fired (dispatch_id, channel, ts, emoji, fired_at, baseline)
+			SELECT ?, ?, ?, emoji, ?, 0 FROM slack_reaction_bindings WHERE emoji = ?
+			ON CONFLICT(dispatch_id) DO NOTHING`, t.DispatchID, t.Channel, t.TS, sqlrows.Nanos(at), t.Emoji)
 		if err != nil {
 			return err
 		}
-		fresh, err = sqlrows.TouchedRow(res)
+		if fresh, err = sqlrows.TouchedRow(res); err != nil || !fresh {
+			return err
+		}
+		values, err := json.Marshal(intake.Values)
+		if err != nil {
+			return fmt.Errorf("write the owed intake's values: %w", err)
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO slack_reaction_intakes_owed (dispatch_id, repo_id, name, brief, brief_values, owed_at) VALUES (?, ?, ?, ?, ?, ?)`,
+			t.DispatchID, intake.RepoID, intake.Name, intake.Brief, string(values), sqlrows.Nanos(at))
 		return err
 	})
 	return fresh, err
+}
+
+// OwedSlackReactionIntakes are the intakes owed to fired triggers, the
+// longest owed first.
+func (s *Store) OwedSlackReactionIntakes(ctx context.Context) ([]SlackReactionIntake, error) {
+	var out []SlackReactionIntake
+	err := s.read(ctx, "watcher.store.owed_slack_reaction_intakes", nil, func(ctx context.Context) error {
+		rows, err := s.q(ctx).QueryContext(ctx, `SELECT dispatch_id, repo_id, name, brief, brief_values, failing_since FROM slack_reaction_intakes_owed ORDER BY owed_at, dispatch_id`)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var (
+				in      SlackReactionIntake
+				values  string
+				failing sql.NullInt64
+			)
+			if err := rows.Scan(&in.DispatchID, &in.RepoID, &in.Name, &in.Brief, &values, &failing); err != nil {
+				return err
+			}
+			if err := json.Unmarshal([]byte(values), &in.Values); err != nil {
+				return fmt.Errorf("read the values of the owed intake %s: %w", in.Name, err)
+			}
+			if failing.Valid {
+				t := sqlrows.FromNanos(failing.Int64)
+				in.FailingSince = &t
+			}
+			out = append(out, in)
+		}
+		return rows.Err()
+	})
+	return out, err
+}
+
+// RecordSlackReactionIntakeFailure records that asking for DISPATCHID's owed
+// intake failed at AT, answering true when that began its failing stretch.
+func (s *Store) RecordSlackReactionIntakeFailure(ctx context.Context, dispatchID string, at time.Time) (bool, error) {
+	var began bool
+	err := s.write(ctx, "watcher.store.record_slack_reaction_intake_failure", dlog.Context{"dispatch_id": dispatchID}, func(ctx context.Context, tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `UPDATE slack_reaction_intakes_owed SET failing_since = ? WHERE dispatch_id = ? AND failing_since IS NULL`, sqlrows.Nanos(at), dispatchID)
+		if err != nil {
+			return err
+		}
+		began, err = sqlrows.TouchedRow(res)
+		return err
+	})
+	return began, err
+}
+
+// SettleSlackReactionIntake records that DISPATCHID's intake is owed no more:
+// the daemon answered it. Its trigger stays in the fired ledger.
+func (s *Store) SettleSlackReactionIntake(ctx context.Context, dispatchID string) error {
+	return s.write(ctx, "watcher.store.settle_slack_reaction_intake", dlog.Context{"dispatch_id": dispatchID}, func(ctx context.Context, tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `DELETE FROM slack_reaction_intakes_owed WHERE dispatch_id = ?`, dispatchID)
+		return err
+	})
 }
 
 // RecordSlackReactionBaseline records every trigger in STANDING as fired

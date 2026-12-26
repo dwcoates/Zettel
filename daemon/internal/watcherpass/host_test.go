@@ -3,6 +3,8 @@ package watcherpass
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -11,6 +13,7 @@ import (
 	watcherv1 "zettel/proto/watcher/v1"
 
 	"zettel/daemon/internal/briefprompt/briefprompttest"
+	"zettel/daemon/internal/creategate"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/hotspotpace"
@@ -19,6 +22,7 @@ import (
 	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/prwatch"
+	"zettel/daemon/internal/watcherrpc"
 	"zettel/daemon/internal/workspace"
 	"zettel/daemon/internal/wsm"
 )
@@ -98,6 +102,8 @@ type fakeVerbs struct {
 	republish   error
 	intakes     []workspace.IntakeSpec
 	intakeErr   error
+	// onIntake, when set, runs as an intake is made, under its context.
+	onIntake func(ctx context.Context)
 }
 
 func (v *fakeVerbs) PullRequestEnded(_ context.Context, _ ids.WorkspaceID, merged bool) error {
@@ -110,7 +116,10 @@ func (v *fakeVerbs) RepublishLinks(_ context.Context, ws ids.WorkspaceID) error 
 	return v.republish
 }
 
-func (v *fakeVerbs) CreateIntake(_ context.Context, spec workspace.IntakeSpec) (wsm.Workspace, error) {
+func (v *fakeVerbs) CreateIntake(ctx context.Context, spec workspace.IntakeSpec) (wsm.Workspace, error) {
+	if v.onIntake != nil {
+		v.onIntake(ctx)
+	}
 	if v.intakeErr != nil {
 		return wsm.Workspace{}, v.intakeErr
 	}
@@ -141,6 +150,7 @@ type hostRig struct {
 	comments    *fakeComments
 	hotspot     *hotspotpace.Pace
 	notices     *briefprompttest.Meter
+	creates     *creategate.Gate
 	log         *dlog.TestLogger
 }
 
@@ -150,9 +160,9 @@ func newHostRig(t *testing.T) *hostRig {
 		db: &fakeHostDB{workspaces: map[wsm.WorkspaceID]wsm.Workspace{"w1": {ID: "w1"}, "gone": {ID: "gone", Finished: true}},
 			repositories: []wsm.Repository{{ID: "r1", Dir: "/r1"}}, claims: map[string]bool{}},
 		prompts: &fakePrompts{}, holds: &fakeHolds{}, verbs: &fakeVerbs{}, deployments: &fakeDeployments{}, comments: &fakeComments{}, hotspot: hotspotpace.New(dlog.NewTestLogger()),
-		notices: &briefprompttest.Meter{}, log: dlog.NewTestLogger(),
+		creates: creategate.New(), notices: &briefprompttest.Meter{}, log: dlog.NewTestLogger(),
 	}
-	host, err := NewHost(HostDeps{DB: r.db, Prompts: r.prompts, Holds: r.holds, Notices: r.notices, Verbs: r.verbs, Deployments: r.deployments, Comments: r.comments, Hotspot: r.hotspot, Log: r.log})
+	host, err := NewHost(HostDeps{DB: r.db, Prompts: r.prompts, Holds: r.holds, Notices: r.notices, Verbs: r.verbs, Deployments: r.deployments, Comments: r.comments, Hotspot: r.hotspot, Creates: r.creates, Lifetime: t.Context(), Log: r.log})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -541,5 +551,121 @@ func TestTheWatcherReadsTheLifecycleConfigWhereTheDaemonParsesIt(t *testing.T) {
 	// it imports no core package (lifecycleconfig's).
 	if prwatch.LifecycleConfigRel != lifecycleconfig.Rel {
 		t.Fatalf("prwatch reads %q, the daemon parses %q", prwatch.LifecycleConfigRel, lifecycleconfig.Rel)
+	}
+}
+
+func TestCreateIntakeOfAnInvalidNameIsRefusedForGood(t *testing.T) {
+	// Arrange
+	r := newHostRig(t)
+	r.verbs.intakeErr = fmt.Errorf("create: %w", &workspace.Refusal{Arm: workspace.ArmInvalidName, Reason: "no slug"})
+
+	// Act
+	resp, err := r.host.CreateIntake(context.Background(), connect.NewRequest(intake("i1")))
+
+	// Assert
+	if err != nil || !strings.Contains(resp.Msg.GetError().GetInvalidName().GetDetail(), "no slug") || r.failed("CreateIntake") {
+		t.Fatalf("CreateIntake = %v, %v; want invalid_name with its reason, and no failure recorded", resp, err)
+	}
+}
+
+func TestCreateIntakeCutByAStandDownIsNoFailure(t *testing.T) {
+	// Arrange
+	r := newHostRig(t)
+	r.verbs.intakeErr = fmt.Errorf("the daemon stood down before the create could start: %w", context.Canceled)
+
+	// Act
+	_, err := r.host.CreateIntake(context.Background(), connect.NewRequest(intake("i1")))
+
+	// Assert
+	if !watcherrpc.DaemonStandingDown(err) || r.failed("CreateIntake") {
+		t.Fatalf("CreateIntake = %v; want the stand-down answered, and no failure recorded", err)
+	}
+	if _, ok := dlog.FindRecord(r.log.Records(), dlog.RecordQuery{Level: "info", Operation: opHost, Message: "this daemon stood down before a fired reaction's intake was made; the Watcher asks again"}); !ok {
+		t.Fatalf("records = %+v, want the stand-down recorded", r.log.Records())
+	}
+}
+
+func TestCreateIntakeWhileTheGateIsShutIsAnsweredAtOnce(t *testing.T) {
+	// Arrange
+	r := newHostRig(t)
+	r.creates.Close("")
+
+	// Act
+	_, err := r.host.CreateIntake(context.Background(), connect.NewRequest(intake("i1")))
+
+	// Assert
+	if !watcherrpc.DaemonStandingDown(err) || len(r.verbs.intakes) != 0 || r.failed("CreateIntake") {
+		t.Fatalf("CreateIntake = %v, made %v; want the stand-down answered and nothing begun", err, r.verbs.intakes)
+	}
+	if _, ok := dlog.FindRecord(r.log.Records(), dlog.RecordQuery{Level: "info", Operation: opHost, Message: "this daemon is standing down and admits no fired reaction's intake; the Watcher asks again"}); !ok {
+		t.Fatalf("records = %+v, want the refusal recorded", r.log.Records())
+	}
+}
+
+func TestCreateIntakeHoldsATicketAndOutlivesItsRequest(t *testing.T) {
+	// Arrange: the Watcher stops while its intake is being made.
+	r := newHostRig(t)
+	ctx, stop := context.WithCancel(context.Background())
+	inFlight, cut := 0, error(nil)
+	r.verbs.onIntake = func(ctx context.Context) {
+		stop()
+		inFlight, cut = r.creates.InFlight(), ctx.Err()
+	}
+
+	// Act
+	_, err := r.host.CreateIntake(ctx, connect.NewRequest(intake("i1")))
+
+	// Assert
+	if err != nil || inFlight != 1 || cut != nil || r.creates.InFlight() != 0 {
+		t.Fatalf("CreateIntake = %v; %d in flight, cut %v, %d after; want it finished under a ticket it gives back", err, inFlight, cut, r.creates.InFlight())
+	}
+}
+
+func TestCreateIntakeEndsWithTheDaemon(t *testing.T) {
+	// Arrange
+	r := newHostRig(t)
+	lifetime, end := context.WithCancel(context.Background())
+	r.host.deps.Lifetime = lifetime
+	r.verbs.intakeErr = context.Canceled
+	r.verbs.onIntake = func(ctx context.Context) {
+		end()
+		<-ctx.Done()
+	}
+
+	// Act
+	_, err := r.host.CreateIntake(context.Background(), connect.NewRequest(intake("i1")))
+
+	// Assert
+	if !watcherrpc.DaemonStandingDown(err) {
+		t.Fatalf("CreateIntake = %v, want the stand-down answered", err)
+	}
+}
+
+func TestCreateIntakesFailingStretchIsOneError(t *testing.T) {
+	// Arrange
+	r := newHostRig(t)
+	ask := func(fail error) {
+		r.verbs.intakeErr = fail
+		_, _ = r.host.CreateIntake(context.Background(), connect.NewRequest(intake("i1")))
+	}
+	errored := func() (n int) {
+		for _, rec := range r.log.Records() {
+			if rec.Level == "error" {
+				n++
+			}
+		}
+		return n
+	}
+
+	// Act
+	ask(errors.New("disk full"))
+	ask(errors.New("disk full"))
+	stretch := errored()
+	ask(nil)
+	ask(errors.New("disk full"))
+
+	// Assert
+	if stretch != 1 || errored() != 2 {
+		t.Fatalf("recorded %d errors in one stretch and %d over two; want one each", stretch, errored())
 	}
 }

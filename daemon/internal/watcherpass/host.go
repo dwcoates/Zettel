@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 
 	"connectrpc.com/connect"
 
@@ -12,12 +13,14 @@ import (
 	"zettel/proto/watcher/v1/watcherv1connect"
 
 	"zettel/daemon/internal/briefprompt"
+	"zettel/daemon/internal/creategate"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycleconfig"
 	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/untoldnotice"
+	"zettel/daemon/internal/watcherrpc"
 	"zettel/daemon/internal/workspace"
 	"zettel/daemon/internal/wsm"
 	"zettel/logging/logsite"
@@ -61,7 +64,13 @@ type HostDeps struct {
 	Deployments DeploymentSink
 	Comments    CommentSink
 	Hotspot     HotspotPace
-	Log         dlog.Logger
+	// Creates is the daemon's create gate: an intake is made under a ticket of
+	// it, or not begun.
+	Creates *creategate.Gate
+	// Lifetime ends with the daemon. An intake admitted runs under it rather
+	// than under its request.
+	Lifetime context.Context
+	Log      dlog.Logger
 }
 
 // Host serves watcher.v1.WatcherHost: every way the Watcher reaches a
@@ -69,16 +78,24 @@ type HostDeps struct {
 //
 // LOGGING OWNERSHIP. Each call records what it did at INFO or DEBUG and a
 // failure once at ERROR here; a verb it drives records its own steps.
-type Host struct{ deps HostDeps }
+type Host struct {
+	deps HostDeps
+
+	mu sync.Mutex
+	// failing are the intake requests whose latest asking failed, by id: the
+	// Watcher asks again until one is answered, so only a stretch's first
+	// failure is recorded at ERROR.
+	failing map[string]bool
+}
 
 var _ watcherv1connect.WatcherHostHandler = (*Host)(nil)
 
 // NewHost builds the host service, refusing a missing collaborator.
 func NewHost(deps HostDeps) (*Host, error) {
-	if deps.DB == nil || deps.Prompts == nil || deps.Holds == nil || deps.Notices == nil || deps.Verbs == nil || deps.Deployments == nil || deps.Comments == nil || deps.Hotspot == nil || deps.Log == nil {
+	if deps.DB == nil || deps.Prompts == nil || deps.Holds == nil || deps.Notices == nil || deps.Verbs == nil || deps.Deployments == nil || deps.Comments == nil || deps.Hotspot == nil || deps.Creates == nil || deps.Lifetime == nil || deps.Log == nil {
 		return nil, errors.New("watcherpass: every host collaborator is required")
 	}
-	return &Host{deps: deps}, nil
+	return &Host{deps: deps, failing: map[string]bool{}}, nil
 }
 
 // fail records a host call's failure once and answers it as an internal
@@ -257,13 +274,57 @@ func (h *Host) CreateIntake(ctx context.Context, req *connect.Request[watcherv1.
 		return connect.NewResponse(&watcherv1.CreateIntakeResponse{Result: &watcherv1.CreateIntakeResponse_Error{Error: &watcherv1.CreateIntakeError{
 			Cause: &watcherv1.CreateIntakeError_UnknownRepository{UnknownRepository: &watcherv1.CreateIntakeUnknownRepository{}}}}}), nil
 	}
-	record, err := h.deps.Verbs.CreateIntake(ctx, workspace.IntakeSpec{RepoDir: repository.Dir, Name: req.Msg.GetName(), Brief: req.Msg.GetBrief(),
-		Values: req.Msg.GetValues(), Request: &wsm.ServiceRequest{Service: wsm.ServiceWatcher, ID: key}})
+	// A CREATE THE GATE WILL NOT ADMIT IS ANSWERED AT ONCE, never held: a call
+	// still waiting when this daemon exits is cut off, which reads as a fault
+	// on both sides. The Watcher asks again and reaches the next daemon. ONE
+	// ADMITTED OUTLIVES ITS REQUEST: a stand-down waits for its ticket, and an
+	// asking repeated after the Watcher stopped finds what it made.
+	admitted, release, err := h.deps.Creates.Admit(ctx)
 	if err != nil {
+		h.deps.Log.Info(opHost, "this daemon is standing down and admits no fired reaction's intake; the Watcher asks again", dlog.WithCause(fields, err))
+		return nil, watcherrpc.StandingDown(err)
+	}
+	defer release()
+	life, end := context.WithCancel(context.WithoutCancel(admitted))
+	defer end()
+	defer context.AfterFunc(h.deps.Lifetime, end)()
+	record, err := h.deps.Verbs.CreateIntake(life, workspace.IntakeSpec{RepoDir: repository.Dir, Name: req.Msg.GetName(), Brief: req.Msg.GetBrief(),
+		Values: req.Msg.GetValues(), Request: &wsm.ServiceRequest{Service: wsm.ServiceWatcher, ID: key}})
+	switch {
+	case workspace.IsInvalidName(err):
+		h.intakeAnswered(key)
+		h.deps.Log.Info(opHost, "a fired reaction's intake asks for a name no workspace can have; no intake is made", dlog.WithCause(fields, err))
+		return connect.NewResponse(&watcherv1.CreateIntakeResponse{Result: &watcherv1.CreateIntakeResponse_Error{Error: &watcherv1.CreateIntakeError{
+			Cause: &watcherv1.CreateIntakeError_InvalidName{InvalidName: &watcherv1.CreateIntakeInvalidName{Detail: err.Error()}}}}}), nil
+	case err != nil && workspace.HandedOver(err):
+		h.deps.Log.Info(opHost, "this daemon stood down before a fired reaction's intake was made; the Watcher asks again", dlog.WithCause(fields, err))
+		return nil, watcherrpc.StandingDown(err)
+	case err != nil && h.stillFailing(key):
+		h.deps.Log.Debug(opHost, "a fired reaction's intake still cannot be made; the Watcher asks again", dlog.WithCause(fields, err))
+		return nil, connect.NewError(connect.CodeInternal, err)
+	case err != nil:
 		return nil, h.fail(rpc, fields, err)
 	}
+	h.intakeAnswered(key)
 	h.deps.Log.Info(opHost, "a fired reaction's intake stands and has its brief", dlog.Merge(fields, dlog.Context{dlog.KeyWorkspaceID: string(record.ID)}))
 	return connect.NewResponse(&watcherv1.CreateIntakeResponse{Result: &watcherv1.CreateIntakeResponse_Success{Success: &watcherv1.CreateIntakeSuccess{Workspace: &watcherv1.Workspace{Id: string(record.ID)}}}}), nil
+}
+
+// stillFailing records that the intake request KEY failed, and answers whether
+// its previous asking had failed too.
+func (h *Host) stillFailing(key string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	stood := h.failing[key]
+	h.failing[key] = true
+	return stood
+}
+
+// intakeAnswered ends KEY's failing stretch.
+func (h *Host) intakeAnswered(key string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	delete(h.failing, key)
 }
 
 // ReportLinksChanged republishes the links of every workspace named.

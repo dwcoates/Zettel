@@ -53,18 +53,17 @@ func Prefix() string {
 	return os.Getenv(LegacyPrefixEnv)
 }
 
-// slugShape is the naming rule's SHAPE, as the daemon enforces it on the
-// model's answer: hyphen-separated lowercase alphanumeric words, with no
-// leading or trailing hyphen, no slash and no path component. The word COUNT
-// is checked apart from the shape, against SlugWordLimit, so a refusal can
-// name the count an over-long answer had.
+// slugShaped is the naming rule's SHAPE (slugrule.Shaped), as the daemon
+// enforces it on the model's answer. The word COUNT is checked apart from the
+// shape, against SlugWordLimit, so a refusal can name the count an over-long
+// answer had.
 //
 // THERE IS NO REPAIR PATH. An answer that does not match is refused and the
 // call is made again; word truncation — the old `Slug` — is deleted, because
 // a truncated name is a name nobody chose. A well-shaped answer that is only
 // over the limits is settled for once the retry is spent, since it is a name
 // the model chose.
-var slugShape = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+var slugShaped = slugrule.Shaped
 
 // SlugWordCount counts the words in a naming answer: its runs of ASCII letters
 // and digits. On a well-shaped slug that is its hyphen-separated words; on any
@@ -80,7 +79,7 @@ func ValidateSlugShape(slug string) error {
 	if slug == "" {
 		return fmt.Errorf("the answer is empty")
 	}
-	if !slugShape.MatchString(slug) {
+	if !slugShaped(slug) {
 		return fmt.Errorf("the answer is not at most %d lowercase hyphen-separated alphanumeric words", SlugWordLimit)
 	}
 	return nil
@@ -187,6 +186,14 @@ func refuseSuppliedName(log dlog.Logger, rpc, supplied string) error {
 	return refuseWith(log, rpc, ArmInvalidName,
 		fmt.Sprintf("the name %q breaks the %s rule at %q", supplied, breach.Rule, breach.Component), false,
 		breach.Fields(supplied))
+}
+
+// IsInvalidName reports whether ERR, from a create, refuses the name it was
+// given for breaking the naming rule. No later try of the same name changes
+// that, while a name something else holds (IsNameRefusal) may come free.
+func IsInvalidName(err error) bool {
+	refused, ok := AsRefusal(err)
+	return ok && refused.Arm == ArmInvalidName
 }
 
 // Fields is the breach of SUPPLIED as the invalid_name arm's fields — its

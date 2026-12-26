@@ -12,7 +12,7 @@ import (
 // add-only outside a cleanup landing (AGENTS.md, "The `wsm schema version`
 // goes up only for a breaking table change"), and a new version brings the
 // step that carries an older file to it.
-const LayoutVersion = 2
+const LayoutVersion = 3
 
 // schemaDDL is the whole layout of a fresh file. Every table that rows of a
 // subscriber carries `subscriber_life`, the life the subscriber was open at
@@ -180,6 +180,15 @@ CREATE TABLE slack_reaction_fired (
   fired_at    INTEGER NOT NULL,
   baseline    INTEGER NOT NULL
 );
+CREATE TABLE slack_reaction_intakes_owed (
+  dispatch_id   TEXT PRIMARY KEY,
+  repo_id       TEXT NOT NULL,
+  name          TEXT NOT NULL,
+  brief         TEXT NOT NULL,
+  brief_values  TEXT NOT NULL,
+  owed_at       INTEGER NOT NULL,
+  failing_since INTEGER
+);
 `
 
 // liveOf is the condition a row of a subscriber's, aliased T, meets while its
@@ -220,6 +229,18 @@ var layoutSteps = []string{
 	// menu draws as the row's text. Empty until the next read of the pull
 	// request records it.
 	`ALTER TABLE main.pull_request_states ADD COLUMN title TEXT NOT NULL DEFAULT ''`,
+	// 2 to 3: the intakes fired reactions are owed, each kept until the daemon
+	// answers it (slackreactions.go). A trigger fired before this step is owed
+	// none.
+	`CREATE TABLE main.slack_reaction_intakes_owed (
+  dispatch_id   TEXT PRIMARY KEY,
+  repo_id       TEXT NOT NULL,
+  name          TEXT NOT NULL,
+  brief         TEXT NOT NULL,
+  brief_values  TEXT NOT NULL,
+  owed_at       INTEGER NOT NULL,
+  failing_since INTEGER
+)`,
 }
 
 // checkLayout carries a file of an older layout to this build's, one step at a

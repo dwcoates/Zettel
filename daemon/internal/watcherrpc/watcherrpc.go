@@ -19,6 +19,7 @@ import (
 	"syscall"
 
 	"connectrpc.com/connect"
+	"golang.org/x/net/http2"
 
 	watcherv1 "zettel/proto/watcher/v1"
 	"zettel/proto/watcher/v1/watcherv1connect"
@@ -28,6 +29,7 @@ import (
 	"zettel/daemon/internal/h2cclient"
 	"zettel/daemon/internal/h2cserver"
 	"zettel/daemon/internal/servicemain"
+	"zettel/daemon/internal/transportcut"
 )
 
 // EnvSocket overrides the service socket's default path, so a test harness
@@ -81,14 +83,38 @@ func DaemonAbsent(err error) bool {
 	return errors.Is(err, ErrNoDaemon) || errors.Is(err, syscall.ECONNREFUSED)
 }
 
-// DaemonLeft reports whether ERR, a host call's, is its connection reset
-// before an answer. A daemon that exits with calls queued resets them, but a
-// reset alone does not say the daemon is gone.
+// DaemonLeft reports whether ERR, a host call's, is its connection ended
+// before an answer. A daemon that exits with calls queued resets them, and one
+// that dies while it works on a call closes the connection, which HTTP/2
+// answers as an unexpected end or as the GOAWAY that came first. None alone
+// says the daemon is gone.
 //
 // A BROKEN PIPE IS THE SAME RESET: the kernel answers it to a write made after
 // the read that was told of the reset.
 func DaemonLeft(err error) bool {
-	return errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE)
+	var goAway http2.GoAwayError
+	return errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE) || transportcut.EndedEarly(err) || errors.As(err, &goAway)
+}
+
+// standingDown marks a host call's Connect error as the daemon's own answer that
+// it is handing over or exiting.
+const standingDown = "zettel-daemon-standing-down"
+
+// StandingDown is the Connect error a host call is answered when CAUSE is this
+// daemon handing over or exiting rather than a failure (DaemonStandingDown
+// reads it back).
+func StandingDown(cause error) error {
+	err := connect.NewError(connect.CodeUnavailable, cause)
+	err.Meta().Set(standingDown, "true")
+	return err
+}
+
+// DaemonStandingDown reports whether ERR, a host call's, is a daemon's answer
+// that it is handing over or exiting (StandingDown). The next daemon takes the
+// same call.
+func DaemonStandingDown(err error) bool {
+	var answered *connect.Error
+	return errors.As(err, &answered) && answered.Meta().Get(standingDown) != ""
 }
 
 // DialHost answers the service's client of the daemon's host service: each
