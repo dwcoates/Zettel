@@ -17,11 +17,13 @@ import (
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
+	testrunv1 "zettel/proto/testrun/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/handovercheck"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/semver"
+	"zettel/daemon/internal/testcases"
 )
 
 // The main branch's tip before and after the remediation lands.
@@ -2119,4 +2121,24 @@ func TestASendBackHoldsItsBriefUntilItIsSubmitted(t *testing.T) {
 		t.Fatalf("submitted %+v, want the brief once", h.queue.submissions)
 	}
 	stillDispatched(t, h)
+}
+
+func TestARemediationsFailingGateNamesAMultiLineVitestTitleWhole(t *testing.T) {
+	// Arrange
+	h := finishing(t)
+	h.runner.runs = []scriptedRun{{Code: 1, Output: failedUnit("webapp#00", "webapp", multiLineReport...),
+		Units: []*testrunv1.TestRunUnitEnded{vitestRan("webapp#00", "webapp", multiLineName)}}}
+
+	// Act
+	err := h.o.FinishRemediation(context.Background(), "ws-fixer", aRemediationPatch)
+
+	// Assert
+	if err != nil {
+		t.Fatalf("FinishRemediation: %v", err)
+	}
+	want := testcases.VitestFile("webapp/test/bar.test.ts", "the cells leaves .a,\n.b to the group")
+	got := h.db.testCases["ws-fixer"]
+	if len(got) != 1 || testcases.Key(got[0]) != testcases.Key(want) {
+		t.Fatalf("recorded %v, want %v", got, want)
+	}
 }

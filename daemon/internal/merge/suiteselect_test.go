@@ -282,7 +282,7 @@ func TestFailingTestsAreReadByTheTestedTreesRoster(t *testing.T) {
 	out := failedUnit("daemon:internal/merge#00", "daemon", "--- FAIL: TestA (0.01s)") + failedUnit("brand-new:all", "brand-new", "FAIL: case one")
 
 	// Act
-	found, err := readFailingTests(out, testWorktree, func() (treeRoster, error) { return roster, nil })
+	found, err := readFailingTests(out, nil, testWorktree, func() (treeRoster, error) { return roster, nil })
 
 	// Assert
 	if err != nil || len(found.suites) != 2 || found.suites[0].name != "brand-new" || len(found.suites[0].groups) != 1 {
@@ -303,7 +303,7 @@ func TestFailingTestsAskForTheRosterOnlyWhenTheOutputNamesASuite(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			_, err := readFailingTests(tt.output, testWorktree, func() (treeRoster, error) { return nil, broken })
+			_, err := readFailingTests(tt.output, nil, testWorktree, func() (treeRoster, error) { return nil, broken })
 
 			// Assert
 			if !errors.Is(err, tt.want) {

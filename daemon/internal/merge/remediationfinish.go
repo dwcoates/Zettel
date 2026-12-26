@@ -663,11 +663,16 @@ func (o *orchestrator) remediationGate(ctx context.Context, r *finishRun, f depl
 		if result.Passed {
 			return nil
 		}
-		var err error
-		found, err = readFailingTests(result.Tail, record.Dir, func() (treeRoster, error) { return selection.Roster, nil })
+		reading := dlog.Merge(fields, dlog.Context{"archive": archive})
+		ran, err := gateResults(o.deps.Log.Global(), opRemediationFinish, reading, card.log.events)
 		if err != nil {
 			return fmt.Errorf("read the failing cases: %w", err)
 		}
+		found, err = readFailingTests(result.Tail, ran, record.Dir, func() (treeRoster, error) { return selection.Roster, nil })
+		if err != nil {
+			return fmt.Errorf("read the failing cases: %w", err)
+		}
+		logWidened(o.deps.Log.Global(), opRemediationFinish, reading, found)
 		return o.recordFailingCases(ctx, f.Workspace, found, dlog.Merge(fields, dlog.Context{"archive": archive}))
 	})
 	// THE RUN LET GO UNDER THE VERDICT (its workspace's move, or the daemon's

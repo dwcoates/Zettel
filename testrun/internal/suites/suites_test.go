@@ -1452,6 +1452,8 @@ func TestVitestNamePatternMatchesVitestsFullNames(t *testing.T) {
 		{name: "a name ending inside a level", want: "feed draws", fullName: "feed > draws a row"},
 		{name: "a name of another test", want: "feed scrolls", fullName: "feed > draws a row"},
 		{name: "punctuation is matched literally", want: "suite, and (x)", fullName: "suite, and (x)", match: true},
+		{name: "a title of several lines by its whole name", want: "cells leaves .a,\n.b alone", fullName: "cells > leaves .a,\n.b alone", match: true},
+		{name: "a title cut at its first line", want: "cells leaves .a,", fullName: "cells > leaves .a,\n.b alone"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
