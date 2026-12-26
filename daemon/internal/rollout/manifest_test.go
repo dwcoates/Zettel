@@ -3,7 +3,9 @@ package rollout
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 
@@ -960,5 +962,19 @@ func TestAManifestNamingOnlyAGoneWorkspaceIsRetired(t *testing.T) {
 	// Assert
 	if manifestExists(t, h) {
 		t.Fatalf("the intent manifest is still on disk after its only entry named a workspace nothing serves")
+	}
+}
+
+func TestTheIntentManifestNeverPutsAVanishedStateRootBack(t *testing.T) {
+	// Arrange: a state root that is gone.
+	root := filepath.Join(t.TempDir(), "root")
+	h := newHarness(t, func(d *Deps) { d.IntentManifest = filepath.Join(root, "intent", "manifest.json") })
+
+	// Act.
+	err := h.c.writeManifest(context.Background(), Manifest{})
+
+	// Assert.
+	if _, statErr := os.Stat(root); !errors.Is(err, fs.ErrNotExist) || !errors.Is(statErr, fs.ErrNotExist) {
+		t.Fatalf("err = %v and the root %v, want a not-exist error and no root", err, statErr)
 	}
 }

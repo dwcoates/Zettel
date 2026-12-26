@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"path/filepath"
 )
 
 // Inheritable is a held lock a child process can be handed: whoever holds a
@@ -53,11 +52,8 @@ func TryHoldInheritable(path string) (*Inheritable, error) {
 	return nil, nil
 }
 
-// openInheritable opens the lock file at PATH, its directory made first.
+// openInheritable opens the lock file at PATH, whose directory its caller made.
 func openInheritable(path string) (*os.File, error) {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return nil, fmt.Errorf("recordlock: creating the lock directory %s: %w", filepath.Dir(path), err)
-	}
 	f, err := OpenFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("recordlock: open the lock file: %w", err)

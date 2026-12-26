@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -2308,5 +2309,19 @@ func TestASealedCarrySaysItsIncumbentReadsAFinishedTakeUp(t *testing.T) {
 	// Assert
 	if err != nil || readErr != nil || !found || !carry.ReadsFinished {
 		t.Fatalf("seal = %v; readCarry = (%+v, %v, %v), want a carry that says so", err, carry, found, readErr)
+	}
+}
+
+func TestACarryNeverPutsAVanishedStateRootBack(t *testing.T) {
+	// Arrange: a state root that is gone.
+	root := filepath.Join(t.TempDir(), "root")
+	dir := filepath.Join(root, "intent", "handover-carry")
+
+	// Act.
+	err := writeAtomically(dir, filepath.Join(dir, "ws.json"), "carry-*.json", nil)
+
+	// Assert.
+	if _, statErr := os.Stat(root); !errors.Is(err, fs.ErrNotExist) || !errors.Is(statErr, fs.ErrNotExist) {
+		t.Fatalf("err = %v and the root %v, want a not-exist error and no root", err, statErr)
 	}
 }

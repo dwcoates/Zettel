@@ -1,6 +1,9 @@
 package deploy
 
 import (
+	"context"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
@@ -232,5 +235,18 @@ func TestACopiedStampKeepsTheTimeItsBuildBegan(t *testing.T) {
 				t.Fatalf("installed at %v, the build began at %v; want its time kept: %v", info.ModTime(), began, tc.kept)
 			}
 		})
+	}
+}
+
+func TestAStagingDirectoryNeverPutsAVanishedStateRootBack(t *testing.T) {
+	// Arrange: a state root that is gone.
+	root := filepath.Join(t.TempDir(), "root")
+
+	// Act.
+	_, err := holdStaging(context.Background(), filepath.Join(root, "deploy", "staging", "1"))
+
+	// Assert.
+	if _, statErr := os.Stat(root); !errors.Is(err, fs.ErrNotExist) || !errors.Is(statErr, fs.ErrNotExist) {
+		t.Fatalf("err = %v and the root %v, want a not-exist error and no root", err, statErr)
 	}
 }

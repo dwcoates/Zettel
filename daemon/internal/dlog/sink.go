@@ -182,7 +182,7 @@ func openSinkSized(logsDir, workspaceDir, workspaceID, name, target string, link
 		}
 		return errors.Join(cause, os.Remove(target))
 	}
-	file, err := logging.OpenRotating(target, capBytes, backups)
+	file, err := logging.OpenRotatingIn(target, capBytes, backups)
 	if err != nil {
 		return nil, unmint(fmt.Errorf("open log target %q for append: %w", target, err))
 	}
@@ -287,9 +287,9 @@ func createTarget(logsDir, workspaceID, name string) (string, error) {
 	if logsDir == "" {
 		return "", fmt.Errorf("create log target for %s.log: no logs directory was resolved", name)
 	}
-	if err := os.MkdirAll(logsDir, 0o755); err != nil {
-		return "", fmt.Errorf("create the logs directory %q: %w", logsDir, err)
-	}
+	// THE LOGS DIRECTORY IS NEVER MADE HERE: it was made when the surfaces
+	// opened, and one that is gone went with the state root, which no log may
+	// put back.
 	f, err := os.CreateTemp(logsDir, "zettel-"+workspaceID+"-"+name+"-*.log")
 	if err != nil {
 		return "", fmt.Errorf("create log target for %s.log: %w", name, err)

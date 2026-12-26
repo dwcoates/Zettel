@@ -229,3 +229,19 @@ func TestARollbackWhoseServiceWillNotRestartSaysSoAtError(t *testing.T) {
 		t.Fatalf("records = %+v, want the failed restart at ERROR", records(h.log, opRollback))
 	}
 }
+
+func TestAKeptCopyNeverPutsAVanishedStateRootBack(t *testing.T) {
+	// Arrange: a state root that is gone.
+	root := filepath.Join(t.TempDir(), "root")
+	live := filepath.Join(t.TempDir(), "live")
+	writeFile(t, live, "x")
+	p := &previous{root: filepath.Join(root, "deploy", "staging", "1", ".previous")}
+
+	// Act.
+	err := p.keep(ComponentShim, "the artifact", live, false, false)
+
+	// Assert.
+	if _, statErr := os.Stat(root); !errors.Is(err, fs.ErrNotExist) || !errors.Is(statErr, fs.ErrNotExist) {
+		t.Fatalf("err = %v and the root %v, want a not-exist error and no root", err, statErr)
+	}
+}

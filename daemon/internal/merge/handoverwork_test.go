@@ -2,6 +2,8 @@ package merge
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -187,5 +189,18 @@ func TestACheckWithNowhereToWorkIsItsOwnFailure(t *testing.T) {
 	// Assert
 	if err == nil || !strings.Contains(err.Error(), "lock its work directory") || len(h.handover.asked()) != 0 {
 		t.Fatalf("runHandoverCheck = %v after %d checks, want it refused before the check", err, len(h.handover.asked()))
+	}
+}
+
+func TestAHandoverChecksWorkNeverPutsAVanishedStateRootBack(t *testing.T) {
+	// Arrange: a state root that is gone.
+	root := filepath.Join(t.TempDir(), "root")
+
+	// Act.
+	_, err := newHandoverWork(root, "k")
+
+	// Assert.
+	if _, statErr := os.Stat(root); !errors.Is(err, fs.ErrNotExist) || !errors.Is(statErr, fs.ErrNotExist) {
+		t.Fatalf("err = %v and the root %v, want a not-exist error and no root", err, statErr)
 	}
 }

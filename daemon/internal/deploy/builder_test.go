@@ -3,6 +3,7 @@ package deploy
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -717,5 +718,24 @@ func TestTheBuildLogsWhatEachTargetBecameAtInfo(t *testing.T) {
 				t.Fatalf("outcome records = %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestABuildNeverPutsAVanishedStateRootBack(t *testing.T) {
+	// Arrange: a state root that is gone.
+	b, runner, _ := newScriptBuilder(t, map[string]runAnswer{})
+	root := filepath.Join(t.TempDir(), "root")
+	b.LogDir = filepath.Join(root, "deploy", "logs")
+
+	// Act
+	err := b.Build(context.Background(), "/staging/1")
+
+	// Assert
+	var failed *BuildFailed
+	if !errors.As(err, &failed) || failed.Step != "setup" || len(runner.Calls()) != 0 {
+		t.Fatalf("Build = %v with %d steps, want the setup failure and none", err, len(runner.Calls()))
+	}
+	if _, statErr := os.Stat(root); !errors.Is(statErr, fs.ErrNotExist) {
+		t.Fatalf("the root = %v, want it gone", statErr)
 	}
 }

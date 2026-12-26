@@ -10,6 +10,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/recordlock"
+	"zettel/daemon/internal/stateroot"
 )
 
 // This file is the WORK DIRECTORY of a handover check (handovergate.go), and
@@ -58,7 +59,10 @@ func handoverWorkLock(dir string) string {
 // The caller removes it once the check ended.
 func newHandoverWork(stateDir, key string) (*handoverWork, error) {
 	dir := handoverWorkPath(stateDir, key, rand.Text())
-	lock, held, err := recordlock.Hold(handoverWorkLock(dir))
+	if err := stateroot.MkdirBelow(stateDir, LogsDir(stateDir), 0o755); err != nil {
+		return nil, fmt.Errorf("make the checks' directory: %w", err)
+	}
+	lock, held, err := recordlock.HoldIn(handoverWorkLock(dir))
 	if err != nil {
 		return nil, fmt.Errorf("lock its work directory: %w", err)
 	}
@@ -104,7 +108,7 @@ func (o *orchestrator) sweepHandoverWork(log dlog.Logger, key string) {
 // a moment ago.
 func sweepOneHandoverWork(log dlog.Logger, key, dir string) {
 	fields := dlog.Context{"key": key, "work_dir": dir}
-	lock, held, err := recordlock.Hold(handoverWorkLock(dir))
+	lock, held, err := recordlock.HoldIn(handoverWorkLock(dir))
 	if err != nil {
 		log.Error(opHandoverCheck, "could not tell whether a handover check still uses its work directory", withField(fields, "error", err.Error()))
 		return

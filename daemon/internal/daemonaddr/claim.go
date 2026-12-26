@@ -192,10 +192,8 @@ func bindWith(addrPath string, port int, claimBoot bool, wait time.Duration, mod
 	if port < 0 || port > 65535 {
 		return nil, VerdictUndecided, fmt.Errorf("port %d is out of range", port)
 	}
+	// The state root was made by the boot before it claims; a claim makes none.
 	dir := filepath.Dir(addrPath)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return nil, VerdictUndecided, fmt.Errorf("create the state root %q: %w", dir, err)
-	}
 	var lock *bootLock
 	if claimBoot {
 		var err error

@@ -3,6 +3,8 @@ package storagesweep
 import (
 	"bytes"
 	"encoding/gob"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -134,5 +136,18 @@ func TestAPackedNameUnpacksToItself(t *testing.T) {
 				t.Fatalf("packed to %d bytes and back to %q, want %d and %q", len(packed), unpackName(packed), tt.length, tt.entry)
 			}
 		})
+	}
+}
+
+func TestTheCacheMemoryNeverPutsAVanishedStateRootBack(t *testing.T) {
+	// Arrange: a state root that is gone.
+	root := filepath.Join(t.TempDir(), "root")
+
+	// Act.
+	err := saveCacheMemory(filepath.Join(root, "sweeps", "memory"), "/cache", nil, time.Unix(0, 0))
+
+	// Assert.
+	if _, statErr := os.Stat(root); !errors.Is(err, fs.ErrNotExist) || !errors.Is(statErr, fs.ErrNotExist) {
+		t.Fatalf("err = %v and the root %v, want a not-exist error and no root", err, statErr)
 	}
 }

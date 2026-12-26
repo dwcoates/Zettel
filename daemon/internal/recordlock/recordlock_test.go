@@ -373,8 +373,6 @@ func TestHold(t *testing.T) {
 	}{
 		{name: "a free lock is held", path: lockPath, wantOK: true},
 		{name: "a held lock answers false", path: lockPath, hold: true},
-		{name: "a missing directory is created", wantOK: true,
-			path: func(t *testing.T) string { return filepath.Join(t.TempDir(), "a", "b", "x.lock") }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -385,11 +383,11 @@ func TestHold(t *testing.T) {
 			}
 
 			// Act.
-			rec, ok, err := Hold(path)
+			rec, ok, err := HoldIn(path)
 
 			// Assert.
 			if err != nil || ok != tt.wantOK {
-				t.Fatalf("Hold = (%v, %v), want (%v, nil)", ok, err, tt.wantOK)
+				t.Fatalf("HoldIn = (%v, %v), want (%v, nil)", ok, err, tt.wantOK)
 			}
 			if ok && rec.Path() != path {
 				t.Fatalf("Path = %q, want %q", rec.Path(), path)
@@ -415,7 +413,7 @@ func TestHoldInNeverCreatesADirectory(t *testing.T) {
 	}
 }
 
-func TestHoldFailsWhenTheLockCannotBeToldAbout(t *testing.T) {
+func TestHoldInFailsWhenTheLockCannotBeToldAbout(t *testing.T) {
 	// Arrange: the lock's directory is a file.
 	parent := filepath.Join(t.TempDir(), "file")
 	if err := os.WriteFile(parent, nil, 0o644); err != nil {
@@ -423,11 +421,11 @@ func TestHoldFailsWhenTheLockCannotBeToldAbout(t *testing.T) {
 	}
 
 	// Act.
-	_, ok, err := Hold(filepath.Join(parent, "x.lock"))
+	_, ok, err := HoldIn(filepath.Join(parent, "x.lock"))
 
 	// Assert.
 	if err == nil || ok {
-		t.Fatalf("Hold = (%v, %v), want an error", ok, err)
+		t.Fatalf("HoldIn = (%v, %v), want an error", ok, err)
 	}
 }
 

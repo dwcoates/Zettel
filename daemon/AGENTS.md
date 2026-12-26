@@ -1147,6 +1147,13 @@ vendor child's socket and files), `merge-logs/`,
 `directory-gates/<workspace-id>/` (a workspace's directory gate while held:
 `internal/workspace/dirgate.go`).
 
+ONLY THE BOOT MAKES THE STATE ROOT, so a root that vanished stays gone and is
+named as gone. A directory under it is made with `stateroot.MkdirBelow` (never
+`os.MkdirAll`), a log opened while the program runs with
+`logging.OpenRotatingIn`, and a lock makes no directory at all.
+`reposcans/daemonrules` lists the calls that still make missing parents, each
+with why its path is not one of these.
+
 ## Wiring (wave 3: the graph is complete)
 
 `cmd/zettel`'s `buildGraph` builds every component and returns the

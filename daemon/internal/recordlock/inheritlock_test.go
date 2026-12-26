@@ -2,6 +2,7 @@ package recordlock
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -20,7 +21,7 @@ func holdInheritable(t *testing.T, path string) *Inheritable {
 
 func TestAnInheritableLockTakesOneHolderAtATime(t *testing.T) {
 	// Arrange: its directory does not exist yet.
-	path := filepath.Join(t.TempDir(), "locks", "checkout.lock")
+	path := filepath.Join(t.TempDir(), "checkout.lock")
 	first := holdInheritable(t, path)
 
 	// Act
@@ -106,7 +107,7 @@ func TestAnInheritableLockThatCannotBeOpenedIsAnError(t *testing.T) {
 		name string
 		path string
 	}{
-		{name: "its directory cannot be made", path: filepath.Join(file, "checkout.lock")},
+		{name: "its directory is a file", path: filepath.Join(file, "checkout.lock")},
 		{name: "a directory stands at its path", path: filepath.Dir(file)},
 	}
 	for _, tt := range tests {
@@ -120,5 +121,18 @@ func TestAnInheritableLockThatCannotBeOpenedIsAnError(t *testing.T) {
 				t.Fatalf("HoldInheritable() = %v, %v and TryHoldInheritable() = %v, %v; want errors", held, holdErr, tried, tryErr)
 			}
 		})
+	}
+}
+
+func TestAnInheritableLockMakesNoDirectory(t *testing.T) {
+	// Arrange.
+	dir := filepath.Join(t.TempDir(), "gone")
+
+	// Act.
+	held, err := TryHoldInheritable(filepath.Join(dir, "checkout.lock"))
+
+	// Assert.
+	if _, statErr := os.Stat(dir); held != nil || !errors.Is(err, os.ErrNotExist) || !errors.Is(statErr, os.ErrNotExist) {
+		t.Fatalf("TryHoldInheritable = (%v, %v), the directory %v; want a not-exist error and no directory", held, err, statErr)
 	}
 }

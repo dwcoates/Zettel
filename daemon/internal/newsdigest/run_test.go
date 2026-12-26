@@ -267,7 +267,7 @@ func TestARefreshWhileOneRunsInThisDaemonIsAlreadyRunning(t *testing.T) {
 func TestARefreshWhileAnotherDaemonHoldsTheLockIsAlreadyRunning(t *testing.T) {
 	// Arrange
 	w := newWorld(t)
-	held, ok, err := recordlock.Hold(w.lock)
+	held, ok, err := recordlock.HoldIn(w.lock)
 	if err != nil || !ok {
 		t.Fatalf("taking the lock: %v %v", ok, err)
 	}

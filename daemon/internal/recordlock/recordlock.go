@@ -51,7 +51,6 @@ import (
 	"io"
 	"math"
 	"os"
-	"path/filepath"
 	"sync"
 	"syscall"
 	"time"
@@ -299,23 +298,13 @@ func OpenExisting(path string) (*os.File, error) {
 	return openLockFile(path, 0)
 }
 
-// Hold takes the lock at PATH without blocking, for the length of some work,
-// creating its directory and file as needed. The bool is false when another
+// HoldIn takes the lock at PATH without blocking, for the length of some work,
+// creating the lock file but NEVER a directory. The bool is false when another
 // holder has it -- a legal answer the caller waits out or skips -- while an
-// error means the lock could not be TOLD about, which is never read as free.
-func Hold(path string) (*Record, bool, error) {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return nil, false, fmt.Errorf("creating the lock directory %s: %w", filepath.Dir(path), err)
-	}
-	return HoldIn(path)
-}
-
-// HoldIn is Hold for a lock that lives INSIDE a directory the caller does not
-// own the existence of: it creates the lock file but NEVER a directory. A
-// missing directory is an error wrapping os.ErrNotExist. A lock beside the
-// entries of a shared state root must not recreate that root: a daemon whose
-// root was deleted would otherwise put the path back and read its own
-// recreation as "replaced by another directory".
+// error means the lock could not be TOLD about, which is never read as free. A
+// missing directory is an error wrapping os.ErrNotExist: a lock beside the
+// entries of a shared state root must not recreate that root, so its caller
+// makes the directory itself (stateroot.MkdirBelow).
 func HoldIn(path string) (*Record, bool, error) {
 	rec, _, err := TryExclusive(path)
 	switch {

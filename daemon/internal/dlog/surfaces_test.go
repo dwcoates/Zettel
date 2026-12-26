@@ -2728,3 +2728,42 @@ func TestBindBeforePruneBindsAndUnbindsTheOneFunction(t *testing.T) {
 		})
 	}
 }
+
+func TestALogTargetUnderAVanishedStateRootIsRefusedAndRecordedOnce(t *testing.T) {
+	// Arrange: open surfaces whose state root is then removed. The run log is
+	// read through a descriptor taken before.
+	root := filepath.Join(t.TempDir(), "root")
+	runLogPath := filepath.Join(root, "logs", "daemon.run.log")
+	s, err := openSurfaces(runLogPath, LevelDebug, io.Discard)
+	if err != nil {
+		t.Fatalf("openSurfaces: %v", err)
+	}
+	bindTestWorkspaceIDs(s)
+	t.Cleanup(func() { s.Close() })
+	runLog, err := os.Open(runLogPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { runLog.Close() })
+	if err := os.RemoveAll(root); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+
+	// Act.
+	_, err = s.Workspace(dir)
+	s.WorkspaceOrCentral(dir)
+	s.WorkspaceOrCentral(dir)
+
+	// Assert.
+	if _, statErr := os.Stat(root); !errors.Is(err, os.ErrNotExist) || !os.IsNotExist(statErr) {
+		t.Fatalf("Workspace = %v and the root %v, want a not-exist error and no root", err, statErr)
+	}
+	records, err := io.ReadAll(runLog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Count(string(records), "daemon.dlog.central_fallback"); got != 1 {
+		t.Fatalf("central_fallback records = %d, want 1", got)
+	}
+}

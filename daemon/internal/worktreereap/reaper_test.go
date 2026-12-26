@@ -871,7 +871,7 @@ func TestASweepHeldByAnotherProcessIsSkippedAtInfo(t *testing.T) {
 	w := newWorld(t)
 	repo := w.addRepo("repo")
 	w.addTree(repo, tree{name: "landed"})
-	held, ok, err := recordlock.Hold(w.lockPath)
+	held, ok, err := recordlock.HoldIn(w.lockPath)
 	if err != nil || !ok {
 		t.Fatalf("taking the lock = (%v, %v)", ok, err)
 	}

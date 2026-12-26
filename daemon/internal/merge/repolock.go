@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 
 	"zettel/daemon/internal/recordlock"
+	"zettel/daemon/internal/stateroot"
 )
 
 // This file holds the merge queue's REPO-SCOPED KERNEL LOCK.
@@ -36,7 +37,11 @@ type repoLock = recordlock.Record
 // this daemon waits out — while an error means the lock could not be TOLD
 // about, which is never read as free.
 func acquireRepoLock(dir, repo string) (*repoLock, bool, error) {
-	lock, ok, err := recordlock.Hold(filepath.Join(dir, repoLockName(repo)))
+	// The locks' directory lies in the state root, which is never put back.
+	if err := stateroot.MkdirBelow(filepath.Dir(dir), dir, 0o755); err != nil {
+		return nil, false, fmt.Errorf("merge: make the repository locks' directory: %w", err)
+	}
+	lock, ok, err := recordlock.HoldIn(filepath.Join(dir, repoLockName(repo)))
 	if err != nil {
 		return nil, false, fmt.Errorf("merge: %w", err)
 	}
