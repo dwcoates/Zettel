@@ -64,10 +64,7 @@ The sidecar's shutdown defect that `test-reuse` reported on 2026-12-26 is fixed 
 ## Planned, not begun
 
 - Store and sidecar: compressed large frames, fewer index pages, the daemon's half of the
-  missed update after a cut watch, keep-alive offsets, one record for each pickup burst.
-  The last is free once the sidecar's four branches of 2026-12-26 have deployed: count
-  `tail-pickup` and `shell-run-claim` first, then build it if they are still many. Before that
-  deploy, each restart of the sidecar wrote about 1,400 `shell-run-claim`.
+  missed update after a cut watch, keep-alive offsets.
 - Daemon and prompts: the topbar's reads at a start (only if `daemon.cmd.start_steps` says
   they cost), the queue tabs' memory (measured again first), the retry edges left, the walk
   after each merge, and whatever the state database's own timings name.
@@ -89,8 +86,11 @@ The sidecar's shutdown defect that `test-reuse` reported on 2026-12-26 is fixed 
 Read from the metrics store for the night of 2026-12-25, 00:30 to 09:30, with no tool running.
 Zettel's own processes used 0.17 to 0.22 cores and 0.06 to 0.08 W, rising through the night.
 
-- The sidecar was the largest: 0.053 cores and 41 mW. Its move to kernel events landed on
-  2026-12-26 at 04:34 and should leave under 0.001 cores. Measure it once it has deployed.
+- The sidecar was the largest: 0.053 cores and 41 mW. Its move to kernel events deployed on
+  2026-12-26 at 04:54 and should leave under 0.001 cores. In its first two minutes it used
+  0.09, against 0.04 for the build before, while it read 72 MB of transcripts again. Judge it
+  from an hour after the start. Four scans took 0.5 s each on average: if a settled scan costs
+  that much, one every 30 s is 0.017 cores, and the goal of 20 ms a scan is not met.
 - Four idle sessions each rose from about 0 to 0.034 cores in 18 hours and gained 5 MB an
   hour. The event-loop sampler adds a listener every 500 ms and removes none. That explains
   the memory, and 0.008 of the 0.034 cores. `shim-idle-leaks` landed on 2026-12-26 at about
