@@ -551,9 +551,10 @@ test_old_entries_go_and_used_ones_stay() {
   month_ago="$(( $(date +%s) - 30 * 86400 ))"
   month_ago="$(date -r "$month_ago" +%Y%m%d%H%M 2>/dev/null || date -d "@$month_ago" +%Y%m%d%H%M)"
   printf 'old' >"$module/kept/old"
-  find "$module/kept" -type f -exec touch -t "$month_ago" {} +
+  mkdir "$module/kept/old-directory"; printf 'old' >"$module/kept/old-directory/old"
+  find "$module/kept" -mindepth 1 -exec touch -t "$month_ago" {} +
   run_kept "$module"
-  if [ "$RC" -eq 0 ] && compiled_and_kept "$OUT" 0 3 && [ ! -e "$module/kept/old" ] && [ "$(count_files "$module/kept")" -eq 3 ]; then
+  if [ "$RC" -eq 0 ] && compiled_and_kept "$OUT" 0 3 && [ ! -e "$module/kept/old" ] && [ ! -e "$module/kept/old-directory" ] && [ "$(count_files "$module/kept")" -eq 3 ]; then
     run_kept "$module"
     if [ "$RC" -eq 0 ] && compiled_and_kept "$OUT" 0 3; then
       pass "an entry unused for a month goes, and one the run uses stays, however old"

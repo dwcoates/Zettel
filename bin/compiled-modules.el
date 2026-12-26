@@ -102,7 +102,8 @@ Deletes what no run used for as long as the cache keeps a key."
       (dolist (file (directory-files kept t "\\`[^.]" t))
         (let ((attributes (file-attributes file)))
           (when (and attributes (< (float-time (file-attribute-modification-time attributes)) oldest))
-            (delete-file file))))))
+            ;; A directory is another branch's: this gate makes none here.
+            (if (eq t (file-attribute-type attributes)) (delete-directory file t) (delete-file file)))))))
   answer)
 
 (defun zettel-compiled-modules-compile ()
