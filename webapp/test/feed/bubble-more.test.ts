@@ -9,7 +9,7 @@
  * overflow, or a box that is not one of the two speaker bubbles), plus the
  * ResizeObserver wiring that keeps it in step on draw and re-wrap.
  */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   BUBBLE_MORE_ATTRIBUTE,
   BUBBLE_MORE_ELLIPSIS,
@@ -23,7 +23,9 @@ import {
   bubbleBodyOf,
   installHasMore,
   overflowsCap,
+  refreshAllHasMore,
   refreshHasMore,
+  reportHasMore,
   shouldShowMore,
   standsFull,
 } from "../../src/feed/bubble-more.js";
@@ -35,7 +37,7 @@ import { BUBBLE_SCROLL_CLASS, bubbleBox as sharedBubbleBox } from "../../src/fee
 import { EXPANDED_CLASS } from "../../src/expand.js";
 import { stopTicking } from "../../src/feed/ticking.js";
 import { COLLAPSED_FIT_CLASS, COLLAPSED_WIDTH_PROPERTY, collapsedWidthOf } from "../../src/feed/collapsed-width.js";
-import { fireResize } from "../resize-observer.js";
+import { fireBegun, fireResize } from "../resize-observer.js";
 import { ELLIPSIS_TRIM_PROPERTY, ELLIPSIS_TRIM_SLACK } from "../../src/feed/ellipsis-trim.js";
 import { plainProse } from "../prose.js";
 
@@ -471,9 +473,21 @@ describe("refreshHasMore: a clamp's ellipsis follows a word character", () => {
 });
 
 describe("installHasMore: a box that writes an ellipsis follows its text", () => {
-  /** Let the MutationObserver watching the box deliver. */
-  async function flushMutations(): Promise<void> {
+  beforeEach(layOutClamps);
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /** The frame that draws SEEN's box for the first time, which measures it. */
+  function firstFrame(seen: HTMLElement[]): void {
+    fireBegun();
+    seen.length = 0;
+  }
+
+  /** Let the MutationObserver watching the box deliver, then the frame's resize step. */
+  async function nextFrame(): Promise<void> {
     await Promise.resolve();
+    fireBegun();
   }
 
   it("re-measures a title whose text changed in place", async () => {
@@ -481,11 +495,12 @@ describe("installHasMore: a box that writes an ellipsis follows its text", () =>
     const title = titleUnder("tool-fold", false);
     title.textContent = "hello";
     const seen: HTMLElement[] = [];
-    installHasMore(title, (b) => seen.push(b));
+    installHasMore(title, { beforeMeasure: (b) => seen.push(b) });
+    firstFrame(seen);
 
     // Act
     (title.firstChild as Text).data = CLAMP_TEXT;
-    await flushMutations();
+    await nextFrame();
 
     // Assert
     expect(seen).toEqual([title]);
@@ -496,11 +511,12 @@ describe("installHasMore: a box that writes an ellipsis follows its text", () =>
     const scroll = clampedBox(BUBBLE_MORE_ELLIPSIS, 3);
     const body = ellipsisBody(scroll);
     const seen: HTMLElement[] = [];
-    installHasMore(scroll, (b) => seen.push(b), bubbleBodyOf);
+    installHasMore(scroll, { beforeMeasure: (b) => seen.push(b), content: bubbleBodyOf });
+    firstFrame(seen);
 
     // Act
     (body.firstChild as Text).data = "hello world, and";
-    await flushMutations();
+    await nextFrame();
 
     // Assert
     expect(seen).toEqual([scroll]);
@@ -508,13 +524,12 @@ describe("installHasMore: a box that writes an ellipsis follows its text", () =>
 
   /** An ellipsis bubble measured with "hello world a" on its line and more text past it, and what re-measures it. */
   function measuredBubble(): { scroll: HTMLElement; text: Text; seen: HTMLElement[] } {
-    layOutClamps();
     const scroll = clampedBox(BUBBLE_MORE_ELLIPSIS, 3);
     const body = ellipsisBody(scroll);
     body.textContent = PAST_LINE;
-    refreshHasMore(scroll);
     const seen: HTMLElement[] = [];
-    installHasMore(scroll, (b) => seen.push(b), bubbleBodyOf);
+    installHasMore(scroll, { beforeMeasure: (b) => seen.push(b), content: bubbleBodyOf });
+    firstFrame(seen);
     return { scroll, text: body.firstChild as Text, seen };
   }
 
@@ -524,9 +539,9 @@ describe("installHasMore: a box that writes an ellipsis follows its text", () =>
 
     // Act
     text.data = `${PAST_LINE} and more of it`;
-    await flushMutations();
+    await nextFrame();
 
-    // Assert
+    // Assert: A SAVING AND NOT A LOOK, so nothing drawn would say it was lost.
     expect(seen).toEqual([]);
   });
 
@@ -536,7 +551,7 @@ describe("installHasMore: a box that writes an ellipsis follows its text", () =>
 
     // Act
     text.data = PAST_LINE.replace("world", "there");
-    await flushMutations();
+    await nextFrame();
 
     // Assert
     expect(seen).toEqual([scroll]);
@@ -549,7 +564,7 @@ describe("installHasMore: a box that writes an ellipsis follows its text", () =>
 
     // Act
     text.data = `${PAST_LINE} and more of it`;
-    await flushMutations();
+    await nextFrame();
 
     // Assert
     expect(seen).toEqual([scroll]);
@@ -564,7 +579,27 @@ describe("installHasMore: a box that writes an ellipsis follows its text", () =>
 
     // Act
     text.data = `${PAST_LINE} and more of it`;
-    await flushMutations();
+    await nextFrame();
+
+    // Assert
+    expect(seen).toEqual([scroll]);
+  });
+
+  it("measures an ellipsis bubble again when the pass that read its line failed after it", async () => {
+    // Arrange -- the column's size is read last, once the line is remembered.
+    const { scroll, text, seen } = measuredBubble();
+    const column = document.createElement("div");
+    column.append(scroll.parentElement as HTMLElement);
+    // Its own method: a spy here would be the one every element shares (`layOutClamps`).
+    column.getBoundingClientRect = () => {
+      throw new Error("size refused");
+    };
+    expect(() => refreshHasMore(scroll)).toThrow("size refused");
+    document.createElement("div").append(scroll.parentElement as HTMLElement);
+
+    // Act
+    text.data = `${PAST_LINE} and more of it`;
+    await nextFrame();
 
     // Assert
     expect(seen).toEqual([scroll]);
@@ -578,11 +613,12 @@ describe("installHasMore: a box that writes an ellipsis follows its text", () =>
     corner.textContent = "5s ago";
     scroll.prepend(corner);
     const seen: HTMLElement[] = [];
-    installHasMore(scroll, (b) => seen.push(b), bubbleBodyOf);
+    installHasMore(scroll, { beforeMeasure: (b) => seen.push(b), content: bubbleBodyOf });
+    firstFrame(seen);
 
     // Act
     (corner.firstChild as Text).data = "6s ago";
-    await flushMutations();
+    await nextFrame();
 
     // Assert
     expect(seen).toEqual([]);
@@ -593,11 +629,12 @@ describe("installHasMore: a box that writes an ellipsis follows its text", () =>
     const scroll = clampedBox(BUBBLE_MORE_ELLIPSIS, 3);
     const body = ellipsisBody(scroll);
     const seen: HTMLElement[] = [];
-    installHasMore(scroll, (b) => seen.push(b), bubbleBodyOf);
+    installHasMore(scroll, { beforeMeasure: (b) => seen.push(b), content: bubbleBodyOf });
+    firstFrame(seen);
 
     // Act
     body.replaceWith(body.cloneNode(true));
-    await flushMutations();
+    await nextFrame();
 
     // Assert
     expect(seen).toEqual([scroll]);
@@ -608,11 +645,12 @@ describe("installHasMore: a box that writes an ellipsis follows its text", () =>
     const scroll = clampedBox(BUBBLE_MORE_FADE, 3);
     const body = ellipsisBody(scroll);
     const seen: HTMLElement[] = [];
-    installHasMore(scroll, (b) => seen.push(b), bubbleBodyOf);
+    installHasMore(scroll, { beforeMeasure: (b) => seen.push(b), content: bubbleBodyOf });
+    firstFrame(seen);
 
     // Act
     (body.firstChild as Text).data = "more words streamed in";
-    await flushMutations();
+    await nextFrame();
 
     // Assert
     expect(seen).toEqual([]);
@@ -778,7 +816,7 @@ describe("installHasMore: the body is followed, not captured", () => {
     const box = document.createElement("div");
     box.append(document.createElement("div"));
     const seen: HTMLElement[] = [];
-    installHasMore(box, (b) => seen.push(b));
+    installHasMore(box, { beforeMeasure: (b) => seen.push(b) });
     const next = document.createElement("div");
     box.replaceChildren(next);
     await flushMutations();
@@ -794,7 +832,7 @@ describe("installHasMore: the body is followed, not captured", () => {
     const box = document.createElement("div");
     const old = document.createElement("div");
     box.append(old);
-    installHasMore(box, () => undefined);
+    installHasMore(box);
     box.replaceChildren(document.createElement("div"));
     await flushMutations();
     // Act + Assert
@@ -802,12 +840,12 @@ describe("installHasMore: the body is followed, not captured", () => {
   });
 });
 
-describe("installHasMore: a caller's refresh", () => {
-  it("runs the refresh the caller hands it on a resize", () => {
+describe("installHasMore: a caller's check", () => {
+  it("runs before each measurement of its box", () => {
     // Arrange
     const box = document.createElement("div");
     const seen: HTMLElement[] = [];
-    installHasMore(box, (b) => seen.push(b));
+    installHasMore(box, { beforeMeasure: (b) => seen.push(b) });
 
     // Act
     fireResize(box);
@@ -897,5 +935,247 @@ describe("refreshHasMore: a collapsed bubble's width follows the text it shows",
       true,
       false,
     ]);
+  });
+});
+
+describe("refreshAllHasMore: one pass over many boxes", () => {
+  it("reads every box before it writes to any", () => {
+    // Arrange -- each read of a box's cap notes the box, and whether any box wears its signal yet.
+    const boxes = [bubbleBox({ lines: CAP_LINES + 5 }), bubbleBox({ lines: CAP_LINES + 5 })];
+    const reads: { box: HTMLElement; signalled: boolean }[] = [];
+    for (const box of boxes) {
+      const hides = Object.getOwnPropertyDescriptor(box, "clientHeight")?.value as number;
+      Object.defineProperty(box, "clientHeight", {
+        configurable: true,
+        get: () => {
+          reads.push({ box, signalled: boxes.some((b) => b.classList.contains(HAS_MORE_CLASS)) });
+          return hides;
+        },
+      });
+    }
+
+    // Act
+    refreshAllHasMore(boxes);
+
+    // Assert -- every box is read before any is signalled, and again after, for how it stands.
+    const before = reads.filter((read) => !read.signalled);
+    expect(new Set(before.map((read) => read.box))).toEqual(new Set(boxes));
+    expect(new Set(reads.slice(before.length).map((read) => read.box))).toEqual(new Set(boxes));
+    expect(reads.slice(0, before.length)).toEqual(before);
+    expect(boxes.every((b) => b.classList.contains(HAS_MORE_CLASS))).toBe(true);
+  });
+
+  it("measures the others when one box cannot be, and fails with its cause", () => {
+    // Arrange
+    captureLogRecords();
+    const broken = bubbleBox({ lines: 1 });
+    broken.replaceChildren();
+    const sound = bubbleBox({ lines: CAP_LINES + 5 });
+
+    // Act / Assert
+    expect(() => refreshAllHasMore([broken, sound])).toThrow(/^has-more unmeasurable/);
+    expect(sound.classList.contains(HAS_MORE_CLASS)).toBe(true);
+  });
+
+  it("fails with every cause when several boxes cannot be measured", () => {
+    // Arrange
+    captureLogRecords();
+    const broken = [bubbleBox({ lines: 1 }), bubbleBox({ lines: 1 })];
+    for (const box of broken) box.replaceChildren();
+
+    // Act
+    const refresh = (): void => refreshAllHasMore(broken);
+
+    // Assert
+    expect(refresh).toThrow(AggregateError);
+    expect(refresh).toThrow("has-more: 2 boxes cannot be measured");
+  });
+
+  it("takes a stale signal off a box it does not serve", () => {
+    // Arrange
+    const section = document.createElement("div");
+    section.className = HAS_MORE_CLASS;
+
+    // Act
+    refreshAllHasMore([section]);
+
+    // Assert
+    expect(section.classList.contains(HAS_MORE_CLASS)).toBe(false);
+  });
+});
+
+describe("the page's one follower: a box that stands as measured is not measured again", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.body.replaceChildren();
+  });
+
+  /** A bubble in a column of the document, its box drawn once; answers what measures it from then on. */
+  function drawnOnce(): { scroll: HTMLElement; body: HTMLElement; column: HTMLElement; seen: HTMLElement[] } {
+    const scroll = clampedBox(BUBBLE_MORE_FADE, 3);
+    const body = bubbleBodyOf(scroll) as HTMLElement;
+    const column = document.createElement("div");
+    column.append(scroll.parentElement as HTMLElement);
+    document.body.append(column);
+    const seen: HTMLElement[] = [];
+    installHasMore(scroll, { beforeMeasure: (b) => seen.push(b), content: bubbleBodyOf });
+    fireBegun();
+    seen.length = 0;
+    return { scroll, body, column, seen };
+  }
+
+  /** EL's box, from now on, WIDTH px wide. */
+  function widen(el: HTMLElement, width: number): void {
+    vi.spyOn(el, "getBoundingClientRect").mockReturnValue({ width, height: 0 } as DOMRect);
+  }
+
+  it("measures every box of a frame in one pass, once each though its body is reported too", () => {
+    // Arrange
+    const seen: HTMLElement[] = [];
+    const boxes = [clampedBox(BUBBLE_MORE_FADE, 3), clampedBox(BUBBLE_MORE_FADE, 3)];
+    for (const box of boxes) installHasMore(box, { beforeMeasure: (b) => seen.push(b), content: bubbleBodyOf });
+
+    // Act
+    fireBegun();
+
+    // Assert
+    expect(seen).toEqual(boxes);
+  });
+
+  it("measures the frame's other boxes when one box's check fails, and fails with its cause", () => {
+    // Arrange
+    const refused = clampedBox(BUBBLE_MORE_FADE, 3);
+    const sound = bubbleBox({ lines: CAP_LINES + 5 });
+    const refuse = (): void => {
+      throw new Error("check refused");
+    };
+    installHasMore(refused, { beforeMeasure: refuse, content: bubbleBodyOf });
+    installHasMore(sound, { content: bubbleBodyOf });
+
+    // Act / Assert
+    expect(fireBegun).toThrow("check refused");
+    expect(sound.classList.contains(HAS_MORE_CLASS)).toBe(true);
+  });
+
+  it("leaves a box reported again as it stood", () => {
+    // Arrange -- the fit itself resizes the box, and so reports it.
+    const { scroll, seen } = drawnOnce();
+
+    // Act
+    fireResize(scroll);
+
+    // Assert
+    expect(seen).toEqual([]);
+  });
+
+  it.each([
+    ["the box's width", ({ scroll }: ReturnType<typeof drawnOnce>) => widen(scroll, 300)],
+    ["the body's width", ({ body }: ReturnType<typeof drawnOnce>) => widen(body, 300)],
+    ["the column's width", ({ column }: ReturnType<typeof drawnOnce>) => widen(column, 300)],
+    ["the fold", ({ scroll }: ReturnType<typeof drawnOnce>) => scroll.classList.add(EXPANDED_CLASS)],
+    [
+      "the lines the body holds",
+      ({ body }: ReturnType<typeof drawnOnce>) => Object.defineProperty(body, "scrollHeight", { configurable: true, value: 900 }),
+    ],
+    ["the cap", ({ scroll }: ReturnType<typeof drawnOnce>) => Object.defineProperty(scroll, "clientHeight", { configurable: true, value: 90 })],
+  ])("measures a box again once %s has moved", (_label, move) => {
+    // Arrange
+    const drawn = drawnOnce();
+    move(drawn);
+
+    // Act
+    fireResize(drawn.scroll);
+
+    // Assert
+    expect(drawn.seen).toEqual([drawn.scroll]);
+  });
+
+  it("notes how a box stands when its toggle measures it, so the resize that follows does not again", () => {
+    // Arrange
+    const { scroll, seen } = drawnOnce();
+    scroll.classList.add(EXPANDED_CLASS);
+    widen(scroll, 300);
+
+    // Act
+    refreshHasMore(scroll);
+    fireResize(scroll);
+
+    // Assert
+    expect(seen).toEqual([]);
+  });
+
+  it("measures a box again after a pass it failed in", () => {
+    // Arrange
+    captureLogRecords();
+    const { scroll, body, seen } = drawnOnce();
+    body.remove();
+    expect(() => refreshHasMore(scroll)).toThrow(/unmeasurable/);
+    scroll.append(body);
+
+    // Act
+    fireResize(scroll);
+
+    // Assert
+    expect(seen).toEqual([scroll]);
+  });
+
+  it("asks for a box's report when told to, and measures it only if it moved", () => {
+    // Arrange
+    const { scroll, column, seen } = drawnOnce();
+    reportHasMore(scroll);
+    fireBegun();
+    const still = [...seen];
+    widen(column, 300);
+
+    // Act
+    reportHasMore(scroll);
+    fireBegun();
+
+    // Assert
+    expect([still, seen]).toEqual([[], [scroll]]);
+  });
+
+  it("asks nothing for a box it does not follow", () => {
+    // Arrange
+    const box = clampedBox(BUBBLE_MORE_FADE, 3);
+
+    // Act
+    reportHasMore(box);
+
+    // Assert
+    expect(() => fireResize(box)).toThrow(/no ResizeObserver/);
+  });
+
+  it("asks nothing on a page with no observer", () => {
+    // Arrange
+    const box = document.implementation.createHTMLDocument("no-view").createElement("div");
+
+    // Act / Assert
+    expect(() => {
+      installHasMore(box);
+      reportHasMore(box);
+    }).not.toThrow();
+  });
+
+  it("keeps a body its first box lets go after a second has taken it", async () => {
+    // Arrange -- a redraw keeps the scrolled box and hands it the new box's body.
+    const { scroll: kept, seen } = drawnOnce();
+    const fresh = clampedBox(BUBBLE_MORE_FADE, 3);
+    installHasMore(fresh, { content: bubbleBodyOf });
+    fireBegun();
+    const body = bubbleBodyOf(fresh) as HTMLElement;
+
+    // Act -- the kept box's observer hears first, then the box that lost its
+    // body, which the redraw then discards (keep-scroll.ts).
+    kept.replaceChildren(body);
+    await Promise.resolve();
+    stopTicking(fresh);
+    fireBegun();
+    seen.length = 0;
+    widen(body, 300);
+    fireResize(body);
+
+    // Assert
+    expect(seen).toEqual([kept]);
   });
 });

@@ -39,23 +39,31 @@ interface Read {
   position: number;
 }
 
-/** Start a fresh page under the real pause, shown; the presence rides on `window.presence`. */
-async function freshPage(page: Page, css: string, script: string): Promise<void> {
+/**
+ * Start a fresh page under the real pause, shown; the presence rides on
+ * `window.presence`. SKIP says when a hidden page's body is skipped: "at once"
+ * is a page that keeps no layers, "later" one that does, whose wait outlasts
+ * every scenario.
+ */
+async function freshPage(page: Page, css: string, script: string, skip: "at once" | "later" = "at once"): Promise<void> {
   await page.setContent(`<!doctype html><html><head></head><body></body></html>`);
   await page.addStyleTag({ content: css });
   await page.addScriptTag({ content: script });
-  await page.evaluate(() => {
+  await page.evaluate((skip) => {
     type Api = {
       createPresence: (doc: Document, embedded: boolean) => { setShown(shown: boolean): void };
-      liveUnshownAnimationsEnv: (doc: Document, presence: unknown) => unknown;
+      createKeptLayers: () => { set(kept: boolean): void };
+      liveUnshownAnimationsEnv: (doc: Document, presence: unknown, layers: unknown) => unknown;
       pauseAnimationsWhileUnshown: (env: unknown) => () => void;
     };
     const api = (window as unknown as { UnshownAnimations: Api }).UnshownAnimations;
     const presence = api.createPresence(document, true);
     presence.setShown(true);
-    api.pauseAnimationsWhileUnshown(api.liveUnshownAnimationsEnv(document, presence));
+    const layers = api.createKeptLayers();
+    layers.set(skip === "later");
+    api.pauseAnimationsWhileUnshown(api.liveUnshownAnimationsEnv(document, presence, layers));
     (window as unknown as { presence: unknown }).presence = presence;
-  });
+  }, skip);
 }
 
 /** Add an element of CLS (with STYLE) to the page; answers its id. */
@@ -171,6 +179,8 @@ describe("pausing a page the webhost does not show, in WebKit", () => {
   let madeResumed: Resumed;
   let oneShot: Read & { opacity: string };
   let footerWord: Read;
+  let soonResumed: Resumed & { skipped: boolean };
+  let soonOneShot: Read & { opacity: string };
   let pseudoResumed: Resumed;
 
   beforeAll(async () => {
@@ -202,6 +212,26 @@ describe("pausing a page the webhost does not show, in WebKit", () => {
     const lateResume = await resumedLoop(page, css, script, (p) => setShown(p, false), (p) => setShown(p, true, LATE_MS));
     const blinked = await resumedLoop(page, css, script, (p) => blink(p, LATE_MS), async () => undefined);
     late = { latePause, lateResume, blinked };
+
+    // The same, on a page shown again before its body was skipped.
+    await freshPage(page, css, script, "later");
+    id = await add(page, "test-loop");
+    await wait(page, 50);
+    const soonBefore = await read(page, id);
+    await setShown(page, false);
+    await wait(page, 400);
+    const skipped = await page.evaluate(() => document.documentElement.hasAttribute("data-page-skipped"));
+    await setShown(page, true);
+    const soonAfter = await read(page, id);
+    soonResumed = { after: soonAfter, expected: soonBefore.position + (soonAfter.now - soonBefore.now), skipped };
+
+    // A one-shot made on such a page, ended while hidden.
+    await freshPage(page, css, script, "later");
+    await setShown(page, false);
+    id = await add(page, "test-once");
+    await wait(page, 500);
+    await setShown(page, true);
+    soonOneShot = await read(page, id);
 
     // A loop made while hidden, shown again.
     await freshPage(page, css, script);
@@ -264,6 +294,15 @@ describe("pausing a page the webhost does not show, in WebKit", () => {
   ] as const)("resumes a loop where it would have been though %s", (_, how) => {
     const { after, expected } = late[how];
     expect([after.playState, near(after.position, expected)]).toEqual(["running", true]);
+  });
+
+  it("resumes a loop where it would have been on a page whose body was not skipped yet", () => {
+    expect(soonResumed.skipped).toBe(false);
+    expect([soonResumed.after.playState, near(soonResumed.after.position, soonResumed.expected)]).toEqual(["running", true]);
+  });
+
+  it("leaves a one-shot ended, at its last frame, on a page whose body was not skipped yet", () => {
+    expect([soonOneShot.playState, soonOneShot.opacity]).toEqual(["finished", "1"]);
   });
 
   it("resumes a loop made while hidden where it would have been", () => {

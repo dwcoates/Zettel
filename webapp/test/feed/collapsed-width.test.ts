@@ -12,12 +12,13 @@ import {
   COLLAPSED_WIDTH_FITTED,
   COLLAPSED_WIDTH_PROPERTY,
   COLLAPSED_WIDTH_UNMEASURABLE,
-  applyCollapsedWidth,
   clearCollapsedWidth,
   collapsedWidth,
   collapsedWidthOf,
   domCollapsedGeometry,
   followContainingWidth,
+  measureCollapsedWidth,
+  wearCollapsedWidth,
   type CollapsedGeometry,
   type FloatRect,
   type LineRect,
@@ -94,7 +95,23 @@ function boxWithBody(): { box: HTMLElement; body: HTMLElement } {
   return { box, body };
 }
 
-describe("applyCollapsedWidth: the box takes the fit", () => {
+/** Fit BOX as a pass over it alone does: measured, then worn. */
+function applyCollapsedWidth(...measured: Parameters<typeof measureCollapsedWidth>): void {
+  wearCollapsedWidth(measured[0], measureCollapsedWidth(...measured));
+}
+
+describe("a collapsed box's fit, measured and worn", () => {
+  it("wears nothing while it is only measured", () => {
+    // Arrange
+    const { box, body } = boxWithBody();
+
+    // Act
+    const width = measureCollapsedWidth(box, body, false, "", geometry());
+
+    // Assert
+    expect([width, collapsedWidthOf(box), box.classList.contains(COLLAPSED_FIT_CLASS)]).toEqual([160, "", false]);
+  });
+
   it("states the fitted width and wears the fit class", () => {
     // Arrange
     const { box, body } = boxWithBody();
@@ -308,6 +325,36 @@ describe("domCollapsedGeometry.visibleLines: the fragments the box shows", () =>
 
     // Assert
     expect(lines.map((l) => l.right)).toEqual([50, 64]);
+  });
+
+  /** A second paragraph of BODY at TOP, HEIGHT px tall; answers whether its text was read. */
+  function secondParagraph(body: HTMLElement, top: number, height: number, display = "block"): () => boolean {
+    const p = document.createElement("p");
+    p.style.display = display;
+    p.append("hidden words");
+    body.append(p);
+    vi.spyOn(p, "getBoundingClientRect").mockReturnValue({ top, height } as DOMRect);
+    const read = vi.spyOn(p.firstChild as Text, "nodeType", "get");
+    return () => read.mock.calls.length > 0;
+  }
+
+  it.each([
+    ["reads nothing of a block that begins at the clip edge", 20, 40, "block", false],
+    ["reads a block that begins above it", 19, 40, "block", true],
+    ["reads a block with no box of its own, which says nothing of where it is", 20, 0, "block", true],
+    ["reads an inline element past it, whose block began above", 20, 40, "inline", true],
+  ] as const)("%s", (_label, top, height, display, want) => {
+    // Arrange -- the box shows 20px.
+    const { box, body } = laidBody(rects({ right: 50, top: 0 }), rects());
+    clip(box, 0, 20);
+    clip(body, 0, 400);
+    const read = secondParagraph(body, top, height, display);
+
+    // Act
+    const lines = domCollapsedGeometry.visibleLines(box, body);
+
+    // Assert
+    expect([read(), lines.map((l) => l.right)]).toEqual([want, [50]]);
   });
 
   it("counts a block image's own box, which holds no text", () => {

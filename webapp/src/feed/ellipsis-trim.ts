@@ -26,7 +26,7 @@
  * "hello world…" was asked for (measured in WebKit, 2026-12-22). The narrowed
  * box ends just past the kept word, so no word is split by it.
  *
- * The measurer is bubble-more.ts's `refreshHasMore`, which already runs at
+ * The measurer is bubble-more.ts's `refreshAllHasMore`, which already runs at
  * every moment a clamp's overflow can change, so the trim is cleared and
  * remeasured at exactly those moments, and a clamp that does not overflow (or
  * whose fold is open) wears no trim at all.
@@ -195,25 +195,37 @@ export function clearEllipsisTrim(clamp: HTMLElement): void {
   clamp.removeAttribute(ELLIPSIS_TRIMMED_ATTRIBUTE);
 }
 
+/** What one reading of a clamp's untrimmed line answers. */
+export interface MeasuredLine {
+  /** The trim, px, the clamp needs so its `…` follows a word character; 0 for none. */
+  readonly trim: number;
+  /** How many of the clamp's characters its first line runs to; 0 when it shows none. */
+  readonly shown: number;
+}
+
 /**
- * Trim CLAMP, an untrimmed (`clearEllipsisTrim`) collapsed clamp whose text
- * overflows its line, so its `…` follows a word character. Answers how many of
- * the clamp's characters its first line runs to (0 when it shows none), which
- * is read off the untrimmed line.
+ * Measure the line of CLAMP: an untrimmed (`clearEllipsisTrim`) collapsed clamp
+ * whose text overflows its line. It only reads, so a pass over many clamps
+ * measures them all on one layout (bubble-more.ts).
  */
-export function applyEllipsisTrim(clamp: HTMLElement, geometry: ClampGeometry = domClampGeometry): number {
+export function measureEllipsisTrim(clamp: HTMLElement, geometry: ClampGeometry = domClampGeometry): MeasuredLine {
   const chars = geometry.chars(clamp);
   // The last character on the first line, found as the cut is: by doubling and
   // halving, never by walking the line. A clamp with no laid-out character
   // shows none, and nothing else of it is measured.
   const last = lastFitting(chars, () => true);
-  if (last === null) return 0;
-  const trim = ellipsisTrim(chars, geometry.contentRight(clamp), geometry.ellipsisWidth(clamp));
-  if (trim > 0) {
-    clamp.style.setProperty(ELLIPSIS_TRIM_PROPERTY, `${trim}px`);
-    clamp.setAttribute(ELLIPSIS_TRIMMED_ATTRIBUTE, "");
-  }
-  return chars.end(last.index);
+  if (last === null) return { trim: 0, shown: 0 };
+  return {
+    trim: ellipsisTrim(chars, geometry.contentRight(clamp), geometry.ellipsisWidth(clamp)),
+    shown: chars.end(last.index),
+  };
+}
+
+/** Give CLAMP the trim measured for it (`measureEllipsisTrim`); 0 leaves it untrimmed. */
+export function wearEllipsisTrim(clamp: HTMLElement, trim: number): void {
+  if (trim <= 0) return;
+  clamp.style.setProperty(ELLIPSIS_TRIM_PROPERTY, `${trim}px`);
+  clamp.setAttribute(ELLIPSIS_TRIMMED_ATTRIBUTE, "");
 }
 
 /** Record that CLAMP cannot be measured, and fail: a laid-out clamp always can be. */

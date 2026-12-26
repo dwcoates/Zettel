@@ -12,7 +12,6 @@ import {
   ELLIPSIS_TRIM_SLACK,
   ELLIPSIS_TRIM_UNMEASURABLE,
   RECT_SNAP,
-  applyEllipsisTrim,
   clearEllipsisTrim,
   domClampGeometry,
   ellipsisTrim,
@@ -20,6 +19,8 @@ import {
   type CharPlace,
   type ClampChars,
   type ClampGeometry,
+  measureEllipsisTrim,
+  wearEllipsisTrim,
 } from "../../src/feed/ellipsis-trim.js";
 import { captureLogRecords, forwardedRecord } from "../log-capture.js";
 
@@ -277,7 +278,25 @@ function geometry(chars: ClampChars, right: number): ClampGeometry {
   return { chars: () => chars, contentRight: () => right, ellipsisWidth: () => ELLIPSIS_PX };
 }
 
-describe("applyEllipsisTrim and clearEllipsisTrim: the clamp's property", () => {
+/** Trim CLAMP as a pass over it alone does, measured, then worn; answers how much of its text its line shows. */
+function applyEllipsisTrim(clamp: HTMLElement, laidOut: ClampGeometry): number {
+  const { trim, shown } = measureEllipsisTrim(clamp, laidOut);
+  wearEllipsisTrim(clamp, trim);
+  return shown;
+}
+
+describe("a clamp's trim, measured, worn and cleared", () => {
+  it("wears nothing while it is only measured", () => {
+    // Arrange
+    const clamp = document.createElement("div");
+
+    // Act
+    const { trim } = measureEllipsisTrim(clamp, geometry(laid("hello world and"), 130));
+
+    // Assert
+    expect([trim, clamp.hasAttribute(ELLIPSIS_TRIMMED_ATTRIBUTE)]).toEqual([10 - ELLIPSIS_TRIM_SLACK, false]);
+  });
+
   it("sets the trim on a clamp whose cut follows a space", () => {
     // Arrange
     const clamp = document.createElement("div");

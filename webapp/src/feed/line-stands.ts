@@ -5,7 +5,7 @@
  * A box collapsed to one line (a thinking bubble, an interim response, a tool
  * card's title) ends it in `…`, and placing the `…` and fitting the box to the
  * line means laying the box out without them and reading the line back a
- * character at a time (bubble-more.ts, `refreshHasMore`). A thinking bubble's
+ * character at a time (bubble-more.ts, `refreshAllHasMore`). A thinking bubble's
  * line is full after its first few words, and every later push of the text
  * paid for that measuring again to arrive at the same line: two thirds of what
  * a push cost (WebKit, 2026-12-24: 4.1 of 6.1 ms).
@@ -49,7 +49,7 @@ interface RememberedLine {
 
 const remembered = new WeakMap<HTMLElement, RememberedLine>();
 
-/** How many changes of a collapsed line's box were measured, and how many left the line standing. */
+/** How many changes of a collapsed line's box asked for a measurement, which those of one frame share, and how many left the line standing. */
 export interface LineTally {
   measured: number;
   stood: number;

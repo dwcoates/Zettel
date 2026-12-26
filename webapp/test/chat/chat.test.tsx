@@ -17,6 +17,8 @@ import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace
 import { mountChat, pathSwapped, pendingQuestionOf, shownPathOf, SIGHTING_BATCH_MS, type ChatHandle } from "../../src/chat/chat.js";
 import { HIGHLIGHT_CLASS, QUOTE_MARK_CLASS } from "../../src/chat/chat-view.js";
 import { CONVERSATION_DRAWN_ATTRIBUTE } from "../../src/feed/conversation-drawn.js";
+import { pagePresence } from "../../src/presence.js";
+import { fireIntersection } from "../intersection-observer.js";
 import { spyLog } from "../log-spy.js";
 import { createZettelClient } from "../../src/rpc/client.js";
 import { testAppContext } from "../rpc/app-context.js";
@@ -99,8 +101,6 @@ function daemon() {
 let host: HTMLElement;
 let scroll: HTMLElement;
 let handle: ChatHandle | null;
-let seenCallback: ((el: Element) => void) | null;
-let observed: Element[];
 
 beforeEach(() => {
   scroll = document.createElement("div");
@@ -108,17 +108,17 @@ beforeEach(() => {
   scroll.append(host);
   document.body.append(scroll);
   handle = null;
-  seenCallback = null;
-  observed = [];
 });
 
 afterEach(() => {
   handle?.dispose();
   scroll.remove();
+  pagePresence().setShown(true);
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
-function mount(d: ReturnType<typeof daemon>, shown = true): void {
+function mount(d: ReturnType<typeof daemon>): void {
   const ctx = testAppContext({
     client: createZettelClient(d.transport),
     workspace: THREAD,
@@ -126,18 +126,16 @@ function mount(d: ReturnType<typeof daemon>, shown = true): void {
     failures: SINK,
     composerEnabled: false,
   });
-  handle = mountChat(host, ctx, {
-    scroll,
-    shown: () => shown,
-    observe: (onSeen) => {
-      seenCallback = onSeen;
-      return {
-        observe: (el) => observed.push(el),
-        unobserve: (el) => (observed = observed.filter((o) => o !== el)),
-        disconnect: () => (observed = []),
-      };
-    },
-  });
+  handle = mountChat(host, ctx, { scroll });
+}
+
+/** Report each answer of NODES wholly in view. */
+function readAnswers(...nodes: string[]): void {
+  for (const node of nodes) {
+    const answer = host.querySelector(`[data-chat-answer="${node}"]`);
+    if (answer === null) throw new Error(`the chat drew no answer ${node}`);
+    fireIntersection(answer, true);
+  }
 }
 
 /** The element answering SELECTOR, once the chat has drawn it. */
@@ -315,7 +313,7 @@ describe("the chat's gestures", () => {
     vi.useFakeTimers();
 
     // Act
-    for (const el of observed) seenCallback?.(el);
+    readAnswers("n1", "n2");
     vi.advanceTimersByTime(SIGHTING_BATCH_MS);
     vi.useRealTimers();
 
@@ -327,17 +325,57 @@ describe("the chat's gestures", () => {
   it("answers on a hidden page are not seen", async () => {
     // Arrange
     const d = daemon();
-    mount(d, false);
+    mount(d);
+    pagePresence().setShown(false);
     d.push(conversation([exchange("n1", "q", "a")]));
     await drawn('[data-chat-answer="n1"]');
     vi.useFakeTimers();
 
     // Act
-    for (const el of observed) seenCallback?.(el);
+    readAnswers("n1");
     vi.advanceTimersByTime(SIGHTING_BATCH_MS);
 
     // Assert
     expect(d.sightings).toHaveLength(0);
+  });
+
+  it("an answer that came into view on a hidden page is seen once the page is shown", async () => {
+    // Arrange
+    const d = daemon();
+    mount(d);
+    pagePresence().setShown(false);
+    d.push(conversation([exchange("n1", "q", "a")]));
+    const answer = await drawn('[data-chat-answer="n1"]');
+    readAnswers("n1");
+    vi.useFakeTimers();
+    const observe = vi.spyOn(globalThis.IntersectionObserver.prototype, "observe");
+
+    // Act: the show looks at the answer again, which the browser then reports.
+    pagePresence().setShown(true);
+    const lookedAt = observe.mock.calls.map(([target]) => target);
+    observe.mockRestore();
+    readAnswers("n1");
+    vi.advanceTimersByTime(SIGHTING_BATCH_MS);
+    vi.useRealTimers();
+
+    // Assert
+    await d.sighted.reached(1);
+    expect(lookedAt).toEqual([answer]);
+    expect(d.sightings[0].nodes.map((n) => n.id)).toEqual(["n1"]);
+  });
+
+  it("refuses a page with no IntersectionObserver, recording why", () => {
+    // Arrange
+    vi.stubGlobal("IntersectionObserver", undefined);
+    const d = daemon();
+    const errors = spyLog("error");
+
+    // Act
+    const act = (): void => mount(d);
+
+    // Assert
+    expect(act).toThrow(/no IntersectionObserver/);
+    expect(errors.mock.calls.map(([, options]) => options.operation)).toEqual(["chat.sightings.unsupported"]);
   });
 });
 

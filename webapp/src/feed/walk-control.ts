@@ -23,13 +23,14 @@
  * report for the control's current place decides whether the next page is
  * taken. A walk that FAILED, or one answered with no row (a daemon with no
  * source up to read older history from), is not rearmed: the control stands
- * until the reader clicks it or scrolls it out of view and back in, so a
+ * until the reader clicks it, scrolls it out of view and back in, or switches
+ * back to the page (every show is a fresh sighting, sight-observer.ts), so a
  * daemon that refuses or serves nothing is never asked again in a loop.
  */
 import { createControl, type Control } from "../control.js";
-import { pageIntersectionObserver } from "../dom.js";
 import { createLogger } from "../log.js";
 import { clickOnSight } from "../scroll.js";
+import { pageSightObserver } from "../sight-observer.js";
 import { asWork } from "../work-ledger.js";
 
 const log = createLogger("webapp.feed.walk-control");
@@ -100,7 +101,7 @@ export interface WalkTrigger {
 export function createWalkTrigger(
   control: Control,
   feed: string,
-  Observer: typeof IntersectionObserver | null = pageIntersectionObserver(),
+  Observer: typeof IntersectionObserver | null = pageSightObserver(),
 ): WalkTrigger {
   if (Observer === null) {
     // Every page a feed is drawn in is a WebKit page, which has one.
@@ -162,7 +163,7 @@ export interface WalkFaces {
 /** The faces of the walk of FEED, each watched through `createWalkTrigger`. */
 export function createWalkFaces(
   feed: string,
-  Observer: typeof IntersectionObserver | null = pageIntersectionObserver(),
+  Observer: typeof IntersectionObserver | null = pageSightObserver(),
 ): WalkFaces {
   const faces = new Map<Control, WalkTrigger>();
   let loading = false;

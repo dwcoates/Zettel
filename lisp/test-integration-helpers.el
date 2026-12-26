@@ -1153,6 +1153,7 @@ signals."
                 ;; next scenario's.
                 (zettel-workspace-page-report--lines (make-hash-table :test 'equal))
                 (zettel-workspace--webhost-shown nil)
+                (zettel-workspace--webhost-left nil)
                 (zettel-workspace--webhost-gate-height nil)
                 (zettel-workspace--webhost-gates-admitted (make-hash-table :test 'equal))
                 (zettel-workspace--webhost-held-ingress (make-hash-table :test 'equal))

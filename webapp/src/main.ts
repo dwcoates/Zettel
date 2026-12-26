@@ -36,6 +36,7 @@ import { readWebappBuild } from "./webapp-build.js";
 import { logBootTiming } from "./boot-timing.js";
 import { installGateDock, setGateDockAdmitted, setGateDockSlot } from "./feed/gate-dock.js";
 import { pageSidebarOffset } from "./host/sidebar-offset.js";
+import { pageKeptLayers } from "./host/kept-layers.js";
 import { installPopupLayer, SIDEBAR_DISMISS_KEY_CAUSE } from "./host/sidebar-popups.js";
 import { pagePopupRelay } from "./host/sidebar-popup-relay.js";
 import { overlayDismissal } from "./overlay/dismiss.js";
@@ -211,6 +212,7 @@ export async function boot(): Promise<void> {
       gateSlot: (pixels) => setGateDockSlot(shell.gateDock, pixels),
       gateAdmitted: (admitted) => setGateDockAdmitted(shell.gateDock, admitted),
       sidebarOffset: pageSidebarOffset(document),
+      keptLayers: pageKeptLayers(document),
     });
     if (hostLink !== null) stopAtPageTeardown(() => hostLink.dispose());
 
@@ -441,7 +443,10 @@ export async function boot(): Promise<void> {
 
     // A PAGE THE WEBHOST IS NOT SHOWING RUNS NO ANIMATIONS, and resumes each
     // where it would have been when shown (host/unshown-animations.ts).
-    if (pagePresence().embedded) stopAtPageTeardown(pauseAnimationsWhileUnshown(liveUnshownAnimationsEnv(document, pagePresence())));
+    if (pagePresence().embedded) {
+      const unshown = liveUnshownAnimationsEnv(document, pagePresence(), pageKeptLayers(document));
+      stopAtPageTeardown(pauseAnimationsWhileUnshown(unshown));
+    }
 
     // THE SIDEBAR'S HOVER POPUPS ARE DRAWN OVER THE FEED BY THE SHOWN PAGE
     // (host/sidebar-popups.ts), relayed through the daemon
@@ -562,7 +567,7 @@ interface PageBody {
  * defect, thrown as one (`noFeedRow`). It has no footer, so no jump row asks.
  */
 function mountThreadBody(shell: ReturnType<typeof shellElements>, ctx: AppContext): PageBody {
-  mountChat(shell.feed, ctx, { scroll: shell.feedScroll, shown: () => pagePresence().shown() });
+  mountChat(shell.feed, ctx, { scroll: shell.feedScroll });
   return {
     workspaceSelected: () => {
       landChatAtEnd(shell.feedScroll, "workspaceSelected");

@@ -22,6 +22,13 @@
  * pause and was then moved on a second time on show (measured in WebKit,
  * 2026-12-22). So the skip waits until a frame has rendered under the pause.
  *
+ * AND A PAGE JUST LEFT IS NOT SKIPPED YET. A page whose body was skipped styles
+ * and lays out all of it again before its first shown frame, so skipping every
+ * page the moment it was left made each switch back to it pay for memory it
+ * had given up for seconds. The few pages left last keep their layers, which
+ * Emacs says of each (kept-layers.ts), and for {@link SKIP_AFTER_MS} at most;
+ * every other page, one never shown among them, is skipped at once.
+ *
  * HOW IT RESUMES WITHOUT A JUMP. The loops follow a fixed start time
  * (breathing.ts), so resuming one from where it paused would put it behind,
  * and the next redraw would snap it forward. So every animated element's
@@ -64,8 +71,10 @@
  */
 import { createLogger } from "../log.js";
 import type { Presence } from "../presence.js";
+import type { KeptLayers } from "./kept-layers.js";
 import { pageMutationObserver, queryAll } from "../dom.js";
 import { animatedParts, nth, writeDelays } from "../animation-delays.js";
+import { pageAfter, type After } from "../every.js";
 import { pageFrame } from "../frame.js";
 import { asWork } from "../work-ledger.js";
 
@@ -76,6 +85,25 @@ export const PAGE_UNSHOWN_ATTRIBUTE = "data-page-unshown";
 
 /** The root attribute the stylesheet skips the body's rendering under. */
 export const PAGE_SKIPPED_ATTRIBUTE = "data-page-skipped";
+
+/**
+ * How long a page that keeps its layers (kept-layers.ts) stays hidden before its
+ * body's rendering is skipped all the same, in ms.
+ *
+ * PERFORMANCE: a page told it is shown drew its first frame in 32ms with its
+ * layers kept, against 54ms skipped (p50 of 24 switches each over served
+ * pages, test/switch-bench, 2026-12-23). 75% of the returns to a hidden page
+ * come within three minutes of its hide, and 91% of those are to one of the
+ * four pages left last (1,806 returns over 10 days, read 2026-12-23), so those
+ * four keep their layers for that long. A page left for longer gives its
+ * layers up, as every page did at once until 2026-12-23.
+ *
+ * WHAT IT COSTS IS NOT MEASURED YET: until the skip, each push to the hidden
+ * page is styled, laid out and painted, which a skipped body spares it, and
+ * its feed's resizes run and log as a shown page's do. The web content
+ * processes' CPU (`zettel_process_cpu_seconds_total`) says how much.
+ */
+export const SKIP_AFTER_MS = 180_000;
 
 /** An element running at least one animation, which the show moves on. */
 export interface AnimatedElement {
@@ -88,6 +116,8 @@ export interface AnimatedElement {
 export interface UnshownAnimationsEnv {
   readonly doc: Document;
   readonly presence: Presence;
+  /** Whether the page keeps its layers while not shown. */
+  readonly layers: KeptLayers;
   /** The page's clock, in ms. */
   readonly now: () => number;
   /** The time of the frame running now, on the page's animation timeline and NOW's clock. */
@@ -98,17 +128,20 @@ export interface UnshownAnimationsEnv {
   readonly flush: () => void;
   /** Run FN on the next animation frame. */
   readonly frame: (fn: () => void) => void;
+  /** Run FN once after a time; answers the cancel. */
+  readonly after: After;
   /** Call FN with the elements each batch of the page's mutations inserted; answers the stop. */
   readonly observe: (fn: (inserted: Iterable<Element>) => void) => () => void;
 }
 
 /** The live page's environment. */
-export function liveUnshownAnimationsEnv(doc: Document, presence: Presence): UnshownAnimationsEnv {
+export function liveUnshownAnimationsEnv(doc: Document, presence: Presence, layers: KeptLayers): UnshownAnimationsEnv {
   const view = doc.defaultView;
   if (view === null) throw new Error("unshown-animations: the document has no window");
   return {
     doc,
     presence,
+    layers,
     now: () => performance.now(),
     frameTime: () => {
       const time = doc.timeline.currentTime;
@@ -120,6 +153,7 @@ export function liveUnshownAnimationsEnv(doc: Document, presence: Presence): Uns
     // of one element resolves only its own (WebKit, 2026-11-18).
     flush: () => void doc.documentElement.offsetWidth,
     frame: pageFrame("unshown-animations"),
+    after: pageAfter("unshown-animations"),
     observe: (fn) => {
       const observer = pageMutationObserver(
         doc,
@@ -183,12 +217,16 @@ interface Freeze {
 
 /** Pause the page's animations while ENV's page is not shown; answers the stop. */
 export function pauseAnimationsWhileUnshown(env: UnshownAnimationsEnv): () => void {
-  const { doc, presence } = env;
+  const { doc, presence, layers } = env;
   const root = doc.documentElement;
   /** The freeze that stands, until the frame its resume lands at. */
   let freeze: Freeze | null = null;
   /** Which hide or show stands, so a frame asked for by an earlier one does nothing. */
   let spell = 0;
+  /** Whether a frame has rendered under this hide's pause, so its body may be skipped. */
+  let pauseLanded = false;
+  /** Drops the skip this hide is waiting to make. */
+  let cancelSkip = (): void => undefined;
 
   const beginFreeze = (): Freeze => {
     const insertedAt = new WeakMap<Element, number>();
@@ -210,8 +248,21 @@ export function pauseAnimationsWhileUnshown(env: UnshownAnimationsEnv): () => vo
     freeze = null;
   };
 
-  /** Lift the pause and the skip. */
+  /** Skip the body's rendering, in place of a skip still waiting. */
+  const skip = (): void => {
+    cancelSkip();
+    if (root.hasAttribute(PAGE_SKIPPED_ATTRIBUTE)) return;
+    root.setAttribute(PAGE_SKIPPED_ATTRIBUTE, "");
+    log.debug("the page is not shown; its body's rendering is skipped", {
+      operation: "page.rendering-skipped",
+      context: { layers_kept: layers.kept() },
+    });
+  };
+
+  /** Lift the pause and the skip, and drop a skip still waiting. */
   const lift = (): void => {
+    pauseLanded = false;
+    cancelSkip();
     root.removeAttribute(PAGE_UNSHOWN_ATTRIBUTE);
     root.removeAttribute(PAGE_SKIPPED_ATTRIBUTE);
   };
@@ -227,7 +278,11 @@ export function pauseAnimationsWhileUnshown(env: UnshownAnimationsEnv): () => vo
       if (mine !== spell) return;
       standing.landedAt ??= env.frameTime();
       env.frame(() => {
-        if (mine === spell) root.setAttribute(PAGE_SKIPPED_ATTRIBUTE, "");
+        if (mine !== spell) return;
+        // A page that keeps its layers is skipped later.
+        pauseLanded = true;
+        if (layers.kept()) cancelSkip = env.after(skip, SKIP_AFTER_MS);
+        else skip();
       });
     });
     log.debug("the page is not shown; its animations are paused", { operation: "page.animations-paused" });
@@ -238,6 +293,7 @@ export function pauseAnimationsWhileUnshown(env: UnshownAnimationsEnv): () => vo
     if (standing === null) throw new Error("unshown-animations: a hidden page has no freeze to resume from");
     const mine = ++spell;
     const began = performance.now();
+    const skipped = root.hasAttribute(PAGE_SKIPPED_ATTRIBUTE);
     const shownAt = env.now();
     // The elements are read WHILE PAUSED.
     const targets = [...env.animated()];
@@ -267,6 +323,7 @@ export function pauseAnimationsWhileUnshown(env: UnshownAnimationsEnv): () => vo
         context: {
           animated_elements: moved,
           hidden_ms: Math.round(shownAt - standing.hiddenAt),
+          skipped,
           took_ms: Math.round((readMs + performance.now() - moving) * 10) / 10,
         },
       });
@@ -284,8 +341,13 @@ export function pauseAnimationsWhileUnshown(env: UnshownAnimationsEnv): () => vo
   };
   follow();
   const unsubscribe = presence.onChange(follow);
+  // ENOUGH OTHER PAGES HAVE BEEN LEFT SINCE: this one gives its layers up now.
+  const stopLayers = layers.onChange((kept) => {
+    if (!kept && pauseLanded) skip();
+  });
   return () => {
     unsubscribe();
+    stopLayers();
     spell += 1;
     endFreeze();
     lift();

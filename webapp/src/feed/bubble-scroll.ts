@@ -27,7 +27,7 @@
  * The N-line cap and the scrollbar styling ride this class in `styles.css`; the
  * only thing built here is the nesting the two rules assume.
  */
-import { bubbleBodyOf, installHasMore, refreshHasMore } from "./bubble-more.js";
+import { bubbleBodyOf, installHasMore, reportHasMore } from "./bubble-more.js";
 import { followContainingWidth } from "./collapsed-width.js";
 import type { BubbleBody } from "../bubble/body.js";
 
@@ -56,12 +56,12 @@ export function bubbleBox(body: BubbleBody, capped: boolean): HTMLElement {
   box.append(body);
   // FIX2 (owner ruling, 2026-09-15): keep the "more below" fade in
   // step with the box's overflow for its whole life. The gate to response/prompt
-  // bubbles ONLY lives in refreshHasMore (bubble-more.ts) — this factory is
-  // shared, so the observer is armed on every capped bubble and self-restricts.
-  if (capped) installHasMore(box, refreshHasMore, bubbleBodyOf);
+  // bubbles ONLY lives in the measurer (bubble-more.ts) — this factory is
+  // shared, so the box is followed on every capped bubble and self-restricts.
+  if (capped) installHasMore(box, { content: bubbleBodyOf });
   // A fitted collapsed box keeps its width when the column grows around it,
   // so the column's width is followed too (collapsed-width.ts).
-  if (capped) followContainingWidth(body, refreshHasMore);
+  if (capped) followContainingWidth(body, reportHasMore);
   return box;
 }
 

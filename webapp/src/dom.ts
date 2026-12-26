@@ -163,8 +163,9 @@ export function pageResizeObserver(el: Node): typeof ResizeObserver | null {
 
 /**
  * The page's `IntersectionObserver`, or null when it has none (a host without
- * the capability). Every viewport watch asks through here; what an absent
- * observer means is each caller's own to say.
+ * the capability). `pageSightObserver` (sight-observer.ts) alone asks here, and
+ * every viewport watch asks it; what an absent observer means is each watch's
+ * own to say.
  */
 export function pageIntersectionObserver(): typeof IntersectionObserver | null {
   const Ctor = (globalThis as { IntersectionObserver?: typeof IntersectionObserver }).IntersectionObserver;

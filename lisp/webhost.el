@@ -159,6 +159,22 @@ It is the one the startup landed on, until its page is asked or the
 startup is known to have no first page
 \(`zettel-workspace--webhost-no-first-page').")
 
+(defconst zettel-workspace-webhost-kept-layers 4
+  "How many of the pages left last keep their drawn layers.
+A page that keeps them paints at once when it is shown again; any other
+styles and lays out all of itself first (32ms against 54ms from its show to
+its first frame, p50 of 24 switches, 2026-12-23).  Of 1,806 returns to a
+page over ten days (2026-12-23), 75% came within the three minutes a page
+keeps its layers for at most (webapp/src/host/unshown-animations.ts), and
+91% of those were to one of the four left last.  Time alone bounded nothing:
+up to 18 pages were left within three minutes, each holding about 22MB of
+layers (2026-11-30).")
+
+(defvar zettel-workspace--webhost-left nil
+  "The workspace ids of the pages left last, the latest first.
+At most `zettel-workspace-webhost-kept-layers', never the shown page's, each
+of a page still held: the pages that keep their drawn layers.")
+
 (defvar zettel-workspace--webhost-views)
 (defvar zettel-workspace--webhost-incoming)
 
@@ -1099,13 +1115,26 @@ A replacement comes on screen holding everything the page it replaces was told."
   (dolist (table (list zettel-workspace--webhost-views zettel-workspace--webhost-incoming))
     (maphash (lambda (_id view) (zettel-workspace--webhost-post view message)) table)))
 
-(defun zettel-workspace--webhost-presence (shown &optional switch reload downtime)
-  "A page's presence message: SHOWN, and the instants it carries."
+(defun zettel-workspace--webhost-presence (id &optional switch reload downtime)
+  "Page ID's presence message, and the instants it carries.
+It says whether the page is shown, and of one that is not whether it keeps
+its drawn layers (`zettel-workspace--webhost-left')."
   (apply #'zettel-workspace--webhost-message "presence"
-         :shown (if shown t :json-false)
-         (append (and switch (list :switchStartedAtMs switch))
+         :shown (if (equal id zettel-workspace--webhost-shown) t :json-false)
+         (append (and (member id zettel-workspace--webhost-left) (list :keepsLayers t))
+                 (and switch (list :switchStartedAtMs switch))
                  (and reload (list :reloadStartedAtMs reload))
                  (and downtime (list :downtimeStartedAtMs downtime)))))
+
+(defun zettel-workspace--webhost-note-left (id shown)
+  "Page SHOWN takes the screen from page ID, nil for none.
+ID becomes the page left last, and SHOWN is one no longer.  Answers the pages
+this makes too many, which keep their layers no more and are to be told so."
+  (let ((left (delete shown (copy-sequence zettel-workspace--webhost-left))))
+    (when id
+      (setq left (cons id (delete id left))))
+    (setq zettel-workspace--webhost-left (take zettel-workspace-webhost-kept-layers left))
+    (nthcdr zettel-workspace-webhost-kept-layers left)))
 
 (defun zettel-workspace--webhost-send-state (view)
   "Hand VIEW's page, which just said hello, everything it should know.
@@ -1115,7 +1144,7 @@ it and the daemon change before it are forgotten once handed."
          (shown (equal id zettel-workspace--webhost-shown)))
     (zettel-workspace--webhost-post
      view (zettel-workspace--webhost-presence
-           shown
+           id
            (and shown (zettel-workspace-webhost-view-pending-switch view))
            (zettel-workspace-webhost-view-pending-reload view)
            (zettel-workspace-webhost-view-pending-downtime view)))
@@ -1390,7 +1419,7 @@ NAME is the page's workspace, or its id when no workspace is known by it."
       (zettel-workspace--info (zettel-workspace--webhost-answer-ws (list :id id))
                         "elisp.webhost.page-replaced id={id} drawn={drawn}"
                         :id id :drawn (zettel-workspace-webhost-view-drawn fresh))
-      (zettel-workspace--webhost-post fresh (zettel-workspace--webhost-presence (equal id zettel-workspace--webhost-shown)))
+      (zettel-workspace--webhost-post fresh (zettel-workspace--webhost-presence id))
       (zettel-workspace--webhost-note-process fresh))))
 
 (defun zettel-workspace--webhost-replacement-overdue (id)
@@ -1579,8 +1608,10 @@ the show, so the page can measure it."
     (when (fboundp 'zettel-workspace-page-unload-note-shown)
       (zettel-workspace-page-unload-note-shown ws))
     (when (and id (not (equal id zettel-workspace--webhost-shown)))
-      (let ((previous (and zettel-workspace--webhost-shown
-                           (gethash zettel-workspace--webhost-shown zettel-workspace--webhost-views))))
+      (let* ((previous (and zettel-workspace--webhost-shown
+                            (gethash zettel-workspace--webhost-shown zettel-workspace--webhost-views)))
+             (dropped (zettel-workspace--webhost-note-left
+                       (and previous (zettel-workspace-webhost-view-id previous)) id)))
         (setq zettel-workspace--webhost-shown id)
         ;; A SWITCH OF THE PERSON'S OWN is not the startup's landing, even to
         ;; the page the startup meant to land on.
@@ -1596,14 +1627,18 @@ the show, so the page can measure it."
         (when previous
           (setf (zettel-workspace-webhost-view-pending-switch previous) nil)
           (zettel-workspace--webhost-post-id (zettel-workspace-webhost-view-id previous)
-                                       (zettel-workspace--webhost-presence nil)))
+                                       (zettel-workspace--webhost-presence
+                                        (zettel-workspace-webhost-view-id previous))))
         (when-let ((next (gethash id zettel-workspace--webhost-views)))
           ;; A LISTENING PAGE IS TOLD THE SWITCH NOW; one still loading is
           ;; told with the presence its hello replays.
           (if (zettel-workspace-webhost-view-hello next)
-              (zettel-workspace--webhost-post-id id (zettel-workspace--webhost-presence t switch-started))
+              (zettel-workspace--webhost-post-id id (zettel-workspace--webhost-presence id switch-started))
             (setf (zettel-workspace-webhost-view-pending-switch next) switch-started)))
         (zettel-workspace--webhost-ask-first-paint)
+        ;; NOW THE PAGES ONE TOO MANY, after the page the user waits on.
+        (dolist (one dropped)
+          (zettel-workspace--webhost-post-id one (zettel-workspace--webhost-presence one)))
         (when (zettel-workspace-webhost-xwidget)
           (zettel-workspace--webhost-call "show" id))
         ;; THE SIDEBAR'S HIGHLIGHT MOVES WITH THE PAGE, in the same command:
@@ -1643,6 +1678,7 @@ recorded at DEBUG with its cause, so the teardown that asked stays visible."
           (setq zettel-workspace--webhost-shown nil))
         (when (equal id zettel-workspace--webhost-first-page)
           (zettel-workspace--webhost-no-first-page 'removed))
+        (setq zettel-workspace--webhost-left (remove id zettel-workspace--webhost-left))
         (zettel-workspace--webhost-drop-views id "removed")
         (when (and held-back (zettel-workspace-webhost-xwidget))
           (zettel-workspace--webhost-call "endHoldBack" id))
