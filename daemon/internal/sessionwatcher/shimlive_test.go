@@ -2,6 +2,7 @@ package sessionwatcher
 
 import (
 	"testing"
+	"time"
 
 	conversationv1 "zettel/proto/conversation/v1"
 
@@ -75,7 +76,7 @@ func TestALiveRefusalHoldsAWatcherThatReadsFreeBusy(t *testing.T) {
 			h := freeHarness(t)
 
 			// Act
-			h.w.OnStandDownRefusedLive(tc.live)
+			h.w.OnStandDownRefusedLive(tc.live, h.clock.Now())
 
 			// Assert
 			if h.w.Free() {
@@ -90,12 +91,81 @@ func TestALiveRefusalHoldsAWatcherThatReadsFreeBusy(t *testing.T) {
 	}
 }
 
+// A KEEP-ALIVE IS ANSWERED IN ABOUT A SECOND, and the refusal it caused is
+// handed over only once the prelaunched replacement is retired, so the shim's
+// idle can arrive first. Held after it, the refusal would wait for an idle the
+// shim does not state twice.
+func TestARefusalOverABusyVendorThatHasGoneIdleSince(t *testing.T) {
+	busy := &conversationv1.SessionLive{VendorActivity: activityBusy()}
+	tests := []struct {
+		name string
+		live *conversationv1.SessionLive
+		// pushed is what the shim's stream stated after it was asked.
+		pushed []*conversationv1.SessionVendorActivity
+		// askedAfter asks the shim only once the stream stated all of it.
+		askedAfter bool
+		wantHeld   bool
+	}{
+		{name: "busy then idle since the ask holds nothing", live: busy,
+			pushed: []*conversationv1.SessionVendorActivity{activityBusy(), activityIdle()}},
+		{name: "no statement since the ask holds", live: busy, wantHeld: true},
+		{name: "still busy holds", live: busy,
+			pushed: []*conversationv1.SessionVendorActivity{activityBusy()}, wantHeld: true},
+		{name: "an idle from before the ask holds", live: busy, askedAfter: true,
+			pushed: []*conversationv1.SessionVendorActivity{activityBusy(), activityIdle()}, wantHeld: true},
+		{name: "a refusal naming a turn as well holds", wantHeld: true,
+			live:   &conversationv1.SessionLive{TurnInFlight: &conversationv1.TurnId{Value: "turn-9"}, VendorActivity: activityBusy()},
+			pushed: []*conversationv1.SessionVendorActivity{activityBusy(), activityIdle()}},
+		{name: "a refusal naming live work as well holds", wantHeld: true,
+			live:   &conversationv1.SessionLive{LiveWork: []*conversationv1.DetachedWorkId{workID("w-1")}, VendorActivity: activityBusy()},
+			pushed: []*conversationv1.SessionVendorActivity{activityBusy(), activityIdle()}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			h := freeHarness(t)
+			asked := h.clock.Now()
+			for _, activity := range tc.pushed {
+				h.pushActivity(t, activity)
+			}
+			if tc.askedAfter {
+				asked = h.clock.Now().Add(time.Millisecond)
+			}
+
+			// Act
+			h.w.OnStandDownRefusedLive(tc.live, asked)
+
+			// Assert
+			if _, held := h.w.ShimLive(); held != tc.wantHeld || h.w.Free() == tc.wantHeld {
+				t.Fatalf("statement standing = %v, Free() = %v; want standing %v", held, h.w.Free(), tc.wantHeld)
+			}
+		})
+	}
+}
+
+func TestARefusalTheVendorsIdleOvertookIsRecorded(t *testing.T) {
+	// Arrange
+	h := freeHarness(t)
+	asked := h.clock.Now()
+	h.pushActivity(t, activityBusy())
+	h.pushActivity(t, activityIdle())
+
+	// Act
+	h.w.OnStandDownRefusedLive(&conversationv1.SessionLive{VendorActivity: activityBusy()}, asked)
+
+	// Assert
+	r := h.recordContext(t, "info", "daemon.sessionwatcher.shim_live")
+	if r["shim_vendor_busy"] != true || r["asked"] == nil || r["vendor_idled_at"] == nil {
+		t.Fatalf("context = %+v, want the refusal beside both instants", r)
+	}
+}
+
 func TestALiveRefusalIsRecordedAtInfoWithBothReadings(t *testing.T) {
 	// Arrange
 	h := freeHarness(t)
 
 	// Act
-	h.w.OnStandDownRefusedLive(liveOverTurn("turn-9"))
+	h.w.OnStandDownRefusedLive(liveOverTurn("turn-9"), h.clock.Now())
 
 	// Assert
 	r := h.recordContext(t, "info", "daemon.sessionwatcher.shim_live")
@@ -123,7 +193,7 @@ func TestTheNamedTurnsEndClearsTheStatementAndIsAFreenessEdge(t *testing.T) {
 			if tc.closeFirst {
 				h.route(h.main, stampedFrameAt(frameSuccess("main-1", completed()), "ptr-end-1", "turn-1"))
 			}
-			h.w.OnStandDownRefusedLive(liveOverTurn("turn-1"))
+			h.w.OnStandDownRefusedLive(liveOverTurn("turn-1"), h.clock.Now())
 			h.drainFrees()
 
 			// Act
@@ -143,7 +213,7 @@ func TestAnotherTurnsEndKeepsTheStatement(t *testing.T) {
 	h := newHarness(t, Session{Started: sessionStarted("turn-1")})
 	h.w.SetMainAgent(agentID("main-1"))
 	h.quiet()
-	h.w.OnStandDownRefusedLive(liveOverTurn("turn-9"))
+	h.w.OnStandDownRefusedLive(liveOverTurn("turn-9"), h.clock.Now())
 
 	// Act
 	h.route(h.main, stampedFrameAt(frameSuccess("main-1", completed()), "ptr-end-1", "turn-1"))
@@ -167,7 +237,7 @@ func TestAReannouncementAfterARefusal(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
 			h := freeHarness(t)
-			h.w.OnStandDownRefusedLive(liveOverTurn("turn-9"))
+			h.w.OnStandDownRefusedLive(liveOverTurn("turn-9"), h.clock.Now())
 
 			// Act
 			h.reannounce(t, reannouncedOver(tc.turn))
@@ -183,7 +253,7 @@ func TestAReannouncementAfterARefusal(t *testing.T) {
 func TestAReannouncementClearingTheStatementIsAFreenessEdge(t *testing.T) {
 	// Arrange
 	h := freeHarness(t)
-	h.w.OnStandDownRefusedLive(liveOverTurn("turn-9"))
+	h.w.OnStandDownRefusedLive(liveOverTurn("turn-9"), h.clock.Now())
 
 	// Act
 	h.reannounce(t, reannouncedOver(""))
@@ -206,7 +276,7 @@ func TestARefusalOverLiveWorkAloneClearsWhenTheShimStatesItIdle(t *testing.T) {
 			// Arrange
 			h := freeHarness(t)
 			h.pushLevel(t, "w-1")
-			h.w.OnStandDownRefusedLive(liveOverWork("w-1"))
+			h.w.OnStandDownRefusedLive(liveOverWork("w-1"), h.clock.Now())
 			h.pushActivity(t, tc.vendor)
 
 			// Act
@@ -224,7 +294,7 @@ func TestARefusalOverLiveWorkAloneClearingIsAFreenessEdge(t *testing.T) {
 	// Arrange
 	h := freeHarness(t)
 	h.pushLevel(t, "w-1")
-	h.w.OnStandDownRefusedLive(liveOverWork("w-1"))
+	h.w.OnStandDownRefusedLive(liveOverWork("w-1"), h.clock.Now())
 	h.drainFrees()
 
 	// Act
@@ -237,7 +307,7 @@ func TestARefusalOverLiveWorkAloneClearingIsAFreenessEdge(t *testing.T) {
 func TestAWatchersCloseDropsTheStatement(t *testing.T) {
 	// Arrange
 	h := freeHarness(t)
-	h.w.OnStandDownRefusedLive(liveOverTurn("turn-9"))
+	h.w.OnStandDownRefusedLive(liveOverTurn("turn-9"), h.clock.Now())
 
 	// Act
 	if err := h.w.Close(); err != nil {
@@ -255,10 +325,10 @@ func TestTheDisagreementIsRecordedOncePerTurn(t *testing.T) {
 	h := freeHarness(t)
 
 	// Act: the 2026-12-01 loop's refusals, then one naming another turn.
-	h.w.OnStandDownRefusedLive(liveOverTurn("turn-9"))
-	h.w.OnStandDownRefusedLive(liveOverTurn("turn-9"))
-	h.w.OnStandDownRefusedLive(liveOverTurn("turn-9"))
-	h.w.OnStandDownRefusedLive(liveOverTurn("turn-10"))
+	h.w.OnStandDownRefusedLive(liveOverTurn("turn-9"), h.clock.Now())
+	h.w.OnStandDownRefusedLive(liveOverTurn("turn-9"), h.clock.Now())
+	h.w.OnStandDownRefusedLive(liveOverTurn("turn-9"), h.clock.Now())
+	h.w.OnStandDownRefusedLive(liveOverTurn("turn-10"), h.clock.Now())
 
 	// Assert
 	if got := h.disagreements(); got != 2 {
@@ -276,7 +346,7 @@ func TestARefusalAgreeingWithTheWatchersTurnIsNoDisagreement(t *testing.T) {
 	h.quiet()
 
 	// Act
-	h.w.OnStandDownRefusedLive(liveOverTurn("turn-1"))
+	h.w.OnStandDownRefusedLive(liveOverTurn("turn-1"), h.clock.Now())
 
 	// Assert
 	if got := h.disagreements(); got != 0 {

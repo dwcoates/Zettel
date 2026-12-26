@@ -736,7 +736,7 @@ func (w *fakeWatcher) SessionFactsIn() bool { return w.factsIn }
 
 // OnStandDownRefusedLive takes nothing up: no fixture here refuses a
 // stand-down through the queue.
-func (w *fakeWatcher) OnStandDownRefusedLive(*conversationv1.SessionLive) {}
+func (w *fakeWatcher) OnStandDownRefusedLive(*conversationv1.SessionLive, time.Time) {}
 
 // ShimLive answers no statement, as nothing here takes one.
 func (w *fakeWatcher) ShimLive() (sessionwatcher.ShimLive, bool) {

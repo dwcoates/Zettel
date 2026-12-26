@@ -44,5 +44,8 @@ func (w *watcher) takeVendorActivityLocked(activity *conversationv1.SessionVendo
 		"named_arm": activity.GetState() != nil,
 	})
 	w.vendorBusy = busy
+	if !busy {
+		w.vendorIdledAt = w.clock.Now()
+	}
 	return true
 }

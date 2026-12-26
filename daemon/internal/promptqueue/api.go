@@ -980,7 +980,8 @@ type Watcher interface {
 	// OnStandDownRefusedLive takes the shim's refusal of an unforced
 	// stand-down as live as a fact that holds the workspace busy until the
 	// shim states a change (sessionwatcher.Watcher.OnStandDownRefusedLive).
-	OnStandDownRefusedLive(live *conversationv1.SessionLive)
+	// ASKED is when the shim was asked.
+	OnStandDownRefusedLive(live *conversationv1.SessionLive, asked time.Time)
 	// ShimLive reports the shim's standing statement of work live in it
 	// (sessionwatcher.Watcher.ShimLive).
 	ShimLive() (sessionwatcher.ShimLive, bool)

@@ -890,6 +890,67 @@ export const REAL_SCHEDULER: KeepaliveScheduler = {
 };
 
 /**
+ * How long a keep-alive with no answer keeps its shim from being stood down.
+ *
+ * The daemon's own bound on the same wait (daemon cachelapse.AnswerBound), for
+ * the same measurement: just over twice the slowest healthy answer (p99 57s
+ * over 2,798 keep-alives, 2026-10-20 to 2026-10-29). A keep-alive the vendor
+ * never answers must not hold a shim up forever.
+ */
+export const KEEPALIVE_ANSWER_BOUND_MS = 120_000;
+
+/**
+ * The keep-alives sent and not yet answered: each holds the shim up until it
+ * is answered, its turn ends, or {@link KEEPALIVE_ANSWER_BOUND_MS} passes.
+ *
+ * WHY THEY HOLD IT. The answer is what re-anchors the cache, so a shim stood
+ * down before it lets the cache lapse and the next prompt reads the whole
+ * conversation cold (2026-12-24: a merge-queued park at 03:33:46 and a
+ * stale-build bounce at 04:50:49 each ended a shim within 1.5s of its
+ * keep-alive, and the daemon warned of both two minutes later).
+ */
+export class UnansweredKeepalives {
+  private readonly held = new Map<symbol, unknown>();
+
+  /** `changed` is called whenever a keep-alive starts or stops holding the shim. */
+  constructor(
+    private readonly changed: (why: string) => void,
+    private readonly scheduler: KeepaliveScheduler = REAL_SCHEDULER,
+  ) {}
+
+  /** How many keep-alives hold the shim up. */
+  get size(): number {
+    return this.held.size;
+  }
+
+  /**
+   * A keep-alive is out. Answers its release, which the caller calls once the
+   * vendor answered or the keep-alive ended without an answer; a second call,
+   * or one after the bound passed, does nothing.
+   */
+  hold(context: Readonly<Record<string, string>>): (why: string) => void {
+    const key = Symbol("keep-alive");
+    const timer = this.scheduler.setTimeout(() => {
+      this.held.delete(key);
+      // INFO: the daemon owns the warning of an unanswered keep-alive
+      // (cachelapse answersDue), which knows whether the network was down.
+      LOGGER.info(
+        { ...context, bound_ms: KEEPALIVE_ANSWER_BOUND_MS },
+        "a keep-alive went unanswered past its bound; it no longer keeps the shim from being stood down",
+      );
+      this.changed("keepalive_unanswered");
+    }, KEEPALIVE_ANSWER_BOUND_MS);
+    this.held.set(key, timer);
+    this.changed("keepalive_sent");
+    return (why) => {
+      if (!this.held.delete(key)) return;
+      this.scheduler.clearTimeout(timer);
+      this.changed(why);
+    };
+  }
+}
+
+/**
  * The request the vendor's cache was last written or read by: what the
  * cadence keeps warm.
  *

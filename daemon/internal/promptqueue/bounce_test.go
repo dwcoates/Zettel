@@ -2087,13 +2087,17 @@ func TestADeferralRecordsTheWatchersOwnReadingBesideTheRefusal(t *testing.T) {
 // liveStatementRun is a replacement run's live refusal carrying the shim's
 // statement, as rollout.StandDownLiveError carries it: a deferral
 // (errDeferredRun) the queue matches structurally.
-type liveStatementRun struct{ live *conversationv1.SessionLive }
+type liveStatementRun struct {
+	live  *conversationv1.SessionLive
+	asked time.Time
+}
 
 func (e liveStatementRun) Error() string {
 	return "rollout: relaunch: stand down: " + errDeferredRun.Error()
 }
 func (e liveStatementRun) Unwrap() error                            { return errDeferredRun }
 func (e liveStatementRun) RefusedLive() *conversationv1.SessionLive { return e.live }
+func (e liveStatementRun) AskedAt() time.Time                       { return e.asked }
 
 // refusedOverTurn is the 2026-12-01 refusal: the shim names a turn in flight
 // the watcher no longer holds.
@@ -2173,6 +2177,22 @@ func TestALiveRefusalIsHandedToTheWatcher(t *testing.T) {
 	// Assert
 	if got := h.watcher.refusals(); len(got) != 1 || got[0] != refusal.live {
 		t.Fatalf("refusals handed over = %v, want the shim's statement once", got)
+	}
+}
+
+func TestALiveRefusalIsHandedOverWithWhenTheShimWasAsked(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	g := newGate()
+	refusal := refusedOverTurn("6cd940bda1eb40af")
+	refusal.asked = time.Date(2026, 12, 24, 4, 50, 49, 0, time.UTC)
+
+	// Act
+	refuseFreeReplacement(t, h, g, refusal)
+
+	// Assert
+	if got := h.watcher.askedAt(); len(got) != 1 || !got[0].Equal(refusal.asked) {
+		t.Fatalf("asked = %v, want %v once", got, refusal.asked)
 	}
 }
 

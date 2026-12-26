@@ -91,6 +91,8 @@ interface Harness {
   readonly networkScheduler: ManualScheduler;
   /** The vendor-error retry's own scheduler, fired by hand. */
   readonly retryScheduler: ManualScheduler;
+  /** The bound on an unanswered keep-alive, fired by hand. */
+  readonly answerScheduler: ManualScheduler;
   /** The reachability probe the network-resume loop asks. */
   readonly probe: ScriptedProbe;
   readonly queries: { spec: QuerySpec; query: ScriptedQuery }[];
@@ -339,6 +341,7 @@ function harness(
   const scheduler = new ManualScheduler();
   const networkScheduler = new ManualScheduler();
   const retryScheduler = new ManualScheduler();
+  const answerScheduler = new ManualScheduler();
   const probe = new ScriptedProbe();
   const queries: { spec: QuerySpec; query: ScriptedQuery }[] = [];
   const inferences: { spec: InferenceSpec; query: ScriptedQuery }[] = [];
@@ -445,6 +448,7 @@ function harness(
     probeApiReachable: probe.probe,
     networkResumeScheduler: networkScheduler,
     vendorErrorRetryScheduler: retryScheduler,
+    keepaliveAnswerScheduler: answerScheduler,
     ...(options.withoutScheduler === true ? {} : { scheduler }),
     ...(options.initTimeoutMs === undefined ? {} : { initTimeoutMs: options.initTimeoutMs }),
     ...(options.liveSignalTimeoutMs === undefined
@@ -492,6 +496,7 @@ function harness(
     scheduler,
     networkScheduler,
     retryScheduler,
+    answerScheduler,
     probe,
     queries,
     inferences,
@@ -2136,6 +2141,41 @@ describe("StartSession, resume", () => {
 
     // Assert
     expect(h.queries[0]?.spec.permissionMode).toBe(want);
+  });
+
+  it("refuses an unforced KillSession while a parked conversation's keep-alive is out, and not once it is answered", async () => {
+    // Arrange: the parked beat's own query, left unanswered until the test answers it.
+    let answer: (() => void) | undefined;
+    const h = harness({
+      nowMs: 1_000_100,
+      onQueryCreated: (query, _spec, index) => {
+        if (index !== 1) return;
+        answer = () => {
+          query.emit(initMessage({ model: "claude-opus-5" }));
+          query.emit(resultMessage());
+        };
+      },
+    });
+    writeTranscript(h.configDir, h.cwd, "parked-1", [
+      { type: "user", uuid: "u-0", parentUuid: null, message: { role: "user", content: "hi" } },
+      assistantLine({ parentUuid: "u-0", sessionId: "parked-1" }),
+    ]);
+    await started(h);
+    const beaten = h.engine.sendKeepalive(
+      create(shimv1.SendKeepaliveRequestSchema, {
+        parked: create(shimv1.SendKeepaliveParkedSchema, { vendorSessionId: "parked-1", profile: agentProfile() }),
+      }),
+    );
+    await untilQuery(h, 1);
+
+    // Act
+    const during = await h.engine.killSession(create(shimv1.KillSessionRequestSchema, {}));
+    answer?.();
+    await beaten;
+    const after = await h.engine.killSession(create(shimv1.KillSessionRequestSchema, {}));
+
+    // Assert
+    expect([during.result.case, after.result.case]).toEqual(["failure", "success"]);
   });
 
   it("keeps a parked conversation warm in that conversation's mode, taking no tools", async () => {
@@ -4957,7 +4997,9 @@ describe("the keep-alive turn serves nothing", () => {
     expect(second.frame.case === "sessionStarted" ? second.frame.value.turnInFlight : "not-started").toBeUndefined();
   });
 
-  it("does not refuse KillSession over a keep-alive", async () => {
+  // Regression, 2026-12-24: a merge-queued park and a stale-build bounce each
+  // ended a shim within 1.5s of its keep-alive, and the cache lapsed.
+  it("refuses an unforced KillSession over an unanswered keep-alive, naming a busy vendor and no turn", async () => {
     // Arrange
     const h = harness();
     await started(h);
@@ -4967,10 +5009,12 @@ describe("the keep-alive turn serves nothing", () => {
     const response = await h.engine.killSession(create(shimv1.KillSessionRequestSchema, {}));
 
     // Assert
-    expect(response.result.case).not.toBe("failure");
+    const cause = response.result.case === "failure" ? response.result.value.cause : undefined;
+    const live = cause?.case === "live" ? cause.value : undefined;
+    expect([live?.vendorActivity?.state.case, live?.turnInFlight]).toEqual(["busy", undefined]);
   });
 
-  it("does not refuse Hibernate over a keep-alive", async () => {
+  it("refuses Hibernate as live over an unanswered keep-alive", async () => {
     // Arrange
     const h = harness();
     await started(h);
@@ -4980,7 +5024,84 @@ describe("the keep-alive turn serves nothing", () => {
     const response = await h.engine.hibernate(create(shimv1.HibernateRequestSchema, {}));
 
     // Assert
-    expect(response.result.case).not.toBe("failure");
+    expect(response.result.case === "error" ? response.result.value.kind.case : response.result.case).toBe("live");
+  });
+
+  it("records a refusal over an unanswered keep-alive with how many are out", async () => {
+    // Arrange
+    const h = harness();
+    await started(h);
+    await beat(h);
+    const before = logSinkMark();
+
+    // Act
+    await h.engine.hibernate(create(shimv1.HibernateRequestSchema, {}));
+
+    // Assert
+    const record = logRecordsSince(before).find((entry) => entry.message === "refused Hibernate because the session is live");
+    expect(record?.context.keepalives_unanswered).toBe(1);
+  });
+
+  it("ends an unanswered keep-alive under a forced KillSession", async () => {
+    // Arrange
+    const h = harness();
+    await started(h);
+    await beat(h);
+
+    // Act
+    const response = await h.engine.killSession(create(shimv1.KillSessionRequestSchema, { force: true }));
+
+    // Assert
+    expect(response.result.case).toBe("success");
+  });
+
+  it.each([
+    {
+      name: "the vendor answered it, its turn still open",
+      end: (h: Harness): Promise<void> => h.engine.onSdkMessage(answering(h, cachedReply("ka-reply"))),
+    },
+    {
+      name: "it failed",
+      end: (h: Harness): Promise<void> => h.engine.onSdkMessage(answering(h, errorResultMessage({ errors: ["ENOTFOUND"] }))),
+    },
+    {
+      name: "its turn ended with no cached reply",
+      end: (h: Harness): Promise<void> => h.engine.onSdkMessage(answering(h, resultMessage("ka-result"))),
+    },
+    {
+      name: "it went unanswered past its bound",
+      end: (h: Harness): Promise<void> => {
+        h.answerScheduler.fireTimeout();
+        return Promise.resolve();
+      },
+    },
+  ])("acks Hibernate once $name", async ({ end }) => {
+    // Arrange
+    const h = harness();
+    await started(h);
+    await beat(h);
+    await end(h);
+
+    // Act
+    const response = await h.engine.hibernate(create(shimv1.HibernateRequestSchema, {}));
+
+    // Assert
+    expect(response.result.case).toBe("success");
+  });
+
+  it("states the vendor idle ahead of the lapse the answer restates", async () => {
+    // Arrange
+    const h = harness();
+    await started(h);
+    await beat(h);
+    const pushed = vi.spyOn(h.engine.pushes, "push");
+
+    // Act
+    await h.engine.onSdkMessage(answering(h, cachedReply("ka-reply")));
+
+    // Assert
+    const arms = pushed.mock.calls.map(([update]) => update.update.case);
+    expect(arms.filter((arm) => arm === "vendorActivity" || arm === "cacheLapse")).toEqual(["vendorActivity", "cacheLapse"]);
   });
 
   it("re-delivers a keep-alive under the SAME client uuid when its rewind is refused", async () => {
@@ -10803,6 +10924,29 @@ function assistantMessage(uuid: string): SdkMessage {
     session_id: "s",
     parent_tool_use_id: null,
     message: { id: "msg_1", role: "assistant", content: [] },
+  } as never;
+}
+
+/** A main-thread reply whose request read the whole context from the cache: what re-anchors it. */
+function cachedReply(uuid: string): SdkMessage {
+  return {
+    type: "assistant",
+    uuid,
+    session_id: "s",
+    parent_tool_use_id: null,
+    message: {
+      id: `msg_${uuid}`,
+      role: "assistant",
+      model: "claude-opus-5-5",
+      content: [],
+      usage: {
+        input_tokens: 1,
+        output_tokens: 1,
+        cache_read_input_tokens: 1_000,
+        cache_creation_input_tokens: 10,
+        cache_creation: { ephemeral_1h_input_tokens: 10, ephemeral_5m_input_tokens: 0 },
+      },
+    },
   } as never;
 }
 
@@ -20775,12 +20919,13 @@ describe("the vendor's activity level", () => {
     );
   });
 
-  it("serves no busy for the vendor running the shim's own keep-alive", async () => {
+  it("serves no busy for the vendor still running an answered keep-alive", async () => {
     // Arrange
     const h = harness();
     await started(h);
     keepaliveNow(h);
     await new Promise((resolve) => setImmediate(resolve));
+    await h.engine.onSdkMessage(answering(h, cachedReply("ka-reply")));
 
     // Act
     await h.engine.onSdkMessage(vendorState("running"));
@@ -20797,11 +20942,24 @@ describe("the vendor's activity level", () => {
 
     // Act
     const levels = await activityWhile(h, () =>
-      keepaliveTurn(h, [vendorState("running")]),
+      keepaliveTurn(h, [vendorState("running"), cachedReply("ka-reply")]),
     );
 
-    // Assert: the replayed idle, no busy during the keep-alive, busy once its
-    // slot closed, and idle at the stand-down that ends the collection.
+    // Assert: the replayed idle, busy until the keep-alive is answered, busy
+    // again once its slot closed, and idle at the stand-down that ends the
+    // collection.
+    expect(levels).toEqual(["idle", "busy", "idle", "busy", "idle"]);
+  });
+
+  it("states busy from a keep-alive's send to its answer", async () => {
+    // Arrange
+    const h = harness();
+    await started(h);
+
+    // Act
+    const levels = await activityWhile(h, () => keepaliveTurn(h, []));
+
+    // Assert: the replayed idle, then the keep-alive's own span.
     expect(levels).toEqual(["idle", "busy", "idle"]);
   });
 });

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"time"
 
 	conversationv1 "zettel/proto/conversation/v1"
 
@@ -1278,7 +1279,7 @@ func (q *queue) deferReplacementLocked(d *delivery, pending *pendingBounce, edge
 		fields["shim_live_work"] = len(live.GetLiveWork())
 		fields["shim_vendor_busy"] = live.GetVendorActivity() != nil && live.GetVendorActivity().GetIdle() == nil
 		if served {
-			current.OnStandDownRefusedLive(live)
+			current.OnStandDownRefusedLive(live, refusal.AskedAt())
 		} else {
 			log.Error(opBounce, "the shim refused a stand-down as live but the workspace has no watcher to hold its statement", dlog.Context{
 				"invariant_violation": "live_refusal_without_watcher", "reason": reason, "cause": runErr.Error(),
@@ -1314,6 +1315,8 @@ func (q *queue) deferReplacementLocked(d *delivery, pending *pendingBounce, edge
 type standDownLiveRefusal interface {
 	error
 	RefusedLive() *conversationv1.SessionLive
+	// AskedAt is when the shim was asked for the stand-down it refused.
+	AskedAt() time.Time
 }
 
 // errMoveNeverSealed is what a replacement's requester is told when the
