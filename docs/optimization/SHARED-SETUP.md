@@ -66,9 +66,9 @@ samples). The rows overlap.
      subject is the daemon's life, and the worktree reaper, whose sweep covers
      every worktree the daemon knows.
    - Once the moves land, the goal for these units is under 20 CPU-seconds a run.
-6. **e2e worlds.** `e2e-tests-to-units` leaves six worlds outside the shared one,
-   all in the performance tests. Whether those can share one is decided once
-   that branch lands, since it is editing all of `e2e/`.
+6. **e2e worlds.** Nothing left to share. Since 2026-12-26 the gate runs three
+   worlds of their own, whose subject is a daemon's life, beside the shared one.
+   See "Measured and not worth doing" for the performance tests' six.
 7. **The shim's integration harness.** 1,316 CPU-seconds over 29 gate runs, about
    45 a run. `shim-suite`, of `script-suites`, has it: its plan runs the shim
    inside the test process instead of starting a node process for each.
@@ -125,3 +125,6 @@ Measured, or read, and not done:
   CPU-seconds a gate run (2026-12-25).
 - **Starting the test service only when a gate first dials it.** It is 0.5% of
   the daemon integration units' CPU, over three days of gates to 2026-12-24.
+- **Sharing the e2e performance tests' six worlds.** No gate runs them: they
+  build only under the `perf` tag, which a gate vets. A world of its own also
+  keeps one measurement's load out of the next.
