@@ -1,0 +1,212 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Merge bubble demo</title>
+<style>
+:root{--bg:#14110e;--side:#1d1a16;--card:#1a1713;--card2:#211d18;--fg:#d9d4cb;--mut:#898782;--line:#2e2a24;--purple:#8b6fd8;--green:#4d9e3f;--red:#d1493f;--orange:#c26404;--link:#6f9be0}
+*{box-sizing:border-box}html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 -apple-system,system-ui,sans-serif;display:flex;flex-direction:column}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
+button:focus-visible{outline:2px solid var(--purple);outline-offset:1px;border-radius:4px}
+.n{font-variant-numeric:tabular-nums}
+#ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px 14px;background:#0e0c0a;border-bottom:1px solid var(--line)}
+#ctl select,#ctl .b{font:inherit;color:var(--fg);background:var(--card2);border:1px solid var(--line);border-radius:6px;padding:4px 10px}
+#ctl .b:hover{border-color:var(--mut)}#ctl input{flex:1;min-width:140px;accent-color:var(--purple)}
+#app{flex:1;display:flex;min-height:0}
+#side{width:290px;flex:none;background:var(--side);border-right:1px solid var(--line);padding:12px 8px;overflow:auto}
+#side h3{margin:6px 8px;font-size:12px;color:var(--purple);font-weight:600}
+.row{display:flex;width:100%;gap:8px;align-items:center;padding:4px 8px;border-radius:5px}
+.row:hover{background:#28241e}.row.sel{background:#37332c}.row.kid{padding-left:28px}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--green);flex:none}.dot.busy{background:var(--orange)}
+.row .w{color:var(--purple);font-size:12px}.row .t{margin-left:auto;color:var(--mut);font-size:12px}
+.note{color:var(--mut);font-size:12px;margin:14px 8px}
+#main{flex:1;min-width:0;display:flex;flex-direction:column}
+#feed{flex:1;overflow:auto;padding:18px;min-height:0}
+.wrap{max-width:900px;margin:0 auto}
+.msg{color:var(--mut);margin:0 0 14px;padding:0 4px}
+.bub{background:var(--card);border:1px solid var(--line);border-radius:10px}
+.bub.paused{border-color:var(--orange)}
+.head{display:flex;gap:10px;align-items:center;padding:10px 14px;width:100%;flex-wrap:wrap}
+.head .word{color:var(--purple)}.head .word.ok{color:var(--green)}.head .word.bad{color:var(--red)}
+.head .tot{margin-left:auto;color:var(--mut)}
+.mem{padding:0 14px 8px;color:var(--mut);font-size:13px}
+.ws{color:var(--purple);cursor:pointer}.ws:hover{text-decoration:underline}
+.strip{display:flex;flex-wrap:wrap;gap:4px;padding:0 10px 7px;border-bottom:1px solid var(--line)}
+.strip.sub{padding:7px 10px 7px 22px;font-size:13px}
+.tab{border:1px solid transparent;border-radius:6px;padding:3px 9px;display:inline-flex;gap:7px;align-items:center;cursor:pointer}
+.tab:hover{background:var(--card2)}.tab.on{background:#2b2720;border-color:#4a443a}
+.tab .d{color:var(--mut);font-size:12px}
+.g{font-size:12px;width:12px;text-align:center;display:inline-block}.g.ok{color:var(--green)}.g.bad{color:var(--red)}.g.live{color:var(--purple);animation:br 1.6s infinite}.g.wait{color:var(--mut)}
+@keyframes br{50%{opacity:.35}}@media (prefers-reduced-motion:reduce){.g.live{animation:none}}
+.panel{max-height:300px;overflow:auto;padding:6px 14px}
+.crumb{position:sticky;top:-6px;background:var(--card);padding:6px 0;border-bottom:1px solid var(--line);font-size:13px;z-index:1}
+.crumb button{color:var(--link)}.crumb button:hover{text-decoration:underline}
+.it{display:flex;gap:9px;align-items:baseline;width:100%;padding:6px 4px;border-bottom:1px solid #24201b}
+button.it:hover{background:var(--card2)}.it .m{color:var(--mut);font-size:12px}.it .r{margin-left:auto;color:var(--mut);font-size:12px;white-space:nowrap}
+.bad{color:var(--red)}.ok{color:var(--green)}
+pre{white-space:pre-wrap;background:#0e0c0a;border:1px solid var(--line);border-radius:6px;padding:10px;font:12px/1.5 ui-monospace,monospace;margin:8px 0}
+.own{border-top:1px solid var(--line);padding:9px 14px}.own b{font-weight:600}
+.foll{padding:5px 14px;font-size:12px;color:var(--mut);border-top:1px solid var(--line);display:flex;gap:10px}
+.foll button{color:var(--link)}
+#foot{margin:0 18px 12px;background:var(--card);border:1px solid var(--line);border-radius:9px;padding:8px 14px;display:flex;gap:14px}
+#foot .w{color:var(--purple)}
+#chk{padding:7px 18px;background:#0e0c0a;border-top:1px solid var(--line);font-size:12px;color:var(--mut)}
+@media(max-width:700px){#side{width:170px}#feed{padding:8px}}
+</style></head><body>
+<div id="ctl"><select id="sc" aria-label="Scenario"></select><button class="b" id="play"></button><button class="b" id="next">Next step</button><button class="b" id="again">Restart</button>
+<select id="sp" aria-label="Speed"><option value="1">1×</option><option value="5" selected>5×</option><option value="20">20×</option></select><input id="scrub" type="range" min="0" step="0.1" aria-label="Time"></div>
+<div id="app"><nav id="side"></nav><div id="main"><div id="feed"><div class="wrap" id="wrap"></div></div><div id="foot"></div></div></div><div id="chk" class="n"></div>
+<script>
+"use strict";
+/* EVERYTHING ON SCREEN IS DERIVED FROM ONE RECORD: the scenario's steps and the time. */
+const S=(name,tests,sec,fail)=>({name,tests,sec,fail:fail||[]});
+const FAIL={name:"ends an arriving bubble's line in an ellipsis",msg:"AssertionError: expected 'fold' to be 'ellipsis'\n\n  - Expected   ellipsis\n  + Received   fold\n\n  at rules/feed/cards/response.rules.test.ts:88:21"};
+const FAIL2={name:"keeps one opener for every fold",msg:"Error: expand.ts is not the only caller of openFold\n\n  found: webapp/src/feed/bubble.ts:351"};
+const suites=(f)=>[S("webapp",340,34,f?[FAIL]:[]),S("webapp-rules",120,16,f?[FAIL2]:[]),S("e2e",68,38),S("repo-scans",113,22),{name:"daemon",reused:"passed 12:49 on go-service-name-keys"},{name:"shell-scripts",reused:"passed 16:21 on repo-layout-docs"}];
+const C=(sha,subject,files)=>({sha,subject,files:files||["webapp/src/feed/bubble.ts","webapp/test/feed/bubble.test.ts"]});
+const mine=[C("a1b2c3d","open thinking bubbles by default"),C("d4e5f6a","share one opener for every fold",["webapp/src/expand.ts"])];
+const w=(d,ahead)=>({top:"waiting",sub:"waiting",d,ahead:ahead||["fix-footer"]});
+const reb=(d,by,x)=>({top:"updating",sub:"rebasing",d,by,...x});
+const run=(d,f)=>({top:"testing",sub:"running",d,suites:suites(f),end:f?"bad":"ok"});
+const fix=(d,x)=>({top:"testing",sub:"fixing",d,...x});
+const com=d=>({top:"landing",sub:"committing",d}),dep=d=>({top:"landing",sub:"deploying",d});
+const one={my:mine};
+const three={"merge-a":mine,"merge-b":[C("77aa88b","sidebar: one word per step",["daemon/internal/resolve/sidebar/status.go"])],"merge-c":[C("9f8e7d6","store: faster page reads",["agent-shim/shim-store/internal/db/pages.go"])]};
+const solo={ws:["my-feature"],title:"my-feature"};
+const batch={ws:["mediator-12","merge-a","merge-b","merge-c"],title:"batch 12",batch:true};
+const M={"my-feature":mine};
+const SC=[
+ {n:"Batch: a conflict, then failing tests",...batch,steps:[w(20),reb(6,{"merge-a":three["merge-a"]}),{top:"updating",sub:"resolving conflicts",ws:"merge-b",d:35,files:["daemon/internal/resolve/sidebar/status.go"]},reb(5,{"merge-b":three["merge-b"],"merge-c":three["merge-c"]}),run(40,true),fix(45),{...reb(4,three),after:"master moved"},run(40),com(3),dep(14)]},
+ {n:"One merge: clean",...solo,steps:[w(15),reb(4,M),run(40),com(3),dep(14)]},
+ {n:"One merge: tests fail, back in line, then pass",...solo,steps:[w(26),reb(3,M),run(36,true),fix(62),w(25,["fix-footer","faster-boot"]),reb(3,M),run(40),com(3),dep(12)]},
+ {n:"One merge: gives up",...solo,failed:"Fixing the tests failed twice, so the merge was handed back.",steps:[w(12),reb(3,M),run(36,true),fix(40),run(36,true),{...fix(30),end:"bad"}]},
+ {n:"One merge: many rounds",...solo,steps:[w(10),reb(3,M),run(30,true),fix(20),w(12),reb(3,M),run(30,true),fix(20),w(12),reb(3,M),run(30,true),fix(20),w(9),reb(3,M),run(40),com(3),dep(12)]}
+];
+const WORD={running:"testing",fixing:"fixing tests"};
+let sc=SC[0],t=0,playing=true,ui;
+const reset=()=>{t=0;ui={ws:sc.ws[0],top:null,sub:{},path:{},scroll:{},open:null}};
+/* the one projection every part of the page draws */
+function view(){
+  let at=0;const tops=[],counts={};
+  for(const st of sc.steps){
+    if(at>t)break; if(at===t&&at>0&&t>=total())break;
+    let top=tops[tops.length-1];
+    const again=top&&top.kind===st.top;
+    if(!again){counts[st.top]=(counts[st.top]||0)+1;top={kind:st.top,n:counts[st.top],id:tops.length,start:at,subs:[]};tops.push(top)}
+    const n=top.subs.filter(s=>s.kind===st.sub).length+1,end=at+st.d,done=t>=end;
+    top.subs.push({kind:st.sub,n,id:top.id+"."+top.subs.length,start:at,el:Math.min(t,end)-at,done,state:!done?"live":(st.end||"ok"),st});
+    at=end;
+  }
+  for(const p of tops){p.el=p.subs.reduce((a,s)=>a+s.el,0);p.live=p.subs.some(s=>!s.done);
+    p.state=p.live?"live":([...p.subs].reverse().find(s=>s.kind==="running")||{}).state==="bad"?"bad":"ok";p.label=p.kind;
+    for(const s of p.subs)s.label=s.kind}
+  const top=tops[tops.length-1],sub=top.subs[top.subs.length-1],over=t>=total();
+  return{tops,top,sub,over,total:t,word:over?(sc.failed?"failed":"merged"):(WORD[sub.kind]||sub.kind)};
+}
+const total=()=>sc.steps.reduce((a,s)=>a+s.d,0);
+const fmt=s=>{s=Math.floor(s+1e-6);return s<60?s+"s":Math.floor(s/60)+"m "+(s%60)+"s"};
+const $=i=>document.getElementById(i);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const G={ok:"✓",bad:"✗",live:"●",wait:"●"},gl=s=>`<span class="g ${s}">${G[s]}</span>`;
+const act=(a,v,cls,html)=>`<button class="${cls}" data-a="${a}" data-v="${esc(v)}">${html}</button>`;
+const wsl=n=>`<span class="ws" role="link" tabindex="0" data-a="ws" data-v="${esc(n)}">${esc(n)}</span>`;
+const row=(k,html)=>k===null?`<div class="it">${html}</div>`:act("in",k,"it",html+'<span class="m">›</span>');
+/* a suite's tests, from the time its run has been going */
+function suiteAt(s,sub){
+  if(s.reused)return{state:"ok",done:0,failed:0,tests:[]};
+  const dur=Math.min(s.sec,sub.st.d-1),f=Math.min(1,sub.el/dur),done=sub.done?s.tests:Math.floor(s.tests*f),ft=Math.floor(s.tests*.4);
+  const failed=done>ft?s.fail.length:0;
+  return{state:done>=s.tests?(failed?"bad":"ok"):"live",done,failed,el:Math.min(sub.el,dur),ft};
+}
+const NAMES=["opens on a click","keeps its place when redrawn","draws nothing while empty","answers a second press","survives a reconnect","orders its rows by time","names its workspace","folds once it settles"];
+function body(sub,v){
+  const st=sub.st,p=ui.path[sub.id]||[];
+  const crumb=(names)=>p.length?`<div class="crumb">${act("back",p.length-1,"","‹ back")} &nbsp; ${[sub.label,...names].map((n,i)=>i<p.length?act("back",i,"",esc(n)):esc(n)).join(" / ")}</div>`:"";
+  if(sub.kind==="waiting"){
+    if(!sub.done){const left=st.ahead.filter((_,i)=>sub.el<st.d*(i+1)/st.ahead.length);
+      return left.map((n,i)=>row(null,`<span class="m">${i+1}</span>${wsl(n)}<span class="r">${i?"waiting":"testing"}</span>`)).join("")+row(null,`<span class="m">${left.length+1}</span><b>${esc(sc.title)}</b><span class="r">this merge</span>`)}
+    return row(null,`Waited ${fmt(sub.el)} behind ${st.ahead.map(wsl).join(", ")}.`);
+  }
+  if(sub.kind==="rebasing"){
+    const list=Object.entries(st.by).flatMap(([ws,cs])=>cs.map(c=>({...c,ws})));
+    if(p.length){const c=list[p[0]];return crumb([c.sha])+`<p><b>${esc(c.subject)}</b><br><span class="m">from ${wsl(c.ws)}</span></p>`+c.files.map(f=>row(null,esc(f))).join("")}
+    return(st.after?`<p class="m">Updating again because ${esc(st.after)}.</p>`:"")+list.map((c,i)=>{const d=sub.done||sub.el>st.d*(i+1)/list.length,l=!d&&sub.el>st.d*i/list.length;
+      return row(i,`${gl(d?"ok":l?"live":"wait")}<span class="m">${c.sha}</span>${esc(c.subject)}<span class="r">${sc.batch?wsl(c.ws):""}</span>`)}).join("");
+  }
+  if(sub.kind==="resolving conflicts")return `<p>${wsl(st.ws)} ${sub.done?"resolved":"is resolving"} a conflict in:</p>`+st.files.map(f=>row(null,gl(sub.done?"ok":"live")+esc(f))).join("")+(ui.ws!==st.ws?`<p class="m">The agent's work is in ${wsl(st.ws)}.</p>`:"");
+  if(sub.kind==="running"){
+    const rs=st.suites.map((s,i)=>({s,i,a:suiteAt(s,sub)}));
+    if(p.length){const{s,a}=rs[p[0]];
+      if(s.reused)return crumb([s.name])+`<p>Not run again: nothing it depends on changed.</p><p class="m">${esc(s.reused)}</p>`;
+      if(p.length>1){const f=s.fail[p[1]];return f?crumb([s.name,f.name])+`<p class="bad">✗ Failed</p><pre>${esc(f.msg)}</pre>`:crumb([s.name])}
+      let h=a.failed?s.fail.map((f,i)=>row(i,gl("bad")+esc(f.name)+'<span class="r">18ms</span>')).join(""):"";
+      const ok=a.done-a.failed;for(let i=0;i<Math.min(ok,24);i++)h+=row(null,gl("ok")+NAMES[i%8]+` <span class="m">case ${Math.floor(i/8)+1}</span><span class="r">${3+i*7%19}ms</span>`);
+      if(ok>24)h+=row(null,`<span class="m">and ${ok-24} more passed</span>`);
+      return crumb([s.name])+`<p class="m n">${a.done} of ${s.tests} done${a.failed?`, <span class="bad">${a.failed} failed</span>`:""}</p>`+h}
+    const rk={bad:0,live:1,ok:2};rs.sort((x,y)=>rk[x.a.state]-rk[y.a.state]||!!x.s.reused-!!y.s.reused||x.i-y.i);
+    return rs.map(({s,i,a})=>row(i,`${gl(a.state)}${esc(s.name)}${s.reused?'<span class="m">reused</span>':""}<span class="r n">${s.reused?"":`${a.failed?`<span class="bad">${a.failed} failed</span> · `:""}${a.done}/${s.tests} · ${fmt(a.el)}`}</span>`)).join("");
+  }
+  if(sub.kind==="fixing"){
+    const acts=["Reading the two failures","Editing webapp/src/feed/bubble.ts","Running the two failed tests",st.end==="bad"?"The tests still fail":"Both pass; committing the fix"];
+    return `<p class="m">Given: ${esc(FAIL.name)}; ${esc(FAIL2.name)}</p>`+acts.map((a,i)=>sub.el>=st.d*i/acts.length?row(null,gl(sub.done&&st.end==="bad"&&i===3?"bad":sub.done||sub.el>=st.d*(i+1)/acts.length?"ok":"live")+esc(a)):"").join("");
+  }
+  if(sub.kind==="committing")return row(null,gl(sub.done?"ok":"live")+`<span class="m">3af91fc</span>merge(master): ${esc(sc.title)}`);
+  const parts=[["daemon",.9],["webapp",.5],["Emacs",.7]];
+  if(p.length){const x=parts[p[0]];return crumb([x[0]])+`<pre>building ${x[0]}\nstarting the new version${sub.el>=st.d*x[1]?"\nready":""}</pre>`}
+  return parts.map((x,i)=>{const d=sub.done||sub.el>=st.d*x[1];return row(i,gl(d?"ok":"live")+x[0]+`<span class="r">${d?"ready":"starting"}</span>`)}).join("");
+}
+function shown(v){
+  const top=ui.top===null?v.top:v.tops[ui.top]||v.top;
+  const last=top.subs[top.subs.length-1],pick=ui.sub[top.id];
+  return{top,sub:pick===undefined?last:top.subs[pick]||last};
+}
+let prev={};const put=(id,h)=>{if(prev[id]!==h){$(id).innerHTML=h;prev[id]=h;return true}};
+let held=false;addEventListener("pointerdown",()=>held=true);addEventListener("pointerup",()=>setTimeout(()=>held=false));addEventListener("pointercancel",()=>held=false);
+function draw(){
+  const fo=document.activeElement&&document.activeElement.dataset&&document.activeElement.dataset.a?[document.activeElement.dataset.a,document.activeElement.dataset.v]:null;
+  const v=view(),{top,sub}=shown(v),live=!v.over;
+  const conflict=live&&v.sub.kind==="resolving conflicts"?v.sub.st.ws:null;
+  put("side",`<h3>⇄ Merge queue</h3>`+sc.ws.map((n,i)=>{const busy=conflict===n||(live&&v.sub.kind==="fixing"&&i===0);
+    return act("ws",n,`row ${i?"kid":""} ${ui.ws===n?"sel":""}`,`<span class="dot ${busy?"busy":""}"></span><span>${n}</span>${i===0?`<span class="w">${v.word}</span><span class="t n">${live?fmt(v.sub.el):""}</span>`:""}`)}).join("")
+    +`<p class="note">${sc.batch?"Only the mediator shows the merge. Every workspace opens the same bubble.":"The word and time are the current step's."}</p><p class="note">Dot: the agent. Word: the merge.</p>`);
+  const open=true;
+  let tabs=v.tops,hid=0;const MAX=7;
+  if(tabs.length>MAX&&!ui.all){hid=tabs.length-MAX+1;tabs=tabs.slice(hid)}
+  const tab=(x,on,a,val)=>`<span class="tab ${on?"on":""}" role="tab" tabindex="0" aria-selected="${on}" data-a="${a}" data-v="${val}">${esc(x.label)}${x.st&&x.st.ws?" · "+wsl(x.st.ws):""} ${gl(x.state)}<span class="d n">${fmt(x.el)}</span></span>`;
+  const pin=ui.top!==null||ui.sub[top.id]!==undefined;
+  let h=`<p class="msg">Feed of <b>${esc(ui.ws)}</b></p><section class="bub"><div class="head"><span class="g" style="color:var(--purple)">⇄</span><b>${esc(sc.title)}</b> → master <span class="word ${v.over?(sc.failed?"bad":"ok"):""}">${v.word}</span><span class="tot n">total ${fmt(v.total)}</span></div>`;
+  if(open){
+    if(sc.batch)h+=`<div class="mem">${sc.ws.slice(1).map(wsl).join(" · ")}</div>`;
+    h+=`<div class="strip" role="tablist">${hid?act("all","","tab",`<span class="d">+${hid} earlier</span>`):""}${tabs.map(x=>tab(x,x===top,"top",x.id)).join("")}</div>`;
+    if(top.subs.length>1)h+=`<div class="strip sub" role="tablist">${top.subs.map((x,i)=>tab(x,x===sub,"sub",i)).join("")}</div>`;
+    h+=`<div class="panel" id="panel">${v.over&&sc.failed&&sub===v.sub?`<p class="bad">${sc.failed}</p>`:""}${body(sub,v)}</div>`;
+    if(conflict===ui.ws)h+=`<div class="own"><b>Only in this workspace:</b> your agent is resolving the conflict<br><span class="m" style="color:var(--mut)">● Reading both sides of ${esc(v.sub.st.files[0])}${v.sub.el>14?"<br>● Keeping the new word table and moving the change into it":""}</span></div>`;
+    if(live)h+=`<div class="foll">${pin?`Staying on your tab. ${act("follow","","","Follow the current step")}`:"Following the current step"}</div>`;
+  }
+  h+="</section>";
+  const key=sub.id+"/"+(ui.path[sub.id]||[]).join("/"),old=$("panel");
+  if(old&&ui.key)ui.scroll[ui.key]=old.scrollTop;
+  if(put("wrap",h)){const pn=$("panel");if(pn)pn.scrollTop=ui.scroll[key]||0}
+  ui.key=open?key:null;
+  put("foot",`<span class="w">${v.word}</span><span class="n" style="color:var(--mut)">${live?fmt(v.sub.el):fmt(v.total)}</span>`);
+  const sum=v.tops.reduce((a,x)=>a+x.el,0);
+  put("chk",`${Math.abs(sum-v.total)<.001?"✓":"✗ MISMATCH"} Tab times ${sum.toFixed(1)}s = total ${v.total.toFixed(1)}s &nbsp;·&nbsp; sidebar, footer and heading all read "${v.word}" &nbsp;·&nbsp; made-up data`);
+  $("play").textContent=v.over?"Replay":playing?"Pause demo":"Play";$("scrub").max=total();if(document.activeElement!==$("scrub")||playing)$("scrub").value=t;
+  if(fo&&document.activeElement===document.body){const e=[...document.querySelectorAll("[data-a]")].find(x=>x.dataset.a===fo[0]&&x.dataset.v===fo[1]);if(e)e.focus({preventScroll:true})}
+}
+document.addEventListener("click",e=>{const el=e.target.closest("[data-a]");if(!el)return;const a=el.dataset.a,x=el.dataset.v,v=view(),{top,sub}=shown(v);
+  if(a==="ws"){if(sc.ws.includes(x))ui.ws=x}
+  else if(a==="top"){const i=+x;if(v.tops[i]===v.top){ui.top=null;delete ui.sub[i]}else ui.top=i}
+  else if(a==="sub"){const i=+x;if(top===v.top&&i===top.subs.length-1){ui.top=null;delete ui.sub[top.id]}else{ui.top=top.id;ui.sub[top.id]=i}}
+  else if(a==="follow"){ui.top=null;delete ui.sub[v.top.id]}
+  else if(a==="all")ui.all=true;
+  else if(a==="in"){ui.path[sub.id]=[...(ui.path[sub.id]||[]),+x];ui.top=ui.top===null&&top===v.top?null:top.id}
+  else if(a==="back")ui.path[sub.id]=(ui.path[sub.id]||[]).slice(0,+x);
+  draw()});
+document.addEventListener("keydown",e=>{if((e.key==="Enter"||e.key===" ")&&e.target.matches("span[data-a]")){e.preventDefault();e.target.click()}});
+$("sc").innerHTML=SC.map((s,i)=>`<option value="${i}">${s.n}</option>`).join("");
+$("sc").onchange=e=>{sc=SC[e.target.value];reset();playing=true;draw()};
+$("play").onclick=()=>{if(t>=total()){reset();playing=true}else playing=!playing;draw()};
+$("again").onclick=()=>{reset();playing=true;draw()};
+$("next").onclick=()=>{let at=0;for(const s of sc.steps){at+=s.d;if(at>t+.01){t=at===total()?at:at+.01;break}}draw()};
+$("scrub").oninput=e=>{t=+e.target.value;playing=false;draw()};
+reset();if(location.hash){const q=new URLSearchParams(location.hash.slice(1));if(q.get("s")){sc=SC[+q.get("s")];$("sc").value=q.get("s");reset()}if(q.get("t")){t=+q.get("t");playing=false}if(q.get("ws"))ui.ws=q.get("ws")}
+draw();let last=performance.now();setInterval(()=>{const n=performance.now(),d=(n-last)/1000;last=n;if(playing&&t<total()){t=Math.min(total(),t+d*+$("sp").value);if(!held)draw()}},200);
+</script></body></html>
