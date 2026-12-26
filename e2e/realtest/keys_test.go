@@ -291,8 +291,6 @@ func TestChordRecordedSpellingIsEmacsOwnWhereItDiffers(t *testing.T) {
 		{name: "the tab prefix is recorded as the function key symbol", chord: wsActTab, want: "<tab>"},
 		{name: "the escape is recorded as the function key symbol", chord: wsActEscape, want: "<escape>"},
 		{name: "the create key is recorded as typed", chord: wsActNewWorkspaceKey, want: "n"},
-		{name: "the fork key is recorded as typed", chord: rt7ForkKey, want: "f"},
-		{name: "the claude prefix is recorded as typed", chord: rt8ClaudePrefix, want: "j"},
 		{name: "the register key is recorded as typed", chord: wsActRegisterKey, want: "C-n"},
 		{name: "the shifted open key is recorded as its capital", chord: wsActOpenKey, want: "O"},
 		{name: "the quit character is recorded as typed", chord: wsActQuit, want: "C-g"},
@@ -324,19 +322,9 @@ func TestSpellRecordedRendersTheSequenceEmacsWay(t *testing.T) {
 			want:     "SPC <tab> n",
 		},
 		{
-			name:     "the fork chord",
-			sequence: []Chord{wsActLeader, wsActTab, rt7ForkKey},
-			want:     "SPC <tab> f",
-		},
-		{
 			name:     "the re-open chord, whose last key is shifted",
 			sequence: []Chord{wsActLeader, wsActTab, wsActOpenKey},
 			want:     "SPC <tab> O",
-		},
-		{
-			name:     "a chord with no tab in it is spelled the way it is typed",
-			sequence: []Chord{wsActLeader, rt8ClaudePrefix, rt8ModifyPrefix, rt8PriorityKey},
-			want:     "SPC j m p",
 		},
 	}
 	for _, test := range tests {

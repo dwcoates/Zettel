@@ -430,7 +430,7 @@ for arg in "$@"; do
     case "$arg" in
         '(kill-emacs)')
             printf 'killed\n' >> "${STUB_KILL_MARKER:?}"
-            rm -f "$STUB_ALIVE_FLAG"
+            [ "${STUB_KILL_EMACS_IGNORED:-}" = "1" ] || rm -f "$STUB_ALIVE_FLAG"
             ;;
         # THE EDITOR HAS A PID, because the handback's question — does the
         # editor this run leaves behind carry the guard — is a question about a
@@ -549,7 +549,7 @@ fi
 #   STUB_ORDERLY_NO_ANSWER=1   nothing answers the door, which is the run's cue
 #                              to say so and fall back to SIGTERM.
 #   STUB_ORDERLY_IGNORED=1     the door is answered and the daemon stays, which
-#                              is a skip and never an escalation.
+#                              declines the run and never escalates.
 if [ "${ZETTEL_REALTEST_DAEMON_STOP:-}" = "1" ]; then
     printf '%s\n' "$name" >> "${STUB_ORDERLY_MARKER:?the case must state an orderly-stop marker path}"
     if [ "${STUB_ORDERLY_NO_ANSWER:-}" = "1" ]; then
@@ -1254,11 +1254,8 @@ test_unknown_selector_declines_before_anything() {
     dir="$(scratch_bin bad-selector)"
     prepare_home
     ready_json > "$SCRATCH/readiness.json"
-    # 99 rather than a number just past the last authored realtest: the
-    # world table grows one row per realtest and a fixture spelled "the next
-    # one" stops testing an unknown selector the day that realtest lands,
-    # which is exactly what 9 did when realtest 9 was authored. The plan
-    # holds 24 realtests and will never hold 99.
+    # 99 rather than a number just past the last authored realtest, so a new
+    # realtest never turns this fixture into a known one.
     SCRIPT_ARGS=(99)
 
     out="$(run_script "$dir")" || status=$?
@@ -1305,14 +1302,14 @@ test_run_pattern_selects_one_realtest() {
     dir="$(scratch_bin run-one)"
     prepare_home
     ready_json > "$SCRATCH/readiness.json"
-    SCRIPT_ARGS=(-run TestRealtestPriorityCloseReopenKill)
+    SCRIPT_ARGS=(-run TestRealtestSendAPrompt)
 
     out="$(run_script "$dir")" || status=$?
     if [ "$status" -ne 0 ]; then
         fail "$name" "exit was $status, want 0; output: $out"
         return
     fi
-    if [ "$(cat "$SCRATCH/run-reached")" != '^TestRealtestPriorityCloseReopenKill$' ]; then
+    if [ "$(cat "$SCRATCH/run-reached")" != '^TestRealtestSendAPrompt$' ]; then
         fail "$name" "the invocations were: $(cat "$SCRATCH/run-reached")"
         return
     fi
@@ -1325,16 +1322,16 @@ test_a_sweep_runs_one_invocation_per_realtest_in_order() {
     dir="$(scratch_bin sweep-order)"
     prepare_home
     ready_json > "$SCRATCH/readiness.json"
-    SCRIPT_ARGS=(5 1 7)
+    SCRIPT_ARGS=(9 1 4)
 
     out="$(ZETTEL_REALTEST_TAKEOVER=1 run_script "$dir")" || status=$?
     if [ "$status" -ne 0 ]; then
         fail "$name" "exit was $status, want 0; output: $out"
         return
     fi
-    local want='^TestRealtestCreateWorkDeleteAWorkspace$
+    local want='^TestRealtestSendAPrompt$
 ^TestRealtestStartTheEditor$
-^TestRealtestForkAWorkspace$'
+^TestRealtestSwitchBetweenWorkspaces$'
     if [ "$(cat "$SCRATCH/run-reached")" != "$want" ]; then
         fail "$name" "the invocations were: $(cat "$SCRATCH/run-reached")"
         return
@@ -1348,9 +1345,11 @@ test_a_sweep_quits_the_editor_between_cold_starts() {
     dir="$(scratch_bin sweep-quits)"
     prepare_home
     ready_json > "$SCRATCH/readiness.json"
-    # Three cold-start realtests and no editor standing: the first needs no
-    # quit, and each of the other two faces the editor its predecessor left.
-    SCRIPT_ARGS=(1 5 6)
+    # Two cold-start realtests and an editor already standing: the first faces
+    # the owner's editor and the second the one the sweep left, with the
+    # adopting realtest between them quitting nothing.
+    standing_emacs
+    SCRIPT_ARGS=(1 4 9)
 
     out="$(ZETTEL_REALTEST_TAKEOVER=1 run_script "$dir")" || status=$?
     if [ "$status" -ne 0 ]; then
@@ -1372,7 +1371,7 @@ test_a_sweep_backs_up_once() {
     dir="$(scratch_bin sweep-backup)"
     prepare_home
     ready_json > "$SCRATCH/readiness.json"
-    SCRIPT_ARGS=(1 5 6 7)
+    SCRIPT_ARGS=(1 4 9)
 
     ZETTEL_REALTEST_TAKEOVER=1 run_script "$dir" >/dev/null || status=$?
     if [ "$status" -ne 0 ]; then
@@ -1397,7 +1396,7 @@ test_declines_a_sweep_that_would_quit_a_standing_editor() {
     prepare_home
     ready_json > "$SCRATCH/readiness.json"
     standing_emacs
-    SCRIPT_ARGS=(1 5)
+    SCRIPT_ARGS=(1 9)
 
     out="$(run_script "$dir")" || status=$?
     if [ "$status" -ne "$EXIT_DECLINED" ]; then
@@ -1419,80 +1418,14 @@ test_declines_a_sweep_that_would_quit_a_standing_editor() {
     pass "$name"
 }
 
-test_realtest_3_is_skipped_without_the_daemon_consent() {
-    local name="realtest 3 is SKIPPED with a reason when a daemon is running and no stop consent was given"
-    local dir out status=0
-    dir="$(scratch_bin rt3-no-consent)"
-    prepare_home
-    ready_json > "$SCRATCH/readiness.json"
-    guarded_daemon_line 55501 "$dir" > "$SCRATCH/procs"
-    SCRIPT_ARGS=(1 3)
-
-    out="$(ZETTEL_REALTEST_TAKEOVER=1 run_script "$dir")" || status=$?
-    if [ "$status" -ne "$EXIT_INCOMPLETE" ]; then
-        fail "$name" "exit was $status, want $EXIT_INCOMPLETE; output: $out"
-        return
-    fi
-    if ! grep_in "$out" -q 'ZETTEL_REALTEST_STOP_DAEMON=1'; then
-        fail "$name" "the skip does not say what consent would let it run: $out"
-        return
-    fi
-    if grep -q 'TestRealtestStartWithTheDaemonDown' "$SCRATCH/run-reached"; then
-        fail "$name" "realtest 3 was run into its own refusal instead of being skipped"
-        return
-    fi
-    if ! grep -q 'TestRealtestStartTheEditor' "$SCRATCH/run-reached"; then
-        fail "$name" "the realtest that COULD run did not: $(cat "$SCRATCH/run-reached")"
-        return
-    fi
-    if [ -f "$SCRATCH/kill-log" ] && [ -s "$SCRATCH/kill-log" ]; then
-        fail "$name" "the daemon was signalled without the consent: $(cat "$SCRATCH/kill-log")"
-        return
-    fi
-    if [ -f "$SCRATCH/orderly-reached" ] && [ -s "$SCRATCH/orderly-reached" ]; then
-        fail "$name" "the daemon was asked to stop without the consent: $(cat "$SCRATCH/orderly-reached")"
-        return
-    fi
-    pass "$name"
-}
-
-test_realtest_3_stops_the_daemon_under_its_own_consent() {
-    local name="realtest 3 runs, and the daemon is stopped through its own door, under ZETTEL_REALTEST_STOP_DAEMON=1"
-    local dir out status=0
-    dir="$(scratch_bin rt3-consent)"
-    prepare_home
-    ready_json > "$SCRATCH/readiness.json"
-    guarded_daemon_line 55501 "$dir" > "$SCRATCH/procs"
-    SCRIPT_ARGS=(3)
-
-    out="$(ZETTEL_REALTEST_TAKEOVER=1 ZETTEL_REALTEST_STOP_DAEMON=1 run_script "$dir")" || status=$?
-    if [ "$status" -ne 0 ]; then
-        fail "$name" "exit was $status, want 0; output: $out"
-        return
-    fi
-    if ! grep -q '^TestOrderlyDaemonStop$' "$SCRATCH/orderly-reached" 2>/dev/null; then
-        fail "$name" "the daemon was not asked to stop through its own door: $(cat "$SCRATCH/orderly-reached" 2>/dev/null)"
-        return
-    fi
-    if [ -s "$SCRATCH/kill-log" ]; then
-        fail "$name" "a daemon that answered its own door was signalled anyway: $(cat "$SCRATCH/kill-log")"
-        return
-    fi
-    if ! grep -q 'TestRealtestStartWithTheDaemonDown' "$SCRATCH/run-reached"; then
-        fail "$name" "realtest 3 did not run once its world was established"
-        return
-    fi
-    pass "$name"
-}
-
 test_a_daemon_that_ignores_sigterm_is_not_escalated() {
-    local name="a daemon that survives the stop makes realtest 3 a SKIP, never a SIGKILL"
+    local name="a daemon that survives the stop declines the run, never a SIGKILL"
     local dir out status=0
-    dir="$(scratch_bin rt3-stubborn)"
+    dir="$(scratch_bin daemon-stubborn)"
     prepare_home
     ready_json > "$SCRATCH/readiness.json"
-    guarded_daemon_line 55501 "$dir" > "$SCRATCH/procs"
-    SCRIPT_ARGS=(3)
+    unguarded_daemon_line 55501 "$dir" > "$SCRATCH/procs"
+    SCRIPT_ARGS=(1)
 
     # STUB_ORDERLY_IGNORED: the door is answered and the process stays.
     # STUB_KILL_IGNORED covers the fallback for the same daemon, so neither
@@ -1510,7 +1443,7 @@ test_a_daemon_that_ignores_sigterm_is_not_escalated() {
         return
     fi
     if [ -f "$SCRATCH/run-reached" ]; then
-        fail "$name" "realtest 3 ran with a daemon still up"
+        fail "$name" "a realtest ran against an unguarded daemon"
         return
     fi
     pass "$name"
@@ -1529,11 +1462,11 @@ test_a_daemon_that_ignores_sigterm_is_not_escalated() {
 test_the_stop_goes_through_the_daemons_own_door() {
     local name="a daemon that answers is stopped through its own door, and no signal is sent"
     local dir out status=0
-    dir="$(scratch_bin rt3-orderly-door)"
+    dir="$(scratch_bin orderly-door)"
     prepare_home
     ready_json > "$SCRATCH/readiness.json"
-    guarded_daemon_line 55501 "$dir" > "$SCRATCH/procs"
-    SCRIPT_ARGS=(3)
+    unguarded_daemon_line 55501 "$dir" > "$SCRATCH/procs"
+    SCRIPT_ARGS=(1)
 
     out="$(ZETTEL_REALTEST_TAKEOVER=1 ZETTEL_REALTEST_STOP_DAEMON=1 run_script "$dir")" || status=$?
     if [ "$status" -ne 0 ]; then
@@ -1558,11 +1491,11 @@ test_the_stop_goes_through_the_daemons_own_door() {
 test_the_sigterm_fallback_is_stated_when_the_door_is_unanswered() {
     local name="a daemon that does not answer its door is SIGTERMed, and the run says why"
     local dir out status=0
-    dir="$(scratch_bin rt3-orderly-unanswered)"
+    dir="$(scratch_bin orderly-unanswered)"
     prepare_home
     ready_json > "$SCRATCH/readiness.json"
-    guarded_daemon_line 55501 "$dir" > "$SCRATCH/procs"
-    SCRIPT_ARGS=(3)
+    unguarded_daemon_line 55501 "$dir" > "$SCRATCH/procs"
+    SCRIPT_ARGS=(1)
 
     out="$(STUB_ORDERLY_NO_ANSWER=1 ZETTEL_REALTEST_TAKEOVER=1 ZETTEL_REALTEST_STOP_DAEMON=1 \
         run_script "$dir")" || status=$?
@@ -1585,47 +1518,34 @@ test_the_sigterm_fallback_is_stated_when_the_door_is_unanswered() {
     pass "$name"
 }
 
-test_realtest_2_is_skipped_when_no_daemon_is_serving() {
-    local name="realtest 2 is SKIPPED with a reason when no daemon is serving for it to adopt"
+test_a_realtest_whose_editor_will_not_quit_is_skipped() {
+    local name="a cold-start realtest whose editor will not quit is SKIPPED, and the run is INCOMPLETE"
     local dir out status=0
-    dir="$(scratch_bin rt2-no-daemon)"
+    dir="$(scratch_bin editor-stays)"
     prepare_home
     ready_json > "$SCRATCH/readiness.json"
-    SCRIPT_ARGS=(2)
-
-    out="$(ZETTEL_REALTEST_TAKEOVER=1 run_script "$dir")" || status=$?
-    if [ "$status" -ne "$EXIT_DECLINED" ]; then
-        fail "$name" "exit was $status, want $EXIT_DECLINED (nothing ran); output: $out"
-        return
-    fi
-    if ! grep_in "$out" -q 'measures an ADOPTION'; then
-        fail "$name" "the skip does not say why realtest 2 could not run: $out"
-        return
-    fi
-    if [ -f "$SCRATCH/run-reached" ]; then
-        fail "$name" "realtest 2 ran into its own precondition instead of being skipped"
-        return
-    fi
-    pass "$name"
-}
-
-test_realtest_2_keeps_the_standing_editor() {
-    local name="the runner does NOT quit the editor for realtest 2, whose restart is what it measures"
-    local dir out status=0
-    dir="$(scratch_bin rt2-keeps-editor)"
-    prepare_home
-    ready_json > "$SCRATCH/readiness.json"
-    guarded_daemon_line 55501 "$dir" > "$SCRATCH/procs"
     standing_emacs
-    SCRIPT_ARGS=(2)
+    SCRIPT_ARGS=(4 9)
+    # The quit's minute of waiting is this stub's to answer, so the case costs
+    # no minute.
+    printf '#!/bin/bash\nexit 0\n' > "$dir/sleep"
+    chmod +x "$dir/sleep"
 
-    out="$(ZETTEL_REALTEST_TAKEOVER=1 run_script "$dir")" || status=$?
-    if [ "$status" -ne 0 ]; then
-        fail "$name" "exit was $status, want 0; output: $out"
+    out="$(STUB_KILL_EMACS_IGNORED=1 ZETTEL_REALTEST_TAKEOVER=1 run_script "$dir")" || status=$?
+    if [ "$status" -ne "$EXIT_INCOMPLETE" ]; then
+        fail "$name" "exit was $status, want $EXIT_INCOMPLETE; output: $out"
         return
     fi
-    if [ -f "$SCRATCH/killed" ]; then
-        fail "$name" "the runner quit the editor, which turns realtest 2's restart into a plain cold start"
+    if ! grep_in "$out" -q 'SKIPPED realtest 9'; then
+        fail "$name" "the skip does not name the realtest that never ran: $out"
+        return
+    fi
+    if grep -q 'TestRealtestSendAPrompt' "$SCRATCH/run-reached"; then
+        fail "$name" "the cold-start realtest was run against a standing editor"
+        return
+    fi
+    if ! grep -q 'TestRealtestSwitchBetweenWorkspaces' "$SCRATCH/run-reached"; then
+        fail "$name" "the realtest that COULD run did not: $(cat "$SCRATCH/run-reached")"
         return
     fi
     pass "$name"
@@ -1658,15 +1578,15 @@ test_a_failing_realtest_does_not_stop_the_sweep() {
     dir="$(scratch_bin sweep-failure)"
     prepare_home
     ready_json > "$SCRATCH/readiness.json"
-    SCRIPT_ARGS=(1 5 6)
+    SCRIPT_ARGS=(1 9 4)
 
-    out="$(STUB_RUN_FAIL=TestRealtestCreateWorkDeleteAWorkspace ZETTEL_REALTEST_TAKEOVER=1 \
+    out="$(STUB_RUN_FAIL=TestRealtestSendAPrompt ZETTEL_REALTEST_TAKEOVER=1 \
         run_script "$dir")" || status=$?
     if [ "$status" -eq 0 ] || [ "$status" -eq "$EXIT_DECLINED" ] || [ "$status" -eq "$EXIT_INCOMPLETE" ]; then
         fail "$name" "exit was $status, want a realtest failure; output: $out"
         return
     fi
-    if ! grep -q 'TestRealtestRegisterAndReopen' "$SCRATCH/run-reached"; then
+    if ! grep -q 'TestRealtestSwitchBetweenWorkspaces' "$SCRATCH/run-reached"; then
         fail "$name" "the realtest after the failure never ran, so one run does not gather every finding"
         return
     fi
@@ -1815,9 +1735,9 @@ test_the_sweep_cleans_its_own_rows_even_after_a_failure() {
     dir="$(scratch_bin leftovers-clean-after-failure)"
     prepare_home
     ready_json > "$SCRATCH/readiness.json"
-    SCRIPT_ARGS=(5)
+    SCRIPT_ARGS=(9)
 
-    STUB_RUN_FAIL=TestRealtestCreateWorkDeleteAWorkspace ZETTEL_REALTEST_TAKEOVER=1 \
+    STUB_RUN_FAIL=TestRealtestSendAPrompt ZETTEL_REALTEST_TAKEOVER=1 \
         run_script "$dir" >/dev/null 2>&1 || status=$?
     if ! grep -q "^TestCleanRealtestLeftovers clean 0 $SCRATCH/out\$" "$SCRATCH/go-reached"; then
         fail "$name" "no clean was asked for over the run directory: $(cat "$SCRATCH/go-reached")"
@@ -2356,13 +2276,10 @@ test_a_sweep_runs_one_invocation_per_realtest_in_order
 test_a_sweep_quits_the_editor_between_cold_starts
 test_a_sweep_backs_up_once
 test_declines_a_sweep_that_would_quit_a_standing_editor
-test_realtest_3_is_skipped_without_the_daemon_consent
-test_realtest_3_stops_the_daemon_under_its_own_consent
 test_a_daemon_that_ignores_sigterm_is_not_escalated
 test_the_stop_goes_through_the_daemons_own_door
 test_the_sigterm_fallback_is_stated_when_the_door_is_unanswered
-test_realtest_2_is_skipped_when_no_daemon_is_serving
-test_realtest_2_keeps_the_standing_editor
+test_a_realtest_whose_editor_will_not_quit_is_skipped
 test_realtest_4_keeps_the_standing_editor
 test_a_failing_realtest_does_not_stop_the_sweep
 test_a_realtest_asked_for_twice_runs_once
