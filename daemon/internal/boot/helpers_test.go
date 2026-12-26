@@ -111,15 +111,20 @@ func (s *fakeSupervisor) calls() []ids.WorkspaceID {
 	return append([]ids.WorkspaceID(nil), s.adopted...)
 }
 
+// orphanCloser is the store's close of a workspace's orphaned turns.
+type orphanCloser interface {
+	CloseOrphans(ctx context.Context, ws ids.WorkspaceID, at time.Time, cut promptstate.OrphanCut) (promptstate.OrphanReport, error)
+}
+
 // fakeQueue is the prompt queue's restore half and its orphan door. Every
 // other verb is absent: the boot sequence calls exactly these two.
 type fakeQueue struct {
 	promptqueue.Queue
 	mu  sync.Mutex
 	err error
-	// db answers the state client the boot was built with, so the door closes
-	// orphans on the very store (or failing store) the test arranged.
-	db func() wsm.DB
+	// orphans is where the door closes them: the harness's own store, or one a
+	// test has fail.
+	orphans orphanCloser
 	// leaseChanged records every OnLeaseChanged, in order.
 	leaseChanged []ids.WorkspaceID
 	// reconnects records every ReleaseReconnectHolds, in order.
@@ -149,9 +154,9 @@ func (q *fakeQueue) ReleaseReconnectHolds(ws ids.WorkspaceID) {
 	q.reconnects = append(q.reconnects, ws)
 }
 
-// CloseOrphans is the queue's door, closing on the boot's own state client.
+// CloseOrphans is the queue's door.
 func (q *fakeQueue) CloseOrphans(ctx context.Context, ws ids.WorkspaceID, at time.Time, cut promptstate.OrphanCut) (promptstate.OrphanReport, error) {
-	return q.db().CloseOrphans(ctx, ws, at, cut)
+	return q.orphans.CloseOrphans(ctx, ws, at, cut)
 }
 
 func (q *fakeQueue) RestoreHolds(context.Context) error {
@@ -305,7 +310,7 @@ func (r *fakeRollout) joinCalls() int {
 // CORRUPT durable record manifests: the whole load refuses and nothing is
 // restored.
 type failingHolds struct {
-	wsm.DB
+	State
 	err error
 }
 
@@ -469,7 +474,7 @@ func newHarnessOn(t *testing.T, onFile bool, adjust ...func(*Deps, *harness)) *h
 		db:         db,
 		repoDir:    t.TempDir(),
 		supervisor: &fakeSupervisor{},
-		queue:      &fakeQueue{},
+		queue:      &fakeQueue{orphans: db},
 		merge:      &fakeMerge{},
 		rollout:    &fakeRollout{},
 		log:        log,
@@ -483,7 +488,6 @@ func newHarnessOn(t *testing.T, onFile bool, adjust ...func(*Deps, *harness)) *h
 	}
 	h.rollout.boundNow = func() bool { return h.binds.Load() > 0 }
 	h.rollout.publishedNow = h.merge.publications
-	h.queue.db = func() wsm.DB { return h.deps.DB }
 	h.deps = Deps{
 		// A recorded spawn the suite awaits lives until its wait ends: the
 		// pids it records are no process's.
@@ -716,7 +720,7 @@ func minimalDeps(t *testing.T) Deps {
 // is the first thing a boot does and the one failure that stops it before any
 // reconciliation runs.
 type failingList struct {
-	wsm.DB
+	State
 	err error
 }
 
@@ -724,20 +728,20 @@ func (d failingList) ListWorkspaces(context.Context) ([]workspacestate.Workspace
 	return nil, d.err
 }
 
-// failingCloseOrphans is a state client whose orphan-closing transaction
+// failingCloseOrphans is a store whose orphan-closing transaction
 // fails for the one workspace *only names, every other going through: a
 // client-less workspace's turns would be left without a terminal. The boot
 // closes the orphaned turns of every workspace the registry lists, the
 // repository's own lead and its merge queue lead among them.
 type failingCloseOrphans struct {
-	wsm.DB
+	orphanCloser
 	only *ids.WorkspaceID
 	err  error
 }
 
 func (d failingCloseOrphans) CloseOrphans(ctx context.Context, ws ids.WorkspaceID, at time.Time, cut promptstate.OrphanCut) (promptstate.OrphanReport, error) {
 	if d.only != nil && ws != *d.only {
-		return d.DB.CloseOrphans(ctx, ws, at, cut)
+		return d.orphanCloser.CloseOrphans(ctx, ws, at, cut)
 	}
 	return promptstate.OrphanReport{}, d.err
 }
@@ -748,14 +752,14 @@ func (d failingCloseOrphans) CloseOrphans(ctx context.Context, ws ids.WorkspaceI
 // other read going through: the boot reads every workspace's lease, the
 // repository's main worktree among them.
 type failingLease struct {
-	wsm.DB
+	State
 	err  error
 	only *ids.WorkspaceID
 }
 
 func (d failingLease) Lease(ctx context.Context, id ids.WorkspaceID) (sessionstate.Lease, bool, error) {
 	if id != *d.only {
-		return d.DB.Lease(ctx, id)
+		return d.State.Lease(ctx, id)
 	}
 	return sessionstate.Lease{}, false, d.err
 }
@@ -781,7 +785,7 @@ func (h *harness) previousProcessLease(t *testing.T, ws ids.WorkspaceID, holder 
 // ERR, which is how a boot fails to clear a hold nobody owns, or answers, with
 // none, that no other daemon left the lease.
 type failingRelease struct {
-	wsm.DB
+	State
 	err error
 }
 
@@ -801,7 +805,7 @@ func joins(d *Deps) {
 // failingOthersServing is a state client that cannot release the serving
 // rows naming other instances.
 type failingOthersServing struct {
-	wsm.DB
+	State
 	err error
 }
 
@@ -811,7 +815,7 @@ func (d failingOthersServing) ReleaseOthersServing(context.Context, lastdaemon.L
 
 // failingForeign is a state client whose lease table cannot be read.
 type failingForeign struct {
-	wsm.DB
+	State
 	err error
 }
 

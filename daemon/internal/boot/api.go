@@ -38,7 +38,6 @@ import (
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/stateroot"
-	"zettel/daemon/internal/wsm"
 )
 
 // DefaultAdoptBound is how long a surviving shim's adoption may take before
@@ -213,7 +212,7 @@ type Deps struct {
 	// Layout names every path under the state root.
 	Layout stateroot.Layout
 	// DB is the durable state being reconciled.
-	DB wsm.DB
+	DB State
 	// Instance is this daemon's instance.
 	Instance ids.InstanceID
 	// Supervisor adopts the surviving shims.
