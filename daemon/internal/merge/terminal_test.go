@@ -930,7 +930,7 @@ func TestALandedMergesLedgerClosesEachStepsIntervalSucceeded(t *testing.T) {
 				t.Fatalf("the ledger holds %d entries, want one per lease: %v", len(entries), err)
 			}
 			for _, interval := range entries[0].Intervals {
-				if interval.Kind == kind && interval.EndedAt != nil && interval.Outcome == "succeeded" {
+				if interval.Kind == kind && interval.EndedAt != nil && interval.Outcome == sessionstate.TabOutcomeSucceeded {
 					return
 				}
 			}

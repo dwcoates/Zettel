@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/mergefacts"
+	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -351,7 +352,7 @@ func (r *run) runHook(ctx context.Context, stage stageOf, i int, hook *repoconfi
 		if err != nil || close.Failed() {
 			summary := fmt.Sprintf("its %s prompt hook did not complete", stageWords(stage.kind))
 			r.upsert(round, hookPromptTab(round.settled(r.o.nowMS(), summary)))
-			r.closeTab(ctx, round, "failed")
+			r.closeTab(ctx, round, sessionstate.TabOutcomeFailed)
 			if err != nil {
 				return "", err
 			}
@@ -360,7 +361,7 @@ func (r *run) runHook(ctx context.Context, stage stageOf, i int, hook *repoconfi
 			return summary, nil
 		}
 		r.upsert(round, hookPromptTab(round.settled(r.o.nowMS(), "")))
-		r.closeTab(ctx, round, "succeeded")
+		r.closeTab(ctx, round, sessionstate.TabOutcomeSucceeded)
 		// THE SUCCESS IS RECORDED, as a script hook's is: before it, a prompt
 		// hook that ran and succeeded left no record at all.
 		r.o.log(ctx, r.ws).Info("daemon.merge.hook", "a prompt hook succeeded", dlog.Context{
@@ -542,14 +543,14 @@ func (r *run) runScriptHook(ctx context.Context, stage stageOf, i int, script *r
 	}
 	r.o.log(ctx, r.ws).Info(op, "a script hook succeeded", fields)
 	r.upsert(round, hookScriptTab(round.settled(r.o.nowMS(), ""), view))
-	r.closeTab(ctx, round, "succeeded")
+	r.closeTab(ctx, round, sessionstate.TabOutcomeSucceeded)
 	return "", nil
 }
 
 // settleScript draws a script hook's tab failed with SUMMARY and answers it.
 func (r *run) settleScript(ctx context.Context, round tabRound, view scriptView, summary string) string {
 	r.upsert(round, hookScriptTab(round.settled(r.o.nowMS(), summary), view))
-	r.closeTab(ctx, round, "failed")
+	r.closeTab(ctx, round, sessionstate.TabOutcomeFailed)
 	return summary
 }
 

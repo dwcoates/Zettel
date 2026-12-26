@@ -187,7 +187,7 @@ func (o *orchestrator) letRepairGo(ctx context.Context, repo mergestate.RepoKey,
 	r := o.buildRun(ctx, func(error) {}, repo, ws, doc.QueuedMS)
 	r.lease = lease
 	r.restoreFrom(doc)
-	r.closeOpenRounds(ctx, "succeeded")
+	r.closeOpenRounds(ctx, sessionstate.TabOutcomeSucceeded)
 	r.resubmitDisplaced(ctx)
 	o.log(ctx, ws).Info(opBatching, "merges were added behind a merge whose tests were fixed; it is brought into its batch, which is tested whole", dlog.Context{
 		dlog.KeyWorkspaceID: string(ws), "repo": string(repo), "lease": string(lease.ID), "step": doc.Step})
@@ -229,7 +229,7 @@ func (r *run) settleAhead(ctx context.Context, out outcome, failed error) (bool,
 		r.abandonTerminal(settle, cause)
 	case (failed != nil || out.failed != "") && o.mergeDisabled(settle, r.ws):
 		r.abortStandingRebase(settle, opDisabled, fields, true)
-		r.closeOpenRounds(settle, "abandoned")
+		r.closeOpenRounds(settle, sessionstate.TabOutcomeAbandoned)
 		r.giveBack(settle)
 		o.log(settle, r.ws).Info(opDisabled, "the workspace was disabled while its merge was rebased ahead of its batch's turn; the merge waits in line", fields)
 	case failed != nil:

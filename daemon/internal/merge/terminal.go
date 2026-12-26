@@ -13,6 +13,7 @@ import (
 	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -1709,7 +1710,7 @@ func (r *run) abandonTerminal(ctx context.Context, cause AbandonCause) {
 		summary += "; the rebase it left standing was aborted, and the branch keeps its base"
 		fields["rebase_aborted"] = true
 	}
-	r.closeOpenRounds(ctx, "abandoned")
+	r.closeOpenRounds(ctx, sessionstate.TabOutcomeAbandoned)
 	r.o.log(ctx, r.ws).Info(op, "abandoned a running merge", withField(fields, "summary", summary))
 	r.teardown(ctx, outcome{abandoned: cause}, func() []ids.WorkspaceID {
 		r.head(&frontendv1.FeedMergeError{
@@ -1737,7 +1738,7 @@ func (r *run) abandonTerminal(ctx context.Context, cause AbandonCause) {
 
 // closeOpenRounds closes every tab round whose ledger interval is still open,
 // with one outcome.
-func (r *run) closeOpenRounds(ctx context.Context, outcome string) {
+func (r *run) closeOpenRounds(ctx context.Context, outcome sessionstate.TabOutcome) {
 	r.mu.Lock()
 	open := make([]tabRound, 0, len(r.openRounds))
 	for _, round := range r.openRounds {

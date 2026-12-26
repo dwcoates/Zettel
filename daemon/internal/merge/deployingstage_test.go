@@ -363,8 +363,8 @@ func TestTheRosterDrawsTheMergeStillDeployingWithItsDeployStageLive(t *testing.T
 	ended := deployingSince.Add(time.Second)
 	h.db.mu.Lock()
 	h.db.ledger[theWorkspace] = []mergestate.MergeLedgerEntry{{Workspace: theWorkspace, Lease: m.Lease, Intervals: []sessionstate.TabInterval{
-		{Round: 1, Kind: TabQueue, StartedAt: started, EndedAt: &deployingSince, Outcome: "succeeded"},
-		{Round: 1, Kind: TabDeploy, StartedAt: deployingSince, EndedAt: &ended, Outcome: "succeeded"},
+		{Round: 1, Kind: TabQueue, StartedAt: started, EndedAt: &deployingSince, Outcome: sessionstate.TabOutcomeSucceeded},
+		{Round: 1, Kind: TabDeploy, StartedAt: deployingSince, EndedAt: &ended, Outcome: sessionstate.TabOutcomeSucceeded},
 	}}}
 	h.db.mu.Unlock()
 

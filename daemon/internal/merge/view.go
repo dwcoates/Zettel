@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"slices"
 
-	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/sessionstate"
 )
 
@@ -64,15 +63,17 @@ func (v mergeView) live() bool {
 // viewOf projects ROUNDS, one ledger's, into the merge's view. QUEUEHELD
 // says the merge's queue holds every merge in it (a pause, a handover, or a
 // deploy check it owes: queueHeld), which draws every round that would run
-// as held. A kind or an outcome the ledger has no business holding is an
-// error: only openTab and closeTab write it.
+// as held. A kind the ledger has no business holding, or a round settled with
+// no outcome, is an error: only openTab and closeTab write it. WHAT A SETTLED
+// ROUND DRAWS IS ITS OUTCOME'S OWN ANSWER (sessionstate.TabOutcome.Succeeded),
+// never a list of outcomes kept here.
 func viewOf(rounds []sessionstate.TabInterval, queueHeld bool) (mergeView, error) {
 	type acc struct {
 		viewStage
 		live      bool
 		heldMS    int64
 		lastStart int64
-		outcome   string
+		outcome   sessionstate.TabOutcome
 	}
 	byKey := map[string]*acc{}
 	var order []*acc
@@ -115,12 +116,12 @@ func viewOf(rounds []sessionstate.TabInterval, queueHeld bool) (mergeView, error
 			s.state, s.heldMS = stageHeld, st.heldMS
 		case st.live:
 			s.state = stageLive
-		case st.outcome == "succeeded":
+		case st.outcome.IsZero():
+			return mergeView{}, fmt.Errorf("merge: the ledger closed a %s tab with no outcome, which draws no stage state", s.label)
+		case st.outcome.Succeeded():
 			s.state = stageSucceeded
-		case st.outcome == "failed" || st.outcome == mergestate.TabOutcomeRestarted || st.outcome == "abandoned":
-			s.state = stageFailed
 		default:
-			return mergeView{}, fmt.Errorf("merge: the ledger closed a %s tab with outcome %q, which draws no stage state", s.label, st.outcome)
+			s.state = stageFailed
 		}
 		out.stages = append(out.stages, s)
 	}

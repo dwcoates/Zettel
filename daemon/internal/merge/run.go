@@ -458,7 +458,7 @@ func (r *run) openLedger(ctx context.Context) error {
 // closeTab records a tab interval's end and its outcome. The ledger holds the
 // intervals and NOTHING of the content: step history is feed content the
 // daemon synthesizes, never a WSM column.
-func (r *run) closeTab(ctx context.Context, round tabRound, outcome string) {
+func (r *run) closeTab(ctx context.Context, round tabRound, outcome sessionstate.TabOutcome) {
 	// A SUSPENDED RUN CLOSES NOTHING: the round is still the one the resume
 	// continues in.
 	if r.exiting() {
@@ -489,7 +489,7 @@ func (r *run) closeTab(ctx context.Context, round tabRound, outcome string) {
 	if !round.since.IsZero() {
 		from = round.since
 	}
-	r.o.deps.Meter.ObserveMergeRound(r.repoName, round.kind, outcome, ended.Sub(from))
+	r.o.deps.Meter.ObserveMergeRound(r.repoName, round.kind, outcome.String(), ended.Sub(from))
 	// A ROUND LEAVES openRounds ONLY ONCE ITS END IS RECORDED. It used to
 	// leave before the write, so an abandon that cancelled the write left its
 	// interval open in the ledger for good, since the abandon's own close
@@ -990,7 +990,7 @@ func (r *run) execute(ctx context.Context) error {
 	// before the restart.
 	if !r.resumingPast(TabQueue) {
 		r.doneResumingAt(TabQueue)
-		r.closeTab(ctx, r.queueRound, "succeeded")
+		r.closeTab(ctx, r.queueRound, sessionstate.TabOutcomeSucceeded)
 	}
 	outcome, err := r.method(ctx)
 	if err != nil {

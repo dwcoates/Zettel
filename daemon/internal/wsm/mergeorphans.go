@@ -7,6 +7,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/sqlrows"
+	"zettel/daemon/internal/state/sessionstate"
 )
 
 // SweepOrphanedMergeState removes what a merge left behind once nothing of it
@@ -67,7 +68,7 @@ func (s *store) SweepOrphanedMergeState(ctx context.Context, at time.Time) (Orph
 		if err != nil {
 			return err
 		}
-		_, err = settleLiveRounds(ctx, tx, "abandoned", sqlExpr{`?`, []any{at.UnixNano()}}, sqlExpr{orphanedRound("lease_id"), nil})
+		_, err = settleLiveRounds(ctx, tx, sessionstate.TabOutcomeAbandoned, sqlExpr{`?`, []any{at.UnixNano()}}, sqlExpr{orphanedRound("lease_id"), nil})
 		return err
 	})
 	if err != nil {

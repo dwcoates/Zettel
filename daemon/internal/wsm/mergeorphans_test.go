@@ -5,6 +5,8 @@ import (
 	"errors"
 	"testing"
 	"time"
+
+	"zettel/daemon/internal/state/sessionstate"
 )
 
 // openRound opens a lease's ledger and records one round on it with no end.
@@ -34,7 +36,7 @@ func roundEnded(t *testing.T, s *store, ws WorkspaceID) (bool, string) {
 		t.Fatalf("MergeLedger: %v", err)
 	}
 	r := ledgers[0].Intervals[0]
-	return r.EndedAt != nil, r.Outcome
+	return r.EndedAt != nil, r.Outcome.String()
 }
 
 func TestTheSweepDropsAProgressRecordNoQueueEntryNames(t *testing.T) {
@@ -193,7 +195,7 @@ func TestTheSweepSettlesAHeldOrphanedRoundAndClearsItsHold(t *testing.T) {
 	if err != nil {
 		t.Fatalf("MergeLedger after the sweep: %v", err)
 	}
-	if r := ledgers[0].Intervals[0]; r.EndedAt == nil || r.Outcome != "abandoned" || r.HeldSince != nil {
+	if r := ledgers[0].Intervals[0]; r.EndedAt == nil || r.Outcome != sessionstate.TabOutcomeAbandoned || r.HeldSince != nil {
 		t.Fatalf("round = %+v, want it settled abandoned with no hold", r)
 	}
 }

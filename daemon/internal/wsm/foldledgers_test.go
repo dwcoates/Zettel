@@ -12,6 +12,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/state/sessionstate"
 )
 
 // storedBubbleRow writes one durable row of REF's bubble for WS.
@@ -66,11 +67,11 @@ func TestTheFoldMovesAQueuedMergesExtraLedgerIntoItsEntrysAndDropsItsBubble(t *t
 			t.Fatal(err)
 		}
 	}
-	record(into, TabInterval{Round: 1, Kind: "rebasing", StartedAt: instant.Add(time.Second), EndedAt: &failed, Outcome: "failed"})
+	record(into, TabInterval{Round: 1, Kind: "rebasing", StartedAt: instant.Add(time.Second), EndedAt: &failed, Outcome: sessionstate.TabOutcomeFailed})
 	settled := instant.Add(4 * time.Second)
-	record(extra, TabInterval{Round: 1, Kind: "rebasing", StartedAt: instant.Add(3 * time.Second), EndedAt: &settled, Outcome: "failed"})
+	record(extra, TabInterval{Round: 1, Kind: "rebasing", StartedAt: instant.Add(3 * time.Second), EndedAt: &settled, Outcome: sessionstate.TabOutcomeFailed})
 	record(extra, TabInterval{Round: 1, Kind: "conflicts", StartedAt: instant.Add(5 * time.Second)})
-	record(earlier, TabInterval{Round: 1, Kind: "tests", StartedAt: instant.Add(-time.Hour), EndedAt: &failed, Outcome: "succeeded"})
+	record(earlier, TabInterval{Round: 1, Kind: "tests", StartedAt: instant.Add(-time.Hour), EndedAt: &failed, Outcome: sessionstate.TabOutcomeSucceeded})
 	extraID, intoID := ids.LeaseID(extra), ids.LeaseID(into)
 	storedBubbleRow(t, s, ws, feedid.Ref{WS: ws, Feed: feedid.Feed{Root: true}, Row: feedid.RowKey{Kind: feedid.KindMergeHead, ID: string(extra)}})
 	storedBubbleRow(t, s, ws, feedid.Ref{WS: ws, Feed: feedid.Feed{Merge: &extraID}, Row: feedid.RowKey{Kind: feedid.KindMergeTab, ID: "rebasing", Sub: "1"}})

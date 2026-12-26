@@ -472,7 +472,7 @@ func TestAHeadNotAdmittedCarriesNoStagesFromAnEarlierAttempt(t *testing.T) {
 		{Repo: h.repoKey(), Workspace: "ws-a", State: mergestate.MergeQueued, Source: mergestate.MergeSource{Kind: mergestate.MergeSourceOwnBranch}},
 	}
 	h.db.ledger["ws-a"] = []mergestate.MergeLedgerEntry{{Workspace: "ws-a", Lease: "lease-a", Intervals: []sessionstate.TabInterval{
-		{Round: 1, Kind: TabRebasing, StartedAt: started, EndedAt: &ended, Outcome: "succeeded"}}}}
+		{Round: 1, Kind: TabRebasing, StartedAt: started, EndedAt: &ended, Outcome: sessionstate.TabOutcomeSucceeded}}}}
 	h.db.mu.Unlock()
 	h.o.mu.Lock()
 	h.o.ledgerOf["ws-a"] = "lease-a"

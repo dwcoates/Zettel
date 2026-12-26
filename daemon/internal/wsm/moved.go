@@ -531,7 +531,6 @@ const (
 	SuccessionReheld             = promptstate.SuccessionReheld
 	SuccessionResubmitted        = promptstate.SuccessionResubmitted
 	SuccessionResumed            = promptstate.SuccessionResumed
-	TabOutcomeRestarted          = mergestate.TabOutcomeRestarted
 	TerminalKilled               = sessionstate.TerminalKilled
 	TerminalParked               = sessionstate.TerminalParked
 	TurnResultDone               = rowvalues.TurnResultDone

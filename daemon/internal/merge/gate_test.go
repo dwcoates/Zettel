@@ -14,6 +14,7 @@ import (
 
 	statepkg "zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/sessionstate"
 	frontendv1 "zettel/proto/frontend/v1"
 	"zettel/testrun/roster"
 	"zettel/testrun/seatwait"
@@ -171,6 +172,33 @@ func TestABrokenGateFailsTheMergeWithNoFixingAttempt(t *testing.T) {
 		if f.Step == "fixing" {
 			t.Fatal("a broken gate had a fixing attempt")
 		}
+	}
+}
+
+// THE ROSTER IS TOLD THE QUEUE THROUGH A BROKEN GATE (2026-12-26: its outcome
+// drew no stage state, so the roster was refused all 40 merges in line).
+func TestABrokenGateLeavesTheRosterToldOfTheQueue(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	landing(h, 1)
+	h.runner.runs = nil
+	h.gateBroken(1)
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	var tests []sessionstate.TabOutcome
+	for _, interval := range ledgerIntervals(h) {
+		if interval.Kind == TabTests {
+			tests = append(tests, interval.Outcome)
+		}
+	}
+	if !slices.Equal(tests, []sessionstate.TabOutcome{sessionstate.TabOutcomeGateBroken}) {
+		t.Fatalf("tests rounds closed %v, want one broken gate", tests)
+	}
+	if rec, refused := h.recordFor(dlog.LevelError, "daemon.merge.roster_queue"); refused {
+		t.Fatalf("the roster was refused the queue: %+v", rec)
 	}
 }
 
@@ -1431,13 +1459,13 @@ func TestAReopenedRunIsTimedForItsOwnStretch(t *testing.T) {
 	meter := &fakeMeter{}
 	h.o.deps.Meter = meter
 	r := phasedGateRun(t, h, shimChange)
-	r.closeTab(context.Background(), r.openTestsRound(context.Background()), "succeeded")
+	r.closeTab(context.Background(), r.openTestsRound(context.Background()), sessionstate.TabOutcomeSucceeded)
 	h.mu.Lock()
 	h.now = h.now.Add(time.Hour)
 	h.mu.Unlock()
 
 	// Act
-	r.closeTab(context.Background(), r.openTestsRound(context.Background()), "succeeded")
+	r.closeTab(context.Background(), r.openTestsRound(context.Background()), sessionstate.TabOutcomeSucceeded)
 
 	// Assert
 	if got := meter.roundTook; len(got) != 2 || got[1] >= time.Hour {
