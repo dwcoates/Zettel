@@ -8,10 +8,11 @@ import (
 
 // HOW STEADILY THE TESTS USED THEIR CORES (owner ruling, 2026-12-25: "it should
 // be a very consistent utilization"). The governor's journal states, once a
-// second whether it is on or off, the cores every test on the host used and the
-// cores they might have (the core budget, or its own target while it is on), so
-// a run reads from it, once its units have ended, what a reader of its log
-// could not otherwise tell without running anything.
+// second whether it is on or off, the cores every test on the host used, those
+// no read saw included (JournalEntry.UsedCores), and the cores they might have
+// (the core budget, or its own target while it is on), so a run reads from it,
+// once its units have ended, what a reader of its log could not otherwise tell
+// without running anything.
 
 // Span is one part of a run.
 type Span struct{ From, To time.Time }
@@ -63,8 +64,8 @@ func UseOf(journal []JournalEntry, span Span, budget float64) Use {
 		u.Known += to.Sub(from)
 		seconds := to.Sub(from).Seconds()
 		held += e.inForce(budget) * seconds
-		tests += e.TestsCores * seconds
-		if e.TestsCores < e.inForce(budget)/2 {
+		tests += e.UsedCores() * seconds
+		if e.UsedCores() < e.inForce(budget)/2 {
 			under += seconds
 		}
 	}

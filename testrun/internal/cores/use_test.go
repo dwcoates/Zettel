@@ -15,6 +15,11 @@ func TestUseOf(t *testing.T) {
 	read := func(second, budget, tests float64) JournalEntry {
 		return JournalEntry{At: at(second), Kind: EntryDecided, Cause: CauseTick, HostCores: 10, TestsCores: tests, Limits: "off", BudgetCores: budget}
 	}
+	// missed is e with the cores no read saw.
+	missed := func(e JournalEntry, unseen float64) JournalEntry {
+		e.UnseenCores = unseen
+		return e
+	}
 	governed := func(second, target, tests float64) JournalEntry {
 		return JournalEntry{At: at(second), Kind: EntryDecided, Cause: CauseTick, HostCores: 10, TestsCores: tests, Limits: "base", TargetCores: target}
 	}
@@ -47,6 +52,8 @@ func TestUseOf(t *testing.T) {
 			{At: at(2), Kind: EntryDecided, Cause: CauseTick, HostCores: 9, TestsCores: 9, Limits: "off"},
 			{At: at(2), Kind: EntryAdmitted},
 		}},
+		{name: "what no read saw was used too", journal: []JournalEntry{missed(read(0, 12, 1), 6), missed(read(1, 12, 1), 2)}, to: 2,
+			known: 2 * time.Second, budget: 12, tests: 5, underHalf: 0.5},
 		{name: "an empty journal says nothing", to: 5},
 		{name: "a part that took no time says nothing", journal: []JournalEntry{read(0, 12, 12)}, from: 1, to: 1},
 	}

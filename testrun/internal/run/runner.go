@@ -281,6 +281,9 @@ type Cores interface {
 	// Leave gives up the place the run keeps between its asks. The run calls it
 	// once no unit is left to ask for, while no ask is in flight.
 	Leave() error
+	// Ended states that a unit's process ended, having used cpu CPU seconds with
+	// every descendant it reaped (cores.Host.Ended).
+	Ended(id string, cpu float64) error
 }
 
 // Runner runs units.
@@ -916,6 +919,11 @@ func (r *Runner) await(s Spec, deadline time.Time, p Process, out *bytes.Buffer,
 	waited := make(chan completion, 1)
 	go func() {
 		exit, usage, err := p.Wait()
+		// STATED THE MOMENT IT ENDED, however it did, so the second it ended in
+		// holds it: the run's own loop may be reading another unit's output.
+		if endErr := r.Cores.Ended(s.ID, usage.CPU); endErr != nil {
+			r.Log.Errorf("unit %s ended after %.3fs of CPU, but stating it failed, so what the host's core readings missed of it stays missing: %v", s.ID, usage.CPU, endErr)
+		}
 		waited <- completion{id: s.ID, exit: exit, usage: usage, err: err, output: out}
 	}()
 	kill := func(reason string) { done <- r.killUnit(s, p, waited, reason) }

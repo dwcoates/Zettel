@@ -645,7 +645,10 @@ memory; under it the merge queue's overlapping runs, 13 slots each on a
     - The governor's role still reads the CPU each second and journals it, and
       each run says how steady the use was (`core use, every run's tests
       together`): the budget, the cores used, and the share of the time under
-      half the budget, over its planning, its tests and its recording. A read
+      half the budget, over its planning, its tests and its recording. The cores
+      used count what no read saw of a unit, such as one that lived between two
+      (`unseen_cores` in the journal, `cores/ended.go`): each run states what a
+      unit used as it ends. No decision holds it. A read
       journaled by a run of code older than the budget states none, so it is held
       to the one in force as the journal is read. A run of
       two phases (`--first`) says so for each phase, and the spans overlap.

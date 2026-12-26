@@ -70,6 +70,9 @@ func govern(background *life.Background, pool seats.Pool, off func() (bool, erro
 	if err != nil {
 		return fmt.Errorf("read the tests' own CPU for the CPU governor: %w", err)
 	}
+	// Each is read with its unit's tag, by which the governor tells what a unit
+	// that ended used and no read saw (cores.TestsCPU.Unseen).
+	marked.TagName = cores.UnitEnv
 	testsCPU := &cores.TestsCPU{Scan: marked.Scan}
 	// Each unit's own CPU, by the tag the runner sets on every unit
 	// (cores.UnitEnv), so the governor counts a just-started unit once.
@@ -83,7 +86,7 @@ func govern(background *life.Background, pool seats.Pool, off func() (bool, erro
 	readPower := func() (cores.HostPower, error) {
 		return cores.ReadHostPower(power, power.EnergyMode, power.LidClosedAwake)
 	}
-	background.Go("the CPU governor", (&cores.Governor{Pool: pool, NumCPU: runtime.NumCPU(), Read: hostcpu.Read, Tests: testsCPU.Read, Units: unitsCPU.ReadGrowthByMark, Power: readPower, Off: off, Now: time.Now, Ticks: ticks, Log: log}).Run)
+	background.Go("the CPU governor", (&cores.Governor{Pool: pool, NumCPU: runtime.NumCPU(), Read: hostcpu.Read, Tests: testsCPU.Read, Units: unitsCPU.ReadGrowthByMark, Unseen: testsCPU.Unseen, Power: readPower, Off: off, Now: time.Now, Ticks: ticks, Log: log}).Run)
 	return nil
 }
 

@@ -387,6 +387,9 @@ type Governor struct {
 	// so a just-started unit's measured use, and an ended one's, is told from
 	// the rest of the tests'.
 	Units func() (map[string]MarkGrowth, error)
+	// Unseen answers what of the units that ended no read of Tests counted
+	// (TestsCPU.Unseen, of the TestsCPU that Tests reads), for the journal alone.
+	Unseen func(ended []EndedUnit) float64
 	// Power reads the power the host runs on (ReadHostPower), which sets
 	// the limits.
 	Power func() (HostPower, error)
@@ -411,6 +414,9 @@ type Decision struct {
 	Measured bool
 	// Load is the load the decision counted.
 	Load Load
+	// UnseenCores is the cores units that ended used and no read saw (ended.go),
+	// averaged as Load's are. It is journaled, and nothing is decided on it.
+	UnseenCores float64
 	// Limits are the limits the decision held the load to.
 	Limits Limits
 	// TestSeats is how many seats tests held.
@@ -453,6 +459,10 @@ type governing struct {
 	havePrev  bool
 	host      []float64
 	tests     []float64
+	// ends reads the units that ended, and unseen is the cores they used at
+	// each of the last reads that no read saw (ended.go).
+	ends   endsReader
+	unseen []float64
 	// units is each tagged unit's measured cores at each of the last reads.
 	units map[string][]float64
 	// alive is every tag the last read found a process of.
@@ -508,7 +518,7 @@ func (g *Governor) Run(ctx context.Context) {
 			}
 		}()
 	}
-	s := &governing{withheld: map[int]*os.File{}, lastErrs: map[string]string{}, started: map[string]bool{}}
+	s := &governing{withheld: map[int]*os.File{}, lastErrs: map[string]string{}, started: map[string]bool{}, ends: endsReader{dir: g.Pool.Dir}}
 	if s.journal, err = openJournal(g.Pool.Dir, os.Getpid(), g.Now()); err != nil {
 		// Units are still governed; no run's push measures this tenure's
 		// holds.
@@ -639,6 +649,7 @@ func (g *Governor) read(s *governing) {
 		return
 	}
 	g.recovered(s, "units")
+	unseen := g.unseen(s)
 	prevHost, prevTests, had := s.prevHost, s.prevTests, s.havePrev
 	s.prevHost, s.prevTests, s.havePrev = host, tests, true
 	if !had {
@@ -655,6 +666,7 @@ func (g *Governor) read(s *governing) {
 	seconds := (host.Total() - prevHost.Total()) / float64(g.NumCPU)
 	s.host = lastN(append(s.host, busy*float64(g.NumCPU)), AverageTicks)
 	s.tests = lastN(append(s.tests, (tests-prevTests)/seconds), AverageTicks)
+	s.unseen = lastN(append(s.unseen, unseen/seconds), AverageTicks)
 	used := make(map[string]float64, len(units))
 	s.alive = make(map[string]bool, len(units))
 	for tag, u := range units {
@@ -662,6 +674,19 @@ func (g *Governor) read(s *governing) {
 		s.alive[tag] = u.Alive > 0
 	}
 	s.units = unitRates(s.units, used, seconds)
+}
+
+// unseen answers the CPU seconds the units that ended since the last read used
+// and no read counted. It is for the journal alone, so ends that cannot be read
+// are said and hold no unit back.
+func (g *Governor) unseen(s *governing) float64 {
+	ended, err := s.ends.next()
+	if err != nil {
+		g.failed(s, "ends", "cannot read all of what the units that ended used, so its journal misses what no read saw of them; no unit waits for it", err)
+	} else {
+		g.recovered(s, "ends")
+	}
+	return g.Unseen(ended)
 }
 
 // unread says a failed read and what it costs: a governor that is on
@@ -701,7 +726,7 @@ func unitRates(prev map[string][]float64, growth map[string]float64, seconds flo
 // at BEGAN. A decision at a read also remembers how many held seats the
 // ledger did not account for.
 func (g *Governor) decide(s *governing, atRead bool, cause string, began time.Time) {
-	d := Decision{Cause: cause, Measured: s.readable(), Limits: s.limits()}
+	d := Decision{Cause: cause, Measured: s.readable(), Limits: s.limits(), UnseenCores: mean(s.unseen)}
 	tests, seatsOK := g.testSeats(s)
 	d.TestSeats = tests
 	records, ledgerOK := g.ledger(s)
@@ -778,7 +803,7 @@ func (g *Governor) waiters(d Decision, records []UnitRecord, readable bool) (int
 func (g *Governor) journalDecision(s *governing, d Decision, began time.Time) {
 	e := JournalEntry{
 		At: began, Kind: EntryDecided, Cause: d.Cause, Took: g.Now().Sub(began),
-		Measured: d.Measured, HostCores: d.Load.HostCores, TestsCores: d.Load.TestsCores, RampCores: d.Load.RampCores,
+		Measured: d.Measured, HostCores: d.Load.HostCores, TestsCores: d.Load.TestsCores, UnseenCores: d.UnseenCores, RampCores: d.Load.RampCores,
 		EndedCores: d.Load.EndedCores, Limits: d.Limits.Name(), TargetCores: d.Limits.TargetCores(g.NumCPU), CeilingCores: d.Limits.CeilingCores(g.NumCPU),
 		Waiting: d.Waiters, Held: d.Held, HeldUnits: d.HeldUnits, BelowTarget: d.BelowTarget,
 	}

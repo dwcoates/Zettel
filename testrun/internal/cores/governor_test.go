@@ -543,8 +543,10 @@ func (h *host) readUnits() (map[string]MarkGrowth, error) {
 
 // govRig runs a governor over a ten-seat pool of a sixteen-core host.
 type govRig struct {
-	pool   seats.Pool
-	host   *host
+	pool seats.Pool
+	host *host
+	// cpu, when set, reads the tests' CPU in place of host's script.
+	cpu    *TestsCPU
 	clock  *clocktest.Fake
 	ledger *ledger
 	log    *govLog
@@ -571,7 +573,11 @@ func newGovRig(t *testing.T, dir string) *govRig {
 func (r *govRig) start() {
 	ctx, stop := context.WithCancel(context.Background())
 	r.stop = stop
-	g := &Governor{Pool: r.pool, NumCPU: 16, Read: r.host.read, Tests: r.host.readTests, Units: r.host.readUnits, Power: r.host.readPower, Off: r.host.readOff, Now: r.clock.Now, Ticks: r.ticks, Log: r.log, Stepped: func(d Decision) { r.steps <- d }}
+	tests, unseen := r.host.readTests, (&TestsCPU{}).Unseen
+	if r.cpu != nil {
+		tests, unseen = r.cpu.Read, r.cpu.Unseen
+	}
+	g := &Governor{Pool: r.pool, NumCPU: 16, Read: r.host.read, Tests: tests, Units: r.host.readUnits, Unseen: unseen, Power: r.host.readPower, Off: r.host.readOff, Now: r.clock.Now, Ticks: r.ticks, Log: r.log, Stepped: func(d Decision) { r.steps <- d }}
 	go func() {
 		g.Run(ctx)
 		close(r.done)

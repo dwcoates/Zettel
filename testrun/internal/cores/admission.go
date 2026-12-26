@@ -99,7 +99,14 @@ type JournalEntry struct {
 	Measured   bool    `json:"measured,omitempty"`
 	HostCores  float64 `json:"host_cores,omitempty"`
 	TestsCores float64 `json:"tests_cores,omitempty"`
-	RampCores  float64 `json:"ramp_cores,omitempty"`
+	// UnseenCores is the cores units that ended used and no read saw, those too
+	// short for any read among them, averaged as TestsCores is. The decision
+	// never counted it: TestsCores is what it decided on, and the two together
+	// (UsedCores) what the tests used. It covers the units of every run on the
+	// host that states its units' ends, and what it leaves out is in ended.go;
+	// zero in an entry an earlier testrun wrote.
+	UnseenCores float64 `json:"unseen_cores,omitempty"`
+	RampCores   float64 `json:"ramp_cores,omitempty"`
 	// EndedCores is what of TestsCores ended units used, which the decision
 	// did not count (Load.EndedCores).
 	EndedCores float64 `json:"ended_cores,omitempty"`
@@ -133,7 +140,12 @@ type JournalEntry struct {
 	Asked time.Time `json:"asked,omitzero"`
 }
 
-// OtherCores is the rest of the host's load the decision counted.
+// UsedCores is the cores the tests used: what the reads saw and what they did
+// not.
+func (e JournalEntry) UsedCores() float64 { return e.TestsCores + e.UnseenCores }
+
+// OtherCores is the rest of the host's load the decision counted, which holds
+// what no read saw of the tests.
 func (e JournalEntry) OtherCores() float64 { return max(0, e.HostCores-e.TestsCores) }
 
 // HeldCounts is how many waiting units the decision held back, by reason.
@@ -156,8 +168,8 @@ func (e JournalEntry) Said() string {
 	if e.BudgetCores > 0 {
 		limits = fmt.Sprintf("a budget of %.1f cores", e.BudgetCores)
 	}
-	return fmt.Sprintf("cause %s, took %s, %s since the last; measured %v: host %.2f cores, tests %.2f, ramp %.2f, ended %.2f, other %.2f; limits %s (%s); %d waiting, %d admitted, held [%s]",
-		e.Cause, e.Took, e.Since, e.Measured, e.HostCores, e.TestsCores, e.RampCores, e.EndedCores, e.OtherCores(), e.Limits, limits, e.Waiting, e.Admitted, strings.Join(held, " "))
+	return fmt.Sprintf("cause %s, took %s, %s since the last; measured %v: host %.2f cores, tests %.2f, unseen %.2f, ramp %.2f, ended %.2f, other %.2f; limits %s (%s); %d waiting, %d admitted, held [%s]",
+		e.Cause, e.Took, e.Since, e.Measured, e.HostCores, e.TestsCores, e.UnseenCores, e.RampCores, e.EndedCores, e.OtherCores(), e.Limits, limits, e.Waiting, e.Admitted, strings.Join(held, " "))
 }
 
 // HoldReason answers why a unit of cores waits under l on a host of numCPU

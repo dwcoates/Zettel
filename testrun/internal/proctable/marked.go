@@ -32,6 +32,9 @@ type Usage struct {
 	// variable, which tells one marked tree from another (a test run's unit
 	// tag, cores.UnitEnv).
 	Mark string
+	// Tag is the value the environment gives the variable Marked.TagName names,
+	// "" when it names none.
+	Tag string
 	// Program is the base name of the process's argv[0], read with its mark:
 	// which executable it is (a test binary, a daemon, a fake), "" when its
 	// argv is empty.
@@ -59,6 +62,7 @@ type mark struct {
 	start   time.Time
 	marked  bool
 	value   string
+	tag     string
 	program string
 }
 
@@ -73,6 +77,9 @@ type Marked struct {
 	// Name is the environment variable that marks a process, whatever its
 	// value.
 	Name string
+	// TagName, when set, is a second variable whose value every marked process
+	// is answered with (Usage.Tag), read with its mark.
+	TagName string
 	// UID is the user whose processes are scanned; every other user's are
 	// skipped unread.
 	UID int
@@ -121,7 +128,7 @@ func (m *Marked) Scan() ([]Usage, error) {
 		if !mark.marked {
 			continue
 		}
-		found = append(found, Usage{Pid: pid, Ppid: rec.Ppid, Start: rec.Start, Mark: mark.value, Program: mark.program})
+		found = append(found, Usage{Pid: pid, Ppid: rec.Ppid, Start: rec.Start, Mark: mark.value, Tag: mark.tag, Program: mark.program})
 	}
 	slices.SortStableFunc(found, func(a, b Usage) int { return a.Start.Compare(b.Start) })
 	var out []Usage
@@ -172,14 +179,22 @@ func (m *Marked) marked(pid int, rec procRecord) (mark, error) {
 	if len(argv) > 0 {
 		found.program = filepath.Base(argv[0])
 	}
-	for _, kv := range env {
-		if value, ok := strings.CutPrefix(kv, m.Name+"="); ok {
-			found.marked, found.value = true, value
-			break
-		}
+	found.value, found.marked = valueOf(env, m.Name)
+	if m.TagName != "" {
+		found.tag, _ = valueOf(env, m.TagName)
 	}
 	if found.marked || m.Now().Sub(rec.Start) >= markSettle {
 		m.marks[pid] = found
 	}
 	return found, nil
+}
+
+// valueOf is the value env gives the variable name, and whether it names it.
+func valueOf(env []string, name string) (string, bool) {
+	for _, kv := range env {
+		if value, ok := strings.CutPrefix(kv, name+"="); ok {
+			return value, true
+		}
+	}
+	return "", false
 }

@@ -343,3 +343,41 @@ func TestMarkedScanKeepsAnUnmarkedAnswerOnlyOnceAProcessHasSettled(t *testing.T)
 		})
 	}
 }
+
+func TestMarkedScanAnswersEachMarkedProcessesTag(t *testing.T) {
+	start := time.Date(2026, 12, 26, 9, 0, 0, 0, time.UTC)
+	cases := []struct {
+		name    string
+		tagName string
+		env     []string
+		want    string
+	}{
+		{name: "the tag beside the mark", tagName: "TAG", env: []string{"MARK=7", "TAG=7/a"}, want: "7/a"},
+		{name: "the tag before the mark", tagName: "TAG", env: []string{"TAG=7/a", "MARK=7"}, want: "7/a"},
+		{name: "a marked process with no tag", tagName: "TAG", env: []string{"MARK=7"}},
+		{name: "a scan that names no tag", env: []string{"MARK=7", "TAG=7/a"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			f := &fakeMarked{
+				pids:    []int{10},
+				records: map[int]procRecord{10: {UID: 501, Start: start}},
+				args:    map[int][]byte{10: procArgsBuf(1, "/bin/sh", append([]string{"sh"}, tc.env...)...)},
+				cpu:     map[int][2]float64{10: {1, 0}},
+			}
+			m := f.scanner()
+			m.TagName = tc.tagName
+
+			// Act: the second scan answers what the first remembered.
+			for range 2 {
+				got, err := m.Scan()
+
+				// Assert
+				if err != nil || len(got) != 1 || got[0].Mark != "7" || got[0].Tag != tc.want {
+					t.Fatalf("Scan() = %+v, %v; want one process marked 7 and tagged %q", got, err, tc.want)
+				}
+			}
+		})
+	}
+}
