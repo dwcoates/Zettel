@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -914,6 +915,73 @@ func TestRunBracketsEachUnitsOutputWithItsSuite(t *testing.T) {
 	want := "[zettel-tests] unit ert#00 [ert] output:\nline one\nline two\n[zettel-tests] unit ert#00 [ert] ok, "
 	if !strings.Contains(out.String(), want) {
 		t.Fatalf("the block is not bracketed by its unit lines:\n%s", out)
+	}
+}
+
+// printedSeconds is a duration in a verdict line, which a test's expected
+// text spells Ns.
+var printedSeconds = regexp.MustCompile(`\d+\.\d{3}s`)
+
+// The run's log is one stream (life.CutLog), and the merge gate reads the place
+// of its lines: why a unit failed comes before its block, its verdict closes
+// the block, and its suite's verdict comes last.
+func TestRunPrintsEveryVerdictInItsPlace(t *testing.T) {
+	tests := []struct {
+		name    string
+		specs   []Spec
+		scripts map[string]script
+		want    string
+	}{
+		{
+			name:    "a failed unit's opening line, block and verdict, then its suite's",
+			specs:   []Spec{spec("a#00", "a")},
+			scripts: map[string]script{"a#00": {exit: 3, output: "one\ntwo"}},
+			want: "[zettel-tests] unit a#00 [a] output:\none\ntwo\n" +
+				"[zettel-tests] ERROR: unit a#00 [a] FAILED with exit code 3 after Ns\n" +
+				"[zettel-tests] ERROR: a failed after Ns with exit code 3\n",
+		},
+		{
+			name:    "a unit not run, after the block of the unit that cancelled it",
+			specs:   []Spec{spec("build", "a"), spec("a#00", "a", "build")},
+			scripts: map[string]script{"build": {exit: 2, output: "boom\n"}},
+			want: "boom\n[zettel-tests] ERROR: unit build [a] FAILED with exit code 2 after Ns\n" +
+				"[zettel-tests] ERROR: unit a#00 [a] NOT RUN: its dependency build did not pass\n" +
+				"[zettel-tests] ERROR: a failed after Ns with exit code 2\n",
+		},
+		{
+			name:    "a unit that could not start, before its empty block",
+			specs:   []Spec{spec("a#00", "a")},
+			scripts: map[string]script{"a#00": {startErr: errors.New("no such file")}},
+			want: "[zettel-tests] ERROR: unit a#00 (a) could not start: no such file\n" +
+				"[zettel-tests] ERROR: unit a#00 (a) could not be waited on: no such file\n" +
+				"[zettel-tests] unit a#00 [a] output:\n" +
+				"[zettel-tests] ERROR: unit a#00 [a] FAILED with exit code -1 after Ns\n",
+		},
+		{
+			name:    "a unit that cannot be waited on, the reason before its block",
+			specs:   []Spec{spec("a#00", "a")},
+			scripts: map[string]script{"a#00": {waitErr: errors.New("wait refused"), output: "one\n"}},
+			want: "[zettel-tests] ERROR: unit a#00 (a) could not be waited on: wait refused\n" +
+				"[zettel-tests] unit a#00 [a] output:\none\n" +
+				"[zettel-tests] ERROR: unit a#00 [a] FAILED with exit code -1 after Ns\n",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			r, out, _ := newRunner(1, &fakeExec{scripts: tt.scripts})
+			r.Log = &Log{Out: out, Err: out}
+
+			// Act
+			if _, _, err := r.Run(context.Background(), tt.specs); err != nil {
+				t.Fatal(err)
+			}
+
+			// Assert
+			if got := printedSeconds.ReplaceAllString(out.String(), "Ns"); !strings.Contains(got, tt.want) {
+				t.Errorf("the log lacks, in this order:\n%s\ngot:\n%s", tt.want, got)
+			}
+		})
 	}
 }
 
@@ -2136,8 +2204,8 @@ func TestReportStoppedShowsWhatTheUnitPrinted(t *testing.T) {
 	r.reportStopped(s, completion{id: "u", err: errors.New("wait refused"), output: bytes.NewBufferString("step 3")})
 
 	// Assert
-	if want := "unit u [s] output:\ntrimmed, passed false: step 3\n"; !strings.Contains(out.String(), want) || !strings.Contains(out.String(), "unit u (s) was stopped with the run, so it has no verdict") {
-		t.Fatalf("log = %q, want %q and that it has no verdict", out, want)
+	if want := "unit u [s] output:\ntrimmed, passed false: step 3\n[zettel-tests] unit u (s) was stopped with the run, so it has no verdict\n"; !strings.Contains(out.String(), want) {
+		t.Fatalf("log = %q, want %q", out, want)
 	}
 	if want := "ERROR: unit u (s) could not be waited on as the run was stopped: wait refused"; !strings.Contains(errOut.String(), want) {
 		t.Fatalf("error log = %q, want %q", errOut, want)

@@ -621,7 +621,7 @@ func TestReapSessionWaitsForTheUnreapedCommandInFlight(t *testing.T) {
 	}
 }
 
-func TestCutLogFallsBackToTheRunLog(t *testing.T) {
+func TestCutLogWritesEveryLineToOneStreamAndFallsBackToTheRunLog(t *testing.T) {
 	// Arrange.
 	path := filepath.Join(t.TempDir(), "run.log")
 
@@ -629,14 +629,12 @@ func TestCutLogFallsBackToTheRunLog(t *testing.T) {
 	log := CutLog(path)
 
 	// Assert.
-	for name, w := range map[string]any{"Out": log.Out, "Err": log.Err} {
-		fw, ok := w.(*FallbackWriter)
-		if !ok || fw.Path != path {
-			t.Fatalf("CutLog().%s = %#v, want a FallbackWriter onto %s", name, w, path)
-		}
+	fw, ok := log.Out.(*FallbackWriter)
+	if !ok || fw.Path != path || fw.Primary != os.Stdout {
+		t.Fatalf("CutLog().Out = %#v, want a FallbackWriter of stdout onto %s", log.Out, path)
 	}
-	if log.Out.(*FallbackWriter).Primary != os.Stdout || log.Err.(*FallbackWriter).Primary != os.Stderr {
-		t.Fatal("CutLog() does not relay through stdout and stderr")
+	if log.Err != log.Out {
+		t.Fatalf("CutLog().Err = %#v, want Out's own writer: two streams lose their order", log.Err)
 	}
 }
 
