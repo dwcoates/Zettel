@@ -88,6 +88,9 @@ func ReadBindings(repo string) (*Bindings, error) {
 				return err
 			}
 			f, err := l.descriptor(src)
+			if err == nil {
+				err = placedAsNamed(dir, p, l.name, f)
+			}
 			if err != nil {
 				unreadable[filepath.ToSlash(rel)] = err
 				return nil
@@ -105,6 +108,21 @@ func ReadBindings(repo string) (*Bindings, error) {
 	}
 	b.unreadable = unreadable
 	return b, nil
+}
+
+// placedAsNamed refuses the generated file at P, under its language's directory
+// DIR, when the .proto file its descriptor names is not the one its path says:
+// a unit's symbols are looked up by the path (Bindings.Linked), so a file placed
+// elsewhere would be read as one that declares nothing.
+func placedAsNamed(dir, p, lang string, f *descriptorpb.FileDescriptorProto) error {
+	rel, err := filepath.Rel(dir, p)
+	if err != nil {
+		return err
+	}
+	if want := protoOf(filepath.ToSlash(rel), lang); f.GetName() != want {
+		return fmt.Errorf("its descriptor is of %s, and its path says %s", f.GetName(), want)
+	}
+	return nil
 }
 
 // goDescriptorStart opens protoc-gen-go's descriptor, a constant of one string

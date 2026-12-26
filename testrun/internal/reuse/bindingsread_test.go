@@ -137,6 +137,8 @@ func TestAUnitIsKeyedOnTheSymbolsOfTheLanguageItCompiles(t *testing.T) {
 
 func TestAUnitThatReadsGeneratedCodeWithNoSymbolsFailsAlone(t *testing.T) {
 	const goFile, tsFile = "proto/gen/go/x/v1/x.pb.go", "proto/gen/ts/x/v1/x_pb.ts"
+	misplaced := jsonNamed("id")
+	misplaced.Name = proto.String("y/v1/y.proto")
 	tests := []struct {
 		name, file, readable, src, want string
 	}{
@@ -146,6 +148,8 @@ func TestAUnitThatReadsGeneratedCodeWithNoSymbolsFailsAlone(t *testing.T) {
 		{name: "a TypeScript file with no descriptor", file: tsFile, readable: goFile, src: "export {};\n", want: "holds no file descriptor"},
 		{name: "a TypeScript descriptor that does not end", file: tsFile, readable: goFile, src: `fileDesc("Cg`, want: "does not end"},
 		{name: "a TypeScript descriptor that is no base64", file: tsFile, readable: goFile, src: `fileDesc("***")`, want: "no base64"},
+		{name: "a Go file whose path is another's", file: goFile, readable: tsFile, src: goSource(t, misplaced), want: "its descriptor is of y/v1/y.proto, and its path says x/v1/x.proto"},
+		{name: "a TypeScript file whose path is another's", file: tsFile, readable: goFile, src: tsSource(t, misplaced), want: "its descriptor is of y/v1/y.proto, and its path says x/v1/x.proto"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -296,7 +296,7 @@ for "waiting for CPU" (the run's events carry `waiting_for_cpu` and
   - A run skips every unit whose inputs an earlier green run on the host passed it on, from any workspace: a unit's key is its inputs' bytes, never a checkout path, branch or workspace.
   - Two inputs are not read by their bytes:
     - What git ignores (session state, build output) is never part of a key.
-    - Generated protobuf code (`proto/gen/`) is read by its symbols: a unit's key holds the fingerprint of every message, enum and service its other inputs name, closed over what each holds, so a comment-only `.proto` edit re-runs nothing and a changed symbol re-runs only the units that name it (`testrun/internal/reuse/bindings.go`). The symbols are read from the generated Go and TypeScript files themselves, never from `proto/src`, so a `.proto` edited and not regenerated changes no key; Swift's generated files are read by their bytes. A generated file a test reads as text (`confine.InputSet.AddText`) is read by its bytes.
+    - Generated protobuf code (`proto/gen/`) is read by its symbols: a unit's key holds the fingerprint of every message, enum and service its other inputs name, comments included, when the unit reads the generated file declaring it, closed over what each holds, so a comment-only `.proto` edit re-runs nothing and a changed symbol re-runs only the units that name it (`testrun/internal/reuse/bindings.go`). The symbols are read from the generated Go and TypeScript files themselves, never from `proto/src`, so a `.proto` edited and not regenerated changes no key; Swift's generated files are read by their bytes. A generated file a test reads as text (`confine.InputSet.AddText`) is read by its bytes.
   - What a whole-suite unit hands to a node tool it starts itself (the e2e suite's webapp layer) is named as `Reuse.Imports`, files or directories of them, and derived from their import graphs.
   - A scan of the checkout (`repo-scans`, `Reuse.SourcesOnly`) is refused what git ignores, so it lists files through `daemon/reposcans/internal/repofiles`, never `filepath.WalkDir`, `filepath.Glob` or `os.ReadDir`, and reads and parses files through `repofiles.ReadFile` and `sourcescan.ParseFile`, which do each once a process. It goes in the package that already reads its trees (`daemon/reposcans/doc.go`).
   - A script suite with `Reuse.Scripts` reads its script and, transitively, every script of those directories one it reads names, never a whole directory. A name counts as a whole word outside whole-line comments and messages printed to stderr. The shell scripts among its `Reuse.Inputs` are read the same way. A script reached by a name built at run time is declared.
@@ -725,6 +725,12 @@ coverage impact (always none).
       - the prompts are one symlink to one read-only copy, and a test that replaces a prompt takes its own files first (`harness.OwnPrompts`).
     - General form: what a wait costs must grow with what CHANGED, never with what is followed, how many tests share the process, or how long the wait is.
     - Coverage impact: none; every wait still sees every change, a write through the shared prompts still fails, and no assertion changed.
+
+39. **A key holding symbols its unit never loads.**
+    - Evidence (2026-12-26): the webapp's lint test, which uses no message, cost 44 CPU-s in each of 3 gates in 4 hours, two of its last four reruns for a change to messages alone. Its key held 4,065 of them: the runner counted a generated name in any input, and the service is called `Zettel`, which comments name; and the setup file every test loads imported the feed's messages.
+    - Fix: a name counts only in a unit that reads the generated file declaring it (`addBindings` in `testrun/internal/reuse/bindings.go`), and `webapp/test/setup.ts` no longer imports the feed's messages. The median webapp unit file's key went from 4,075 symbols to 117.
+    - General form: what a setup file imports is an input of every test file of its package, so it imports nothing it does not use on every test.
+    - Coverage impact: none; code cannot use a symbol whose generated file it never loads. What a vitest file loads is its import graph, so an import of generated code by a computed path, which no graph sees, would now go unkeyed; there is none.
 
 ## Changes that LOOK faster and are refused
 

@@ -576,7 +576,7 @@ func TestTheRecorderRefusesAPassWhoseGeneratedCodeWasWrittenWhileItRan(t *testin
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			f := newFixture(t)
-			write(t, f.d.Repo, "gen/x.pb.go", "package xv1\n")
+			write(t, f.d.Repo, "gen/go/x/v1/x.pb.go", "package xv1\n")
 			write(t, f.d.Repo, "prompts/use.go", "package use\nvar _ xv1.Outer\n")
 			f.d.Bindings = mustBindings(t, bindingSet("id"))
 			set, facts := keyedSubject(t, f)
@@ -605,7 +605,7 @@ func TestTheRecorderRefusesAPassWhoseGeneratedCodeWasWrittenWhileItRan(t *testin
 func TestAPassWhoseGeneratedCodeCanNoLongerBeReadIsNotRecorded(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
-	write(t, f.d.Repo, "gen/x.pb.go", "package xv1\n")
+	write(t, f.d.Repo, "gen/go/x/v1/x.pb.go", "package xv1\n")
 	f.d.Bindings = mustBindings(t, bindingSet("id"))
 	set, facts := keyedSubject(t, f)
 	if err := set.AddTree("gen"); err != nil {
@@ -617,7 +617,7 @@ func TestAPassWhoseGeneratedCodeCanNoLongerBeReadIsNotRecorded(t *testing.T) {
 	}
 	f.d.ReadBindings = func() (*Bindings, error) {
 		b := mustBindings(t, bindingSet("id"))
-		b.unreadable = map[string]error{"gen/x.pb.go": errors.New("it holds no raw descriptor")}
+		b.unreadable = map[string]error{"gen/go/x/v1/x.pb.go": errors.New("it holds no raw descriptor")}
 		return b, nil
 	}
 
