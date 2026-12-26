@@ -245,10 +245,11 @@ func (m mergedOnly) ListMergedWorkspaces(ctx context.Context, req *connect.Reque
 }
 
 // BenchmarkListMergedWorkspaces measures one page's round trip over the
-// real Connect transport, per scope, order and page, reporting each call's p50,
-// p90 and max. Run with -benchtime=200x for the owner's 200-call figure. The
-// page's own resolve against the live registry shape is
-// internal/resolve/sidebar's BenchmarkMergedPage.
+// real Connect transport, reporting each call's p50, p90 and max: a full page
+// whatever the query, since the fake sidebar answers the same one, so a variant
+// differs only in the request it encodes. Run with -benchtime=200x for the owner's
+// 200-call figure. The page's own resolve, per scope, order and page, against the
+// live registry shape is internal/resolve/sidebar's BenchmarkMergedPage.
 func BenchmarkListMergedWorkspaces(b *testing.B) {
 	client := mergedPageServer(b)
 	orders := map[string]*zettelv1.ListMergedWorkspacesOrder{

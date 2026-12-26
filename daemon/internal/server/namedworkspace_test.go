@@ -39,8 +39,6 @@ func (o standingOf) AwaitAdopted(ctx context.Context, ws ids.WorkspaceID) (works
 
 func (o standingOf) Created(ids.WorkspaceID) {}
 
-func (o standingOf) ServingClaimed(context.Context, ids.WorkspaceID) {}
-
 // probedID is the workspace a probe request names at the path under test.
 const probedID = "ws-probed"
 

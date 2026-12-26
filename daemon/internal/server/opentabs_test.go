@@ -3,16 +3,18 @@ package server
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 
 	"connectrpc.com/connect"
 
-	"zettel/daemon/internal/workspaceapi"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/workspaceapi"
 )
 
 // openBound is how long a test waits on one open's next frame: a small
@@ -166,6 +168,28 @@ func TestOpenTabsAnswersAWorkspaceNothingRunsForHidden(t *testing.T) {
 	// Assert
 	if opened.GetHidden() == nil {
 		t.Fatalf("opened = %v, want hidden", opened)
+	}
+}
+
+// The filter decides by what only the whole row holds (its backlog, its
+// repository, its subsection), so a head in its place opens a hidden workspace.
+func TestOpenTabsAsksTheFilterWithTheWholeRow(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	backloggedAt, sub := time.Unix(1_700_000_000, 0), ids.SubsectionID("s")
+	row := h.DB.workspaces[testWorkspaceID]
+	row.Backlogged, row.BackloggedAt, row.Subsection = true, &backloggedAt, &sub
+	h.DB.workspaces[testWorkspaceID] = row
+	h.Withheld.ids = []ids.WorkspaceID{testWorkspaceID}
+	ctx, cancel := context.WithTimeout(context.Background(), openBound)
+	defer cancel()
+
+	// Act
+	openedOf(t, openTabs(t, h, ctx, loadingPage(ref())))
+
+	// Assert
+	if want := []workspacestate.Workspace{row}; !reflect.DeepEqual(h.Withheld.given, want) {
+		t.Fatalf("the filter was asked of %+v, want the whole row %+v", h.Withheld.given, want)
 	}
 }
 

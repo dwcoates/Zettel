@@ -9,12 +9,14 @@ import (
 	"zettel/daemon/internal/desktopnotify"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/visibilitystate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/state/workspacestate/workspacestatetest"
 	"zettel/daemon/internal/unconfigured/unconfiguredtest"
+	"zettel/daemon/internal/workspace"
 )
 
 // silentClicks is a click sink no test clicks.
@@ -57,6 +59,24 @@ func (a arrangementOf) AllMergeQueues(context.Context) (map[mergestate.RepoKey][
 	return nil, nil
 }
 
+// rosterShowing is a roster that shows every workspace as VISIBILITY.
+type rosterShowing struct {
+	sidebar.Resolver
+	visibility visibilitystate.Visibility
+}
+
+func (r rosterShowing) Visibility(ids.WorkspaceID) visibilitystate.Visibility { return r.visibility }
+
+func TestTheForkPeersAreGivenTheVerbsBoundOfOneAnswer(t *testing.T) {
+	// Act
+	deps := forkPeerDeps(nil, nil, nil, dlog.NewTestLogger())
+
+	// Assert
+	if deps.AnswerBound != workspace.DefaultForkAnswerBound {
+		t.Fatalf("AnswerBound = %v, want the verbs' %v", deps.AnswerBound, workspace.DefaultForkAnswerBound)
+	}
+}
+
 func TestServerWithheldNamesWhatNothingRunsFor(t *testing.T) {
 	const ws = ids.WorkspaceID("ws1")
 	backloggedAt, sub := time.Unix(1_700_000_000, 0), ids.SubsectionID("s")
@@ -90,7 +110,7 @@ func TestServerWithheldNamesWhatNothingRunsFor(t *testing.T) {
 			tc.record.ID, tc.record.Dir = ws, "/work/ws1"
 			records := []workspacestate.Workspace{tc.record}
 			store := arrangementOf{arrangement: viewstate.Arrangement{Workspaces: records, Repositories: tc.repositories, Subsections: tc.subsections}}
-			of := serverWithheld(store, func(ids.WorkspaceID) visibilitystate.Visibility { return tc.live }, dlog.NewTestLogger())
+			of := serverWithheld(store, rosterShowing{visibility: tc.live}, dlog.NewTestLogger())
 
 			// Act
 			withheld, err := of(context.Background(), records)
@@ -106,7 +126,7 @@ func TestServerWithheldNamesWhatNothingRunsFor(t *testing.T) {
 func TestServerWithheldFailsWhenTheFoldsCannotBeRead(t *testing.T) {
 	// Arrange
 	cause := errors.New("arranged: the store is gone")
-	of := serverWithheld(arrangementOf{err: cause}, func(ids.WorkspaceID) visibilitystate.Visibility { return visibilitystate.NotVisible }, dlog.NewTestLogger())
+	of := serverWithheld(arrangementOf{err: cause}, rosterShowing{visibility: visibilitystate.NotVisible}, dlog.NewTestLogger())
 
 	// Act
 	withheld, err := of(context.Background(), []workspacestate.Workspace{{ID: "ws1"}})

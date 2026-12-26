@@ -1,14 +1,15 @@
 package server
 
 // This file is what the server calls of the packages it answers for, each as an
-// interface of the methods it calls and no others. cmd/zettel hands it the real
-// ones. So the server links none of them, and a change to one reruns none of the
+// interface of the methods it calls and no others, and what it is to them itself
+// (HostRelay, WorkspacePusher, DeployClients). cmd/zettel hands it the real ones. So the server links none of them, and a change to one reruns none of the
 // server's tests (daemon/AGENTS.md, "The daemon's components and their
 // boundaries").
 
 import (
 	"context"
 	"time"
+
 	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
@@ -466,10 +467,6 @@ type Ownership interface {
 	// Created records that this daemon minted the workspace, which makes it
 	// owned here from its creation, whatever rollout is in flight.
 	Created(ws ids.WorkspaceID)
-	// ServingClaimed tells the rollout that a registration claimed the
-	// workspace's serving row for this daemon, so a restart hold left on it by a
-	// daemon that served it before is released.
-	ServingClaimed(ctx context.Context, ws ids.WorkspaceID)
 }
 
 // HostRelay is the host-push relay the workspace verbs hold

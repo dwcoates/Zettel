@@ -584,8 +584,6 @@ func (f *fakeOwnership) AwaitAdopted(context.Context, ids.WorkspaceID) (workspac
 
 func (f *fakeOwnership) Created(ids.WorkspaceID) {}
 
-func (f *fakeOwnership) ServingClaimed(context.Context, ids.WorkspaceID) {}
-
 // retargetCall is one Retarget the operation received.
 type retargetCall struct {
 	ws     ids.WorkspaceID
@@ -3515,12 +3513,17 @@ func (f *fakeFocus) Focused() bool {
 
 // fakeWithheld is Deps.Withheld naming the workspaces a test withholds, or
 // failing as the read of the folds does.
+//
+// It decides by the id alone, so a test of what the server asks reads GIVEN, the
+// records of the last call: the real filter decides by the whole row.
 type fakeWithheld struct {
-	ids []ids.WorkspaceID
-	err error
+	ids   []ids.WorkspaceID
+	err   error
+	given []workspacestate.Workspace
 }
 
 func (f *fakeWithheld) of(_ context.Context, records []workspacestate.Workspace) ([]workspacestate.Workspace, error) {
+	f.given = slices.Clone(records)
 	if f.err != nil {
 		return nil, f.err
 	}
