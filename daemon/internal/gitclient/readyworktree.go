@@ -27,6 +27,7 @@ import (
 
 	"zettel/daemon/internal/dirpath"
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/gitlayout"
 	"zettel/logging/clock"
 )
 
@@ -88,7 +89,7 @@ func attributesIn(paths ...string) (string, error) {
 		if err != nil {
 			return "", fmt.Errorf("gitclient: read the attributes %s: %w", path, err)
 		}
-		fmt.Fprintf(&written, "%s\n%s\x00", path, data)
+		written.WriteString(path + "\n" + string(data) + "\x00")
 	}
 	return written.String(), nil
 }
@@ -557,20 +558,12 @@ func (c *client) RemoveReadyWorktree(ctx context.Context, repoDir, dir string) e
 	return c.judge(operation, last)
 }
 
-// linkedAdminDir reads the admin directory of the linked worktree at DIR from
-// the `.git` file git writes in it ("gitdir: <path>").
+// linkedAdminDir answers the admin directory of the linked worktree at DIR, as
+// the `.git` file git writes in it names it.
 func linkedAdminDir(dir string) (string, error) {
-	data, err := os.ReadFile(filepath.Join(dir, ".git"))
+	admin, err := gitlayout.LinkedGitDir(dir)
 	if err != nil {
-		return "", fmt.Errorf("gitclient: read the .git file of %s: %w", dir, err)
-	}
-	admin, ok := strings.CutPrefix(strings.TrimSpace(string(data)), "gitdir: ")
-	if !ok {
-		return "", fmt.Errorf("gitclient: the .git file of %s names no gitdir", dir)
-	}
-	// extensions.relativeWorktrees writes it relative to the tree.
-	if !filepath.IsAbs(admin) {
-		admin = filepath.Join(dir, admin)
+		return "", fmt.Errorf("gitclient: the admin directory of the worktree %s: %w", dir, err)
 	}
 	return admin, nil
 }

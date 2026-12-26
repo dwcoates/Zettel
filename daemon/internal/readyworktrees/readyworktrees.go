@@ -53,6 +53,7 @@ import (
 	"sync"
 	"time"
 
+	"zettel/daemon/internal/dirpath"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/gitclient"
 	"zettel/daemon/internal/inflight"
@@ -604,11 +605,15 @@ func takeable(req request) (string, Why, error) {
 	if err != nil || why != "" {
 		return "", why, err
 	}
-	in, err := sameDir(filepath.Dir(req.dir), filepath.Dir(readyDir))
-	if err != nil {
-		return "", "", err
+	in, home := filepath.Dir(req.dir), filepath.Dir(readyDir)
+	for _, dir := range []string{in, home} {
+		// dirpath.Same compares a directory it cannot read by its spelling
+		// alone, so one that stands and cannot be read is refused here.
+		if _, err := os.Stat(dir); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return "", "", fmt.Errorf("readyworktrees: compare %s with %s: %w", in, home, err)
+		}
 	}
-	if !in {
+	if !dirpath.Same(in, home) {
 		return "", WhyElsewhere, nil
 	}
 	switch _, err := os.Lstat(req.dir); {
@@ -635,25 +640,6 @@ func homeOf(repoDir string) (string, Why, error) {
 	}
 	dir, err := worktreedir.ReadyDir(main)
 	return dir, "", err
-}
-
-// sameDir reports whether A and B name one directory. One that does not exist
-// is no directory's equal but its own spelling's.
-func sameDir(a, b string) (bool, error) {
-	if filepath.Clean(a) == filepath.Clean(b) {
-		return true, nil
-	}
-	left, err := os.Stat(a)
-	if err == nil {
-		var right os.FileInfo
-		if right, err = os.Stat(b); err == nil {
-			return os.SameFile(left, right), nil
-		}
-	}
-	if errors.Is(err, os.ErrNotExist) {
-		return false, nil
-	}
-	return false, fmt.Errorf("readyworktrees: compare %s with %s: %w", a, b, err)
 }
 
 // ineligible answers why no tree checked out earlier can stand for one checked

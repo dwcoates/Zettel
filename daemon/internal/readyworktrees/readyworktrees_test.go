@@ -713,33 +713,48 @@ func TestAUseThatCannotBeDatedIsRecordedAndFailsNoCreate(t *testing.T) {
 	}
 }
 
-func TestSameDir(t *testing.T) {
-	dir := t.TempDir()
-	link := filepath.Join(t.TempDir(), "link")
-	if err := os.Symlink(dir, link); err != nil {
-		t.Fatal(err)
-	}
+func TestTakeableOnlyInTheRepositorysOwnWorktreesDirectory(t *testing.T) {
 	for _, tc := range []struct {
-		name, a, b string
-		want       bool
+		name    string
+		in      func(t *testing.T, h *harness) string
+		why     Why
+		wantErr bool
 	}{
-		{"one spelling", dir, dir + "/", true},
-		{"a link to it", link, dir, true},
-		{"another directory", dir, filepath.Dir(link), false},
-		{"one that does not exist", filepath.Join(dir, "absent"), dir, false},
+		{name: "its own spelling", in: func(_ *testing.T, h *harness) string { return h.parent }},
+		{name: "a link to it", in: func(t *testing.T, h *harness) string {
+			link := filepath.Join(t.TempDir(), "link")
+			if err := os.Symlink(h.parent, link); err != nil {
+				t.Fatal(err)
+			}
+			return link
+		}},
+		{name: "another directory", in: func(t *testing.T, _ *harness) string { return t.TempDir() }, why: WhyElsewhere},
+		{name: "one that does not exist", in: func(_ *testing.T, h *harness) string { return filepath.Join(h.parent, "absent") }, why: WhyElsewhere},
+		{name: "one that cannot be read", in: func(t *testing.T, h *harness) string {
+			file := filepath.Join(h.parent, "file")
+			if err := os.WriteFile(file, nil, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			return filepath.Join(file, "x")
+		}, wantErr: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got, err := sameDir(tc.a, tc.b); err != nil || got != tc.want {
-				t.Fatalf("sameDir = %v, %v; want %v", got, err, tc.want)
+			// Arrange
+			h := newHarness(t)
+			dir := filepath.Join(tc.in(t, h), "fix")
+
+			// Act
+			ready, why, err := takeable(request{repoDir: h.repo, dir: dir})
+
+			// Assert
+			want := ""
+			if tc.why == "" && !tc.wantErr {
+				want = h.home
+			}
+			if (err != nil) != tc.wantErr || why != tc.why || ready != want {
+				t.Fatalf("takeable = %q, %q, %v; want %q, %q, an error %v", ready, why, err, want, tc.why, tc.wantErr)
 			}
 		})
-	}
-	file := filepath.Join(dir, "file")
-	if err := os.WriteFile(file, nil, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := sameDir(filepath.Join(file, "x"), dir); err == nil {
-		t.Fatal("sameDir of an unreadable path answered no error")
 	}
 }
 
