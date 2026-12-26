@@ -257,7 +257,7 @@ It is edited itself on 30% of them. The 90th percentile rose because the contrac
 have tests of their own, which the widest commits rerun.
 
 - Values, sentinel errors and pure functions are in the contracts
-  (`server-contracts.tsv` and `server-contracts-2.tsv` to `-5.tsv`), new for the
+  (`server-contracts.tsv` and `server-contracts-2.tsv` to `-6.tsv`), new for the
   workspace verbs, the views, deploys, the metrics, the Mac, its network and the
   Wi-Fi service.
 - What the server calls it declares in `collaborators.go`, each interface with the

@@ -513,7 +513,9 @@
         "internal/watcherpass",
         "internal/revision",
         "internal/bringup",
-        "internal/persistentwifi"
+        "internal/persistentwifi",
+        "internal/netstate",
+        "internal/wsm"
       ],
       "except": [
         "internal/resolve/viewbind"
