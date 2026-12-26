@@ -22,7 +22,6 @@ import (
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/viewapi"
-	"zettel/logging/clock"
 	"zettel/logging/clock/clocktest"
 
 	"google.golang.org/protobuf/proto"
@@ -42,7 +41,6 @@ import (
 	"zettel/daemon/internal/opentabs"
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/restarttiming/restarttimingtest"
-	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/shimsocket"
@@ -598,7 +596,7 @@ func (s *fakeSupervisor) Adopt(ctx context.Context, _ ids.WorkspaceID, _ string,
 
 // fakeWatcher is a sessionwatcher.Watcher with no watches behind it.
 type fakeWatcher struct {
-	sessionwatcher.Watcher
+	Watcher
 	closed bool
 	// turn is what TurnInFlight answers, nil for an idle session.
 	turn *ids.TurnID
@@ -901,9 +899,9 @@ type fleetFixture struct {
 	lockWaits int
 	// onStartWatcher, when set, runs as a watcher is started.
 	onStartWatcher func()
-	// onStartWatcherSinks, when set, is handed the sinks a watcher is started
+	// onStartWatcherEdges, when set, is handed the edges a watcher is started
 	// with.
-	onStartWatcherSinks func(sessionwatcher.Sinks)
+	onStartWatcherEdges func(WatchEdges)
 	// hostPublished is every workspace whose host view the fleet republished,
 	// in order.
 	hostPublished []ids.WorkspaceID
@@ -950,10 +948,11 @@ type fleetFixture struct {
 	topbarRemote []bool
 	// signIns is every workspace the fleet asked the topbar to open the login
 	// for.
-	signIns    []ids.WorkspaceID
-	log        *fakeSurfaces
-	watcher    *fakeWatcher
-	links      *recordingLinkSink
+	signIns []ids.WorkspaceID
+	log     *fakeSurfaces
+	watcher *fakeWatcher
+	// links is every link the fleet stated to the views itself.
+	links      []shimapi.LinkState
 	probeState shimapi.State
 	probeErr   error
 	// socketState and socketErr script the shim-socket listener probe, which
@@ -1005,40 +1004,6 @@ func (f *fleetFixture) atEachWait(look func()) {
 	})
 }
 
-// recordingLinkSink answers the three view sinks' OnLink and nothing else: the
-// fleet states the link itself only on the gate-parked bring-up, where no
-// watcher opens to state it.
-type recordingLinkSink struct {
-	links []shimapi.LinkState
-}
-
-func (s *recordingLinkSink) note(link shimapi.LinkState) {
-	s.links = append(s.links, link)
-}
-
-// The three view sinks are separate types because one type cannot embed all
-// three interfaces (their method sets overlap).
-type footerLinkSink struct {
-	sessionwatcher.FooterSink
-	rec *recordingLinkSink
-}
-
-func (s footerLinkSink) OnLink(_ ids.WorkspaceID, link shimapi.LinkState) { s.rec.note(link) }
-
-type topbarLinkSink struct {
-	sessionwatcher.TopbarSink
-	rec *recordingLinkSink
-}
-
-func (s topbarLinkSink) OnLink(_ ids.WorkspaceID, link shimapi.LinkState) { s.rec.note(link) }
-
-type sidebarLinkSink struct {
-	sessionwatcher.SidebarSink
-	rec *recordingLinkSink
-}
-
-func (s sidebarLinkSink) OnLink(_ ids.WorkspaceID, link shimapi.LinkState) { s.rec.note(link) }
-
 // newFleetFixture arranges a fleet whose lock probe reports free and whose
 // bring-up succeeds.
 func newFleetFixture(t *testing.T) *fleetFixture {
@@ -1065,7 +1030,6 @@ func newFleetFixtureBoundedAt(t *testing.T, adoptBound time.Duration) *fleetFixt
 		footer:       newFakeFooter(),
 		log:          newFakeSurfaces(),
 		watcher:      &fakeWatcher{standDown: order},
-		links:        &recordingLinkSink{},
 		probeState:   shimapi.StateFree,
 		clock:        clocktest.NewElapsing(t, fixedNow),
 		adoptBound:   adoptBound,
@@ -1103,13 +1067,7 @@ func newFleetFixtureBoundedAt(t *testing.T, adoptBound time.Duration) *fleetFixt
 		Lifecycles: fixtureLifecycles{f: f},
 		DB:         f.db, Instance: fixtureInstance, Accounts: f.accounts, Supervisor: f.supervisor, ShimBundle: f.bundle,
 		Feed: f.feed, Footer: f.footer, Topbar: stubTopbar{signIns: &f.signIns, coldGates: &f.topbarGates, picked: &f.picked, window: &f.topbarWindow, remoteControl: &f.topbarRemote, dirs: &f.topbarDirs}, Log: f.log,
-		Sinks: sessionwatcher.Sinks{
-			Lifecycle: &quietLifecycle{},
-			Footer:    footerLinkSink{rec: f.links},
-			Topbar:    topbarLinkSink{rec: f.links},
-			Sidebar:   sidebarLinkSink{rec: f.links},
-			Clock:     clock.System{},
-		},
+		LinkStated: func(_ ids.WorkspaceID, link shimapi.LinkState) { f.links = append(f.links, link) },
 		SocketPath: func(ws ids.WorkspaceID) string {
 			if f.socketDir != "" {
 				return filepath.Join(f.socketDir, string(ws)+".sock")
@@ -1162,12 +1120,12 @@ func newFleetFixtureBoundedAt(t *testing.T, adoptBound time.Duration) *fleetFixt
 			}
 			return f.socketState, f.socketErr
 		},
-		StartWatcher: func(_ context.Context, _ ids.WorkspaceID, _ shimclient.Client, session sessionapi.WatchStart, sinks sessionwatcher.Sinks, _ dlog.Logger) (sessionwatcher.Watcher, error) {
+		StartWatcher: func(_ context.Context, _ ids.WorkspaceID, _ shimclient.Client, session sessionapi.WatchStart, edges WatchEdges, _ dlog.Logger) (Watcher, error) {
 			if f.onStartWatcher != nil {
 				f.onStartWatcher()
 			}
-			if f.onStartWatcherSinks != nil {
-				f.onStartWatcherSinks(sinks)
+			if f.onStartWatcherEdges != nil {
+				f.onStartWatcherEdges(edges)
 			}
 			f.openings = append(f.openings, session.Opening)
 			f.openAtAttach = append(f.openAtAttach, session.OpenAtAttach)
@@ -1285,6 +1243,32 @@ func TestNewFleetRefusesAMissingOwedWorktreesMaker(t *testing.T) {
 	// Assert
 	if err == nil || !strings.Contains(err.Error(), "owed worktrees") {
 		t.Fatalf("NewFleet = %v, want the missing owed worktrees' maker named", err)
+	}
+}
+
+func TestNewFleetRefusesAMissingLinkOrWatcherStarter(t *testing.T) {
+	tests := []struct {
+		name  string
+		strip func(*FleetDeps)
+		want  string
+	}{
+		{name: "no link for the views", strip: func(d *FleetDeps) { d.LinkStated = nil }, want: "the views' link"},
+		{name: "no watcher starter", strip: func(d *FleetDeps) { d.StartWatcher = nil }, want: "a watcher starter"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			deps := newFleetFixture(t).deps
+			tt.strip(&deps)
+
+			// Act.
+			_, err := NewFleet(deps)
+
+			// Assert.
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("NewFleet = %v, want it to name %s", err, tt.want)
+			}
+		})
 	}
 }
 
@@ -2433,11 +2417,11 @@ func TestAGateParkedBringUpTellsEverySurfaceItsShimIsGone(t *testing.T) {
 	}
 
 	// Assert
-	want := []shimapi.LinkState{shimapi.LinkDead, shimapi.LinkDead, shimapi.LinkDead}
-	if len(f.links.links) != len(want) {
-		t.Fatalf("OnLink calls = %v, want the footer, topbar and roster each told the gate's shim is gone", f.links.links)
+	want := []shimapi.LinkState{shimapi.LinkDead}
+	if len(f.links) != len(want) {
+		t.Fatalf("links stated = %v, want the views told the gate's shim is gone", f.links)
 	}
-	for i, got := range f.links.links {
+	for i, got := range f.links {
 		if got != want[i] {
 			t.Fatalf("OnLink call %d = %v, want %v", i, got, want[i])
 		}
@@ -2741,13 +2725,13 @@ func TestAStartTheShimAnswersAlreadyStartedTakesTheRunningSession(t *testing.T) 
 // survivor the boot read as inert is installed with no session known, and its
 // watch's re-announcement is what says otherwise. No start then asks it again.
 func TestAShimStatingItsSessionIsRecordedRunning(t *testing.T) {
-	// Arrange: install a survivor with no session known; capture the sinks
+	// Arrange: install a survivor with no session known; capture the edges
 	// its watcher is handed.
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
 	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
-	var lifecycle sessionwatcher.LifecycleSink
-	f.onStartWatcherSinks = func(sinks sessionwatcher.Sinks) { lifecycle = sinks.Lifecycle }
+	var edges WatchEdges
+	f.onStartWatcherEdges = func(e WatchEdges) { edges = e }
 	if err := f.fleet.Install(context.Background(), ws.ID, f.client); err != nil {
 		t.Fatalf("Install: %v", err)
 	}
@@ -2756,7 +2740,7 @@ func TestAShimStatingItsSessionIsRecordedRunning(t *testing.T) {
 	}
 
 	// Act: the watch's re-announcement states the session in force.
-	lifecycle.OnVendorSessionID(ws.ID, "vendor-1")
+	edges.SessionStated(ws.ID)
 	startErr := f.fleet.Start(context.Background(), ws.ID)
 
 	// Assert.
@@ -2773,15 +2757,15 @@ func TestAStatedSessionOfAReplacedShimRecordsNothing(t *testing.T) {
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
 	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
-	var lifecycle sessionwatcher.LifecycleSink
-	f.onStartWatcherSinks = func(sinks sessionwatcher.Sinks) { lifecycle = sinks.Lifecycle }
+	var edges WatchEdges
+	f.onStartWatcherEdges = func(e WatchEdges) { edges = e }
 	if err := f.fleet.Install(context.Background(), ws.ID, f.client); err != nil {
 		t.Fatalf("Install: %v", err)
 	}
 	f.fleet.sessions[ws.ID] = &live{client: &fakeClient{}}
 
 	// Act.
-	lifecycle.OnVendorSessionID(ws.ID, "vendor-1")
+	edges.SessionStated(ws.ID)
 
 	// Assert.
 	if f.fleet.Live(ws.ID) {
@@ -3155,7 +3139,7 @@ func TestStopTellsTheViewsTheLinkIsDeadEvenWhenTheKillFails(t *testing.T) {
 	if err := f.fleet.Start(context.Background(), ws.ID); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
-	f.links.links = nil
+	f.links = nil
 	f.client.killErr = errors.New("the exit decode did not land inside the caller's bound")
 
 	// Act
@@ -3165,11 +3149,9 @@ func TestStopTellsTheViewsTheLinkIsDeadEvenWhenTheKillFails(t *testing.T) {
 	if err == nil {
 		t.Fatal("Stop() error = nil, want the kill's failure surfaced")
 	}
-	want := []shimapi.LinkState{
-		shimapi.LinkDead, shimapi.LinkDead, shimapi.LinkDead,
-	}
-	if len(f.links.links) != len(want) {
-		t.Fatalf("OnLink calls = %v, want the footer, topbar and roster each told the link is dead", f.links.links)
+	want := []shimapi.LinkState{shimapi.LinkDead}
+	if len(f.links) != len(want) {
+		t.Fatalf("links stated = %v, want the views told the link is dead", f.links)
 	}
 }
 
@@ -4372,17 +4354,15 @@ func TestMarkUnservedTellsTheViewsTheLinkIsDead(t *testing.T) {
 	// Arrange
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
-	f.links.links = nil
+	f.links = nil
 
 	// Act
 	f.fleet.MarkUnserved(ws.ID)
 
 	// Assert
-	want := []shimapi.LinkState{
-		shimapi.LinkDead, shimapi.LinkDead, shimapi.LinkDead,
-	}
-	if fmt.Sprint(f.links.links) != fmt.Sprint(want) {
-		t.Fatalf("OnLink calls = %v, want the footer, topbar and roster each told the link is dead", f.links.links)
+	want := []shimapi.LinkState{shimapi.LinkDead}
+	if fmt.Sprint(f.links) != fmt.Sprint(want) {
+		t.Fatalf("links stated = %v, want the views told the link is dead", f.links)
 	}
 }
 
@@ -4823,21 +4803,6 @@ func TestDetachedWorkIsItsWorkspaces(t *testing.T) {
 			}
 		})
 	}
-}
-
-// quietLifecycle is the fleet fixture's lifecycle sink. The fleet's watchers
-// are fakes, so nothing calls it but a test's own call of a method below; any
-// other call is a fixture defect and panics on the nil embedded sink.
-type quietLifecycle struct{ sessionwatcher.LifecycleSink }
-
-// OnVendorSessionID takes the id and does nothing.
-func (*quietLifecycle) OnVendorSessionID(ids.WorkspaceID, string) {}
-
-// OnConversationAnnouncedFresh takes the id and does nothing.
-func (*quietLifecycle) OnConversationAnnouncedFresh(ids.WorkspaceID, string) {}
-
-// OnDeparted takes the departure and does nothing.
-func (*quietLifecycle) OnDeparted(ids.WorkspaceID, sessionwatcher.Watcher, sessionapi.Departure) {
 }
 
 // A LOCK WHOSE OWNER IS GOING AWAY IS WAITED OUT: held over a stale socket

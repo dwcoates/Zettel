@@ -21,7 +21,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/restarttiming"
-	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/shimsocket"
@@ -101,7 +100,7 @@ func (f *Fleet) Free(ws ids.WorkspaceID) bool {
 // on: the caller may hold what that start waits for.
 func (f *Fleet) TurnMayRun(ws ids.WorkspaceID, dir string) (bool, error) {
 	f.mu.RLock()
-	var watcher sessionwatcher.Watcher
+	var watcher Watcher
 	var started bool
 	if session, ok := f.sessions[ws]; ok && session.held() {
 		watcher, started = session.watcher, session.sessionStarted
@@ -147,7 +146,7 @@ func (f *Fleet) AwaitFree(ctx context.Context, ws ids.WorkspaceID) error {
 	for {
 		f.mu.RLock()
 		session, ok := f.sessions[ws]
-		var watcher sessionwatcher.Watcher
+		var watcher Watcher
 		var client shimclient.Client
 		if ok {
 			watcher, client = session.watcher, session.client
@@ -239,7 +238,7 @@ func (f *Fleet) movedLocked() {
 // the turn runs on, or is delivered, under the daemon that adopts it, and no
 // watcher of this one ever sees its end.
 func (f *Fleet) AwaitTurnEnd(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID) (promptstate.TurnClose, error) {
-	return f.awaitTurn(ctx, ws, turn, sessionwatcher.Watcher.AwaitTurnEnd)
+	return f.awaitTurn(ctx, ws, turn, Watcher.AwaitTurnEnd)
 }
 
 // AwaitTurnSettled blocks until the work one submitted turn was opened for
@@ -247,15 +246,15 @@ func (f *Fleet) AwaitTurnEnd(ctx context.Context, ws ids.WorkspaceID, turn ids.T
 // turn closed: a failure Zettel retries ends nothing, and the wait goes
 // on through the retry. It finds the turn's watcher as AwaitTurnEnd does.
 func (f *Fleet) AwaitTurnSettled(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID) (promptstate.TurnClose, error) {
-	return f.awaitTurn(ctx, ws, turn, sessionwatcher.Watcher.AwaitTurnSettled)
+	return f.awaitTurn(ctx, ws, turn, Watcher.AwaitTurnSettled)
 }
 
 // awaitTurn is the wait AwaitTurnEnd states, made on each watcher by WAIT.
-func (f *Fleet) awaitTurn(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID, wait func(sessionwatcher.Watcher, context.Context, ids.TurnID) (promptstate.TurnClose, error)) (promptstate.TurnClose, error) {
+func (f *Fleet) awaitTurn(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID, wait func(Watcher, context.Context, ids.TurnID) (promptstate.TurnClose, error)) (promptstate.TurnClose, error) {
 	waiting := false
 	for {
 		f.mu.RLock()
-		var watcher sessionwatcher.Watcher
+		var watcher Watcher
 		if session, ok := f.sessions[ws]; ok {
 			watcher = session.watcher
 		}
@@ -880,7 +879,7 @@ func (f *Fleet) watchInstalled(ctx context.Context, ws ids.WorkspaceID, c shimcl
 	}
 	f.mu.Lock()
 	attached := false
-	var displaced sessionwatcher.Watcher
+	var displaced Watcher
 	if current, ok := f.sessions[ws]; ok && current.client == c {
 		attached = current.watcher != nil
 		displaced = current.watcher
@@ -1241,7 +1240,7 @@ func (f *Fleet) HandOver(ws ids.WorkspaceID) (bool, error) {
 	f.handedOver[ws] = true
 	f.movedLocked()
 	session, ok := f.sessions[ws]
-	var watcher sessionwatcher.Watcher
+	var watcher Watcher
 	var ahead *aheadSpawn
 	if ok {
 		watcher, ahead = session.watcher, session.ahead
@@ -1612,9 +1611,7 @@ func (f *Fleet) RaiseCarriedColdGate(ctx context.Context, ws ids.WorkspaceID, co
 // parked shim, and without it the surfaces draw whatever link they last knew
 // over the gate the user has to answer.
 func (f *Fleet) standCarriedColdGate(ws ids.WorkspaceID, vendorSessionID string, cold *conversationv1.SessionCold, configDir string) {
-	f.deps.Sinks.Footer.OnLink(ws, shimapi.LinkConnected)
-	f.deps.Sinks.Topbar.OnLink(ws, shimapi.LinkConnected)
-	f.deps.Sinks.Sidebar.OnLink(ws, shimapi.LinkConnected)
+	f.deps.LinkStated(ws, shimapi.LinkConnected)
 	f.raiseColdGate(ws, vendorSessionID, cold, configDir, RaiseStanding)
 	f.publishHost(ws)
 }

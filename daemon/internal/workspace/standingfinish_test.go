@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 	"time"
+
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/mergeapi"

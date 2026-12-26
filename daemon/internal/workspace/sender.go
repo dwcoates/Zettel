@@ -13,7 +13,6 @@ import (
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/sessionwatcher"
 )
 
 // THE QUEUE'S DELIVERY SURFACE.
@@ -80,7 +79,7 @@ func (f *Fleet) Sender(ws ids.WorkspaceID) (*sender, bool) {
 // Watcher answers the workspace's session watcher, false when no session is
 // up. The composition hands it to the queue as its promptqueue.WatcherFunc: an
 // accepted turn is handed over to the watcher that will see it end.
-func (f *Fleet) Watcher(ws ids.WorkspaceID) (sessionwatcher.Watcher, bool) {
+func (f *Fleet) Watcher(ws ids.WorkspaceID) (Watcher, bool) {
 	f.mu.RLock()
 	session, ok := f.sessions[ws]
 	f.mu.RUnlock()

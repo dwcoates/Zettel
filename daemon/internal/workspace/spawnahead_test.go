@@ -237,9 +237,9 @@ func TestStoppingAShimNoStartTookUpDrawsNothing(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Stop: %v", err)
 	}
-	if len(f.client.kills) != 1 || f.fleet.Held(ws.ID) || len(f.links.links) != 0 || len(f.hostPublished) != 0 {
+	if len(f.client.kills) != 1 || f.fleet.Held(ws.ID) || len(f.links) != 0 || len(f.hostPublished) != 0 {
 		t.Fatalf("kills = %d, held = %t, links drawn = %v, host views = %v; want the shim gone and nothing drawn",
-			len(f.client.kills), f.fleet.Held(ws.ID), f.links.links, f.hostPublished)
+			len(f.client.kills), f.fleet.Held(ws.ID), f.links, f.hostPublished)
 	}
 	if windows := f.windows.Windows(); len(windows) != 1 || !windows[0].Closed {
 		t.Fatalf("resource windows = %+v, want the one opened closed", windows)
@@ -323,8 +323,8 @@ func TestAShimSpawnedAheadDrawsNothing(t *testing.T) {
 			if len(f.bringUps) != 0 || len(f.vendorStarts) != 0 || len(f.sessionsUp) != 0 {
 				t.Fatalf("bring-ups %v, vendor starts %v, sessions up %v; want nothing drawn", f.bringUps, f.vendorStarts, f.sessionsUp)
 			}
-			if len(f.links.links) != 0 || len(f.footer.startFailed) != 0 || len(f.db.dbFaults) != 0 || len(f.hostPublished) != 0 {
-				t.Fatalf("links %v, failure lines %v, faults %v, host views %v; want nothing drawn", f.links.links, f.footer.startFailed, f.db.dbFaults, f.hostPublished)
+			if len(f.links) != 0 || len(f.footer.startFailed) != 0 || len(f.db.dbFaults) != 0 || len(f.hostPublished) != 0 {
+				t.Fatalf("links %v, failure lines %v, faults %v, host views %v; want nothing drawn", f.links, f.footer.startFailed, f.db.dbFaults, f.hostPublished)
 			}
 		})
 	}

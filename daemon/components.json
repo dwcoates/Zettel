@@ -460,6 +460,12 @@
     "internal/server": [
       "cmd/zettel"
     ],
+    "internal/sessionwatcher": [
+      "cmd/zettel",
+      "internal/sessionwatcher/watchtest",
+      "internal/turnpath",
+      "internal/turnpath/turnpathtest"
+    ],
     "internal/turnpath/turnpathtest": [],
     "internal/watcherstore/watcherstoretest": [],
     "internal/workspace": [
@@ -492,6 +498,9 @@
     ],
     "internal/resolve/topbar": [
       "internal/resolve/footer"
+    ],
+    "internal/sessionwatcher": [
+      "internal/scenariogolden"
     ],
     "internal/turnpath/turnpathtest": [
       "internal/turnpath"

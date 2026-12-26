@@ -17,6 +17,8 @@ import (
 	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/pullrefs"
+	"zettel/daemon/internal/sessionapi"
+	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/viewstate"
@@ -589,4 +591,115 @@ type Rollout interface {
 	// this daemon, which releases a restart hold a daemon that served it
 	// before left on it (strandedholds.go). A failure is recorded here.
 	ServingClaimed(ctx context.Context, ws ids.WorkspaceID)
+}
+
+// Watcher is what the fleet, its verbs and the prompt queue behind it call of a
+// session's watcher (sessionwatcher.Watcher).
+type Watcher interface {
+	// mainWatch bounds a turn this daemon hands the session.
+	mainWatch
+	// AbandonRefusedAsk settles, as abandoned, the ask of KIND under ID when
+	// the feed still stands it, because the shim refused an answer to it
+	// `no_open_ask`: no gate holds it. It reports whether a standing ask was
+	// settled (askreconcile.go).
+	AbandonRefusedAsk(kind sessionapi.AskKind, id string) bool
+	// Connected reports whether the daemon-to-shim link is serving.
+	Connected() bool
+	// LiveWork is the current live-work set.
+	LiveWork() sessionapi.LiveWorkSet
+	// Pointers is how far this watcher was brought on each watch: the newest
+	// pointer it was served and the write mark beside it (Held). It is what a
+	// SUCCESSOR watcher of the same conversation resumes from
+	// (ResumeFrom), and it stays readable after Close for exactly that reason.
+	Pointers() sessionapi.Pointers
+	// NoteHistoryLoaded is told every history page a READER'S REQUEST loaded
+	// through ReadHistory for one agent (nil: the main agent), and whether it
+	// was that agent's NEWEST page. Watches replay no history, so a loaded page
+	// is the views' one statement of the conversation before this daemon's
+	// streams: it names the main agent when nothing has, tells the footer a
+	// turn has already run, and — a newest page only — gives an agent the
+	// daemon held no pointer of the pointer its next open catches up from.
+	NoteHistoryLoaded(agent *conversationv1.AgentId, page *conversationv1.HistoryPage, newest bool)
+	// TurnInFlight reports the open turn, nil when none is.
+	TurnInFlight() *ids.TurnID
+	// TurnOpened answers a channel closed once a turn is in flight, at once
+	// when one already is: what a caller that must not wait out a turn waits
+	// on beside its own answer.
+	TurnOpened() <-chan struct{}
+	// Free reports freeness: no turn in flight, an empty live-work set, an
+	// idle vendor, and no standing statement of the shim's that work is live
+	// in it (ShimLive). Never judged except while holding the workspace's
+	// lease.
+	Free() bool
+	// TurnMayRun reports whether a turn runs in the session, or may: one is
+	// in flight, one failed with a retry still to come, the shim states one,
+	// or the session facts are not in yet. Live detached work alone is no
+	// turn, which is where it parts from Free.
+	TurnMayRun() bool
+	// StandDownAsked marks that an unforced stand-down is about to be asked
+	// of the shim, whose refusal OnStandDownRefusedLive may hand over much
+	// later: what the shim states in between is newer than that refusal.
+	StandDownAsked()
+	// AwaitFree blocks until the workspace is free, or until ctx ends. It is
+	// driven by the stream edges — OnTurnEnded and OnLiveWorkChanged — so a
+	// lease holder waits on an EVENT rather than on a poll. A watcher closed
+	// under a standing wait answers ErrWatcherClosed.
+	AwaitFree(ctx context.Context) error
+	// AwaitTurnEnd blocks until the named turn ends and reports how. A turn
+	// that ended just before the call is answered from the watcher's memory of
+	// recently closed turns, so the caller cannot miss the edge it submitted.
+	// A watcher closed under the wait, or before it, answers
+	// ErrClosedBeforeTurn when it never had the turn in hand (no caller
+	// recorded it going to the shim through this watcher, or its start failed,
+	// and no stream or session fact named it), so the turn may yet run on the session's next
+	// watcher; otherwise it answers ErrWatcherClosed. ErrClosedBeforeTurn
+	// wraps ErrWatcherClosed.
+	AwaitTurnEnd(ctx context.Context, turn ids.TurnID) (promptstate.TurnClose, error)
+	// AwaitTurnSettled blocks until the WORK the named turn was opened for
+	// ends, and reports how its last turn closed. It is AwaitTurnEnd for every
+	// turn but one that failed with a retry Zettel promised
+	// (conversation.v1.AgentFailure.retry_promised): that failure ends
+	// nothing, and the wait goes on to the turn that ends next on the session,
+	// which continues the work, or to the chain's abandonment
+	// (conversation.v1.SessionVendorErrorRetryAbandoned), which ends it with
+	// the failure. A watcher closed under a chain still awaiting its next turn
+	// answers ErrWatcherClosed.
+	AwaitTurnSettled(ctx context.Context, turn ids.TurnID) (promptstate.TurnClose, error)
+	// AwaitSessionFacts blocks until the session facts have been taken up
+	// (StartSession's answer, or an adopted shim's re-announcement), so a
+	// caller adopting a shim mid-work reads its turn in flight rather than
+	// the nil before the facts. A watcher closed first answers
+	// ErrWatcherClosed.
+	AwaitSessionFacts(ctx context.Context) error
+	// SessionFactsIn reports, without waiting, whether the session facts have
+	// been taken up. Until they are, TurnInFlight answers nil for a turn an
+	// adopted shim may be running, so "no turn runs" cannot be read from it.
+	SessionFactsIn() bool
+	// SessionEnding records that THIS DAEMON is ending the session, before the
+	// verb that ends it is dispatched.
+	//
+	// The shim closes its standing streams as the session goes, and a watcher
+	// that has not been told reads the daemon's own act as a transport fault:
+	// it records a severing at ERROR, marks the link degraded, and redials
+	// watches at a shim the same call is about to stop. Only the caller knows
+	// the difference, so only the caller can say.
+	SessionEnding(reason string)
+	// LetGo records that the watched shim handed its running session on
+	// (shim.v1 DetachSession's success). Every watch on it closes and none
+	// opens; the turn in flight, the live work and every standing wait stay as
+	// they are, because the work still runs. The caller hangs up on the shim
+	// only after this returns, so its exit is never read as the session's end.
+	// Exactly one of TakeUp and Lost follows, unless the watcher closes first.
+	LetGo()
+	// TakeUp has this watcher watch client, the shim that attached to the
+	// session LetGo let go. Every watch opens on it, catching up from the
+	// newest pointer it was served, as after a broken link. A watcher closed
+	// meanwhile answers ErrWatcherClosed.
+	TakeUp(client shimclient.Client) error
+	// Lost records that the session LetGo let go could not be taken over, so
+	// its work ended with the shim: the session departs as one whose shim died
+	// on its own, and the turn in flight ends as cut.
+	Lost(reason string)
+	// Close tears down every watch this workspace owns.
+	Close() error
 }

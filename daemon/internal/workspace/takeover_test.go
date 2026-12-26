@@ -17,7 +17,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/shimclient"
 )
 
@@ -96,13 +95,13 @@ func TestTakeUpKeepsTheWatcherAndServesTheNextShim(t *testing.T) {
 	}
 }
 
-// A DEATH AFTER A MOVE IS THE NEXT SHIM'S: the watcher's sinks were built for
+// A DEATH AFTER A MOVE IS THE NEXT SHIM'S: the watcher's edges were built for
 // the shim it started on.
 func TestADepartureAfterAMoveIsRecordedForTheNextShim(t *testing.T) {
 	// Arrange
 	f := newFleetFixture(t)
-	var sinks sessionwatcher.Sinks
-	f.onStartWatcherSinks = func(s sessionwatcher.Sinks) { sinks = s }
+	var edges WatchEdges
+	f.onStartWatcherEdges = func(e WatchEdges) { edges = e }
 	ws := f.workspace("w1")
 	if err := f.fleet.Start(context.Background(), ws.ID); err != nil {
 		t.Fatalf("Start: %v", err)
@@ -113,7 +112,7 @@ func TestADepartureAfterAMoveIsRecordedForTheNextShim(t *testing.T) {
 	}
 
 	// Act
-	sinks.Lifecycle.OnDeparted(ws.ID, nil, sessionapi.Departure{Cause: sessionapi.DepartureLinkDead})
+	edges.Departed(ws.ID, sessionapi.Departure{Cause: sessionapi.DepartureLinkDead})
 	if err := inflight.Default.AwaitIdleFor(context.Background(), []string{string(ws.ID)}); err != nil {
 		t.Fatalf("AwaitIdleFor: %v", err)
 	}

@@ -117,7 +117,6 @@ import (
 	"zettel/daemon/internal/scriptrunner"
 	"zettel/daemon/internal/server"
 	"zettel/daemon/internal/sessionlock"
-	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/sessionwhy"
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/shimidentity"
@@ -1148,7 +1147,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 			},
 			Accounts:     accounts,
 			Supervisor:   supervisor,
-			Sinks:        wiring.Sinks,
+			LinkStated:   stateLinks(wiring.Sinks),
 			Feed:         wiring.Feed,
 			Footer:       wiring.Footer,
 			Topbar:       wiring.Topbar,
@@ -1200,7 +1199,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 			Fake:         p.Contracts.Fake(),
 			ForbidVendor: p.Contracts.ForbidVendorCalls(),
 			StartBound:   startBound,
-			StartWatcher: sessionwatcher.Start,
+			StartWatcher: startWatchers(wiring.Sinks),
 			// A FORK IS MADE while its parent's deliveries are held, through the
 			// queue the turn path builds after the fleet.
 			Deliveries: wiring.Deliveries,
@@ -1287,7 +1286,13 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 				}
 				return sender, true
 			},
-			Watcher:        func(ws ids.WorkspaceID) (promptqueue.Watcher, bool) { return fleet.Watcher(ws) },
+			Watcher: func(ws ids.WorkspaceID) (promptqueue.Watcher, bool) {
+				watcher, up := fleet.Watcher(ws)
+				if !up {
+					return nil, false
+				}
+				return queueWatcher(watcher), true
+			},
 			Revive:         fleet.Start,
 			SessionStarted: fleet.Serving,
 			SessionAbsent:  fleet.SessionAbsent,

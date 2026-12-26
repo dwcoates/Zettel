@@ -46,7 +46,6 @@ import (
 	"zettel/daemon/internal/resolve/viewbind"
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/sessionlock"
-	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/shimsocket"
@@ -135,8 +134,10 @@ func awaitWorkspaceLockFree(log dlog.Logger) AwaitLockFunc {
 	}
 }
 
-// WatcherStarter opens one workspace's watch fleet against its shim client.
-type WatcherStarter func(ctx context.Context, ws ids.WorkspaceID, client shimclient.Client, session sessionapi.WatchStart, sinks sessionwatcher.Sinks, log dlog.Logger) (sessionwatcher.Watcher, error)
+// WatcherStarter opens one workspace's watch fleet against its shim client,
+// telling the daemon's own sinks what it sees and the fleet its EDGES beside
+// them. cmd/zettel hands the fleet sessionwatcher.Start behind it.
+type WatcherStarter func(ctx context.Context, ws ids.WorkspaceID, client shimclient.Client, session sessionapi.WatchStart, edges WatchEdges, log dlog.Logger) (Watcher, error)
 
 // ShimBundle is the installed shim bundle a spawn runs: buildid.ShimBundle.
 type ShimBundle interface {
@@ -190,9 +191,10 @@ type FleetDeps struct {
 	Accounts account.Resolver
 	// Supervisor spawns and adopts shim processes.
 	Supervisor shimclient.Supervisor
-	// Sinks are the five resolvers plus the lifecycle sink the watcher routes
-	// into.
-	Sinks sessionwatcher.Sinks
+	// LinkStated states a workspace's link on every session view (the footer,
+	// the topbar and the roster), where no watcher is open to state it.
+	// REQUIRED.
+	LinkStated func(ws ids.WorkspaceID, link shimapi.LinkState)
 	// BringUps is told when a start of a workspace's session begins (true)
 	// and ends (false), whatever it came to: the roster holds the row's
 	// availability at `pending` between the two until a link connects
@@ -259,9 +261,9 @@ type FleetDeps struct {
 	// SocketProbe probes a workspace's shim socket for a listener; nil means
 	// shimsocket.Probe. It is injected for the same reason Probe is.
 	SocketProbe SocketProbeFunc
-	// StartWatcher opens one workspace's watch fleet; nil means
-	// sessionwatcher.Start. It is a function for the same reason Probe is: the
-	// fleet's decisions are exercised without a shim process behind them.
+	// StartWatcher opens one workspace's watch fleet. It is a function for the
+	// same reason Probe is: the fleet's decisions are exercised without a shim
+	// process behind them. REQUIRED.
 	StartWatcher WatcherStarter
 	// Log is the fleet's logger.
 	Log dlog.Surfaces
@@ -367,7 +369,7 @@ type Lifecycles interface {
 // the verbs read back.
 type live struct {
 	client  shimclient.Client
-	watcher sessionwatcher.Watcher
+	watcher Watcher
 	// freshStart reports a shim brought up for a FRESH conversation with no
 	// session started on it yet. The book it persisted names the conversation
 	// the fresh one replaces, so it is no history source until its session
@@ -529,7 +531,7 @@ type Fleet struct {
 	// watched is the LAST watcher this process started per workspace, kept
 	// after it closes: its pointers are what its successor resumes from, so a
 	// restart, a revival or a relaunch never replays history. See opening.go.
-	watched map[ids.WorkspaceID]sessionwatcher.Watcher
+	watched map[ids.WorkspaceID]Watcher
 	// selected marks a workspace pointed at a different transcript since its
 	// last watcher: the next watcher replays the selected transcript's first
 	// page. See opening.go.
@@ -701,6 +703,10 @@ func NewFleet(deps FleetDeps) (*Fleet, error) {
 		return nil, fmt.Errorf("workspace: the session fleet needs the resource windows; each session start's shim is measured while it starts by them")
 	case deps.OwedWorktrees == nil:
 		return nil, fmt.Errorf("workspace: the session fleet needs the owed worktrees' maker")
+	case deps.LinkStated == nil:
+		return nil, fmt.Errorf("workspace: the session fleet needs the views' link; a session no watcher serves is drawn dead by it")
+	case deps.StartWatcher == nil:
+		return nil, fmt.Errorf("workspace: the session fleet needs a watcher starter; every session it brings up is watched through it")
 	case deps.HostStalls == nil:
 		return nil, fmt.Errorf("workspace: the session fleet needs the host's stalls; a network change's missed bound is told apart from a stalled host by them")
 	}
@@ -715,10 +721,6 @@ func NewFleet(deps FleetDeps) (*Fleet, error) {
 	socketProbe := deps.SocketProbe
 	if socketProbe == nil {
 		socketProbe = probeShimSocket(deps.Log.Global())
-	}
-	watch := deps.StartWatcher
-	if watch == nil {
-		watch = sessionwatcher.Start
 	}
 	now := deps.Now
 	if now == nil {
@@ -759,7 +761,7 @@ func NewFleet(deps FleetDeps) (*Fleet, error) {
 		probe:        probe,
 		awaitLock:    awaitLock,
 		socketProbe:  socketProbe,
-		watch:        watch,
+		watch:        deps.StartWatcher,
 		now:          now,
 		adoptBound:   adoptBound,
 		startBound:   startBound,
@@ -791,7 +793,7 @@ func NewFleet(deps FleetDeps) (*Fleet, error) {
 		teardowns:      map[ids.WorkspaceID]*teardownRun{},
 		moving:         map[ids.WorkspaceID]chan struct{}{},
 		watching:       map[ids.WorkspaceID]*watchedShim{},
-		watched:        map[ids.WorkspaceID]sessionwatcher.Watcher{},
+		watched:        map[ids.WorkspaceID]Watcher{},
 		carried:        map[ids.WorkspaceID]sessionapi.Pointers{},
 		selected:       map[ids.WorkspaceID]bool{},
 	}, nil
@@ -1514,9 +1516,7 @@ func (f *Fleet) MarkUnserved(ws ids.WorkspaceID) {
 	f.deps.Log.Global().Info(opBringUp, "this daemon serves no session for an undetermined workspace; its views say so", dlog.Context{
 		dlog.KeyWorkspaceID: string(ws),
 	})
-	f.deps.Sinks.Footer.OnLink(ws, shimapi.LinkDead)
-	f.deps.Sinks.Topbar.OnLink(ws, shimapi.LinkDead)
-	f.deps.Sinks.Sidebar.OnLink(ws, shimapi.LinkDead)
+	f.deps.LinkStated(ws, shimapi.LinkDead)
 }
 
 // Start brings a workspace's session up: the mount IS the revival.
@@ -2863,9 +2863,7 @@ func (f *Fleet) noteStartFailed(ctx context.Context, log dlog.Logger, ws ids.Wor
 	// step; this states the line that explains it, out of the fault's own
 	// evidence so the two cannot disagree.
 	f.deps.Footer.SetStartFailed(ws, &viewapi.StartFailed{Detail: health.StartFailedDetail(fault)})
-	f.deps.Sinks.Footer.OnLink(ws, shimapi.LinkDead)
-	f.deps.Sinks.Topbar.OnLink(ws, shimapi.LinkDead)
-	f.deps.Sinks.Sidebar.OnLink(ws, shimapi.LinkDead)
+	f.deps.LinkStated(ws, shimapi.LinkDead)
 	f.publishHost(ws)
 }
 
@@ -4164,9 +4162,7 @@ func (f *Fleet) teardown(ctx context.Context, ws ids.WorkspaceID, session *live,
 	// footer, topbar and sidebar showing a live link for a session nothing is
 	// serving. The error below is what says the reap was never witnessed.
 	if drawn {
-		f.deps.Sinks.Footer.OnLink(ws, shimapi.LinkDead)
-		f.deps.Sinks.Topbar.OnLink(ws, shimapi.LinkDead)
-		f.deps.Sinks.Sidebar.OnLink(ws, shimapi.LinkDead)
+		f.deps.LinkStated(ws, shimapi.LinkDead)
 	}
 	// THE END IS RECORDED BEFORE THIS RETURNS (terminalrecord.go), on every
 	// path that leaves no shim behind: a kill that answered, and one whose
@@ -4258,7 +4254,7 @@ func (f *Fleet) Workspaces() []ids.WorkspaceID {
 // a path that owes no error at all.
 func (f *Fleet) CloseWatchers() {
 	f.mu.Lock()
-	watchers := make([]sessionwatcher.Watcher, 0, len(f.sessions))
+	watchers := make([]Watcher, 0, len(f.sessions))
 	for _, session := range f.sessions {
 		if session.watcher != nil {
 			watchers = append(watchers, session.watcher)
@@ -4540,7 +4536,7 @@ func (f *Fleet) sessionStarted(ws ids.WorkspaceID) bool {
 // every stream end it causes reads as the tear-down it is -- and a failure to
 // close is surfaced rather than swallowed: the streams and the sink dispatch it
 // owns outlive it.
-func (f *Fleet) closeDisplaced(ws ids.WorkspaceID, watcher sessionwatcher.Watcher, reason string) {
+func (f *Fleet) closeDisplaced(ws ids.WorkspaceID, watcher Watcher, reason string) {
 	log := f.deps.Log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 	if err := watcher.Close(); err != nil {
 		log.Error(opBringUp, "could not close the watcher a new session displaced", dlog.Context{

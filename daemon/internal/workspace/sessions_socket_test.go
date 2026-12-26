@@ -230,9 +230,8 @@ func TestStartRaisesAFaultWhenTheLocksOwnerIsUnreachable(t *testing.T) {
 	if got := faultKinds(f.db.dbFaults); len(got) != 1 || got[0] != health.KindShimStartFailed {
 		t.Fatalf("faults = %v, want exactly one %s", got, health.KindShimStartFailed)
 	}
-	dead := []shimapi.LinkState{shimapi.LinkDead, shimapi.LinkDead, shimapi.LinkDead}
-	if !slices.Equal(f.links.links, dead) {
-		t.Fatalf("OnLink calls = %v, want the footer, topbar and roster each told the link is dead", f.links.links)
+	if dead := []shimapi.LinkState{shimapi.LinkDead}; !slices.Equal(f.links, dead) {
+		t.Fatalf("links stated = %v, want the views told once that the link is dead", f.links)
 	}
 }
 
@@ -255,9 +254,8 @@ func TestStartRaisesAFaultWhenAnAdoptionFails(t *testing.T) {
 	if got := faultKinds(f.db.dbFaults); len(got) != 1 || got[0] != health.KindShimStartFailed {
 		t.Fatalf("faults = %v, want exactly one %s", got, health.KindShimStartFailed)
 	}
-	dead := []shimapi.LinkState{shimapi.LinkDead, shimapi.LinkDead, shimapi.LinkDead}
-	if !slices.Equal(f.links.links, dead) {
-		t.Fatalf("OnLink calls = %v, want the footer, topbar and roster each told the link is dead", f.links.links)
+	if dead := []shimapi.LinkState{shimapi.LinkDead}; !slices.Equal(f.links, dead) {
+		t.Fatalf("links stated = %v, want the views told once that the link is dead", f.links)
 	}
 }
 
