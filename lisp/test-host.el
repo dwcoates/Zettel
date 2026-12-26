@@ -7065,6 +7065,7 @@ The webhost answers the instant the clock reads when the walk begins."
      (cl-letf (((symbol-function 'zettel-workspace-webhost-downtime-start)
                 (lambda (_ws) clock))
                ((symbol-function 'zettel-workspace--now-unix-ms) (lambda () clock))
+               ((symbol-function 'zettel-workspace--now) (lambda () (/ clock 1000.0)))
                ((symbol-function 'zettel-workspace-latency-report-editor)
                 (lambda (kind seconds) (push (list kind seconds) reported))))
        ,@body)))
@@ -7147,13 +7148,26 @@ nothing."
         (zettel-workspace-test-host--subscribe "ws-1" (zettel-workspace-connect-open "127.0.0.1:61043"))
         (setq zettel-workspace-test-host--live (zettel-workspace-connect-open "127.0.0.1:58175"))
         (cl-letf (((symbol-function 'zettel-workspace-host--reattached)
-                   (lambda (&rest _) (setq clock 1400))))
+                   (lambda (&rest _) (setq clock 1500))))
           ;; Act
           (zettel-workspace-test-host--end-planned "ws-1"))
         ;; Assert
-        (should (equal reported '((:viewed-reattach 0.4))))
+        (should (equal reported '((:viewed-reattach 0.5))))
         (should (zettel-workspace-test-host--logged-p
                  :info "elisp.host.downtime-measured ws=ws-1"))))))
+
+(ert-deftest zettel-workspace-test-host-an-outage-the-clock-was-set-back-in-is-not-measured ()
+  "Its length is unknown, so no latency is reported and none is recorded as measured."
+  (zettel-workspace-test-host--with-harness
+    (zettel-workspace-test-host--with-downtime-calls 1000
+      ;; Arrange
+      (setq clock 400)
+      ;; Act
+      (zettel-workspace-host--measure-downtime "ws-1" "test" 1000)
+      ;; Assert
+      (should (null reported))
+      (should (zettel-workspace-test-host--logged-p :info "elisp.latency-report.clock-set-back"))
+      (should-not (zettel-workspace-test-host--logged-p :info "elisp.host.downtime-measured")))))
 
 (ert-deftest zettel-workspace-test-host-an-adopt-whose-landing-loads-the-page-leaves-the-measure-to-the-page ()
   "THE FIRST END: a load during the landing takes the start, so Emacs reports
@@ -7180,11 +7194,11 @@ nothing."
       (setq zettel-workspace-test-host--successor (zettel-workspace-connect-open "127.0.0.1:9100"))
       (zettel-workspace-test-host--subscribe "ws-1")
       (cl-letf (((symbol-function 'zettel-workspace-host--reattached)
-                 (lambda (&rest _) (setq clock 13200))))
+                 (lambda (&rest _) (setq clock 13250))))
         ;; Act
         (zettel-workspace-test-host--push "ws-1" '(:arm :transferred :value nil)))
       ;; Assert
-      (should (equal reported '((:viewed-reattach 12.2)))))))
+      (should (equal reported '((:viewed-reattach 12.25)))))))
 
 (ert-deftest zettel-workspace-test-host-a-register-walk-that-fails-reports-nothing-and-leaves-no-start ()
   "A refused registration is logged at ERROR, and its start dies with its walk."
