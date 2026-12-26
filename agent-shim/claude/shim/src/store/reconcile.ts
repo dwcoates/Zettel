@@ -48,7 +48,7 @@ import {
   permissionSettle,
   questionSettle,
 } from "../convert/ask-settles.js";
-import { subagentId } from "../convert/ids.js";
+import { isResumedRun, subagentId } from "../convert/ids.js";
 import { bindLog } from "../log.js";
 import { conversationv1, storev1 } from "../proto.js";
 import type { StoreClient } from "./client.js";
@@ -92,16 +92,29 @@ interface Reconciler {
    * spawned it. Both are owed — a reader looking at the spawn bubble and a
    * reader looking at the subagent's container are looking at two rows.
    *
-   * `recorded` is the spawn unit as the agent's book holds it (see
-   * {@link findUnit}): the closing is a settled frame, so it restates what the
-   * spawn was asked and which agent it created, and the record is the one
-   * place those facts still are after a bounce.
+   * `upsertKey` is the row to close, stated by the caller: the unit's own for a
+   * spawn, the run's own for a subagent a send resumed (`subagentRunUpsertKey`),
+   * whose unit is the send and keeps its card.
+   *
+   * `restated` is what the agent's book says of the run (see
+   * {@link recordedSubagentRun}): the closing is a settled frame, so it
+   * restates what the run was asked and which agent it is of, and the record is
+   * the one place those facts still are after a bounce.
    */
   closingSubagentTerminal(
     agent: conversationv1.AgentId,
     spawn: conversationv1.AgentActivityId,
-    recorded: conversationv1.AgentSubagent,
+    upsertKey: string,
+    restated: RestatedRun,
   ): PersistEntry;
+}
+
+/** What the closing of a subagent's run restates from the record. */
+export interface RestatedRun {
+  /** The agent the run is of. */
+  readonly agent: conversationv1.AgentId;
+  /** What it was asked; undefined when the record states no prompt. */
+  readonly prompt: conversationv1.AgentSubagentPrompt | undefined;
 }
 
 // ---------------------------------------------------------------------------
@@ -157,31 +170,32 @@ function recordedPrompt(
 }
 
 /**
- * Which agent a recorded spawn unit says it created. A running beat names
- * none, and then the minting rule is the answer: a subagent's identity IS its
- * spawning call's id, which is this unit's own.
+ * Which agent a recorded spawn unit says it created. An arm may name none (a
+ * running beat did not before `SUBAGENT_UPDATE_NAMES_ITS_AGENT`), and then the
+ * minting rule is the answer: a subagent's identity IS its spawning call's id,
+ * which is this unit's own.
  */
 function recordedCreatedAgent(
   recorded: conversationv1.AgentSubagent,
   spawn: conversationv1.AgentActivityId,
 ): conversationv1.AgentId {
-  return subagentId(statedCreatedAgent(recorded) ?? spawn.value);
+  return statedCreatedAgent(recorded) ?? subagentId(spawn.value);
 }
 
 export function closingSubagentTerminal(
   agent: conversationv1.AgentId,
   spawn: conversationv1.AgentActivityId,
-  recorded: conversationv1.AgentSubagent,
+  upsertKey: string,
+  restated: RestatedRun,
 ): PersistEntry {
   LOGGER.debug(
-    { agent: agent.value, spawn: spawn.value, recorded: recorded.result.case ?? "" },
-    "closing a spawn unit the record holds no terminal for as lost",
+    { agent: agent.value, spawn: spawn.value, upsert_key: upsertKey, run_agent: restated.agent.value },
+    "closing a subagent's run the record holds no terminal for as lost",
   );
-  const prompt = recordedPrompt(recorded);
-  if (prompt === undefined) {
+  if (restated.prompt === undefined) {
     LOGGER.debug(
       { agent: agent.value, spawn: spawn.value },
-      "the recorded spawn unit states no prompt; the closing restates an empty one",
+      "the record of this subagent's run states no prompt; the closing restates an empty one",
     );
   }
   const activity = agentActivity(spawn, {
@@ -194,15 +208,15 @@ export function closingSubagentTerminal(
           // RESTATED FROM THE RECORD: a replay serves this closing with no
           // start beside it, and it must still draw the spawn's label and
           // address its sub-feed.
-          prompt: prompt ?? create(conversationv1.AgentSubagentPromptSchema, { text: "" }),
-          createdAgentId: recordedCreatedAgent(recorded, spawn),
+          prompt: restated.prompt ?? create(conversationv1.AgentSubagentPromptSchema, { text: "" }),
+          createdAgentId: restated.agent,
         }),
       },
     }),
   });
   return updateEntry({
     agentId: agent,
-    upsertKey: activityUpsertKey(spawn),
+    upsertKey,
     source: {
       vendorUuid: reconciledCoordinate(spawn.value),
       discriminator: "activity.subagent.failure.lost.swept_up",
@@ -449,9 +463,9 @@ export function findUnit(
  * Whether the pages read so far hold the unit's OWN row beyond doubt, so a
  * reader looking for it may stop paging.
  *
- * A subagent arm the handle's own announcement shows to be the run a SEND
- * resumed is not the unit's: the send's own row lies further back, and the
- * reader keeps paging for it.
+ * A subagent arm that is, or may yet prove to be, the run a SEND resumed is
+ * not the unit's (see {@link unitRows}): the send's own row lies further back,
+ * and the reader keeps paging for it.
  */
 export function holdsUnitRow(
   entries: readonly conversationv1.HistoryEntryAt[],
@@ -479,10 +493,15 @@ function findUnitEntry(
   return unitRows(entries, unit).own;
 }
 
-/** What a book's pages say about one unit's own row. */
+/** What a book's pages say about one unit's own row, and the row of the run it resumed. */
 interface UnitRows {
   /** The unit's own row, when the pages hold one that is not a resumed run's. */
   readonly own: UnitEntry | undefined;
+  /**
+   * The row of the run a SEND resumed, filed under the send's id beside the
+   * send's own row. Undefined when the pages hold none, or the unit is no send.
+   */
+  readonly resumedRun: UnitEntry | undefined;
   /** Whether a reader may stop paging: nothing in the pages read says the unit's own row lies further back. */
   readonly settled: boolean;
 }
@@ -505,9 +524,13 @@ interface UnitRows {
  * - a subagent arm whose handle's own announcement in the book names another
  *   agent than the unit is a run's row, and never the unit's: the reader pages
  *   on for the send it shares its id with;
- * - any other subagent arm is the unit's own. Its own created agent proves
- *   nothing either way (a recorded spawn may state an agent the minting rule
- *   would not), and paging on past every live spawn's row read the whole book.
+ * - a subagent arm that itself names another agent, with NO announcement of the
+ *   handle in the pages, is a run's row too: a page can end between the run's
+ *   beat and its announcement, and the reader pages on for both. An
+ *   announcement, once read, decides: one that names the unit's agent, or none,
+ *   is a spawn's, whatever its row states;
+ * - any other subagent arm is the unit's own, at once: paging on past every
+ *   live spawn's row read the whole book.
  */
 function unitRows(entries: readonly conversationv1.HistoryEntryAt[], unit: conversationv1.AgentActivityId): UnitRows {
   let call: UnitEntry | undefined;
@@ -525,18 +548,86 @@ function unitRows(entries: readonly conversationv1.HistoryEntryAt[], unit: conve
     if (found.item.case === "subagent") subagent ??= found;
     else call ??= found;
   }
-  if (call !== undefined) return { own: call, settled: true };
-  if (subagent === undefined) return { own: undefined, settled: false };
+  if (call !== undefined) return { own: call, resumedRun: subagent, settled: true };
+  if (subagent === undefined) return { own: undefined, resumedRun: undefined, settled: false };
+  const announced = announcedKindOf(entries, create(conversationv1.DetachedWorkIdSchema, { value: unit.value }));
+  const agent = announced === undefined ? namedByRow(subagent) : announcedAgent(announced);
+  if (isResumedRun(unit.value, agent)) return { own: undefined, resumedRun: subagent, settled: false };
+  return { own: subagent, resumedRun: undefined, settled: true };
+}
+
+/** The agent an announced kind names, when it is a subagent's and names one. */
+function announcedAgent(kind: conversationv1.DetachedWorkKind["kind"] | undefined): conversationv1.AgentId | undefined {
+  return kind?.case === "subagent" ? statedAgent(kind.value.agentId) : undefined;
+}
+
+/** The agent a unit's row names, when it is a subagent arm and names one. */
+function namedByRow(row: UnitEntry | undefined): conversationv1.AgentId | undefined {
+  return row?.item.case === "subagent" ? statedCreatedAgent(row.item.value) : undefined;
+}
+
+/**
+ * The item that says WHERE THE RUN BEHIND A HANDLE RAN ({@link revivalFate}):
+ * the unit's own row, else the resumed run's, for a book that shows the run and
+ * neither its send nor its announcement.
+ */
+export function findRunItem(
+  entries: readonly conversationv1.HistoryEntryAt[],
+  unit: conversationv1.AgentActivityId,
+): conversationv1.AgentActivity["item"] | undefined {
+  const { own, resumedRun } = unitRows(entries, unit);
+  return (own ?? resumedRun)?.item;
+}
+
+/** What one owner's book says of the subagent run behind a live handle. */
+export interface RecordedSubagentRun {
+  /**
+   * Whether a SEND resumed the run, so its frames are filed apart from the
+   * unit's own row: the unit is a send, or the record names an agent other than
+   * the one the handle mints.
+   */
+  readonly resumed: boolean;
+  /**
+   * The agent the run is of: the run's own row, else the handle's announcement.
+   * Undefined when neither names it, which for a spawn leaves the minting rule
+   * and for a resumed run leaves the store's pairing of the send's recipient.
+   */
+  readonly agent: conversationv1.AgentId | undefined;
+  /** What the run was asked, from the same two places in the same order. */
+  readonly prompt: conversationv1.AgentSubagentPrompt | undefined;
+}
+
+/**
+ * WHAT THE RECORD SAYS OF THE SUBAGENT RUN BEHIND A HANDLE, for the one that
+ * closes it: under which key, of which agent, restating which prompt.
+ *
+ * A resumed run whose row or announcement names the SEND's own id names no
+ * agent: that id mints none, and the true agent is asked of the store instead.
+ */
+export function recordedSubagentRun(
+  entries: readonly conversationv1.HistoryEntryAt[],
+  unit: conversationv1.AgentActivityId,
+): RecordedSubagentRun {
+  const { own, resumedRun } = unitRows(entries, unit);
   const kind = announcedKindOf(entries, create(conversationv1.DetachedWorkIdSchema, { value: unit.value }));
-  const announced = kind?.case === "subagent" ? statedAgent(kind.value.agentId) : undefined;
-  if (announced !== undefined && announced !== subagentId(unit.value).value) return { own: undefined, settled: false };
-  return { own: subagent, settled: true };
+  const announced = announcedAgent(kind);
+  const row = own?.item.case === "subagent" ? own : resumedRun;
+  const resumed = own?.item.case === "sendMessage" || resumedRun !== undefined || isResumedRun(unit.value, announced);
+  const named = [namedByRow(row), announced];
+  return {
+    resumed,
+    agent: named.find((agent) => agent !== undefined && (!resumed || isResumedRun(unit.value, agent))),
+    prompt:
+      (row?.item.case === "subagent" ? recordedPrompt(row.item.value) : undefined) ??
+      (kind?.case === "subagent" ? kind.value.commission : undefined),
+  };
 }
 
 /** The created agent a recorded subagent arm states, when its arm states one. */
-function statedCreatedAgent(recorded: conversationv1.AgentSubagent): string | undefined {
+function statedCreatedAgent(recorded: conversationv1.AgentSubagent): conversationv1.AgentId | undefined {
   switch (recorded.result.case) {
     case "start":
+    case "update":
     case "success":
     case "failure":
       return statedAgent(recorded.result.value.createdAgentId);
@@ -545,9 +636,9 @@ function statedCreatedAgent(recorded: conversationv1.AgentSubagent): string | un
   }
 }
 
-/** An agent id's value, when it states one: an empty id names no agent. */
-function statedAgent(agent: conversationv1.AgentId | undefined): string | undefined {
-  return agent === undefined || agent.value === "" ? undefined : agent.value;
+/** An agent id, when it states one: an empty id names no agent. */
+function statedAgent(agent: conversationv1.AgentId | undefined): conversationv1.AgentId | undefined {
+  return agent === undefined || agent.value === "" ? undefined : agent;
 }
 
 /** What a revived shim does with one live item, decided by where it ran. */

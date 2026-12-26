@@ -32,13 +32,13 @@ import {
   bashStartUpsertKey,
   bashTerminalUpsertKey,
   detachedWorkUpsertKey,
-  resumedRunUpsertKey,
+  subagentRunUpsertKey,
   terminalUpsertKey,
 } from "../store/keys.js";
 import type { PersistEntry } from "../store/persistence.js";
 import { agentFrame, prose, settledAt, updateFrame } from "./entries.js";
 import type { FoldContext } from "./fold-context.js";
-import { detachedWorkId, subagentId, toolCallActivityId } from "./ids.js";
+import { detachedWorkId, isResumedRun, subagentId, toolCallActivityId } from "./ids.js";
 import { residueEntry, residueForMessage } from "./residue.js";
 import { TOOL_CONVERTERS } from "./tools/registry.js";
 import { subagentConverter, subagentPrompt } from "./tools/subagent.js";
@@ -1886,9 +1886,8 @@ export function monitorEndedEntry(
  *
  * THE KEY IS THE UNIT'S, except for a run RESUMED BY A SEND: the task's call is
  * then the send, whose own card holds `activity:<send>`, so the run's frames
- * take `resumed-run:<send>` and the two facts never share a row. A resume is
- * recognized by identity, never by tool name: the agent the task runs is not
- * the agent its call's id would mint.
+ * take `resumed-run:<send>` and the two facts never share a row
+ * (`isResumedRun`, `subagentRunUpsertKey`).
  */
 export function taskUnitTarget(
   taskId: string,
@@ -1898,10 +1897,9 @@ export function taskUnitTarget(
 ): TaskUnitTarget {
   const unit = toolCallActivityId(toolUseId);
   const agent = taskKinds.agentOf(taskId);
-  const resumed = agent !== undefined && agent.value !== subagentId(toolUseId).value;
   return {
     book: owner === undefined ? { ownerUnknown: true } : { agentId: owner },
-    upsertKey: resumed ? resumedRunUpsertKey(unit) : activityUpsertKey(unit),
+    upsertKey: subagentRunUpsertKey(unit, isResumedRun(toolUseId, agent)),
   };
 }
 

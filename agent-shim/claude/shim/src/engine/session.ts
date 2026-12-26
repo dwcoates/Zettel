@@ -67,7 +67,7 @@ import {
   VendorStartError,
   type VendorStartBound,
 } from "./start-failure.js";
-import { contextCutUpsertKey, terminalUpsertKey } from "../store/keys.js";
+import { contextCutUpsertKey, subagentRunUpsertKey, terminalUpsertKey } from "../store/keys.js";
 import { updateEntry } from "../store/update-entry.js";
 import { PersistenceError, REPAINT } from "../store/persistence.js";
 import { describeDetachedWorkAnswer } from "../store/detached-work.js";
@@ -89,7 +89,9 @@ import {
   closingMonitorTerminal,
   findMonitorCall,
   closingSubagentTerminal,
+  recordedSubagentRun,
   findAnnouncedKind,
+  findRunItem,
   findUnit,
   holdsUnitRow,
   resumedAgentAnnouncement,
@@ -8571,7 +8573,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       const readoptable: conversationv1.DetachedWorkId[] = [];
       for (const work of works) {
         const run = toolCallActivityId(work.value);
-        const item = findUnit(book, run);
+        const item = findRunItem(book, run);
         if (live.byToolUseId(work.value) !== undefined) {
           readoptable.push(work);
           continue;
@@ -9568,9 +9570,10 @@ export function createEngine(deps: EngineDeps): SessionEngine {
 
   /**
    * The closing row of one live item that ran INSIDE the replaced CLI process,
-   * in the vocabulary of the unit the record holds: a spawn's lost terminal, a
-   * monitor's ended arm, or, for a subagent resumed by a send, the lost
-   * terminal of the agent the store names for that send.
+   * in the vocabulary of the unit the record holds: a monitor's ended arm, or
+   * a subagent run's lost terminal. A run a send resumed is closed on its OWN
+   * row (`resumed-run:<send>`), never on the send's card, and restates the
+   * prompt and the agent that row, or the run's announcement, holds.
    */
   async function closingInProcessWork(
     agentId: conversationv1.AgentId,
@@ -9579,10 +9582,26 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     item: conversationv1.AgentActivity["item"] | undefined,
   ): Promise<PersistEntry> {
     if (item?.case === "monitor") return closingMonitorTerminal(agentId, run, findMonitorCall(book, run));
-    if (item?.case === "subagent") return closingSubagentTerminal(agentId, run, item.value);
-    // A SEND: the run behind the handle is the agent it resumed, named by the
-    // store from the send's recipient. The closing names that agent, so it
-    // cannot be read as a spawn of a new one.
+    const recorded = recordedSubagentRun(book, run);
+    const agent = recorded.agent ?? (recorded.resumed ? await agentOfResumingSend(book, run) : undefined);
+    return closingSubagentTerminal(
+      agentId,
+      run,
+      subagentRunUpsertKey(run, recorded.resumed),
+      { agent: agent ?? subagentId(run.value), prompt: recorded.prompt },
+    );
+  }
+
+  /**
+   * The agent a SEND resumed, as the store pairs it with the recipient the
+   * send's own row states: the last place that names it, asked only when
+   * neither the run's row nor its announcement does. Undefined, recorded at
+   * ERROR, when the send states no recipient or the store names no agent.
+   */
+  async function agentOfResumingSend(
+    book: readonly conversationv1.HistoryEntryAt[],
+    run: conversationv1.AgentActivityId,
+  ): Promise<conversationv1.AgentId | undefined> {
     const recipient = resumedRecipient(book, create(conversationv1.DetachedWorkIdSchema, { value: run.value }));
     const agent = recipient.kind === "locator" ? await agentFromStore(recipient.vendorTaskId, "restore") : undefined;
     if (agent === undefined) {
@@ -9598,18 +9617,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
         "the agent a send resumed could not be named; its run is closed under the send's own id",
       );
     }
-    return closingSubagentTerminal(
-      agentId,
-      run,
-      create(conversationv1.AgentSubagentSchema, {
-        result: {
-          case: "start",
-          value: create(conversationv1.AgentSubagentStartSchema, {
-            createdAgentId: agent ?? subagentId(run.value),
-          }),
-        },
-      }),
-    );
+    return agent;
   }
 
   /**
