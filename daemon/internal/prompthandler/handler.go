@@ -21,7 +21,6 @@ import (
 	"zettel/daemon/internal/holdfold"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptorigin"
-	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/prompts"
 	"zettel/daemon/internal/promptstage"
 	"zettel/daemon/internal/runecap"
@@ -188,7 +187,7 @@ func (h *handler) submit(ctx context.Context, ws ids.WorkspaceID, said *conversa
 	}
 	if record.Disabled() {
 		log.Info(opSubmit, "the workspace is disabled; the submission is refused", nil)
-		return Outcome{}, fmt.Errorf("submit to %q: %w", ws, promptqueue.ErrWorkspaceDisabled)
+		return Outcome{}, fmt.Errorf("submit to %q: %w", ws, promptapi.ErrWorkspaceDisabled)
 	}
 
 	text := saidText(said)
@@ -241,7 +240,7 @@ func (h *handler) submit(ctx context.Context, ws ids.WorkspaceID, said *conversa
 	// IT, so the held section drops the entry in the very publication that
 	// draws the turn as a held prompt or a prompt row: never in both places,
 	// never in neither.
-	if promptqueue.IsRedrive(ctx) && c.key != "" {
+	if promptapi.IsRedrive(ctx) && c.key != "" {
 		h.deps.Feed.ClaimIngress(ws, c.key, turn)
 	}
 	said, err = h.askForOwedSummary(ctx, ws, said, origin, sentBy, target, ask)
@@ -847,8 +846,8 @@ func (h *handler) refuse(ws ids.WorkspaceID, got recognized, log dlog.Logger) Ou
 // two context cuts run as TURN, the claim's, and the answer carries it; a model
 // change runs as no turn.
 func (h *handler) act(ctx context.Context, ws ids.WorkspaceID, got recognized, turn ids.TurnID, origin conversationv1.PromptOrigin, log dlog.Logger) (Outcome, error) {
-	act := promptqueue.Act{Kind: ActCommands[got.Spec.Command], Value: got.Arg, Origin: origin}
-	if act.Kind != promptqueue.ActSetModel {
+	act := promptapi.Act{Kind: ActCommands[got.Spec.Command], Value: got.Arg, Origin: origin}
+	if act.Kind != promptapi.ActSetModel {
 		act.Turn = turn
 	}
 	if err := h.deps.Queue.SubmitSessionAct(ctx, ws, act); err != nil {
@@ -871,7 +870,7 @@ func (h *handler) mintTurn(ctx context.Context, ws ids.WorkspaceID, idempotencyK
 		log.Debug(opSubmit, "the submission carried no idempotency key", dlog.Context{"turn": string(turn)})
 		return claim{turn: turn}, nil
 	}
-	if promptqueue.IsHeldRedrive(ctx) {
+	if promptapi.IsHeldRedrive(ctx) {
 		release, running := h.keys.tryAcquire(ws, idempotencyKey)
 		if running != nil {
 			log.Debug(opSubmit, "the re-driven submission's first try is still running; the re-driver looks again when it ends", nil)
@@ -904,7 +903,7 @@ func (h *handler) claimKey(ctx context.Context, ws ids.WorkspaceID, idempotencyK
 	case promptstate.ClaimAccepted:
 		release()
 		fields := dlog.Context{"existing_turn": string(got.Turn), "evidence": got.Evidence}
-		if promptqueue.IsRedrive(ctx) {
+		if promptapi.IsRedrive(ctx) {
 			log.Info(opSubmit, "the re-driven submission's idempotency key was already accepted; the earlier submission stands", fields)
 			return claim{}, &DuplicateSubmission{Turn: got.Turn}
 		}
@@ -920,7 +919,7 @@ func (h *handler) claimKey(ctx context.Context, ws ids.WorkspaceID, idempotencyK
 		// keeps refusing, so there it is DEBUG: the re-driver records the
 		// entry's outcome itself.
 		level := log.Info
-		if promptqueue.IsRedrive(ctx) {
+		if promptapi.IsRedrive(ctx) {
 			level = log.Debug
 		}
 		level(opSubmit, "the key's earlier submission never reached the queue's acceptance; the retry is driven under the same turn",
@@ -1008,7 +1007,7 @@ func feedPanel(panel *zettelv1.SubmitPromptCommandPanel) *frontendv1.FeedCommand
 // session waits on; a re-drive's ask may be long gone; an image cannot be
 // part of an answer.
 func answerable(ctx context.Context, said *conversationv1.UserSaid, origin conversationv1.PromptOrigin, delivery promptstate.Delivery) bool {
-	if !TypedAnswerOrigins[origin] || delivery == promptstate.DeliveryDeferred || promptqueue.IsRedrive(ctx) {
+	if !TypedAnswerOrigins[origin] || delivery == promptstate.DeliveryDeferred || promptapi.IsRedrive(ctx) {
 		return false
 	}
 	words := false

@@ -10,6 +10,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -17,7 +18,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/promptqueue"
 )
 
 // permissionAnswer composes one permission answer around a built decision.
@@ -1287,11 +1287,11 @@ func TestAnswerColdGateSettlesTheHeldPromptsFateByItsChoice(t *testing.T) {
 	tests := []struct {
 		name   string
 		answer *zettelv1.AnswerColdGateRequest
-		want   promptqueue.GateFate
+		want   promptapi.GateFate
 	}{
-		{name: "pay sends them", answer: payAnswer(), want: promptqueue.GateSend},
-		{name: "clear discards them", answer: clearAnswer(), want: promptqueue.GateDiscard},
-		{name: "compact sends them", answer: compactAnswer(), want: promptqueue.GateSend},
+		{name: "pay sends them", answer: payAnswer(), want: promptapi.GateSend},
+		{name: "clear discards them", answer: clearAnswer(), want: promptapi.GateDiscard},
+		{name: "compact sends them", answer: compactAnswer(), want: promptapi.GateSend},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1581,7 +1581,7 @@ func TestPassColdGateCompactsAllTheContextByHaiku(t *testing.T) {
 	if len(f.fleet.resumes) != 1 || !proto.Equal(f.fleet.resumes[0].Remediation.GetCompact(), wantSummarizer) {
 		t.Fatalf("resumes = %+v, want one re-open compacting all the context by Haiku", f.fleet.resumes)
 	}
-	if got := f.queue.gateFates; len(got) != 1 || got[0] != promptqueue.GateSend {
+	if got := f.queue.gateFates; len(got) != 1 || got[0] != promptapi.GateSend {
 		t.Fatalf("fates = %v, want the held prompts sent", got)
 	}
 }

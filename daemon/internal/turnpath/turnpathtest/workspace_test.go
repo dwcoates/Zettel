@@ -3,10 +3,10 @@ package turnpathtest
 import (
 	"testing"
 
+	"zettel/daemon/internal/promptapi"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/classifier"
-	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/resolve/sidebar"
 )
 
@@ -140,7 +140,7 @@ func TestSubmitAsChangesTheSubmission(t *testing.T) {
 	ws := d.OpenWorkspace("feature")
 
 	// Act
-	turn, _ := ws.SubmitAs("first", func(sub *promptqueue.Submission) { sub.Turn = "turn-named" })
+	turn, _ := ws.SubmitAs("first", func(sub *promptapi.Submission) { sub.Turn = "turn-named" })
 
 	// Assert
 	if turn != "turn-named" || ws.Running() != "turn-named" {

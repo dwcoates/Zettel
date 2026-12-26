@@ -13,6 +13,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/headless"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/prompts"
 	"zettel/daemon/internal/shimclient"
@@ -93,30 +94,30 @@ func TestAServedGatesPassSaysHowItEnded(t *testing.T) {
 		name string
 		// arrange runs once the gate is served, before its pass.
 		arrange func(f *fixture)
-		want    promptqueue.GatePassEnd
+		want    promptapi.GatePassEnd
 		wantErr error
 	}{
-		{name: "the session came up", arrange: func(*fixture) {}, want: promptqueue.GatePassUp},
-		{name: "no gate stands", arrange: func(f *fixture) { f.cards.coldGate = nil }, want: promptqueue.GatePassNone},
-		{name: "the workspace was handed away since", arrange: func(f *fixture) { f.owner.standing = StandingTransferringAway }, want: promptqueue.GatePassNone},
+		{name: "the session came up", arrange: func(*fixture) {}, want: promptapi.GatePassUp},
+		{name: "no gate stands", arrange: func(f *fixture) { f.cards.coldGate = nil }, want: promptapi.GatePassNone},
+		{name: "the workspace was handed away since", arrange: func(f *fixture) { f.owner.standing = StandingTransferringAway }, want: promptapi.GatePassNone},
 		{name: "the workspace was disabled since", arrange: func(f *fixture) {
 			record := f.db.workspaces["w1"]
 			disabledAt := time.Unix(100, 0)
 			record.DisabledAt = &disabledAt
 			f.db.workspaces["w1"] = record
-		}, want: promptqueue.GatePassNone},
+		}, want: promptapi.GatePassNone},
 		{name: "the re-open was cut by the daemon's stand-down", arrange: func(f *fixture) {
 			ended, cancel := context.WithCancel(context.Background())
 			cancel()
 			f.fleet.resumeErr, f.fleet.resumeRunCtx = context.Canceled, ended
-		}, want: promptqueue.GatePassNone, wantErr: context.Canceled},
+		}, want: promptapi.GatePassNone, wantErr: context.Canceled},
 		{name: "the re-open failed before its compaction", arrange: func(f *fixture) { f.fleet.resumeErr = errShim },
-			want: promptqueue.GatePassNotBegun, wantErr: errShim},
+			want: promptapi.GatePassNotBegun, wantErr: errShim},
 		{name: "the answer was refused before its re-open", arrange: func(f *fixture) { f.queue.gateFateErr = errShim },
-			want: promptqueue.GatePassNotBegun, wantErr: errShim},
+			want: promptapi.GatePassNotBegun, wantErr: errShim},
 		{name: "the compaction began and the re-open failed", arrange: func(f *fixture) {
 			f.fleet.resumeErr, f.fleet.resumeCompacts = errShim, true
-		}, want: promptqueue.GatePassFailed, wantErr: errShim},
+		}, want: promptapi.GatePassFailed, wantErr: errShim},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -151,7 +152,7 @@ func TestAServedGateIsPassedByAHaikuCompactionOfTheWholeContext(t *testing.T) {
 	if compact.GetModel().GetName() != headless.ModelHaiku || compact.GetScope() != conversationv1.SessionCompactScope_SESSION_COMPACT_SCOPE_ALL {
 		t.Fatalf("compact remediation = %v, want Haiku over the whole conversation", compact)
 	}
-	if !slices.Equal(f.queue.gateFates, []promptqueue.GateFate{promptqueue.GateSend}) {
+	if !slices.Equal(f.queue.gateFates, []promptapi.GateFate{promptapi.GateSend}) {
 		t.Fatalf("gate fates = %v, want the held prompts sent", f.queue.gateFates)
 	}
 }
@@ -164,7 +165,7 @@ func TestAPassWhoseDaemonExitsMidCompactionIsCutNotFailed(t *testing.T) {
 	f.fleet.resumeSettled = make(chan struct{})
 	gate := servedGateOf(t, f)
 	life, exit := context.WithCancel(context.Background())
-	passed := make(chan promptqueue.GatePass, 1)
+	passed := make(chan promptapi.GatePass, 1)
 
 	// Act
 	go func() { passed <- gate.Pass(life) }()
@@ -172,7 +173,7 @@ func TestAPassWhoseDaemonExitsMidCompactionIsCutNotFailed(t *testing.T) {
 	exit()
 
 	// Assert
-	if got := <-passed; got.End != promptqueue.GatePassNone || !errors.Is(got.Err, context.Canceled) {
+	if got := <-passed; got.End != promptapi.GatePassNone || !errors.Is(got.Err, context.Canceled) {
 		t.Fatalf("Pass = {%s %v}, want it cut by the exit", got.End, got.Err)
 	}
 	close(f.fleet.resumeHold)
@@ -183,11 +184,11 @@ func TestTellColdGatePassFailedSaysWhetherACompactionBegan(t *testing.T) {
 	refused := errors.New("the summarizer refused")
 	tests := []struct {
 		name string
-		end  promptqueue.GatePassEnd
+		end  promptapi.GatePassEnd
 		want string
 	}{
-		{name: "it began and failed", end: promptqueue.GatePassFailed, want: "gated failed: the summarizer refused"},
-		{name: "it never began", end: promptqueue.GatePassNotBegun, want: "gated never began: the summarizer refused"},
+		{name: "it began and failed", end: promptapi.GatePassFailed, want: "gated failed: the summarizer refused"},
+		{name: "it never began", end: promptapi.GatePassNotBegun, want: "gated never began: the summarizer refused"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -205,7 +206,7 @@ func TestTellColdGatePassFailedSaysWhetherACompactionBegan(t *testing.T) {
 			}
 
 			// Act
-			f.verbs.TellColdGatePassFailed(context.Background(), "sender", "gated", promptqueue.GatePass{End: tt.end, Err: refused})
+			f.verbs.TellColdGatePassFailed(context.Background(), "sender", "gated", promptapi.GatePass{End: tt.end, Err: refused})
 
 			// Assert
 			if told := toldRequester(f, "sender"); !slices.Equal(told, []string{tt.want}) {
@@ -227,7 +228,7 @@ func TestTellColdGatePassFailedWithNoBriefTellsNobody(t *testing.T) {
 
 	// Act
 	f.verbs.TellColdGatePassFailed(context.Background(), "sender", "gated",
-		promptqueue.GatePass{End: promptqueue.GatePassFailed, Err: errors.New("the summarizer refused")})
+		promptapi.GatePass{End: promptapi.GatePassFailed, Err: errors.New("the summarizer refused")})
 
 	// Assert
 	if told := toldRequester(f, "sender"); len(told) != 0 {
@@ -310,7 +311,7 @@ func TestAReOpenRefusedAsAStandDownIsCutNotFailed(t *testing.T) {
 			got := gate.Pass(context.Background())
 
 			// Assert
-			if got.End != promptqueue.GatePassNone || !errors.Is(got.Err, tt.err) {
+			if got.End != promptapi.GatePassNone || !errors.Is(got.Err, tt.err) {
 				t.Fatalf("Pass = {%s %v}, want it cut by %v", got.End, got.Err, tt.err)
 			}
 			if len(f.health.opened) != 0 || len(f.cards.reraised) != 0 || !slices.Equal(f.cards.settledTaken, tt.wantSettled) {

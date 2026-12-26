@@ -5,12 +5,12 @@ import (
 	"errors"
 	"slices"
 
+	"zettel/daemon/internal/promptapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/promptqueue"
 )
 
 const opRollBack = "daemon.workspace.roll_back"
@@ -36,7 +36,7 @@ func beyond(live, allowed []string) bool {
 // ending is never drawn.
 //
 // A shim refusal comes back as a *ShimRefusal naming its arm, and a queue
-// that changed since the plan as promptqueue.ErrHoldsChanged; either leaves
+// that changed since the plan as promptapi.ErrHoldsChanged; either leaves
 // the conversation, the queue and the feed as they were. So does a
 // *RollbackEndsWork, the answer while background work is live that
 // req.MayEnd does not name: both this daemon's own live-work level and the
@@ -91,7 +91,7 @@ func (v *verbs) RollBack(ctx context.Context, ws ids.WorkspaceID, req RollbackRe
 				dlog.Context{"arm": refusal.Arm, "detail": refusal.Detail})
 			return RollbackResult{}, err
 		}
-		if errors.Is(err, promptqueue.ErrHoldsChanged) {
+		if errors.Is(err, promptapi.ErrHoldsChanged) {
 			return RollbackResult{}, err
 		}
 		log.Error(opRollBack, "the rollback failed", dlog.Context{"cause": err.Error()})

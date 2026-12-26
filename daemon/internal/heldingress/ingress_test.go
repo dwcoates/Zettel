@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -24,7 +25,6 @@ import (
 	"zettel/daemon/internal/hostshortage"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/prompthandler"
-	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/recordlock"
 	"zettel/daemon/internal/resolve/holds"
 	"zettel/logging/clock/clocktest"
@@ -230,7 +230,7 @@ func TestACrashBeforeTheSubmissionLeavesTheEntryForTheNextSweep(t *testing.T) {
 func TestARefusedEntryStaysAndHoldsBackItsWorkspacesLaterEntries(t *testing.T) {
 	// Arrange
 	w := newWorld(t)
-	w.handler.refuse["k-1"] = promptqueue.ErrMerging
+	w.handler.refuse["k-1"] = promptapi.ErrMerging
 	w.write("held_20260928T120001_a.json", "/work/one", "k-1", "first")
 	w.write("held_20260928T120002_b.json", "/work/one", "k-2", "second")
 	w.write("held_20260928T120003_c.json", "/work/two", "k-3", "elsewhere")
@@ -276,9 +276,9 @@ func TestARefusalIsRecordedOnceAtInfoAndItsRetriesAtDebug(t *testing.T) {
 		refusal   error
 		wantLevel string
 	}{
-		{name: "a merge in flight", refusal: promptqueue.ErrMerging, wantLevel: "info"},
-		{name: "a cold gate", refusal: &promptqueue.ColdGateRefusal{Detail: "answer the gate"}, wantLevel: "info"},
-		{name: "no session", refusal: promptqueue.ErrNoSession, wantLevel: "info"},
+		{name: "a merge in flight", refusal: promptapi.ErrMerging, wantLevel: "info"},
+		{name: "a cold gate", refusal: &promptapi.ColdGateRefusal{Detail: "answer the gate"}, wantLevel: "info"},
+		{name: "no session", refusal: promptapi.ErrNoSession, wantLevel: "info"},
 		{name: "a move sealed toward another daemon", refusal: fmt.Errorf("session act: %w", bounce.ErrMovedAway), wantLevel: "info"},
 		{name: "an unexpected fault", refusal: errors.New("the database is locked"), wantLevel: "error"},
 	}
@@ -311,9 +311,9 @@ func TestEachRefusalKindAnEntryMeetsIsRecordedOnceAtInfo(t *testing.T) {
 		refusals []error
 		wantInfo int
 	}{
-		{name: "one standing condition is stated once", refusals: []error{promptqueue.ErrMerging, promptqueue.ErrMerging, promptqueue.ErrMerging}, wantInfo: 1},
-		{name: "a condition that changes is stated again", refusals: []error{promptqueue.ErrMerging, &promptqueue.ColdGateRefusal{Detail: "answer the gate"}}, wantInfo: 2},
-		{name: "a condition that returns is not stated twice", refusals: []error{promptqueue.ErrMerging, promptqueue.ErrNoSession, promptqueue.ErrMerging}, wantInfo: 2},
+		{name: "one standing condition is stated once", refusals: []error{promptapi.ErrMerging, promptapi.ErrMerging, promptapi.ErrMerging}, wantInfo: 1},
+		{name: "a condition that changes is stated again", refusals: []error{promptapi.ErrMerging, &promptapi.ColdGateRefusal{Detail: "answer the gate"}}, wantInfo: 2},
+		{name: "a condition that returns is not stated twice", refusals: []error{promptapi.ErrMerging, promptapi.ErrNoSession, promptapi.ErrMerging}, wantInfo: 2},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -339,7 +339,7 @@ func TestEachRefusalKindAnEntryMeetsIsRecordedOnceAtInfo(t *testing.T) {
 func TestARefusedEntryIsSubmittedAgainAtTheNextSweep(t *testing.T) {
 	// Arrange
 	w := newWorld(t)
-	w.handler.refuse["k-1"] = promptqueue.ErrMerging
+	w.handler.refuse["k-1"] = promptapi.ErrMerging
 	w.write("held_20260928T120001_a.json", "/work/one", "k-1", "first")
 	in := w.ingress()
 	w.sweep(in)
@@ -553,7 +553,7 @@ func (h runHandler) SubmitHeld(_ context.Context, p heldsubmit.Prompt) (heldsubm
 		return heldsubmit.Answer{}, running
 	}
 	if h.w.refusals.Add(-1) >= 0 {
-		return heldsubmit.Answer{}, promptqueue.ErrMerging
+		return heldsubmit.Answer{}, promptapi.ErrMerging
 	}
 	return heldsubmit.Answer{Outcome: prompthandler.Outcome{Turn: ids.TurnID("turn-" + key)}}, nil
 }
@@ -950,7 +950,7 @@ func TestAFailedHandOffIsPacedWhateverItsCause(t *testing.T) {
 		// paced is false for a hand-off that did not fail but still runs.
 		paced bool
 	}{
-		{name: "the made workspace has no session", cause: promptqueue.ErrNoSession, paced: true},
+		{name: "the made workspace has no session", cause: promptapi.ErrNoSession, paced: true},
 		{name: "a host shortage", cause: syscall.ENFILE, paced: true},
 		{name: "its first try still runs", cause: &prompthandler.InFlightError{Done: make(chan struct{})}},
 	}
@@ -1189,9 +1189,9 @@ func TestARefusedEntryIsStatedPendingWithWhatItWaitsOn(t *testing.T) {
 		refusal  error
 		wantWait holds.IngressWait
 	}{
-		{name: "no session", refusal: promptqueue.ErrNoSession, wantWait: holds.IngressWait{Kind: holds.IngressNoSession}},
-		{name: "a merge", refusal: promptqueue.ErrMerging, wantWait: holds.IngressWait{Kind: holds.IngressMerge}},
-		{name: "a cold gate", refusal: promptqueue.ErrColdGate, wantWait: holds.IngressWait{Kind: holds.IngressColdGate}},
+		{name: "no session", refusal: promptapi.ErrNoSession, wantWait: holds.IngressWait{Kind: holds.IngressNoSession}},
+		{name: "a merge", refusal: promptapi.ErrMerging, wantWait: holds.IngressWait{Kind: holds.IngressMerge}},
+		{name: "a cold gate", refusal: promptapi.ErrColdGate, wantWait: holds.IngressWait{Kind: holds.IngressColdGate}},
 		{name: "a move away", refusal: bounce.ErrMovedAway, wantWait: holds.IngressWait{Kind: holds.IngressMovedAway}},
 		{name: "a conversation not readable yet", refusal: fmt.Errorf("%w: no source", heldsubmit.ErrReferenceUnread), wantWait: holds.IngressWait{Kind: holds.IngressAwaitingIntake, Detail: "the conversation it refers to cannot be read yet"}},
 		{name: "a chat's first answer", refusal: fmt.Errorf("%w: still going", heldsubmit.ErrAwaitingFirstAnswer), wantWait: holds.IngressWait{Kind: holds.IngressAwaitingIntake, Detail: "waits for the chat's first answer"}},
@@ -1223,7 +1223,7 @@ func TestARefusedEntryIsStatedPendingWithWhatItWaitsOn(t *testing.T) {
 func TestAPendingEntryCarriesItsSaidAndQueuedAt(t *testing.T) {
 	// Arrange
 	w := newWorld(t)
-	w.handler.refuse["k-1"] = promptqueue.ErrNoSession
+	w.handler.refuse["k-1"] = promptapi.ErrNoSession
 	w.write("held_20260928T120001_a.json", "/work/one", "k-1", "first")
 
 	// Act
@@ -1245,7 +1245,7 @@ func TestAPendingEntryCarriesItsSaidAndQueuedAt(t *testing.T) {
 func TestAnEntryBehindAWaitingOneIsStatedWaitingBehindIt(t *testing.T) {
 	// Arrange
 	w := newWorld(t)
-	w.handler.refuse["k-1"] = promptqueue.ErrMerging
+	w.handler.refuse["k-1"] = promptapi.ErrMerging
 	w.write("held_20260928T120001_a.json", "/work/one", "k-1", "first")
 	w.write("held_20260928T120002_b.json", "/work/one", "k-2", "second")
 
@@ -1266,7 +1266,7 @@ func TestAnEntryBehindAWaitingOneIsStatedWaitingBehindIt(t *testing.T) {
 func TestAnEntryRefusedAgainKeepsStatingWhatItWaitsOn(t *testing.T) {
 	// Arrange: the first sweep is refused for want of a session.
 	w := newWorld(t)
-	w.handler.refuse["k-1"] = promptqueue.ErrNoSession
+	w.handler.refuse["k-1"] = promptapi.ErrNoSession
 	w.write("held_20260928T120001_a.json", "/work/one", "k-1", "first")
 	in := w.ingress()
 	w.sweep(in)
@@ -1314,7 +1314,7 @@ func TestAnEntryTheQueueAnsweredIsDroppedAndNeverStatedPending(t *testing.T) {
 func TestAWorkspaceWithNoEntriesLeftIsStatedEmptyOnce(t *testing.T) {
 	// Arrange: a refused entry is stated, then accepted.
 	w := newWorld(t)
-	w.handler.refuse["k-1"] = promptqueue.ErrNoSession
+	w.handler.refuse["k-1"] = promptapi.ErrNoSession
 	w.write("held_20260928T120001_a.json", "/work/one", "k-1", "first")
 	in := w.ingress()
 	w.sweep(in)
@@ -1474,7 +1474,7 @@ func TestAnEntryThatLostItsReferenceKeepsItsCardBehindAWaitingOne(t *testing.T) 
 	w.writeReply("held-ref_20260928T120002_b.json", "/work/one", "k-2", "second", "r-1")
 	in := w.ingress()
 	w.sweep(in)
-	w.handler.refuse["k-1"] = promptqueue.ErrMerging
+	w.handler.refuse["k-1"] = promptapi.ErrMerging
 	w.write("held_20260928T120001_a.json", "/work/one", "k-1", "first")
 
 	// Act

@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/promptqueue"
+	"zettel/daemon/internal/promptapi"
 )
 
 func TestFailureLevel(t *testing.T) {
@@ -15,7 +15,7 @@ func TestFailureLevel(t *testing.T) {
 		err  error
 		want string
 	}{
-		{name: "a disabled workspace's refusal", err: fmt.Errorf("submit: %w", promptqueue.ErrWorkspaceDisabled), want: dlog.LevelInfo},
+		{name: "a disabled workspace's refusal", err: fmt.Errorf("submit: %w", promptapi.ErrWorkspaceDisabled), want: dlog.LevelInfo},
 		{name: "any other failure", err: errors.New("disk I/O error"), want: dlog.LevelError},
 	}
 	for _, tt := range tests {

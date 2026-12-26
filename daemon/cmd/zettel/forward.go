@@ -9,6 +9,7 @@ import (
 	"zettel/daemon/internal/children"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/noticestate"
 	"zettel/daemon/internal/state/workspacestate"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -308,7 +309,7 @@ func (g gatePasser) AwaitServedGate(ctx context.Context, ws ids.WorkspaceID) (pr
 }
 
 // TellColdGatePassFailed implements promptqueue.GatePasser.
-func (g gatePasser) TellColdGatePassFailed(ctx context.Context, sender, ws ids.WorkspaceID, pass promptqueue.GatePass) {
+func (g gatePasser) TellColdGatePassFailed(ctx context.Context, sender, ws ids.WorkspaceID, pass promptapi.GatePass) {
 	verbs, err := g.f.bound("a sender was told its prompt's cold gate pass failed")
 	if err != nil {
 		g.log.Error("daemon.promptqueue.gate_pass", "the sender of a prompt whose cold gate pass failed could not be told", dlog.Context{

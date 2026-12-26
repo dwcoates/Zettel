@@ -8,13 +8,13 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"zettel/daemon/internal/promptapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/integration/fakeshim/shimfacts"
 	"zettel/daemon/integration/fakestore"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/sessionwatcher/watchtest"
@@ -352,18 +352,18 @@ type sender struct{ shim *shim }
 
 // StartTurn opens the turn, once the main watch stands, as the fleet's sender
 // does.
-func (d sender) StartTurn(ctx context.Context, turn ids.TurnID, said *conversationv1.UserSaid, origin conversationv1.PromptOrigin, _ *promptqueue.SentBy) (*shimv1.StartTurnSuccess, error) {
+func (d sender) StartTurn(ctx context.Context, turn ids.TurnID, said *conversationv1.UserSaid, origin conversationv1.PromptOrigin, _ *promptapi.SentBy) (*shimv1.StartTurnSuccess, error) {
 	return d.start(ctx, turn, said, origin, false)
 }
 
 // JoinRunningTurn sends the prompt to join the running turn.
-func (d sender) JoinRunningTurn(ctx context.Context, turn ids.TurnID, said *conversationv1.UserSaid, origin conversationv1.PromptOrigin, _ *promptqueue.SentBy) (*shimv1.StartTurnSuccess, error) {
+func (d sender) JoinRunningTurn(ctx context.Context, turn ids.TurnID, said *conversationv1.UserSaid, origin conversationv1.PromptOrigin, _ *promptapi.SentBy) (*shimv1.StartTurnSuccess, error) {
 	return d.start(ctx, turn, said, origin, true)
 }
 
 // StartInterjection opens the turn of a prompt that interrupted the running
 // one.
-func (d sender) StartInterjection(ctx context.Context, turn ids.TurnID, said *conversationv1.UserSaid, origin conversationv1.PromptOrigin, _ *promptqueue.SentBy, _ string) (*shimv1.StartTurnSuccess, error) {
+func (d sender) StartInterjection(ctx context.Context, turn ids.TurnID, said *conversationv1.UserSaid, origin conversationv1.PromptOrigin, _ *promptapi.SentBy, _ string) (*shimv1.StartTurnSuccess, error) {
 	return d.start(ctx, turn, said, origin, false)
 }
 
@@ -371,7 +371,7 @@ func (d sender) start(ctx context.Context, turn ids.TurnID, said *conversationv1
 	s := d.shim
 	watcher, ok := s.watcher()
 	if !ok {
-		return nil, fmt.Errorf("%w: no watcher stands for turn %q", promptqueue.ErrSessionNotWatched, turn)
+		return nil, fmt.Errorf("%w: no watcher stands for turn %q", promptapi.ErrSessionNotWatched, turn)
 	}
 	if err := watcher.AwaitMainWatching(ctx); err != nil {
 		return nil, fmt.Errorf("wait for the main watch before turn %q: %w", turn, err)

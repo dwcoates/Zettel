@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/accountstate"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/visibilitystate"
@@ -479,7 +480,7 @@ func (t gatePass) AwaitServedGate(_ context.Context, ws ids.WorkspaceID) (prompt
 	return servedGate{Told: t.Told, ws: ws}, true, nil
 }
 
-func (t gatePass) TellColdGatePassFailed(_ context.Context, _, ws ids.WorkspaceID, pass promptqueue.GatePass) {
+func (t gatePass) TellColdGatePassFailed(_ context.Context, _, ws ids.WorkspaceID, pass promptapi.GatePass) {
 	t.note("GatePass.TellColdGatePassFailed", ws, pass.Err)
 }
 
@@ -490,9 +491,9 @@ type servedGate struct {
 	ws ids.WorkspaceID
 }
 
-func (g servedGate) Pass(context.Context) promptqueue.GatePass {
+func (g servedGate) Pass(context.Context) promptapi.GatePass {
 	g.note("ServedGate.Pass", g.ws, nil)
-	return promptqueue.GatePass{End: promptqueue.GatePassUp}
+	return promptapi.GatePass{End: promptapi.GatePassUp}
 }
 
 type drainRefusals struct{ *Told }

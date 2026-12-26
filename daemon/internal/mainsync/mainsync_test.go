@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/promptstate"
@@ -22,7 +23,6 @@ import (
 	"zettel/daemon/internal/gitclient"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/prompthandler"
-	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/promptroute"
 	"zettel/daemon/internal/repodivergence"
 	"zettel/daemon/internal/workspace"
@@ -639,7 +639,7 @@ func TestAFailedFastForwardIsToldToTheMainWorkspaceOnce(t *testing.T) {
 
 // coldGate is the queue's refusal of a prompt to a session parked at its
 // cold gate, as prompthandler answers it.
-var coldGate = &promptqueue.ColdGateRefusal{Detail: "the conversation is cold at 138,295 context tokens"}
+var coldGate = &promptapi.ColdGateRefusal{Detail: "the conversation is cold at 138,295 context tokens"}
 
 func TestARefusedRepairSubmissionIsRecordedAtItsLevel(t *testing.T) {
 	tests := []struct {

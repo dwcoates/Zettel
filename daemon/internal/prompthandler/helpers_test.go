@@ -285,7 +285,7 @@ type fakeQueue struct {
 	mu sync.Mutex
 
 	submissions []promptapi.Submission
-	acts        []promptqueue.Act
+	acts        []promptapi.Act
 	disposition promptapi.Disposition
 	submitErr   error
 	actErr      error
@@ -318,7 +318,7 @@ func (q *fakeQueue) Submit(_ context.Context, sub promptapi.Submission) (prompta
 	return q.disposition, nil
 }
 
-func (q *fakeQueue) SubmitSessionAct(_ context.Context, _ ids.WorkspaceID, act promptqueue.Act) error {
+func (q *fakeQueue) SubmitSessionAct(_ context.Context, _ ids.WorkspaceID, act promptapi.Act) error {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	q.attempts++
@@ -344,10 +344,10 @@ func (q *fakeQueue) forwarded() []promptapi.Submission {
 	return out
 }
 
-func (q *fakeQueue) sessionActs() []promptqueue.Act {
+func (q *fakeQueue) sessionActs() []promptapi.Act {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	out := make([]promptqueue.Act, len(q.acts))
+	out := make([]promptapi.Act, len(q.acts))
 	copy(out, q.acts)
 	return out
 }

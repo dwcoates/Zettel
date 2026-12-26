@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sync/atomic"
 
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/viewapi"
 	"zettel/logging/logsite"
@@ -16,7 +17,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/shimclient"
 )
@@ -509,12 +509,12 @@ func compactRemediation(log dlog.Logger, served ServedColdGate, compact *zettelv
 // discards them and every other answer sends them. The caller has validated
 // the choice (coldRemediation), so an answer naming none is an invariant
 // violation the queue refuses loudly.
-func coldGateFate(answer *zettelv1.AnswerColdGateRequest) promptqueue.GateFate {
+func coldGateFate(answer *zettelv1.AnswerColdGateRequest) promptapi.GateFate {
 	switch answer.GetChoice().(type) {
 	case *zettelv1.AnswerColdGateRequest_Clear:
-		return promptqueue.GateDiscard
+		return promptapi.GateDiscard
 	case *zettelv1.AnswerColdGateRequest_Pay, *zettelv1.AnswerColdGateRequest_Compact:
-		return promptqueue.GateSend
+		return promptapi.GateSend
 	default:
 		return 0
 	}

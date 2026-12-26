@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
@@ -28,7 +29,6 @@ import (
 	"zettel/daemon/internal/headless"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycleconfig"
-	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/prompts"
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/workspacesteps"
@@ -3563,7 +3563,7 @@ func TestCreateThatFailsAfterMaterializingLeavesNothingBehind(t *testing.T) {
 		{name: "the session does not come up", arrange: func(f *fixture) { f.fleet.startErr = errors.New("the fork could not be made") }, registered: true},
 		{name: "the queue refuses the initial prompt", arrange: func(f *fixture) { f.queue.submitErr = errors.New("the queue is closed") }, registered: true},
 		{name: "the initial prompt meets the session's cold gate", arrange: func(f *fixture) {
-			f.queue.submitErr = fmt.Errorf("%w: the conversation is cold at 212,455 context tokens", promptqueue.ErrColdGate)
+			f.queue.submitErr = fmt.Errorf("%w: the conversation is cold at 212,455 context tokens", promptapi.ErrColdGate)
 		}, registered: true},
 	}
 	for _, tc := range cases {

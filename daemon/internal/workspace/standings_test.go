@@ -5,12 +5,12 @@ import (
 	"errors"
 	"testing"
 
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/promptqueue"
 )
 
 // standingWorkspace is a fixture whose workspace w1, created, is owned by
@@ -409,8 +409,8 @@ func rootOneShot(t *testing.T) *fixture {
 }
 
 // placementSubmissions are the placement briefs the fixture's queue accepted.
-func placementSubmissions(f *fixture) []promptqueue.Submission {
-	var out []promptqueue.Submission
+func placementSubmissions(f *fixture) []promptapi.Submission {
+	var out []promptapi.Submission
 	for _, sub := range f.queue.submissions {
 		if sub.Origin == conversationv1.PromptOrigin_PROMPT_ORIGIN_SUBSECTION_PLACEMENT {
 			out = append(out, sub)

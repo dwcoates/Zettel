@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"zettel/daemon/internal/promptapi"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"context"
@@ -10,7 +11,6 @@ import (
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/promptqueue"
 )
 
 // The session-act kinds, as the queue's one delivery path names them. They
@@ -18,8 +18,8 @@ import (
 // one act kind is exactly how a verb starts sending something the queue does
 // not carry.
 const (
-	actSetModel          = promptqueue.ActSetModel
-	actSetPermissionMode = promptqueue.ActSetPermissionMode
+	actSetModel          = promptapi.ActSetModel
+	actSetPermissionMode = promptapi.ActSetPermissionMode
 )
 
 // SetModel switches the session's model THROUGH THE QUEUE, so the switch cannot
@@ -31,7 +31,7 @@ func (v *verbs) SetModel(ctx context.Context, ws ids.WorkspaceID, model string) 
 
 // ApplyModel switches the session's model through the queue as SetModel does,
 // and answers only once the session runs on it: a switch held behind work
-// ahead of it is waited out (promptqueue.Act.AwaitApplied).
+// ahead of it is waited out (promptapi.Act.AwaitApplied).
 func (v *verbs) ApplyModel(ctx context.Context, ws ids.WorkspaceID, model string) error {
 	return v.switchModel(ctx, "ApplyModel", ws, model, modelSwitch{servedOnly: true, await: true, origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_MODEL_SWITCH})
 }
@@ -84,7 +84,7 @@ func (v *verbs) switchModel(ctx context.Context, verb string, ws ids.WorkspaceID
 			return err
 		}
 	}
-	act := promptqueue.Act{Kind: actSetModel, Value: model, AwaitApplied: how.await, Origin: how.origin}
+	act := promptapi.Act{Kind: actSetModel, Value: model, AwaitApplied: how.await, Origin: how.origin}
 	if err := v.deps.Queue.SubmitSessionAct(ctx, ws, act); err != nil {
 		fields := dlog.Context{"model": model, "awaited": how.await, "cause": err.Error()}
 		if ctx.Err() != nil {
@@ -146,7 +146,7 @@ func (v *verbs) SetPermissionMode(ctx context.Context, ws ids.WorkspaceID, mode 
 		}
 	}
 
-	if err := v.deps.Queue.SubmitSessionAct(ctx, ws, promptqueue.Act{Kind: actSetPermissionMode, Value: mode}); err != nil {
+	if err := v.deps.Queue.SubmitSessionAct(ctx, ws, promptapi.Act{Kind: actSetPermissionMode, Value: mode}); err != nil {
 		log.Error(opSetMode, "the permission-mode change was not accepted", dlog.Context{
 			"mode": mode, "cause": err.Error(),
 		})

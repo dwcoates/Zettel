@@ -57,6 +57,7 @@ import (
 	"sync"
 
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -70,7 +71,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/intakegate"
 	"zettel/daemon/internal/prompthandler"
-	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/promptroute"
 	"zettel/daemon/internal/repodivergence"
 	"zettel/daemon/internal/workspace"
@@ -541,7 +541,7 @@ func (s *Syncer) tell(ctx context.Context, prompts prompthandler.Submitter, main
 		s.deps.Log.Error(opSync, "could not mint the repair prompt's idempotency key; the main workspace is told on a later sweep", dlog.WithCause(fields, err))
 		return
 	case briefprompt.StepSubmit:
-		if errors.Is(err, promptqueue.ErrColdGate) {
+		if errors.Is(err, promptapi.ErrColdGate) {
 			// The cold gate is the user's to answer and the daemon never
 			// passes it, so a refusal at it is no fault: nothing is recorded
 			// as told, and the first sweep after the user answers tells it.
@@ -569,7 +569,7 @@ func (s *Syncer) tell(ctx context.Context, prompts prompthandler.Submitter, main
 // coldGateDetail is the gate's own sentence a cold-gate refusal carries, or
 // the refusal's text when it carries none.
 func coldGateDetail(err error) string {
-	var refusal *promptqueue.ColdGateRefusal
+	var refusal *promptapi.ColdGateRefusal
 	if errors.As(err, &refusal) && refusal.Detail != "" {
 		return refusal.Detail
 	}

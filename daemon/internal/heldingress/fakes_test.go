@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -17,7 +18,6 @@ import (
 	"zettel/daemon/internal/heldsubmit"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/prompthandler"
-	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/resolve/holds"
 )
 
@@ -70,7 +70,7 @@ func (h *fakeHandler) SubmitHeld(ctx context.Context, p heldsubmit.Prompt) (held
 	h.accepted[key] = true
 	h.deliveries[key]++
 	held := promptstate.HoldReconnect
-	return heldsubmit.Answer{Outcome: prompthandler.Outcome{Turn: ids.TurnID("turn-" + key), Disposition: promptqueue.Disposition{Held: &held}}}, nil
+	return heldsubmit.Answer{Outcome: prompthandler.Outcome{Turn: ids.TurnID("turn-" + key), Disposition: promptapi.Disposition{Held: &held}}}, nil
 }
 
 // delivered counts the submissions of key the handler accepted, which is how

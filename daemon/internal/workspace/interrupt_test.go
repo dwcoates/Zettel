@@ -9,12 +9,12 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/promptapi"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/sessionwatcher"
 )
 
@@ -1321,7 +1321,7 @@ func TestInterruptRollingBackRefusedKillsTheTurnAndCarriesTheRefusal(t *testing.
 		{name: "shim refusal", arrange: func(f *fixture) {
 			f.shim.rollBackErr = &ShimRefusal{Verb: "RollBackSession", Arm: ArmShimUnseenPrompt, Detail: "unseen"}
 		}},
-		{name: "holds changed", arrange: func(f *fixture) { f.queue.rollBackErr = promptqueue.ErrHoldsChanged }},
+		{name: "holds changed", arrange: func(f *fixture) { f.queue.rollBackErr = promptapi.ErrHoldsChanged }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

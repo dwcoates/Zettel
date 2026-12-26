@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/linkstate"
@@ -3171,11 +3172,11 @@ type fakeQueue struct {
 	settingsRevivals []ids.WorkspaceID
 	reviveErr        error
 
-	submissions []promptqueue.Submission
+	submissions []promptapi.Submission
 	submitErr   error
 	// submitRefusedArm makes Submit answer a refusal disposition.
 	submitRefusedArm string
-	acts             map[ids.WorkspaceID][]promptqueue.Act
+	acts             map[ids.WorkspaceID][]promptapi.Act
 	actErr           error
 	// db is the fixture's store, which the door closes orphans on.
 	db *fakeDB
@@ -3184,7 +3185,7 @@ type fakeQueue struct {
 	// rollBackErr is what RollBack answers BEFORE perform runs, mirroring the
 	// real queue's contract that a refused rollback never performs it: a
 	// test wanting perform's own error (a *ShimRefusal or
-	// promptqueue.ErrHoldsChanged surfaced from inside perform) scripts that
+	// promptapi.ErrHoldsChanged surfaced from inside perform) scripts that
 	// through the fake shim or leaves this nil and lets perform run.
 	rollBackErr error
 	// withdraws records every WithdrawRevivalTurn call's workspace, in order;
@@ -3215,7 +3216,7 @@ type fakeQueue struct {
 	onWaitDrop  func()
 	// gateFates records every ColdGateAnswered fate, in order; gateFateErr is
 	// what each answers, and onGateFate runs as each is settled.
-	gateFates   []promptqueue.GateFate
+	gateFates   []promptapi.GateFate
 	gateFateErr error
 	onGateFate  func()
 }
@@ -3233,7 +3234,7 @@ func (q *fakeQueue) DropArrivalWaits(_ context.Context, ws ids.WorkspaceID) (int
 }
 
 // ColdGateAnswered records the fate and answers the scripted outcome.
-func (q *fakeQueue) ColdGateAnswered(_ context.Context, _ ids.WorkspaceID, fate promptqueue.GateFate) error {
+func (q *fakeQueue) ColdGateAnswered(_ context.Context, _ ids.WorkspaceID, fate promptapi.GateFate) error {
 	q.gateFates = append(q.gateFates, fate)
 	if q.onGateFate != nil {
 		q.onGateFate()
@@ -3290,21 +3291,21 @@ func (q *fakeQueue) CloseOrphans(ctx context.Context, ws ids.WorkspaceID, at tim
 }
 
 func newFakeQueue() *fakeQueue {
-	return &fakeQueue{acts: map[ids.WorkspaceID][]promptqueue.Act{}}
+	return &fakeQueue{acts: map[ids.WorkspaceID][]promptapi.Act{}}
 }
 
-func (q *fakeQueue) Submit(_ context.Context, sub promptqueue.Submission) (promptqueue.Disposition, error) {
+func (q *fakeQueue) Submit(_ context.Context, sub promptapi.Submission) (promptapi.Disposition, error) {
 	if q.submitErr != nil {
-		return promptqueue.Disposition{}, q.submitErr
+		return promptapi.Disposition{}, q.submitErr
 	}
 	if q.submitRefusedArm != "" {
-		return promptqueue.Disposition{RefusedArm: q.submitRefusedArm}, nil
+		return promptapi.Disposition{RefusedArm: q.submitRefusedArm}, nil
 	}
 	q.submissions = append(q.submissions, sub)
-	return promptqueue.Disposition{Delivered: true}, nil
+	return promptapi.Disposition{Delivered: true}, nil
 }
 
-func (q *fakeQueue) SubmitSessionAct(_ context.Context, ws ids.WorkspaceID, act promptqueue.Act) error {
+func (q *fakeQueue) SubmitSessionAct(_ context.Context, ws ids.WorkspaceID, act promptapi.Act) error {
 	if q.actErr != nil {
 		return q.actErr
 	}

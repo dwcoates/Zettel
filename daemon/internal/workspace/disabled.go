@@ -19,7 +19,7 @@ import (
 //
 //   - every session start refuses (Fleet.start, heldForAnswer), so no shim
 //     runs for it, and nothing of it can reach the vendor;
-//   - every prompt's submission refuses (promptqueue.ErrWorkspaceDisabled).
+//   - every prompt's submission refuses (promptapi.ErrWorkspaceDisabled).
 //
 // Its root feed carries one row saying so, drawn from the record.
 

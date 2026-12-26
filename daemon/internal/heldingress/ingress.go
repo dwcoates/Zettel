@@ -20,9 +20,9 @@ import (
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/intakegate"
 	"zettel/daemon/internal/pathfollow"
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/promptorigin"
-	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/recordlock"
 	"zettel/daemon/internal/resolve/holds"
 	"zettel/daemon/internal/sqlrows"
@@ -799,13 +799,13 @@ func refusalKind(err error) string {
 		return kindFirstAnswer
 	case errors.As(err, &notTaken):
 		return kindNotTaken
-	case errors.Is(err, promptqueue.ErrMerging):
+	case errors.Is(err, promptapi.ErrMerging):
 		return kindMerging
-	case errors.Is(err, promptqueue.ErrWorkspaceDisabled):
+	case errors.Is(err, promptapi.ErrWorkspaceDisabled):
 		return kindDisabled
-	case errors.Is(err, promptqueue.ErrColdGate):
+	case errors.Is(err, promptapi.ErrColdGate):
 		return kindColdGate
-	case errors.Is(err, promptqueue.ErrNoSession):
+	case errors.Is(err, promptapi.ErrNoSession):
 		return kindNoSession
 	case errors.Is(err, bounce.ErrMovedAway):
 		return kindMovedAway

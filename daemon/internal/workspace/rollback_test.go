@@ -7,12 +7,12 @@ import (
 	"slices"
 	"testing"
 
+	"zettel/daemon/internal/promptapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/shimclient"
 )
@@ -120,14 +120,14 @@ func TestRollBackErrHoldsChangedPropagatesWithoutFeedCall(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	f.queue.rollBackErr = promptqueue.ErrHoldsChanged
+	f.queue.rollBackErr = promptapi.ErrHoldsChanged
 	req := RollbackRequest{Turns: []ids.TurnID{"t1"}}
 
 	// Act.
 	_, err := f.verbs.RollBack(context.Background(), "w1", req)
 
 	// Assert.
-	if !errors.Is(err, promptqueue.ErrHoldsChanged) {
+	if !errors.Is(err, promptapi.ErrHoldsChanged) {
 		t.Fatalf("RollBack error = %v, want promptqueue.ErrHoldsChanged", err)
 	}
 	if len(f.feed.rolledBackTurns) != 0 {
@@ -217,7 +217,7 @@ func TestRollBackRefusedReleasesTheHeldTurns(t *testing.T) {
 		{name: "shim refusal", arrange: func(f *fixture) {
 			f.shim.rollBackErr = &ShimRefusal{Verb: "RollBackSession", Arm: ArmShimUnseenPrompt, Detail: "unseen"}
 		}},
-		{name: "holds changed", arrange: func(f *fixture) { f.queue.rollBackErr = promptqueue.ErrHoldsChanged }},
+		{name: "holds changed", arrange: func(f *fixture) { f.queue.rollBackErr = promptapi.ErrHoldsChanged }},
 		{name: "transport failure", arrange: func(f *fixture) { f.shim.rollBackErr = errors.New("shim gone") }},
 	}
 	for _, tt := range tests {
@@ -412,7 +412,7 @@ func TestIsRollbackRefusal(t *testing.T) {
 		want bool
 	}{
 		{name: "a shim refusal", err: &ShimRefusal{Arm: ArmShimUnseenPrompt}, want: true},
-		{name: "changed holds, wrapped", err: fmt.Errorf("queue: %w", promptqueue.ErrHoldsChanged), want: true},
+		{name: "changed holds, wrapped", err: fmt.Errorf("queue: %w", promptapi.ErrHoldsChanged), want: true},
 		{name: "a transport failure", err: errors.New("shim gone"), want: false},
 		{name: "work nobody agreed to end is a question", err: &RollbackEndsWork{Work: []string{"w1"}}, want: false},
 	}
