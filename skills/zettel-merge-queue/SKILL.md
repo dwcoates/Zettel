@@ -230,15 +230,20 @@ Every landing (a child's placement and version go on its own
     ordinary merges, each rebased onto the one before it with a merge commit
     and version of its own, are tested once, landed at once and deployed once.
   - Each merge's own workspace rebases it and resolves its conflicts, one merge
-    at a time. Each batch has a workspace of its own, its MEDIATOR, which repairs
-    its failing tests. A batch whose tests failed steps aside while
-    its mediator fixes it, another runs meanwhile, and the fixed one goes next.
-  - Two batches are kept ready while enough merges wait: the one at the head,
-    and one behind it that is rebased onto the main branch, its conflicts
-    resolved, while the first tests, and rebased again whenever the main branch
-    moves. A batch whose tests are being fixed does not count as one.
+    at a time. A batch of several has a workspace of its own, its MEDIATOR, which
+    repairs its failing tests. A batch of one has none: it goes by its merge's
+    name, and that merge's own workspace repairs it. A batch whose tests failed
+    steps aside while it is fixed, another runs meanwhile, and the fixed one goes
+    next.
+  - Merges that arrive join a batch that waits, up to 8 in one, and no new batch
+    is made while a waiting one can take them. Only a batch whose status is
+    waiting grows, one whose tests were fixed included.
+  - At most three batches exist at a time, one whose tests are being fixed
+    included. The ones behind the head are rebased onto the main branch, their
+    conflicts resolved, while the head tests, and again whenever it moves.
   - The mediator closes by itself once its batch's deploy is approved. The
-    sidebar draws the batch as the mediator's row with its merges beneath it.
+    sidebar draws the batch as the mediator's row with its merges beneath it, and
+    a batch of one as its merge's own row.
   - A merge that cannot be landed in its batch leaves the queue with cause
     `dropped_from_batch`, and its workspace is told why; `requeue` puts it back.
   - Turned off, a batch that has not landed is taken apart, and its merges land
@@ -247,9 +252,13 @@ Every landing (a child's placement and version go on its own
     `deploy_checks`), `unknown_repository`.
 - `merge-queue batch` is the merge queue lead's word on a batch.
   - `batch MERGE... -name NAME -why TEXT` chooses the next one in landing order,
-    only in answer to a brief that asks for it. NAME names its mediator.
-  - `batch -add MERGE... -to NAME -why TEXT` puts more merges at the end of the
-    batch NAME, at the head or behind it, until its tests begin.
+    only in answer to a brief that asks for it. NAME names its mediator; leave
+    `-name` out for one merge alone. Refused while a waiting batch can take one of
+    the merges, naming that batch, and while three batches exist.
+  - `batch -add MERGE... -to BATCH -why TEXT` puts more merges at the end of
+    BATCH, while it waits. They are rebased onto its last merge at once. With a
+    batch of one, `-name NAME` names the mediator made with the addition; a batch
+    that has its mediator takes no name.
   - `batch -drop MERGE -why TEXT` takes a merge out of its batch and off the
     queue. The batch's mediator may say it too, of its own batch.
   - Refused `not_merge_queue_lead` from any other workspace. `batch_refused`

@@ -654,10 +654,17 @@ func (q queueSpace) standBatched(repo ids.RepoID, seq int, entry QueueEntry, at 
 	q.standings[entry.Workspace] = own
 }
 
+// stepBehindHead is the merge step whose word a batch at work behind the head draws.
+var stepBehindHead = map[BatchStep]footer.MergeStep{
+	BatchFixingTests:        footer.StepFixing,
+	BatchRebasing:           footer.StepRebasing,
+	BatchResolvingConflicts: footer.StepConflictResolution,
+}
+
 // batchStanding is the standing of ENTRY's batch and its word, drawn by the batch's
 // mediator, or by each of its merges when it has none. ONLY THE BATCH THE QUEUE WORKS ON IS PURPLE (owner
-// ruling, 2026-12-25): one whose tests are fixed, whose conflict is resolved or
-// that waits is grey. AT is the word of the batch at the head (batchWord).
+// ruling, 2026-12-25): one whose tests are fixed, whose conflict is resolved, that
+// is rebased behind the head or that waits is grey. AT is the word of the batch at the head (batchWord).
 func batchStanding(repo ids.RepoID, seq int, entry QueueEntry, at batchAt) (queueStanding, string) {
 	var standing queueStanding
 	var word string
@@ -668,8 +675,8 @@ func batchStanding(repo ids.RepoID, seq int, entry QueueEntry, at batchAt) (queu
 			standing = activeStanding(repo, seq, at.word, nil)
 			standing.stepUntold = at.untold
 		}
-	case BatchFixingTests:
-		word = mergestepword.QueueWordOf(footer.StepFixing).Text
+	case BatchFixingTests, BatchRebasing, BatchResolvingConflicts:
+		word = mergestepword.QueueWordOf(stepBehindHead[entry.Batch]).Text
 		standing = greyStanding(repo, 0, seq, word)
 	case BatchWaiting:
 		word = waitingWord

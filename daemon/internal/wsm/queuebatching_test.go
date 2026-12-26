@@ -30,6 +30,7 @@ func TestUpdateQueueBatchingIsReadBackForItsRepositoryAlone(t *testing.T) {
 		Enabled:    true,
 		Told:       []BatchTold{{Workspace: "a", Name: "one"}},
 		PassedOver: map[WorkspaceID]int{"b": 2},
+		LeftOut:    map[WorkspaceID][]string{"b": {"join x"}},
 		Ending:     []WorkspaceID{"c"},
 		Bases: map[WorkspaceID]BatchBase{"a": {
 			Base: "m", Next: "n", LeftOut: []LeftOut{{Of: "o", From: "p"}},
@@ -37,7 +38,7 @@ func TestUpdateQueueBatchingIsReadBackForItsRepositoryAlone(t *testing.T) {
 		}},
 		Rebased: []RebasedMerge{{Workspace: "g", Heads: []string{"o"}, Now: "u"}},
 		Ended:   &BatchEnded{Names: []string{"d"}, Why: "its tests failed", At: at},
-		Request: &BatchRequest{Turn: "t", AskedAt: at, Reminded: true},
+		Request: &BatchRequest{Turn: "t", AskedAt: at, Reminded: true, Offered: map[WorkspaceID][]string{"b": {"new beside x"}}},
 		Batch: &QueueBatch{
 			Members: []BatchMember{{Workspace: "a", Name: "one", Branch: "one", Base: "m", Head: "h", MergeCommit: "l"}},
 			Why:     "small", ChosenAt: at, Target: "/elsewhere", Mediator: "med", Name: "small-fixes",
@@ -118,13 +119,13 @@ func TestABatchKnowsItsMembersAndWhetherItLanded(t *testing.T) {
 
 func TestPruneForgetsTheMergesThatLeft(t *testing.T) {
 	// Arrange
-	mode := QueueBatching{Ending: []WorkspaceID{"in", "gone"}, PassedOver: map[WorkspaceID]int{"in": 1, "gone": 2}}
+	mode := QueueBatching{Ending: []WorkspaceID{"in", "gone"}, PassedOver: map[WorkspaceID]int{"in": 1, "gone": 2}, LeftOut: map[WorkspaceID][]string{"in": {"p"}, "gone": {"q"}}}
 
 	// Act
 	mode.Prune(func(ws WorkspaceID) bool { return ws == "in" })
 
 	// Assert
-	want := QueueBatching{Ending: []WorkspaceID{"in"}, PassedOver: map[WorkspaceID]int{"in": 1}}
+	want := QueueBatching{Ending: []WorkspaceID{"in"}, PassedOver: map[WorkspaceID]int{"in": 1}, LeftOut: map[WorkspaceID][]string{"in": {"p"}}}
 	if !reflect.DeepEqual(mode, want) {
 		t.Fatalf("pruned = %+v, want %+v", mode, want)
 	}

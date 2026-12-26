@@ -497,6 +497,11 @@ func TestMergeQueueStatusOfSaysWhereTheBatchStands(t *testing.T) {
 				Stage: &zettelv1.MergeQueueStatusBatchingOn_Choosing{Choosing: &zettelv1.MergeQueueStatusBatchingChoosing{AskedAtMs: 1700000000000}},
 				Repairing: []*zettelv1.MergeQueueStatusBatch{{Merges: []string{"c"}, Why: "alone",
 					Stage: &zettelv1.MergeQueueStatusBatch_Waiting{Waiting: &zettelv1.MergeQueueStatusBatchWaiting{}}}}})},
+		{name: "one rebased while the lead chooses the next", status: mergeapi.BatchingStatus{On: true, AskedAt: asked, Repairing: []mergeapi.BatchStatus{{Merges: []string{"c"}, Why: "alone", Stage: mergeapi.BatchStageRebasing}}},
+			want: batchingOn(&zettelv1.MergeQueueStatusBatchingOn{
+				Stage: &zettelv1.MergeQueueStatusBatchingOn_Choosing{Choosing: &zettelv1.MergeQueueStatusBatchingChoosing{AskedAtMs: 1700000000000}},
+				Repairing: []*zettelv1.MergeQueueStatusBatch{{Merges: []string{"c"}, Why: "alone",
+					Stage: &zettelv1.MergeQueueStatusBatch_Rebasing{Rebasing: &zettelv1.MergeQueueStatusBatchRebasing{}}}}})},
 		{name: "testing", status: mergeapi.BatchingStatus{On: true, Batch: batch(mergeapi.BatchStageTesting)}, want: batchAt(&zettelv1.MergeQueueStatusBatch{
 			Stage: &zettelv1.MergeQueueStatusBatch_Testing{Testing: &zettelv1.MergeQueueStatusBatchTesting{}}})},
 		{name: "resolving a conflict", status: mergeapi.BatchingStatus{On: true, Batch: batch(mergeapi.BatchStageResolvingConflicts)}, want: batchAt(&zettelv1.MergeQueueStatusBatch{

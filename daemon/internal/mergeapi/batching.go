@@ -19,7 +19,20 @@ type BatchRefusal struct {
 	Name string
 	// Closed is why the batch takes no more merges.
 	Closed string
-	Merges []RefusedBatchMerge
+	// Waits is a waiting batch that can take the merges a new one was asked of.
+	Waits *WaitingBatch
+	// TooMany names the batches that stand, as many as may.
+	TooMany []string
+	Merges  []RefusedBatchMerge
+}
+
+// WaitingBatch is a batch that can take merges a new one was asked of.
+type WaitingBatch struct {
+	// Batch is its name, Merges the merges it can take, and Room how many more it
+	// takes.
+	Batch  string
+	Merges []string
+	Room   int
 }
 
 // BatchRefusalField names the refusal's place in RefusalError.Fields.
@@ -36,16 +49,19 @@ type RefusedBatchMerge struct {
 type BatchStage int
 
 const (
-	// BatchTesting: its merges are brought together and tested, or land.
+	// BatchStageTesting: at the head, its merges are brought together and tested, or land.
 	BatchStageTesting BatchStage = iota + 1
-	// BatchResolvingConflicts: a conflict of one of its merges is resolved.
+	// BatchStageResolvingConflicts: a conflict of one of its merges is resolved.
 	BatchStageResolvingConflicts
-	// BatchFixingTests: the tests it failed are fixed, or wait to be.
+	// BatchStageFixingTests: the tests it failed are fixed, or wait to be.
 	BatchStageFixingTests
-	// BatchLanded: it landed; its deploy is checked and its merges conclude.
+	// BatchStageLanded: it landed; its deploy is checked and its merges conclude.
 	BatchStageLanded
-	// BatchWaiting: nothing of it is at work, and it waits for the head.
+	// BatchStageWaiting: nothing of it is at work. It waits for the head, or, at
+	// the head, for its last deploy. Only a waiting batch takes more merges.
 	BatchStageWaiting
+	// BatchStageRebasing: its merges are rebased behind the head.
+	BatchStageRebasing
 )
 
 // BatchingStatus is a queue's batching mode as its status answers it.
@@ -59,8 +75,7 @@ type BatchingStatus struct {
 	// Batch is the batch at the head, or the last one that landed while none is;
 	// nil for neither.
 	Batch *BatchStatus
-	// Repairing are the batches behind the one at the head: at BatchFixingTests
-	// while one's tests are fixed, and at BatchWaiting otherwise.
+	// Repairing are the batches behind the one at the head.
 	Repairing []BatchStatus
 }
 
@@ -69,13 +84,14 @@ type BatchStatus struct {
 	Merges []string
 	Why    string
 	Stage  BatchStage
-	// Mediator names the workspace that repairs the batch, empty for the merge
-	// queue lead.
+	// Mediator is what the batch goes by, the name of the workspace that repairs it:
+	// its mediator, or a batch of one's own merge. Empty for the merge queue lead.
 	Mediator string
 	// Resolving names the merge whose conflict is resolved, at
-	// BatchResolvingConflicts; Landed is the commit it landed as, at BatchLanded.
+	// BatchStageResolvingConflicts; Landed is the commit it landed as, at
+	// BatchStageLanded.
 	Resolving, Landed string
-	// Passed is, at BatchWaiting at the head, whether its tests passed: only its
+	// Passed is, at BatchStageWaiting at the head, whether its tests passed: only its
 	// landing waits.
 	Passed bool
 }

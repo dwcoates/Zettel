@@ -2066,7 +2066,9 @@ func TestUpdateMergeQueueTakesBatchingAndTheLeadsWord(t *testing.T) {
 		{name: "batching off", want: "set repo-1 false", req: &zettelv1.UpdateMergeQueueRequest{Requester: userRequester(),
 			Action: &zettelv1.UpdateMergeQueueRequest_Batching{Batching: &zettelv1.UpdateMergeQueueBatching{Repository: repo, Mode: &zettelv1.UpdateMergeQueueBatching_Off{Off: &zettelv1.UpdateMergeQueueBatchingOff{}}}}}},
 		{name: "a choice", want: "choose " + string(testWorkspaceID) + " [a b] fixes why", req: batch(&zettelv1.UpdateMergeQueueBatch{Word: &zettelv1.UpdateMergeQueueBatch_Choose{Choose: &zettelv1.UpdateMergeQueueBatchChoose{Merges: []string{"a", "b"}, Name: "fixes", Why: "why"}}})},
-		{name: "merges added", want: "add " + string(testWorkspaceID) + " fixes [a b] why", req: batch(&zettelv1.UpdateMergeQueueBatch{Word: &zettelv1.UpdateMergeQueueBatch_Add{Add: &zettelv1.UpdateMergeQueueBatchAdd{Batch: "fixes", Merges: []string{"a", "b"}, Why: "why"}}})},
+		{name: "a choice of one merge, with no name", want: "choose " + string(testWorkspaceID) + " [a]  why", req: batch(&zettelv1.UpdateMergeQueueBatch{Word: &zettelv1.UpdateMergeQueueBatch_Choose{Choose: &zettelv1.UpdateMergeQueueBatchChoose{Merges: []string{"a"}, Why: "why"}}})},
+		{name: "merges added to a batch of one, with its mediator's name", want: "add " + string(testWorkspaceID) + " a [b] fixes why", req: batch(&zettelv1.UpdateMergeQueueBatch{Word: &zettelv1.UpdateMergeQueueBatch_Add{Add: &zettelv1.UpdateMergeQueueBatchAdd{Batch: "a", Merges: []string{"b"}, Name: "fixes", Why: "why"}}})},
+		{name: "merges added", want: "add " + string(testWorkspaceID) + " fixes [a b]  why", req: batch(&zettelv1.UpdateMergeQueueBatch{Word: &zettelv1.UpdateMergeQueueBatch_Add{Add: &zettelv1.UpdateMergeQueueBatchAdd{Batch: "fixes", Merges: []string{"a", "b"}, Why: "why"}}})},
 		{name: "a drop", want: "drop " + string(testWorkspaceID) + " a why", req: batch(&zettelv1.UpdateMergeQueueBatch{Word: &zettelv1.UpdateMergeQueueBatch_Drop{Drop: &zettelv1.UpdateMergeQueueBatchDrop{Merge: "a", Why: "why"}}})},
 	}
 	for _, tt := range tests {
@@ -2100,6 +2102,10 @@ func TestUpdateMergeQueueAnswersEveryBatchRefusal(t *testing.T) {
 			want: &zettelv1.UpdateMergeQueueBatchRefused{Cause: &zettelv1.UpdateMergeQueueBatchRefused_Name{Name: &zettelv1.UpdateMergeQueueBatchRefusedName{Why: "a branch has it"}}}},
 		{name: "a batch that takes no more", err: batchRefusal(mergeapi.BatchRefusal{Closed: "its tests have begun"}),
 			want: &zettelv1.UpdateMergeQueueBatchRefused{Cause: &zettelv1.UpdateMergeQueueBatchRefused_Closed{Closed: &zettelv1.UpdateMergeQueueBatchRefusedClosed{Why: "its tests have begun"}}}},
+		{name: "a waiting batch that can take them", err: batchRefusal(mergeapi.BatchRefusal{Waits: &mergeapi.WaitingBatch{Batch: "fixes", Merges: []string{"x"}, Room: 3}}),
+			want: &zettelv1.UpdateMergeQueueBatchRefused{Cause: &zettelv1.UpdateMergeQueueBatchRefused_BatchWaits{BatchWaits: &zettelv1.UpdateMergeQueueBatchRefusedBatchWaits{Batch: "fixes", Merges: []string{"x"}, Room: 3}}}},
+		{name: "as many batches as there may be", err: batchRefusal(mergeapi.BatchRefusal{TooMany: []string{"a", "b", ""}}),
+			want: &zettelv1.UpdateMergeQueueBatchRefused{Cause: &zettelv1.UpdateMergeQueueBatchRefused_TooMany{TooMany: &zettelv1.UpdateMergeQueueBatchRefusedTooMany{Batches: []string{"a", "b", ""}}}}},
 		{name: "merges", err: batchRefusal(mergeapi.BatchRefusal{Merges: []mergeapi.RefusedBatchMerge{{Name: "x", Why: "none", Closest: []string{"y"}}}}),
 			want: &zettelv1.UpdateMergeQueueBatchRefused{Cause: &zettelv1.UpdateMergeQueueBatchRefused_Merges{Merges: &zettelv1.UpdateMergeQueueBatchRefusedMerges{
 				Refused: []*zettelv1.UpdateMergeQueueBatchRefusedMerge{{Name: "x", Why: "none", Closest: []string{"y"}}}}}}},

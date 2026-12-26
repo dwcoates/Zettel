@@ -46,6 +46,7 @@ type (
 	SummaryEntry              = mergeapi.SummaryEntry
 	SummaryFacts              = mergeapi.SummaryFacts
 	WaitElsewhere             = mergeapi.WaitElsewhere
+	WaitingBatch              = mergeapi.WaitingBatch
 )
 
 const (
@@ -98,6 +99,7 @@ const (
 	ArmWorkspaceClosed            = mergeapi.ArmWorkspaceClosed
 	BatchFixingTests              = mergeapi.BatchStageFixingTests
 	BatchLanded                   = mergeapi.BatchStageLanded
+	BatchRebasing                 = mergeapi.BatchStageRebasing
 	BatchRefusalField             = mergeapi.BatchRefusalField
 	BatchResolvingConflicts       = mergeapi.BatchStageResolvingConflicts
 	BatchTesting                  = mergeapi.BatchStageTesting

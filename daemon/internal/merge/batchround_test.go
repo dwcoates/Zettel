@@ -3,6 +3,7 @@ package merge
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -72,8 +73,15 @@ func TestChooseFrom(t *testing.T) {
 		{name: "one passed over too often left out again", line: aLine("a", "b"), mode: mergestate.QueueBatching{PassedOver: map[ids.WorkspaceID]int{"ws-a": batchPassOverLimit}},
 			names: []string{"b"}, want: []string{"b"},
 			wantWrong: []RefusedBatchMerge{{Name: "a", Why: "it was passed over at the front of the line 3 times, so this batch must take it"}}},
-		{name: "one added while another passed over too often waits", line: aLine("a", "b"), mode: mergestate.QueueBatching{PassedOver: map[ids.WorkspaceID]int{"ws-a": batchPassOverLimit}},
-			into: holding("z"), names: []string{"b"}, want: []string{"b"}},
+		{name: "one added while another passed over too often is left out", line: aLine("a", "b"), mode: mergestate.QueueBatching{PassedOver: map[ids.WorkspaceID]int{"ws-a": batchPassOverLimit}},
+			into: holding("z"), names: []string{"b"}, want: []string{"b"},
+			wantWrong: []RefusedBatchMerge{{Name: "a", Why: "it was passed over at the front of the line 3 times, so this batch must take it"}}},
+		{name: "more than a batch holds", line: aLine("a", "b", "c", "d", "e", "f", "g", "h", "i"), names: strings.Fields("a b c d e f g h i"), want: strings.Fields("a b c d e f g h i"),
+			wantWrong: []RefusedBatchMerge{{Name: "i", Why: "a batch holds at most 8 merges, and there is room for 8 more"}}},
+		{name: "as many as a batch holds", line: aLine("a", "b", "c", "d", "e", "f", "g", "h"), names: strings.Fields("a b c d e f g h"), want: strings.Fields("a b c d e f g h")},
+		{name: "one placed at the front goes before an ordinary one added", line: func() waitingLine { l := aLine("a", "b"); l.merges[1].entry.Source.Front = true; return l }(),
+			into: holding("z"), names: []string{"a"}, want: []string{"a"},
+			wantWrong: []RefusedBatchMerge{{Name: "b", Why: "it was placed at the front of the queue, so it comes before a, which was not"}}},
 		{name: "one added behind the batch's merge it lands after", line: behind(aLine("b"), 0, "z"), into: holding("z"), names: []string{"b"}, want: []string{"b"}},
 		{name: "one added that lands elsewhere", line: elsewhere(aLine("a"), 0), into: holding("z"), names: []string{"a"}, want: []string{"a"},
 			wantWrong: []RefusedBatchMerge{{Name: "a", Why: "it does not land on the main branch, so it is a batch of its own"}}},
@@ -240,7 +248,7 @@ func TestARoundAsksOnlyWhenThereIsSomethingToChoose(t *testing.T) {
 			arrange: func(t *testing.T, b *batched) { b.setMode(t, func(m *mergestate.QueueBatching) { m.Enabled = false }) }},
 		{name: "a batch holds every merge", merges: []string{"alpha"},
 			arrange: func(t *testing.T, b *batched) {
-				b.setMode(t, func(m *mergestate.QueueBatching) { m.Request = &mergestate.BatchRequest{Turn: "t"} })
+				b.asked(t)
 				b.choose(t, "alpha")()
 			}},
 		{name: "every merge is parked", merges: []string{"alpha", "beta"},
@@ -383,27 +391,39 @@ func TestAMisspelledChoiceChangesNothingAndCanBeCorrected(t *testing.T) {
 	}
 }
 
-func TestAMergeAddedToABatchBeforeItsTestsLandsWithIt(t *testing.T) {
-	// Arrange: gamma joins the batch while its last merge's conflict is resolved.
+func TestAMergeAddedToAWaitingBatchLandsWithIt(t *testing.T) {
+	// Arrange: gamma joins the batch behind the head.
+	b := batching(t, "alpha", "beta", "delta", "gamma")
+	b.chooses(t, "alpha", "beta delta")
+	b.round()
+	b.ahead()
+
+	// Act
+	err := b.add("batch-1", "gamma", "")
+	b.settle(t)
+
+	// Assert
+	if got := b.landed(t); err != nil || len(b.git.landings) != 2 || !slices.Equal(got, []string{"alpha", "beta", "delta", "gamma"}) {
+		t.Fatalf("AddToBatch = %v, landed %v in %d landings, want gamma with the second batch", err, got, len(b.git.landings))
+	}
+	if b.gates() != 2 {
+		t.Fatalf("%d test runs, want one a batch", b.gates())
+	}
+}
+
+func TestABatchThatResolvesAConflictTakesNoMerge(t *testing.T) {
+	// Arrange
 	b := batching(t, "alpha", "beta", "gamma")
 	b.git.conflict("beta1", "alpha1", "x.go")
 	b.chooses(t, "alpha beta")
-	b.acts[BriefConflictResolve] = []func(){func() {
-		if err := b.h.o.AddToBatch(context.Background(), "ws-fixer", "batch-1", []string{"gamma"}, "same files"); err != nil {
-			t.Errorf("AddToBatch: %v", err)
-		}
-	}}
+	var refused error
+	b.acts[BriefConflictResolve] = []func(){func() { refused = b.add("batch-1", "gamma", "") }}
 
 	// Act
 	b.settle(t)
 
 	// Assert
-	if got := b.landed(t); len(b.git.landings) != 1 || !slices.Equal(got, []string{"alpha", "beta", "gamma"}) {
-		t.Fatalf("landed %v in %d landings, want the three in one", got, len(b.git.landings))
-	}
-	if b.gates() != 1 {
-		t.Fatalf("%d test runs, want one", b.gates())
-	}
+	wantBatchRefusal(t, refused, BatchRefusal{Closed: "beta resolves its conflicts; it takes more merges once it waits again"})
 }
 
 func TestABatchThatTakesNoMoreMergesSaysWhy(t *testing.T) {
@@ -415,23 +435,28 @@ func TestABatchThatTakesNoMoreMergesSaysWhy(t *testing.T) {
 	tests := []struct {
 		name  string
 		batch *mergestate.QueueBatch
-		want  string
+		// hold is whether the queue waits for the check of its last deploy.
+		hold bool
+		want string
 	}{
 		{name: "none at the head", want: "the queue has no batch"},
 		{name: "another at the head", batch: batch(func(b *mergestate.QueueBatch) { b.Name = "other" }), want: "no batch of the queue has this name; its batches are other"},
 		{name: "one with no name at the head", batch: batch(func(b *mergestate.QueueBatch) { b.Name = "" }), want: "no batch of the queue has this name; its batches are one without a name"},
 		{name: "one that lands elsewhere", batch: batch(func(b *mergestate.QueueBatch) { b.Target = "/another" }), want: "it does not land on the main branch, so it is a batch of its own"},
-		{name: "one under test", batch: batch(func(b *mergestate.QueueBatch) { b.Tested = true }), want: "its tests have begun"},
-		{name: "one whose tests were fixed", batch: batch(func(b *mergestate.QueueBatch) { b.Repaired = true }), want: "its tests have begun"},
+		{name: "one under test", batch: batch(func(b *mergestate.QueueBatch) { b.Tested = true }), want: "it is at the head of the queue, where its merges are rebased, tested and landed"},
+		{name: "one whose tests passed", hold: true, batch: batch(func(b *mergestate.QueueBatch) { b.Passed = &mergestate.BatchPass{} }), want: "its tests passed, and it lands as it was tested"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			b := batching(t, "alpha", "beta")
 			b.setMode(t, func(m *mergestate.QueueBatching) { m.Batch = tt.batch })
+			if tt.hold {
+				b.checking(t)
+			}
 
 			// Act
-			err := b.h.o.AddToBatch(context.Background(), "ws-fixer", "fixes", []string{"beta"}, "why")
+			err := b.h.o.AddToBatch(context.Background(), "ws-fixer", "fixes", []string{"beta"}, "", "why")
 
 			// Assert
 			wantBatchRefusal(t, err, BatchRefusal{Closed: tt.want})
@@ -442,16 +467,15 @@ func TestABatchThatTakesNoMoreMergesSaysWhy(t *testing.T) {
 func TestAMergeThatCannotBeAddedLeavesTheBatchAsItIs(t *testing.T) {
 	// Arrange
 	b := batching(t, "alpha", "beta", "gamma")
-	b.setMode(t, func(m *mergestate.QueueBatching) {
-		m.Batch = &mergestate.QueueBatch{Name: "fixes", Members: []mergestate.BatchMember{{Workspace: "ws-alpha", Name: "alpha"}}}
-	})
+	holding := waitingBatch(b, "alpha")
+	b.setMode(t, func(m *mergestate.QueueBatching) { m.Repairing = []mergestate.QueueBatch{*holding} })
 
 	// Act
-	err := b.h.o.AddToBatch(context.Background(), "ws-fixer", "fixes", []string{"beta", "gama"}, "why")
+	err := b.h.o.AddToBatch(context.Background(), "ws-fixer", "fixes", []string{"beta", "gama"}, "", "why")
 
 	// Assert
 	wantBatchRefusal(t, err, BatchRefusal{Merges: []RefusedBatchMerge{{Name: "gama", Why: "no merge a batch can take waits under this name", Closest: []string{"gamma"}}}})
-	if got := batchNames(*b.mode(t).Batch); !slices.Equal(got, []string{"alpha"}) {
+	if got := batchNames(b.mode(t).Repairing[0]); !slices.Equal(got, []string{"alpha"}) {
 		t.Fatalf("batch %v, want it unchanged", got)
 	}
 }
@@ -606,6 +630,13 @@ func inBatch(b *batched, name string) *mergestate.QueueBatch {
 	return &mergestate.QueueBatch{Name: "fixes", Members: []mergestate.BatchMember{member}}
 }
 
+// waitingBatch is inBatch with its merge rebased, so behind the head it waits.
+func waitingBatch(b *batched, name string) *mergestate.QueueBatch {
+	batch := inBatch(b, name)
+	batch.Members[0].Base, batch.Members[0].Head = "base", "head"
+	return batch
+}
+
 func TestHoldBack(t *testing.T) {
 	behind := func(line waitingLine, name, on string) waitingLine {
 		for i := range line.merges {
@@ -632,6 +663,8 @@ func TestHoldBack(t *testing.T) {
 			into: &mergestate.QueueBatch{Members: []mergestate.BatchMember{{Workspace: "ws-z", Name: "z"}}}, want: []string{"b"}},
 		{name: "one behind a merge of another batch than it would join", line: behind(aLine("b"), "b", "y"),
 			into: &mergestate.QueueBatch{Members: []mergestate.BatchMember{{Workspace: "ws-z", Name: "z"}}}, wantPassed: []string{"b (lands only after y)"}},
+		{name: "one that lands elsewhere than the batch it would join", line: func() waitingLine { l := aLine("a", "b"); l.merges[1].target = "/other"; return l }(),
+			into: &mergestate.QueueBatch{Members: []mergestate.BatchMember{{Workspace: "ws-z", Name: "z"}}}, want: []string{"a"}, wantPassed: []string{"b (lands in /other, so it is a batch of its own)"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -688,7 +721,7 @@ func TestAMergeHeldBackIsSaidToBeInLineAndRefused(t *testing.T) {
 	}
 
 	// Act
-	b.setMode(t, func(m *mergestate.QueueBatching) { m.Request = &mergestate.BatchRequest{Turn: "t"} })
+	b.asked(t)
 	err := b.h.o.ChooseBatch(context.Background(), "ws-fixer", []string{"beta"}, "another", "why")
 
 	// Assert
@@ -699,19 +732,38 @@ func TestAMergeJoinsTheBatchThatHoldsTheOneAhead(t *testing.T) {
 	// Arrange
 	b := batching(t, "alpha", "beta")
 	placeBehind(b, "beta", "alpha")
-	holding := inBatch(b, "alpha")
-	b.setMode(t, func(m *mergestate.QueueBatching) {
-		m.Batch = holding
-	})
+	holding := waitingBatch(b, "alpha")
+	b.setMode(t, func(m *mergestate.QueueBatching) { m.Repairing = []mergestate.QueueBatch{*holding} })
 
 	// Act
-	err := b.h.o.AddToBatch(context.Background(), "ws-fixer", "fixes", []string{"beta"}, "why")
+	err := b.h.o.AddToBatch(context.Background(), "ws-fixer", "fixes", []string{"beta"}, "both", "why")
 
 	// Assert
 	if err != nil {
 		t.Fatalf("AddToBatch: %v", err)
 	}
-	if got := batchNames(*b.mode(t).Batch); !slices.Equal(got, []string{"alpha", "beta"}) {
+	if got := batchNames(b.mode(t).Repairing[0]); !slices.Equal(got, []string{"alpha", "beta"}) {
 		t.Fatalf("batch %v, want beta behind alpha", got)
+	}
+}
+
+func TestTheBatchBriefsHoldThePlacesTheirRequestsFill(t *testing.T) {
+	for _, name := range []string{BriefBatchChoose, BriefBatchAdd, BriefBatchChooseAgain} {
+		t.Run(name, func(t *testing.T) {
+			// Arrange: the harness holds each brief to the values its request gives.
+			want := slices.Sorted(slices.Values(batching(t).h.briefs[name]))
+			brief, err := LoadBrief(filepath.Join("..", "..", "..", "prompts"), name)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			// Act
+			got := slices.Sorted(slices.Values(brief.Placeholders))
+
+			// Assert
+			if !slices.Equal(got, want) {
+				t.Fatalf("the brief holds the places %v, want %v", got, want)
+			}
+		})
 	}
 }

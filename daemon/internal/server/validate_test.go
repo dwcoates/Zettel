@@ -698,8 +698,11 @@ func TestEachRequestValidatorNamesTheFieldItRefusesWithTargetsAndSources(t *test
 		{name: "a batch with no reason", check: func() *connect.Error {
 			return validateUpdateMergeQueueRequest(&zettelv1.UpdateMergeQueueRequest{Requester: workspaceRequester(ref()), Action: &zettelv1.UpdateMergeQueueRequest_Batch{Batch: &zettelv1.UpdateMergeQueueBatch{Word: &zettelv1.UpdateMergeQueueBatch_Choose{Choose: &zettelv1.UpdateMergeQueueBatchChoose{Merges: []string{"a"}}}}}})
 		}, field: "batch.choose.why"},
-		{name: "a batch with no name", check: func() *connect.Error {
-			return validateUpdateMergeQueueRequest(&zettelv1.UpdateMergeQueueRequest{Requester: workspaceRequester(ref()), Action: &zettelv1.UpdateMergeQueueRequest_Batch{Batch: &zettelv1.UpdateMergeQueueBatch{Word: &zettelv1.UpdateMergeQueueBatch_Choose{Choose: &zettelv1.UpdateMergeQueueBatchChoose{Merges: []string{"a"}, Why: "x", Name: " "}}}}})
+		{name: "a batch of one merge with a name", check: func() *connect.Error {
+			return validateUpdateMergeQueueRequest(&zettelv1.UpdateMergeQueueRequest{Requester: workspaceRequester(ref()), Action: &zettelv1.UpdateMergeQueueRequest_Batch{Batch: &zettelv1.UpdateMergeQueueBatch{Word: &zettelv1.UpdateMergeQueueBatch_Choose{Choose: &zettelv1.UpdateMergeQueueBatchChoose{Merges: []string{"a"}, Why: "x", Name: "n"}}}}})
+		}, field: "batch.choose.name"},
+		{name: "a batch of several merges with no name", check: func() *connect.Error {
+			return validateUpdateMergeQueueRequest(&zettelv1.UpdateMergeQueueRequest{Requester: workspaceRequester(ref()), Action: &zettelv1.UpdateMergeQueueRequest_Batch{Batch: &zettelv1.UpdateMergeQueueBatch{Word: &zettelv1.UpdateMergeQueueBatch_Choose{Choose: &zettelv1.UpdateMergeQueueBatchChoose{Merges: []string{"a", "b"}, Why: "x", Name: " "}}}}})
 		}, field: "batch.choose.name"},
 		{name: "merges added to no batch", check: func() *connect.Error {
 			return validateUpdateMergeQueueRequest(&zettelv1.UpdateMergeQueueRequest{Requester: workspaceRequester(ref()), Action: &zettelv1.UpdateMergeQueueRequest_Batch{Batch: &zettelv1.UpdateMergeQueueBatch{Word: &zettelv1.UpdateMergeQueueBatch_Add{Add: &zettelv1.UpdateMergeQueueBatchAdd{Merges: []string{"a"}, Why: "x"}}}}})

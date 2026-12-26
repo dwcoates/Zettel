@@ -15,9 +15,9 @@ import (
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 )
 
-// A BATCH'S MEDIATOR (owner request, 2026-12-25) is a workspace of its own, made
-// as the merge queue lead chooses the batch and named by the lead. Its session
-// resolves the batch's conflicts and fixes its tests (fixer); the lead chooses the
+// A BATCH'S MEDIATOR (owner request, 2026-12-25) is a workspace of its own, named by
+// the merge queue lead and made as the lead chooses several merges, or adds the second
+// to a batch of one. Its session fixes the batch's tests (fixer); the lead chooses the
 // batches and checks the deploys. It never merges: its worktree holds nothing, and
 // each repair is made in the worktree of the batch's merge it is for.
 //
@@ -25,8 +25,10 @@ import (
 //   - IT CLOSES ONCE NOTHING OF ITS BATCH IS LEFT TO DO: the batch left the queue
 //     and the queue goes on, which a landed batch's deploy lets it do only once it
 //     is approved (closeMediators).
-//   - A BATCH WITH NONE IS THE LEAD'S TO REPAIR: one made of what ran when batching
-//     was turned on (standingAsBatches), or chosen in a build that made none.
+//   - A BATCH OF ONE HAS NONE (owner ruling, 2026-12-26): its merge's own workspace
+//     repairs it. One that shrank to a single merge keeps the mediator it has.
+//   - A BATCH OF SEVERAL WITH NONE IS THE LEAD'S TO REPAIR: only a build that made no
+//     mediators chose one.
 
 // BatchMediators makes, takes back and closes the batches' mediators
 // (workspace.Verbs).
@@ -53,16 +55,20 @@ type MediatorBusyError struct{ Why string }
 func (e *MediatorBusyError) Error() string { return e.Why }
 
 // makeMediator makes the mediator NAME of the batch that lead LEAD of queue Q
-// chooses, which the caller records with the batch or takes back (undoMediator).
+// chooses or adds to, which the caller records with the batch or takes back
+// (undoMediator). A name another batch goes by is refused.
 //
 // WHAT IS MADE IS NEVER LOST: the name is recorded before the workspace is made, so
-// one a stopped daemon left without its batch is removed by the next choice.
+// one a stopped daemon left without its batch is removed by the next making.
 //
 // The caller holds the queue's mediatorLocks.
 func (o *orchestrator) makeMediator(ctx context.Context, q checkedQueue, lead ids.WorkspaceID, name string, fields dlog.Context) (ids.WorkspaceID, error) {
 	mode, err := o.deps.DB.QueueBatchingOf(ctx, q.key)
 	if err != nil {
 		return "", err
+	}
+	if batchNamed(&mode, name) != nil {
+		return "", refuseBatch(lead, BatchRefusal{Name: fmt.Sprintf("a batch goes by the name %s already", name)})
 	}
 	if mode.Making != nil {
 		if err := o.undoUnrecorded(ctx, q, lead, mode, fields); err != nil {
@@ -92,8 +98,11 @@ func (o *orchestrator) recordMaking(ctx context.Context, repo mergestate.RepoKey
 	return err
 }
 
-// undoMediator takes back mediator WS, which no batch was given.
+// undoMediator takes back mediator WS, which no batch was given; empty for none made.
 func (o *orchestrator) undoMediator(ctx context.Context, repo mergestate.RepoKey, ws ids.WorkspaceID, fields dlog.Context) error {
+	if ws == "" {
+		return nil
+	}
 	ctx = context.WithoutCancel(ctx)
 	if err := o.deps.BatchMediators.Undo(ctx, ws); err != nil {
 		return fmt.Errorf("merge: removing the mediator %s no batch was given: %w", ws, err)

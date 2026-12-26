@@ -728,6 +728,8 @@ func TestRenderBatching(t *testing.T) {
 			"Batching: 2 merges together (a, b), testing; out of line, 1 merge together (c), the merge queue lead fixes its tests"},
 		{"a fixed one waiting for the head", mergeapi.BatchingStatus{On: true, Batch: batch(mergeapi.BatchStageTesting), Repairing: []mergeapi.BatchStatus{{Merges: []string{"c"}, Stage: mergeapi.BatchStageWaiting}}},
 			"Batching: 2 merges together (a, b), testing; next, 1 merge together (c), waiting for the head of the queue"},
+		{"the next one brought together meanwhile", mergeapi.BatchingStatus{On: true, Batch: batch(mergeapi.BatchStageTesting), Repairing: []mergeapi.BatchStatus{{Merges: []string{"c"}, Stage: mergeapi.BatchStageRebasing}}},
+			"Batching: 2 merges together (a, b), testing; next, 1 merge together (c), being rebased"},
 		{"the next one rebased meanwhile", mergeapi.BatchingStatus{On: true, Batch: batch(mergeapi.BatchStageTesting), Repairing: []mergeapi.BatchStatus{{Merges: []string{"c"}, Resolving: "c", Stage: mergeapi.BatchStageResolvingConflicts}}},
 			"Batching: 2 merges together (a, b), testing; next, 1 merge together (c), c resolves its conflicts"},
 		{"another chosen meanwhile", mergeapi.BatchingStatus{On: true, Batch: batch(mergeapi.BatchStageTesting), AskedAt: now.Add(-2 * time.Minute)},

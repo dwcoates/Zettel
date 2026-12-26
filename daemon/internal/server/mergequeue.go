@@ -239,6 +239,8 @@ func batchStatusOf(b mergeapi.BatchStatus) *zettelv1.MergeQueueStatusBatch {
 		out.Stage = &zettelv1.MergeQueueStatusBatch_Landed{Landed: &zettelv1.MergeQueueStatusBatchLanded{Head: b.Landed}}
 	case mergeapi.BatchStageWaiting:
 		out.Stage = &zettelv1.MergeQueueStatusBatch_Waiting{Waiting: &zettelv1.MergeQueueStatusBatchWaiting{}}
+	case mergeapi.BatchStageRebasing:
+		out.Stage = &zettelv1.MergeQueueStatusBatch_Rebasing{Rebasing: &zettelv1.MergeQueueStatusBatchRebasing{}}
 	default:
 		panic(fmt.Sprintf("server: a batch stands at no stage (%+v)", b))
 	}

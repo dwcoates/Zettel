@@ -23,25 +23,28 @@ import (
 	"zettel/daemon/internal/inflight"
 )
 
-// THE NEXT BATCH'S ROUND: the daemon asks the merge queue lead which of the merges
-// waiting in line come next, whenever fewer than batchesWanted stand ready. One
-// round runs per repository at a time, in the deploy checks' lifetime, and only in
-// the daemon that serves the lead.
+// THE NEXT ROUND: the daemon asks the merge queue lead where the merges waiting in
+// line go, whenever one of them has a place the lead has not answered about: a batch
+// that waits, or a new one (batchgrow.go). One round runs per repository at a time, in
+// the deploy checks' lifetime, and only in the daemon that serves the lead.
 //
 // NOTHING IS CHOSEN FOR THE LEAD (owner ruling, 2026-12-25). A turn that ends with
-// no batch is asked once more; a lead that still chose none is recorded at WARN and
-// told to the user, and the queue waits for its choice.
+// no answer is asked once more; a lead that still gave none is recorded at WARN and
+// told to the user, and those merges wait for its choice. The batches that stand run
+// on meanwhile.
 //
-// A BATCH STEPPED ASIDE TO FIX ITS TESTS goes first once it is fixed, and the lead
-// chooses the one that runs meanwhile, while the batch's mediator fixes them.
+// A BATCH MAY LEAVE WAITING BETWEEN THE REQUEST AND ITS ANSWER, which is then refused,
+// and the lead is asked anew with what stands by then.
 //
 // A CUT ROUND IS TAKEN UP WHERE IT STOOD: the request and the batch are recorded
 // before anything acts on them (mergestate.QueueBatching).
 
 // The briefs that ask the lead for a batch.
 const (
-	// BriefBatchChoose asks for the next batch.
+	// BriefBatchChoose asks for a new batch, when no waiting one can take a merge.
 	BriefBatchChoose = "merge-batch-choose"
+	// BriefBatchAdd asks which merges join the batches that wait.
+	BriefBatchAdd = "merge-batch-add"
 	// BriefBatchChooseAgain asks a second time.
 	BriefBatchChooseAgain = "merge-batch-choose-again"
 )
@@ -53,8 +56,8 @@ const (
 // from those once there are some.
 const batchChoiceBound = 3 * time.Minute
 
-// batchPassOverLimit is how many batches the merge at the front of the line may
-// be left out of before the next must take it.
+// batchPassOverLimit is how many batches and additions the merge at the front of the
+// line may be left out of before the next one it can join must take it.
 const batchPassOverLimit = 3
 
 // batchRound is a repository's running round: AGAIN asks for another after it.
@@ -111,17 +114,12 @@ func (o *orchestrator) nextBatch(ctx context.Context, repo mergestate.RepoKey) {
 	}
 }
 
-// runBatchRound takes REPO's queue to its next batch.
+// runBatchRound has REPO's waiting merges put into batches.
 func (o *orchestrator) runBatchRound(ctx context.Context, repo mergestate.RepoKey, fields dlog.Context) error {
 	log := o.deps.Log.Global()
-	held, err := o.queueHeld(ctx, repo)
-	if err != nil {
+	hold, err := o.batchHoldOf(ctx, repo)
+	if err != nil || hold.stopped {
 		return err
-	}
-	if held {
-		if prepares, err := o.preparesBatch(ctx, repo); err != nil || !prepares {
-			return err
-		}
 	}
 	mode, err := o.deps.DB.QueueBatchingOf(ctx, repo)
 	if err != nil || !mode.Enabled {
@@ -148,7 +146,7 @@ func (o *orchestrator) runBatchRound(ctx context.Context, repo mergestate.RepoKe
 		o.leadNotServed(withField(fields, "lead", string(lead)), standing)
 		return nil
 	}
-	line, err := o.waitingLine(ctx, q, mode, nil)
+	line, err := o.waitingLine(ctx, q, mode)
 	if err != nil {
 		return err
 	}
@@ -160,9 +158,12 @@ func (o *orchestrator) runBatchRound(ctx context.Context, repo mergestate.RepoKe
 		log.Info(opBatching, "the batch waiting behind the head takes it, ahead of any new one", withField(fields, "merges", strings.Join(batchNames(*mode.Batch), ",")))
 		o.kick(repo)
 	}
+	view, err := o.batchViewOf(ctx, repo, line.entries)
+	if err != nil {
+		return err
+	}
+	offer := view.offerOf(mode, line)
 	switch {
-	case !batchesShort(mode, line.entries):
-		return nil
 	case len(line.ending) > 0:
 		log.Info(opBatching, "merges have nothing to land, or cannot be merged; they end before the next batch is chosen", withField(fields, "merges", ids.Strings(line.ending)))
 		o.kick(repo)
@@ -174,19 +175,37 @@ func (o *orchestrator) runBatchRound(ctx context.Context, repo mergestate.RepoKe
 		// (AdoptWorkspace, ReviewQueues), which runs this round again.
 		log.Info(opBatching, "a handover is still bringing merges in line to this daemon; the next batch is chosen once they are here", withField(fields, "coming", ids.Strings(line.coming)))
 		return nil
-	case len(line.merges) == 0:
-		log.Debug(opBatching, "no merge waits that a batch could take", fields)
+	case len(offer.open) == 0:
+		log.Debug(opBatching, "no merge waits that has a place the merge queue lead has not answered about", withField(fields, "waiting", len(line.merges)))
 		// A REQUEST NOBODY COULD ANSWER IS WITHDRAWN, so the next one tells what
 		// waits then.
 		if mode.Request != nil {
 			_, err = o.updateBatching(ctx, repo, func(m *mergestate.QueueBatching) error { m.Request = nil; return nil })
 		}
 		return err
-	case mode.Request != nil && mode.Request.Unanswered && slices.Equal(mode.Told, line.told()):
-		log.Debug(opBatching, "the merge queue lead has chosen no batch of the merges waiting; the queue waits for its choice", fields)
+	case mode.Request != nil && mode.Request.Unanswered && sameOffer(mode.Request.Offered, offer.open):
+		log.Debug(opBatching, "the merge queue lead did not say where the merges waiting go; they wait for its choice", fields)
 		return nil
 	}
-	return o.askForBatch(ctx, q, lead, line, fields)
+	return o.askForBatch(ctx, q, lead, offer, fields)
+}
+
+// offerNow reads where the merges waiting in Q's line can go as things stand, and what
+// it read that by.
+func (o *orchestrator) offerNow(ctx context.Context, q checkedQueue) (mergestate.QueueBatching, batchView, batchOffer, error) {
+	mode, err := o.deps.DB.QueueBatchingOf(ctx, q.key)
+	if err != nil {
+		return mode, batchView{}, batchOffer{}, err
+	}
+	line, err := o.waitingLine(ctx, q, mode)
+	if err != nil {
+		return mode, batchView{}, batchOffer{}, err
+	}
+	view, err := o.batchViewOf(ctx, q.key, line.entries)
+	if err != nil {
+		return mode, batchView{}, batchOffer{}, err
+	}
+	return mode, view, view.offerOf(mode, line), nil
 }
 
 // settleBatches takes MODE to what LINE says stands: a batch no merge of is left
@@ -207,10 +226,7 @@ func settleBatches(m *mergestate.QueueBatching, line waitingLine) {
 	if waiting := waitingBatches(*m, line.entries); m.Batch == nil && len(waiting) > 0 {
 		next := waiting[0]
 		m.Repairing = slices.DeleteFunc(m.Repairing, func(b mergestate.QueueBatch) bool { return sameBatch(&b, &next) })
-		m.Batch = &next
-	}
-	if !batchesShort(*m, line.entries) {
-		m.Request = nil
+		takeHead(m, next)
 	}
 }
 
@@ -222,8 +238,9 @@ func sameBatch(a, b *mergestate.QueueBatch) bool {
 	return a.ChosenAt.Equal(b.ChosenAt) && slices.EqualFunc(a.Members, b.Members, func(x, y mergestate.BatchMember) bool { return x.Workspace == y.Workspace })
 }
 
-// askForBatch has LEAD choose the next batch out of LINE, asking twice at most.
-func (o *orchestrator) askForBatch(ctx context.Context, q checkedQueue, lead ids.WorkspaceID, line waitingLine, fields dlog.Context) error {
+// askForBatch has LEAD say where the merges of OFFER go, asking twice at most about
+// one offer.
+func (o *orchestrator) askForBatch(ctx context.Context, q checkedQueue, lead ids.WorkspaceID, offer batchOffer, fields dlog.Context) error {
 	log := o.deps.Log.Global()
 	mode, err := o.deps.DB.QueueBatchingOf(ctx, q.key)
 	if err != nil {
@@ -244,19 +261,34 @@ func (o *orchestrator) askForBatch(ctx context.Context, q checkedQueue, lead ids
 		}
 	}
 	unanswered := ""
-	for unanswered == "" {
-		closed, inTime, err := o.awaitBatchChoice(ctx, q, line, fields)
+	for again := false; unanswered == ""; again = true {
+		closed, inTime, err := o.awaitBatchChoice(ctx, q, offer, again, fields)
 		if err != nil {
 			return err
 		}
-		mode, err := o.deps.DB.QueueBatchingOf(ctx, q.key)
+		mode, _, now, err := o.offerNow(ctx, q)
 		switch {
 		case err != nil:
 			return err
 		case !mode.Enabled || mode.Request == nil:
-			// IT WAS CHOSEN (ChooseBatch), or batching was turned off.
+			// IT WAS ANSWERED (ChooseBatch, AddToBatch), or batching was turned off.
 			o.kick(q.key)
 			return nil
+		case len(now.open) == 0:
+			log.Info(opBatching, "the merges the merge queue lead was asked about have no place any more; the request is withdrawn", fields)
+			if _, err := o.updateBatching(ctx, q.key, func(m *mergestate.QueueBatching) error { m.Request = nil; return nil }); err != nil {
+				return err
+			}
+			o.kick(q.key)
+			return nil
+		case !sameOffer(mode.Request.Offered, now.open):
+			// WHAT STANDS IS NOT WHAT IT WAS ASKED ABOUT: a batch it could add to went
+			// to work, one landed, or a merge joined or left. It is asked anew.
+			log.Info(opBatching, "where the waiting merges can go changed while the merge queue lead was asked; it is asked again with what stands now", withField(fields, "offered", now.said()))
+			if err := o.askAnew(ctx, q, mode, now, fields); err != nil {
+				return err
+			}
+			offer = now
 		case closed == promptstate.CloseKilled:
 			unanswered = "the turn asking the merge queue lead for a batch was interrupted"
 		case mode.Request.Reminded && !inTime:
@@ -265,7 +297,7 @@ func (o *orchestrator) askForBatch(ctx context.Context, q checkedQueue, lead ids
 			unanswered = "the merge queue lead chose no batch, asked twice"
 		default:
 			log.Info(opBatching, "the merge queue lead chose no batch; it is asked once more", withField(fields, "in_time", inTime))
-			if err := o.remindOfBatch(ctx, q, line, fields); err != nil {
+			if err := o.remindOfBatch(ctx, q, now, fields); err != nil {
 				return err
 			}
 		}
@@ -286,8 +318,9 @@ func (o *orchestrator) askForBatch(ctx context.Context, q checkedQueue, lead ids
 
 // awaitBatchChoice waits for the turn the standing request was given as, asking
 // first when none stands, and answers how it ended and whether it did so within
-// batchChoiceBound.
-func (o *orchestrator) awaitBatchChoice(ctx context.Context, q checkedQueue, line waitingLine, fields dlog.Context) (promptstate.TurnClose, bool, error) {
+// batchChoiceBound. AGAIN is a request made since by the same asking (askAnew,
+// remindOfBatch): one that stands no more was answered, and nothing is asked.
+func (o *orchestrator) awaitBatchChoice(ctx context.Context, q checkedQueue, offer batchOffer, again bool, fields dlog.Context) (promptstate.TurnClose, bool, error) {
 	lead, err := o.readyLead(ctx, deployRole, q, fields)
 	if err != nil {
 		return 0, false, err
@@ -296,7 +329,10 @@ func (o *orchestrator) awaitBatchChoice(ctx context.Context, q checkedQueue, lin
 	if err != nil {
 		return 0, false, err
 	}
-	brief, err := o.batchBrief(ctx, q, line, mode)
+	if again && mode.Request == nil {
+		return 0, true, nil
+	}
+	brief, err := o.batchBrief(ctx, offer, mode)
 	if err != nil {
 		return 0, false, err
 	}
@@ -309,7 +345,7 @@ func (o *orchestrator) awaitBatchChoice(ctx context.Context, q checkedQueue, lin
 	defer cancel()
 	var closed promptstate.TurnClose
 	if turn == "" {
-		if turn, err = o.askLead(ctx, q, lead.ws, brief, line, false); err != nil {
+		if turn, err = o.askLead(ctx, q, lead.ws, brief, offer, false); err != nil {
 			return 0, false, err
 		}
 		cancel()
@@ -349,14 +385,14 @@ func (o *orchestrator) awaitTurns(ctx context.Context, ws ids.WorkspaceID) (bool
 	return len(open) > 0, nil
 }
 
-// askLead submits BRIEF to lead WS as a request for a batch out of LINE, recorded
+// askLead submits BRIEF to lead WS as a request to place the merges of OFFER, recorded
 // before it is submitted. REMINDED marks the second asking.
-func (o *orchestrator) askLead(ctx context.Context, q checkedQueue, ws ids.WorkspaceID, brief string, line waitingLine, reminded bool) (ids.TurnID, error) {
+func (o *orchestrator) askLead(ctx context.Context, q checkedQueue, ws ids.WorkspaceID, brief string, offer batchOffer, reminded bool) (ids.TurnID, error) {
 	turn, _, _, err := o.submitMarkedTurn(ctx, ws, brief, conversationv1.PromptOrigin_PROMPT_ORIGIN_DEPLOY_MEDIATION, func(turn ids.TurnID) (bool, error) {
 		_, err := o.updateBatching(ctx, q.key, func(m *mergestate.QueueBatching) error {
-			m.Request = &mergestate.BatchRequest{Turn: turn, AskedAt: o.deps.Now(), Reminded: reminded}
-			m.Told = line.told()
-			m.Prune(func(ws ids.WorkspaceID) bool { return line.standing[ws] })
+			m.Request = &mergestate.BatchRequest{Turn: turn, AskedAt: o.deps.Now(), Reminded: reminded, Offered: offer.open}
+			m.Told = offer.offered.told()
+			m.Prune(func(ws ids.WorkspaceID) bool { return offer.line.standing[ws] })
 			return nil
 		})
 		return err == nil, err
@@ -364,8 +400,9 @@ func (o *orchestrator) askLead(ctx context.Context, q checkedQueue, ws ids.Works
 	if err != nil {
 		return "", fmt.Errorf("merge: asking the merge queue lead for a batch: %w", err)
 	}
-	o.deps.Log.Global().Info(opBatching, "asked the merge queue lead for the next batch", dlog.Context{
-		"repo": string(q.key), "lead": string(ws), "turn": string(turn), "waiting": len(line.merges), "reminded": reminded})
+	o.deps.Log.Global().Info(opBatching, "asked the merge queue lead where the waiting merges go", dlog.Context{
+		"repo": string(q.key), "lead": string(ws), "turn": string(turn), "waiting": len(offer.line.merges), "offered": offer.said(),
+		"batches": calledBatches(offer.standing), "new_batch_allowed": offer.another, "reminded": reminded})
 	return turn, nil
 }
 
@@ -384,17 +421,32 @@ func (o *orchestrator) forgetTold(ctx context.Context, repo mergestate.RepoKey, 
 	}
 }
 
-// remindOfBatch asks the lead a second time.
-func (o *orchestrator) remindOfBatch(ctx context.Context, q checkedQueue, line waitingLine, fields dlog.Context) error {
+// askAnew asks the lead about OFFER, which is not what it was asked about before. The
+// standing request is replaced, never withdrawn, so an answer on its way is taken.
+func (o *orchestrator) askAnew(ctx context.Context, q checkedQueue, mode mergestate.QueueBatching, offer batchOffer, fields dlog.Context) error {
 	lead, err := o.readyLead(ctx, deployRole, q, fields)
 	if err != nil {
 		return err
 	}
-	brief, err := o.deps.Briefs(BriefBatchChooseAgain, map[string]string{"waiting": strings.Join(line.listed(), ", ")})
+	brief, err := o.batchBrief(ctx, offer, mode)
 	if err != nil {
 		return err
 	}
-	_, err = o.askLead(ctx, q, lead.ws, brief, line, true)
+	_, err = o.askLead(ctx, q, lead.ws, brief, offer, false)
+	return err
+}
+
+// remindOfBatch asks the lead a second time.
+func (o *orchestrator) remindOfBatch(ctx context.Context, q checkedQueue, offer batchOffer, fields dlog.Context) error {
+	lead, err := o.readyLead(ctx, deployRole, q, fields)
+	if err != nil {
+		return err
+	}
+	brief, err := o.deps.Briefs(BriefBatchChooseAgain, map[string]string{"places": strings.Join(offer.briefed(), "\n")})
+	if err != nil {
+		return err
+	}
+	_, err = o.askLead(ctx, q, lead.ws, brief, offer, true)
 	return err
 }
 
@@ -427,6 +479,12 @@ func (m waitingMerge) member() mergestate.BatchMember {
 	return out
 }
 
+// heldMerge is a merge a batch cannot take, and why.
+type heldMerge struct {
+	waitingMerge
+	why string
+}
+
 // waitingLine is a queue's line as a batch is chosen from it.
 type waitingLine struct {
 	// merges are the merges a batch may take, front first.
@@ -436,9 +494,9 @@ type waitingLine struct {
 	ending []ids.WorkspaceID
 	// coming are the merges in line a handover is still bringing to this daemon.
 	coming []ids.WorkspaceID
-	// held are the merges placed behind one no batch chosen now can put ahead of
-	// them: it runs in a batch already, or cannot be taken itself.
-	held []waitingMerge
+	// held are the merges the batch cannot take: one placed behind another that it
+	// cannot put ahead of it, and one that lands elsewhere.
+	held []heldMerge
 	// passed names the merges in line, in no batch, that none can take now: one
 	// parked or behind a failed one, one of a workspace not free here, and the held.
 	passed []string
@@ -492,10 +550,27 @@ func (l waitingLine) told() []mergestate.BatchTold {
 	return out
 }
 
+// batchedInto is L as the merges of INTO are chosen from it, nil for a new batch.
+func (l waitingLine) batchedInto(into *mergestate.QueueBatch) waitingLine {
+	l.merges, l.held, l.passed = slices.Clone(l.merges), slices.Clone(l.held), slices.Clone(l.passed)
+	l.holdBack(into)
+	return l
+}
+
 // holdBack moves out of the merges a batch may take each one placed behind a merge
-// that is neither among them nor in the batch INTO, nil for a new batch: whatever
-// was chosen, it would be refused (chooseFrom).
+// that is neither among them nor in the batch INTO, nil for a new batch, and each one
+// that lands where INTO does not: whatever was chosen, it would be refused (chooseFrom).
 func (l *waitingLine) holdBack(into *mergestate.QueueBatch) {
+	if into != nil {
+		l.merges = slices.DeleteFunc(l.merges, func(m waitingMerge) bool {
+			if m.target == "" {
+				return false
+			}
+			l.held = append(l.held, heldMerge{m, "it does not land on the main branch, so it is a batch of its own"})
+			l.passed = append(l.passed, fmt.Sprintf("%s (lands in %s, so it is a batch of its own)", m.name, m.target))
+			return true
+		})
+	}
 	for {
 		takable := map[ids.WorkspaceID]bool{}
 		for _, m := range l.merges {
@@ -504,7 +579,7 @@ func (l *waitingLine) holdBack(into *mergestate.QueueBatch) {
 		var kept []waitingMerge
 		for _, m := range l.merges {
 			if ahead := m.entry.WaitsOn; m.entry.HeldBehind() && !takable[ahead] && (into == nil || !into.Has(ahead)) {
-				l.held = append(l.held, m)
+				l.held = append(l.held, heldMerge{m, fmt.Sprintf("it lands only after %s, which this batch cannot land ahead of it", m.entry.WaitsOnName)})
 				l.passed = append(l.passed, fmt.Sprintf("%s (lands only after %s)", m.name, m.entry.WaitsOnName))
 				continue
 			}
@@ -518,10 +593,9 @@ func (l *waitingLine) holdBack(into *mergestate.QueueBatch) {
 	}
 }
 
-// waitingLine reads Q's line, and which of its merges a batch of MODE may take,
-// INTO or a new one for nil: every one that waits, that no batch holds, and that is
-// placed behind none the batch could not land first.
-func (o *orchestrator) waitingLine(ctx context.Context, q checkedQueue, mode mergestate.QueueBatching, into *mergestate.QueueBatch) (waitingLine, error) {
+// waitingLine reads Q's line, and the merges of it that wait and that no batch of MODE
+// holds. Which of them one batch may take is batchedInto's to say.
+func (o *orchestrator) waitingLine(ctx context.Context, q checkedQueue, mode mergestate.QueueBatching) (waitingLine, error) {
 	stored, err := o.deps.DB.MergeQueue(ctx, q.key)
 	if err != nil {
 		return waitingLine{}, err
@@ -566,7 +640,6 @@ func (o *orchestrator) waitingLine(ctx context.Context, q checkedQueue, mode mer
 		}
 		out.merges = append(out.merges, m)
 	}
-	out.holdBack(into)
 	return out, nil
 }
 
@@ -685,29 +758,29 @@ func (o *orchestrator) ownRange(ctx context.Context, dir, tip, head string, base
 	return tip + "..." + head, nil
 }
 
-// batchBrief composes the request for a batch out of LINE: what joined the line
-// since MODE's lead was last told, with what each merge does, what left it, and
-// the names of everything that still waits. A lead told nothing yet, or whose
-// conversation was compacted since, is told every merge as new.
-func (o *orchestrator) batchBrief(ctx context.Context, q checkedQueue, line waitingLine, mode mergestate.QueueBatching) (string, error) {
+// batchBrief composes the request to place the merges of OFFER: where each may go, what
+// joined the line since MODE's lead was last told, with what each merge does, what
+// left it, and the names of everything that still waits. A lead told nothing yet, or
+// whose conversation was compacted since, is told every merge as new.
+func (o *orchestrator) batchBrief(ctx context.Context, offer batchOffer, mode mergestate.QueueBatching) (string, error) {
 	told := map[ids.WorkspaceID]bool{}
 	for _, t := range mode.Told {
 		told[t.Workspace] = true
 	}
 	var fresh, still, gone []string
-	for _, m := range line.merges {
+	for _, m := range offer.offered.merges {
 		if told[m.entry.Workspace] {
 			still = append(still, m.listed())
 			continue
 		}
-		said, err := o.describeMerge(ctx, m, line)
+		said, err := o.describeMerge(ctx, m, offer.offered)
 		if err != nil {
 			return "", err
 		}
 		fresh = append(fresh, said)
 	}
 	for _, t := range mode.Told {
-		if !line.standing[t.Workspace] {
+		if !offer.line.standing[t.Workspace] {
 			gone = append(gone, t.Name)
 		}
 	}
@@ -715,18 +788,54 @@ func (o *orchestrator) batchBrief(ctx context.Context, q checkedQueue, line wait
 	if e := mode.Ended; e != nil {
 		ended = fmt.Sprintf("%s: %s", strings.Join(e.Names, ", "), e.Why)
 	}
-	return o.deps.Briefs(BriefBatchChoose, map[string]string{
+	values := map[string]string{
 		"ended":   ended,
 		"new":     cmp.Or(strings.Join(fresh, "\n"), "None."),
 		"left":    cmp.Or(strings.Join(gone, ", "), "None."),
 		"waiting": cmp.Or(strings.Join(still, ", "), "None."),
-		"passed":  cmp.Or(strings.Join(line.passed, ", "), "None."),
-		"must":    cmp.Or(strings.Join(o.mustTake(line, mode), "\n"), "- Nothing is required: take what lands best together."),
-	})
+		"passed":  cmp.Or(strings.Join(offer.offered.passed, ", "), "None."),
+		"must":    cmp.Or(strings.Join(mustTake(offer.apart, mode), "\n"), "- Nothing is required: take what lands best together."),
+	}
+	if len(offer.joins) == 0 {
+		return o.deps.Briefs(BriefBatchChoose, values)
+	}
+	var must []string
+	for _, j := range offer.joins {
+		for _, line := range mustTake(j.line, mode) {
+			must = append(must, fmt.Sprintf("%s (batch `%s`)", line, j.batch.Name))
+		}
+	}
+	if offer.another {
+		for _, line := range mustTake(offer.apart, mode) {
+			must = append(must, line+" (a new batch)")
+		}
+	}
+	values["must"] = cmp.Or(strings.Join(must, "\n"), "- Nothing is required.")
+	values["places"] = strings.Join(offer.briefed(), "\n")
+	return o.deps.Briefs(BriefBatchAdd, values)
 }
 
-// mustTake says what the next batch out of LINE has to hold, a line for each.
-func (o *orchestrator) mustTake(line waitingLine, mode mergestate.QueueBatching) []string {
+// briefed is where the merges of F can go as a brief says it, a line for each place
+// with the command that answers it.
+func (f batchOffer) briefed() []string {
+	var out []string
+	for _, j := range f.joins {
+		name := ""
+		if j.batch.Mediator == "" {
+			name = " -name <batch-name>"
+		}
+		out = append(out, fmt.Sprintf("- Batch `%s` waits with %s, and has room for %d more. It can take %s: `zettel merge-queue batch -add NAME ... -to %s%s -why \"<why they land with it>\"`",
+			j.batch.Name, strings.Join(batchNames(j.batch), ", "), j.room, strings.Join(j.line.listed(), ", "), j.batch.Name, name))
+	}
+	if f.another && len(f.apart.merges) > 0 {
+		out = append(out, fmt.Sprintf("- A new batch can take %s: `zettel merge-queue batch NAME NAME ... -name <batch-name> -why \"<why these land together>\"`, without `-name` for one merge alone.",
+			strings.Join(f.apart.listed(), ", ")))
+	}
+	return out
+}
+
+// mustTake says what a batch or an addition out of LINE has to take, a line for each.
+func mustTake(line waitingLine, mode mergestate.QueueBatching) []string {
 	var out []string
 	var front []string
 	for _, m := range line.merges {
@@ -841,27 +950,26 @@ func sharedWith(m waitingMerge, line []waitingMerge) string {
 
 // ChooseBatch implements Orchestrator.
 //
-// THE BATCH'S MEDIATOR IS MADE BEFORE THE BATCH IS RECORDED (makeMediator), so no
-// batch stands without one, and is taken back when the batch is not taken after all.
+// A BATCH OF ONE HAS NO MEDIATOR and goes by its merge's name; NAME is then empty.
+//
+// ANY OTHER'S MEDIATOR IS MADE BEFORE THE BATCH IS RECORDED (makeMediator), so no
+// batch of several stands without one, and is taken back when the batch is not taken
+// after all.
 func (o *orchestrator) ChooseBatch(ctx context.Context, ws ids.WorkspaceID, names []string, name, why string) error {
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "merges": strings.Join(names, ","), "name": name, "why": why}
 	return o.asBatchLead(ws, false, fields, func(ctx context.Context, q checkedQueue) error {
 		defer o.mediatorLocks.Lock(q.key)()
-		mode, err := o.deps.DB.QueueBatchingOf(ctx, q.key)
+		mode, view, offer, err := o.offerNow(ctx, q)
 		if err != nil {
 			return err
 		}
 		if !mode.Enabled || mode.Request == nil {
 			return refuseBatch(ws, BatchRefusal{NotAsked: true})
 		}
-		line, err := o.waitingLine(ctx, q, mode, nil)
-		if err != nil {
-			return err
+		if refused := offer.refusesNew(names); refused != nil {
+			return refuseBatch(ws, *refused)
 		}
-		if !batchesShort(mode, line.entries) {
-			return refuseBatch(ws, BatchRefusal{NotAsked: true})
-		}
-		chosen, wrong := chooseFrom(line, mode, nil, names)
+		chosen, wrong := chooseFrom(offer.apart, mode, nil, names)
 		if len(wrong) > 0 {
 			return refuseBatch(ws, BatchRefusal{Merges: wrong})
 		}
@@ -869,26 +977,33 @@ func (o *orchestrator) ChooseBatch(ctx context.Context, ws ids.WorkspaceID, name
 		for _, m := range chosen {
 			members = append(members, m.member())
 		}
-		mediator, err := o.makeMediator(ctx, q, ws, name, fields)
-		if err != nil {
-			return err
+		batch := mergestate.QueueBatch{Members: members, Why: why, Name: chosen[0].name, Target: chosen[0].target}
+		if len(chosen) > 1 {
+			if batch.Mediator, err = o.makeMediator(ctx, q, ws, name, fields); err != nil {
+				return err
+			}
+			batch.Name = name
 		}
 		_, err = o.updateBatching(ctx, q.key, func(m *mergestate.QueueBatching) error {
 			// THE QUEUE MAY WANT NONE ANY MORE since the read above.
-			if !m.Enabled || m.Request == nil || !batchesShort(*m, line.entries) {
+			if !m.Enabled || m.Request == nil {
 				return refuseBatch(ws, BatchRefusal{NotAsked: true})
 			}
-			m.Request, m.Ended, m.Making = nil, nil, nil
-			m.Mediators = append(m.Mediators, mediator)
-			batch := mergestate.QueueBatch{Members: members, Why: why, Mediator: mediator, Name: name, ChosenAt: o.deps.Now(), Target: chosen[0].target}
-			if first, found := line.firstAlone(); found && !batch.Has(first.entry.Workspace) {
-				if m.PassedOver == nil {
-					m.PassedOver = map[ids.WorkspaceID]int{}
+			if refused := view.offerOf(*m, offer.line).refusesNew(names); refused != nil {
+				return refuseBatch(ws, *refused)
+			}
+			batch.ChosenAt = o.deps.Now()
+			answered(m, chosen, freshPlace)
+			m.HoldMediator(batch.Mediator)
+			passOver(m, offer.apart, chosen)
+			// WHAT IT LEFT OUT IS NOT ASKED ABOUT AGAIN as merges to add to it.
+			for _, left := range offer.apart.merges {
+				if !batch.Has(left.entry.Workspace) {
+					leaveOutOf(m, left.entry.Workspace, joinPlace+placeOf(batch))
 				}
-				m.PassedOver[first.entry.Workspace]++
 			}
 			// IT GOES BEHIND WHAT STANDS READY, and takes the head when nothing does.
-			if m.Batch == nil && len(waitingBatches(*m, line.entries)) == 0 {
+			if m.Batch == nil && len(waitingBatches(*m, offer.line.entries)) == 0 {
 				m.Batch = &batch
 			} else {
 				m.Repairing = append(m.Repairing, batch)
@@ -896,9 +1011,9 @@ func (o *orchestrator) ChooseBatch(ctx context.Context, ws ids.WorkspaceID, name
 			return nil
 		})
 		if err != nil {
-			return errors.Join(err, o.undoMediator(ctx, q.key, mediator, fields))
+			return errors.Join(err, o.undoMediator(ctx, q.key, batch.Mediator, fields))
 		}
-		o.deps.Log.Global().Info(opBatching, "the merge queue lead chose the next batch", withField(withField(fields, "repo", string(q.key)), "mediator", string(mediator)))
+		o.deps.Log.Global().Info(opBatching, "the merge queue lead chose the next batch", withField(withField(fields, "repo", string(q.key)), "mediator", string(batch.Mediator)))
 		o.kick(q.key)
 		return nil
 	})
@@ -906,9 +1021,9 @@ func (o *orchestrator) ChooseBatch(ctx context.Context, ws ids.WorkspaceID, name
 
 // chooseFrom answers the merges of LINE that NAMES chooses, in its order, or
 // every one it got WRONG: a name no merge a batch may take has, one given twice,
-// one put ahead of the merge it lands after, and one left out that MODE or the
-// line requires. They are chosen for a new batch, or to go behind those of the
-// batch INTO, which owes nothing to a merge passed over.
+// one put ahead of the merge it lands after, one the batch has no room for, and one
+// left out that MODE or the line requires. They are chosen for a new batch, or to go
+// behind those of the batch INTO.
 func chooseFrom(line waitingLine, mode mergestate.QueueBatching, into *mergestate.QueueBatch, names []string) (chosen []waitingMerge, wrong []RefusedBatchMerge) {
 	at := map[string]waitingMerge{}
 	for _, m := range line.merges {
@@ -918,7 +1033,9 @@ func chooseFrom(line waitingLine, mode mergestate.QueueBatching, into *mergestat
 		return nil, []RefusedBatchMerge{{Why: "a batch has at least one merge"}}
 	}
 	taken := map[ids.WorkspaceID]bool{}
+	room := maxBatchMerges
 	if into != nil {
+		room = batchView{entries: line.entries}.roomIn(*into)
 		for _, member := range into.Members {
 			taken[member.Workspace] = true
 		}
@@ -926,10 +1043,10 @@ func chooseFrom(line waitingLine, mode mergestate.QueueBatching, into *mergestat
 	ordinary := ""
 	for _, name := range names {
 		m, found := at[name]
-		held := slices.IndexFunc(line.held, func(h waitingMerge) bool { return h.name == name })
+		held := slices.IndexFunc(line.held, func(h heldMerge) bool { return h.name == name })
 		switch {
 		case held >= 0:
-			wrong = append(wrong, RefusedBatchMerge{Name: name, Why: fmt.Sprintf("it lands only after %s, which this batch cannot land ahead of it", line.held[held].entry.WaitsOnName)})
+			wrong = append(wrong, RefusedBatchMerge{Name: name, Why: line.held[held].why})
 			continue
 		case !found:
 			wrong = append(wrong, RefusedBatchMerge{Name: name, Why: "no merge a batch can take waits under this name", Closest: closestNames(name, line.names())})
@@ -946,7 +1063,9 @@ func chooseFrom(line waitingLine, mode mergestate.QueueBatching, into *mergestat
 			ordinary = name
 		}
 		taken[m.entry.Workspace] = true
-		chosen = append(chosen, m)
+		if chosen = append(chosen, m); len(chosen) > room {
+			wrong = append(wrong, RefusedBatchMerge{Name: name, Why: fmt.Sprintf("a batch holds at most %d merges, and there is room for %d more", maxBatchMerges, room)})
+		}
 	}
 	if ordinary != "" {
 		for _, m := range line.merges {
@@ -955,7 +1074,7 @@ func chooseFrom(line waitingLine, mode mergestate.QueueBatching, into *mergestat
 			}
 		}
 	}
-	if first, found := line.firstAlone(); into == nil && found && !taken[first.entry.Workspace] && mode.PassedOver[first.entry.Workspace] >= batchPassOverLimit {
+	if first, found := line.firstAlone(); found && !taken[first.entry.Workspace] && mode.PassedOver[first.entry.Workspace] >= batchPassOverLimit {
 		wrong = append(wrong, RefusedBatchMerge{Name: first.name, Why: fmt.Sprintf("it was passed over at the front of the line %d times, so this batch must take it", mode.PassedOver[first.entry.Workspace])})
 	}
 	return chosen, wrong
@@ -963,29 +1082,43 @@ func chooseFrom(line waitingLine, mode mergestate.QueueBatching, into *mergestat
 
 // AddToBatch implements Orchestrator.
 //
-// ONLY A BATCH WHOSE TESTS NEVER BEGAN takes more merges, at the head or behind it:
-// what it has brought in stands, and no test run is thrown away for them.
-func (o *orchestrator) AddToBatch(ctx context.Context, ws ids.WorkspaceID, batch string, names []string, why string) error {
-	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "batch": batch, "merges": strings.Join(names, ","), "why": why}
+// ONLY A BATCH THAT WAITS takes more merges (batchView.closed). They are rebased at
+// once behind the ones it holds, which stand as they are (batchahead.go).
+//
+// THE MERGE THAT MAKES IT A BATCH OF SEVERAL MAKES ITS MEDIATOR, which NAME names, as a
+// choice of several does (ChooseBatch): the two succeed or fail together. NAME is
+// empty for a batch that has its mediator.
+func (o *orchestrator) AddToBatch(ctx context.Context, ws ids.WorkspaceID, batch string, names []string, name, why string) error {
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "batch": batch, "merges": strings.Join(names, ","), "name": name, "why": why}
 	return o.asBatchLead(ws, false, fields, func(ctx context.Context, q checkedQueue) error {
-		mode, err := o.deps.DB.QueueBatchingOf(ctx, q.key)
+		defer o.mediatorLocks.Lock(q.key)()
+		mode, view, offer, err := o.offerNow(ctx, q)
 		if err != nil {
 			return err
 		}
-		if closed := closedToMerges(mode, batch); closed != "" {
+		if closed := view.closedToMerges(mode, batch); closed != "" {
 			return refuseBatch(ws, BatchRefusal{Closed: closed})
 		}
-		line, err := o.waitingLine(ctx, q, mode, batchNamed(&mode, batch))
-		if err != nil {
-			return err
-		}
-		chosen, wrong := chooseFrom(line, mode, batchNamed(&mode, batch), names)
+		into := *batchNamed(&mode, batch)
+		line := offer.line.batchedInto(&into)
+		chosen, wrong := chooseFrom(line, mode, &into, names)
 		if len(wrong) > 0 {
 			return refuseBatch(ws, BatchRefusal{Merges: wrong})
 		}
+		made := ids.WorkspaceID("")
+		switch {
+		case into.Mediator != "" && name != "":
+			return refuseBatch(ws, BatchRefusal{Name: fmt.Sprintf("batch %s has its mediator already, so no name goes with merges added to it", batch)})
+		case into.Mediator == "" && name == "":
+			return refuseBatch(ws, BatchRefusal{Name: fmt.Sprintf("batch %s has no mediator, and gets one with the merges added to it: name it", batch)})
+		case into.Mediator == "":
+			if made, err = o.makeMediator(ctx, q, ws, name, fields); err != nil {
+				return err
+			}
+		}
 		_, err = o.updateBatching(ctx, q.key, func(m *mergestate.QueueBatching) error {
-			// ITS TESTS MAY HAVE BEGUN since the read above.
-			if closed := closedToMerges(*m, batch); closed != "" {
+			// IT MAY HAVE GONE TO WORK since the read above.
+			if closed := view.closedToMerges(*m, batch); closed != "" {
 				return refuseBatch(ws, BatchRefusal{Closed: closed})
 			}
 			into := batchNamed(m, batch)
@@ -994,40 +1127,21 @@ func (o *orchestrator) AddToBatch(ctx context.Context, ws ids.WorkspaceID, batch
 					into.Members = append(into.Members, merge.member())
 				}
 			}
+			if made != "" {
+				into.Mediator, into.Name = made, name
+				m.HoldMediator(made)
+			}
+			answered(m, chosen, joinPlace)
+			passOver(m, line, chosen)
 			return nil
 		})
 		if err != nil {
-			return err
+			return errors.Join(err, o.undoMediator(ctx, q.key, made, fields))
 		}
-		o.deps.Log.Global().Info(opBatching, "the merge queue lead added merges to a batch", withField(fields, "repo", string(q.key)))
+		o.deps.Log.Global().Info(opBatching, "the merge queue lead added merges to a batch", withField(withField(fields, "repo", string(q.key)), "mediator_made", string(made)))
 		o.kick(q.key)
 		return nil
 	})
-}
-
-// closedToMerges says why the batch called NAME takes no more merges in MODE, empty
-// when it does.
-func closedToMerges(mode mergestate.QueueBatching, name string) string {
-	if !mode.Enabled || mode.Batch == nil && len(mode.Repairing) == 0 {
-		return "the queue has no batch"
-	}
-	batch := batchNamed(&mode, name)
-	switch {
-	case batch == nil:
-		var names []string
-		if mode.Batch != nil {
-			names = append(names, cmp.Or(mode.Batch.Name, "one without a name"))
-		}
-		for _, b := range mode.Repairing {
-			names = append(names, cmp.Or(b.Name, "one without a name"))
-		}
-		return "no batch of the queue has this name; its batches are " + strings.Join(names, ", ")
-	case batch.Target != "":
-		return "it does not land on the main branch, so it is a batch of its own"
-	case batch.Tested || batch.Repaired:
-		return "its tests have begun"
-	}
-	return ""
 }
 
 // asBatchLead runs ACT for lead WS on its queue, in the deploy checks' lifetime:

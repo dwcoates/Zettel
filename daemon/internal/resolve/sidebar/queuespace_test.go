@@ -158,7 +158,9 @@ func TestAMergeInABatchDrawsTheBatchsStep(t *testing.T) {
 		{name: "with the lead for a conflict", step: sidebar.BatchRunning, at: footer.StepConflictResolution, want: "awaiting repair:resolving conflicts"},
 		{name: "with the lead for its tests at the head", step: sidebar.BatchRunning, at: footer.StepFixing, want: "awaiting repair:fixing tests"},
 		{name: "with the lead for its tests while another runs", step: sidebar.BatchFixingTests, want: "awaiting repair:fixing tests"},
-		{name: "waiting for the lead to fix its tests", step: sidebar.BatchWaiting, want: "awaiting repair:waiting"},
+		{name: "waiting", step: sidebar.BatchWaiting, want: "awaiting repair:waiting"},
+		{name: "rebased behind the head", step: sidebar.BatchRebasing, want: "awaiting repair:rebasing"},
+		{name: "its conflict resolved behind the head", step: sidebar.BatchResolvingConflicts, want: "awaiting repair:resolving conflicts"},
 		{name: "landed, waiting its turn to conclude", step: sidebar.BatchLanded, want: "waiting:1"},
 	}
 	for _, tt := range tests {
@@ -249,6 +251,35 @@ func TestABatchIsItsMediatorsRowOverItsMerges(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestABatchOfOneIsAnOrdinaryRowUntilAnotherMergeJoinsIt(t *testing.T) {
+	// Arrange
+	r, _ := newResolver(t)
+	r.SetRegistry(newQueueFixture().reg)
+
+	// Act
+	r.SetMergeQueue(theRepo, sidebar.MergeQueue{Line: []sidebar.QueueEntry{{Workspace: "w-wait-1", Batch: sidebar.BatchWaiting}, {Workspace: "w-wait-2"}}})
+
+	// Assert
+	if got := childrenOf(t, r, workspacestatetest.MergeQueueLeadID(repo.ID)); !equal(got, []string{"w-fix", "w-wait-1", "w-wait-2"}) {
+		t.Errorf("the queue draws %v, want the batch as its merge's own row", got)
+	}
+	if got := childrenOf(t, r, "w-wait-1"); len(got) != 0 {
+		t.Errorf("beneath the batch of one = %v, want nothing", got)
+	}
+	if got := standingName(openRowOf(t, latest(t, r), "w-wait-1").GetRow().GetQueue()); got != "awaiting repair:waiting" {
+		t.Errorf("the batch of one stands %s, want the batch's word", got)
+	}
+
+	// Act: its mediator is made as the second joins.
+	r.SetRegistry(mediatedFixture().reg)
+	r.SetMergeQueue(theRepo, sidebar.MergeQueue{Line: []sidebar.QueueEntry{mediated("w-wait-1", sidebar.BatchRebasing), mediated("w-wait-2", sidebar.BatchRebasing)}})
+
+	// Assert
+	if got := childrenOf(t, r, "w-mediator"); !equal(got, []string{"w-wait-1", "w-wait-2"}) {
+		t.Errorf("beneath the mediator = %v, want both merges", got)
 	}
 }
 

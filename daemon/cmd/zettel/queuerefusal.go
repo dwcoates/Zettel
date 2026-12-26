@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 
@@ -240,6 +241,16 @@ func describeBatchRefused(r *zettelv1.UpdateMergeQueueBatchRefused) (string, err
 		return "nothing was changed; the batch cannot have that -name: " + why.Name.GetWhy(), nil
 	case *zettelv1.UpdateMergeQueueBatchRefused_Closed:
 		return "nothing was changed; the batch takes no more merges: " + why.Closed.GetWhy(), nil
+	case *zettelv1.UpdateMergeQueueBatchRefused_BatchWaits:
+		w := why.BatchWaits
+		return fmt.Sprintf("nothing was changed; batch %s waits and has room for %d more, so no new batch is made of what it can take: add %s to it with `zettel merge-queue batch -add NAME ... -to %s -why ...`",
+			w.GetBatch(), w.GetRoom(), strings.Join(w.GetMerges(), ", "), w.GetBatch()), nil
+	case *zettelv1.UpdateMergeQueueBatchRefused_TooMany:
+		names := make([]string, 0, len(why.TooMany.GetBatches()))
+		for _, name := range why.TooMany.GetBatches() {
+			names = append(names, cmp.Or(name, "one without a name"))
+		}
+		return fmt.Sprintf("nothing was changed; the queue has %d batches, the most it may: %s. One of them lands or ends before another is made", len(names), strings.Join(names, ", ")), nil
 	case *zettelv1.UpdateMergeQueueBatchRefused_Merges:
 		lines := []string{"nothing was changed; correct these merges and send the whole command again:"}
 		for _, m := range why.Merges.GetRefused() {

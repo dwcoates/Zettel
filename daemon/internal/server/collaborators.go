@@ -535,9 +535,9 @@ type MergeQueue interface {
 	SetBatching(ctx context.Context, scope mergeapi.RepositoryScope, on bool) error
 	// ChooseBatch is merge queue lead WS's choice of the next batch it was asked
 	// for: the merges NAMES, in landing order, because WHY, repaired by a
-	// mediator made for them as NAME (batchround.go).
+	// mediator made for them as NAME, empty for one merge alone (batchround.go).
 	ChooseBatch(ctx context.Context, ws ids.WorkspaceID, names []string, name, why string) error
-	AddToBatch(ctx context.Context, ws ids.WorkspaceID, batch string, names []string, why string) error
+	AddToBatch(ctx context.Context, ws ids.WorkspaceID, batch string, names []string, name, why string) error
 	DropFromBatch(ctx context.Context, ws ids.WorkspaceID, merge, why string) error
 	// HoldDeploys holds the deploy stage of the repository SCOPE names, durably:
 	// its deploys keep running their pre- and post-deploy stages and skip their

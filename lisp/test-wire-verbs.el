@@ -3826,7 +3826,7 @@ at."
   (should (equal (sort (zettel-workspace-test--generated-oneof-arms
                         "zettel/v1/endpoint_update_merge_queue.pb.go" "UpdateMergeQueueBatchRefused")
                        #'string<)
-                 '("closed" "merges" "name" "notAsked"))))
+                 '("batchWaits" "closed" "merges" "name" "notAsked" "tooMany"))))
 
 (ert-deftest zettel-workspace-test-wire-verbs-merge-queue-error-batch-refused-name ()
   "A batch refused for its mediator's name decodes why."
@@ -3841,6 +3841,24 @@ at."
     (should (equal (zettel-workspace-wire-decode-update-merge-queue-error
                     (zettel-workspace-test-wire-verbs--parse "{\"batchRefused\":{\"closed\":{\"why\":\"begun\"}}}"))
                    '(:cause (:arm :batch-refused :value (:cause (:arm :closed :value (:why "begun")))))))))
+
+(ert-deftest zettel-workspace-test-wire-verbs-merge-queue-error-batch-refused-batch-waits ()
+  "A new batch refused for one that waits decodes that batch, the merges and its room."
+  (zettel-workspace-test-wire-verbs--with-common
+    (should (equal (zettel-workspace-wire-decode-update-merge-queue-error
+                    (zettel-workspace-test-wire-verbs--parse
+                     "{\"batchRefused\":{\"batchWaits\":{\"batch\":\"fixes\",\"merges\":[\"a\"],\"room\":3}}}"))
+                   '(:cause (:arm :batch-refused
+                             :value (:cause (:arm :batch-waits :value (:batch "fixes" :merges ("a") :room 3)))))))))
+
+(ert-deftest zettel-workspace-test-wire-verbs-merge-queue-error-batch-refused-too-many ()
+  "A new batch refused because the most stand decodes their names."
+  (zettel-workspace-test-wire-verbs--with-common
+    (should (equal (zettel-workspace-wire-decode-update-merge-queue-error
+                    (zettel-workspace-test-wire-verbs--parse
+                     "{\"batchRefused\":{\"tooMany\":{\"batches\":[\"a\",\"b\",\"c\"]}}}"))
+                   '(:cause (:arm :batch-refused
+                             :value (:cause (:arm :too-many :value (:batches ("a" "b" "c"))))))))))
 
 (ert-deftest zettel-workspace-test-wire-verbs-merge-queue-error-batch-refused-merges ()
   "A batch refused for its merges decodes each with its reason and closest names."

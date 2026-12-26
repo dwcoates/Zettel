@@ -2392,8 +2392,8 @@ func (f *fakeMerge) ChooseBatch(_ context.Context, ws ids.WorkspaceID, names []s
 	return f.batchErr
 }
 
-func (f *fakeMerge) AddToBatch(_ context.Context, ws ids.WorkspaceID, batch string, names []string, why string) error {
-	f.batchCalls = append(f.batchCalls, fmt.Sprintf("add %s %s %v %s", ws, batch, names, why))
+func (f *fakeMerge) AddToBatch(_ context.Context, ws ids.WorkspaceID, batch string, names []string, name, why string) error {
+	f.batchCalls = append(f.batchCalls, fmt.Sprintf("add %s %s %v %s %s", ws, batch, names, name, why))
 	return f.batchErr
 }
 

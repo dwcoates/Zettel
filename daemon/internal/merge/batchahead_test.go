@@ -42,10 +42,7 @@ func (b *batched) batchOf(t *testing.T, ws ids.WorkspaceID) *mergestate.QueueBat
 // stand has the batches of MODE stand, of merges as they wait in line.
 func (b *batched) stand(t *testing.T, mode mergestate.QueueBatching) {
 	t.Helper()
-	entries, err := b.h.db.MergeQueue(context.Background(), scopedKey(b.h))
-	if err != nil {
-		t.Fatal(err)
-	}
+	entries := b.entries(t)
 	placed := func(batch mergestate.QueueBatch) mergestate.QueueBatch {
 		batch.Members = slices.Clone(batch.Members)
 		for i, m := range batch.Members {
@@ -143,11 +140,11 @@ func TestEveryBatchGotReadyAheadLandsWithOneTestRunOfItsOwn(t *testing.T) {
 	}
 }
 
-func TestTheLeadIsAskedUntilTwoBatchesStandReady(t *testing.T) {
+func TestTheLeadIsAskedUntilThreeBatchesStand(t *testing.T) {
 	batch := func(name string) mergestate.QueueBatch {
 		return mergestate.QueueBatch{Name: name, Members: []mergestate.BatchMember{{Workspace: ids.WorkspaceID("ws-" + name), Name: name}}}
 	}
-	alpha, beta := batch("alpha"), batch("beta")
+	alpha, beta, gamma := batch("alpha"), batch("beta"), batch("gamma")
 	tests := []struct {
 		name   string
 		merges []string
@@ -156,9 +153,10 @@ func TestTheLeadIsAskedUntilTwoBatchesStandReady(t *testing.T) {
 		aside string
 		want  int
 	}{
-		{name: "one stands", merges: []string{"alpha", "beta", "gamma"}, mode: mergestate.QueueBatching{Batch: &alpha}, want: 1},
-		{name: "two stand", merges: []string{"alpha", "beta", "gamma"}, mode: mergestate.QueueBatching{Batch: &alpha, Repairing: []mergestate.QueueBatch{beta}}},
-		{name: "one of two is being fixed", merges: []string{"alpha", "beta", "gamma"}, mode: mergestate.QueueBatching{Batch: &alpha, Repairing: []mergestate.QueueBatch{beta}}, aside: "beta", want: 1},
+		{name: "one stands, and the merge left out of the next waits for that one", merges: []string{"alpha", "beta", "gamma"}, mode: mergestate.QueueBatching{Batch: &alpha}, want: 1},
+		{name: "two stand", merges: []string{"alpha", "beta", "gamma"}, mode: mergestate.QueueBatching{Batch: &alpha, Repairing: []mergestate.QueueBatch{beta}}, want: 1},
+		{name: "three stand", merges: []string{"alpha", "beta", "gamma", "delta"}, mode: mergestate.QueueBatching{Batch: &alpha, Repairing: []mergestate.QueueBatch{beta, gamma}}},
+		{name: "one of three is being fixed", merges: []string{"alpha", "beta", "gamma", "delta"}, mode: mergestate.QueueBatching{Batch: &alpha, Repairing: []mergestate.QueueBatch{beta, gamma}}, aside: "beta"},
 		{name: "one stands and nothing else waits", merges: []string{"alpha"}, mode: mergestate.QueueBatching{Batch: &alpha}},
 	}
 	for _, tt := range tests {
@@ -326,22 +324,47 @@ func TestAConflictCutBehindTheHeadIsGoneOnWith(t *testing.T) {
 	}
 }
 
-func TestAMergeIsAddedToTheBatchBehindTheHead(t *testing.T) {
-	// Arrange
-	b := batching(t, "alpha", "beta", "gamma")
-	b.chooses(t, "alpha", "beta")
+func TestAMergeAddedToAWaitingBatchIsRebasedAtOnceOntoItsLastMerge(t *testing.T) {
+	// Arrange: beta and gamma conflict, which is resolved once; so do gamma and delta.
+	b := batching(t, "alpha", "beta", "gamma", "delta")
+	b.git.conflict("gamma1", "beta1", "x.go")
+	b.git.conflict("delta1", "gamma1", "y.go")
+	b.chooses(t, "alpha", "beta gamma")
 	b.round()
 	b.ahead()
-	second := b.batchOf(t, "ws-beta").Name
+	before := *b.batchOf(t, "ws-beta")
+	var during BatchStage
+	b.acts[BriefConflictResolve] = []func(){func() {
+		queues, err := b.h.o.Status(context.Background(), nil)
+		if err != nil {
+			t.Errorf("Status: %v", err)
+			return
+		}
+		during = queues[0].Batching.Repairing[0].Stage
+	}}
 
 	// Act
-	err := b.h.o.AddToBatch(context.Background(), "ws-fixer", second, []string{"gamma"}, "same files")
+	err := b.add("batch-1", "delta", "")
 	b.ahead()
 
 	// Assert
-	got := b.batchOf(t, "ws-gamma")
-	if err != nil || got == nil || got.Name != second || got.Members[1].Head == "" {
-		t.Fatalf("AddToBatch = %v with batch %+v, want gamma behind beta, rebased", err, got)
+	got := b.batchOf(t, "ws-delta")
+	if err != nil || got == nil || len(got.Members) != 3 {
+		t.Fatalf("AddToBatch = %v with batch %+v, want delta behind gamma", err, got)
+	}
+	if got.Members[0] != before.Members[0] || got.Members[1].Base != before.Members[1].Base || got.Members[1].Head != before.Members[1].Head {
+		t.Fatalf("members %+v, want the two it held left as they were: %+v", got.Members, before.Members)
+	}
+	if got.Members[1].MergeCommit == "" || got.Members[2].Base != got.Members[1].MergeCommit || got.Members[2].Head == "" {
+		t.Fatalf("members %+v, want delta on gamma's merge commit", got.Members)
+	}
+	conflicts := conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_CONFLICT_REPAIR
+	if b.prompts("ws-gamma", conflicts) != 1 || b.prompts("ws-delta", conflicts) != 1 || during != BatchResolvingConflicts {
+		t.Fatalf("stage %d during delta's conflict, want gamma's resolved once and delta's by its own workspace, the batch active meanwhile", during)
+	}
+	queues, err := b.h.o.Status(context.Background(), nil)
+	if err != nil || queues[0].Batching.Repairing[0].Stage != BatchWaiting {
+		t.Fatalf("Status = (%+v, %v), want the batch waiting again", queues, err)
 	}
 }
 

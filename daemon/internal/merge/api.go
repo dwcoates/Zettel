@@ -152,14 +152,14 @@ type Orchestrator interface {
 	SetBatching(ctx context.Context, scope RepositoryScope, on bool) error
 	// ChooseBatch is merge queue lead WS's choice of the next batch it was asked
 	// for: the merges NAMES, in landing order, because WHY, repaired by a mediator
-	// made for them as NAME (batchround.go). AddToBatch puts more merges, NAMES,
-	// behind those of the BATCH at the head, by its name, while its tests have not
-	// begun. DropFromBatch takes one merge of a
-	// batch that is not landed off the queue, because WHY, for the lead or for the
-	// batch's mediator (batchrun.go). Each is refused ArmNotMergeQueueLead or
-	// ArmBatchRefused.
+	// made for them as NAME, which is empty for one merge alone (batchround.go).
+	// AddToBatch puts more merges, NAMES, behind those of BATCH, by its name, which
+	// waits; NAME is the mediator made with them for a batch that has none, and empty
+	// for one that has. DropFromBatch takes one merge of a batch that is not landed
+	// off the queue, because WHY, for the lead or for the batch's mediator
+	// (batchrun.go). Each is refused ArmNotMergeQueueLead or ArmBatchRefused.
 	ChooseBatch(ctx context.Context, ws ids.WorkspaceID, names []string, name, why string) error
-	AddToBatch(ctx context.Context, ws ids.WorkspaceID, batch string, names []string, why string) error
+	AddToBatch(ctx context.Context, ws ids.WorkspaceID, batch string, names []string, name, why string) error
 	DropFromBatch(ctx context.Context, ws ids.WorkspaceID, merge, why string) error
 	// HoldDeploys holds the deploy stage of the repository SCOPE names,
 	// durably: its deploys keep running their pre- and

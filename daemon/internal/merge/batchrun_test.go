@@ -18,8 +18,8 @@ import (
 )
 
 // batched is a chain whose repository's queue lands its merges in batches: the
-// lead is "ws-fixer", each batch's mediator is "mediator-batch-N", N counting the
-// batches chosen, and each merge waiting is of workspace "ws-NAME" on branch
+// lead is "ws-fixer", the mediator of a batch of several is "mediator-batch-N", N
+// counting the mediators made, and each merge waiting is of workspace "ws-NAME" on branch
 // NAME, which carries patch "NAME1".
 type batched struct {
 	*chain
@@ -44,7 +44,8 @@ func batching(t *testing.T, names ...string) *batched {
 	h.git.tagsMerged = []string{"0.4.7"}
 	checksDeploys(h)
 	h.briefs[BriefBatchChoose] = []string{"new", "left", "waiting", "passed", "must", "ended"}
-	h.briefs[BriefBatchChooseAgain] = []string{"waiting"}
+	h.briefs[BriefBatchAdd] = []string{"places", "new", "left", "waiting", "passed", "must", "ended"}
+	h.briefs[BriefBatchChooseAgain] = []string{"places"}
 	h.briefs[BriefBatchRepair] = []string{"merge", "worktree_dir", "merges", "repair"}
 	withLead(t, h)
 	h.registerOther("ws-fixer", workspacestate.MergeQueueLeadName, "merge-queue")
@@ -65,7 +66,7 @@ func batching(t *testing.T, names ...string) *batched {
 	}
 	h.queue.fixing = func(sub promptapi.Submission) {
 		if !b.repairer(sub.WS) {
-			t.Errorf("%s was handed failing tests, want the batch's mediator alone", sub.WS)
+			t.Errorf("%s was handed failing tests, want the batch's own repairer alone", sub.WS)
 		}
 		b.git.commitOn(b.repairs, "fix")
 	}
@@ -92,10 +93,15 @@ func batching(t *testing.T, names ...string) *batched {
 	return b
 }
 
-// repairer reports whether WS repairs batches: their mediator, or, for a batch that has
-// none, the lead (leadRepairs).
+// repairer reports whether WS repairs batches: their mediator, the merge of a batch of
+// one, or, for several with no mediator, the lead (leadRepairs).
 func (b *batched) repairer(ws ids.WorkspaceID) bool {
-	return strings.HasPrefix(string(ws), "mediator-") || b.leadRepairs && ws == "ws-fixer"
+	if strings.HasPrefix(string(ws), "mediator-") || b.leadRepairs && ws == "ws-fixer" {
+		return true
+	}
+	mode, err := b.h.db.QueueBatchingOf(context.Background(), scopedKey(b.h))
+	batch := mode.BatchOf(ws)
+	return err == nil && batch != nil && batch.Mediator == "" && len(batch.Members) == 1
 }
 
 // waits puts the merge of a new workspace "ws-NAME" at the back of the line.
@@ -125,6 +131,16 @@ func (b *batched) entry(name string, change func(*mergestate.MergeQueueEntry)) {
 	}
 }
 
+// entries reads the queue's stored entries.
+func (b *batched) entries(t *testing.T) []mergestate.MergeQueueEntry {
+	t.Helper()
+	entries, err := b.h.db.MergeQueue(context.Background(), scopedKey(b.h))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return entries
+}
+
 // mode reads the queue's batching mode.
 func (b *batched) mode(t *testing.T) mergestate.QueueBatching {
 	t.Helper()
@@ -143,6 +159,14 @@ func (b *batched) setMode(t *testing.T, change func(*mergestate.QueueBatching)) 
 	}
 }
 
+// asked has a request to the lead stand, which it may answer.
+func (b *batched) asked(t *testing.T) {
+	t.Helper()
+	b.setMode(t, func(m *mergestate.QueueBatching) {
+		m.Request = &mergestate.BatchRequest{Turn: "t", AskedAt: b.h.clock()}
+	})
+}
+
 // chooses has the lead answer its next requests for a batch, each with one of
 // BATCHES, a batch's names separated by spaces.
 func (b *batched) chooses(t *testing.T, batches ...string) {
@@ -154,10 +178,24 @@ func (b *batched) chooses(t *testing.T, batches ...string) {
 
 func (b *batched) choose(t *testing.T, names string) func() {
 	return func() {
-		if err := b.h.o.ChooseBatch(context.Background(), "ws-fixer", strings.Fields(names), fmt.Sprintf("batch-%d", len(b.h.mediators.made)+1), "they belong together"); err != nil {
+		merges, name := strings.Fields(names), ""
+		if len(merges) > 1 {
+			name = b.nextMediator()
+		}
+		if err := b.h.o.ChooseBatch(context.Background(), "ws-fixer", merges, name, "they belong together"); err != nil {
 			t.Errorf("ChooseBatch %s: %v", names, err)
 		}
 	}
+}
+
+// nextMediator is the name of the next mediator made.
+func (b *batched) nextMediator() string {
+	return fmt.Sprintf("batch-%d", len(b.h.mediators.made)+1)
+}
+
+// add has the lead add the merges NAMES to BATCH, naming its mediator NAME.
+func (b *batched) add(batch, names, name string) error {
+	return b.h.o.AddToBatch(context.Background(), "ws-fixer", batch, strings.Fields(names), name, "they belong with it")
 }
 
 // round runs one round of the queue.
