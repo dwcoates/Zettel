@@ -71,6 +71,18 @@ func (v *verbs) SetOneShot(ctx context.Context, ws ids.WorkspaceID, asker *ids.W
 	if err != nil {
 		return "", err
 	}
+	directive, err := v.recordOneShot(ctx, log, rpc, record, asker, oneShot)
+	if err != nil {
+		return "", err
+	}
+	v.republishRegistry(ctx, log, opSetOneShot)
+	return directive, nil
+}
+
+// recordOneShot is SetOneShot up to the roster's publish, for the workspace
+// RECORD, which the caller read.
+func (v *verbs) recordOneShot(ctx context.Context, log dlog.Logger, rpc string, record workspacestate.Workspace, asker *ids.WorkspaceID, oneShot bool) (string, error) {
+	ws := record.ID
 	fields := dlog.Context{"one_shot": oneShot, "asker": optionalAsker(asker)}
 	if err := v.standingOpen(log, rpc, record); err != nil {
 		return "", err
@@ -96,7 +108,7 @@ func (v *verbs) SetOneShot(ctx context.Context, ws ids.WorkspaceID, asker *ids.W
 			return "", fmt.Errorf("set one-shot on %q: %w", ws, err)
 		}
 	}
-	err = v.deps.DB.SetOneShot(ctx, ws, oneShot)
+	err := v.deps.DB.SetOneShot(ctx, ws, oneShot)
 	if errors.Is(err, state.ErrNotFound) {
 		return "", refuse(log, rpc, ArmNoCreationJob, "the workspace was registered rather than created, so it records no creation to mark", false)
 	}
@@ -105,7 +117,6 @@ func (v *verbs) SetOneShot(ctx context.Context, ws ids.WorkspaceID, asker *ids.W
 		return "", fmt.Errorf("set one-shot on %q: %w", ws, err)
 	}
 	log.Info(opSetOneShot, "recorded the workspace's one-shot standing", fields)
-	v.republishRegistry(ctx, log, opSetOneShot)
 	return directive, nil
 }
 
@@ -113,9 +124,15 @@ func (v *verbs) SetOneShot(ctx context.Context, ws ids.WorkspaceID, asker *ids.W
 // workspace back, as BY says: the agent no longer finishes it unattended, so
 // no agent has to remember to unmark itself. A workspace that is not marked is
 // left as it is, and so is a closed one, whose mark records the one-shot it
-// finished: a reopen clears it once the row is open. The clear IS
-// SetOneShot(not one-shot) asked by the user, so it republishes the roster,
-// and the row stops drawing the one-shot mark with no code of its own.
+// finished: a reopen clears it once the row is open. The clear is what
+// SetOneShot(not one-shot) asked by the user records.
+//
+// IT DOES NOT PUBLISH THE ROSTER, and answers whether it cleared a mark, which
+// the row draws until its caller publishes. A publish reads the whole registry,
+// 52 and 98 ms of the two prompts measured on 2026-12-25 and 26, and the
+// prompt that takes a workspace back is drawn after this answers. So the
+// prompt goes first and the publish follows it, and a reopen's is the one
+// it ends with anyway.
 //
 // THE PROMPT THAT FOLLOWS THE USER'S OWN STOP OF A TURN TAKES NOTHING BACK: the
 // user interrupting and prompting again is steering the unattended work, not
@@ -125,26 +142,27 @@ func (v *verbs) SetOneShot(ctx context.Context, ws ids.WorkspaceID, asker *ids.W
 // THE PROMPT IS ITS SEND KEY, so another try of the prompt that followed the
 // stop is still that prompt, and takes nothing back either. The stop is held in
 // memory: a daemon that did not see it takes the one-shot back.
-func (v *verbs) TakeBackOneShot(ctx context.Context, ws ids.WorkspaceID, by OneShotTakeBack, send string) error {
-	record, log, err := v.owned(ctx, "TakeBackOneShot", ws)
+func (v *verbs) TakeBackOneShot(ctx context.Context, ws ids.WorkspaceID, by OneShotTakeBack, send string) (bool, error) {
+	const verb = "TakeBackOneShot"
+	record, log, err := v.owned(ctx, verb, ws)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if !record.OneShot || record.Finished {
-		return nil
+		return false, nil
 	}
 	if by == TakenBackByUserPrompt && v.followsStop(ws, send) {
 		log.Info(opTakeBackOneShot, "the prompt followed the user's own stop of a turn; the one-shot is kept", dlog.Context{"idempotency_key": send})
-		return nil
+		return false, nil
 	}
-	_, err = v.SetOneShot(ctx, ws, nil, false)
+	_, err = v.recordOneShot(ctx, log, verb, record, nil, false)
 	if err != nil {
 		log.Error(opTakeBackOneShot, "could not clear the one-shot mark of a workspace the user took back", dlog.Context{
 			"cleared_by": string(by), "cause": err.Error()})
-		return fmt.Errorf("take back one-shot %q: %w", ws, err)
+		return false, fmt.Errorf("take back one-shot %q: %w", ws, err)
 	}
 	log.Info(opTakeBackOneShot, "the user took the one-shot back; its mark is cleared", dlog.Context{"cleared_by": string(by)})
-	return nil
+	return true, nil
 }
 
 // userStop is the user's own stop of a workspace's turn.

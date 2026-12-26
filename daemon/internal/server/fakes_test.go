@@ -1465,6 +1465,11 @@ type agentAPI struct {
 	awaitErr    error
 	takeBacks   []fakeTakeBack
 	takeBackErr error
+	// tookBack is what a take-back answers: whether it cleared a mark.
+	tookBack bool
+	// rosterPublishes is one entry per RepublishRoster asked for: how many
+	// prompts had been handed on then.
+	rosterPublishes []int
 	// prompts, when set, is read at each take-back, so a test can tell
 	// whether the take-back came before the prompt was handed on.
 	prompts *fakePrompts
@@ -1546,9 +1551,16 @@ func (f *fakeVerbs) SetOneShot(_ context.Context, ws ids.WorkspaceID, asker *ids
 	return "", f.api.oneShotErr
 }
 
-func (f *fakeVerbs) TakeBackOneShot(_ context.Context, ws ids.WorkspaceID, by workspace.OneShotTakeBack, send string) error {
+func (f *fakeVerbs) TakeBackOneShot(_ context.Context, ws ids.WorkspaceID, by workspace.OneShotTakeBack, send string) (bool, error) {
 	f.api.takeBacks = append(f.api.takeBacks, fakeTakeBack{ws: ws, by: by, send: send, submitsBefore: f.promptsHandedOn()})
-	return f.api.takeBackErr
+	return f.api.tookBack, f.api.takeBackErr
+}
+
+func (f *fakeVerbs) RepublishRoster(ctx context.Context, _ string) error {
+	if ctx.Err() == nil {
+		f.api.rosterPublishes = append(f.api.rosterPublishes, f.promptsHandedOn())
+	}
+	return ctx.Err()
 }
 
 // promptsHandedOn is how many prompts the wired fake prompts had handed on,

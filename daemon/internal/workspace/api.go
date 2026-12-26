@@ -605,8 +605,9 @@ type Verbs interface {
 	// user took it back, as BY says (standings.go). SEND is the idempotency key
 	// of the prompt that took it back, empty for a reopen: every try of one
 	// send is one step in, so a prompt tried again does no more than it did
-	// the first time.
-	TakeBackOneShot(ctx context.Context, ws ids.WorkspaceID, by OneShotTakeBack, send string) error
+	// the first time. It answers whether it cleared a mark: the caller then
+	// owes the roster a publish (RepublishRoster), once nobody waits on it.
+	TakeBackOneShot(ctx context.Context, ws ids.WorkspaceID, by OneShotTakeBack, send string) (bool, error)
 	// SetCorrespondence marks a workspace awaiting another, or clears the mark
 	// with nil, as the asker (nil for the user) asks (standings.go).
 	SetCorrespondence(ctx context.Context, ws ids.WorkspaceID, asker *ids.WorkspaceID, awaited *ids.WorkspaceID) error
