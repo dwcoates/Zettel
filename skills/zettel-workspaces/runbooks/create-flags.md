@@ -81,11 +81,11 @@
     after the landing's notice. Needs a workspace requester.
   - `-profile-gate` profiles the one-shot's merge test gate.
 - `name_reserved` means a name another create in flight is claiming.
-- **A LANDING CHILD lands a branch while this workspace stays open**:
-  `workspace create -repository here -relationship child -parent here
-  -lands-into main -source-branch BRANCH -context fork -fork here -one-shot
-  -prompt TEXT`. Its landing reaches the parent as ONE line. Children are
-  never hidden: the parent sees each child as a bubble in its feed (name
-  clickable, summary, a status-colored border while open), its open children
-  in the footer children panel, and its merged or finished children in the
-  topbar summary's click menu.
+- **A LANDING CHILD lands an existing branch, in EXCEPTIONAL cases only**: the
+  metaprompt says which, and whose context it forks ("Master moves only
+  through the merge queue"). `workspace create -repository here -relationship
+  child -parent here -lands-into main -source-branch BRANCH -context fork
+  -fork WS -one-shot -prompt TEXT`. Its landing reaches the parent as ONE
+  line. The parent sees every child as a bubble in its feed, its open ones in
+  the footer children panel, and its merged or finished ones in the topbar
+  summary's click menu.
