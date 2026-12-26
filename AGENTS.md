@@ -816,6 +816,9 @@ alone, and never on the measurement alone: a reader decides each removal (see
     included. That is never more than the cores it may use nor less than
     `sched.MinCores`, and all it may use until three have ended. Its width in
     core seats, by which it is held while the governor is on, does not change.
+    A default vitest measurement is charged its whole width throughout: it is
+    three traced runs and one of Stryker, a kind of its own. A process killed at
+    its time limit counts for less than it used when children of it still ran.
 - What the measure cannot see, so the reader of a removal must:
   - races and ordering: no fault reorders two events;
   - a scenario of several steps: each fault breaks one site, which a smaller

@@ -24,9 +24,9 @@ import (
 //
 // EACH IS CHARGED WHAT ITS KIND USES. While the governor is off, the cores a
 // process holds are gone from the budget every run shares, whether it uses them
-// or not: charged its procs, 2 for most, a measurement of vitest processes that
-// used about 2s of CPU in 35 to 100s held most of the budget idle, and a merge
-// gate beside it took 287s where 131s was planned (2026-12-26). So a process
+// or not: charged their procs, 2 for most, the processes of the measurements
+// that ran on 2026-12-26 held most of the budget idle (vitest ones used about 2s
+// of CPU in 35 to 100s), and a merge gate took 287s where 131s was planned. So one
 // holds the CPU over the wall time of the ones of its kind that have ended.
 
 // WideProcs is the most cores one of its processes may use, a build's: what
@@ -86,7 +86,8 @@ type Seats struct {
 
 // charge is the cores the next process of k holds: what those of its kind that
 // have ended used, within its procs and the least the budget charges, or its
-// procs while too few have. s.mu is held.
+// procs while too few have. It is set as the process asks, so one that waited
+// keeps it whatever ended meanwhile. s.mu is held.
 func (s *Seats) charge(k kind) float64 {
 	u := s.uses[k]
 	if u.ended < chargedByUse {
@@ -96,7 +97,8 @@ func (s *Seats) charge(k kind) float64 {
 }
 
 // count keeps what a process of k that ended with res used, charged cores. One
-// ended at its time limit counts: it used its cores as any other.
+// ended at its time limit counts too, though at less than it used when children
+// of it still ran: their CPU goes uncounted with the kill.
 func (s *Seats) count(k kind, res Result, cores float64) {
 	if res.Wall <= 0 {
 		return
@@ -163,7 +165,8 @@ func (s *Seats) take(ctx context.Context, k kind) (taken, error) {
 }
 
 // Say logs how long the measurement's processes waited for their seats, and the
-// cores those that ended used on average against what they were charged.
+// cores those that ended used on average against what the core budget charges
+// for them, which nothing holds them to while the governor is on.
 func (s *Seats) Say() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -173,7 +176,7 @@ func (s *Seats) Say() {
 	}
 	said := "no use of them is known"
 	if all.ended > 0 {
-		said = fmt.Sprintf("the %d that ended used %.2f cores each on average, charged %.2f", all.ended, all.cores(), s.charged/all.wall.Seconds())
+		said = fmt.Sprintf("the %d that ended used %.2f cores each on average, for which the core budget charges %.2f", all.ended, all.cores(), s.charged/all.wall.Seconds())
 	}
 	s.Log.Infof("redundancy: %d processes held core seats, having waited %s for them between them; %s", s.asked, s.waited.Round(time.Second), said)
 }

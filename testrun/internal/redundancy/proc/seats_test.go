@@ -156,7 +156,7 @@ func TestAProcessIsChargedWhatTheEndedOnesOfItsKindUsed(t *testing.T) {
 		{"never less than the budget's least", []ran{usedFor(0.1, 100), usedFor(0.1, 100), usedFor(0.1, 100), usedFor(1, 2)}, []string{"1 2", "1 2", "1 2", "1 0.25"}},
 		{"one ended at its time limit counts", []ran{usedFor(5, 45), usedFor(5, 45), timedOut, usedFor(1, 2)}, []string{"1 2", "1 2", "1 2", "1 0.3"}},
 		{"one that could not be run to its end does not", []ran{usedFor(1, 2), usedFor(1, 2), cut, usedFor(1, 2), usedFor(1, 2)}, []string{"1 2", "1 2", "1 2", "1 2", "1 0.5"}},
-		{"a build is not averaged with a test, and keeps its width", []ran{
+		{"a build is not averaged with a test", []ran{
 			usedFor(1, 2), usedFor(1, 2), usedFor(1, 2),
 			usedFor(6, 2).of(4, "go", "test"), usedFor(6, 2).of(4, "go", "test"), usedFor(6, 2).of(4, "go", "test"),
 			usedFor(6, 2).of(4, "go", "test"), usedFor(1, 2),
@@ -297,7 +297,7 @@ func TestSeatsSayWhatTheirProcessesWaitedAndUsed(t *testing.T) {
 		want string
 	}{
 		{"what they used against what they were charged", Result{CPU: time.Second, Wall: 2 * time.Second},
-			"redundancy: 4 processes held core seats, having waited 12s for them between them; the 4 that ended used 0.50 cores each on average, charged 1.62"},
+			"redundancy: 4 processes held core seats, having waited 12s for them between them; the 4 that ended used 0.50 cores each on average, for which the core budget charges 1.62"},
 		{"none whose use is known", Result{},
 			"redundancy: 4 processes held core seats, having waited 12s for them between them; no use of them is known"},
 	}
