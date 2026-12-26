@@ -324,3 +324,82 @@ func TestPlanRunCutsAGroupToWhatTheBudgetRunsSideBySide(t *testing.T) {
 		}
 	}
 }
+
+func TestQueuePickSettlesAUnitsWidthByTheRoomItStartsIn(t *testing.T) {
+	tests := []struct {
+		name    string
+		planned Capacity
+		units   []Unit
+		room    Room
+		want    int
+		ahead   bool
+	}{
+		{"planned on the largest budget, started on it", CoreBudget(12), []Unit{abreastUnit("b")}, Room{Budget: 12}, 6, false},
+		{"the lid opened since", CoreBudget(12), []Unit{abreastUnit("b")}, Room{Budget: 6}, 3, false},
+		{"on battery since", CoreBudget(12), []Unit{abreastUnit("b")}, Room{Budget: 8}, 4, false},
+		{"planned on core seats", SeatPool(11), []Unit{abreastUnit("b")}, Room{Budget: 12}, 6, false},
+		{"it goes ahead of a unit whose cores stay reserved", CoreBudget(12), []Unit{{ID: "a", Est: 90, Cores: 9}, abreastUnit("b")},
+			Room{Budget: 12, Held: []Holding{{Cores: 9, Ends: 30}}}, 6, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			q, err := NewQueue(tt.units, tt.planned)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			// Act
+			u, ahead, ok := q.Pick(tt.room, 0)
+
+			// Assert
+			if !ok || u.ID != "b" || u.Abreast != tt.want || ahead != tt.ahead || !reflect.DeepEqual(u, abreastUnit("b").On(tt.room.Budget)) {
+				t.Fatalf("Pick = %+v, ahead %v, %v; want b %d abreast, ahead %v", u, ahead, ok, tt.want, tt.ahead)
+			}
+		})
+	}
+}
+
+func TestQueuePickWeighsAUnitByTheCoresOfTheWidthItWouldRunAt(t *testing.T) {
+	// Arrange: two cores are left, which hold the unit at its own width alone.
+	q, err := NewQueue([]Unit{abreastUnit("b")}, CoreBudget(12))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	_, _, ok := q.Pick(Room{Budget: 12, Held: []Holding{{Cores: 10, Ends: 30}}}, 0)
+
+	// Assert
+	if ok {
+		t.Fatal("a unit that uses three cores six abreast started in two")
+	}
+}
+
+func TestSimulateRunsAUnitAtTheWidthItsCapacityGives(t *testing.T) {
+	tests := []struct {
+		name     string
+		capacity Capacity
+		want     float64
+	}{
+		{"the largest budget", CoreBudget(12), 20},
+		{"the middle one", CoreBudget(8), 30},
+		{"the smallest", CoreBudget(6), 40},
+		{"core seats", SeatPool(11), 60},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			units := []Unit{abreastUnit("b")}
+
+			// Act
+			got, err := Simulate(units, tt.capacity)
+			q, qErr := NewQueue(units, tt.capacity)
+
+			// Assert
+			if err != nil || qErr != nil || got != tt.want || q.Priority("b") != tt.want {
+				t.Fatalf("Simulate = %v, %v, %v at priority %v; want both %v", got, err, qErr, q.Priority("b"), tt.want)
+			}
+		})
+	}
+}

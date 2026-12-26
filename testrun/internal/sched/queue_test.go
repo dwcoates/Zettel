@@ -333,3 +333,76 @@ func TestSimulateRefusesZeroSlots(t *testing.T) {
 		t.Fatal("Simulate accepted zero slots")
 	}
 }
+
+// abreastUnit runs 3, 4 or 6 abreast on budgets of 6, 8 and 12 cores.
+func abreastUnit(id string) Unit {
+	return Unit{ID: id, Est: 60, Cores: 1, Slots: 2, Wider: []Wider{
+		{Budget: 6, Abreast: 3, Est: 40, Cores: 1.5}, {Budget: 8, Abreast: 4, Est: 30, Cores: 2}, {Budget: 12, Abreast: 6, Est: 20, Cores: 3},
+	}}
+}
+
+func TestUnitOnABudget(t *testing.T) {
+	tests := []struct {
+		name   string
+		budget float64
+		want   Unit
+	}{
+		{"the largest budget", 12, Unit{ID: "b", Est: 20, Cores: 3, Slots: 2, Abreast: 6}},
+		{"the middle one", 8, Unit{ID: "b", Est: 30, Cores: 2, Slots: 2, Abreast: 4}},
+		{"the smallest", 6, Unit{ID: "b", Est: 40, Cores: 1.5, Slots: 2, Abreast: 3}},
+		{"one between two widths' gets the lower", 11.9, Unit{ID: "b", Est: 30, Cores: 2, Slots: 2, Abreast: 4}},
+		{"one past every width's gets the widest", 16, Unit{ID: "b", Est: 20, Cores: 3, Slots: 2, Abreast: 6}},
+		{"one below every width's leaves the unit as it is", 5, Unit{ID: "b", Est: 60, Cores: 1, Slots: 2}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			got := abreastUnit("b").On(tt.budget)
+
+			// Assert
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("On(%v) = %+v, want %+v", tt.budget, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestNewQueueRefusesWiderWaysItCannotChooseAmong(t *testing.T) {
+	tests := []struct {
+		name  string
+		wider []Wider
+		want  string
+	}{
+		{"a wider one on no larger a budget", []Wider{{Budget: 6, Abreast: 3, Cores: 1}, {Budget: 6, Abreast: 4, Cores: 1}}, "may run 4 abreast on 6 cores after 3 on 6"},
+		{"a larger budget for no wider one", []Wider{{Budget: 6, Abreast: 3, Cores: 1}, {Budget: 8, Abreast: 3, Cores: 1}}, "may run 3 abreast on 8 cores after 3 on 6"},
+		{"one that costs nothing", []Wider{{Budget: 6, Abreast: 3}}, "no estimate of its run 3 abreast"},
+		{"one that takes less than no time", []Wider{{Budget: 6, Abreast: 3, Cores: 1, Est: -1}}, "no estimate of its run 3 abreast"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			_, err := NewQueue([]Unit{{ID: "b", Cores: 1, Wider: tt.wider}}, CoreBudget(12))
+
+			// Assert
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("NewQueue = %v, want %q", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestQueueNextGivesCoreSeatsToAUnitAtItsOwnWidth(t *testing.T) {
+	// Arrange: the run was planned on the largest budget.
+	q, err := NewQueue([]Unit{abreastUnit("b")}, CoreBudget(12))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	u, ok := q.Next(2)
+
+	// Assert
+	if !ok || u.Abreast != 0 || u.Cores != 1 || u.Est != 60 {
+		t.Fatalf("Next = %+v, %v; want the unit as its environment pins it", u, ok)
+	}
+}

@@ -51,12 +51,14 @@ func moduleVet(l Layout, suite, dir, tags string) GoVet {
 	}
 }
 
-// Spec is the vet unit over the packages rels.
+// Spec is the vet unit over the packages rels: one package at a time on core
+// seats, and moduleWidths on the core budget. It starts beside the module's
+// build, so at one package at a time it would outlast a wide one.
 func (v GoVet) Spec(rels []string) run.Spec {
 	o := v.Options
 	o.Packages = rels
 	sp := goToolSpec(v.ID, v.Suite, o.Module, append([]string{v.Self, "vet-module"}, o.Args()...))
-	sp.Packages = len(rels)
+	sp.Packages, sp.Widths = len(rels), moduleWidths()
 	return sp
 }
 

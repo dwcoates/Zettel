@@ -271,8 +271,9 @@ for "waiting for CPU" (the run's events carry `waiting_for_cpu` and
 - Every unit-test binary of a Go module pass (its ordinary pass, and its
   tagged integration pass) is built by ONE build unit, `<suite>:build` or
   `<suite>:build[<tags>]`: `testrun build-tests` runs one `go test -exec`
-  over every package (`testrun/internal/gobuild`), held to its width
-  (`suites.BuildSlots`, pinned by `-p` and `GOMAXPROCS`).
+  over every package (`testrun/internal/gobuild`), held to its width by `-p`
+  and `GOMAXPROCS=2`: half the core budget in force while the governor is off
+  (`suites.moduleWidths`), `suites.BuildSlots` while it is on.
 - Never a build unit per package, and never a hand-written `go test -c` in a
   unit. Each package's tests still run as their own units against its binary,
   so per-package verdicts, bounds, failure output and reruns by path are

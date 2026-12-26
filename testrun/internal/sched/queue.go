@@ -58,6 +58,54 @@ type Unit struct {
 	// Cores is how many cores the unit is expected to use while it runs
 	// (cores.ExpectedCores: its own measured history, or a default a slot).
 	Cores float64
+	// Abreast is how many packages the unit's go command works on at a time,
+	// where the core budget decides it (Wider); zero is as the unit's own
+	// environment pins it, which is how every unit runs on core seats.
+	Abreast int
+	// Wider are the ways the unit runs on a budget of cores that allows it more
+	// than its own, the smallest budget first. Est and Cores are for a run as
+	// wide as Slots; each of these has its own.
+	Wider []Wider
+}
+
+// Wider is one wider way a unit may run, on a budget of at least Budget cores.
+type Wider struct {
+	Budget  float64
+	Abreast int
+	Est     float64
+	Cores   float64
+}
+
+// On is u as it runs on a budget of cores: the widest of Wider the budget
+// allows, or u itself. WHO GIVES A UNIT CORES OF A BUDGET GIVES THEM TO THIS, read
+// from the budget that lets it start, so no unit runs at a width that another
+// budget, or the core seats, would not give it. What it answers has no Wider:
+// it is settled.
+func (u Unit) On(budget float64) Unit {
+	for _, w := range u.Wider {
+		if w.Budget <= budget+coresSlack {
+			u.Abreast, u.Est, u.Cores = w.Abreast, w.Est, w.Cores
+		}
+	}
+	u.Wider = nil
+	return u
+}
+
+// checkWider refuses a unit whose wider ways On cannot choose among: each must
+// need a larger budget than the one before and be wider, with an estimate and
+// cores of its own.
+func (u Unit) checkWider() error {
+	last := Wider{Budget: 0, Abreast: u.Abreast}
+	for _, w := range u.Wider {
+		if w.Budget <= last.Budget || w.Abreast <= last.Abreast {
+			return fmt.Errorf("sched: unit %q may run %d abreast on %v cores after %d on %v; each wider way needs a larger budget", u.ID, w.Abreast, w.Budget, last.Abreast, last.Budget)
+		}
+		if w.Est < 0 || w.Cores <= 0 {
+			return fmt.Errorf("sched: unit %q has no estimate of its run %d abreast (%vs on %v cores)", u.ID, w.Abreast, w.Est, w.Cores)
+		}
+		last = w
+	}
+	return nil
 }
 
 // Cost is what the unit takes of a budget of cores (MinCores at least).
@@ -124,6 +172,9 @@ func NewQueue(units []Unit, capacity Capacity) (*Queue, error) {
 		if u.Slots < 0 {
 			return nil, fmt.Errorf("sched: unit %q has a negative width %d", u.ID, u.Slots)
 		}
+		if err := u.checkWider(); err != nil {
+			return nil, err
+		}
 		q.units[u.ID] = u
 	}
 	for _, u := range units {
@@ -147,8 +198,13 @@ func NewQueue(units []Unit, capacity Capacity) (*Queue, error) {
 }
 
 // computePriorities sets each unit's priority (the package comment), counting
-// the work behind it over capacity, and detects cycles.
-func (q *Queue) computePriorities(units []Unit, capacity Capacity) error {
+// the work behind it over capacity, and detects cycles. Each unit counts as it
+// runs on that capacity (Capacity.Unit).
+func (q *Queue) computePriorities(planned []Unit, capacity Capacity) error {
+	units := make([]Unit, len(planned))
+	for i, u := range planned {
+		units[i] = capacity.Unit(u)
+	}
 	index := make(map[string]int, len(units))
 	for i, u := range units {
 		index[u.ID] = i
@@ -276,7 +332,8 @@ func (q *Queue) Head() (Unit, bool) {
 	return q.units[q.ready[0].id], true
 }
 
-// Next takes the highest-priority ready unit if it fits in free slots. It
+// Next takes the highest-priority ready unit if it fits in free slots, at its
+// own width (never one of its Wider ways, which are a core budget's). It
 // returns false when nothing is ready or when that unit is wider than free:
 // the caller then waits for a unit to finish, never starts a narrower one.
 func (q *Queue) Next(free int) (Unit, bool) {

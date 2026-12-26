@@ -102,9 +102,9 @@ type Spec struct {
 	Reads      string
 	CheckReads func() error
 	// Packages is how many Go packages a module's build or vet unit covers,
-	// which decides how long it takes and how many cores it uses: its history
-	// is kept by it (plan.HistoryKey, plan.SizedCoresKey). Zero for every other
-	// unit.
+	// which decides, with how many it works on at a time (sched.Unit.Abreast),
+	// how long it takes and how many cores it uses: its history is kept by both
+	// (plan.HistoryKey, plan.SizedCoresKey). Zero for every other unit.
 	Packages int
 	// GroupItems is how many items a chunk's whole group runs in this run,
 	// however many chunks they are cut into: the group's cores are kept by it
@@ -119,6 +119,47 @@ type Spec struct {
 	// ran out into (census.Env), which the runner reads into Result.Timers when
 	// the unit ends. "" for a unit that runs no Go tests.
 	Timers string
+	// Widths are the wider ways the unit's go command may run on the core budget,
+	// the smallest budget first, each with the limits it is then held to. Env
+	// pins it for every other run. The suite says what each takes (sched.Wider's
+	// Budget and Abreast, and Env), and plan.Build the rest.
+	Widths []Width
+}
+
+// Width is one wider way a unit runs, as the fields of Spec it changes.
+type Width struct {
+	sched.Wider
+	// Env is added after the spec's own, whose bindings it replaces.
+	Env []string
+	// Bound, Expected, ExpectedCPU and CoresMeasured are the spec's at this
+	// width.
+	Bound, Expected time.Duration
+	ExpectedCPU     float64
+	CoresMeasured   bool
+}
+
+// At is the spec as it runs at width w.
+func (s Spec) At(w Width) Spec {
+	s.Abreast, s.Est, s.Cores = w.Abreast, w.Est, w.Cores
+	s.Env = slices.Concat(s.Env, w.Env)
+	s.Bound, s.Expected, s.ExpectedCPU, s.CoresMeasured = w.Bound, w.Expected, w.ExpectedCPU, w.CoresMeasured
+	s.Wider, s.Widths = nil, nil
+	return s
+}
+
+// As is the spec as it runs once granted as u (cores.Grant): at the width the
+// cores it got are for. It panics on a width the spec has no pins for, which only
+// Widths can have offered.
+func (s Spec) As(u sched.Unit) Spec {
+	if u.Abreast == s.Abreast {
+		return s
+	}
+	for _, w := range s.Widths {
+		if w.Abreast == u.Abreast {
+			return s.At(w)
+		}
+	}
+	panic(fmt.Sprintf("run: unit %s was given the cores to work on %d packages at a time, a width it has no pins for", s.ID, u.Abreast))
 }
 
 // Profiler is how a unit's own process writes a CPU profile.
@@ -326,7 +367,9 @@ func AtDeadline(deadline time.Time) <-chan time.Time {
 
 // grant is a unit's answer from the host's core pool and its Go cache.
 type grant struct {
-	id      string
+	id string
+	// spec is the unit as its cores let it run (Spec.As), set when it may start.
+	spec    Spec
 	release func() error
 	// deadline is when the unit is killed (GoCache.Deadline).
 	deadline time.Time
@@ -368,6 +411,9 @@ func (r *Runner) Run(ctx context.Context, specs []Spec) ([]Result, []SuiteResult
 		}
 		if s.Cores <= 0 {
 			return nil, nil, fmt.Errorf("run: unit %s (%s) has no expected cores (%v); every unit is given its cores by them", s.ID, s.Suite, s.Cores)
+		}
+		if err := s.checkWidths(); err != nil {
+			return nil, nil, err
 		}
 		for _, kv := range s.Env {
 			if strings.HasPrefix(kv, "GOCACHE=") {
@@ -450,6 +496,9 @@ func (r *Runner) Run(ctx context.Context, specs []Spec) ([]Result, []SuiteResult
 	}
 	start := func(s Spec, deadline time.Time) {
 		begin(s)
+		if s.Abreast > 0 {
+			r.Log.Infof("unit %s (%s) works on %d packages at a time, for %.1f cores", s.ID, s.Suite, s.Abreast, s.Cost())
+		}
 		s.Env = append(append([]string(nil), s.Env...), cores.UnitEnvEntry(r.Pid, s.ID))
 		out := &bytes.Buffer{}
 		p, err := r.Exec.Start(s, out)
@@ -524,7 +573,8 @@ func (r *Runner) Run(ctx context.Context, specs []Spec) ([]Result, []SuiteResult
 				// due while the unit may still be running. The run keeps its
 				// place meanwhile: a trim, once a day and bounded, holds up
 				// the runs behind this one as it holds up this one.
-				if g.deadline, err = r.GoCache.Deadline(ctx, g.id, byID[g.id].Bound); err != nil {
+				g.spec = byID[g.id].As(got.Unit)
+				if g.deadline, err = r.GoCache.Deadline(ctx, g.id, g.spec.Bound); err != nil {
 					r.releaseCores(g.id, g.release)
 					g = grant{id: g.id, err: err}
 				}
@@ -571,7 +621,9 @@ func (r *Runner) Run(ctx context.Context, specs []Spec) ([]Result, []SuiteResult
 				continue
 			}
 			releases[g.id] = g.release
-			start(byID[g.id], g.deadline)
+			// What ends is the unit as it ran, whose width its history is kept by.
+			byID[g.id] = g.spec
+			start(g.spec, g.deadline)
 			continue
 		case c = <-done:
 		case <-ctx.Done():
@@ -699,6 +751,23 @@ func (r *Runner) Run(ctx context.Context, specs []Spec) ([]Result, []SuiteResult
 		panic(fmt.Sprintf("run: %d units never became ready, which NewQueue's validation rules out", p))
 	}
 	return results, r.suiteList(suites, order), nil
+}
+
+// checkWidths refuses a spec whose unit's wider ways (sched.Unit.Wider), which
+// its cores are given by, are not its Widths, or one without a time limit.
+func (s Spec) checkWidths() error {
+	if len(s.Wider) != len(s.Widths) {
+		return fmt.Errorf("run: unit %s (%s) may be given cores for %d wider ways to run and has pins for %d", s.ID, s.Suite, len(s.Wider), len(s.Widths))
+	}
+	for i, w := range s.Widths {
+		if w.Wider != s.Wider[i] {
+			return fmt.Errorf("run: unit %s (%s) may be given cores for %+v and has pins for %+v", s.ID, s.Suite, s.Wider[i], w.Wider)
+		}
+		if w.Bound <= 0 {
+			return fmt.Errorf("run: unit %s (%s) has no time limit working on %d packages at a time (bound %v); every unit is bounded", s.ID, s.Suite, w.Abreast, w.Bound)
+		}
+	}
+	return nil
 }
 
 // ask is a run's ask for the cores of its next unit (cores.Ask).

@@ -6,12 +6,58 @@ import (
 
 	"zettel/testrun/internal/gobuild"
 	"zettel/testrun/internal/run"
+	"zettel/testrun/internal/sched"
 )
 
-// BuildSlots is a module build's width, the widest unit's
-// (cores.FirstUnitSeats): the build's go command is pinned to it by
-// goToolEnv.
+// BuildSlots is the core seats a module build and a program build hold, the
+// widest unit's (cores.FirstUnitSeats), and how many packages at a time their go
+// command is pinned to by goToolEnv. A module build works on more on the core
+// budget (moduleWidths); a program build, never measured wider, does not.
 const BuildSlots = 2
+
+// BudgetPerPackage is the cores of the budget in force for each package a
+// module's build or vet works on at a time: it is given half the budget (6, 4 and
+// 3 packages of the budgets of 12, 8 and 6 cores), while GOMAXPROCS holds each of
+// its processes to 2 as ever.
+//
+// MEASURED 2026-12-26 on a 16-core host, one run at a time:
+//   - linking 93 of the daemon's test binaries, every compile cached: 36 and 28s
+//     at 2 packages at a time, 25 at 3, 20 and 15 at 4, 13 and 11 at 6, 15 at 8,
+//     for 31 to 36 CPU-seconds at every width, the process tree holding 2.0 GB at
+//     2, 3.1 at 4, 3.7 at 6 and 4.6 at 8;
+//   - 12 test binaries with every daemon package compiled anew: 45 and 36s at 2,
+//     36 at 4, 23 at 6;
+//   - vetting 93 of the daemon's packages: 4.9 to 8.1s at 1, 2.5 and 6.3 at 3,
+//     3.5 at 4, 2.3 to 3.7 at 6, for 5 to 6 CPU-seconds at every width.
+//
+// The build decided how long a large merge gate took: 169 of its 190s
+// (2026-12-26), with every test of the module waiting on it.
+const BudgetPerPackage = 2
+
+// MostAbreast is the most packages a module's build or vet works on at a time,
+// whatever the budget: 8 at a time took longer than 6 and held more memory.
+const MostAbreast = 6
+
+// moduleWidths are the ways a module's build or vet runs on the core budget
+// that are wider than BuildSlots, each from the budget that has BudgetPerPackage
+// cores for every package it works on. On core seats, and on a smaller budget, it
+// runs as its own environment pins it.
+//
+// THE WIDTH IS SETTLED AS THE UNIT GETS ITS CORES (sched.Unit.On), by the
+// reading of what is in force that gives them, so a build never runs wide on
+// core seats, whatever changed since the plan. IT IS NO PART OF ANY REUSE KEY
+// (invocationOf reads none of it): the same build makes the same binaries at any
+// width, so opening the lid reruns nothing.
+func moduleWidths() []run.Width {
+	var ws []run.Width
+	for n := BuildSlots + 1; n <= MostAbreast; n++ {
+		ws = append(ws, run.Width{
+			Wider: sched.Wider{Budget: float64(n * BudgetPerPackage), Abreast: n},
+			Env:   []string{goFlagsEnv(n)},
+		})
+	}
+	return ws
+}
 
 // GoBuild is one Go module pass's build unit (internal/gobuild): every
 // unit-test binary of the pass, built by one `go test` command. Its packages
@@ -49,18 +95,20 @@ func ModuleBuildID(suite, tags string) string {
 	return suite + ":build"
 }
 
-// Spec is the build unit over the packages rels, held to its width.
+// Spec is the build unit over the packages rels, held to its width: BuildSlots
+// on core seats, and moduleWidths on the core budget.
 func (b GoBuild) Spec(rels []string) run.Spec {
 	o := b.Options
 	o.Packages = rels
 	sp := pinnedBuild(spec(b.ID, b.Suite, o.Module, append([]string{o.Self, "build-tests"}, o.Args()...)))
-	sp.Packages = len(rels)
+	sp.Packages, sp.Widths = len(rels), moduleWidths()
 	return sp
 }
 
 // pinnedBuild holds a unit whose go command builds and links (a module's
 // test binaries, a roster program) to BuildSlots, pinned there by
-// goToolEnv. MEASURED (merge gates of 2026-11-20): a program build held
+// goToolEnv: the whole width of a program build, and a module build's on core
+// seats (GoBuild.Spec). MEASURED (merge gates of 2026-11-20): a program build held
 // to one slot used 1.17-1.45 cores, the go command compiling one package at
 // a time while its compiler and linker ran on both of their GOMAXPROCS.
 func pinnedBuild(sp run.Spec) run.Spec {
