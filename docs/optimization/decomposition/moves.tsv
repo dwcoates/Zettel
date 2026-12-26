@@ -1702,3 +1702,8 @@ internal/shimclient	TestTheStandBoundIsNeverTheKillGrace	internal/shimapi
 internal/shimclient	TestTheStandBoundStrictlyContainsAGracefulKill	internal/shimapi
 internal/shimclient	shimTeardownWorstCase	internal/shimapi
 internal/shimclient	standBoundMargin	internal/shimapi
+internal/bringup	ErrNotServed	internal/sessionapi
+internal/bringup	ErrServedElsewhere	internal/sessionapi
+internal/bringup	ErrWorkspaceClosed	internal/sessionapi
+internal/bringup	ErrWorkspaceDisabled	internal/sessionapi
+internal/bringup	IsStandDown	internal/sessionapi
