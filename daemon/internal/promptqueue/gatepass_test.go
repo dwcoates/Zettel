@@ -14,21 +14,14 @@ import (
 // blockPasses scripts every pass of the harness's gate to wait for the test:
 // each call is announced on the first channel and answers what the test sends
 // on the second.
-func blockPasses(h *harness) (<-chan struct{}, chan<- gatePassAnswer) {
+func blockPasses(h *harness) (<-chan struct{}, chan<- GatePass) {
 	called := make(chan struct{}, 8)
-	answer := make(chan gatePassAnswer)
-	h.gatePass.run = func(ids.WorkspaceID) (bool, error) {
+	answer := make(chan GatePass)
+	h.gatePass.run = func(ids.WorkspaceID) GatePass {
 		called <- struct{}{}
-		a := <-answer
-		return a.up, a.err
+		return <-answer
 	}
 	return called, answer
-}
-
-// gatePassAnswer is what a scripted pass answers.
-type gatePassAnswer struct {
-	up  bool
-	err error
 }
 
 // passesOfTheWorkspace fails the test unless WANT passes of theWorkspace's
@@ -66,7 +59,7 @@ func TestAnAgentsPromptAtAColdGateStartsOnePassAndIsDeliveredAfterIt(t *testing.
 	if err := h.q.ColdGateAnswered(context.Background(), theWorkspace, GateSend); err != nil {
 		t.Fatalf("ColdGateAnswered: %v", err)
 	}
-	answer <- gatePassAnswer{up: true}
+	answer <- GatePass{End: GatePassUp}
 
 	// Assert
 	passesOfTheWorkspace(t, h, 1)
@@ -93,7 +86,7 @@ func TestTwoAgentsPromptsAtAColdGateStartOnePass(t *testing.T) {
 		}
 	}
 	<-called
-	answer <- gatePassAnswer{up: true}
+	answer <- GatePass{End: GatePassUp}
 
 	// Assert
 	passesOfTheWorkspace(t, h, 1)
@@ -214,9 +207,9 @@ func abandonedPass(t *testing.T, gateStands bool) *harness {
 		h.coldGate = ""
 	}
 	h.gatePass.mu.Lock()
-	h.gatePass.run = func(ids.WorkspaceID) (bool, error) { return true, nil }
+	h.gatePass.run = func(ids.WorkspaceID) GatePass { return GatePass{End: GatePassUp} }
 	h.gatePass.mu.Unlock()
-	answer <- gatePassAnswer{}
+	answer <- GatePass{End: GatePassNone}
 	return h
 }
 
@@ -259,7 +252,7 @@ func TestAPromptDeliveredSinceItJoinedAPassIsNotPassedForAgain(t *testing.T) {
 	h.q.forgetGatePass(theWorkspace, "t2")
 
 	// Act
-	answer <- gatePassAnswer{}
+	answer <- GatePass{End: GatePassNone}
 
 	// Assert
 	passesOfTheWorkspace(t, h, 1)
@@ -281,7 +274,7 @@ func TestAFailedPassTellsTheSenderAndLeavesThePromptAtTheGate(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
 			parkAtGate(h)
-			h.gatePass.run = func(ids.WorkspaceID) (bool, error) {
+			h.gatePass.run = func(ids.WorkspaceID) GatePass {
 				if tt.answerDrove {
 					if err := h.db.PutArrivalWait(context.Background(), wsm.ArrivalWait{
 						Workspace: theWorkspace, Turn: "t1", Said: userSaid("hello"), Origin: agentSubmission("t1", "").Origin.String(),
@@ -290,7 +283,7 @@ func TestAFailedPassTellsTheSenderAndLeavesThePromptAtTheGate(t *testing.T) {
 						t.Errorf("PutArrivalWait: %v", err)
 					}
 				}
-				return false, compactionFailed
+				return GatePass{End: GatePassFailed, Err: compactionFailed}
 			}
 
 			// Act
@@ -301,7 +294,7 @@ func TestAFailedPassTellsTheSenderAndLeavesThePromptAtTheGate(t *testing.T) {
 
 			// Assert: held at the gate, its sender told, the failure logged.
 			waitsUnder(t, h, "t1", wsm.WaitColdGate)
-			want := []toldPassFailed{{sender: theSender, ws: theWorkspace, cause: compactionFailed.Error()}}
+			want := []toldPassFailed{{sender: theSender, ws: theWorkspace, end: GatePassFailed, cause: compactionFailed.Error()}}
 			if got := h.gatePass.toldFailed(); !slices.Equal(got, want) {
 				t.Fatalf("told = %+v, want %+v", got, want)
 			}

@@ -9,6 +9,7 @@ package promptqueue
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"time"
 
@@ -269,6 +270,9 @@ type Submission struct {
 	// wait (arrival.go), whose wait its delivery ends. Set by the drive of a
 	// wait, never by a caller.
 	fromWait bool
+	// gatePassSpent reports that the wait SUB was driven from has had its pass
+	// of the cold gate (wsm.ArrivalWait.GatePassSpent).
+	gatePassSpent bool
 }
 
 // untimed answers SUB as whoever keeps it past Submit takes it: the judge, or
@@ -829,17 +833,69 @@ type TurnBanners interface {
 
 // GatePasser passes a cold gate for the agents' prompts waiting at it
 // (workspace.Verbs, through the daemon's forwarder).
+//
+// A PASS IS ASKED ONLY OF A SERVED GATE, and the one way to a served gate is
+// waiting out the workspace's adoption, so no pass can be asked for a
+// workspace this daemon has not adopted.
 type GatePasser interface {
-	// PassColdGateForPrompts answers WS's standing cold gate by the compaction
-	// `workspace pass-gate` makes (Haiku, the whole context, the prompts held
-	// at the gate kept for the user) and answers once its re-open settled:
-	// true when the session came up, false with no error when no gate stood
-	// to answer or the re-open was abandoned, the failure otherwise.
-	PassColdGateForPrompts(ctx context.Context, ws ids.WorkspaceID) (bool, error)
-	// TellColdGatePassFailed tells SENDER that the pass of WS's cold gate its
-	// prompt started failed with CAUSE, and that the prompt waits at the gate
-	// for the user's answer.
-	TellColdGatePassFailed(ctx context.Context, sender, ws ids.WorkspaceID, cause error)
+	// AwaitServedGate waits until this daemon has adopted WS and answers WS's
+	// gate, to pass; false when another daemon serves WS. An error is a wait
+	// that did not end in the adoption: CTX ended, or the adoption did not
+	// come within its bound.
+	AwaitServedGate(ctx context.Context, ws ids.WorkspaceID) (ServedGate, bool, error)
+	// TellColdGatePassFailed tells SENDER how PASS, the pass of WS's cold gate
+	// its prompt started, failed (GatePassNotBegun or GatePassFailed), and
+	// that the prompt waits at the gate for the user's answer.
+	TellColdGatePassFailed(ctx context.Context, sender, ws ids.WorkspaceID, pass GatePass)
+}
+
+// ServedGate is the cold gate of a workspace this daemon has adopted.
+type ServedGate interface {
+	// Pass answers the gate, when it stands, by the compaction `workspace
+	// pass-gate` makes (Haiku, the whole context, the prompts held at the
+	// gate kept for the user), and answers how that ended once its re-open
+	// settled.
+	Pass(ctx context.Context) GatePass
+}
+
+// GatePass is how one pass of a cold gate ended.
+type GatePass struct {
+	End GatePassEnd
+	// Err is why the session did not come up: set on GatePassNotBegun and
+	// GatePassFailed, and on a GatePassNone that something cut or refused.
+	Err error
+}
+
+// GatePassEnd is an end a pass of a cold gate comes to.
+type GatePassEnd int
+
+const (
+	// GatePassUp: the compaction ran and the session came up.
+	GatePassUp GatePassEnd = iota + 1
+	// GatePassNone: nothing failed and no session came up. No gate stood, the
+	// gate was no longer this daemon's to pass, or the pass was cut (the
+	// daemon's exit, the shim's handover).
+	GatePassNone
+	// GatePassNotBegun: the pass failed before any compaction began.
+	GatePassNotBegun
+	// GatePassFailed: the compaction began, and it or the re-open after it
+	// failed.
+	GatePassFailed
+)
+
+// String names the end in records.
+func (e GatePassEnd) String() string {
+	switch e {
+	case GatePassUp:
+		return "up"
+	case GatePassNone:
+		return "none"
+	case GatePassNotBegun:
+		return "not_begun"
+	case GatePassFailed:
+		return "failed"
+	}
+	panic(fmt.Sprintf("promptqueue: undeclared gate pass end %d", int(e)))
 }
 
 // ColdGateRefusal is ErrColdGate carrying the GATE'S OWN sentence, which is

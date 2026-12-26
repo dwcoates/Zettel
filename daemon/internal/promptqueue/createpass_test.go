@@ -76,7 +76,7 @@ func TestAnAgentsCreatePromptAtAColdGateIsPassedAndSentOnceTheSessionIsUp(t *tes
 	// Act: the pass's compaction answers the gate and brings the session up.
 	answered(t, h, GateSend)
 	answerGate(h)
-	answer <- gatePassAnswer{up: true}
+	answer <- GatePass{End: GatePassUp}
 	passesOfTheWorkspace(t, h, 1)
 	h.q.ReleaseReconnectHolds(theWorkspace)
 
@@ -210,7 +210,7 @@ func TestAFailedPassForACreatePromptTellsItsCreatorOnce(t *testing.T) {
 	agentCreated(h)
 	parkAtGate(h)
 	failed := errors.New("the compaction failed")
-	h.gatePass.run = func(ids.WorkspaceID) (bool, error) { return false, failed }
+	h.gatePass.run = func(ids.WorkspaceID) GatePass { return GatePass{End: GatePassFailed, Err: failed} }
 
 	// Act
 	submitCreatePrompt(t, h)
@@ -218,7 +218,7 @@ func TestAFailedPassForACreatePromptTellsItsCreatorOnce(t *testing.T) {
 	h.q.ReleaseReconnectHolds(theWorkspace)
 
 	// Assert: the creator is told, the prompt waits, and no second pass runs.
-	want := []toldPassFailed{{sender: theSender, ws: theWorkspace, cause: failed.Error()}}
+	want := []toldPassFailed{{sender: theSender, ws: theWorkspace, end: GatePassFailed, cause: failed.Error()}}
 	if got := h.gatePass.toldFailed(); !slices.Equal(got, want) {
 		t.Fatalf("told = %+v, want %+v", got, want)
 	}

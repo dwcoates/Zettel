@@ -23,7 +23,7 @@ import (
 // meets a standing cold gate waits there under wsm.WaitColdGate, and the SAME
 // step that records that wait starts the gate's pass: the daemon does on the
 // sender's behalf exactly what `workspace pass-gate` does, through the one
-// compaction path (Deps.GatePass, workspace.Verbs.PassColdGateForPrompts):
+// compaction path (Deps.GatePass, workspace/gatepass.go):
 // Haiku, the whole context, the prompts the user left held at the gate kept
 // for the user. The gate's answer then drives the wait (arrivalGateAnswered),
 // and the session the compaction brings up delivers it.
@@ -43,10 +43,25 @@ import (
 // a second prompt arriving while one runs finds it raised and joins it, so
 // two prompts start one compaction.
 //
+// A PASS WAITS FOR THE ADOPTION. At a handover the carried gate stands, and
+// the prompts are driven to it, before the workspace is this daemon's, so the
+// pass first waits for the adoption (GatePasser.AwaitServedGate), and is asked
+// of the gate that answers. The prompts that arrive meanwhile join the one
+// waiting pass.
+//
 // EACH PROMPT PASSES THE GATE AT MOST ONCE. A pass that fails stands the gate
 // again (the answer's own re-raise), tells every sender whose prompt waits at
 // the gate, and leaves the prompts waiting for the user's answer: a failing
 // re-open is never retried in a loop (the merge queue's 2026-11-21 lesson).
+//
+// THE PASS IS SPENT BY A COMPACTION THAT BEGAN AND FAILED, not by being asked
+// for. That is recorded on the prompt's own row (wsm.SpendGatePasses), so no
+// later daemon makes it again. A pass that never began, or that a handover or
+// an exit cut, spends nothing: the daemon that serves the workspace next makes
+// it when it raises the gate (arrivalGateRaised drives an agent's prompt
+// already waiting there) or boots (DriveArrivalWaits). Within one daemon, a
+// pass that failed before its compaction is not asked for again either, or the
+// gate it stood again would ask for it in a loop (wsState.gatePassTurns).
 //
 // A PASS ABANDONED WITH THE GATE STANDING AGAIN IS MADE AGAIN. Its re-open's
 // shim went to a handover, the transfer failed, and the gate stood again while
@@ -82,17 +97,18 @@ func (q *queue) awaitColdGateLocked(ctx context.Context, d *delivery, sub Submis
 	if err != nil || !passesColdGate(sub.Origin) {
 		return disposition, err
 	}
-	q.passGate(d.ws, sub.Turn, log)
+	q.passGate(d.ws, sub.Turn, sub.gatePassSpent, log)
 	return disposition, nil
 }
 
 // passGate starts the pass of the gate WS stands at for TURN, or joins the one
-// running. A turn whose pass already ran starts none.
-func (q *queue) passGate(ws ids.WorkspaceID, turn ids.TurnID, log dlog.Logger) {
+// running. A turn whose pass already ran starts none: SPENT says one failed,
+// under this daemon or an earlier one, as the prompt's row records it.
+func (q *queue) passGate(ws ids.WorkspaceID, turn ids.TurnID, spent bool, log dlog.Logger) {
 	fields := dlog.Context{"turn": string(turn)}
 	s := q.state(ws)
 	q.mu.Lock()
-	if _, spent := s.gatePassTurns[turn]; spent && !s.gatePass {
+	if _, asked := s.gatePassTurns[turn]; spent || (asked && !s.gatePass) {
 		q.mu.Unlock()
 		log.Info(opGatePass, "the prompt's own pass of the cold gate already ran; it waits at the gate for the user's answer", fields)
 		return
@@ -164,7 +180,7 @@ func (q *queue) passGateForCreatePrompts(ctx context.Context, ws ids.WorkspaceID
 		return err
 	}
 	for _, h := range prompts {
-		q.passGate(ws, h.Turn, log)
+		q.passGate(ws, h.Turn, h.GatePassSpent, log)
 	}
 	return nil
 }
@@ -214,7 +230,9 @@ func (q *queue) driveCreatePrompt(ctx context.Context, ws ids.WorkspaceID) {
 		return
 	}
 	if _, gate := q.coldGate(ws); gate == GateStanding {
-		q.passGate(ws, prompts[0].Turn, log)
+		for _, h := range prompts {
+			q.passGate(ws, h.Turn, h.GatePassSpent, log)
+		}
 		return
 	}
 	if _, shim := q.deps.Client(ws); shim {
@@ -230,50 +248,87 @@ func (q *queue) driveCreatePrompt(ctx context.Context, ws ids.WorkspaceID) {
 // lock: the gate's answer settles the queue's own waits under that lock
 // (ColdGateAnswered).
 func (q *queue) runGatePass(ws ids.WorkspaceID, log dlog.Logger) {
-	// A DISABLED WORKSPACE'S GATE IS NOT PASSED (disabled.go); an unreadable
-	// record, recorded there, passes nothing either.
-	if disabled, err := q.disabled(q.life, ws, log); err != nil || disabled {
-		s := q.state(ws)
-		q.mu.Lock()
-		s.gatePass, s.gatePassTurns = false, nil
-		q.mu.Unlock()
-		log.Info(opGatePass, "the workspace is disabled or unreadable, so its cold gate is not passed", dlog.Context{"disabled": disabled})
-		return
-	}
-	up, err := q.deps.GatePass.PassColdGateForPrompts(q.life, ws)
+	pass := q.passServedGate(ws, log)
 	s := q.state(ws)
 	q.mu.Lock()
 	s.gatePass = false
 	joined := s.gatePassJoined
 	s.gatePassJoined = nil
-	if err == nil {
-		// THE GATE IS GONE OR ANSWERED: a turn that meets a gate again meets
-		// a new one, which it may pass once.
+	var spent []ids.TurnID
+	switch pass.End {
+	case GatePassUp, GatePassNone:
+		// THE GATE IS GONE, ANSWERED, OR UNPASSED: a turn that meets a gate
+		// again may pass it.
 		s.gatePassTurns = nil
+	case GatePassFailed:
+		for turn := range s.gatePassTurns {
+			spent = append(spent, turn)
+		}
+		slices.Sort(spent)
 	}
 	q.mu.Unlock()
-	switch {
-	case err != nil:
-		log.Error(opGatePass, "the pass of the cold gate an agent's prompt started failed; the prompts wait at the gate for the user's answer", dlog.Context{"cause": err.Error()})
-		q.gatePassFailed(ws, err, log)
-	case up:
+	switch pass.End {
+	case GatePassUp:
 		log.Info(opGatePass, "the pass of the cold gate brought the session up; the prompts that waited at it are delivered as it serves", nil)
-	// THE GATE IS READ AFTER THE PASS LET GO: a prompt that met the gate before
-	// that joined this pass and is passed for here, and one that meets it after
-	// starts its own.
-	case len(joined) > 0 && q.standsAtColdGate(ws):
-		log.Info(opGatePass, "the pass of the cold gate was abandoned and the gate stands again; it is passed again for the prompts that joined the pass", dlog.Context{"joined": len(joined)})
-		for _, turn := range joined {
-			q.passGate(ws, turn, log)
+	case GatePassFailed:
+		log.Error(opGatePass, "the pass of the cold gate an agent's prompt started failed; the prompts wait at the gate for the user's answer", dlog.Context{"cause": pass.Err.Error()})
+		if err := q.deps.DB.SpendGatePasses(context.WithoutCancel(q.life), spent); err != nil {
+			log.Error(opGatePass, "could not record that the prompts' pass of the cold gate failed; a later daemon may make it again", dlog.Context{"cause": err.Error()})
 		}
-	default:
-		log.Info(opGatePass, "the pass of the cold gate found no gate to answer or was abandoned; the prompts wait for the gate's next answer", nil)
+		q.gatePassFailed(ws, pass, log)
+	case GatePassNotBegun:
+		log.Error(opGatePass, "the pass of the cold gate an agent's prompt started could not begin its compaction; the prompts wait at the gate for the user's answer", dlog.Context{"cause": pass.Err.Error()})
+		q.gatePassFailed(ws, pass, log)
+	case GatePassNone:
+		fields := dlog.Context{"joined": len(joined)}
+		if pass.Err != nil {
+			fields["cause"] = pass.Err.Error()
+		}
+		// THE GATE IS READ AFTER THE PASS LET GO: a prompt that met the gate
+		// before that joined this pass and is passed for here, and one that
+		// meets it after starts its own.
+		if len(joined) > 0 && q.life.Err() == nil && q.standsAtColdGate(ws) {
+			log.Info(opGatePass, "the pass of the cold gate was abandoned and the gate stands again; it is passed again for the prompts that joined the pass", fields)
+			for _, turn := range joined {
+				q.passGate(ws, turn, false, log)
+			}
+			return
+		}
+		log.Info(opGatePass, "the pass of the cold gate found no gate to answer or was abandoned; the prompts wait for the gate's next answer", fields)
 	}
 }
 
-// gatePassFailed puts the prompts the failed pass's answer drove back at the
+// passServedGate waits for this daemon to adopt WS and passes its cold gate,
+// answering how the pass ended. A wait that ends in no adoption makes no pass.
+func (q *queue) passServedGate(ws ids.WorkspaceID, log dlog.Logger) GatePass {
+	gate, served, err := q.deps.GatePass.AwaitServedGate(q.life, ws)
+	switch {
+	case err != nil && q.life.Err() != nil:
+		return GatePass{End: GatePassNone, Err: err}
+	case err != nil:
+		log.Error(opGatePass, "the workspace was not adopted, so its cold gate is not passed; the prompts keep their pass", dlog.Context{"cause": err.Error()})
+		return GatePass{End: GatePassNone, Err: err}
+	case !served:
+		log.Info(opGatePass, "another daemon serves the workspace, so its cold gate is that daemon's to pass; the prompts keep their pass", nil)
+		return GatePass{End: GatePassNone}
+	}
+	// A DISABLED WORKSPACE'S GATE IS NOT PASSED (disabled.go), read once the
+	// workspace is this daemon's; an unreadable record, recorded there, passes
+	// nothing either.
+	disabled, err := q.disabled(q.life, ws, log)
+	if err == nil && disabled {
+		err = ErrWorkspaceDisabled
+	}
+	if err != nil {
+		log.Info(opGatePass, "the workspace is disabled or unreadable, so its cold gate is not passed", dlog.Context{"disabled": disabled})
+		return GatePass{End: GatePassNone, Err: err}
+	}
+	return gate.Pass(q.life)
+}
+
+// gatePassFailed puts the prompts the failed PASS's answer drove back at the
 // gate it stood again, and tells each sender whose prompt waits there.
-func (q *queue) gatePassFailed(ws ids.WorkspaceID, cause error, log dlog.Logger) {
+func (q *queue) gatePassFailed(ws ids.WorkspaceID, pass GatePass, log dlog.Logger) {
 	ctx := context.WithoutCancel(q.life)
 	d := q.lockDelivery(ws)
 	// THE ANSWER DROVE THE WAITS AT THE GATE ON TO THE SESSION it was
@@ -286,7 +341,7 @@ func (q *queue) gatePassFailed(ws ids.WorkspaceID, cause error, log dlog.Logger)
 		return
 	}
 	for _, sender := range senders {
-		q.deps.GatePass.TellColdGatePassFailed(ctx, sender, ws, cause)
+		q.deps.GatePass.TellColdGatePassFailed(ctx, sender, ws, pass)
 	}
 }
 

@@ -469,13 +469,24 @@ func (t retirements) HeldPromptRetired(ws ids.WorkspaceID) {
 
 type gatePass struct{ *Told }
 
-func (t gatePass) PassColdGateForPrompts(_ context.Context, ws ids.WorkspaceID) (bool, error) {
-	t.note("GatePass.PassColdGateForPrompts", ws, nil)
-	return true, nil
+func (t gatePass) AwaitServedGate(_ context.Context, ws ids.WorkspaceID) (promptqueue.ServedGate, bool, error) {
+	return servedGate{Told: t.Told, ws: ws}, true, nil
 }
 
-func (t gatePass) TellColdGatePassFailed(_ context.Context, _, ws ids.WorkspaceID, cause error) {
-	t.note("GatePass.TellColdGatePassFailed", ws, cause)
+func (t gatePass) TellColdGatePassFailed(_ context.Context, _, ws ids.WorkspaceID, pass promptqueue.GatePass) {
+	t.note("GatePass.TellColdGatePassFailed", ws, pass.Err)
+}
+
+// servedGate is the gate of a workspace the path serves, whose every pass
+// brings the session up.
+type servedGate struct {
+	*Told
+	ws ids.WorkspaceID
+}
+
+func (g servedGate) Pass(context.Context) promptqueue.GatePass {
+	g.note("ServedGate.Pass", g.ws, nil)
+	return promptqueue.GatePass{End: promptqueue.GatePassUp}
 }
 
 type drainRefusals struct{ *Told }
