@@ -973,3 +973,25 @@ func TestAProductionBriefWhoseChildrenCannotBeReadIsAnError(t *testing.T) {
 		t.Fatalf("the check to decide = (%+v, %v), want it still due", c, err)
 	}
 }
+
+func TestASpansDroppedBriefIsSubmittedAgain(t *testing.T) {
+	// Arrange: the span was told, and its brief left the queue unsent.
+	h := production(t)
+	deployEnds(t, h, wsm.DeployFinished)
+	h.turnCloses = []wsm.TurnClose{wsm.CloseKilled, wsm.CloseKilled}
+	h.o.Check(context.Background())
+	c, err := h.db.ProductionCheckOf(context.Background(), deployCheckKey(h))
+	if err != nil || c == nil || c.Turn == "" {
+		t.Fatalf("the check to decide = (%+v, %v), want it told", c, err)
+	}
+	retireHeld(h, c.Turn, "cleared_at_cold_gate")
+
+	// Act
+	h.o.Check(context.Background())
+
+	// Assert
+	tellings := productionTellings(h)
+	if len(tellings) != 2 || tellings[1].Turn != c.Turn {
+		t.Fatalf("told %+v, want the span's brief submitted again under its own turn", tellings)
+	}
+}

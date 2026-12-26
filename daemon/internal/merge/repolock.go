@@ -20,9 +20,12 @@ import (
 // repoLockName derives the lock file's name from a repository key. It hashes
 // the key rather than embedding it because a common dir is a path, and a path
 // is neither short enough nor safe enough to be a file name.
-func repoLockName(repo string) string {
+func repoLockName(repo string) string { return repoLockFile("merge", repo) }
+
+// repoLockFile is the name of REPO's lock file of the kind KIND.
+func repoLockFile(kind, repo string) string {
 	sum := md5.Sum([]byte(filepath.Clean(repo)))
-	return fmt.Sprintf("merge-%s.lock", hex.EncodeToString(sum[:])[:8])
+	return fmt.Sprintf("%s-%s.lock", kind, hex.EncodeToString(sum[:])[:8])
 }
 
 // repoLock is one held repository lock.

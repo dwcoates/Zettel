@@ -1623,9 +1623,16 @@ func failedSuites(suites []*frontendv1.FeedMergeTestSuite) []string {
 
 // commit makes the merge commit of the gated head onto tip and fast-forwards
 // the target to it -- unless the target moved since this attempt's rebase
-// began, which starts the process over on its new tip.
+// began, which starts the process over on its new tip. The target's lock is held
+// from the read of its tip to the landed commit's tag (holdTarget), so it moves
+// under none of it.
 func (r *run) commit(ctx context.Context, tip, head, targetBranch string) (outcome, bool, error) {
 	const op = "daemon.merge.commit"
+	letGo, err := r.holdTarget(ctx, targetBranch)
+	if err != nil {
+		return outcome{}, false, err
+	}
+	defer letGo()
 	now, err := r.landsOn(ctx)
 	if err != nil {
 		return outcome{}, false, err
@@ -1644,8 +1651,32 @@ func (r *run) commit(ctx context.Context, tip, head, targetBranch string) (outco
 	return r.commitIn(ctx, round, tip, head, targetBranch)
 }
 
+// holdTarget holds the lock of the merge's target checkout (checkoutlock.go),
+// answering what lets it go.
+func (r *run) holdTarget(ctx context.Context, targetBranch string) (func(), error) {
+	lock, err := r.o.holdMainCheckout(ctx, r.repo, r.o.checkoutWait())
+	if err != nil {
+		return nil, fmt.Errorf("merge: taking %s's checkout to land on it: %w", targetBranch, err)
+	}
+	return lock.LetGo, nil
+}
+
+// holdLanded is holdTarget for a merge that LANDED, or may have, before this run
+// came to it. ANOTHER WRITER NEVER UN-LANDS A MERGE: a lock not free in time is no
+// error here but leaves the run untaggable, so what landed is recorded and deploys,
+// drawn without the version it could not be given (tagVersion).
+func (r *run) holdLanded(ctx context.Context, targetBranch string) (func(), error) {
+	letGo, err := r.holdTarget(ctx, targetBranch)
+	if errors.Is(err, errMainCheckoutHeld) {
+		r.untaggable = err
+		return func() {}, nil
+	}
+	return letGo, err
+}
+
 // commitIn is the committing step in its round: the merge commit made of the
-// gated head's own tree, RECORDED, and the target fast-forwarded to it.
+// gated head's own tree, RECORDED, and the target fast-forwarded to it. Its
+// callers hold the target's lock (holdTarget).
 func (r *run) commitIn(ctx context.Context, round tabRound, tip, head, targetBranch string) (outcome, bool, error) {
 	const op = "daemon.merge.commit"
 	target := r.subject.targetDir
@@ -1770,6 +1801,11 @@ func (r *run) resumeCommit(ctx context.Context, res *progressDoc) (outcome, bool
 	const op = "daemon.merge.resume"
 	target, branch := r.subject.targetDir, r.subject.branch
 	round := r.activeRound()
+	letGo, err := r.holdLanded(ctx, res.TargetBranch)
+	if err != nil {
+		return outcome{}, false, err
+	}
+	defer letGo()
 	now, err := r.git.ResolveRef(ctx, target, "HEAD")
 	if err != nil {
 		return outcome{}, false, fmt.Errorf("merge: resolving %s's tip: %w", target, err)
@@ -1789,6 +1825,10 @@ func (r *run) resumeCommit(ctx context.Context, res *progressDoc) (outcome, bool
 		// took the number that tip answers.
 		out, err := r.landed(ctx, res.MergeCommit, now, res.TargetBranch)
 		return out, false, err
+	}
+	// NOTHING LANDED YET, and the target moves only under its lock.
+	if r.untaggable != nil {
+		return outcome{}, false, r.untaggable
 	}
 	head, err := r.git.ResolveRef(ctx, r.subject.dir, branch)
 	if err != nil {

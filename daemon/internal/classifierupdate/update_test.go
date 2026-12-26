@@ -98,6 +98,27 @@ type fixture struct {
 	git    *fakeGit
 	log    *dlog.TestLogger
 	u      *Updater
+	// holdErr fails the hold on the checkout, and holds are what was held, each
+	// with whether it was let go.
+	holdErr error
+	holds   []*checkoutHold
+}
+
+// checkoutHold is one hold on the checkout of dir.
+type checkoutHold struct {
+	dir string
+	// committed is how many commits were made before it was let go.
+	committed int
+	released  bool
+}
+
+func (f *fixture) holdCheckout(_ context.Context, dir string) (func(), error) {
+	if f.holdErr != nil {
+		return nil, f.holdErr
+	}
+	held := &checkoutHold{dir: dir}
+	f.holds = append(f.holds, held)
+	return func() { held.released, held.committed = true, len(f.git.committed) }, nil
 }
 
 func newFixture(t *testing.T, files Files) *fixture {
@@ -118,7 +139,7 @@ func newFixture(t *testing.T, files Files) *fixture {
 	if files == nil {
 		files = OnDisk{}
 	}
-	u, err := New(f.runner, f.git, files, dir, f.log)
+	u, err := New(f.runner, f.git, files, dir, f.holdCheckout, f.log)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -431,6 +452,44 @@ func TestUpdatePutsTheBriefBackWhenTheCommitFails(t *testing.T) {
 	}
 }
 
+func TestUpdateWritesAndCommitsUnderTheCheckoutsHold(t *testing.T) {
+	// Arrange.
+	f := newFixture(t, nil)
+	f.runner.during = func() {
+		if len(f.holds) != 0 {
+			t.Error("the checkout is held while the model thinks")
+		}
+	}
+
+	// Act.
+	_, err := f.u.Update(context.Background(), request())
+
+	// Assert.
+	if err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	if len(f.holds) != 1 || f.holds[0].dir != f.dir || !f.holds[0].released || f.holds[0].committed != 1 {
+		t.Fatalf("holds = %+v, want one of %s let go after the commit", f.holds, f.dir)
+	}
+}
+
+func TestUpdateWritesNothingWhenTheCheckoutCannotBeHeld(t *testing.T) {
+	// Arrange.
+	f := newFixture(t, nil)
+	f.holdErr = errors.New("another writer still holds the main checkout")
+
+	// Act.
+	_, err := f.u.Update(context.Background(), request())
+
+	// Assert.
+	if !errors.Is(err, f.holdErr) {
+		t.Fatalf("Update error = %v, want the hold's", err)
+	}
+	if f.onDisk(t) != routingBrief || len(f.git.committed) != 0 {
+		t.Fatalf("the brief or its history changed (%d commits), want neither", len(f.git.committed))
+	}
+}
+
 func TestUpdateFailsLoudlyWhenTheBriefCannotBePutBack(t *testing.T) {
 	// Arrange: the rewrite's write lands, the restore's does not.
 	files := &failingFiles{writeErrs: []error{nil, errors.New("disk full")}}
@@ -603,15 +662,17 @@ func TestOnDiskWriteFailsForAMissingFile(t *testing.T) {
 func TestNewRefusesAMissingDependency(t *testing.T) {
 	// Arrange.
 	runner, git, log := &fakeRunner{}, &fakeGit{}, dlog.NewTestLogger()
+	hold := func(context.Context, string) (func(), error) { return func() {}, nil }
 	tests := []struct {
 		name string
 		make func() (*Updater, error)
 	}{
-		{name: "runner", make: func() (*Updater, error) { return New(nil, git, OnDisk{}, "/p", log) }},
-		{name: "git", make: func() (*Updater, error) { return New(runner, nil, OnDisk{}, "/p", log) }},
-		{name: "files", make: func() (*Updater, error) { return New(runner, git, nil, "/p", log) }},
-		{name: "prompts dir", make: func() (*Updater, error) { return New(runner, git, OnDisk{}, "", log) }},
-		{name: "log", make: func() (*Updater, error) { return New(runner, git, OnDisk{}, "/p", nil) }},
+		{name: "runner", make: func() (*Updater, error) { return New(nil, git, OnDisk{}, "/p", hold, log) }},
+		{name: "git", make: func() (*Updater, error) { return New(runner, nil, OnDisk{}, "/p", hold, log) }},
+		{name: "files", make: func() (*Updater, error) { return New(runner, git, nil, "/p", hold, log) }},
+		{name: "prompts dir", make: func() (*Updater, error) { return New(runner, git, OnDisk{}, "", hold, log) }},
+		{name: "hold", make: func() (*Updater, error) { return New(runner, git, OnDisk{}, "/p", nil, log) }},
+		{name: "log", make: func() (*Updater, error) { return New(runner, git, OnDisk{}, "/p", hold, nil) }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

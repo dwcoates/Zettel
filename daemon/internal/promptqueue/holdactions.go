@@ -39,6 +39,13 @@ const (
 	tombstoneSuperseded = "superseded"
 )
 
+// RetiredUnsent reports whether H left the queue without going to the session: it
+// was dropped, folded into another prompt, or retired some other way that never
+// delivers it.
+func RetiredUnsent(h wsm.HeldPrompt) bool {
+	return h.Tombstone != nil && h.Tombstone.Kind != tombstoneDelivered
+}
+
 // Release is the user's "Send now" on a held prompt: SEND NOW MEANS SEND NOW
 // (owner ruling, 2026-11-10). The prompt goes to the shim at once, exactly as
 // a prompt the user had just typed with nothing to hold it would, and what
@@ -427,7 +434,7 @@ func (q *queue) dropLocked(ctx context.Context, d *delivery, held wsm.HeldPrompt
 	if err := q.unclaimed(ws, held, log, op); err != nil {
 		return err
 	}
-	if err := q.retireHold(ctx, turn, wsm.Tombstone{Kind: why, At: q.deps.Now()}); err != nil {
+	if err := q.retireHold(ctx, ws, turn, wsm.Tombstone{Kind: why, At: q.deps.Now()}); err != nil {
 		log.Error(op, "the drop was refused: the hold could not be retired", dlog.Context{"cause": err.Error()})
 		return fmt.Errorf("drop hold %q on %q: %w", turn, ws, err)
 	}
@@ -586,7 +593,7 @@ func (q *queue) retireDelivered(ctx context.Context, ws ids.WorkspaceID, turn id
 // (delivered, or refused): tombstoned WHY, dropped as the semantic head, and
 // the tray re-pushed. It is the one shape every retirement at delivery takes.
 func (q *queue) retireHeld(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID, why string, log dlog.Logger) error {
-	if err := q.retireHold(ctx, turn, wsm.Tombstone{Kind: why, At: q.deps.Now()}); err != nil {
+	if err := q.retireHold(ctx, ws, turn, wsm.Tombstone{Kind: why, At: q.deps.Now()}); err != nil {
 		log.Error(opDeliver, "the hold the pop was done with was not retired", dlog.Context{"cause": err.Error(), "why": why})
 		return fmt.Errorf("retire %s hold %q on %q: %w", why, turn, ws, err)
 	}

@@ -79,7 +79,7 @@ func TestADispatchedFixerAtWorkHoldsTheQueue(t *testing.T) {
 	if len(h.awaitedTurns) != 0 {
 		t.Fatalf("awaited %v, want nothing waited on", h.awaitedTurns)
 	}
-	if _, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "info", Operation: opDeployCheck, Message: "the lead's fix turn is under way; its end runs the check's next round"}); !ok {
+	if _, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "info", Operation: opDeployCheck, Message: fixTurnWaitedOn}); !ok {
 		t.Fatalf("records = %v, want the turn under way recorded", h.logs.Records())
 	}
 }
@@ -103,10 +103,7 @@ func TestAFixersBriefThatNeverReachedTheQueueIsSubmittedAsItWas(t *testing.T) {
 	// Arrange: the brief was recorded, and the daemon stopped before it was
 	// submitted.
 	h := finishing(t)
-	brief := wsm.FixerTurn{ID: "turn-unsent", Brief: "the gate failed; fix it", Origin: int32(conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_TEST_REPAIR)}
-	if ok, err := h.db.RecordFixerTurn(context.Background(), deployCheckKey(h), deployStarted, brief); err != nil || !ok {
-		t.Fatalf("RecordFixerTurn = (%v, %v)", ok, err)
-	}
+	sentBackWith(t, h, aSendBack)
 
 	// Act
 	watch(t, h, *owedCheck(t, h))
@@ -114,7 +111,7 @@ func TestAFixersBriefThatNeverReachedTheQueueIsSubmittedAsItWas(t *testing.T) {
 	// Assert
 	stillDispatched(t, h)
 	subs := h.queue.submissions
-	if len(subs) != 1 || subs[0].WS != "ws-fixer" || subs[0].Turn != "turn-unsent" || subs[0].Origin != conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_TEST_REPAIR || submittedText(subs[0]) != brief.Brief {
+	if len(subs) != 1 || subs[0].WS != "ws-fixer" || subs[0].Turn != "turn-unsent" || subs[0].Origin != conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_TEST_REPAIR || submittedText(subs[0]) != aSendBack.Brief {
 		t.Fatalf("submitted %+v, want the recorded brief submitted under its own turn and origin", subs)
 	}
 }
@@ -182,57 +179,90 @@ func TestFixerTurnEndedSettlesOnlyADispatchedFixersCheck(t *testing.T) {
 	}
 }
 
+// aSendBack is the brief a finish is sent back with that the lead has not had.
+var aSendBack = wsm.FixerTurn{ID: "turn-unsent", Brief: "the gate failed; fix it", Origin: int32(conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_TEST_REPAIR)}
+
+// sentBackWith stands ws-fixer's finish at fixing, sent back with TURN, whose
+// submission the daemon that sent it never made.
+func sentBackWith(t *testing.T, h *harness, turn wsm.FixerTurn) {
+	t.Helper()
+	ctx := context.Background()
+	if _, err := h.db.BeginRemediationFinish(ctx, wsm.RemediationFinish{Workspace: "ws-fixer", Repo: deployCheckKey(h), StartedAt: deployStarted}); err != nil {
+		t.Fatal(err)
+	}
+	if moved, _, err := h.db.SendRemediationBack(ctx, "ws-fixer", wsm.RemediationGating, turn, deployStarted); err != nil || !moved {
+		t.Fatalf("SendRemediationBack = (%v, %v)", moved, err)
+	}
+}
+
+// fixTurnWaitedOn is the record of a pass that found the lead's fix turn under
+// way.
+const fixTurnWaitedOn = "the lead's fix turn is under way; its end runs the check's next round"
+
 func TestBriefFixer(t *testing.T) {
+	const cutRecord = "the submission of the lead's brief was cut; the daemon that takes its finish up submits it"
+	refused := errors.New("queue closed")
 	tests := []struct {
-		name       string
-		escalated  bool
-		wantRecord bool
+		name    string
+		watched bool
+		// cut ends the caller's work inside the submission.
+		cut       bool
+		submitErr error
+		wantPass  bool
+		wantLevel string
+		wantLog   string
 	}{
-		{name: "the lead's brief on a dispatched check is recorded before it is submitted", wantRecord: true},
-		{name: "a brief while no fix is dispatched is submitted and not watched", escalated: true},
+		{name: "a brief a dispatched check waits on is submitted, and a pass waits on it", watched: true, wantPass: true},
+		{name: "a brief no check waits on is submitted, and no pass runs"},
+		{name: "a submission cut is left to the next daemon, and no pass runs", watched: true, cut: true, submitErr: context.Canceled, wantLevel: "info", wantLog: cutRecord},
+		{name: "a submission that failed is recorded, and the pass submits it again", watched: true, submitErr: refused, wantPass: true, wantLevel: "error", wantLog: "the lead's brief could not be submitted"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			h := finishing(t)
-			if tt.escalated {
-				if _, err := h.db.EscalateDeployCheck(context.Background(), deployCheckKey(h), deployStarted, "{}"); err != nil {
-					t.Fatal(err)
+			sentBackWith(t, h, aSendBack)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			fail := setQueueErr(h, tt.submitErr)
+			onBriefThenNext(h, aSendBack.Brief, func() {
+				fail()
+				if tt.cut {
+					cancel()
 				}
-			}
+			}, setQueueErr(h, nil))
 
 			// Act
-			err := h.o.briefFixer(context.Background(), deployCheckKey(h), "ws-fixer", "the gate failed; fix it", conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_TEST_REPAIR, dlog.Context{})
+			err := h.o.briefFixer(ctx, "ws-fixer", aSendBack, tt.watched, func() {}, dlog.Context{dlog.KeyWorkspaceID: "ws-fixer"})
 
 			// Assert
-			subs := h.queue.submissions
-			if err != nil || len(subs) == 0 || subs[0].WS != "ws-fixer" || submittedText(subs[0]) != "the gate failed; fix it" {
-				t.Fatalf("briefFixer = %v, submitted %+v; want the brief submitted", err, subs)
+			if !errors.Is(err, tt.submitErr) {
+				t.Fatalf("briefFixer = %v, want %v", err, tt.submitErr)
 			}
-			recorded := owedCheck(t, h).FixerTurn
-			if (recorded.ID == subs[0].Turn && recorded.Brief == "the gate failed; fix it") != tt.wantRecord {
-				t.Fatalf("check's fixer turn %+v, submitted turn %s; want recorded %v", recorded, subs[0].Turn, tt.wantRecord)
+			for _, sub := range h.queue.submissions {
+				if sub.WS != "ws-fixer" || sub.Turn != aSendBack.ID || submittedText(sub) != aSendBack.Brief || int32(sub.Origin) != aSendBack.Origin {
+					t.Fatalf("submitted %+v, want the recorded brief under its own turn and origin", sub)
+				}
+			}
+			want := 1
+			if tt.wantPass && tt.submitErr != nil {
+				want = 2
+			}
+			if len(h.queue.submissions) != want {
+				t.Fatalf("submitted %d times, want %d", len(h.queue.submissions), want)
+			}
+			if _, passed := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "info", Operation: opDeployCheck, Message: fixTurnWaitedOn}); passed != tt.wantPass {
+				t.Fatalf("records = %v, want a pass waiting on the turn %v", h.logs.Records(), tt.wantPass)
+			}
+			if tt.wantLog == "" {
+				noErrors(t, h)
+				return
+			}
+			record, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: tt.wantLevel, Operation: opDeployCheck, Message: tt.wantLog})
+			if !ok || record.Context[dlog.KeyWorkspaceID] != "ws-fixer" || record.Context["turn"] != string(aSendBack.ID) {
+				t.Fatalf("record %+v (found %v), want %q at %s naming the lead and its turn", record, ok, tt.wantLog, tt.wantLevel)
 			}
 		})
-	}
-}
-
-func TestBriefFixerThatCannotReadItsCheckSubmitsNothing(t *testing.T) {
-	// Arrange
-	h := finishing(t)
-	h.db.mu.Lock()
-	h.db.deployCheckErr = errors.New("database is locked")
-	h.db.mu.Unlock()
-
-	// Act
-	err := h.o.briefFixer(context.Background(), deployCheckKey(h), "ws-fixer", "fix it", conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_TEST_REPAIR, dlog.Context{})
-
-	// Assert
-	if err == nil || len(h.queue.submissions) != 0 {
-		t.Fatalf("briefFixer = %v, submitted %d; want the failure answered and nothing submitted", err, len(h.queue.submissions))
-	}
-	if _, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "error", Operation: opDeployCheck, Message: "could not read the check the lead's brief is for; it is not briefed"}); !ok {
-		t.Fatalf("records = %v, want the failure recorded", h.logs.Records())
 	}
 }
 
@@ -269,11 +299,8 @@ func TestAFixerWatchThatFailsEscalatesTheCheck(t *testing.T) {
 			}},
 		{name: "a fix brief that cannot be brought on", what: "could not tell where the merge queue lead's fix turn stands", cause: "queue closed",
 			arrange: func(t *testing.T, h *harness) {
-				brief := wsm.FixerTurn{ID: "turn-unsent", Brief: "the gate failed; fix it", Origin: int32(conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_TEST_REPAIR)}
-				if ok, err := h.db.RecordFixerTurn(context.Background(), deployCheckKey(h), deployStarted, brief); err != nil || !ok {
-					t.Fatalf("RecordFixerTurn = (%v, %v)", ok, err)
-				}
-				onBriefThenNext(h, brief.Brief, setQueueErr(h, errors.New("queue closed")), setQueueErr(h, nil))
+				sentBackWith(t, h, aSendBack)
+				onBriefThenNext(h, aSendBack.Brief, setQueueErr(h, errors.New("queue closed")), setQueueErr(h, nil))
 			}},
 	}
 	for _, tt := range tests {
@@ -299,18 +326,127 @@ func TestABriefsPassOutlivesTheWorkThatGaveIt(t *testing.T) {
 	// Arrange: the caller's work ends as its brief is submitted, as a finish's
 	// run does.
 	h := finishing(t)
+	sentBackWith(t, h, aSendBack)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	h.queue.onSubmit = func(promptqueue.Submission) { cancel() }
 
 	// Act
-	err := h.o.briefFixer(ctx, deployCheckKey(h), "ws-fixer", "the gate failed; fix it", conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_TEST_REPAIR, dlog.Context{})
+	err := h.o.briefFixer(ctx, "ws-fixer", aSendBack, true, func() {}, dlog.Context{})
 
 	// Assert
 	if err != nil {
 		t.Fatalf("briefFixer: %v", err)
 	}
-	if _, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "info", Operation: opDeployCheck, Message: "the lead's fix turn is under way; its end runs the check's next round"}); !ok {
+	if _, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "info", Operation: opDeployCheck, Message: fixTurnWaitedOn}); !ok {
 		t.Fatalf("records = %v, want the pass to have found the brief's turn under way", h.logs.Records())
+	}
+}
+
+func TestAFixBriefThatLeftTheQueueUnsentIsJudgedByTheLead(t *testing.T) {
+	const busyRecord = "the lead's fix brief left the prompt queue unsent and the lead has more to do; its next turn's end runs the check's next round"
+	tests := []struct {
+		name          string
+		arrange       func(h *harness)
+		wantEscalated bool
+		wantLog       string
+	}{
+		{name: "an idle lead's check is escalated", arrange: func(*harness) {}, wantEscalated: true},
+		{name: "a lead with more to do keeps it", wantLog: busyRecord, arrange: func(h *harness) {
+			setDB(h, func(db *fakeDB) {
+				db.heldPrompts = map[ids.WorkspaceID][]wsm.HeldPrompt{"ws-fixer": {{Turn: "t-other", Workspace: "ws-fixer"}}}
+			})()
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := finishing(t)
+			retireHeld(h, aFixerTurn.ID, "dropped")
+			tt.arrange(h)
+
+			// Act
+			watch(t, h, *owedCheck(t, h))
+
+			// Assert: the dropped brief itself is never submitted again.
+			if m := owedCheck(t, h); m == nil || m.Escalated() != tt.wantEscalated {
+				t.Fatalf("check %+v, want it escalated %v", m, tt.wantEscalated)
+			}
+			for _, sub := range h.queue.submissions {
+				if sub.Turn == aFixerTurn.ID {
+					t.Fatalf("submitted %+v, want the dropped brief left dropped", sub)
+				}
+			}
+			if tt.wantLog != "" {
+				if _, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "info", Operation: opDeployCheck, Message: tt.wantLog}); !ok {
+					t.Fatalf("records = %v, want %q", h.logs.Records(), tt.wantLog)
+				}
+			}
+		})
+	}
+}
+
+func TestAFixBriefRefusedAsItsLeadMovesIsNoFailure(t *testing.T) {
+	// Arrange: the lead's workspace is handed on inside the submission.
+	h := finishing(t)
+	sentBackWith(t, h, aSendBack)
+	setQueueErr(h, errors.New("the workspace moved"))()
+	h.queue.onSubmit = func(promptqueue.Submission) {
+		h.o.mu.Lock()
+		defer h.o.mu.Unlock()
+		h.o.finishMoves["ws-fixer"] = finishAway
+	}
+
+	// Act
+	watch(t, h, *owedCheck(t, h))
+
+	// Assert
+	stillDispatched(t, h)
+	record, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "info", Operation: opDeployCheck,
+		Message: leadTransferredAway})
+	if !ok || record.Context["turn"] != string(aSendBack.ID) || !strings.Contains(fmt.Sprint(record.Context["cause"]), "the workspace moved") {
+		t.Fatalf("record %+v (found %v), want the move recorded with its turn and cause", record, ok)
+	}
+}
+
+func TestACheckLeftToAMovedLeadRunsAgainShouldTheHandoverEndHere(t *testing.T) {
+	tests := []struct {
+		name string
+		// movesInside is whether the lead moves inside its brief's submission,
+		// not before the watch.
+		movesInside bool
+	}{
+		{name: "a lead that moved before the watch"},
+		{name: "a lead that moved as its brief was brought on", movesInside: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := finishing(t)
+			sentBackWith(t, h, aSendBack)
+			moves := func() {
+				h.o.mu.Lock()
+				defer h.o.mu.Unlock()
+				h.o.finishMoves["ws-fixer"] = finishAway
+			}
+			if tt.movesInside {
+				setQueueErr(h, errors.New("the workspace moved"))()
+				h.queue.onSubmit = func(promptqueue.Submission) { moves() }
+			} else {
+				moves()
+			}
+
+			// Act
+			watch(t, h, *owedCheck(t, h))
+
+			// Assert
+			stillDispatched(t, h)
+			l := &h.o.deployCheckLife
+			l.mu.Lock()
+			defer l.mu.Unlock()
+			if !l.handedOver {
+				t.Fatal("the round is not owed, want it run again should this daemon serve the lead again")
+			}
+		})
 	}
 }

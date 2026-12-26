@@ -60,6 +60,10 @@ type run struct {
 	repoName string
 	// lease is the occupancy lease held for the merge's whole duration.
 	lease wsm.Lease
+	// untaggable is why a run whose merge landed already may tag nothing: the
+	// target's lock was not free (holdLanded). The run's own goroutine alone uses
+	// it.
+	untaggable error
 	// joined reports that the run is a member of its repository's chain
 	// (chain.go), which its one release (releaseSlot) ends. speculative
 	// reports that it stands BEHIND the head: it rebases onto the target's tip

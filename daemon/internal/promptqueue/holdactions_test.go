@@ -976,3 +976,27 @@ func TestAHeldActCutByAStandDownOrAGoneShimStaysHeld(t *testing.T) {
 		})
 	}
 }
+
+func TestRetiredUnsent(t *testing.T) {
+	tests := []struct {
+		name string
+		tomb *wsm.Tombstone
+		want bool
+	}{
+		{name: "a hold still standing is not retired"},
+		{name: "one delivered went to the session", tomb: &wsm.Tombstone{Kind: tombstoneDelivered}},
+		{name: "one dropped never went", tomb: &wsm.Tombstone{Kind: tombstoneDropped}, want: true},
+		{name: "one folded into another prompt never went under its own turn", tomb: &wsm.Tombstone{Kind: tombstoneCoalesced}, want: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			got := RetiredUnsent(wsm.HeldPrompt{Turn: "t1", Tombstone: tt.tomb})
+
+			// Assert
+			if got != tt.want {
+				t.Fatalf("RetiredUnsent = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}

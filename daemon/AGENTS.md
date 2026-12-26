@@ -119,8 +119,8 @@ Read `ARCHITECTURE.md` first: the package map, the seams, the conventions.
 | state-root watch (cmd/zettel/rootwatch.go `rootWatch`) | none: the kernel's report | none | a SERVING daemon verifies what it owns on disk (`daemonaddr.Claim.Verify`) once its watch is taken and at every change the kernel reports to the state root (`daemon.lock` removed or replaced among them), its parent and `daemon.addr` (`kernelevent.Follow`; never a lock file itself, since a watch's descriptor closing drops this process's record lock on the file: the watch's source is built by `followRootPaths` alone, which PANICS on any path that is one of the daemon's lock files, `daemonaddr.LockFiles` by cleaned path (the boot claim `daemon.lock`, the serving lock `daemon.serving`, its life lock `daemons/<instance>.lock` and that lock's pending name `<instance>.lock.pending`), or carries a lock file's name (`daemonaddr.LockKindOf`); `TestOnlyFollowRootPathsBuildsTheRootWatchsSource` keeps every other follow out of the package): the state root is the directory it bound in, `daemon.lock` is the inode its record lock holds, and `daemon.addr` (while published) names its address. A loss is ERROR `daemon.cmd.state_root` naming what vanished, the serving lifetime ends, and the process exits non-zero with `stood down: <loss>`. A check that cannot tell is ERROR and the next change checks again; a watch the host's shortage of open files refused is ERROR, retried until it stands and then checked again (`kernelevent.Follow`); any other watch failure is ERROR and the root goes unwatched. A daemon whose root is deleted otherwise serves on forever, and a second daemon booting on a recreated root takes a `daemon.lock` inode the first one's record lock does not conflict with |
 | `rootLossShimStopBound` (cmd/zettel/shimstop.go) | `drain.DefaultStandBound`, per forced stop | none | on a STATE-ROOT-LOSS stand-down ONLY (`standDownReason` `standDownStateRootLost`), the daemon force-stops every shim it supervises before exiting: each held session through `Fleet.KillSession(force)` (walked from `Fleet.Workspaces`, the in-memory map, never the store), then `Supervisor.StandDownEverySpawn` for spawns still in flight, the latch raised first; each stop gets this bound. Nothing can adopt a shim whose root is gone, because adoption goes through the store and state under that root. The outcome is INFO `daemon.cmd.state_root` with `stopped`, or ERROR naming every shim that would not stop. An orderly exit (`standDownOrderly`: drain deadline, signal) and a handover (`standDownHandover`) leave the shims for adoption, unchanged. The integration suite holds the fakeshim's kernel exit event inside 200ms of the daemon's exit |
 | `handovercheck.Bound` (internal/handovercheck) | 2m | `handovercheck.New`'s bound (tests only) | the WHOLE handover check a merge runs beside its test gate: the tip's source read out of git, the tip's and the branch's state probes built (`-p 2`, `GOMAXPROCS=2`), and the four probe runs over the whole corpus. MEASURED 2026-12-24 at a load average of 75-86, as a gate beside it makes it: 11.7s and 19.5s with the build cache warm, 45.7s with it empty; about 2.6 times the worst case. A check past it fails the merge as the check's own failure, naming the bound |
-| `promptroute.DefaultForwardBound` | 64s | `promptroute.Deps.ForwardBound` (tests only) | ONE of the daemon's own prompts submitted to the daemon that serves its workspace: `rollout.DefaultAdoptionWaitBound` (54s: `landingbound.Transfer`, 34s, for the landing or the merge queue lead's finish the transfer waits out, and 20s for the adoption), which that daemon may first spend waiting for the workspace, plus the 10s every client gives `SubmitPrompt`. Its expiry is the submission's error. |
-| `forkpeer.DefaultAnswerBound` | `rollout.DefaultAdoptionWaitBound` + `workspace.DefaultForkConnectBound` + `workspace.DefaultForkHoldBound` (69.5s) | `forkpeer.Deps.AnswerBound` (tests only) | ONE answer about a fork's parent from the other daemon that serves it, which may first wait out its adoption of the parent, its connection to the parent's shim, and another fork's hold. Not in the sum: whatever else keeps the answer there (a bounce, a prompt being delivered, the parent's vendor restarting at a rollback's cut). Its expiry is ERROR and refuses the fork |
+| `promptroute.DefaultForwardBound` | 58s | `promptroute.Deps.ForwardBound` (tests only) | ONE of the daemon's own prompts submitted to the daemon that serves its workspace: `rollout.DefaultAdoptionWaitBound` (48s: `landingbound.Transfer`, 28s, for the landing or the merge queue lead's finish the transfer waits out, and 20s for the adoption), which that daemon may first spend waiting for the workspace, plus the 10s every client gives `SubmitPrompt`. Its expiry is the submission's error. |
+| `forkpeer.DefaultAnswerBound` | `rollout.DefaultAdoptionWaitBound` + `workspace.DefaultForkConnectBound` + `workspace.DefaultForkHoldBound` (63.5s) | `forkpeer.Deps.AnswerBound` (tests only) | ONE answer about a fork's parent from the other daemon that serves it, which may first wait out its adoption of the parent, its connection to the parent's shim, and another fork's hold. Not in the sum: whatever else keeps the answer there (a bounce, a prompt being delivered, the parent's vendor restarting at a rollback's cut). Its expiry is ERROR and refuses the fork |
 | `forkpeer.DefaultLeaveBound` | 8s | `forkpeer.Deps.LeaveBound` (tests only) | a fork's wait for a daemon that stopped serving to exit, after which its serving rows name nobody and where the parent went is read again. MEASURED over the 9 exits logged in the 5 days to 2026-12-24 (`since_serving_stopped_ms`): median 2.5s, worst 2.8s; about 3 times the worst. Its expiry is ERROR and refuses the fork |
 | `workspace.DefaultForkHoldBound` | 4s | `server.Deps.ForkHoldBound` (tests only) | how long this daemon keeps a parent held for ANOTHER daemon's fork: that daemon's `ForkSession` and two local calls. MEASURED over the 19 forks of the 14 days to 2026-12-24: median 0.38s, worst 1.31s; about 3 times the worst. Past it the hold is let go at ERROR, and the release that comes after is refused, so the fork is too |
 | `workspace.DefaultForkConnectBound` | `shimclient.DefaultAdoptBound` + `shimclient.GracefulKillBound` (11.5s) | `FleetDeps.ForkConnectBound` (tests only) | a fork's wait for this daemon to connect to its parent's running shim, or to see it gone: a survivor being adopted, and a shim being stopped, each at its own bound. Its expiry is ERROR and refuses the fork |
@@ -1806,7 +1806,12 @@ Owner rulings, 2026-09-30 (`internal/merge`; the contract is
   service, and the resumed merge watches it again from its first line:
   `gateservice.go`, `testservice/AGENTS.md`). A suspended run publishes, records and releases nothing
   durable (INFO `daemon.merge.suspend`); `daemonaddr.ClaimWaitBound` outlasts
-  both drain bounds so a replacement still replaces.
+  both drain bounds so a replacement still replaces. The act a merge queue
+  lead's finish carries whole is waited for inside the same `MergeGitStopBound`,
+  against the same deadline, and a finish carrying none is cut at once. A BATCH'S
+  LANDING IS CUT AND RESUMED AS ONE MERGE'S: its last merge alone moves the target,
+  in one git command, and that merge's resume finds the target on its commit and
+  records and tags every merge of the batch not yet done (`batchLanded`).
 - **A MERGE MOVES WITH ITS WORKSPACE ACROSS A HANDOVER** (`transfer.go`). A
   merge drives its requester's own session, so a rolling deploy's transfer
   suspends it (`SuspendForTransfer`, the drain's stopping point) after the
@@ -1844,16 +1849,43 @@ Owner rulings, 2026-09-30 (`internal/merge`; the contract is
   of the merge queue lead's workspace cuts the finish's run and waits for it to
   be over before the workspace's serving is released, and the daemon that serves
   the workspace next carries the finish on from its recorded step. A landing
-  (its script through its record), a send-back (its step through the lead's
-  brief, or through the user's escalation when that brief fails) and the store
-  writes between steps are carried whole first; the daemon's exit alone cuts
-  them. A run that outlives its bound refuses the
-  transfer at ERROR. A finish cut so is INFO `daemon.merge.deploy_remediation`
-  "moves with its workspace", never a failure sent back to the lead. A failed
+  (its script through its record), putting the finish before the user (its
+  escalation and its end) and the store writes between steps are carried whole
+  first, by a transfer and by the daemon's exit alike (`carry`). A run that
+  outlives its bound refuses the
+  transfer at ERROR; an act that outlives the exit's is an ERROR naming it.
+  The brief that sends a lead back to fix is recorded in the write that moves
+  the finish (`SendRemediationBack`), so its submission may be cut: whoever finds
+  the finish at fixing brings that turn on under its own id (`settleStoppedFix`),
+  one caller at a time per workspace (`holdBriefs`), so no two submit it. One
+  that cannot be brought on to an idle lead is withdrawn from the prompt queue
+  first, and only then is the finish put before the user; a brief that reached
+  the session after all, and a finish made again meanwhile, stand. A prompt
+  that leaves the queue unsent ends no turn, so the prompt queue tells the merge
+  queue of it (`promptqueue.Retirements`), and that settles the finish. A finish cut so is INFO
+  `daemon.merge.deploy_remediation` "moves with its workspace", never a failure
+  sent back to the lead. A failed
   transfer's take-back runs the finish again here, once. A restart of the lead's
   session cuts no finish, since the finish runs nothing in it, and never takes
   back a workspace a transfer took. A finish asked for while its workspace is
   handed on is refused as `transferring_away`.
+- **A LEAD'S LANDING SCRIPT IS NEVER SIGNALED** (`landingscript.go`): a git cut
+  inside its merge leaves the main checkout half written. One past its 16s bound,
+  or past the daemon's exit, is an ERROR and is left running. The script holds
+  the main checkout's lock (`recordlock.Inheritable`, an flock handed to it as an
+  open file), so the finish's next run waits for it, then runs the script again,
+  which completes what stands.
+- **EVERY WRITE OF A MAIN CHECKOUT IS MADE UNDER ITS LOCK**, taken through
+  `holdMainCheckout` alone (`checkoutlock.go`): a lead's landing, a queued
+  merge's from its read of the tip to its version tag, a batch's last merge's to
+  the tags of every merge it lands, the tag a merge its batch landed may still take
+  as it concludes, the routing brief's commit
+  (`HoldCheckout`), and the main sync, which is refused while a landing holds it.
+  A merge that landed is never failed for the lock: one not free in time leaves it
+  without a version, at ERROR (`holdLanded`).
+  A `bin/land-direct.sh` run by hand and a repository's own lifecycle scripts take
+  no lock. The queue's memory cannot stand in for it, since a landing may outlive the daemon
+  that started it.
 - **A RESTART SUSPENDS THE MERGE AND TAKES IT BACK** (owner ruling,
   2026-10-08). `RestartWorkspace` brings the workspace's merge to the
   handover's stopping point (`SuspendForRestart`), the relaunch proceeds

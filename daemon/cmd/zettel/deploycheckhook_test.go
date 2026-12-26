@@ -603,3 +603,35 @@ func TestASettleBeforeTheBindingIsRecordedAtError(t *testing.T) {
 		t.Fatalf("no ERROR record of the unbound settle: %+v", log.Records())
 	}
 }
+
+func TestARetiredPromptReachesTheBoundOrchestrator(t *testing.T) {
+	// Arrange
+	o := &fixerTurns{ended: make(chan ids.WorkspaceID, 1), steppedAside: make(chan ids.WorkspaceID, 1)}
+	h := &deployCheckHook{ctx: context.Background(), now: time.Now, log: dlog.NewTestLogger()}
+	h.bind(o)
+
+	// Act
+	h.HeldPromptRetired("ws-fixer")
+
+	// Assert: no turn ended, so nothing that stepped aside is put back.
+	if got := <-o.ended; got != "ws-fixer" {
+		t.Fatalf("told %q, want ws-fixer's retired prompt", got)
+	}
+	if len(o.steppedAside) != 0 {
+		t.Fatalf("stepped aside %d, want none told", len(o.steppedAside))
+	}
+}
+
+func TestAPromptRetiredBeforeTheBindingIsNoError(t *testing.T) {
+	// Arrange
+	log := dlog.NewTestLogger()
+	h := &deployCheckHook{ctx: context.Background(), now: time.Now, log: log}
+
+	// Act
+	h.HeldPromptRetired("ws-fixer")
+
+	// Assert
+	if records := log.Records(); len(records) != 0 {
+		t.Fatalf("records = %v, want none", records)
+	}
+}

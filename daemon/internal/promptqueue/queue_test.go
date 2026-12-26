@@ -41,6 +41,7 @@ func TestNewRefusesEachMissingCollaborator(t *testing.T) {
 		{"the lease watcher", func(d *Deps) { d.Leases = nil }},
 		{"the merge requests' record", func(d *Deps) { d.Merges = nil }},
 		{"the turn edges' observer", func(d *Deps) { d.Edges = nil }},
+		{"the retired holds' observer", func(d *Deps) { d.Retirements = nil }},
 		{"the holds resolver", func(d *Deps) { d.Holds = nil }},
 		{"a shim client resolver", func(d *Deps) { d.Client = nil }},
 		{"the revival of a workspace with no session", func(d *Deps) { d.Revive = nil }},

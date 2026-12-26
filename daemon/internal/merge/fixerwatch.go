@@ -54,7 +54,18 @@ func (o *orchestrator) watchFixer(ctx context.Context, q checkedQueue, m wsm.Dep
 		panic(fmt.Sprintf("merge: the check of %s owed at %v is dispatched with no fix turn recorded", q.key, m.OwedAt))
 	}
 	fields = withField(withField(fields, "lead", string(lead.Workspace)), "turn", string(turn.ID))
+	// A LEAD THAT MOVED IS WATCHED WHERE IT WENT: its brief is on record, and
+	// the round of the daemon that serves the workspace next brings it on. Tried
+	// here it would be refused, and the user told of a failure there is none of.
+	if o.handedOn(lead.Workspace) {
+		o.leadNotServed(fields, TransferringAway)
+		return
+	}
 	place, closed, err := o.bringTurnOn(ctx, lead.Workspace, fields, turn.ID, turn.Brief, conversationv1.PromptOrigin(turn.Origin))
+	if err != nil && o.handedOn(lead.Workspace) {
+		o.leadNotServed(withField(fields, "cause", err.Error()), TransferringAway)
+		return
+	}
 	if err != nil {
 		o.roundFailed(ctx, q, m, "could not tell where the merge queue lead's fix turn stands", err, fields)
 		return
@@ -62,6 +73,19 @@ func (o *orchestrator) watchFixer(ctx context.Context, q checkedQueue, m wsm.Dep
 	if place == turnUnderWay {
 		o.deps.Log.Global().Info(opDeployCheck, "the lead's fix turn is under way; its end runs the check's next round", fields)
 		return
+	}
+	// A BRIEF THAT LEFT THE QUEUE UNSENT NEVER RUNS (dropped, or folded into
+	// another prompt), so the lead is judged by whether it has more to do.
+	if place == turnRetired {
+		idle, err := o.leadIdle(ctx, lead.Workspace, "")
+		if err != nil {
+			o.roundFailed(ctx, q, m, "could not read whether the merge queue lead whose brief was dropped has more to do", err, fields)
+			return
+		}
+		if !idle {
+			o.deps.Log.Global().Info(opDeployCheck, "the lead's fix brief left the prompt queue unsent and the lead has more to do; its next turn's end runs the check's next round", fields)
+			return
+		}
 	}
 	// A FIX TURN THE USER INTERRUPTED IS THE USER'S (owner ruling,
 	// 2026-11-18): nothing is escalated into the session they took over; the
@@ -75,7 +99,8 @@ func (o *orchestrator) watchFixer(ctx context.Context, q checkedQueue, m wsm.Dep
 	}
 }
 
-// FixerTurnEnded implements Orchestrator: a turn of WS ended, and when WS is
+// FixerTurnEnded implements Orchestrator: a turn of WS ended, or a prompt held
+// for it left the queue unsent, and when WS is
 // a merge queue lead whose check is dispatched, a pass settles that check
 // (watchFixer). Any other workspace's turn is no check's.
 func (o *orchestrator) FixerTurnEnded(ctx context.Context, ws wsm.WorkspaceID) {
@@ -96,31 +121,28 @@ func (o *orchestrator) FixerTurnEnded(ctx context.Context, ws wsm.WorkspaceID) {
 	// A FINISH SENT BACK TO FIX FOR NO DISPATCHED CHECK has no fixer watch
 	// (briefFixer): this turn's end settles it when the lead stopped.
 	if m == nil || !m.Dispatched {
-		o.settleStoppedFix(ctx, repo, ws, withField(fields, "repo", string(repo)))
+		o.settleStoppedFix(repo, ws, withField(fields, "repo", string(repo)))
 		return
 	}
 	o.deps.Log.Global().Info(opDeployCheck, "the lead's turn ended with its fix dispatched; its check is settled", withField(fields, "repo", string(repo)))
 	o.checkAgain(ctx)
 }
 
-// briefFixer gives the lead WS of queue REPO a later brief TEXT (a
-// failed gate's), recorded on the check before it is submitted when the
-// check is dispatched, so the check waits on it (watchFixer), and runs a
-// pass to wait on it. A brief while no fix is dispatched (an escalation's
-// own finish) is submitted and not watched: the user holds that check.
-func (o *orchestrator) briefFixer(ctx context.Context, repo wsm.RepoKey, ws wsm.WorkspaceID, text string, origin conversationv1.PromptOrigin, fields dlog.Context) error {
-	turn := wsm.FixerTurn{ID: wsm.NewTurnID(), Brief: text, Origin: int32(origin)}
-	watched := false
-	m, err := o.deps.DB.DeployCheckOf(ctx, repo)
-	if err != nil {
-		o.deps.Log.Global().Error(opDeployCheck, "could not read the check the lead's brief is for; it is not briefed", withField(fields, "error", err.Error()))
+// briefFixer submits TURN, the brief that sends lead WS back to fix, which the
+// write that sent its finish back recorded (wsm.SendRemediationBack). WATCHED is
+// whether it was recorded on a dispatched check too, which then waits on it
+// (watchFixer), so a pass runs to wait on it. LETGO releases the hold the caller
+// submits under (holdBriefs), which that pass takes in its turn.
+//
+// A SUBMISSION MAY BE CUT AT ANY POINT: the turn is on record, and whoever takes
+// the finish up next brings it on under the same id (settleStoppedFix).
+func (o *orchestrator) briefFixer(ctx context.Context, ws wsm.WorkspaceID, turn wsm.FixerTurn, watched bool, letGo func(), fields dlog.Context) error {
+	fields = withField(fields, "turn", string(turn.ID))
+	_, err := o.submitCheckPrompt(ctx, ws, turn.ID, turn.Brief, conversationv1.PromptOrigin(turn.Origin))
+	letGo()
+	if err != nil && cutUnder(ctx, err) {
+		o.deps.Log.Global().Info(opDeployCheck, "the submission of the lead's brief was cut; the daemon that takes its finish up submits it", withField(fields, "cause", err.Error()))
 		return err
-	}
-	if m != nil && m.Dispatched {
-		if watched, err = o.deps.DB.RecordFixerTurn(ctx, repo, m.OwedAt, turn); err != nil {
-			o.deps.Log.Global().Error(opDeployCheck, "the lead's brief could not be recorded on its check; it is not briefed", withField(fields, "error", err.Error()))
-			return err
-		}
 	}
 	if watched {
 		// THE PASS RUNS EITHER WAY: a brief that did not reach the queue is
@@ -128,11 +150,10 @@ func (o *orchestrator) briefFixer(ctx context.Context, repo wsm.RepoKey, ws wsm.
 		// outlives the caller's work, whose context ends with it.
 		defer o.checkAgain(context.WithoutCancel(ctx))
 	}
-	if _, err := o.submitCheckPrompt(ctx, ws, turn.ID, text, origin); err != nil {
+	if err != nil {
 		o.deps.Log.Global().Error(opDeployCheck, "the lead's brief could not be submitted", withField(withField(fields, "error", err.Error()), "watched", watched))
-		return err
 	}
-	return nil
+	return err
 }
 
 // checkAgain runs a deploy check pass, as an edge that needs a round would.

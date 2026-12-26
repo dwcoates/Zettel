@@ -505,7 +505,9 @@ func (o *orchestrator) reattachProductionTurn(ctx context.Context, q checkedQueu
 			return
 		}
 		owed = true
-		place, closed, err = o.bringTurnOn(ctx, ws, fields, c.Turn, told, conversationv1.PromptOrigin_PROMPT_ORIGIN_PRODUCTION_MEDIATION)
+		// THE SPAN NEEDS ITS TURN: one that left the queue unsent is submitted
+		// again, since the wait below is for that very turn.
+		place, closed, err = o.bringTurnOnAgain(ctx, ws, fields, c.Turn, told, conversationv1.PromptOrigin_PROMPT_ORIGIN_PRODUCTION_MEDIATION)
 	})
 	if err != nil || !owed {
 		return wsm.CloseFailed, false, err

@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 	"zettel/testrun/gatesuites"
@@ -200,6 +201,15 @@ type fakeDB struct {
 	remediationFinishErr error
 	// remediationFinishOfErrs fail the next RemediationFinishOf calls, one each.
 	remediationFinishOfErrs []error
+	// sendBackErr fails SendRemediationBack, writing nothing, and
+	// sentBackByOlder reads every finish as an older build sent it back, with no
+	// brief on record.
+	sendBackErr     error
+	sentBackByOlder bool
+	// endStoppedErr fails EndStoppedRemediationFinish.
+	endStoppedErr error
+	// recordedTurnsErr fails RecordedTurns.
+	recordedTurnsErr error
 	// remediationFinishesErr fails RemediationFinishes.
 	remediationFinishesErr error
 	// deployCheckHoldErr fails DeployCheckHoldOf.
@@ -979,8 +989,15 @@ func (f *fakeDB) OwedDeployCheckStart(ctx context.Context, repo wsm.RepoKey) (ti
 // aFixerTurn is a fixer's brief for a dispatch a test records by hand.
 var aFixerTurn = wsm.FixerTurn{ID: "turn-fixer", Brief: "fix the deploy's problems", Origin: 1}
 
-func (f *fakeDB) RecordFixerTurn(ctx context.Context, repo wsm.RepoKey, owed time.Time, turn wsm.FixerTurn) (bool, error) {
-	return f.checks().RecordFixerTurn(ctx, repo, owed, turn)
+func (f *fakeDB) SendRemediationBack(ctx context.Context, ws ids.WorkspaceID, from wsm.RemediationStep, turn wsm.FixerTurn, at time.Time) (moved, watched bool, err error) {
+	f.mu.Lock()
+	err = f.sendBackErr
+	f.mu.Unlock()
+	if err != nil {
+		return false, false, err
+	}
+	defer f.holdWritten()
+	return f.checks().SendRemediationBack(ctx, ws, from, turn, at)
 }
 
 func (f *fakeDB) DispatchDeployCheck(ctx context.Context, repo wsm.RepoKey, owed, at time.Time, turn wsm.FixerTurn) (bool, error) {
@@ -1080,7 +1097,13 @@ func (f *fakeDB) RemediationFinishOf(ctx context.Context, ws ids.WorkspaceID) (*
 	if err != nil {
 		return nil, err
 	}
-	return f.checks().RemediationFinishOf(ctx, ws)
+	finish, err := f.checks().RemediationFinishOf(ctx, ws)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if finish != nil && f.sentBackByOlder {
+		finish.SentBack = nil
+	}
+	return finish, err
 }
 
 func (f *fakeDB) RemediationFinishes(ctx context.Context) ([]wsm.RemediationFinish, error) {
@@ -1108,6 +1131,27 @@ func (f *fakeDB) DeployCheckHoldOf(ctx context.Context, repo wsm.RepoKey) (wsm.D
 func (f *fakeDB) EndRemediationFinish(ctx context.Context, ws ids.WorkspaceID) (bool, error) {
 	defer f.holdWritten()
 	return f.checks().EndRemediationFinish(ctx, ws)
+}
+
+func (f *fakeDB) EndStoppedRemediationFinish(ctx context.Context, ws ids.WorkspaceID, sentBack ids.TurnID) (bool, error) {
+	f.mu.Lock()
+	err, byOlder := f.endStoppedErr, f.sentBackByOlder
+	f.mu.Unlock()
+	if err != nil {
+		return false, err
+	}
+	// The store under the fake still holds the brief RemediationFinishOf hides.
+	if byOlder && sentBack == "" {
+		finish, err := f.checks().RemediationFinishOf(ctx, ws)
+		if err != nil {
+			return false, err
+		}
+		if finish != nil && finish.SentBack != nil {
+			sentBack = finish.SentBack.ID
+		}
+	}
+	defer f.holdWritten()
+	return f.checks().EndStoppedRemediationFinish(ctx, ws, sentBack)
 }
 
 func (f *fakeDB) RecordRemediationLanded(ctx context.Context, ws ids.WorkspaceID, head string, paths []string, at time.Time) (bool, error) {
@@ -1224,6 +1268,9 @@ func (f *fakeDB) TurnCloses(_ context.Context, id ids.WorkspaceID, turns []wsm.T
 func (f *fakeDB) RecordedTurns(_ context.Context, id ids.WorkspaceID, turns []wsm.TurnID) (map[wsm.TurnID]bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.recordedTurnsErr != nil {
+		return nil, f.recordedTurnsErr
+	}
 	out := map[wsm.TurnID]bool{}
 	for _, want := range turns {
 		if f.delivered[want] {
@@ -1542,7 +1589,13 @@ func (f *fakeDB) OpenTurns(_ context.Context, id ids.WorkspaceID) ([]wsm.Turn, e
 	if f.openTurnsErr != nil {
 		return nil, f.openTurnsErr
 	}
-	return append([]wsm.Turn(nil), f.turns[id]...), nil
+	var open []wsm.Turn
+	for _, t := range f.turns[id] {
+		if t.Close == nil {
+			open = append(open, t)
+		}
+	}
+	return open, nil
 }
 
 func (f *fakeDB) CloseTurn(_ context.Context, turn wsm.TurnID, at time.Time, how wsm.TurnClose) error {
@@ -5127,6 +5180,8 @@ type hookRun struct {
 	env     []string
 	timeout time.Duration
 	grace   time.Duration
+	// extraFiles is how many open files an unattended script was handed.
+	extraFiles int
 }
 
 // harnessSelfAddress is the address the harness's daemon serves on.
@@ -5146,7 +5201,12 @@ type fakeHookRunner struct {
 	lines    map[string][]string
 	// outputs is each script's whole output (scriptrunner.Run.Output).
 	outputs map[string]string
-	err     error
+	// endErrs is why an unattended script's end could not be read.
+	endErrs map[string]error
+	// closesOutput closes the output an unattended script was handed under its
+	// caller.
+	closesOutput bool
+	err          error
 	// onRun, when set, is told of every script run before it answers.
 	onRun func(argv []string)
 	// holds parks the next run of a script for one calling workspace, keyed
@@ -5212,6 +5272,55 @@ func (f *fakeHookRunner) RunLinesWith(ctx context.Context, dir string, argv []st
 		return scriptrunner.Run{ExitCode: -1, TimedOut: true, Output: output}, nil
 	}
 	return scriptrunner.Run{ExitCode: exit, Output: output}, nil
+}
+
+// StartUnattended runs a script as a lead's landing runs its own: it writes its
+// output to the file it was given, and keeps a copy of every other open file it
+// was handed until it ends, so a lock among them stays held as long as it runs.
+// Its hold is parked by nothing but its release, since nothing signals it.
+func (f *fakeHookRunner) StartUnattended(dir string, argv []string, opts scriptrunner.Unattended) (<-chan scriptrunner.Exit, error) {
+	script := argv[len(argv)-1]
+	f.mu.Lock()
+	f.runs = append(f.runs, hookRun{dir: dir, argv: argv, env: opts.Env, extraFiles: len(opts.ExtraFiles)})
+	exit, output, err := scriptrunner.Exit{Code: f.exits[script], Err: f.endErrs[script]}, f.outputs[script], f.err
+	f.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	if output != "" {
+		if _, err := opts.Output.WriteString(output); err != nil {
+			return nil, err
+		}
+	}
+	if f.closesOutput {
+		if err := opts.Output.Close(); err != nil {
+			return nil, err
+		}
+	}
+	var copies []int
+	for _, file := range opts.ExtraFiles {
+		fd, err := syscall.Dup(int(file.Fd()))
+		if err != nil {
+			return nil, err
+		}
+		copies = append(copies, fd)
+	}
+	ended := make(chan scriptrunner.Exit, 1)
+	end := func() {
+		for _, fd := range copies {
+			if err := syscall.Close(fd); err != nil && exit.Err == nil {
+				exit.Err = err
+			}
+		}
+		ended <- exit
+	}
+	hold, held := f.holds.claim(holdKey(script, ""))
+	if !held {
+		end()
+		return ended, nil
+	}
+	go func() { hold.parkUncancelled(); end() }()
+	return ended, nil
 }
 
 // ran answers the script hooks run so far.

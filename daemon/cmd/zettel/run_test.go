@@ -2348,6 +2348,8 @@ func (o *orderingClaim) Depart() error {
 	return o.departErr
 }
 
+func (o *orderingClaim) mergesExit() { o.steps = append(o.steps, "merges-exit") }
+
 func (o *orderingClaim) Withdraw() (daemonaddr.Withdrawal, error) {
 	o.steps = append(o.steps, "withdraw")
 	return daemonaddr.Withdrawal{Withdrawn: true}, nil
@@ -2375,10 +2377,10 @@ func TestBeginShutdownDepartsBeforeItWithdraws(t *testing.T) {
 	withdrawal := &addrWithdrawal{claim: claim, log: &spyLogger{}}
 
 	// Act.
-	beginShutdown(claim, &orderingStopper{claim: claim}, withdrawal, &spyLogger{})()
+	beginShutdown(claim, &orderingStopper{claim: claim}, withdrawal, claim.mergesExit, &spyLogger{})()
 
 	// Assert: the shared listener stops before the serving lock is released.
-	if got, want := strings.Join(claim.steps, ","), "stop-shared,depart,withdraw"; got != want {
+	if got, want := strings.Join(claim.steps, ","), "merges-exit,stop-shared,depart,withdraw"; got != want {
 		t.Fatalf("the shutdown's first steps = %s, want %s", got, want)
 	}
 }
@@ -2390,14 +2392,14 @@ func TestBeginShutdownReportsAFailedDepartureAndStillWithdraws(t *testing.T) {
 	withdrawal := &addrWithdrawal{claim: claim, log: &spyLogger{}}
 
 	// Act.
-	beginShutdown(claim, &orderingStopper{claim: claim}, withdrawal, log)()
+	beginShutdown(claim, &orderingStopper{claim: claim}, withdrawal, claim.mergesExit, log)()
 
 	// Assert.
 	msg, ok := log.message(dlog.LevelError)
 	if !ok || !strings.Contains(msg, "serving lock") {
 		t.Fatalf("records = %+v, want an ERROR naming the serving lock", log.Records())
 	}
-	if got, want := strings.Join(claim.steps, ","), "stop-shared,depart,withdraw"; got != want {
+	if got, want := strings.Join(claim.steps, ","), "merges-exit,stop-shared,depart,withdraw"; got != want {
 		t.Fatalf("the shutdown's first steps = %s, want %s", got, want)
 	}
 }
@@ -2624,6 +2626,38 @@ func TestTheMergeDrainFindsTheStateClientOpen(t *testing.T) {
 	}
 	if writeErr != nil {
 		t.Fatalf("a write inside the merge drain = %v, want the state client still open", writeErr)
+	}
+}
+
+// TestTheMergesDrainBeforeTheWorkTheyHandOnIsJoined pins the exit's order for a
+// daemon that served: what a drained merge still submits goes through the
+// prompt queue, whose work the exit ends right after.
+func TestTheMergesDrainBeforeTheWorkTheyHandOnIsJoined(t *testing.T) {
+	// Arrange: a daemon whose serving ends at once and whose drains record
+	// their order.
+	th := servingHooks(&answeringSequence{})
+	var order []string
+	join := func(name string) func(time.Duration) bool {
+		return func(time.Duration) bool {
+			order = append(order, name)
+			return true
+		}
+	}
+	th.hooks.Graph = func(context.Context, process) (*graph, error) {
+		return &graph{
+			StandDownDisabled: noneDisabled,
+			DrainMerges:       func(context.Context) { order = append(order, "merges") },
+			DrainLandings:     join("landings"), DrainStarts: join("starts"), DrainQueue: join("queue"),
+		}, nil
+	}
+	th.hooks.Serve = func(context.Context, net.Listener, http.Handler, serveExit) error { return nil }
+
+	// Act
+	err := runHooksIn(t, shortRoot(t), th.hooks)
+
+	// Assert
+	if want := []string{"merges", "landings", "starts", "queue"}; err != nil || !slices.Equal(order, want) {
+		t.Fatalf("run = %v having drained %v, want %v", err, order, want)
 	}
 }
 
@@ -3000,14 +3034,14 @@ func TestBeginShutdownReportsAFailedSharedStopAndStillDeparts(t *testing.T) {
 	withdrawal := &addrWithdrawal{claim: claim, log: &spyLogger{}}
 
 	// Act.
-	beginShutdown(claim, &orderingStopper{claim: claim, err: errors.New("close: bad file descriptor")}, withdrawal, log)()
+	beginShutdown(claim, &orderingStopper{claim: claim, err: errors.New("close: bad file descriptor")}, withdrawal, claim.mergesExit, log)()
 
 	// Assert.
 	msg, ok := log.message(dlog.LevelError)
 	if !ok || !strings.Contains(msg, "shared listener") {
 		t.Fatalf("records = %+v, want an ERROR naming the shared listener", log.Records())
 	}
-	if got, want := strings.Join(claim.steps, ","), "stop-shared,depart,withdraw"; got != want {
+	if got, want := strings.Join(claim.steps, ","), "merges-exit,stop-shared,depart,withdraw"; got != want {
 		t.Fatalf("the shutdown's first steps = %s, want %s", got, want)
 	}
 }
@@ -3145,6 +3179,59 @@ func TestABootEndingAtTheGraphStepJoinsTheSharedAcceptPumps(t *testing.T) {
 	}
 	if strings.Contains(string(stacks), "SharedAccept).pump") {
 		t.Fatalf("a SharedAccept pump outlived run:\n%s", stacks)
+	}
+}
+
+func TestMergesDrainRunsOnceHoweverOftenItIsDeferred(t *testing.T) {
+	tests := []struct {
+		name  string
+		built func(drains *int) *graph
+		want  int
+	}{
+		{name: "a graph with merges drains them once", want: 1, built: func(drains *int) *graph {
+			return &graph{DrainMerges: func(context.Context) { *drains++ }}
+		}},
+		{name: "a graph with none drains nothing", built: func(*int) *graph { return &graph{} }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			drains := 0
+			teardown := newTeardownClock(dlog.NewTestLogger())
+			drain := mergesDrain(teardown, tt.built(&drains))
+
+			// Act
+			drain()
+			drain()
+
+			// Assert
+			if drains != tt.want || len(teardown.steps) != tt.want {
+				t.Fatalf("drained %d times in steps %+v, want %d", drains, teardown.steps, tt.want)
+			}
+		})
+	}
+}
+
+// TestABootThatFailsAfterItsGraphStillDrainsItsMerges covers the teardown of a
+// boot that never served.
+func TestABootThatFailsAfterItsGraphStillDrainsItsMerges(t *testing.T) {
+	// Arrange: a graph whose boot sequence cannot be built.
+	root := shortRoot(t)
+	t.Setenv("ZETTEL_FORBID_VENDOR_CALLS", "1")
+	t.Setenv(wsm.EnvTestUnsyncedWrites, "1")
+	t.Setenv(dlog.LevelEnvironment, "info")
+	th := newTestHooks()
+	drains := 0
+	th.hooks.Graph = func(context.Context, process) (*graph, error) {
+		return &graph{DrainMerges: func(context.Context) { drains++ }}, nil
+	}
+
+	// Act.
+	err := run(context.Background(), options{stateDir: root, holder: testHolder(t)}, th.hooks)
+
+	// Assert.
+	if err == nil || !strings.Contains(err.Error(), "build the boot sequence") || drains != 1 {
+		t.Fatalf("run = %v after %d drains, want the failed boot to have drained its merges once", err, drains)
 	}
 }
 

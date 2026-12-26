@@ -418,6 +418,7 @@ func New(deps Deps) (*Path, error) {
 		Finishes:        deps.Finishes,
 		Leases:          deps.Leases,
 		Merges:          deps.Merges,
+		Retirements:     deps.Retirements,
 		Submissions:     deps.Submissions,
 		Verdicts:        deps.Verdicts,
 		Stages:          deps.Stages,

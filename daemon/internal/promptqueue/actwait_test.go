@@ -3,6 +3,7 @@ package promptqueue
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -236,6 +237,56 @@ func TestAnAwaitedActTheShimsStandDownCutAnswersOnceTheNextSessionAppliesIt(t *t
 			}
 			if len(h.sender.models) != 1 || h.sender.models[0] != "sonnet" {
 				t.Fatalf("models = %v, want the switch applied once the session came up", h.sender.models)
+			}
+		})
+	}
+}
+
+func TestAHeldPromptRetiredUnsentIsTold(t *testing.T) {
+	told := []string{"retired:" + string(theWorkspace)}
+	fails := errors.New("the database is read-only")
+	tests := []struct {
+		name   string
+		kind   string
+		err    error
+		retire func(h *harness, why wsm.Tombstone) error
+		want   []string
+	}{
+		{name: "one dropped", kind: tombstoneDropped, want: told},
+		{name: "one a stop withdrew", kind: tombstoneWithdrawn, want: told},
+		{name: "one superseded", kind: tombstoneSuperseded, want: told},
+		{name: "one delivered is not", kind: tombstoneDelivered},
+		{name: "one whose retirement was not written is not", kind: tombstoneDropped, err: fails},
+		{name: "several cleared at once are told once", kind: tombstoneCleared, want: told, retire: func(h *harness, why wsm.Tombstone) error {
+			return h.q.retireHolds(context.Background(), theWorkspace, []ids.TurnID{"t1", "t2"}, why)
+		}},
+		{name: "several whose retirement was not written are not", kind: tombstoneRolledBack, err: fails, retire: func(h *harness, why wsm.Tombstone) error {
+			return h.q.retireHolds(context.Background(), theWorkspace, []ids.TurnID{"t1", "t2"}, why)
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			seedHeld(t, h, "t1", instant)
+			seedHeld(t, h, "t2", instant)
+			h.db.tombstoneErr = tt.err
+			retire := tt.retire
+			if retire == nil {
+				retire = func(h *harness, why wsm.Tombstone) error {
+					return h.q.retireHold(context.Background(), theWorkspace, "t1", why)
+				}
+			}
+
+			// Act
+			err := retire(h, wsm.Tombstone{Kind: tt.kind, At: instant})
+
+			// Assert
+			if !errors.Is(err, tt.err) {
+				t.Fatalf("the retirement answered %v, want %v", err, tt.err)
+			}
+			if got := h.edges.edgesTold(); !slices.Equal(got, tt.want) {
+				t.Fatalf("told %v, want %v", got, tt.want)
 			}
 		})
 	}

@@ -129,9 +129,13 @@ type Orchestrator interface {
 	Summary(ctx context.Context, scope *RepositoryScope) ([]SummaryFacts, error)
 	// HoldTargetForSync holds the target of the repository holding DIR for
 	// a main sync (synchold.go): held only while no merge of the repository
-	// is in line or running, and admitting none until the answered release
-	// is called.
+	// is in line or running and no landing writes its main checkout, and
+	// admitting none until the answered release is called.
 	HoldTargetForSync(ctx context.Context, dir string) (release func(), held bool, err error)
+	// HoldCheckout holds the main checkout of the repository holding DIR for a
+	// write of it that is no landing (checkoutlock.go), waiting out a landing
+	// under way, until the answered release is called.
+	HoldCheckout(ctx context.Context, dir string) (release func(), err error)
 	// Enqueue records a merge request. It REFUSES pre-state: no layout facts
 	// recorded at creation, a deleted session, a source workspace or branch
 	// that is not there, or a workspace already requested, queued or merging.
@@ -379,10 +383,14 @@ type Orchestrator interface {
 	// that workspace. A token that names no log this daemon holds for the
 	// workspace is REFUSED (unknown_merge_test_log).
 	TestLogPath(ctx context.Context, ws ids.WorkspaceID, token string) (string, error)
+	// BeginExit says the daemon's exit began: it answers no caller from here
+	// on, though Drain, which ends its work, comes later.
+	BeginExit()
 	// Drain stops admitting merges, SUSPENDS every merge still mid-step at a
 	// stopping point -- its git command in flight waited out
 	// (MergeGitStopBound) or, for a replay that moves nothing, cut, no git started after, its turn and test-gate waits
-	// cut -- and waits, WITHIN A BOUND (TerminalDrainBound), for every run
+	// cut -- lets a merge queue lead's finish complete the act it carries whole
+	// inside that same wait and cuts it, and waits, WITHIN A BOUND (TerminalDrainBound), for every run
 	// that has already reached its TERMINAL to finish its durable stamps and
 	// its teardown. The daemon's orderly exit calls it with the state client
 	// STILL OPEN: without it a SIGTERM landing mid-terminal closed the store
@@ -407,7 +415,8 @@ type Orchestrator interface {
 	// over ended on every check it owes, its start read from the check owed,
 	// and makes its production spans due (deploycheck.go).
 	NoteTakenOverDeployEnding(ctx context.Context, ending wsm.DeployEnding) error
-	// FixerTurnEnded settles the check a fixer is dispatched for when a
+	// FixerTurnEnded settles the check a fixer is dispatched for, or the finish
+	// it was sent back to fix, when a
 	// turn of WS, that fixer, ended (fixerwatch.go).
 	FixerTurnEnded(ctx context.Context, ws wsm.WorkspaceID)
 	// LeadTurnSpent meters the tokens a turn of WS spent when WS is a
@@ -788,7 +797,7 @@ type Deps struct {
 	// HookRunner runs a deploy's script hooks. Injected so a hook is
 	// exercised against a scripted runner: nothing in a test spawns the
 	// repository's real scripts.
-	HookRunner HookScriptRunner
+	HookRunner DeployScriptRunner
 	// Briefs loads and splices one brief by name at USE time. It is injected
 	// rather than called directly so the orchestrator's tests fake a brief
 	// without a prompts directory on disk; the production value is BriefsFrom.
@@ -1180,6 +1189,13 @@ type GateService interface {
 // written (scriptrunner.Runner).
 type HookScriptRunner interface {
 	RunLinesWith(ctx context.Context, dir string, argv []string, opts scriptrunner.Options, onLine func(string)) (scriptrunner.Run, error)
+}
+
+// DeployScriptRunner runs a deploy's script hooks, and a merge queue lead's
+// landing, which nothing may signal (scriptrunner.Runner.StartUnattended).
+type DeployScriptRunner interface {
+	HookScriptRunner
+	StartUnattended(dir string, argv []string, opts scriptrunner.Unattended) (<-chan scriptrunner.Exit, error)
 }
 
 // StartSessionFunc starts a workspace's session under the merge lease, for a

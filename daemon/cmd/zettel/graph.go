@@ -275,6 +275,9 @@ type graph struct {
 	// under the landing's own stamps, losing merged_at, closed and the lease
 	// release to failed transactions. See merge.TerminalDrainBound.
 	DrainMerges func(ctx context.Context)
+	// BeginMergeExit tells the merges the exit began, at the shutdown's first
+	// step: from there no caller reaches this daemon (merge.Orchestrator.BeginExit).
+	BeginMergeExit func()
 	// StopShims force-stops every shim this daemon supervises and answers how
 	// many it stopped. `run` calls it ONLY on a state-root-loss stand-down
 	// (standDownShims): an ordinary exit or a handover leaves them for a
@@ -1306,6 +1309,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		Finishes:    verbsRef,
 		Leases:      leasesTellingStandingFinishes{LeaseWatcher: mergeMover, changed: standingFinishes.LeaseChanged},
 		Merges:      mergeMover,
+		Retirements: deployCheck,
 		// AN AGENT'S PROMPT AT A COLD GATE PASSES IT, through the verbs'
 		// one compaction (pass-gate's), built after the queue.
 		GatePass:      gatePasser{f: verbsRef, log: log},
@@ -2078,7 +2082,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 
 	// THE ROUTING BRIEF'S UPDATER rewrites the brief the classifier reads
 	// and commits it in the checkout that holds it, one update at a time.
-	classifierPrompt, err := buildClassifierPrompt(headlessClient, git, paths, log)
+	classifierPrompt, err := buildClassifierPrompt(headlessClient, git, paths, mergeOrchestrator.HoldCheckout, log)
 	if err != nil {
 		return nil, fmt.Errorf("zettel: build the classifier prompt updater: %w", err)
 	}
@@ -2356,6 +2360,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		DrainStarts:       fleet.DrainStarts,
 		DrainLandings:     deployer.DrainLandings,
 		DrainMerges:       mergeOrchestrator.Drain,
+		BeginMergeExit:    mergeOrchestrator.BeginExit,
 		Notices:           notices,
 		StopShims:         stopEveryShim(fleet, supervisor, rootLossShimStopBound),
 		AwaitCreates:      awaitCreatesAtExit(creates, holdoutWarnEvery, clock.System{}.After, log),
@@ -2616,9 +2621,10 @@ func buildJudge(contracts envc.Contracts, guard envc.VendorGuard, runner headles
 }
 
 // buildClassifierPrompt builds the routing brief's updater over the prompts
-// directory the classifier reads its brief from.
-func buildClassifierPrompt(runner headless.Runner, git classifierupdate.Git, paths paths, log dlog.Logger) (*classifierupdate.Updater, error) {
-	return classifierupdate.New(runner, git, classifierupdate.OnDisk{}, paths.PromptsDir, log)
+// directory the classifier reads its brief from. HOLD holds the checkout the
+// brief is committed in (merge.Orchestrator.HoldCheckout).
+func buildClassifierPrompt(runner headless.Runner, git classifierupdate.Git, paths paths, hold classifierupdate.Hold, log dlog.Logger) (*classifierupdate.Updater, error) {
+	return classifierupdate.New(runner, git, classifierupdate.OnDisk{}, paths.PromptsDir, hold, log)
 }
 
 // buildImperativeJudge builds the judge of whether a prompt to a workspace

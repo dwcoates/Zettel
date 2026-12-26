@@ -343,10 +343,25 @@ func standFinish(t *testing.T, h *harness, repo wsm.RepoKey, step wsm.Remediatio
 		wsm.RemediationDeploying: {wsm.RemediationLanding, wsm.RemediationDeploying},
 		wsm.RemediationDeployed:  {wsm.RemediationLanding, wsm.RemediationDeploying, wsm.RemediationDeployed},
 	}[step]
+	walkFinish(t, h, epochPause, walk...)
+}
+
+// walkFinish moves ws-fixer's finish from its gate through PATH, at AT. A move
+// to fixing sends it back with aFixerTurn, a brief the lead has.
+func walkFinish(t *testing.T, h *harness, at time.Time, path ...wsm.RemediationStep) {
+	t.Helper()
+	ctx := context.Background()
 	from := wsm.RemediationGating
-	for _, to := range walk {
-		if moved, err := h.db.AdvanceRemediationFinish(ctx, "ws-fixer", from, to, epochPause); err != nil || !moved {
-			t.Fatalf("AdvanceRemediationFinish(%s -> %s) = (%v, %v)", from, to, moved, err)
+	for _, to := range path {
+		var moved bool
+		var err error
+		if to == wsm.RemediationFixing {
+			moved, _, err = h.db.SendRemediationBack(ctx, "ws-fixer", from, aFixerTurn, at)
+		} else {
+			moved, err = h.db.AdvanceRemediationFinish(ctx, "ws-fixer", from, to, at)
+		}
+		if err != nil || !moved {
+			t.Fatalf("the finish's move from %s to %s = (%v, %v)", from, to, moved, err)
 		}
 		from = to
 	}

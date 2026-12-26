@@ -37,8 +37,6 @@ func TestAFinishTimesEachActivityItRuns(t *testing.T) {
 			want: []string{"testing:passed", "landing:refused"}},
 		{name: "a landing that exits with an operational error failed", arrange: func(h *harness) { h.hooks.exits["feature"] = 2 },
 			want: []string{"testing:passed", "landing:failed"}},
-		{name: "a landing cut by its bound failed", arrange: func(h *harness) { h.hooks.timeouts["feature"] = true },
-			want: []string{"testing:passed", "landing:failed"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -46,13 +46,7 @@ func TestALeadsFinishIsDrawnAtItsStep(t *testing.T) {
 				t.Fatal(err)
 			}
 			h.o.surfaceFinish(ctx, deployCheckKey(h))
-			from := wsm.RemediationGating
-			for _, to := range tt.path {
-				if _, err := h.db.AdvanceRemediationFinish(ctx, "ws-fixer", from, to, deployStarted); err != nil {
-					t.Fatal(err)
-				}
-				from = to
-			}
+			walkFinish(t, h, deployStarted, tt.path...)
 
 			// Act
 			h.o.surfaceFinish(ctx, deployCheckKey(h))

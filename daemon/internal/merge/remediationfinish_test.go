@@ -16,6 +16,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/handovercheck"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/semver"
 	"zettel/daemon/internal/wsm"
@@ -291,9 +292,7 @@ func TestARemediationPastItsFixingBoundIsEscalatedForTheIntake(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i := 0; i < MaxFixAttempts; i++ {
-		if _, err := h.db.AdvanceRemediationFinish(ctx, "ws-fixer", wsm.RemediationGating, wsm.RemediationFixing, deployStarted); err != nil {
-			t.Fatal(err)
-		}
+		walkFinish(t, h, deployStarted, wsm.RemediationFixing)
 		if _, err := h.db.BeginRemediationFinish(ctx, wsm.RemediationFinish{Workspace: "ws-fixer", Repo: deployCheckKey(h), StartedAt: deployStarted}); err != nil {
 			t.Fatal(err)
 		}
@@ -414,13 +413,21 @@ func TestALandingThatFailsGoesBackToItsLead(t *testing.T) {
 				h.hooks.outputs["feature"] = "land-direct: could not commit the changelog line"
 			},
 			wantWhy: "failed (exit 2): land-direct: could not commit the changelog line", wantLanded: "no: your gated commit"},
-		{name: "a landing cut by its bound after its merge",
+		{name: "a landing that fails after its merge",
 			arrange: func(h *harness) {
-				h.hooks.timeouts["feature"] = true
+				h.hooks.exits["feature"] = 2
 				h.hooks.outputs["feature"] = "[land-direct] merged feature into master"
 			},
 			onMain:  true,
-			wantWhy: "outlived its bound of 16s", wantLanded: "yes: your gated commit"},
+			wantWhy: "failed (exit 2): [land-direct] merged feature into master", wantLanded: "yes: your gated commit"},
+		{name: "a landing whose script could not be started",
+			arrange: func(h *harness) { h.hooks.err = errors.New("no bash") },
+			wantWhy: "no bash", wantLanded: "no: your gated commit"},
+		{name: "a landing whose script's end could not be read",
+			arrange: func(h *harness) {
+				h.hooks.endErrs = map[string]error{"feature": errors.New("wait: no child processes")}
+			},
+			wantWhy: "wait: no child processes", wantLanded: "no: your gated commit"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -459,40 +466,6 @@ func TestALandingThatFailsGoesBackToItsLead(t *testing.T) {
 	}
 }
 
-func TestALandingCutByTheDaemonsExitIsLeftForTheNextDaemon(t *testing.T) {
-	// Arrange: the landing parks until the daemon's exit cuts it.
-	h := finishing(t)
-	f := landingFinish(t, h)
-	entered, _ := h.hooks.hold("feature", "")
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	done := make(chan struct{})
-
-	// Act
-	go func() {
-		defer close(done)
-		h.o.runRemediationFinish(ctx, f)
-	}()
-	<-entered
-	cancel()
-	<-done
-
-	// Assert
-	if got := finishOf(t, h); got == nil || got.Step != wsm.RemediationLanding || got.GateRounds != 0 {
-		t.Fatalf("finish %+v, want it still landing for the next daemon", got)
-	}
-	if _, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "info", Operation: opDeployCheck,
-		Message: "the deploy check was cut by the daemon's exit; the next boot's pass runs it again"}); !ok {
-		t.Fatalf("records = %v, want the cut at INFO", h.logs.Records())
-	}
-	if _, failed := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "error"}); failed {
-		t.Fatalf("records = %v, want no ERROR for a cut", h.logs.Records())
-	}
-	if len(h.briefNames) != 0 || len(h.queue.submissions) != 0 {
-		t.Fatalf("briefs %v, submissions %+v; want the lead not briefed", h.briefNames, h.queue.submissions)
-	}
-}
-
 func TestAFailedLandingPastTheLastAttemptIsEscalated(t *testing.T) {
 	// Arrange: MaxFixAttempts rounds spent, and the last gate's landing fails.
 	h := finishing(t)
@@ -526,6 +499,8 @@ func TestAFailedFinishStepThatCannotBeSentBackIsAbandonedToTheUser(t *testing.T)
 		arrange func(t *testing.T, h *harness) wsm.RemediationFinish
 		// failure is the ERROR of what failed, stepFailedRecord when empty.
 		failure string
+		// tried says the brief to fix was tried, and failed, at its submission.
+		tried bool
 	}{
 		{name: "its brief cannot be composed",
 			arrange: func(t *testing.T, h *harness) wsm.RemediationFinish {
@@ -539,9 +514,9 @@ func TestAFailedFinishStepThatCannotBeSentBackIsAbandonedToTheUser(t *testing.T)
 				h.git.mu.Unlock()
 				return landingFinish(t, h)
 			}},
-		{name: "its step's own send-back failed, so it already stands at fixing", failure: finishUnbriefedRecord,
+		{name: "its step's own brief could not be submitted, so it already stands at fixing", failure: finishUnbriefedRecord, tried: true,
 			arrange: func(t *testing.T, h *harness) wsm.RemediationFinish {
-				delete(h.briefs, BriefRemediationBehind)
+				onBriefThenNext(h, "", setQueueErr(h, errors.New("queue closed")), setQueueErr(h, nil))
 				h.hooks.exits["feature"] = 1
 				return landingFinish(t, h)
 			}},
@@ -580,7 +555,7 @@ func TestAFailedFinishStepThatCannotBeSentBackIsAbandonedToTheUser(t *testing.T)
 				t.Fatalf("records = %v, want %q at ERROR", h.logs.Records(), failure)
 			}
 			for _, sub := range h.queue.submissions {
-				if sub.Origin == conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_TEST_REPAIR {
+				if !tt.tried && sub.Origin == conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_TEST_REPAIR {
 					t.Fatalf("submitted %+v, want no brief to fix: only the escalation", h.queue.submissions)
 				}
 			}
@@ -589,12 +564,13 @@ func TestAFailedFinishStepThatCannotBeSentBackIsAbandonedToTheUser(t *testing.T)
 }
 
 func TestAFailedFinishStepThatCanBeNeitherSentBackNorAbandonedIsRecorded(t *testing.T) {
-	// Arrange: the check the brief is for and the abandonment reads cannot
-	// be read.
+	// Arrange: the send-back cannot be written, and the check the abandonment
+	// reads cannot be read.
 	h := finishing(t)
 	f := landingFinish(t, h)
 	h.hooks.exits["feature"] = 2
 	h.db.mu.Lock()
+	h.db.sendBackErr = errors.New("wsm: database is locked")
 	h.db.deployCheckErr = errors.New("wsm: database is locked")
 	h.db.mu.Unlock()
 
@@ -940,13 +916,7 @@ func TestTheDeployCheckLabelDrawsEachStepOfAFinish(t *testing.T) {
 			if _, err := h.db.BeginRemediationFinish(ctx, wsm.RemediationFinish{Workspace: "ws-fixer", Repo: deployCheckKey(h), StartedAt: deployStarted}); err != nil {
 				t.Fatal(err)
 			}
-			from := wsm.RemediationGating
-			for _, to := range tt.path {
-				if _, err := h.db.AdvanceRemediationFinish(ctx, "ws-fixer", from, to, deployStarted); err != nil {
-					t.Fatal(err)
-				}
-				from = to
-			}
+			walkFinish(t, h, deployStarted, tt.path...)
 			if tt.chained {
 				if _, err := h.db.ReleaseDeployCheck(ctx, deployCheckKey(h), deployStarted); err != nil {
 					t.Fatal(err)
@@ -1132,9 +1102,7 @@ func exhaustedGatingFinish(t *testing.T, h *harness) wsm.RemediationFinish {
 		t.Fatal(err)
 	}
 	for i := 0; i < MaxFixAttempts; i++ {
-		if _, err := h.db.AdvanceRemediationFinish(ctx, "ws-fixer", wsm.RemediationGating, wsm.RemediationFixing, deployStarted); err != nil {
-			t.Fatal(err)
-		}
+		walkFinish(t, h, deployStarted, wsm.RemediationFixing)
 		if _, err := h.db.BeginRemediationFinish(ctx, begin); err != nil {
 			t.Fatal(err)
 		}
@@ -1292,9 +1260,7 @@ func TestAFinishNothingFinishesAnyMoreHandsTheQueueOn(t *testing.T) {
 		ctx := context.Background()
 		standFinish(t, h, deployCheckKey(h), wsm.RemediationGating, true)
 		for i := 0; i < MaxFixAttempts; i++ {
-			if _, err := h.db.AdvanceRemediationFinish(ctx, "ws-fixer", wsm.RemediationGating, wsm.RemediationFixing, epochPause); err != nil {
-				t.Fatal(err)
-			}
+			walkFinish(t, h, epochPause, wsm.RemediationFixing)
 			if _, err := h.db.BeginRemediationFinish(ctx, wsm.RemediationFinish{Workspace: "ws-fixer", Repo: deployCheckKey(h), StartedAt: epochPause, ServesEscalation: true}); err != nil {
 				t.Fatal(err)
 			}
@@ -1306,6 +1272,7 @@ func TestAFinishNothingFinishesAnyMoreHandsTheQueueOn(t *testing.T) {
 	// turn ends with nothing more for it to do.
 	stopped := func(t *testing.T, h *harness) {
 		standFinish(t, h, deployCheckKey(h), wsm.RemediationFixing, true)
+		fixerTurnEnded(h, aFixerTurn.ID)
 		h.o.FixerTurnEnded(context.Background(), "ws-fixer")
 	}
 	tests := []struct {
@@ -1416,9 +1383,7 @@ func TestAGivenUpFixOfADispatchedCheckEndsItsFinishSoTheUsersReleaseFreesTheQueu
 	ctx := context.Background()
 	standFinish(t, h, deployCheckKey(h), wsm.RemediationGating, false)
 	for i := 0; i < MaxFixAttempts; i++ {
-		if _, err := h.db.AdvanceRemediationFinish(ctx, "ws-fixer", wsm.RemediationGating, wsm.RemediationFixing, epochPause); err != nil {
-			t.Fatal(err)
-		}
+		walkFinish(t, h, epochPause, wsm.RemediationFixing)
 		if _, err := h.db.BeginRemediationFinish(ctx, wsm.RemediationFinish{Workspace: "ws-fixer", Repo: deployCheckKey(h), StartedAt: epochPause}); err != nil {
 			t.Fatal(err)
 		}
@@ -1603,8 +1568,8 @@ func TestARemediationFinishedBeforeItsFixDeploysHandsTheHoldBack(t *testing.T) {
 					if _, err := h.db.RecordRemediationLanded(ctx, "ws-fixer", tipAfter, nil, deployStarted); err != nil {
 						t.Fatal(err)
 					}
-				} else if _, err := h.db.AdvanceRemediationFinish(ctx, "ws-fixer", wsm.RemediationGating, tt.step, deployStarted); err != nil {
-					t.Fatal(err)
+				} else {
+					walkFinish(t, h, deployStarted, tt.step)
 				}
 			}
 
@@ -1699,4 +1664,457 @@ func TestAFinishedLeadsFinishLeavesTheQueueHeldOnlyByWhatOwesADecision(t *testin
 			}
 		})
 	}
+}
+
+func TestAStepWhoseOwnBriefCannotBeComposedGoesBackAsAFailedStep(t *testing.T) {
+	// Arrange: the landing is refused, and the brief that says so is gone.
+	h := finishing(t)
+	delete(h.briefs, BriefRemediationBehind)
+	h.hooks.exits["feature"] = landDirectRefused
+
+	// Act
+	err := h.o.FinishRemediation(context.Background(), "ws-fixer", aRemediationPatch)
+
+	// Assert
+	if err != nil || !logged(h, "error", stepFailedRecord) {
+		t.Fatalf("FinishRemediation = %v, records %v; want the failed step at ERROR", err, h.logs.Records())
+	}
+	if f := finishOf(t, h); f == nil || f.Step != wsm.RemediationFixing || f.GateRounds != 1 || !slices.Equal(h.briefNames, []string{BriefRemediationFailed}) {
+		t.Fatalf("finish %+v with briefs %v, want it sent back once as a failed step", f, h.briefNames)
+	}
+}
+
+// TestSettlingAFinishSentBackBringsItsBriefOnBeforeItJudgesTheLead covers what
+// a finish found at fixing waits on: the brief that sent it back, and the
+// lead alone when an older build recorded none.
+func TestSettlingAFinishSentBackBringsItsBriefOnBeforeItJudgesTheLead(t *testing.T) {
+	const (
+		underWay  = "the brief that sent the lead back to fix is under way; its finish holds the queue for it"
+		unbrought = "the brief that sent the lead back to fix could not be brought on; its finish is settled without it"
+		busy      = "the lead sent back to fix has more to do; its finish holds the queue for it"
+		stopped   = "the merge queue lead stopped without finishing the fix its failed gate sent it back to; the finish is abandoned"
+	)
+	tests := []struct {
+		name       string
+		arrange    func(h *harness)
+		wantSubmit bool
+		wantFinish bool
+		wantLevel  string
+		want       string
+	}{
+		{name: "a brief that never reached the lead is submitted, and the finish waits for it", wantSubmit: true, wantFinish: true, wantLevel: "info", want: underWay,
+			arrange: func(*harness) {}},
+		{name: "a brief the lead works on is waited for", wantFinish: true, wantLevel: "info", want: underWay,
+			arrange: func(h *harness) { setDB(h, func(db *fakeDB) { db.delivered[aSendBack.ID] = true })() }},
+		{name: "a brief whose turn ended with the lead idle abandons the finish", wantLevel: "info", want: stopped,
+			arrange: func(h *harness) { fixerTurnEnded(h, aSendBack.ID) }},
+		{name: "a finish an older build sent back is judged by the lead alone", wantLevel: "info", want: stopped,
+			arrange: func(h *harness) { setDB(h, func(db *fakeDB) { db.sentBackByOlder = true })() }},
+		{name: "a brief that cannot be submitted abandons the finish, recorded at ERROR", wantSubmit: true, wantLevel: "error", want: unbrought,
+			arrange: func(h *harness) { setQueueErr(h, errors.New("queue closed"))() }},
+		{name: "a brief the user dropped is not submitted again, and an idle lead's finish is abandoned", wantLevel: "info", want: stopped,
+			arrange: func(h *harness) { retireHeld(h, aSendBack.ID, "dropped") }},
+		{name: "a brief folded into another prompt waits for the lead's other work", wantFinish: true, wantLevel: "info", want: busy,
+			arrange: func(h *harness) {
+				retireHeld(h, aSendBack.ID, "coalesced")
+				setDB(h, func(db *fakeDB) {
+					db.heldPrompts = map[ids.WorkspaceID][]wsm.HeldPrompt{"ws-fixer": {{Turn: "t-other", Workspace: "ws-fixer"}}}
+				})()
+			}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: no check is owed, so nothing but the settling submits.
+			h := finishing(t)
+			sentBackWith(t, h, aSendBack)
+			if _, err := h.db.ReleaseDeployCheck(context.Background(), deployCheckKey(h), deployStarted); err != nil {
+				t.Fatal(err)
+			}
+			tt.arrange(h)
+
+			// Act
+			h.o.settleStoppedFix(deployCheckKey(h), "ws-fixer", dlog.Context{dlog.KeyWorkspaceID: "ws-fixer"})
+
+			// Assert
+			if f := finishOf(t, h); (f != nil) != tt.wantFinish {
+				t.Fatalf("finish %+v, want it standing %v", f, tt.wantFinish)
+			}
+			subs := h.queue.submissions
+			if (len(subs) == 1) != tt.wantSubmit || len(subs) > 1 || (tt.wantSubmit && subs[0].Turn != aSendBack.ID) {
+				t.Fatalf("submissions %+v, want the brief submitted %v", subs, tt.wantSubmit)
+			}
+			if !logged(h, tt.wantLevel, tt.want) {
+				t.Fatalf("records = %v, want %q at %s", h.logs.Records(), tt.want, tt.wantLevel)
+			}
+		})
+	}
+}
+
+func TestSettlingAFinishSentBackCutByTheExitIsNoFailure(t *testing.T) {
+	// Arrange: the exit cuts the settling inside its submission.
+	h := finishing(t)
+	sentBackWith(t, h, aSendBack)
+	onBriefThenNext(h, "", func() { h.o.stopDeployCheck(); setQueueErr(h, context.Canceled)() }, func() {})
+
+	// Act
+	h.o.settleStoppedFix(deployCheckKey(h), "ws-fixer", dlog.Context{dlog.KeyWorkspaceID: "ws-fixer"})
+
+	// Assert
+	if f := finishOf(t, h); f == nil || f.Step != wsm.RemediationFixing {
+		t.Fatalf("finish %+v, want it left fixing for the next daemon", f)
+	}
+	noErrors(t, h)
+}
+
+func TestAFinishWhoseBriefCannotBeBroughtOnEscalatesTheCheckItOwes(t *testing.T) {
+	// Arrange: the queue refuses the brief, then takes the escalation.
+	h := finishing(t)
+	sentBackWith(t, h, aSendBack)
+	onBriefThenNext(h, aSendBack.Brief, setQueueErr(h, errors.New("queue closed")), setQueueErr(h, nil))
+
+	// Act
+	h.o.settleStoppedFix(deployCheckKey(h), "ws-fixer", dlog.Context{dlog.KeyWorkspaceID: "ws-fixer"})
+
+	// Assert
+	if f, m := finishOf(t, h), owedCheck(t, h); f != nil || m == nil || !m.Escalated() {
+		t.Fatalf("finish %+v, check %+v; want the finish ended and its check put before the user", f, m)
+	}
+	record, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "error", Operation: opRemediationFinish, Message: "the merge queue lead cannot land its fix; the chain is escalated to the user and the queue is held for them"})
+	if !ok || record.Context["summary"] != fixUnbriefedSummary {
+		t.Fatalf("record %+v (found %v), want the user told %q", record, ok, fixUnbriefedSummary)
+	}
+}
+
+func TestABriefThatFailsAsItsWorkspaceMovesIsLeftToTheNextDaemon(t *testing.T) {
+	// Arrange: the workspace is handed on inside the brief's submission.
+	h := finishing(t)
+	sentBackWith(t, h, aSendBack)
+	onBriefThenNext(h, "", func() {
+		h.o.mu.Lock()
+		h.o.handFinishOnLocked("ws-fixer", suspendTransfer)
+		h.o.mu.Unlock()
+		setQueueErr(h, errors.New("the workspace moved"))()
+	}, func() {})
+
+	// Act
+	h.o.settleStoppedFix(deployCheckKey(h), "ws-fixer", dlog.Context{dlog.KeyWorkspaceID: "ws-fixer"})
+
+	// Assert
+	if f := finishOf(t, h); f == nil || f.Step != wsm.RemediationFixing {
+		t.Fatalf("finish %+v, want it left fixing for the next daemon", f)
+	}
+	if !logged(h, "info", "the lead's workspace moved while its brief was brought on; the daemon that serves the workspace next brings it on") {
+		t.Fatalf("records = %v, want the move recorded", h.logs.Records())
+	}
+	noErrors(t, h)
+}
+
+func TestAStoppedFixIsNotSettledOnceTheDaemonExits(t *testing.T) {
+	// Arrange
+	h := finishing(t)
+	sentBackWith(t, h, aSendBack)
+	h.o.stopDeployCheck()
+
+	// Act
+	h.o.settleStoppedFix(deployCheckKey(h), "ws-fixer", dlog.Context{dlog.KeyWorkspaceID: "ws-fixer"})
+
+	// Assert
+	if len(h.queue.submissions) != 0 || !logged(h, "info", deployCheckNotRun) {
+		t.Fatalf("submissions %+v, records %v; want nothing done, recorded at INFO", h.queue.submissions, h.logs.Records())
+	}
+}
+
+// parkBrief parks the submission of the brief that sent the lead back until
+// RELEASE, and has the session run it from then on.
+func parkBrief(h *harness) (entered <-chan struct{}, release func()) {
+	began, let := make(chan struct{}), make(chan struct{})
+	onBriefThenNext(h, "", func() {
+		close(began)
+		<-let
+		setDB(h, func(db *fakeDB) { db.delivered[aSendBack.ID] = true })()
+	}, func() {})
+	return began, func() { close(let) }
+}
+
+func TestAStoppedFixIsSettledByOneLookAtATime(t *testing.T) {
+	const underWay = "the brief that sent the lead back to fix is under way; its finish holds the queue for it"
+	// Arrange: one look is submitting the brief.
+	h := finishing(t)
+	sentBackWith(t, h, aSendBack)
+	entered, release := parkBrief(h)
+	settle := func() {
+		h.o.settleStoppedFix(deployCheckKey(h), "ws-fixer", dlog.Context{dlog.KeyWorkspaceID: "ws-fixer"})
+	}
+	first, second := make(chan struct{}), make(chan struct{})
+	go func() { settle(); close(first) }()
+	receiveWithin(t, entered, "the brief's submission")
+
+	// Act: another is asked for meanwhile.
+	go func() { settle(); close(second) }()
+	receiveWithin(t, second, "the second look's answer")
+	release()
+	receiveWithin(t, first, "the first look's end")
+
+	// Assert: the brief went once, and the look asked for followed.
+	looks := 0
+	for _, r := range h.logs.Records() {
+		if r.Message == underWay {
+			looks++
+		}
+	}
+	if len(h.queue.submissions) != 1 || looks != 2 {
+		t.Fatalf("submissions %+v after %d looks, want one submission and two looks", h.queue.submissions, looks)
+	}
+	h.o.mu.Lock()
+	defer h.o.mu.Unlock()
+	if len(h.o.settling) != 0 {
+		t.Fatalf("settling %v, want none left", h.o.settling)
+	}
+}
+
+func TestAStoppedFixIsSettledBesideThePassThatFoundIt(t *testing.T) {
+	// Arrange
+	h := finishing(t)
+	sentBackWith(t, h, aSendBack)
+	entered, release := parkBrief(h)
+	h.o.async = true
+
+	// Act
+	returned := make(chan struct{})
+	go func() { h.o.resumeRemediationFinishes(context.Background()); close(returned) }()
+
+	// Assert: the pass goes on with the brief still being submitted.
+	receiveWithin(t, entered, "the brief's submission")
+	receiveWithin(t, returned, "the pass")
+	release()
+	awaitLogged(t, h, dlog.RecordQuery{Level: "info", Operation: opRemediationFinish, Message: "the brief that sent the lead back to fix is under way; its finish holds the queue for it"})
+}
+
+func TestSettlingAFinishWhoseBriefCannotBeBroughtOn(t *testing.T) {
+	refused := errors.New("no session starts")
+	const busy = "the lead sent back to fix has more to do; its finish holds the queue for it"
+	// held leaves the brief standing in the prompt queue, its delivery failing.
+	held := func(h *harness, others ...wsm.HeldPrompt) {
+		setDB(h, func(db *fakeDB) {
+			brief := wsm.HeldPrompt{Turn: aSendBack.ID, Workspace: "ws-fixer"}
+			db.held[aSendBack.ID] = brief
+			db.heldPrompts = map[ids.WorkspaceID][]wsm.HeldPrompt{"ws-fixer": append(others, brief)}
+		})()
+		h.queue.deliverErr = refused
+	}
+	tests := []struct {
+		name          string
+		arrange       func(t *testing.T, h *harness)
+		wantWithdrawn bool
+		wantStep      wsm.RemediationStep
+		wantLevel     string
+		want          string
+	}{
+		{name: "a brief still held is withdrawn with the finish", wantWithdrawn: true, wantLevel: "info", want: "the finish of a given-up fix was ended",
+			arrange: func(_ *testing.T, h *harness) { held(h); h.queue.supersedeRetired = true }},
+		{name: "a lead with other work keeps both", wantStep: wsm.RemediationFixing, wantLevel: "info", want: busy,
+			arrange: func(_ *testing.T, h *harness) {
+				held(h, wsm.HeldPrompt{Turn: "t-other", Workspace: "ws-fixer"})
+			}},
+		{name: "a brief that cannot be withdrawn keeps the finish", wantWithdrawn: true, wantStep: wsm.RemediationFixing, wantLevel: "error",
+			want:    "the brief that could not be brought on could not be withdrawn; its finish holds the queue until the brief runs or the next pass",
+			arrange: func(_ *testing.T, h *harness) { held(h); h.queue.supersedeErr = errors.New("disk full") }},
+		{name: "a brief that went after all is left to its turn's end", wantWithdrawn: true, wantStep: wsm.RemediationFixing, wantLevel: "info",
+			want: "the brief that sent the lead back to fix reached the session after all; its turn's end settles the finish",
+			arrange: func(_ *testing.T, h *harness) {
+				setQueueErr(h, refused)()
+				h.queue.onSubmit = func(promptqueue.Submission) { setDB(h, func(db *fakeDB) { db.delivered[aSendBack.ID] = true })() }
+			}},
+		{name: "a brief being delivered is left to its turn's end", wantWithdrawn: true, wantStep: wsm.RemediationFixing, wantLevel: "info",
+			want:    "the brief that sent the lead back to fix reached the session after all; its turn's end settles the finish",
+			arrange: func(_ *testing.T, h *harness) { held(h) }},
+		{name: "a brief whose place cannot be read keeps the finish", wantWithdrawn: true, wantStep: wsm.RemediationFixing, wantLevel: "error",
+			want: "could not read whether the brief that could not be brought on reached the lead; its finish holds the queue until the next pass",
+			arrange: func(_ *testing.T, h *harness) {
+				setDB(h, func(db *fakeDB) { db.recordedTurnsErr = errors.New("database is locked") })()
+			}},
+		{name: "a finish its lead made again meanwhile stands", wantWithdrawn: true, wantStep: wsm.RemediationGating, wantLevel: "info",
+			want: "the finish moved on while the lead was judged; it is not abandoned",
+			arrange: func(t *testing.T, h *harness) {
+				setQueueErr(h, refused)()
+				h.queue.onSubmit = func(promptqueue.Submission) {
+					if _, err := h.db.BeginRemediationFinish(context.Background(), wsm.RemediationFinish{Workspace: "ws-fixer", Repo: deployCheckKey(h), StartedAt: deployStarted.Add(time.Minute)}); err != nil {
+						t.Error(err)
+					}
+				}
+			}},
+		{name: "a finish that cannot be ended is recorded", wantWithdrawn: true, wantStep: wsm.RemediationFixing, wantLevel: "error",
+			want: "the finish the lead stopped fixing could not be abandoned; it holds the queue until the next pass or turn's end",
+			arrange: func(_ *testing.T, h *harness) {
+				setQueueErr(h, refused)()
+				setDB(h, func(db *fakeDB) { db.endStoppedErr = errors.New("database is locked") })()
+			}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: no check is owed, so nothing but the settling submits.
+			h := finishing(t)
+			sentBackWith(t, h, aSendBack)
+			if _, err := h.db.ReleaseDeployCheck(context.Background(), deployCheckKey(h), deployStarted); err != nil {
+				t.Fatal(err)
+			}
+			tt.arrange(t, h)
+
+			// Act
+			h.o.settleStoppedFix(deployCheckKey(h), "ws-fixer", dlog.Context{dlog.KeyWorkspaceID: "ws-fixer"})
+
+			// Assert
+			if f := finishOf(t, h); (f == nil) != (tt.wantStep == "") || f != nil && f.Step != tt.wantStep {
+				t.Fatalf("finish %+v, want it at %q", f, tt.wantStep)
+			}
+			if withdrawn := slices.Contains(h.queue.superseded, aSendBack.ID); withdrawn != tt.wantWithdrawn {
+				t.Fatalf("withdrew %v, want the brief asked back %v", h.queue.superseded, tt.wantWithdrawn)
+			}
+			if !logged(h, tt.wantLevel, tt.want) {
+				t.Fatalf("records = %v, want %q at %s", h.logs.Records(), tt.want, tt.wantLevel)
+			}
+		})
+	}
+}
+
+func TestSettlingAFinishThatCannotBeJudgedIsRecorded(t *testing.T) {
+	locked := errors.New("database is locked")
+	tests := []struct {
+		name string
+		fail func(db *fakeDB)
+		want string
+	}{
+		{name: "the finish cannot be read", fail: func(db *fakeDB) { db.remediationFinishOfErrs = []error{locked} },
+			want: "could not read the finish of the lead whose turn ended; a finish it stopped fixing holds the queue until the next pass or turn's end"},
+		{name: "the lead's work cannot be read", fail: func(db *fakeDB) { db.sentBackByOlder, db.openTurnsErr = true, locked },
+			want: "could not read whether the lead sent back to fix has more to do; its finish holds the queue until the next pass or turn's end"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := finishing(t)
+			sentBackWith(t, h, aSendBack)
+			setDB(h, tt.fail)()
+
+			// Act
+			h.o.settleStoppedFix(deployCheckKey(h), "ws-fixer", dlog.Context{dlog.KeyWorkspaceID: "ws-fixer"})
+
+			// Assert
+			record, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "error", Operation: opRemediationFinish, Message: tt.want})
+			if !ok || record.Context[dlog.KeyWorkspaceID] != "ws-fixer" || record.Context["error"] != locked.Error() {
+				t.Fatalf("record %+v (found %v), want the ERROR with its lead and cause", record, ok)
+			}
+			if f := finishOf(t, h); f == nil || f.Step != wsm.RemediationFixing {
+				t.Fatalf("finish %+v, want it left fixing", f)
+			}
+		})
+	}
+}
+
+func TestAStoppedFinishMadeAgainAsItIsEndedStands(t *testing.T) {
+	// Arrange: F was judged at fixing, and its lead has finished again since.
+	h := finishing(t)
+	sentBackWith(t, h, aSendBack)
+	judged := *finishOf(t, h)
+	if _, err := h.db.BeginRemediationFinish(context.Background(), wsm.RemediationFinish{Workspace: "ws-fixer", Repo: deployCheckKey(h), StartedAt: deployStarted.Add(time.Minute)}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	err := h.o.endStoppedFinish(context.Background(), judged, dlog.Context{dlog.KeyWorkspaceID: "ws-fixer"})
+
+	// Assert
+	if f := finishOf(t, h); err != nil || f == nil || f.Step != wsm.RemediationGating {
+		t.Fatalf("endStoppedFinish = %v, finish %+v; want the new finish standing", err, f)
+	}
+	if !logged(h, "info", "the lead finished again as its stopped finish was being abandoned; the new finish stands") {
+		t.Fatalf("records = %v, want the finish made again recorded", h.logs.Records())
+	}
+}
+
+func TestALookAskedForAsTheExitCutsTheLastIsNotTaken(t *testing.T) {
+	// Arrange: one look is submitting the brief, and another is asked for.
+	h := finishing(t)
+	sentBackWith(t, h, aSendBack)
+	began, let := make(chan struct{}), make(chan struct{})
+	onBriefThenNext(h, "", func() { close(began); <-let; setQueueErr(h, context.Canceled)() }, func() {})
+	settle := func() {
+		h.o.settleStoppedFix(deployCheckKey(h), "ws-fixer", dlog.Context{dlog.KeyWorkspaceID: "ws-fixer"})
+	}
+	first := make(chan struct{})
+	go func() { settle(); close(first) }()
+	receiveWithin(t, began, "the brief's submission")
+	settle()
+
+	// Act
+	h.o.stopDeployCheck()
+	close(let)
+	receiveWithin(t, first, "the look's end")
+
+	// Assert: one look was cut, and none followed it.
+	noErrors(t, h)
+	cuts := 0
+	for _, r := range h.logs.Records() {
+		if _, cut := r.Context["cut"]; cut {
+			cuts++
+		}
+	}
+	h.o.mu.Lock()
+	defer h.o.mu.Unlock()
+	if cuts != 1 || len(h.o.settling) != 0 {
+		t.Fatalf("%d cut records with settling %v; want one look cut and none left", cuts, h.o.settling)
+	}
+}
+
+func TestTheWatchAndTheSettleSubmitOneBriefOnce(t *testing.T) {
+	// Arrange: the settle is submitting the brief the check waits on too.
+	h := finishing(t)
+	sentBackWith(t, h, aSendBack)
+	entered, release := parkBrief(h)
+	settled, watched := make(chan struct{}), make(chan struct{})
+	go func() {
+		h.o.settleStoppedFix(deployCheckKey(h), "ws-fixer", dlog.Context{dlog.KeyWorkspaceID: "ws-fixer"})
+		close(settled)
+	}()
+	receiveWithin(t, entered, "the brief's submission")
+	q, m := queueOf(t, h), *owedCheck(t, h)
+
+	// Act
+	go func() { h.o.watchFixer(context.Background(), q, m, dlog.Context{}); close(watched) }()
+	awaitLogged(t, h, dlog.RecordQuery{Level: "debug", Operation: "daemon.merge.resume", Message: "another of the merge queue's turns is being handed to the session; this one waits for it"})
+	release()
+	receiveWithin(t, settled, "the settle")
+	receiveWithin(t, watched, "the watch")
+
+	// Assert
+	if len(h.queue.submissions) != 1 || h.queue.submissions[0].Turn != aSendBack.ID {
+		t.Fatalf("submitted %+v, want the one brief once", h.queue.submissions)
+	}
+	stillDispatched(t, h)
+	noErrors(t, h)
+}
+
+func TestASendBackHoldsItsBriefUntilItIsSubmitted(t *testing.T) {
+	// Arrange: the gate failed, and the brief is being submitted.
+	h := finishing(t)
+	h.runner.runs = []scriptedRun{{Output: "FAIL", Code: 1}}
+	began, let := make(chan struct{}), make(chan struct{})
+	onBriefThenNext(h, "", func() { close(began); <-let }, func() {})
+	done := finishAsync(h)
+	receiveWithin(t, began, "the brief's submission")
+	q, m := queueOf(t, h), *owedCheck(t, h)
+	watched := make(chan struct{})
+
+	// Act: a round finds the brief on record.
+	go func() { h.o.watchFixer(context.Background(), q, m, dlog.Context{}); close(watched) }()
+	awaitLogged(t, h, dlog.RecordQuery{Level: "debug", Operation: "daemon.merge.resume", Message: "another of the merge queue's turns is being handed to the session; this one waits for it"})
+	close(let)
+	receiveWithin(t, watched, "the watch")
+	receiveWithin(t, done, "the finish request's end")
+
+	// Assert
+	if len(h.queue.submissions) != 1 {
+		t.Fatalf("submitted %+v, want the brief once", h.queue.submissions)
+	}
+	stillDispatched(t, h)
 }

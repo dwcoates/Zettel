@@ -134,6 +134,7 @@ type Deps struct {
 	Finishes      promptqueue.StandingFinishes
 	Leases        promptqueue.LeaseWatcher
 	Merges        promptqueue.MergeRequests
+	Retirements   promptqueue.Retirements
 	GatePass      promptqueue.GatePasser
 	DrainRefusals promptqueue.RefusalNoter
 	RestartSlots  *startslots.Pool
@@ -301,6 +302,7 @@ func (d Deps) refuseMissing() error {
 		{"Finishes", d.Finishes != nil},
 		{"Leases", d.Leases != nil},
 		{"Merges", d.Merges != nil},
+		{"Retirements", d.Retirements != nil},
 		{"GatePass", d.GatePass != nil},
 		{"DrainRefusals", d.DrainRefusals != nil},
 		{"RestartSlots", d.RestartSlots != nil},

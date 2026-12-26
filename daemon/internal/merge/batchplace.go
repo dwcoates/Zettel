@@ -438,14 +438,34 @@ func (r *run) memberVersion(ctx context.Context, m wsm.BatchMember, base string)
 	return r.tagVersion(ctx, &wsm.VersionIncrement{Part: part, ChangelogLine: m.ChangelogLine}, m.MergeCommit, base)
 }
 
+// concludedVersion is memberVersion for M as it concludes, which its batch's
+// landing may have left untagged. The target's tip is then read, and the tag made,
+// under the target's lock, so no other writer takes the number between the two. A
+// merge that carries its tag writes nothing and waits for nobody.
+func (r *run) concludedVersion(ctx context.Context, m wsm.BatchMember, targetBranch string) (*landedVersion, error) {
+	if m.Part == "" {
+		return nil, nil
+	}
+	// A READ THAT FAILS TAKES THE LOCK, and tagVersion reads again and judges it.
+	at, err := r.git.TagsAt(ctx, r.subject.targetDir, m.MergeCommit)
+	if _, tagged := semver.Highest(at); err != nil || !tagged {
+		letGo, err := r.holdLanded(ctx, targetBranch)
+		if err != nil {
+			return nil, err
+		}
+		defer letGo()
+	}
+	tip, err := r.targetTip(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return r.memberVersion(ctx, m, tip)
+}
+
 // concludeLanded is the landing of R's merge M, which landed with its batch: its
 // own merge commit and version. The batch's last merge ran the deploy.
 func (r *run) concludeLanded(ctx context.Context, m wsm.BatchMember, targetBranch string) (outcome, error) {
-	tip, err := r.targetTip(ctx)
-	if err != nil {
-		return outcome{}, err
-	}
-	version, err := r.memberVersion(ctx, m, tip)
+	version, err := r.concludedVersion(ctx, m, targetBranch)
 	if err != nil {
 		return outcome{}, err
 	}

@@ -537,6 +537,7 @@ func (g *chainGit) CommitMerge(_ context.Context, merge gitclient.MergeCommit) (
 }
 
 func (g *chainGit) FastForward(_ context.Context, _, commit string) error {
+	g.record("fast_forward")
 	g.cmu.Lock()
 	defer g.cmu.Unlock()
 	if !g.reachableLocked(commit)[g.refs["master"]] {

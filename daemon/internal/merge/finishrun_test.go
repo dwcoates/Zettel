@@ -28,6 +28,7 @@ const (
 	finishHandedOnRecord  = "the merge queue lead's workspace is handed on, so its finish does not start here; the daemon that serves the workspace next carries it on"
 	finishRunsAgainRecord = "the merge queue lead's finish was asked for again while its last run ended; it runs again"
 	finishUnbriefedRecord = "the merge queue lead could not be told to fix its finish; the finish is put before the user"
+	finishFailedExiting   = "a step of the merge queue lead's finish failed while the daemon was exiting; the next daemon runs it again"
 	finishFailedMoving    = "a step of the merge queue lead's finish failed while its workspace moved; the daemon that serves the workspace next runs it again"
 )
 
@@ -209,11 +210,18 @@ func TestATransferEndsTheFinishsRunBeforeTheWorkspaceMoves(t *testing.T) {
 	}
 }
 
-// parkedWrites is a store whose two writes of a gate's verdict each wait on
-// the hook set for them first.
+// parkedWrites is a store whose writes of a gate's verdict, and the one that
+// sends a finish back, each wait on the hook set for them first.
 type parkedWrites struct {
 	wsm.DB
-	passing, recordingCases func()
+	passing, recordingCases, sendingBack func()
+}
+
+func (p *parkedWrites) SendRemediationBack(ctx context.Context, ws ids.WorkspaceID, from wsm.RemediationStep, turn wsm.FixerTurn, at time.Time) (moved, watched bool, err error) {
+	if p.sendingBack != nil {
+		p.sendingBack()
+	}
+	return p.DB.SendRemediationBack(ctx, ws, from, turn, at)
 }
 
 func (p *parkedWrites) PassRemediationGate(ctx context.Context, ws ids.WorkspaceID, head string, at time.Time) (bool, error) {
@@ -253,23 +261,17 @@ func TestATransferWaitsForTheActAFinishCarriesWhole(t *testing.T) {
 		// want is the step the act left the finish at, after ROUNDS rounds.
 		want   wsm.RemediationStep
 		rounds int
-		// briefs is how many briefs the lead was sent.
-		briefs int
 		// failed says the act failed by itself, which is an ERROR.
 		failed bool
 	}{
 		{name: "a landing is recorded before the workspace moves", hold: holdLanding, want: wsm.RemediationDeploying},
 		{name: "a landing refused stands at its landing for the next daemon", hold: holdLanding, want: wsm.RemediationLanding,
 			arrange: func(h *harness) { h.hooks.exits["feature"] = landDirectRefused }},
-		{name: "a landing that outlived its bound stands at its landing, recorded at ERROR", hold: holdLanding, want: wsm.RemediationLanding, failed: true,
-			arrange: func(h *harness) { h.hooks.timeouts["feature"] = true }},
-		{name: "a send-back briefs the lead before the workspace moves", want: wsm.RemediationFixing, rounds: 1, briefs: 1,
+		{name: "a landing that failed stands at its landing, recorded at ERROR", hold: holdLanding, want: wsm.RemediationLanding, failed: true,
+			arrange: func(h *harness) { h.hooks.exits["feature"] = 2 }},
+		{name: "a send-back is recorded before the workspace moves, and the next daemon briefs the lead", want: wsm.RemediationFixing, rounds: 1,
 			arrange: func(h *harness) { h.runner.runs = []scriptedRun{{Output: "FAIL", Code: 1}} },
-			hold: func(h *harness) (<-chan struct{}, func()) {
-				began, let := make(chan struct{}), make(chan struct{})
-				h.queue.onSubmit = func(promptqueue.Submission) { close(began); <-let }
-				return began, func() { close(let) }
-			}},
+			hold:    holdWrite(func(p *parkedWrites, wait func()) { p.sendingBack = wait })},
 		{name: "a gate's pass is recorded before the workspace moves, and nothing lands here", want: wsm.RemediationLanding,
 			hold: holdWrite(func(p *parkedWrites, wait func()) { p.passing = wait })},
 		{name: "a failed gate's cases are recorded before the workspace moves, and the next daemon gates again", want: wsm.RemediationGating,
@@ -319,8 +321,8 @@ func TestATransferWaitsForTheActAFinishCarriesWhole(t *testing.T) {
 			if f := finishOf(t, h); f == nil || f.Step != tt.want || f.GateRounds != tt.rounds {
 				t.Fatalf("finish %+v, want it at %s after %d rounds", f, tt.want, tt.rounds)
 			}
-			if len(h.queue.submissions) != tt.briefs || rolloutsFired(h) != 0 {
-				t.Fatalf("submissions %+v, rollouts %d; want %d briefs and no deploy started here", h.queue.submissions, rolloutsFired(h), tt.briefs)
+			if len(h.queue.submissions) != 0 || rolloutsFired(h) != 0 {
+				t.Fatalf("submissions %+v, rollouts %d; want no brief and no deploy from here", h.queue.submissions, rolloutsFired(h))
 			}
 			if !logged(h, "info", finishMovedRecord) {
 				t.Fatalf("records = %v, want the finish recorded as moved", h.logs.Records())
@@ -341,28 +343,31 @@ func TestCarry(t *testing.T) {
 	tests := []struct {
 		name string
 		// before and during hand the workspace on before the act and inside
-		// it; exits cuts the run's lifetime inside it.
-		before, during, exits bool
-		act                   error
-		want                  error
-		wantRan, wantCut      bool
-		wantRecord            bool
+		// it; exited and exits are the daemon's exit at those two points, and
+		// outlives is the exit giving the act up inside it.
+		before, during, exited, exits, outlives bool
+		act                                     error
+		want                                    error
+		wantRan, wantCut                        bool
+		wantRecord                              string
 	}{
 		{name: "an act of a workspace served here runs", wantRan: true},
 		{name: "a failed act answers its error", act: failure, want: failure, wantRan: true},
 		{name: "no act of a workspace handed on begins", before: true, want: errHandedOver, wantCut: true},
 		{name: "an act its workspace moves under runs to its end, then the run is cut", during: true, want: errHandedOver, wantRan: true, wantCut: true},
-		{name: "an act that failed as its workspace moved answers its error, recorded", during: true, act: failure, want: failure, wantRan: true, wantCut: true, wantRecord: true},
-		{name: "an act the daemon's exit cut as its workspace moved is no failure of its own", during: true, exits: true, act: context.Canceled, want: context.Canceled, wantRan: true, wantCut: true},
+		{name: "an act that failed as its workspace moved answers its error, recorded", during: true, act: failure, want: failure, wantRan: true, wantCut: true, wantRecord: finishFailedMoving},
+		{name: "no act begins once the daemon exits", exited: true, want: errFinishCutByExit, wantCut: true},
+		{name: "an act the daemon exits under runs to its end, then the run is cut", exits: true, want: errFinishCutByExit, wantRan: true, wantCut: true},
+		{name: "an act that failed as the daemon exited answers its error, recorded", exits: true, act: failure, want: failure, wantRan: true, wantCut: true, wantRecord: finishFailedExiting},
+		{name: "an act the exit gave up on is no failure of its own", exits: true, outlives: true, act: context.Canceled, want: errFinishCutByExit, wantRan: true, wantCut: true},
+		{name: "an act its workspace moves under as the daemon exits is the move's", exits: true, during: true, want: errHandedOver, wantRan: true, wantCut: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
-			life, exit := context.WithCancel(context.Background())
-			defer exit()
 			h.o.mu.Lock()
-			ctx, r := h.o.newFinishRunLocked(life, "ws-fixer")
+			ctx, r := h.o.newFinishRunLocked(context.Background(), "ws-fixer")
 			h.o.mu.Unlock()
 			r.step = wsm.RemediationLanding
 			handOn := func() {
@@ -370,20 +375,31 @@ func TestCarry(t *testing.T) {
 				defer h.o.mu.Unlock()
 				h.o.handFinishOnLocked("ws-fixer", suspendTransfer)
 			}
+			exit := func() {
+				h.o.mu.Lock()
+				defer h.o.mu.Unlock()
+				h.o.endFinishesLocked()
+			}
 			if tt.before {
 				handOn()
+			}
+			if tt.exited {
+				exit()
 			}
 			ran, cutInside := false, false
 
 			// Act
-			err := r.carry(ctx, time.Second, func() error {
+			err := r.carry(ctx, actStoreWrite, func() error {
 				ran = true
-				if tt.during {
-					handOn()
-					cutInside = ctx.Err() != nil
-				}
 				if tt.exits {
 					exit()
+				}
+				if tt.during {
+					handOn()
+				}
+				cutInside = ctx.Err() != nil
+				if tt.outlives {
+					r.cancel(errFinishCutByExit)
 				}
 				return tt.act
 			})
@@ -396,10 +412,10 @@ func TestCarry(t *testing.T) {
 				t.Fatalf("the run's context ended %v, want cut %v", ctx.Err(), tt.wantCut)
 			}
 			record, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "error"})
-			if ok != tt.wantRecord {
-				t.Fatalf("ERROR record %+v (found %v), want one %v", record, ok, tt.wantRecord)
+			if ok != (tt.wantRecord != "") {
+				t.Fatalf("ERROR record %+v (found %v), want one %q", record, ok, tt.wantRecord)
 			}
-			if ok && (record.Message != finishFailedMoving || record.Context[dlog.KeyWorkspaceID] != "ws-fixer" || record.Context["step"] != string(wsm.RemediationLanding) || record.Context["error"] != failure.Error()) {
+			if ok && (record.Message != tt.wantRecord || record.Context["act"] != actStoreWrite.name || record.Context[dlog.KeyWorkspaceID] != "ws-fixer" || record.Context["step"] != string(wsm.RemediationLanding) || record.Context["error"] != failure.Error()) {
 				t.Fatalf("record %+v, want the failed act with its workspace, step and error", record)
 			}
 		})
@@ -410,13 +426,12 @@ func TestAFinishRefusedItsNextActForTheMoveIsMovedThoughTheExitCutItFirst(t *tes
 	// Arrange: the daemon's exit cut the run, then its workspace was handed on.
 	h := finishing(t)
 	landedFinish(t, h)
-	life, exit := context.WithCancel(context.Background())
 	h.o.mu.Lock()
-	ctx, r := h.o.newFinishRunLocked(life, "ws-fixer")
-	exit()
+	ctx, r := h.o.newFinishRunLocked(context.Background(), "ws-fixer")
+	h.o.endFinishesLocked()
 	h.o.handFinishOnLocked("ws-fixer", suspendTransfer)
 	h.o.mu.Unlock()
-	refused := r.carry(ctx, time.Second, func() error { return nil })
+	refused := r.carry(ctx, actStoreWrite, func() error { return nil })
 
 	// Act
 	h.o.finishStepEnded(ctx, r, *finishOf(t, h), dlog.Context{dlog.KeyWorkspaceID: "ws-fixer"}, refused)
@@ -442,8 +457,8 @@ func TestAnActCarriedInsideAnotherPanics(t *testing.T) {
 			t.Fatal("an act carried inside another did not panic")
 		}
 	}()
-	_ = r.carry(ctx, time.Second, func() error {
-		return r.carry(ctx, time.Second, func() error { return nil })
+	_ = r.carry(ctx, actStoreWrite, func() error {
+		return r.carry(ctx, actStoreWrite, func() error { return nil })
 	})
 }
 
@@ -631,8 +646,8 @@ func TestARestartOfTheLeadsSessionLeavesItsFinishRunning(t *testing.T) {
 	}
 
 	// Assert: the same run goes on.
-	if got := runGoing(t, h); got != run || run.handedOn || run.again {
-		t.Fatalf("run %p (handed on %v, again %v), want run %p left alone", got, run.handedOn, run.again, run)
+	if got := runGoing(t, h); got != run || run.letGo != nil || run.again {
+		t.Fatalf("run %p (let go for %v, again %v), want run %p left alone", got, run.letGo, run.again, run)
 	}
 	release()
 	if err := receiveWithin(t, done, "the finish"); err != nil {
@@ -788,7 +803,7 @@ func TestAStoppedFixHandedOnIsSettledByTheNextDaemon(t *testing.T) {
 	}
 
 	// Act
-	h.o.settleStoppedFix(context.Background(), deployCheckKey(h), "ws-fixer", dlog.Context{dlog.KeyWorkspaceID: "ws-fixer"})
+	h.o.settleStoppedFix(deployCheckKey(h), "ws-fixer", dlog.Context{dlog.KeyWorkspaceID: "ws-fixer"})
 
 	// Assert
 	if f := finishOf(t, h); f == nil || f.Step != wsm.RemediationFixing {
@@ -942,7 +957,7 @@ func TestAFinishComesBackWithItsWorkspaceThoughItsMergesCannotBeRead(t *testing.
 	}
 }
 
-func TestASendBackThatFailsAsItsWorkspaceMovesIsPutBeforeTheUser(t *testing.T) {
+func TestASendBackThatFailsAsItsWorkspaceMovesIsLeftToTheNextDaemon(t *testing.T) {
 	// Arrange: the gate fails, and the lead's brief is refused while the
 	// workspace is suspended.
 	h := finishing(t)
@@ -959,21 +974,33 @@ func TestASendBackThatFailsAsItsWorkspaceMovesIsPutBeforeTheUser(t *testing.T) {
 	awaitLogged(t, h, dlog.RecordQuery{Level: "info", Operation: opTransferSuspension, Message: finishLetsGoRecord})
 	close(release)
 
-	// Assert: no finish is left fixing for a lead nobody told.
+	// Assert: the finish moves with its brief on record, and nobody is told of a
+	// check that failed.
 	if err := receiveWithin(t, suspended, "the suspension"); err != nil {
 		t.Fatalf("SuspendForTransfer: %v", err)
 	}
 	receiveWithin(t, done, "the finish request's end")
-	// The escalation's own brief is refused too, so it stands untold.
-	if f, m := finishOf(t, h), owedCheck(t, h); f != nil || m == nil || !m.Escalated() {
-		t.Fatalf("finish %+v, check %+v; want the finish ended and escalated", f, m)
+	f, m := finishOf(t, h), owedCheck(t, h)
+	if f == nil || f.Step != wsm.RemediationFixing || f.SentBack == nil || m == nil || m.Escalated() || m.FixerTurn.ID != f.SentBack.ID {
+		t.Fatalf("finish %+v, check %+v; want the finish fixing and the check waiting on its brief", f, m)
 	}
-	record, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "error", Operation: opRemediationFinish, Message: finishUnbriefedRecord})
-	if !ok || record.Context[dlog.KeyWorkspaceID] != "ws-fixer" || record.Context["error"] != "the prompt queue is closed" {
-		t.Fatalf("record %+v (found %v), want the failed brief at ERROR with its workspace and error", record, ok)
+	record, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "error", Operation: opDeployCheck, Message: "the lead's brief could not be submitted"})
+	if !ok || record.Context["turn"] != string(f.SentBack.ID) || record.Context["error"] != "the prompt queue is closed" {
+		t.Fatalf("record %+v (found %v), want the failed brief at ERROR with its turn and error", record, ok)
 	}
-	if logged(h, "info", finishMovedRecord) {
-		t.Fatal("an ended finish was recorded as moved")
+	_, left := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "info", Operation: opDeployCheck, Message: leadTransferredAway})
+	if !left || logged(h, "error", finishUnbriefedRecord) {
+		t.Fatalf("records = %v, want the watch leaving the lead to the next daemon and nothing put before the user", h.logs.Records())
+	}
+
+	// The daemon the workspace moved to submits that very brief.
+	setQueueErr(h, nil)()
+	before := len(h.queue.submissions)
+	if err := successorOf(t, h).AdoptWorkspace(context.Background(), "ws-fixer"); err != nil {
+		t.Fatalf("AdoptWorkspace: %v", err)
+	}
+	if subs := h.queue.submissions[before:]; len(subs) != 1 || subs[0].Turn != f.SentBack.ID {
+		t.Fatalf("submissions %+v, want the brief under its recorded turn alone", subs)
 	}
 }
 
@@ -985,7 +1012,7 @@ func TestTheTransfersBoundCoversEveryActAFinishCarries(t *testing.T) {
 		act  time.Duration
 	}{
 		{name: "a store write", act: finishStoreBound},
-		{name: "a send-back", act: finishSendBackBound},
+		{name: "a finish put before the user", act: finishBeforeUserBound},
 		{name: "a landing", act: finishLandingBound},
 	}
 	for _, tc := range tests {

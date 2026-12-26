@@ -904,6 +904,13 @@ func (r *run) leaveTerminal() {
 	}
 }
 
+// BeginExit implements Orchestrator.
+func (o *orchestrator) BeginExit() {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.exiting = true
+}
+
 // Drain stops admitting merges, brings every merge still mid-step to a
 // STOPPING POINT, and waits, WITHIN A BOUND, for every run that has already
 // reached its terminal to finish its durable stamps and teardown.
@@ -922,6 +929,12 @@ func (r *run) leaveTerminal() {
 // its start on resume -- the tests are idempotent). The run then lets go of
 // what it holds in this process and leaves its lease, its queue entry and its
 // progress record to the next boot, which resumes it at the step it recorded.
+//
+// A MERGE QUEUE LEAD'S FINISH COMPLETES THE ACT IT CARRIES WHOLE (finishrun.go)
+// inside the same wait as the git in flight, and is cut right after it; one
+// carrying no act is cut at once, and a landing that takes longer is left running
+// (landingscript.go). So the caller must drain while what an act uses still
+// runs: an escalation submits to the prompt queue.
 func (o *orchestrator) Drain(ctx context.Context) {
 	const op = "daemon.merge.drain"
 	log := o.deps.Log.Global()
@@ -942,7 +955,7 @@ func (o *orchestrator) Drain(ctx context.Context) {
 // cancelled, which was recorded, and the timer is stopped then.
 func (o *orchestrator) drainRuns(ctx context.Context, log dlog.Logger, op string, bound time.Duration) (expired clock.Timer, goesOn bool) {
 	o.mu.Lock()
-	o.draining = true
+	o.exiting, o.draining = true, true
 	// AN EXITING DAEMON RE-OFFERS NO FAILED DRAIN: its successor's boot
 	// offers every owed drain to its own pump (offerOwedDrains).
 	o.stopDrainRetriesLocked()
@@ -958,6 +971,10 @@ func (o *orchestrator) drainRuns(ctx context.Context, log dlog.Logger, op string
 		admitted = o.admissionsIdle
 	}
 	inFlight := o.admissions
+	// THE FINISHES OF THE MERGE QUEUE LEADS ARE TAKEN UNDER THIS LOCK TOO, so
+	// none starts after it (startRemediationFinish). One carrying an act whole
+	// is waited for below; every other is cut here (finishrun.go).
+	cutFinishes, carried := o.endFinishesLocked()
 	waits := make([]*terminal, 0, len(o.terminals))
 	for _, mark := range o.terminals {
 		waits = append(waits, mark)
@@ -975,10 +992,22 @@ func (o *orchestrator) drainRuns(ctx context.Context, log dlog.Logger, op string
 	}
 	o.mu.Unlock()
 
+	for _, r := range cutFinishes {
+		log.Info(op, "the daemon's exit cuts the merge queue lead's finish, which carries no act; the next daemon carries it on from the step recorded", dlog.Context{dlog.KeyWorkspaceID: string(r.ws)})
+	}
+	// THE DEPLOY MEDIATION IS CUT AT ONCE, and none starts after this
+	// (deploychecklife.go). A finish's act carried whole is no part of that cut
+	// (newFinishRunLocked). Its end is waited for below.
+	o.stopDeployCheck()
+
+	// ONE DEADLINE COVERS THE GIT IN FLIGHT AND THE ACTS CARRIED WHOLE, so an
+	// exit that waits for both takes no longer than one that waits for either.
+	stop, release := o.newStopWait()
+	defer release()
 	// THE GIT IN FLIGHT FINISHES FIRST. Every suspended run's gate is stopped
 	// before any is waited for, so no run starts a command while another's is
 	// being waited out.
-	o.awaitStoppingPoints(op, suspended)
+	o.awaitStoppingPoints(op, suspended, stop)
 	for _, r := range suspended {
 		step := r.progressStep()
 		fields := dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "lease": string(r.lease.ID), "step": step, "tab": r.activeTab()}
@@ -989,6 +1018,7 @@ func (o *orchestrator) drainRuns(ctx context.Context, log dlog.Logger, op string
 		}
 		r.cancel(errDaemonExiting)
 	}
+	o.awaitCarried(op, carried, stop)
 
 	expired = clock.System{}.NewTimer(bound)
 	defer func() {
@@ -1088,11 +1118,28 @@ func drainStep(ctx context.Context, log dlog.Logger, op string, expired <-chan t
 // errDaemonExiting is the cause the drain cuts a suspended run's waits with.
 var errDaemonExiting = errors.New("merge: the daemon is exiting; the merge is suspended for the next boot to resume")
 
+// stopWait is one wait for what may not be cut midway: a merge's git in flight
+// and, at the exit, the act a finish carries whole. Everything waited for in it
+// shares its one deadline.
+type stopWait struct {
+	began time.Time
+	bound time.Duration
+	// expired is closed BOUND after the wait began.
+	expired <-chan struct{}
+}
+
+// newStopWait begins a stop wait of the git stop bound; RELEASE frees it.
+func (o *orchestrator) newStopWait() (w stopWait, release func()) {
+	bound := o.gitStopBound()
+	ctx, cancel := clock.System{}.WithTimeout(context.Background(), bound)
+	return stopWait{began: o.deps.Now(), bound: bound, expired: ctx.Done()}, cancel
+}
+
 // awaitStoppingPoints stops every suspended run's git gate and waits, within
-// MergeGitStopBound, for the commands they had in flight to end. Each wait is
+// WAIT, for the commands they had in flight to end. Each wait is
 // MEASURED and recorded; a command still running at the bound is an ERROR
 // naming it, and the exit goes on.
-func (o *orchestrator) awaitStoppingPoints(op string, suspended []*run) {
+func (o *orchestrator) awaitStoppingPoints(op string, suspended []*run, wait stopWait) {
 	log := o.deps.Log.Global()
 	type standing struct {
 		r       *run
@@ -1104,10 +1151,6 @@ func (o *orchestrator) awaitStoppingPoints(op string, suspended []*run) {
 		idle, running := r.git.stop()
 		all = append(all, standing{r: r, idle: idle, running: running})
 	}
-	bound := o.gitStopBound()
-	expired := clock.System{}.NewTimer(bound)
-	defer expired.Stop()
-	began := o.deps.Now()
 	// THE TEST SEAM, NIL IN PRODUCTION: called with every gate stopped,
 	// immediately before the wait for the commands in flight begins.
 	if o.onGitStopWait != nil {
@@ -1122,11 +1165,11 @@ func (o *orchestrator) awaitStoppingPoints(op string, suspended []*run) {
 		fields["git"] = st.running.name
 		select {
 		case <-st.idle:
-			fields["waited_ms"] = o.deps.Now().Sub(began).Milliseconds()
+			fields["waited_ms"] = o.deps.Now().Sub(wait.began).Milliseconds()
 			fields["ran_ms"] = o.deps.Now().Sub(st.running.since).Milliseconds()
 			log.Info(op, "waited for the merge's git command to finish before the exit", fields)
-		case <-expired.C:
-			fields["bound"] = bound.String()
+		case <-wait.expired:
+			fields["bound"] = wait.bound.String()
 			fields["ran_ms"] = o.deps.Now().Sub(st.running.since).Milliseconds()
 			log.Error(op, "the merge's git command outlived the exit's bound; the exit goes on without it, and the resume reads the tree it leaves", fields)
 			return
