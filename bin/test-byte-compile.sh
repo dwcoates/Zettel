@@ -388,6 +388,14 @@ run_kept() {
   LEFT="$(find "$1/tmp" -mindepth 1)"
 }
 
+# compiling MODULE NAME COMMAND: give the fixture a module NAME whose compile
+# runs the shell's COMMAND. Loaded from source it runs nothing.
+compiling() {
+  printf '%s\n' "${CLEAN//clean/$2}" "(eval-when-compile
+  (when (bound-and-true-p byte-compile-current-file)
+    (call-process \"/bin/sh\" nil nil nil \"-c\" \"$3\")))" >"$1/lisp/$2.el"
+}
+
 # compiled_and_kept OUT N M: whether a gate said it compiled N and found M.
 compiled_and_kept() {
   grep -qxF "byte-compile.sh: modules compiled now: $2, compiled clean by an earlier run: $3" <<<"$1"
@@ -445,15 +453,15 @@ test_a_module_that_fails_the_gate_fails_it_again_from_the_kept_modules() {
   done
 }
 
-test_no_key_is_ever_kept_for_a_module_that_warned() {
+test_a_module_that_warned_is_never_kept() {
   local module
   module="$(fixture "clean.el=$CLEAN" "warns.el=$WARNS")"
   with_loader "$module" clean warns
   run_kept "$module"
-  if [ "$RC" -eq 1 ] && [ "$(count_files "$module/kept/keys")" -eq 3 ]; then
-    pass "a module that warned leaves no key, so nothing can find it clean"
+  if [ "$RC" -eq 1 ] && [ "$(count_files "$module/kept")" -eq 3 ]; then
+    pass "a module that warned is not kept, so nothing can find it clean"
   else
-    fail "a module that warned leaves no key, so nothing can find it clean" "rc=$RC $OUT" "$(find "$module/kept")"
+    fail "a module that warned is not kept, so nothing can find it clean" "rc=$RC $OUT" "$(find "$module/kept")"
   fi
 }
 
@@ -478,13 +486,12 @@ test_what_a_killed_run_or_a_bad_disk_left_is_never_read() {
   module="$(fixture "clean.el=$CLEAN")"
   with_loader "$module" clean
   run_kept "$module"
-  # Half of one compiled module, half of one key, and names a write that never
-  # ended leaves beside them.
-  file="$(find "$module/kept/artifacts" -type f | sort | head -n 1)"; printf 'half' >"$file"
-  file="$(find "$module/kept/keys" -type f | sort | tail -n 1)"; printf '0123' >"$file"
-  printf 'half' >"$file.writing-abc"; printf 'half' >"$module/kept/artifacts/x.writing-abc"
+  # Half of one entry, an empty one, and what a write that never ended leaves.
+  file="$(find "$module/kept" -type f | sort | head -n 1)"
+  head -c 200 "$file" >"$module/half"; cp "$module/half" "$file"; cp "$module/half" "$file.writing-abc"
+  file="$(find "$module/kept" -type f | sort | tail -n 1)"; : >"$file"
   run_kept "$module"
-  if [ "$RC" -eq 0 ] && ! compiled_and_kept "$OUT" 0 3; then
+  if [ "$RC" -eq 0 ] && compiled_and_kept "$OUT" 2 1; then
     run_kept "$module"
     if [ "$RC" -eq 0 ] && compiled_and_kept "$OUT" 0 3; then
       pass "a half-written entry is compiled again and written over"
@@ -495,35 +502,58 @@ test_what_a_killed_run_or_a_bad_disk_left_is_never_read() {
 }
 
 test_two_gates_at_once_share_what_is_kept() {
-  local module one=0 two=0 pid
-  module="$(fixture "clean.el=$CLEAN")"
-  with_loader "$module" clean
+  local module one=0 two=0 pid meet
+  # The two compile one module at the same moment: each waits there for the
+  # other, through a pair of pipes, so neither has kept anything before both are
+  # compiling.
+  module="$(fixture "clean.el=$CLEAN" "warns.el=$WARNS")"
+  mkfifo "$module/to-two" "$module/to-one"
+  meet="if [ \$GATE = one ]; then echo >'$module/to-two'; cat '$module/to-one'; else cat '$module/to-two'; echo >'$module/to-one'; fi"
+  compiling "$module" meets "$meet"
+  with_loader "$module" clean meets warns
   mkdir "$module/tmp"
-  TMPDIR="$module/tmp" ZETTEL_UNIT_KEPT="$module/kept" "$module/bin/byte-compile.sh" --modules >"$module/one" 2>&1 &
+  GATE=one TMPDIR="$module/tmp" ZETTEL_UNIT_KEPT="$module/kept" "$module/bin/byte-compile.sh" --modules >"$module/one" 2>&1 &
   pid=$!
-  TMPDIR="$module/tmp" ZETTEL_UNIT_KEPT="$module/kept" "$module/bin/byte-compile.sh" --modules >"$module/two" 2>&1 || two=$?
+  GATE=two TMPDIR="$module/tmp" ZETTEL_UNIT_KEPT="$module/kept" "$module/bin/byte-compile.sh" --modules >"$module/two" 2>&1 || two=$?
   wait "$pid" || one=$?
   run_kept "$module"
-  if [ "$one" -eq 0 ] && [ "$two" -eq 0 ] && [ "$RC" -eq 0 ] && compiled_and_kept "$OUT" 0 3; then
-    pass "two gates at once both pass, and leave whole entries"
+  if [ "$one" -eq 1 ] && [ "$two" -eq 1 ] && compiled_and_kept "$(cat "$module/one")" 4 0 && compiled_and_kept "$(cat "$module/two")" 4 0 \
+    && [ "$RC" -eq 1 ] && compiled_and_kept "$OUT" 0 4 && [ "$(grep '^FAIL: ' <<<"$OUT")" = "FAIL: lisp/warns.el" ]; then
+    pass "two gates compiling at once both name the module that warned, and keep every other whole"
   else
-    fail "two gates at once both pass, and leave whole entries" "one=$one $(cat "$module/one")" "two=$two $(cat "$module/two")" "rc=$RC $OUT"
+    fail "two gates compiling at once both name the module that warned, and keep every other whole" "one=$one $(cat "$module/one")" "two=$two $(cat "$module/two")" "rc=$RC $OUT"
+  fi
+}
+
+test_an_entry_deleted_while_a_gate_runs_costs_it_nothing() {
+  local module first
+  module="$(fixture "clean.el=$CLEAN")"
+  with_loader "$module" clean changes
+  compiling "$module" changes true
+  run_kept "$module"
+  first="rc=$RC $OUT"
+  # The gate has taken the kept modules by the time it compiles this one.
+  compiling "$module" changes "rm '$module/kept/'*"
+  run_kept "$module"
+  if [[ "$first" == rc=0* ]] && [ "$RC" -eq 0 ] && compiled_and_kept "$OUT" 1 3 && [ "$(count_files "$module/kept")" -eq 1 ]; then
+    pass "a gate whose kept entries another deletes still loads them and passes"
+  else
+    fail "a gate whose kept entries another deletes still loads them and passes" "first: $first" "second: rc=$RC $OUT" "$(ls "$module/kept")"
   fi
 }
 
 test_old_entries_go_and_used_ones_stay() {
-  local module month_ago stale=0 kind
+  local module month_ago
   module="$(fixture "clean.el=$CLEAN")"
   with_loader "$module" clean
   run_kept "$module"
   # Two weeks is how long an entry nothing uses is kept (elisp-cache.el).
   month_ago="$(( $(date +%s) - 30 * 86400 ))"
   month_ago="$(date -r "$month_ago" +%Y%m%d%H%M 2>/dev/null || date -d "@$month_ago" +%Y%m%d%H%M)"
-  for kind in artifacts keys; do printf 'old' >"$module/kept/$kind/old"; done
+  printf 'old' >"$module/kept/old"
   find "$module/kept" -type f -exec touch -t "$month_ago" {} +
   run_kept "$module"
-  for kind in artifacts keys; do if [ -e "$module/kept/$kind/old" ]; then stale=1; fi; done
-  if [ "$RC" -eq 0 ] && compiled_and_kept "$OUT" 0 3 && [ "$stale" -eq 0 ] && [ "$(count_files "$module/kept/keys")" -eq 3 ]; then
+  if [ "$RC" -eq 0 ] && compiled_and_kept "$OUT" 0 3 && [ ! -e "$module/kept/old" ] && [ "$(count_files "$module/kept")" -eq 3 ]; then
     run_kept "$module"
     if [ "$RC" -eq 0 ] && compiled_and_kept "$OUT" 0 3; then
       pass "an entry unused for a month goes, and one the run uses stays, however old"
@@ -534,18 +564,13 @@ test_old_entries_go_and_used_ones_stay() {
 }
 
 test_the_width_is_how_many_compile_at_once() {
-  local module name command
+  local module
   # Each end of a pipe opens only once the other has, so neither module compiles
-  # unless both are compiling. Loaded from source, neither opens it.
+  # unless both are compiling.
   module="$(fixture "clean.el=$CLEAN")"
   mkfifo "$module/pipe"
-  for name in writes reads; do
-    command="echo >'$module/pipe'"
-    if [ "$name" = reads ]; then command="cat '$module/pipe'"; fi
-    printf '%s\n' "${CLEAN//clean/$name}" "(eval-when-compile
-  (when (bound-and-true-p byte-compile-current-file)
-    (call-process \"/bin/sh\" nil nil nil \"-c\" \"$command\")))" >"$module/lisp/$name.el"
-  done
+  compiling "$module" writes "echo >'$module/pipe'"
+  compiling "$module" reads "cat '$module/pipe'"
   with_loader "$module" writes reads
   run_kept "$module"
   if [ "$RC" -eq 0 ] && compiled_and_kept "$OUT" 4 0; then
@@ -580,7 +605,7 @@ test_a_cache_the_gate_cannot_filter_fails_it() {
   with_loader "$module" warns
   sed 's/zettel-elisp-cache--collect/zettel-elisp-cache--gather/g' "$THIS_DIR/../lisp/elisp-cache.el" >"$module/lisp/elisp-cache.el"
   run_kept "$module"
-  if [ "$RC" -eq 1 ] && grep -qF 'zettel-elisp-cache--collect' <<<"$OUT" && [ "$(count_files "$module/kept/keys")" -eq 0 ]; then
+  if [ "$RC" -eq 1 ] && grep -qF 'zettel-elisp-cache--collect' <<<"$OUT" && [ "$(count_files "$module/kept")" -eq 0 ]; then
     pass "a cache whose compiles the gate cannot filter fails it, and nothing is kept"
   else
     fail "a cache whose compiles the gate cannot filter fails it, and nothing is kept" "rc=$RC" "$OUT"

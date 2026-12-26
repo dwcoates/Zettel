@@ -76,15 +76,18 @@ to 17:
 | after, nothing kept | 97 | 12.5 s | 19.5 |
 | after, one module edited | 1 | 1.9 s | 1.8 |
 
-- A module that compiled with a warning is never kept: `bin/compiled-modules.el`
-  gives it no key, so no later run, killed run or run beside it can read it as
-  clean. The editor's own cache does keep one, and is unchanged.
+- A module that compiled with a warning is never kept (`bin/compiled-modules.el`),
+  so no later run, killed run or run beside it can read it as clean. The
+  editor's own cache does keep one, and is unchanged.
+- A run copies the kept modules it uses into a cache of its own before it
+  compiles, so another run may delete any of them at any moment.
 - Faults put in by hand in the real sources were each caught with the rest kept
   and with nothing kept, the same eight files named both times: a warning, a
   macro of a file not required, a macro changed in `deferred-quit.el` that broke
   the five others that use it, and compiled code that does not load. A warning
   left standing is said again at the next run. `bin/test-byte-compile.sh` holds
-  each case, with two gates at once, half-written entries and old ones.
+  each case, with two gates compiling at once, entries half written, deleted
+  under a gate and old.
 - The width is two, the widest a unit may hold on the core seats
   (`cores.FirstUnitSeats`). Four at once compiled everything in 5.7 s of wall by
   hand, but a landing seldom finds nothing kept: `lisp/elisp-cache.el`,

@@ -12,17 +12,16 @@
 # load, fails here and not in a running editor.
 #
 # The rest (loader.el, zettel.el, emacs/) compile one by one. Every file made
-# goes to a directory of the run's own and is removed with it: this script is
-# a gate, not a build step, and lisp/ holds sources only.
+# goes to a directory of the run's own and is removed with it, but for what
+# ZETTEL_UNIT_KEPT keeps: this script is a gate, not a build step, and lisp/
+# holds sources only.
 #
 # The test runner tells the modules' part two things (testrun/roster, the
 # suite `compiled-modules'):
 #   ZETTEL_UNIT_SLOTS  how many modules to compile at once, 1 when unset
 #   ZETTEL_UNIT_KEPT   a directory whose compiled modules outlive the run, so
-#                      the next compiles only what changed. It holds none that
-#                      warned (bin/compiled-modules.el), and what a run is still
-#                      making stands in the run's own directory, so runs side by
-#                      side and killed ones leave nothing there to misread.
+#                      the next compiles only what changed. None that warned
+#                      ever reaches it (bin/compiled-modules.el).
 #
 # With no argument it does all of that. The suite `compiled-modules' is the
 # modules' part alone (bin/compiled-modules.sh), since loading them reads them
@@ -102,17 +101,12 @@ case "$JOBS" in
   *[!0-9]*|0*) echo "byte-compile.sh: ZETTEL_UNIT_SLOTS is $JOBS, no number of compiles to run at once" >&2; exit 2 ;;
 esac
 
-# Of the cache, only what is whole and checked as it is read is kept: the
-# compiled code, and the keys that name it.
 if [ "$THROUGH_CACHE" -eq 1 ] && [ -n "${ZETTEL_UNIT_KEPT:-}" ]; then
   case "$ZETTEL_UNIT_KEPT" in
     /*) ;;
     *) echo "byte-compile.sh: ZETTEL_UNIT_KEPT is $ZETTEL_UNIT_KEPT, which is not an absolute path" >&2; exit 2 ;;
   esac
-  mkdir -p "$ZETTEL_HOME/elisp-cache" || exit 1
-  for kind in artifacts keys; do
-    mkdir -p "$ZETTEL_UNIT_KEPT/$kind" && ln -s "$ZETTEL_UNIT_KEPT/$kind" "$ZETTEL_HOME/elisp-cache/$kind" || exit 1
-  done
+  mkdir -p "$ZETTEL_UNIT_KEPT" || exit 1
 fi
 
 status=0

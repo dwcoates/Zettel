@@ -750,7 +750,7 @@ coverage impact (always none).
 43. **A gate that throws away the cache it was built to fill.**
     - Evidence (2026-12-26): `compiled-modules` compiled all 97 elisp modules into a cache of its own and deleted it, 18 to 21 CPU-s at the start of each gate that touched `lisp/`, where most landings change two modules or fewer.
     - Fix: the suite names a directory of Zettel's home that outlives the run (`Suite.Keeps` in `testrun/roster/roster.go`, `ZETTEL_UNIT_KEPT` to the script). With one module edited: 1.9 s of wall and 1.8 CPU-s.
-    - Pitfall inside the fix: a cache made for use keeps what a gate must refuse. The editor's keeps a module that compiled with a warning, so the gate's second run would have passed it. Give a kept entry no key unless its verdict was clean, and put every file that decides the verdict in the key.
+    - Pitfall inside the fix: a cache made for use keeps what a gate must refuse. The editor's keeps a module that compiled with a warning, so the gate's second run would have passed it. Keep an entry only once its verdict was clean, put every file that decides the verdict in the key, and let a run copy what it uses, so another's pruning cannot fail it.
     - Coverage impact: none; every module is still loaded, and a warning is said at every run until it is fixed.
 
 ## Changes that LOOK faster and are refused
