@@ -77,6 +77,8 @@ Zettel's own processes used 0.17 to 0.22 cores and 0.06 to 0.08 W, rising throug
 
 ## Checked after its deploy
 
+- `store-file-rewrite`, 2026-12-26 09:21 to 09:25: `events.db` went from 5.30 GB to 2.83 GB in 230 s.
+  Writes waited 31 ms and reads 24. The old file stays as `events.db.before-rewrite` for three days.
 - `state-database-compaction`, 2026-12-26 08:26: `wsm.db` went from 3,355 MB to 169 MB in 2.7 s,
   one minute after the new daemon started. Writes waited that long, reads did not.
 
