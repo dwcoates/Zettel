@@ -321,7 +321,7 @@ func TestSubmitMirrorsAHeldPromptToTheTrayOnly(t *testing.T) {
 	}
 	h.q.waitForClassifications()
 	// Assert
-	if len(h.feed.mirrored()) != 0 {
+	if len(h.feed.accepted()) != 0 {
 		t.Fatal("a held prompt earns no feed row")
 	}
 	if len(h.holds.last()) != 1 {

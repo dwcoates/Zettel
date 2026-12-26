@@ -235,7 +235,7 @@ func TestAContextCutEarnsNoMirroredUserPromptRow(t *testing.T) {
 		t.Fatalf("SubmitSessionAct: %v", err)
 	}
 	// Assert
-	if len(h.feed.mirrored()) != 0 {
+	if len(h.feed.accepted()) != 0 {
 		t.Fatal("a recognized command earns no user-prompt row")
 	}
 }

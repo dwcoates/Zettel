@@ -350,8 +350,6 @@ func newQueue(deps Deps) (*queue, error) {
 		return nil, fmt.Errorf("the prompt queue needs to know whether a workspace's session is started")
 	case deps.SessionAbsent == nil:
 		return nil, fmt.Errorf("the prompt queue needs to know whether a workspace's shim is known to hold no session")
-	case deps.ResolveImage == nil:
-		return nil, fmt.Errorf("the prompt queue needs an image resolver for the rows it mirrors")
 	case deps.PublishHost == nil:
 		return nil, fmt.Errorf("the prompt queue needs the host view's publisher for the edits it claims")
 	case deps.StandingDown == nil:
@@ -370,9 +368,6 @@ func newQueue(deps Deps) (*queue, error) {
 	}
 	if deps.Stat == nil {
 		deps.Stat = os.Stat
-	}
-	if deps.StripSentinels == nil {
-		deps.StripSentinels = func(s string) string { return s }
 	}
 	q := &queue{
 		deps:   deps,

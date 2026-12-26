@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"testing"
+
 	"zettel/daemon/internal/prose"
 
 	"google.golang.org/protobuf/proto"

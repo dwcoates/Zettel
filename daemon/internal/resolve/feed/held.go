@@ -21,10 +21,10 @@ import (
 // is not held: it is a row pinned to the feed's bottom, FeedRowOrder.pinned.)
 //
 // HELD, THEN SETTLED, IN ONE PUBLICATION. A held prompt settles when its row
-// is drawn: its acceptance mirror (UpsertAtTurnAddress), or the resolver's own
+// is drawn: its acceptance (DrawAcceptedPrompt), or the resolver's own
 // draw of the same prompt row. The row and the section without the item are logged as
 // ONE publication of the root feed (emitRow, publishHeld), so no reader draws
-// the item twice or not at all. A prompt's mirror taken back down (a delivery
+// the item twice or not at all. An accepted prompt's row taken back down (a delivery
 // that found no session) returns the prompt to the section the same way.
 //
 // The prompt half is whatever the prompt queue says is standing

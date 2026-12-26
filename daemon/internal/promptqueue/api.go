@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"zettel/daemon/internal/state/promptstate"
-	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
@@ -441,7 +440,7 @@ type Deps struct {
 	// outage this machine is in is recorded as the expected condition it is
 	// rather than as a defect (netstate.Monitor). REQUIRED.
 	Network Network
-	// Feed mirrors an accepted prompt as a user_prompt row.
+	// Feed draws an accepted prompt's row.
 	Feed feed.Resolver
 	// Footer carries the waiting-interrupting status, which fires the MOMENT
 	// an interrupt registers rather than when the turn actually ends.
@@ -545,17 +544,6 @@ type Deps struct {
 	// editor's open of the workspace waits for a resumed turn to have started
 	// before it answers the workspace open (opentabs). nil tells nobody.
 	Resumptions func(ws ids.WorkspaceID, report ResumeReport)
-	// StripSentinels removes the host's metaprompt sentinel spans from the
-	// MIRRORED text; the full text stays on the durable record and on the
-	// prompt the shim receives. nil is the identity.
-	StripSentinels func(string) string
-	// ResolveImage turns an attached image's reference into a src the webview
-	// can load, for the MIRRORED row. It is the SAME resolver the feed
-	// resolver holds: the mirror and the replayed draw are one row under one
-	// key, so they resolve an image the same way or they disagree about what
-	// the person attached. REQUIRED -- a nil default here is what made an
-	// attached image invisible for a whole live session.
-	ResolveImage viewapi.ImageResolver
 	// Now supplies the instants the queue stamps. nil means time.Now.
 	Now func() time.Time
 	// Stat reads a workspace directory before a dead shim's session is

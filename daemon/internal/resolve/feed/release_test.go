@@ -441,6 +441,10 @@ func TestALateDaemonCallIsIgnored(t *testing.T) {
 		{"SetOutputAddress", func(r *resolver, ws ids.WorkspaceID) { r.SetOutputAddress(ws, nil) }},
 		{"AddressTurn", func(r *resolver, ws ids.WorkspaceID) { r.AddressTurn(ws, "turn-1", nil) }},
 		{"SenderTurn", func(r *resolver, ws ids.WorkspaceID) { r.SenderTurn(ws, "turn-1", nil) }},
+		{"HandTurn", func(r *resolver, ws ids.WorkspaceID) { r.HandTurn(promptstate.Turn{ID: "turn-1", Workspace: ws}) }},
+		{"DrawAcceptedPrompt", func(r *resolver, ws ids.WorkspaceID) {
+			r.DrawAcceptedPrompt(ws, "turn-1", conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, &conversationv1.UserSaid{})
+		}},
 		{"DrawLinks", func(r *resolver, ws ids.WorkspaceID) { r.DrawLinks(ws, &frontendv1.ParsedProse{}) }},
 		{"ResetWorkspace", func(r *resolver, ws ids.WorkspaceID) { r.ResetWorkspace(ws, "a bind") }},
 		{"SourceUp", func(r *resolver, ws ids.WorkspaceID) { r.SourceUp(ws) }},

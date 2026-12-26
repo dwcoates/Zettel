@@ -531,7 +531,7 @@ func TestOnlyInterruptedArmBuildsTheInterruptedOutcome(t *testing.T) {
 }
 
 // TestEveryTurnReachesTheFeedThroughHandTurn holds every package outside the
-// feed to feed.HandTurn, which hands a turn's address and sender together.
+// feed to its HandTurn, which hands a turn's address and sender together.
 func TestEveryTurnReachesTheFeedThroughHandTurn(t *testing.T) {
 	// Arrange
 	var direct []string
@@ -540,14 +540,18 @@ func TestEveryTurnReachesTheFeedThroughHandTurn(t *testing.T) {
 	// Act
 	sourcescan.EachDaemonSource(t, sourcescan.DaemonRoot(t), []string{internalResolveFeedDir}, func(fset *token.FileSet, file *ast.File) {
 		ast.Inspect(file, func(n ast.Node) bool {
-			if sourcescan.IsSelector(n, "feed", "HandTurn") {
-				handed++
-			}
 			call, ok := n.(*ast.CallExpr)
 			if !ok {
 				return true
 			}
-			if sel, ok := call.Fun.(*ast.SelectorExpr); ok && (sel.Sel.Name == "AddressTurn" || sel.Sel.Name == "SenderTurn") {
+			sel, ok := call.Fun.(*ast.SelectorExpr)
+			if !ok {
+				return true
+			}
+			switch sel.Sel.Name {
+			case "HandTurn":
+				handed++
+			case "AddressTurn", "SenderTurn":
 				direct = append(direct, fset.Position(call.Pos()).String())
 			}
 			return true

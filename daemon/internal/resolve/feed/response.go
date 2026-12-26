@@ -2,6 +2,7 @@ package feed
 
 import (
 	"strings"
+
 	"zettel/daemon/internal/prose"
 
 	"zettel/daemon/internal/state/viewstate"

@@ -42,8 +42,7 @@ import (
 // resumed turn has started (internal/opentabs).
 //
 // IT IS UNDER THE HOOD. The instruction is the daemon's, not the user's: the
-// feed draws no prompt row for this origin (feed.drawAgentPrompt and the
-// queue's own mirror skip it), and the turn it opens shows only as the status
+// feed draws no prompt row for this origin (feed.PromptRowHidden), and the turn it opens shows only as the status
 // any running turn shows.
 
 // ResumeKind is what one session-up release did about the resumption a

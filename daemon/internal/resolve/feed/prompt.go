@@ -3,6 +3,7 @@ package feed
 import (
 	"fmt"
 	"strings"
+
 	"zettel/daemon/internal/prose"
 
 	conversationv1 "zettel/proto/conversation/v1"
@@ -227,9 +228,8 @@ func (r *resolver) userPromptRow(
 // (PROMPT_ORIGIN_AGENT_SENT), the agent-prompt bubble under HEADER, the
 // sending workspace (PromptHeader). HEADER is nil for every other origin.
 //
-// It is EXPORTED because the prompt queue's mirror of an accepted prompt draws
-// the same row under the same FeedId; the two draws compose the row here, so
-// they can never disagree about what a prompt is drawn as.
+// An accepted prompt's draw (DrawAcceptedPrompt) and a replayed one's compose
+// the row here, so they can never disagree about what a prompt is drawn as.
 func PromptRow(origin conversationv1.PromptOrigin, header *frontendv1.FeedAgentPromptAddress, said *conversationv1.UserSaid, blocks []*frontendv1.FeedUserPromptBlock) *frontendv1.FeedRow {
 	if origin == conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_HANDBACK {
 		return &frontendv1.FeedRow{Row: &frontendv1.FeedRow_MergeHandback{MergeHandback: &frontendv1.FeedMergeHandbackBadge{
@@ -267,8 +267,8 @@ func PromptRow(origin conversationv1.PromptOrigin, header *frontendv1.FeedAgentP
 // person said, a workspace's agent sent, or the shim adopted answers false.
 // The bubble's header draws it as "Zettel <subsystem>"
 // (frontend.v1.FeedUserPromptDaemonSender). It is the one table of those
-// names, so the resolver's draw and the queue's mirror of an accepted prompt
-// head the same row the same way.
+// names, so an accepted prompt's draw and a replayed one's head the same row
+// the same way.
 func DaemonSubsystem(origin conversationv1.PromptOrigin) (string, bool) {
 	switch origin {
 	case conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_CONFLICT_REPAIR,
@@ -452,9 +452,8 @@ func (r *resolver) republishRows(s *wsState, match func(*frontendv1.FeedRow) boo
 // merge-born row routes and a restart re-drive labels, rather than both being
 // drawn as fresh user turns.
 //
-// It is EXPORTED because the prompt queue's mirror of an accepted prompt draws
-// the same row under the same FeedId; two copies of this table would let the
-// mirror and the resolver's own re-draw disagree about who spoke.
+// An accepted prompt's draw (DrawAcceptedPrompt) and a replayed one's name the
+// speaker from this one table.
 func AuthorLabel(origin conversationv1.PromptOrigin) string {
 	switch origin {
 	case conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_CONFLICT_REPAIR,
@@ -514,8 +513,8 @@ func AuthorLabel(origin conversationv1.PromptOrigin) string {
 // forced model change, which are instructions the daemon gives, not words
 // anyone said. A daemon NOTICE is drawn
 // (promptorigin.DaemonNotice), headed by the subsystem that sent it
-// (DaemonSubsystem). The queue's mirror of an accepted prompt reads the SAME
-// answer, so the mirror and the replayed draw agree.
+// (DaemonSubsystem). An accepted prompt's draw reads the SAME answer, so it and
+// the replayed draw agree.
 func PromptRowHidden(origin conversationv1.PromptOrigin) bool {
 	return origin == conversationv1.PromptOrigin_PROMPT_ORIGIN_RESUME_AFTER_RESTART ||
 		origin == conversationv1.PromptOrigin_PROMPT_ORIGIN_MODEL_CHANGE_CONTINUE
@@ -536,11 +535,10 @@ func (r *resolver) drawUserBlocks(s *wsState, content *conversationv1.UserConten
 // of an inline code span in SPANS, the recent final responses' (RecentCodeSpans),
 // is marked up as inline code (markCodeSpans).
 //
-// IT IS EXPORTED BECAUSE TWO PRODUCERS DRAW THE SAME ROW. The resolver draws
-// a user prompt when history replays it; the prompt queue MIRRORS the same
-// row the instant a submission is accepted, so the person sees what they
-// said without waiting for the shim. Those are one row under one key, and
-// when they were two implementations they disagreed: the mirror dropped every
+// TWO DRAWS MAKE THE SAME ROW. The resolver draws a user prompt when history
+// replays it, and draws the same row the instant a submission is accepted
+// (DrawAcceptedPrompt). Those are one row under one key, and when they were
+// two implementations they disagreed: the accepted one dropped every
 // image block, so an attached image was invisible for the whole live session
 // and appeared only on the next page that replayed history. One function is
 // the only arrangement in which they cannot disagree again.

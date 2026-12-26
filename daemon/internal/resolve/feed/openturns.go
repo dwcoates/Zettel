@@ -20,11 +20,8 @@ import (
 // A turn's address and sender never change, so a turn taken more than once is
 // taken from one fact.
 
-// HandTurn hands R what a turn's record says of its drawing: the address it
-// draws at and the workspace whose agent sent it. It is the ONE way a turn's
-// record reaches the feed from outside, so a caller cannot hand one fact and
-// forget the other.
-func HandTurn(r Resolver, t promptstate.Turn) {
+// HandTurn is Resolver.HandTurn.
+func (r *resolver) HandTurn(t promptstate.Turn) {
 	r.AddressTurn(t.Workspace, t.ID, t.Address)
 	r.SenderTurn(t.Workspace, t.ID, t.SentBy)
 }

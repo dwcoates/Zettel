@@ -129,17 +129,25 @@ type Resolver interface {
 	// DrawLinks draws a settled text's links as the workspace's feed draws
 	// its own (links.go): every link without inline code markers, and its
 	// pull request references linked to the pull requests its text named
-	// before, else into its repository. The prompt queue's mirror of an
-	// accepted prompt draws its links through it.
+	// before, else into its repository. An accepted prompt
+	// draws its links through it (DrawAcceptedPrompt).
 	DrawLinks(ws ids.WorkspaceID, parsed *frontendv1.ParsedProse)
 	// RecentCodeSpans answers the inline code spans of the workspace's last
-	// RecentFinalResponses final responses (codespans.go). The prompt queue's
-	// mirror of an accepted prompt marks them up through it.
+	// RecentFinalResponses final responses (codespans.go). An accepted
+	// prompt marks them up through it (DrawAcceptedPrompt).
 	RecentCodeSpans(ws ids.WorkspaceID) []string
 	// OutputAddress answers a copy of the address standing for one
 	// workspace, nil when none stands. The prompt queue reads it as it
 	// records a turn the lease holder started.
 	OutputAddress(ws ids.WorkspaceID) *sessionwatcher.OutputAddress
+	// HandTurn hands over what a turn's record says of its drawing: the address
+	// it draws at and the workspace whose agent sent it. It is the ONE way a
+	// turn's record reaches the feed from outside, so a caller cannot hand one
+	// fact and forget the other.
+	HandTurn(t promptstate.Turn)
+	// DrawAcceptedPrompt draws an accepted prompt's row at the address its turn
+	// draws at (HandTurn), the instant the prompt queue accepts it.
+	DrawAcceptedPrompt(ws ids.WorkspaceID, turn ids.TurnID, origin conversationv1.PromptOrigin, said *conversationv1.UserSaid)
 	// AddressTurn records the address one turn draws at, nil for the root
 	// feed: the address the prompt queue recorded on the turn
 	// (promptstate.Turn.Address), handed over as it is recorded, so the live draw and
@@ -152,8 +160,8 @@ type Resolver interface {
 	SenderTurn(ws ids.WorkspaceID, turn ids.TurnID, sender *ids.WorkspaceID)
 	// PromptHeader answers the header one turn's prompt is drawn under: the
 	// sending workspace for an agent-sent prompt, nil for every other origin.
-	// The prompt queue's mirror of an accepted prompt draws PromptRow with it,
-	// as the resolver's own draw does (turnsender.go).
+	// An accepted prompt is drawn with it (DrawAcceptedPrompt), as the
+	// replayed one is (turnsender.go).
 	PromptHeader(ws ids.WorkspaceID, turn ids.TurnID, origin conversationv1.PromptOrigin) *frontendv1.FeedAgentPromptAddress
 	// SentPrompt draws, durably, the ONE row a workspace's feed shows for a
 	// prompt its agent sent one or several workspaces (the daemon takes the

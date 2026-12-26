@@ -278,7 +278,7 @@ func (q *queue) sendJoinLocked(ctx context.Context, d *delivery, sub underway, r
 		watcher.OnTurnOpenFailed(sub.WS, sub.Turn)
 		return joinSendTurnUnrecorded, err
 	}
-	q.mirrorAccepted(sub)
+	q.deps.Feed.DrawAcceptedPrompt(sub.WS, sub.Turn, sub.Origin, sub.Said)
 	// THE JOIN IS RECORDED BEFORE THE PROMPT IS SENT. The shim's answer and
 	// the vendor's fold travel on different streams: the session watcher can
 	// read the prompt folded into the running turn (or the running turn
