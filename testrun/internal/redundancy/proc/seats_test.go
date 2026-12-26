@@ -70,6 +70,51 @@ func TestEveryProcessHoldsTheSeatsOfItsCoresWhileItRuns(t *testing.T) {
 	}
 }
 
+// A PROCESS THAT SERVES MANY RUNS holds its seats for each alone, always under
+// the name its environment carries.
+func TestAHolderHoldsItsSeatsAnewUnderOneName(t *testing.T) {
+	// Arrange
+	var order []string
+	s := seatsOf(func(id string, width int, _ float64) (func() error, error) {
+		order = append(order, fmt.Sprintf("hold %s %d", id, width))
+		return func() error { order = append(order, "release"); return nil }, nil
+	})
+	h, err := s.Holder("/bin/node", 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	for range 2 {
+		release, err := h.Hold(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := release(); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Assert
+	if want := []string{"hold redundancy:node#1 2", "release", "hold redundancy:node#1 2", "release"}; !slices.Equal(order, want) {
+		t.Errorf("%q, want %q", order, want)
+	}
+	if want := []string{cores.NestedEnv + "=7", cores.UnitEnvEntry(7, "redundancy:node#1")}; !slices.Equal(h.Env(), want) {
+		t.Errorf("env %q, want %q", h.Env(), want)
+	}
+}
+
+func TestNoSeatsHoldNothing(t *testing.T) {
+	// Act
+	h, err := (*Seats)(nil).Holder("/bin/node", 1)
+	release, errHold := h.Hold(context.Background())
+
+	// Assert
+	if err != nil || errHold != nil || len(h.Env()) != 0 || release() != nil {
+		t.Errorf("a holder of no seats: %v, %v, env %q", err, errHold, h.Env())
+	}
+}
+
 func TestAProcessThatCannotHoldItsSeatsNeverStarts(t *testing.T) {
 	broken := errors.New("the pool is gone")
 	cases := []struct {
