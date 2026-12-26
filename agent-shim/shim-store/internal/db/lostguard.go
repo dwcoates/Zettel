@@ -7,7 +7,6 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	conversationv1 "zettel/proto/conversation/v1"
-	storev1 "zettel/proto/store/v1"
 )
 
 // lostguard.go — a LOST terminal never lands on a run whose ending is on
@@ -94,8 +93,8 @@ func lostOverEnding(r routed, prior *storedRow) (*conversationv1.AgentFrame, err
 	if r.plane != planeStream || prior == nil || !activityIsLost(pageLineActivity(r.pageLine)) {
 		return nil, nil
 	}
-	stored := &storev1.StoreEntry{}
-	if err := proto.Unmarshal(prior.frame, stored); err != nil {
+	stored, err := readStoredFrame(prior.frame)
+	if err != nil {
 		return nil, storagef(err, "the stored frame of row %q cannot be decoded", r.upsertKey)
 	}
 	line := stored.GetAgentUpdate().GetServeableFrame()

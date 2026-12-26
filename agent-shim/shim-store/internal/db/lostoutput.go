@@ -4,7 +4,6 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	conversationv1 "zettel/proto/conversation/v1"
-	storev1 "zettel/proto/store/v1"
 	"zettel/shim-store/internal/logging"
 )
 
@@ -57,8 +56,8 @@ func (d *DB) carryLostOutput(fields logging.Fields, r *routed, prior *storedRow)
 	if output == nil {
 		return nil
 	}
-	stored := &storev1.StoreEntry{}
-	if err := proto.Unmarshal(prior.frame, stored); err != nil {
+	stored, err := readStoredFrame(prior.frame)
+	if err != nil {
 		return storagef(err, "the stored frame of bash row %q cannot be decoded to keep the output its LOST terminal carries", r.upsertKey)
 	}
 	lost := stored.GetAgentUpdate().GetBash().GetFrame()

@@ -379,6 +379,11 @@ func TestEveryStoredFrameIsReadThroughOneFunction(t *testing.T) {
 	want := map[string]int{
 		"internal/db/storedframe.go: readStoredFrame": 1,
 		"internal/db/writerbatch.go: answeredBefore":  1,
+		// cursor_keepalive.lines, which is no entry's frame.
+		"internal/db/cursorkeepalive.go: servedCursorKeepalive": 1,
+		// detached_work.terminal, in the two messages it may hold. It is stored
+		// as written and never compressed (db.go says so where the column is).
+		"internal/db/settlement.go: recordedEnding": 2,
 	}
 
 	// Act
