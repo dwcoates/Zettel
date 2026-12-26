@@ -281,6 +281,13 @@ func (q *queue) redriveOwedLocked(ctx context.Context, d *delivery, log dlog.Log
 		q.reportResume(ws, ResumeFailed, "could not deliver the resumption: "+err.Error())
 		return false
 	}
+	if disposition.Held != nil {
+		log.Info(opResume, "no session took the resumption of the work the stand-down cut; it is held and runs once one is up", dlog.Context{
+			"owed": owed, "turn": string(sub.Turn), "hold": disposition.Held.String(),
+		})
+		q.reportResume(ws, ResumeNotNow, "the resumption is held until a session is up")
+		return false
+	}
 	if !disposition.Delivered {
 		log.Error(opResume, "the serving session took no turn for the resumption; the cut work is not resumed", dlog.Context{"owed": owed})
 		q.reportResume(ws, ResumeFailed, "the serving session took no turn for the resumption")

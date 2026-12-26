@@ -361,6 +361,28 @@ func TestAResumptionThatCannotBeClaimedIsReportedFailed(t *testing.T) {
 	}
 }
 
+func TestAResumptionNoSessionTookIsHeldAndReportedNotNow(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	reports := resumeReports(h)
+	owe(t, h)
+	h.sender.startErr = errShimQueryDead
+
+	// Act
+	h.q.ReleaseReconnectHolds(theWorkspace)
+
+	// Assert
+	if got := resumeKinds(reports()); !slices.Equal(got, []ResumeKind{ResumeStarting, ResumeNotNow}) {
+		t.Fatalf("reports = %v, want starting then not_now", got)
+	}
+	if got := errorRecords(h.log.Records()); len(got) != 0 {
+		t.Fatalf("error records = %+v, want none: the resumption is held, not lost", got)
+	}
+	if !logged(h.log.Records(), "info", opResume, "no session took the resumption of the work the stand-down cut; it is held and runs once one is up") {
+		t.Fatalf("records = %+v, want the held resumption recorded at info", h.log.Records())
+	}
+}
+
 func TestAReleaseTheVendorStillRefusesIsReportedNotNow(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
