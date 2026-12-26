@@ -28,7 +28,7 @@ rule. There are three kinds:
   again. Keep the test if it states the rule that fault breaks.
 - "Only where the fence refused": the stand-in may have noticed the refusal and not
   the fault. Keep the test unless the stand-in plainly checks it.
-- "Only by kept tests together": they fail or hang only in one process. That may not
+- "Only by kept tests together": they fail or never end only in one process. That may not
   say what broke, and the merge gate may split a slow package over several processes.
   Keep the test if it states the rule that fault breaks.
 

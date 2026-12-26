@@ -66,8 +66,8 @@ type Proof struct {
 	// test noticed, and that no test catches the fault otherwise.
 	Weak bool `json:",omitempty"`
 	// Leaves are the subtests that failed, itself where it holds none, and
-	// none for a hang. For a hang of several, where a
-	// timeout found them.
+	// none for a hang. For a hang of several, those a
+	// timeout found running.
 	Leaves []string `json:",omitempty"`
 }
 

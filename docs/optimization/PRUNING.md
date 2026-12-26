@@ -123,18 +123,17 @@ the source costs a saving, never coverage.
 
 ### What only several tests catch
 
-Some faults fail no test alone. In `sidebar`, two that make the page loop
-(`page.go:493:80` and `page.go:495:25`, `value -> zero`) end a process of many
-tests at its timeout, and no test run by itself. The measure used to put back every
-test that had shared such a process: 51 tests, 1,339 lines.
+Some faults fail no test alone. In `sidebar`, two put the page's clock at zero
+(`page.go:493:80` and `page.go:495:25`, `value -> zero`), and a process of many tests
+then ran into its timeout. The measure used to put back every test that had shared
+such a process: 51 tests, 1,339 lines.
 
 Now, once every fault one test catches has its proof, the kept tests whose run such
 a fault changes run together in one process:
 
-1. That process must fail twice, never refused anything by the fence. A hang counts
-   only where no test was ever seen to fail under the fault, and only where the
-   second run, given twice as long, still stands at the same test. A process that is
-   only slow has got further by then, and proves nothing.
+1. That process must fail or never end twice, never refused anything by the fence.
+   The second time it has ten minutes, which is what the merge gate gives a process
+   of a package's tests. One that ends well in that time was only slow.
 2. After each of the two, the same tests must pass together under a fault none of
    them reaches. Tests that fail beside each other whatever is broken would seem to
    catch every fault. Where every fault is reached there is no such run, and so no
@@ -143,17 +142,28 @@ a fault changes run together in one process:
    voids the proof, which is then sought again without it. Where one of them is
    unsteady, they must catch the fault three times more.
 4. Where the kept tests do not catch it, all the tests it changes run together,
-   those that would go among them. If they catch it twice, up to four of those that
-   would go come back, as few as make the kept tests catch it, and the proof is made
-   with them. If four are not enough, every one stays.
-5. Where nothing is seen to catch it twice, a test that caught it once stays, and
-   each that was ever hidden in a process another test failed. The fault is listed as
-   never caught again.
+   those that would go among them. If those catch it twice, up to four of the ones
+   that would go come back, as few as make the kept tests catch it, and the proof is
+   made with them. If four are not enough, every one stays. Catching it once and not
+   again in four more runs is chance.
+5. Where all of them pass, three times over with ten minutes each, and no test was
+   ever seen to fail under the fault, nothing catches it. The timeouts were its
+   slowness, and no test stays for having been in such a process.
+6. Otherwise a test that caught it once stays, and each that shared a process some
+   test failed when the fault was asked about again. In both cases the fault is
+   listed as never caught again.
+
+The archived journal says that `sidebar`'s two are of the fifth kind, or nearly: their
+processes were ended at another test each time, never standing still. Only a
+measurement can tell whether they end within ten minutes. Either way the 51 tests need
+not stay for them.
 
 The proof names each test it rests on. A kept test never goes afterwards, so tests
 put back later take nothing from it. The tables among them are narrowed like any
 other, and then all of them together must catch the fault again twice, in a binary
-that holds exactly the rows that will stay. If they do not, each keeps every row.
+that holds exactly the rows that will stay. If they do not, each keeps every row. If
+they then turn out to fail with nothing broken, the whole tests are asked again, and
+where they prove nothing either, the proof is void and point 6 holds.
 
 A test that a fault never let run stays whatever the others catch together, because
 nothing is known of it. A fault only several tests catch is still asked of the

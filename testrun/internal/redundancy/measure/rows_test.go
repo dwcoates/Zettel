@@ -400,6 +400,49 @@ func TestTablesThatCatchAFaultTogetherAreNarrowedTogether(t *testing.T) {
 	}
 }
 
+// A GROUP SEEN TO FALL WITH NOTHING BROKEN once its rows are gone is asked again
+// whole. Where it falls so too, its proof is void, and whom it stood for stays.
+func TestNarrowedTablesThatFallAnywayPutTheirProofInDoubt(t *testing.T) {
+	for name, whole := range map[string]bool{"only without the rows": false, "with them too": true} {
+		t.Run(name, func(t *testing.T) {
+			// Arrange: A and B catch fault 1 together, C having been suspected of
+			// it, and fall under fault 4, which nothing reaches.
+			r := &rowed{traces: -1, rows: map[string][]string{"TestA": {"TestA/a", "TestA/b"}, "TestB": {"TestB/a", "TestB/b"}}}
+			r.lines = lined(r.rows)
+			r.under = func(id int, ran []string) ([]string, Ending) {
+				switch {
+				case id == 2:
+					return []string{"TestA/a"}, Ending{}
+				case id == 4 && !whole && slices.Contains(ran, "TestA/b"):
+					return nil, Ending{}
+				}
+				return []string{"TestB/a"}, Ending{}
+			}
+			m, p, x := tabled(t, r, 4, "TestA", "TestB", "TestC")
+			blind(p, 4)
+			x.Faults[3].Killers = nil
+			x.Faults[0].Proof = &Proof{Test: several, Together: []int{0, 1}, Leaves: []string{"TestB/a"}}
+			x.Faults[1].Proof, x.Faults[2].Proof = &Proof{Leaves: []string{"TestA/a"}}, &Proof{Test: 1, Leaves: []string{"TestB/a"}}
+			c := newChoice(m, p, x, []bool{true, true, false})
+			c.mayFail(1, []int{2})
+
+			// Act
+			err := c.narrow(context.Background())
+
+			// Assert
+			f := x.Faults[0]
+			if err != nil || (f.Proof == nil) != whole || f.Unrepeated != whole || c.keep[2] != whole {
+				t.Fatalf("fault %+v proved by %+v (%v), keeping %v", f, f.Proof, err, c.keep)
+			}
+			for _, got := range x.Tests[:2] {
+				if got.Rows.Whole == "" || len(got.Rows.Gone) != 0 {
+					t.Errorf("%s: rows %+v", got.Name, got.Rows)
+				}
+			}
+		})
+	}
+}
+
 // A TABLE THAT TURNS WHOLE FOR ONE FAULT has the others it shares asked again.
 func TestTablesSharingTwoFaultsAreAskedAsTheyWillStand(t *testing.T) {
 	// Arrange: A and B catch fault 1 by a row of A's that would go, and C and B

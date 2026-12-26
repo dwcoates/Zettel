@@ -48,6 +48,8 @@ const (
 	jams
 	// throngs ends the process where as many tests run as the binary's throng.
 	throngs
+	// drags is jams, unless it has as long as the merge gate gives it.
+	drags
 )
 
 // binary is a rewritten test binary: what each test does under each fault,
@@ -67,6 +69,9 @@ type binary struct {
 	// of several tests, "" for none.
 	refused string
 	throng  int
+	// spared is which of a test's runs under a fault ("1 TestA") it passes, the
+	// first being 1, and asked how many it had.
+	spared, asked map[string]int
 }
 
 func (b *binary) Test(leaf string) string {
@@ -88,8 +93,13 @@ func (b *binary) Run(_ context.Context, faults []int, names []string, timeout ti
 	b.runs = append(b.runs, strings.Join(ids, ",")+" "+strings.Join(names, " "))
 	b.bounds = append(b.bounds, timeout)
 	over := map[string]bool{}
+	if b.asked == nil {
+		b.asked = map[string]int{}
+	}
 	for _, id := range ids {
 		for _, n := range names {
+			b.asked[id+" "+n]++
+			over[id+" "+n] = b.spared[id+" "+n] == b.asked[id+" "+n]
 			if left, ok := b.lasts[id+" "+n]; ok {
 				b.lasts[id+" "+n], over[id+" "+n] = left-1, left < 1
 			}
@@ -133,6 +143,11 @@ func (b *binary) Run(_ context.Context, faults []int, names []string, timeout ti
 		if d == throngs {
 			if d = 0; len(names) >= b.throng {
 				d = crashes
+			}
+		}
+		if d == drags {
+			if d = 0; timeout < gateBound {
+				d = jams
 			}
 		}
 		if d == jams {

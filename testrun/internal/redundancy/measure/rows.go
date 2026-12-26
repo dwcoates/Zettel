@@ -335,6 +335,24 @@ func (c *choice) proveRows(ctx context.Context, a Tables, all []*table) error {
 	return c.proveShared(ctx, a, without, built, left)
 }
 
+// dropFallen voids each proof by several tests that no longer stands, and keeps
+// what may catch its fault, every row included.
+func (c *choice) dropFallen(all []*table) {
+	for i := range c.x.Faults {
+		f := &c.x.Faults[i]
+		if f.Proof == nil || f.Proof.Test != several || c.stands(f) {
+			continue
+		}
+		c.drop(f)
+		c.keepSuspects(f)
+		for _, t := range all {
+			if c.suspects[t.test] || slices.Contains(f.catchers(), t.test) || slices.Contains(f.Unrun, t.test) {
+				t.whole = cmp.Or(t.whole, onSuspicion)
+			}
+		}
+	}
+}
+
 // proveShared proves again each fault only several tests catch together, by
 // those tests as narrowed. One they no longer catch keeps every row of each of
 // them, and so they are again what caught it.
@@ -347,6 +365,7 @@ func (c *choice) proveRows(ctx context.Context, a Tables, all []*table) error {
 func (c *choice) proveShared(ctx context.Context, a, without Tables, built map[int]bool, all []*table) error {
 	proved := map[int]string{} // by fault, the narrowed tests it was proved with
 	for {
+		c.dropFallen(all)
 		gone, narrowed := map[string][]string{}, map[int]*table{}
 		for _, t := range all {
 			if t.narrowed() {
@@ -384,14 +403,21 @@ func (c *choice) proveShared(ctx context.Context, a, without Tables, built map[i
 		}
 		p := *c.p
 		p.Runner = without
-		again := make([]*Proof, len(ask))
+		again, doubt := make([]*Proof, len(ask)), make([]bool, len(ask))
 		if err := c.m.Each(ctx, len(ask), c.p.Name+": proving the narrowed tests catch together what none does alone", func(ctx context.Context, n int) (err error) {
 			f := &c.x.Faults[ask[n]]
 			times := 2
 			if c.unsteady(f.Proof) {
 				times += repeats
 			}
-			again[n], _, err = c.jointly(ctx, &p, f, f.Proof.Together, times)
+			var falls int
+			if again[n], falls, err = c.jointly(ctx, &p, f, f.Proof.Together, times); err != nil || falls < times || again[n] != nil {
+				return err
+			}
+			// They caught it and that is no proof, so something else fells them.
+			// The whole tests may know it too.
+			whole, _, err := c.jointly(ctx, c.p, f, f.Proof.Together, 2)
+			doubt[n] = whole == nil
 			return err
 		}); err != nil {
 			return err
@@ -400,6 +426,9 @@ func (c *choice) proveShared(ctx context.Context, a, without Tables, built map[i
 			if again[n] != nil {
 				proved[i] = JoinIDs(by[i])
 				continue
+			}
+			if doubt[n] {
+				c.bar(c.x.Faults[i].ID, c.x.Faults[i].Proof.Together)
 			}
 			for _, t := range by[i] {
 				narrowed[t].whole = cmp.Or(narrowed[t].whole, "the rows the kept tests need do not together catch "+c.x.Faults[i].Key())
