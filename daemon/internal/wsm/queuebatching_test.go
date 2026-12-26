@@ -3,7 +3,9 @@ package wsm
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 )
@@ -236,5 +238,27 @@ func TestABaseIsSettledByItsPlan(t *testing.T) {
 				t.Fatalf("Settled = %+v, want %+v", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestAnArrangementCarriesEveryQueuesMediators(t *testing.T) {
+	// Arrange
+	s, _ := testStore(t)
+	base := t.TempDir()
+	for name, mediators := range map[string][]WorkspaceID{"a": {"z", "b"}, "c": nil, "d": {"e"}} {
+		if _, err := s.UpdateQueueBatching(context.Background(), RepoKey(filepath.Join(base, name)), time.Unix(1700000000, 0), func(mode *QueueBatching) error {
+			mode.Mediators = mediators
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Act
+	got, err := s.ReadArrangement(context.Background())
+
+	// Assert: by queue, and in the order each queue holds them.
+	if want := []WorkspaceID{"z", "b", "e"}; err != nil || !slices.Equal(got.QueueMediators, want) {
+		t.Fatalf("mediators = %v, %v; want %v", got.QueueMediators, err, want)
 	}
 }

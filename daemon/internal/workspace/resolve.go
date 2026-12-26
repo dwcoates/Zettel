@@ -74,6 +74,7 @@ func sidebarRegistry(log dlog.Logger, arrangement viewstate.Arrangement, tasks [
 		// A block of a dropped repository is never present, since its
 		// workspaces are dropped with it, so its stored order is inert.
 		RepositoryBlocks: arrangement.RepositoryBlocks,
+		QueueMediators:   arrangement.QueueMediators,
 		Tasks:            tasks,
 		Sessions:         sessions,
 		Current:          current,

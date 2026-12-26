@@ -840,6 +840,94 @@ func TestRegisterReopensAClosedWorkspace(t *testing.T) {
 	}
 }
 
+// TestAReannouncementOfAFinishedWorkspaceLeavesItFinished covers the 12:24 handover
+// on 2026-12-26: Emacs re-announced a batch's mediator as the daemon finished it, and
+// the registration re-opened it.
+func TestAReannouncementOfAFinishedWorkspaceLeavesItFinished(t *testing.T) {
+	tests := []struct {
+		name string
+		// finish finishes the workspace FIRST, registered at DIR.
+		finish func(f *fixture, dir string, first workspacestate.Workspace)
+	}{
+		{name: "finished before the announcement, its worktree gone", finish: func(f *fixture, dir string, first workspacestate.Workspace) {
+			first.Finished = true
+			f.db.with(first)
+			if err := os.RemoveAll(dir); err != nil {
+				panic(err)
+			}
+		}},
+		{name: "finished while the announcement ran", finish: func(f *fixture, _ string, first workspacestate.Workspace) {
+			f.db.onRegister = func() {
+				first.Finished = true
+				f.db.with(first)
+			}
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			f := newFixture(t)
+			dir := worktreeDir(t)
+			first, err := f.verbs.Register(context.Background(), dir, workspacestate.RegisterFacts{})
+			if err != nil {
+				t.Fatalf("first Register: %v", err)
+			}
+			claims := claimsOf(f, first.ID)
+			tt.finish(f, dir, first)
+
+			// Act
+			answers := f.verbs.RegisterAll(context.Background(), []string{dir})
+
+			// Assert
+			if refusal := asRefusal(t, answers[0].Err, ArmClosed); refusal.Rpc != "RegisterWorkspaces" {
+				t.Errorf("refusal rpc = %q, want RegisterWorkspaces", refusal.Rpc)
+			}
+			if len(f.db.reopened) != 0 || claimsOf(f, first.ID) != claims {
+				t.Errorf("re-opened %v with %d claims, want nothing written over the %d", f.db.reopened, claimsOf(f, first.ID), claims)
+			}
+		})
+	}
+}
+
+func TestALoneReannouncementOfAFinishedWorkspaceIsRefused(t *testing.T) {
+	// Arrange
+	f := newFixture(t)
+	dir := worktreeDir(t)
+	first, err := f.verbs.Register(context.Background(), dir, workspacestate.RegisterFacts{})
+	if err != nil {
+		t.Fatalf("first Register: %v", err)
+	}
+	first.Finished = true
+	f.db.with(first)
+
+	// Act
+	_, err = f.verbs.Register(context.Background(), dir, workspacestate.RegisterFacts{Held: true})
+
+	// Assert
+	asRefusal(t, err, ArmClosed)
+	if _, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Match: func(r dlog.Record) bool { return r.Context["arm"] == ArmClosed }}); !ok {
+		t.Errorf("records = %+v, want the refusal recorded at INFO", f.log.logger.Records())
+	}
+}
+
+func TestAReannouncementOfAnOpenWorkspaceRegistersIt(t *testing.T) {
+	// Arrange
+	f := newFixture(t)
+	dir := worktreeDir(t)
+	first, err := f.verbs.Register(context.Background(), dir, workspacestate.RegisterFacts{})
+	if err != nil {
+		t.Fatalf("first Register: %v", err)
+	}
+
+	// Act
+	again, err := f.verbs.Register(context.Background(), dir, workspacestate.RegisterFacts{Held: true})
+
+	// Assert
+	if err != nil || again.ID != first.ID {
+		t.Fatalf("Register = %+v, %v; want %s", again, err, first.ID)
+	}
+}
+
 func TestRegisterReopenClaimsServingForThisDaemon(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)

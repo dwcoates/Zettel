@@ -129,7 +129,8 @@ func (d *Driver) listRegistry(ctx context.Context, change func(*sidebar.Registry
 	registry := sidebar.Registry{
 		Workspaces: arrangement.RosterWorkspaces(), Repositories: arrangement.Repositories,
 		Subsections: arrangement.Subsections, RepositoryBlocks: arrangement.RepositoryBlocks,
-		View: viewstate.DefaultSidebarView,
+		QueueMediators: arrangement.QueueMediators,
+		View:           viewstate.DefaultSidebarView,
 	}
 	change(&registry)
 	d.Path.Sidebar.SetRegistry(registry)

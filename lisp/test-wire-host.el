@@ -60,6 +60,14 @@
                      '(:dir "~/w/fix"))))
                  "{\"dir\":\"~/w/fix\"}")))
 
+(ert-deftest zettel-workspace-test-wire-host-register-request-says-the-workspace-is-held ()
+  "A re-announcement carries the empty `held' message."
+  (should (equal (zettel-workspace-test-wire-host--quiet
+                   (json-serialize
+                    (zettel-workspace-wire-encode-register-workspace-request
+                     '(:dir "~/w/fix" :held t))))
+                 "{\"dir\":\"~/w/fix\",\"held\":{}}")))
+
 (ert-deftest zettel-workspace-test-wire-host-register-success-carries-the-minted-ref ()
   "The success arm carries the daemon-minted WorkspaceRef, whole."
   (should (equal (zettel-workspace-test-wire-host--decode
@@ -2452,8 +2460,15 @@ guessed at."
   (should (equal (sort (zettel-workspace-test--generated-oneof-arms
                         "zettel/v1/endpoint_register_workspace.pb.go" "RegisterWorkspaceError")
                        #'string<)
-                 (sort (list "notAWorktree" "insideTemporaryDirectory" "parentNotOpen" "transferringAway")
+                 (sort (list "notAWorktree" "insideTemporaryDirectory" "parentNotOpen" "transferringAway" "finished")
                        #'string<))))
+
+(ert-deftest zettel-workspace-test-wire-host-register-error-finished-arm ()
+  "RegisterWorkspaceError's `finished' arm decodes, carrying nothing."
+  (should (equal (zettel-workspace-test-wire-host--decode
+                  #'zettel-workspace-wire-decode-register-workspace-error
+                  "{\"finished\":{}}")
+                 '(:cause (:arm :finished :value nil)))))
 
 (ert-deftest zettel-workspace-test-wire-host-register-error-transferring-away-arm ()
   "RegisterWorkspaceError's `transferring_away' arm decodes the successor's

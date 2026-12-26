@@ -27,7 +27,7 @@ import (
 // workspaces whose merges stand on it, drawn with the standard row under the
 // merge queue lead's header, each row carrying its standing
 // (frontend.v1.RosterRow.queue). The store moves a member under the lead
-// (wsm's queuemembers.go); the roster draws the members from the queue it
+// (wsm's queuemembers.go) and a batch's mediator is made there; the roster draws the members from the queue it
 // was told (SetMergeQueue, SetOffQueue), so a member's position, its word and
 // its place always arrive in one push.
 //
@@ -76,8 +76,9 @@ func (f queueFiling) equal(o queueFiling) bool {
 	return maps.Equal(f.rank, o.rank) && maps.Equal(f.mediators, o.mediators) && maps.Equal(f.held, o.held)
 }
 
-// storedQueueFiling is the store's own statement of membership
-// (workspacestate.Workspace.QueueJoined), in arrangement order: the tab reading of a
+// storedQueueFiling is the store's own statement of membership, in arrangement
+// order: the workspaces it moved into the space (workspacestate.Workspace.QueueJoined)
+// and the batches' mediators (Registry.QueueMediators). It is the tab reading of a
 // reader that holds no queue. Its order inside a queue's space may differ from
 // the drawn one, which is read off the merges' steps.
 func storedQueueFiling(reg Registry) queueFiling {
@@ -85,7 +86,7 @@ func storedQueueFiling(reg Registry) queueFiling {
 	for i := range reg.Workspaces {
 		// A merge OFF ITS QUEUE, which the store alone keeps in the space
 		// (wsm's queuemembers.go) and which has no queue entry, is no member.
-		if ws := &reg.Workspaces[i]; ws.QueueJoined && ws.MergePending {
+		if ws := &reg.Workspaces[i]; ws.QueueJoined && ws.MergePending || slices.Contains(reg.QueueMediators, ws.ID) {
 			out.rank[ws.ID] = 0
 		}
 	}
@@ -93,12 +94,15 @@ func storedQueueFiling(reg Registry) queueFiling {
 }
 
 // queueTier is the band of the queue's space a member is drawn in, top
-// first (A15). The lead's own workspaces stand above every band.
+// first (A15).
 type queueTier int
 
 const (
+	// tierLanded is the mediator of a landed batch, which stands until the
+	// batch's deploy is approved. Its row carries no queue standing.
+	tierLanded queueTier = iota + 1
 	// tierActive is a merge at active work, the one furthest along highest.
-	tierActive queueTier = iota + 1
+	tierActive
 	// tierWaiting is a merge waiting in line, by its place.
 	tierWaiting
 	// tierEvicted is a merge off its queue: never a member, its standing drawn
@@ -156,9 +160,6 @@ type queueHeader struct {
 type queueSpace struct {
 	standings map[ids.WorkspaceID]queueStanding
 	headers   map[ids.RepoID]queueHeader
-	// leads are the repositories' merge queue leads, whose own workspaces are
-	// never members.
-	leads map[ids.RepoID]ids.WorkspaceID
 }
 
 // member reports whether WS is drawn in its merge queue's space: it stands there
@@ -170,15 +171,10 @@ func (q queueSpace) member(ws workspacestate.Workspace) bool {
 func (q queueSpace) under(id ids.WorkspaceID) ids.WorkspaceID { return q.standings[id].under }
 
 // stands reports whether WS draws a standing on its merge queue: its merge is in
-// line or off it, or it mediates a batch, and it is not a lead, nor a workspace the
-// queue's lead created (B27: those are its own, drawn at the top with no standing).
+// line or off it, or it mediates a batch, and it is not a lead.
 func (q queueSpace) stands(ws workspacestate.Workspace) bool {
 	s, ok := q.standings[ws.ID]
-	if !ok || s.tier == tierGithub || ws.Leads != workspacestate.LeadsNothing {
-		return false
-	}
-	lead, led := q.leads[ws.Repo]
-	return !(led && ws.Parent != nil && *ws.Parent == lead && ws.ParentFollows)
+	return ok && s.tier != tierGithub && ws.Leads == workspacestate.LeadsNothing
 }
 
 // evicted reports whether ID's merge stands off its queue, the standing
@@ -312,7 +308,7 @@ func (q queueSpace) header(r *resolver, repo workspacestate.Repository, hidden u
 // was told (repoQueues) and each merge's facts: the one place a member's
 // standing, its word and its order are decided.
 func (r *resolver) queueSpace(log dlog.Logger) queueSpace {
-	out := queueSpace{standings: map[ids.WorkspaceID]queueStanding{}, headers: map[ids.RepoID]queueHeader{}, leads: map[ids.RepoID]ids.WorkspaceID{}}
+	out := queueSpace{standings: map[ids.WorkspaceID]queueStanding{}, headers: map[ids.RepoID]queueHeader{}}
 	lastMerge := map[ids.RepoID]time.Time{}
 	lastMergeWorkspace := map[ids.RepoID]ids.WorkspaceID{}
 	mergesToday := map[ids.RepoID]uint32{}
@@ -320,9 +316,6 @@ func (r *resolver) queueSpace(log dlog.Logger) queueSpace {
 	dayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 	landedInBatch := r.landedInBatch()
 	for _, ws := range r.state.reg.Workspaces {
-		if ws.LeadsMergeQueue() {
-			out.leads[ws.Repo] = ws.ID
-		}
 		mergedAt := ws.MergedAt
 		if at, ok := landedInBatch[ws.ID]; ok && mergedAt == nil {
 			mergedAt = &at
@@ -401,6 +394,19 @@ func (r *resolver) queueSpace(log dlog.Logger) queueSpace {
 			out.standings[entry.Workspace] = queueStanding{repo: repo, tier: tierGithub, seq: i, row: &frontendv1.RosterRowQueue{
 				Standing: &frontendv1.RosterRowQueue_Github{Github: &frontendv1.RosterRowQueueGithub{
 					Place: &frontendv1.RosterRowQueueGithubPlace{Place: uint32(entry.Place), Total: uint32(entry.Total)}}}}}
+		}
+	}
+	// A MEDIATOR STANDS IN ITS QUEUE UNTIL IT IS CLOSED: one no merge in line
+	// gave a standing mediates a landed batch. A finished one the store has
+	// purged is no row.
+	for _, q := range r.state.queues {
+		for _, id := range q.mediators {
+			if _, stands := out.standings[id]; stands {
+				continue
+			}
+			if rec, ok := r.state.record(id); ok {
+				out.standings[id] = queueStanding{repo: rec.Repo, tier: tierLanded}
+			}
 		}
 	}
 	return out
@@ -518,6 +524,9 @@ func entryStages(q MergeQueue) (MergeQueue, [][]*frontendv1.RosterRowDetailMerge
 	}
 	if len(q.Workspaces) == 0 {
 		q.Workspaces = nil
+	}
+	if len(q.Mediators) == 0 {
+		q.Mediators = nil
 	}
 	return q, stages
 }

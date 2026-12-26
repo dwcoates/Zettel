@@ -25,6 +25,11 @@ type Registry struct {
 	// other-repository blocks (wsm's repositoryblocks.go), read in the same
 	// snapshot.
 	RepositoryBlocks []viewstate.RepositoryBlock
+	// QueueMediators are the mediators every merge queue's batches still hold
+	// (viewstate.Arrangement.QueueMediators), read in the same snapshot, for a
+	// reader that holds no queue (Tabs). The roster reads its own off the
+	// queues it is told.
+	QueueMediators []ids.WorkspaceID
 	// Tasks are every task, for the task grouping.
 	Tasks []workspacestate.Task
 	// Sessions are the durable session records, one per workspace that has

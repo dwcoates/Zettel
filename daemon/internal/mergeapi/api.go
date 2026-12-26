@@ -80,6 +80,11 @@ type MergeQueue struct {
 	// counts each from its landing, though its workspace records it only as it
 	// concludes.
 	Landed []LandedMerge
+	// Mediators are the queue's batches' mediators still to be closed: each
+	// belongs to a batch that stands, or to a landed one whose deploy's check
+	// is owed. The queue's space draws them, and no other workspace of its
+	// lead's.
+	Mediators []ids.WorkspaceID
 }
 
 // LandedMerge is a merge that landed with its batch, and when.

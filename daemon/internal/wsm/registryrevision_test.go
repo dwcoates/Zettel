@@ -127,6 +127,28 @@ func TestARowsWholeLifeMovesTheRevision(t *testing.T) {
 	}
 }
 
+// TestABatchWriteMovesTheRevision: the registry reads each batch's mediator, so
+// another daemon's choice of a batch must reach this one's roster.
+func TestABatchWriteMovesTheRevision(t *testing.T) {
+	// Arrange
+	s, _ := fileStore(t)
+	peer := peerOf(t, s)
+	before := registryStamp(t, s)
+
+	// Act
+	if _, err := peer.UpdateQueueBatching(context.Background(), "/repo/.git", time.Unix(1, 0), func(b *QueueBatching) error {
+		b.Enabled = true
+		return nil
+	}); err != nil {
+		t.Fatalf("UpdateQueueBatching: %v", err)
+	}
+
+	// Assert
+	if after := registryStamp(t, s); after.Revision <= before.Revision {
+		t.Fatalf("revision %d -> %d across another daemon's batch write, want it moved on", before.Revision, after.Revision)
+	}
+}
+
 func TestARolledBackWriteLeavesTheRevision(t *testing.T) {
 	// Arrange
 	s, _ := fileStore(t)

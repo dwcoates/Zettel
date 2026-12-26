@@ -807,6 +807,8 @@ type fakeVerbs struct {
 	// set.
 	registerRecord workspacestate.Workspace
 	registerErr    error
+	// registerFacts are the facts the last lone Register was given.
+	registerFacts workspacestate.RegisterFacts
 	// registeredPaths records every RegisterRepository path the verb received;
 	// registerRepositoryAnswer is what it answers, or registerRepositoryErr
 	// when set.
@@ -1333,7 +1335,8 @@ func (f *fakeVerbs) SetActivity(_ context.Context, _ ids.WorkspaceID, activity s
 }
 
 // Register answers registerRecord, or registerErr when set.
-func (f *fakeVerbs) Register(context.Context, string, workspacestate.RegisterFacts) (workspacestate.Workspace, error) {
+func (f *fakeVerbs) Register(_ context.Context, _ string, facts workspacestate.RegisterFacts) (workspacestate.Workspace, error) {
+	f.registerFacts = facts
 	if f.registerErr != nil {
 		return workspacestate.Workspace{}, f.registerErr
 	}

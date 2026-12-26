@@ -9,8 +9,10 @@
 // the whole arrangement on that same connection: the calls queued behind each
 // other's republications until they outlived Emacs's unary budget and the
 // workspaces they were for were left with no daemon. Here the daemon registers
-// the directories ONE AFTER ANOTHER, exactly as RegisterWorkspace registers
-// each, and republishes the roster ONCE, after the last.
+// the directories ONE AFTER ANOTHER, each exactly as RegisterWorkspace
+// registers one its host holds (RegisterWorkspaceRequest.held), so a finished
+// workspace is refused and never re-opened, and republishes the roster ONCE,
+// after the last.
 //
 // EACH DIRECTORY HAS ITS OWN OUTCOME. One directory's refusal or fault never
 // costs the others theirs: the answer carries one outcome per requested

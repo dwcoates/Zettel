@@ -215,6 +215,34 @@ func TestArrangementFoldsReadsEveryFoldOfTheStoredArrangement(t *testing.T) {
 	}
 }
 
+func TestArrangementFoldsFoldsAMediatorWithItsQueueAlone(t *testing.T) {
+	for _, tt := range []struct {
+		name      string
+		mediators []ids.WorkspaceID
+	}{
+		{name: "one a batch still holds", mediators: []ids.WorkspaceID{"w-mediator"}},
+		{name: "one no batch holds"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			lead := leadOf(placed(workspace("w-mq", "deploy-mediator"), 5), workspacestate.SpaceMergeQueue)
+			lead.ChildrenFolded = true
+			mediator := placed(workspace("w-mediator", "mediator"), 6)
+			mediator.Parent = &lead.ID
+			reg := registry(placed(workspace("w-row", "row"), 1), lead, mediator)
+			arrangement := viewstate.Arrangement{Workspaces: reg.Workspaces, Repositories: reg.Repositories, QueueMediators: tt.mediators}
+
+			// Act
+			_, folded := sidebar.ArrangementFolds(arrangement, dlog.NewTestLogger())["w-mediator"]
+
+			// Assert
+			if want := len(tt.mediators) > 0; folded != want {
+				t.Fatalf("folded = %v, want %v", folded, want)
+			}
+		})
+	}
+}
+
 func TestCollapsedFoldsRefusesACollapsedTabNamingNoFold(t *testing.T) {
 	// Arrange
 	tabs := []sidebar.Tab{{Workspace: workspacestate.Workspace{ID: "collapsed"}, Withheld: onscreenstate.WithheldCollapsed}}
@@ -281,6 +309,7 @@ func TestTheKeptTreeIsTheTreeAFreshBuildDraws(t *testing.T) {
 			q.Line = append(q.Line, sidebar.QueueEntry{Workspace: "w-plain"})
 		}), built: true},
 		{name: "a merge leaves the queue", act: line(func(q *sidebar.MergeQueue) { q.Line = q.Line[:3] }), built: true},
+		{name: "a landed batch's mediator joins the queue", act: line(func(q *sidebar.MergeQueue) { q.Mediators = []ids.WorkspaceID{"w-plain"} }), built: true},
 		{name: "two waiting merges change places", act: line(func(q *sidebar.MergeQueue) { q.Line[2], q.Line[3] = q.Line[3], q.Line[2] }), built: true},
 		{name: "the queue is paused", act: line(func(q *sidebar.MergeQueue) { q.Pause = pausedBy() }), built: true},
 		{name: "the queue's deploy check is escalated", act: line(func(q *sidebar.MergeQueue) {

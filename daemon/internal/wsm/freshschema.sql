@@ -1771,3 +1771,21 @@ CREATE TRIGGER workspaces_move_registry_revision_delete AFTER DELETE ON workspac
 BEGIN
   UPDATE registry_revision SET revision = revision + 1 WHERE id = 1;
 END;
+
+-- trigger merge_queue_batching_move_registry_revision_insert
+CREATE TRIGGER merge_queue_batching_move_registry_revision_insert AFTER INSERT ON merge_queue_batching
+BEGIN
+  UPDATE registry_revision SET revision = revision + 1 WHERE id = 1;
+END;
+
+-- trigger merge_queue_batching_move_registry_revision_update
+CREATE TRIGGER merge_queue_batching_move_registry_revision_update AFTER UPDATE ON merge_queue_batching
+BEGIN
+  UPDATE registry_revision SET revision = revision + 1 WHERE id = 1;
+END;
+
+-- trigger merge_queue_batching_move_registry_revision_delete
+CREATE TRIGGER merge_queue_batching_move_registry_revision_delete AFTER DELETE ON merge_queue_batching
+BEGIN
+  UPDATE registry_revision SET revision = revision + 1 WHERE id = 1;
+END;

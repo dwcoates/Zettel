@@ -21,7 +21,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file zettel/v1/endpoint_register_workspace.proto.
  */
 export const file_zettel_v1_endpoint_register_workspace: GenFile = /*@__PURE__*/
-  fileDesc("Cit6ZXR0ZWwvdjEvZW5kcG9pbnRfcmVnaXN0ZXJfd29ya3NwYWNlLnByb3RvEgl6ZXR0ZWwudjEiJwoYUmVnaXN0ZXJXb3Jrc3BhY2VSZXF1ZXN0EgsKA2RpchgBIAEoCSKRAQoZUmVnaXN0ZXJXb3Jrc3BhY2VSZXNwb25zZRI2CgdzdWNjZXNzGAEgASgLMiMuemV0dGVsLnYxLlJlZ2lzdGVyV29ya3NwYWNlU3VjY2Vzc0gAEjIKBWVycm9yGAIgASgLMiEuemV0dGVsLnYxLlJlZ2lzdGVyV29ya3NwYWNlRXJyb3JIAEIICgZyZXN1bHQiYAoYUmVnaXN0ZXJXb3Jrc3BhY2VTdWNjZXNzEi0KCXdvcmtzcGFjZRgBIAEoCzIaLndvcmtzcGFjZS52MS5Xb3Jrc3BhY2VSZWZKBAgCEANSD2xhc3Rfa25vd25fcGFnZSLKAgoWUmVnaXN0ZXJXb3Jrc3BhY2VFcnJvchJCCg5ub3RfYV93b3JrdHJlZRgBIAEoCzIoLnpldHRlbC52MS5SZWdpc3RlcldvcmtzcGFjZU5vdEFXb3JrdHJlZUgAEloKGmluc2lkZV90ZW1wb3JhcnlfZGlyZWN0b3J5GAIgASgLMjQuemV0dGVsLnYxLlJlZ2lzdGVyV29ya3NwYWNlSW5zaWRlVGVtcG9yYXJ5RGlyZWN0b3J5SAASPAoPcGFyZW50X25vdF9vcGVuGAMgASgLMiEuemV0dGVsLnYxLldvcmtzcGFjZVBhcmVudE5vdE9wZW5IABJJChF0cmFuc2ZlcnJpbmdfYXdheRgEIAEoCzIsLnpldHRlbC52MS5SZWdpc3RlcldvcmtzcGFjZVRyYW5zZmVycmluZ0F3YXlIAEIHCgVjYXVzZSIfCh1SZWdpc3RlcldvcmtzcGFjZU5vdEFXb3JrdHJlZSI0CiFSZWdpc3RlcldvcmtzcGFjZVRyYW5zZmVycmluZ0F3YXkSDwoHYWRkcmVzcxgBIAEoCSJQCilSZWdpc3RlcldvcmtzcGFjZUluc2lkZVRlbXBvcmFyeURpcmVjdG9yeRILCgNkaXIYASABKAkSFgoOdGVtcG9yYXJ5X3Jvb3QYAiABKAlCIVofemV0dGVsL3Byb3RvL3pldHRlbC92MTt6ZXR0ZWx2MWIGcHJvdG8z", [file_zettel_v1_family, file_workspace_v1_workspace]);
+  fileDesc("Cit6ZXR0ZWwvdjEvZW5kcG9pbnRfcmVnaXN0ZXJfd29ya3NwYWNlLnByb3RvEgl6ZXR0ZWwudjEiZQoYUmVnaXN0ZXJXb3Jrc3BhY2VSZXF1ZXN0EgsKA2RpchgBIAEoCRIzCgRoZWxkGAIgASgLMiAuemV0dGVsLnYxLlJlZ2lzdGVyV29ya3NwYWNlSGVsZEgAiAEBQgcKBV9oZWxkIhcKFVJlZ2lzdGVyV29ya3NwYWNlSGVsZCKRAQoZUmVnaXN0ZXJXb3Jrc3BhY2VSZXNwb25zZRI2CgdzdWNjZXNzGAEgASgLMiMuemV0dGVsLnYxLlJlZ2lzdGVyV29ya3NwYWNlU3VjY2Vzc0gAEjIKBWVycm9yGAIgASgLMiEuemV0dGVsLnYxLlJlZ2lzdGVyV29ya3NwYWNlRXJyb3JIAEIICgZyZXN1bHQiYAoYUmVnaXN0ZXJXb3Jrc3BhY2VTdWNjZXNzEi0KCXdvcmtzcGFjZRgBIAEoCzIaLndvcmtzcGFjZS52MS5Xb3Jrc3BhY2VSZWZKBAgCEANSD2xhc3Rfa25vd25fcGFnZSKEAwoWUmVnaXN0ZXJXb3Jrc3BhY2VFcnJvchJCCg5ub3RfYV93b3JrdHJlZRgBIAEoCzIoLnpldHRlbC52MS5SZWdpc3RlcldvcmtzcGFjZU5vdEFXb3JrdHJlZUgAEloKGmluc2lkZV90ZW1wb3JhcnlfZGlyZWN0b3J5GAIgASgLMjQuemV0dGVsLnYxLlJlZ2lzdGVyV29ya3NwYWNlSW5zaWRlVGVtcG9yYXJ5RGlyZWN0b3J5SAASPAoPcGFyZW50X25vdF9vcGVuGAMgASgLMiEuemV0dGVsLnYxLldvcmtzcGFjZVBhcmVudE5vdE9wZW5IABJJChF0cmFuc2ZlcnJpbmdfYXdheRgEIAEoCzIsLnpldHRlbC52MS5SZWdpc3RlcldvcmtzcGFjZVRyYW5zZmVycmluZ0F3YXlIABI4CghmaW5pc2hlZBgFIAEoCzIkLnpldHRlbC52MS5SZWdpc3RlcldvcmtzcGFjZUZpbmlzaGVkSABCBwoFY2F1c2UiGwoZUmVnaXN0ZXJXb3Jrc3BhY2VGaW5pc2hlZCIfCh1SZWdpc3RlcldvcmtzcGFjZU5vdEFXb3JrdHJlZSI0CiFSZWdpc3RlcldvcmtzcGFjZVRyYW5zZmVycmluZ0F3YXkSDwoHYWRkcmVzcxgBIAEoCSJQCilSZWdpc3RlcldvcmtzcGFjZUluc2lkZVRlbXBvcmFyeURpcmVjdG9yeRILCgNkaXIYASABKAkSFgoOdGVtcG9yYXJ5X3Jvb3QYAiABKAlCIVofemV0dGVsL3Byb3RvL3pldHRlbC92MTt6ZXR0ZWx2MWIGcHJvdG8z", [file_zettel_v1_family, file_workspace_v1_workspace]);
 
 /**
  * @generated from message zettel.v1.RegisterWorkspaceRequest
@@ -35,6 +35,17 @@ export type RegisterWorkspaceRequest = Message<"zettel.v1.RegisterWorkspaceReque
    * @generated from field: string dir = 1;
    */
   dir: string;
+
+  /**
+   * Set when the host RE-ANNOUNCES a workspace it already holds, to have the
+   * daemon it now stands on serve it. UNSET when the user is adding the
+   * directory, which opens its workspace, a finished one included. A
+   * re-announcement opens nothing: a workspace that finished meanwhile is
+   * refused `finished`.
+   *
+   * @generated from field: optional zettel.v1.RegisterWorkspaceHeld held = 2;
+   */
+  held?: RegisterWorkspaceHeld | undefined;
 };
 
 /**
@@ -43,6 +54,23 @@ export type RegisterWorkspaceRequest = Message<"zettel.v1.RegisterWorkspaceReque
  */
 export const RegisterWorkspaceRequestSchema: GenMessage<RegisterWorkspaceRequest> = /*@__PURE__*/
   messageDesc(file_zettel_v1_endpoint_register_workspace, 0);
+
+/**
+ * The host already holds the workspace at the registered directory. It has no
+ * fields: its presence says a host is following its workspace to a daemon,
+ * never that a user asked for the workspace.
+ *
+ * @generated from message zettel.v1.RegisterWorkspaceHeld
+ */
+export type RegisterWorkspaceHeld = Message<"zettel.v1.RegisterWorkspaceHeld"> & {
+};
+
+/**
+ * Describes the message zettel.v1.RegisterWorkspaceHeld.
+ * Use `create(RegisterWorkspaceHeldSchema)` to create a new message.
+ */
+export const RegisterWorkspaceHeldSchema: GenMessage<RegisterWorkspaceHeld> = /*@__PURE__*/
+  messageDesc(file_zettel_v1_endpoint_register_workspace, 1);
 
 /**
  * THE ARM IS THE OUTCOME.
@@ -73,7 +101,7 @@ export type RegisterWorkspaceResponse = Message<"zettel.v1.RegisterWorkspaceResp
  * Use `create(RegisterWorkspaceResponseSchema)` to create a new message.
  */
 export const RegisterWorkspaceResponseSchema: GenMessage<RegisterWorkspaceResponse> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_register_workspace, 1);
+  messageDesc(file_zettel_v1_endpoint_register_workspace, 2);
 
 /**
  * Registered (or already was — idempotence makes the two one answer).
@@ -95,7 +123,7 @@ export type RegisterWorkspaceSuccess = Message<"zettel.v1.RegisterWorkspaceSucce
  * Use `create(RegisterWorkspaceSuccessSchema)` to create a new message.
  */
 export const RegisterWorkspaceSuccessSchema: GenMessage<RegisterWorkspaceSuccess> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_register_workspace, 2);
+  messageDesc(file_zettel_v1_endpoint_register_workspace, 3);
 
 /**
  * Arms derived from the daemon's refusal sites (landing 4, 2026-08-29).
@@ -142,6 +170,15 @@ export type RegisterWorkspaceError = Message<"zettel.v1.RegisterWorkspaceError">
      */
     value: RegisterWorkspaceTransferringAway;
     case: "transferringAway";
+  } | {
+    /**
+     * The dir is a finished workspace's and the host only re-announced it
+     * (RegisterWorkspaceRequest.held), so it stays finished.
+     *
+     * @generated from field: zettel.v1.RegisterWorkspaceFinished finished = 5;
+     */
+    value: RegisterWorkspaceFinished;
+    case: "finished";
   } | { case: undefined; value?: undefined };
 };
 
@@ -150,7 +187,27 @@ export type RegisterWorkspaceError = Message<"zettel.v1.RegisterWorkspaceError">
  * Use `create(RegisterWorkspaceErrorSchema)` to create a new message.
  */
 export const RegisterWorkspaceErrorSchema: GenMessage<RegisterWorkspaceError> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_register_workspace, 3);
+  messageDesc(file_zettel_v1_endpoint_register_workspace, 4);
+
+/**
+ * A re-announcement of a workspace that has finished. The two race whenever a
+ * workspace finishes as its host moves to another daemon, so this is news, not
+ * a failure: nothing is written, and the host lets the workspace go as the
+ * roster says. Only opening the workspace, or adding its directory, brings it
+ * back. Answered both by RegisterWorkspace and, per dir, by RegisterWorkspaces'
+ * `refused` arm.
+ *
+ * @generated from message zettel.v1.RegisterWorkspaceFinished
+ */
+export type RegisterWorkspaceFinished = Message<"zettel.v1.RegisterWorkspaceFinished"> & {
+};
+
+/**
+ * Describes the message zettel.v1.RegisterWorkspaceFinished.
+ * Use `create(RegisterWorkspaceFinishedSchema)` to create a new message.
+ */
+export const RegisterWorkspaceFinishedSchema: GenMessage<RegisterWorkspaceFinished> = /*@__PURE__*/
+  messageDesc(file_zettel_v1_endpoint_register_workspace, 5);
 
 /**
  * @generated from message zettel.v1.RegisterWorkspaceNotAWorktree
@@ -163,7 +220,7 @@ export type RegisterWorkspaceNotAWorktree = Message<"zettel.v1.RegisterWorkspace
  * Use `create(RegisterWorkspaceNotAWorktreeSchema)` to create a new message.
  */
 export const RegisterWorkspaceNotAWorktreeSchema: GenMessage<RegisterWorkspaceNotAWorktree> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_register_workspace, 4);
+  messageDesc(file_zettel_v1_endpoint_register_workspace, 6);
 
 /**
  * A registration of a workspace this daemon has transferred to its successor.
@@ -190,7 +247,7 @@ export type RegisterWorkspaceTransferringAway = Message<"zettel.v1.RegisterWorks
  * Use `create(RegisterWorkspaceTransferringAwaySchema)` to create a new message.
  */
 export const RegisterWorkspaceTransferringAwaySchema: GenMessage<RegisterWorkspaceTransferringAway> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_register_workspace, 5);
+  messageDesc(file_zettel_v1_endpoint_register_workspace, 7);
 
 /**
  * The directory lies inside a temporary directory (owner ruling,
@@ -222,5 +279,5 @@ export type RegisterWorkspaceInsideTemporaryDirectory = Message<"zettel.v1.Regis
  * Use `create(RegisterWorkspaceInsideTemporaryDirectorySchema)` to create a new message.
  */
 export const RegisterWorkspaceInsideTemporaryDirectorySchema: GenMessage<RegisterWorkspaceInsideTemporaryDirectory> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_register_workspace, 6);
+  messageDesc(file_zettel_v1_endpoint_register_workspace, 8);
 

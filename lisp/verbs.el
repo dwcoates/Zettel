@@ -1734,6 +1734,7 @@ is named by its keyword and fields rather than dropped."
       (:inside-temporary-directory
        (zettel-workspace-verbs-temporary-directory-sentence (plist-get arm :value)))
       (:not-a-worktree (format "%s is not a git worktree" dir))
+      (:finished (format "%s is a finished workspace's; open it to bring it back" dir))
       (:parent-not-open (zettel-workspace-verbs-family-sentence "register" keyword (plist-get arm :value)))
       (:transferring-away
        (format "%s is being handed over to the successor daemon at %s; add it again once the handover ends"

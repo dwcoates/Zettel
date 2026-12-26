@@ -34,7 +34,13 @@ type RegisterWorkspaceRequest struct {
 	// The worktree's path, in whatever spelling the host has. A PATH, not an
 	// identity: the daemon normalizes it and MINTS the identity, which the
 	// response returns.
-	Dir           string `protobuf:"bytes,1,opt,name=dir,proto3" json:"dir,omitempty"`
+	Dir string `protobuf:"bytes,1,opt,name=dir,proto3" json:"dir,omitempty"`
+	// Set when the host RE-ANNOUNCES a workspace it already holds, to have the
+	// daemon it now stands on serve it. UNSET when the user is adding the
+	// directory, which opens its workspace, a finished one included. A
+	// re-announcement opens nothing: a workspace that finished meanwhile is
+	// refused `finished`.
+	Held          *RegisterWorkspaceHeld `protobuf:"bytes,2,opt,name=held,proto3,oneof" json:"held,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -76,6 +82,52 @@ func (x *RegisterWorkspaceRequest) GetDir() string {
 	return ""
 }
 
+func (x *RegisterWorkspaceRequest) GetHeld() *RegisterWorkspaceHeld {
+	if x != nil {
+		return x.Held
+	}
+	return nil
+}
+
+// The host already holds the workspace at the registered directory. It has no
+// fields: its presence says a host is following its workspace to a daemon,
+// never that a user asked for the workspace.
+type RegisterWorkspaceHeld struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RegisterWorkspaceHeld) Reset() {
+	*x = RegisterWorkspaceHeld{}
+	mi := &file_zettel_v1_endpoint_register_workspace_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RegisterWorkspaceHeld) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RegisterWorkspaceHeld) ProtoMessage() {}
+
+func (x *RegisterWorkspaceHeld) ProtoReflect() protoreflect.Message {
+	mi := &file_zettel_v1_endpoint_register_workspace_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RegisterWorkspaceHeld.ProtoReflect.Descriptor instead.
+func (*RegisterWorkspaceHeld) Descriptor() ([]byte, []int) {
+	return file_zettel_v1_endpoint_register_workspace_proto_rawDescGZIP(), []int{1}
+}
+
 // THE ARM IS THE OUTCOME.
 type RegisterWorkspaceResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -90,7 +142,7 @@ type RegisterWorkspaceResponse struct {
 
 func (x *RegisterWorkspaceResponse) Reset() {
 	*x = RegisterWorkspaceResponse{}
-	mi := &file_zettel_v1_endpoint_register_workspace_proto_msgTypes[1]
+	mi := &file_zettel_v1_endpoint_register_workspace_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -102,7 +154,7 @@ func (x *RegisterWorkspaceResponse) String() string {
 func (*RegisterWorkspaceResponse) ProtoMessage() {}
 
 func (x *RegisterWorkspaceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_register_workspace_proto_msgTypes[1]
+	mi := &file_zettel_v1_endpoint_register_workspace_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -115,7 +167,7 @@ func (x *RegisterWorkspaceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegisterWorkspaceResponse.ProtoReflect.Descriptor instead.
 func (*RegisterWorkspaceResponse) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_register_workspace_proto_rawDescGZIP(), []int{1}
+	return file_zettel_v1_endpoint_register_workspace_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *RegisterWorkspaceResponse) GetResult() isRegisterWorkspaceResponse_Result {
@@ -171,7 +223,7 @@ type RegisterWorkspaceSuccess struct {
 
 func (x *RegisterWorkspaceSuccess) Reset() {
 	*x = RegisterWorkspaceSuccess{}
-	mi := &file_zettel_v1_endpoint_register_workspace_proto_msgTypes[2]
+	mi := &file_zettel_v1_endpoint_register_workspace_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -183,7 +235,7 @@ func (x *RegisterWorkspaceSuccess) String() string {
 func (*RegisterWorkspaceSuccess) ProtoMessage() {}
 
 func (x *RegisterWorkspaceSuccess) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_register_workspace_proto_msgTypes[2]
+	mi := &file_zettel_v1_endpoint_register_workspace_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -196,7 +248,7 @@ func (x *RegisterWorkspaceSuccess) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegisterWorkspaceSuccess.ProtoReflect.Descriptor instead.
 func (*RegisterWorkspaceSuccess) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_register_workspace_proto_rawDescGZIP(), []int{2}
+	return file_zettel_v1_endpoint_register_workspace_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *RegisterWorkspaceSuccess) GetWorkspace() *v1.WorkspaceRef {
@@ -216,6 +268,7 @@ type RegisterWorkspaceError struct {
 	//	*RegisterWorkspaceError_InsideTemporaryDirectory
 	//	*RegisterWorkspaceError_ParentNotOpen
 	//	*RegisterWorkspaceError_TransferringAway
+	//	*RegisterWorkspaceError_Finished
 	Cause         isRegisterWorkspaceError_Cause `protobuf_oneof:"cause"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -223,7 +276,7 @@ type RegisterWorkspaceError struct {
 
 func (x *RegisterWorkspaceError) Reset() {
 	*x = RegisterWorkspaceError{}
-	mi := &file_zettel_v1_endpoint_register_workspace_proto_msgTypes[3]
+	mi := &file_zettel_v1_endpoint_register_workspace_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -235,7 +288,7 @@ func (x *RegisterWorkspaceError) String() string {
 func (*RegisterWorkspaceError) ProtoMessage() {}
 
 func (x *RegisterWorkspaceError) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_register_workspace_proto_msgTypes[3]
+	mi := &file_zettel_v1_endpoint_register_workspace_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -248,7 +301,7 @@ func (x *RegisterWorkspaceError) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegisterWorkspaceError.ProtoReflect.Descriptor instead.
 func (*RegisterWorkspaceError) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_register_workspace_proto_rawDescGZIP(), []int{3}
+	return file_zettel_v1_endpoint_register_workspace_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *RegisterWorkspaceError) GetCause() isRegisterWorkspaceError_Cause {
@@ -294,6 +347,15 @@ func (x *RegisterWorkspaceError) GetTransferringAway() *RegisterWorkspaceTransfe
 	return nil
 }
 
+func (x *RegisterWorkspaceError) GetFinished() *RegisterWorkspaceFinished {
+	if x != nil {
+		if x, ok := x.Cause.(*RegisterWorkspaceError_Finished); ok {
+			return x.Finished
+		}
+	}
+	return nil
+}
+
 type isRegisterWorkspaceError_Cause interface {
 	isRegisterWorkspaceError_Cause()
 }
@@ -321,6 +383,12 @@ type RegisterWorkspaceError_TransferringAway struct {
 	TransferringAway *RegisterWorkspaceTransferringAway `protobuf:"bytes,4,opt,name=transferring_away,json=transferringAway,proto3,oneof"`
 }
 
+type RegisterWorkspaceError_Finished struct {
+	// The dir is a finished workspace's and the host only re-announced it
+	// (RegisterWorkspaceRequest.held), so it stays finished.
+	Finished *RegisterWorkspaceFinished `protobuf:"bytes,5,opt,name=finished,proto3,oneof"`
+}
+
 func (*RegisterWorkspaceError_NotAWorktree) isRegisterWorkspaceError_Cause() {}
 
 func (*RegisterWorkspaceError_InsideTemporaryDirectory) isRegisterWorkspaceError_Cause() {}
@@ -328,6 +396,50 @@ func (*RegisterWorkspaceError_InsideTemporaryDirectory) isRegisterWorkspaceError
 func (*RegisterWorkspaceError_ParentNotOpen) isRegisterWorkspaceError_Cause() {}
 
 func (*RegisterWorkspaceError_TransferringAway) isRegisterWorkspaceError_Cause() {}
+
+func (*RegisterWorkspaceError_Finished) isRegisterWorkspaceError_Cause() {}
+
+// A re-announcement of a workspace that has finished. The two race whenever a
+// workspace finishes as its host moves to another daemon, so this is news, not
+// a failure: nothing is written, and the host lets the workspace go as the
+// roster says. Only opening the workspace, or adding its directory, brings it
+// back. Answered both by RegisterWorkspace and, per dir, by RegisterWorkspaces'
+// `refused` arm.
+type RegisterWorkspaceFinished struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RegisterWorkspaceFinished) Reset() {
+	*x = RegisterWorkspaceFinished{}
+	mi := &file_zettel_v1_endpoint_register_workspace_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RegisterWorkspaceFinished) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RegisterWorkspaceFinished) ProtoMessage() {}
+
+func (x *RegisterWorkspaceFinished) ProtoReflect() protoreflect.Message {
+	mi := &file_zettel_v1_endpoint_register_workspace_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RegisterWorkspaceFinished.ProtoReflect.Descriptor instead.
+func (*RegisterWorkspaceFinished) Descriptor() ([]byte, []int) {
+	return file_zettel_v1_endpoint_register_workspace_proto_rawDescGZIP(), []int{5}
+}
 
 type RegisterWorkspaceNotAWorktree struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -337,7 +449,7 @@ type RegisterWorkspaceNotAWorktree struct {
 
 func (x *RegisterWorkspaceNotAWorktree) Reset() {
 	*x = RegisterWorkspaceNotAWorktree{}
-	mi := &file_zettel_v1_endpoint_register_workspace_proto_msgTypes[4]
+	mi := &file_zettel_v1_endpoint_register_workspace_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -349,7 +461,7 @@ func (x *RegisterWorkspaceNotAWorktree) String() string {
 func (*RegisterWorkspaceNotAWorktree) ProtoMessage() {}
 
 func (x *RegisterWorkspaceNotAWorktree) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_register_workspace_proto_msgTypes[4]
+	mi := &file_zettel_v1_endpoint_register_workspace_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -362,7 +474,7 @@ func (x *RegisterWorkspaceNotAWorktree) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegisterWorkspaceNotAWorktree.ProtoReflect.Descriptor instead.
 func (*RegisterWorkspaceNotAWorktree) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_register_workspace_proto_rawDescGZIP(), []int{4}
+	return file_zettel_v1_endpoint_register_workspace_proto_rawDescGZIP(), []int{6}
 }
 
 // A registration of a workspace this daemon has transferred to its successor.
@@ -382,7 +494,7 @@ type RegisterWorkspaceTransferringAway struct {
 
 func (x *RegisterWorkspaceTransferringAway) Reset() {
 	*x = RegisterWorkspaceTransferringAway{}
-	mi := &file_zettel_v1_endpoint_register_workspace_proto_msgTypes[5]
+	mi := &file_zettel_v1_endpoint_register_workspace_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -394,7 +506,7 @@ func (x *RegisterWorkspaceTransferringAway) String() string {
 func (*RegisterWorkspaceTransferringAway) ProtoMessage() {}
 
 func (x *RegisterWorkspaceTransferringAway) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_register_workspace_proto_msgTypes[5]
+	mi := &file_zettel_v1_endpoint_register_workspace_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -407,7 +519,7 @@ func (x *RegisterWorkspaceTransferringAway) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use RegisterWorkspaceTransferringAway.ProtoReflect.Descriptor instead.
 func (*RegisterWorkspaceTransferringAway) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_register_workspace_proto_rawDescGZIP(), []int{5}
+	return file_zettel_v1_endpoint_register_workspace_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *RegisterWorkspaceTransferringAway) GetAddress() string {
@@ -434,7 +546,7 @@ type RegisterWorkspaceInsideTemporaryDirectory struct {
 
 func (x *RegisterWorkspaceInsideTemporaryDirectory) Reset() {
 	*x = RegisterWorkspaceInsideTemporaryDirectory{}
-	mi := &file_zettel_v1_endpoint_register_workspace_proto_msgTypes[6]
+	mi := &file_zettel_v1_endpoint_register_workspace_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -446,7 +558,7 @@ func (x *RegisterWorkspaceInsideTemporaryDirectory) String() string {
 func (*RegisterWorkspaceInsideTemporaryDirectory) ProtoMessage() {}
 
 func (x *RegisterWorkspaceInsideTemporaryDirectory) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_register_workspace_proto_msgTypes[6]
+	mi := &file_zettel_v1_endpoint_register_workspace_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -459,7 +571,7 @@ func (x *RegisterWorkspaceInsideTemporaryDirectory) ProtoReflect() protoreflect.
 
 // Deprecated: Use RegisterWorkspaceInsideTemporaryDirectory.ProtoReflect.Descriptor instead.
 func (*RegisterWorkspaceInsideTemporaryDirectory) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_register_workspace_proto_rawDescGZIP(), []int{6}
+	return file_zettel_v1_endpoint_register_workspace_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *RegisterWorkspaceInsideTemporaryDirectory) GetDir() string {
@@ -480,21 +592,26 @@ var File_zettel_v1_endpoint_register_workspace_proto protoreflect.FileDescriptor
 
 const file_zettel_v1_endpoint_register_workspace_proto_rawDesc = "" +
 	"\n" +
-	"+zettel/v1/endpoint_register_workspace.proto\x12\tzettel.v1\x1a\x16zettel/v1/family.proto\x1a\x1cworkspace/v1/workspace.proto\",\n" +
+	"+zettel/v1/endpoint_register_workspace.proto\x12\tzettel.v1\x1a\x16zettel/v1/family.proto\x1a\x1cworkspace/v1/workspace.proto\"p\n" +
 	"\x18RegisterWorkspaceRequest\x12\x10\n" +
-	"\x03dir\x18\x01 \x01(\tR\x03dir\"\xa1\x01\n" +
+	"\x03dir\x18\x01 \x01(\tR\x03dir\x129\n" +
+	"\x04held\x18\x02 \x01(\v2 .zettel.v1.RegisterWorkspaceHeldH\x00R\x04held\x88\x01\x01B\a\n" +
+	"\x05_held\"\x17\n" +
+	"\x15RegisterWorkspaceHeld\"\xa1\x01\n" +
 	"\x19RegisterWorkspaceResponse\x12?\n" +
 	"\asuccess\x18\x01 \x01(\v2#.zettel.v1.RegisterWorkspaceSuccessH\x00R\asuccess\x129\n" +
 	"\x05error\x18\x02 \x01(\v2!.zettel.v1.RegisterWorkspaceErrorH\x00R\x05errorB\b\n" +
 	"\x06result\"k\n" +
 	"\x18RegisterWorkspaceSuccess\x128\n" +
-	"\tworkspace\x18\x01 \x01(\v2\x1a.workspace.v1.WorkspaceRefR\tworkspaceJ\x04\b\x02\x10\x03R\x0flast_known_page\"\x93\x03\n" +
+	"\tworkspace\x18\x01 \x01(\v2\x1a.workspace.v1.WorkspaceRefR\tworkspaceJ\x04\b\x02\x10\x03R\x0flast_known_page\"\xd7\x03\n" +
 	"\x16RegisterWorkspaceError\x12P\n" +
 	"\x0enot_a_worktree\x18\x01 \x01(\v2(.zettel.v1.RegisterWorkspaceNotAWorktreeH\x00R\fnotAWorktree\x12t\n" +
 	"\x1ainside_temporary_directory\x18\x02 \x01(\v24.zettel.v1.RegisterWorkspaceInsideTemporaryDirectoryH\x00R\x18insideTemporaryDirectory\x12K\n" +
 	"\x0fparent_not_open\x18\x03 \x01(\v2!.zettel.v1.WorkspaceParentNotOpenH\x00R\rparentNotOpen\x12[\n" +
-	"\x11transferring_away\x18\x04 \x01(\v2,.zettel.v1.RegisterWorkspaceTransferringAwayH\x00R\x10transferringAwayB\a\n" +
-	"\x05cause\"\x1f\n" +
+	"\x11transferring_away\x18\x04 \x01(\v2,.zettel.v1.RegisterWorkspaceTransferringAwayH\x00R\x10transferringAway\x12B\n" +
+	"\bfinished\x18\x05 \x01(\v2$.zettel.v1.RegisterWorkspaceFinishedH\x00R\bfinishedB\a\n" +
+	"\x05cause\"\x1b\n" +
+	"\x19RegisterWorkspaceFinished\"\x1f\n" +
 	"\x1dRegisterWorkspaceNotAWorktree\"=\n" +
 	"!RegisterWorkspaceTransferringAway\x12\x18\n" +
 	"\aaddress\x18\x01 \x01(\tR\aaddress\"d\n" +
@@ -514,31 +631,35 @@ func file_zettel_v1_endpoint_register_workspace_proto_rawDescGZIP() []byte {
 	return file_zettel_v1_endpoint_register_workspace_proto_rawDescData
 }
 
-var file_zettel_v1_endpoint_register_workspace_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_zettel_v1_endpoint_register_workspace_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_zettel_v1_endpoint_register_workspace_proto_goTypes = []any{
 	(*RegisterWorkspaceRequest)(nil),                  // 0: zettel.v1.RegisterWorkspaceRequest
-	(*RegisterWorkspaceResponse)(nil),                 // 1: zettel.v1.RegisterWorkspaceResponse
-	(*RegisterWorkspaceSuccess)(nil),                  // 2: zettel.v1.RegisterWorkspaceSuccess
-	(*RegisterWorkspaceError)(nil),                    // 3: zettel.v1.RegisterWorkspaceError
-	(*RegisterWorkspaceNotAWorktree)(nil),             // 4: zettel.v1.RegisterWorkspaceNotAWorktree
-	(*RegisterWorkspaceTransferringAway)(nil),         // 5: zettel.v1.RegisterWorkspaceTransferringAway
-	(*RegisterWorkspaceInsideTemporaryDirectory)(nil), // 6: zettel.v1.RegisterWorkspaceInsideTemporaryDirectory
-	(*v1.WorkspaceRef)(nil),                           // 7: workspace.v1.WorkspaceRef
-	(*WorkspaceParentNotOpen)(nil),                    // 8: zettel.v1.WorkspaceParentNotOpen
+	(*RegisterWorkspaceHeld)(nil),                     // 1: zettel.v1.RegisterWorkspaceHeld
+	(*RegisterWorkspaceResponse)(nil),                 // 2: zettel.v1.RegisterWorkspaceResponse
+	(*RegisterWorkspaceSuccess)(nil),                  // 3: zettel.v1.RegisterWorkspaceSuccess
+	(*RegisterWorkspaceError)(nil),                    // 4: zettel.v1.RegisterWorkspaceError
+	(*RegisterWorkspaceFinished)(nil),                 // 5: zettel.v1.RegisterWorkspaceFinished
+	(*RegisterWorkspaceNotAWorktree)(nil),             // 6: zettel.v1.RegisterWorkspaceNotAWorktree
+	(*RegisterWorkspaceTransferringAway)(nil),         // 7: zettel.v1.RegisterWorkspaceTransferringAway
+	(*RegisterWorkspaceInsideTemporaryDirectory)(nil), // 8: zettel.v1.RegisterWorkspaceInsideTemporaryDirectory
+	(*v1.WorkspaceRef)(nil),                           // 9: workspace.v1.WorkspaceRef
+	(*WorkspaceParentNotOpen)(nil),                    // 10: zettel.v1.WorkspaceParentNotOpen
 }
 var file_zettel_v1_endpoint_register_workspace_proto_depIdxs = []int32{
-	2, // 0: zettel.v1.RegisterWorkspaceResponse.success:type_name -> zettel.v1.RegisterWorkspaceSuccess
-	3, // 1: zettel.v1.RegisterWorkspaceResponse.error:type_name -> zettel.v1.RegisterWorkspaceError
-	7, // 2: zettel.v1.RegisterWorkspaceSuccess.workspace:type_name -> workspace.v1.WorkspaceRef
-	4, // 3: zettel.v1.RegisterWorkspaceError.not_a_worktree:type_name -> zettel.v1.RegisterWorkspaceNotAWorktree
-	6, // 4: zettel.v1.RegisterWorkspaceError.inside_temporary_directory:type_name -> zettel.v1.RegisterWorkspaceInsideTemporaryDirectory
-	8, // 5: zettel.v1.RegisterWorkspaceError.parent_not_open:type_name -> zettel.v1.WorkspaceParentNotOpen
-	5, // 6: zettel.v1.RegisterWorkspaceError.transferring_away:type_name -> zettel.v1.RegisterWorkspaceTransferringAway
-	7, // [7:7] is the sub-list for method output_type
-	7, // [7:7] is the sub-list for method input_type
-	7, // [7:7] is the sub-list for extension type_name
-	7, // [7:7] is the sub-list for extension extendee
-	0, // [0:7] is the sub-list for field type_name
+	1,  // 0: zettel.v1.RegisterWorkspaceRequest.held:type_name -> zettel.v1.RegisterWorkspaceHeld
+	3,  // 1: zettel.v1.RegisterWorkspaceResponse.success:type_name -> zettel.v1.RegisterWorkspaceSuccess
+	4,  // 2: zettel.v1.RegisterWorkspaceResponse.error:type_name -> zettel.v1.RegisterWorkspaceError
+	9,  // 3: zettel.v1.RegisterWorkspaceSuccess.workspace:type_name -> workspace.v1.WorkspaceRef
+	6,  // 4: zettel.v1.RegisterWorkspaceError.not_a_worktree:type_name -> zettel.v1.RegisterWorkspaceNotAWorktree
+	8,  // 5: zettel.v1.RegisterWorkspaceError.inside_temporary_directory:type_name -> zettel.v1.RegisterWorkspaceInsideTemporaryDirectory
+	10, // 6: zettel.v1.RegisterWorkspaceError.parent_not_open:type_name -> zettel.v1.WorkspaceParentNotOpen
+	7,  // 7: zettel.v1.RegisterWorkspaceError.transferring_away:type_name -> zettel.v1.RegisterWorkspaceTransferringAway
+	5,  // 8: zettel.v1.RegisterWorkspaceError.finished:type_name -> zettel.v1.RegisterWorkspaceFinished
+	9,  // [9:9] is the sub-list for method output_type
+	9,  // [9:9] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_zettel_v1_endpoint_register_workspace_proto_init() }
@@ -547,15 +668,17 @@ func file_zettel_v1_endpoint_register_workspace_proto_init() {
 		return
 	}
 	file_zettel_v1_family_proto_init()
-	file_zettel_v1_endpoint_register_workspace_proto_msgTypes[1].OneofWrappers = []any{
+	file_zettel_v1_endpoint_register_workspace_proto_msgTypes[0].OneofWrappers = []any{}
+	file_zettel_v1_endpoint_register_workspace_proto_msgTypes[2].OneofWrappers = []any{
 		(*RegisterWorkspaceResponse_Success)(nil),
 		(*RegisterWorkspaceResponse_Error)(nil),
 	}
-	file_zettel_v1_endpoint_register_workspace_proto_msgTypes[3].OneofWrappers = []any{
+	file_zettel_v1_endpoint_register_workspace_proto_msgTypes[4].OneofWrappers = []any{
 		(*RegisterWorkspaceError_NotAWorktree)(nil),
 		(*RegisterWorkspaceError_InsideTemporaryDirectory)(nil),
 		(*RegisterWorkspaceError_ParentNotOpen)(nil),
 		(*RegisterWorkspaceError_TransferringAway)(nil),
+		(*RegisterWorkspaceError_Finished)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -563,7 +686,7 @@ func file_zettel_v1_endpoint_register_workspace_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_zettel_v1_endpoint_register_workspace_proto_rawDesc), len(file_zettel_v1_endpoint_register_workspace_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   7,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

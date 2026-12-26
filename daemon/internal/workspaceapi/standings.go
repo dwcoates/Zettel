@@ -8,8 +8,9 @@ const (
 	// TakenBackByUserPrompt is a prompt the user submitted, from the editor
 	// or the webapp (promptorigin.UserSent).
 	TakenBackByUserPrompt OneShotTakeBack = "user_prompt"
-	// ArmClosed is a standing set on a finished workspace (the `finished`
-	// arm of each standing's error).
+	// ArmClosed is a finished workspace, refused by a standing set on it and
+	// by its host's re-announcement of it (the `finished` arm of each one's
+	// error).
 	ArmClosed = "finished"
 	// ArmMainWorkspace is a one-shot mark on a repository's main workspace,
 	// which is never a one-shot.

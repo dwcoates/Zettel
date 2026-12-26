@@ -40,7 +40,8 @@ import (
 //   - A SPACE'S MEMBERS: the workspaces its lead created (its followed
 //     children) first, then the others in its repository's walk (viewstate.Walk):
 //     its rows in no subsection, then its subsections' headers, then the
-//     one-shots space, and the merge queue's space last.
+//     one-shots space, and the merge queue's space last, which holds what
+//     stands in its queue alone (openTree).
 //   - A WORKSPACE WHOSE PARENT IS NOT OPEN TAKES ITS PARENT'S PLACE. The rules
 //     against hiding or closing a parent with open children keep this from
 //     arising; a family that predates them is still drawn, its open members
@@ -274,9 +275,12 @@ func openTree(reg Registry, queue queueFiling, log dlog.Logger, fail func(logsit
 	}
 	// A QUEUE'S MEMBERS ARE DRAWN IN ITS SPACE AND NOWHERE ELSE (A12): each is
 	// taken out of wherever its family drew it, across every repository,
-	// with its own family, and drawn under its queue's lead after the
-	// workspaces the lead created (B26, B27), in the queue's order (A15), a
-	// batch's merges beneath its mediator (nestBatches).
+	// with its own family, and drawn under its queue's lead in the queue's order
+	// (A15), a batch's merges beneath its mediator (nestBatches).
+	//
+	// NOTHING ELSE IS DRAWN IN THE QUEUE'S SPACE (owner ruling, 2026-12-26): any
+	// other workspace filed under the queue's lead, such as a mediator whose
+	// batch is done or an evicted merge, is a row of its repository's own.
 	lifted := map[ids.RepoID][]openNode{}
 	lift := func(space *openNode) {
 		space.children = liftQueueMembers(space.children, queue, lifted)
@@ -286,9 +290,13 @@ func openTree(reg Registry, queue queueFiling, log dlog.Logger, fail func(logsit
 	}
 	for i := range out {
 		lift(&out[i])
-		// A batch's mediator is the queue's lead's own child.
+		// A batch's mediator is the queue's lead's own child, and so is a merge
+		// the store moved there.
 		if queues[i] != nil {
 			lift(queues[i])
+			out[i].children = withRows(out[i].children, queues[i].children)
+			_, out[i].blocks = group(order, out[i].ws, flatten(flatten(nil, out[i].blocks), queues[i].blocks), func(n openNode) ids.RepoID { return n.ws.Repo })
+			queues[i].children, queues[i].blocks = nil, nil
 		}
 	}
 	for i, placedRepo := range arranged {
@@ -304,10 +312,10 @@ func openTree(reg Registry, queue queueFiling, log dlog.Logger, fail func(logsit
 		}
 		slices.SortStableFunc(members, func(a, b openNode) int { return queue.compare(a.ws.ID, b.ws.ID) })
 		head := *mergeQueue
-		head.children = append(head.children, nestBatches(members, queue)...)
-		// A MERGE QUEUE'S SPACE IS DRAWN ONLY WHILE THE QUEUE HOLDS ROWS (the
-		// lead's own workspaces or members) or is held (paused or escalated,
-		// which its header carries): a header over nothing is left out.
+		head.children = nestBatches(members, queue)
+		// A MERGE QUEUE'S SPACE IS DRAWN ONLY WHILE THE QUEUE HOLDS ROWS or is
+		// held (paused or escalated, which its header carries): a header over
+		// nothing is left out.
 		if len(head.children) == 0 && !queue.held[placedRepo.repo.ID] {
 			continue
 		}
@@ -329,6 +337,16 @@ func openTree(reg Registry, queue queueFiling, log dlog.Logger, fail func(logsit
 		}
 	}
 	return out, orphans
+}
+
+// withRows adds ROWS after the last of a repository's own rows in CHILDREN,
+// above every subsection's header.
+func withRows(children, rows []openNode) []openNode {
+	at := slices.IndexFunc(children, func(node openNode) bool { return node.space != nil })
+	if at < 0 {
+		at = len(children)
+	}
+	return slices.Insert(slices.Clone(children), at, rows...)
 }
 
 // nestBatches moves each of MEMBERS, a queue's in drawn order, beneath the mediator
@@ -555,6 +573,7 @@ func ArrangementFolds(arrangement viewstate.Arrangement, log dlog.Logger) map[id
 		Repositories:     arrangement.Repositories,
 		Subsections:      arrangement.Subsections,
 		RepositoryBlocks: arrangement.RepositoryBlocks,
+		QueueMediators:   arrangement.QueueMediators,
 	}, log))
 }
 

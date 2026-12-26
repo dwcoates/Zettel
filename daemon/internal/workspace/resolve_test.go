@@ -385,3 +385,16 @@ func TestSessionRecordsSurfacesTheReadsFailure(t *testing.T) {
 		t.Fatalf("sessionRecords = %v, want no records beside the failure", got)
 	}
 }
+
+func TestTheSidebarsRegistryCarriesTheQueuesMediators(t *testing.T) {
+	// Arrange
+	want := []ids.WorkspaceID{"w-mediator"}
+
+	// Act
+	got := sidebarRegistry(dlog.NewTestLogger(), viewstate.Arrangement{QueueMediators: want}, nil, nil, nil, viewstate.DefaultSidebarView)
+
+	// Assert
+	if !slices.Equal(got.QueueMediators, want) {
+		t.Fatalf("mediators = %v, want %v", got.QueueMediators, want)
+	}
+}

@@ -130,10 +130,10 @@ func TestTheWorkspacesALeadCreatedComeFirstInItsSpace(t *testing.T) {
 func TestTheMergeQueuesLeadIsDrawnOnlyWhileItHoldsRows(t *testing.T) {
 	tests := []struct {
 		name      string
-		withFix   bool
+		mediates  bool
 		wantShape []string
 	}{
-		{name: "with a fix it dispatched, at the bottom of its repository", withFix: true, wantShape: []string{"one", "[Merge queue: fix]"}},
+		{name: "with a batch's mediator, at the bottom of its repository", mediates: true, wantShape: []string{"one", "[Merge queue: batch]"}},
 		{name: "with no member, no header at all", wantShape: []string{"one"}},
 	}
 	for _, tt := range tests {
@@ -142,19 +142,22 @@ func TestTheMergeQueuesLeadIsDrawnOnlyWhileItHoldsRows(t *testing.T) {
 			r, _ := newResolver(t)
 			mediator := leadOf(placed(workspace("w-mq", "deploy-mediator"), 1), workspacestate.SpaceMergeQueue)
 			workspaces := []workspacestate.Workspace{mediator, placed(workspace("w1", "one"), 2)}
-			if tt.withFix {
-				workspaces = append(workspaces, childOf(placed(workspace("w-fix", "fix"), 3), mediator))
+			var queue sidebar.MergeQueue
+			if tt.mediates {
+				workspaces = append(workspaces, childOf(placed(workspace("w-batch", "batch"), 3), mediator))
+				queue.Mediators = []ids.WorkspaceID{"w-batch"}
 			}
+			r.SetRegistry(registry(workspaces...))
 
 			// Act
-			r.SetRegistry(registry(workspaces...))
+			r.SetMergeQueue(theRepo, queue)
 
 			// Assert
 			space := latest(t, r).GetRepository().GetSpaces()[0]
 			if got := entryShape(space); !equal(got, tt.wantShape) {
 				t.Fatalf("the repository's members = %v, want %v", got, tt.wantShape)
 			}
-			if !tt.withFix {
+			if !tt.mediates {
 				return
 			}
 			if got := spaceKindName(openRowOf(t, latest(t, r), "w-mq")); got != "merge_queue" {
@@ -358,15 +361,16 @@ func TestTheOneShotsSpaceStandsAtTheBottomOfItsRepository(t *testing.T) {
 	later := subsection("sub-later", "later", 2)
 	mediator := leadOf(placed(workspace("w-mq", "deploy-mediator"), 5), workspacestate.SpaceMergeQueue)
 	reg := registry(in(placed(workspace("w1", "one"), 1), shots), in(placed(workspace("w2", "two"), 2), later),
-		placed(workspace("w3", "three"), 3), mediator, childOf(placed(workspace("w-fix", "fix"), 6), mediator))
+		placed(workspace("w3", "three"), 3), mediator, childOf(placed(workspace("w-batch", "batch"), 6), mediator))
 	reg.Subsections = []workspacestate.Subsection{shots, later}
+	r.SetRegistry(reg)
 
 	// Act
-	r.SetRegistry(reg)
+	r.SetMergeQueue(theRepo, sidebar.MergeQueue{Mediators: []ids.WorkspaceID{"w-batch"}})
 
 	// Assert
 	// A subsection with no slot stands below the rows (viewstate.Walk).
-	want := []string{"three", "[later: two]", "[One-shots: one]", "[Merge queue: fix]"}
+	want := []string{"three", "[later: two]", "[One-shots: one]", "[Merge queue: batch]"}
 	if got := entryShape(latest(t, r).GetRepository().GetSpaces()[0]); !equal(got, want) {
 		t.Fatalf("the repository's members = %v, want %v", got, want)
 	}

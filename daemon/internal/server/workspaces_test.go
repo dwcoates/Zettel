@@ -3966,6 +3966,9 @@ func TestRegisterWorkspaceAnswersTheVerbsRefusalsOnTheirArms(t *testing.T) {
 		{name: "not a worktree",
 			refusal: &workspaceapi.Refusal{Rpc: "RegisterWorkspace", Arm: workspaceapi.ArmNotAWorktree, Reason: "not a worktree"},
 			got:     func(e *zettelv1.RegisterWorkspaceError) bool { return e.GetNotAWorktree() != nil }},
+		{name: "finished",
+			refusal: &workspaceapi.Refusal{Rpc: "RegisterWorkspace", Arm: workspaceapi.ArmClosed, Reason: "it has finished"},
+			got:     func(e *zettelv1.RegisterWorkspaceError) bool { return e.GetFinished() != nil }},
 		{name: "inside a temporary directory",
 			refusal: &workspaceapi.Refusal{Rpc: "RegisterWorkspace", Arm: workspaceapi.ArmInsideTemporaryDirectory, Reason: "scratch",
 				Fields: map[string]any{"dir": "/tmp/scratch/cwd", "temporary_root": "/tmp"}},
@@ -3990,6 +3993,30 @@ func TestRegisterWorkspaceAnswersTheVerbsRefusalsOnTheirArms(t *testing.T) {
 			}
 			if !tt.got(resp.Msg.GetError()) {
 				t.Fatalf("result = %v, want the %s arm", resp.Msg.GetResult(), tt.refusal.Arm)
+			}
+		})
+	}
+}
+
+func TestRegisterWorkspaceTellsAReannouncementFromAnAddedDirectory(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		held *zettelv1.RegisterWorkspaceHeld
+		want bool
+	}{
+		{name: "a directory the user adds"},
+		{name: "a workspace the host holds", held: &zettelv1.RegisterWorkspaceHeld{}, want: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+
+			// Act
+			_, err := h.Client.RegisterWorkspace(context.Background(), connect.NewRequest(&zettelv1.RegisterWorkspaceRequest{Dir: "/w/a", Held: tt.held}))
+
+			// Assert
+			if err != nil || h.Verbs.registerFacts.Held != tt.want {
+				t.Fatalf("held = %v (%v), want %v", h.Verbs.registerFacts.Held, err, tt.want)
 			}
 		})
 	}

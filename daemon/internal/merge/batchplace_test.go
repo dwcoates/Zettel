@@ -71,6 +71,20 @@ func TestTheRosterIsToldABatchsMergesLandedAsItLands(t *testing.T) {
 	}
 }
 
+func TestTheRosterIsToldTheQueuesMediators(t *testing.T) {
+	// Arrange
+	b := batching(t, "alpha")
+	b.setMode(t, func(m *mergestate.QueueBatching) { m.Mediators = []ids.WorkspaceID{"mediator-landed", "mediator-next"} })
+
+	// Act
+	b.h.o.publishRosterQueue(context.Background(), scopedKey(b.h))
+
+	// Assert
+	if got := b.h.sidebar.lastQueueTold().Mediators; !slices.Equal(got, []ids.WorkspaceID{"mediator-landed", "mediator-next"}) {
+		t.Fatalf("the roster was told the mediators %v, want every one the queue still holds", got)
+	}
+}
+
 func TestAConflictInABatchIsItsOwnWorkspacesToResolve(t *testing.T) {
 	// Arrange
 	b := batching(t, "alpha", "beta", "gamma")

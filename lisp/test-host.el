@@ -497,6 +497,17 @@ ON-FAILURE).")
       (should (equal (nth 2 (car zettel-workspace-test-host--calls))
                      '(:dir "/tmp/zettel-workspace-test/ws-1"))))))
 
+(ert-deftest zettel-workspace-test-host-a-re-registration-says-the-workspace-is-held ()
+  "The daemon tells a re-announcement, which opens nothing, from an added dir."
+  (zettel-workspace-test-host--with-harness
+    ;; Arrange
+    (let ((conn (zettel-workspace-connect-open "127.0.0.1:9001")))
+      ;; Act
+      (zettel-workspace-host-register conn "/tmp/ws-1" #'ignore (lambda () "ws-1"))
+      ;; Assert
+      (should (equal (nth 2 (car zettel-workspace-test-host--calls))
+                     '(:dir "/tmp/ws-1" :held t))))))
+
 (ert-deftest zettel-workspace-test-host-register-hands-the-minted-ref-to-the-continuation ()
   "The success arm's `workspace' IS the identity everything later echoes."
   (zettel-workspace-test-host--with-harness
@@ -6354,7 +6365,7 @@ On one shared address the daemon it reaches is the one adopting WS."
         (zettel-workspace-test-host--lose "ws-1")
         ;; Assert
         (should (equal (zettel-workspace-test-host--calls-to "RegisterWorkspace" live)
-                       (list (list "RegisterWorkspace" live '(:dir "/tmp/ws-1")))))))))
+                       (list (list "RegisterWorkspace" live '(:dir "/tmp/ws-1" :held t)))))))))
 
 (ert-deftest zettel-workspace-test-host-stream-lost-resubscribes-on-the-live-daemon ()
   "The workspace's stream and connection move to the live daemon."
@@ -7715,7 +7726,7 @@ workspaces stayed severed."
         (zettel-workspace-host-select "ws-1")
         ;; Assert
         (should (equal (zettel-workspace-test-host--calls-to "RegisterWorkspace" live)
-                       (list (list "RegisterWorkspace" live '(:dir "/tmp/ws-1")))))
+                       (list (list "RegisterWorkspace" live '(:dir "/tmp/ws-1" :held t)))))
         (should-not (zettel-workspace-host-detached-p "ws-1"))))))
 
 (ert-deftest zettel-workspace-test-host-selecting-a-detached-workspace-with-a-walk-in-flight-adds-none ()
@@ -7846,6 +7857,71 @@ address."
         ;; Act / Assert
         (should-error (zettel-workspace-host--record-registration nil "/w" :teleported nil))
         (should (string-match-p "record-registration-unknown-arm" (car fatals)))))))
+
+;; A WORKSPACE THAT FINISHED AS EMACS MOVED TO ANOTHER DAEMON is refused
+;; `finished', which is news too: nothing failed and nothing is walked.
+
+(defconst zettel-workspace-test-host--finished-refusal '(:cause (:arm :finished :value nil))
+  "The decoded refusal of a finished workspace's re-registration.")
+
+(ert-deftest zettel-workspace-test-host-a-finished-workspaces-walk-ends-with-no-failure ()
+  "The lone walk and the batch alike end at INFO, walking nothing again, though a
+promotion passed meanwhile."
+  (dolist (batch '(nil t))
+    (zettel-workspace-test-host--with-harness
+      (zettel-workspace-test-host--with-dirs '("ws-1")
+        ;; Arrange
+        (let ((conn (zettel-workspace-connect-open "127.0.0.1:9001"))
+              (trigger (if batch "link-up" "stream-lost")))
+          (zettel-workspace-test-host--subscribe "ws-1" conn)
+          (setq zettel-workspace-test-host--live conn
+                zettel-workspace-test-host--calls nil
+                zettel-workspace-test-host--register-answer
+                (list :response (list :arm :error :value zettel-workspace-test-host--finished-refusal))
+                zettel-workspace-test-host--register-all-answer
+                (list :response (list :outcomes
+                                      (list (list :dir "/tmp/ws-1"
+                                                  :outcome (list :arm :refused
+                                                                 :value zettel-workspace-test-host--finished-refusal))))))
+          (cl-letf (((symbol-function 'zettel-workspace-host--promoted-since-p) (lambda (&rest _) t)))
+            ;; Act
+            (if batch
+                (zettel-workspace-host--reattach-all '("ws-1") conn trigger)
+              (zettel-workspace-host--reattach "ws-1" conn :register trigger)))
+          ;; Assert
+          (should (= 1 (length zettel-workspace-test-host--calls)))
+          (should-not (seq-some (lambda (entry) (eq (car entry) :error)) zettel-workspace-test-host--logs))
+          (should (zettel-workspace-test-host--logged-p
+                   :info (format "elisp.host.%s-register-finished ws=ws-1" trigger)))
+          (let ((entry (zettel-workspace-host--entry "ws-1")))
+            (should-not (plist-get entry :reattach))
+            (should-not (plist-get entry :register-finished))
+            (should (plist-get entry :detached))))))))
+
+(ert-deftest zettel-workspace-test-host-a-new-walk-forgets-that-the-last-one-found-ws-finished ()
+  "A mark left by a superseded walk never ends a later walk's failure quietly."
+  (zettel-workspace-test-host--with-harness
+    ;; Arrange
+    (let ((conn (zettel-workspace-connect-open "127.0.0.1:9001")))
+      (zettel-workspace-test-host--subscribe "ws-1" conn)
+      (zettel-workspace-host--begin-walk "ws-1" conn :register "link-up")
+      (zettel-workspace-host--record-registration
+       "ws-1" "/w" :refused zettel-workspace-test-host--finished-refusal "ws-1")
+      (should (plist-get (zettel-workspace-host--entry "ws-1") :register-finished))
+      ;; Act
+      (zettel-workspace-host--begin-walk "ws-1" conn :register "promotion")
+      ;; Assert
+      (should-not (plist-get (zettel-workspace-host--entry "ws-1") :register-finished)))))
+
+(ert-deftest zettel-workspace-test-host-a-finished-refusal-of-a-forgotten-workspace-makes-no-entry ()
+  "A workspace Emacs forgot before the daemon answered stays forgotten."
+  (zettel-workspace-test-host--with-harness
+    ;; Act
+    (should-not (zettel-workspace-host--record-registration
+                 "ws-1" "/w" :refused zettel-workspace-test-host--finished-refusal "ws-1"))
+    ;; Assert
+    (should-not (zettel-workspace-host--entry "ws-1"))
+    (should (zettel-workspace-test-host--logged-p :info "elisp.host.register-finished dir=\"/w\""))))
 
 ;; A REGISTRATION REFUSED `transferring_away' IS HANDOVER NEWS: the daemon
 ;; named the successor it handed the workspace to, so the walk goes on to it.

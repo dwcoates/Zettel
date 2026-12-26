@@ -51,6 +51,14 @@ INSERT INTO registry_revision (id, revision) VALUES (1, 0);
 	"workspaces",
 )
 
+// queueBatchingRevisionDDL is the layout-279 addition: the registry reads each
+// batch's mediator from merge_queue_batching (listQueueMediators), so a write
+// of a batch moves the revision.
+//
+// IT IS ADDITIVE: triggers the previous build never names, which its own
+// writes fire.
+var queueBatchingRevisionDDL = registryTriggersDDL("merge_queue_batching")
+
 // registryTriggersDDL answers the triggers that move the registry's revision
 // with every row inserted into, updated in or deleted from each of TABLES.
 func registryTriggersDDL(tables ...string) string {

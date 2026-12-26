@@ -93,6 +93,9 @@ type Arrangement struct {
 	// RepositoryBlocks are every parent's arranged block order
 	// (repositoryblocks.go).
 	RepositoryBlocks []RepositoryBlock
+	// QueueMediators are the mediators every merge queue's batches still hold
+	// (mergestate.QueueBatching.Mediators), which stand in their queue's space.
+	QueueMediators []ids.WorkspaceID
 	// Revision is the registry's revision in this snapshot
 	// (registryrevision.go). A registry read made of this arrangement and of
 	// reads after it holds every write up to this revision, and may hold later
