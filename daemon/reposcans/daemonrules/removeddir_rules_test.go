@@ -1,6 +1,7 @@
 package daemonrules
 
 import (
+	"io/fs"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -42,27 +43,46 @@ func TestARemovedDirectoryIsRoutedThroughWorkspaceUnlessGoneAlone(t *testing.T) 
 }
 
 // TestEveryViewResolverSharesTheUnboundShape pins that each per-workspace view
-// resolver resolves an unbound workspace and records its violation through
-// internal/resolve/viewbind, never through a hand-rolled copy that could
-// drift from it.
+// resolver settles an unbound workspace and records its violation through
+// internal/resolve/viewbind's Binder, and that no source of its package
+// resolves one by itself, in a copy that could drift from it.
 func TestEveryViewResolverSharesTheUnboundShape(t *testing.T) {
 	for _, dir := range []string{internalResolveFooterDir, internalResolveTopbarDir} {
 		t.Run(dir, func(t *testing.T) {
 			// Arrange
-			b, err := repofiles.ReadFile(filepath.Join(sourcescan.DaemonRoot(t), dir, "resolver.go"))
+			root := filepath.Join(sourcescan.DaemonRoot(t), dir)
+			b, err := repofiles.ReadFile(filepath.Join(root, "binding.go"))
 			if err != nil {
 				t.Fatal(err)
 			}
-			src := string(b)
+			binding := string(b)
 
 			// Act
-			resolves := strings.Contains(src, "viewbind.Resolve(")
-			records := strings.Contains(src, "viewbind.Violation{")
-			handRolled := strings.Contains(src, `"call SetWorkspaceDir at registration"`) || strings.Contains(src, "dlog.WorkspaceUnlessGone(")
+			binds := strings.Contains(binding, "viewbind.Binder{") && strings.Contains(binding, "r.binder.Settle(")
+			records := strings.Contains(binding, "viewbind.Violation{")
+			var handRolled []string
+			err = repofiles.WalkDir(root, func(file string, d fs.DirEntry, err error) error {
+				if err != nil || d.IsDir() || !strings.HasSuffix(file, ".go") || strings.HasSuffix(file, "_test.go") {
+					return err
+				}
+				src, err := repofiles.ReadFile(file)
+				if err != nil {
+					return err
+				}
+				for _, own := range []string{`"call SetWorkspaceDir at registration"`, "dlog.WorkspaceUnlessGone(", "viewbind.Resolve("} {
+					if strings.Contains(string(src), own) {
+						handRolled = append(handRolled, filepath.Base(file)+": "+own)
+					}
+				}
+				return nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
 
 			// Assert
-			if !resolves || !records || handRolled {
-				t.Fatalf("%s resolver: viewbind.Resolve=%v viewbind.Violation=%v hand-rolled=%v; want both through viewbind and none hand-rolled", dir, resolves, records, handRolled)
+			if !binds || !records || len(handRolled) != 0 {
+				t.Fatalf("%s resolver: settled through viewbind.Binder=%v viewbind.Violation=%v hand-rolled=%v; want both through viewbind and none hand-rolled", dir, binds, records, handRolled)
 			}
 		})
 	}
