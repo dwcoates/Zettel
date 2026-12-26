@@ -74,15 +74,17 @@ one plan. `bin/test-all.sh` itself does not change, since it hands its arguments
 
 1. **Start.** The runner makes ready what planning would otherwise write into the
    checkout (below), then takes the checkout's state, before anything of the
-   planning reads it. Then the RAM disk, the core seats and the reuse layer as
-   today.
+   planning reads it. Then the core budget and the reuse layer as today. The
+   RAM disk, and the wait for one, come before all of it.
 2. **Plan the rule phase**, as today, with the placement check.
 3. **Run the rule units.** Beside them, plan the main phase: build each suite's
-   units, decide which are reused, and lay out the schedule. It uses the same
-   reuse layer, so a `go list` the rule phase's planning made is not made again
-   (the placement check already lists every keyed suite's module). Its own hold a
-   core seat as now. The lines that say what it found are held back. A core seat
-   it waits for is said at once, as for any unit.
+   units, decide which are reused, and lay out the schedule, on the capacity
+   (`sched.Capacity`: cores, or seats while the governor is on) in force at that
+   moment. It reads the same host answers as the rule phase, so a `go list` that
+   planning made is not made again (the placement check already lists every keyed
+   suite's module). Each of its own holds one listing's cores as now. The lines
+   that say what it found are held back. Cores it waits for are said at once, as
+   for any unit.
 4. **The rule units end.**
    - A failed unit, a suite that could not be planned, or an unplaced file: the
      run records, reports and exits as a run of the rule suites alone does. The
@@ -153,13 +155,9 @@ runner makes these ready before it takes the first state:
 
 Two things are not in the state:
 
-- **What git ignores.** No key reads it. The reuse layer lists it once, at the
-  start, so a tree the run itself makes for the first time would be missing from
-  that list and be keyed as an input of any suite that lists its parent. The trees
-  the roster declares as generated or built (`Reuse.Generated`, `Builds`) and git
-  ignores join the list from the start, whether or not they exist yet. (Git
-  matches a directory pattern against a path that does not exist only when the
-  path ends in a slash.)
+- **What git ignores.** No key reads it. A tree the run itself makes for the first
+  time is not in the list the reuse layer read, and is judged when it is met
+  (below, "Recording beside the main units").
 - **What lies outside the checkout** (the Go module cache, the tools' versions, the
   shared `node_modules` store). No unit is given those to write, and other runs
   could change them under today's gate just as well.
@@ -172,13 +170,14 @@ on a host at load 38.
 
 A second planning reads through a new reuse layer that remembers nothing, with its
 own work directory, its own copy of the timing history, and its own placement
-check, since a file may have been added.
+check, since a file may have been added. The npm dependencies are ensured again
+too (`suites.ForgetNpmDeps`), since a run otherwise asks for each package's once.
 
 **The runner itself is not built again**, which a second start would do. If the
 sources of the runner changed, its units would run by the old runner and be
 recorded under the new one's key. So a changed file under the modules the runner
-is built from (`testrun`, `agent-shim/logging/go`, `proto/gen/go`) ends the run as
-failed, naming the file. A test holds that list to `testrun/go.mod`.
+is built from (`testrun`, `agent-shim/logging/go`, `proto/gen/go`,
+`proto/helpers/go`) ends the run as failed, naming the file. A test holds that list to `testrun/go.mod`.
 
 ### Recording beside the main units
 
@@ -187,11 +186,9 @@ main unit may meanwhile make a path git ignores. The source scans read the whole
 checkout, so a path missing from the recorder's list of what git ignores looks
 like an input that appeared, and a good pass would be refused at ERROR.
 
-`testrun/internal/reuse` on branch `test-reuse` closes that (`judgeAppeared`): a
-path is judged after it was seen. The paths a re-key saw and the decision did not
-are put to `git check-ignore`, and only the others refuse the pass. This change
-lands after that branch and is rebased onto it, and the rebase deletes the
-stopgap here (`madeTrees`, the declared trees listed as ignored from the start).
+`testrun/internal/reuse` closes that (`judgeAppeared`): a path is judged after it
+was seen. The paths a re-key saw and the decision did not are put to
+`git check-ignore`, and only the others refuse the pass.
 
 The same can happen while the main phase is DECIDED: a rule unit makes an ignored
 path after the ignored list was read, and the path goes into the keys. That plan
@@ -202,7 +199,7 @@ no listed file in it. A path made there that git ignores would cost a missed
 reuse and a pass refused at ERROR, and never a pass that should not count.
 
 **Each phase has a reuse runner of its own**, made from the one set of host
-answers. From that branch on, a runner starts its deciding by reading the ignored
+answers. A runner starts its deciding by reading the ignored
 list, the generated code's symbols and an empty hash cache into itself, and writes
 the list to a file its units read. Two phases sharing one runner would overwrite
 what the other still reads.
@@ -213,7 +210,7 @@ A failed rule unit, or a run cut by a signal, means the main phase will not run.
 What its planning still has to do is then cut short where it can be:
 
 - A suite not yet built or decided is not started.
-- A core seat it waits for is given up at once, as a cut run gives up its units'.
+- Its wait for cores ends at once and leaves the line, as a cut run's units do.
 - A command already running (`go list`, `vitest list`, an ensure script) ends by
   itself or at its own limit, the longest of which is 85s. Today's planning is cut
   no sooner.
@@ -221,6 +218,35 @@ What its planning still has to do is then cut short where it can be:
 The run waits for that before it exits, so nothing of it is still writing to the
 RAM disk when that is removed. Meanwhile the rule phase is recorded, which takes 4
 to 41s in the logs, so the hand-over is not expected to wait for the planning.
+
+### The two phases never hold each other up
+
+The main phase's planning asks for cores while rule units ask for theirs. Both
+stand in the host's one line, at the run's one rank, so neither outranks the
+other:
+
+- The rule units ask one at a time through the run's kept place
+  (`cores.Host.Next`). A listing asks through a place of its own
+  (`cores.Host.Hold`) and holds nothing while it waits.
+- Whoever stands at the head waits only for cores that running units and listings
+  hold. Neither of those waits for anything more once it has them, so each gives
+  them back, and the head moves on.
+- The kept place reserves cores for one unit at a time, of a queue that ends. The
+  rule phase's `run.Runner.Run` leaves the place when it has nothing left to ask
+  for and in any case before it returns, and the main phase's `Run` starts only
+  after that. No two of them ever ask at once.
+- Stopping the planning ends its waits alone: it asks through a copy of the host
+  with a `Cut` of its own.
+
+The one cost is order: a listing ahead of a rule unit delays that unit by at most
+the listing, and the reverse.
+
+### How steadily each phase used its cores
+
+`zettel_test_run_part_*` is pushed for each phase over its own spans. The main
+phase's planning span begins when its planning does, beside the rule units, and
+its tests span begins with its own first unit. So the parts of one start overlap,
+and each is still true of its phase.
 
 ## How the daemon and the runner agree
 
@@ -257,9 +283,15 @@ file cannot promise what the runner refuses.
 A daemon that must run two starts still does what it does now. That code stays. It can go once no branch that a merge can
 land into lacks the file; that is a separate change.
 
+**A batch is gated the same way.** The queue can land several merges as one batch.
+Only the last merge of a batch runs a gate, in its own worktree, which stands on
+the others' work, and its suites are selected by every path changed since the main
+branch's tip. That is one selection, one worktree and one head, so its gate is one
+start like any other, and the script asked for its flags is that worktree's.
+
 **A recorded run counts for the suites it was started with, and no others.** Today
 the next daemon takes the recorded run's pass for the phase it computes itself, by
-its own selection rules and its own roster. If those changed with the deploy, a
+its own selection rules and its own roster (since then, by those of the tree it tests). If those changed with the deploy, a
 pass could count for a suite that never ran. So the checkpoint that records
 `TestRun` also records what the run was started with: its suites, and those of
 them it runs first (`TestRunSuites`, `TestRunFirst`). `GatePhase` 1 likewise
@@ -288,6 +320,7 @@ such a run as a pass. Without it the gate is a broken one, not a passed one.
 
 | Failure | Result |
 | --- | --- |
+| The run is cut before it states its first plan | It states `aborted` alone and exits 130, as a run of one phase does |
 | A rule unit fails | The other rule units finish. The rest does not run. Exit 1, the same summary and hand-over |
 | A main suite cannot be planned (`go list` rejects the source) | Found beside the rule units: planned again after them. Then as today: that suite fails and the others run. If a rule unit failed, one INFO line says what the planning met, since today's gate would not have met it yet |
 | The main planning fails as a whole | Beside the rule units: made again after them. Then the run ends as failed, after the rule phase is recorded. It is an `ended` event and not `aborted`, which states a run that never planned |
@@ -316,8 +349,6 @@ such a run as a pass. Without it the gate is a broken one, not a passed one.
   `cli` what plans afresh (in a new file beside it).
 - `daemon/internal/merge`: the form, its record, and the edge between the phases.
 - `proto/src/testrun/v1/run_event.proto`: comments only.
-- `testrun/internal/reuse`: how the recorder judges a path that appeared, by its
-  owner, on branch `test-reuse`.
 - `bin/test-all.sh`: nothing.
 
 ## What will not be known until a gate runs it

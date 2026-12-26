@@ -616,7 +616,12 @@ memory; under it the merge queue's overlapping runs, 13 slots each on a
     - The governor's role still reads the CPU each second and journals it, and
       each run says how steady the use was (`core use, every run's tests
       together`): the budget, the cores used, and the share of the time under
-      half the budget, over its planning, its tests and its recording.
+      half the budget, over its planning, its tests and its recording. A run of
+      two phases (`--first`) says so for each phase, and the spans overlap.
+    - A run of two phases plans its second while its first's units run. The
+      planning's listings wait in the same line, each in a place of its own, and
+      hold nothing while they wait, so neither phase can hold the other up
+      (`testrun/internal/cli/phases.go`).
   - A UNIT IS COSTED BY ITS OWN HISTORY: the cores its passing runs used
     (CPU over wall time, from the runner's per-unit accounting), kept per unit
     (per group for chunks) in the timing history (`plan.CoresKey`); a unit
