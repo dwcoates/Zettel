@@ -40,7 +40,7 @@ type choice struct {
 	// slips counts each test's catches that did not repeat alone.
 	slips map[int]int
 	// noisy are the tests that failed under a fault they do not reach, and
-	// barred the faults (by id) a test turned out not to catch every time.
+	// barred the faults (by id) a test turned out not to catch alone every time.
 	noisy  map[int]bool
 	barred map[catch]bool
 	// suspects are the tests kept because they may be what a fault failed,
@@ -70,10 +70,13 @@ const (
 	// mostWidened is how many tests come back to catch one fault beside the
 	// kept ones, before all that may do.
 	mostWidened = 4
-	// gateBound is what the merge gate gives a process of a package's tests
-	// (suites.GoPkg's default, go test's own). ONE THAT TAKES LONGER FAILS THERE,
-	// AND ONE THAT ENDS IN TIME DOES NOT, however slow the fault made it.
-	gateBound = 10 * time.Minute
+	// togetherBound is how long several tests have under a fault before never
+	// ending counts as catching it: go test's own default timeout. IT IS A CHOICE
+	// OF WHAT IS A CATCH, NOT WHAT THE MERGE GATE GIVES: the gate may end a
+	// package sooner, for the CPU it uses past what it always did (run.await).
+	// A fault that shows only so slows a process, and nothing it breaks was
+	// seen, so it is no test's catch; the report names it all the same.
+	togetherBound = 10 * time.Minute
 )
 
 func newChoice(m *Measurer, p *Pack, x *Matrix, keep []bool) *choice {
@@ -85,6 +88,15 @@ func (c *choice) trusted(id int, tests []int) []int {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return slices.DeleteFunc(slices.Clone(tests), func(t int) bool { return c.noisy[t] || c.barred[catch{id, t}] })
+}
+
+// quiet are the tests that never failed for no fault's sake. ONE BARRED FOR A
+// FAULT IS AMONG THEM: not catching it alone every time says nothing of what it
+// does beside others.
+func (c *choice) quiet(tests []int) []int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return slices.DeleteFunc(slices.Clone(tests), func(t int) bool { return c.noisy[t] })
 }
 
 // changedBy are the tests in whose traced run fault id changed something.
@@ -170,6 +182,13 @@ func (c *choice) bar(id int, group []int) {
 		c.unsure[id] = map[string]bool{}
 	}
 	c.unsure[id][JoinIDs(group)] = true
+}
+
+// everCaught says some group was seen to catch fault id, and then not to.
+func (c *choice) everCaught(id int) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return len(c.unsure[id]) > 0
 }
 
 func (c *choice) isUnsure(id int, group []int) bool {
@@ -293,19 +312,23 @@ func (c *choice) proveEach(ctx context.Context, faults []int, what string) error
 	})
 }
 
-// changed are the trusted tests in whose run f changes something.
-func (c *choice) changed(f *FaultResult) (kept, gone []int) {
-	return c.split(c.trusted(f.ID, slices.Collect(maps.Keys(changedBy(c.p, f.ID)))))
+// changed are the tests in whose run f changes something, but for noisy ones,
+// and all says there was none of those.
+func (c *choice) changed(f *FaultResult) (kept, gone []int, all bool) {
+	tests := slices.Collect(maps.Keys(changedBy(c.p, f.ID)))
+	quiet := c.quiet(tests)
+	kept, gone = c.split(quiet)
+	return kept, gone, len(quiet) == len(tests)
 }
 
 // together looks for f's proof by the kept tests, and says whether they and
 // those that would go fall by it where the kept ones prove nothing.
 //
-// Where all of them pass, again and again, and no test was ever seen to fail,
-// each stall that hid a test was only the fault's slowness: every test hidden
-// passed alone too. So nothing catches f, and none is suspected any longer.
+// Where all of them pass, again and again, and nothing under f ever failed or
+// stood still, each stall that hid a test was only the fault's slowness: every
+// test hidden passed alone too. Then none is suspected any longer.
 func (c *choice) together(ctx context.Context, f *FaultResult) (wider bool, err error) {
-	kept, gone := c.changed(f)
+	kept, gone, every := c.changed(f)
 	proof, falls, err := c.jointly(ctx, c.p, f, kept, 2)
 	if err != nil || proof != nil {
 		f.Proof = proof
@@ -322,18 +345,19 @@ func (c *choice) together(ctx context.Context, f *FaultResult) (wider bool, err 
 	if _, falls, err = c.jointly(ctx, c.p, f, all, 2); err != nil || falls == 2 {
 		return falls == 2, err
 	}
-	slow := !fell && falls == 0 && len(f.Killers) == 0 && c.hidden(f.ID)
+	slow := every && !fell && falls == 0 && len(f.Killers) == 0 && c.hidden(f.ID) && !c.everCaught(f.ID)
 	if falls == 0 && !slow {
 		return false, nil
 	}
 	for range repeats {
-		e, err := c.m.inOne(ctx, c.p, f.ID, all, gateBound)
+		e, err := c.m.inOne(ctx, c.p, f.ID, all, togetherBound)
 		if err != nil || e.fell() {
 			return e.fell(), err
 		}
 		slow = slow && len(e.Left) == 0
 	}
-	if slow {
+	// Asked last, of the repeats too.
+	if slow && c.m.onlySlows(f.ID) {
 		c.mu.Lock()
 		defer c.mu.Unlock()
 		delete(c.beside, f.ID)
@@ -345,7 +369,7 @@ func (c *choice) together(ctx context.Context, f *FaultResult) (wider bool, err 
 // ones, all of them together having been seen to. Where that cannot be shown,
 // every one of them may be what it takes.
 func (c *choice) widen(ctx context.Context, f *FaultResult) error {
-	kept, gone := c.changed(f)
+	kept, gone, _ := c.changed(f)
 	c.mayFail(f.ID, slices.Concat(kept, gone))
 	var back []int
 	for {
@@ -401,8 +425,8 @@ func (c *choice) keepSuspects(f *FaultResult) {
 // to show that, they prove nothing. It answers how often the process fell too,
 // all that is known where they prove nothing.
 //
-// Every time but the first the process has as long as the merge gate gives it,
-// so a stall the first time that is over by then was none.
+// Every time but the first the process has togetherBound, so a stall the first
+// time that is over by then was none.
 func (c *choice) jointly(ctx context.Context, p *Pack, f *FaultResult, tests []int, times int) (proof *Proof, falls int, err error) {
 	tests = slices.Sorted(slices.Values(tests))
 	// One test alone was asked already.
@@ -427,7 +451,7 @@ func (c *choice) jointly(ctx context.Context, p *Pack, f *FaultResult, tests []i
 		}
 		falls++
 		if n == 0 {
-			proof, bound = &Proof{Test: several, Together: tests, Hang: !e.failed(), Leaves: e.leaves()}, gateBound
+			proof, bound = &Proof{Test: several, Together: tests, Hang: !e.failed(), Leaves: e.leaves()}, togetherBound
 		}
 		if sure = sure && !e.Refused && !c.fallsAnyway(tests); !sure {
 			continue
@@ -451,32 +475,10 @@ func (c *choice) jointly(ctx context.Context, p *Pack, f *FaultResult, tests []i
 	return proof, falls, nil
 }
 
-// inOne runs the tests under the fault in one process, whose end it answers as
-// it came, for as long as one test alone would be before a hang of it counts,
-// and no shorter than atLeast.
+// inOne runs the tests under the fault in one process, for as long as one test
+// alone would have before a hang of it counts, and no shorter than atLeast.
 func (m *Measurer) inOne(ctx context.Context, p *Pack, id int, tests []int, atLeast time.Duration) (Ending, error) {
-	names := make([]string, len(tests))
-	var cost time.Duration
-	for i, t := range tests {
-		names[i] = p.Tests[t].Name
-		cost += p.Tests[t].Cost
-	}
-	return m.runFaulted(ctx, p, []int{id}, names, max(atLeast, hangPatience*(3*cost+StartSlack)))
-}
-
-// failed says a test failed, or the process did and no timeout ended it.
-func (e Ending) failed() bool { return len(e.Failed) > 0 || e.Exit != 0 && !e.Stalled }
-
-// fell says the process failed, or never ended.
-func (e Ending) fell() bool { return e.failed() || e.Stalled }
-
-// leaves are the subtests that failed, or those a timeout found running where
-// none did.
-func (e Ending) leaves() []string {
-	if !e.failed() {
-		return e.TimedOut
-	}
-	return slices.Sorted(slices.Values(slices.Concat(slices.Collect(maps.Values(e.Failed))...)))
+	return m.process(ctx, p, []int{id}, tests, hangPatience, atLeast)
 }
 
 // steady voids every proof by a test that fails for no fault's sake, and
@@ -537,7 +539,10 @@ func (c *choice) steady(ctx context.Context) error {
 // stands says every test f's proof rests on still means something by failing.
 func (c *choice) stands(f *FaultResult) bool {
 	tests := f.Proof.tests()
-	return len(c.trusted(f.ID, tests)) == len(tests) && (f.Proof.Test != several || !c.fallsAnyway(tests) && !c.isUnsure(f.ID, tests))
+	if f.Proof.Test != several {
+		return len(c.trusted(f.ID, tests)) == len(tests)
+	}
+	return len(c.quiet(tests)) == len(tests) && !c.fallsAnyway(tests) && !c.isUnsure(f.ID, tests)
 }
 
 // unsteady says one of the proof's tests failed to repeat its catches.
@@ -571,7 +576,7 @@ func (c *choice) repeat(ctx context.Context, f *FaultResult) error {
 	for range repeats {
 		var caught bool
 		if f.Proof.Test == several {
-			e, err := c.m.inOne(ctx, c.p, f.ID, f.Proof.Together, gateBound)
+			e, err := c.m.inOne(ctx, c.p, f.ID, f.Proof.Together, togetherBound)
 			if err != nil {
 				return err
 			}

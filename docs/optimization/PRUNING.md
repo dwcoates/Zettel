@@ -132,38 +132,46 @@ Now, once every fault one test catches has its proof, the kept tests whose run s
 a fault changes run together in one process:
 
 1. That process must fail or never end twice, never refused anything by the fence.
-   The second time it has ten minutes, which is what the merge gate gives a process
-   of a package's tests. One that ends well in that time was only slow.
+   The second time it has ten minutes, go test's own default timeout, and one that
+   ends well in that time was only slow. THE TEN MINUTES ARE A CHOICE: the merge gate
+   may end a package sooner, for using over five times the CPU it always did. A
+   fault that shows only so is not counted as caught, and is listed (point 6).
 2. After each of the two, the same tests must pass together under a fault none of
    them reaches. Tests that fail beside each other whatever is broken would seem to
    catch every fault. Where every fault is reached there is no such run, and so no
    such proof. A group seen to fail so once proves nothing for any fault.
-3. Only tests still trusted count. One found later to fail for no fault's sake
-   voids the proof, which is then sought again without it. Where one of them is
+3. Tests that fail for no fault's sake do not count. One found later to be such
+   voids the proof, which is then sought again without it. A test that does not
+   always catch the fault alone does count, beside others. Where one of them is
    unsteady, they must catch the fault three times more.
 4. Where the kept tests do not catch it, all the tests it changes run together,
    those that would go among them. If those catch it twice, up to four of the ones
    that would go come back, as few as make the kept tests catch it, and the proof is
    made with them. If four are not enough, every one stays. Catching it once and not
    again in four more runs is chance.
-5. Where all of them pass, three times over with ten minutes each, and no test was
-   ever seen to fail under the fault, nothing catches it. The timeouts were its
-   slowness, and no test stays for having been in such a process.
+5. Where all of them pass, three times over with ten minutes each, the timeouts were
+   its slowness, and no test stays for having shared a process one ended, but the
+   one test it found running. That holds only if no process of any tests under the
+   fault alone ever failed, ended early, or stood still (used no more CPU than its
+   tests cost with nothing broken), and no test was left out by point 3.
 6. Otherwise a test that caught it once stays, and each that shared a process some
-   test failed when the fault was asked about again. In both cases the fault is
-   listed as never caught again.
+   test failed when the fault was asked about again, but for one that failed only by
+   point 4's chance. In both cases the fault is listed as never caught again.
 
 The archived journal says that `sidebar`'s two are of the fifth kind, or nearly: their
 processes were ended at another test each time, never standing still. Only a
-measurement can tell whether they end within ten minutes. Either way the 51 tests need
-not stay for them.
+measurement can tell whether they end within ten minutes. If they do, the 51 tests
+need not stay for them. If they do not, the kept tests or up to four more prove them,
+or else every one stays.
 
 The proof names each test it rests on. A kept test never goes afterwards, so tests
 put back later take nothing from it. The tables among them are narrowed like any
 other, and then all of them together must catch the fault again twice, in a binary
 that holds exactly the rows that will stay. If they do not, each keeps every row. If
 they then turn out to fail with nothing broken, the whole tests are asked again, and
-where they prove nothing either, the proof is void and point 6 holds.
+where they prove nothing either, the proof is void. The fault is then listed as never
+caught again, and the proof's tests stay whole, as does every test the fault changes
+if all of them together still fail or never end.
 
 A test that a fault never let run stays whatever the others catch together, because
 nothing is known of it. A fault only several tests catch is still asked of the

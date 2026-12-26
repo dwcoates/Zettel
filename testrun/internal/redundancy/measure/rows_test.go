@@ -443,6 +443,53 @@ func TestNarrowedTablesThatFallAnywayPutTheirProofInDoubt(t *testing.T) {
 	}
 }
 
+// A PROOF THAT FALLS WHILE THE ROWS GO is not sought again, so all that may
+// catch the fault stay.
+func TestAProofFallenWhileNarrowingKeepsWhatMayCatchIt(t *testing.T) {
+	for name, tc := range map[string]struct {
+		does map[string]behavior
+		bar  []int // a group not to be asked again
+		cut  int
+		kept []bool
+		err  string
+	}{
+		"all fall together":             {map[string]behavior{"TestC": follows}, nil, 0, []bool{true, true, true, true}, ""},
+		"all pass together":             {nil, nil, 0, []bool{true, true, false, false}, ""},
+		"all fell together, not always": {nil, []int{0, 1, 2, 3}, 0, []bool{true, true, true, true}, ""},
+		"they cannot run":               {nil, nil, 1, []bool{true, true, false, false}, "cut"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			// Arrange: A and B proved it, and turned out not to every time.
+			b := &binary{does: map[string]map[string]behavior{"1": tc.does}, cut: tc.cut}
+			m, p, x := bench(t, b, 2, time.Millisecond, "TestA", "TestB", "TestC", "TestD")
+			if tc.cut > 0 {
+				b.runs = append(b.runs, "an earlier one")
+			}
+			f := &x.Faults[0]
+			f.Killers, f.Proof = []int{0}, &Proof{Test: several, Together: []int{0, 1}}
+			c := newChoice(m, p, x, []bool{true, true, false, false})
+			c.bar(1, []int{0, 1})
+			if tc.bar != nil {
+				c.bar(1, tc.bar)
+			}
+
+			// Act
+			err := c.dropFallen(context.Background(), nil)
+
+			// Assert
+			if tc.err != "" {
+				if err == nil || err.Error() != tc.err || f.Proof == nil {
+					t.Fatalf("ended with %v, proved by %+v", err, f.Proof)
+				}
+				return
+			}
+			if err != nil || f.Proof != nil || !f.Unrepeated || !slices.Equal(c.keep, tc.kept) {
+				t.Fatalf("fault %+v proved by %+v (%v), keeping %v", f, f.Proof, err, c.keep)
+			}
+		})
+	}
+}
+
 // A TABLE THAT TURNS WHOLE FOR ONE FAULT has the others it shares asked again.
 func TestTablesSharingTwoFaultsAreAskedAsTheyWillStand(t *testing.T) {
 	// Arrange: A and B catch fault 1 by a row of A's that would go, and C and B

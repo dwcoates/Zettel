@@ -757,12 +757,13 @@ alone, and never on the measurement alone: a reader decides each removal (see
     site of the package's own. THE PROOF: every caught fault is caught again by
     one kept test running alone, or twice by several in one process that passes
     with nothing they reach broken. One that is not brings back the tests that
-    may catch it, unless none was seen to fail and all of them together pass
-    in the time the merge gate gives them.
+    may catch it, unless the fault was only ever seen to slow a process, and
+    all of them together pass within ten minutes: then one stays.
     A test that also fails under a fault it does not reach proves nothing and
     stays; one whose catches did not all repeat must repeat each it proves
-    three times more. A hang counts as a catch only past four times the test's
-    bound, and only where nothing fails.
+    three times more. A hang of one test counts as a catch only past four
+    times its bound, and only where nothing fails; of several, only past ten
+    minutes the second time.
   - ROWS: a kept test with several direct subtests is then narrowed to the rows
     it needs: one that failed under each fault the test is the proof of, and
     one that reaches each fault site no other kept test does. The others are

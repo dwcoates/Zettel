@@ -278,8 +278,11 @@ func TestTheKeptTestsTogetherProveAFault(t *testing.T) {
 		// A runs under it once alone, then twice beside B.
 		{"they hang, where one was once seen to fail", loop, []int{0}, nil, false, "TestA TestB", &Proof{Test: several, Together: []int{0, 1}, Hang: true, Leaves: []string{"TestA"}}},
 		// Nobody catches it, so whom a stall hid is suspected of nothing.
-		{"every one is slow, and all pass in the gate's time", map[string]behavior{"TestA": drags, "TestB": drags, "TestC": drags, "TestD": drags, "TestE": drags}, nil, nil, false, "TestA TestB", nil},
+		{"every one is slow, and all pass in the time several have", map[string]behavior{"TestA": drags, "TestB": drags, "TestC": drags, "TestD": drags, "TestE": drags}, nil, nil, false, "TestA TestB", nil},
 		{"so they do, where one was once seen to fail", map[string]behavior{"TestA": drags, "TestC": drags}, []int{0}, nil, false, "TestA TestB TestC TestD TestE", nil},
+		// E fails after D, in the second run of both, and never again.
+		{"so they do, where one was seen to fail beside another", map[string]behavior{"TestA": drags, "TestB": drags, "TestC": drags, "TestE": follows}, nil, func(b *binary) { b.lasts = map[string]int{"1 TestE": 2} }, false, "TestA TestB TestC TestD TestE", nil},
+		{"so they do, where the first time they stood still", map[string]behavior{"TestA": drags, "TestB": drags, "TestC": drags, "TestD": drags, "TestE": drags}, nil, func(b *binary) { b.still = true }, false, "TestA TestB TestC TestD TestE", nil},
 		// D's sixth run is the second beside all the others.
 		{"they do so at times, beside one that would go", map[string]behavior{"TestD": follows}, []int{0}, func(b *binary) { b.spared = map[string]int{"1 TestD": 6} }, false, "TestA TestB TestD", &Proof{Test: several, Together: []int{0, 1, 3}, Leaves: []string{"TestD"}}},
 		{"they do so only beside one that would go", map[string]behavior{"TestE": jams}, nil, nil, false, "TestA TestB TestE", &Proof{Test: several, Together: []int{0, 1, 4}, Hang: true, Leaves: []string{"TestE"}}},
@@ -490,9 +493,8 @@ func TestWidening(t *testing.T) {
 	}
 }
 
-// A STALL IS ONE THE MERGE GATE WOULD SEE: after the first time several have as
-// long as it gives them.
-func TestSeveralHaveTheMergeGatesTimeToEnd(t *testing.T) {
+// A STALL OF SEVERAL COUNTS ONLY PAST togetherBound, after the first time.
+func TestSeveralHaveLongToEnd(t *testing.T) {
 	// Arrange
 	b := &binary{does: map[string]map[string]behavior{"1": {"TestA": jams}}}
 	m, p, x := bench(t, b, 2, time.Second, "TestA", "TestB")
@@ -504,7 +506,7 @@ func TestSeveralHaveTheMergeGatesTimeToEnd(t *testing.T) {
 
 	// Assert
 	once := hangPatience * (6*time.Second + StartSlack)
-	if want := []time.Duration{once, once, gateBound, once}; proof == nil || err != nil || !slices.Equal(b.bounds, want) {
+	if want := []time.Duration{once, once, togetherBound, once}; proof == nil || err != nil || !slices.Equal(b.bounds, want) {
 		t.Fatalf("proved by %+v (%v) under %v, want %v", proof, err, b.bounds, want)
 	}
 }
@@ -542,6 +544,57 @@ func TestAnUnsteadyTestsCompanyMustCatchEveryTime(t *testing.T) {
 	// Assert
 	if f := x.Faults[0]; err != nil || f.Proof != nil || !f.Unrepeated || !c.isUnsure(1, []int{0, 1}) {
 		t.Fatalf("fault %+v proved by %+v (%v) after %q", f, f.Proof, err, b.runs)
+	}
+}
+
+// A TEST BARRED ALONE STILL COUNTS BESIDE OTHERS, which may be all it takes.
+func TestABarredTestProvesBesideOthers(t *testing.T) {
+	// Arrange: B fails after A, and was seen not to catch the fault alone.
+	b := &binary{does: map[string]map[string]behavior{"1": {"TestB": follows}}}
+	m, p, x := bench(t, b, 2, time.Millisecond, "TestA", "TestB")
+	blind(p, 2)
+	f := &x.Faults[0]
+	f.Killers = []int{1}
+	c := newChoice(m, p, x, []bool{true, true})
+	c.barred[catch{1, 1}] = true
+
+	// Act
+	err := c.proveEach(context.Background(), []int{0}, "x")
+
+	// Assert
+	if err != nil || f.Proof == nil || !slices.Equal(f.Proof.Together, []int{0, 1}) || !c.stands(f) {
+		t.Fatalf("proved by %+v (%v) after %q", f.Proof, err, b.runs)
+	}
+}
+
+// NOBODY IS FORGOTTEN where not all the tests that may fail it were asked
+// together, or some of them once did.
+func TestASlowFaultKeepsItsSuspectsInDoubt(t *testing.T) {
+	for name, tc := range map[string]struct {
+		edit   func(c *choice)
+		forgot bool
+	}{
+		"nothing in doubt":            {func(*choice) {}, true},
+		"one left out as noisy":       {func(c *choice) { c.noisy[2] = true }, false},
+		"a group that caught it once": {func(c *choice) { c.bar(1, []int{0, 1}) }, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			// Arrange
+			b := &binary{does: map[string]map[string]behavior{"1": {"TestA": drags}}}
+			m, p, x := bench(t, b, 2, time.Millisecond, "TestA", "TestB", "TestC", "TestD")
+			blind(p, 2)
+			c := newChoice(m, p, x, []bool{true, true, false, false})
+			c.mayFail(1, []int{3})
+			tc.edit(c)
+
+			// Act
+			wider, err := c.together(context.Background(), &x.Faults[0])
+
+			// Assert
+			if err != nil || wider || c.hidden(1) == tc.forgot {
+				t.Fatalf("wider %t (%v), suspecting %v after %q", wider, err, c.beside, b.runs)
+			}
+		})
 	}
 }
 

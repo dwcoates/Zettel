@@ -48,7 +48,7 @@ const (
 	jams
 	// throngs ends the process where as many tests run as the binary's throng.
 	throngs
-	// drags is jams, unless it has as long as the merge gate gives it.
+	// drags is jams, working on, unless it has togetherBound.
 	drags
 )
 
@@ -69,6 +69,8 @@ type binary struct {
 	// of several tests, "" for none.
 	refused string
 	throng  int
+	// still says what drags uses no CPU.
+	still bool
 	// spared is which of a test's runs under a fault ("1 TestA") it passes, the
 	// first being 1, and asked how many it had.
 	spared, asked map[string]int
@@ -146,8 +148,11 @@ func (b *binary) Run(_ context.Context, faults []int, names []string, timeout ti
 			}
 		}
 		if d == drags {
-			if d = 0; timeout < gateBound {
+			if d = 0; timeout < togetherBound {
 				d = jams
+				if !b.still {
+					e.CPU = timeout
+				}
 			}
 		}
 		if d == jams {
@@ -220,6 +225,38 @@ func bench(t *testing.T, b *binary, faults int, cost time.Duration, names ...str
 		p.Tests = append(p.Tests, c)
 	}
 	return m, p, NewMatrix(p, m.Faults, nil)
+}
+
+// WHAT A FAULT DOES BUT SLOW A PROCESS IS REMEMBERED, of a process of its own.
+func TestProcessNotesWhatIsNotSlowness(t *testing.T) {
+	for name, tc := range map[string]struct {
+		do    behavior
+		still bool
+		ids   []int
+		slows bool
+	}{
+		"they pass":                     {0, false, []int{1}, true},
+		"one fails":                     {fails, false, []int{1}, false},
+		"it ends too soon, as passed":   {vanishes, false, []int{1}, false},
+		"it works on":                   {drags, false, []int{1}, true},
+		"it stands still":               {drags, true, []int{1}, false},
+		"it never ends after its tests": {lingers, false, []int{1}, false},
+		"one fails beside other faults": {fails, false, []int{1, 2}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			// Arrange
+			b := &binary{does: map[string]map[string]behavior{"1": {"TestB": tc.do}}, still: tc.still}
+			m, p, _ := bench(t, b, 2, time.Millisecond, "TestA", "TestB")
+
+			// Act
+			_, err := m.process(context.Background(), p, tc.ids, []int{0, 1}, 1, 0)
+
+			// Assert
+			if err != nil || m.onlySlows(1) != tc.slows || !m.onlySlows(2) {
+				t.Fatalf("only slows %t (%v), want %t", m.onlySlows(1), err, tc.slows)
+			}
+		})
+	}
 }
 
 func TestTry(t *testing.T) {

@@ -336,13 +336,31 @@ func (c *choice) proveRows(ctx context.Context, a Tables, all []*table) error {
 }
 
 // dropFallen voids each proof by several tests that no longer stands, and keeps
-// what may catch its fault, every row included.
-func (c *choice) dropFallen(all []*table) {
+// what may catch its fault, every row included: those of the proof, and where
+// all the tests it changes fall together, all of them.
+func (c *choice) dropFallen(ctx context.Context, all []*table) error {
+	var fallen []*FaultResult
 	for i := range c.x.Faults {
-		f := &c.x.Faults[i]
-		if f.Proof == nil || f.Proof.Test != several || c.stands(f) {
-			continue
+		if f := &c.x.Faults[i]; f.Proof != nil && f.Proof.Test == several && !c.stands(f) {
+			fallen = append(fallen, f)
 		}
+	}
+	if err := c.m.Each(ctx, len(fallen), c.p.Name+": all the tests together, under the faults whose proof fell", func(ctx context.Context, n int) error {
+		kept, gone, _ := c.changed(fallen[n])
+		tests := slices.Concat(kept, gone)
+		if c.isUnsure(fallen[n].ID, tests) {
+			c.mayFail(fallen[n].ID, tests)
+			return nil
+		}
+		e, err := c.m.inOne(ctx, c.p, fallen[n].ID, tests, 0)
+		if err == nil && e.fell() {
+			c.mayFail(fallen[n].ID, tests)
+		}
+		return err
+	}); err != nil {
+		return err
+	}
+	for _, f := range fallen {
 		c.drop(f)
 		c.keepSuspects(f)
 		for _, t := range all {
@@ -351,6 +369,7 @@ func (c *choice) dropFallen(all []*table) {
 			}
 		}
 	}
+	return nil
 }
 
 // proveShared proves again each fault only several tests catch together, by
@@ -365,7 +384,9 @@ func (c *choice) dropFallen(all []*table) {
 func (c *choice) proveShared(ctx context.Context, a, without Tables, built map[int]bool, all []*table) error {
 	proved := map[int]string{} // by fault, the narrowed tests it was proved with
 	for {
-		c.dropFallen(all)
+		if err := c.dropFallen(ctx, all); err != nil {
+			return err
+		}
 		gone, narrowed := map[string][]string{}, map[int]*table{}
 		for _, t := range all {
 			if t.narrowed() {
