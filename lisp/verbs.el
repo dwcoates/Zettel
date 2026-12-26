@@ -2503,8 +2503,10 @@ PRESSED AGAIN, with no turn in flight, it rolls the latest prompt back:
 at once, the prompt landing in the composer, when nothing has answered it
 in the feed yet; otherwise it lists the prompts a rollback can reach,
 newest first with the time since each was sent and the context size
-before it, and rolls back to the one picked after confirming.  With no
-prompt to roll back it says there is nothing to interrupt.
+before it, and rolls back to the one picked.  Either asks first only when
+background shells, agents or monitors are running, since a rollback stops
+them; a first press never stops them.  With no prompt to roll back it says
+there is nothing to interrupt.
 
 With no turn in flight while the workspace's own sync merge is queued, it
 rolls nothing back: it asks about the merge instead, in the pinned merge

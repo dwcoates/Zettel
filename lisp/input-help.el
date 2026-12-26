@@ -78,7 +78,7 @@
                 (zettel-workspace-rollback-keep-files "Roll back to before the selected prompt, keeping files.")
                 (zettel-workspace-input-selection-escape "Clear the feed selection."))
      :features ("With no prompt selected, a rollback cancels the latest prompt."
-                "A rollback acts at once, with no question, and keeps files."))
+                "A rollback acts at once and keeps files. It asks first only when it would stop background processes."))
     (:id history
      :group "Composer"
      :title "Prompt history"
