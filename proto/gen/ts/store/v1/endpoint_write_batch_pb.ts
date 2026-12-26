@@ -7,6 +7,8 @@
 
 import type { GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
+import type { AgentActivityId } from "../../conversation/v1/agent_activity_pb";
+import { file_conversation_v1_agent_activity } from "../../conversation/v1/agent_activity_pb";
 import type { OpenAgentSessionRequest, OpenAgentSessionResponse } from "./endpoint_open_agent_session_pb";
 import { file_store_v1_endpoint_open_agent_session } from "./endpoint_open_agent_session_pb";
 import type { EntryBatch } from "./store_pb";
@@ -17,7 +19,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file store/v1/endpoint_write_batch.proto.
  */
 export const file_store_v1_endpoint_write_batch: GenFile = /*@__PURE__*/
-  fileDesc("CiNzdG9yZS92MS9lbmRwb2ludF93cml0ZV9iYXRjaC5wcm90bxIIc3RvcmUudjEirQIKEVdyaXRlQmF0Y2hSZXF1ZXN0EhAKCHByb2R1Y2VyGAEgASgJEiMKBWJhdGNoGAIgASgLMhQuc3RvcmUudjEuRW50cnlCYXRjaBIqCgZzaGFwZXMYAyADKAsyGi5zdG9yZS52MS5TaGFwZU9ic2VydmF0aW9uEikKC3dyaXRlX2NsYXNzGAQgASgLMhQuc3RvcmUudjEuV3JpdGVDbGFzcxIwCgx3cml0ZXJfYmF0Y2gYBSABKAsyFS5zdG9yZS52MS5Xcml0ZXJCYXRjaEgAiAEBEjkKCXRoZW5fb3BlbhgGIAEoCzIhLnN0b3JlLnYxLk9wZW5BZ2VudFNlc3Npb25SZXF1ZXN0SAGIAQFCDwoNX3dyaXRlcl9iYXRjaEIMCgpfdGhlbl9vcGVuIjAKC1dyaXRlckJhdGNoEhEKCXdyaXRlcl9pZBgBIAEoCRIOCgZudW1iZXIYAiABKAQifQoKV3JpdGVDbGFzcxI2CgtpbnRlcmFjdGl2ZRgBIAEoCzIfLnN0b3JlLnYxLldyaXRlQ2xhc3NJbnRlcmFjdGl2ZUgAEigKBGJ1bGsYAiABKAsyGC5zdG9yZS52MS5Xcml0ZUNsYXNzQnVsa0gAQg0KC3dyaXRlX2NsYXNzIhcKFVdyaXRlQ2xhc3NJbnRlcmFjdGl2ZSIQCg5Xcml0ZUNsYXNzQnVsayJzChBTaGFwZU9ic2VydmF0aW9uEhIKCnNoYXBlX2hhc2gYASABKAkSDAoEa2luZBgCIAEoCRIVCg1rZXlfc3RydWN0dXJlGAMgASgJEhUKDWZpcnN0X2V4YW1wbGUYBCABKAwSDwoHc2Vlbl9tcxgFIAEoAyJ+ChJXcml0ZUJhdGNoUmVzcG9uc2USLgoHc3VjY2VzcxgBIAEoCzIbLnN0b3JlLnYxLldyaXRlQmF0Y2hTdWNjZXNzSAASLgoHZmFpbHVyZRgCIAEoCzIbLnN0b3JlLnYxLldyaXRlQmF0Y2hGYWlsdXJlSABCCAoGcmVzdWx0Ir8BChFXcml0ZUJhdGNoU3VjY2VzcxIxCgdza2lwcGVkGAEgAygLMiAuc3RvcmUudjEuV3JpdGVCYXRjaFNraXBwZWRFbnRyeRIzCgh1bnBsYWNlZBgCIAMoCzIhLnN0b3JlLnYxLldyaXRlQmF0Y2hVbnBsYWNlZEVudHJ5EjcKBm9wZW5lZBgDIAEoCzIiLnN0b3JlLnYxLk9wZW5BZ2VudFNlc3Npb25SZXNwb25zZUgAiAEBQgkKB19vcGVuZWQiPQoXV3JpdGVCYXRjaFVucGxhY2VkRW50cnkSEgoKdXBzZXJ0X2tleRgBIAEoCRIOCgZkZXRhaWwYAiABKAkiUAoWV3JpdGVCYXRjaFNraXBwZWRFbnRyeRISCgp1cHNlcnRfa2V5GAEgASgJEhEKCWZyb21fYm9vaxgCIAEoCRIPCgd0b19ib29rGAMgASgJIqkBChFXcml0ZUJhdGNoRmFpbHVyZRIOCgZkZXRhaWwYASABKAkSPQoPaW52YWxpZF9yZXF1ZXN0GAIgASgLMiIuc3RvcmUudjEuV3JpdGVCYXRjaEludmFsaWRSZXF1ZXN0SAASPQoPc3RvcmFnZV9mYWlsdXJlGAMgASgLMiIuc3RvcmUudjEuV3JpdGVCYXRjaFN0b3JhZ2VGYWlsdXJlSABCBgoEa2luZCIpChhXcml0ZUJhdGNoSW52YWxpZFJlcXVlc3QSDQoFZmllbGQYASABKAkiGgoYV3JpdGVCYXRjaFN0b3JhZ2VGYWlsdXJlQh9aHXpldHRlbC9wcm90by9zdG9yZS92MTtzdG9yZXYxYgZwcm90bzM", [file_store_v1_endpoint_open_agent_session, file_store_v1_store]);
+  fileDesc("CiNzdG9yZS92MS9lbmRwb2ludF93cml0ZV9iYXRjaC5wcm90bxIIc3RvcmUudjEirQIKEVdyaXRlQmF0Y2hSZXF1ZXN0EhAKCHByb2R1Y2VyGAEgASgJEiMKBWJhdGNoGAIgASgLMhQuc3RvcmUudjEuRW50cnlCYXRjaBIqCgZzaGFwZXMYAyADKAsyGi5zdG9yZS52MS5TaGFwZU9ic2VydmF0aW9uEikKC3dyaXRlX2NsYXNzGAQgASgLMhQuc3RvcmUudjEuV3JpdGVDbGFzcxIwCgx3cml0ZXJfYmF0Y2gYBSABKAsyFS5zdG9yZS52MS5Xcml0ZXJCYXRjaEgAiAEBEjkKCXRoZW5fb3BlbhgGIAEoCzIhLnN0b3JlLnYxLk9wZW5BZ2VudFNlc3Npb25SZXF1ZXN0SAGIAQFCDwoNX3dyaXRlcl9iYXRjaEIMCgpfdGhlbl9vcGVuIjAKC1dyaXRlckJhdGNoEhEKCXdyaXRlcl9pZBgBIAEoCRIOCgZudW1iZXIYAiABKAQifQoKV3JpdGVDbGFzcxI2CgtpbnRlcmFjdGl2ZRgBIAEoCzIfLnN0b3JlLnYxLldyaXRlQ2xhc3NJbnRlcmFjdGl2ZUgAEigKBGJ1bGsYAiABKAsyGC5zdG9yZS52MS5Xcml0ZUNsYXNzQnVsa0gAQg0KC3dyaXRlX2NsYXNzIhcKFVdyaXRlQ2xhc3NJbnRlcmFjdGl2ZSIQCg5Xcml0ZUNsYXNzQnVsayJzChBTaGFwZU9ic2VydmF0aW9uEhIKCnNoYXBlX2hhc2gYASABKAkSDAoEa2luZBgCIAEoCRIVCg1rZXlfc3RydWN0dXJlGAMgASgJEhUKDWZpcnN0X2V4YW1wbGUYBCABKAwSDwoHc2Vlbl9tcxgFIAEoAyJ+ChJXcml0ZUJhdGNoUmVzcG9uc2USLgoHc3VjY2VzcxgBIAEoCzIbLnN0b3JlLnYxLldyaXRlQmF0Y2hTdWNjZXNzSAASLgoHZmFpbHVyZRgCIAEoCzIbLnN0b3JlLnYxLldyaXRlQmF0Y2hGYWlsdXJlSABCCAoGcmVzdWx0IvkBChFXcml0ZUJhdGNoU3VjY2VzcxIxCgdza2lwcGVkGAEgAygLMiAuc3RvcmUudjEuV3JpdGVCYXRjaFNraXBwZWRFbnRyeRIzCgh1bnBsYWNlZBgCIAMoCzIhLnN0b3JlLnYxLldyaXRlQmF0Y2hVbnBsYWNlZEVudHJ5EjcKBm9wZW5lZBgDIAEoCzIiLnN0b3JlLnYxLk9wZW5BZ2VudFNlc3Npb25SZXNwb25zZUgAiAEBEjgKCW1pc3BsYWNlZBgEIAMoCzIlLnN0b3JlLnYxLldyaXRlQmF0Y2hNaXNwbGFjZWRGcmFnbWVudEIJCgdfb3BlbmVkImEKG1dyaXRlQmF0Y2hNaXNwbGFjZWRGcmFnbWVudBIyCghhY3Rpdml0eRgBIAEoCzIgLmNvbnZlcnNhdGlvbi52MS5BZ2VudEFjdGl2aXR5SWQSDgoGZGV0YWlsGAIgASgJIj0KF1dyaXRlQmF0Y2hVbnBsYWNlZEVudHJ5EhIKCnVwc2VydF9rZXkYASABKAkSDgoGZGV0YWlsGAIgASgJIlAKFldyaXRlQmF0Y2hTa2lwcGVkRW50cnkSEgoKdXBzZXJ0X2tleRgBIAEoCRIRCglmcm9tX2Jvb2sYAiABKAkSDwoHdG9fYm9vaxgDIAEoCSKpAQoRV3JpdGVCYXRjaEZhaWx1cmUSDgoGZGV0YWlsGAEgASgJEj0KD2ludmFsaWRfcmVxdWVzdBgCIAEoCzIiLnN0b3JlLnYxLldyaXRlQmF0Y2hJbnZhbGlkUmVxdWVzdEgAEj0KD3N0b3JhZ2VfZmFpbHVyZRgDIAEoCzIiLnN0b3JlLnYxLldyaXRlQmF0Y2hTdG9yYWdlRmFpbHVyZUgAQgYKBGtpbmQiKQoYV3JpdGVCYXRjaEludmFsaWRSZXF1ZXN0Eg0KBWZpZWxkGAEgASgJIhoKGFdyaXRlQmF0Y2hTdG9yYWdlRmFpbHVyZUIfWh16ZXR0ZWwvcHJvdG8vc3RvcmUvdjE7c3RvcmV2MWIGcHJvdG8z", [file_conversation_v1_agent_activity, file_store_v1_endpoint_open_agent_session, file_store_v1_store]);
 
 /**
  * One producer's write. The rpc is the envelope: no separate carrier message
@@ -340,9 +342,23 @@ export const WriteBatchResponseSchema: GenMessage<WriteBatchResponse> = /*@__PUR
   messageDesc(file_store_v1_endpoint_write_batch, 6);
 
 /**
- * The batch is DURABLE — records and cursor advance committed (as one
- * transaction for an interactive write; as bounded transactions with the
- * cursor advance in the last for a bulk one, see WriteClassBulk). A replayed batch whose write_ids all landed before is this
+ * EVERY ENTRY BUT A PLACED FRAGMENT IS DURABLE — records and cursor advance
+ * committed (as one transaction for an interactive write; as bounded
+ * transactions with the cursor advance in the last for a bulk one, see
+ * WriteClassBulk).
+ *
+ * A FRAGMENT THAT SAYS WHERE IT BEGINS IS DELIVERED, NOT STORED: a response's
+ * or a thinking block's text with `begins_at_byte` set. The store adds it to
+ * the block's text, which it holds in memory, and hands it to the watchers of
+ * its book, in the batch's order. It writes that text into the block's row, as
+ * the row's start, once the block has been open for a while, at intervals
+ * after, and before a planned exit. So a crash of the store loses at most the
+ * text since the last of those writes, and `misplaced` is how the producer
+ * learns of it. A withheld block's update is delivered and kept nowhere,
+ * because the next one replaces it. A fragment stating no position is stored
+ * as every other entry is.
+ *
+ * A replayed batch whose write_ids all landed before is this
  * same arm: absorption is success, and the producer can retire the batch
  * from its retry buffer either way. A batch its writer numbered is given the
  * answer WriterBatch states.
@@ -388,6 +404,21 @@ export type WriteBatchSuccess = Message<"store.v1.WriteBatchSuccess"> & {
    * @generated from field: optional store.v1.OpenAgentSessionResponse opened = 3;
    */
   opened?: OpenAgentSessionResponse | undefined;
+
+  /**
+   * Blocks whose fragment the store could not place, each named once: it begins
+   * somewhere other than the end of the text the store holds, and is not
+   * already covered by it. The fragment was neither kept nor delivered.
+   *
+   * THE PRODUCER ANSWERS EACH WITH A START CARRYING ALL THE BLOCK'S TEXT, which
+   * the store then holds and delivers, so no reader keeps a gap. A block the
+   * producer has already closed needs nothing: its terminal carries the whole
+   * text. It follows a crash of the store, or a write that was dropped; empty
+   * on the ordinary path.
+   *
+   * @generated from field: repeated store.v1.WriteBatchMisplacedFragment misplaced = 4;
+   */
+  misplaced: WriteBatchMisplacedFragment[];
 };
 
 /**
@@ -396,6 +427,36 @@ export type WriteBatchSuccess = Message<"store.v1.WriteBatchSuccess"> & {
  */
 export const WriteBatchSuccessSchema: GenMessage<WriteBatchSuccess> = /*@__PURE__*/
   messageDesc(file_store_v1_endpoint_write_batch, 7);
+
+/**
+ * One block whose fragment does not follow the text the store holds
+ * (WriteBatchSuccess.misplaced).
+ *
+ * @generated from message store.v1.WriteBatchMisplacedFragment
+ */
+export type WriteBatchMisplacedFragment = Message<"store.v1.WriteBatchMisplacedFragment"> & {
+  /**
+   * The block, as its frames name it.
+   *
+   * @generated from field: conversation.v1.AgentActivityId activity = 1;
+   */
+  activity?: AgentActivityId | undefined;
+
+  /**
+   * The store's account of the two positions, for a human and for logs; never
+   * switched on.
+   *
+   * @generated from field: string detail = 2;
+   */
+  detail: string;
+};
+
+/**
+ * Describes the message store.v1.WriteBatchMisplacedFragment.
+ * Use `create(WriteBatchMisplacedFragmentSchema)` to create a new message.
+ */
+export const WriteBatchMisplacedFragmentSchema: GenMessage<WriteBatchMisplacedFragment> = /*@__PURE__*/
+  messageDesc(file_store_v1_endpoint_write_batch, 8);
 
 /**
  * One entry the store could not place (WriteBatchSuccess.unplaced): what the
@@ -424,7 +485,7 @@ export type WriteBatchUnplacedEntry = Message<"store.v1.WriteBatchUnplacedEntry"
  * Use `create(WriteBatchUnplacedEntrySchema)` to create a new message.
  */
 export const WriteBatchUnplacedEntrySchema: GenMessage<WriteBatchUnplacedEntry> = /*@__PURE__*/
-  messageDesc(file_store_v1_endpoint_write_batch, 8);
+  messageDesc(file_store_v1_endpoint_write_batch, 9);
 
 /**
  * One entry the store skipped as a legacy book-conflict (WriteBatchSuccess.
@@ -461,7 +522,7 @@ export type WriteBatchSkippedEntry = Message<"store.v1.WriteBatchSkippedEntry"> 
  * Use `create(WriteBatchSkippedEntrySchema)` to create a new message.
  */
 export const WriteBatchSkippedEntrySchema: GenMessage<WriteBatchSkippedEntry> = /*@__PURE__*/
-  messageDesc(file_store_v1_endpoint_write_batch, 9);
+  messageDesc(file_store_v1_endpoint_write_batch, 10);
 
 /**
  * Nothing was committed: the transaction failed whole, so the producer
@@ -514,7 +575,7 @@ export type WriteBatchFailure = Message<"store.v1.WriteBatchFailure"> & {
  * Use `create(WriteBatchFailureSchema)` to create a new message.
  */
 export const WriteBatchFailureSchema: GenMessage<WriteBatchFailure> = /*@__PURE__*/
-  messageDesc(file_store_v1_endpoint_write_batch, 10);
+  messageDesc(file_store_v1_endpoint_write_batch, 11);
 
 /**
  * The request was malformed or violated the validation invariant.
@@ -536,7 +597,7 @@ export type WriteBatchInvalidRequest = Message<"store.v1.WriteBatchInvalidReques
  * Use `create(WriteBatchInvalidRequestSchema)` to create a new message.
  */
 export const WriteBatchInvalidRequestSchema: GenMessage<WriteBatchInvalidRequest> = /*@__PURE__*/
-  messageDesc(file_store_v1_endpoint_write_batch, 11);
+  messageDesc(file_store_v1_endpoint_write_batch, 12);
 
 /**
  * The database failed; `detail` carries the driver's text.
@@ -551,5 +612,5 @@ export type WriteBatchStorageFailure = Message<"store.v1.WriteBatchStorageFailur
  * Use `create(WriteBatchStorageFailureSchema)` to create a new message.
  */
 export const WriteBatchStorageFailureSchema: GenMessage<WriteBatchStorageFailure> = /*@__PURE__*/
-  messageDesc(file_store_v1_endpoint_write_batch, 12);
+  messageDesc(file_store_v1_endpoint_write_batch, 13);
 

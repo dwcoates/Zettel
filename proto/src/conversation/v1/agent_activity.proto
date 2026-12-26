@@ -1121,12 +1121,13 @@ message AgentTaskId {
 // to the user. Drawn as a disclosure that sits open while it runs and collapses
 // once it settles.
 message AgentThinking {
-  // Where the reasoning stands. Expect exactly one start, then any number of
-  // updates, then exactly one terminal arm.
+  // Where the reasoning stands. Expect a start, then any number of updates,
+  // then exactly one terminal arm. A start may be served again at any time
+  // before the terminal, carrying the text that has arrived by then.
   oneof result {
-    // This stream is now carrying this reasoning: the block has opened and
-    // nothing has arrived in it yet. A consumer opens the disclosure with its
-    // live indicator and no text.
+    // This stream is now carrying this reasoning. A consumer opens the
+    // disclosure with its live indicator and the text the start carries, if it
+    // carries any.
     AgentThinkingStart start = 1;
     // Still reasoning. A consumer shows a live indicator and, if there is text,
     // the reasoning so far.
@@ -1138,11 +1139,14 @@ message AgentThinking {
   }
 }
 
-// A reasoning block this stream has begun carrying, with nothing in it yet.
-//
-// EMPTY ON PURPOSE, for the same reason the prose start is. No start instant
-// rides here: nothing draws a clock against reasoning.
-message AgentThinkingStart {}
+// A reasoning block this stream carries, with the text that has arrived in it.
+// Read exactly as AgentResponseStart is. No start instant rides here: nothing
+// draws a clock against reasoning.
+message AgentThinkingStart {
+  // The block's reasoning text from its beginning to now. UNSET when no text
+  // has arrived, which is all a withheld block ever says.
+  optional string text_so_far = 1;
+}
 
 // Reasoning is arriving. The consumer draws a live indicator; whether it can
 // draw any TEXT depends on the arm.
@@ -1178,12 +1182,14 @@ message AgentThinkingTokenEstimate {
   uint64 estimated_tokens_delta = 2;
 }
 
-// One fragment of reasoning text, on the same terms as the prose update: the
-// producer accumulates nothing, the consumer concatenates, and the terminal
-// frame carries the whole text regardless.
+// One fragment of reasoning text, placed and recovered exactly as
+// AgentResponseUpdate is.
 message AgentThinkingTextDelta {
   // The text added since the previous frame; may split a word or line.
   string new_text = 1;
+  // Where the fragment begins: the length in UTF-8 BYTES of the block's text
+  // before it. UNSET from a producer that does not state positions.
+  optional uint64 begins_at_byte = 2;
 }
 
 // Reasoning finished; the disclosure collapses.
@@ -1225,12 +1231,14 @@ message AgentThinkingWithheld {}
 // cannot know while writing one, since it depends on nothing further arriving;
 // the turn's own conclusion names it.
 message AgentResponse {
-  // Where this block of prose stands. Expect exactly one start, then any number
-  // of updates, then exactly one terminal arm.
+  // Where this block of prose stands. Expect a start, then any number of
+  // updates, then exactly one terminal arm. A start may be served again at any
+  // time before the terminal, carrying the prose that has arrived by then.
   oneof result {
-    // This stream is now carrying this block: it has opened and no prose has
-    // arrived yet. A consumer draws the empty bubble, which is what makes the
-    // agent visibly begin answering before the first token lands.
+    // This stream is now carrying this block. A consumer draws the bubble with
+    // the prose the start carries. A start that carries none draws the empty
+    // bubble, which is what makes the agent visibly begin answering before the
+    // first token lands.
     AgentResponseStart start = 4;
     // Prose is still arriving; the bubble is visibly building.
     AgentResponseUpdate update = 1;
@@ -1244,23 +1252,37 @@ message AgentResponse {
   }
 }
 
-// A prose block this stream has begun carrying, with nothing in it yet.
+// A prose block this stream carries, with the prose that has arrived in it.
 //
-// EMPTY ON PURPOSE: the update arm carries only what ARRIVED, so an
-// opened-but-silent block would otherwise be an update carrying an empty
-// fragment — a sentinel standing in for a state. The arm states it instead.
-message AgentResponseStart {}
+// IT IS WHERE AN OPEN BLOCK STANDS, so it can be served at any time: to a
+// reader that opens the book in the middle of the block, and to every reader
+// when the store goes on with a block it had let go of. A reader holding less of the
+// block takes this text. A reader holding as much or more keeps its own, since
+// both are beginnings of one text and a start never shortens it. A start
+// served after the terminal arm says nothing: the block is over.
+message AgentResponseStart {
+  // The block's markdown from its beginning to now. UNSET when no prose has
+  // arrived: the block has opened and is silent.
+  optional string markdown_so_far = 1;
+}
 
 // Prose is arriving; the bubble is visibly building.
 //
 // A FRAGMENT, NEVER THE WHOLE TEXT. The producer forwards each fragment as
-// the vendor emits it and accumulates nothing; concatenation, coalescing and
-// pacing are the consumer's. A fragment lost in transit is not detected here
-// and is not recovered here: the terminal frame carries the whole text, so the
-// settled bubble is always right.
+// the vendor emits it; concatenation, coalescing and pacing are the
+// consumer's.
+//
+// A FRAGMENT IS PLACED BY WHERE IT BEGINS. One that begins where the reader's
+// text ends is added to it. One whose text the reader already holds changes
+// nothing. One that begins past the end says fragments are missing between,
+// which a store that places fragments never lets happen: the reader does not
+// add it, and its text stands until the block's next start or its terminal
+// frame. The terminal frame carries the whole text regardless, so the settled
+// bubble is always right.
 message AgentResponseUpdate {
   // The markdown added since the previous frame. May begin or end mid-word,
-  // mid-line or mid-construct: a fragment has no structure of its own.
+  // mid-line or mid-construct: a fragment has no structure of its own. It
+  // never splits a character.
   string new_markdown = 1;
   // SET ON ONE FRAGMENT OF A PROMPT'S TURN: the first response text the vendor
   // sent for it. The value is when the producer received that text, in the
@@ -1274,6 +1296,12 @@ message AgentResponseUpdate {
   // nothing about the prose, and a consumer that ignores it draws the same
   // bubble.
   optional int64 first_text_received_at_unix_ms = 2;
+
+  // Where the fragment begins: the length of the block's markdown before it,
+  // in UTF-8 BYTES, never in characters or UTF-16 units. UNSET from a producer
+  // that does not state positions; the reader then adds the fragment to the end
+  // of what it holds.
+  optional uint64 begins_at_byte = 3;
 }
 
 // The block finished; the bubble stops building.

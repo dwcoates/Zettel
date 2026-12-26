@@ -103,8 +103,8 @@ Every return to the pointer is recorded at INFO, naming what may be missed.
 
 `agent-shim/claude/shim/AGENTS.md`, "A cut tail is resumed by its write mark".
 
-Whoever adds frames that are NO WRITE to the watch (a live fragment) states on
-them the mark the watch has already come through: the reader takes any unmarked
+A frame that is NO WRITE (a streamed fragment, an open block's start said again)
+states the mark the watch has already come through: the reader takes any unmarked
 frame after a resume for the start of the replay, and holds a conclusion until a
 marked frame ends it.
 

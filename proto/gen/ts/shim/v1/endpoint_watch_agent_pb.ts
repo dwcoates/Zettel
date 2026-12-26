@@ -20,7 +20,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file shim/v1/endpoint_watch_agent.proto.
  */
 export const file_shim_v1_endpoint_watch_agent: GenFile = /*@__PURE__*/
-  fileDesc("CiJzaGltL3YxL2VuZHBvaW50X3dhdGNoX2FnZW50LnByb3RvEgdzaGltLnYxIrgCChFXYXRjaEFnZW50UmVxdWVzdBItCgZ0YXJnZXQYASABKAsyGC5jb252ZXJzYXRpb24udjEuQWdlbnRJZEgBiAEBEjgKDWtub3duX3Rocm91Z2gYAyABKAsyHy5jb252ZXJzYXRpb24udjEuSGlzdG9yeVBvaW50ZXJIABIwCgl0YWlsX29ubHkYBCABKAsyGy5zaGltLnYxLldhdGNoQWdlbnRUYWlsT25seUgAEhAKCGV4cGVjdGVkGAUgASgIEj0KDXVwZGF0ZWRfc2luY2UYBiABKAsyIS5jb252ZXJzYXRpb24udjEuSGlzdG9yeVdyaXRlTWFya0gCiAEBQgkKB29wZW5pbmdCCQoHX3RhcmdldEIQCg5fdXBkYXRlZF9zaW5jZUoECAIQA1IJcGFnZV9zaXplIu0CChJXYXRjaEFnZW50UmVzcG9uc2USLAoEcGFnZRgBIAEoCzIcLmNvbnZlcnNhdGlvbi52MS5IaXN0b3J5UGFnZUgAEjAKBWVudHJ5GAIgASgLMh8uY29udmVyc2F0aW9uLnYxLkhpc3RvcnlFbnRyeUF0SAASMgoHcmV0aXJlZBgDIAEoCzIfLmNvbnZlcnNhdGlvbi52MS5IaXN0b3J5RW50cnlBdEgAEjMKCHJlc3RhdGVkGAQgASgLMh8uY29udmVyc2F0aW9uLnYxLkhpc3RvcnlFbnRyeUF0SAASMAoJY2F1Z2h0X3VwGAYgASgLMhsuc2hpbS52MS5XYXRjaEFnZW50Q2F1Z2h0VXBIABI/Cg93cml0dGVuX3Rocm91Z2gYBSABKAsyIS5jb252ZXJzYXRpb24udjEuSGlzdG9yeVdyaXRlTWFya0gBiAEBQgcKBWZyYW1lQhIKEF93cml0dGVuX3Rocm91Z2giFAoSV2F0Y2hBZ2VudFRhaWxPbmx5IhQKEldhdGNoQWdlbnRDYXVnaHRVcEIdWht6ZXR0ZWwvcHJvdG8vc2hpbS92MTtzaGltdjFiBnByb3RvMw", [file_conversation_v1_agent_activity, file_conversation_v1_history]);
+  fileDesc("CiJzaGltL3YxL2VuZHBvaW50X3dhdGNoX2FnZW50LnByb3RvEgdzaGltLnYxItICChFXYXRjaEFnZW50UmVxdWVzdBItCgZ0YXJnZXQYASABKAsyGC5jb252ZXJzYXRpb24udjEuQWdlbnRJZEgBiAEBEjgKDWtub3duX3Rocm91Z2gYAyABKAsyHy5jb252ZXJzYXRpb24udjEuSGlzdG9yeVBvaW50ZXJIABIwCgl0YWlsX29ubHkYBCABKAsyGy5zaGltLnYxLldhdGNoQWdlbnRUYWlsT25seUgAEhAKCGV4cGVjdGVkGAUgASgIEj0KDXVwZGF0ZWRfc2luY2UYBiABKAsyIS5jb252ZXJzYXRpb24udjEuSGlzdG9yeVdyaXRlTWFya0gCiAEBEhgKEHBsYWNlc19mcmFnbWVudHMYByABKAhCCQoHb3BlbmluZ0IJCgdfdGFyZ2V0QhAKDl91cGRhdGVkX3NpbmNlSgQIAhADUglwYWdlX3NpemUi7QIKEldhdGNoQWdlbnRSZXNwb25zZRIsCgRwYWdlGAEgASgLMhwuY29udmVyc2F0aW9uLnYxLkhpc3RvcnlQYWdlSAASMAoFZW50cnkYAiABKAsyHy5jb252ZXJzYXRpb24udjEuSGlzdG9yeUVudHJ5QXRIABIyCgdyZXRpcmVkGAMgASgLMh8uY29udmVyc2F0aW9uLnYxLkhpc3RvcnlFbnRyeUF0SAASMwoIcmVzdGF0ZWQYBCABKAsyHy5jb252ZXJzYXRpb24udjEuSGlzdG9yeUVudHJ5QXRIABIwCgljYXVnaHRfdXAYBiABKAsyGy5zaGltLnYxLldhdGNoQWdlbnRDYXVnaHRVcEgAEj8KD3dyaXR0ZW5fdGhyb3VnaBgFIAEoCzIhLmNvbnZlcnNhdGlvbi52MS5IaXN0b3J5V3JpdGVNYXJrSAGIAQFCBwoFZnJhbWVCEgoQX3dyaXR0ZW5fdGhyb3VnaCIUChJXYXRjaEFnZW50VGFpbE9ubHkiFAoSV2F0Y2hBZ2VudENhdWdodFVwQh1aG3pldHRlbC9wcm90by9zaGltL3YxO3NoaW12MWIGcHJvdG8z", [file_conversation_v1_agent_activity, file_conversation_v1_history]);
 
 /**
  * Follow one agent.
@@ -96,6 +96,21 @@ export type WatchAgentRequest = Message<"shim.v1.WatchAgentRequest"> & {
    * @generated from field: optional conversation.v1.HistoryWriteMark updated_since = 6;
    */
   updatedSince?: HistoryWriteMark | undefined;
+
+  /**
+   * THE CALLER READS THE TEXT OF A START AND PLACES A FRAGMENT WHERE IT SAYS IT
+   * BEGINS (AgentResponseStart, AgentResponseUpdate and their thinking twins).
+   * While the last watch opened on this shim states it, the shim states where
+   * the fragments of each block that opens begin, and the record then says such
+   * a block's start again with its text.
+   *
+   * UNSET = a caller older than the field. It takes every start for an empty
+   * one and clears what it has drawn, so its blocks are streamed as they were
+   * before positions.
+   *
+   * @generated from field: bool places_fragments = 7;
+   */
+  placesFragments: boolean;
 };
 
 /**
