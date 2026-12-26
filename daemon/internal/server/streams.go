@@ -570,7 +570,7 @@ func (s *server) serveHost(
 	// hydrates Emacs with it first.
 	chosen, ackChosen := s.deps.Selections.Topic().SubscribeStream(streamCtx)
 	// THE MENTION TARGETS are the names the composer completes: the very set
-	// this workspace's page links (mentionTargets), resolved from the roster
+	// this workspace's page links (mentionCandidates.targets), resolved from the roster
 	// topic, which replays the roster in force. The first set is sent at once,
 	// and a later one only while the workspace is selected (hostMentions).
 	rosters, ackRoster := s.deps.Sidebar.Topic().SubscribeStream(streamCtx)

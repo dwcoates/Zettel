@@ -955,6 +955,11 @@ type SidebarViews interface {
 	// registry order, with the last push, both under one lock, so no workspace
 	// is in both.
 	MergedRows() ([]*frontendv1.RosterRow, *frontendv1.RosterPush, bool)
+	// MergedMentions answers what a workspace mention needs of every merged
+	// workspace, nil before any registry: the roster's one set, shared by every
+	// reader, answered under no lock and with no row resolved. A push is
+	// published only after the set of its registry is in place.
+	MergedMentions() *sidebarapi.MergedMentions
 	// Topic is the one editor-global roster publication: each value a whole
 	// RosterPush, EVERY STREAM SET, and a stream unchanged since the value
 	// before carrying that value's own message, so a subscriber tells what

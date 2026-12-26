@@ -3283,6 +3283,11 @@ func (f *fakeSidebar) MergedRows() ([]*frontendv1.RosterRow, *frontendv1.RosterP
 	return f.merged, push, ok
 }
 
+// MergedMentions answers what a mention needs of the fake's merged rows.
+func (f *fakeSidebar) MergedMentions() *sidebarapi.MergedMentions {
+	return mergedMentionsOf(f.merged...)
+}
+
 // MergedPage records Q and answers it through page.
 func (f *fakeSidebar) MergedPage(q sidebarapi.MergedPageQuery) (sidebarapi.MergedPage, error) {
 	f.pages = append(f.pages, q)
