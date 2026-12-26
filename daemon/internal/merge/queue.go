@@ -1359,11 +1359,20 @@ func (o *orchestrator) redrawQueue(ctx context.Context, repo wsm.RepoKey) error 
 	if err != nil {
 		return err
 	}
+	mode, err := o.deps.DB.QueueBatchingOf(ctx, repo)
+	if err != nil {
+		return err
+	}
+	batches, err := o.placeBubbles(ctx, repo, mode, stored)
+	if err != nil {
+		return err
+	}
 	entries := inLine(stored)
 	view, err := o.viewQueue(ctx, repo, entries)
 	if err != nil {
 		return err
 	}
+	o.drawBatchHeads(ctx, mode, stored, batches, view.paused)
 	o.mu.Lock()
 	front := o.running[repo]
 	o.mu.Unlock()

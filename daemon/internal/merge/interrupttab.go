@@ -2,6 +2,7 @@ package merge
 
 import (
 	"context"
+	"maps"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
@@ -68,23 +69,19 @@ func (o *orchestrator) liveAgenticTab(requester ids.WorkspaceID, tab feedid.Ref)
 	if tab.WS != requester || tab.Feed.Merge == nil || tab.Row.Kind != feedid.KindMergeTab || !agenticTabs[tab.Row.ID] {
 		return "", false
 	}
-	lease := *tab.Feed.Merge
 	o.mu.Lock()
-	var ws ids.WorkspaceID
-	for candidate, ledger := range o.ledgerOf {
-		if ledger == lease {
-			ws = candidate
-			break
+	ledgers := maps.Clone(o.ledgerOf)
+	o.mu.Unlock()
+	named := feedid.Encode(tab).GetValue()
+	for ws, lease := range ledgers {
+		r, running := o.runFor(ws)
+		if !running {
+			continue
+		}
+		// THE ROW IS WHERE THE RUN DRAWS IT: its own bubble, or its batch's.
+		if at, live := r.liveAgentic(); live && feedid.Encode(o.tabHome(ws, lease, at)).GetValue() == named {
+			return ws, true
 		}
 	}
-	o.mu.Unlock()
-	if ws == "" || ws != requester {
-		return "", false
-	}
-	r, running := o.runFor(ws)
-	if !running {
-		return "", false
-	}
-	at, live := r.liveAgentic()
-	return ws, live && at.id == tab.Row.ID && at.sub == tab.Row.Sub
+	return "", false
 }

@@ -456,6 +456,7 @@ func (o *orchestrator) takeBackResume(ctx context.Context, repo wsm.RepoKey, ws 
 	o.mu.Unlock()
 	// THE MERGE IS HELD from here until its resume runs (holdRound).
 	o.holdRound(ctx, repo, ws, lease, true)
+	o.placeBubbleOf(ctx, repo, ws)
 	// THE SAME BUBBLE, AT ONCE: its head is redrawn live under the identity it
 	// always had, and the footer shows the step the merge stands on before the
 	// resumed run's first word.

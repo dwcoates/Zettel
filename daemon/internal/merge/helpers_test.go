@@ -234,7 +234,9 @@ type fakeDB struct {
 	// row that already said it had output when that output was stored.
 	// runOutputsInline stands for a file an older build can still read, where
 	// no output is stored apart from its row.
-	runOutputs       map[string]*frontendv1.FeedMergeTestsRunPaintedOutput
+	runOutputs map[string]*frontendv1.FeedMergeTestsRunPaintedOutput
+	// runOutputsOf is the workspace each was stored under.
+	runOutputsOf     map[string]ids.WorkspaceID
 	runOutputErr     error
 	runOutputsInline bool
 	runOutputsLate   []string
@@ -2647,8 +2649,10 @@ func (f *fakeDB) PutMergeTestsRunOutput(_ context.Context, ws ids.WorkspaceID, r
 	}
 	if f.runOutputs == nil {
 		f.runOutputs = map[string]*frontendv1.FeedMergeTestsRunPaintedOutput{}
+		f.runOutputsOf = map[string]ids.WorkspaceID{}
 	}
 	f.runOutputs[row] = output
+	f.runOutputsOf[row] = ws
 	return true, nil
 }
 
@@ -3946,6 +3950,8 @@ type fakeFeed struct {
 
 	rows      []synthesized
 	addresses []*wsm.OutputAddress
+	// addressed is the address standing for each workspace's output.
+	addressed map[ids.WorkspaceID]*wsm.OutputAddress
 	// onUpsert, when set, runs on every push before it is recorded, so a test
 	// can read the harness's state at the instant a row is published.
 	onUpsert func(row *frontendv1.FeedRow)
@@ -4030,9 +4036,13 @@ func (f *fakeFeed) record(ws ids.WorkspaceID, feed feedid.Feed, row *frontendv1.
 	}
 }
 
-func (f *fakeFeed) SetOutputAddress(_ ids.WorkspaceID, addr *wsm.OutputAddress) {
+func (f *fakeFeed) SetOutputAddress(ws ids.WorkspaceID, addr *wsm.OutputAddress) {
 	f.mu.Lock()
 	f.addresses = append(f.addresses, addr)
+	if f.addressed == nil {
+		f.addressed = map[ids.WorkspaceID]*wsm.OutputAddress{}
+	}
+	f.addressed[ws] = addr
 	f.mu.Unlock()
 }
 

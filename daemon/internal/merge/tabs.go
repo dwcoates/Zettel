@@ -335,6 +335,8 @@ type headArgs struct {
 	line      branchLine
 	startedMS int64
 	result    any
+	// batch is the batch's bubble this one opens, nil for its own.
+	batch *batchBubble
 }
 
 // publishHead publishes the bubble's head with RESULT, the arm in force, as
@@ -355,7 +357,20 @@ type headArgs struct {
 func (o *orchestrator) publishHead(ws ids.WorkspaceID, lease ids.LeaseID, line branchLine, startedMS int64, result any, cause headCause) {
 	o.heads.mu.Lock()
 	defer o.heads.mu.Unlock()
-	o.drawHead(ws, headArgs{lease: lease, line: line, startedMS: startedMS, result: result}, cause)
+	head := headArgs{lease: lease, line: line, startedMS: startedMS, result: result, batch: o.bubbleTabs.batchOf(lease)}
+	// A MERGE OF A BATCH READS AS ITS BATCH DOES, its clock and its stage, until it
+	// leaves the queue without its batch: its bubble is then its own again.
+	if failed, isError := result.(*frontendv1.FeedMergeError); isError && failed.GetAbandoned() != nil {
+		head.batch = nil
+	}
+	if head.batch != nil {
+		head.startedMS = head.batch.startedMS
+		if live, isLive := result.(liveHead); isLive {
+			live.stage = head.batch.stage()
+			head.result = live
+		}
+	}
+	o.drawHead(ws, head, cause)
 }
 
 // restateHead draws WS's merge head again as it was last drawn, so a change
@@ -402,6 +417,10 @@ func (o *orchestrator) drawHead(ws ids.WorkspaceID, head headArgs, cause headCau
 		delete(o.heads.live, head.lease)
 	}
 	row := headRow(ws, head.lease, head.line, o.headPullRequest(ws, head.line), head.startedMS, head.result)
+	if head.batch != nil {
+		row.GetActivity().GetMerge().GetHead().SharedBubble = head.batch.shared()
+		fields["shared_bubble"] = string(head.batch.ledger())
+	}
 	pinned := headIsLive(head.result)
 	fields["pinned"] = pinned
 	if pinned {
@@ -430,12 +449,14 @@ func (o *orchestrator) publishRoundTab(ws ids.WorkspaceID, lease ids.LeaseID, ki
 // redraws it when the hold moves (republishBubbles).
 func (o *orchestrator) publishTab(ws ids.WorkspaceID, lease ids.LeaseID, key tabKey, tab *frontendv1.FeedMergeTab) {
 	hold := o.bubbleTabs.keep(ws, lease, key, tab)
-	o.upsertTab(ws, lease, key, renderTab(tab, hold))
+	o.upsertTab(o.bubbleTabs.batchOf(lease), ws, lease, key, renderTab(tab, hold))
 }
 
-// upsertTab writes one drawn tab row, under KEY, in the bubble's feed: the
-// one writer of a tab row, which only publishTab and the republish call.
-func (o *orchestrator) upsertTab(ws ids.WorkspaceID, lease ids.LeaseID, key tabKey, tab *frontendv1.FeedMergeTab) {
+// upsertTab writes one drawn tab row, under KEY, in the bubble's feed, BATCH's when
+// that is not nil (batchbubble.go): the one writer of a tab row, which only
+// publishTab, the republish and a merge's move to another bubble call.
+func (o *orchestrator) upsertTab(batch *batchBubble, ws ids.WorkspaceID, lease ids.LeaseID, key tabKey, tab *frontendv1.FeedMergeTab) {
+	ws, lease, key, tab = batch.placed(ws, lease, key, tab)
 	o.deps.Feed.UpsertDurable(ws, mergeFeed(lease), tabRow(ws, lease, key, tab))
 }
 

@@ -65,6 +65,9 @@ func (r *run) placeInBatch(ctx context.Context) (landed *wsm.BatchMember, ending
 		return nil, false, errNotItsTurn
 	}
 	r.batch = &walk
+	if _, err := r.o.placeBubbles(ctx, r.repo, mode, entries); err != nil {
+		return nil, false, err
+	}
 	return nil, false, nil
 }
 
