@@ -604,6 +604,59 @@ func TestAMergeResumedAfterItsFastForwardHasLanded(t *testing.T) {
 	}
 }
 
+func TestAMergeResumedAtItsCommittingStepGoesOnWithTheLandingItRecorded(t *testing.T) {
+	tests := []struct {
+		name     string
+		recorded func(*progressDoc)
+		// wantMessage is the finish record the merge concludes on.
+		wantMessage string
+	}{
+		{name: "a branch already on its target, which recorded no tip", recorded: func(d *progressDoc) {
+			d.Step = TabCommitting
+			d.Outcome = &outcomeDoc{Landed: branchHead, Target: "master", AlreadyOn: "master"}
+		}, wantMessage: "a merge concluded with its branch already on the target"},
+		{name: "a merge that landed with its batch, which recorded no tip", recorded: func(d *progressDoc) {
+			d.Step = TabCommitting
+			d.Outcome = &outcomeDoc{Landed: mergeSHA, Target: "master", InBatch: true}
+		}, wantMessage: "a merge landed"},
+		{name: "a merge that made its own commit", recorded: func(d *progressDoc) {
+			atCommit(d)
+			d.Outcome = &outcomeDoc{Landed: mergeSHA, Target: "master"}
+		}, wantMessage: "a merge landed"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			interruptedAt(t, h, tt.recorded)
+			h.git.refs["HEAD"] = mergeSHA
+
+			// Act
+			resume(t, h)
+
+			// Assert
+			if facts := h.footer.last(); facts.State != StateMerged {
+				t.Fatalf("the merge stands at %q (%s), want %q", facts.State, facts.Detail, StateMerged)
+			}
+			if finished, logged := h.recordFor(dlog.LevelInfo, "daemon.merge.finish"); !logged || finished.Message != tt.wantMessage {
+				t.Fatalf("finish record = %+v (logged %v), want %q", finished, logged, tt.wantMessage)
+			}
+			for _, call := range []string{"start_rebase", "merge_no_ff", "fast_forward"} {
+				if h.git.seen(call) {
+					t.Fatalf("git was asked %v, want nothing of the landing made again", h.git.calls)
+				}
+			}
+			if _, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: "daemon.merge.resume",
+				Message: "the merge had landed before it was suspended; it goes on with the landing it recorded"}); !ok {
+				t.Fatalf("records = %+v, want the recorded landing named at INFO", h.logs.Records())
+			}
+			if _, bad := h.recordFor(dlog.LevelError, "daemon.merge.resume"); bad {
+				t.Fatalf("records = %+v, want no resume ERROR", h.logs.Records())
+			}
+		})
+	}
+}
+
 func TestALandingResumedAfterARestartEndsOnlyAWorkspaceItFinishes(t *testing.T) {
 	tests := []struct {
 		name      string

@@ -1065,7 +1065,7 @@ func (r *run) method(ctx context.Context) (outcome, error) {
 	}
 	var out outcome
 	if r.target.localMerge() != nil {
-		if r.resumingPast(TabCommitting) {
+		if r.resumesLanded() {
 			var err error
 			if out, err = r.recordedLanding(ctx); err != nil {
 				return outcome{}, err
@@ -1099,10 +1099,27 @@ func (r *run) method(ctx context.Context) (outcome, error) {
 	return r.postDeploy(ctx, out)
 }
 
-// recordedLanding is the landing a resumed run carries past its committing
-// step. A run resumed past that step has landed, so a record without its
-// landing is an invariant violation: it fails hard and is logged, with no
-// outcome invented in its place.
+// resumesLanded reports whether the run resumes a merge that has landed: past its
+// committing step, or at it with the landing recorded already.
+//
+// THE RECORDED LANDING ANSWERS IT, never the step alone. A merge whose branch was
+// on its target already records its landing at the committing step with no tip,
+// for it rebased and committed nothing; run through that step again, it was
+// failed for the missing tip (2026-12-25: land-collect-while-idle, which had
+// landed with its batch and was suspended there by a deploy's pause).
+func (r *run) resumesLanded() bool {
+	if r.resumingPast(TabCommitting) {
+		return true
+	}
+	res, ok := r.resumingAt(TabCommitting)
+	return ok && res.Outcome != nil
+}
+
+// recordedLanding is the landing a resumed run carries on from: one resumed past
+// its committing step, or at it once its landing was recorded (resumesLanded). A
+// run resumed past that step has landed, so a record without its landing is an
+// invariant violation: it fails hard and is logged, with no outcome invented in
+// its place.
 func (r *run) recordedLanding(ctx context.Context) (outcome, error) {
 	if r.resume.Outcome == nil {
 		err := fmt.Errorf("merge: the run resumed at %s past its landing, but its progress record holds no landing", r.resume.Step)
@@ -1110,6 +1127,9 @@ func (r *run) recordedLanding(ctx context.Context) (outcome, error) {
 			dlog.KeyWorkspaceID: string(r.ws), "lease": string(r.lease.ID), "step": r.resume.Step, "merge_commit": r.resume.MergeCommit, "error": err.Error()})
 		return outcome{}, err
 	}
+	r.o.log(ctx, r.ws).Info("daemon.merge.resume", "the merge had landed before it was suspended; it goes on with the landing it recorded", dlog.Context{
+		dlog.KeyWorkspaceID: string(r.ws), "lease": string(r.lease.ID), "step": r.resume.Step,
+		"commit": r.resume.Outcome.Landed, "target": r.resume.Outcome.Target, "already_on": r.resume.Outcome.AlreadyOn})
 	return r.resume.Outcome.outcome()
 }
 
