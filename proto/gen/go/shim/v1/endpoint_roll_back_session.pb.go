@@ -59,8 +59,10 @@ type RollBackSessionRequest struct {
 	// belong to the open vendor session.
 	ToBefore *v1.TurnId `protobuf:"bytes,1,opt,name=to_before,json=toBefore,proto3" json:"to_before,omitempty"`
 	// Every turn the caller drew from `to_before` onward, oldest first,
-	// `to_before` included. The shim refuses the cut when the vendor
-	// transcript after the cut point holds a prompt of any other turn: the
+	// `to_before` included. A turn whose prompt is drawn nowhere counts too, such
+	// as Zettel's retry of a failed turn or a turn the vendor started: its prompt
+	// stands in the transcript like any other. The shim refuses the cut when the
+	// vendor transcript after the cut point holds a prompt of any other turn: the
 	// caller would be dropping a prompt it never saw.
 	DroppedTurns []*v1.TurnId `protobuf:"bytes,2,rep,name=dropped_turns,json=droppedTurns,proto3" json:"dropped_turns,omitempty"`
 	// Whether the files go back too. Exactly one is set.

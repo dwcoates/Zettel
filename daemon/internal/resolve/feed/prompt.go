@@ -127,6 +127,7 @@ func (r *resolver) drawAgentPrompt(s *wsState, agent *conversationv1.AgentId, pr
 		// its own, and what drove that turn (a hand-back, a task notification)
 		// is its own row. The turn opened above; no bubble is drawn.
 		if prompt.GetOrigin() == conversationv1.PromptOrigin_PROMPT_ORIGIN_VENDOR_STARTED {
+			r.noteUndrawnTurn(s, ids.TurnID(turn.GetValue()))
 			log.Debug("daemon.feed.vendor_started_prompt_suppressed",
 				"a vendor-started turn's prompt row opened its turn and drew no user-prompt bubble",
 				dlog.Context{"turn": turn.GetValue()})
@@ -137,6 +138,7 @@ func (r *resolver) drawAgentPrompt(s *wsState, agent *conversationv1.AgentId, pr
 		// as any turn; it is shown only as the status a running turn shows,
 		// so no bubble is drawn, live or on replay.
 		if PromptRowHidden(prompt.GetOrigin()) {
+			r.noteUndrawnTurn(s, ids.TurnID(turn.GetValue()))
 			log.Debug("daemon.feed.resume_prompt_suppressed",
 				"a prompt of an origin the feed draws no row for opened its turn and drew no user-prompt bubble",
 				dlog.Context{"turn": turn.GetValue(), "origin": prompt.GetOrigin().String()})

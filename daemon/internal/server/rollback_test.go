@@ -47,7 +47,7 @@ func restoreFilesPlan() *zettelv1.PlanRollbackRequest {
 func seedPlannable(h *harness) {
 	h.Feed.prompts = feedIDs("p1")
 	h.Feed.rollbackTargetOK = true
-	h.Feed.rollbackTarget = feed.RollbackTarget{Turns: []ids.TurnID{"t1"}, Said: said("rolled back prompt")}
+	h.Feed.rollbackTarget = feed.RollbackTarget{Turns: []ids.TurnID{"t1"}, Prompts: 1, Said: said("rolled back prompt")}
 }
 
 // rollBackRequest builds a RollBack request naming TOKEN.
@@ -191,6 +191,26 @@ func TestPlanRollbackChoosesTheSelectedPrompt(t *testing.T) {
 	}
 	if n := len(h.Feed.rollbackTargetRows); n == 0 || h.Feed.rollbackTargetRows[n-1].GetValue() != "p1" {
 		t.Fatalf("RollbackTarget asked about %v, want the selected p1", h.Feed.rollbackTargetRows)
+	}
+}
+
+// TestPlanRollbackCountsThePromptsAReaderSees pins that a dropped turn drawn
+// with no prompt, such as Zettel's retry of a failed turn, is not counted.
+func TestPlanRollbackCountsThePromptsAReaderSees(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	seedPlannable(h)
+	h.Feed.rollbackTarget.Turns = []ids.TurnID{"t1", "retry-1"}
+
+	// Act.
+	resp, err := h.Client.PlanRollback(context.Background(), connect.NewRequest(keepFilesPlan()))
+	if err != nil {
+		t.Fatalf("PlanRollback: %v", err)
+	}
+
+	// Assert.
+	if got := resp.Msg.GetSuccess().GetPlan().GetTarget().GetPromptsDropped(); got != 1 {
+		t.Fatalf("prompts dropped = %d, want 1", got)
 	}
 }
 

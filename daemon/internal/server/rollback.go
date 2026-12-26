@@ -50,12 +50,15 @@ type rollbackPlan struct {
 	// while nothing does.
 	requireBare bool
 	turns       []ids.TurnID
-	since       time.Time
-	dropHeld    []ids.TurnID
-	running     bool
-	detached    int
-	excerpt     string
-	said        *conversationv1.UserSaid
+	// prompts is how many of turns the reader sees a prompt of: what the
+	// confirmation counts (feed.RollbackTarget.Prompts).
+	prompts  int
+	since    time.Time
+	dropHeld []ids.TurnID
+	running  bool
+	detached int
+	excerpt  string
+	said     *conversationv1.UserSaid
 }
 
 // sameEffects reports whether two plans would do the same thing.
@@ -367,7 +370,7 @@ func (s *server) planRollback(ctx context.Context, ws ids.WorkspaceID, log dlog.
 	if !ok {
 		return rollbackPlan{}, false, nil
 	}
-	plan.turns, plan.said = target.Turns, target.Said
+	plan.turns, plan.prompts, plan.said = target.Turns, target.Prompts, target.Said
 	plan.excerpt = excerptOf(log, target.Said)
 	first, err := s.deps.DB.Turn(ctx, ws, target.Turns[0])
 	since := first.StartedAt
@@ -400,7 +403,7 @@ func (s *server) planRollback(ctx context.Context, ws ids.WorkspaceID, log dlog.
 func (p rollbackPlan) view(token string) *zettelv1.RollbackPlan {
 	view := &zettelv1.RollbackPlan{
 		Token:  &zettelv1.RollbackToken{Value: token},
-		Target: &zettelv1.RollbackPlanTarget{Excerpt: p.excerpt, PromptsDropped: uint32(len(p.turns))},
+		Target: &zettelv1.RollbackPlanTarget{Excerpt: p.excerpt, PromptsDropped: uint32(p.prompts)},
 		Files:  &zettelv1.RollbackPlanFiles{},
 	}
 	switch {
@@ -432,7 +435,7 @@ func (p rollbackPlan) view(token string) *zettelv1.RollbackPlan {
 func (p rollbackPlan) context() dlog.Context {
 	return dlog.Context{
 		"row": p.row.GetValue(), "selected": p.selected, "named": p.named, "restore_files": p.restore,
-		"turns": len(p.turns), "drop_held": len(p.dropHeld), "running": p.running, "detached": p.detached,
+		"turns": len(p.turns), "prompts": p.prompts, "drop_held": len(p.dropHeld), "running": p.running, "detached": p.detached,
 		"followed": p.followed, "require_bare": p.requireBare,
 	}
 }
