@@ -1202,13 +1202,13 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 			return turnpath.Sessions{}, fmt.Errorf("zettel: %w", err)
 		}
 		if err := p.Metrics.RegisterPages(heldPages, sessionsCensus, func(ctx context.Context) (map[ids.WorkspaceID]bool, error) {
-			sessions, err := wsm.SessionsByWorkspace(ctx, p.DB)
+			sessions, err := p.DB.Sessions(ctx)
 			if err != nil {
 				return nil, err
 			}
 			recorded := make(map[ids.WorkspaceID]bool, len(sessions))
-			for ws := range sessions {
-				recorded[ws] = true
+			for _, session := range sessions {
+				recorded[session.Workspace] = true
 			}
 			return recorded, nil
 		}); err != nil {
@@ -1742,10 +1742,10 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		PublishRegistry: verbsRef.publishRegistry("a merge landed"),
 		Asks:            mergeAsks,
 		DB:              p.DB,
+		DecodeStoredRow: wsm.DecodeDurableFeedRow,
 		Git:             git,
 		Queue:           queue,
 		Feed:            feedResolver,
-		DecodeStoredRow: wsm.DecodeDurableFeedRow,
 		Landings:        landings,
 		Footer:          footerResolver,
 		Sidebar:         sidebarResolver,
