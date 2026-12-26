@@ -32,6 +32,8 @@ type twoDaemons struct {
 	path string
 	// ws is a workspace on a linked worktree, registered by the older daemon.
 	ws ids.WorkspaceID
+	// followed counts the older daemon's writes the newer one took.
+	followed int
 }
 
 // openHandle opens one daemon's handle on the state file at PATH.
@@ -59,7 +61,7 @@ func newTwoDaemons(t *testing.T) *twoDaemons {
 		d.ws = ws.ID
 	}
 	follower, err := registryfollow.New(registryfollow.Deps{
-		Stamps: d.newer, Follow: d.verbs.FollowStoredRegistry, Changes: d.newer.Changes, Log: dlog.NewTestLogger(),
+		Stamps: d.newer, Follow: d.verbs.FollowStoredRegistry, Followed: func() { d.followed++ }, Changes: d.newer.Changes, Log: dlog.NewTestLogger(),
 	})
 	if err != nil {
 		t.Fatalf("registryfollow.New: %v", err)
@@ -355,5 +357,24 @@ func TestTheRegistryIsReadFromFollowedTablesAlone(t *testing.T) {
 	// Assert.
 	if err != nil {
 		t.Fatalf("the registry reads a table whose writes do not move its revision (give it a layout step with wsm's registryTriggersDDL): %v", err)
+	}
+}
+
+// A CHILD THAT FINISHES ON THE OTHER DAEMON raises that daemon's edges alone,
+// so the daemon serving the parent hears of it by following the registry.
+func TestAChildFinishedByAnotherDaemonIsToldToTheOneItsParentWaitsIn(t *testing.T) {
+	// Arrange
+	d := newTwoDaemons(t)
+	d.check(t)
+
+	// Act
+	if err := d.older.MarkFinished(context.Background(), d.ws, workspacestate.Finish{At: time.Unix(1, 0), By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeDelivered}); err != nil {
+		t.Fatalf("MarkFinished: %v", err)
+	}
+	d.check(t)
+
+	// Assert
+	if d.followed != 1 {
+		t.Fatalf("told of %d of the other daemon's writes, want the finish", d.followed)
 	}
 }

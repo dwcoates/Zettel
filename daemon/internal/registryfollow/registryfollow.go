@@ -52,6 +52,13 @@ type Deps struct {
 	Stamps Stamps
 	// Follow is the workspace verbs' follow.
 	Follow Follow
+	// Followed is told each follow after the first that landed, so another
+	// daemon's write is judged here for what it clears: a workspace finished or
+	// retargeted there leaves the family of one whose finish waits here
+	// (workspace.StandingFinishes.ReconsiderAll). The first is this daemon's
+	// opening read, and its boot judges every standing finish itself. It only
+	// appends.
+	Followed func()
 	// Changes signals every commit to the state file, this daemon's or
 	// another's (wsm.DB.Changes): a read happens on a commit, never on a
 	// clock, so another daemon's write reaches this roster as it lands.
@@ -79,6 +86,8 @@ func New(deps Deps) (*Follower, error) {
 		return nil, errors.New("registryfollow: Stamps is required")
 	case deps.Follow == nil:
 		return nil, errors.New("registryfollow: Follow is required")
+	case deps.Followed == nil:
+		return nil, errors.New("registryfollow: Followed is required")
 	case deps.Changes == nil:
 		return nil, errors.New("registryfollow: Changes is required")
 	case deps.Log == nil:
@@ -167,6 +176,9 @@ func (f *Follower) Check(ctx context.Context) error {
 		}
 		f.deps.Log.Info(opCheck, "the follow did not land; the next commit takes it again", dlog.Context{"cause": err.Error()})
 		return err
+	}
+	if f.known {
+		f.deps.Followed()
 	}
 	// THE REVISION PUBLISHED, NOT THE ONE THE STAMP READ: a write that landed
 	// between the two is in the registry already, and is not followed again.

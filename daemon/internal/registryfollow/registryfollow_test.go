@@ -97,6 +97,8 @@ type world struct {
 	changes  *fakeChanges
 	log      *dlog.TestLogger
 	follower *Follower
+	// landed counts the follows the follower's Followed was told of.
+	landed int
 }
 
 func newWorld(t *testing.T) *world {
@@ -108,7 +110,7 @@ func newWorld(t *testing.T) *world {
 		log:     dlog.NewTestLogger(),
 	}
 	w.follow.stamps = w.stamps
-	follower, err := New(Deps{Stamps: w.stamps, Follow: w.follow.follow, Changes: w.changes.source, Log: w.log})
+	follower, err := New(Deps{Stamps: w.stamps, Follow: w.follow.follow, Followed: func() { w.landed++ }, Changes: w.changes.source, Log: w.log})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -155,6 +157,47 @@ func TestCheckFollowsWhatAnotherDaemonMayHaveWritten(t *testing.T) {
 			// Assert.
 			if got := w.follow.count() - 1; got != 0 != tt.want {
 				t.Fatalf("follows = %d, want any: %v", got, tt.want)
+			}
+		})
+	}
+}
+
+// TestEveryFollowAfterTheFirstIsTold covers what is told that another daemon's
+// write was taken: a finish waiting here on a child that finished there has no
+// other edge.
+func TestEveryFollowAfterTheFirstIsTold(t *testing.T) {
+	tests := []struct {
+		name string
+		// arrange runs after the opening check, before the last one.
+		arrange func(t *testing.T, w *world)
+		want    int
+	}{
+		{name: "the opening follow alone", arrange: func(*testing.T, *world) {}, want: 0},
+		{name: "another daemon's write", arrange: func(_ *testing.T, w *world) { w.stamps.set(8, 2) }, want: 1},
+		{name: "a follow that did not land", arrange: func(_ *testing.T, w *world) {
+			w.stamps.set(8, 2)
+			w.follow.err = errScripted
+		}, want: 0},
+		{name: "a write the previous follow read past its stamp", arrange: func(t *testing.T, w *world) {
+			w.stamps.set(8, 2)
+			w.follow.during = func() { w.stamps.set(9, 3) }
+			w.check(t)
+			w.follow.during = nil
+		}, want: 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			w := newWorld(t)
+			w.check(t)
+			tt.arrange(t, w)
+
+			// Act
+			_ = w.follower.Check(context.Background())
+
+			// Assert
+			if w.landed != tt.want {
+				t.Fatalf("told of %d follows, want %d", w.landed, tt.want)
 			}
 		})
 	}
