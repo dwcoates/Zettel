@@ -23,7 +23,6 @@ import (
 	"zettel/daemon/internal/resolve/topbar"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
-	"zettel/daemon/internal/wsm"
 )
 
 // The operation names this package logs under.
@@ -42,7 +41,7 @@ const QuiesceHolder = sessionstate.HolderRestart
 
 // Intake holds and releases one workspace's prompt intake across a handover.
 type Intake struct {
-	db    wsm.DB
+	db    IntakeStore
 	queue promptqueue.Queue
 	log   dlog.Logger
 }
@@ -50,7 +49,7 @@ type Intake struct {
 // NewIntake builds the intake half. Both collaborators are required: a hold
 // with no queue to re-evaluate is a row nobody acts on, and a queue with no
 // durable lease is a hold that does not survive the bounce it exists for.
-func NewIntake(db wsm.DB, queue promptqueue.Queue, log dlog.Logger) (*Intake, error) {
+func NewIntake(db IntakeStore, queue promptqueue.Queue, log dlog.Logger) (*Intake, error) {
 	switch {
 	case db == nil:
 		return nil, fmt.Errorf("handover: the intake needs a state client")
