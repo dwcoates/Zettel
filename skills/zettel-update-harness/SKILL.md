@@ -37,6 +37,7 @@ Places one harness change in its one home and lands it. Every instruction to age
   - Record each hit as either the home (step 1's answer) or a restatement.
 
 3. Write the instruction in its home, and only there.
+  - *NOTE*: a workspace with other work in hand, a lead included, hands the change to a one-shot child before this step, and the child runs steps 3 to 5.
   - a. A skill home is edited through `/create-or-update-skill`, dispatched in an `Agent` (`subagent_type: sonnet-medium`) that edits only that skill and returns `DONE` or `FAILED: <reason>` as its last line.
     - `DONE`: continue to step 3b.
     - `FAILED`: IMMEDIATELY stop and surface the reason.
@@ -50,7 +51,7 @@ Places one harness change in its one home and lands it. Every instruction to age
   - d. The repository's tests check that the availability table and the requirements agree; run them with the touched suites.
 
 5. Land the change.
-  - Invoke `/zettel-merge-queue` and land the branch through a landing child, placement back.
+  - Invoke `/zettel-merge-queue` and finish the workspace that wrote the change, placement back.
   - *NOTE*: the metaprompt is read back by its own suites, so a metaprompt edit runs those suites at the gate like any code change.
 
 ## Notes

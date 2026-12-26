@@ -36,13 +36,13 @@ one repository, except the move in `reorganize.md`):
 
 | want | relationship | lands into | context | how common |
 |---|---|---|---|---|
-| a tangential fix landed while this work goes on, a parallel subtask, a second approach | `peer` | main | `fork -fork here` | common |
+| a tangential fix landed while this work goes on, a second approach | `peer` | main | `fork -fork here` | common |
 | a piece of this workspace's unlanded feature that lands back into it | `child -parent here` | here (default) | `fork -fork here` | common |
 | a piece of another workspace W's work, landing into W, with W's whole context | `child -parent W` | W (default) | `fork -fork W` | common |
 | a fix on main that needs another workspace Y's context | `peer` | main | `fork -fork Y` | uncommon |
 | a truly tangential bug, or a review that must not be biased by this context | `peer` | main | `fresh` | situational |
 | fresh work on W's unlanded branch | `child -parent W` | W (default) | `fresh` | situational |
-| a piece this workspace waits on and picks up from main | `child -parent here` | `-lands-into main` | `fork -fork here` or `fresh` | situational |
+| one of this workspace's several pieces of work, landing on main by itself (`-one-shot`, created before its code is written) | `child -parent here` | `-lands-into main` | `fork -fork here` or `fresh` | common |
 | coordinated work in a different repository (`-repository DIR`) | `child -parent here` | its main (default) | `fresh` | situational |
 | separate work in a different repository | `peer` | its main | `fresh` | situational |
 

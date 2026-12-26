@@ -1,7 +1,8 @@
 # Marking a workspace a one-shot
 
 - **ONE-SHOT.** When to mark this workspace a one-shot is the metaprompt's
-  rule ("One-shot workspaces"). The verb is `workspace set here -one-shot`,
+  rule ("One-shot workspaces", and "Master moves only through the merge
+  queue" for a workspace with a single purpose). The verb is `workspace set here -one-shot`,
   and its answer carries the daemon's completion directive: follow it when the
   work is done. A space's lead is never marked (the daemon refuses it); what
   a lead told to one-shot itself does instead is the metaprompt's rule ("A

@@ -64,7 +64,8 @@ switches either. Tell everyone who works for you.
   standing rule that a workspace closes when its work is done.
 - When you are done, report your results, what could still be done and what you
   would try next. Then stay open and idle. The owner will often push further.
-- A lead lands its own changes through a landing child, never by finishing.
+- A lead lands nothing itself. It creates a one-shot child for each change before
+  any of its code is written, and the child implements it and lands it.
 - One-shot implementers do close when they land.
 - Pass this rule to every team lead you create.
 

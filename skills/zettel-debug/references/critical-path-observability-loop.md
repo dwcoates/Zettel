@@ -94,13 +94,13 @@ For Emacs:
 5. Treat a queued eval as incomplete until the verification read returns.
 
 For daemon, shim, webapp, sidecar, or store instrumentation, land it in the
-running runtime through a landing child (`/zettel-merge-queue`):
+running runtime through the round's one-shot child (`/zettel-merge-queue`):
 
-1. Commit the instrumentation and its focused tests on a branch of its own,
-   never the branch this workspace has checked out.
-2. Cut a landing child for that branch as `/zettel-merge-queue` says, then
-   work the next open question while it runs; never idle on it.
-3. Take the landing child's one-line report as the cue that the new records
+1. Create the child BEFORE any of the round's records are written. Its prompt
+   names the ambiguous stage, the records that would settle it, and their
+   focused tests; the child writes them and lands them.
+2. Work the next open question while the child runs; never idle on it.
+3. Take the child's one-line landing report as the cue that the new records
    are live: it arrives only once the running build carries the landing.
 4. A report that the rollouts are held or the deploy failed is NOT the cue:
    the running build does not carry the records yet.
@@ -147,12 +147,12 @@ After each capture, update the path ledger:
 If the capture does not establish a root cause:
 
 1. Re-open the source path at the first ambiguous stage.
-2. Add or correct the minimum instrumentation needed to distinguish the
-   surviving hypotheses.
-3. Add or update focused tests.
-4. Reload and prove the new source is active: hot-load elisp, and land
-   anything else through a landing child, waiting for its report
-   (see "Reload and prove loaded state").
+2. Decide the minimum instrumentation needed to distinguish the surviving
+   hypotheses.
+3. Add it with its focused tests: elisp here, and anything else in the next
+   round's one-shot child, which writes and lands it.
+4. Prove the new source is active: hot-load elisp, and wait for the child's
+   landing report for anything else (see "Reload and prove loaded state").
 5. Repeat the bounded provoke, deprovoke, and log capture.
 
 Do not stop merely because one plausible explanation fits. Continue until the

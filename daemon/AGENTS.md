@@ -4060,7 +4060,8 @@ daemon's own.
 ## A landing child lands a branch while its parent stays open (`internal/workspace`, `internal/merge`, `internal/workspacesubs`)
 
 `workspace create ... -source-branch BRANCH -one-shot` is the one way a workspace
-lands a branch it does not stand on. The new workspace's own branch is cut with
+lands a branch it does not stand on. When to make one is
+`metaprompt-merge-queue.md`'s rule, which keeps it for exceptional cases. The new workspace's own branch is cut with
 `git worktree add -b` at BRANCH's tip when the create runs
 (`CreateSpec.SourceBranch`), so what lands is fixed then. It is an ordinary
 one-shot child: never hidden, no request record, no name reservation beyond a
