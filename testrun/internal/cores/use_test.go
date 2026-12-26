@@ -1,6 +1,7 @@
 package cores
 
 import (
+	"errors"
 	"math"
 	"strings"
 	"testing"
@@ -21,7 +22,9 @@ func TestUseOf(t *testing.T) {
 		name     string
 		journal  []JournalEntry
 		from, to float64
-		known    time.Duration
+		// now is the budget in force as the journal is read.
+		now   float64
+		known time.Duration
 		// budget, tests and underHalf are the averages wanted.
 		budget, tests, underHalf float64
 	}{
@@ -35,7 +38,10 @@ func TestUseOf(t *testing.T) {
 			known: 2 * time.Second, budget: 12, tests: 6, underHalf: 0.5},
 		{name: "a missing read is not known, past what a read stands for", journal: []JournalEntry{read(0, 12, 12), read(10, 12, 0)}, to: 10,
 			known: standsFor, budget: 12, tests: 12},
-		{name: "a decision on a wake, a first read of nothing and a read of no budget say nothing", to: 3, journal: []JournalEntry{
+		{name: "a read of no budget is held to the one in force now", journal: []JournalEntry{read(0, 0, 3), read(1, 8, 8)}, to: 2, now: 12,
+			known: 2 * time.Second, budget: 10, tests: 5.5, underHalf: 0.5},
+		{name: "a governor that is on keeps its own target", journal: []JournalEntry{governed(0, 5.6, 4)}, to: 1, now: 12, known: time.Second, budget: 5.6, tests: 4},
+		{name: "a decision on a wake, a first read of nothing and a read of no budget with none in force say nothing", to: 3, journal: []JournalEntry{
 			{At: at(0), Kind: EntryDecided, Cause: CauseTick, Limits: "off", BudgetCores: 12},
 			{At: at(1), Kind: EntryDecided, Cause: CauseWake, HostCores: 9, TestsCores: 9, Limits: "off", BudgetCores: 12},
 			{At: at(2), Kind: EntryDecided, Cause: CauseTick, HostCores: 9, TestsCores: 9, Limits: "off"},
@@ -47,7 +53,7 @@ func TestUseOf(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Act
-			got := UseOf(tc.journal, Span{From: at(tc.from), To: at(tc.to)})
+			got := UseOf(tc.journal, Span{From: at(tc.from), To: at(tc.to)}, tc.now)
 
 			// Assert
 			near := func(a, b float64) bool { return math.Abs(a-b) < 1e-9 }
@@ -108,5 +114,43 @@ func TestHostUsesFailsOnAnUnreadableJournal(t *testing.T) {
 	// Assert
 	if err == nil || !strings.Contains(err.Error(), "holds an unreadable line") {
 		t.Fatalf("Uses = %v; want the journal's failure", err)
+	}
+}
+
+func TestHostUsesHoldsAReadOfNoBudgetToTheOneInForce(t *testing.T) {
+	broken := errors.New("the switch cannot be read")
+	t0 := time.Date(2026, 12, 26, 2, 16, 0, 0, time.UTC)
+	cases := []struct {
+		name    string
+		inForce func() (InForce, error)
+		// want is the use said, or the failure.
+		want string
+	}{
+		{"the budget in force", func() (InForce, error) { return InForce{Budget: 12}, nil }, "1.0s at 3.0 of 12.0 cores, 100% of it under half"},
+		{"the governor turned on since", governed, "1.0s, the tests' cores not known"},
+		{"what is in force cannot be read", func() (InForce, error) { return InForce{}, broken }, "the budget of a journal entry that states none: the switch cannot be read"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange: as a run of a testrun older than the budget journals.
+			h := seatHost(t, 2, 19, 4242, &recLog{})
+			h.InForce = tc.inForce
+			writeJournal(t, h.Pool.Dir, "1-1", line(t, JournalEntry{At: t0, Kind: EntryDecided, Cause: CauseTick, HostCores: 9, TestsCores: 3, Limits: "off"}))
+
+			// Act
+			uses, err := h.Uses(Span{From: t0, To: t0.Add(time.Second)})
+
+			// Assert
+			var got string
+			switch {
+			case err != nil:
+				got = err.Error()
+			case len(uses) == 1:
+				got = uses[0].Said()
+			}
+			if got != tc.want {
+				t.Fatalf("Uses = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }

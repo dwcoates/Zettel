@@ -110,7 +110,7 @@ type JournalEntry struct {
 	CeilingCores float64 `json:"ceiling_cores,omitempty"`
 	// BudgetCores is the core budget in force (HostPower.Budget) while the
 	// governor is off; zero while it is on, when the power could not be read,
-	// and in an entry an earlier testrun wrote.
+	// and in an entry an earlier testrun wrote (JournalEntry.inForce).
 	BudgetCores float64 `json:"budget_cores,omitempty"`
 	// Waiting is how many units waited, and Admitted how many the decision
 	// admitted (one at most).
