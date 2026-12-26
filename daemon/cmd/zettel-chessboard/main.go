@@ -33,6 +33,7 @@ import (
 	"path/filepath"
 	"syscall"
 
+	"zettel/logging"
 	"zettel/logging/buildreport"
 	"zettel/logging/metrics"
 
@@ -99,7 +100,7 @@ func run(o options) (err error) {
 		fmt.Fprintf(os.Stderr, "zettel-chessboard: open the log: %v\n", err)
 		return err
 	}
-	defer func() { _ = surfaces.Close() }()
+	defer logging.CloseReporting(os.Stderr, "zettel-chessboard", surfaces.Close)
 	log := surfaces.Global()
 	const op = "daemon.chessboard.service"
 	defer func() {

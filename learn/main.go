@@ -24,6 +24,7 @@ import (
 	"zettel/learn/internal/graph"
 	"zettel/learn/internal/server"
 	"zettel/learn/internal/zlog"
+	"zettel/logging"
 	"zettel/logging/buildreport"
 	"zettel/logging/clock"
 	"zettel/logging/recordlog"
@@ -59,12 +60,12 @@ func exitStatus(err error) int {
 // termination signal. Every failure after the log opens is logged before it
 // returns; a failure to open the log itself goes to stderr.
 func run(socketPath, dbPath, logPath string) (err error) {
-	log, closeLog, err := openLog(logPath)
+	log, closeLog, err := recordlog.Open(zlog.Runtime, logPath, os.Stderr, os.Getenv, time.Now)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "learn: opening the log failed: %v\n", err)
 		return err
 	}
-	defer closeLog()
+	defer logging.CloseReporting(os.Stderr, "learn", closeLog)
 	log = log.With(zlog.Context{"socket": socketPath, "database": dbPath})
 	defer func() {
 		if err != nil {
@@ -115,14 +116,6 @@ func run(socketPath, dbPath, logPath string) (err error) {
 		}
 		return nil
 	}
-}
-
-func openLog(path string) (*zlog.Logger, func(), error) {
-	log, closeFile, err := recordlog.Open(zlog.Runtime, path, os.Stderr, os.Getenv, time.Now)
-	if err != nil {
-		return nil, nil, err
-	}
-	return log, func() { _ = closeFile() }, nil
 }
 
 // reportBuild writes learn's build report so the daemon's deploy can tell

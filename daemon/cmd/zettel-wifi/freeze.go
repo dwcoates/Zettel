@@ -24,6 +24,7 @@ import (
 	"zettel/daemon/internal/recordlock"
 	"zettel/daemon/internal/scriptrunner"
 
+	"zettel/logging"
 	"zettel/logging/clock"
 	"zettel/logging/procstat"
 	"zettel/logging/zettelhome"
@@ -201,7 +202,7 @@ func runThawGuard(args []string, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "thaw-guard: open the log: %v\n", err)
 		return 1
 	}
-	defer func() { _ = surfaces.Close() }()
+	defer logging.CloseReporting(stderr, thawGuardVerb, surfaces.Close)
 	pipe := os.NewFile(3, "daemon-pipe")
 	if pipe == nil {
 		surfaces.Global().Error("daemon.appfreeze.guard", "the thaw guard was started without its service's pipe", nil)

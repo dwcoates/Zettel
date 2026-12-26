@@ -42,6 +42,7 @@ import (
 	"syscall"
 	"time"
 
+	"zettel/logging"
 	"zettel/logging/buildreport"
 	"zettel/logging/hostpower"
 	"zettel/logging/metrics"
@@ -125,7 +126,7 @@ func run(o options) (err error) {
 		fmt.Fprintf(os.Stderr, "zettel-resources: open the log: %v\n", err)
 		return err
 	}
-	defer func() { _ = surfaces.Close() }()
+	defer logging.CloseReporting(os.Stderr, "zettel-resources", surfaces.Close)
 	log := surfaces.Global()
 	defer func() {
 		if err != nil {

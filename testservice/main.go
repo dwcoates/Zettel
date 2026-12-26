@@ -29,6 +29,7 @@ import (
 	"syscall"
 	"time"
 
+	"zettel/logging"
 	"zettel/logging/buildreport"
 	"zettel/logging/clock"
 	"zettel/logging/recordlog"
@@ -74,7 +75,7 @@ func run(socketPath, runsRoot, logPath string, listenFD int) (err error) {
 		fmt.Fprintf(os.Stderr, "zettel-tests: opening the log failed: %v\n", err)
 		return err
 	}
-	defer func() { _ = closeLog() }()
+	defer logging.CloseReporting(os.Stderr, "zettel-tests", closeLog)
 	log = log.With(recordlog.Context{"socket": socketPath, "runs": runsRoot})
 	defer func() {
 		if err != nil {

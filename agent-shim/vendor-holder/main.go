@@ -64,6 +64,7 @@ import (
 	"syscall"
 	"time"
 
+	"zettel/logging"
 	"zettel/logging/clock"
 	"zettel/logging/fdcap"
 	"zettel/logging/recordlog"
@@ -116,7 +117,8 @@ func main() {
 	// never a signal that kills it and the child with it.
 	signal.Ignore(syscall.SIGPIPE)
 	code := run(cfg, signals, os.Stdout, log)
-	_ = closeLog()
+	// Not deferred: os.Exit runs no deferred call.
+	logging.CloseReporting(os.Stderr, runtimeName, closeLog)
 	os.Exit(code)
 }
 
