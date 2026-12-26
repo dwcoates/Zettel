@@ -107,6 +107,9 @@ func (c *Converter) taskNotification(record map[string]any, text string, at Attr
 	spawn, launched := c.spawns[notice.toolUseID]
 	if !launched {
 		if _, shell := c.spawnedRuns[notice.taskID]; shell {
+			if notice.status == "" {
+				return residue("it states no status, so the detached shell it is of has not ended")
+			}
 			c.observer.ShellConcluded(notice.taskID, notice.status, env.timestampMs)
 			return residue("the run is a detached shell; the reader ends it from its spool, read to the end, or from this notification's status")
 		}
