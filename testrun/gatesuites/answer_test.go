@@ -78,8 +78,9 @@ func TestAnswerStatesTheWholeRoster(t *testing.T) {
 		"e2e":          testrunv1.SuiteSelectionKind_SUITE_SELECTION_KIND_GO,
 		"ert":          testrunv1.SuiteSelectionKind_SUITE_SELECTION_KIND_ERT,
 		"webapp":       testrunv1.SuiteSelectionKind_SUITE_SELECTION_KIND_VITEST,
-		"shellcheck":   testrunv1.SuiteSelectionKind_SUITE_SELECTION_KIND_SCRIPT,
-		"byte-compile": testrunv1.SuiteSelectionKind_SUITE_SELECTION_KIND_ELISP_COMPILE,
+		"proto":        testrunv1.SuiteSelectionKind_SUITE_SELECTION_KIND_SCRIPT,
+		"shellcheck":   testrunv1.SuiteSelectionKind_SUITE_SELECTION_KIND_SOURCE_CHECK,
+		"byte-compile": testrunv1.SuiteSelectionKind_SUITE_SELECTION_KIND_SOURCE_CHECK,
 	} {
 		if kinds[name] != want {
 			t.Errorf("suite %s is stated as %v, want %v", name, kinds[name], want)

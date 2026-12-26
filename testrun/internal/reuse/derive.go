@@ -63,8 +63,8 @@ func Derive(d Deps, s roster.Suite, u suites.Units, whole bool) (SuiteUnits, err
 		su.Units, su.Infra, err = deriveVitest(k, u, env)
 	case roster.ERT:
 		su.Units, su.Infra, su.Start, err = deriveERT(k, u)
-	case roster.ElispCompile:
-		su.Units, err = deriveElispCompile(k, u)
+	case roster.SourceCheck:
+		su.Units, err = deriveSourceCheck(k, u)
 	default:
 		return SuiteUnits{}, fmt.Errorf("reuse: %s is a kind of suite this runner cannot cut into units", s.Name)
 	}

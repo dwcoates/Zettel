@@ -236,8 +236,8 @@ func buildKind(l Layout, s roster.Suite) (Units, error) {
 		return scriptUnits(l, s)
 	case roster.SplitScript:
 		return splitScriptUnits(l, s)
-	case roster.ElispCompile:
-		return elispCompileUnits(l, s)
+	case roster.SourceCheck:
+		return sourceCheckUnits(l, s)
 	case roster.ERT:
 		return ertUnits(l, s)
 	case roster.GoModule:

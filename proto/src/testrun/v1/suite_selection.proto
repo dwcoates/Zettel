@@ -80,7 +80,7 @@ enum SuiteSelectionKind {
   SUITE_SELECTION_KIND_VITEST = 3;
   // A shell harness.
   SUITE_SELECTION_KIND_SCRIPT = 4;
-  // The byte-compiler over the elisp sources: a script whose failure lines
-  // name the sources, each of which it compiles alone.
-  SUITE_SELECTION_KIND_ELISP_COMPILE = 5;
+  // A gate over source files (the byte-compiler, shellcheck): a script whose
+  // failure lines name the sources, each of which it checks alone.
+  SUITE_SELECTION_KIND_SOURCE_CHECK = 5;
 }

@@ -256,20 +256,20 @@ func OfItems(suite string, items map[string]float64, outcome string) []Test {
 	return tests
 }
 
-// compileFailMarker opens the line bin/byte-compile.sh writes for a source
-// that warned or did not compile: "FAIL: <file>".
-const compileFailMarker = "FAIL: "
+// sourceFailMarker opens the line a source check (bin/byte-compile.sh,
+// bin/shellcheck.sh) writes for a source that fails it: "FAIL: <file>".
+const sourceFailMarker = "FAIL: "
 
-// ParseCompiled reads an elisp compile chunk's report: each source of WANT is
+// ParseSourceCheck reads a source check chunk's report: each source of WANT is
 // one test, its own file, failed when its marker line says so.
-func ParseCompiled(suite string, out []byte, want []string) ([]Test, error) {
+func ParseSourceCheck(suite string, out []byte, want []string) ([]Test, error) {
 	items, err := ParseItemLines(out, want)
 	if err != nil {
 		return nil, err
 	}
 	failed := map[string]bool{}
 	for line := range strings.SplitSeq(string(out), "\n") {
-		if f, ok := strings.CutPrefix(line, compileFailMarker); ok {
+		if f, ok := strings.CutPrefix(line, sourceFailMarker); ok {
 			failed[f] = true
 		}
 	}

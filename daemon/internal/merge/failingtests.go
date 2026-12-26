@@ -384,7 +384,7 @@ func readUnit(found *failingTests, unit, suiteName string, lines []string) {
 	case suite.GetKind() == testrunv1.SuiteSelectionKind_SUITE_SELECTION_KIND_VITEST:
 		named = readVitestUnit(s, unit, suite, lines)
 	case suite.GetKind() == testrunv1.SuiteSelectionKind_SUITE_SELECTION_KIND_SCRIPT,
-		suite.GetKind() == testrunv1.SuiteSelectionKind_SUITE_SELECTION_KIND_ELISP_COMPILE:
+		suite.GetKind() == testrunv1.SuiteSelectionKind_SUITE_SELECTION_KIND_SOURCE_CHECK:
 		named = readScriptUnit(s, suite, lines)
 	}
 	switch {
@@ -536,12 +536,13 @@ func readVitestUnit(s *failingSuite, unit string, suite *testrunv1.SuiteSelectio
 }
 
 // readScriptUnit reads a shell harness's failure lines. A harness runs whole:
-// its cases have no names of their own to select by. The byte-compiler's name the
-// source that failed, which it can compile alone.
+// its cases have no names of their own to select by. A source check's (the
+// byte-compiler, shellcheck) name the source that failed, which it can check
+// alone.
 func readScriptUnit(s *failingSuite, suite *testrunv1.SuiteSelectionSuite, lines []string) bool {
 	script := suite.GetPath()
 	selections := func(names []string) []*testrunv1.TestSelection {
-		if suite.GetKind() != testrunv1.SuiteSelectionKind_SUITE_SELECTION_KIND_ELISP_COMPILE {
+		if suite.GetKind() != testrunv1.SuiteSelectionKind_SUITE_SELECTION_KIND_SOURCE_CHECK {
 			names = nil
 		}
 		return []*testrunv1.TestSelection{testcases.Harness(script, names)}

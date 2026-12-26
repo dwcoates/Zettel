@@ -66,8 +66,8 @@ func rosterFacts(suites []roster.Suite) ([]*testrunv1.SuiteSelectionSuite, error
 			kind = testrunv1.SuiteSelectionKind_SUITE_SELECTION_KIND_VITEST
 		case roster.Script, roster.SplitScript:
 			kind = testrunv1.SuiteSelectionKind_SUITE_SELECTION_KIND_SCRIPT
-		case roster.ElispCompile:
-			kind = testrunv1.SuiteSelectionKind_SUITE_SELECTION_KIND_ELISP_COMPILE
+		case roster.SourceCheck:
+			kind = testrunv1.SuiteSelectionKind_SUITE_SELECTION_KIND_SOURCE_CHECK
 		default:
 			return nil, fmt.Errorf("gatesuites: suite %s has a kind %d the selection cannot state", s.Name, s.Kind)
 		}

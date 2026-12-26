@@ -161,7 +161,7 @@ func TestParseERTGivesEachTestTheFileWhoseItemLineFollowsIt(t *testing.T) {
 	}
 }
 
-func TestParseCompiledFailsOnlyTheSourcesItNames(t *testing.T) {
+func TestParseSourceCheckFailsOnlyTheSourcesItNames(t *testing.T) {
 	tests := []struct {
 		name    string
 		lines   []string
@@ -181,7 +181,7 @@ func TestParseCompiledFailsOnlyTheSourcesItNames(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			got, err := ParseCompiled("bc", []byte(strings.Join(tt.lines, "\n")), []string{"lisp/a.el", "lisp/b.el"})
+			got, err := ParseSourceCheck("bc", []byte(strings.Join(tt.lines, "\n")), []string{"lisp/a.el", "lisp/b.el"})
 
 			// Assert
 			if tt.wantErr != "" {
@@ -191,7 +191,7 @@ func TestParseCompiledFailsOnlyTheSourcesItNames(t *testing.T) {
 				return
 			}
 			if err != nil || !reflect.DeepEqual(got, tt.want) {
-				t.Fatalf("ParseCompiled = %+v, %v; want %+v", got, err, tt.want)
+				t.Fatalf("ParseSourceCheck = %+v, %v; want %+v", got, err, tt.want)
 			}
 		})
 	}

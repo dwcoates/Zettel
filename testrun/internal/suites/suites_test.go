@@ -337,12 +337,12 @@ func TestSplitScriptUnitsChunkSelectedItems(t *testing.T) {
 	}
 }
 
-func TestEverySourceTheScriptListsIsCompiledInAUnitOfItsOwn(t *testing.T) {
+func TestEverySourceTheScriptListsIsCheckedInAUnitOfItsOwn(t *testing.T) {
 	// Arrange
 	module := t.TempDir()
 	script := filepath.Join(module, "bin", "bc.sh")
 	write(t, script, "#!/bin/sh\n[ \"$1\" = --list ] && printf '%s\\n' lisp/a.el lisp/b.el emacs/init.el\n", 0o755)
-	s := roster.Suite{Name: "bc", Kind: roster.ElispCompile, Path: "bin/bc.sh", Reuse: &roster.Reuse{}}
+	s := roster.Suite{Name: "bc", Kind: roster.SourceCheck, Path: "bin/bc.sh", Reuse: &roster.Reuse{}}
 
 	// Act
 	u, err := Build(Layout{Repo: module, Work: "/work", Self: "/work/testrun"}, s)
@@ -367,7 +367,7 @@ func TestEverySourceTheScriptListsIsCompiledInAUnitOfItsOwn(t *testing.T) {
 		t.Errorf("tests = %+v, %v; want b.el failed", tests, err)
 	}
 	if got := u.Invocations[FileInvocation("emacs/init.el")].Specs; len(got) != 1 || !strings.Contains(got[0], `"--only" "emacs/init.el"`) {
-		t.Errorf("init.el is spelled %q, want its own compile", got)
+		t.Errorf("init.el is spelled %q, want its own check", got)
 	}
 }
 
@@ -877,7 +877,7 @@ func TestEveryRosterSuiteHasAKnownKind(t *testing.T) {
 	// kind must be one of the seven it switches on.
 	for _, s := range roster.Suites {
 		switch s.Kind {
-		case roster.Script, roster.SplitScript, roster.ERT, roster.GoModule, roster.Vitest, roster.E2E, roster.ElispCompile:
+		case roster.Script, roster.SplitScript, roster.ERT, roster.GoModule, roster.Vitest, roster.E2E, roster.SourceCheck:
 		default:
 			t.Errorf("suite %s has unknown kind %d", s.Name, s.Kind)
 		}

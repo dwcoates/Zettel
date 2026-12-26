@@ -141,11 +141,11 @@ func SuiteInputs(d Deps, s roster.Suite) (*confine.InputSet, error) {
 	}
 	set := confine.NewInputSet()
 	switch s.Kind {
-	case roster.ElispCompile:
+	case roster.SourceCheck:
 		if err := placeRosterPath(d, set, s.Path, false); err != nil {
 			return nil, err
 		}
-		for _, dir := range elispSourceDirs {
+		for _, dir := range s.Sources.Dirs {
 			if err := addSuiteTree(d, set, dir); err != nil {
 				return nil, err
 			}
