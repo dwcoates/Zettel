@@ -2,6 +2,7 @@ package wsm
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -458,4 +459,64 @@ func TestTheCorpusHoldsABackloggedWorkspaceInASubsection(t *testing.T) {
 		}
 	}
 	t.Fatal("the corpus holds no backlogged workspace in a subsection")
+}
+
+// endFollowingsAnswering answers EndFollowings with ENDED and ERR, touching
+// no row.
+type endFollowingsAnswering struct {
+	DB
+	ended []WorkspaceID
+	err   error
+}
+
+func (d endFollowingsAnswering) EndFollowings(context.Context, WorkspaceID) ([]WorkspaceID, error) {
+	return d.ended, d.err
+}
+
+// TestTheCorpusEndsTheSubscriptionToAFinishedWorkspace pins that the corpus
+// ends a subscription the way the notifier does, leaves the one to an open
+// workspace standing, and refuses a file that does not answer the subscriber
+// it ended.
+func TestTheCorpusEndsTheSubscriptionToAFinishedWorkspace(t *testing.T) {
+	const step = "write a workspace subscription ended with its finished workspace"
+	refused := errors.New("the file refused the end")
+	tests := []struct {
+		name    string
+		wrap    func(DB) DB
+		wantErr string
+	}{
+		{name: "the subscription ends and the other stands", wrap: func(db DB) DB { return db }},
+		{name: "the end is refused", wrap: func(db DB) DB { return endFollowingsAnswering{DB: db, err: refused} }, wantErr: refused.Error()},
+		{name: "the end answers no subscriber", wrap: func(db DB) DB { return endFollowingsAnswering{DB: db} }, wantErr: "not of its one follower"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			s, _ := testStore(t)
+			ctx, root := context.Background(), t.TempDir()
+
+			// Act
+			err := SeedCorpus(ctx, tc.wrap(s), root, "corpus")
+
+			// Assert
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), step) || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("SeedCorpus = %v, want %q naming %q", err, tc.wantErr, step)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("SeedCorpus: %v", err)
+			}
+			for name, want := range map[string]int{"rows-concluded": 0, "rows-linker": 1} {
+				ws, err := s.WorkspaceByDir(ctx, filepath.Join(root, "corpus", name))
+				if err != nil {
+					t.Fatalf("read back %s: %v", name, err)
+				}
+				if got := scalar[int](t, s, `SELECT count(*) FROM workspace_subscriptions WHERE followed = '`+string(ws.ID)+`'`); got != want {
+					t.Errorf("%s has %d subscriptions, want %d", name, got, want)
+				}
+			}
+		})
+	}
 }
