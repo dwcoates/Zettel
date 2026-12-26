@@ -731,7 +731,9 @@ protected_keys() {
             [ -d "$dir" ] || continue
             manifest="$dir/package-lock.json"
             [ -f "$manifest" ] || manifest="$dir/package.json"
-            [ -f "$manifest" ] && basename "$(node_store_entry_for "$dir")"
+            if [ -f "$manifest" ] && load_node_store_entry "$dir"; then
+                printf '%s\n' "${NODE_STORE_ENTRY##*/}"
+            fi
             # The symlink's real target, whatever the lockfile now says.
             if [ -L "$dir/node_modules" ]; then
                 target="$(readlink "$dir/node_modules" 2>/dev/null || true)"
