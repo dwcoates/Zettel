@@ -205,7 +205,7 @@ def read_cpu(window: str) -> dict[str, float]:
 
     They are summed run by run. A package runs in more chunks when the gate is wide,
     so the mean of each chunk over the window, added up, counts more chunks than any
-    run had: it read internal/merge at 73 when its runs cost 34 (2026-12-26). Two
+    run had: it read internal/merge at 73 when its runs cost 35 (2026-12-26). Two
     minutes hold one run: a run's units are pushed at one instant.
     """
     units = 'last_over_time(zettel_test_unit_cpu_seconds{suite="daemon",trigger="merge_queue"}[2m])'
@@ -373,7 +373,7 @@ def declarations(text: str) -> Iterator[str]:
     block = False
     for line in text.splitlines():
         if found := DECLARATION.match(line):
-            block = bool(found["block"])
+            block = bool(found["block"]) and found["block"] != "import"
             if name := declared(found):
                 yield name
         elif block and (member := MEMBER.match(line)):
@@ -382,7 +382,7 @@ def declarations(text: str) -> Iterator[str]:
 
 def print_division(name: str, commits: list[Commit], go: int, reads: dict[str, set[str]], packages: dict[str, Package],
                    moves: dict[tuple[str, str], str], cpu: dict[str, float]) -> None:
-    """What cutting the package NAME in two could save at most (divide_replay.py)."""
+    """What cutting the package NAME in two could save of its own edits' reruns (divide_replay.py)."""
     if name not in reads:
         sys.exit(f"--divide {name}: no package of that name has tests")
     alone = []
@@ -396,9 +396,9 @@ def print_division(name: str, commits: list[Commit], go: int, reads: dict[str, s
             alone.append((changed[name], edited))
     division = divide_replay.divide(packages[name].directory, alone, declarations)
     runs, part = division.best()
-    cost = cpu.get(name, 0) / go
-    print(f"\n{name} cut in two: {len(alone)} landings edit it and nothing else it links, {len(alone) * cost:.1f} CPU-seconds a commit."
-          f"\nThe best cut found spares {runs * cost:.1f} of them, with nothing shared and the contract free. Its smaller half:"
+    counted = (lambda times: f"{times * cpu[name] / go:.1f} CPU-seconds a commit") if name in cpu else (lambda times: f"{times:.1f} runs of its tests")
+    print(f"\n{name} cut in two: {len(alone)} landings edit it and nothing else it links, {counted(len(alone))}."
+          f"\nThe best cut found spares {counted(runs)} of that, with nothing shared and the contract free. Its smaller half:"
           f"\n  {', '.join(sorted(min(part, division.shares.keys() - part, key=len)))}")
 
 
@@ -437,7 +437,7 @@ def main() -> None:
     parser.add_argument("--split", action="append", default=[], type=Path, metavar="SPEC",
                         help="replay as if the moves of this list, in movedecls' form, had been made")
     parser.add_argument("--divide", action="append", default=[], metavar="PACKAGE",
-                        help="say what cutting this package in two could save at most")
+                        help="say what cutting this package in two could save of the reruns its own edits cause")
     parser.add_argument("--unname", action="append", default=[], metavar="PACKAGE:MESSAGES",
                         help="replay as if this package named none of these messages, such as frontend.v1.FeedRow")
     parser.add_argument("--widest", type=int, default=0, metavar="N",

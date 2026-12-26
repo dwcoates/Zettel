@@ -1,14 +1,22 @@
-"""What dividing one package in two could save at most, over the landings replayed.
+"""What cutting one package in two could save of its own edits' reruns, over the landings replayed.
 
 The packages that cost the most are rerun for their own edits, so the question for each
 is whether its edits keep to one side of any line through it. A landing counts when it
-edits the package and nothing else the package or its tests link: only such a landing
-reruns less after a cut. Its files are those that hold what it changed now.
+edits the package and no other package it or its tests link. Its files are those that
+hold what it changed now.
 
-The cut found is fitted to those landings and to nothing else. It lets the two halves
-share nothing, takes the contract between them and every edit of it as free, and leaves
-out what a landing changed that no file holds any more, and test files named for none.
-It does not count what a half saves by linking less than the whole did.
+The cut found is fitted to those landings and to nothing else, so it flatters every cut:
+
+- The two halves share nothing, and the contract between them and its edits are free.
+- What a landing changed that no file holds any more is left out, and so are the test
+  files named for no file. A landing with nothing else is counted and never spared.
+- Every test costs the same CPU.
+
+It is still no upper bound:
+
+- It does not count what a half saves by linking less than the whole did, such as the
+  real store in its tests. Ask --cut-edge for that.
+- It cuts between files alone, and the climb may miss the best cut.
 """
 
 from __future__ import annotations
