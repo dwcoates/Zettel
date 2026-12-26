@@ -156,22 +156,27 @@ func namesIn(body ast.Node) (named []string, direct bool) {
 }
 
 // sharedDaemonsIn answers the package variables of FILE that make a
-// sharedDaemon, and how many the file makes in all, wherever it makes them.
+// sharedDaemon, and how many the file makes in all, wherever it makes them. A
+// list, a map or another type that holds one counts as making it.
 func sharedDaemonsIn(file *ast.File) (declared []string, made int) {
 	makes := func(node ast.Node) (n int) {
 		ast.Inspect(node, func(node ast.Node) bool {
 			switch node := node.(type) {
 			case *ast.CompositeLit:
-				if isIdent(node.Type, "sharedDaemon") {
+				if node.Type != nil && namesIdent(node.Type, "sharedDaemon") {
 					n++
 				}
 			case *ast.CallExpr:
-				if isIdent(node.Fun, "new") && len(node.Args) == 1 && isIdent(node.Args[0], "sharedDaemon") {
+				if isIdent(node.Fun, "new") && len(node.Args) == 1 && namesIdent(node.Args[0], "sharedDaemon") {
 					n++
 				}
 			case *ast.ValueSpec:
-				// Declared by value, the zero one is made.
-				if isIdent(node.Type, "sharedDaemon") {
+				// Declared by value, the zero one is made; a nil pointer is none.
+				if _, pointer := node.Type.(*ast.StarExpr); node.Type != nil && !pointer && namesIdent(node.Type, "sharedDaemon") {
+					n++
+				}
+			case *ast.TypeSpec:
+				if node.Name.Name != "sharedDaemon" && namesIdent(node.Type, "sharedDaemon") {
 					n++
 				}
 			}
@@ -302,6 +307,10 @@ func TestSharedDaemonsInFindsEveryWayOneIsMade(t *testing.T) {
 		{name: "the zero value", body: "var a sharedDaemon", declared: []string{"a"}, made: 1},
 		{name: "new", body: "var a = new(sharedDaemon)", declared: []string{"a"}, made: 1},
 		{name: "one made inside a function", body: "func f() { g(&sharedDaemon{}) }", made: 1},
+		{name: "a list that elides the type", body: `var a = []*sharedDaemon{{what: "x"}}`, declared: []string{"a"}, made: 1},
+		{name: "a map to fill later", body: "var a map[string]*sharedDaemon", declared: []string{"a"}, made: 1},
+		{name: "another type that holds one", body: "type a struct{ d sharedDaemon }", made: 1},
+		{name: "the type itself", body: "type sharedDaemon struct{ what string }"},
 		{name: "one only taken", body: "var a *sharedDaemon\nfunc f(s *sharedDaemon) {}"},
 	}
 	for _, tc := range cases {
