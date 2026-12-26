@@ -433,3 +433,29 @@ used about 2s of CPU in 35 to 100s; it is now charged what its kind has used.
 | `perf-daemon-views`, handed-over workspaces | A daemon left running after a deploy holds nothing for a workspace its successor serves for good that grows with the workspace's conversation. | Each holder of a workspace's state (its feed, footer, topbar, chat thread, page topics and session watcher) drops it at the one moment after which the workspace cannot be taken back; a page still attached keeps its view until it leaves. | Before, on the live system on 2026-12-24: 1,046 MB of live Go heap five hours after such a daemon started, at about 1.5% of a core, 787 MB of it allocated under the session watchers. After: to be read from the metrics store once deployed. |
 | 9 Production performance, `perf-daemon-views, roster renders` | A fact that moves nothing the roster draws renders nothing, and one merge queue change costs at most one render. At 180 open and 1,500 registered workspaces: one queue change with 71 waiting merges allocates 20 times less, one workspace's status change 5 times less. | The roster renders only when something it draws changed, and a render builds only the rows that moved | One queue change: 73 renders and 1,287 MB allocated to 1 render and 6.2 MB. One status change: 17.6 MB to 2.2 MB. The after figures are from an isolated profile on 2026-12-24, taken before the last review fixes; the live figures are added after the deploy. |
 | 9 Production performance, `perf-startup-and-services` | App opened to a page drawn in 1.3 s, from about 3.9 s without the person's own Emacs configuration (6.2 s with it, 2026-12-23 19:34). No more than 0.3 s extra when no daemon runs, from 1.5 to 2.5 s. The resources service reads under 1 GB a day, from 5.2. | None yet | `STARTUP-AND-SERVICES.md` |
+| 9 Production performance, `perf-daemon-views, the views' shared locks` | No view resolver (footer, topbar, sidebar) reads the state database under the lock every workspace shares, and holds of 250 ms or more are on record, one record a second at most, with the function that held it and how many came before it unrecorded. | The footer and topbar bind a workspace first met, and the sidebar resolves its log sinks, before the lock, and every record a view makes under its lock is written after the release. A log sink opens with no lock another workspace's record takes. Each lock is timed and watched. | Before: 1,164 roster renders of 100 ms or more were logged in the 24 h to 2026-12-24 04:00 EST. 321 held the roster's lock 250 ms or more, 13 of them 1 s or more, the longest 2.7 s. The records carry no host load. Those holds are the render itself, so this change records them and does not shorten them; the row above does. The timing costs 86 ns and no allocation a lock, at a load average of 31. After: count `daemon.sidebar.lock_held`, `daemon.footer.lock_held` and `daemon.topbar.lock_held` once it is deployed. |
+| 9 Production performance, `perf-daemon-views, restored feeds` | Decoding a workspace's recorded rows as a daemon draws them again holds up no other workspace's feed. | A feed's recorded rows are decoded before the mutex every feed shares is taken, and the restore's record says what asked for it and what the read, the decoding and the placing cost. | Restoring all 298 recorded feeds on 2026-12-24, their merges' test output still in their rows, held the shared mutex for 1.35 s of decoding and placing, and holds it for 0.59 s of placing; the feed with 737 rows, 132 ms to 44 ms, of which about 42 ms is the one INFO record written per row placed. After, live: read `place_ms` on `daemon.feed.durable` once it is deployed. |
+
+## Measured and not done
+
+**A feed restored only when somebody reads it.** The daemon draws a workspace's
+recorded rows again as soon as anything names it, usually its session stating the
+account it spends as. Restoring a feed only for a reader looked worth 22 to 29 MB
+of 52 to 55. Nearly all of that was the output of merges' test runs, which layout
+271 has since moved out of the rows, so the change was stopped before it was built.
+
+Stored megabytes restored in three daemon lives on 2026-12-24, with that output and
+without it:
+
+| Life | All | Used | Merge queued | Nothing found that used it |
+| --- | --- | --- | --- | --- |
+| First | 51.8, 12.2 | 28.4, 11.0 (104 feeds) | 1.3, 0.4 (15) | 22.1, 0.9 (8) |
+| Second | 54.7, 14.3 | 25.2, 11.6 (126) | 6.1, 1.5 (54) | 23.0, 1.0 (14) |
+| Third | 54.0, 14.4 | 14.6, 10.9 (95) | 10.6, 2.4 (93) | 28.9, 1.1 (12) |
+
+Feeds of workspaces that only had open children are left out: 3, 4 and 3 of them,
+0.3 MB in the second life. Of the feeds a session gave birth to, those in which
+nothing was then drawn held 4.4 MB in the third life, and 0.2 to 11.5 MB from one
+life to the next. "Nothing found" is an upper bound: it rests on INFO
+records, and a page served from memory is recorded only at DEBUG. The queue is read
+as it stood that day, and the third life had run for five minutes.

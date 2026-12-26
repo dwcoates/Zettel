@@ -1128,12 +1128,29 @@ around anything.
   `sessionwatcher.watcher` (per workspace, unwatched at `Close`),
   `promptqueue.drain` and `promptqueue.verdicts` (per workspace, registered
   when the queue first resolves the workspace's logger), and the daemon-wide
-  `promptqueue.queue` and `feed.resolver`. The footer, topbar and sidebar
-  resolvers are only reached under the watcher's mutex or the delivery
-  lock, so a wedge there reports as those. `workspace.Fleet`'s start gate is
-  NOT watched: it is held across a whole bring-up, up to the 60s
-  `StartSession` bound, legitimately. A new hot lock on the prompt or feed path
-  is a `lockwatch.Mutex` registered the same way.
+  `promptqueue.queue`, `feed.resolver`, `footer.resolver`, `topbar.resolver` and
+  `sidebar.resolver`. `workspace.Fleet`'s start gate is NOT watched: it is held
+  across a whole bring-up, up to the 60s `StartSession` bound, legitimately. A
+  new hot lock on the prompt or feed path is a `lockwatch.Mutex` registered the
+  same way.
+- **Long holds** of the footer's, topbar's and sidebar's one lock, which every
+  workspace shares, are on record well before they are a stall. Each lock is a
+  `lockwatch.TimedMutex`: a hold of `lockwatch.HoldBudget` (250 ms) or more is
+  one `daemon.<view>.lock_held` INFO in the run log, once a second at most,
+  naming the function that held it (`by`, `callers`) and carrying how many long
+  holds it stands for and the longest (`long_holds_since_last`,
+  `longest_since_last_ms`). NO VIEW RESOLVER READS THE STATE DATABASE UNDER THAT
+  LOCK: the footer and topbar bind a workspace first met through
+  `resolve/viewbind` and the sidebar resolves its log sinks before its commit
+  (`resolve/sidebar/sinks.go`). NOR IS ANY RECORD WRITTEN UNDER IT, since a
+  logger names a directory and a record after an eviction opens its log again,
+  id lookup included: each resolver logs through `TimedMutex.HoldBack`'s
+  surfaces, which keep a record made while the lock is held until the release
+  (`dlog.Holdback`). A record that cannot wait for one, made off the lock before
+  a panic or about the lock's own stall, goes through `dlog.Direct`, and a change
+  releases the lock by defer, so an error recorded before a panic is written.
+  `lockwatch/lockwatchtest.Guard` fails a test that reaches the registry, a sink
+  or a record's write under the lock.
 - **Threshold** `lockwatch.DefaultThreshold` = 6s, tick `DefaultEvery` = 1s.
   No queue lock is held across a call to the shim or a bring-up
   (`internal/promptqueue/call.go`, see "No queue lock is held across a call
@@ -1158,7 +1175,9 @@ around anything.
   and contended pairs are indistinguishable (~100ns both); one tick over 50
   watched locks is 265ns (none held) to 505ns (all held), 0 allocs. The hot
   path reads no clock: hold duration is measured by the ticks. One goroutine,
-  one ticker, and a dump only when a stall is detected.
+  one ticker, and a dump only when a stall is detected. A `TimedMutex` pair reads
+  the clock twice: 86ns, 0 allocs (2026-12-24, load average 31, where a
+  `sync.Mutex` pair was 1.7ns).
 
 ### The footer and the roster take ONE live-work set
 
@@ -3038,7 +3057,18 @@ records keep landing in the same targets under `<state>/logs/`. Before this, a
 late sidecar record opening the merged workspace's first `sidecar.log` re-created
 `<worktree>/.claude/emacs` one instant after the removal, and the teardown's
 postcondition logged "still present after removal" at ERROR. The mark is taken
-under the mutex every sink open holds, so the race is closed, not narrowed.
+in the directory's turn, which every sink open of it holds, so the race is
+closed, not narrowed.
+
+A SINK OPEN HOLDS NO LOCK ANOTHER WORKSPACE'S RECORD TAKES (`internal/dlog/turns.go`).
+Every record of every workspace takes the surfaces' mutex, so under it there are
+only map lookups and installs. The stat, the id lookup (a state database read)
+and the file opens of one directory run in that directory's TURN: a second
+caller for the directory waits and finds the sink open, and so do `Evict`,
+`DetachDir`, `AttachDir` and `Close`. A workspace's turn, by minted id, orders an
+open against `DiscardWorkspace`. The lock order is directory's turn, workspace's
+turn, mutex. An open that fails installs nothing, and the next record tries
+again.
 
 `daemon.log`, `webapp.log`, and `sidecar.log` rotate synchronously at 64 MiB
 through `zettel/logging.OpenRotating`, retain `logging.DefaultBackups`
@@ -4087,8 +4117,8 @@ daemon-written log file it has under `<state root>/logs`
 `dlog.ParseWorkspaceLogName` knows, their warnings files, generations and the file a cut-off roll left),
 (`untouched_logs`). An open workspace is never eligible, whatever its stamps
 (`open_workspace`): its runtimes hold or reopen those files. The removal is `dlog.Surfaces.DiscardWorkspace`:
-under the mutex every sink open holds it releases the daemon's own
-descriptors, removes each family nobody else holds
+it releases the daemon's own descriptors and then, in the workspace's turn,
+which every open of its sinks holds, removes each family nobody else holds
 (`logging.RemoveFamilies`, the exclusive-flock proof `PruneDirectory` uses;
 a family a shim still holds is kept, `held_logs`), and removes each canonical
 link `<workspace>/.claude/emacs/<runtime>.log` that named a removed file, so
@@ -4716,6 +4746,7 @@ and its commit (or the open item). Test-performance lessons also go into the
 
 - Debug-log volume: test daemons run at debug, ~680 records per test. The roster re-logged every workspace's unchanged row decisions on every render, in each of its three views (26% of a test daemon's records); 40482a061 logs a row's decisions only when they change and counts what it skipped.
 - Merge "tests" feed rows carried every suite's output inline, held by every feed that loaded and sent to its page: 313 of the 321 MB of `durable_feed_rows` on 2026-12-23, the largest row 6.6 MB; on 2026-10-12 they were most of the live daemon's 547 MB Go heap (docs/investigations/2026-10-12-first-switch-and-daemon-rss.md). Fixed (layout 271, `internal/wsm/mergetestsrunoutput.go`): the row marks the suites that have output, which is stored compressed in a table of its own and read when a page draws the tab; the rows stored before are moved in the background once no older daemon can read the file. Never put bytes a reader may not open into a durable row.
+- A workspace's recorded rows are read and decoded before the feed resolver's mutex is taken (`readBack`, primed), because every workspace's feed waits for it: decoding was 88 of the 132 ms a 737-row feed held it for, and 0.76 s of a full restore of 298 feeds (2026-12-24). What was left that day was the one INFO record written per row placed (`daemon.feed.row_placed`), 42 of the other 44 ms.
 - The idle sweep could hibernate the shim an open was bringing up (it read the previous engagement before the start recorded the new one): only the sweep skips a start in flight (Fleet.StartUnderWay, dcec14621). Fixing it by changing Serving instead blocked held prompts on session-up; keep predicates narrow.
 - The merge pump read a run's lease and chain base from its own goroutine while the run wrote them (a data race the race detector caught 2 in 6 runs); they are read under the run's lock (db277cff6).
 - SQLite allocations paid an mmap and munmap pair per turnover under modernc.org/memory v1.11.0 (43-64% of `internal/wsm`'s test CPU in profiles, 21% of `internal/merge`'s, 31% of an integration daemon's under concurrent turns, 3% of the live daemon's in use, 2026-11-25); v1.12.1 keeps emptied regions, and the runner's unit CPU fell 6% for `wsm` and 21% for `merge` (/zettel-tests pitfall 25).
