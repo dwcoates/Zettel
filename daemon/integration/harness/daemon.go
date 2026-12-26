@@ -350,8 +350,8 @@ type Opts struct {
 	// owner ruling 2026-10-12): most tests never start a second daemon on their
 	// root, and the file was ~350KB of writes per daemon. A test whose state
 	// must outlive the process -- a successor or restart on the same root, a
-	// read of wsm.db through DBPath, WithDB or
-	// CorruptRow -- sets it on the root's FIRST daemon, and the harness
+	// read of wsm.db through DBPath or WithDB
+	// -- sets it on the root's FIRST daemon, and the harness
 	// refuses loudly at the reuse or the read when it is missing, so a test
 	// can never pass against state that was never written.
 	DurableState bool

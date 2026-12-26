@@ -55,11 +55,10 @@ the vendor (`ZETTEL_FORBID_VENDOR_CALLS=1` in every process).
 - The harness exposes `d.Shim(ws)` (the fake's control client for that
   workspace's UDS) and helpers to read views: `d.WatchFooter(ws)` etc.
   returning channels; `AwaitView(t, ch, pred)` bounded by the test context.
-- STATE-DATABASE CORRUPTION: `d.WithDB(func(*sql.DB))` and `d.CorruptRow(table,
-  column, keyColumn, key, value)` open `wsm.db` directly with the daemon's own
-  sqlite driver. They exist for exactly one thing — producing the half-written
+- STATE-DATABASE CORRUPTION: `d.WithDB(func(*sql.DB))` opens `wsm.db` directly with the
+  daemon's own sqlite driver. It exists for exactly one thing — producing the half-written
   row no rpc can produce, so a restart can be watched refusing it — and the
-  daemon must be STOPPED while they run.
+  daemon must be STOPPED while it runs.
 - ORDERING PROOFS: the fake shim records every verb on one timeline in its
   durable sink, and `harness.ShimVerbOrder(t, dir)` reads it back. The in-memory recorder
   answers per verb and so cannot say whether Hibernate preceded KillSession;

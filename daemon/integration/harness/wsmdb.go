@@ -47,22 +47,3 @@ func (d *Daemon) WithDB(body func(*sql.DB)) {
 	defer db.Close()
 	body(db)
 }
-
-// CorruptRow overwrites one column of one row of the state database, which is
-// how a test produces an undecodable row. The daemon must be stopped.
-func (d *Daemon) CorruptRow(table, column, keyColumn string, key any, value any) {
-	d.t.Helper()
-	d.WithDB(func(db *sql.DB) {
-		res, err := db.Exec("UPDATE "+table+" SET "+column+" = ? WHERE "+keyColumn+" = ?", value, key)
-		if err != nil {
-			d.t.Fatalf("harness: corrupt %s.%s: %v", table, column, err)
-		}
-		n, err := res.RowsAffected()
-		if err != nil {
-			d.t.Fatalf("harness: corrupt %s.%s: rows affected: %v", table, column, err)
-		}
-		if n != 1 {
-			d.t.Fatalf("harness: corrupting %s.%s where %s = %v touched %d rows, want exactly 1", table, column, keyColumn, key, n)
-		}
-	})
-}
