@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net"
 	"net/http"
-	"time"
 
 	"connectrpc.com/connect"
 
@@ -15,6 +14,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/h2cserver"
 	"zettel/daemon/internal/inflight"
+	"zettel/daemon/internal/servicemain"
 )
 
 // Operations the server's records carry.
@@ -22,14 +22,6 @@ const (
 	opRPCServe = "daemon.chessboard.rpc"
 	opRPCWatch = "daemon.chessboard.rpc.watch"
 )
-
-// ReadHeaderTimeout bounds a client's request headers on the unix socket. The
-// only caller is the local daemon, so this bound only ever ends a connection
-// that is stuck. It is the bound persistent-wifi's server holds on the same
-// transport (internal/wifirpc.readHeaderTimeout): connect-to-first-response
-// took at worst 1.31ms over 300 fresh connections on 2026-11-26, and 100ms is
-// five times a 20ms stall a gate's host load makes plausible.
-const ReadHeaderTimeout = 100 * time.Millisecond
 
 // errDraining refuses a watch asked of a server that is shutting down.
 var errDraining = errors.New("chessboard: the chess board service is shutting down")
@@ -56,7 +48,7 @@ func NewServer(boards *Boards, log dlog.Logger) *Server {
 	mux := http.NewServeMux()
 	path, handler := chessboardv1connect.NewChessBoardHandler(s)
 	mux.Handle(path, handler)
-	s.h2c = h2cserver.New(mux, ReadHeaderTimeout, nil)
+	s.h2c = h2cserver.New(mux, servicemain.ReadHeaderTimeout, nil)
 	return s
 }
 

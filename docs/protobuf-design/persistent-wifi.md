@@ -533,11 +533,11 @@ quiet state, not the switch.
   - EVERY TIMEOUT IS FIVE TIMES ITS MEASURED EXPECTED TIME (owner ruling,
     2026-11-26). The first-standing bound (2.1s) is five times the live
     daemon's worst standing read, 412ms over 205 reads, which a connection
-    made while the service starts waits on. The service's probe dial and the
-    server's header read are 100ms (dial 24us, header 1.31ms on an idle host).
-  - THE STOP'S BOUNDS ARE COUNTED IN ITS STEPS, each at the longest one step
-    took in a merge gate (351ms, 2026-12-23): the drain's is 1.5s and the
-    loops' is 5s, for every service (`daemon/internal/servicemain/bounds.go`).
+    made while the service starts waits on.
+  - THE SERVICES' OWN BOUNDS ARE COUNTED IN STEPS, each at the longest one step
+    took in a merge gate (351ms, 2026-12-23): 1.5s for the stop's drain, 5s for
+    its loops, 1s for the probe of a socket and 1.75s for a request's headers,
+    for every service (`daemon/internal/servicemain/bounds.go`).
     Earlier bounds of 100ms and 300ms were smaller than one stalled step and
     fired on services that were ending. Each stop records its own times
     (`drain_us`, `loops_us`), and the bounds are re-sized from them.

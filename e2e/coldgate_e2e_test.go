@@ -482,7 +482,7 @@ func assertAStoreRestartLosesNothing(t *testing.T, g *coldGate, turn *conversati
 	t.Helper()
 	// THE SESSION IS QUIET FIRST. A write the sidecar has in flight as the
 	// store exits fails, and the sidecar rightly warns of it.
-	stack.AwaitTranscriptsRead(t, g.w, harness.ProjectDir(g.configDir, g.ws.GetDir()))
+	stack.AwaitTranscriptsRead(t, g.w, g.ws, g.configDir)
 	stood := feedRows(t, g)
 	warned := map[string]int{}
 	for _, warning := range systemWarnings(t, g.w) {

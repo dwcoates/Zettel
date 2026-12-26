@@ -130,4 +130,16 @@ above leave with them, and this change is justified by the delay the user sees.
 
 ## Measured after
 
-Not yet. It is read from the live sidecar once this has landed and deployed.
+Read on 2026-12-26 at 08:45, from `zettel_sidecar_pickup_seconds` on the live
+sidecar since its restart at 04:54 that morning: 9,440 pickups, from the vendor's
+timestamp on a batch's last record to the store's answer that holds it. The median
+is 0.09 s and the p90 0.15 s, from 0.52 s and 0.99 s.
+
+**What is left is the vendor's own delay.** The delays fall in two groups, one
+around 0.01 to 0.02 s and a larger one from 0.08 to 0.15 s. The vendor writes many
+of its lines about 0.09 s after the time it stamps on them. In the 119 transcripts
+written in the two days before, the last write came under 5 ms after the last
+record's time in 47 and 0.08 to 0.15 s after it in 63, 0.089 s at the median. No
+reader can have a line before it is written. So the goal of 0.05 s, counted from
+the vendor's timestamp, cannot be met, and the two medians being equal says the
+sidecar and the store add little to it. How little was not measured by itself.

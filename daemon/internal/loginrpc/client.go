@@ -8,13 +8,12 @@ import (
 
 	"connectrpc.com/connect"
 
-	"zettel/logging/shortage"
 	loginv1 "zettel/proto/login/v1"
 	"zettel/proto/login/v1/loginv1connect"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/h2cclient"
-	"zettel/daemon/internal/hostshortage"
+	"zettel/daemon/internal/servicewatch"
 	"zettel/logging/clock"
 )
 
@@ -208,75 +207,42 @@ func streamErr(err error) error {
 }
 
 // FollowFlows follows the service's login flows until ctx ends, telling
-// observer each opening and ending in order.
+// observer each opening and ending in order, and ends with an error when a
+// connection never reached the service (servicewatch.Watch.Follow).
 //
-// THE FOLLOW IS CONNECTION-SCOPED. Each connection begins with the account
-// roots whose flow is open, and the follow reconciles that standing with the
-// roots it knows to be open: a root open now that it did not know is an
-// opening, and one it knew that is absent is an ending. So a flow that began
-// or ended while no connection was held, and every flow a restarted service
-// lost with its ptys, is told on the next connection, with no timer and no
-// retry. The socket is held by a socket holder, so a connection made while the
-// service restarts queues until the next one accepts.
-//
-// A connection that served at least one message and ends is reopened at once.
-// One that never served any ends the follow with an error, since reopening it
-// at once would only spin, unless the host had no descriptor to dial with: that
-// says nothing of the service, and the dial is tried again (hostshortage).
+// Each connection begins with the account roots whose flow is open, and the
+// follow reconciles that standing with the roots it knows to be open: a root
+// open now that it did not know is an opening, and one it knew that is absent is
+// an ending. So a flow that began or ended while no connection was held, and
+// every flow a restarted service lost with its ptys, is told on the next
+// connection, with no timer and no retry.
 func (c *Client) FollowFlows(ctx context.Context, observer FlowObserver) error {
 	open := map[string]struct{}{}
-	retry := hostshortage.NewRetry(clock.System{}, c.log, opClientWatchFlows, "the login service's flow watch")
-	for {
-		served, answered, err := c.followOnce(ctx, observer, open, retry.Recovered)
-		if ctx.Err() != nil {
-			return nil
-		}
-		// The next connection is a fresh one, never the one that ended.
-		c.closeIdle()
-		if !served && !answered && shortage.Is(err) {
-			if retry.Wait(ctx, err) != nil {
-				return nil
-			}
-			continue
-		}
-		if !served && !answered {
-			c.log.Error(opClientWatchFlows, "the login service's flow watch ended before it served; it is not reopened", dlog.Context{"cause": errString(err)})
-			return fmt.Errorf("%w: %v", ErrUnavailable, errString(err))
-		}
-		c.log.Info(opClientWatchFlows, "the login service's flow watch ended; it is reopened on a fresh connection", dlog.Context{"cause": errString(err)})
-	}
+	return servicewatch.Watch[loginv1.WatchFlowsResponse]{
+		Name:        "the login service's flow watch",
+		Open:        servicewatch.Opening(c.rpc.WatchFlows),
+		CloseIdle:   c.closeIdle,
+		Take:        func(msg *loginv1.WatchFlowsResponse) { tell(observer, open, msg) },
+		Unavailable: ErrUnavailable,
+		Clock:       clock.System{}, Log: c.log, Operation: opClientWatchFlows,
+	}.Follow(ctx)
 }
 
-// followOnce runs one connection, telling observer what it serves, and calls
-// ONSERVED at its first message.
-func (c *Client) followOnce(ctx context.Context, observer FlowObserver, open map[string]struct{}, onServed func()) (served, answered bool, err error) {
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	stream, err := c.rpc.WatchFlows(ctx, connect.NewRequest(&loginv1.WatchFlowsRequest{}))
-	if err != nil {
-		return false, false, err
+// tell tells observer what one message says, and keeps open the roots whose flow
+// is open.
+func tell(observer FlowObserver, open map[string]struct{}, msg *loginv1.WatchFlowsResponse) {
+	switch event := msg.GetEvent().(type) {
+	case *loginv1.WatchFlowsResponse_Standing:
+		reconcile(observer, open, event.Standing.GetOpenConfigDirs())
+	case *loginv1.WatchFlowsResponse_Opened:
+		dir := event.Opened.GetConfigDir()
+		open[dir] = struct{}{}
+		observer.LoginOpened(dir)
+	case *loginv1.WatchFlowsResponse_Ended:
+		dir := event.Ended.GetConfigDir()
+		delete(open, dir)
+		observer.LoginEnded(dir)
 	}
-	defer func() { _ = stream.Close() }()
-	for stream.Receive() {
-		if !served {
-			served = true
-			onServed()
-		}
-		switch event := stream.Msg().GetEvent().(type) {
-		case *loginv1.WatchFlowsResponse_Standing:
-			reconcile(observer, open, event.Standing.GetOpenConfigDirs())
-		case *loginv1.WatchFlowsResponse_Opened:
-			dir := event.Opened.GetConfigDir()
-			open[dir] = struct{}{}
-			observer.LoginOpened(dir)
-		case *loginv1.WatchFlowsResponse_Ended:
-			dir := event.Ended.GetConfigDir()
-			delete(open, dir)
-			observer.LoginEnded(dir)
-		}
-	}
-	err = stream.Err()
-	return served, len(stream.ResponseHeader()) > 0, err
 }
 
 // reconcile tells observer the difference between the roots it knew open and
@@ -298,11 +264,4 @@ func reconcile(observer FlowObserver, open map[string]struct{}, standing []strin
 			observer.LoginOpened(dir)
 		}
 	}
-}
-
-func errString(err error) string {
-	if err == nil {
-		return "the stream ended cleanly"
-	}
-	return err.Error()
 }

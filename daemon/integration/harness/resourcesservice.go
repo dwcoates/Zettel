@@ -22,7 +22,7 @@ import (
 // test whose subject is a sweep starts its daemon on durable state), runs the
 // scripted git of the daemon that started it (the binary is linked to the
 // mocked git, and the fake reads that daemon's fixture file), and takes the
-// knobs that daemon's test set (Opts.ExtraEnv: the sweeps' schedules and
+// knobs that daemon's test set (Opts.ExtraEnv: the sweeps' own
 // thresholds, which the service reads, not the daemon).
 
 // resourcesServiceStopBound bounds the service's exit on SIGTERM. Its stop
@@ -44,12 +44,12 @@ func ResourcesSocketFor(stateDir string) string {
 // resourcesEnv is the Resource Manager's own environment over the daemon's
 // fixture, beyond the host's (serviceOnSocketEnv): the state root, the lock
 // directory its build report and sweep locks go to, the debug level the
-// suite asserts (debugLogEnv), the git fixture file, the daemon's HOME and
+// suite asserts (DebugLogEnv), the git fixture file, the daemon's HOME and
 // PATH with the scripted git first, and last the knobs the test set (EXTRA),
 // so a test's knob beats every default above it.
 func resourcesEnv(d *Daemon, home, fakeBin string, extra []string) []string {
 	env := []string{"ZETTEL_STATE_DIR=" + d.StateDir, "ZETTEL_LOCK_DIR=" + d.LockDir}
-	env = append(env, debugLogEnv()...)
+	env = append(env, DebugLogEnv()...)
 	env = append(env,
 		fakegit.EnvStateFile+"="+d.Git.StateFile,
 		"HOME="+home,

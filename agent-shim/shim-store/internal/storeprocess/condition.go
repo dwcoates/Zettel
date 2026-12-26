@@ -1,6 +1,7 @@
 package storeprocess
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -10,85 +11,121 @@ import (
 	"time"
 
 	"zettel/logging/clock"
+	"zettel/logging/kernelevent"
+	"zettel/logging/kernelevent/awaittest"
 )
 
 // ErrExited is Await's answer when the process exited first.
 var ErrExited = errors.New("the process exited before the condition held")
 
-// Wait is one wait on a live process: Cond is polled until it holds, bounded
-// by the process's OWN CPU (Budget, counted from the wait's start, as read by
-// CPU) and by a wall-clock Guard against a process never scheduled.
+// errGuardRanOut is why a wait ends at its wall-clock guard.
+var errGuardRanOut = errors.New("the hang guard ran out")
+
+// overBudgetError is why a wait ends on a process that spent its CPU budget.
+type overBudgetError struct{ cpu, budget time.Duration }
+
+func (e *overBudgetError) Error() string {
+	return fmt.Sprintf("it spent %s of its own CPU (budget %s)", e.cpu.Round(time.Millisecond), e.budget)
+}
+
+// CPUPace is how often a wait on a live process reads its CPU against its
+// budget. The kernel raises no event for CPU spent, and a process spinning in a
+// loop logs nothing, so it is read on a ticker (Wait.Pace). Each reading forks
+// ps on macOS: at this pace a healthy wait on the store, 0.62s at most, forks
+// none, and a store that spins is still named long before the hang guard.
+const CPUPace = time.Second
+
+// Wait is one wait on a live process: Cond is checked at each change under
+// Paths until it holds, bounded by the process's OWN CPU (Budget, as read by
+// CPU at each tick of Pace) and by a wall-clock Guard against a process never
+// scheduled. Retry paces a watch a shortage of open files refused.
+//
+// THE CPU IS COUNTED OVER THE PROCESS'S WHOLE LIFE, so a wait reads none until
+// its first tick. Every wait here begins as its process starts, or is on one
+// already serving, which it ends at once.
 type Wait struct {
 	Cond   func() bool
+	Paths  func() []string
+	Retry  kernelevent.Retry
 	CPU    func() (time.Duration, error)
+	Pace   <-chan time.Time
 	Exited <-chan struct{}
 	Budget time.Duration
 	Guard  time.Duration
 }
 
 // Outcome is how a wait ended: Stalled says why it gave up, empty when the
-// condition held; Wall and CPU are what the wait cost.
+// condition held; Wall is how long the wait took.
 type Outcome struct {
 	Stalled string
 	Wall    time.Duration
-	CPU     time.Duration
 }
 
-// Await runs one wait. It answers the outcome, or ErrExited, or the CPU
-// reading's error, which is reported and never guessed around.
+// Await runs one wait. It answers the outcome, or ErrExited, or the error of
+// the CPU reading or of the watch, which is reported and never guessed around.
 func Await(w Wait) (Outcome, error) {
 	start := time.Now()
-	startCPU, err := w.CPU()
-	if err != nil {
-		return Outcome{}, fmt.Errorf("reading the process's CPU time: %w", err)
-	}
-	spent := func() (time.Duration, error) {
-		cpu, err := w.CPU()
-		if err != nil {
-			return 0, fmt.Errorf("reading the process's CPU time: %w", err)
-		}
-		return cpu - startCPU, nil
-	}
-	guard := clock.System{}.NewTimer(w.Guard)
-	defer guard.Stop()
-	ticker := clock.System{}.NewTicker(2 * time.Millisecond)
-	defer ticker.Stop()
-	cpuCheck := clock.System{}.NewTicker(50 * time.Millisecond)
-	defer cpuCheck.Stop()
+	guarded, cancel := clock.System{}.WithTimeoutCause(context.Background(), w.Guard, errGuardRanOut)
+	defer cancel()
+	alive, release := awaittest.Until(guarded, w.Exited, ErrExited)
+	defer release()
+	inBudget, end := context.WithCancelCause(alive)
+	defer end(nil)
+	// It ends with inBudget, which this function ends.
+	go w.watchBudget(inBudget, end)
 
+	held, err := awaittest.Change(inBudget, w.Retry, w.Cond, w.Paths)
+	wall := time.Since(start)
+	if err != nil {
+		return Outcome{}, err
+	}
+	if held {
+		return Outcome{Wall: wall}, nil
+	}
+	why := context.Cause(inBudget)
+	if over := (*overBudgetError)(nil); errors.As(why, &over) {
+		return Outcome{Wall: wall, Stalled: fmt.Sprintf("%v over %s of wall time without getting there", over, wall.Round(time.Millisecond))}, nil
+	}
+	if !errors.Is(why, errGuardRanOut) {
+		return Outcome{}, why
+	}
+	cpu, err := w.spent()
+	if err != nil {
+		return Outcome{}, err
+	}
+	return Outcome{Wall: wall, Stalled: fmt.Sprintf(
+		"it was not scheduled enough to get there in %s of wall time (%s of its own CPU, budget %s)",
+		w.Guard, cpu.Round(time.Millisecond), w.Budget)}, nil
+}
+
+// watchBudget reads the process's CPU at each tick until CTX ends, and ends the
+// wait once it has spent its budget, or on a reading that failed.
+func (w Wait) watchBudget(ctx context.Context, end context.CancelCauseFunc) {
 	for {
-		if w.Cond() {
-			cpu, err := spent()
-			if err != nil {
-				return Outcome{}, err
-			}
-			return Outcome{Wall: time.Since(start), CPU: cpu}, nil
-		}
 		select {
-		case <-w.Exited:
-			return Outcome{}, ErrExited
-		case <-cpuCheck.C:
-			cpu, err := spent()
-			if err != nil {
-				return Outcome{}, err
-			}
-			if cpu > w.Budget {
-				wall := time.Since(start)
-				return Outcome{Wall: wall, CPU: cpu, Stalled: fmt.Sprintf(
-					"it spent %s of its own CPU (budget %s) over %s of wall time without getting there",
-					cpu.Round(time.Millisecond), w.Budget, wall.Round(time.Millisecond))}, nil
-			}
-		case <-guard.C:
-			cpu, err := spent()
-			if err != nil {
-				return Outcome{}, err
-			}
-			return Outcome{Wall: time.Since(start), CPU: cpu, Stalled: fmt.Sprintf(
-				"it was not scheduled enough to get there in %s of wall time (%s of its own CPU, budget %s)",
-				w.Guard, cpu.Round(time.Millisecond), w.Budget)}, nil
-		case <-ticker.C:
+		case <-ctx.Done():
+			return
+		case <-w.Pace:
+		}
+		cpu, err := w.spent()
+		if err != nil {
+			end(err)
+			return
+		}
+		if cpu > w.Budget {
+			end(&overBudgetError{cpu: cpu, budget: w.Budget})
+			return
 		}
 	}
+}
+
+// spent is the process's CPU so far.
+func (w Wait) spent() (time.Duration, error) {
+	cpu, err := w.CPU()
+	if err != nil {
+		return 0, fmt.Errorf("reading the process's CPU time: %w", err)
+	}
+	return cpu, nil
 }
 
 // CPU answers the user plus system CPU time live process PID has used

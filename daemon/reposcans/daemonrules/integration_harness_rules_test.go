@@ -125,7 +125,7 @@ var suiteWallBound = regexp.MustCompile(`context\.WithTimeout\(|context\.WithDea
 // right clock for it.
 var wallBoundAllowed = map[string]map[string]string{
 	"harness/awaitchange.go": {
-		`return kernelevent.NewFollower(hostshortage.NewRetry(clock.System{}, dlog.NewTestLogger()`: "the pause before a watch a host short of open files refused is taken again, not a bound: the wait it serves keeps its own",
+		`return hostshortage.NewRetry(clock.System{}, dlog.NewTestLogger()`: "the pause before a watch a host short of open files refused is taken again, not a bound: the wait it serves keeps its own",
 	},
 	"harness/daemon.go": {
 		`ZETTEL_LOG_LEVEL_UNTIL=%d", time.Now().Add(5*time.Minute)`:                "an instant handed to the daemon as configuration, not a bound on a wait",

@@ -12,8 +12,8 @@ import (
 )
 
 // TestEveryCursorWaitGoesThroughAwaitCursors pins that each cursor wait hands
-// its predicate to awaitCursors and polls nothing itself, so the bound, the
-// interval and the failure message stay one loop's.
+// its predicate to awaitCursors and polls nothing itself, so the bound, what
+// is followed and the failure message stay one wait's.
 func TestEveryCursorWaitGoesThroughAwaitCursors(t *testing.T) {
 	// Arrange.
 	file, err := parser.ParseFile(token.NewFileSet(), "kit/stack/world.go", nil, 0)

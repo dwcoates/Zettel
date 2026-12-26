@@ -18,6 +18,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/h2cclient/h2cclienttest"
+	"zettel/daemon/internal/servicewatch"
 	"zettel/daemon/internal/tempdirs/tempdirstest"
 	"zettel/daemon/internal/unconfigured"
 )
@@ -321,14 +322,37 @@ func TestAWatchThatEndedAfterOpeningMarksEveryBoardUnreachableThenReopens(t *tes
 	default:
 		t.Fatal("the client reopened the watch without closing its idle connections")
 	}
-	sawUnreachable := false
-	for _, rec := range f.log.Records() {
-		if rec.Level == "info" && rec.Operation == opWatch && strings.Contains(rec.Message, "unreachable until the watch is reopened") {
-			sawUnreachable = true
-		}
-	}
-	if !sawUnreachable {
+	if got := dlog.FilterRecords(f.log.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: opWatch}); len(got) == 0 {
 		t.Fatalf("no INFO %s record of the ended watch in %+v", opWatch, f.log.Records())
+	}
+}
+
+func TestAnEndedWatchMarksEveryBoardUnreachable(t *testing.T) {
+	tests := []struct {
+		name string
+		end  servicewatch.End
+		want string
+	}{
+		{name: "one the service had opened", end: servicewatch.End{Served: true}, want: "the change watch ended: the stream ended cleanly"},
+		{name: "one the service refused", end: servicewatch.End{Answered: true, Err: errString2("draining")}, want: "the change watch ended: draining"},
+		{name: "one that never reached the service", end: servicewatch.End{Err: errString2("no socket")}, want: errNoWatchOpen.Error() + ": no socket"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: a drawn board.
+			f := newBoardsFixture(t)
+			f.svc.answer[testSession] = readyState("w")
+			f.boards.Board(testSession, unconfigured.NoWorkspace{})
+			f.boards.Wait()
+
+			// Act
+			f.boards.watchEnded(tt.end)
+
+			// Assert
+			if got := f.boards.View(testSession).GetUnavailable().GetReason().GetText(); got != "The chess board service is unreachable: "+tt.want {
+				t.Fatalf("view reason = %q, want it to end in %q", got, tt.want)
+			}
+		})
 	}
 }
 

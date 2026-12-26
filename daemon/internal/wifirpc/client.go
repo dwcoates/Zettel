@@ -5,18 +5,16 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"time"
 
 	"connectrpc.com/connect"
 
-	"zettel/logging/shortage"
 	persistentwifiv1 "zettel/proto/persistentwifi/v1"
 	"zettel/proto/persistentwifi/v1/persistentwifiv1connect"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/h2cclient"
-	"zettel/daemon/internal/hostshortage"
 	"zettel/daemon/internal/publish"
+	"zettel/daemon/internal/servicewatch"
 	"zettel/logging/clock"
 )
 
@@ -45,26 +43,9 @@ type Deps struct {
 	// the client's own topic holds it: the topbar takes the standing through
 	// it and the views follow its quiet state. REQUIRED.
 	OnStanding func(*persistentwifiv1.PersistentWifiState)
-	// Clock times the first-standing bound. REQUIRED.
-	Clock clock.Clock
-	// FirstStandingBound is how long a connection may go without serving its
-	// first standing before that is recorded at ERROR. Zero is
-	// DefaultFirstStandingBound.
-	FirstStandingBound time.Duration
+	// Clock times the watch's waits (servicewatch.Watch.Clock). REQUIRED.
+	Clock clock.Source
 }
-
-// DefaultFirstStandingBound bounds the time from a new connection to the
-// service's unix socket to the first standing it serves. A connection made
-// while the service starts queues on the held socket until the service has
-// read the machine's standing, so the expected time is that read plus the
-// connection: the live daemon's own record of 205 standing reads (the
-// `took_ms` of `daemon.persistentwifi.probe`, 2026-11-25 to 2026-11-26) had
-// a median of 40ms, a 99th percentile of 159ms and a worst of 412ms, and a
-// connection to a serving Server took at worst 1.31ms over 300 fresh
-// connections on 2026-11-26 under the test runner's CPU governor. Five times
-// 413.3ms is 2.07s, rounded up to 2.1s. It bounds only the record: a
-// connection that passes it keeps waiting on the held socket, never reopening.
-const DefaultFirstStandingBound = 2100 * time.Millisecond
 
 // Client is the daemon's view of the persistent-wifi service: the mode change
 // passes through to it, and the standing it publishes is followed.
@@ -78,24 +59,17 @@ const DefaultFirstStandingBound = 2100 * time.Millisecond
 // service is unreachable, so the unreachable standing carries no quiet state
 // and the daemon's views lift.
 //
-// THE FOLLOW IS CONNECTION-SCOPED. Each connection begins with the current
-// standing, so a service that restarted is read again from its first message.
-// The socket is owned by a socket holder, so a connect made while the service
-// restarts queues until the next one accepts, and there is no start-up ordering
-// and no retry timer. The daemon dials only after its boot's standalone step
-// has ensured that holder (cmd/zettel gates the loop), so the one dial
-// that finds no socket is a holder that could not be installed. A connection that ends after serving at least one
-// standing is reopened at once. One that never served any ends the follow with
-// an error instead, since reopening it at once would only spin. A connection
-// the service accepts but does not answer within the first-standing bound is
-// recorded at ERROR once and kept, still unreachable, waiting on the socket.
+// The watch is followed as every service's is (servicewatch). The daemon dials
+// only after its boot's standalone step has ensured the service's socket holder
+// (cmd/zettel gates the loop), so the one dial that finds no socket is a holder
+// that could not be installed. A connection the service serves nothing on within
+// servicewatch.FirstBound is recorded at ERROR once and kept, still unreachable.
 type Client struct {
 	rpc        persistentwifiv1connect.PersistentWifiClient
 	closeIdle  func()
 	log        dlog.Logger
 	onStanding func(*persistentwifiv1.PersistentWifiState)
-	clock      clock.Clock
-	bound      time.Duration
+	clock      clock.Source
 	topic      publish.Topic[*persistentwifiv1.PersistentWifiState]
 }
 
@@ -113,11 +87,7 @@ func New(d Deps) (*Client, error) {
 	case d.Clock == nil:
 		return nil, fmt.Errorf("wifirpc: a clock is required")
 	}
-	bound := d.FirstStandingBound
-	if bound == 0 {
-		bound = DefaultFirstStandingBound
-	}
-	return &Client{rpc: d.RPC, closeIdle: d.CloseIdle, log: d.Log, onStanding: d.OnStanding, clock: d.Clock, bound: bound}, nil
+	return &Client{rpc: d.RPC, closeIdle: d.CloseIdle, log: d.Log, onStanding: d.OnStanding, clock: d.Clock}, nil
 }
 
 // Dial answers a service client over the unix socket at socketPath, and the
@@ -152,93 +122,23 @@ func (c *Client) Update(ctx context.Context, req *persistentwifiv1.UpdatePersist
 	return resp.Msg.GetResponse(), nil
 }
 
-// Run follows the service's standing until ctx ends. Each connection ends
-// when its stream does; see Client for what ends the follow instead.
+// Run follows the service's standing until ctx ends, and ends with an error when
+// a connection never reached the service (servicewatch.Watch.Follow).
 func (c *Client) Run(ctx context.Context) error {
-	retry := hostshortage.NewRetry(c.clock, c.log, opClientWatch, "the persistent-wifi service's standing watch")
-	for {
-		served, answered, err := c.follow(ctx, retry.Recovered)
-		if ctx.Err() != nil {
-			return nil
-		}
-		// The next connection is a fresh one, never the one that ended.
-		c.closeIdle()
-		if !served && !answered && shortage.Is(err) {
-			// The host had no descriptor for the dial, which says nothing of
-			// the service.
-			if retry.Wait(ctx, err) != nil {
-				return nil
+	return servicewatch.Watch[persistentwifiv1.WatchStandingResponse]{
+		Name:      "the persistent-wifi service's standing watch",
+		Open:      servicewatch.Opening(c.rpc.WatchStanding),
+		CloseIdle: c.closeIdle,
+		Take:      func(msg *persistentwifiv1.WatchStandingResponse) { c.take(msg.GetStanding()) },
+		Ended: func(end servicewatch.End) {
+			if end.Reached() {
+				c.unreachable("the persistent-wifi service's standing watch ended: " + end.Cause())
 			}
-			continue
-		}
-		if !served && !answered {
-			c.log.Error(opClientWatch, "the persistent-wifi service's standing watch ended before it served a standing; it is not reopened", dlog.Context{"cause": errString(err)})
-			return fmt.Errorf("%w: %v", ErrUnavailable, errString(err))
-		}
-		c.unreachable("the persistent-wifi service's standing watch ended: " + errString(err))
-		if !served {
-			// A refusal from a service that is shutting down: the next
-			// connection is made on a fresh dial, which queues on the held
-			// socket for the service that replaces it.
-			c.log.Debug(opClientWatch, "the persistent-wifi service refused the standing watch; it is reopened on a fresh connection", dlog.Context{"cause": errString(err)})
-			continue
-		}
-		// A served watch ending is the service restarting under it (a deploy
-		// replacing its binary ends every stream it serves) and the reopen is
-		// the designed handover, so the record is INFO; the faults of the
-		// follow (a connection that never serves) are the ERROR records above
-		// and in watchFirst.
-		c.log.Info(opClientWatch, "the persistent-wifi service's standing watch ended; its standing is unreachable until the watch is reopened and served", dlog.Context{"cause": errString(err)})
-	}
-}
-
-// follow runs one connection: it hands every standing to take and answers
-// whether it served any, whether the service answered at all (it refused the
-// watch with Unavailable, as a draining service does), and the error that
-// ended it. ONSERVED is called at its first standing.
-func (c *Client) follow(ctx context.Context, onServed func()) (served, answered bool, err error) {
-	ctx, cancel := context.WithCancel(ctx)
-	first, watched := make(chan struct{}), make(chan struct{})
-	// inflight: joined: the follow waits for it before it returns.
-	go func() { defer close(watched); c.watchFirst(ctx, first) }()
-	// The bound's watcher ends with the connection, so what it records is
-	// written before the follow returns.
-	defer func() { cancel(); <-watched }()
-	stream, err := c.rpc.WatchStanding(ctx, connect.NewRequest(&persistentwifiv1.WatchStandingRequest{}))
-	if err != nil {
-		return false, false, err
-	}
-	defer func() { _ = stream.Close() }()
-	for stream.Receive() {
-		if !served {
-			served = true
-			onServed()
-			close(first)
-		}
-		c.take(stream.Msg().GetStanding())
-	}
-	err = stream.Err()
-	// A refusal from the service itself (headers came back) is an answer; a
-	// dial that failed has none.
-	return served, len(stream.ResponseHeader()) > 0, err
-}
-
-// watchFirst records, once, that a connection served no standing within the
-// bound. The connection is kept: the service may be answering late, and its
-// socket is held for it.
-func (c *Client) watchFirst(ctx context.Context, first <-chan struct{}) {
-	select {
-	case <-first:
-	case <-ctx.Done():
-	case <-c.clock.After(c.bound):
-		select {
-		case <-first:
-		case <-ctx.Done():
-		default:
-			c.log.Error(opClientWatch, "the persistent-wifi service served no standing within {bound}; the daemon keeps waiting on its socket, and its standing stays unreachable",
-				dlog.Context{"bound": c.bound.String()})
-		}
-	}
+		},
+		FirstBound:  servicewatch.FirstBound,
+		Unavailable: ErrUnavailable,
+		Clock:       c.clock, Log: c.log, Operation: opClientWatch,
+	}.Follow(ctx)
 }
 
 // unreachable publishes the service-unreachable standing, with detail.
@@ -252,11 +152,4 @@ func (c *Client) unreachable(detail string) {
 func (c *Client) take(standing *persistentwifiv1.PersistentWifiState) {
 	c.topic.Publish(standing)
 	c.onStanding(standing)
-}
-
-func errString(err error) string {
-	if err == nil {
-		return "the stream ended cleanly"
-	}
-	return err.Error()
 }

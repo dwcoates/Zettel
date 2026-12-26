@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/changesignal"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/ids"
@@ -56,7 +57,7 @@ func newMonitor(t *testing.T, probe Prober) (*Monitor, *dlog.TestLogger, *clockt
 	t.Cleanup(cancel)
 	log := dlog.NewTestLogger()
 	clk := clocktest.NewFake(t, t0)
-	return New(life, Deps{Log: log, Probe: probe, Clock: clk}), log, clk
+	return New(life, Deps{Log: log, Probe: probe, Changed: quiet, Clock: clk}), log, clk
 }
 
 // t0 is when every test's first outage begins.
@@ -203,7 +204,7 @@ func observedOutage(t *testing.T, beats ...probeStep) (*Monitor, *dlog.TestLogge
 	t.Cleanup(cancel)
 	log := dlog.NewTestLogger()
 	clk := clocktest.NewFake(t, t0)
-	m := New(life, Deps{Log: log, Probe: &scriptedProbe{answers: append([]probeStep{unreachable}, beats...)}, Clock: clk})
+	m := New(life, Deps{Log: log, Probe: &scriptedProbe{answers: append([]probeStep{unreachable}, beats...)}, Changed: quiet, Clock: clk})
 	m.Classify(context.Background(), "timeout")
 	return m, log, clk
 }
@@ -247,6 +248,119 @@ func TestTheProbeBeat(t *testing.T) {
 	}
 }
 
+// quiet is a network that never changes.
+func quiet() <-chan struct{} { return nil }
+
+// movingNetwork is a network the test changes.
+type movingNetwork struct {
+	mu      sync.Mutex
+	changes changesignal.Signal
+}
+
+func (n *movingNetwork) Changed() <-chan struct{} {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.changes.Changed()
+}
+
+func (n *movingNetwork) change() {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.changes.Notify()
+}
+
+func TestANetworkChangeAsksTheAPIAtOnce(t *testing.T) {
+	// Arrange: an outage the daemon observed, whose beat never comes.
+	life, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	log := dlog.NewTestLogger()
+	network := &movingNetwork{}
+	probe := &gatedProbe{first: unreachable.answer, asked: make(chan struct{}), release: make(chan ProbeAnswer)}
+	m := New(life, Deps{Log: log, Probe: probe, Changed: network.Changed, Clock: clocktest.NewFake(t, t0)})
+	m.Classify(context.Background(), "timeout")
+	restored := m.Restored()
+	// Act: the network changes, and changes again while the API is asked.
+	network.change()
+	<-probe.asked
+	network.change()
+	probe.release <- unreachable.answer
+	awaitSaid(t, log, saidStillDown)
+	// Assert: the second change was not missed, and its answer restores.
+	<-probe.asked
+	if isClosed(restored) {
+		t.Fatal("an unreachable answer restored the network")
+	}
+	probe.release <- reachable.answer
+	awaitSaid(t, log, saidBeatEnded)
+	if !isClosed(restored) {
+		t.Fatal("the change whose probe reached the API did not restore the network")
+	}
+}
+
+// changingProbe is a scripted probe whose first ask sees the network change
+// before it is answered.
+type changingProbe struct {
+	scriptedProbe
+	once    sync.Once
+	network *movingNetwork
+}
+
+func (p *changingProbe) Probe(ctx context.Context) (ProbeAnswer, error) {
+	p.once.Do(p.network.change)
+	return p.scriptedProbe.Probe(ctx)
+}
+
+func TestAChangeWhileTheOutageIsJudgedAsksTheAPIAgain(t *testing.T) {
+	// Arrange: the network returns while the check that finds the outage is
+	// still asking, and the beat never comes.
+	life, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	log := dlog.NewTestLogger()
+	network := &movingNetwork{}
+	probe := &changingProbe{scriptedProbe: scriptedProbe{answers: []probeStep{unreachable, reachable}}, network: network}
+	m := New(life, Deps{Log: log, Probe: probe, Changed: network.Changed, Clock: clocktest.NewFake(t, t0)})
+	// Act
+	m.Classify(context.Background(), "timeout")
+	// Assert: the outage ends with no beat and no further change.
+	awaitSaid(t, log, saidBeatEnded)
+	if !isClosed(m.Restored()) {
+		t.Fatal("the change seen while the outage was judged did not restore the network")
+	}
+}
+
+func TestANetworkChangeLeavesTheBeatAsItWas(t *testing.T) {
+	// Arrange: an observed outage whose beat is running.
+	life, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	log := dlog.NewTestLogger()
+	network := &movingNetwork{}
+	clk := clocktest.NewFake(t, t0)
+	probe := &gatedProbe{first: unreachable.answer, asked: make(chan struct{}), release: make(chan ProbeAnswer)}
+	m := New(life, Deps{Log: log, Probe: probe, Changed: network.Changed, Clock: clk})
+	m.Classify(context.Background(), "timeout")
+	clk.AwaitArmed(ProbeInterval)
+	// Act: halfway through the beat two changes' probes fail, and a third's is
+	// asked, which proves both were done with. Then the beat ends.
+	clk.Advance(ProbeInterval / 2)
+	for range 2 {
+		network.change()
+		<-probe.asked
+		probe.release <- unreachable.answer
+	}
+	network.change()
+	<-probe.asked
+	begun := len(clk.Asked())
+	clk.AdvanceTo(t0.Add(ProbeInterval))
+	probe.release <- unreachable.answer
+	// Assert: no new beat was begun in its place, and the one running asks.
+	if begun != 1 {
+		t.Fatalf("the beat was begun %d times, want the one the changes left as it was", begun)
+	}
+	<-probe.asked
+	probe.release <- reachable.answer
+	awaitSaid(t, log, saidBeatEnded)
+}
+
 func TestAFaultStandingPastTheBeatKeepsTheNetworkDown(t *testing.T) {
 	// Arrange: an observed outage, then a shim's network fault opens.
 	m, log, clk := observedOutage(t, reachable)
@@ -275,7 +389,7 @@ func TestANewerObservationOutlivesTheAnswerAskedBeforeIt(t *testing.T) {
 	log := dlog.NewTestLogger()
 	clk := clocktest.NewFake(t, t0)
 	gate := &gatedProbe{first: unreachable.answer, asked: make(chan struct{}), release: make(chan ProbeAnswer)}
-	m := New(life, Deps{Log: log, Probe: gate, Clock: clk})
+	m := New(life, Deps{Log: log, Probe: gate, Changed: quiet, Clock: clk})
 	m.Classify(context.Background(), "timeout")
 	restored := m.Restored()
 	clk.EndNext()
@@ -412,7 +526,7 @@ func TestOnRestoredTellsTheOutageThatEnded(t *testing.T) {
 			life, cancel := context.WithCancel(context.Background())
 			t.Cleanup(cancel)
 			wall := clocktest.NewFake(t, t0)
-			m := New(life, Deps{Log: dlog.NewTestLogger(), Probe: &scriptedProbe{}, Clock: wall})
+			m := New(life, Deps{Log: dlog.NewTestLogger(), Probe: &scriptedProbe{}, Changed: quiet, Clock: wall})
 			told := &toldOutages{}
 			m.OnRestored(told.listen)
 			// Act
@@ -431,7 +545,7 @@ func TestTheProbeBeatTellsTheObservedOutageThatEnded(t *testing.T) {
 	t.Cleanup(cancel)
 	log := dlog.NewTestLogger()
 	clk := clocktest.NewFake(t, t0)
-	m := New(life, Deps{Log: log, Probe: &scriptedProbe{answers: []probeStep{unreachable, reachable}}, Clock: clk})
+	m := New(life, Deps{Log: log, Probe: &scriptedProbe{answers: []probeStep{unreachable, reachable}}, Changed: quiet, Clock: clk})
 	told := &toldOutages{}
 	m.OnRestored(told.listen)
 	m.Classify(context.Background(), "timeout")
@@ -456,7 +570,7 @@ func TestTheRestorationRecordCarriesTheOutage(t *testing.T) {
 	t.Cleanup(cancel)
 	log := dlog.NewTestLogger()
 	wall := clocktest.NewFake(t, t0)
-	m := New(life, Deps{Log: log, Probe: &scriptedProbe{}, Clock: wall})
+	m := New(life, Deps{Log: log, Probe: &scriptedProbe{}, Changed: quiet, Clock: wall})
 	m.FaultOpened("ws-1", networkFault("f-1"))
 	wall.AdvanceTo(t0.Add(6 * time.Minute))
 	// Act
@@ -477,7 +591,7 @@ func TestNewRefusesAMonitorWithNoWallClock(t *testing.T) {
 		}
 	}()
 	// Act
-	New(context.Background(), Deps{Log: dlog.NewTestLogger(), Probe: &scriptedProbe{}})
+	New(context.Background(), Deps{Log: dlog.NewTestLogger(), Probe: &scriptedProbe{}, Changed: quiet})
 }
 
 func TestStanding(t *testing.T) {
@@ -499,7 +613,7 @@ func TestStanding(t *testing.T) {
 			// Arrange
 			life, cancel := context.WithCancel(context.Background())
 			t.Cleanup(cancel)
-			m := New(life, Deps{Log: dlog.NewTestLogger(), Probe: &scriptedProbe{answers: []probeStep{unreachable}}, Clock: clocktest.NewFake(t, t0)})
+			m := New(life, Deps{Log: dlog.NewTestLogger(), Probe: &scriptedProbe{answers: []probeStep{unreachable}}, Changed: quiet, Clock: clocktest.NewFake(t, t0)})
 			tt.arrange(t, m)
 
 			// Act

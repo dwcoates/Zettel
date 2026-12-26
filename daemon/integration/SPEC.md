@@ -280,12 +280,12 @@ and the handover is proven in `internal/drain`, `internal/rollout`,
   daemon stream
 
 ### worktree_reaper_test.go
-- the landed-worktree reaper, on a compressed schedule
-  (`ZETTEL_WORKTREE_REAP_START_DELAY`, `ZETTEL_WORKTREE_REAP_EVERY`)
-  and the production 24h idle threshold, removes a worktree whose branch is
+- the landed-worktree reaper, asked for a sweep through the daemon
+  (`ReapWorktrees`) once its schedule is running, on the production 24h idle
+  threshold, removes a worktree whose branch is
   already on `main` (aged with `Repo.IdleWorktree`) and deletes its branch,
-  and keeps an unlanded worktree and an open workspace's checkout, the sweep
-  summary naming each one's gate; every other edge case is the
+  and keeps an unlanded worktree and an open workspace's checkout, the answer
+  naming each one's gate; every other edge case is the
   `internal/worktreereap` unit suite's
 
 ### news_digest_test.go

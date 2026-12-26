@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"net"
@@ -14,9 +15,9 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	sharedlogging "zettel/logging"
+	"zettel/logging/kernelevent/awaittest"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -77,29 +78,51 @@ func startFakeClientLog(t *testing.T, stateDir, globalLogPath string, roots []st
 	return fake
 }
 
+// watchWorkspaceRoster pushes the workspaces the transcripts under the roots
+// name, first once there is one and again whenever they change. It looks again
+// at each change the kernel reports to a transcript or a directory of theirs.
 func (f *fakeClientLog) watchWorkspaceRoster(
 	ctx context.Context,
 	_ *connect.Request[zettelv1.WatchWorkspaceRosterRequest],
 	stream *connect.ServerStream[zettelv1.WatchWorkspaceRosterResponse],
 ) error {
-	ticker := time.NewTicker(10 * time.Millisecond)
-	defer ticker.Stop()
-	for {
-		refs, err := f.workspaceRefs()
-		if err != nil {
+	var refs []*workspacev1.WorkspaceRef
+	for pushed := 0; ; pushed = len(refs) {
+		var failed error
+		// A TRANSCRIPT IS NEVER TAKEN AWAY in this suite and its workspace never
+		// changes, so more of them is the one way the roster changes.
+		more := func() bool {
+			refs, failed = f.workspaceRefs()
+			return failed != nil || len(refs) > pushed
+		}
+		held, err := awaittest.Change(ctx, awaittest.NewRetry(f.t.Logf), more, f.transcriptPaths)
+		if err := errors.Join(err, failed); err != nil {
 			return err
 		}
-		if len(refs) > 0 {
-			if err := stream.Send(fakeRoster(refs)); err != nil {
-				return err
-			}
-		}
-		select {
-		case <-ctx.Done():
+		if !held {
 			return nil
-		case <-ticker.C:
+		}
+		if err := stream.Send(fakeRoster(refs)); err != nil {
+			return err
 		}
 	}
+}
+
+// transcriptPaths is what a wait on the transcripts under the roots follows:
+// every directory (a file made in it) and every transcript (a write to it).
+func (f *fakeClientLog) transcriptPaths() []string {
+	var out []string
+	for _, root := range f.roots {
+		// What cannot be walked is reported by the look that reads it
+		// (workspaceRefs), which follows every answer of this one.
+		_ = filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+			if err == nil && (entry.IsDir() || strings.HasSuffix(entry.Name(), ".jsonl")) {
+				out = append(out, path)
+			}
+			return nil
+		})
+	}
+	return out
 }
 
 func (f *fakeClientLog) workspaceRefs() ([]*workspacev1.WorkspaceRef, error) {

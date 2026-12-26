@@ -17,12 +17,10 @@
 // and Restored answers a latch closed at that edge: a waiter awaits it and is
 // never told to retry on a timer. A shim closes its fault when its own probe
 // reaches the API (shim.engine.network_resume); an outage the daemon observed
-// is ended by the daemon's own probe, on the shim's fixed five-second beat,
-// which runs only while that outage stands.
-//
-// The probe beat is the detection, not the waiting: a hook-based detector
-// (macOS path monitoring) replaces it by ending the observed outage itself,
-// and nothing that awaits Restored changes.
+// is ended by the daemon's own probe, which runs only while that outage
+// stands: at once when the operating system says this machine's network changed
+// (netwatch), and otherwise on the shim's fixed five-second beat, since an
+// outage the API or a resolver ends on its own side changes nothing here.
 //
 // EVERY OUTAGE IS DATED. The outage begins at the first piece of evidence
 // that took the network down, and the restore edge tells every listener
@@ -103,6 +101,9 @@ type Deps struct {
 	Log dlog.Logger
 	// Probe is the daemon's reachability check.
 	Probe Prober
+	// Changed answers a channel closed at this machine's next network change
+	// (netwatch.Watcher.Changed), which cuts the beat's wait short.
+	Changed func() <-chan struct{}
 	// Clock is what the probe beat waits on and every outage is dated by.
 	Clock clock.Clock
 }
@@ -146,8 +147,8 @@ type Monitor struct {
 
 // New answers a Monitor whose probe beat ends with LIFE.
 func New(life context.Context, deps Deps) *Monitor {
-	if deps.Log == nil || deps.Probe == nil || deps.Clock == nil {
-		panic("netstate: a Monitor needs its log, its probe and its clock")
+	if deps.Log == nil || deps.Probe == nil || deps.Clock == nil || deps.Changed == nil {
+		panic("netstate: a Monitor needs its log, its probe, its clock and the network's changes")
 	}
 	return &Monitor{life: life, deps: deps, faults: map[ids.FaultID]struct{}{}}
 }
@@ -268,14 +269,19 @@ func (m *Monitor) Standing() (Verdict, bool) {
 // network's. A failure the daemon decides from its own words or its own probe
 // starts an observed outage, which the probe beat ends.
 func (m *Monitor) Classify(ctx context.Context, words string) Verdict {
+	// THE NEXT CHANGE'S CHANNEL IS TAKEN BEFORE THE EVIDENCE IS JUDGED, so a
+	// network that returns while the check below still fails is not missed.
+	changed := m.deps.Changed()
 	m.mu.Lock()
 	faults := len(m.faults)
 	m.mu.Unlock()
 	if faults > 0 {
-		return m.verdict(Verdict{Network: true, Evidence: EvidenceFaultOpen, Detail: "a network_unreachable fault stands"}, false)
+		return m.verdict(Verdict{Network: true, Evidence: EvidenceFaultOpen, Detail: "a network_unreachable fault stands"})
 	}
 	if matched := NetworkWords(words); matched != "" {
-		return m.verdict(Verdict{Network: true, Evidence: EvidenceCLIWords, Detail: matched}, true)
+		v := m.verdict(Verdict{Network: true, Evidence: EvidenceCLIWords, Detail: matched})
+		m.observe(changed)
+		return v
 	}
 	answer, err := m.deps.Probe.Probe(ctx)
 	if err != nil {
@@ -283,27 +289,27 @@ func (m *Monitor) Classify(ctx context.Context, words string) Verdict {
 		return Verdict{Detail: "the reachability check could not run: " + err.Error()}
 	}
 	if answer.Reachable {
-		return m.verdict(Verdict{Detail: answer.Detail}, false)
+		return m.verdict(Verdict{Detail: answer.Detail})
 	}
-	return m.verdict(Verdict{Network: true, Evidence: EvidenceReachabilityCheck, Detail: answer.Detail}, true)
+	v := m.verdict(Verdict{Network: true, Evidence: EvidenceReachabilityCheck, Detail: answer.Detail})
+	m.observe(changed)
+	return v
 }
 
-// verdict records V and, when OBSERVE, starts the outage the daemon observed.
-func (m *Monitor) verdict(v Verdict, observe bool) Verdict {
+// verdict records V and answers it.
+func (m *Monitor) verdict(v Verdict) Verdict {
 	fields := dlog.Context{"network": v.Network, "evidence": string(v.Evidence), "detail": v.Detail}
 	if !v.Network {
 		m.deps.Log.Debug(op, "the failure was not the network's", fields)
 		return v
 	}
 	m.deps.Log.Info(op, "the failure was the network's: this machine cannot reach it", fields)
-	if observe {
-		m.observe()
-	}
 	return v
 }
 
-// observe starts an observed outage, and its probe beat unless one runs.
-func (m *Monitor) observe() {
+// observe starts an observed outage, and its probe beat unless one runs. CHANGED
+// is the network change the beat's first wait also ends on.
+func (m *Monitor) observe(changed <-chan struct{}) {
 	m.mu.Lock()
 	m.goDownLocked(m.downLocked())
 	m.observed = true
@@ -312,22 +318,36 @@ func (m *Monitor) observe() {
 	m.probing = true
 	m.mu.Unlock()
 	if start {
-		inflight.Standing(func() { m.probeUntilReachable() })
+		inflight.Standing(func() { m.probeUntilReachable(changed) })
 	}
 }
 
-// probeUntilReachable asks the probe on the beat until the API answers, then
-// ends the observed outage. It ends with the daemon.
-func (m *Monitor) probeUntilReachable() {
+// probeUntilReachable asks the probe on the beat, and at once when the network
+// changes, until the API answers, then ends the observed outage. It ends with
+// the daemon.
+//
+// A CHANGE'S PROBE LEAVES THE BEAT AS IT WAS, so a network that keeps changing
+// while the API stays away never puts the next beat off.
+func (m *Monitor) probeUntilReachable(changed <-chan struct{}) {
+	var beat <-chan time.Time
 	for {
+		if beat == nil {
+			beat = m.deps.Clock.After(ProbeInterval)
+		}
 		select {
 		case <-m.life.Done():
 			m.mu.Lock()
 			m.probing = false
 			m.mu.Unlock()
 			return
-		case <-m.deps.Clock.After(ProbeInterval):
+		case <-beat:
+			beat = nil
+		case <-changed:
+			m.deps.Log.Debug(op, "the network changed while an observed outage stands; the API is asked now", nil)
 		}
+		// THE NEXT CHANGE'S CHANNEL IS TAKEN BEFORE EACH PROBE, so a change that
+		// lands while the probe is asked is never missed: it asks once more.
+		changed = m.deps.Changed()
 		m.mu.Lock()
 		asked := m.observations
 		m.mu.Unlock()

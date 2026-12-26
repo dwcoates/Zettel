@@ -1,6 +1,7 @@
 package reposcans
 
 import (
+	"bytes"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -12,9 +13,18 @@ import (
 
 // ownClocks are the files, or with a trailing slash the directories, that may
 // write a clock of their own, each with why.
-var ownClocks = map[string]string{
-	"agent-shim/logging/go/clock/":     "the one home of every clock, the fake included",
-	"daemon/integration/grantedclock/": "the clock of the CPU a harness was granted, which no other clock can tell",
+var ownClocks = map[string]excuse{
+	"agent-shim/logging/go/clock/":     {why: "the one home of every clock, the fake included"},
+	"daemon/integration/grantedclock/": {why: "the clock of the CPU a harness was granted, which no other clock can tell"},
+}
+
+// handWrittenClocks refuses a clock of its own to every Go file. One can only be
+// written with the package time.
+var handWrittenClocks = sourceRule{
+	holds:   func(string) bool { return true },
+	mayFind: func(src []byte) bool { return bytes.Contains(src, []byte(`"time"`)) },
+	find:    ownClock,
+	excused: ownClocks,
 }
 
 // sourceWaits are the methods of clock.Source whose answers only a clock makes,
@@ -32,7 +42,7 @@ var sourceWaits = map[string]struct {
 	"WithDeadlineCause": {1, "Time"},
 }
 
-// ownClock answers each piece of a hand-written clock in SRC, as "line: what":
+// ownClock answers each piece of a hand-written clock in SRC:
 // a method that says what time it is, one of clock.Source's other methods, a
 // function whose one answer is a channel of instants, and a function that
 // schedules another, whether it is declared, asked for by an interface, or taken
@@ -43,7 +53,7 @@ var sourceWaits = map[string]struct {
 // IT CANNOT SEE a wait taken as a function that blocks (a sleep field), or one
 // that answers a timer or a bounded context (a withTimeout field): each reads as
 // any other helper that takes a duration.
-func ownClock(file string, src []byte) ([]string, error) {
+func ownClock(file string, src []byte) ([]reference, error) {
 	fset := token.NewFileSet()
 	parsed, err := parser.ParseFile(fset, file, src, parser.SkipObjectResolution)
 	if err != nil {
@@ -77,9 +87,9 @@ func ownClock(file string, src []byte) ([]string, error) {
 		id, ok := sel.X.(*ast.Ident)
 		return ok && names[id.Name]
 	}
-	var found []string
+	var found []reference
 	at := func(p token.Pos, what string) {
-		found = append(found, fmt.Sprintf("%d: %s", fset.Position(p).Line, what))
+		found = append(found, reference{line: fset.Position(p).Line, name: what})
 	}
 	// saysNow is the method "Now() time.Time", under either spelling.
 	saysNow := func(method string, f *ast.FuncType) bool {
@@ -156,13 +166,13 @@ func fieldTypes(list *ast.FieldList) []ast.Expr {
 // more fails too.
 func TestNoOtherPackageWritesItsOwnClock(t *testing.T) {
 	// Act.
-	strays, stale := strayClocks(t, ownClocks, func(string) bool { return true }, ownClock)
+	j := judgeRepository(t, handWrittenClocks)
 
 	// Assert.
-	if len(strays) > 0 {
-		t.Errorf("these are clocks written by hand; take clock.Clock, clock.Scheduler or clock.Source (zettel/logging/clock) and drive a clocktest.Fake:\n%s", strings.Join(strays, "\n"))
+	if len(j.strays) > 0 {
+		t.Errorf("these are clocks written by hand; take clock.Clock, clock.Scheduler or clock.Source (zettel/logging/clock) and drive a clocktest.Fake:\n%s", strings.Join(j.strays, "\n"))
 	}
-	for _, entry := range stale {
+	for _, entry := range j.stale() {
 		t.Errorf("ownClocks names %s, which holds no clock of its own any more", entry)
 	}
 }
@@ -217,8 +227,8 @@ func TestOwnClockFindsEachPieceOfAClock(t *testing.T) {
 			found, err := ownClock("p.go", []byte(src))
 
 			// Assert.
-			if err != nil || strings.Join(found, "|") != tc.want {
-				t.Fatalf("ownClock = %q, %v; want %q", found, err, tc.want)
+			if err != nil || said(found) != tc.want {
+				t.Fatalf("ownClock = %q, %v; want %q", said(found), err, tc.want)
 			}
 		})
 	}
@@ -236,8 +246,8 @@ func TestOwnClockReadsTheTimePackageUnderAnyName(t *testing.T) {
 			found, err := ownClock("p.go", []byte("package p\n\n"+tc.src+"\n"))
 
 			// Assert.
-			if err != nil || strings.Join(found, "|") != tc.want {
-				t.Fatalf("ownClock = %q, %v; want %q", found, err, tc.want)
+			if err != nil || said(found) != tc.want {
+				t.Fatalf("ownClock = %q, %v; want %q", said(found), err, tc.want)
 			}
 		})
 	}
@@ -250,25 +260,5 @@ func TestOwnClockSaysWhatItCannotParse(t *testing.T) {
 	// Assert.
 	if err == nil || !strings.Contains(err.Error(), "broken.go") {
 		t.Fatalf("err = %v, want one naming the file", err)
-	}
-}
-
-func TestStrayClocksAnswersWhatNothingExcusesAndWhatExcusesNothing(t *testing.T) {
-	// Arrange: two files that hold a clock, one of them excused, and an entry
-	// that names no file.
-	excused := map[string]string{"daemon/reposcans/clockwaits_test.go": "excused", "no/such/": "stale"}
-	wanted := func(file string) bool {
-		return strings.HasSuffix(file, "daemon/reposcans/clockwaits_test.go") || strings.HasSuffix(file, "daemon/reposcans/ownclock_test.go")
-	}
-
-	// Act.
-	strays, stale := strayClocks(t, excused, wanted, func(string, []byte) ([]string, error) { return []string{"1: a clock"}, nil })
-
-	// Assert.
-	if got := strings.Join(strays, "|"); got != "daemon/reposcans/ownclock_test.go:1: a clock" {
-		t.Errorf("strays = %q, want the file nothing excuses", got)
-	}
-	if got := strings.Join(stale, "|"); got != "no/such/" {
-		t.Errorf("stale = %q, want the entry that excuses nothing", got)
 	}
 }

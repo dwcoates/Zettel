@@ -11,7 +11,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
-	"time"
 
 	"connectrpc.com/connect"
 
@@ -19,6 +18,7 @@ import (
 	"zettel/proto/learn/v1/learnv1connect"
 
 	"zettel/daemon/integration/grantedclock"
+	"zettel/logging/kernelevent/awaittest"
 )
 
 var learnProgram = &ProgramOnce{Name: "learn", Build: func() (string, error) {
@@ -70,25 +70,25 @@ func startLearn(t testing.TB, socket, dbPath, logPath, lockDir string) *Learn {
 }
 
 // awaitReady waits until learn answers a read: its listener comes up after
-// its build report and its graph open, so only an answer says it serves.
+// its build report and its graph open, so only an answer says it serves. It
+// asks again at each record learn writes, `learn.listen` following the listen.
 func (z *Learn) awaitReady() {
 	z.t.Helper()
 	ctx, cancel := grantedclock.WithBound(context.Background(), DefaultTimeout)
 	defer cancel()
-	ticker := time.NewTicker(PollInterval)
-	defer ticker.Stop()
-	for {
-		if _, err := z.Client.GetThread(ctx, connect.NewRequest(&learnv1.GetThreadRequest{Thread: &learnv1.ThreadId{Id: "readiness"}})); err == nil {
-			return
-		}
-		select {
-		case <-z.exit.done:
-			z.t.Fatalf("e2e: learn exited before readiness (%s)", z.exit.status())
-		case <-ctx.Done():
-			z.t.Fatalf("e2e: learn never answered GetThread within %s; process was %s", DefaultTimeout, z.exit.status())
-		case <-ticker.C:
-		}
+	alive, release := awaittest.Until(ctx, z.exit.done, errServiceExited)
+	defer release()
+	answers := func() bool {
+		_, err := z.Client.GetThread(alive, connect.NewRequest(&learnv1.GetThreadRequest{Thread: &learnv1.ThreadId{Id: "readiness"}}))
+		return err == nil
 	}
+	if awaitChange(z.t, alive, answers, awaittest.Log(z.LogPath)) {
+		return
+	}
+	if z.Exited() {
+		z.t.Fatalf("e2e: learn exited before readiness (%s)", z.exit.status())
+	}
+	z.t.Fatalf("e2e: learn never answered GetThread within %s; process was %s", DefaultTimeout, z.exit.status())
 }
 
 // Exited reports whether the learn process has already left.

@@ -737,7 +737,6 @@ ending row, live and on replay.
 | `ZETTEL_HIBERNATE_IDLE_CUTOFF_MS` | test only | compresses the idle cutoff (the name predates the one park and is kept so an existing setting still holds) |
 | `ZETTEL_WORKTREE_REAP_IDLE` | operator | read by the Resource Manager service, not the daemon (`cmd/zettel-resources/reaper.go`), as are the other `ZETTEL_WORKTREE_REAP_*` knobs: the landed-worktree reaper's idle threshold (a Go duration; default `24h`): a worktree with any sign of activity newer than this is never judged. A malformed or non-positive value is a BOOT REFUSAL. See "The landed-worktree reaper" |
 | `ZETTEL_WORKTREE_REAP_EXPIRE` | operator | the reaper's expiry (a Go duration; default `168h`, 7 days): how long a worktree that never lands may exist over unbroken repository activity before it is preserved and removed. A malformed or non-positive value is a BOOT REFUSAL. See "The landed-worktree reaper" |
-| `ZETTEL_WORKTREE_REAP_START_DELAY` / `ZETTEL_WORKTREE_REAP_EVERY` | test only | compress the reaper's schedule (defaults: no full sweep in the `5m` after a start, and `24h` from one's completion to the next). Same refusal rule |
 | `ZETTEL_NEWS_DIGEST_SOURCES` | test only (read by the news digest service) | a JSON file of sources (`[{key, name, url, home, format}]`, format one of `atom`, `rss`, `npm`, `changelog`, `page`) that REPLACES the news digest's real sources; they are fetched unguarded, the real ones only when `ZETTEL_FORBID_VENDOR_CALLS` is unset. A missing or malformed file is a BOOT REFUSAL. See "The news digest" |
 | `ZETTEL_NEWS_DIGEST_START_DELAY` / `ZETTEL_NEWS_DIGEST_EVERY` / `ZETTEL_NEWS_DIGEST_RECHECK` | test only (read by the news digest service) | compress the news digest's schedule (defaults `2m` after start, `24h` from the previous run's end, a `15m` longest wait). A malformed or non-positive value is a BOOT REFUSAL |
 | `ZETTEL_INTEGRATION_ARTIFACTS` | test only (harness, not the daemon) | the directory a FAILING integration test copies its daemon's `<state root>/logs/*.log` into, one subdirectory per test (`integration/harness/artifacts.go`); unset, a failing test prints a bounded tail of each log instead, so a red in a full run never leaves only its failure line. The e2e layer's sibling is `ZETTEL_E2E_ARTIFACTS` |
@@ -885,7 +884,7 @@ so it steers no later return to Emacs.
   published before the freeze and the display sleep, and the standing without
   it before the display wakes, so the daemon's views stop first and lift first.
 - Every timeout in these packages is five times its measured expected time, with
-  the measurement and its date at the site (`wifirpc.DefaultFirstStandingBound`,
+  the measurement and its date at the site (`servicewatch.FirstBound`,
   `readHeaderTimeout`, `cmd/zettel-wifi`'s `shutdownGrace`, `probeTimeout`
   and `stopGrace`).
 

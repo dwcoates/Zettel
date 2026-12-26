@@ -20,8 +20,6 @@ func TestEveryDurationKnobRefusesInTheSharedWords(t *testing.T) {
 		{"worktree reap idle threshold", envWorktreeReapIdle, resolveWorktreeReapIdle},
 		{"worktree reap expiry", envWorktreeReapExpire, resolveWorktreeReapExpire},
 		{"worktree reap closed expiry", envWorktreeReapClosedExpire, resolveWorktreeReapClosedExpire},
-		{"worktree reap start delay", envWorktreeReapStartDelay, resolveWorktreeReapStartDelay},
-		{"worktree reap cadence", envWorktreeReapEvery, resolveWorktreeReapEvery},
 	}
 	for _, tc := range cases {
 		for _, value := range []string{"soon", "0s"} {

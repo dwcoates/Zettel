@@ -21,6 +21,7 @@ import (
 	"time"
 
 	sharedlogging "zettel/logging"
+	"zettel/logging/kernelevent/awaittest"
 	learnv1 "zettel/proto/learn/v1"
 	"zettel/proto/learn/v1/learnv1connect"
 	"zettel/testrun/testenv"
@@ -62,8 +63,14 @@ type process struct {
 	socket string
 	log    string
 	db     string
-	done   chan error
+	// done closes at the process's exit, and err is how it exited, read only
+	// after it.
+	done chan struct{}
+	err  error
 }
+
+// errExited is why a wait on the process ends at its exit.
+var errExited = errors.New("learn exited")
 
 // readyBound is twice the measured healthy boot (a few milliseconds) plus the
 // exec of a cold binary on a loaded host.
@@ -77,38 +84,51 @@ func start(t *testing.T, db string) *process {
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(sockDir) })
 	work := t.TempDir()
-	p := &process{socket: filepath.Join(sockDir, "z.sock"), log: filepath.Join(work, "learn.log"), db: db, done: make(chan error, 1)}
+	p := &process{socket: filepath.Join(sockDir, "z.sock"), log: filepath.Join(work, "learn.log"), db: db, done: make(chan struct{})}
 	p.cmd = exec.Command(binary, "--socket", p.socket, "--db", db, "--log", p.log)
 	p.cmd.Env = append(os.Environ(), "ZETTEL_LOCK_DIR="+filepath.Join(work, "run"), "ZETTEL_HOME="+work)
 	if err := p.cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	go func() { p.done <- p.cmd.Wait() }()
+	go func() {
+		p.err = p.cmd.Wait()
+		close(p.done)
+	}()
 	t.Cleanup(func() {
-		if p.cmd.ProcessState == nil {
+		select {
+		case <-p.done:
+		default:
 			_ = p.cmd.Process.Kill()
 			<-p.done
 		}
 	})
 	// READINESS IS OBSERVED, NOT WAITED OUT: the socket accepting is the
-	// service's own statement that it serves.
-	deadline := time.Now().Add(readyBound)
-	tick := time.NewTicker(5 * time.Millisecond)
-	defer tick.Stop()
-	for {
-		if conn, err := net.Dial("unix", p.socket); err == nil {
-			_ = conn.Close()
-			return p
+	// service's own statement that it serves. The socket raises no event when it
+	// starts accepting, so it is dialed at each record learn writes:
+	// `learn.listen` follows the listen.
+	bound, cancel := context.WithTimeout(context.Background(), readyBound)
+	defer cancel()
+	alive, release := awaittest.Until(bound, p.done, errExited)
+	defer release()
+	accepts := func() bool {
+		conn, err := net.Dial("unix", p.socket)
+		if err != nil {
+			return false
 		}
-		select {
-		case err := <-p.done:
-			t.Fatalf("learn exited before serving: %v\n%s", err, p.logText())
-		case <-tick.C:
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("learn did not accept within %s\n%s", readyBound, p.logText())
-		}
+		_ = conn.Close()
+		return true
 	}
+	ready, err := awaittest.Change(alive, awaittest.NewRetry(t.Logf), accepts, awaittest.Log(p.log))
+	switch {
+	case err != nil:
+		t.Fatalf("waiting for learn to accept: %v\n%s", err, p.logText())
+	case ready:
+	case errors.Is(context.Cause(alive), errExited):
+		t.Fatalf("learn exited before serving: %v\n%s", p.err, p.logText())
+	default:
+		t.Fatalf("learn did not accept within %s\n%s", readyBound, p.logText())
+	}
+	return p
 }
 
 // logText is the process's whole log: the log file and its warnings file.
@@ -132,9 +152,9 @@ func (p *process) stop(t *testing.T) {
 		t.Fatal(err)
 	}
 	select {
-	case err := <-p.done:
-		if err != nil {
-			t.Fatalf("learn exited with %v after SIGTERM\n%s", err, p.logText())
+	case <-p.done:
+		if p.err != nil {
+			t.Fatalf("learn exited with %v after SIGTERM\n%s", p.err, p.logText())
 		}
 	case <-time.After(readyBound):
 		t.Fatalf("learn did not exit within %s of SIGTERM", readyBound)

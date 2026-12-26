@@ -85,9 +85,9 @@ e2e step, with a header row:
   in the same change.
 - A helper that no test uses any more goes with the tests.
 
-A sidecar replacement drives a read directly (`pollOnce`, or the tailer and
-converter). It never starts `Run`.
+A sidecar replacement drives a read directly (the harness's `readAll` or
+`settle`, or the tailer and converter). It never starts `Run` and never waits on a
+ticker, because the sidecar reads a file when the kernel says it changed.
 - A test that needs time takes `clocktest.Fake` (`NewFake`, `NewElapsing`,
-  `AwaitArmed`, `Advance`). `clocktest.Scripted` and `clocktest.Manual` are
-  going, and a rule will refuse any clock written by hand, in tests too
-  (`one-fake-clock`, 2026-12-24).
+  `AwaitArmed`, `Advance`). It is the only fake, and a rule refuses any clock
+  written by hand, in tests too.

@@ -20,6 +20,7 @@ import (
 
 	"zettel/e2e/kit"
 	"zettel/logging/buildreport"
+	"zettel/logging/kernelevent/awaittest"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	storev1 "zettel/proto/store/v1"
@@ -37,8 +38,8 @@ import (
 
 // ===========================================================================
 // Waits (SPEC.md section B, "Waits"). Event-driven only: a daemon watch-
-// stream frame, a structured-log record, or a bounded store-read poll. No
-// time.Sleep for synchronization anywhere in this package.
+// stream frame, or a change to a file or a service's log (awaitChange). No
+// time.Sleep and no poll anywhere in this package.
 // ===========================================================================
 
 // DefaultTimeout bounds an ordinary per-test wait. Reuses
@@ -63,9 +64,20 @@ const HandoverChainTimeout = harness.HandoverChainTimeout
 // (UnownedSpoolWindow: 200ms) for the identical reason given there.
 const unownedSpoolWindow = 200 * time.Millisecond
 
-// pollInterval is how often a bounded store-read poll re-checks. It is a poll
-// of a durable surface, never a sleep standing in for a signal.
-const PollInterval = 20 * time.Millisecond
+// errServiceExited is why a wait on a service ends at its exit.
+var errServiceExited = errors.New("the service exited")
+
+// awaitChange answers true once check holds, checking now and again at each
+// change under paths, or false once ctx ends first (awaittest.Change). A watch
+// that fails fails t.
+func awaitChange(t testing.TB, ctx context.Context, check func() bool, paths func() []string) bool {
+	t.Helper()
+	held, err := awaittest.Change(ctx, awaittest.NewRetry(t.Logf), check, paths)
+	if err != nil {
+		t.Fatalf("e2e: %v", err)
+	}
+	return held
+}
 
 // ===========================================================================
 // World: one test's full stack — a real store, a real sidecar, and a real
@@ -251,7 +263,7 @@ func newWorld(t testing.TB, opts WorldOpts, family *lifecycleServices) *World {
 	}
 	// A deploy reads the sidecar as current only once it has reported, so the
 	// world is not handed over before it has.
-	awaitBuildReport(t, d.Ctx(), lockDir, buildreport.ServiceSidecar, sidecar.cmd.Process.Pid)
+	awaitBuildReport(t, d.Ctx(), lockDir, buildreport.ServiceSidecar, sidecar.cmd.Process.Pid, sidecar.exit)
 
 	assertOneSpoolRoot(t, daemonOpts.ExtraEnv, sidecar)
 
@@ -515,7 +527,7 @@ func artifactDirName(name string) string {
 //
 // The sidecar records every cursor under the path IT walked, which is the
 // resolved one (on macOS a temp root under /tmp/... is a symlink to
-// /private/tmp/...). Every poll in this file compares those recorded paths
+// /private/tmp/...). Every cursor wait compares those recorded paths
 // against a project directory derived from these fields with a prefix match,
 // so an unresolved root here means the prefix never matches, no cursor is
 // ever seen to advance, and driveScenarioToCompletion times out on a turn
@@ -862,33 +874,38 @@ func udsHTTPClient(socket string) *http.Client {
 	}
 }
 
+// awaitReady waits until the store answers a read.
+//
+// IT ASKS AGAIN AT EACH RECORD THE STORE WRITES. A socket raises no event when
+// it starts accepting (its file appears at the bind, before the listen), and
+// the store writes `store.serve` after its listen, so a read made at that
+// record is answered.
 func (s *Store) awaitReady() {
 	s.t.Helper()
 	ctx, cancel := grantedclock.WithBound(context.Background(), DefaultTimeout)
 	defer cancel()
-	ticker := time.NewTicker(PollInterval)
-	defer ticker.Stop()
-	for {
-		if _, err := s.Client.GetSidecarCursors(ctx, connect.NewRequest(&storev1.GetSidecarCursorsRequest{})); err == nil {
-			return
-		}
-		select {
-		case <-s.exit.done:
-			s.t.Fatalf("e2e: store exited before readiness (%s):\n%s", s.exit.status(), tailStoreLog(s.t, s))
-		case <-ctx.Done():
-			// A STORE THAT IS ALIVE AND NOT ANSWERING IS ASKED WHERE IT IS
-			// before the failure is written: two stores and a daemon starting
-			// at one instant once each logged their first record and then
-			// nothing for 5s (2026-10-06, a full-suite run), where a quiet
-			// store boot measures 50-160ms. Only a stack names a stall like
-			// that.
-			status := s.exit.status()
-			dump := s.dumpOnStall(storeDumpBound)
-			s.t.Fatalf("e2e: store never answered GetSidecarCursors within %s; process was %s (%s):\n%s",
-				DefaultTimeout, status, dump, tailStoreLog(s.t, s))
-		case <-ticker.C:
-		}
+	alive, release := awaittest.Until(ctx, s.exit.done, errServiceExited)
+	defer release()
+	answers := func() bool {
+		_, err := s.Client.GetSidecarCursors(alive, connect.NewRequest(&storev1.GetSidecarCursorsRequest{}))
+		return err == nil
 	}
+	if awaitChange(s.t, alive, answers, awaittest.Log(s.LogPath)) {
+		return
+	}
+	if s.Exited() {
+		s.t.Fatalf("e2e: store exited before readiness (%s):\n%s", s.exit.status(), tailStoreLog(s.t, s))
+	}
+	// A STORE THAT IS ALIVE AND NOT ANSWERING IS ASKED WHERE IT IS
+	// before the failure is written: two stores and a daemon starting
+	// at one instant once each logged their first record and then
+	// nothing for 5s (2026-10-06, a full-suite run), where a quiet
+	// store boot measures 50-160ms. Only a stack names a stall like
+	// that.
+	status := s.exit.status()
+	dump := s.dumpOnStall(storeDumpBound)
+	s.t.Fatalf("e2e: store never answered GetSidecarCursors within %s; process was %s (%s):\n%s",
+		DefaultTimeout, status, dump, tailStoreLog(s.t, s))
 }
 
 // Exited reports whether the store process has already left, without
@@ -1024,7 +1041,10 @@ func startSidecar(t testing.TB, bin string, opts sidecarOpts) *Sidecar {
 		"--unowned-spool-window", unownedSpoolWindow.String(),
 	}
 	lockDir := opts.LockDir
-	cmd := startService(t, "sidecar", "start", bin, args, lockDir, "ZETTEL_STORE_SOCKET="+opts.StoreSocket)
+	// At debug it writes a record at each pickup, which every cursor wait looks
+	// again at (awaitCursors).
+	env := append(harness.DebugLogEnv(), "ZETTEL_STORE_SOCKET="+opts.StoreSocket)
+	cmd := startService(t, "sidecar", "start", bin, args, lockDir, env...)
 	s := &Sidecar{t: t, bin: bin, LogPath: opts.LogPath, SpoolRoot: opts.SpoolRoot, cmd: cmd, exit: watchProcess(cmd)}
 	t.Cleanup(s.Stop)
 	return s
@@ -1068,25 +1088,21 @@ func (w *World) SuccessorOpts(t testing.TB) harness.Opts {
 }
 
 // awaitBuildReport waits until service's build report in lockDir names pid —
-// the process's own statement of its build, written at boot — bounded by
-// ctx, never a fixed sleep.
-func awaitBuildReport(t testing.TB, ctx context.Context, lockDir, service string, pid int) {
+// the process's own statement of its build, written at boot — looking again at
+// each change of the report, bounded by ctx, and ended by the process's exit.
+func awaitBuildReport(t testing.TB, ctx context.Context, lockDir, service string, pid int, exit *processExit) {
 	t.Helper()
-	ticker := time.NewTicker(5 * time.Millisecond)
-	defer ticker.Stop()
-	for {
+	alive, release := awaittest.Until(ctx, exit.done, errServiceExited)
+	defer release()
+	reported := func() bool {
 		report, found, err := buildreport.Read(lockDir, service)
 		if err != nil {
 			t.Fatalf("e2e: read the %s build report: %v", service, err)
 		}
-		if found && report.PID == pid {
-			return
-		}
-		select {
-		case <-ticker.C:
-		case <-ctx.Done():
-			t.Fatalf("e2e: %s (pid %d) never reported its build into %s: %v", service, pid, lockDir, ctx.Err())
-		}
+		return found && report.PID == pid
+	}
+	if !awaitChange(t, alive, reported, awaittest.Files(buildreport.Path(lockDir, service))) {
+		t.Fatalf("e2e: %s (pid %d, %s) never reported its build into %s: %v", service, pid, exit.status(), lockDir, context.Cause(alive))
 	}
 }
 
@@ -1262,7 +1278,7 @@ func DriveScenarioToCompletion(t testing.TB, w *World, ws *workspacev1.Workspace
 	turn := SubmitPrompt(t, w, ws, "!"+scenario)
 	AwaitTurnEnded(t, w, ws, turn)
 
-	AwaitCursorAdvance(t, w, harness.ProjectDir(configDir, ws.GetDir()), baseline)
+	AwaitCursorAdvance(t, w, ws, configDir, baseline)
 	return turn
 }
 
@@ -1278,7 +1294,7 @@ func DriveDocumentedPrompt(t testing.TB, w *World, ws *workspacev1.WorkspaceRef,
 	turn := SubmitPrompt(t, w, ws, prompt)
 	AwaitTurnEnded(t, w, ws, turn)
 
-	AwaitCursorAdvance(t, w, harness.ProjectDir(configDir, ws.GetDir()), baseline)
+	AwaitCursorAdvance(t, w, ws, configDir, baseline)
 	return turn
 }
 
@@ -1292,13 +1308,14 @@ func CursorOffsetsUnder(cursors []*storev1.CursorState, projectDir string) map[s
 	return out
 }
 
-// awaitCursorAdvance polls GetSidecarCursors until some cursor under
-// projectDir has advanced past its baseline offset (or a cursor under it now
-// exists that did not before) — the store's own durable statement that the
+// AwaitCursorAdvance waits on GetSidecarCursors until some cursor under WS's
+// project directory in the account root CONFIGDIR has advanced past its
+// baseline offset (or a cursor under it now exists that did not before) — the store's own durable statement that the
 // sidecar has committed the turn's resulting facts.
-func AwaitCursorAdvance(t testing.TB, w *World, projectDir string, baseline map[string]int64) {
+func AwaitCursorAdvance(t testing.TB, w *World, ws *workspacev1.WorkspaceRef, configDir string, baseline map[string]int64) {
 	t.Helper()
-	awaitCursors(t, w, DefaultTimeout, "the sidecar to durably advance a cursor under "+projectDir, func(cursors []*storev1.CursorState) bool {
+	projectDir := harness.ProjectDir(configDir, ws.GetDir())
+	awaitCursors(t, w, ws, DefaultTimeout, "the sidecar to durably advance a cursor under "+projectDir, func(cursors []*storev1.CursorState) bool {
 		for path, offset := range CursorOffsetsUnder(cursors, projectDir) {
 			if offset > baseline[path] {
 				return true
@@ -1309,11 +1326,12 @@ func AwaitCursorAdvance(t testing.TB, w *World, projectDir string, baseline map[
 }
 
 // AwaitTranscriptsRead waits until the sidecar has durably read every
-// transcript it holds a cursor of under projectDir to the file's end, so it
-// has nothing left to write of a session that is quiet.
-func AwaitTranscriptsRead(t testing.TB, w *World, projectDir string) {
+// transcript of WS it holds a cursor of, in the account root configDir, to the
+// file's end, so it has nothing left to write of a session that is quiet.
+func AwaitTranscriptsRead(t testing.TB, w *World, ws *workspacev1.WorkspaceRef, configDir string) {
 	t.Helper()
-	awaitCursors(t, w, DefaultTimeout, "the sidecar to read every transcript under "+projectDir+" to its end", func(cursors []*storev1.CursorState) bool {
+	projectDir := harness.ProjectDir(configDir, ws.GetDir())
+	awaitCursors(t, w, ws, DefaultTimeout, "the sidecar to read every transcript under "+projectDir+" to its end", func(cursors []*storev1.CursorState) bool {
 		read := CursorOffsetsUnder(cursors, projectDir)
 		for path, offset := range read {
 			info, err := os.Stat(path)
@@ -1328,22 +1346,39 @@ func AwaitTranscriptsRead(t testing.TB, w *World, projectDir string) {
 	})
 }
 
-// awaitCursors polls the store's durable sidecar cursors until done holds of
-// them, failing the test naming what it waited for once bound passes. Every
-// cursor wait in this suite is this loop with its own predicate.
-func awaitCursors(t testing.TB, w *World, bound time.Duration, what string, done func([]*storev1.CursorState) bool) {
+// awaitCursors waits until done holds of the store's durable sidecar cursors of
+// WS's transcripts, failing the test naming what it waited for once bound
+// passes. Every cursor wait in this suite is this one with its own predicate.
+//
+// IT READS THE STORE AGAIN AT EACH RECORD THE SIDECAR WRITES. The sidecar is
+// the one writer of cursors, and it writes a record after the store answered
+// each write that advances one: `tail-pickup` per batch, at debug but for a
+// file's first (startSidecar opens the debug window), and `conversion-heal`
+// where a re-derivation ends short. Once the window is over, `pickup-burst`
+// states a file's pickups at the rescan after its last. The answer
+// comes after the commit, so a read made at the record sees the cursor. A write
+// to the database itself would not do: it is seen before its commit is.
+//
+// THE RECORD IS IN ONE OF TWO PLACES. The sidecar hands a record about a
+// workspace's transcript to the daemon, which files it in that workspace's own
+// sidecar log; the sidecar's own file holds its global records, and those the
+// daemon could not take. Both are followed.
+func awaitCursors(t testing.TB, w *World, ws *workspacev1.WorkspaceRef, bound time.Duration, what string, done func([]*storev1.CursorState) bool) {
 	t.Helper()
 	ctx, cancel := grantedclock.WithBound(w.Ctx(), bound)
 	defer cancel()
-	ticker := time.NewTicker(PollInterval)
-	defer ticker.Stop()
-	for !done(w.Store.Cursors(t, ctx)) {
-		select {
-		case <-ticker.C:
-		case <-ctx.Done():
-			t.Fatalf("e2e: waiting for %s: %v", what, ctx.Err())
-		}
+	// The wait's last look, once its bound has run out, asks the store nothing.
+	advanced := func() bool { return ctx.Err() == nil && done(w.Store.Cursors(t, ctx)) }
+	if !awaitChange(t, ctx, advanced, sidecarRecords(w.Sidecar.LogPath, ws.GetDir())) {
+		t.Fatalf("e2e: waiting for %s: %v", what, ctx.Err())
 	}
+}
+
+// sidecarRecords is what a wait on the sidecar's records about the workspace at
+// DIR follows: the sidecar's own log at OWN, and the workspace's sidecar log.
+func sidecarRecords(own, dir string) func() []string {
+	ownLog, workspaceLog := awaittest.Log(own), awaittest.Log(harness.WorkspaceLogPath(dir, "sidecar"))
+	return func() []string { return append(ownLog(), workspaceLog()...) }
 }
 
 // Git is the daemon's own scripted fake (harness.GitWorld, installed on the

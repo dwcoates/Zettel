@@ -664,12 +664,27 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		rosterStatusChanges(p.DB, p.Surfaces.Global()),
 		rosterQueueLabels(p.DB, p.Surfaces.Global()),
 		rosterVisibility(p.DB, p.Surfaces.Global()))
+	// THE ONE WATCHER OF THE OPERATING SYSTEM'S NETWORK EVENTS (netwatch): a
+	// reconnect cuts short every wait on the network, the fleet's offline
+	// vendor-start backoff, every shim's probe beat and the daemon's own. Under
+	// the mocked vendor it hears nothing, so a suite's daemon never reacts to
+	// the host's real network.
+	openNetworkEvents := netwatch.OpenSystem
+	if p.Contracts.Fake() {
+		openNetworkEvents = netwatch.Silent
+	}
+	networkWatch, err := netwatch.New(openNetworkEvents, log)
+	if err != nil {
+		return nil, fmt.Errorf("zettel: build the network watcher: %w", err)
+	}
 	// THE NETWORK'S STATE is told every fault beside the views (turnpath), so a
 	// shim's network fault says the network is down, and its close restored it.
 	network := netstate.New(ctx, netstate.Deps{
 		Log:   log,
 		Probe: netstate.NewHTTPProber(guard, os.Getenv, log),
-		Clock: clock.System{},
+		// At a reconnect an observed outage is checked at once, not at the next beat.
+		Changed: networkWatch.Changed,
+		Clock:   clock.System{},
 	})
 	// THE LOCK STALL WATCHDOG is built before every component whose hot lock
 	// it watches (the view resolvers, the session watchers, the prompt queue), and it
@@ -739,7 +754,6 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		wifiStanding *wifiStandingForwarder
 		notifier     *desktopnotify.Notifier
 		// the sessions
-		networkWatch    *netwatch.Watcher
 		hostStalls      *hoststall.Monitor
 		bannerSummaries desktopnotify.Summarizer
 		commitRecounter *branchcommits.Recounter
@@ -1061,19 +1075,6 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	// tells of a turn's end.
 	sessions := func(wiring turnpath.SessionWiring) (turnpath.Sessions, error) {
 		var err error
-		// THE ONE WATCHER OF THE OPERATING SYSTEM'S NETWORK EVENTS (netwatch): a
-		// reconnect cuts short every wait on the network, the fleet's offline
-		// vendor-start backoff and every shim's probe beat. Under the mocked
-		// vendor it hears nothing, so a suite's daemon never reacts to the
-		// host's real network.
-		openNetworkEvents := netwatch.OpenSystem
-		if p.Contracts.Fake() {
-			openNetworkEvents = netwatch.Silent
-		}
-		networkWatch, err = netwatch.New(openNetworkEvents, log)
-		if err != nil {
-			return turnpath.Sessions{}, fmt.Errorf("zettel: build the network watcher: %w", err)
-		}
 		// THE HOST'S STALLS are measured from the daemon's start, so a network
 		// change's bound that runs out as the host resumes from a stall is
 		// recorded as the stall's, not as a wedged shim (internal/hoststall). It

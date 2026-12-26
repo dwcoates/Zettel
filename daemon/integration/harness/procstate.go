@@ -35,6 +35,11 @@ const freezeBound = reapGrace
 // freezePoll is how often awaitFrozen re-reads the state. The first read
 // almost always already answers stopped: the loop exists for a kernel that
 // takes a moment, not as the expected path.
+//
+// IT IS A POLL BECAUSE A STOP RAISES NO EVENT. The kernel reports a stop to the
+// process's parent alone, which this harness is not for a stray, and it reports
+// to nobody that the last thread of a stopped process has left the CPU, which
+// is what the wait is for (heldState).
 const freezePoll = time.Millisecond
 
 // awaitFrozen returns once the kernel reports pid unable to run, or an error

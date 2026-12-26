@@ -11,15 +11,14 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
-	"zettel/logging/shortage"
 	chessboardv1 "zettel/proto/chessboard/v1"
 	"zettel/proto/chessboard/v1/chessboardv1connect"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/h2cclient"
-	"zettel/daemon/internal/hostshortage"
 	"zettel/daemon/internal/inflight"
+	"zettel/daemon/internal/servicewatch"
 	"zettel/daemon/internal/unconfigured"
 	"zettel/logging/clock"
 )
@@ -291,10 +290,8 @@ func (b *Boards) Changed(ctx context.Context) ([]Session, error) {
 // Run follows the service's change watch and hands every changed session to
 // apply, until ctx ends. It returns only once every ask under way has ended,
 // so the component that runs it stops with no board still asking. See Boards
-// for what ends a watch and what reopens it. A watch that ends before the
-// service opened it ends Run with an error, since reopening it at once would
-// only spin, unless the host had no descriptor to dial with: that says nothing
-// of the service, and the dial is tried again (hostshortage).
+// for what ends a watch and what reopens it. A watch that never reached the
+// service ends Run with an error (servicewatch.Watch.Follow).
 func (b *Boards) Run(ctx context.Context, apply func([]Session)) error {
 	ctx, cancel := context.WithCancel(ctx)
 	applied := make(chan struct{})
@@ -310,66 +307,37 @@ func (b *Boards) Run(ctx context.Context, apply func([]Session)) error {
 		}
 	})
 	defer func() { cancel(); <-applied; b.Wait() }()
-	retry := hostshortage.NewRetry(clock.System{}, b.deps.Log, opWatch, "the chess board service's change watch")
-	for {
-		opened, answered, err := b.follow(ctx, retry.Recovered)
-		if ctx.Err() != nil {
-			return nil
-		}
-		// The next connection is a fresh one, never the one that ended.
-		b.deps.CloseIdle()
-		if !opened && !answered && shortage.Is(err) {
-			b.markUnreachable(fmt.Errorf("%w: %s", errNoWatchOpen, errString(err)))
-			if retry.Wait(ctx, err) != nil {
-				return nil
-			}
-			continue
-		}
-		if !opened && !answered {
-			b.deps.Log.Error(opWatch, "the chess board service's change watch ended before it opened; it is not reopened", dlog.Context{"cause": errString(err)})
-			b.markUnreachable(fmt.Errorf("%w: %s", errNoWatchOpen, errString(err)))
-			return fmt.Errorf("%w: %s", errNoWatchOpen, errString(err))
-		}
-		b.markUnreachable(fmt.Errorf("the change watch ended: %s", errString(err)))
-		// A watch that opened and ended is the service restarting under it (a
-		// deploy replacing its binary ends every stream it serves) and the
-		// reopen is the designed handover, so the record is INFO.
-		b.deps.Log.Info(opWatch, "the chess board service's change watch ended; its boards are unreachable until the watch is reopened", dlog.Context{"cause": errString(err), "opened": opened})
+	return servicewatch.Watch[chessboardv1.WatchChangesResponse]{
+		Name:        "the chess board service's change watch",
+		Open:        servicewatch.Opening(b.deps.RPC.WatchChanges),
+		CloseIdle:   b.deps.CloseIdle,
+		Serves:      func(msg *chessboardv1.WatchChangesResponse) bool { return msg.GetOpened() != nil },
+		Take:        b.take,
+		Ended:       b.watchEnded,
+		Unavailable: errNoWatchOpen,
+		Clock:       clock.System{}, Log: b.deps.Log, Operation: opWatch,
+	}.Follow(ctx)
+}
+
+// take applies one watch event.
+func (b *Boards) take(msg *chessboardv1.WatchChangesResponse) {
+	switch event := msg.GetEvent().(type) {
+	case *chessboardv1.WatchChangesResponse_Opened:
+		b.askAll()
+	case *chessboardv1.WatchChangesResponse_Changed:
+		b.set(sessionOfBoard(event.Changed.GetBoardSession()), event.Changed.GetBoardState())
+	default:
+		b.deps.Log.Error(opWatch, "the chess board service sent a watch event this daemon does not name", nil)
 	}
 }
 
-// follow runs one watch connection and answers whether the service opened it,
-// whether the service answered at all (it refused the watch with Unavailable,
-// as a draining service does), and the error that ended it. ONOPENED
-// is called when the service opens it.
-func (b *Boards) follow(ctx context.Context, onOpened func()) (opened, answered bool, err error) {
-	stream, err := b.deps.RPC.WatchChanges(ctx, connect.NewRequest(&chessboardv1.WatchChangesRequest{}))
-	if err != nil {
-		return false, false, err
+// watchEnded marks every board unreachable until the watch is opened again.
+func (b *Boards) watchEnded(end servicewatch.End) {
+	if end.Reached() {
+		b.markUnreachable(fmt.Errorf("the change watch ended: %s", end.Cause()))
+		return
 	}
-	defer func() { _ = stream.Close() }()
-	for stream.Receive() {
-		switch event := stream.Msg().GetEvent().(type) {
-		case *chessboardv1.WatchChangesResponse_Opened:
-			opened = true
-			onOpened()
-			b.askAll()
-		case *chessboardv1.WatchChangesResponse_Changed:
-			s := sessionOfBoard(event.Changed.GetBoardSession())
-			b.set(s, event.Changed.GetBoardState())
-		default:
-			b.deps.Log.Error(opWatch, "the chess board service sent a watch event this daemon does not name", nil)
-		}
-	}
-	err = stream.Err()
-	return opened, len(stream.ResponseHeader()) > 0, err
-}
-
-func errString(err error) string {
-	if err == nil {
-		return "the stream ended cleanly"
-	}
-	return err.Error()
+	b.markUnreachable(fmt.Errorf("%w: %s", errNoWatchOpen, end.Cause()))
 }
 
 // InspectSquare asks the service what the engine says about one square of a

@@ -24,6 +24,7 @@ import (
 	"zettel/daemon/internal/hostshortage"
 	"zettel/daemon/internal/persistentwifi"
 	"zettel/daemon/internal/publish"
+	"zettel/daemon/internal/servicewatch"
 	"zettel/daemon/internal/tempdirs/tempdirstest"
 	"zettel/logging/clock/clocktest"
 )
@@ -443,10 +444,10 @@ func TestClientRecordsAConnectionThatServesNothingWithinTheBoundAndKeepsWaiting(
 	go func() { runErr <- c.Run(ctx) }()
 
 	// Act: the bound passes with no standing served, then the daemon stands down.
-	if got := clk.NextAsked(); got != DefaultFirstStandingBound {
-		t.Fatalf("the first-standing bound asked for %v, want %v", got, DefaultFirstStandingBound)
+	if got := clk.NextAsked(); got != servicewatch.FirstBound {
+		t.Fatalf("the first-standing bound asked for %v, want %v", got, servicewatch.FirstBound)
 	}
-	clk.Advance(DefaultFirstStandingBound)
+	clk.Advance(servicewatch.FirstBound)
 	if _, err := log.Await(ctx, dlog.RecordQuery{Level: dlog.LevelError, Operation: opClientWatch}); err != nil {
 		t.Fatalf("the bound was never recorded: %v", err)
 	}

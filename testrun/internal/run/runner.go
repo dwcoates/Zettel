@@ -689,6 +689,9 @@ func (r *Runner) Run(ctx context.Context, specs []Spec) ([]Result, []SuiteResult
 			}
 			judged = judged.Reported(err)
 			res.Timers = timers
+			for _, wait := range waitsRunOut(timers) {
+				r.Log.Infof("unit %s [%s] sat through %s", c.id, spec.Suite, wait)
+			}
 		}
 		// A TEST THE RUNNER SKIPPED NEVER RAN: a vitest name that matched
 		// nothing reports every test of its file skipped (2026-11-21: a
