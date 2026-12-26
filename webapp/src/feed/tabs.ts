@@ -33,6 +33,9 @@ export const FEED_TABLINE_CLASS = "feed-tabline";
 /** The class a tabline's clock slot wears. */
 export const FEED_TABLINE_CLOCK_CLASS = "feed-tabline-clock";
 
+/** The class a tab's 1-based position is drawn in. */
+const FEED_TAB_INDEX_CLASS = "feed-group-tab-index";
+
 /** The class every feed tab wears. */
 export const FEED_TAB_CLASS = "feed-group-tab";
 
@@ -83,22 +86,36 @@ export function setFeedTablineClock(tabline: HTMLElement, clock: HTMLElement | n
   replaceTicking(slot, clock === null ? [] : [clock]);
 }
 
+/**
+ * Bring TAB, drawn by `drawFeedTab`, to its place INDEX in its strip and to
+ * being the shown one or not, writing only what changed: a strip laid out again
+ * on every push keeps the tabs it has.
+ */
+export function repaintFeedTab(tab: Control, index: number, active: boolean): void {
+  const drawn = tab.querySelector(`:scope > .${FEED_TAB_INDEX_CLASS}`);
+  // Every tab is drawn by `drawFeedTab`, which always draws its index.
+  if (drawn === null) throw new Error("a feed tab has no index");
+  if (drawn.textContent !== String(index)) drawn.textContent = String(index);
+  const selected = active ? "true" : "false";
+  if (tab.getAttribute("aria-selected") === selected) return;
+  tab.setAttribute("aria-selected", selected);
+  tab.classList.toggle("is-active", active);
+}
+
 /** One tab. */
 export function drawFeedTab(spec: FeedTabSpec): Control {
   const tab = createControl();
   tab.className = FEED_TAB_CLASS;
   tab.setAttribute("role", "tab");
-  tab.setAttribute("aria-selected", spec.active ? "true" : "false");
-  tab.classList.toggle("is-active", spec.active);
 
   const icon = decorativeElement("span", "feed-group-tab-icon");
   icon.textContent = spec.icon;
 
   const index = document.createElement("span");
-  index.className = "feed-group-tab-index";
-  index.textContent = String(spec.index);
+  index.className = FEED_TAB_INDEX_CLASS;
 
   tab.append(icon, index);
+  repaintFeedTab(tab, spec.index, spec.active);
   if (spec.label !== undefined) {
     const label = document.createElement("span");
     label.className = "feed-group-tab-label";

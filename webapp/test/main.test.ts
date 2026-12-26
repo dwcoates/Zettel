@@ -750,6 +750,21 @@ describe("the boot", { timeout: BOOT_TIMEOUT_MS }, () => {
     await expect(page.revealRow?.({ value: "row-1" })).rejects.toThrow("a chat thread has no feed row row-1");
   });
 
+  test("a refused reveal_row ask nobody caught gets no second record", async () => {
+    page.adopt = async () => ({ outcome: "no-transfer", page: "thread" });
+    await bootMain();
+    const refused = await page.revealRow?.({ value: "row-1" }).catch((err: unknown) => err);
+
+    // The browser's word of each rejection nobody handled: the refusal, then another.
+    for (const reason of [refused, new Error("another")]) {
+      window.dispatchEvent(Object.assign(new Event("unhandledrejection"), { reason }));
+    }
+
+    // An ERROR is forwarded in the call that writes it.
+    const uncaught = page.clientLogs.map((call) => call.record.message).filter((said) => said.includes("reached the window"));
+    expect(uncaught).toEqual(["an uncaught rejection reached the window: Error: another"]);
+  });
+
   test("mounts the feed before the footer whose jump rows reveal its rows", async () => {
     await bootMain();
 

@@ -23,6 +23,7 @@ import { FEED_TABLINE_CLASS, FEED_TABLINE_CLOCK_CLASS } from "../../src/feed/tab
 import { runningClock, stoppedClock } from "./cards/tool-card-head-shape.js";
 import { countingTicker, tablineShape } from "./harness.js";
 import type { FeedToolCardClock } from "../../../proto/gen/ts/frontend/v1/feed_pb";
+import { stopTicking } from "../../src/feed/ticking.js";
 import {
   faultEndingRow,
   feedId,
@@ -193,6 +194,54 @@ describe("createToolGroupStore", () => {
     store.arrange(groupKey("tool:Bash", "a"), "tool:Bash", [...members, member("c")]);
     // Assert
     expect(observer.takeRecords().flatMap((record) => [...record.removedNodes])).toEqual([]);
+  });
+
+  it("touches nothing when it lays the same run out again", () => {
+    // Arrange
+    const store = createToolGroupStore(createTicker());
+    const key = groupKey("tool:Bash", "a");
+    const members = [clockedMember("a", stoppedClock(0, 4_000)), clockedMember("b", stoppedClock(0, 9_000))];
+    const wrapper = store.arrange(key, "tool:Bash", members);
+    const tabline = wrapper.querySelector(".feed-group-tabline");
+    if (tabline === null) throw new Error("the group drew no tabline");
+    const observer = new MutationObserver(() => undefined);
+    observer.observe(tabline, { childList: true, subtree: true, attributes: true, characterData: true });
+    // Act
+    store.arrange(key, "tool:Bash", members);
+    // Assert
+    expect(observer.takeRecords()).toEqual([]);
+  });
+
+  it("keeps the tabs it has when the run grows", () => {
+    // Arrange
+    const store = createToolGroupStore(createTicker());
+    const key = groupKey("tool:Bash", "a");
+    const members = [member("a"), member("b")];
+    const wrapper = store.arrange(key, "tool:Bash", members);
+    const before = [...wrapper.querySelectorAll(".feed-group-tab")];
+    // Act
+    store.arrange(key, "tool:Bash", [...members, member("c")]);
+    // Assert: both stand, and the new member's tab is the shown one.
+    const after = [...wrapper.querySelectorAll(".feed-group-tab")];
+    expect(after.slice(0, 2).map((t, i) => t === before[i])).toEqual([true, true]);
+    expect(after.map((t) => t.getAttribute("aria-selected"))).toEqual(["false", "false", "true"]);
+  });
+
+  it("drops the tab of a member that left and numbers the rest anew", () => {
+    // Arrange
+    const store = createToolGroupStore(createTicker());
+    const key = groupKey("tool:Bash", "a");
+    const [a, b, c] = [member("a"), member("b"), member("c")];
+    const wrapper = store.arrange(key, "tool:Bash", [a, b, c]);
+    // Act
+    store.arrange(key, "tool:Bash", [a, c]);
+    // Assert
+    expect(
+      [...wrapper.querySelectorAll(".feed-group-tab")].map((t) => [
+        t.getAttribute(GROUP_TAB_MEMBER_ATTRIBUTE),
+        t.querySelector(".feed-group-tab-index")?.textContent,
+      ]),
+    ).toEqual([["a", "1"], ["c", "2"]]);
   });
 
   it("moves every member's own element into the group's panel", () => {
@@ -463,6 +512,33 @@ describe("the tabline's clock", () => {
     ]);
     // Assert
     expect(tablineClockOf(wrapper)).toBeNull();
+  });
+
+  it("draws a shown member's clock again once its card has settled", () => {
+    // Arrange
+    const store = createToolGroupStore(createTicker());
+    const key = groupKey("tool:Bash", "a");
+    const a = member("a");
+    const b = clockedMember("b", runningClock(0));
+    const wrapper = store.arrange(key, "tool:Bash", [a, b]);
+    // Act
+    store.arrange(key, "tool:Bash", [a, { ...b, clock: { clock: stoppedClock(0, 9_000), path: "FeedSimpleToolCall.clock" } }]);
+    // Assert
+    expect(tablineClockOf(wrapper)).toBe("9s");
+  });
+
+  it("draws a running clock afresh on every layout, holding one subscription", () => {
+    // Arrange: the clock was stopped with a subtree it sat in.
+    const ticker = countingTicker();
+    const store = createToolGroupStore(ticker);
+    const key = groupKey("tool:Bash", "a");
+    const members = [member("a"), clockedMember("b", runningClock(0))];
+    const wrapper = store.arrange(key, "tool:Bash", members);
+    stopTicking(wrapper);
+    // Act
+    store.arrange(key, "tool:Bash", members);
+    // Assert
+    expect(ticker.live()).toBe(1);
   });
 
   it("stops the running clock it drops when the shown member changes", () => {

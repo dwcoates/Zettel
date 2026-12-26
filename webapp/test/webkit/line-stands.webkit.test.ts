@@ -6,15 +6,11 @@
  * one measured after every push. After every push the two must be drawn alike,
  * and over the whole text the first must have been measured far less often.
  */
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import type { Browser, Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { bundlePage } from "./bundle";
 import { openFeedPage } from "./feed-page";
 import type { StreamOptions, Streamed } from "./line-stands-page";
-
-const here = path.dirname(fileURLToPath(import.meta.url));
 
 const MORE = "and the text goes on past the line with plain words to fill a few more of them. ".repeat(3);
 
@@ -46,7 +42,7 @@ describe("a collapsed thinking bubble whose text keeps arriving, in WebKit", () 
   beforeAll(async () => {
     let page: Page;
     ({ browser, page } = await openFeedPage({ width: 520, height: 700, deviceScaleFactor: 1 }));
-    await page.addScriptTag({ content: await bundlePage(path.join(here, "line-stands-page.ts"), "LineStands") });
+    await page.addScriptTag({ content: await bundlePage(new URL("./line-stands-page.ts", import.meta.url), "LineStands") });
     const stream = (texts: Record<string, string>, options: Partial<StreamOptions> = {}): Promise<Streamed> => {
       const how: StreamOptions = { step: 7, kind: "thinking", ...options };
       return page.evaluate(

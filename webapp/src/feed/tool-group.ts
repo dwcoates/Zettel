@@ -50,7 +50,7 @@
  */
 import type { Control } from "../control.js";
 import type { Ticker } from "../clock.js";
-import { drawFeedTab, drawFeedTabline, drawFeedTabStrip, setFeedTablineClock } from "./tabs.js";
+import { drawFeedTab, drawFeedTabline, drawFeedTabStrip, repaintFeedTab, setFeedTablineClock } from "./tabs.js";
 import { drawToolCardClock } from "./cards/tool-head.js";
 import { createLogger } from "../log.js";
 import { placeChildren } from "../dom.js";
@@ -308,6 +308,10 @@ function createToolGroup(kind: string, ticker: Ticker): ToolGroup {
   let picked: string | null = null;
   /** The members of the most recent layout, so a click can re-lay them. */
   let current: readonly GroupMember[] = [];
+  /** The tab each member of the run has, by member id. */
+  const tabs = new Map<string, Control>();
+  /** The settled clock the tabline shows, null when it shows a running one or none. */
+  let settled: FeedToolCardClock | null = null;
 
   // The wrapper is a `.feed-item` so the shared width cap (`.feed-item >
   // .feed-group` in styles.css) applies to the group exactly as it does to a
@@ -351,7 +355,13 @@ function createToolGroup(kind: string, ticker: Ticker): ToolGroup {
     // touched; their pick, once made, stands even as new tabs append.
     const activeId = picked ?? ids[ids.length - 1];
 
-    strip.replaceChildren(...members.map((member, index) => tab(member, index, activeId)));
+    // EVERY PUSH OF THE FEED LAYS EVERY GROUP OUT AGAIN, so a layout draws
+    // only what changed: a new member's tab, and the tabs whose place or
+    // standing moved. A run of twenty cards once drew twenty tabs a push
+    // (2026-12-24: 3,610 tabs for 360 pushes).
+    const inRun = new Set(ids);
+    for (const id of tabs.keys()) if (!inRun.has(id)) tabs.delete(id);
+    placeChildren(strip, members.map((member, index) => tab(member, index, activeId)));
     // Only a member out of place is moved (`placeChildren`): re-appending one
     // already in place would re-attach it, and a re-attached element loses the
     // reader's scroll position inside it (owner rule, 2026-09-23).
@@ -359,8 +369,11 @@ function createToolGroup(kind: string, ticker: Ticker): ToolGroup {
       panel,
       members.map((member) => member.element),
     );
-    for (const member of members) member.element.hidden = member.id !== activeId;
-    setFeedTablineClock(tabline, shownClock(members.find((member) => member.id === activeId)));
+    for (const member of members) {
+      const hidden = member.id !== activeId;
+      if (member.element.hidden !== hidden) member.element.hidden = hidden;
+    }
+    layClock(members.find((member) => member.id === activeId));
     group.setAttribute("data-count", String(members.length));
     group.setAttribute("data-active", activeId ?? "");
     log.debug("laid out a tabbed tool group", {
@@ -369,8 +382,13 @@ function createToolGroup(kind: string, ticker: Ticker): ToolGroup {
     });
   }
 
-  /** One tab: the kind's icon and the member's 1-based index. */
+  /** MEMBER's tab, the kind's icon and its 1-based index: the one it has, or a new one. */
   function tab(member: GroupMember, index: number, activeId: string): Control {
+    const standing = tabs.get(member.id);
+    if (standing !== undefined) {
+      repaintFeedTab(standing, index + 1, member.id === activeId);
+      return standing;
+    }
     const btn = drawFeedTab({
       icon: groupGlyph(kind),
       index: index + 1,
@@ -381,7 +399,21 @@ function createToolGroup(kind: string, ticker: Ticker): ToolGroup {
       },
     });
     btn.setAttribute(GROUP_TAB_MEMBER_ATTRIBUTE, member.id);
+    tabs.set(member.id, btn);
     return btn;
+  }
+
+  /**
+   * Draw SHOWN's clock on the tabline. A settled clock already there stays; a
+   * running one is drawn afresh, since a clock stopped with a subtree it sat in
+   * (ticking.ts) would otherwise stand still.
+   */
+  function layClock(shown: GroupMember | undefined): void {
+    const clock = shown?.clock?.clock;
+    if (settled !== null && settled === clock) return;
+    const drawn = shownClock(shown);
+    setFeedTablineClock(tabline, drawn);
+    settled = drawn !== null && clock?.span.case === "stopped" ? clock : null;
   }
 
   /**

@@ -9,12 +9,13 @@ import {
   drawFeedTab,
   drawFeedTabline,
   drawFeedTabStrip,
+  repaintFeedTab,
   setFeedTablineClock,
 } from "../../src/feed/tabs.js";
 import { tick } from "../../src/feed/ticking.js";
 import { countingTicker, tablineShape } from "./harness.js";
 import { createToolGroupStore, groupKey } from "../../src/feed/tool-group.js";
-import { isControl } from "../../src/control.js";
+import { createControl, isControl } from "../../src/control.js";
 
 describe("drawFeedTabStrip", () => {
   it("draws a tablist wearing the shared class beside the extra ones", () => {
@@ -133,6 +134,34 @@ describe("drawFeedTab", () => {
     tab.click();
     // Assert
     expect(onPick).toHaveBeenCalledOnce();
+  });
+});
+
+describe("repaintFeedTab", () => {
+  const spec = { icon: "$", index: 1, active: true, onPick: () => undefined };
+
+  it("moves a tab to its new place and standing", () => {
+    // Arrange
+    const tab = drawFeedTab(spec);
+    // Act
+    repaintFeedTab(tab, 3, false);
+    // Assert
+    expect(tab.outerHTML).toBe(drawFeedTab({ ...spec, index: 3, active: false }).outerHTML);
+  });
+
+  it("writes nothing to a tab that stands as asked", () => {
+    // Arrange
+    const tab = drawFeedTab(spec);
+    const observer = new MutationObserver(() => undefined);
+    observer.observe(tab, { childList: true, subtree: true, attributes: true, characterData: true });
+    // Act
+    repaintFeedTab(tab, 1, true);
+    // Assert
+    expect(observer.takeRecords()).toEqual([]);
+  });
+
+  it("throws on a control that is no tab", () => {
+    expect(() => repaintFeedTab(createControl(), 1, true)).toThrow("a feed tab has no index");
   });
 });
 

@@ -18,9 +18,12 @@ import { clientLogSink, type ClientLogSource } from "./rpc/client-log-sink.js";
 import type { DaemonOrigin } from "./rpc/daemon-origin.js";
 import { createPageTransport, type PageClient } from "./rpc/transport.js";
 import { installSelectionClickGuard } from "./selection.js";
+import { recordUncaughtErrors } from "./uncaught-errors.js";
 
 /** What a document's runtime is made of (`startPageRuntime`). */
 export interface PageRuntimeSpec {
+  /** The document's window, whose uncaught errors are recorded from here on. */
+  readonly win: Window;
   /** The daemon the document's calls go to. */
   readonly daemon: string | DaemonOrigin;
   /** Which document the connection's requests say they came from. */
@@ -42,7 +45,8 @@ export interface PageRuntimeSpec {
 /**
  * Begin the document as a page and install its logger, per SPEC: its
  * connection minted, its client made, its records bound to the connection and
- * SPEC's context, and every one forwarded through the client. Answers the
+ * SPEC's context, and every one forwarded through the client. Every error
+ * nothing catches is a record from then on (uncaught-errors.ts). Answers the
  * connection and the client.
  *
  * THE PAGE BEGINS FIRST: every request its transport makes carries the page's
@@ -55,6 +59,7 @@ export function startPageRuntime(spec: PageRuntimeSpec): { connectionId: string;
   const client = spec.client ?? createZettelClient(createPageTransport(spec.daemon, spec.kind, connectionId));
   bindLogContext({ ...spec.context, connection_id: connectionId });
   installForwardingLogger(() => client, spec.source, spec.level, spec.installLogger ?? setLogger, spec.onRecord);
+  recordUncaughtErrors(spec.win);
   return { connectionId, client };
 }
 

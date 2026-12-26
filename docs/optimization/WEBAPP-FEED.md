@@ -135,6 +135,45 @@ at the median, 500 at p95. A page of 30 rows or more takes 248 ms, about 5.3 ms 
 daemon's answer takes 15. Of the 36 stalls near a page start, 32 (7.0 of 8.2 s) fell while the
 rows were placed or painted, by time and not by proof. Page start belongs to `perf-switching`.
 
+## Second reading, 2026-12-24
+
+The logs from 2026-12-23 13:36 to 2026-12-24 01:22, before any of this team's changes ran
+live. The machine was loaded for much of it, so read the shares, not the milliseconds.
+
+- **Feed drawing is still the page's work**: 659 s for 89,146 pushes, and 617 s of it (94%) on
+  pages nobody was shown. 971 stalls blocked pages for 387 s, 7.9 s at worst. The worst are all
+  bursts of a hidden page's pushes, which drawing only the newest state removes.
+- **Drawing only the newest state loses no report.** A row still waiting may be replaced only
+  when the card's own reading proves its draw would refuse nothing. One it would refuse stays
+  where it arrived, and is drawn and refused there. Being built in `feed-draw-newest-only`.
+- **The feed writes more than half of the daemon's ordinary log**: about 113 MB in ten hours, 82 of
+  it `daemon.feed.row_placed`. Half of those records come in runs of about 30 within a millisecond, a
+  page of history placed row by row. A run becomes one record, in `feed-log-volume`.
+- **A daemon that handed its workspaces over keeps their feeds**, about 787 MB five hours later
+  (found by `release-handed-over-views`). `feed-release-workspace` adds the release.
+
+Measured and not worth doing:
+
+- **Arranging the whole feed on every push** costs at most 0.3 ms with 150 one-response rows on the
+  page: 1.1 ms a push on an empty feed, 1.4 on 50 rows and on 150 (150 pushes each, headless
+  WebKit, one run, load about 98).
+- **The held section in the retained log**: 883 changes in ten hours over every workspace, against
+  102,534 rows placed.
+
+**Page start is worth building.** 40 mixed rows, 5 of them trees of 78 branches, 6,546 px tall in a
+900 px window, headless WebKit, one run each at a load of 30 to 49:
+
+| | Drawing the rows | To the first frame after it |
+| --- | --- | --- |
+| Today | 199 ms | 168 ms |
+| With `perf-switching`'s one measuring pass | 192 ms | 19 ms |
+
+Drawing is what is left, about 25 ms a tree, and six sevenths of it is out of view. So a page opening
+at its tail will draw the rows that fill the view, paint, and place the rest above them as an older
+page is placed. Being built in `feed-page-tail-first`.
+
+Waiting: the 110 stalls on shown pages (26 s) are read again once stalls name their cause live.
+
 ## The list, ranked
 
 1. **Draw a row once a frame at most**, only its newest state, and yield between

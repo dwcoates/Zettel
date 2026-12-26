@@ -72,6 +72,7 @@ export function startWebhostRuntime(
   const daemon = createDaemonOrigin(win.location.origin);
   const records = createListeners<[ClientLogLevel, string]>();
   const { connectionId, client } = startPageRuntime({
+    win,
     daemon,
     kind: "webhost",
     source: { case: "webhost", value: {} },

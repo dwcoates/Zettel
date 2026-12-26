@@ -4,6 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { captureLogRecords, forwardedRecord, type LogCapture } from "../log-capture.js";
 import { quietWebhostRuntime } from "./webhost-runtime.js";
+import { beginPage, tearDownPage } from "../../src/page-teardown.js";
 
 import { HOST_ROOT_CLASS, startHost } from "../../src/host/main.js";
 import { WEBHOST_GATE_ID } from "../../src/host/gate.js";
@@ -37,6 +38,9 @@ afterEach(() => {
   delete window.__zettelHostPending;
   document.body.replaceChildren();
   document.head.replaceChildren();
+  // The runtime listens on the window the suites share.
+  tearDownPage();
+  beginPage();
 });
 
 describe("startHost", () => {
