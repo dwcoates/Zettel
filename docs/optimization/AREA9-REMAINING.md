@@ -52,6 +52,11 @@ and `release-handed-over-views` have deployed: `feed-release-workspace`.
 - Daemon and prompts: the topbar's reads at a start (only if `daemon.cmd.start_steps` says
   they cost), the queue tabs' memory (measured again first), the retry edges left, the walk
   after each merge, and whatever the state database's own timings name.
+- Every write to the state database runs `pruneEmptySubsections`
+  (`daemon/internal/wsm/open.go`), whatever the write is about. Found by
+  `daemon-decomposition` by reading, cost not measured. Measure it once
+  `state-reads-own-connections` has landed, which edits the same file and times every
+  operation, and run it only for writes that can empty a subsection if it pays.
 - Pages: the spare page for a first switch (`SPARE-PAGE.md` on `perf-switching`).
 - Logs: the ageing race in `retention.go`, and eleven programs that drop a log's close error.
 - Rank processor time again after a day of the corrected attribution, from 2026-12-26.
