@@ -514,8 +514,6 @@ and is not worth its CPU as a way to make gates cheaper.
 - Left undone:
   - the removals in the shim that a measurement would decide wait on
     `OWNER-TODO.md`;
-  - `webapp` and `agent-shim/claude/shim` still install the `@stryker-mutator`
-    packages, which nothing uses;
   - a measurement killed outright leaves its `/tmp/zettel-fence-*` and `/tmp/z?????`
     directories, and nothing sweeps them.
 
@@ -701,13 +699,42 @@ gates showed 44 CPU-s in each of 3 runs in 4 hours.
   files went from 4,075 to 117, and 229 hold fewer than 100, where none did (computed
   from the import graphs, no run). The gates' figure is still to come.
 - What still moves every file's key: what the setup and the configs do import (the
-  logger and the link among them), and a webapp file added or removed, since vitest
-  lists the package's directories to run even one file.
+  logger and the link among them).
+  A webapp file added or removed did too, until the next landing (below).
 - What a run cost: nearly every case linted under the webapp's own config, each lint
   typing its program over TypeScript's whole library. One case still does. What a change
   reaches is shown on programs over a library of a few lines
   (`test/lint-reach.test.ts`), and what the lint keeps and refuses under small configs.
   Each of 39 faults put in by hand fails a case.
+
+**A file added, a comment in a `.proto`, and an import nothing follows (2026-12-26).**
+
+- A webapp file added or removed reran every webapp file: 14 of the 43 landings that
+  touched the webapp in three days. Vitest walks the whole package to find even the one
+  file it is named, so every key held every listing.
+  - The runner now starts vitest through `testrun/vitest/named-files.mjs`, which hands it
+    exactly the batch's files, so nothing walks. Vite's config loader and the WebKit
+    pages' bundler listed directories to find an import; both now ask for its path.
+  - A key lists the package's top directory alone, because node reads the directory it
+    starts in. A name was added to it once in 14 days, in the shim.
+  - A file that an importer would find ahead of the one it finds now is still an input
+    of that importer.
+- The lint cost 91 of the 155 CPU-s its suite took in the gates of 05:00 to 06:05, and
+  its saved state was there each time. What it linted was the fault: a generated
+  `_pb.ts` was judged by its whole text, so any `.proto` edit, a comment included,
+  reached the 622 files that lead to it, about 30 CPU-s.
+  - It is now judged by the declarations each file uses, and by their types: a comment
+    counts only where a rule reads it (`@deprecated`). `webapp/bin/lint-reach.mjs`.
+  - Files reached at ten real landings, before to after (computed, no lint run): five
+    from 622 or 624 to none, one from none to none, and the four that changed messages the page uses
+    622 to 528, 609 to 546, 546 to 518 and 512 to 484.
+  - Not cut: those four. Most of the page leads to the message that holds every feed
+    entry, and a type-aware rule may read any type it leads to.
+- No key can follow a call that loads a module by a computed path, so the runner refuses
+  to plan a test file whose imports hold one. `roster.ComputedImports` names the eleven
+  calls that are allowed, each with why it can load nothing the key misses.
+- `@stryker-mutator` is gone from both packages: 516 to 365 packages in the webapp's
+  lock, 600 to 476 in the shim's.
 
 **Where the next two pieces start (2026-12-25).**
 
