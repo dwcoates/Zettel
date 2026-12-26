@@ -271,6 +271,32 @@ func TestABlockOfAUnitStoppedWithItsRunEndsAtThatLine(t *testing.T) {
 	}
 }
 
+func TestWhatTheRunnerSaysOfAUnitBelongsToItsSuite(t *testing.T) {
+	tests := []struct {
+		name, line, suite string
+	}{
+		{name: "a unit that could not start", line: "[zettel-tests] ERROR: unit daemon:x (daemon) could not start: no such file", suite: "daemon"},
+		{name: "a killed unit", line: "[zettel-tests] ERROR: unit daemon:x (daemon) used no CPU for 3m0s and is killed", suite: "daemon"},
+		{name: "a word in parentheses that is no selected suite", line: "[zettel-tests] unit daemon:x (again) waits", suite: "webapp"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: another suite settles between the line and the daemon's end.
+			output := tt.line + "\n[zettel-tests] webapp: passed in 4s\n[zettel-tests] ERROR: daemon failed after 5s with exit code 1\n"
+
+			// Act
+			sections := splitSuiteOutput(output, []string{"daemon", "webapp"})
+
+			// Assert
+			for suite, section := range sections {
+				if got, want := strings.Contains(section, tt.line), suite == tt.suite; got != want {
+					t.Errorf("the %s section holds the line: %v, want %v:\n%s", suite, got, want, section)
+				}
+			}
+		})
+	}
+}
+
 // TestClampTailStartsOnALineBoundary covers the excerpt the brief carries: it
 // starts at a line rather than mid-word.
 func TestClampTailStartsOnALineBoundary(t *testing.T) {
