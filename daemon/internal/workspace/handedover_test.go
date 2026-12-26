@@ -349,3 +349,59 @@ func TestReclaimedStandsAgainOnlyAGateWhoseAnswerEnded(t *testing.T) {
 		})
 	}
 }
+
+// TestAFinishedWorkspaceGivenBackKeepsNoColdGate covers a workspace another
+// daemon finished during its transfer: whatever its gate had come to, no menu
+// is offered or announced for it here, and an answer that settles later finds
+// no gate to stand again.
+func TestAFinishedWorkspaceGivenBackKeepsNoColdGate(t *testing.T) {
+	const dropped = "the workspace finished during its transfer; the cold gate kept for its take-back is dropped"
+	tests := []struct {
+		name string
+		// gated is whether a gate stood, take whether an answer took it before
+		// the handover, and settle whether that answer settled before the
+		// workspace was given back.
+		gated, take, settle bool
+	}{
+		{name: "a gate whose answer the handover ended", gated: true, take: true, settle: true},
+		{name: "a gate whose answer still runs", gated: true, take: true},
+		{name: "an unanswered gate", gated: true},
+		{name: "no gate"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			f := newFleetFixture(t)
+			ws := f.workspace("ws-finished").ID
+			if tt.gated {
+				f.fleet.raiseColdGate(ws, "vendor-1", coldResponse().GetFailure().GetCold(), "/config", RaiseJudged)
+			}
+			if tt.take {
+				f.fleet.TakeColdGate(ws, "vendor-1")
+			}
+			if _, err := f.fleet.HandOver(ws); err != nil {
+				t.Fatalf("HandOver: %v", err)
+			}
+			if tt.settle {
+				f.fleet.SettleTakenColdGate(ws, "vendor-1")
+			}
+			var raised []ColdGateRaise
+			f.fleet.deps.ColdGateRaised = func(_ ids.WorkspaceID, raise ColdGateRaise) { raised = append(raised, raise) }
+
+			// Act.
+			f.fleet.ReclaimedFinished(ws)
+			settled := f.fleet.SettleTakenColdGate(ws, "vendor-1")
+
+			// Assert.
+			_, offered := f.fleet.ColdGate(ws)
+			if offered || len(raised) != 0 || settled != TakenGateGone || f.fleet.handedOver[ws] {
+				t.Fatalf("offered = %t, raises told = %v, settled = %s, handed over = %t; want no gate, none told, %s, given back",
+					offered, raised, settled, f.fleet.handedOver[ws], TakenGateGone)
+			}
+			rec, recorded := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: opFleetRollout, Message: dropped})
+			if recorded != tt.gated || (recorded && rec.Context[dlog.KeyWorkspaceID] != string(ws)) {
+				t.Fatalf("record = %+v (found %t), want one exactly when a gate was dropped", rec, recorded)
+			}
+		})
+	}
+}

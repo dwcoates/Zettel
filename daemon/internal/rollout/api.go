@@ -993,6 +993,10 @@ type ShimFleet interface {
 	// workspace serves it here again, and a cold gate whose answer the
 	// handover ended stands again.
 	Reclaimed(ws ids.WorkspaceID)
+	// ReclaimedFinished gives back a handed-over workspace that finished
+	// meanwhile: after it a reopen's start serves it here again, and no cold
+	// gate of it is left, since no daemon serves it until then.
+	ReclaimedFinished(ws ids.WorkspaceID)
 	// Resume runs StartSession(resume) on c. A cold context is an ANSWER, not
 	// an error: it comes back on Resumed.Cold for the ordinary cold gate.
 	Resume(ctx context.Context, ws ids.WorkspaceID, c shimclient.Client) (Resumed, error)

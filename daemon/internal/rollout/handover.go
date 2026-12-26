@@ -1297,7 +1297,11 @@ func (c *controller) reclaim(ctx context.Context, ws ids.WorkspaceID, lease ids.
 	if c.untransfer(ws) {
 		c.deps.Pusher.RetractTransferred(ws)
 	}
-	c.deps.Shims.Reclaimed(ws)
+	if claim.Finished {
+		c.deps.Shims.ReclaimedFinished(ws)
+	} else {
+		c.deps.Shims.Reclaimed(ws)
+	}
 	if _, live := c.deps.Shims.Client(ws); reattach && !live && !claim.Finished {
 		if _, err := c.deps.Shims.Adopt(ctx, ws); err != nil {
 			c.log.Error(opTransfer, "the taken-back workspace's running shim could not be re-attached; it is served without a session until its next prompt revives one",

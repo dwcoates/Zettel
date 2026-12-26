@@ -1292,6 +1292,30 @@ func (f *Fleet) Reclaimed(ws ids.WorkspaceID) {
 	})
 }
 
+// ReclaimedFinished gives back a handed-over workspace that FINISHED during its
+// transfer: a reopen's start serves it here again, and its cold gate is
+// dropped, never stood again. A finish made by this daemon drops the gate as it
+// stops the session, but one made by the other daemon reaches no gate kept
+// here, and a menu left on a finished workspace is one nobody can answer. A
+// gate whose answer has yet to settle is dropped too, so its settlement finds
+// none (TakenGateGone).
+func (f *Fleet) ReclaimedFinished(ws ids.WorkspaceID) {
+	f.mu.Lock()
+	delete(f.handedOver, ws)
+	gate, gated := f.coldGates[ws]
+	delete(f.coldGates, ws)
+	delete(f.lastCold, ws)
+	f.mu.Unlock()
+	if !gated {
+		return
+	}
+	f.retireGateViews(ws, gate, "finished_during_transfer")
+	f.publishHost(ws)
+	f.deps.Log.Global().Info(opFleetRollout, "the workspace finished during its transfer; the cold gate kept for its take-back is dropped", dlog.Context{
+		dlog.KeyWorkspaceID: string(ws), "vendor_session_id": gate.served.VendorSessionID,
+	})
+}
+
 // AwaitFacts blocks until the workspace's installed watcher has taken up the
 // session facts, or ctx ends. It is what a MID-WORK adoption waits on before
 // it lets a held prompt go: until the adopted shim's re-announcement lands,

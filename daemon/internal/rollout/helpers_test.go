@@ -720,6 +720,9 @@ type fakeFleet struct {
 	terminalErr error
 	// reclaimed is every workspace given back by a reclaim, in order.
 	reclaimed []ids.WorkspaceID
+	// reclaimedFinished is every finished workspace given back by a reclaim,
+	// in order.
+	reclaimedFinished []ids.WorkspaceID
 	// live is the workspace's current client.
 	live map[ids.WorkspaceID]*fakeShim
 	// prelaunched is what Prelaunch answers, per workspace.
@@ -1089,6 +1092,13 @@ func (f *fakeFleet) Reclaimed(ws ids.WorkspaceID) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.reclaimed = append(f.reclaimed, ws)
+}
+
+// ReclaimedFinished records the finished workspace given back.
+func (f *fakeFleet) ReclaimedFinished(ws ids.WorkspaceID) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.reclaimedFinished = append(f.reclaimedFinished, ws)
 }
 
 // HandOver mirrors the real fleet's: the watches close, then the shim is

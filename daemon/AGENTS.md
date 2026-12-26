@@ -1393,7 +1393,8 @@ relaunch engine already used. Whether a SESSION runs on it is a separate fact
 - **A handover sees every held shim**, a start in flight included, and
   detaches it for the successor; the start then finds its shim taken
   (`restate`) and answers `ErrShimTaken`, which every bring-up counts as
-  stood down. The handed-over MARK (`handedOver`, cleared by `Reclaimed`)
+  stood down. The handed-over MARK (`handedOver`, cleared by `Reclaimed`
+  and `ReclaimedFinished`)
   guards only the window before a start spawns, where nothing is held yet.
 - **The shim is the authority on its own session.** Every path that holds a
   shim already running one records `sessionStarted` (a handover's adoption,
@@ -2491,7 +2492,8 @@ resume it refuses cold:
   (`Fleet.SettleTakenColdGate`), because the act that took the shim may have
   left the gate taken: a handover that lands before the spawn finds no shim
   held. While the workspace is handed over the gate waits, and it stands again
-  if the workspace is taken back (`Fleet.Reclaimed`). It is dropped when another
+  if the workspace is taken back (`Fleet.Reclaimed`), or is dropped if the
+  workspace finished meanwhile (`Fleet.ReclaimedFinished`). It is dropped when another
   live shim is held for the workspace, whose own judge comes next, and stands
   again otherwise. An automatic answerer (the merge queue, the prompt queue's
   pass) notes a gate raised while its own answer runs, and answers it once that

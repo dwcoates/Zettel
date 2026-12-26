@@ -4118,6 +4118,44 @@ func TestATakeBackThatIsNotMadeEndsTheHoldNobodyWasHanded(t *testing.T) {
 	}
 }
 
+// TestATakeBackTellsTheFleetWhetherItsWorkspaceFinished: the fleet stands an
+// open workspace's cold gate again and drops a finished one's.
+func TestATakeBackTellsTheFleetWhetherItsWorkspaceFinished(t *testing.T) {
+	tests := []struct {
+		name     string
+		finished bool
+	}{
+		{name: "an open workspace is served here again"},
+		{name: "a workspace that finished during its transfer is given back finished", finished: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			ws, _ := h.linkedWorkspace(t)
+			var open, finished []ids.WorkspaceID
+			if tt.finished {
+				finishAsALandingDoes(t, h, ws)
+				finished = []ids.WorkspaceID{ws}
+			} else {
+				open = []ids.WorkspaceID{ws}
+			}
+
+			// Act
+			reclaimed, err := h.c.reclaim(context.Background(), ws, "", false, rowReleasedToNone, nil, dlog.Context{})
+
+			// Assert
+			if !reclaimed || err != nil {
+				t.Fatalf("reclaim = (%v, %v), want the workspace taken back", reclaimed, err)
+			}
+			if !slices.Equal(h.fleet.reclaimed, open) || !slices.Equal(h.fleet.reclaimedFinished, finished) {
+				t.Fatalf("given back = %v, given back finished = %v; want %v, %v",
+					h.fleet.reclaimed, h.fleet.reclaimedFinished, open, finished)
+			}
+		})
+	}
+}
+
 func TestATakeBackTakesItsMergesUnlessTheDaemonIsExiting(t *testing.T) {
 	tests := []struct {
 		name    string
