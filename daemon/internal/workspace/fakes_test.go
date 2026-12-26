@@ -3094,12 +3094,13 @@ type fakeQueue struct {
 	revivalTurn    ids.TurnID
 	revivalWaiting bool
 	revivalErr     error
-	// startAwaits records every AwaitTurnStarted call's turn, in order;
-	// startAwaitErr is what each answers, and onStartAwait runs as each is
-	// made.
-	startAwaits   []ids.TurnID
-	startAwaitErr error
-	onStartAwait  func()
+	// startAwaits records every WithdrawUnstartedTurn call's turn, in order;
+	// startWithdrawn and startAwaitErr are what each answers, and onStartAwait
+	// runs as each is made.
+	startAwaits    []ids.TurnID
+	startWithdrawn bool
+	startAwaitErr  error
+	onStartAwait   func()
 	// stoppings records every OnTurnStopping call's turn, in order.
 	stoppings []ids.TurnID
 	// leaseChanges records every OnLeaseChanged call's workspace, in order.
@@ -3148,13 +3149,13 @@ func (q *fakeQueue) RevivalTurn(_ context.Context, _ ids.WorkspaceID) (ids.TurnI
 	return q.revivalTurn, q.revivalWaiting, q.revivalErr
 }
 
-// AwaitTurnStarted records the call and answers the scripted outcome.
-func (q *fakeQueue) AwaitTurnStarted(_ context.Context, _ ids.WorkspaceID, turn ids.TurnID) error {
+// WithdrawUnstartedTurn records the call and answers the scripted outcome.
+func (q *fakeQueue) WithdrawUnstartedTurn(_ context.Context, _ ids.WorkspaceID, turn ids.TurnID) (bool, error) {
 	q.startAwaits = append(q.startAwaits, turn)
 	if q.onStartAwait != nil {
 		q.onStartAwait()
 	}
-	return q.startAwaitErr
+	return q.startWithdrawn, q.startAwaitErr
 }
 
 // OnTurnStopping records the turn whose kill was confirmed.

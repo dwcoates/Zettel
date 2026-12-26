@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -782,18 +783,83 @@ func (q *queue) WithdrawRevivalTurn(ctx context.Context, ws ids.WorkspaceID) (bo
 	if len(waiting) == 0 {
 		return false, nil
 	}
-	withdrawn := waiting[0]
-	turnLog := log.With(dlog.Context{"turn": string(withdrawn.Turn)})
-	if err := q.dropLocked(ctx, d, withdrawn, tombstoneWithdrawn, opWithdraw, turnLog); err != nil {
+	return true, q.withdrawWaitingLocked(ctx, d, waiting, 0, logsite.Msg("a stop withdrew the accepted turn before its session came up"), log)
+}
+
+// withdrawWaitingLocked retires WAITING[AT], one of the prompts that wait on
+// the session, because a stop landed on it, recording WHY. The status shows
+// the first of them while a revival runs, so it shows no turn once the last is
+// gone. The caller holds the delivery lock (d).
+func (q *queue) withdrawWaitingLocked(ctx context.Context, d *delivery, waiting []wsm.HeldPrompt, at int, why logsite.Message, log dlog.Logger) error {
+	turnLog := log.With(dlog.Context{"turn": string(waiting[at].Turn)})
+	if err := q.dropLocked(ctx, d, waiting[at], tombstoneWithdrawn, opWithdraw, turnLog); err != nil {
+		return err
+	}
+	if len(waiting) == 1 && q.isReviving(d.ws) {
+		q.setTurn(d.ws, nil)
+	}
+	turnLog.Log(dlog.LevelInfo, opWithdraw, why, dlog.Context{"still_held": len(waiting) - 1})
+	return nil
+}
+
+// WithdrawUnstartedTurn implements TurnStops.
+//
+// A START NO SESSION TOOK LEAVES ITS PROMPT HELD for the session's next coming
+// up (holdForReconnect), and a kill finds no turn open then: the prompt the
+// user stopped would run once the session is back. So the stop waits for the
+// call on TURN to settle and withdraws the hold it left, under the delivery
+// lock the revival's release takes too. A release that got there first has
+// TURN in a call again, which is waited for in turn, so the stop never answers
+// for a turn half handed over.
+func (q *queue) WithdrawUnstartedTurn(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID) (bool, error) {
+	log, err := q.logger(ctx, ws)
+	if err != nil {
 		return false, err
 	}
-	if len(waiting) == 1 {
-		q.setTurn(ws, nil)
+	for {
+		if err := q.awaitTurnStarted(ctx, ws, turn, log); err != nil {
+			return false, err
+		}
+		withdrawn, settled, err := q.withdrawHeldStart(ctx, ws, turn, log)
+		if err != nil {
+			return false, fmt.Errorf("withdraw the unstarted turn %q on %q: %w", turn, ws, err)
+		}
+		if settled {
+			return withdrawn, nil
+		}
 	}
-	turnLog.Info(opWithdraw, "a stop withdrew the accepted turn before its session came up", dlog.Context{
-		"still_held": len(waiting) - 1,
-	})
-	return true, nil
+}
+
+// withdrawHeldStart withdraws TURN when it waits on the session, answering
+// whether it did, and SETTLED false when a call has TURN again.
+func (q *queue) withdrawHeldStart(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID, log dlog.Logger) (withdrawn, settled bool, err error) {
+	d := q.lockDelivery(ws)
+	defer d.unlock()
+	if _, again := q.callOnTurn(ws, turn); again {
+		return false, false, nil
+	}
+	waiting, err := q.sessionHoldsLocked(ctx, ws, opWithdraw, log)
+	if err != nil {
+		return false, false, err
+	}
+	at := slices.IndexFunc(waiting, func(h wsm.HeldPrompt) bool { return h.Turn == turn })
+	if at < 0 {
+		return false, true, nil
+	}
+	if err := q.withdrawWaitingLocked(ctx, d, waiting, at, logsite.Msg("a stop withdrew a prompt whose start no session took"), log); err != nil {
+		return false, false, err
+	}
+	return true, true, nil
+}
+
+// callOnTurn answers the shim call standing on WS when it opens TURN or claims
+// its hold.
+func (q *queue) callOnTurn(ws ids.WorkspaceID, turn ids.TurnID) (shimCall, bool) {
+	call, standing := q.standingCall(ws)
+	if !standing || !((call.opensTurn && call.turn == turn) || slices.Contains(call.holds, turn)) {
+		return shimCall{}, false
+	}
+	return call, true
 }
 
 // RevivalTurn implements TurnStops.
@@ -833,6 +899,17 @@ func (q *queue) revivalHoldsLocked(ctx context.Context, ws ids.WorkspaceID, op s
 		log.Debug(op, "no revival is in flight; no accepted turn waits on a bring-up", nil)
 		return nil, nil
 	}
+	waiting, err := q.sessionHoldsLocked(ctx, ws, op, log)
+	if err == nil && len(waiting) == 0 {
+		log.Debug(op, "the revival holds no prompt; the accepted turn has been delivered", nil)
+	}
+	return waiting, err
+}
+
+// sessionHoldsLocked answers the prompts of WS that wait on the session,
+// oldest first, a revival in flight or not. The caller holds the delivery
+// lock, and records under OP.
+func (q *queue) sessionHoldsLocked(ctx context.Context, ws ids.WorkspaceID, op string, log dlog.Logger) ([]wsm.HeldPrompt, error) {
 	standing, err := q.deps.DB.HeldPrompts(ctx, ws)
 	if err != nil {
 		log.Error(op, "could not read the holds waiting on the bring-up", dlog.Context{"cause": err.Error()})
@@ -844,13 +921,11 @@ func (q *queue) revivalHoldsLocked(ctx context.Context, ws ids.WorkspaceID, op s
 			waiting = append(waiting, h)
 		}
 	}
-	if len(waiting) == 0 {
-		log.Debug(op, "the revival holds no prompt; the accepted turn has been delivered", dlog.Context{"holds": len(standing)})
-	}
 	return waiting, nil
 }
 
-// AwaitTurnStarted implements TurnStops.
+// awaitTurnStarted returns once no call on TURN stands: the shim has the turn,
+// or its start failed. It answers ctx's error when ctx ends first.
 //
 // THE QUEUE MARKS A TURN IN FLIGHT BEFORE THE SHIM HAS IT: delivery claims the
 // StartTurn call, releases the delivery lock, and only then calls, and the
@@ -858,14 +933,10 @@ func (q *queue) revivalHoldsLocked(ctx context.Context, ws ids.WorkspaceID, op s
 // that window reached the shim ahead of the start, found no turn open, and the
 // turn then ran on unstopped. Waiting on the claim's settle orders the kill
 // behind the start.
-func (q *queue) AwaitTurnStarted(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID) error {
-	call, standing := q.standingCall(ws)
-	if !standing || !call.opensTurn || call.turn != turn {
+func (q *queue) awaitTurnStarted(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID, log dlog.Logger) error {
+	call, standing := q.callOnTurn(ws, turn)
+	if !standing {
 		return nil
-	}
-	log, err := q.logger(ctx, ws)
-	if err != nil {
-		return err
 	}
 	began := q.deps.Now()
 	select {

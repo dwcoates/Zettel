@@ -250,9 +250,16 @@ func (v *verbs) interruptTurn(ctx context.Context, log dlog.Logger, ws ids.Works
 	// THE KILL FOLLOWS ITS TURN'S START. The queue marks the turn in flight
 	// before its StartTurn reaches the shim, and a kill that overtook the
 	// start would find no turn open while the turn then ran on.
-	if err := v.deps.TurnStops.AwaitTurnStarted(ctx, ws, *running.Turn); err != nil {
+	withdrawn, err := v.deps.TurnStops.WithdrawUnstartedTurn(ctx, ws, *running.Turn)
+	if err != nil {
 		v.deps.Footer.SetInterrupting(ws, false)
 		return InterruptOutcome{}, fmt.Errorf("interrupt %q: %w", ws, err)
+	}
+	if withdrawn {
+		v.deps.Footer.SetInterrupting(ws, false)
+		v.stopped.Store(ws, struct{}{})
+		log.Info(opInterrupt, "the stopped turn's start reached no session; its prompt was withdrawn", dlog.Context{"turn": string(*running.Turn)})
+		return InterruptOutcome{Turn: true}, nil
 	}
 
 	// THE USER STOPPED THE TURN ITSELF, and the record says so: the feed draws

@@ -1301,6 +1301,31 @@ func TestInterruptTurnKillsOnlyOnceItsTurnHasStarted(t *testing.T) {
 	}
 }
 
+func TestInterruptTurnWhoseStartNoSessionTookKillsNothing(t *testing.T) {
+	// Arrange.
+	f := newFixture(t)
+	f.workspace("w1", t.TempDir())
+	runningTurn(f, 0)
+	f.queue.startWithdrawn = true
+
+	// Act.
+	out, err := f.verbs.Interrupt(context.Background(), "w1", InterruptTarget{Turn: true}, false)
+
+	// Assert.
+	if err != nil || !out.Turn {
+		t.Fatalf("Interrupt = (%+v, %v), want the turn arm", out, err)
+	}
+	if len(f.shim.killedTurns) != 0 {
+		t.Fatalf("killed turns = %+v, want none: the prompt was withdrawn", f.shim.killedTurns)
+	}
+	if f.footer.interrupting["w1"] {
+		t.Fatal("the footer's interrupting status was left raised after the prompt was withdrawn")
+	}
+	if !hasRecord(f, "info", opInterrupt) {
+		t.Fatalf("records = %+v, want the withdrawal recorded at INFO", f.log.logger.Records())
+	}
+}
+
 func TestInterruptTurnSurfacesAFailedStartWaitAndKillsNothing(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)

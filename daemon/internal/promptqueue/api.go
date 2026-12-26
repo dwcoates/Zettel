@@ -1051,11 +1051,14 @@ type TurnStops interface {
 	// that a workspace whose session is not up yet is not answered "nothing
 	// running" while its accepted turn stands.
 	RevivalTurn(ctx context.Context, ws ids.WorkspaceID) (ids.TurnID, bool, error)
-	// AwaitTurnStarted returns once no call that opens TURN on WS stands: the
-	// shim has the turn, or its start failed. A kill for the turn waits on it,
-	// so the kill can never reach the shim ahead of the start and find no
-	// turn open. It answers ctx's error when ctx ends first.
-	AwaitTurnStarted(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID) error
+	// WithdrawUnstartedTurn returns once no call that opens TURN on WS stands:
+	// the shim has the turn, or its start failed. A kill for the turn waits on
+	// it, so the kill can never reach the shim ahead of the start and find no
+	// turn open. It reports true when no session took the start: the prompt was
+	// held for the session's next coming up, and is withdrawn, so the stopped
+	// turn never runs and there is nothing to kill. It answers ctx's error when
+	// ctx ends first.
+	WithdrawUnstartedTurn(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID) (bool, error)
 	// OnTurnStopping tells the queue the shim confirmed the kill of TURN, the
 	// running turn of WS: until TURN closes, no prompt is classified against
 	// it, sent to join it, or sent to interrupt it again. What is submitted

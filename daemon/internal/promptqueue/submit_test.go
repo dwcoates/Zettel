@@ -1841,13 +1841,13 @@ func TestRevivalTurnFailsWhenTheHoldsCannotBeRead(t *testing.T) {
 }
 
 // awaitDuringStart submits T1 and, from inside its StartTurn call, asks
-// AwaitTurnStarted for TURN under CTX, answering what the ask returned.
+// WithdrawUnstartedTurn for TURN under CTX, answering what the ask returned.
 func awaitDuringStart(t *testing.T, h *harness, ctx context.Context, turn ids.TurnID) error {
 	t.Helper()
 	var during error
 	h.sender.startHook = func() {
 		h.sender.startHook = nil
-		during = h.q.AwaitTurnStarted(ctx, theWorkspace, turn)
+		_, during = h.q.WithdrawUnstartedTurn(ctx, theWorkspace, turn)
 	}
 	if _, err := h.q.Submit(context.Background(), submission("t1", "go")); err != nil {
 		t.Fatalf("Submit: %v", err)
@@ -1855,7 +1855,7 @@ func awaitDuringStart(t *testing.T, h *harness, ctx context.Context, turn ids.Tu
 	return during
 }
 
-func TestAwaitTurnStarted(t *testing.T) {
+func TestWithdrawUnstartedTurnWaitsForItsOwnTurnsStart(t *testing.T) {
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
 	tests := []struct {
@@ -1880,7 +1880,7 @@ func TestAwaitTurnStarted(t *testing.T) {
 
 			// Assert
 			if !errors.Is(err, tc.wantErr) || (tc.wantErr == nil) != (err == nil) {
-				t.Fatalf("AwaitTurnStarted() = %v, want %v", err, tc.wantErr)
+				t.Fatalf("WithdrawUnstartedTurn() = %v, want %v", err, tc.wantErr)
 			}
 			if tc.wantMessage == "" {
 				return
@@ -1896,14 +1896,14 @@ func TestAwaitTurnStarted(t *testing.T) {
 	}
 }
 
-func TestAwaitTurnStartedReturnsOnceTheStartSettles(t *testing.T) {
+func TestWithdrawUnstartedTurnReturnsOnceTheStartSettles(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	returned := make(chan bool, 1)
 	h.sender.startHook = func() {
 		h.sender.startHook = nil
 		go func() {
-			err := h.q.AwaitTurnStarted(context.Background(), theWorkspace, "t1")
+			_, err := h.q.WithdrawUnstartedTurn(context.Background(), theWorkspace, "t1")
 			_, standing := h.q.standingCall(theWorkspace)
 			returned <- err == nil && !standing
 		}()
@@ -1916,22 +1916,189 @@ func TestAwaitTurnStartedReturnsOnceTheStartSettles(t *testing.T) {
 
 	// Assert
 	if !<-returned {
-		t.Fatal("AwaitTurnStarted returned while the start still stood, or failed")
+		t.Fatal("WithdrawUnstartedTurn returned while the start still stood, or failed")
 	}
 }
 
-func TestAwaitTurnStartedWithNoCallStandingAnswersAtOnce(t *testing.T) {
+func TestWithdrawUnstartedTurnWithNoCallStandingAnswersAtOnce(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
 
 	// Act
-	err := h.q.AwaitTurnStarted(cancelled, theWorkspace, "t1")
+	_, err := h.q.WithdrawUnstartedTurn(cancelled, theWorkspace, "t1")
 
 	// Assert
 	if err != nil {
-		t.Fatalf("AwaitTurnStarted() = %v, want nil with no call standing", err)
+		t.Fatalf("WithdrawUnstartedTurn() = %v, want nil with no call standing", err)
+	}
+}
+
+// stopDuringStart runs START, whose StartTurn call a stop of T1 lands under,
+// and answers what the stop returned.
+func stopDuringStart(t *testing.T, h *harness, start func()) (bool, error) {
+	t.Helper()
+	type answer struct {
+		withdrawn bool
+		err       error
+	}
+	stopped := make(chan answer, 1)
+	h.sender.startHook = func() {
+		h.sender.startHook = nil
+		go func() {
+			withdrawn, err := h.q.WithdrawUnstartedTurn(context.Background(), theWorkspace, "t1")
+			stopped <- answer{withdrawn, err}
+		}()
+	}
+	start()
+	got := <-stopped
+	return got.withdrawn, got.err
+}
+
+// submitT1 submits T1 to H, failing the test when it is refused.
+func submitT1(t *testing.T, h *harness) {
+	t.Helper()
+	if _, err := h.q.Submit(context.Background(), submission("t1", "go")); err != nil {
+		t.Fatalf("Submit: %v", err)
+	}
+}
+
+func TestAStopUnderAStartNoSessionTookWithdrawsThePrompt(t *testing.T) {
+	tests := []struct {
+		name  string
+		cause error
+	}{
+		{"the vendor query died", errShimQueryDead},
+		{"the shim died", ErrShimDied},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			h.sender.startErr = tc.cause
+
+			// Act
+			withdrawn, err := stopDuringStart(t, h, func() { submitT1(t, h) })
+
+			// Assert
+			if err != nil || !withdrawn {
+				t.Fatalf("WithdrawUnstartedTurn = %v, %v; want the held prompt withdrawn", withdrawn, err)
+			}
+			if tomb := h.db.hold("t1").Tombstone; tomb == nil || tomb.Kind != tombstoneWithdrawn {
+				t.Fatalf("tombstone = %+v, want a withdrawn tombstone", tomb)
+			}
+			if !logged(h.log.Records(), "info", opWithdraw, "a stop withdrew a prompt whose start no session took") {
+				t.Fatalf("records = %+v, want the withdrawal recorded at info", h.log.Records())
+			}
+		})
+	}
+}
+
+func TestAPromptStoppedUnderADeadQueryDoesNotRunInTheRestartedSession(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.sender.startErr = errShimQueryDead
+	if _, err := stopDuringStart(t, h, func() { submitT1(t, h) }); err != nil {
+		t.Fatalf("WithdrawUnstartedTurn: %v", err)
+	}
+	h.sender.startErr = nil
+
+	// Act
+	h.q.ReleaseReconnectHolds(theWorkspace)
+
+	// Assert
+	if got := h.sender.turns; len(got) != 0 {
+		t.Fatalf("started turns = %v, want none: the user stopped the prompt", got)
+	}
+}
+
+func TestAStopUnderAStartTheShimTookWithdrawsNothing(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+
+	// Act
+	withdrawn, err := stopDuringStart(t, h, func() { submitT1(t, h) })
+
+	// Assert
+	if err != nil || withdrawn {
+		t.Fatalf("WithdrawUnstartedTurn = %v, %v; want the turn left to the kill", withdrawn, err)
+	}
+}
+
+func TestAStopUnderTheRestartedSessionsOwnStartWithdrawsNothing(t *testing.T) {
+	// Arrange: the hold a dead query left is being delivered again.
+	h := newHarness(t)
+	h.sender.startErr = errShimQueryDead
+	submitT1(t, h)
+	h.sender.startErr = nil
+
+	// Act
+	withdrawn, err := stopDuringStart(t, h, func() { h.q.ReleaseReconnectHolds(theWorkspace) })
+
+	// Assert
+	if err != nil || withdrawn {
+		t.Fatalf("WithdrawUnstartedTurn = %v, %v; want the turn left to the kill", withdrawn, err)
+	}
+	if got := h.sender.turns; len(got) != 1 || got[0] != "t1" {
+		t.Fatalf("started turns = %v, want t1 delivered once", got)
+	}
+}
+
+func TestAStopOfAnUnstartedTurnLeavesThePromptsBehindItHeld(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.sender.startErr = errShimQueryDead
+	submitT1(t, h)
+	if _, err := h.q.Submit(context.Background(), submission("t2", "and then")); err != nil {
+		t.Fatalf("Submit: %v", err)
+	}
+
+	// Act
+	withdrawn, err := h.q.WithdrawUnstartedTurn(context.Background(), theWorkspace, "t1")
+
+	// Assert
+	if err != nil || !withdrawn {
+		t.Fatalf("WithdrawUnstartedTurn = %v, %v; want t1 withdrawn", withdrawn, err)
+	}
+	if tomb := h.db.hold("t2").Tombstone; tomb != nil {
+		t.Fatalf("the prompt behind it was retired: %+v", tomb)
+	}
+}
+
+func TestAStopOfAnUnstartedTurnSurfacesAStoreFailure(t *testing.T) {
+	tests := []struct {
+		name       string
+		fail       func(h *harness)
+		wantRecord string
+	}{
+		{"the holds cannot be read", func(h *harness) { h.db.heldErr = errors.New("the database is locked") },
+			"could not read the holds waiting on the bring-up"},
+		{"the hold cannot be retired", func(h *harness) { h.db.tombstoneErr = errors.New("the database is read-only") },
+			"the drop was refused: the hold could not be retired"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			h.sender.startErr = errShimQueryDead
+			submitT1(t, h)
+			tc.fail(h)
+
+			// Act
+			withdrawn, err := h.q.WithdrawUnstartedTurn(context.Background(), theWorkspace, "t1")
+
+			// Assert
+			if err == nil || withdrawn {
+				t.Fatalf("WithdrawUnstartedTurn = %v, %v; want the failure surfaced", withdrawn, err)
+			}
+			if h.db.hold("t1").Tombstone != nil {
+				t.Fatal("a failed withdrawal retired the hold")
+			}
+			if !logged(h.log.Records(), "error", opWithdraw, tc.wantRecord) {
+				t.Fatalf("records = %+v, want %q at error", h.log.Records(), tc.wantRecord)
+			}
+		})
 	}
 }
 

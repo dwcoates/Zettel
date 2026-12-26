@@ -2287,7 +2287,9 @@ Nothing in the shim restarts a vendor query it lost (a crash, an EOF), and
 every StartTurn after it is refused `query_dead`; a query the shim is only
 replacing is waited for there, never refused. The prompt refused so, one sent
 to join the running turn included, is held under the reconnect hold, its row
-taken back (`promptqueue.ErrShimQueryDead`). The death's push can reach the
+taken back (`promptqueue.ErrShimQueryDead`). A stop the user pressed while
+that start stood withdraws the held prompt (`TurnStops.WithdrawUnstartedTurn`),
+so the restarted session does not run it. The death's push can reach the
 daemon before that refusal, so it never ends a turn whose StartTurn still
 stands: the answer decides it (`sessionwatcher` `endQueryTurnsLocked`). So the
 session watcher tells the lifecycle sink `OnQueryDied` (after the turn ends the
