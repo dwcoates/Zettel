@@ -156,6 +156,7 @@ Where the 883 goes, and what is being done, largest first:
 | 48 harnesses were each keyed on every script of `bin/` | see below | Done: a harness is keyed on the scripts its scripts name |
 | Every webapp and shim test file was keyed on the whole vocabulary, and every WebKit one too on the scripts that prepare `node_modules` | 11.9 | Done: each file's import graph holds the vocabulary it reads, and no unit runs those scripts |
 | shellcheck was keyed on 82 documents | 3.1 | Done: they are left unread, and refused |
+| Other suites were keyed on the documents in the directories they declare | 15.6 | Done: a document is keyed by its name alone, but for a test that reads it (below) |
 
 The rows above on the WebKit files, and on the webapp's and the shim's test files,
 were counted as done and were not. From 2026-12-14 to 2026-12-26 every test file of
@@ -182,6 +183,25 @@ an input of the three suites. A key's files leave out the names it only looks up
 landing that reruns every file now changed the runner, a package's lockfile or
 config, or a module or message every file of the suite reads. Every file of the three
 suites passed run alone, confined to what its own key holds.
+
+Editing documentation no longer reruns tests, except the few that check the document
+itself (2026-12-26). A document in a directory a suite declares is keyed by its name,
+and the test that opens one it did not name is refused. What an average landing
+reruns for its documents alone, that is, units none of whose other inputs it touched:
+
+| | Before | After |
+| --- | --- | --- |
+| Units | 3.8 | 2.1 |
+| CPU-seconds, about | 23 | 7 |
+| Units whose key holds a document's contents, of 1,895 | 458 | 169 |
+
+Computed from the keys every unit passed on before and after the change, replayed
+over the 306 landings on master from 2026-12-24, 285 of which touch a document. Each
+unit counts its average CPU in the gates of the last three days, and a file of a
+batch an equal share of its suite. No gate is measured yet. The files that hold every
+elisp rule went from 411 reruns to 8, for the skills' text they were keyed on. What
+is left is two metaprompt landings, which every elisp file and the shim's integration
+files read, the briefs in `prompts/`, and the repository scans that read every file.
 
 Edits to comments alone are 8% of the Go files landings change. Ignoring them
 would save about 3 CPU-s a landing, so it is not worth doing yet.
