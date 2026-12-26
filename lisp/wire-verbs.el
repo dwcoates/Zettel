@@ -520,9 +520,10 @@ the arm IS the fact."
   "Encode CreateWorkspaceRequest from plist REQUEST.
 REQUEST is (:repository REPO-REF :form ONEOF :requester REQUESTER
 :context-origin ORIGIN :model STRING :priority PRIORITY :allow-ungated
-FLAG :create-prompt ID).  The repository, the form arm, the requester and the context
-origin are required -- nothing is implied, so a request without one is
-refused before it can be sent.  The originator is always the user\='s
+FLAG :create-prompt ID).
+The repository, the form arm, the requester and the context origin are
+required -- nothing is implied, so a request without one is refused
+before it can be sent.  The originator is always the user\='s
 (`user_or_workspace\='): the editor never speaks for the Slack emoji-ack
 system.  Everything else is optional and absent
 means what the proto says absence means: the daemon's default model, an
