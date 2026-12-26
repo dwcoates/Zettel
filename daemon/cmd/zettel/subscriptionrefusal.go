@@ -15,7 +15,7 @@ import (
 // was not subscribed to FOLLOWED. Every SubscribeWorkspaceError arm has its
 // own sentence.
 func describeWorkspaceSubscribeRefusal(subscriber, followed string, e *zettelv1.SubscribeWorkspaceError) (string, error) {
-	switch e.GetCause().(type) {
+	switch r := e.GetCause().(type) {
 	case *zettelv1.SubscribeWorkspaceError_UnknownSubscriber:
 		return sayNoWorkspace(subscriber), nil
 	case *zettelv1.SubscribeWorkspaceError_UnknownFollowed:
@@ -24,8 +24,30 @@ func describeWorkspaceSubscribeRefusal(subscriber, followed string, e *zettelv1.
 		return saySubscriberClosed(subscriber), nil
 	case *zettelv1.SubscribeWorkspaceError_FollowsItself:
 		return fmt.Sprintf("%s is the subscriber itself, which never follows itself", followed), nil
+	case *zettelv1.SubscribeWorkspaceError_FollowedFinished:
+		how, err := sayFinishOutcome(r.FollowedFinished)
+		if err != nil {
+			return "", err
+		}
+		return followed + " has finished" + how + ", and nothing more of it is left to tell, so there is nothing to follow", nil
 	}
 	return "", undescribed("subscribing "+subscriber+" to "+followed, e)
+}
+
+// sayFinishOutcome says how the finished workspace of E ended, and nothing for a
+// finish recorded before outcomes were.
+func sayFinishOutcome(e *zettelv1.SubscribeWorkspaceFollowedFinished) (string, error) {
+	switch e.GetOutcome().(type) {
+	case nil:
+		return "", nil
+	case *zettelv1.SubscribeWorkspaceFollowedFinished_Landed:
+		return " (its work landed)", nil
+	case *zettelv1.SubscribeWorkspaceFollowedFinished_Delivered:
+		return " (its work was delivered with nothing to land)", nil
+	case *zettelv1.SubscribeWorkspaceFollowedFinished_Abandoned:
+		return " (its work was abandoned)", nil
+	}
+	return "", undescribed("saying how a finished workspace ended", e)
 }
 
 // describeWorkspaceUnsubscribeRefusal says in one plain sentence why

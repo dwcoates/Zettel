@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"zettel/shared/dlog"
@@ -18,11 +19,13 @@ import (
 // daemon, and a subscription a restart dropped would end at the very change
 // it exists to report.
 //
-// A SUBSCRIPTION ENDS STRUCTURALLY: SetClosed deletes the closing
-// subscriber's subscriptions in the transaction that marks it closed, and
-// forgetting either workspace's row cascades to them, so no close or forget
-// path can leave one standing. A closed workspace cannot take one either
-// (ErrSubscriberClosed).
+// A SUBSCRIPTION ENDS WITH EITHER WORKSPACE'S LIFE. The SUBSCRIBER's: marking
+// it finished deletes its subscriptions in that transaction, and a finished
+// workspace cannot take one (ErrSubscriberClosed). The FOLLOWED workspace's: once
+// it has finished and nothing more of it is left to tell, which the notifier
+// that tells its edges decides (internal/workspacesubs), EndFollowings deletes
+// every subscription to it, in one statement that holds only while it is still
+// finished. Forgetting either workspace's row cascades to what is left.
 
 // workspaceSubscriptionsDDL is the layout-62 addition: one row per
 // subscription, keyed by its subscriber and the workspace it follows, with
@@ -129,6 +132,36 @@ func (s *store) UnsubscribeWorkspace(ctx context.Context, subscriber, followed W
 		return err
 	})
 	return ended, err
+}
+
+// EndFollowings ends every stored subscription to workspace FOLLOWED while it
+// is finished, answering the subscribers it ended, in order. A workspace that is
+// open again keeps its subscribers: the one statement reads whether it is
+// finished and deletes, so no reopen can slip between the two.
+func (s *store) EndFollowings(ctx context.Context, followed WorkspaceID) ([]WorkspaceID, error) {
+	var ended []WorkspaceID
+	err := s.write(ctx, "daemon.wsm.end_followings", dlog.Context{"followed": string(followed)}, func(ctx context.Context, tx *sql.Tx) error {
+		ended = nil
+		rows, err := tx.QueryContext(ctx, `DELETE FROM workspace_subscriptions WHERE followed = ?1
+			AND EXISTS (SELECT 1 FROM workspaces WHERE id = ?1 AND closed = 1) RETURNING subscriber`, followed)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var subscriber WorkspaceID
+			if err := rows.Scan(&subscriber); err != nil {
+				return err
+			}
+			ended = append(ended, subscriber)
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return nil, err
+	}
+	slices.Sort(ended)
+	return ended, nil
 }
 
 // WorkspaceSubscriptions loads every stored subscription, all-or-nothing,

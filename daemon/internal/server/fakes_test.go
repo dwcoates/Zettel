@@ -3351,25 +3351,27 @@ type harness struct {
 	Prompts      *fakePrompts
 	HeldPrompts  *fakeHeldPrompts
 	// Stages is what every SubmitPrompt recorded of its stages.
-	Stages   *fakeStages
-	Chat     *fakeChat
-	Gathers  *fakeGathers
-	Queue    *fakeQueue
-	Merge    *fakeMerge
-	Metrics  *fakeMetrics
-	Makers   *fakeMakers
-	Drain    *fakeDrain
-	Rollout  *fakeRollout
-	Deployer *fakeDeployer
-	Health   *fakeHealth
-	Facts    *fakeSessionFacts
-	Login    *fakeLogin
-	Feed     *fakeFeed
-	Images   *fakeImageSources
-	Footer   *fakeFooter
-	Topbar   *fakeTopbar
-	Sidebar  *fakeSidebar
-	Memory   *fakeMemory
+	Stages  *fakeStages
+	Chat    *fakeChat
+	Gathers *fakeGathers
+	Queue   *fakeQueue
+	Merge   *fakeMerge
+	// Conclusions answers whether a followed workspace has anything left to tell.
+	Conclusions *fakeConclusions
+	Metrics     *fakeMetrics
+	Makers      *fakeMakers
+	Drain       *fakeDrain
+	Rollout     *fakeRollout
+	Deployer    *fakeDeployer
+	Health      *fakeHealth
+	Facts       *fakeSessionFacts
+	Login       *fakeLogin
+	Feed        *fakeFeed
+	Images      *fakeImageSources
+	Footer      *fakeFooter
+	Topbar      *fakeTopbar
+	Sidebar     *fakeSidebar
+	Memory      *fakeMemory
 	// LoudFaults is the standing loud faults every Emacs stream is told.
 	LoudFaults publish.Topic[*zettelv1.DaemonFaultsStanding]
 	// Emacs records every Emacs pid a stream attached and every release.
@@ -3616,6 +3618,7 @@ func newHarness(t *testing.T, opts ...option) *harness {
 		Turns:        &fakeTurns{},
 		Queue:        &fakeQueue{},
 		Merge:        &fakeMerge{},
+		Conclusions:  &fakeConclusions{},
 		Metrics:      &fakeMetrics{},
 		Makers:       &fakeMakers{},
 		Drain:        &fakeDrain{},
@@ -3704,6 +3707,7 @@ func newHarness(t *testing.T, opts ...option) *harness {
 		ForkPoints:        h.ForkPoints,
 		TurnEnds:          h.ForkTurnEnds,
 		Merge:             h.Merge,
+		Conclusions:       h.Conclusions,
 		Metrics:           h.Metrics,
 		Drain:             h.Drain,
 		Rollout:           h.Rollout,
@@ -4570,6 +4574,25 @@ func (f *fakeLatencies) startups() []string {
 		out = append(out, fmt.Sprintf("%s:%s/%s/%v", o.Restart(), o.Phase(), o.Cause(), o.Seconds()))
 	}
 	return out
+}
+
+// fakeConclusions answers each question about a workspace with the next of answers,
+// and with nothing concluded once they are spent.
+type fakeConclusions struct{ answers []conclusion }
+
+type conclusion struct {
+	outcome   workspacestate.FinishOutcome
+	concluded bool
+	err       error
+}
+
+func (f *fakeConclusions) Concluded(context.Context, ids.WorkspaceID) (workspacestate.FinishOutcome, bool, error) {
+	if len(f.answers) == 0 {
+		return "", false, nil
+	}
+	next := f.answers[0]
+	f.answers = f.answers[1:]
+	return next.outcome, next.concluded, next.err
 }
 
 func (f *fakeDB) SubscribeWorkspace(_ context.Context, sub noticestate.WorkspaceSubscription) (bool, error) {

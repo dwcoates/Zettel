@@ -4418,6 +4418,35 @@ origin (`internal/wsedges`) and reaches `internal/workspacesubs`:
 - `finished` carries the outcome: `workspacestate.Finish.Outcome` (landed, delivered or
   abandoned), stored with the finish record and told with the finish edge.
 
+A STORED SUBSCRIPTION ENDS BY ITSELF once the workspace it follows has finished
+and nothing more of it is left to tell (`workspacesubs.Service.Concluded`),
+whichever events it asked for and whether or not its subscriber was told the
+last edge.
+
+- A finish with no deploy to wait for (delivered, abandoned, a landing into a
+  parent) ends it at its last edge. A landing whose deploy is checked ends it
+  once that deploy's end was told, whether the deploy succeeded or failed.
+- An open workspace never loses its subscribers this way: landing without
+  finishing, an eviction and a disable are no finish.
+- The loop that tells the edges ends it, right after telling the last one, whose
+  notice says so. A record that says finished or judged can be read before its
+  edge is reported, so each reporter holds an `edgegate.Gate` across its record
+  and its report, and `Concluded` settles the gates before it reads the loop's
+  own waiting edges. A new edge that follows its record takes a gate too.
+- `merge.Orchestrator.LandingStillToTell` answers for the deploy, never
+  `LandingAwaitsJudgment`: a batch member still awaits judgment after its own
+  deploy's end was told.
+- A daemon ends none until it writes the state alone (`wsm.DB.Promoted`), then
+  looks once at every stored subscription, which ends those an earlier daemon
+  left standing.
+- Subscribing to a workspace that is already concluded is refused
+  (`followed_finished`). Reopening a workspace restores no subscription.
+- `cmd/zettel`'s `followingsDB` tells the children tracker of every subscription
+  stored or ended, under one lock with the store's write, so the footer's panel
+  lists exactly the stored ones.
+- The implicit followings (a parent's one update, the merge queue lead's) are no
+  stored subscription, and none of this touches them.
+
 ## A merge queue subscription tells the agent, under the hood
 
 `UpdateMergeQueue.subscribe` (the `/zettel-merge-queue subscribe` verb) records a

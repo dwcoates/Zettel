@@ -15,12 +15,18 @@
 // change after that answer is noticed.
 //
 // SCOPE AND LIFETIME. A subscriber holds AT MOST ONE subscription per followed
-// workspace; subscribing again replaces its events. A subscription ends when
-// the subscriber unsubscribes, when the SUBSCRIBER closes however it closes
-// (re-opening it does not restore it), and when the followed workspace is
-// forgotten or nuked. It is DURABLE across a daemon restart and a handover. A
-// change made while no daemon serves is never noticed; the next notice's status
-// carries its effect.
+// workspace; subscribing again replaces its events. A subscription ends:
+//
+//   - when the subscriber unsubscribes, or the SUBSCRIBER finishes;
+//   - by itself once the FOLLOWED workspace has finished and nothing more of it
+//     is left to tell: at its finish, or, for a landing whose repository's
+//     deploys are checked, once that deploy's end was told. It ends whichever
+//     events it asked for, and the notice told last says so;
+//   - when either workspace is forgotten.
+//
+// Reopening either workspace does not restore it. It is DURABLE across a daemon
+// restart and a handover. A change made while no daemon serves is never noticed;
+// the next notice's status carries its effect.
 
 syntax = "proto3";
 
@@ -139,9 +145,33 @@ message SubscribeWorkspaceError {
     SubscribeWorkspaceSubscriberFinished subscriber_finished = 3;
     // The followed workspace is the subscriber itself.
     SubscribeWorkspaceFollowsItself follows_itself = 4;
+    // The followed workspace has finished and nothing more of it is left to
+    // tell, so a subscription to it would never tell anything. Nothing was
+    // stored. A finished workspace whose landing still awaits its deploy's end
+    // is followed as any other.
+    SubscribeWorkspaceFollowedFinished followed_finished = 5;
   }
 }
 message SubscribeWorkspaceUnknownSubscriber {}
 message SubscribeWorkspaceUnknownFollowed {}
 message SubscribeWorkspaceSubscriberFinished {}
 message SubscribeWorkspaceFollowsItself {}
+// Nothing more of the followed workspace is left to tell.
+message SubscribeWorkspaceFollowedFinished {
+  // How its work ended. UNSET for a finish recorded before the daemon recorded
+  // outcomes: nothing says how it ended.
+  oneof outcome {
+    // Its work landed, and any deploy its landing waited for has ended.
+    SubscribeWorkspaceFollowedFinishedLanded landed = 1;
+    // Its work was delivered with nothing to land.
+    SubscribeWorkspaceFollowedFinishedDelivered delivered = 2;
+    // Its work was given up.
+    SubscribeWorkspaceFollowedFinishedAbandoned abandoned = 3;
+  }
+}
+// Landed. No fields.
+message SubscribeWorkspaceFollowedFinishedLanded {}
+// Delivered. No fields.
+message SubscribeWorkspaceFollowedFinishedDelivered {}
+// Abandoned. No fields.
+message SubscribeWorkspaceFollowedFinishedAbandoned {}

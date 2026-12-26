@@ -69,6 +69,7 @@ func (o *orchestrator) deployEnded(ctx context.Context, repo mergestate.RepoKey,
 func (o *orchestrator) judgeLandings(ctx context.Context, repo mergestate.RepoKey, m deploystate.DeployCheck, outcome string) {
 	deployed := deployedOutcome(outcome)
 	fields := dlog.Context{"repo": string(repo), "outcome": outcome, "owed_at": m.OwedAt.UTC().Format(time.RFC3339Nano)}
+	defer o.events.telling.Telling()()
 	landings, err := o.deps.DB.TakeUnjudgedMergeLandings(ctx, repo, m.OwedAt, o.deps.Now())
 	if err != nil {
 		o.deps.Log.Global().Error(opJudgment, "could not take the landings the deploy carried; their parents are not told how it ended, and the next deploy covers them", dlog.WithCause(fields, err))
@@ -92,40 +93,99 @@ func (o *orchestrator) judgeLandings(ctx context.Context, repo mergestate.RepoKe
 
 // LandingAwaitsJudgment implements Orchestrator.
 func (o *orchestrator) LandingAwaitsJudgment(ctx context.Context, ws ids.WorkspaceID) (bool, error) {
-	const what = "whether a landing awaits its deploy's end"
-	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws)}
+	q, err := o.queueJudging(ctx, ws)
+	if err != nil {
+		return false, err
+	}
+	if !q.registered {
+		return false, fmt.Errorf("merge: %s's repository %s is not registered", ws, q.repository)
+	}
+	if !q.checked {
+		return false, nil
+	}
+	awaits, err := o.deps.DB.UnjudgedLandingOf(ctx, q.key, ws)
+	if err != nil {
+		return false, err
+	}
+	if !awaits {
+		if awaits, err = o.landedInBatch(ctx, q.key, ws); err != nil {
+			return false, err
+		}
+	}
+	if awaits {
+		o.deps.Log.Global().Info(opJudgment, "a landing awaits its deploy's end", dlog.Context{dlog.KeyWorkspaceID: string(ws)})
+	}
+	return awaits, nil
+}
+
+// LandingStillToTell implements Orchestrator.
+//
+// THE LINE IS READ BEFORE THE LANDINGS: a merge records its landing and only then
+// leaves its line, so one found out of line has its landing recorded if it ever
+// will. The other order could miss both.
+func (o *orchestrator) LandingStillToTell(ctx context.Context, ws ids.WorkspaceID) (bool, error) {
+	q, err := o.queueJudging(ctx, ws)
+	if err != nil {
+		return false, err
+	}
+	queues, err := o.deps.DB.AllMergeQueues(ctx)
+	if err != nil {
+		return false, fmt.Errorf("merge: reading the queues to find whether %s's landing is still to be told: %w", ws, err)
+	}
+	merging := false
+	for _, stored := range queues {
+		merging = merging || slices.ContainsFunc(inLine(stored), func(e mergestate.MergeQueueEntry) bool { return e.Workspace == ws })
+	}
+	still := merging
+	if q.checked {
+		unjudged, err := o.deps.DB.UnjudgedLandingOf(ctx, q.key, ws)
+		if err != nil {
+			return false, err
+		}
+		if merging && !unjudged {
+			// A BATCH'S MERGE LEAVES ITS LINE AFTER ITS LANDING, possibly past its
+			// deploy's end, which told it already (landedInBatch).
+			told, err := o.landedInBatch(ctx, q.key, ws)
+			if err != nil {
+				return false, err
+			}
+			still = !told
+		}
+		still = still || unjudged
+	}
+	o.events.telling.Settle()
+	return still, nil
+}
+
+// judgingQueue is the queue of a workspace's repository: whether the repository is
+// registered at all, and whether it checks its deploys, whose ends then judge the
+// landings of KEY.
+type judgingQueue struct {
+	repository ids.RepoID
+	key        mergestate.RepoKey
+	registered bool
+	checked    bool
+}
+
+// queueJudging answers the queue of WS's repository.
+func (o *orchestrator) queueJudging(ctx context.Context, ws ids.WorkspaceID) (judgingQueue, error) {
+	const what = "whose deploy's end tells its landing"
 	record, err := o.deps.DB.Workspace(ctx, ws)
 	if err != nil {
-		return false, fmt.Errorf("merge: reading %s's workspace to find %s: %w", ws, what, err)
+		return judgingQueue{}, fmt.Errorf("merge: reading %s's workspace to find %s: %w", ws, what, err)
 	}
 	queues, err := o.registeredQueues(ctx, opJudgment)
 	if err != nil {
-		return false, fmt.Errorf("merge: listing the queues to find %s of %s: %w", what, ws, err)
+		return judgingQueue{}, fmt.Errorf("merge: listing the queues to find %s, for %s: %w", what, ws, err)
 	}
 	for _, queue := range queues {
 		if queue.repository.ID != record.Repo {
 			continue
 		}
-		key := queue.key
-		_, checked, err := o.checkedQueueOf(ctx, key)
-		if err != nil || !checked {
-			return false, err
-		}
-		awaits, err := o.deps.DB.UnjudgedLandingOf(ctx, key, ws)
-		if err != nil {
-			return false, err
-		}
-		if !awaits {
-			if awaits, err = o.landedInBatch(ctx, key, ws); err != nil {
-				return false, err
-			}
-		}
-		if awaits {
-			o.deps.Log.Global().Info(opJudgment, "a landing awaits its deploy's end", fields)
-		}
-		return awaits, nil
+		_, checked, err := o.checkedQueueOf(ctx, queue.key)
+		return judgingQueue{repository: record.Repo, key: queue.key, registered: true, checked: checked}, err
 	}
-	return false, fmt.Errorf("merge: %s's repository %s is not registered", ws, record.Repo)
+	return judgingQueue{repository: record.Repo}, nil
 }
 
 // landedInBatch reports whether WS's landing on REPO was its batch's, which its

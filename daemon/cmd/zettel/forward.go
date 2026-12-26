@@ -30,6 +30,7 @@ import (
 	"zettel/daemon/internal/server"
 	"zettel/daemon/internal/turnpath"
 	"zettel/daemon/internal/workspace"
+	"zettel/daemon/internal/wsedges"
 	"zettel/daemon/internal/wsm"
 	"zettel/shared/dlog"
 	"zettel/shared/ids"
@@ -961,6 +962,32 @@ func (f *judgingForwarder) LandingAwaitsJudgment(ctx context.Context, ws ids.Wor
 	return target.LandingAwaitsJudgment(ctx, ws)
 }
 
+// LandingStillToTell implements workspacesubs.Judging through the bound
+// orchestrator.
+func (f *judgingForwarder) LandingStillToTell(ctx context.Context, ws ids.WorkspaceID) (bool, error) {
+	target, ok := f.Load()
+	if !ok {
+		return false, fmt.Errorf("zettel: whether a landing is still to be told was asked before the merge orchestrator existed")
+	}
+	return target.LandingStillToTell(ctx, ws)
+}
+
+// standingForwarder is the lifecycle edges' reporter for the notifier it tells
+// (workspacesubs), which is built before it: bound once it exists, and refusing,
+// loudly, a question that arrives before it.
+type standingForwarder struct {
+	latebound.Ref[*wsedges.Reporter]
+}
+
+// ToldStanding implements workspacesubs.Standing through the bound reporter.
+func (f *standingForwarder) ToldStanding(ctx context.Context, ws ids.WorkspaceID) (workspacestate.Workspace, error) {
+	target, ok := f.Load()
+	if !ok {
+		return workspacestate.Workspace{}, fmt.Errorf("zettel: how %s stands was asked before the lifecycle edges had their reporter", ws)
+	}
+	return target.ToldStanding(ctx, ws)
+}
+
 // createProgressForwarder answers a create op's reporter from the server,
 // which is built after the workspace verbs that ask for one. A held create is
 // taken up only once the server is bound (Prime, the takeover), so a reporter
@@ -1062,30 +1089,74 @@ func (f *moveForwarder) SettleLeftDirectories(ctx context.Context) {
 	m.SettleLeftDirectories(ctx)
 }
 
-// followingsDB is the server's state client, which tells the children tracker
-// every workspace subscription it takes or ends, so the subscriber's
+// followingPanels is where every workspace subscription taken or ended is drawn:
+// the children tracker, bound once it exists. One serves every followingsDB, so
+// their writes and what the panels list of them move together, one change at a
+// time, and a subscription taken as another path ends it can never leave a panel
+// that disagrees with the store.
+type followingPanels struct {
+	latebound.Ref[*children.Tracker]
+	mu sync.Mutex
+}
+
+// change makes one write of the stored subscriptions and, when it succeeded,
+// draws it. Nothing takes or ends one before the tracker exists.
+func (p *followingPanels) change(write func() error, draw func(*children.Tracker)) error {
+	tracker, ok := p.Load()
+	if !ok {
+		return fmt.Errorf("zettel: a workspace subscription changed before the children tracker existed")
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if err := write(); err != nil {
+		return err
+	}
+	draw(tracker)
+	return nil
+}
+
+// followingsDB is the state client of whoever takes or ends a workspace
+// subscription (the server, and the notifier that ends those to finished
+// workspaces), which tells the children tracker, so the subscriber's
 // subscriptions panel lists the followed workspace, and stops listing it, at
 // once.
 type followingsDB struct {
 	wsm.DB
-	tracker *children.Tracker
+	panels *followingPanels
 }
 
 // SubscribeWorkspace records the subscription, then lists it in the panel.
 func (d followingsDB) SubscribeWorkspace(ctx context.Context, sub noticestate.WorkspaceSubscription) (bool, error) {
-	replaced, err := d.DB.SubscribeWorkspace(ctx, sub)
-	if err == nil {
-		d.tracker.Follow(sub.Subscriber, sub.Followed, sub.SubscribedAt)
-	}
+	var replaced bool
+	err := d.panels.change(func() (err error) {
+		replaced, err = d.DB.SubscribeWorkspace(ctx, sub)
+		return err
+	}, func(tracker *children.Tracker) { tracker.Follow(sub.Subscriber, sub.Followed, sub.SubscribedAt) })
 	return replaced, err
 }
 
 // UnsubscribeWorkspace ends the subscription, then drops it from the panel.
 func (d followingsDB) UnsubscribeWorkspace(ctx context.Context, subscriber, followed ids.WorkspaceID) (bool, error) {
-	ended, err := d.DB.UnsubscribeWorkspace(ctx, subscriber, followed)
-	if err == nil {
-		d.tracker.Unfollow(subscriber, followed)
-	}
+	var ended bool
+	err := d.panels.change(func() (err error) {
+		ended, err = d.DB.UnsubscribeWorkspace(ctx, subscriber, followed)
+		return err
+	}, func(tracker *children.Tracker) { tracker.Unfollow(subscriber, followed) })
+	return ended, err
+}
+
+// EndFollowings ends every subscription to a finished workspace, then drops it
+// from each subscriber's panel.
+func (d followingsDB) EndFollowings(ctx context.Context, followed ids.WorkspaceID) ([]ids.WorkspaceID, error) {
+	var ended []ids.WorkspaceID
+	err := d.panels.change(func() (err error) {
+		ended, err = d.DB.EndFollowings(ctx, followed)
+		return err
+	}, func(tracker *children.Tracker) {
+		for _, subscriber := range ended {
+			tracker.Unfollow(subscriber, followed)
+		}
+	})
 	return ended, err
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"sync/atomic"
 	"testing"
 
 	"zettel/daemon/internal/mergeapi"
@@ -509,5 +510,56 @@ func TestTheReportingClientTellsNothingOfARetargetThatFailed(t *testing.T) {
 				t.Fatalf("err = %v, told %v; want the failure and nothing told", err, r.got)
 			}
 		})
+	}
+}
+
+func TestAStandingReadAsFinishedIsReadOnlyOnceItsFinishWasTold(t *testing.T) {
+	// Arrange: a finish whose observer has a reader ask how the workspace stands
+	// before the edge reaches it.
+	inner := &closesDB{ws: workspacestate.Workspace{ID: ws}}
+	var db *Reporter
+	r := &askedMidFinish{read: make(chan bool)}
+	db = reporting(inner, r, dlog.NewTestLogger())
+	r.ask = func() {
+		record, err := db.ToldStanding(context.Background(), ws)
+		if err != nil || record.ID != ws {
+			t.Errorf("ToldStanding = %+v, %v; want the workspace", record, err)
+		}
+		r.read <- r.told.Load()
+	}
+
+	// Act
+	err := db.MarkFinished(context.Background(), ws, workspacestate.Finish{By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeDelivered})
+
+	// Assert
+	if told := <-r.read; err != nil || !told {
+		t.Fatalf("MarkFinished = %v, the finish told before the read answered = %v; want told", err, told)
+	}
+}
+
+// askedMidFinish is an observer that starts ask as a finish reaches it, then
+// records the finish told.
+type askedMidFinish struct {
+	recorder
+	ask  func()
+	told atomic.Bool
+	read chan bool
+}
+
+func (a *askedMidFinish) Finished(workspacestate.Workspace, workspacestate.FinishOutcome) {
+	go a.ask()
+	a.told.Store(true)
+}
+
+func TestAStandingThatCannotBeReadIsAnError(t *testing.T) {
+	// Arrange
+	db := reporting(&closesDB{readErr: errors.New("disk gone")}, &recorder{}, dlog.NewTestLogger())
+
+	// Act
+	_, err := db.ToldStanding(context.Background(), ws)
+
+	// Assert
+	if err == nil {
+		t.Fatal("ToldStanding = nil, want the read's failure")
 	}
 }

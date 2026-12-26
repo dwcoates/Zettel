@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sync"
 
+	"zettel/daemon/internal/edgegate"
 	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/mergestate"
@@ -76,6 +77,9 @@ func (o QueueObservers) Subscribed(subscriber ids.WorkspaceID, repo mergestate.R
 // off the published facts.
 type queueEvents struct {
 	mu sync.Mutex
+	// telling is held from before a change of a line, or a deploy's judgment, is
+	// stored until it is told (LandingStillToTell).
+	telling edgegate.Gate
 	// requeued are the merges a restart took out of line only to put them
 	// straight back (causeRestartResume): their removal is no departure, and
 	// their return is reported as a requeue.
@@ -275,6 +279,7 @@ func leaveKind(cause string) QueueChangeKind {
 // queue's own work and has committed. It is recorded at ERROR, and the
 // subscribers are not told of that change.
 func (d queueEventsDB) reported(ctx context.Context, repo mergestate.RepoKey, leaves bool, write func() (queueWrite, error)) error {
+	defer d.o.events.telling.Telling()()
 	d.o.events.mu.Lock()
 	var before []mergestate.MergeQueueEntry
 	var beforeErr error

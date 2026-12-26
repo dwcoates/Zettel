@@ -432,8 +432,10 @@ Every landing (a child's placement and changelog line go on its own
   failed, and means the change is NOT known to be running), evicted (with the reason),
   finished (its notice says how the work ended: landed, delivered or abandoned) and cold_gated. WS need not have a merge
   in line yet, and each workspace watched takes its own subscription, which
-  ends on its terminal notice or on `workspace unsubscribe WS`. Waiting for
-  'after X lands' is this, never a queue subscription.
+  ends by itself once WS has finished and nothing more of it is left to tell
+  (its last notice says so), or on `workspace unsubscribe WS`
+  (`/zettel-workspaces`, `subscribe`). Waiting for 'after X lands' is this,
+  never a queue subscription.
 - A repository whose `.zettel/lifecycle.yaml` sets `deploy_checks` holds
   its queue's head after every deploy until the deploy is checked.
   - A queue that lands in batches gets its next batch ready meanwhile: chosen,

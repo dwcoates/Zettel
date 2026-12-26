@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"zettel/daemon/internal/pullrefs"
@@ -302,6 +303,35 @@ var corpusWorkspaceRows = []corpusStep{
 		return db.RecordUntoldWorkspaceNotice(ctx, UntoldWorkspaceNotice{
 			Subscriber: follower.ID, Followed: linker.ID, Turn: TurnID(c.key + "-rows-notice"), Sentences: []string{"It finished."},
 		})
+	}},
+	// The followed workspace finishes with nothing left to tell, so its
+	// follower's subscription ends and the subscriber is read back off the
+	// deletion.
+	{"a workspace subscription ended with its finished workspace", func(ctx context.Context, db DB, c *corpus) error {
+		followed, err := c.register(ctx, db, "rows-concluded", RegisterFacts{})
+		if err != nil {
+			return err
+		}
+		follower, err := c.register(ctx, db, "rows-concluded-follower", RegisterFacts{})
+		if err != nil {
+			return err
+		}
+		if _, err := db.SubscribeWorkspace(ctx, WorkspaceSubscription{
+			Subscriber: follower.ID, Followed: followed.ID, Events: AllWorkspaceEvents(), SubscribedAt: time.Now(),
+		}); err != nil {
+			return err
+		}
+		if err := db.MarkFinished(ctx, followed.ID, Finish{At: time.Now(), By: FinishByAgent, Outcome: OutcomeDelivered}); err != nil {
+			return err
+		}
+		ended, err := db.EndFollowings(ctx, followed.ID)
+		if err != nil {
+			return err
+		}
+		if !slices.Equal(ended, []WorkspaceID{follower.ID}) {
+			return fmt.Errorf("the finished workspace %s ended the subscriptions of %v, not of its one follower %s", followed.ID, ended, follower.ID)
+		}
+		return nil
 	}},
 	// The pull request's repository carries the key: one open workspace owns
 	// a pull request, and the other seeding's owner stays open.

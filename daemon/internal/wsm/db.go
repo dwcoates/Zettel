@@ -1437,6 +1437,9 @@ type DB interface {
 	// UnsubscribeWorkspace ends a subscriber's subscription to a workspace,
 	// answering whether one stood.
 	UnsubscribeWorkspace(ctx context.Context, subscriber, followed WorkspaceID) (bool, error)
+	// EndFollowings ends every stored subscription to a workspace while it is
+	// finished, answering the subscribers it ended.
+	EndFollowings(ctx context.Context, followed WorkspaceID) ([]WorkspaceID, error)
 	// RecordTurnSuccession records one move of a prompt from a turn to
 	// another (turnsuccessions.go).
 	RecordTurnSuccession(ctx context.Context, m TurnSuccession) error

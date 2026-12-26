@@ -559,6 +559,82 @@ func TestSubscribeWorkspaceIsRefused(t *testing.T) {
 	}
 }
 
+func TestSubscribingToAWorkspaceWithNothingLeftToTellIsRefusedAndHoldsNothing(t *testing.T) {
+	outcomeOf := func(e *zettelv1.SubscribeWorkspaceFollowedFinished) workspacestate.FinishOutcome {
+		switch e.GetOutcome().(type) {
+		case *zettelv1.SubscribeWorkspaceFollowedFinished_Landed:
+			return workspacestate.OutcomeLanded
+		case *zettelv1.SubscribeWorkspaceFollowedFinished_Delivered:
+			return workspacestate.OutcomeDelivered
+		case *zettelv1.SubscribeWorkspaceFollowedFinished_Abandoned:
+			return workspacestate.OutcomeAbandoned
+		}
+		return workspacestate.OutcomeUnrecorded
+	}
+	tests := []struct {
+		name      string
+		answers   []conclusion
+		want      workspacestate.FinishOutcome
+		wantTaken int
+	}{
+		{name: "landed", answers: []conclusion{{outcome: workspacestate.OutcomeLanded, concluded: true}}, want: workspacestate.OutcomeLanded},
+		{name: "delivered", answers: []conclusion{{outcome: workspacestate.OutcomeDelivered, concluded: true}}, want: workspacestate.OutcomeDelivered},
+		{name: "abandoned", answers: []conclusion{{outcome: workspacestate.OutcomeAbandoned, concluded: true}}, want: workspacestate.OutcomeAbandoned},
+		{name: "finished before outcomes were recorded", answers: []conclusion{{outcome: workspacestate.OutcomeUnrecorded, concluded: true}}, want: workspacestate.OutcomeUnrecorded},
+		{name: "concluded while the subscription was taken, which is taken back",
+			answers: []conclusion{{}, {outcome: workspacestate.OutcomeDelivered, concluded: true}}, want: workspacestate.OutcomeDelivered, wantTaken: 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := followHarness(t)
+			h.Conclusions.answers = tt.answers
+
+			// Act
+			resp, err := h.Client.SubscribeWorkspace(context.Background(), followRequest())
+
+			// Assert
+			finished := resp.Msg.GetError().GetFollowedFinished()
+			if err != nil || finished == nil || outcomeOf(finished) != tt.want {
+				t.Fatalf("SubscribeWorkspace = %v, %v; want followed_finished as %s", resp, err, tt.want)
+			}
+			if len(h.DB.subscribed) != tt.wantTaken || len(h.DB.unsubscribed) != tt.wantTaken {
+				t.Fatalf("taken %v, taken back %v; want %d of each", h.DB.subscribed, h.DB.unsubscribed, tt.wantTaken)
+			}
+		})
+	}
+}
+
+func TestSubscribingFailsWhenWhetherTheWorkspaceConcludedCannotBeRead(t *testing.T) {
+	unreadable := conclusion{err: errors.New("the state is unreadable")}
+	tests := []struct {
+		name    string
+		arrange func(h *harness)
+	}{
+		{name: "before it is taken", arrange: func(h *harness) { h.Conclusions.answers = []conclusion{unreadable} }},
+		{name: "once it is taken", arrange: func(h *harness) { h.Conclusions.answers = []conclusion{{}, unreadable} }},
+		{name: "a taking back that failed", arrange: func(h *harness) {
+			h.Conclusions.answers = []conclusion{{}, {outcome: workspacestate.OutcomeLanded, concluded: true}}
+			h.DB.unsubscribeErr = errors.New("disk full")
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := followHarness(t)
+			tt.arrange(h)
+
+			// Act
+			_, err := h.Client.SubscribeWorkspace(context.Background(), followRequest())
+
+			// Assert
+			if connect.CodeOf(err) != connect.CodeInternal {
+				t.Fatalf("SubscribeWorkspace = %v, want an internal failure", err)
+			}
+		})
+	}
+}
+
 func TestSubscribeWorkspaceWithAnUnspecifiedEventIsInvalid(t *testing.T) {
 	// Arrange
 	h := followHarness(t)

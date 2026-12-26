@@ -403,3 +403,80 @@ func TestWorkspaceSubscriptionsReadsEveryStoredSubscription(t *testing.T) {
 		t.Fatalf("followed = %v, want %v", followed, want)
 	}
 }
+
+func TestEndFollowingsEndsTheSubscriptionsOfAFinishedWorkspaceAlone(t *testing.T) {
+	ctx := context.Background()
+	finish := func(t *testing.T, s *store, ws WorkspaceID) {
+		t.Helper()
+		if err := s.MarkFinished(ctx, ws, Finish{At: instant, By: FinishByUser, Outcome: OutcomeDelivered}); err != nil {
+			t.Fatalf("MarkFinished: %v", err)
+		}
+	}
+	tests := []struct {
+		name     string
+		arrange  func(t *testing.T, s *store, followed WorkspaceID)
+		wantEnds bool
+	}{
+		{name: "an open workspace keeps its subscribers", arrange: func(*testing.T, *store, WorkspaceID) {}},
+		{name: "a finished workspace loses every one", arrange: finish, wantEnds: true},
+		{name: "a workspace opened again keeps them", arrange: func(t *testing.T, s *store, followed WorkspaceID) {
+			finish(t, s, followed)
+			if err := s.Reopen(ctx, followed, "instance"); err != nil {
+				t.Fatalf("Reopen: %v", err)
+			}
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: two subscribers of the followed workspace, one of them
+			// following another too.
+			s, _ := testStore(t)
+			first, second := testWorkspaceNamed(t, s, "first"), testWorkspaceNamed(t, s, "second")
+			followed, other := testLinkedWorkspaceNamed(t, s, "followed"), testWorkspaceNamed(t, s, "other")
+			elsewhere := following(first.ID, other.ID, WorkspaceEventFinished)
+			for _, sub := range []WorkspaceSubscription{following(first.ID, followed.ID, WorkspaceEventDeployed), following(second.ID, followed.ID, WorkspaceEventTurnEnded), elsewhere} {
+				if _, err := s.SubscribeWorkspace(ctx, sub); err != nil {
+					t.Fatalf("SubscribeWorkspace: %v", err)
+				}
+			}
+			tt.arrange(t, s, followed.ID)
+			want, left := []WorkspaceID(nil), 2
+			if tt.wantEnds {
+				want, left = []WorkspaceID{first.ID, second.ID}, 0
+				slices.Sort(want)
+			}
+
+			// Act
+			ended, err := s.EndFollowings(ctx, followed.ID)
+
+			// Assert
+			if err != nil || !slices.Equal(ended, want) {
+				t.Fatalf("EndFollowings = %v, %v; want %v", ended, err, want)
+			}
+			if got := subscribersOf(t, s, followed.ID); len(got) != left {
+				t.Fatalf("subscribers = %+v, want %d left", got, left)
+			}
+			if got := subscribersOf(t, s, other.ID); !reflect.DeepEqual(got, []WorkspaceSubscription{elsewhere}) {
+				t.Fatalf("the other workspace's subscribers = %+v, want its own left alone", got)
+			}
+		})
+	}
+}
+
+func TestEndFollowingsThatFailsAnswersNothingEnded(t *testing.T) {
+	// Arrange
+	s, log := testStore(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	// Act
+	ended, err := s.EndFollowings(ctx, testWorkspace(t, s).ID)
+
+	// Assert
+	if err == nil || ended != nil {
+		t.Fatalf("EndFollowings = %v, %v; want a failure", ended, err)
+	}
+	if _, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Operation: "daemon.wsm.end_followings"}); !ok {
+		t.Fatalf("no record of the failure: %+v", log.Records())
+	}
+}
