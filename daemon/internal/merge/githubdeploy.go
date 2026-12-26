@@ -135,8 +135,8 @@ func (o *orchestrator) surfaceOne(ws ids.WorkspaceID) *frontendv1.MergeRecord {
 	o.deps.Sidebar.SetMerge(ws, facts)
 	// THE BUBBLE'S HEAD DRAWS THE RECORD TOO, so it is restated with it; a
 	// head drawn exactly as it stands writes nothing.
-	if facts.Record != nil {
-		o.restateHead(ws, headRecord)
+	if facts.Record != nil && !o.restateHead(ws, headRecord) {
+		o.restateStoredHead(context.Background(), ws, facts.Record)
 	}
 	return facts.Record
 }

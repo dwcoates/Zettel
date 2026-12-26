@@ -343,12 +343,14 @@ func (o *orchestrator) headArgsOf(lease ids.LeaseID, line branchLine, startedMS 
 // restateHead draws WS's merge head again as it was last drawn, so a change
 // of the merge workspace's visibility reaches its switch. A workspace whose
 // head was never drawn has nothing to restate.
-func (o *orchestrator) restateHead(ws ids.WorkspaceID, cause headCause) {
+func (o *orchestrator) restateHead(ws ids.WorkspaceID, cause headCause) bool {
 	o.heads.mu.Lock()
 	defer o.heads.mu.Unlock()
-	if head, drawn := o.heads.last[ws]; drawn {
+	head, drawn := o.heads.last[ws]
+	if drawn {
 		o.drawHead(ws, head, cause, o.deps.DB)
 	}
+	return drawn
 }
 
 // restateLiveHead restates WS's merge head only while it is LIVE (drawn, with

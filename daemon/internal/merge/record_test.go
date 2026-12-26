@@ -6,6 +6,8 @@ import (
 	"slices"
 	"testing"
 
+	"google.golang.org/protobuf/proto"
+
 	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/mergerecord"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -264,5 +266,31 @@ func TestForgettingABatchsLastMergeReleasesItsMediator(t *testing.T) {
 				t.Fatalf("forgetMerge = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestADeployEndingAfterARestartRestatesTheStoredHead(t *testing.T) {
+	// Arrange: a landed head a predecessor drew while its deploy ran.
+	h := newHarness(t)
+	landing(h, 1)
+	admitted(t, h)
+	drawn := lastRecord(t, h.footer, theWorkspace)
+	h.o.heads.mu.Lock()
+	clear(h.o.heads.last)
+	h.o.heads.mu.Unlock()
+	later, ok := proto.Clone(drawn).(*frontendv1.MergeRecord)
+	if !ok {
+		t.Fatal("clone")
+	}
+	later.Revision++
+	before := len(h.feed.headsOf(theWorkspace))
+
+	// Act.
+	h.o.restateStoredHead(context.Background(), theWorkspace, later)
+
+	// Assert.
+	heads := h.feed.headsOf(theWorkspace)
+	if len(heads) != before+1 || heads[len(heads)-1].GetHead().GetRecord().GetRevision() != later.GetRevision() {
+		t.Fatalf("%d heads after %d, want one more carrying revision %d", len(heads), before, later.GetRevision())
 	}
 }

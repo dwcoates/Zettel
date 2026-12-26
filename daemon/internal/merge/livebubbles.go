@@ -296,6 +296,34 @@ func runningBadge(field protoreflect.FieldDescriptor) bool {
 	return false
 }
 
+// restateStoredHead restates RECORD on the head of WS's feed that draws it,
+// for a head THIS DAEMON DID NOT DRAW: a landing's deploy restarts the daemon,
+// and its settled head would otherwise stand on "deploying" for good.
+func (o *orchestrator) restateStoredHead(ctx context.Context, ws ids.WorkspaceID, record *frontendv1.MergeRecord) {
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "record": record.GetMerge().GetId()}
+	rows, err := o.deps.DB.MatchDurableFeedRows(ctx, []ids.WorkspaceID{ws}, func(_ ids.WorkspaceID, id string) bool {
+		_, head := mergeHeadLedger(id)
+		return head
+	})
+	if err != nil {
+		o.deps.Log.Global().Error(opRecord, "could not read the merge heads the store holds; a stored head keeps the record it was drawn with", dlog.WithCause(fields, err))
+		return
+	}
+	for _, stored := range rows {
+		row, err := o.decodeStored(stored)
+		if err != nil {
+			o.deps.Log.Global().Error(opRecord, "a stored merge head could not be decoded; it keeps the record it was drawn with", dlog.WithCause(fields, err))
+			continue
+		}
+		head := row.GetActivity().GetMerge().GetHead()
+		if held := head.GetRecord(); held.GetMerge().GetId() != record.GetMerge().GetId() || held.GetRevision() >= record.GetRevision() {
+			continue
+		}
+		head.Record = record
+		o.deps.Feed.UpsertDurable(ws, feedid.Feed{Root: true}, row)
+	}
+}
+
 // decodeStored decodes one durable row (Deps.DecodeStoredRow).
 func (o *orchestrator) decodeStored(stored displaystate.DurableFeedRow) (*frontendv1.FeedRow, error) {
 	row, _, err := o.deps.DecodeStoredRow(stored.Row)
