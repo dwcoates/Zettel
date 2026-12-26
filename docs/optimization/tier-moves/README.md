@@ -16,7 +16,7 @@ Which Go integration and e2e tests stay, and where the rest go. Led by
 | daemon/integration | 274 | 31 | 10 | Moved. |
 | e2e steps | 59 | 6 | 0 | Moved. The kept steps are listed in `STAY.tsv`; its perf measurements, outside the gate, stay too. |
 | store | 188 | 10 | 0 | Moved. |
-| sidecar | 134 | 4 | 0 | Published. `e2e-tests-to-units` has it, and it is queued. |
+| sidecar | 138 | 21 | 0 | Moved. Four tests run the sidecar; the other 17 are its harness's own unit tests, beside the helpers they test. Four of the 138 came after the audit, and were judged with the rest. |
 | learn | 3 | 1 | 0 | Moved. |
 
 In a published suite, a test that is not in `STAY.tsv` is leaving: do not convert
@@ -28,7 +28,6 @@ whether it needs a running program.
 
 | Work | Workspace | On 2026-12-26 |
 | --- | --- | --- |
-| The sidecar's tests, from `audit-store-sidecar.tsv`, around the loop `sidecar-kernel-events` landed | `e2e-tests-to-units` | Queued |
 | The rows of `audit-realtest-and-processes.tsv` for `gitclient`, `zettel-wsm-probe` and the elisp driver's tests | `test-pruning` | Not in this branch |
 
 After the landings: an audit of the `not-audited` rows, the CPU of the tests that
