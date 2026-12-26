@@ -25,6 +25,7 @@ import (
 // daemon's own life or a condition every case of one daemon would share, as
 // daemon/AGENTS.md, "The integration suite's canonical daemon", rules.
 var freshDaemonTests = map[string]string{
+	"TestABootBesideALivingDaemonLeavesWhatItHoldsUntilItEnds":                          "its daemon hands over, and it and its successor are killed",
 	"TestTheTakeoversOrphanRecoveryReconcilesItsOpenTurn":                               "its daemon is killed under a joining successor",
 	"TestAStaleShimIsReplacedInTheMiddleOfATurn":                                        "it installs a newer shim bundle, a boot option that makes every shim of the daemon stale",
 	"TestADeployPushesTheWebappReloadToAStaleWebview":                                   "a daemon runs one deploy at a time, and this one is told to every open webview",

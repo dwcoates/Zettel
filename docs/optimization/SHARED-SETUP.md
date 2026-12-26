@@ -65,7 +65,7 @@ samples). The rows overlap.
    - Share one group daemon, one at a time: the desktop banner, the login
      terminal, a fork, the persistent wifi mode and the news digest, each of
      which moves something a host holds once.
-   - Keep their own: 19 tests, each with its reason in `freshDaemonTests`
+   - Keep their own: 20 tests, each with its reason in `freshDaemonTests`
      (`daemon/reposcans/daemonrules`), which refuses a new test that starts one
      unasked. They are the handovers, restarts, shutdowns and crashes; the
      worktree reaper, whose sweep covers every worktree the daemon knows; and
@@ -100,9 +100,10 @@ The rows overlap.
 | Hashing binaries, all of it a deploy's | 6% |
 | git children | 5% |
 
-- **The question is fixed.** The store remembers which connection has its views.
-  8 of the 12 points were its query. The other 4 are the look for a file no
-  Watcher has built yet, which stays. Production asked it as often.
+- **The question is fixed**, by `state-reads-own-connections` (`DAEMON-STATE.md`,
+  item 5): each connection remembers whether it has its views. 8 of the 12
+  points were its query. The other 4 are the look for a file no Watcher has built
+  yet, which stays. Production asked it as often.
 - **The rest is left.** The other locks are SQLite's own for each read of a file
   that a second process may write. No other single cause reached 10% except
   allocation and logging, which are spread over the whole daemon.
