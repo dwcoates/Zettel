@@ -131,7 +131,7 @@ func TestAnEndingThatSawNoOutputKeepsTheLostTerminals(t *testing.T) {
 
 func TestAnUnreadableLostTerminalRefusesTheEndingThatWouldDropItsOutput(t *testing.T) {
 	// Arrange: the stored LOST terminal's bytes decode as no entry.
-	d, _ := newStore(t)
+	d, s := newStore(t)
 	writeOK(t, d, onFilePlane(bashEntry("f1", "bash:r:terminal", "r", lostWith(partialText("said\n")))))
 	if _, err := d.sql.Exec(`UPDATE entry SET frame = x'ff' WHERE upsert_key = 'bash:r:terminal'`); err != nil {
 		t.Fatalf("damage the stored terminal: %v", err)
@@ -148,4 +148,5 @@ func TestAnUnreadableLostTerminalRefusesTheEndingThatWouldDropItsOutput(t *testi
 	if got := scalar[string](t, d, `SELECT write_id FROM entry WHERE upsert_key = 'bash:r:terminal'`); got != "f1" {
 		t.Fatalf("stored write_id = %q, want the terminal left as it was", got)
 	}
+	s.assertOnlyError(t, `the stored frame of row "bash:r:terminal" cannot be decoded`)
 }
