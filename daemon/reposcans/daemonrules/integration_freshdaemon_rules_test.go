@@ -32,7 +32,6 @@ var freshDaemonTests = map[string]string{
 	"TestUpdateShutdownScheduleNowLeavesNoShimBehindEvenAtAPermissionGate":              "it stops its daemon",
 	"TestTheDaemonExitsAfterTheInFlightTurnEndsDuringADrainAndNeverInterruptsTheVendor": "it drains its daemon to its exit",
 	"TestHandoverTransfersAFreeWorkspaceThroughTheAdoptionRendezvous":                   "its daemon hands over to a successor",
-	"TestABootBesideALivingDaemonLeavesWhatItHoldsUntilItEnds":                          "its daemon hands over, and it and its successor are killed",
 	"TestEveryStandingStreamEndsWithItsEndFrameWhenTheDaemonExits":                      "it stops its daemon with a signal",
 	"TestALayoutChangeRestartsTheDaemonAndItsReplacementServes":                         "a deploy restarts its daemon",
 	"TestAMergeRunningThroughAHandoverResumesInTheSuccessorAndLands":                    "its daemon hands over to a successor in the middle of a merge",
