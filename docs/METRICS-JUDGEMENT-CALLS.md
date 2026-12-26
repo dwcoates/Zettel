@@ -290,7 +290,7 @@ Each entry says what was decided, why, and what it departs from.
   acknowledges it (`docs/protobuf-design/runtime-metrics.md`, entry 9).
 - Not timed: an elisp reload, which is no new startup, so the milestones
   survive it.
-- Its base, its milestones and its buckets are call 19's since 2026-12-24.
+- Its base, its milestones and its buckets are call 20's since 2026-12-24.
 
 
 ## 18. Every phase of a deploy is timed, and what no phase covers is a phase of its own
