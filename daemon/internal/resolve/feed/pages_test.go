@@ -10,8 +10,11 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
+	"google.golang.org/protobuf/proto"
+
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/state/promptstate"
 )
 
 // The walk is PER READER and EPHEMERAL. The harness page size is 3, so five
@@ -466,6 +469,110 @@ func TestAnOpeningStartsAtTheNewestCut(t *testing.T) {
 			}
 			if atStart(t, page) == tc.more {
 				t.Fatalf("edge = %T, want more = %v", pageEdge(t, page), tc.more)
+			}
+		})
+	}
+}
+
+// cutInsideATab draws a merge's tab, a repair turn in it, and CUT while that
+// turn runs, then a second repair turn below the divider. It answers the
+// merge's sub-feed and its tab.
+func cutInsideATab(h *harness, cut *conversationv1.ContextCut) (feedid.Feed, *frontendv1.FeedRow) {
+	h.t.Helper()
+	mergeFeed, tab := mergeTabRow()
+	ref := feedid.Ref{WS: testWorkspace, Feed: mergeFeed,
+		Row: feedid.RowKey{Kind: feedid.KindMergeTab, ID: "lease-7", Sub: "tests:1"}}
+	h.resolver.UpsertSynthesized(testWorkspace, mergeFeed, tab)
+	for _, turn := range []ids.TurnID{"repair-1", "repair-2"} {
+		h.resolver.AddressTurn(testWorkspace, turn, &promptstate.OutputAddress{Feed: mergeFeed, Parent: &ref})
+	}
+	h.deliverPrompt("repair-1", "fix the first")
+	h.cutAt("entry-cut", cut)
+	h.deliverPrompt("repair-2", "fix the second")
+	return mergeFeed, tab
+}
+
+// cutsOfBothKinds are the two cuts that bound a feed when drawn at its top.
+func cutsOfBothKinds() map[string]*conversationv1.ContextCut {
+	return map[string]*conversationv1.ContextCut{
+		"compacted": compactedCut("what survived"),
+		"cleared":   clearedCut(),
+	}
+}
+
+func TestAnOpeningOfAMergesSubFeedHoldsTheTabOfEveryRowPastACutInsideIt(t *testing.T) {
+	for name, cut := range cutsOfBothKinds() {
+		t.Run(name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t)
+			mergeFeed, _ := cutInsideATab(h, cut)
+
+			// Act.
+			page, _ := h.openPage(mergeFeed, "reader-1")
+
+			// Assert: the tab, the turn above the divider, the divider and the
+			// turn below it, and every parent a row names is on the page.
+			rows := pageRows(t, page)
+			if len(rows) != 4 {
+				t.Fatalf("page rows = %v, want the tab and the three rows in it", rowIDs(rows))
+			}
+			held := map[string]bool{}
+			for _, row := range rows {
+				held[row.GetId().GetValue()] = true
+			}
+			for _, row := range rows {
+				if parent := row.GetParent(); parent != nil && !held[parent.GetRow().GetValue()] {
+					t.Errorf("row %q names the tab %q, which is not on its page", row.GetId().GetValue(), parent.GetRow().GetValue())
+				}
+			}
+			if !atStart(t, page) {
+				t.Fatalf("edge = %T, want at_start", pageEdge(t, page))
+			}
+		})
+	}
+}
+
+func TestATabAboveACutInsideItIsStillPushed(t *testing.T) {
+	for name, cut := range cutsOfBothKinds() {
+		t.Run(name, func(t *testing.T) {
+			// Arrange: a reader of the merge's sub-feed, which holds a cut.
+			h := newHarness(t)
+			mergeFeed, tab := cutInsideATab(h, cut)
+			_, token := h.openPage(mergeFeed, "reader-1")
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			tail, err := h.resolver.Tail(ctx, testWorkspace, mergeFeed, token)
+			if err != nil {
+				t.Fatalf("Tail: %v", err)
+			}
+			rows := tailRows(ctx, tail)
+
+			// Act: the tab changes, then a prompt lands at the feed's end, so a
+			// withheld tab is seen as the prompt arriving first.
+			again := proto.Clone(tab).(*frontendv1.FeedRow)
+			again.GetMergeTab().GetLabel().Round = 2
+			h.resolver.UpsertSynthesized(testWorkspace, mergeFeed, again)
+			h.resolver.AddressTurn(testWorkspace, "repair-3", &promptstate.OutputAddress{Feed: mergeFeed})
+			h.deliverPrompt("repair-3", "a sentinel")
+
+			// Assert.
+			if got := (<-rows).GetId().GetValue(); got != tab.GetId().GetValue() {
+				t.Fatalf("first push = %q, want the tab %q", got, tab.GetId().GetValue())
+			}
+		})
+	}
+}
+
+func TestACutInsideATabIsNotRecordedAsMovingItsFeed(t *testing.T) {
+	for name, cut := range cutsOfBothKinds() {
+		t.Run(name, func(t *testing.T) {
+			// Arrange, Act.
+			h := newHarness(t)
+			cutInsideATab(h, cut)
+
+			// Assert.
+			if h.hasRecord("info", "daemon.feed.opening_moved") || h.hasRecord("info", "daemon.feed.delivery_bound_moved") {
+				t.Fatal("a cut inside a tab was recorded as moving the merge's sub-feed")
 			}
 		})
 	}

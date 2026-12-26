@@ -80,9 +80,15 @@ export const SEPARATION_ARMS: readonly string[] = [...Object.keys(ACCENTS), "com
  * `compactionFailed` cut NOTHING — that is the whole of what it says — and the
  * worktree arms change no context, so neither may hide the conversation behind
  * it.
+ *
+ * A CUT INSIDE A TAB BOUNDS NOTHING OF ITS FEED. In a merge's sub-feed the
+ * divider names the tab it is drawn in as its parent, and the rows above it are
+ * the strip's tabs, that one among them: dropping them would leave the tab's
+ * later rows with no tab to stand in. The daemon's page bound states the same
+ * rule (`cutsFeed`, resolve/feed/pages.go).
  */
 export function separationBoundsFeed(row: FeedRow): boolean {
-  if (row.row.case !== "separation") return false;
+  if (row.row.case !== "separation" || row.parent !== undefined) return false;
   const kind = row.row.value.kind.case;
   return kind === "cleared" || kind === "compacted";
 }
@@ -93,7 +99,7 @@ export function separationBoundsFeed(row: FeedRow): boolean {
  * back past it (owner ruling, 2026-10-10) — a feed holding one is at its start.
  */
 export function separationEndsHistory(row: FeedRow): boolean {
-  return row.row.case === "separation" && row.row.value.kind.case === "cleared";
+  return separationBoundsFeed(row) && row.row.case === "separation" && row.row.value.kind.case === "cleared";
 }
 
 /**

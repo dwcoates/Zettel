@@ -347,6 +347,14 @@ func olderThan(f *feedState, order []string, oldest *string) int {
 // of what it says — and the worktree arms change no context at all, so neither
 // may hide the conversation behind it nor move where the feed opens.
 //
+// A CUT INSIDE A TAB CUTS NOTHING OF ITS FEED. A merge's sub-feed is a strip of
+// tabs, and the conversation a cut ends is one tab's: the divider names that
+// tab as its parent. The rows above it are the tabs themselves, the one the
+// divider stands in among them, so a page starting at it handed its reader
+// rows whose tab stood on an older page, and the bubble drew them loose
+// (2026-12-26 02:08:25, webapp merge.unplaced-row). `cutsFeed` is that rule,
+// and the client's separationBoundsFeed states the same one.
+//
 // Both are computed from the order rather than remembered as a pointer because
 // a history replay and the live plane draw into the same feed by different
 // routes: the NEWEST cut is a fact about the row order, and reading it off the
@@ -419,8 +427,18 @@ func newestIndex(f *feedState, order []string, is func(*frontendv1.FeedRow) bool
 	return -1
 }
 
-// cutsContext reports whether a row is a separation that CUT CONTEXT.
+// cutsFeed reports whether a row can bound the feed it stands in: a row drawn
+// inside another (a merge tab's conversation) cuts at most that container.
+func cutsFeed(row *frontendv1.FeedRow) bool {
+	return row.GetParent() == nil
+}
+
+// cutsContext reports whether a row is a separation that CUT ITS FEED'S
+// CONTEXT.
 func cutsContext(row *frontendv1.FeedRow) bool {
+	if !cutsFeed(row) {
+		return false
+	}
 	switch row.GetSeparation().GetKind().(type) {
 	case *frontendv1.FeedSessionSeparation_Cleared, *frontendv1.FeedSessionSeparation_Compacted:
 		return true
@@ -429,7 +447,8 @@ func cutsContext(row *frontendv1.FeedRow) bool {
 }
 
 // compactsContext reports whether a row is a separation that COMPACTED the
-// context, as cutsContext reports for a clear too.
+// context, wherever it is drawn: a compaction inside a merge tab compacted the
+// session's context all the same.
 func compactsContext(row *frontendv1.FeedRow) bool {
 	_, compacted := row.GetSeparation().GetKind().(*frontendv1.FeedSessionSeparation_Compacted)
 	return compacted
@@ -439,7 +458,7 @@ func compactsContext(row *frontendv1.FeedRow) bool {
 // at: a clear, which nothing survived.
 func endsHistory(row *frontendv1.FeedRow) bool {
 	_, cleared := row.GetSeparation().GetKind().(*frontendv1.FeedSessionSeparation_Cleared)
-	return cleared
+	return cleared && cutsFeed(row)
 }
 
 // durableOrder is the feed's row order with the non-durable rows removed. A
