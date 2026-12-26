@@ -1968,19 +1968,39 @@ func submitT1(t *testing.T, h *harness) {
 	}
 }
 
+// refusedStartLeftNoOpenTurn fails the test when the start of T1 no session took
+// left a turn standing after its prompt was withdrawn: its row was taken back,
+// or, where that failed (takeBackErr), closed as withdrawn.
+func refusedStartLeftNoOpenTurn(t *testing.T, h *harness) {
+	t.Helper()
+	if h.db.takeBackErr == nil {
+		if row, kept := h.db.turns["t1"]; kept {
+			t.Fatalf("turn = %+v, want the refused start's row taken back", row)
+		}
+		return
+	}
+	if how, closed := h.db.closedTurns["t1"]; !closed || how != promptstate.CloseWithdrawn {
+		t.Fatalf("close = (%s, %v), want the refused start's row closed withdrawn", how.String(), closed)
+	}
+}
+
 func TestAStopUnderAStartNoSessionTookWithdrawsThePrompt(t *testing.T) {
 	tests := []struct {
-		name  string
-		cause error
+		name        string
+		cause       error
+		takeBackErr error
 	}{
-		{"the vendor query died", errShimQueryDead},
-		{"the shim died", ErrShimDied},
+		{"the vendor query died", errShimQueryDead, nil},
+		{"the shim died", ErrShimDied, nil},
+		{"the vendor query died and the turn could not be taken back", errShimQueryDead, errors.New("disk gone")},
+		{"the shim died and the turn could not be taken back", ErrShimDied, errors.New("disk gone")},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
 			h.sender.startErr = tc.cause
+			h.db.takeBackErr = tc.takeBackErr
 
 			// Act
 			withdrawn, err := stopDuringStart(t, h, func() { submitT1(t, h) })
@@ -1992,9 +2012,7 @@ func TestAStopUnderAStartNoSessionTookWithdrawsThePrompt(t *testing.T) {
 			if tomb := h.db.hold("t1").Tombstone; tomb == nil || tomb.Kind != tombstoneWithdrawn {
 				t.Fatalf("tombstone = %+v, want a withdrawn tombstone", tomb)
 			}
-			if how, closed := h.db.closedTurns["t1"]; !closed || how != promptstate.CloseWithdrawn {
-				t.Fatalf("close = (%s, %v), want the refused start's row closed withdrawn", how.String(), closed)
-			}
+			refusedStartLeftNoOpenTurn(t, h)
 			if !logged(h.log.Records(), "info", opWithdraw, "a stop withdrew a prompt whose start no session took") {
 				t.Fatalf("records = %+v, want the withdrawal recorded at info", h.log.Records())
 			}
@@ -2021,24 +2039,34 @@ func TestAPromptStoppedUnderADeadQueryDoesNotRunInTheRestartedSession(t *testing
 }
 
 func TestAStopOfAPromptDeliveredOnArrivalWithdrawsItsWait(t *testing.T) {
-	// Arrange
-	h := newHarness(t)
-	h.sender.startErr = errShimQueryDead
-
-	// Act
-	withdrawn, err := stopDuringStart(t, h, func() {
-		if _, err := h.q.Submit(context.Background(), notice("t1")); err != nil {
-			t.Fatalf("Submit: %v", err)
-		}
-	})
-
-	// Assert
-	if err != nil || !withdrawn {
-		t.Fatalf("WithdrawUnstartedTurn = %v, %v; want the waiting prompt withdrawn", withdrawn, err)
+	tests := []struct {
+		name        string
+		takeBackErr error
+	}{
+		{"the turn was taken back", nil},
+		{"the turn could not be taken back", errors.New("disk gone")},
 	}
-	noWaits(t, h)
-	if how, closed := h.db.closedTurns["t1"]; !closed || how != promptstate.CloseWithdrawn {
-		t.Fatalf("close = (%s, %v), want the refused start's row closed withdrawn", how.String(), closed)
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			h.sender.startErr = errShimQueryDead
+			h.db.takeBackErr = tc.takeBackErr
+
+			// Act
+			withdrawn, err := stopDuringStart(t, h, func() {
+				if _, err := h.q.Submit(context.Background(), notice("t1")); err != nil {
+					t.Fatalf("Submit: %v", err)
+				}
+			})
+
+			// Assert
+			if err != nil || !withdrawn {
+				t.Fatalf("WithdrawUnstartedTurn = %v, %v; want the waiting prompt withdrawn", withdrawn, err)
+			}
+			noWaits(t, h)
+			refusedStartLeftNoOpenTurn(t, h)
+		})
 	}
 }
 
