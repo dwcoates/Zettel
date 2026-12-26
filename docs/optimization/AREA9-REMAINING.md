@@ -11,16 +11,12 @@ with its own.
 | Owner | Carries as well |
 | --- | --- |
 | `app-open-timing`, queued 2026-12-25 | `perf-startup-and-services`, `sweeps-keep-their-day` |
-| `slack-reaction-workspace-missing`, queued 2026-12-26 | nothing |
 | `feed-page-tail-first`, queued 2026-12-26 | `perf-webapp-memory`, `perf-switching` |
-| `store-file-rewrite`, prompted 2026-12-26, at its cold gate until the user answers it | nothing |
-| `store-live-fragments`, the same | nothing |
-| `gate-pass-awaits-adoption`, queued 2026-12-26: why those two prompts stand at their gates | nothing |
+| `store-file-rewrite`, at work since 2026-12-26 07:41 | nothing |
+| `store-live-fragments`, the same. Its prompt and the one above were freed by the deploy of `gate-pass-awaits-adoption`, so three work at once: nothing new starts until fewer than two do | nothing |
 | `state-database-compaction`, queued 2026-12-26 | nothing |
 | `registry-follow-revision`, begun 2026-12-26 | `followed-link-serving-daemon` |
 | `view-locks-watched`, queued 2026-12-26 | `feed-restored-when-read`, `perf-daemon-views` |
-| `logs-age-and-close`, queued 2026-12-26: the ageing race, and programs that drop a log's close error | the documents of `perf-logs-and-disk` |
-| `settled-subagent-start`, queued 2026-12-26: finished subagents the page refuses to draw | nothing |
 
 ## Free to start
 
@@ -62,14 +58,8 @@ The sidecar's shutdown defect that `test-reuse` reported on 2026-12-26 is fixed 
 
 - Store and sidecar: compressed large frames, fewer index pages, the daemon's half of the
   missed update after a cut watch, keep-alive offsets.
-- Daemon and prompts: the topbar's reads at a start (only if `daemon.cmd.start_steps` says
-  they cost), the queue tabs' memory (measured again first), the retry edges left, the walk
+- Daemon and prompts: the queue tabs' memory (measured again first), the retry edges left, the walk
   after each merge, and whatever the state database's own timings name.
-- Every write to the state database runs `pruneEmptySubsections`
-  (`daemon/internal/wsm/open.go`), whatever the write is about. Found by
-  `daemon-decomposition` by reading, cost not measured. Measure it from a
-  day of `zettel_state_operation_held_seconds_total` after 2026-12-26 07:14, when
-  `state-reads-own-connections` deployed, and run it only for writes that can empty a subsection if it pays.
 - Pages: the spare page for a first switch (`SPARE-PAGE.md` on `perf-switching`). Measured
   with one standing ready: 165 and 200 ms, for 57 MB while idle. And hidden pages taken out
   of their window, so that they give memory back (`perf-webapp-memory`).
@@ -98,6 +88,18 @@ Zettel's own processes used 0.17 to 0.22 cores and 0.06 to 0.08 W, rising throug
 
 ## Measured, and not worth a change
 
+- `pruneEmptySubsections` after every write to the state database
+  (`daemon/internal/wsm/open.go`). A whole `put_durable_feed_row`, the prune included, holds the
+  database 0.3 to 0.5 ms, and waits have been near zero since `state-reads-own-connections`
+  deployed on 2026-12-26.
+- The daemon's start, 2.1 to 12.3 s over nine starts on 2026-12-26, most of them 5 to 6.6 s
+  (`daemon.cmd.start_steps`). All nine were joining starts: the old daemon serves until the new
+  one answers, so nobody waits for them. The largest steps draw about 110 workspaces: binding
+  directories (about 1.5 s, the opening of their logs), accounts (1.2 s), summaries and pull
+  request targets (0.5 s each). Not the topbar's reads. The time shows as pauses of about 4 ms
+  between records. Their cause is not known: a log's file steps take under 0.1 ms each when
+  timed alone, and over half the processor was idle. Look again if a cold start, with no old
+  daemon to serve, is ever felt to be slow.
 - `git remote get-url origin`: 251 runs and 2.6 s in the 3 hours to 2026-12-26 02:57, after
   `daemon-serves-sooner` and `rebase-in-memory` had deployed.
 - The repository divergence sweep, once a minute over every registered repository. It is the
