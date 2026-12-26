@@ -1329,12 +1329,29 @@ Its value and declared default are restored afterwards."
 does."
   (put 'zettel-workspace-test-eb--option 'standard-value (list (list 'quote default))))
 
+(ert-deftest zettel-workspace-test-eb-the-symbols-are-the-prefixed-ones ()
+  "Every interned symbol named `zettel...' is answered once, and no other.
+A user's completion settings change nothing."
+  (let ((completion-ignore-case t)
+        (completion-regexp-list '("nothing-matches-this"))
+        (expected nil))
+    (mapatoms (lambda (symbol)
+                (when (string-prefix-p "zettel" (symbol-name symbol)) (push symbol expected))))
+    (should (equal (sort (zettel-workspace--elisp-symbols) #'string<) (sort expected #'string<)))))
+
+(ert-deftest zettel-workspace-test-eb-the-kinds-are-those-of-the-functions ()
+  "A function and a macro are answered with their kind, a symbol of neither not."
+  (should (equal (zettel-workspace--elisp-function-kinds
+                  '(zettel-workspace-test-eb--with-harness zettel-workspace-test-eb--settle zettel-workspace-test-eb--logs))
+                 '((zettel-workspace-test-eb--settle . function)
+                   (zettel-workspace-test-eb--with-harness . macro)))))
+
 (ert-deftest zettel-workspace-test-eb-defaults-snapshot-holds-each-options-default ()
   "The snapshot holds every Zettel option with its declared default evaluated."
   (zettel-workspace-test-eb--with-harness
     (zettel-workspace-test-eb--with-option "set by hand"
       ;; Act
-      (let ((snapshot (zettel-workspace--elisp-defaults-snapshot)))
+      (let ((snapshot (zettel-workspace--elisp-defaults-snapshot (zettel-workspace--elisp-symbols))))
         ;; Assert
         (should (equal (assq 'zettel-workspace-test-eb--option snapshot)
                        '(zettel-workspace-test-eb--option . "old")))))))
@@ -1343,7 +1360,7 @@ does."
   "An option outside Zettel is never in the snapshot."
   (zettel-workspace-test-eb--with-harness
     ;; Act
-    (let ((snapshot (zettel-workspace--elisp-defaults-snapshot)))
+    (let ((snapshot (zettel-workspace--elisp-defaults-snapshot (zettel-workspace--elisp-symbols))))
       ;; Assert
       (should (and (custom-variable-p 'fill-column) (null (assq 'fill-column snapshot)))))))
 
@@ -1595,7 +1612,7 @@ It answers every item loaded without loading anything."
                      '((:module "ghost" :file "/m/lisp/ghost.el" :sha nil :skip absent)))))
       ;; Assert
       (should (equal (list outcomes zettel-workspace-test-eb--loaded)
-                     '(((:module "ghost" :file "/m/lisp/ghost.el" :sha nil :artifact nil :outcome absent
+                     '(((:module "ghost" :file "/m/lisp/ghost.el" :sha nil :seconds nil :artifact nil :outcome absent
                          :message nil :error nil))
                        nil))))))
 
@@ -1608,9 +1625,39 @@ text."
     ;; Act
     (let ((outcomes (zettel-workspace--elisp-load-files '((:module "a" :file "/m/lisp/a.el" :sha "aa")))))
       ;; Assert
-      (should (equal outcomes
+      (should (numberp (plist-get (car outcomes) :seconds)))
+      (should (equal (list (cl-loop for (key value) on (car outcomes) by #'cddr
+                                    unless (eq key :seconds) append (list key value)))
                      '((:module "a" :file "/m/lisp/a.el" :sha "aa" :artifact nil :outcome failed
                         :message "Boom in a" :error "(error \"Boom in a\")")))))))
+
+(ert-deftest zettel-workspace-test-eb-load-files-hands-on-the-resolved-name ()
+  "Compiled forms are applied under the true name resolved as they were read."
+  (zettel-workspace-test-eb--with-harness
+    (let ((applied nil))
+      (cl-letf (((symbol-function 'zettel-elisp-cache-forms) (lambda (_artifact) '((ignore))))
+                ((symbol-function 'zettel-elisp-cache-apply) (lambda (&rest args) (push args applied))))
+        (zettel-workspace--elisp-load-files
+         (list (zettel-workspace--elisp-item-read '(:module "a" :file "/m/lisp/a.el" :artifact "x")))))
+      (should (equal applied (list (list "/m/lisp/a.el" '((ignore)) (file-truename "/m/lisp/a.el"))))))))
+
+(ert-deftest zettel-workspace-test-eb-load-times-names-the-slowest-first ()
+  "The loads' sum and the slowest modules are told; an untimed outcome is none."
+  (should (equal (zettel-workspace--elisp-load-times
+                  '((:module "a" :seconds 0.001) (:module "old") (:module "b" :seconds 0.0125)
+                    (:module "c" :seconds 0.0005) (:module "d" :seconds 0.002)))
+                 '(16 . "b=12.5,d=2.0,a=1.0")))
+  (should (equal (zettel-workspace--elisp-load-times '((:module "old"))) '(0 . ""))))
+
+(ert-deftest zettel-workspace-test-eb-reload-records-what-its-loads-took ()
+  "The record of a finished reload has the loads' share and the slowest module."
+  (zettel-workspace-test-eb--with-harness
+    (zettel-workspace-test-eb--with-root root
+      (zettel-workspace-test-eb--write-root root '("core"))
+      (zettel-workspace--elisp-reload-run root "any")
+      (should (cl-some (lambda (record)
+                         (string-match-p "reload-complete .* loads-ms=[0-9]+ slowest=core=[0-9.]+\\'" (cdr record)))
+                       zettel-workspace-test-eb--logs)))))
 
 ;;;; ---- The finish is the loaded build's ----
 

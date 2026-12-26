@@ -321,8 +321,9 @@ Signals when the file is missing or damaged."
         (push (read (current-buffer)) forms)))
     (nreverse forms)))
 
-(defun zettel-elisp-cache-apply (file forms)
+(defun zettel-elisp-cache-apply (file forms &optional truename)
   "Evaluate FORMS, the compiled forms of the source FILE, as a load of FILE.
+TRUENAME is `file-truename' of FILE, for a caller that resolved it beforehand.
 CALLS NOTHING OF ZETTEL'S BY NAME: a reload runs it between the loads of a
 new build, any of which may redefine any Zettel symbol (elisp-build.el).
 As `load' does, it binds the loaded file's name, records the definitions in
@@ -330,7 +331,7 @@ As `load' does, it binds the loaded file's name, records the definitions in
 what waits for FILE.  An error leaves `load-history' as it was."
   (let ((load-in-progress t)
         (load-file-name file)
-        (load-true-file-name (file-truename file))
+        (load-true-file-name (or truename (file-truename file)))
         (current-load-list (list file)))
     (dolist (form forms) (eval form t))
     (setq load-history (cons (nreverse current-load-list)

@@ -784,6 +784,20 @@ baseline moves."
 it."
   (should (timerp (cdr (assq :allocation-report zettel-workspace--keyed-timers)))))
 
+(defvar zettel-workspace-test-stall-culprit--watched nil
+  "A variable the watcher case watches.")
+
+(ert-deftest zettel-workspace-test-stall-culprit-a-watcher-is-added-only-once ()
+  "A watcher that is there is not added again; another beside it is."
+  (unwind-protect
+      (should (equal (list (zettel-workspace-stall-culprit-watch 'zettel-workspace-test-stall-culprit--watched #'ignore)
+                           (zettel-workspace-stall-culprit-watch 'zettel-workspace-test-stall-culprit--watched #'ignore)
+                           (zettel-workspace-stall-culprit-watch 'zettel-workspace-test-stall-culprit--watched #'list)
+                           (sort (get-variable-watchers 'zettel-workspace-test-stall-culprit--watched) #'string<))
+                     '(t nil t (ignore list))))
+    (remove-variable-watcher 'zettel-workspace-test-stall-culprit--watched #'ignore)
+    (remove-variable-watcher 'zettel-workspace-test-stall-culprit--watched #'list)))
+
 (ert-deftest zettel-workspace-test-stall-culprit-the-loop-entry-points-are-advised ()
   "Timers, commands and minibuffer waits all pass through the timing."
   ;; Assert

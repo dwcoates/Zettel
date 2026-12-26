@@ -10,6 +10,8 @@
 
 (require 'test-helpers (expand-file-name "test-helpers.el" (file-name-directory (or load-file-name buffer-file-name))))
 
+(defvar zettel-workspace--quiet-paused-timer-keys)
+
 (defvar zettel-workspace-test-stall--reported nil
   "Every measurement reported, newest first, as (KIND SECONDS), a stall as (:stall
 SECONDS CULPRIT ENDED-AT-MS).")
@@ -21,6 +23,7 @@ SECONDS CULPRIT ENDED-AT-MS).")
   (declare (indent 0))
   `(let ((zettel-workspace-stall--last nil)
          (zettel-workspace-stall--input nil)
+         (zettel-workspace-stall--input-pending nil)
          (zettel-workspace-stall-culprit--current nil)
          (zettel-workspace-stall-culprit--since 0.0)
          (zettel-workspace-stall-culprit--window nil)
@@ -233,6 +236,7 @@ run to name."
     ;; Arrange
     (zettel-workspace-stall-sample)
     (cl-letf (((symbol-function 'zettel-workspace--register-timer) (lambda (_key timer) timer))
+              ((symbol-function 'zettel-workspace--timer-armed-p) (lambda (key) (eq key :stall-sampler)))
               ((symbol-function 'run-at-time) #'ignore))
       ;; Act
       (zettel-workspace-stall-culprit-run
@@ -246,6 +250,35 @@ run to name."
     (pcase-let ((`(,_ ,seconds ,culprit ,_) (car zettel-workspace-test-stall--reported)))
       (should (< (abs (- seconds 0.65)) 1e-9))
       (should (equal culprit '(:source elisp-reload))))))
+
+;; A reload after the lid-closed quiet state paused the sampler measured from the
+;; run before the pause, and reported hours as one stall (2026-12-26).
+(ert-deftest zettel-workspace-test-stall-a-reload-that-arms-a-paused-sampler-starts-from-now ()
+  "Armed by a reload while it was not running, the sampler reports no pause."
+  (zettel-workspace-test-stall--with
+    ;; Arrange
+    (zettel-workspace-stall-sample)
+    (setq zettel-workspace-test--clock (+ zettel-workspace-test--clock 6547.0))
+    (cl-letf (((symbol-function 'zettel-workspace--register-timer) (lambda (_key timer) timer))
+              ((symbol-function 'zettel-workspace--timer-armed-p) #'ignore)
+              ((symbol-function 'run-at-time) #'ignore))
+      ;; Act
+      (zettel-workspace-stall-culprit-run '(elisp-reload) #'zettel-workspace--arm-stall-sampler))
+    (zettel-workspace-test-stall--run-after zettel-workspace-stall-interval)
+    (zettel-workspace-test-stall--run-after zettel-workspace-stall-interval)
+    ;; Assert
+    (should-not zettel-workspace-test-stall--reported)))
+
+(ert-deftest zettel-workspace-test-stall-loading-arms-the-sampler-unless-it-is-paused ()
+  "A load arms the sampler, and leaves one the quiet state paused as it is."
+  (pcase-dolist (`(,paused ,armed) '((nil 1) ((:stall-sampler) 0)))
+    ;; Arrange
+    (let ((zettel-workspace--quiet-paused-timer-keys paused) (arms 0))
+      (cl-letf (((symbol-function 'zettel-workspace--arm-stall-sampler) (lambda () (cl-incf arms))))
+        ;; Act
+        (zettel-workspace-stall--arm-on-load))
+      ;; Assert
+      (should (= arms armed)))))
 
 (ert-deftest zettel-workspace-test-stall-arming-registers-the-sampler-key-and-forgets-the-last-run ()
   "Arming goes through the timer registry under `:stall-sampler' and starts
@@ -345,6 +378,70 @@ found none."
     (zettel-workspace-test-stall--run-after 3600.0)
     ;; Assert
     (should (assq :input-wait zettel-workspace-test-stall--reported))))
+
+;;;; ---- What a long input wait was ----
+
+(defun zettel-workspace-test-stall--wait-reading (events)
+  "Run an input wait during which each of EVENTS is read, one a run.
+The run that begins it finds a key read long before."
+  (let ((last-input-event ?x) (num-nonmacro-input-events 7) (this-command 'ignore))
+    (zettel-workspace-stall-sample)
+    (zettel-workspace-test-stall--runs-with-input '(t))
+    (while events
+      (setq last-input-event (pop events)
+            num-nonmacro-input-events (1+ num-nonmacro-input-events))
+      (zettel-workspace-test-stall--runs-with-input (list (and events t))))))
+
+(defun zettel-workspace-test-stall--input-records ()
+  "Return the records of input waits, newest first."
+  (seq-filter (lambda (record) (string-prefix-p "elisp.stall.input-wait" record))
+              zettel-workspace-test-stall--records))
+
+(ert-deftest zettel-workspace-test-stall-a-long-input-wait-records-what-was-pending ()
+  "The record names the kinds read during the wait, and how many events were."
+  (zettel-workspace-test-stall--with
+    ;; Act
+    (zettel-workspace-test-stall--wait-reading '((xwidget-event) (mouse-movement) ?a))
+    ;; Assert
+    (should (equal (zettel-workspace-test-stall--input-records)
+                   '("elisp.stall.input-wait seconds=0.300 runs=3 read=xwidget-event,mouse-movement,key unread=none counted=3 command=ignore")))))
+
+(ert-deftest zettel-workspace-test-stall-a-wait-in-which-nothing-was-read-says-so ()
+  "Input that was pending and never read is told apart from typing."
+  (zettel-workspace-test-stall--with
+    ;; Arrange
+    (zettel-workspace-stall-sample)
+    ;; Act
+    (zettel-workspace-test-stall--runs-with-input '(t t t nil))
+    ;; Assert
+    (should (string-search " read=none unread=none counted=0 " (car (zettel-workspace-test-stall--input-records))))))
+
+(ert-deftest zettel-workspace-test-stall-an-input-wait-names-what-lisp-put-back ()
+  "Events Lisp left to be read are named by kind, unwrapped."
+  (zettel-workspace-test-stall--with
+    ;; Arrange
+    (zettel-workspace-stall-sample)
+    (let ((unread-command-events (list ?s '(t . ?q) '(no-record . (help-echo nil)))))
+      ;; Act
+      (zettel-workspace-test-stall--runs-with-input '(t t t nil)))
+    ;; Assert
+    (should (string-search " unread=key,key,help-echo " (car (zettel-workspace-test-stall--input-records))))))
+
+(ert-deftest zettel-workspace-test-stall-an-event-kind-never-says-which-key ()
+  "A key of any form is only `key'."
+  (dolist (event (list ?a 'return (aref (kbd "C-c") 0) (aref (kbd "M-x") 0) nil))
+    (should (equal (zettel-workspace-stall--event-kind event) "key"))))
+
+(ert-deftest zettel-workspace-test-stall-a-short-input-wait-is-reported-and-not-recorded ()
+  "A wait under the recorded length still counts, and writes no record."
+  (zettel-workspace-test-stall--with
+    ;; Arrange
+    (zettel-workspace-stall-sample)
+    ;; Act
+    (zettel-workspace-test-stall--runs-with-input '(t t nil))
+    ;; Assert
+    (should (eq (caar zettel-workspace-test-stall--reported) :input-wait))
+    (should-not (zettel-workspace-test-stall--input-records))))
 
 (ert-deftest zettel-workspace-test-stall-the-sampler-is-a-required-timer ()
   "The heartbeat assertion re-arms the sampler, through this file's arm function."

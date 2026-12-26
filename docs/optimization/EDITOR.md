@@ -10,8 +10,8 @@ from the editor's central log, 2026-12-15 to 2026-12-23, 4,545 stall records and
   piece. 44 reloads in 8 days held the editor 0.9 to 9.6 s each, 170 s together.
   `stall.el` arms its sampler again while it reloads, which forgets the stall.
   `elisp_reload` has the time; `editor_stall` did not. Since item 2 a reload that
-  stalls the editor is counted and named `elisp_reload`. Since item 1 one takes
-  about 20 ms, under the 0.05 s from which a stall is reported.
+  stalls the editor is counted and named `elisp_reload`. Live, one still held it
+  0.12 to 1.01 s after item 1: see "The reload, live".
 - **The stall sampler does not cost what it is charged.** Its records hold 366 s.
   After it closes the window it calls `input-pending-p`, which in the macOS port
   runs the Cocoa event loop (`ns_read_socket`, `[NSApp run]`). Native work that
@@ -45,7 +45,7 @@ from the editor's central log, 2026-12-15 to 2026-12-23, 4,545 stall records and
 
 | # | What | Measured | How |
 | --- | --- | --- | --- |
-| 1 | The elisp reload and the compile after it | 0.9 to 9.6 s a deploy, then 60 slices; 40% of a day's allocation | done 2026-12-23 (`precompiled-elisp-reload`): a child Emacs compiles what changed, the editor loads compiled code in one piece of 17 to 23 ms |
+| 1 | The elisp reload and the compile after it | 0.9 to 9.6 s a deploy, then 60 slices; 40% of a day's allocation | done 2026-12-23 (`precompiled-elisp-reload`): a child Emacs compiles what changed, the editor loads compiled code in one piece; and 2026-12-26 (`perf-emacs`), see "The reload, live" |
 | 2 | Stalls without a name | 1,280 s of 1,697 s, of which at least 284 s was the host asleep and no stall at all | done 2026-12-23 (`attribute-editor-stalls`), see below |
 | 3 | Roster and host pushes, and opening a tab from one | 77 s, 1.7 GB a day | done 2026-12-23 (`cheap-roster-pushes`), see below; a dial no longer holds the editor either |
 | 4 | Garbage collection | 55 to 208 ms each | less allocation (1, 3, 5) and a smaller heap; `collect-while-idle` takes a fifth to a tenth as many, and in pauses, see below |
@@ -53,6 +53,77 @@ from the editor's central log, 2026-12-15 to 2026-12-23, 4,545 stall records and
 | 6 | Startup's hooks and idle run | 0.6 to 1.8 s each | done 2026-12-24 (`first-hooks-in-pieces`): one function a turn, see below |
 | 7 | Redisplay and native work | not separated yet | after 2 names it |
 | 8 | Opening a workspace, from the key to its tab shown | not measured before | done 2026-12-24 (`workspace-open-latency`): a new latency, `workspace_open_shown`, and cheaper births and teardowns, see below |
+
+## Where it stands, 2026-12-26
+
+Read from the editor's log in the hours its display was on. "Before" is 2026-12-19
+10:23 to 2026-12-22 24:00 (20.3 hours), "after" is 2026-12-25 21:51 to 2026-12-26
+10:00 (2.2 hours, so its figures are rough).
+
+| | Before | After | Goal |
+| --- | --- | --- | --- |
+| Stalls an hour | 78 | 27 | 0.9 |
+| Seconds held an hour | 9.4 | 2.6 | none set |
+| Stalls over 0.1 s an hour | 14.7 | 9.1 | 0 |
+| Collections an hour | 316 | 34 | none set |
+| Stall time with no better name than `native` or `blocked` | 23% | 22% | 5% |
+| Input wait, p95 | 0.87 s | 0.69 to 0.78 s | 0.1 s |
+| An elisp reload | 0.9 to 9.6 s | 0.12 to 1.01 s, before the change below | 0.05 s |
+
+No goal is met yet.
+
+**How to read each gain live.** All of it is in the editor's central log, so
+`bin/logs.sh` answers it:
+
+- **The reload**: `elisp.elisp-build.reload-complete`. `held-ms` is the whole piece,
+  `loads-ms` the modules' part of it, and `slowest` names three modules. Compare
+  reloads with the display on: with it off, the same work took four times as long.
+- **False stalls**: no `editor_stall` longer than a few seconds may follow
+  `reload-complete` while the display is off.
+- **Input waits**: `elisp.stall.input-wait`, one record for each wait of 0.25 s or more.
+  `read=` counts the kinds of the events that ended it. `key` is typing. A wait of only
+  `mouse-movement`, `xwidget-event` or `focus-in` is not. `read=none` means nothing was
+  read, so something else than input was pending.
+- **Collections**: `elisp.alloc.minute` counts them, and `bin/logs.sh --stalls` names
+  the ones that were a stall.
+
+## The reload, live
+
+- **What was found.** A calm reload on 2026-12-26 at 09:50 held the editor 117 ms. In a
+  batch Emacs as full as the live one (180,000 symbols, 1,300 files), 40 to 50% of the
+  piece was three walks of every symbol in Lisp, and another 10% to 15% was three
+  variable watchers added again, each of which walks every symbol too.
+- **What changed.** The names are compared in C, once before the loads and once after. A
+  watcher that is there is not added again. The true names of the files are resolved
+  before the piece.
+- **Measured** in the same batch Emacs, at background priority:
+
+  | Part of the piece | Before | After |
+  | --- | --- | --- |
+  | Defaults and function kinds from before the loads | 47 to 60 ms | 13 ms |
+  | Evaluating all 97 modules | 35 to 50 ms | 20 ms |
+  | Functions no file defines | 19 ms | 15 ms |
+
+  The live 117 ms is expected to become about 50 ms. That is worked out, not measured.
+- **Every module is still evaluated, also those that did not change.** A module can be
+  left out with the same result only when its top level does nothing but define: 24 of
+  97, and they are the cheapest. 41 read or write another module's state as they load.
+  All 97 cost 5 ms to evaluate. The other 15 of the 20 are Emacs matching each file
+  against what waits for a file. So a skip would save 4 ms at most, and one wrong skip
+  leaves the editor on two builds.
+- **The piece is not cut into turns.** A timer, a process filter or a key between two of
+  them would run on half of each build.
+
+## A paused sampler, and a long input wait
+
+- The stall sampler is paused while the display is off. A reload armed it again with the
+  time of its last run, so the pause was reported as a stall: four records, 9,240 s
+  together. A paused sampler now stays paused through a reload, and starts from now.
+- The input wait counts everything Emacs has pending, not typing alone, and it is
+  charged from the first look that finds something to the look that finds nothing. The
+  waits went from 33 to about 125 an hour while the stalls fell, which typing does not
+  explain. `elisp.stall.input-wait` now says what was read during a long one, by kind
+  and count, and never which key. What the long ones are is the next question.
 
 ## Item 2: how a stall gets its name
 
@@ -227,6 +298,24 @@ back until the next command, while the pushes go on arriving.
 were allocated, and turns `gcmh-mode` off, since two policies cannot set one limit.
 `zettel-workspace-collect-manage` nil leaves it all to the user's configuration.
 Emacs may hold up to 64 MB more before it collects.
+
+### Can the user feel a collection in a pause?
+
+From 2026-12-25 21:51 to 2026-12-26 10:00, in 2.2 hours with the display on, 75
+collections held the editor 10.6 s. 36 of the 39 stalls that were one were our own, in
+a pause of 2 s.
+
+- **How long**: such a stall was 0.135 s at the median, 0.165 s at p90 and 0.18 s at
+  worst. It is counted as about 0.09 s, since the sampler's own 0.05 s comes off.
+- **Whether a key was pressed during one: the records cannot say.** None of the 36 has
+  a command in its window, but the sampler runs before the key is read, so a key
+  pressed during a collection would not show there either.
+- **How likely it is**: they take about 0.06% of the time. A key that falls into one
+  appears 0.07 s late on average and 0.18 s at worst. That can be noticed, once, by
+  someone who starts typing again at that moment.
+- **Recommendation: keep them, and keep counting them as stalls.** Without them the same
+  garbage is collected while the user types, at 64 MB, where the wait is certain to be
+  felt. `elisp.stall.input-wait` will show the ones that did meet a key.
 
 ## What the editor does when nothing happens, and what it logs
 

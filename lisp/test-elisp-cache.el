@@ -383,6 +383,15 @@ the macros refused."
     (should (equal (list zettel-workspace-test-ec--seen (symbol-file 'zettel-workspace-test-ec--probe 'defun))
                    '(("/m/lisp/probe.el" t) "/m/lisp/probe.el")))))
 
+(ert-deftest zettel-workspace-test-ec-apply-takes-the-name-resolved-beforehand ()
+  "The forms see the true name the caller gives; without one it is resolved."
+  (zettel-workspace-test-ec--with-applied "/m/lisp/probe.el"
+    (let ((forms '((push load-true-file-name zettel-workspace-test-ec--seen))))
+      (zettel-elisp-cache-apply "/m/lisp/probe.el" forms "/true/probe.el")
+      (zettel-elisp-cache-apply "/m/lisp/probe.el" forms)
+      (should (equal zettel-workspace-test-ec--seen
+                     (list (file-truename "/m/lisp/probe.el") "/true/probe.el"))))))
+
 (ert-deftest zettel-workspace-test-ec-apply-replaces-the-last-loads-definitions ()
   "A second apply leaves one `load-history' entry, of what it defined."
   (zettel-workspace-test-ec--with-applied "/m/lisp/probe.el"
