@@ -3,6 +3,7 @@ package sched
 import (
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -75,6 +76,8 @@ type Plan struct {
 	Chunks map[string][][]Item
 	// Makespan is the simulated wall time of this plan.
 	Makespan float64
+	// Simulated is how many cuts were simulated to choose this one.
+	Simulated int
 }
 
 // ChunkID is chunk i of a group.
@@ -124,9 +127,10 @@ func packSorted(sorted []Item, k int) [][]Item {
 //
 // Every splittable suite is cut to one common target chunk size: a chunk much
 // longer than its peers is the one the run waits on, and a chunk much shorter
-// pays its overhead for little work. The candidate sizes are every C/k a
-// suite could produce up to as many as run side by side, and each is simulated
-// with the runner's own policy.
+// pays its overhead for little work. The candidate sizes are the C/k a suite
+// could produce up to as many as run side by side, of many only those a
+// simulation tells apart (candidates), and each is simulated with the runner's
+// own policy.
 //
 // The winner is the plan with the LEAST TOTAL WORK among those whose makespan
 // is within MakespanSlack of the best. Pure makespan would buy a 1% faster run
@@ -150,6 +154,22 @@ func PlanRun(atomic []Unit, chunkables []Chunkable, capacity Capacity) (Plan, er
 			return Plan{}, fmt.Errorf("sched: splittable group %q's chunks need %d core slots but this host has only %d", c.Group, w, int(capacity.Size))
 		}
 	}
+	prepared := prepare(chunkables)
+	cuts := candidates(atomic, prepared, capacity)
+	best, err := choose(atomic, prepared, cuts, capacity)
+	if err != nil {
+		return Plan{}, err
+	}
+	winner, err := build(atomic, prepared, best.counts)
+	if err != nil {
+		return Plan{}, err
+	}
+	winner.Makespan, winner.Simulated = best.makespan, len(cuts)
+	return winner, nil
+}
+
+// prepare is the groups with their items in the order packSorted takes them.
+func prepare(chunkables []Chunkable) []Chunkable {
 	prepared := append([]Chunkable(nil), chunkables...)
 	for i := range prepared {
 		prepared[i].Items = append([]Item(nil), prepared[i].Items...)
@@ -160,29 +180,29 @@ func PlanRun(atomic []Unit, chunkables []Chunkable, capacity Capacity) (Plan, er
 			return prepared[i].Items[a].Name < prepared[i].Items[b].Name
 		})
 	}
-	type scored struct {
-		counts   []int
-		makespan float64
-		work     float64
-		units    int
-	}
+	return prepared
+}
+
+// scored is what one choice of chunk counts comes to.
+type scored struct {
+	counts   []int
+	makespan float64
+	work     float64
+	units    int
+}
+
+// choose simulates every one of CUTS and answers the winner (PlanRun).
+func choose(atomic []Unit, prepared []Chunkable, cuts [][]int, capacity Capacity) (scored, error) {
 	var all []scored
 	bestMakespan := math.Inf(1)
-	seen := map[string]bool{}
-	for _, size := range candidateSizes(prepared, capacity) {
-		counts := chunkCounts(prepared, size, capacity)
-		key := fmt.Sprint(counts)
-		if seen[key] {
-			continue
-		}
-		seen[key] = true
+	for _, counts := range cuts {
 		p, err := build(atomic, prepared, counts)
 		if err != nil {
-			return Plan{}, err
+			return scored{}, err
 		}
 		p.Makespan, err = Simulate(p.Units, capacity)
 		if err != nil {
-			return Plan{}, err
+			return scored{}, err
 		}
 		work := 0.0
 		for _, u := range p.Units {
@@ -216,17 +236,21 @@ func PlanRun(atomic []Unit, chunkables []Chunkable, capacity Capacity) (Plan, er
 			best = s
 		}
 	}
-	winner, err := build(atomic, prepared, best.counts)
-	if err != nil {
-		return Plan{}, err
-	}
-	winner.Makespan = best.makespan
-	return winner, nil
+	return *best, nil
 }
 
 // MakespanSlack is how much slower than the fastest simulated plan a plan may
 // be and still win on doing less total work.
 const MakespanSlack = 0.02
+
+// mostSimulated is the most cuts a plan simulates. One of a large merge gate
+// takes one or two milliseconds (2026-12-26).
+const mostSimulated = 200
+
+// firstStep is the smallest step sizes are thinned by (thinned). It starts far
+// below MakespanSlack because a plan just past the slack loses to one of more
+// chunks, and doubles until few enough cuts are left.
+const firstStep = MakespanSlack / 64
 
 // load is the group's whole work as chunks spend it, which a chunk count
 // divides: its items' sum over how many of them a chunk overlaps.
@@ -236,6 +260,125 @@ func (c Chunkable) load() float64 {
 		sum += it.Est
 	}
 	return sum / float64(max(c.Overlap, 1))
+}
+
+// candidates is the chunk counts PlanRun simulates a run of, one for each group:
+// what each candidate size cuts, each different cut once. Of more than
+// mostSimulated, it is what the sizes thinned by the smallest step that leaves so
+// few do.
+//
+// EVERY GO PACKAGE IS A GROUP, and each offers as many sizes as its chunks fit
+// side by side, 48 on 12 cores. The 457 groups of one merge gate gave thousands
+// of sizes, a whole run was simulated for each, and that gate waited 32s for its
+// plan (2026-12-26).
+//
+// A FEW GROUPS ARE NOT THINNED. A slightly larger size can cut one group into a
+// chunk fewer, and among a few groups no other size may give the cut that was
+// dropped: of two groups on five cores, one such run took 25s for 20.
+func candidates(atomic []Unit, chunkables []Chunkable, capacity Capacity) [][]int {
+	sizes := candidateSizes(chunkables, capacity)
+	if every, all := cutsOf(sizes, chunkables, capacity, mostSimulated); all {
+		return every
+	}
+	finest := 0.0
+	if !groupsWaitOnGroups(atomic, chunkables) {
+		finest = MakespanSlack * leastMakespan(atomic, chunkables, capacity)
+	}
+	for step := firstStep; ; step *= 2 {
+		if cuts, all := cutsOf(thinned(sizes, step, finest), chunkables, capacity, mostSimulated); all {
+			return cuts
+		}
+	}
+}
+
+// cutsOf is the chunk counts each of SIZES gives, each different one once, and
+// whether that is all of them: it stops past MOST.
+func cutsOf(sizes []float64, chunkables []Chunkable, capacity Capacity, most int) (cuts [][]int, all bool) {
+	seen := map[string]bool{}
+	for _, size := range sizes {
+		counts := chunkCounts(chunkables, size, capacity)
+		key := fmt.Sprint(counts)
+		if seen[key] {
+			continue
+		}
+		if len(cuts) == most {
+			return cuts, false
+		}
+		seen[key] = true
+		cuts = append(cuts, counts)
+	}
+	return cuts, true
+}
+
+// groupsWaitOnGroups is whether any group waits on another, itself or through
+// atomic units.
+func groupsWaitOnGroups(atomic []Unit, chunkables []Chunkable) bool {
+	deps, groups := map[string][]string{}, map[string]bool{}
+	for _, u := range atomic {
+		deps[u.ID] = u.Deps
+	}
+	var waitedOn []string
+	for _, c := range chunkables {
+		groups[c.Group] = true
+		waitedOn = append(waitedOn, c.Deps...)
+	}
+	seen := map[string]bool{}
+	for len(waitedOn) > 0 {
+		id := waitedOn[len(waitedOn)-1]
+		waitedOn = waitedOn[:len(waitedOn)-1]
+		if groups[id] {
+			return true
+		}
+		if !seen[id] {
+			seen[id] = true
+			waitedOn = append(waitedOn, deps[id]...)
+		}
+	}
+	return false
+}
+
+// leastMakespan is a time no plan of the run is shorter than: all of its work,
+// each group in one chunk, spread evenly over the whole capacity. A unit wider
+// than the capacity runs alone, so it takes no more than all of it.
+func leastMakespan(atomic []Unit, chunkables []Chunkable, capacity Capacity) float64 {
+	work := 0.0
+	add := func(u Unit) { work += u.Est * min(capacity.Cost(u), capacity.Size) }
+	for _, u := range atomic {
+		add(capacity.Unit(u))
+	}
+	for _, c := range chunkables {
+		u := c.chunk()
+		u.Est = c.Overhead + c.load()
+		add(u)
+	}
+	return work / capacity.Size
+}
+
+// thinned is the sorted SIZES without those whose simulation would say next to
+// nothing a kept one's does not:
+//
+//   - A size with a kept one at most STEP of it above it. THE LARGER IS KEPT, so
+//     what stands for a dropped size never has more chunks, and the group whose
+//     own split gave the dropped size is cut into as many at the kept one (up to
+//     1/STEP of them).
+//   - A size below FINEST, MakespanSlack of the least the run can take, but for
+//     the largest of those. Cutting finer evens out how the run ends, by about
+//     one chunk's length, and a chunk that short is within the slack already.
+//     That is once for each group that waits on another, so candidates sets no
+//     finest size where any does.
+func thinned(sizes []float64, step, finest float64) []float64 {
+	var kept []float64
+	for i := len(sizes) - 1; i >= 0; i-- {
+		n := len(kept)
+		if n > 0 && kept[n-1] < finest {
+			break
+		}
+		if last := i == 0 || sizes[i] < finest; last || n == 0 || sizes[i]*(1+step) < kept[n-1] {
+			kept = append(kept, sizes[i])
+		}
+	}
+	slices.Reverse(kept)
+	return kept
 }
 
 // candidateSizes is every chunk size some suite's own split could use on

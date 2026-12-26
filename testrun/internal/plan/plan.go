@@ -199,6 +199,8 @@ type Planned struct {
 	Makespan float64
 	// Chunks is each splittable group's chunk count.
 	Chunks map[string]int
+	// Simulated is how many ways to cut the groups were simulated to choose it.
+	Simulated int
 }
 
 // Build estimates every unit, chooses the chunking for capacity, and returns the
@@ -297,7 +299,7 @@ func Build(est Estimates, all []suites.Units, capacity sched.Capacity, remeasure
 	if err != nil {
 		return Planned{}, err
 	}
-	out := Planned{Makespan: p.Makespan, Chunks: map[string]int{}}
+	out := Planned{Makespan: p.Makespan, Simulated: p.Simulated, Chunks: map[string]int{}}
 	for group, chunks := range p.Chunks {
 		out.Chunks[group] = len(chunks)
 	}
