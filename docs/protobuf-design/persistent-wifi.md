@@ -522,7 +522,7 @@ quiet state, not the switch.
     display sleep on entry, before the display wake on leave), and the
     controller tests pin the order against the fake runner's and freezer's
     calls.
-  - ONE VALIDATOR: `persistentwifi.ValidateUpdate` is the only constructor of
+  - ONE VALIDATOR: `wifiapi.ValidateUpdate` is the only constructor of
     `ValidUpdate`, which `Controller.Update` takes, and both the daemon's
     topbar handler and `wifirpc.Server.UpdateMode` validate through it.
   - THE SERVICE PROTECTS EVERY CONNECTED DAEMON'S PROCESS TREE from its

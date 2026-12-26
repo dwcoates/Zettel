@@ -6,9 +6,9 @@ import (
 
 // redriveKey marks a context whose submission RE-DRIVES an earlier attempt.
 //
-// THE MARKS LIVE HERE, in the lowest package that reads one, and nowhere else,
-// so the handler and the queue read one mark rather than two that could
-// disagree.
+// THE MARKS LIVE HERE and nowhere else, in the contract of both packages that
+// read them, so the handler and the queue read one mark rather than two that
+// could disagree.
 type redriveKey struct{}
 
 // heldRedriveKey marks a context whose submission is a held prompt's re-drive.

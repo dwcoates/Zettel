@@ -931,14 +931,15 @@ so it steers no later return to Emacs.
 - THE SERVICE KEEPS THE ISOLATION CONTRACT: `persistentwifi.v1` holds both
   directions in its own messages (`UpdatePersistentWifiMode*`, `PersistentWifi*`,
   respelled one to one) and imports no core proto package, so the Go closure of
-  `cmd/zettel-wifi` reaches none. The daemon translates `zettel.v1` to and
-  from them in `internal/wifitranslate` (a unit test per translation, and a
+  `cmd/zettel-wifi` reaches none. The daemon translates `zettel.v1` to them in
+  `internal/networkapi` (`RequestToService`) and from them in
+  `internal/wifitranslate` (a unit test per translation, and a
   descriptor test that both packages keep one shape); `wifirpc` and
   `persistentwifi` speak only `persistentwifi.v1`.
   `TestNoServiceImportsACoreProtoPackage` (`reposcans/daemonrules`) refuses a core
   proto package in the closure of every command under `cmd` but `zettel`.
 - THE DAEMON KEEPS THE API SURFACE AND ITS OWN REACTION. `UpdatePersistentWifiMode`
-  is validated by `persistentwifi.ValidateUpdate` (the one validator, whose
+  is validated by `wifiapi.ValidateUpdate` (the one validator, whose
   `ValidUpdate` is the only request `persistentwifi.Controller.Update` takes) and
   passed through `wifitranslate.Client.Update`; the standing the topbar and the Emacs
   streams show is the one `wifirpc.Client` follows (`persistentwifi.v1.WatchStanding`)

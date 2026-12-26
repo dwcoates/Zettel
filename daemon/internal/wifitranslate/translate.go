@@ -3,8 +3,9 @@
 // persistent-wifi service's own spelling of the same facts.
 //
 // The service imports no core proto package, so a change to zettel.v1
-// never rebuilds, retests or redeploys it. The translation lives here, on the
-// daemon's side of the wire, and is one to one: every message and every oneof
+// never rebuilds, retests or redeploys it. The translation is on the daemon's side
+// of the wire, a mode change's request in internal/networkapi (RequestToService) and
+// everything else here, and is one to one: every message and every oneof
 // arm of one package has exactly one counterpart in the other. A message or
 // arm that has no counterpart (a service newer than this daemon, or the
 // reverse) is an error naming it, never a guess.
