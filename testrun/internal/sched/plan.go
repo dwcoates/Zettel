@@ -89,6 +89,12 @@ func Pack(items []Item, k int) [][]Item {
 	if k < 1 {
 		panic(fmt.Sprintf("sched: Pack into %d chunks", k))
 	}
+	return packSorted(longestFirst(items), k)
+}
+
+// longestFirst is a copy of items in the order packSorted takes them: longest
+// first, ties by name.
+func longestFirst(items []Item) []Item {
 	sorted := append([]Item(nil), items...)
 	sort.SliceStable(sorted, func(i, j int) bool {
 		if sorted[i].Est != sorted[j].Est {
@@ -96,7 +102,7 @@ func Pack(items []Item, k int) [][]Item {
 		}
 		return sorted[i].Name < sorted[j].Name
 	})
-	return packSorted(sorted, k)
+	return sorted
 }
 
 // packSorted is Pack after its invariant-preserving sort. Of chunks equally
@@ -171,13 +177,7 @@ func PlanRun(atomic []Unit, chunkables []Chunkable, capacity Capacity) (Plan, er
 func prepare(chunkables []Chunkable) []Chunkable {
 	prepared := append([]Chunkable(nil), chunkables...)
 	for i := range prepared {
-		prepared[i].Items = append([]Item(nil), prepared[i].Items...)
-		sort.SliceStable(prepared[i].Items, func(a, b int) bool {
-			if prepared[i].Items[a].Est != prepared[i].Items[b].Est {
-				return prepared[i].Items[a].Est > prepared[i].Items[b].Est
-			}
-			return prepared[i].Items[a].Name < prepared[i].Items[b].Name
-		})
+		prepared[i].Items = longestFirst(prepared[i].Items)
 	}
 	return prepared
 }

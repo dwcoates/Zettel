@@ -68,6 +68,34 @@ func TestPack(t *testing.T) {
 	}
 }
 
+func TestPackAndPrepareOrderItemsLongestFirst(t *testing.T) {
+	// Arrange
+	items := []Item{{"b", 1}, {"c", 3}, {"a", 1}}
+	want := []Item{{"c", 3}, {"a", 1}, {"b", 1}}
+	tests := []struct {
+		name  string
+		order func() []Item
+	}{
+		{"longestFirst", func() []Item { return longestFirst(items) }},
+		{"Pack", func() []Item { return Pack(items, 1)[0] }},
+		{"prepare", func() []Item { return prepare([]Chunkable{{Items: items}})[0].Items }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			got := tt.order()
+
+			// Assert
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("order = %v, want %v", got, want)
+			}
+			if items[0].Name != "b" {
+				t.Fatalf("the caller's items are reordered: %v", items)
+			}
+		})
+	}
+}
+
 func TestPackIntoZeroChunksPanics(t *testing.T) {
 	defer func() {
 		// Assert
