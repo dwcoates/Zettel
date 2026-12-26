@@ -436,10 +436,14 @@ in the commit's message) never resolves it by hand. It merges the commit before
 it, which has only the branch's real conflicts, runs the program on its own tree,
 commits what that wrote, and then takes the program's commit with `git merge -s
 ours`, which records it as merged and changes nothing. The branch's own new code
-is moved with the rest. The commands are in
-`docs/optimization/decomposition/PLAN.md`, section 4. In a rebase that stops at
-such a commit, `git reset --hard HEAD` drops the conflict, and the program's run,
-committed, stands in its place.
+is moved with the rest. Last, it merges the main branch and commits its work again
+on that tip (`git reset --soft`), since the merge queue's rebase drops merges and
+would replay the branch's older commits into the same conflict. The commands are in
+`docs/optimization/decomposition/PLAN.md`, section 4.
+
+A branch that itself carries a program's commit, and whose rebase stops there, drops
+the conflict with `git reset --hard HEAD`, runs the program again, and commits that
+in its place.
 
 A consumer of a large component declares the narrow interface it needs, in its
 own package, rather than taking the component's whole one: an interface shared

@@ -150,13 +150,13 @@ reruns `internal/merge`, which is steps b and c. Two ties were left, because
 cutting them saves almost nothing:
 
 - `internal/rollout` and `internal/rostermirror` import `internal/resolve/ladder`:
-  0.3 CPU-seconds a commit. It imports `internal/wsm`, for a row type, and the
-  protos alone, so no other view comes in through it.
+  0.3 CPU-seconds a commit. It imports `internal/state/promptstate`, for a row
+  type, and the protos alone, so no other view comes in through it.
 - `internal/drain`'s own tests import `internal/resolve/sidebar` for the rule that
   folds the tab bar: 0.4 CPU-seconds a commit.
 
 **Step b is done (2026-12-26).** A program repointed the 77 packages that imported
-the store, 949 files. Both layouts replayed over the same 419 commits, one after
+the store, about 950 files. Both layouts replayed over the same 419 commits, one after
 the other (`blast_radius.py --window 1d --costliest 6`):
 
 | | Before | After |
@@ -169,9 +169,11 @@ the other (`blast_radius.py --window 1d --costliest 6`):
 
 The median and the CPU did not move, and were not expected to: what still imports
 the store names `wsm.DB` or opens it in a test, and the costliest packages are
-among them. That is step c. Three packages are tied by less: `internal/deploy` by
-`LayoutVersion`, which is read off the list of layout steps, `internal/resolve/feed`
-by the reading of a stored feed row, and `internal/wsrecord` by a test's option.
+among them. That is step c. Five packages are tied by less: `internal/deploy` and
+`integration` by `LayoutVersion`, which is read off the list of layout steps,
+`integration/harness` by that and the names of two test variables,
+`internal/resolve/feed` by the reading of a stored feed row, and
+`internal/wsrecord` by a test's option.
 
 What moved first is in `state-rows-2.tsv`: the plain values that alone still tied a
 package to the store. Those about the database's file are in
@@ -251,7 +253,10 @@ and takes nothing from it, as the program has just made the same one. It holds f
 a branch that has merged a later `master` too.
 
 The repoint is two such commits, the move of `state-rows-2.tsv` and the repoint
-itself, made one after the other. With `S` the repoint's commit (`git log
+itself, made one after the other. A branch that lacks an earlier commit of the
+program's crosses that one first, oldest first: the state split as above, then
+`merge-contracts.tsv` and the repoint after it, whose messages hold their commands.
+With `S` the repoint's commit (`git log
 --grep='every package names the state database' --format=%h -1 master`), first the
 branch's real conflicts:
 
@@ -265,6 +270,14 @@ repointed too:
 
 ```bash
 (cd daemon/reposcans && go run ./movedecls -module .. -spec ../../docs/optimization/decomposition/state-rows-2.tsv -moves ../../docs/optimization/decomposition/moves.tsv) && git add -A && git commit -m "the last plain values leave the store, made on this branch" && (cd daemon/reposcans && go run ./movedecls -module .. -repoint internal/wsm -in "$(cd .. && go list -e -tags integration -f '{{range .Imports}}{{println $.ImportPath .}}{{end}}{{range .TestImports}}{{println $.ImportPath .}}{{end}}{{range .XTestImports}}{{println $.ImportPath .}}{{end}}' ./... | sed -n 's|^zettel/daemon/\(.*\) zettel/daemon/internal/wsm$|\1|p' | grep -vx internal/wsm | sort -u | paste -sd, -)") && git add -A && git commit -m "the repoint, made on this branch" && git merge -s ours -m "on the repoint" S
+```
+
+Last, the branch goes on `master` as commits in the new names alone. The merge
+queue rebases a branch that is behind `master`, and a rebase drops the merges and
+replays the older commits, whose old names then conflict with `S` again:
+
+```bash
+git merge --no-edit master && git reset --soft master && git commit
 ```
 
 When the program refuses a move because the branch itself changed what moves, it
