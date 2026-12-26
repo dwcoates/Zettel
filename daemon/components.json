@@ -462,6 +462,10 @@
     ],
     "internal/turnpath/turnpathtest": [],
     "internal/watcherstore/watcherstoretest": [],
+    "internal/workspace": [
+      "cmd/zettel",
+      "integration/harness"
+    ],
     "internal/wsm": [
       "cmd/zettel",
       "cmd/zettel-wsm-probe",

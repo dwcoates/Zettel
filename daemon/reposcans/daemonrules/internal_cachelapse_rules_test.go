@@ -187,10 +187,10 @@ func TestTheKeepaliveScheduleNeverReadsTheFolds(t *testing.T) {
 func TestShimCallFailureTriageHasOneHome(t *testing.T) {
 	sourcescan.InPackage(t, internalCachelapseDir)
 	// Act
-	sites := sourcescan.Sites(t, internalCachelapseDir, "shimclient.ErrShimDied")
+	sites := sourcescan.Sites(t, internalCachelapseDir, "shimapi.ErrShimDied")
 
 	// Assert
 	if len(sites) != 1 || sites[0] != "keeper.go" {
-		t.Fatalf("shimclient.ErrShimDied is triaged at %v, want only shimCallFailed in keeper.go", sites)
+		t.Fatalf("shimapi.ErrShimDied is triaged at %v, want only shimCallFailed in keeper.go", sites)
 	}
 }
