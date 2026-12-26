@@ -82,6 +82,38 @@ import (
 type drainingConversation struct {
 	key        string
 	scansAtEnd uint64
+	// drained is, by path, where each of its files stood when it was dropped as
+	// drained. A FILE THAT HAS DRAINED IS NOT ADMITTED AGAIN while it owes
+	// nothing more: the conversation can stay draining for as long as one
+	// transcript is within its silence window, and every admission in between
+	// watched, asked the store about, read and dropped every finished spool
+	// again (2026-12-24: 260 files, 95,603 admissions in half an hour). It is
+	// part of this entry so that it ends with the draining: a conversation
+	// that becomes active again is read again whole.
+	drained map[string]drainedFile
+}
+
+// drainedFile is the file a watcher had read to its end when it was dropped.
+type drainedFile struct {
+	fileID string
+	offset int64
+}
+
+func newDrainingConversation(key string, scansAtEnd uint64) drainingConversation {
+	return drainingConversation{key: key, scansAtEnd: scansAtEnd, drained: map[string]drainedFile{}}
+}
+
+// owes reports whether the file at path holds anything past where it was
+// dropped: bytes beyond that offset, or another file under the name. A file
+// that cannot be examined owes, so watchTargets meets the failure and states
+// it, or forgets a file that is gone.
+func (f drainedFile) owes(path string) bool {
+	identity, err := tail.Identity(path)
+	if err != nil || identity != f.fileID {
+		return true
+	}
+	info, err := os.Stat(path)
+	return err != nil || info.Size() > f.offset
 }
 
 // liveProbe answers, for each workspace lock path, whether a live shim holds
@@ -113,13 +145,18 @@ func (s *sidecar) conversationOf(target discover.Target) (string, bool) {
 
 // admits reports whether a discovered target may be watched: its conversation
 // is active or draining, or it names no conversation yet and is left to the
-// hold.
+// hold. A draining conversation's file that has already drained is admitted
+// only if it owes something again.
 func (s *sidecar) admits(target discover.Target) bool {
 	original, known := s.conversationOf(target)
 	if !known {
 		return true
 	}
-	return s.member(original)
+	if !s.member(original) {
+		return false
+	}
+	file, drained := s.draining[original].drained[target.Path]
+	return !drained || file.owes(target.Path)
 }
 
 // member reports whether a conversation's files are watched.
@@ -174,7 +211,7 @@ func (s *sidecar) applyActive(now time.Time, recordsMoved bool) {
 	for original, key := range s.active {
 		if _, still := next[original]; !still {
 			ended++
-			s.draining[original] = drainingConversation{key: key, scansAtEnd: s.fullScans}
+			s.draining[original] = newDrainingConversation(key, s.fullScans)
 		}
 	}
 	for original := range next {
@@ -305,6 +342,9 @@ func (s *sidecar) dropDrained(now time.Time) int {
 			continue
 		}
 		s.drop(path, w)
+		if ended, draining := s.draining[original]; draining {
+			ended.drained[path] = drainedFile{fileID: w.tailer.FileID(), offset: w.tailer.Offset()}
+		}
 		dropped++
 	}
 	for original, ended := range s.draining {

@@ -268,8 +268,9 @@ type ForwardRecord struct {
 // failure record per destination without knowing how daemon.addr is resolved.
 type Forwarder interface {
 	Forward(ForwardRecord) (daemonAddress string, err error)
-	// Ready reports whether the daemon has PUBLISHED a live address and is
-	// accepting connections. It is what separates a daemon that is still
+	// Ready reports whether the daemon has PUBLISHED a live address and has
+	// been seen accepting connections there. It is asked before every record,
+	// so an implementation dials only a daemon it has not yet seen accept. It is what separates a daemon that is still
 	// booting — address absent or its listener not yet answering — from one
 	// that was serving and then went unreachable. The address is the probed
 	// destination, returned even when it is not yet live so the logger can key

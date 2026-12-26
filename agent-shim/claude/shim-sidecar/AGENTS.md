@@ -410,6 +410,8 @@ session id per line. Write it under a `.tmp` name and rename it into place.
 - Each named conversation that is not already active is entered as DRAINING.
   Its dormant files are admitted, read from the store's cursor, and dropped
   back to dormant by the ordinary drain bounds. There is no second read path.
+  One that is draining already is entered afresh, so its drained files are
+  read again too.
 - An applied request is removed. A request that cannot be read or parsed is
   renamed `.rejected` and recorded once at ERROR.
 
@@ -638,6 +640,10 @@ lands in another run's card.
   path as residue — large growing test logs costing a read and a cursor write
   per poll for rows nobody stored. A spool ALREADY on disk when the reader first
   scanned is startup backlog and is summarized instead (see "Startup catch-up").
+- A DRAINED FILE IS NOT ADMITTED AGAIN while its ended workspace is still
+  draining, unless it owes something (bytes past where it was dropped, or
+  another file under its name), so a finished spool is claimed and read once
+  (`active.go`, `drainedFile`).
 - A CLAIM IS STATED: `spool-claim` (INFO, path, task, activity) names the kind
   the spool is read as. A refusal (two claims, a path mismatch) is stated at
   ERROR once per path and verbose on every later rescan.
@@ -1171,6 +1177,11 @@ harness grants any level a test asks for the full window.
   ref read from `WatchWorkspaceRoster`. The daemon address is re-read from
   `<state-dir>/daemon.addr` for every record so handover changes the destination
   without a sidecar restart.
+- A DAEMON IS PROBED ONLY UNTIL IT IS FIRST SEEN ACCEPTING, by a probe or by a
+  delivered forward. `Client.Ready` dials without sending a request, which costs
+  the daemon an accept and a `daemon.server.conn_requestless` record, so it
+  never dials for each record. A daemon is its address AND its pid: a successor
+  at the same address is probed for itself.
 - A DIRECTORY'S WORKSPACE REF IS ONLY EVER USED WHILE THE ROSTER STILL HOLDS IT.
   Nothing pushes a roster change into `internal/daemonclient`, and the roster
   moves under it: a workspace is forgotten and the SAME directory is registered
