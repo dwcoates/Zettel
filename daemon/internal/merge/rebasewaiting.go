@@ -303,6 +303,10 @@ const (
 	// on and kept, and the branch then rebases onto the new tip from its
 	// resolved commits.
 	continueThenRebase
+	// checkFinished: no rebase stands, but the merge's own repair worked on
+	// one and finished it, with no run there to read what it left; it is
+	// checked as a finished one is.
+	checkFinished
 	// abortCutLeftover: no repair of the merge's own worked on the rebase,
 	// so a cut run left it standing; it is aborted.
 	abortCutLeftover
@@ -317,6 +321,8 @@ func (v standingVerdict) String() string {
 		return "continue_resolved"
 	case continueThenRebase:
 		return "continue_then_rebase"
+	case checkFinished:
+		return "check_finished"
 	case abortCutLeftover:
 		return "abort_cut_leftover"
 	}
@@ -326,7 +332,8 @@ func (v standingVerdict) String() string {
 // decideStandingRebase decides what a run about to rebase onto TIP does with
 // the rebase in its worktree: STANDING is whether one stands, and RESOLVED the
 // rebase the merge's own conflict repair worked on, as its queue entry
-// records it (wsm.ResolvedRebase), nil when it records none.
+// records it (wsm.ResolvedRebase), nil when it records none. FINISHED is
+// whether the branch left the head that rebase began at for its tip.
 //
 // "RESOLVED BY THIS MERGE'S REPAIR" IS A RECORDED FACT, never read off the
 // worktree (2026-11-20: sidebar-roster-streams' resolved rebase was taken for
@@ -335,8 +342,10 @@ func (v standingVerdict) String() string {
 // target only adds the rebase onto its new tip after it (2026-11-20:
 // gh-workflow-run-subscribe's resolution was aborted at every landing); any
 // other standing rebase is a cut run's, and aborted.
-func decideStandingRebase(standing bool, resolved *wsm.ResolvedRebase, tip string) standingVerdict {
+func decideStandingRebase(standing, finished bool, resolved *wsm.ResolvedRebase, tip string) standingVerdict {
 	switch {
+	case !standing && resolved != nil && finished:
+		return checkFinished
 	case !standing:
 		return noRebaseStanding
 	case resolved == nil:
@@ -367,9 +376,15 @@ func (r *run) settleStandingRebase(ctx context.Context, tip string) (*wsm.Resolv
 		return nil, fmt.Errorf("merge: reading whether the merge's own repair resolved the rebase in %s: %w", dir, err)
 	}
 	resolved := entry.Resolved
-	verdict := decideStandingRebase(standing, resolved, tip)
+	finished := false
+	if resolved != nil && !standing {
+		if finished, err = r.finishedRebase(ctx, *resolved); err != nil {
+			return nil, err
+		}
+	}
+	verdict := decideStandingRebase(standing, finished, resolved, tip)
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "lease": string(r.lease.ID), "worktree": dir, "tip": tip,
-		"standing": standing, "verdict": verdict.String()}
+		"standing": standing, "finished": finished, "verdict": verdict.String()}
 	if resolved != nil {
 		fields["resolved_tip"], fields["resolved_branch_head"], fields["resolved_turn"] = resolved.Tip, resolved.BranchHead, string(resolved.Turn)
 	}
@@ -380,6 +395,9 @@ func (r *run) settleStandingRebase(ctx context.Context, tip string) (*wsm.Resolv
 		return resolved, nil
 	case continueThenRebase:
 		log.Info(op, "the target moved since the merge's own conflict repair worked on the rebase standing; it is continued and kept, never aborted, and the branch then rebases onto the new tip", fields)
+		return resolved, nil
+	case checkFinished:
+		log.Info(op, "the merge's own conflict repair finished its rebase with no run there to read it; what it left is checked before the branch is rebased on", fields)
 		return resolved, nil
 	case abortCutLeftover:
 		if err := r.git.AbortRebase(ctx, dir); err != nil {
@@ -394,6 +412,24 @@ func (r *run) settleStandingRebase(ctx context.Context, tip string) (*wsm.Resolv
 		}
 	}
 	return nil, nil
+}
+
+// finishedRebase reports whether the branch stands on RESOLVED's tip, having
+// left the head that rebase began at.
+func (r *run) finishedRebase(ctx context.Context, resolved wsm.ResolvedRebase) (bool, error) {
+	dir, branch := r.subject.dir, r.subject.branch
+	head, err := r.git.ResolveRef(ctx, dir, branch)
+	if err != nil {
+		return false, fmt.Errorf("merge: resolving %s to tell whether its conflict repair finished its rebase: %w", branch, err)
+	}
+	if head == resolved.BranchHead {
+		return false, nil
+	}
+	onTip, err := r.git.IsAncestor(ctx, dir, resolved.Tip, branch)
+	if err != nil {
+		return false, fmt.Errorf("merge: asking whether %s stands on %s, the tip its conflict repair rebased it onto: %w", branch, short(resolved.Tip), err)
+	}
+	return onTip, nil
 }
 
 // registerBackground registers a waiting member's rebase by its workspace,

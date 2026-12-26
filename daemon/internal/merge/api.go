@@ -55,7 +55,8 @@ type MergeFacts = footer.MergeFacts
 // time. A missing brief is LOUD: the round refuses rather than sending an
 // empty prompt.
 const (
-	// BriefConflictResolve is the conflict-resolution agent's brief.
+	// BriefConflictResolve is the brief of the session that finishes a rebase
+	// that met a conflict.
 	BriefConflictResolve = "merge-conflict-resolve"
 	// BriefTestFailureResolve is the test-failure-resolution agent's brief.
 	BriefTestFailureResolve = "merge-test-failure-resolve"

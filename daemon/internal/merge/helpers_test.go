@@ -3114,6 +3114,25 @@ type fakeGit struct {
 	// ended under, read once a hold on it released: nil when the run's
 	// cancellation never reached the command in flight.
 	startRebaseEndedCut error
+	// handed is a rebase that met a conflict, standing until the session it is
+	// handed to finishes it, and justHanded that the next read of it is the
+	// hand-over's own, before any turn. A turn finishes the rebase unless
+	// conflicted says what it left conflicted, or notContinued counts it: a
+	// turn that left the rebase standing with nothing conflicted.
+	handed, justHanded bool
+	notContinued       int
+	// finishedOnto is the tip a session finished the rebase onto, and
+	// abandoned makes every session abort the rebase instead. losesCommits
+	// are the subjects the finished rebase lacks.
+	onto, finishedOnto string
+	abandoned          bool
+	losesCommits       map[string]bool
+	// handOverErr, pendingErr and followErr fail HandOverRebase,
+	// RebasePending and FollowRebase; rebaseMoves is what FollowRebase answers, and
+	// movePending how many commits are pending at a move.
+	handOverErr, pendingErr, followErr error
+	rebaseMoves                        chan error
+	movePending                        chan int
 	// replayRefused is why ReplayCommits leaves the rebase to StartRebase, and
 	// empty when it works it out, which replaysTogether scripts. It stands at
 	// ReplayConflict until then: most tests of the rebase are about the one in
@@ -3349,6 +3368,9 @@ func (g *fakeGit) IsAncestor(_ context.Context, dir, ancestor, descendant string
 	if err := g.ancestryErrs[ancestor+">"+descendant]; err != nil {
 		return false, err
 	}
+	if descendant == "feature" && g.finishedOnto != "" && (ancestor == g.finishedOnto || g.finishedOnto == anyTip) {
+		return true, nil
+	}
 	return g.ancestry[ancestor+">"+descendant], nil
 }
 
@@ -3530,10 +3552,14 @@ func (g *fakeGit) CommitsBetween(_ context.Context, _, _, tip string) ([]gitclie
 	if tip == "HEAD" {
 		return g.onTip, nil
 	}
-	if g.between == nil {
-		return []gitclient.Commit{{SHA: "c0ffee0000001", Subject: "the work"}}, g.betweenErr
+	between := g.between
+	if between == nil {
+		between = []gitclient.Commit{{SHA: "c0ffee0000001", Subject: "the work"}}
 	}
-	return g.between, g.betweenErr
+	if g.finishedOnto != "" && len(g.losesCommits) > 0 {
+		between = slices.DeleteFunc(slices.Clone(between), func(c gitclient.Commit) bool { return g.losesCommits[c.Subject] })
+	}
+	return between, g.betweenErr
 }
 
 // fakeIdentity is the fixtures' global git identity.
@@ -3607,7 +3633,73 @@ func (g *fakeGit) StartRebase(ctx context.Context, _, onto string, commits []str
 	}
 	g.rebaseTotal = len(commits)
 	g.rebaseReplayed = 0
+	g.onto, g.finishedOnto = onto, ""
 	return g.replayLocked()
+}
+
+// anyTip is finishedOnto for a rebase the fake never started: a resumed
+// merge's.
+const anyTip = "*"
+
+func (g *fakeGit) HandOverRebase(context.Context, string) error {
+	g.record("hand_over_rebase")
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.handed, g.justHanded = true, true
+	return g.handOverErr
+}
+
+// RebasePending answers a rebase as its session's turn left it: finished,
+// unless the script says otherwise (handed).
+func (g *fakeGit) RebasePending(context.Context, string) (int, bool, error) {
+	g.record("rebase_pending")
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.pendingErr != nil {
+		return 0, false, g.pendingErr
+	}
+	total, replayed := g.rebaseTotal, g.rebaseReplayed
+	if total == 0 {
+		total, replayed = max(1, len(g.between)), len(g.onTip)
+	}
+	pending := max(0, total-replayed-1)
+	if g.justHanded {
+		g.justHanded = false
+		return pending, true, nil
+	}
+	if !g.handed && !g.standing {
+		return 0, false, nil
+	}
+	select {
+	case pending = <-g.movePending:
+		return pending, true, nil
+	default:
+	}
+	if g.notContinued > 0 {
+		g.notContinued--
+		return pending, true, nil
+	}
+	if len(g.conflicted) > 0 {
+		if len(g.conflicted[0]) > 0 {
+			return pending, true, nil
+		}
+		g.conflicted = g.conflicted[1:]
+	}
+	g.handed, g.standing = false, false
+	if !g.abandoned {
+		g.rebaseFinished, g.rebaseReplayed = true, total
+		if g.finishedOnto = g.onto; g.onto == "" {
+			g.finishedOnto = anyTip
+		}
+	}
+	return 0, false, nil
+}
+
+func (g *fakeGit) FollowRebase(context.Context, string) (<-chan error, func(), error) {
+	g.record("follow_rebase")
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.rebaseMoves, func() {}, g.followErr
 }
 
 // dirtyStartRefusal is git refusing to start a rebase over uncommitted
@@ -3657,6 +3749,7 @@ func (g *fakeGit) replayLocked() (gitclient.RebaseStep, error) {
 	k := g.rebaseReplayed + 1
 	if files, scripted := g.rebaseConflicts[k]; scripted && !g.rebaseMet[k] {
 		g.rebaseMet[k] = true
+		g.handed = true
 		return gitclient.RebaseStep{Conflicted: files}, nil
 	}
 	if files, scripted := g.rebaseResolved[k]; scripted && !g.rebaseMet[-k] {
@@ -3678,7 +3771,7 @@ func (g *fakeGit) RebaseInProgress(context.Context, string) (bool, error) {
 	g.record("rebase_in_progress")
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	return g.standing || g.leftStanding, g.standingErr
+	return g.standing || g.leftStanding || g.handed, g.standingErr
 }
 
 func (g *fakeGit) AddWorktree(_ context.Context, _, worktreeDir, branch string) error {
@@ -5249,7 +5342,7 @@ func newHarness(t *testing.T) *harness {
 	h.standing = newFakeStanding()
 	h.targetD = t.TempDir()
 	h.sourceD = t.TempDir()
-	h.briefs[BriefConflictResolve] = []string{"conflict_commit", "source_branch", "worktree_dir", "target_branch", "conflicted_files", "after_give_up"}
+	h.briefs[BriefConflictResolve] = []string{"source_branch", "worktree_dir", "target_branch", "state", "commits_to_come", "continue_command", "after_give_up"}
 	h.briefs[BriefTestFailureResolve] = []string{"source_branch", "worktree_dir", "target_branch", "failing_suites", "archive_path", "failure_tail", "attempt", "max_attempts", "failing_tests_file", "failing_tests", "after_give_up"}
 	h.briefs[BriefFixCommit] = []string{"source_branch", "worktree_dir", "target_branch", "prompt", "max_prompts"}
 	h.briefs[BriefRebaseCommit] = []string{"source_branch", "worktree_dir", "target_branch", "prompt", "max_prompts"}

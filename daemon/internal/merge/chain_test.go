@@ -39,9 +39,12 @@ type chainCommit struct {
 
 // chainRebase is one interactive rebase standing in a worktree.
 type chainRebase struct {
-	branch string
-	head   string
-	todo   []string
+	// justHanded is whether the next read of the rebase is the hand-over's
+	// own, before its session's turn.
+	justHanded bool
+	branch     string
+	head       string
+	todo       []string
 	// stopped is the conflict the current commit stopped on, resolved once
 	// the rebase continues; rerere reports a recorded resolution reused.
 	stopped *[2]string
@@ -460,6 +463,34 @@ func (g *chainGit) replayLocked(dir string) gitclient.RebaseStep {
 		return gitclient.RebaseStep{Done: true}
 	}
 	return gitclient.RebaseStep{}
+}
+
+func (g *chainGit) HandOverRebase(_ context.Context, dir string) error {
+	g.cmu.Lock()
+	defer g.cmu.Unlock()
+	if g.rebases[dir] == nil {
+		return fmt.Errorf("chain git: no rebase stands in %s to hand over", dir)
+	}
+	g.rebases[dir].justHanded = true
+	return nil
+}
+
+// RebasePending answers a rebase just handed over as it stands, and one whose
+// session had its turn as finished: the session resolves every conflict.
+func (g *chainGit) RebasePending(_ context.Context, dir string) (int, bool, error) {
+	g.cmu.Lock()
+	defer g.cmu.Unlock()
+	rb := g.rebases[dir]
+	if rb == nil {
+		return 0, false, nil
+	}
+	if rb.justHanded {
+		rb.justHanded = false
+		return len(rb.todo) - 1, true, nil
+	}
+	for !g.replayLocked(dir).Done {
+	}
+	return 0, false, nil
 }
 
 func (g *chainGit) RebaseInProgress(_ context.Context, dir string) (bool, error) {

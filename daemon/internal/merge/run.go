@@ -74,10 +74,13 @@ type run struct {
 	// leaves the run out on both sides whichever side of that write the read
 	// fell. Guarded by o.mu.
 	leftLine bool
-	// conflictCommit is the commit the run's conflict attempts count on, and
-	// conflictAttempts how many it has had in a row (process.go conflict).
-	conflictCommit   string
+	// conflictAttempts is how many turns the standing rebase's session has had
+	// to finish it, the one running included (rebasehandover.go). handedOver is
+	// whether a session was handed that rebase, and handedFrom the first commit
+	// it answers for: git replayed those before it under the queue's own eyes.
 	conflictAttempts int
+	handedOver       bool
+	handedFrom       int
 	// background reports the resolving rebase of a merge an earlier build
 	// left out of line for a waiting merge's conflict (rebasewaiting.go): it
 	// records no progress, and its merge returns to the line once it settles.

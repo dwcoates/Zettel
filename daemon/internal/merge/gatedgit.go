@@ -698,6 +698,34 @@ func (g *gatedGit) ContinueRebase(ctx context.Context, dir string) (gitclient.Re
 	return g.inner.ContinueRebase(ctx, dir)
 }
 
+func (g *gatedGit) HandOverRebase(ctx context.Context, dir string) error {
+	ctx, err := g.enter(ctx, "HandOverRebase")
+	if err != nil {
+		return err
+	}
+	defer g.leave()
+	return g.inner.HandOverRebase(ctx, dir)
+}
+
+func (g *gatedGit) RebasePending(ctx context.Context, dir string) (int, bool, error) {
+	ctx, err := g.enter(ctx, "RebasePending")
+	if err != nil {
+		return 0, false, err
+	}
+	defer g.leave()
+	return g.inner.RebasePending(ctx, dir)
+}
+
+// FollowRebase holds the gate only while the follow is taken: it writes
+// nothing, starts no git, and lasts as long as the agent's own work.
+func (g *gatedGit) FollowRebase(ctx context.Context, dir string) (<-chan error, func(), error) {
+	if _, err := g.enter(ctx, "FollowRebase"); err != nil {
+		return nil, nil, err
+	}
+	defer g.leave()
+	return g.inner.FollowRebase(ctx, dir)
+}
+
 func (g *gatedGit) AbortRebase(ctx context.Context, dir string) error {
 	ctx, err := g.enter(ctx, "AbortRebase")
 	if err != nil {

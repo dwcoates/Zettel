@@ -2188,6 +2188,32 @@ func TestRebaseStopsAfterEachReplayedCommit(t *testing.T) {
 	_ = dir
 }
 
+func TestARebaseHandedOverRunsToItsEndAtOneContinue(t *testing.T) {
+	// Arrange: a rebase stopped at the break after its first commit, whose todo
+	// list then loses its breaks.
+	s, repo, _ := world(t)
+	wt := branchWorld(t, s, repo)
+	s.AddCommit(repo, "feature", "a third", []string{repo.BranchHeads["feature"]}, []string{"d.go"})
+	tip := s.AddCommit(repo, "main", "main moved", []string{repo.BranchHeads["main"]}, []string{"c.go"}).SHA
+	Run(s, "/", []string{"-C", wt, "rebase", "-i", "--empty=drop", tip})
+	path := filepath.Join(gitDir(repo, repo.Worktree(wt)), "rebase-merge", "git-rebase-todo")
+	todo, err := os.ReadFile(path)
+	if err != nil || !strings.HasPrefix(string(todo), "break\npick ") {
+		t.Fatalf("the todo list = %q (%v), want a break before the next commit", todo, err)
+	}
+	if err := os.WriteFile(path, []byte(strings.ReplaceAll(string(todo), "break\n", "")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act.
+	got := Run(s, "/", []string{"-C", wt, "rebase", "--continue"})
+
+	// Assert.
+	if got.Exit != 0 || repo.Worktree(wt).Rebase != nil {
+		t.Fatalf("continue = %+v, rebase state %+v; want the rebase finished", got, repo.Worktree(wt).Rebase)
+	}
+}
+
 func TestRebaseAbortPutsTheWorktreeBackWhereItStood(t *testing.T) {
 	// Arrange: a rebase stands stopped after its first replayed commit.
 	s, repo, _ := world(t)

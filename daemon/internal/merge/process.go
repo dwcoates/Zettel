@@ -341,10 +341,9 @@ type replay struct {
 	tip string
 	// conflicts is how many conflicts of it were handed to a session.
 	conflicts int
-	// continued is whether the rebase is the one the merge's own conflict
-	// repair worked on, continued rather than started (continueResolved):
-	// a git-only rebase that meets a conflict in it leaves it standing.
-	continued bool
+	// resolving is the commit whose subtab draws the conflict resolution the
+	// session is in, while the rebase it was handed whole moves on.
+	resolving int
 }
 
 // rebase replays the branch onto tip: in git's object database, the branch and
@@ -476,6 +475,7 @@ func (r *run) rebaseFrom(ctx context.Context, tip, targetBranch string, resolved
 	if err != nil {
 		return nil, fmt.Errorf("merge: listing what %s replays onto %s: %w", branch, short(tip), err)
 	}
+	r.conflictAttempts, r.handedOver, r.handedFrom = 0, false, 0
 	p := &replay{round: r.openTab(ctx, TabRebasing), commits: commits, head: head, tip: tip}
 	r.rebasing.beginReplay(commits, p.round.started.UnixMilli())
 	based, err := r.git.IsAncestor(ctx, dir, tip, branch)
@@ -608,19 +608,24 @@ func (r *run) startRebase(ctx context.Context, p *replay, tip, targetBranch stri
 }
 
 // continueResolved goes on with RESOLVED, the rebase onto its own tip the
-// merge's own conflict repair worked on, which stands in the worktree: its
-// commits are what the branch, still at its head before the rebase, replays,
+// merge's own conflict repair worked on, which stands in the worktree or which
+// that repair finished: its commits are what the branch replayed from its head
+// before the rebase,
 // its record is written as any rebase's (recordRebase), and it goes on from
 // where git stopped it (resumeRebase) -- a conflict still unresolved is
 // prompted again, and the rest is continued. A git-only rebase prompts
 // nothing: a conflict it meets leaves the rebase standing (conflict).
 func (r *run) continueResolved(ctx context.Context, targetBranch string, resolved wsm.ResolvedRebase) (*outcome, error) {
 	dir, branch, tip := r.subject.dir, r.subject.branch, resolved.Tip
-	commits, err := r.git.CommitsBetween(ctx, dir, r.ownBase(tip), branch)
+	// THE COMMITS ARE READ FROM THE HEAD BEFORE THE REBASE: the session may
+	// have finished it, and moved the branch, before this run began.
+	commits, err := r.git.CommitsBetween(ctx, dir, r.ownBase(tip), resolved.BranchHead)
 	if err != nil {
 		return nil, fmt.Errorf("merge: listing what %s replays onto %s: %w", branch, short(tip), err)
 	}
-	p := &replay{round: r.openTab(ctx, TabRebasing), commits: commits, head: resolved.BranchHead, tip: tip, continued: true}
+	p := &replay{round: r.openTab(ctx, TabRebasing), commits: commits, head: resolved.BranchHead, tip: tip}
+	// ITS SESSION ANSWERS FOR EVERY COMMIT: this run saw none of them replayed.
+	r.handedOver, r.handedFrom = true, 0
 	r.rebasing.beginReplay(commits, p.round.started.UnixMilli())
 	if err := r.recordRebase(ctx, targetBranch, tip, resolved.BranchHead, commits); err != nil {
 		return nil, err
@@ -657,7 +662,8 @@ func shasOf(commits []gitclient.Commit) []string {
 }
 
 // replayLoop follows a rebase from where one command left it to its end: each
-// replayed commit recorded, each conflict handed to the requester's session.
+// replayed commit recorded, and the whole of what is left handed to the
+// repairing session at the first conflict (conflict).
 func (r *run) replayLoop(ctx context.Context, p *replay, step gitclient.RebaseStep, err error, tip, targetBranch string) (*outcome, error) {
 	dir, branch := r.subject.dir, r.subject.branch
 	// resolvedAt is the commit the last step stopped on with rerere's
@@ -680,13 +686,12 @@ func (r *run) replayLoop(ctx context.Context, p *replay, step gitclient.RebaseSt
 		}
 		if len(step.Conflicted) > 0 {
 			resolvedAt = -1
-			// THE CONTINUE'S FAILURE BELOW IS THE LOOP'S OWN err, so the
-			// conflict's has a name of its own and hides it from nobody.
-			gaveUp, conflictErr := r.conflict(ctx, p, step.Conflicted, targetBranch)
-			if conflictErr != nil || gaveUp != nil {
+			// THE SESSION FINISHES THE REBASE (rebasehandover.go): what is left
+			// here is what any finished rebase does.
+			if gaveUp, conflictErr := r.conflict(ctx, p, step.Conflicted, targetBranch); conflictErr != nil || gaveUp != nil {
 				return gaveUp, conflictErr
 			}
-			step, err = r.git.ContinueRebase(ctx, dir)
+			step = gitclient.RebaseStep{Done: true}
 			continue
 		}
 		if len(step.Resolved) > 0 {
@@ -715,6 +720,9 @@ func (r *run) replayLoop(ctx context.Context, p *replay, step gitclient.RebaseSt
 		}
 		resolvedAt = -1
 		if step.Done {
+			if gaveUp, err := r.checkContinued(ctx, p, targetBranch); err != nil || gaveUp != nil {
+				return gaveUp, err
+			}
 			landed, err := r.keptCommits(ctx, p, tip, targetBranch)
 			if err != nil {
 				return nil, err
@@ -901,12 +909,7 @@ func (r *run) resumeRebase(ctx context.Context, p *replay, tip, targetBranch, br
 			dlog.KeyWorkspaceID: string(r.ws), "worktree": dir, "total": len(p.commits)})
 		p.done = max(len(p.commits)-1, 0)
 		r.resumeReplay(p)
-		landed, err := r.keptCommits(ctx, p, tip, targetBranch)
-		if err != nil {
-			return nil, err
-		}
-		r.replayed(ctx, p, true)
-		return landed, nil
+		return r.replayLoop(ctx, p, gitclient.RebaseStep{Done: true}, nil, tip, targetBranch)
 	}
 	head, err := r.git.ResolveRef(ctx, dir, branch)
 	if err != nil {
@@ -973,15 +976,17 @@ func (r *run) replayed(ctx context.Context, p *replay, done bool) {
 	r.publishCommit(p.done, false)
 }
 
-// replayedTogether stands every commit of P but the last on the tip, each with
-// its own line: the one move that finished the rebase put them there at once.
-// The last is the finished rebase's to record (replayed).
+// replayedTogether stands every commit of P not yet on the tip there, but the
+// last, each with its own line: the one move, or the session, that finished
+// the rebase put them there. The last is the finished rebase's to record
+// (replayed).
 func (r *run) replayedTogether(p *replay) {
 	now := r.o.nowMS()
-	p.done = len(p.commits) - 1
-	for i := range p.done {
+	last := len(p.commits) - 1
+	for i := p.done; i < last; i++ {
 		r.rebasing.commitReplayed(i, i+1, now)
 	}
+	p.done = max(p.done, last)
 }
 
 // drawRebaseCommand draws TEXT as the rebase command running now.
@@ -1014,64 +1019,6 @@ func (r *run) settleRebasing(ctx context.Context, p *replay, summary string) {
 	r.rebasing.Span.settle(r.o.nowMS(), summary)
 	r.publishReplay()
 	r.closeTab(ctx, p.round, "failed")
-}
-
-// conflict hands a replayed commit's conflicts to the requester's session and
-// answers the failed outcome when the resolution gave up. On a resolution the
-// rebase continues in a new rebasing round.
-func (r *run) conflict(ctx context.Context, p *replay, files []string, targetBranch string) (*outcome, error) {
-	const op = "daemon.merge.conflicts"
-	i := p.commitAt()
-	commit := p.commits[i]
-	// THE ATTEMPTS COUNT PER COMMIT (owner ruling, 2026-10-12): a conflict on
-	// a commit the rebase has not met before starts its count afresh, so a
-	// rebase that advanced is never failed for the attempts an earlier commit
-	// took.
-	if r.conflictCommit != commit.SHA {
-		r.conflictCommit, r.conflictAttempts = commit.SHA, 0
-	}
-	r.conflictAttempts++
-	p.conflicts++
-	r.rebasing.Commits[i].Lines = append(r.rebasing.Commits[i].Lines, fmt.Sprintf("conflicted in %d file(s)", len(files)))
-	// THE LEDGER'S REBASING ROUND ENDS AT THE CONFLICT, and the rebase goes on
-	// in a new one once it is resolved. The bubble's rebasing tab and this
-	// commit's subtab stay live across the resolution.
-	r.closeTab(ctx, p.round, "failed")
-	r.o.log(ctx, r.ws).Info(op, "a replayed commit conflicted; the requester's session resolves it", dlog.Context{
-		dlog.KeyWorkspaceID: string(r.ws), "commit": commit.SHA, "files": strings.Join(files, ", "), "worktree": r.subject.dir,
-		"attempt": r.conflictAttempts, "of": MaxConflictAttempts})
-	return r.promptConflict(ctx, p, commit, files, targetBranch)
-}
-
-// promptConflict hands one conflict to the requester's session in a new
-// conflicts round, and reads the resolution's end. It spends no attempt: the
-// caller counted it, or -- a resolution a restart cut -- it is not counted.
-func (r *run) promptConflict(ctx context.Context, p *replay, commit gitclient.Commit, files []string, targetBranch string) (*outcome, error) {
-	i := p.commitAt()
-	round := r.openTab(ctx, TabConflicts)
-	r.rebasing.Commits[i].Conflict = &conflictView{Span: span{StartedMS: round.started.UnixMilli()}, Files: append([]string(nil), files...)}
-	r.drawConflict(ctx, round, i, len(files))
-	text, err := r.conflictBrief(commit, files, targetBranch)
-	if err != nil {
-		return nil, err
-	}
-	turn := wsm.NewTurnID()
-	// THE REBASE THE TURN RESOLVES IS THE MERGE'S OWN STATE before the turn
-	// exists (wsm.RecordResolvedRebase): whatever cuts this run, the next
-	// one continues the rebase rather than aborting it as a cut run's
-	// leftover (settleStandingRebase).
-	if err := r.o.deps.DB.RecordResolvedRebase(ctx, r.repo, r.ws, wsm.ResolvedRebase{Tip: p.tip, BranchHead: p.head, Turn: turn}); err != nil {
-		return nil, fmt.Errorf("merge: recording the rebase of %s onto %s that turn %s resolves: %w", r.subject.branch, short(p.tip), turn, err)
-	}
-	// THE HEAD RESOLVES IN PLACE, whoever waits behind it (stepsAside): the
-	// next merge starts no rebase while this one's stands.
-	close, err := r.handOff(ctx, AsideForConflicts, turn, text, func(d *progressDoc) {
-		d.Replayed, d.ConflictFiles, d.Turn = p.done, files, string(turn)
-	})
-	if err != nil {
-		return nil, err
-	}
-	return r.conflictSettled(ctx, p, round, close, commit, targetBranch, false)
 }
 
 // cutByRestart reports whether a merge turn ended because the session it ran
@@ -1110,32 +1057,6 @@ func (r *run) cutShort(close wsm.TurnClose, resumed bool) string {
 	return ""
 }
 
-// MaxConflictAttempts is how many resolution attempts one commit's conflict
-// gets IN A ROW before the merge fails in conflicts: one failure of the
-// rebase-then-resolve cycle is one resolution attempt that left the commit
-// unresolved (its turn failed, or files still conflict). A resolution that
-// resolves starts the count over, and so does a conflict on another commit; an
-// attempt a restart cut is prompted again and never counts. The bound is
-// owner-ruled (2026-10-12): AGENTS.md, "The merge
-// queue's test gate and remediation contract".
-const MaxConflictAttempts = 5
-
-// conflictBrief composes the conflict resolution's brief.
-func (r *run) conflictBrief(commit gitclient.Commit, files []string, targetBranch string) (string, error) {
-	text, err := r.o.deps.Briefs(BriefConflictResolve, map[string]string{
-		"conflict_commit":  commitLine(commit.SHA, commit.Subject),
-		"source_branch":    r.subject.branch,
-		"worktree_dir":     r.subject.dir,
-		"target_branch":    r.briefTarget(targetBranch),
-		"conflicted_files": strings.Join(files, ", "),
-		"after_give_up":    r.afterGiveUp(),
-	})
-	if err != nil {
-		return "", fmt.Errorf("merge: composing the conflict brief: %w", err)
-	}
-	return text, nil
-}
-
 // afterGiveUp is what a repair brief says becomes of its agent once it gives
 // the merge up. It is the ONE home of that sentence, which both repair briefs
 // splice in: the merge runs in place, and hands its workspace back.
@@ -1146,136 +1067,6 @@ func (r *run) afterGiveUp() string {
 // afterGiveUpInPlace is afterGiveUp's sentence in the workspace whose own
 // branch the merge lands.
 const afterGiveUpInPlace = "The workspace is yours again."
-
-// conflictSettled reads the conflict resolution's end: the failed outcome when
-// it gave up, or a new rebasing round the rebase continues in.
-func (r *run) conflictSettled(ctx context.Context, p *replay, round tabRound, close wsm.TurnClose, commit gitclient.Commit, targetBranch string, resumed bool) (*outcome, error) {
-	const op = "daemon.merge.conflicts"
-	if err := stillWanted(ctx); err != nil {
-		return nil, err
-	}
-	remaining, err := r.git.ConflictedFiles(ctx, r.subject.dir)
-	if err != nil {
-		return nil, fmt.Errorf("merge: reading what still conflicts in %s: %w", r.subject.dir, err)
-	}
-	// A RESOLUTION A RESTART CUT SHORT IS PROMPTED AGAIN AND NEVER COUNTS
-	// (owner ruling, 2026-10-12): it did not fail, it was interrupted. So is
-	// one a hard stop of the queue interrupted.
-	cut := r.cutShort(close, resumed)
-	stopped := r.stoppedByQueue(close, resumed)
-	if cut != "" && len(remaining) > 0 {
-		r.settleAgentic()
-		r.settleConflictAttempt(p, cut+" cut this resolution short; it is prompted again")
-		r.closeTab(ctx, round, "restarted")
-		r.o.log(ctx, r.ws).Info(op, "{cut} cut the conflict resolution short; it is prompted again and spends no attempt", dlog.Context{
-			"cut": cut, dlog.KeyWorkspaceID: string(r.ws), "commit": commit.SHA, "close": close.String(), "attempt": r.conflictAttempts, "of": MaxConflictAttempts})
-		return r.promptConflict(ctx, p, commit, remaining, targetBranch)
-	}
-	why := ""
-	switch {
-	case close.Failed() && !stopped:
-		why = fmt.Sprintf("the conflict resolution's turn ended %s", close)
-	case len(remaining) > 0:
-		why = fmt.Sprintf("%d file(s) still conflict: %s", len(remaining), strings.Join(remaining, ", "))
-	}
-	// A RESOLUTION THAT DID NOT RESOLVE IS TRIED AGAIN on the same commit, up
-	// to MaxConflictAttempts in a row (owner ruling, 2026-10-12); only then
-	// does the merge fail.
-	if why != "" && r.conflictAttempts < MaxConflictAttempts {
-		r.settleAgentic()
-		retry := fmt.Sprintf("attempt %d of %d did not resolve it (%s); trying again", r.conflictAttempts, MaxConflictAttempts, why)
-		r.settleConflictAttempt(p, retry)
-		r.closeTab(ctx, round, "failed")
-		r.o.log(ctx, r.ws).Info(op, "the conflict resolution did not resolve the commit; the session tries again", dlog.Context{
-			dlog.KeyWorkspaceID: string(r.ws), "commit": commit.SHA, "attempt": r.conflictAttempts, "of": MaxConflictAttempts, "why": why})
-		files := remaining
-		if len(files) == 0 {
-			files, err = r.git.ConflictedFiles(ctx, r.subject.dir)
-			if err != nil {
-				return nil, fmt.Errorf("merge: reading what still conflicts in %s: %w", r.subject.dir, err)
-			}
-		}
-		return r.conflict(ctx, p, files, targetBranch)
-	}
-	if why != "" {
-		summary := fmt.Sprintf("conflict resolution gave up: %s; the rebase is left in progress in %s", why, r.subject.dir)
-		r.settleAgentic()
-		i, now := p.commitAt(), r.o.nowMS()
-		r.settleConflict(i, now, summary)
-		r.rebasing.Commits[i].Span.settle(now, summary)
-		r.rebasing.Span.settle(now, summary)
-		r.publishRebasing(false)
-		r.publishCommit(i, false)
-		r.closeTab(ctx, round, "failed")
-		r.o.log(ctx, r.ws).Info(op, "the conflict resolution gave up; the merge fails and the rebase is left in progress", dlog.Context{
-			dlog.KeyWorkspaceID: string(r.ws), "why": why, "worktree": r.subject.dir})
-		out := failedIn(footer.FailedConflicts, summary)
-		return &out, nil
-	}
-	r.settleAgentic()
-	i := p.commitAt()
-	r.settleConflict(i, r.o.nowMS(), "")
-	c := &r.rebasing.Commits[i]
-	c.Lines = append(c.Lines, "the conflict is resolved; the rebase continues")
-	r.publishRebasing(false)
-	r.publishCommit(i, false)
-	r.closeTab(ctx, round, "succeeded")
-	// A RESOLUTION THAT RESOLVED ENDS THE RUN OF FAILURES: the next conflict
-	// starts its count afresh.
-	r.conflictCommit, r.conflictAttempts = "", 0
-	// THE REBASE CONTINUES IN A NEW LEDGER ROUND, drawn in the same rebasing
-	// tab and the same commit's subtab.
-	p.round = r.openTab(ctx, TabRebasing)
-	r.setStep(ctx, footer.StepRebasing, func(f *footer.MergeFacts) {
-		f.Replayed, f.Total = p.done, len(p.commits)
-		f.Line = rebaseCommandLine("git rebase --continue")
-	})
-	if err := r.checkpoint(ctx, TabRebasing, func(d *progressDoc) {
-		d.Replayed, d.ConflictFiles, d.Turn = p.done, nil, ""
-	}); err != nil {
-		return nil, err
-	}
-	return nil, nil
-}
-
-// resumeConflict goes on with a conflict resolution a restart interrupted: the
-// requester's session still runs (or ran) the resolution turn, so the merge
-// reattaches to that turn, reads its end, and continues the rebase.
-func (r *run) resumeConflict(ctx context.Context, p *replay, tip, targetBranch string, res *progressDoc) (*outcome, error) {
-	dir := r.subject.dir
-	standing, err := r.git.RebaseInProgress(ctx, dir)
-	if err != nil {
-		return nil, fmt.Errorf("merge: reading whether a rebase stands in %s: %w", dir, err)
-	}
-	if !standing {
-		return r.contradiction(ctx, fmt.Sprintf("the record says a conflict of the rebase in %s was being resolved, but no rebase stands there", dir)), nil
-	}
-	if len(p.commits) == 0 {
-		return r.contradiction(ctx, "the record of the conflict resolution names no commit the rebase replays"), nil
-	}
-	i := p.commitAt()
-	commit := p.commits[i]
-	round := r.activeRound()
-	r.resumeReplay(p)
-	if r.rebasing.Commits[i].Conflict == nil {
-		r.rebasing.Commits[i].Conflict = &conflictView{Span: span{StartedMS: round.started.UnixMilli()}, Files: append([]string(nil), res.ConflictFiles...)}
-	}
-	r.publishReplay()
-	r.drawConflict(ctx, round, i, len(res.ConflictFiles))
-	text, err := r.conflictBrief(commit, res.ConflictFiles, targetBranch)
-	if err != nil {
-		return nil, err
-	}
-	close, err := r.reattachRepair(ctx, res, text, AsideForConflicts)
-	if err != nil {
-		return nil, err
-	}
-	if gaveUp, err := r.conflictSettled(ctx, p, round, close, commit, targetBranch, true); err != nil || gaveUp != nil {
-		return gaveUp, err
-	}
-	step, err := r.git.ContinueRebase(ctx, dir)
-	return r.replayLoop(ctx, p, step, err, tip, targetBranch)
-}
 
 // testAndFix gates the rebased branch, fixing and gating again up to
 // MaxFixAttempts times, starting at fixing attempt fromAttempt. It answers the

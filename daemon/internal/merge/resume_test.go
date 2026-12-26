@@ -350,7 +350,7 @@ func TestAMergeResumedMidRebaseAtABreakContinuesIt(t *testing.T) {
 	interruptedAt(t, h, atStep(TabRebasing, 1))
 	h.git.standing = true
 	h.git.onTip = commits(1)
-	h.git.rebaseTotal = 3
+	h.git.rebaseTotal, h.git.between = 3, commits(3)
 	h.git.rebaseReplayed = 1
 	landsAfterResume(h)
 
@@ -599,7 +599,7 @@ func TestAMergeResumedAtAFixWhoseTurnNeverReachedTheSessionSubmitsIt(t *testing.
 	}
 }
 
-func TestAMergeResumedAtItsConflictReattachesAndContinuesTheRebase(t *testing.T) {
+func TestAMergeResumedAtItsConflictReattachesAndGoesOnFromTheFinishedRebase(t *testing.T) {
 	// Arrange: the conflict resolution's turn still runs.
 	h := newHarness(t)
 	interruptedAt(t, h, func(d *progressDoc) {
@@ -608,14 +608,14 @@ func TestAMergeResumedAtItsConflictReattachesAndContinuesTheRebase(t *testing.T)
 	})
 	recordTurn(h, nil)
 	h.git.standing = true
-	h.git.rebaseTotal = 3
+	h.git.rebaseTotal, h.git.between = 3, commits(3)
 
 	// Act.
 	resume(t, h)
 
 	// Assert.
-	if !slices.Contains(h.awaitedTurns, deadTurn) || !slices.Contains(h.git.calls, "continue_rebase") {
-		t.Fatalf("awaited %v, calls %v: want the resolution reattached and the rebase continued", h.awaitedTurns, h.git.calls)
+	if !slices.Contains(h.awaitedTurns, deadTurn) || h.git.rebaseReplayed != 3 || slices.Contains(h.git.calls, "abort_rebase") {
+		t.Fatalf("awaited %v, calls %v: want the resolution reattached and the rebase its session finished kept", h.awaitedTurns, h.git.calls)
 	}
 }
 
@@ -1104,7 +1104,7 @@ func atConflict(attempts int) func(*progressDoc) {
 	return func(d *progressDoc) {
 		atStep(TabConflicts, 1)(d)
 		d.Turn, d.ConflictFiles = string(deadTurn), []string{"a.go"}
-		d.ConflictCommit, d.ConflictAttempts = commits(3)[0].SHA, attempts
+		d.ConflictAttempts, d.HandedOver, d.ConflictLeft = attempts, true, "The rebase is stopped."
 	}
 }
 
@@ -1115,7 +1115,7 @@ func TestAResumedConflictTheRestartOrphanedIsPromptedAgainWithoutSpendingAnAttem
 	orphaned := wsm.CloseOrphaned
 	recordTurn(h, &orphaned)
 	h.git.standing = true
-	h.git.rebaseTotal = 3
+	h.git.rebaseTotal, h.git.between = 3, commits(3)
 	h.git.conflicted = [][]string{{"a.go"}, nil}
 	landsAfterResume(h)
 
@@ -1139,7 +1139,7 @@ func TestAResumedConflictKeepsTheAttemptsItSpent(t *testing.T) {
 	completed := wsm.CloseCompleted
 	recordTurn(h, &completed)
 	h.git.standing = true
-	h.git.rebaseTotal = 3
+	h.git.rebaseTotal, h.git.between = 3, commits(3)
 	h.git.conflicted = [][]string{{"a.go"}}
 
 	// Act.
@@ -1320,7 +1320,7 @@ func TestAResumedConflictTheHardStopInterruptedIsPromptedAgainWithoutSpendingAnA
 	killed := wsm.CloseKilled
 	recordTurn(h, &killed)
 	h.git.standing = true
-	h.git.rebaseTotal = 3
+	h.git.rebaseTotal, h.git.between = 3, commits(3)
 	h.git.conflicted = [][]string{{"a.go"}, nil}
 	landsAfterResume(h)
 

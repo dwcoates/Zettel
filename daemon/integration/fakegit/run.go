@@ -1843,7 +1843,29 @@ func rebase(s *State, repo *Repo, wt *Worktree, subject []string, editor string)
 		return Result{Stderr: "fatal: fakegit: only `rebase -i`, `rebase --continue` and `rebase --abort` are modeled\n", Exit: 128}
 	}
 	r := wt.Rebase
-	if r.Done < len(r.Todo) {
+	// THE BREAKS GO WITH THE REBASE HANDED OVER: a todo list on disk without
+	// one runs to its end, or to its next conflict, in one command.
+	todoFile := filepath.Join(stateDir, "git-rebase-todo")
+	breaks := true
+	if todo, err := os.ReadFile(todoFile); err == nil {
+		breaks = strings.Contains(string(todo), "break\n")
+	} else if !os.IsNotExist(err) {
+		return Result{Stderr: err.Error() + "\n", Exit: 128}
+	}
+	writeTodo := func(from int) error {
+		var todo strings.Builder
+		for _, sha := range r.Todo[from:] {
+			if breaks {
+				todo.WriteString("break\n")
+			}
+			todo.WriteString("pick " + sha + " " + s.Commits[sha].Subject + "\n")
+		}
+		return os.WriteFile(todoFile, []byte(todo.String()), 0o644)
+	}
+	for r.Done < len(r.Todo) {
+		if err := writeTodo(r.Done + 1); err != nil {
+			return Result{Stderr: err.Error() + "\n", Exit: 128}
+		}
 		k := r.Done + 1
 		if c := s.rebaseConflict(repo, wt, k); c != nil {
 			c.Met = true
@@ -1853,15 +1875,21 @@ func rebase(s *State, repo *Repo, wt *Worktree, subject []string, editor string)
 		}
 		original := s.Commits[r.Todo[r.Done]]
 		replayed := s.AddCommit(repo, "", original.Subject, []string{r.NewHead}, original.Paths)
-		// A REPLAY KEEPS ITS AUTHOR, as git's does; its committer is the
+		// A REPLAY KEEPS ITS AUTHOR and when it was authored, as git's does; its committer is the
 		// harness's identity, the one doing the replaying.
-		replayed.Author, replayed.AuthorEmail = original.Author, original.AuthorEmail
+		replayed.Author, replayed.AuthorEmail, replayed.AtRFC = original.Author, original.AuthorEmail, original.AtRFC
 		replayed.Committer, replayed.CommitterEmail = HarnessName, HarnessEmail
 		r.NewHead = replayed.SHA
 		r.Done = k
 		wt.Head = r.NewHead
+		if breaks {
+			break
+		}
 	}
 	if r.Done < len(r.Todo) {
+		if err := writeTodo(r.Done); err != nil {
+			return Result{Stderr: err.Error() + "\n", Exit: 128}
+		}
 		return Result{Stdout: "Stopped at " + r.NewHead + "\n"}
 	}
 	// THE REBASE IS DONE: the branch moves to the replayed head.

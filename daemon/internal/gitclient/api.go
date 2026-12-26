@@ -192,6 +192,15 @@ type Git interface {
 	ContinueRebase(ctx context.Context, dir string) (RebaseStep, error)
 	// RebaseInProgress reports whether a rebase stands in dir's checkout.
 	RebaseInProgress(ctx context.Context, dir string) (bool, error)
+	// HandOverRebase makes the rebase standing in dir run to its end, or its
+	// next conflict, at one ContinueCommand, for the agent it is handed to.
+	HandOverRebase(ctx context.Context, dir string) error
+	// RebasePending answers how many commits the rebase standing in dir has
+	// yet to reach, and whether one stands. It starts no git.
+	RebasePending(ctx context.Context, dir string) (pending int, standing bool, err error)
+	// FollowRebase reports every move of the rebase standing in dir, its end
+	// included, until ctx ends or the stop it answers is called.
+	FollowRebase(ctx context.Context, dir string) (changes <-chan error, stop func(), err error)
 	// AbortRebase ends the rebase standing in dir's checkout, putting the
 	// branch back where it stood before the rebase began.
 	AbortRebase(ctx context.Context, dir string) error
