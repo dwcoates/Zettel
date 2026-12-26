@@ -25,12 +25,21 @@
  * HOW IT RESUMES WITHOUT A JUMP. The loops follow a fixed start time
  * (breathing.ts), so resuming one from where it paused would put it behind,
  * and the next redraw would snap it forward. So every animated element's
- * animations are moved on by exactly how long they were frozen: since the hide
- * for an element there then, since its insertion for one the page added while
- * hidden (a paused animation is made at time 0). The move is a delay: each of
+ * animations are moved on by exactly how long they were frozen: since the pause
+ * landed for an element there then, since its insertion for one the page added
+ * while hidden (a paused animation is made at time 0). The move is a delay: each of
  * the element's `animation-delay`s goes that many ms more negative, which
  * advances the animation as far as seeking it would. A one-shot whose moment
  * passed while hidden is thereby past its end, and is left ended.
+ *
+ * BOTH ENDS OF THE FREEZE ARE FRAMES, NEVER THE HIDE AND THE SHOW. WebKit lands
+ * a pause, and a resume, at the next frame, at that frame's own timeline time,
+ * before its callbacks run (measured, 2026-12-25). A frame drawn 110ms late on a
+ * busy page put a loop dated by the two calls 109ms off. So the first frame
+ * after each reads the timeline, and the move is made in the resume's frame,
+ * which has painted nothing yet. A page hidden and shown again inside one frame
+ * was never frozen, and a page shown and hidden again inside one stays frozen
+ * since its first pause.
  *
  * NO ANIMATION OBJECT IS EVER ASKED FOR. On the system WebKit an animation
  * that script has asked for (`getAnimations()`) is never freed, nor the
@@ -44,14 +53,14 @@
  *
  * WHAT IS DATED. An element is dated by its insertion alone. An element there
  * at the hide that starts a new animation by a class or style change while
- * hidden is moved on from the hide, as its other animations are.
+ * hidden is moved on from the pause, as its other animations are.
  *
  * THE ORDER ON SHOW IS ENGINE-MEASURED (WebKit, 2026-10-13). The animated
  * elements are read while paused, the pause is lifted and flushed, and only
  * then are the delays moved: a one-shot moved past its end while paused is
  * REWOUND when the play state changes (play() restarts a finished animation),
- * and one moved after keeps its end. All of it runs in one task, so no frame
- * shows the frozen phase.
+ * and one moved after keeps its end. The move comes before the first frame's
+ * paint, so no frame shows the frozen phase.
  */
 import { createLogger } from "../log.js";
 import type { Presence } from "../presence.js";
@@ -81,6 +90,8 @@ export interface UnshownAnimationsEnv {
   readonly presence: Presence;
   /** The page's clock, in ms. */
   readonly now: () => number;
+  /** The time of the frame running now, on the page's animation timeline and NOW's clock. */
+  readonly frameTime: () => number;
   /** Every element of the page running an animation now (flushing style). */
   readonly animated: () => Iterable<AnimatedElement>;
   /** Flush the page's style, so a lifted pause takes effect. */
@@ -99,6 +110,11 @@ export function liveUnshownAnimationsEnv(doc: Document, presence: Presence): Uns
     doc,
     presence,
     now: () => performance.now(),
+    frameTime: () => {
+      const time = doc.timeline.currentTime;
+      if (typeof time !== "number") throw new Error(`unshown-animations: a frame ran with no timeline time (${String(time)})`);
+      return time;
+    },
     animated: () => animatedElements(doc, view),
     // A layout read resolves every element's style; a computed-style read
     // of one element resolves only its own (WebKit, 2026-11-18).
@@ -150,98 +166,128 @@ export function insertedElements(records: Iterable<MutationRecord>): Element[] {
   return found;
 }
 
+/** One freeze of the page's animations, from the hide to the frame its resume lands at. */
+interface Freeze {
+  /** When the page was hidden. */
+  readonly hiddenAt: number;
+  /** The frame the pause landed at, or null while none has rendered under it. */
+  landedAt: number | null;
+  /**
+   * When each element the page inserted since the hide was inserted. An element
+   * not here was there at the hide. Weak, so a hidden page whose footer
+   * redraws for hours holds none of the letters it dropped.
+   */
+  readonly insertedAt: WeakMap<Element, number>;
+  readonly stopObserving: () => void;
+}
+
 /** Pause the page's animations while ENV's page is not shown; answers the stop. */
 export function pauseAnimationsWhileUnshown(env: UnshownAnimationsEnv): () => void {
   const { doc, presence } = env;
   const root = doc.documentElement;
-  /**
-   * When each element the page inserted while hidden was inserted. An element
-   * not here was there at the hide. Weak, so a hidden page whose footer
-   * redraws for hours holds none of the letters it dropped.
-   */
-  let insertedAt = new WeakMap<Element, number>();
-  let stopObserving: (() => void) | null = null;
-  /** Which hide stands, so a frame asked for by an earlier one skips nothing. */
+  /** The freeze that stands, until the frame its resume lands at. */
+  let freeze: Freeze | null = null;
+  /** Which hide or show stands, so a frame asked for by an earlier one does nothing. */
   let spell = 0;
 
-  /** Skip the body's rendering once a frame has rendered under this hide's pause. */
-  const skipOncePaused = (): void => {
-    const mine = ++spell;
-    // The first callback runs BEFORE its frame renders, so the second is the
-    // first to run after one did.
-    env.frame(() => {
-      env.frame(() => {
-        if (mine === spell) root.setAttribute(PAGE_SKIPPED_ATTRIBUTE, "");
-      });
-    });
+  const beginFreeze = (): Freeze => {
+    const insertedAt = new WeakMap<Element, number>();
+    return {
+      hiddenAt: env.now(),
+      landedAt: null,
+      insertedAt,
+      stopObserving: env.observe((inserted) => {
+        const moment = env.now();
+        // A reinserted element restarts its animations, so its latest
+        // insertion is the one it is frozen since.
+        for (const element of inserted) insertedAt.set(element, moment);
+      }),
+    };
   };
 
-  /** Lift the pause and the skip, and drop a skip still waiting for its frame. */
+  const endFreeze = (): void => {
+    freeze?.stopObserving();
+    freeze = null;
+  };
+
+  /** Lift the pause and the skip. */
   const lift = (): void => {
-    spell += 1;
     root.removeAttribute(PAGE_UNSHOWN_ATTRIBUTE);
     root.removeAttribute(PAGE_SKIPPED_ATTRIBUTE);
   };
 
-  /** Pause the page; answers when it was paused. */
-  const hide = (): number => {
+  const hide = (): void => {
+    const mine = ++spell;
     root.setAttribute(PAGE_UNSHOWN_ATTRIBUTE, "");
-    const at = env.now();
-    insertedAt = new WeakMap();
-    stopObserving = env.observe((inserted) => {
-      const moment = env.now();
-      // A reinserted element restarts its animations, so its latest
-      // insertion is the one it is frozen since.
-      for (const element of inserted) insertedAt.set(element, moment);
+    // A freeze whose resume has not landed goes on: nothing ever ran.
+    const standing = (freeze ??= beginFreeze());
+    // The first callback runs once the pause has landed but BEFORE its frame
+    // renders, so the second is the first to run after one did.
+    env.frame(() => {
+      if (mine !== spell) return;
+      standing.landedAt ??= env.frameTime();
+      env.frame(() => {
+        if (mine === spell) root.setAttribute(PAGE_SKIPPED_ATTRIBUTE, "");
+      });
     });
-    skipOncePaused();
     log.debug("the page is not shown; its animations are paused", { operation: "page.animations-paused" });
-    return at;
   };
 
-  /** Resume the page paused at HIDDEN_AT. */
-  const show = (hiddenAt: number): void => {
+  const show = (): void => {
+    const standing = freeze;
+    if (standing === null) throw new Error("unshown-animations: a hidden page has no freeze to resume from");
+    const mine = ++spell;
     const began = performance.now();
-    stopObserving?.();
-    stopObserving = null;
-    const at = env.now();
-    // The elements are read WHILE PAUSED, each with how long it was frozen.
-    const targets: [AnimatedElement, number][] = [];
-    for (const animated of env.animated()) {
-      targets.push([animated, at - (insertedAt.get(animated.element) ?? hiddenAt)]);
-    }
+    const shownAt = env.now();
+    // The elements are read WHILE PAUSED.
+    const targets = [...env.animated()];
     lift();
     // Flush the lifted pause before moving, or a one-shot past its end
     // rewinds (see the header).
     env.flush();
-    for (const [animated, by] of targets) animated.advance(by);
-    insertedAt = new WeakMap();
-    log.info("the page is shown again; its animations resumed where they would have been", {
-      operation: "page.animations-resumed",
-      context: {
-        animated_elements: targets.length,
-        hidden_ms: Math.round(at - hiddenAt),
-        took_ms: Math.round((performance.now() - began) * 10) / 10,
-      },
+    const readMs = performance.now() - began;
+    env.frame(() => {
+      if (mine !== spell) return;
+      const moving = performance.now();
+      const resumedAt = env.frameTime();
+      let moved = 0;
+      for (const animated of targets) {
+        const inserted = standing.insertedAt.get(animated.element);
+        // Inserted again since the show, so it started afresh, running.
+        if (inserted !== undefined && inserted >= shownAt) continue;
+        const frozenSince = inserted ?? standing.landedAt;
+        // There at the hide, and the pause never landed.
+        if (frozenSince === null) continue;
+        animated.advance(resumedAt - frozenSince);
+        moved += 1;
+      }
+      endFreeze();
+      log.info("the page is shown again; its animations resumed where they would have been", {
+        operation: "page.animations-resumed",
+        context: {
+          animated_elements: moved,
+          hidden_ms: Math.round(shownAt - standing.hiddenAt),
+          took_ms: Math.round((readMs + performance.now() - moving) * 10) / 10,
+        },
+      });
     });
   };
 
-  /** When the page was paused, while it is not shown. */
-  let hiddenAt: number | null = presence.shown() ? null : hide();
-  const unsubscribe = presence.onChange(() => {
+  /** Whether the page wears the pause. */
+  let hidden = false;
+  const follow = (): void => {
     const shown = presence.shown();
-    if (shown && hiddenAt !== null) {
-      const since = hiddenAt;
-      hiddenAt = null;
-      show(since);
-    } else if (!shown && hiddenAt === null) {
-      hiddenAt = hide();
-    }
-  });
+    if (shown === !hidden) return;
+    hidden = !shown;
+    if (hidden) hide();
+    else show();
+  };
+  follow();
+  const unsubscribe = presence.onChange(follow);
   return () => {
     unsubscribe();
-    stopObserving?.();
-    stopObserving = null;
+    spell += 1;
+    endFreeze();
     lift();
   };
 }

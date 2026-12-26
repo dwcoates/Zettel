@@ -18,6 +18,9 @@ import { pageStylesheet } from "./stylesheets";
 /** How far a resumed time may sit from the one expected: a frame and a little. */
 const SLACK_MS = 40;
 
+/** How far a busy page's frame comes late here: three times the slack, so a date taken off the frame shows. */
+const LATE_MS = 120;
+
 /** Test-only keyframes: a loop, and a one-shot that ends 300ms after it is made. */
 const KEYFRAMES = `
 @keyframes test-loop { from { opacity: 0 } to { opacity: 1 } }
@@ -70,11 +73,35 @@ async function add(page: Page, cls: string, style = ""): Promise<string> {
   );
 }
 
-/** Show or hide the page, as the webhost would. */
-async function setShown(page: Page, shown: boolean): Promise<void> {
-  await page.evaluate((s) => {
-    (window as unknown as { presence: { setShown(shown: boolean): void } }).presence.setShown(s);
-  }, shown);
+/**
+ * Show or hide the page, as the webhost would, holding its next frame off by
+ * LATE_MS of work. Both the pause and the resume land at that frame, so this
+ * answers once it has rendered.
+ */
+async function setShown(page: Page, shown: boolean, lateMs = 0): Promise<void> {
+  await page.evaluate(
+    async ({ shown, lateMs }) => {
+      (window as unknown as { presence: { setShown(shown: boolean): void } }).presence.setShown(shown);
+      const rendered = new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      const from = performance.now();
+      while (performance.now() - from < lateMs);
+      await rendered;
+    },
+    { shown, lateMs },
+  );
+}
+
+/** Hide the page and show it again inside one frame, which LATE_MS of work holds off. */
+async function blink(page: Page, lateMs: number): Promise<void> {
+  await page.evaluate(async (late) => {
+    const { presence } = window as unknown as { presence: { setShown(shown: boolean): void } };
+    const rendered = new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    presence.setShown(false);
+    const from = performance.now();
+    while (performance.now() - from < late);
+    presence.setShown(true);
+    await rendered;
+  }, lateMs);
 }
 
 /**
@@ -105,6 +132,31 @@ async function wait(page: Page, ms: number): Promise<void> {
   await page.evaluate((t) => new Promise((resolve) => setTimeout(resolve, t)), ms);
 }
 
+/** A loop shown again: where it is, and where it would have been had it never been paused. */
+interface Resumed {
+  after: Read & { now: number };
+  expected: number;
+}
+
+/** A loop on a fresh page, hidden by HIDE for a while and shown again by SHOW. */
+async function resumedLoop(
+  page: Page,
+  css: string,
+  script: string,
+  hide: (page: Page) => Promise<void>,
+  show: (page: Page) => Promise<void>,
+): Promise<Resumed> {
+  await freshPage(page, css, script);
+  const id = await add(page, "test-loop");
+  await wait(page, 50);
+  const before = await read(page, id);
+  await hide(page);
+  await wait(page, 400);
+  await show(page);
+  const after = await read(page, id);
+  return { after, expected: before.position + (after.now - before.now) };
+}
+
 /** Whether A is within SLACK_MS of B. */
 const near = (a: number, b: number): boolean => Math.abs(a - b) <= SLACK_MS;
 
@@ -114,11 +166,12 @@ describe("pausing a page the webhost does not show, in WebKit", () => {
   // as every webkit suite does (vitest.webkit.config.ts).
   let held: { first: Read; second: Read };
   let inline: Read;
-  let runningResumed: { after: Read & { now: number }; expected: number };
-  let madeResumed: { after: Read & { now: number }; expected: number };
+  let runningResumed: Resumed;
+  let late: Record<"latePause" | "lateResume" | "blinked", Resumed>;
+  let madeResumed: Resumed;
   let oneShot: Read & { opacity: string };
   let footerWord: Read;
-  let pseudoResumed: { after: Read & { now: number }; expected: number };
+  let pseudoResumed: Resumed;
 
   beforeAll(async () => {
     const css = `${await pageStylesheet()}\n${KEYFRAMES}`;
@@ -142,15 +195,13 @@ describe("pausing a page the webhost does not show, in WebKit", () => {
     inline = await read(page, id);
 
     // A loop running at the hide, shown again.
-    await freshPage(page, css, script);
-    id = await add(page, "test-loop");
-    await wait(page, 50);
-    const before = await read(page, id);
-    await setShown(page, false);
-    await wait(page, 400);
-    await setShown(page, true);
-    let after = await read(page, id);
-    runningResumed = { after, expected: before.position + (after.now - before.now) };
+    runningResumed = await resumedLoop(page, css, script, (p) => setShown(p, false), (p) => setShown(p, true));
+
+    // The same, with the frame the pause lands at late, then the resume's.
+    const latePause = await resumedLoop(page, css, script, (p) => setShown(p, false, LATE_MS), (p) => setShown(p, true));
+    const lateResume = await resumedLoop(page, css, script, (p) => setShown(p, false), (p) => setShown(p, true, LATE_MS));
+    const blinked = await resumedLoop(page, css, script, (p) => blink(p, LATE_MS), async () => undefined);
+    late = { latePause, lateResume, blinked };
 
     // A loop made while hidden, shown again.
     await freshPage(page, css, script);
@@ -160,7 +211,7 @@ describe("pausing a page the webhost does not show, in WebKit", () => {
     const made = await read(page, id);
     await wait(page, 400);
     await setShown(page, true);
-    after = await read(page, id);
+    const after = await read(page, id);
     madeResumed = { after, expected: after.now - made.now };
 
     // A one-shot made while hidden that would have ended, shown again.
@@ -203,6 +254,15 @@ describe("pausing a page the webhost does not show, in WebKit", () => {
 
   it("resumes a loop running at the hide where it would have been", () => {
     const { after, expected } = runningResumed;
+    expect([after.playState, near(after.position, expected)]).toEqual(["running", true]);
+  });
+
+  it.each([
+    ["the frame its pause landed at was late", "latePause"],
+    ["the frame its resume landed at was late", "lateResume"],
+    ["the page was hidden and shown inside one frame", "blinked"],
+  ] as const)("resumes a loop where it would have been though %s", (_, how) => {
+    const { after, expected } = late[how];
     expect([after.playState, near(after.position, expected)]).toEqual(["running", true]);
   });
 
