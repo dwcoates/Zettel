@@ -40,8 +40,8 @@ type InterruptRequest struct {
 	Target isInterruptRequest_Target `protobuf_oneof:"target"`
 	// Answers the confirm_required challenge: interrupting a TURN while
 	// detached agents are live is refused once, naming the count; resending
-	// with this set also stops those agents. Meaningless on the other
-	// targets. Default false.
+	// with this set also stops those agents, and every live detached shell.
+	// Meaningless on the other targets. Default false.
 	ConfirmAgents bool `protobuf:"varint,5,opt,name=confirm_agents,json=confirmAgents,proto3" json:"confirm_agents,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -139,7 +139,9 @@ type isInterruptRequest_Target interface {
 }
 
 type InterruptRequest_Turn struct {
-	// The running turn (the vendor query interrupt).
+	// The running turn (the vendor query interrupt). Without confirm_agents
+	// it ends the turn alone: a live detached shell runs on, and live detached
+	// agents are the confirm_required challenge.
 	Turn *InterruptTurn `protobuf:"bytes,2,opt,name=turn,proto3,oneof"`
 }
 
@@ -152,7 +154,7 @@ type InterruptRequest_Detached struct {
 type InterruptRequest_AllAgents struct {
 	// EVERY live detached agent and shell at once — the fan-wide stop. It
 	// stops detached work only, NEVER the turn: the `turn` target stops the
-	// turn (and, with confirm_agents, its detached agents too).
+	// turn (and, with confirm_agents, every live detached agent and shell too).
 	AllAgents *InterruptAllAgents `protobuf:"bytes,4,opt,name=all_agents,json=allAgents,proto3,oneof"`
 }
 
@@ -185,8 +187,10 @@ type InterruptTurn struct {
 	// client with no composer leaves it UNSET, because a rolled-back prompt's
 	// words would have nowhere to go. UNSET: the turn is only stopped. The
 	// rollback is skipped, and the turn only stopped, when output already
-	// follows the prompt, when no prompt can be rolled back, or when detached
-	// agents are live (the confirm_required challenge governs that stop).
+	// follows the prompt, when no prompt can be rolled back, when detached
+	// agents are live (the confirm_required challenge governs that stop), or
+	// when a detached shell is live: a rollback restarts the vendor's process,
+	// which would end the shell.
 	//
 	// A HELD PROMPT IS TAKEN BACK FIRST. When the newest prompt the user sent
 	// stands held behind the running turn, and nothing the agent produced has
@@ -1321,7 +1325,8 @@ type isInterruptError_Kind interface {
 
 type InterruptError_ConfirmRequired struct {
 	// A turn interrupt while detached agents are live: the challenge.
-	// Resend with confirm_agents to also stop them, or stop them first
+	// Resend with confirm_agents to also stop them (and every live detached
+	// shell), or stop them first
 	// via the all_agents target.
 	ConfirmRequired *InterruptConfirmRequired `protobuf:"bytes,1,opt,name=confirm_required,json=confirmRequired,proto3,oneof"`
 }

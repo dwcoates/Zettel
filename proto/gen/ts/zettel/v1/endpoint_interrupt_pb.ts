@@ -40,7 +40,9 @@ export type InterruptRequest = Message<"zettel.v1.InterruptRequest"> & {
    */
   target: {
     /**
-     * The running turn (the vendor query interrupt).
+     * The running turn (the vendor query interrupt). Without confirm_agents
+     * it ends the turn alone: a live detached shell runs on, and live detached
+     * agents are the confirm_required challenge.
      *
      * @generated from field: zettel.v1.InterruptTurn turn = 2;
      */
@@ -59,7 +61,7 @@ export type InterruptRequest = Message<"zettel.v1.InterruptRequest"> & {
     /**
      * EVERY live detached agent and shell at once — the fan-wide stop. It
      * stops detached work only, NEVER the turn: the `turn` target stops the
-     * turn (and, with confirm_agents, its detached agents too).
+     * turn (and, with confirm_agents, every live detached agent and shell too).
      *
      * @generated from field: zettel.v1.InterruptAllAgents all_agents = 4;
      */
@@ -82,8 +84,8 @@ export type InterruptRequest = Message<"zettel.v1.InterruptRequest"> & {
   /**
    * Answers the confirm_required challenge: interrupting a TURN while
    * detached agents are live is refused once, naming the count; resending
-   * with this set also stops those agents. Meaningless on the other
-   * targets. Default false.
+   * with this set also stops those agents, and every live detached shell.
+   * Meaningless on the other targets. Default false.
    *
    * @generated from field: bool confirm_agents = 5;
    */
@@ -113,8 +115,10 @@ export type InterruptTurn = Message<"zettel.v1.InterruptTurn"> & {
    * client with no composer leaves it UNSET, because a rolled-back prompt's
    * words would have nowhere to go. UNSET: the turn is only stopped. The
    * rollback is skipped, and the turn only stopped, when output already
-   * follows the prompt, when no prompt can be rolled back, or when detached
-   * agents are live (the confirm_required challenge governs that stop).
+   * follows the prompt, when no prompt can be rolled back, when detached
+   * agents are live (the confirm_required challenge governs that stop), or
+   * when a detached shell is live: a rollback restarts the vendor's process,
+   * which would end the shell.
    *
    * A HELD PROMPT IS TAKEN BACK FIRST. When the newest prompt the user sent
    * stands held behind the running turn, and nothing the agent produced has
@@ -603,7 +607,8 @@ export type InterruptError = Message<"zettel.v1.InterruptError"> & {
   kind: {
     /**
      * A turn interrupt while detached agents are live: the challenge.
-     * Resend with confirm_agents to also stop them, or stop them first
+     * Resend with confirm_agents to also stop them (and every live detached
+     * shell), or stop them first
      * via the all_agents target.
      *
      * @generated from field: zettel.v1.InterruptConfirmRequired confirm_required = 1;
