@@ -12,8 +12,8 @@ with its own.
 | --- | --- |
 | `perf-daemon-state`, landing since 2026-12-26: the log-site tally and a handover's leases | nothing |
 | `perf-shim`, prompted 2026-12-26: a backup compared once across restarts, and what a live shim holds | nothing |
-| `ready-made-worktrees`, landing since 2026-12-26 on the user's word | nothing |
-| `perf-emacs`, prompted 2026-12-26: the false stall records, a reload of changed modules only, what is pending when input waits | nothing |
+| `perf-emacs`, landing since 2026-12-26: the false stall records, a shorter reload, the kinds of a long input wait | nothing |
+| `perf-webapp-feed`, prompted 2026-12-26: two records, name links once a page, a longer rest for unseen pages, their feeds opened in pieces | nothing |
 
 ## Free to start
 
@@ -51,8 +51,7 @@ owns it, two workspaces at a time, in this order:
 3. `perf-daemon-state`: under way, see above.
 4. `perf-emacs`: under way, see above.
 5. `perf-shim`: under way, see above.
-6. `perf-webapp-feed`: a longer rest between draws of a page nobody sees, and a row's length and kind in
-   `page.stream-cost`.
+6. `perf-webapp-feed`: under way, see above.
 7. `perf-merge-and-tools`: time the steps of the queue's status read before changing it.
 
 Asked and not yet ruled: whether `state/logs` gets a total size cap. The lead advises against it. The disk
@@ -110,13 +109,16 @@ Zettel's own processes used 0.17 to 0.22 cores and 0.06 to 0.08 W, rising throug
 - `perf-prompt-path`, deployed 2026-12-26 about 10:33: no store write by a shim reaches its 12 s limit, and the
   slowest 5% of prompt echoes and `SubmitPrompt` calls against 0.135 and 0.96 s.
 
-- `ready-made-worktrees`: the worktree step in `zettel_workspace_step_seconds`, `taken` beside `made`, after a day. Read
+- `ready-made-worktrees`, deployed 2026-12-26 at 10:57, two ready trees made for Zettel within a minute, 1.6 s each: the worktree step in `zettel_workspace_step_seconds`, `taken` beside `made`, after a day. Read
   too whether a filling at niceness 19 reaches its one-minute quiet limit under load: it writes an ERROR and drops the
   tree. Neither real git, real load nor two live daemons were tried before it landed.
 
 - `perf-daemon-state`: the state database's log-site tally, about 32 MB less within three deploys of its own; the
   leases of a handover, no slow write of them on record. The registry stamp stays on the writer's connection, because
   on a read connection a daemon's own writes would pass for another's.
+
+- `perf-emacs`: the held piece of a deploy's reload, 117 ms before, about 50 worked out. `elisp.stall.input-wait` says
+  what a long input wait was for. Unchanged modules are still loaded: only 24 of 97 could be left out, for 4 ms.
 
 ## Checked after its deploy
 
