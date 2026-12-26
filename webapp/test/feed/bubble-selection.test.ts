@@ -11,6 +11,7 @@ import { FeedRowSchema, type FeedRow } from "../../../proto/gen/ts/frontend/v1/f
 import type { FailureKind } from "../../../proto/gen/ts/frontend/v1/failure_pb";
 import {
   OUT_OF_VIEW_COLLAPSE_ATTRIBUTE,
+  responseOf,
   SELECTABLE_ATTRIBUTE,
   SELECTION_GOVERNED_ATTRIBUTE,
   SELECT_REQUEST,
@@ -105,7 +106,7 @@ describe("stampSelection", () => {
   });
 
   it.each([
-    ["a root thinking bubble", THINKING, true, [false, false, true]],
+    ["a root thinking bubble", THINKING, true, [false, false, false]],
     ["a sub-feed thinking bubble", THINKING, false, [false, false, false]],
     ["a root interim response", INTERIM, true, [false, false, true]],
     ["a sub-feed interim response", INTERIM, false, [false, false, false]],
@@ -126,7 +127,7 @@ describe("stampSelection", () => {
   it("clears the out-of-view collapse a re-push no longer states", () => {
     // Arrange
     const el = document.createElement("article");
-    stampSelection(el, rowOf(THINKING), true);
+    stampSelection(el, rowOf(INTERIM), true);
     // Act
     stampSelection(el, rowOf(RESPONSE), true);
     // Assert
@@ -465,5 +466,15 @@ describe("installBubbleSelect", () => {
     // Assert
     const kind = a.reported[0]?.kind;
     expect(kind?.case === "controlPlaneFailed" ? kind.value.what : kind?.case).toBe(SELECT_REQUEST);
+  });
+});
+
+describe("responseOf", () => {
+  it.each([
+    ["a response row", { case: "activity", value: { unit: { case: "response", value: { thinking: true } } } }, true],
+    ["another activity row", { case: "activity", value: { unit: { case: "toolCall", value: {} } } }, false],
+    ["a prompt row", { case: "userPrompt", value: {} }, false],
+  ])("answers a response for %s only", (_name, arm, want) => {
+    expect(responseOf({ row: arm } as never) !== undefined).toBe(want);
   });
 });

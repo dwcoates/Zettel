@@ -38,7 +38,7 @@ import { stopTicking } from "../../../src/feed/ticking.js";
 import { fireResize } from "../../resize-observer.js";
 import { PACE, response, rowContext } from "./response-context.js";
 import { cascadedValue, installStylesheet } from "../../stylesheet.js";
-import { EXPANDED_CLASS, expandSection, installClickExpand } from "../../../src/expand.js";
+import { EXPANDED_CLASS, expandSection, installClickExpand, isOpenByDefault } from "../../../src/expand.js";
 import { HAS_MORE_CLASS, refreshHasMore } from "../../../src/feed/bubble-more.js";
 import {
   BUBBLE_CAP_ATTRIBUTE,
@@ -1497,7 +1497,7 @@ describe("the type-out of a collapsed bubble", () => {
 
   /**
    * An arriving response (THINKING or not) holding MARKDOWN, mounted, whose
-   * body renders LINES lines and whose collapsed box shows one; OPEN expands it.
+   * body renders LINES lines and whose collapsed box shows one; folded unless OPEN.
    */
   function arriving(opts: {
     thinking: boolean;
@@ -1514,7 +1514,8 @@ describe("the type-out of a collapsed bubble", () => {
     const box = el.querySelector<HTMLElement>(`:scope > .${BUBBLE_BOX_CLASS}`);
     const body = box?.querySelector<HTMLElement>(":scope > .bubble-body");
     if (box === null || box === undefined || body === null || body === undefined) throw new Error("the bubble drew no box");
-    if (opts.open === true) box.classList.add(EXPANDED_CLASS);
+    // A thinking bubble is drawn open; a case about a collapsed one folds it.
+    box.classList.toggle(EXPANDED_CLASS, opts.open === true);
     Object.defineProperty(box, "clientHeight", { configurable: true, value: LINE_PX });
     Object.defineProperty(body, "offsetHeight", { configurable: true, value: opts.lines * LINE_PX });
     Object.defineProperty(body, "scrollHeight", { configurable: true, value: opts.lines * LINE_PX });
@@ -1794,6 +1795,35 @@ describe("the thinking bubble", () => {
     expect(el.matches(".bubble.assistant.final-response:not(.thinking-bubble)")).toBe(true);
   });
 
+  /** A landed thinking (or interim) bubble and its scroll box. */
+  function drawnBox(flags: { thinking?: boolean; interim?: boolean }, previous?: HTMLElement): [HTMLElement, HTMLElement] {
+    const el = drawFeedResponse(
+      response({ ...flags, result: { case: "success", value: { prose: { prose: plainProse("reasoning") } } } }),
+      rowContext(previous),
+    );
+    return [el, el.querySelector<HTMLElement>(`:scope > .${BUBBLE_BOX_CLASS}`) as HTMLElement];
+  }
+
+  it.each([
+    ["a thinking bubble open by default", { thinking: true }, [true, true]],
+    ["an interim response folded", { interim: true }, [false, false]],
+  ] as const)("draws %s", (_name, flags, want) => {
+    // Arrange, Act
+    const [, box] = drawnBox(flags);
+    // Assert
+    expect([box.classList.contains(EXPANDED_CLASS), isOpenByDefault(box)]).toEqual(want);
+  });
+
+  it("keeps the reader's fold across a redraw in place", () => {
+    // Arrange
+    const [el, box] = drawnBox({ thinking: true });
+    box.classList.remove(EXPANDED_CLASS);
+    // Act
+    const [again, redrawn] = drawnBox({ thinking: true }, el);
+    // Assert
+    expect([again === el, redrawn.classList.contains(EXPANDED_CLASS)]).toEqual([true, false]);
+  });
+
   it("draws multiple thinking blocks as separate bubbles", () => {
     // Arrange, Act — two thinking blocks drawn as two rows.
     const first = drawFeedResponse(
@@ -1879,7 +1909,8 @@ describe("the one-line cap", () => {
       get: () => {
         // A collapsed ellipsis box lifts its max-height to the 50vh ceiling and is sized by
         // its body's line clamp instead, so only an expanded box holds every line.
-        const lifted = cascadedValue(scroll, "max-height") === "50vh";
+        // A box open by default lifts the ceiling itself.
+        const lifted = ["50vh", "none"].includes(cascadedValue(scroll, "max-height"));
         if (lifted && scroll.classList.contains("expanded")) return lines * LINE_PX;
         return Math.min(lines, resolvedNumber(cascadedValue(scroll, "--bubble-cap-lines"))) * LINE_PX;
       },
@@ -1893,6 +1924,8 @@ describe("the one-line cap", () => {
     host.append(drawFeedResponse(u, rowContext()));
     document.body.append(host);
     const scroll = host.querySelector(".bubble-scroll") as HTMLElement;
+    // A thinking bubble is drawn open; these cases start from the folded box.
+    scroll.classList.remove(EXPANDED_CLASS);
     layOut(scroll, lines);
     refreshHasMore(scroll);
     return scroll;
@@ -1914,6 +1947,21 @@ describe("the one-line cap", () => {
       result: { case: kind.state, value: { prose: { prose: plainProse("weighing") } } },
     });
   }
+
+  it("stands a drawn thinking bubble open with no height cap", () => {
+    // Arrange
+    const teardown = installStylesheet();
+    try {
+      // Act
+      const bubble = drawFeedResponse(of(KINDS[0]), rowContext());
+      document.body.append(bubble);
+      // Assert
+      const scroll = bubble.querySelector(".bubble-scroll") as HTMLElement;
+      expect([scroll.classList.contains(EXPANDED_CLASS), cascadedValue(scroll, "max-height")]).toEqual([true, "none"]);
+    } finally {
+      teardown();
+    }
+  });
 
   it.each(KINDS)("caps $name's scroll box at one line", (kind) => {
     // Arrange
@@ -2380,8 +2428,8 @@ describe("the one-line bubble's fixed height", () => {
     }
   });
 
-  it("stays expanded when the reader had opened it before it landed", () => {
-    // Arrange — the reader clicked the arriving thinking bubble open.
+  it("stays folded when the reader had folded it before it landed", () => {
+    // Arrange — the reader clicked the arriving thinking bubble shut.
     const teardown = installStylesheet();
     try {
       const { bubble } = mounted(said("update"));
@@ -2391,7 +2439,7 @@ describe("the one-line bubble's fixed height", () => {
       // Assert — only the default limit changed; the reader's toggle stands.
       const scroll = redrawn.querySelector(".bubble-scroll") as HTMLElement;
       expect([scroll.classList.contains(EXPANDED_CLASS), cascadedValue(scroll, "max-height")]).toEqual([
-        true,
+        false,
         "50vh",
       ]);
     } finally {

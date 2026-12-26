@@ -3,8 +3,8 @@
  * DOES, IN WEBKIT (owner specification, 2026-10-14, extended to the interim the
  * same day).
  *
- * A click on a root-feed thinking bubble or interim response only expands it:
- * its scroll box takes
+ * A click on a root-feed thinking bubble or interim response only folds or
+ * expands it: an open one's scroll box wears
  * `.expanded`, its row takes no selection, and so its card never wears
  * `.entry-selected`. Nothing the stylesheet keys on the open box may then draw
  * a background, a border color, a shadow or an outline the closed bubble does
@@ -73,6 +73,29 @@ describe("an expanded thinking bubble or interim response in WebKit", () => {
     const open = await paintOf(page, bubbleHtml(variant, classes, true));
     // Assert
     expect(open).toEqual(closed);
+  });
+
+  it("lifts the height cap of a box open by default, and of no other open box", async () => {
+    // Arrange
+    const maxHeightOf = async (byDefault: boolean): Promise<string> => {
+      const html = bubbleHtml("thinking", "", true);
+      return page.evaluate(
+        ([markup, mark]) => {
+          const feed = document.getElementById("feed");
+          if (feed === null) throw new Error("the page's shell did not mount");
+          feed.innerHTML = markup;
+          const box = feed.querySelector(".bubble-scroll");
+          if (box === null) throw new Error("the bubble drew no box");
+          if (mark !== "") box.setAttribute(mark, "");
+          return getComputedStyle(box).maxHeight;
+        },
+        [html, byDefault ? "data-open-by-default" : ""] as const,
+      );
+    };
+    // Act
+    const [capped, uncapped] = [await maxHeightOf(false), await maxHeightOf(true)];
+    // Assert
+    expect([capped === "none", uncapped]).toEqual([false, "none"]);
   });
 
   it("is probed by a paint that does change: an agentic card's open box takes the eggshell border", async () => {

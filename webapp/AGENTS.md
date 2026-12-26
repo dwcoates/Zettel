@@ -600,10 +600,12 @@ hand any more:
   superseding the earlier 5% `--held-prompt-bg` tint mix, now retired); each status badge's color comes from ONE table,
   `HELD_STATUS_BADGES`, and its words are the ones the card already said for
   that arm (the proto carries no status text), a hold's standing sentence
-  included. A THINKING bubble is a FIXED height (owner requests, 2026-10-07
-  and 2026-10-08): arriving or landed it is ONE line under the ellipsis
-  (`THINKING_CAP_LINES`, `responseCap`, src/feed/cards/response.ts), the held
-  prompt's mechanism, so its own text landing never changes its height. An
+  included. A THINKING bubble is OPEN BY
+  DEFAULT (owner request, 2026-12-26): drawn expanded at its whole height
+  (`openByDefault`, `data-open-by-default`), with no 50vh ceiling and no wheel
+  containment, and closed by no auto-collapse. The reader's click folds it to
+  ONE line under the ellipsis (`THINKING_CAP_LINES`, `responseCap`,
+  src/feed/cards/response.ts), and a redraw or page replace keeps that fold. An
   INTERIM response (owner request, 2026-10-08: `isInterimResponse`, any
   non-thinking response the daemon has not named the turn's answer and the
   turn's death did not cut short, arriving or settled into the pear) is ONE
@@ -620,7 +622,7 @@ hand any more:
   (`expand.toggle-uncapped`) anything that is not a capped section. Thinking
   bubbles, interim responses, prompts, held prompts, peers, agentic cards and
   compaction summaries stay capped.
-- **ONLY A JUMP'S EXPANSION AND A CLICKED THINKING BUBBLE OR INTERIM RESPONSE
+- **ONLY A JUMP'S EXPANSION AND A CLICKED INTERIM RESPONSE
   CLOSE ON LEAVING THE VIEW; THE READER'S OTHER EXPANSIONS CLOSE AT THE TAIL** (owner rulings, 2026-10-01, replacing the wheel-armed close of
   2026-09-30). EVERY JUMP to a feed entry (a footer detached-work row, a
   breadcrumb, a hook's gated-call link: `reveal` in `src/feed/feed.ts`)
@@ -629,11 +631,11 @@ hand any more:
   jump expanded is watched (`src/feed/out-of-view-collapse.ts`) and collapsed once NO
   PART of it is visible; one already open when the jump landed, or one the
   reader toggles by hand afterwards, is the reader's and is never watched. A
-  root-feed THINKING bubble or INTERIM response a click opens is the one
-  hand-opened entry that is watched the same way (cause `ownClick`, owner
-  specification, 2026-10-14): a click on it only expands it, never selecting
-  it (`src/feed/bubble-selection.ts` `expandsOnOwnClick`), its open box wears
-  no eggshell border, and it closes once wholly out of view. Any
+  root-feed INTERIM response a click opens is the one hand-opened entry that is
+  watched the same way (cause `ownClick`, owner specification, 2026-10-14). A
+  click on it, or on a thinking bubble, never selects it
+  (`src/feed/bubble-selection.ts` `expandsOnOwnClick`), and its open box wears
+  no eggshell border. Any
   other entry the READER expanded does NOT close when scrolled out of view: it
   closes when the reader scrolls back to the tail so the follow re-latches
   (`TailFollow.onTailReached`, the one re-latch in `latchIfAtTail`,

@@ -24,11 +24,12 @@
  *
  * A THINKING BUBBLE AND AN INTERIM RESPONSE ARE NOT GOVERNED (owner
  * specification, 2026-10-14, extended to the interim the same day): a click on
- * either only EXPANDS it, through the feed's ordinary click-to-expand, with no
- * selection, no selection mark and nothing a selection triggers. The daemon
- * never stamps either selectable. Its row instead wears
+ * either only folds or EXPANDS it, through the feed's ordinary click-to-expand,
+ * with no selection, no selection mark and nothing a selection triggers. The
+ * daemon never stamps either selectable. An interim's row instead wears
  * `OUT_OF_VIEW_COLLAPSE_ATTRIBUTE`, so the expansion closes again once the
- * bubble is scrolled wholly out of view, as the selection's did.
+ * bubble is scrolled wholly out of view, as the selection's did. A thinking
+ * bubble is open by default (owner request, 2026-12-26) and wears none.
  *
  * Nothing here expands or marks a bubble. The daemon's FeedSelection push does,
  * through `applySelection` (feed-view.ts): selected and expanded are one state,
@@ -36,7 +37,7 @@
  * lands as (a final response, a rollback prompt, any other bubble) is the
  * daemon's to decide.
  */
-import type { FeedRow } from "../../../proto/gen/ts/frontend/v1/feed_pb";
+import type { FeedResponse, FeedRow } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import { CLICK_THROUGH_SELECTOR } from "../expand.js";
 import { isInterimResponse } from "./cards/response.js";
 import { createLogger } from "../log.js";
@@ -60,9 +61,10 @@ export const SELECTION_GOVERNED_ATTRIBUTE = "data-selection-governed";
 export const SELECTABLE_ATTRIBUTE = "data-selectable";
 
 /**
- * The attribute a root-feed row whose bubble EXPANDS ON ITS OWN CLICK wears: a
- * click expands its bubble, and the expansion closes once the bubble is wholly
- * out of view (feed.ts, out-of-view-collapse.ts).
+ * The attribute a root-feed INTERIM response's row wears: a click expands its
+ * bubble, and the expansion closes once the bubble is wholly out of view
+ * (feed.ts, out-of-view-collapse.ts). A thinking bubble is open by default and
+ * never closes that way.
  */
 export const OUT_OF_VIEW_COLLAPSE_ATTRIBUTE = "data-collapses-out-of-view";
 
@@ -73,9 +75,14 @@ export const OUT_OF_VIEW_COLLAPSE_ATTRIBUTE = "data-collapses-out-of-view";
  * its fill are drawn by).
  */
 export function expandsOnOwnClick(row: FeedRow): boolean {
-  if (row.row.case !== "activity" || row.row.value.unit.case !== "response") return false;
-  const response = row.row.value.unit.value;
-  return response.thinking || isInterimResponse(response);
+  const response = responseOf(row);
+  return response !== undefined && (response.thinking || isInterimResponse(response));
+}
+
+/** ROW's response, or undefined when it draws none. */
+export function responseOf(row: FeedRow): FeedResponse | undefined {
+  if (row.row.case !== "activity" || row.row.value.unit.case !== "response") return undefined;
+  return row.row.value.unit.value;
 }
 
 /**
@@ -110,7 +117,8 @@ export function stampSelection(el: HTMLElement, row: FeedRow, root: boolean): vo
   const governed = root && isSelectionGoverned(row);
   el.toggleAttribute(SELECTION_GOVERNED_ATTRIBUTE, governed);
   el.toggleAttribute(SELECTABLE_ATTRIBUTE, governed && row.selectable !== undefined);
-  el.toggleAttribute(OUT_OF_VIEW_COLLAPSE_ATTRIBUTE, root && expandsOnOwnClick(row));
+  const response = responseOf(row);
+  el.toggleAttribute(OUT_OF_VIEW_COLLAPSE_ATTRIBUTE, root && response !== undefined && isInterimResponse(response));
 }
 
 /**

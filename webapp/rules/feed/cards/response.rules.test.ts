@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import stylesheet from "../../../src/styles.css?raw";
 import responseSource from "../../../src/feed/cards/response.ts?raw";
 import { drawFeedResponse } from "../../../src/feed/cards/response.js";
-import { installClickExpand } from "../../../src/expand.js";
+import { EXPANDED_CLASS, installClickExpand } from "../../../src/expand.js";
 import { HAS_MORE_CLASS, refreshHasMore } from "../../../src/feed/bubble-more.js";
 import { BUBBLE_SCROLL_CLASS } from "../../../src/feed/bubble-scroll.js";
 import { plainProse } from "../../../test/prose.js";
@@ -90,7 +90,11 @@ describe("the one-line bubble's more signal", () => {
   /** The box whose fade the ellipsis hides, as the stylesheet writes it (the pseudo dropped). */
   const FADE_HIDDEN_ON = selectorOf(/([^{}]*\.bubble-scroll)::after\s*\{\s*display:\s*none;\s*\}/, "hidden fade");
 
-  /** A drawn response (THINKING or not) in ARM whose body renders LINES lines under a one-line cap. */
+  /**
+   * A drawn response (THINKING or not) in ARM, folded to its one line, whose
+   * body renders LINES lines under that cap. Thinking is drawn open, so it is
+   * folded here first.
+   */
   function mounted(thinking: boolean, arm: "success" | "update", lines: number): { box: HTMLElement; body: HTMLElement } {
     const host = document.createElement("div");
     installClickExpand(host, () => "", (section) => refreshHasMore(section));
@@ -102,6 +106,7 @@ describe("the one-line bubble's more signal", () => {
     document.body.append(host);
     const box = bubble.querySelector(`:scope > .${BUBBLE_SCROLL_CLASS}`) as HTMLElement;
     const body = box.querySelector(":scope > .bubble-body") as HTMLElement;
+    box.classList.remove(EXPANDED_CLASS);
     const shown = Math.min(lines, 1) * LINE_PX;
     Object.defineProperty(box, "clientHeight", { configurable: true, value: shown });
     // A clamped body's own box ends at its cap; an unclamped one holds every line.

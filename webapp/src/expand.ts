@@ -94,6 +94,20 @@ export const CAPPED_SELECTOR = CAPPED_CLASSES.map((c) => `.${c}`).join(", ");
 export const EXPANDED_CLASS = "expanded";
 
 /**
+ * The attribute a section that is OPEN BY DEFAULT wears: a thinking bubble's
+ * box (owner request, 2026-12-26), drawn expanded with no height cap. The
+ * reader's click still folds and reopens it, but no auto-collapse closes it
+ * (the reader did not open it), and it never holds the wheel (it has nothing
+ * to scroll).
+ */
+export const OPEN_BY_DEFAULT_ATTRIBUTE = "data-open-by-default";
+
+/** Whether SECTION is one that is open by default. */
+export function isOpenByDefault(section: Element): boolean {
+  return section.hasAttribute(OPEN_BY_DEFAULT_ATTRIBUTE);
+}
+
+/**
  * Class of the body a subagent card's activity panel drops (its child
  * items). A capped section inside one belongs to a NESTED child, not to
  * the card itself — the distinction `ownsSection` draws.
@@ -121,6 +135,10 @@ export interface Classes extends ClassTest {
 /** A section as the toggle sees it: nothing but its classes. */
 export interface Section {
   classList: Classes;
+  /** The scroll box's position, which a collapse returns to the top. */
+  scrollTop?: number;
+  /** An element's own; a section that states none is closed by default. */
+  hasAttribute?(name: string): boolean;
 }
 
 /** True when the classes mark a height-capped section. */
@@ -138,10 +156,16 @@ export function cappedSectionAt<
 /**
  * The innermost OPEN (expanded) capped section at or above `start`, stopping
  * below `feed` — the section a wheel there must stay inside (scroll.ts's
- * `installIntentScroll` contains it).
+ * `installIntentScroll` contains it). A section open by default has no scroll
+ * of its own and is not one: a wheel over it moves the feed.
  */
 export function expandedSectionAt(start: HTMLElement, feed: HTMLElement): HTMLElement | null {
-  return ancestorMatching(start, feed, (node) => isCappedSection(node.classList) && isExpanded(node));
+  return ancestorMatching(
+    start,
+    feed,
+    (node) =>
+      isCappedSection(node.classList) && isExpanded(node) && !isOpenByDefault(node),
+  );
 }
 
 /**
@@ -224,9 +248,12 @@ function eachSectionKey(
   }
 }
 
+/** The mark on a key naming a default-open section the reader FOLDED. */
+const FOLDED_KEY_PREFIX = "!";
+
 /**
- * Stable identities of the expanded sections among an item's capped
- * sections: `class:occurrence` rather than raw position, so a section the
+ * Stable identities of the sections the reader changed among an item's capped
+ * sections (the expanded ones, and, marked, the default-open ones folded): `class:occurrence` rather than raw position, so a section the
  * user opened keeps its expansion when a re-render inserts or drops a
  * DIFFERENT kind of section around it (a result box landing beneath an
  * open command, a child panel growing above an open output).
@@ -234,7 +261,9 @@ function eachSectionKey(
 export function expandedKeys(sections: ArrayLike<Section>): string[] {
   const open: string[] = [];
   eachSectionKey(sections, (section, key) => {
+    const byDefault = section.hasAttribute?.(OPEN_BY_DEFAULT_ATTRIBUTE) === true;
     if (isExpanded(section)) open.push(key);
+    else if (byDefault) open.push(`${FOLDED_KEY_PREFIX}${key}`);
   });
   return open;
 }
@@ -271,11 +300,12 @@ export function carryExpanded(previous: HTMLElement, next: HTMLElement): void {
   applyExpanded(cappedSectionsOf(next), keys);
 }
 
-/** Re-expand the sections whose keys are in KEYS (from expandedKeys). */
+/** Put the sections back as KEYS (from expandedKeys) state them. */
 export function applyExpanded(sections: ArrayLike<Section>, keys: readonly string[]): void {
   const open = new Set(keys);
   eachSectionKey(sections, (section, key) => {
     if (open.has(key)) section.classList.add(EXPANDED_CLASS);
+    else if (open.has(`${FOLDED_KEY_PREFIX}${key}`)) collapseSection(section);
   });
 }
 
@@ -308,7 +338,10 @@ export type AfterToggle = (section: HTMLElement, expanded: boolean) => void;
  * The reader's own gesture is what moves the box, so the write lives in
  * scroll.ts with every other scroll write (`collapseClicked`).
  */
-export function collapseSection(section: HTMLElement, afterToggle?: AfterToggle): void {
+export function collapseSection<T extends Section>(
+  section: T,
+  afterToggle?: (section: T, expanded: boolean) => void,
+): void {
   section.classList.remove(EXPANDED_CLASS);
   collapseClicked(section);
   afterToggle?.(section, false);
@@ -419,7 +452,7 @@ export function expandedSectionsOf(host: HTMLElement): HTMLElement[] {
 
 /**
  * THE AUTO-COLLAPSE OWNER: the one place that closes the open sections the
- * reader opened by hand. One per page (`autoCollapseFor`); every host that
+ * reader opened by hand (never one open by default, OPEN_BY_DEFAULT_ATTRIBUTE). One per page (`autoCollapseFor`); every host that
  * arms click-to-expand registers with it, and the owner closes that host's open
  * sections through the SAME `collapseSection` a click-to-collapse uses, with the
  * host's own `afterToggle`, so the fade, the title folds and the expand-only
@@ -487,6 +520,7 @@ export class AutoCollapse {
       for (const section of expandedSectionsOf(host)) {
         if (inside !== null && section.contains(inside)) continue;
         if (owned(section)) continue;
+        if (isOpenByDefault(section)) continue;
         if (keep(section)) continue;
         log.debug("auto-collapsing an open {primary_class} on {trigger}", {
           operation: "expand.auto-collapse",

@@ -3503,57 +3503,67 @@ describe("mountFeed: the selected row leaving the viewport ends the selection", 
   });
 });
 
-describe.each([
-  ["a thinking bubble", thinkingRow],
-  ["an interim response", interimRow],
-] as const)("mountFeed: a click on %s only expands it", (_kind, rowOfKind) => {
-  /** A mounted root feed drawing the real bubble k1 of the kind and a response r1. */
-  async function mounted() {
-    const { h, channel } = liveRootHarness({
-      openFeed: (req) =>
-        openSuccess(page([rowOfKind("k1"), responseRow("r1")]), tokenFor(req)),
-    });
-    const { scroll, host } = scrollHost();
-    const feed = mountFeed(host, h.ctx, {
-      renderers: stubRenderers({ response: drawFeedResponse }),
-      scrollBox: scroll,
-    });
+/** A mounted root feed drawing the real bubble k1 of the kind and a response r1. */
+async function mountedOwnClickBubble(rowOfKind: typeof thinkingRow) {
+  const { h, channel } = liveRootHarness({
+    openFeed: (req) =>
+      openSuccess(page([rowOfKind("k1"), responseRow("r1")]), tokenFor(req)),
+  });
+  const { scroll, host } = scrollHost();
+  const feed = mountFeed(host, h.ctx, {
+    renderers: stubRenderers({ response: drawFeedResponse }),
+    scrollBox: scroll,
+  });
+  await settle();
+  const row = (id: string): HTMLElement => {
+    const el = host.querySelector<HTMLElement>(`[data-feed-row="${id}"]`);
+    if (el === null) throw new Error(`no row ${id}`);
+    return el;
+  };
+  const box = (): HTMLElement => {
+    const el = row("k1").querySelector<HTMLElement>(".bubble > .bubble-scroll");
+    if (el === null) throw new Error("the bubble drew no capped box");
+    return el;
+  };
+  const click = async (): Promise<void> => {
+    box().querySelector<HTMLElement>(".bubble-body")?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     await settle();
-    const row = (id: string): HTMLElement => {
-      const el = host.querySelector<HTMLElement>(`[data-feed-row="${id}"]`);
-      if (el === null) throw new Error(`no row ${id}`);
-      return el;
-    };
-    const box = (): HTMLElement => {
-      const el = row("k1").querySelector<HTMLElement>(".bubble > .bubble-scroll");
-      if (el === null) throw new Error("the bubble drew no capped box");
-      return el;
-    };
-    const click = async (): Promise<void> => {
-      box().querySelector<HTMLElement>(".bubble-body")?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-      await settle();
-    };
-    return { feed, h, channel, row, box, click };
-  }
+  };
+  return { feed, h, channel, row, box, click };
+}
 
-  it("expands the bubble", async () => {
-    // Arrange
+describe.each([
+  ["a thinking bubble", thinkingRow, true],
+  ["an interim response", interimRow, false],
+] as const)("mountFeed: a click on %s only folds or expands it", (_kind, rowOfKind, openByDefault) => {
+  const mounted = () => mountedOwnClickBubble(rowOfKind);
+
+  it("draws the bubble open only when it is open by default", async () => {
+    // Arrange, Act
     const m = await mounted();
-    // Act
-    await m.click();
     // Assert
-    expect(m.box().classList.contains("expanded")).toBe(true);
+    expect(m.box().classList.contains("expanded")).toBe(openByDefault);
     m.feed.dispose();
   });
 
-  it("collapses the bubble on a second click", async () => {
+  it("flips the bubble on a click", async () => {
+    // Arrange
+    const m = await mounted();
+    // Act
+    await m.click();
+    // Assert
+    expect(m.box().classList.contains("expanded")).toBe(!openByDefault);
+    m.feed.dispose();
+  });
+
+  it("flips the bubble back on a second click", async () => {
     // Arrange
     const m = await mounted();
     await m.click();
     // Act
     await m.click();
     // Assert
-    expect(m.box().classList.contains("expanded")).toBe(false);
+    expect(m.box().classList.contains("expanded")).toBe(openByDefault);
     m.feed.dispose();
   });
 
@@ -3595,6 +3605,22 @@ describe.each([
     ]).toEqual(["response", ["clear"]]);
     m.feed.dispose();
   });
+
+  it("does not watch a response bubble's box, which the selection owns", async () => {
+    // Arrange
+    const m = await mounted();
+    const responseBody = m.row("r1").querySelector<HTMLElement>(".bubble-body");
+    // Act
+    responseBody?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await settle();
+    // Assert
+    expect(intersectionObservers().some((r) => r.targets.has(m.row("r1")))).toBe(false);
+    m.feed.dispose();
+  });
+});
+
+describe("mountFeed: an interim response a click opened closes out of view", () => {
+  const mounted = () => mountedOwnClickBubble(interimRow);
 
   it("collapses the bubble once it is scrolled wholly out of view", async () => {
     // Arrange
@@ -3643,16 +3669,22 @@ describe.each([
     expect([record.context?.row, record.context?.cause]).toEqual(["k1", "ownClick"]);
     m.feed.dispose();
   });
+});
 
-  it("does not watch a response bubble's box, which the selection owns", async () => {
+describe("mountFeed: a thinking bubble is never closed by leaving the view", () => {
+  const mounted = () => mountedOwnClickBubble(thinkingRow);
+
+  it("watches no thinking bubble a click reopened", async () => {
     // Arrange
     const m = await mounted();
-    const responseBody = m.row("r1").querySelector<HTMLElement>(".bubble-body");
+    await m.click();
     // Act
-    responseBody?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    await settle();
+    await m.click();
     // Assert
-    expect(intersectionObservers().some((r) => r.targets.has(m.row("r1")))).toBe(false);
+    expect([
+      m.box().classList.contains("expanded"),
+      intersectionObservers().some((r) => r.targets.has(m.row("k1"))),
+    ]).toEqual([true, false]);
     m.feed.dispose();
   });
 });

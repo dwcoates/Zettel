@@ -366,11 +366,11 @@ export function drawFeedResponse(u: FeedResponse, rc: RowContext): HTMLElement {
  * the draw that first carries the proof is a fresh, capped bubble
  * (src/bubble/draw.ts).
  *
- * A THINKING BUBBLE IS A FIXED HEIGHT FROM ITS FIRST FRAGMENT TO LONG AFTER
- * IT LANDS (`THINKING_CAP_LINES`, one line): its arm never changes its cap, so
- * it never collapses when its own text lands. Only the DEFAULT limit is fixed:
- * a bubble the reader expanded wears `.expanded` on its scroll box, which the
- * in-place redraw keeps (src/bubble/draw.ts), so it stays open.
+ * A THINKING BUBBLE IS OPEN BY DEFAULT (owner request, 2026-12-26): it is drawn
+ * unfolded at its full height, and its arm never changes that, so it never
+ * collapses when its own text lands. `THINKING_CAP_LINES` (one line) is what
+ * the reader's own click folds it to, and the in-place redraw keeps that
+ * (src/bubble/draw.ts), so a folded one stays folded.
  */
 export function responseCapLines(u: FeedResponse): BubbleCapLines {
   return responseCap(u).capLines;
@@ -383,7 +383,7 @@ export function responseCapLines(u: FeedResponse): BubbleCapLines {
  * uncapped.
  */
 export function responseCap(u: FeedResponse): BubbleCapSpec {
-  if (u.thinking) return { capLines: THINKING_CAP_LINES, more: BUBBLE_MORE_ELLIPSIS };
+  if (u.thinking) return { capLines: THINKING_CAP_LINES, more: BUBBLE_MORE_ELLIPSIS, openByDefault: true };
   if (isInterimResponse(u)) return { capLines: INTERIM_CAP_LINES, more: BUBBLE_MORE_ELLIPSIS };
   return { capLines: BUBBLE_UNCAPPED };
 }

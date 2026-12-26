@@ -4322,6 +4322,13 @@ html[data-feed-text-live] :is(.mp-tree, .mp-prefix, .mp-content) {
    bubble's scroll box that the reader sees only once the bubble is opened. It is keyed on the one toggle's own
    `.expanded` on the sibling scroll box, so the click that opens the text
    opens this too, and no second fold exists. */
+/* OPEN BY DEFAULT (owner request, 2026-12-26; expand.ts
+   OPEN_BY_DEFAULT_ATTRIBUTE): a thinking bubble stands unfolded at its whole
+   height, so it has no scroll of its own to keep from the feed. */
+.bubble > .bubble-scroll.expanded[data-open-by-default] {
+  max-height: none;
+  overscroll-behavior: auto;
+}
 .bubble-scroll:not(.expanded) ~ .bubble-expand-only { display: none; }
 /* THE UNBOUNDED FOLD (`BUBBLE_FOLD_UNBOUNDED`, src/bubble/draw.ts; owner
    request, 2026-10-19): a user or subagent prompt shows its whole text folded
