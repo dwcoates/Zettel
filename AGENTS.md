@@ -2321,8 +2321,8 @@ bubble a batch's merges share),
   come back once the branch lands on anything that does not carry that merge.
   Code: `carriedcommits.go`.
 - **A FIXED BATCH TAKES THE HEAD FROM ONE THAT HAS NOT BEGUN ITS TESTS** (owner
-  ruling, 2026-12-25), so while it waits it takes more merges. The merge at work is finished first, the batch that gives
-  way goes next with what was resolved in its branches kept, and a batch that
+  ruling, 2026-12-25), so while it waits it takes more merges. The merge at work is
+  finished first, the batch that gives way goes next with what was resolved in its branches kept, and a batch that
   was repaired itself never gives way.
 - **THE LEAD AIMS FOR 4 TO 8 MERGES A BATCH, AND PREFERS WHAT BELONGS TOGETHER**:
   the same subsystem or feature, and the same parent (owner ruling, 2026-12-25).
@@ -2343,8 +2343,8 @@ bubble a batch's merges share),
 - **A BATCH THAT CANNOT BE REPAIRED ENDS**: its merges stay in line, and the
   lead's next request says why. A batch of one fails as any merge does.
 - **A BATCH IS ONE ROW IN THE SIDEBAR**, its mediator's, with its merges folded
-  beneath it, or, for a batch of one, its merge's own. Only that row carries a purple word, and only while the queue is at
-  work on the batch (rebasing, testing, landing); in repair or waiting it is grey,
+  beneath it, or, for a batch of one, its merge's own. Only that row carries a
+  purple word, and only while the queue is at work on the batch (rebasing, testing, landing); in repair or waiting it is grey,
   as its merges' words always are.
 - **A BATCH HAS ONE MERGE BUBBLE**, its mediator's (owner ruling, 2026-12-25): each
   of its merges opens that one in place of its own
