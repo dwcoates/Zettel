@@ -10,11 +10,20 @@
   - The daemon never infers the kind: `-slack-thread` alone does not make a
     workspace emoji-ack. It records the thread and stores it as a reference
     link labelled "Originating Slack thread".
-- `-one-shot -prompt TEXT` makes a workspace that finishes its commission
-  unattended and then runs `workspace finished here`, as the daemon's
-  completion directive tells it.
-  Without `-one-shot`, `-prompt` is the opening prompt and the workspace stays
-  open for the user.
+- **CRITICAL: every create you ask for names exactly one of `-one-shot` and
+  `-stays-open REASON`**, whatever it lands into and with or without a prompt.
+  Which one the work calls for is the metaprompt's "One task is done and landed
+  by the one workspace that does it".
+  - `-one-shot -prompt TEXT` makes a workspace that finishes its commission
+    unattended and then runs `workspace finished here`, as the daemon's
+    completion directive tells it.
+  - `-stays-open REASON` makes one that stays open: `-prompt` is then its
+    opening prompt, and REASON says what makes the work open-ended or what it
+    coordinates. The create's log record keeps it.
+  - A create naming neither, or an empty reason, is refused
+    `stays_open_unstated` and makes nothing. Both together are a usage error.
+  - A create the user asks for (`-as-user`) and an `emoji-ack` one owe no
+    reason.
 - **CRITICAL: Separate work ALWAYS starts in a created workspace.** Never cut a
   worktree or a branch by hand for it (`git worktree add`, `git checkout -b`,
   `git switch -c`): a hand-cut worktree is one no workspace owns and nothing
@@ -23,9 +32,9 @@
   do and put the investigation into its prompt: run no tests, crawl no
   threads and read nothing large first. At most one shallow lookup to name
   the work.
-- Create ONE workspace unless the user asked for more. A process-style ask
-  ("one per failing test") is one workspace whose prompt does the enumerating
-  and creates the rest.
+- A process-style ask ("one per failing test") is one workspace that stays
+  open to coordinate (`-stays-open`), whose prompt does the enumerating and
+  creates a one-shot for each piece.
 - Omit `-name` and the daemon names the workspace from its prompt, in either
   form (standard or `-one-shot`). A name you
   give follows the naming rule in `prompts/workspace-name-rule.md`, the one
@@ -46,7 +55,9 @@
   repeatable, kept in order) REPLACE the repository's hooks of that stage for
   every deploy of the workspace; a stage given none runs the repository's.
   Give them only when the user asked for that workspace's deploys to differ.
-- To hand uncommitted edits to the new workspace, snapshot them with
+- A dispatched task never carries code: its prompt is a prescription, which the
+  new workspace implements. Uncommitted edits are handed over only when the
+  work itself moves (`reorganize`) or the user asks. To hand them over, snapshot them with
   `SHA=$(git stash create "<what>")` (which touches neither the working tree
   nor the shared stash stack) and open its prompt with "First, run
   `git stash apply <SHA>`". Always the SHA, never `stash@{N}`, and `apply`,
@@ -60,32 +71,13 @@
   child|peer [-parent WS] [-lands-into WS|main] [-origin-master]
   [-source-branch BRANCH] -context fresh|fork|subagent|transcript [-fork WS]
   [-subagent ID] [-transcript PATH] [-one-shot [-close-after WS] [-cleanup-source-worktree]
-  [-compact-requester-after] [-profile-gate]] ...`.
-- `-source-branch BRANCH` cuts the new workspace a NEW branch
-  (`git worktree add -b`) at BRANCH's tip as it stands at create time. BRANCH
-  is untouched. An unknown branch is refused `unknown_source_branch`.
+  [-compact-requester-after] [-profile-gate] | -stays-open REASON] ...`.
 - `-context subagent -subagent AGENT_ID` forks the context of the session that
   spawned that subagent. It is REFUSED for now, loudly (the shim cannot yet
   fork a subagent's own transcript); an unknown subagent is refused
   `unknown_subagent`. Use `-context fork -fork WS` or `fresh` instead.
 - `-context transcript -transcript PATH` forks a transcript file whose
   workspace is gone (`create-context-fork`).
-- One-shot landing effects, each only with `-one-shot`:
-  - `-close-after WS` finishes WS once the one-shot lands. Refused
-    `unknown_close_after` when WS is not open, is another repository's, or is
-    the requester.
-  - `-cleanup-source-worktree` removes the worktree that had the source branch
-    checked out once the one-shot lands; never the main worktree or a
-    registered workspace's. Only with `-source-branch`.
-  - `-compact-requester-after` sends the requesting workspace `/compact` right
-    after the landing's notice. Needs a workspace requester.
-  - `-profile-gate` profiles the one-shot's merge test gate.
 - `name_reserved` means a name another create in flight is claiming.
-- **A LANDING CHILD lands an existing branch, in EXCEPTIONAL cases only**: the
-  metaprompt says which, and whose context it forks ("Master moves only
-  through the merge queue"). `workspace create -repository here -relationship
-  child -parent here -lands-into main -source-branch BRANCH -context fork
-  -fork WS -one-shot -prompt TEXT`. Its landing reaches the parent as ONE
-  line. The parent sees every child as a bubble in its feed, its open ones in
-  the footer children panel, and its merged or finished ones in the topbar
-  summary's click menu.
+- Cutting from an existing branch, and what a one-shot's landing does besides
+  landing: `create-landing-effects`.

@@ -53,7 +53,9 @@
   repository baz:
   - A does the foo work itself in its own workspace, and does the baz work
     by creating a workspace B as its child:
-    `workspace create -repository <baz> -relationship child -parent here`.
+    `workspace create -repository <baz> -relationship child -parent here
+    -one-shot`, or `-stays-open REASON` when A builds on B turn by turn or B
+    coordinates several pieces (`create-flags`).
     B nests under A in the sidebar, under a divider naming baz, and A owns
     and coordinates it (B lands its own work). A NEVER edits baz's checkout or cuts branches in it by
     hand. Work in baz that is truly separate from A's is a `peer` instead.
