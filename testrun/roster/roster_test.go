@@ -3,12 +3,14 @@ package roster
 import (
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
 
+	"zettel/testrun/internal/confine"
 	"zettel/testrun/internal/cores"
 	"zettel/testrun/internal/testdir"
 )
@@ -560,11 +562,14 @@ func TestNoTestFileIsKeyedOnTheWholeVocabularyOrTheInstallScripts(t *testing.T) 
 				t.Fatalf("the roster has no %s suite", name)
 			}
 			for _, in := range s.Reuse.Inputs {
-				if strings.HasPrefix(in, "proto/vocab/") || strings.HasSuffix(in, "/") && strings.HasPrefix("proto/vocab/", in) {
+				at := path.Clean(in)
+				if confine.Under(at, "proto/vocab") || confine.Under("proto/vocab", at) {
 					t.Errorf("%s declares %s for every file; import the file in the test that reads it", name, in)
 				}
-				if in == "bin/" || slices.Contains([]string{"bin/ensure-deps.sh", "bin/lib-node-store.sh", "bin/lib-home.sh", "bin/background.sh"}, in) {
-					t.Errorf("%s declares %s for every file, and no unit of it runs that script", name, in)
+				for _, script := range []string{"bin/ensure-deps.sh", "bin/lib-node-store.sh", "bin/lib-home.sh", "bin/background.sh"} {
+					if confine.Under(script, at) {
+						t.Errorf("%s declares %s for every file, and no unit of it runs %s", name, in, script)
+					}
 				}
 			}
 		})

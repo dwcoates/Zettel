@@ -115,7 +115,7 @@ func checkBatchReads(repo, dir, record string, v UnitVerdict, ran []string) erro
 		} else if p == own {
 			continue
 		}
-		if inInstall(p) {
+		if inInstall(p) && !all.set.KnownAbsent(p) {
 			continue
 		}
 		ownAllows, err := own[member].allow(r.Kind, p)
@@ -151,10 +151,11 @@ func checkBatchReads(repo, dir, record string, v UnitVerdict, ran []string) erro
 		len(lines), v.Label(), strings.Join(lines, "\n"))
 }
 
-// inInstall reports whether p lies in an installed node_modules. Git ignores
-// every one, so no key holds what is in it, whichever file declares a tree
-// around it, and a declaration would add nothing. A lookup of a package asks for
-// one in each directory above the file, where mostly there is none.
+// inInstall reports whether p lies in an installed node_modules. No key holds
+// what is in one, whichever file declares a tree around it, so a declaration
+// would add nothing. That there is none is another matter: the key of a file
+// that may see an undeclared install to be missing holds it
+// (confine.InputSet.Absent), so a look at one is held to the file's own inputs.
 func inInstall(p string) bool {
 	return slices.Contains(strings.Split(p, "/"), "node_modules")
 }
