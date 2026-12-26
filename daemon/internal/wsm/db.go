@@ -895,6 +895,9 @@ type DB interface {
 	// AllMergeQueues loads every repository's queue for the boot re-enqueue,
 	// all-or-nothing.
 	AllMergeQueues(ctx context.Context) (map[RepoKey][]MergeQueueEntry, error)
+	// MergeRequestedOf reports whether one workspace has a merge recorded and
+	// not yet in line, reading that workspace's entry alone.
+	MergeRequestedOf(ctx context.Context, id WorkspaceID) (bool, error)
 	// SetMergeQueuePaused pauses one repository's queue with its record, or
 	// (a nil pause) resumes it.
 	SetMergeQueuePaused(ctx context.Context, repo RepoKey, pause *MergeQueuePause) error

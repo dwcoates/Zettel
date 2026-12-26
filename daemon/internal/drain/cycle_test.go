@@ -1620,17 +1620,17 @@ func TestAColdGateParkIsTakenWhileAMergeIsRequested(t *testing.T) {
 	}
 }
 
-// unreadableQueues is a state client whose queue listing fails.
-type unreadableQueues struct{ wsm.DB }
+// unreadableRequest is a state client whose read of a requested merge fails.
+type unreadableRequest struct{ wsm.DB }
 
-func (unreadableQueues) AllMergeQueues(context.Context) (map[wsm.RepoKey][]wsm.MergeQueueEntry, error) {
-	return nil, errors.New("disk on fire")
+func (unreadableRequest) MergeRequestedOf(context.Context, ids.WorkspaceID) (bool, error) {
+	return false, errors.New("disk on fire")
 }
 
-// AN UNREADABLE QUEUE fails the park: nothing is stood down on a guess.
+// AN UNREADABLE REQUEST fails the park: nothing is stood down on a guess.
 func TestAParkIsDroppedWhenTheRequestedMergeCannotBeRead(t *testing.T) {
 	// Arrange
-	h := newHarness(t, func(d *Deps) { d.DB = unreadableQueues{d.DB} })
+	h := newHarness(t, func(d *Deps) { d.DB = unreadableRequest{d.DB} })
 	ws := h.workspace(t, instant)
 
 	// Act

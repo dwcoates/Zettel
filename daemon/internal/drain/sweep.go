@@ -418,7 +418,7 @@ func (c *controller) parkOrdinary(ctx context.Context, log dlog.Logger, life *or
 	// (MergeQueuedDown). A cold gate's park is taken all the same: the gate
 	// refuses the compaction, and its answer needs the shim gone.
 	if !why.atGate {
-		requested, err := c.mergeRequested(ctx, ws)
+		requested, err := c.deps.DB.MergeRequestedOf(ctx, ws)
 		if err != nil {
 			readFailed(log, why.op, logsite.Msg("could not read whether the workspace's merge is about to take the session; its stand-down is dropped"),
 				logsite.Msg("the read of the workspace's requested merge was cut; its stand-down is dropped"), fields, err)
@@ -697,22 +697,6 @@ func (c *controller) queuedSince(ctx context.Context) (map[ids.WorkspaceID]time.
 		}
 	}
 	return since, nil
-}
-
-// mergeRequested answers whether WS has a merge recorded and not yet in line.
-func (c *controller) mergeRequested(ctx context.Context, ws ids.WorkspaceID) (bool, error) {
-	queues, err := c.deps.DB.AllMergeQueues(ctx)
-	if err != nil {
-		return false, err
-	}
-	for _, entries := range queues {
-		for _, e := range entries {
-			if e.Workspace == ws && e.State == wsm.MergeRequested {
-				return true, nil
-			}
-		}
-	}
-	return false, nil
 }
 
 // forgottenDuringPark reports whether ERR, from one of a park's record writes,
