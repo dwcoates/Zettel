@@ -97,10 +97,13 @@ func (c *controller) Restart(ctx context.Context, ask Ask) (HandoverAcceptance, 
 // down.
 func (c *controller) beginRestart(ctx context.Context, ask Ask) (*handoverPlan, error) {
 	force := ask.Force
-	slot, err := c.claimHandover()
+	slot, err := c.claimHandover(ctx)
 	if err != nil {
-		c.log.Info(opHandover, "refused a restart while a rollout is already in flight",
-			dlog.WithCause(dlog.Context{"self_address": c.deps.SelfAddress}, err))
+		// A wait for a held slot recorded its own end.
+		if !errors.Is(err, ErrRolloutsHeld) {
+			c.log.Info(opHandover, "refused a restart while a rollout is already in flight",
+				dlog.WithCause(dlog.Context{"self_address": c.deps.SelfAddress}, err))
+		}
 		return nil, err
 	}
 	fields := dlog.Context{"self_address": c.deps.SelfAddress, "forced": force, "restart": true}

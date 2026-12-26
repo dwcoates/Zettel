@@ -230,6 +230,13 @@ type Controller interface {
 	// RollingOut reports whether a handover is in flight, and the workspaces it
 	// has not transferred yet.
 	RollingOut() ([]ids.WorkspaceID, bool)
+	// HoldRollouts takes the one rollout slot for work no rollout may meet,
+	// without rolling anything out: this daemon goes on serving, and a handover
+	// or restart asked for meanwhile waits until RELEASE gives the slot back.
+	// It answers false, holding nothing, while a rollout is in flight, while
+	// this daemon is still joining or adopts a workspace, and while the slot is
+	// held. The holder gives it back within HoldBound.
+	HoldRollouts() (release func(), held bool)
 	// TookOver closes when this daemon has taken over from the daemon it
 	// joined: the edge on which a deploy refused for joining may run.
 	TookOver() <-chan struct{}

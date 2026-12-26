@@ -178,7 +178,7 @@ func TestServesIntakeOnlyWhileNeitherJoiningNorHandingOver(t *testing.T) {
 			}
 			h.c.mu.Unlock()
 			if tc.handingOver {
-				if _, err := h.c.claimHandover(); err != nil {
+				if _, err := h.c.claimHandover(context.Background()); err != nil {
 					t.Fatalf("claimHandover: %v", err)
 				}
 			}
@@ -202,7 +202,7 @@ func TestIntakeChangedClosesWhenServesIntakeChanges(t *testing.T) {
 		wantClosed bool
 	}{
 		{name: "a handover claimed stops intake and says so", wantClosed: true, change: func(t *testing.T, h *harness) {
-			if _, err := h.c.claimHandover(); err != nil {
+			if _, err := h.c.claimHandover(context.Background()); err != nil {
 				t.Fatalf("claimHandover: %v", err)
 			}
 		}},
@@ -490,7 +490,7 @@ func TestServesQueue(t *testing.T) {
 			}
 			h.c.mu.Unlock()
 			if tc.handingOver {
-				if _, err := h.c.claimHandover(); err != nil {
+				if _, err := h.c.claimHandover(context.Background()); err != nil {
 					t.Fatalf("claimHandover: %v", err)
 				}
 			}
@@ -513,7 +513,7 @@ func TestQueueChangedClosesWhenServesQueueChanges(t *testing.T) {
 		wantClosed bool
 	}{
 		{name: "a handover claimed holds the queue and says so", wantClosed: true, change: func(t *testing.T, h *harness) {
-			if _, err := h.c.claimHandover(); err != nil {
+			if _, err := h.c.claimHandover(context.Background()); err != nil {
 				t.Fatalf("claimHandover: %v", err)
 			}
 		}},
