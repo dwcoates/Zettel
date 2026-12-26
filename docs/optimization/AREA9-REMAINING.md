@@ -12,7 +12,7 @@ with its own.
 | --- | --- |
 | `perf-daemon-state`, landing since 2026-12-26: the log-site tally and a handover's leases | nothing |
 | `perf-shim`, landing since 2026-12-26: a new shim compares only what its backup gained | nothing |
-| `perf-webapp-feed`, prompted 2026-12-26: two records, name links once a page, a longer rest for unseen pages, their feeds opened in pieces | nothing |
+| `perf-webapp-feed`, landing since 2026-12-26: two records, names with the feed's opening, a 10 s rest for unseen pages, their feeds opened in pieces | nothing |
 
 ## Free to start
 
@@ -122,6 +122,10 @@ Zettel's own processes used 0.17 to 0.22 cores and 0.06 to 0.08 W, rising throug
 - `perf-shim`: the shims' disk reads, 14.1 GB in 6 hours at 46 starts an hour before. Against it, a stand-down now waits
   for the vendor process to exit: `shim_restart`, phase stand_down, was 0.05 s at the median and 0.10 s at the 90th
   percentile, and may gain 0.13 to 0.25 s. If a restart is felt to be slower, weigh the two.
+
+- `perf-webapp-feed`: `WEBAPP-FEED.md`, "Third reading", says which live figure belongs to which change. Watch the switch
+  to a page left for over 10 s: the bench left none that long. `daemon.hoststall.paused` and `.slept` say whether the
+  long holds with the display off were the Mac asleep.
 
 ## Checked after its deploy
 
