@@ -47,6 +47,46 @@ describe("installTreeLayout", () => {
     }
   });
 
+  it("answers the face an element's styles declare now, not the one read before", () => {
+    // Arrange
+    const { uninstall } = installTreeLayout();
+    const { column, body } = stage(true);
+    try {
+      const face = (): string[] => {
+        const style = getComputedStyle(body);
+        return [style.fontFamily, style.getPropertyValue("--test-face")];
+      };
+      column.style.fontFamily = "serif";
+      column.style.setProperty("--test-face", "1");
+      const before = face();
+      // Act
+      column.style.fontFamily = "monospace";
+      column.style.setProperty("--test-face", "2");
+      // Assert
+      expect([before, face()]).toEqual([["serif", "1"], ["monospace", "2"]]);
+    } finally {
+      uninstall();
+    }
+  });
+
+  it("answers the face a stylesheet gives once the page holds one", () => {
+    // Arrange
+    const { uninstall } = installTreeLayout();
+    const { body } = stage(true);
+    const sheet = document.createElement("style");
+    sheet.textContent = ".bubble-body { font-weight: 700; }";
+    try {
+      const before = getComputedStyle(body).fontWeight;
+      // Act
+      document.head.append(sheet);
+      // Assert
+      expect([before === "700", getComputedStyle(body).fontWeight]).toEqual([false, "700"]);
+    } finally {
+      sheet.remove();
+      uninstall();
+    }
+  });
+
   it("answers a detached layout's reads as a real engine does: no box, no style", () => {
     // Arrange
     const { uninstall } = installTreeLayout();

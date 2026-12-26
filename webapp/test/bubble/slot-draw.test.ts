@@ -469,9 +469,14 @@ function prose(...blocks: Block[]): ParsedProse {
   return create(ParsedProseSchema, { source: { markdown: "as served" }, blocks: blocks.map(blockOf) });
 }
 
-/** The pushes a tree of NODES under HEADER arrives in: a few characters more of its last node each. */
-function arriving(nodes: readonly Node[], header?: string): ParsedProse[] {
+/**
+ * The pushes a tree of NODES under HEADER arrives in: a few characters more of
+ * its last node each. FROM leaves out the pushes that end before that node, so
+ * a long arrival is split between cases, each of them quick.
+ */
+function arriving(nodes: readonly Node[], header?: string, from = 0): ParsedProse[] {
   return nodes.flatMap((node, i) => {
+    if (i < from) return [];
     const cuts = [];
     for (let end = 1; end < node.text.length; end += 23) cuts.push(end);
     return [...cuts, node.text.length].map((end) => {
@@ -553,10 +558,13 @@ describe("a response that grows push by push", () => {
 
   const revised = [...CITING.slice(0, 1), { ...CITING[1], text: "rewritten in the middle (1.2)" }, ...CITING.slice(2)];
   it.each<{ name: string; pushes: ParsedProse[] }>([
-    { name: "nesting deep", pushes: arriving(DEEP) },
+    { name: "nesting deep, its first levels", pushes: arriving(DEEP.slice(0, 3)) },
+    { name: "nesting deep, its middle levels", pushes: arriving(DEEP.slice(0, 5), undefined, 3) },
+    { name: "nesting deep, its last level", pushes: arriving(DEEP, undefined, 5) },
     { name: "citing labels that come later", pushes: arriving(CITING) },
     { name: "holding code blocks", pushes: arriving(CODED) },
-    { name: "holding wide characters and a word wider than a line", pushes: arriving(WIDE) },
+    { name: "holding wide characters", pushes: arriving(WIDE.slice(0, 1)) },
+    { name: "holding a word wider than a line", pushes: arriving(WIDE, undefined, 1) },
     { name: "under a header", pushes: arriving(CITING, "Response (no changes made)") },
     { name: "revised in the middle", pushes: [...arriving(CITING), prose({ nodes: revised }), prose({ nodes: revised.slice(0, 3) })] },
     { name: "losing a branch from its middle", pushes: [prose({ nodes: CODED }), prose({ nodes: [CODED[0], CODED[2]] })] },
