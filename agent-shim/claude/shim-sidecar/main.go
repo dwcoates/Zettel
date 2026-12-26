@@ -395,7 +395,7 @@ func reportFatal(err error, stderr io.Writer) {
 }
 
 func run(options Options, logPath string) (err error) {
-	logf, closeLog, err := openLogger(options.StoreSocket, options.StateDir, logPath)
+	logf, closeLog, err := openLogger(options.StateDir, logPath)
 	if err != nil {
 		return err
 	}
@@ -439,15 +439,15 @@ func logProcessExit(logf *logging.Bound, err *error) {
 // 6.2 GB of stderr beside a 666 MB `--log` on the owner's machine. The durable
 // sink now rolls at a byte cap with a fixed number of generations, and the
 // terminal keeps only the sink-emergency record it is the last channel for.
-func openLogger(storeSocket, stateDir, logPath string) (*logging.Bound, func(), error) {
-	return openLoggerTo(os.Stderr, storeSocket, stateDir, logPath)
+func openLogger(stateDir, logPath string) (*logging.Bound, func(), error) {
+	return openLoggerTo(os.Stderr, stateDir, logPath)
 }
 
 // openLoggerTo is openLogger with the launcher's terminal named explicitly, so
 // a test can prove that a normal run writes NOTHING there. The terminal under
 // launchd is an append-only file nobody rolls, and "the durable sink is the only
 // copy" is a property worth a test rather than a comment.
-func openLoggerTo(terminal io.Writer, storeSocket, stateDir, logPath string) (*logging.Bound, func(), error) {
+func openLoggerTo(terminal io.Writer, stateDir, logPath string) (*logging.Bound, func(), error) {
 	selection, err := sharedlogging.SelectLevel(os.Getenv("ZETTEL_LOG_LEVEL"),
 		os.Getenv(sharedlogging.UntilEnvironment), time.Now())
 	if err != nil {
@@ -464,7 +464,7 @@ func openLoggerTo(terminal io.Writer, storeSocket, stateDir, logPath string) (*l
 	}
 	forwarder := daemonclient.New(stateDir)
 	logf := logging.NewForwardingDurableOnlyWindow(terminal, file, sharedlogging.NewWindow(selection, time.Now), forwarder).
-		With(logging.Context{Component: "sidecar", StoreSocket: storeSocket})
+		With(logging.Context{Component: "sidecar"})
 	logf.NoteLevelSelection(selection)
 	forwarder.SetRefReplacedObserver(refReplacedObserver(logf))
 	forwarder.SetLocateFailedObserver(locateFailedObserver(logf))
@@ -581,7 +581,7 @@ func runWithLogger(options Options, logf *logging.Bound, stop <-chan os.Signal) 
 	// a later record carries is spelled that way — so naming the flags here
 	// would print `/tmp` above thousands of records under `/private/tmp` and
 	// break the one join this record exists to make.
-	logf.With(logging.Context{Operation: "start"}).Log(
+	logf.With(logging.Context{Operation: "start", StoreSocket: options.StoreSocket}).Log(
 		"sidecar starting config_roots={config_roots} spool_root={spool_root} state_dir={state_dir} lock_dir={lock_dir} rescan_interval={rescan_interval} lost_windows={tracker_windows}", logging.Values{"config_roots": sc.disc.ConfigRoots(), "spool_root": sc.disc.SpoolRoot(), "state_dir": options.StateDir, "lock_dir": options.LockDir, "rescan_interval": options.RescanInterval.String(), "tracker_windows": fmt.Sprintf("%+v", sc.tracker.Windows())})
 	if err := sc.runUntilStopped(stop); err != nil {
 		logf.With(logging.Context{Operation: "run", Level: "error"}).Log("sidecar stopped with error: {cause}", logging.Values{"cause": err.Error()})

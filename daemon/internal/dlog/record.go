@@ -91,7 +91,7 @@ type record struct {
 	// the call's unrendered message, which is the site's summary
 	// (logging-contract.md "Log sites").
 	Site     string  `json:"site"`
-	Template string  `json:"template"`
+	Template string  `json:"template,omitempty"`
 	Context  Context `json:"context"`
 	// PID is required of every OS-process runtime and is omitted only where
 	// the contract says it must be: a record FORWARDED from another runtime
@@ -211,6 +211,7 @@ func newRecord(id repeats.Identity, at time.Time, message string, ctx Context) r
 // rather than costing the whole record, because a record lost to an
 // unencodable context value is evidence destroyed by its own diagnostics.
 func (r record) marshal() []byte {
+	r.Template = logsite.StatedTemplate(r.Template, r.Message)
 	line, err := json.Marshal(r)
 	if err != nil {
 		r.Context = renderable(r.Context)

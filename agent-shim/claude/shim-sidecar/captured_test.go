@@ -22,7 +22,7 @@ const capturedSession = "5e55104e-0001-4000-8000-000000000001"
 func ingestCaptured(t *testing.T, level sharedlogging.Level) []logRecord {
 	t.Helper()
 	h := newHarnessAtLevel(t, &fakeStore{}, level)
-	h.logContext = logging.Context{Component: "sidecar", StoreSocket: h.socket}
+	h.logContext = logging.Context{Component: "sidecar"}
 	h.restart(t)
 	h.sc.bootTimeMs = func() int64 { return 1 } // known, as on any real machine
 	path := h.transcript(t, capturedSession, linesOf(t, h.capturedRecords(t, capturedSession)...)...)

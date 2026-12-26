@@ -305,3 +305,21 @@ func TestMustRenderPanicsNamingTheOperationAndTheFault(t *testing.T) {
 		})
 	}
 }
+
+func TestStatedTemplateLeavesOutOneTheMessageIs(t *testing.T) {
+	tests := []struct{ name, template, message, want string }{
+		{name: "the message is the template", template: "said", message: "said", want: ""},
+		{name: "a rendered message", template: "said {what}", message: "said x", want: "said {what}"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act.
+			got := StatedTemplate(tt.template, tt.message)
+
+			// Assert.
+			if got != tt.want {
+				t.Fatalf("StatedTemplate(%q, %q) = %q, want %q", tt.template, tt.message, got, tt.want)
+			}
+		})
+	}
+}

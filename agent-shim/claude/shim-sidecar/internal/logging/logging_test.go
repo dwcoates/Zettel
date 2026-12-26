@@ -1429,16 +1429,32 @@ func TestAValueLandsInTheRecordsContext(t *testing.T) {
 }
 
 func TestSiteAndTemplateFollowTheMessage(t *testing.T) {
-	// Arrange
-	l, _, file := sinks(t, false)
+	key := func(template string) string {
+		return logsite.Key(Runtime, "zettel/shim-claude-sidecar/internal/logging.TestSiteAndTemplateFollowTheMessage", template)
+	}
+	tests := []struct {
+		name string
+		log  func(b *Bound)
+		want string
+	}{
+		{name: "a message that is its template states it once", log: func(b *Bound) { b.Log("said", nil) },
+			want: fmt.Sprintf(`"message":"said","site":%q,"context"`, key("said"))},
+		{name: "a rendered message keeps its template", log: func(b *Bound) { b.Log("said {what}", Values{"what": "x"}) },
+			want: fmt.Sprintf(`"message":"said x","site":%q,"template":"said {what}","context"`, key("said {what}"))},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			l, _, file := sinks(t, false)
 
-	// Act
-	l.With(Context{Operation: "test"}).Log("said", nil)
+			// Act
+			tt.log(l.With(Context{Operation: "test"}))
 
-	// Assert
-	want := fmt.Sprintf(`"message":"said","site":%q,"template":"said"`, logsite.Key(Runtime, "zettel/shim-claude-sidecar/internal/logging.TestSiteAndTemplateFollowTheMessage", "said"))
-	if !strings.Contains(file.String(), want) {
-		t.Fatalf("record = %s, want %s", file.String(), want)
+			// Assert
+			if !strings.Contains(file.String(), tt.want) {
+				t.Fatalf("record = %s, want %s", file.String(), tt.want)
+			}
+		})
 	}
 }
 
