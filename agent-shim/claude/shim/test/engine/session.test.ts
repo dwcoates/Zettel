@@ -3341,13 +3341,6 @@ describe("a turn the vendor started on its own", () => {
  * or run as the vendor's next turn once the running turn leaves the slot.
  */
 describe("a prompt joining the running turn", () => {
-  /** Send `turnId` to join the running turn, and answer its client uuid. */
-  async function join(h: Harness, turnId: string): Promise<string> {
-    const response = await sendJoin(h, turnId);
-    if (response.result.case !== "success") throw new Error(`the join was refused: ${response.result.case}`);
-    return h.minted.at(-1) ?? "";
-  }
-
   /** Every prompt row written, as [turn, folded_into], in order. */
   const promptRows = (h: Harness): [string, string | undefined][] =>
     [...h.persistence.durable, ...h.persistence.buffered].flatMap((entry) =>
@@ -11395,7 +11388,6 @@ function conversationResetMessage(uuid: string): SdkMessage {
   } as never;
 }
 
-/** Open a real turn, without waiting on anything it produces. */
 /** Send `turnId` to join the running turn (`join_running_turn`), answering the StartTurn. */
 function sendJoin(h: Harness, turnId: string): Promise<shimv1.StartTurnResponse> {
   return h.engine.startTurn(
@@ -11408,6 +11400,18 @@ function sendJoin(h: Harness, turnId: string): Promise<shimv1.StartTurnResponse>
   );
 }
 
+/** Send `turnId` to join the running turn, and answer its client uuid. */
+async function join(h: Harness, turnId: string): Promise<string> {
+  const response = await sendJoin(h, turnId);
+  if (response.result.case !== "success") throw new Error(`the join was refused: ${response.result.case}`);
+  return h.minted.at(-1) ?? "";
+}
+
+/** A frame answering `answers` in a turn that consumed every send in `all`. */
+const consumed = (message: SdkMessage, answers: string, all: string[]): SdkMessage =>
+  ({ ...message, user_message_uuid: answers, user_message_uuids: all }) as SdkMessage;
+
+/** Open a real turn, without waiting on anything it produces. */
 async function realPrompt(h: Harness, turnId: string): Promise<void> {
   await h.engine.startTurn(
     create(shimv1.StartTurnRequestSchema, {
@@ -11459,10 +11463,6 @@ async function statedSpend(h: Harness): Promise<conversationv1.VendorSpend[]> {
   await iterator.return?.();
   return spend;
 }
-
-/** A frame answering `answers` in a turn that consumed every send in `all`. */
-const consumed = (message: SdkMessage, answers: string, all: string[]): SdkMessage =>
-  ({ ...message, user_message_uuid: answers, user_message_uuids: all }) as SdkMessage;
 
 function answering(h: Harness, message: SdkMessage): SdkMessage {
   const send = h.minted.at(-1);
@@ -19332,6 +19332,19 @@ describe("RollBackSession", () => {
     writeTranscript(h.configDir, h.cwd, freshSessionId((await untilQuery(h, 0)).spec), lines);
   }
 
+  /**
+   * A session of three turns, those RUN sends run in this process. The transcript
+   * is written after them, as the vendor writes it: a prompt it already records
+   * is refused.
+   */
+  async function withTurnsRun(run: (h: Harness) => Promise<void>, options: Parameters<typeof harness>[0] = {}): Promise<Harness> {
+    const h = harness(options);
+    await started(h);
+    await run(h);
+    await recordTranscript(h, threeTurns());
+    return h;
+  }
+
   /** The failure arm a rollback answered, or "success". */
   const outcome = (response: shimv1.RollBackSessionResponse): string =>
     response.result.case === "failure" ? (response.result.value.cause.case ?? "unset") : (response.result.case ?? "unset");
@@ -20005,17 +20018,12 @@ describe("RollBackSession", () => {
     /** The final record of the concluded turn the rollback drops. */
     const DROPPED = "00000000-0000-4000-8000-0000000000a2";
 
-    /**
-     * A session in whose process turn-2 concluded. The transcript is written
-     * after it, as the vendor writes it: a prompt it already records is refused.
-     */
-    async function withTurnConcluded(options: Parameters<typeof harness>[0] = {}): Promise<Harness> {
-      const h = harness(options);
-      await started(h);
-      await realTurn(h, "turn-2", [assistantMessage(DROPPED)]);
-      await drainTurns();
-      await recordTranscript(h, threeTurns());
-      return h;
+    /** A session in whose process turn-2 concluded. */
+    function withTurnConcluded(options: Parameters<typeof harness>[0] = {}): Promise<Harness> {
+      return withTurnsRun(async (h) => {
+        await realTurn(h, "turn-2", [assistantMessage(DROPPED)]);
+        await drainTurns();
+      }, options);
     }
 
     /** Turn-2 concluded in this process, then rolled back. */
@@ -20809,18 +20817,16 @@ describe("RollBackSession", () => {
     }
 
     /** Three turns on disk, the last of which ran here and waits for its retry. */
-    async function retryWaiting(options: Parameters<typeof harness>[0] = {}): Promise<Harness> {
-      const h = await withTranscript(threeTurns(), options);
-      await failedTurn(h, "turn-2", [], OVERLOADED);
-      return h;
+    function retryWaiting(options: Parameters<typeof harness>[0] = {}): Promise<Harness> {
+      return withTurnsRun((h) => failedTurn(h, "turn-2", [], OVERLOADED), options);
     }
 
     /** {@link retryWaiting}, with a keep-alive after the failed turn, so the retry rewinds the query before it is sent. */
-    async function retryOwingRewind(options: Parameters<typeof harness>[0] = {}): Promise<Harness> {
-      const h = await withTranscript(threeTurns(), options);
-      await failedTurn(h, "turn-2", [assistantMessage("a2")], OVERLOADED);
-      await keepaliveTurn(h, []);
-      return h;
+    function retryOwingRewind(options: Parameters<typeof harness>[0] = {}): Promise<Harness> {
+      return withTurnsRun(async (h) => {
+        await failedTurn(h, "turn-2", [assistantMessage("a2")], OVERLOADED);
+        await keepaliveTurn(h, []);
+      }, options);
     }
 
     it("ends the retry of a failed turn it drops", async () => {
@@ -20889,12 +20895,13 @@ describe("RollBackSession", () => {
 
     it("ends the retry of a turn the vendor started, which no dropped turn names", async () => {
       // Arrange: a turn the vendor started on its own fails after turn-2.
-      const h = await withTranscript(threeTurns());
-      await realTurn(h, "turn-2", []);
-      h.fold.resultFor = () => OVERLOADED;
-      await h.engine.onSdkMessage(assistantMessage("00000000-0000-4000-8000-0000000000a3"));
-      await h.engine.onSdkMessage(resultMessage());
-      await drainTurns();
+      const h = await withTurnsRun(async (running) => {
+        await realTurn(running, "turn-2", []);
+        running.fold.resultFor = () => OVERLOADED;
+        await running.engine.onSdkMessage(assistantMessage("00000000-0000-4000-8000-0000000000a3"));
+        await running.engine.onSdkMessage(resultMessage());
+        await drainTurns();
+      });
       const adoptedId = h.persistence.buffered.filter((entry) => entry.item.kind === "prompt").at(-1)?.turn?.value;
 
       // Act
@@ -20904,30 +20911,44 @@ describe("RollBackSession", () => {
       expect([adoptedId?.startsWith("adopted-"), await retryStated(h)]).toEqual([true, { arm: "abandoned", failedTurn: adoptedId }]);
     });
 
-    it("keeps the retry of a failed turn it does not drop", async () => {
-      // Arrange: a prompt typed on claude.ai ran as a turn after the failed one.
-      const h = harness();
-      await started(h);
-      await h.engine.setSessionRemoteControl(remoteControlRequest());
-      await failedTurn(h, "turn-1", [], OVERLOADED);
-      await h.engine.onSdkMessage(remoteEcho("from the phone", REMOTE_HEX));
-      await h.engine.onSdkMessage(assistantMessage("00000000-0000-4000-8000-0000000000a2"));
-      await h.engine.onSdkMessage(resultMessage());
-      writeTranscript(h.configDir, h.cwd, freshSessionId((await untilQuery(h, 0)).spec), [
-        ...threeTurns().slice(0, 4),
-        { ...promptLine("", "a1"), uuid: REMOTE_HEX },
-        answerLine("a2", REMOTE_HEX),
-      ]);
+    /** Turn-1 fails while turn-2 waits to join it, so turn-2 runs after it: RECORDS, then its end. */
+    function joinRanAfterFailure(records: SdkMessage[]): Promise<Harness> {
+      return withTurnsRun(async (h) => {
+        await realPrompt(h, "turn-1");
+        const running = h.minted.at(-1) ?? "";
+        const joined = await join(h, "turn-2");
+        h.fold.resultFor = () => OVERLOADED;
+        await h.engine.onSdkMessage(consumed(resultMessage("turn-1-result"), running, [running]));
+        await drainTurns();
+        h.fold.resultFor = () => ({
+          case: "success",
+          value: create(conversationv1.AgentSuccessSchema, {
+            outcome: { case: "completed", value: create(conversationv1.AgentCompletedSchema, {}) },
+          }),
+        });
+        for (const record of records) await h.engine.onSdkMessage(consumed(record, joined, [joined]));
+        await h.engine.onSdkMessage(consumed(resultMessage("turn-2-result"), joined, [joined]));
+        await drainTurns();
+      });
+    }
+
+    it.each([
+      { name: "scheduled", records: [], arm: "scheduled", retryIn: VENDOR_ERROR_RETRY_INTERVAL_MS },
+      { name: "owed since the later turn was answered", records: [assistantMessage("a2")], arm: undefined, retryIn: VENDOR_ERROR_RETRY_BUSY_MS },
+    ])("keeps the retry of a failed turn it does not drop, $name", async ({ records, arm, retryIn }) => {
+      // Arrange
+      const h = await joinRanAfterFailure(records);
 
       // Act
-      const response = await settleRollBack(h, rollBack(REMOTE_HEX, [REMOTE_HEX]));
+      const response = await settleRollBack(h, rollBack("turn-2", ["turn-2"]));
 
       // Assert
-      expect({ outcome: outcome(response), settled: lastSettle(h)?.outcome.case, stated: await retryStated(h) }).toEqual({
-        outcome: "success",
-        settled: "resumedAtCut",
-        stated: { arm: "scheduled", failedTurn: undefined },
-      });
+      expect({
+        outcome: outcome(response),
+        settled: lastSettle(h)?.outcome.case,
+        retryIn: h.retryScheduler.pendingTimeout()?.delayMs,
+        stated: await retryStated(h),
+      }).toEqual({ outcome: "success", settled: "resumedAtCut", retryIn, stated: { arm, failedTurn: undefined } });
     });
 
     it("leaves the retry when it is refused", async () => {
@@ -20970,8 +20991,7 @@ describe("RollBackSession", () => {
     it("sends no retry that comes due while the rollback settles", async () => {
       // Arrange
       const delivered: string[] = [];
-      const { h, release } = await withHeldBoot((options) => withTranscript(threeTurns(), { ...options, drainPrompts: delivered }));
-      await failedTurn(h, "turn-2", [], OVERLOADED);
+      const { h, release } = await withHeldBoot((options) => retryWaiting({ ...options, drainPrompts: delivered }));
       await h.engine.rollBackSession(rollBack("turn-2", ["turn-2"]));
 
       // Act
@@ -21084,6 +21104,24 @@ describe("RollBackSession", () => {
         outcome: "unseenPrompt",
         retryIn: VENDOR_ERROR_RETRY_BUSY_MS,
       });
+    });
+
+    it("re-delivers the next prompt, never the retry it kept from being sent, when the vendor refuses the rewind", async () => {
+      // Arrange: the retry rewound the query and was not sent; the rollback was refused.
+      const delivered: string[] = [];
+      const h = await retryOwingRewind({ drainPrompts: delivered });
+      h.retryScheduler.fireTimeout();
+      await settleRollBack(h, rollBack("turn-1", ["turn-1"]));
+      await realPrompt(h, "turn-3");
+      await drainTurns();
+      const sent = delivered.filter((text) => text !== "<end>");
+
+      // Act
+      await h.engine.onSdkMessage(errorResultMessage({ errors: ["No message found with message.uuid of: a2"] }));
+      await drainTurns();
+
+      // Assert
+      expect(delivered.filter((text) => text !== "<end>")).toEqual([...sent, sent.at(-1)]);
     });
 
     it("refuses no_session when the retry being made lost the query", async () => {
