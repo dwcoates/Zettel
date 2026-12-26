@@ -43,8 +43,13 @@ func (s *secondFile) checkIntegrity(ctx context.Context) error {
 func (s *secondFile) same(table *rewriteTable) string {
 	columns := make([]string, 0, len(table.columns))
 	for _, column := range table.columns {
-		stored := fmt.Sprintf(s.form(table.name, column).read, "r."+quoted(column))
-		columns = append(columns, fmt.Sprintf("l.%s IS (%s) COLLATE BINARY", quoted(column), stored))
+		live, second := "l."+quoted(column), "r."+quoted(column)
+		same := fmt.Sprintf("%s IS %s COLLATE BINARY", live, second)
+		// Two values that are the same bytes say the same, so neither is read back.
+		if read := s.form(table.name, column).read; read != asItIs.read {
+			same = fmt.Sprintf("(%s OR (%s) IS (%s) COLLATE BINARY)", same, fmt.Sprintf(read, live), fmt.Sprintf(read, second))
+		}
+		columns = append(columns, same)
 	}
 	return strings.Join(columns, " AND ")
 }

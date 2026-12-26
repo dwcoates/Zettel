@@ -1,8 +1,6 @@
 package db
 
 import (
-	"google.golang.org/protobuf/proto"
-
 	"zettel/shim-store/internal/logging"
 )
 
@@ -56,7 +54,7 @@ func (d *DB) settleStart(fields logging.Fields, r *routed, prior *storedRow) (bo
 		return false, nil
 	}
 	setStartText(r.pageLine, standing.text)
-	frame, err := proto.Marshal(r.entry)
+	frame, err := storedFrame(r.entry)
 	if err != nil {
 		return false, storagef(err, "re-serializing row %q with the text it holds", r.upsertKey)
 	}
@@ -96,7 +94,7 @@ func (d *DB) concludedAfter(fields logging.Fields, r routed, prior *storedRow) (
 	if unmodeledNotOffered(incoming) {
 		markNotOffered(settled)
 	}
-	frame, err := proto.Marshal(stored)
+	frame, err := storedFrame(stored)
 	if err != nil {
 		return nil, storagef(err, "re-serializing row %q with its stored conclusion", r.upsertKey)
 	}

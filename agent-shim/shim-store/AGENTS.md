@@ -990,8 +990,9 @@ checkpoint inline (p50 28ms, p99 ~90ms), paying for bulk pages.
 ### The store rewrites its own file while it serves
 
 `DB.RunRewrites` (`internal/db/rewrite.go`) looks at the file 10 minutes after a
-start and then daily. When at least a third of it would go, it writes a second,
-compact file, proves it row by row, and swaps it in. The design, its measurements and
+start and then daily. When at least a third of it would go, or a fifth that would
+never come back, it writes a second, compact file, proves it row by row, and swaps it
+in. The design, its measurements and
 its crash table are in `../../docs/optimization/STORE.md`, "the store rewrites its
 own file while it serves".
 
@@ -1017,7 +1018,13 @@ own file while it serves".
   `ledgerLeftBehind` (`rewriterules.go`), which both the copy and the comparison
   ask.
 - **A COLUMN STORED IN ANOTHER FORM** states how it is written and read back in a
-  `columnForm`, so the comparison goes on comparing what a row says.
+  `columnForm` (`rewriteForms`), so the comparison goes on comparing what a row says.
+  `entry.frame` is the one there is: a rewrite compresses the long frames that were
+  stored plain.
+- **NO REWRITE LEAVES ITS OWN REASON BEHIND.** The look judges frames by `storedForm`,
+  which is also what the copy stores, so a frame that does not shrink counts for
+  nothing, before a rewrite and after it. And a finished file goes in however little it
+  saved. Either rule broken, the same rewrite would run every day.
 - **NOBODY ELSE MAY WRITE TO THE FILE DURING A REWRITE.** The hook sees the store's
   one write connection, so a commit from a shell ends the rewrite
   (`errWrittenElsewhere`) and is never lost.
@@ -1085,9 +1092,15 @@ serialized message begins with a zero byte, so a frame says which form it is.
 - **`readStoredFrame` (`internal/db/storedframe.go`) is the only reader.** Never
   `proto.Unmarshal` a frame anywhere else:
   `TestEveryStoredFrameIsReadThroughOneFunction` refuses it.
-- **Nothing writes the compressed form yet.** The writer lands once the build
-  with this reader is the one a rollback returns to
-  (`docs/optimization/STORE.md`, "Design: large frames are stored compressed").
+- **`storedFrame` is the only writer.** Never `proto.Marshal` an entry for its row
+  anywhere else: `TestEveryStoredFrameIsWrittenThroughOneFunction` refuses it. It
+  compresses a frame of `compressFramesFrom` bytes or more that comes out shorter.
+- **Both forms are in the database at once.** Rows from before frames were compressed
+  (2026-12-26) stay plain until a rewrite of the file or their next write.
+- **SQL sees the stored form.** `length(frame)` is what a row takes, not how long its
+  entry is, and `hex(substr(frame, 1, 1)) = '00'` says that it is compressed.
+- The terminal columns (`agent.terminal`, `detached_work.terminal`,
+  `workflow.terminal`) are never compressed.
 - A frame that does not decompress to its stated length is damage, and fails as
   loudly as one that does not decode.
 

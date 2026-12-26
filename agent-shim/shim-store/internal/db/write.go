@@ -1242,7 +1242,7 @@ func (d *DB) carryStoredStamps(fields logging.Fields, r *routed, stored []byte) 
 	if !rewritten {
 		return nil
 	}
-	frame, err := proto.Marshal(r.entry)
+	frame, err := storedFrame(r.entry)
 	if err != nil {
 		return storagef(err, "re-serializing row %q with its stored turn and place", r.upsertKey)
 	}

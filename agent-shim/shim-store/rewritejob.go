@@ -42,7 +42,7 @@ func newRewriteMetrics() *rewriteMetrics {
 		saved: prometheus.NewCounter(prometheus.CounterOpts{Name: rewriteSavedName,
 			Help: "How many bytes smaller the rewritten database files are than the ones they replaced."}),
 	}
-	for _, outcome := range []db.RewriteOutcome{db.RewriteReplaced, db.RewriteNotWorth, db.RewriteStopped, db.RewriteFailed} {
+	for _, outcome := range []db.RewriteOutcome{db.RewriteReplaced, db.RewriteStopped, db.RewriteFailed} {
 		m.seconds.WithLabelValues(string(outcome))
 	}
 	for _, held := range []string{"part", "writes", "reads"} {

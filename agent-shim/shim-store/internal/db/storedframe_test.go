@@ -1,6 +1,7 @@
 package db
 
 import (
+	"bytes"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"io"
 	"io/fs"
 	"maps"
+	"math/rand"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -23,8 +25,8 @@ import (
 	storev1 "zettel/proto/store/v1"
 )
 
-// compressFrame is the compressed form of a plain frame. It is test code until
-// the build that writes the form lands (storedframe.go says why).
+// compressFrame is the compressed form of a plain frame, however short: the
+// store's own writer leaves a short one plain (storedForm).
 func compressFrame(t *testing.T, plain []byte) []byte {
 	t.Helper()
 	return compressedFrameStating(t, uint64(len(plain)), plain)
@@ -33,12 +35,7 @@ func compressFrame(t *testing.T, plain []byte) []byte {
 // compressedFrameStating is compressFrame with the stated length the caller's.
 func compressedFrameStating(t *testing.T, length uint64, plain []byte) []byte {
 	t.Helper()
-	encoder, err := zstd.NewWriter(nil, zstd.WithEncoderConcurrency(1))
-	if err != nil {
-		t.Fatalf("zstd.NewWriter: %v", err)
-	}
-	defer encoder.Close() //nolint:errcheck // an encoder with no stream has nothing to flush
-	return encoder.EncodeAll(plain, binary.AppendUvarint([]byte{compressedFrameLead}, length))
+	return frameEncoder.EncodeAll(plain, binary.AppendUvarint([]byte{compressedFrameLead}, length))
 }
 
 func marshaled(t *testing.T, entry *storev1.StoreEntry) []byte {
@@ -111,6 +108,58 @@ func TestACompressedFrameIsReadAtEverySizeWhereItsHeaderChanges(t *testing.T) {
 			}
 			if !proto.Equal(read, entry) {
 				t.Fatal("the frame read back differs from the one stored")
+			}
+		})
+	}
+}
+
+// unshrinkable is SIZE bytes that no compression makes shorter, beginning as a
+// serialized message may.
+func unshrinkable(size int) []byte {
+	frame := make([]byte, size)
+	rand.New(rand.NewSource(1)).Read(frame) //nolint:errcheck // it never fails
+	frame[0] = 8
+	return frame
+}
+
+func TestTheFormAFrameIsStoredIn(t *testing.T) {
+	text := func(size int) []byte { return bytes.Repeat([]byte("a line of text\n"), size)[:size] }
+	already := storedForm(text(4 << 10))
+	for _, tt := range []struct {
+		name       string
+		frame      []byte
+		compressed bool
+	}{
+		{"none", nil, false},
+		{"one byte short of being compressed", text(compressFramesFrom - 1), false},
+		{"just long enough", text(compressFramesFrom), true},
+		{"long", text(64 << 10), true},
+		{"long, and no shorter for it", unshrinkable(64 << 10), false},
+		{"compressed already", already, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			stored := storedForm(tt.frame)
+
+			// Assert
+			if compressed := len(stored) > 0 && stored[0] == compressedFrameLead; compressed != tt.compressed {
+				t.Fatalf("compressed = %t, want %t", compressed, tt.compressed)
+			}
+			want := tt.frame
+			if tt.compressed {
+				var err error
+				if want, err = plainFrame(tt.frame); err != nil {
+					t.Fatalf("plainFrame: %v", err)
+				}
+			}
+			if got, err := plainFrame(stored); err != nil || !bytes.Equal(got, want) {
+				t.Fatalf("it reads back as %d bytes, %v; want the %d of the frame", len(got), err, len(want))
+			}
+			if len(stored) > len(tt.frame) {
+				t.Fatalf("%d bytes are stored as %d", len(tt.frame), len(stored))
+			}
+			if again := storedForm(stored); !bytes.Equal(again, stored) {
+				t.Fatal("storing the stored form again changes it")
 			}
 		})
 	}
@@ -232,14 +281,16 @@ func TestAFrameThatBeginsNeitherFormIsRefused(t *testing.T) {
 
 // ---- a compressed row in the database ----
 
-// storeCompressed writes ENTRY and puts its row's frame in the compressed form.
+// storeCompressed writes ENTRY, which is long enough to be stored compressed.
 func storeCompressed(t *testing.T, d *DB, entry *storev1.StoreEntry) {
 	t.Helper()
 	if _, err := d.WriteBatch(ctx(), "test-producer", WriteInteractive, batch(entry), nil); err != nil {
 		t.Fatalf("WriteBatch: %v", err)
 	}
-	plain := scalar[[]byte](t, d, `SELECT frame FROM entry WHERE upsert_key = ?`, entry.GetUpsertKey())
-	setFrame(t, d, entry.GetUpsertKey(), compressFrame(t, plain))
+	stored := scalar[[]byte](t, d, `SELECT frame FROM entry WHERE upsert_key = ?`, entry.GetUpsertKey())
+	if stored[0] != compressedFrameLead || len(stored) >= proto.Size(entry) {
+		t.Fatalf("a frame of %d bytes is stored as %d, beginning with byte %d; want it compressed", proto.Size(entry), len(stored), stored[0])
+	}
 }
 
 func setFrame(t *testing.T, d *DB, upsertKey string, stored []byte) {
@@ -311,9 +362,10 @@ func TestAPageHoldingADamagedCompressedRowFailsLoudly(t *testing.T) {
 
 const protoPackage = "google.golang.org/protobuf/proto"
 
-// protoDecodes names every function of FILE that decodes a protobuf message
-// itself: that reaches any name of the proto package beginning "Unmarshal".
-func protoDecodes(file *ast.File) []string {
+// protoCalls names every function of FILE that reaches a name of the proto package
+// beginning with VERB: "Unmarshal" for one that decodes a message itself, and
+// "Marshal" for one that encodes one.
+func protoCalls(file *ast.File, verb string) []string {
 	alias := ""
 	for _, spec := range file.Imports {
 		if path, err := strconv.Unquote(spec.Path.Value); err == nil && path == protoPackage {
@@ -337,7 +389,7 @@ func protoDecodes(file *ast.File) []string {
 			if !ok {
 				return true
 			}
-			if pkg, ok := selector.X.(*ast.Ident); ok && pkg.Name == alias && strings.HasPrefix(selector.Sel.Name, "Unmarshal") {
+			if pkg, ok := selector.X.(*ast.Ident); ok && pkg.Name == alias && strings.HasPrefix(selector.Sel.Name, verb) {
 				found = append(found, name)
 			}
 			return true
@@ -371,6 +423,45 @@ func eachProductionFile(t *testing.T, visit func(rel string, file *ast.File)) {
 	}
 }
 
+// everyProtoCall counts protoCalls over the store's production source, by file and
+// function.
+func everyProtoCall(t *testing.T, verb string) map[string]int {
+	t.Helper()
+	calls := map[string]int{}
+	eachProductionFile(t, func(rel string, file *ast.File) {
+		for _, name := range protoCalls(file, verb) {
+			calls[rel+": "+name]++
+		}
+	})
+	return calls
+}
+
+// TestEveryStoredFrameIsWrittenThroughOneFunction: a frame encoded anywhere else
+// would be stored plain whatever its length, and the next look at the file would
+// find it worth a rewrite.
+func TestEveryStoredFrameIsWrittenThroughOneFunction(t *testing.T) {
+	// Arrange
+	want := map[string]int{
+		"internal/db/storedframe.go: storedFrame": 1,
+		// batch_writer.answer, which is no entry's frame.
+		"internal/db/writerbatch.go: recordBatchWriter": 1,
+		// cursor_keepalive.lines.
+		"internal/db/cursorkeepalive.go: storeCursorKeepalive": 1,
+		// The terminal columns, which are never compressed.
+		"internal/db/lifecycle.go: applyServeableFrameLifecycle": 1,
+		"internal/db/lifecycle.go: applyBashLifecycle":           1,
+		"internal/db/lostguard.go: closeOnHeldEnding":            1,
+	}
+
+	// Act
+	got := everyProtoCall(t, "Marshal")
+
+	// Assert
+	if !maps.Equal(got, want) {
+		t.Fatalf("protobuf messages are encoded in %v, want %v; a stored frame is written through storedFrame", got, want)
+	}
+}
+
 // TestEveryStoredFrameIsReadThroughOneFunction: a frame decoded anywhere else
 // would fail on the first compressed row it met. The one other decode in the
 // store is of a batch's stored answer, which is no frame.
@@ -387,12 +478,7 @@ func TestEveryStoredFrameIsReadThroughOneFunction(t *testing.T) {
 	}
 
 	// Act
-	got := map[string]int{}
-	eachProductionFile(t, func(rel string, file *ast.File) {
-		for _, name := range protoDecodes(file) {
-			got[rel+": "+name]++
-		}
-	})
+	got := everyProtoCall(t, "Unmarshal")
 
 	// Assert
 	if !maps.Equal(got, want) {
@@ -400,7 +486,7 @@ func TestEveryStoredFrameIsReadThroughOneFunction(t *testing.T) {
 	}
 }
 
-func TestTheFrameReadCheckSeesEveryWayToDecode(t *testing.T) {
+func TestTheFrameCheckSeesEveryWayToDecode(t *testing.T) {
 	tests := []struct {
 		name, source string
 		want         []string
@@ -421,11 +507,11 @@ func TestTheFrameReadCheckSeesEveryWayToDecode(t *testing.T) {
 			}
 
 			// Act
-			got := protoDecodes(file)
+			got := protoCalls(file, "Unmarshal")
 
 			// Assert
 			if !slices.Equal(got, test.want) {
-				t.Fatalf("protoDecodes = %v, want %v", got, test.want)
+				t.Fatalf("protoCalls = %v, want %v", got, test.want)
 			}
 		})
 	}

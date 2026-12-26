@@ -104,16 +104,27 @@ func TestAFrameThatCannotBeReadIsNeverLeftBehind(t *testing.T) {
 	s.assertLogged(t, "error", "cannot be decoded to read whether its text concluded")
 }
 
-func TestConcludedTextRefusesWhatIsNoFrame(t *testing.T) {
-	// Arrange
-	d, _ := newStore(t)
-	var answer int
+func TestTheFrameFunctionsRefuseWhatTheyCannotRead(t *testing.T) {
+	const cut = "x'0005'" // a compressed frame with nothing after its length
+	for _, tt := range []struct{ function, argument, want string }{
+		{concludedTextFunction, "7", "not a stored frame"},
+		{storedFormFunction, "7", "not a stored frame"},
+		{plainFrameFunction, "7", "not a stored frame"},
+		{concludedTextFunction, cut, "cannot be decoded to read whether its text concluded"},
+		{plainFrameFunction, cut, "cannot be read back"},
+	} {
+		t.Run(tt.function+" of "+tt.argument, func(t *testing.T) {
+			// Arrange
+			d, _ := newStore(t)
+			var answer any
 
-	// Act
-	err := d.sql.QueryRow(`SELECT ` + concludedTextFunction + `(7)`).Scan(&answer)
+			// Act
+			err := d.sql.QueryRow(`SELECT ` + tt.function + `(` + tt.argument + `)`).Scan(&answer)
 
-	// Assert
-	if err == nil || !strings.Contains(err.Error(), "not a stored frame") {
-		t.Fatalf("%s(7) = %d, %v; want a refusal", concludedTextFunction, answer, err)
+			// Assert
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("%s(%s) = %v, %v; want a refusal saying %q", tt.function, tt.argument, answer, err, tt.want)
+			}
+		})
 	}
 }

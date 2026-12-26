@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -1716,5 +1717,60 @@ func TestAVouchedOpenOfAKnownBookServesItAsAnyOpenDoes(t *testing.T) {
 	}
 	if len(opened.Page.GetLines()) != 2 || opened.Newest.GetValue() != pointers[1].GetValue() {
 		t.Fatalf("page lines = %d newest = %v, want both lines and the newest %q", len(opened.Page.GetLines()), opened.Newest, pointers[1].GetValue())
+	}
+}
+
+// ---- a page is decoded on several cores at once ----
+
+func TestLinesAreDecodedInTheOrderOfTheirRows(t *testing.T) {
+	for _, count := range []int{0, 1, pageDecoders - 1, 4 * PageSize} {
+		t.Run(fmt.Sprint(count, " rows"), func(t *testing.T) {
+			// Arrange
+			stored := make([]storedLine, count)
+			for i := range stored {
+				entry := settledProse(1 + 100*(i%30))
+				frame, err := storedFrame(entry)
+				if err != nil {
+					t.Fatalf("storedFrame: %v", err)
+				}
+				stored[i] = storedLine{position: int64(i + 1), frame: frame, place: servedPlace{}}
+			}
+
+			// Act
+			lines, err := decodeLines(stored)
+
+			// Assert
+			if err != nil || len(lines) != count {
+				t.Fatalf("decodeLines = %d lines, %v; want %d", len(lines), err, count)
+			}
+			for i, line := range lines {
+				if want := encodePointer(int64(i + 1)).GetValue(); line.GetAt().GetValue() != want {
+					t.Fatalf("line %d is at %q, want %q", i, line.GetAt().GetValue(), want)
+				}
+			}
+		})
+	}
+}
+
+func TestLinesThatCannotBeDecodedFailOnTheFirstOfTheirRows(t *testing.T) {
+	// Arrange
+	frame, err := storedFrame(settledProse(1))
+	if err != nil {
+		t.Fatalf("storedFrame: %v", err)
+	}
+	stored := make([]storedLine, PageSize)
+	for i := range stored {
+		stored[i] = storedLine{position: int64(i + 1), frame: frame}
+		if i == 7 || i > 30 {
+			stored[i].frame = []byte{0xff}
+		}
+	}
+
+	// Act
+	lines, err := decodeLines(stored)
+
+	// Assert
+	if lines != nil || err == nil || !strings.Contains(err.Error(), "at position 8 cannot be decoded") {
+		t.Fatalf("decodeLines = %d lines, %v; want the failure of position 8", len(lines), err)
 	}
 }

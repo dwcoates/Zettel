@@ -1670,11 +1670,7 @@ func TestARestampRecordsTheNewConversionVersionOnTheRow(t *testing.T) {
 	healBatch(t, d, 100, 2, []*storev1.StoreEntry{filePageEntry("w-v2", "prompt:u1", "agent-1", promptItem("agent-1"), 2)})
 
 	// Assert
-	stored := &storev1.StoreEntry{}
-	if err := proto.Unmarshal(scalar[[]byte](t, d, `SELECT frame FROM entry WHERE upsert_key = 'prompt:u1'`), stored); err != nil {
-		t.Fatalf("decoding the row: %v", err)
-	}
-	if stored.GetConversionVersion() != 2 {
+	if stored := storedEntry(t, d, "prompt:u1"); stored.GetConversionVersion() != 2 {
 		t.Fatalf("stored conversion_version = %d, want 2", stored.GetConversionVersion())
 	}
 }
@@ -1978,8 +1974,8 @@ const (
 // storedEntry decodes the row stored under KEY.
 func storedEntry(t *testing.T, d *DB, key string) *storev1.StoreEntry {
 	t.Helper()
-	entry := &storev1.StoreEntry{}
-	if err := proto.Unmarshal(scalar[[]byte](t, d, `SELECT frame FROM entry WHERE upsert_key = ?`, key), entry); err != nil {
+	entry, err := readStoredFrame(scalar[[]byte](t, d, `SELECT frame FROM entry WHERE upsert_key = ?`, key))
+	if err != nil {
 		t.Fatalf("decode the stored row %q: %v", key, err)
 	}
 	return entry

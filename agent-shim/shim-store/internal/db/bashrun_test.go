@@ -8,7 +8,6 @@ import (
 	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
 	conversationv1 "zettel/proto/conversation/v1"
-	storev1 "zettel/proto/store/v1"
 )
 
 func TestWriteBatchLandsABashFrameAsItsOwnEntryRow(t *testing.T) {
@@ -253,11 +252,7 @@ func bashTail(text string) *conversationv1.AgentBash {
 // before the arm was retired — which is exactly what this reproduces.
 func outmodedDelta(t *testing.T, d *DB, upsertKey string) {
 	t.Helper()
-	stored := scalar[[]byte](t, d, `SELECT frame FROM entry WHERE upsert_key = ?`, upsertKey)
-	entry := &storev1.StoreEntry{}
-	if err := proto.Unmarshal(stored, entry); err != nil {
-		t.Fatalf("decode the stored frame: %v", err)
-	}
+	entry := storedEntry(t, d, upsertKey)
 	legacy := &conversationv1.AgentBash{}
 	var update []byte
 	update = protowire.AppendTag(update, 1, protowire.BytesType)
@@ -438,15 +433,29 @@ func TestBashRunStatesItsOutmodedRowsOnceAtInfo(t *testing.T) {
 	}
 }
 
-func TestTheBashRunReadBuildsNoAutomaticIndex(t *testing.T) {
-	// Arrange
-	d, _ := newStore(t)
+// The index of a new database holds only the rows of runs, and that of a database
+// not rewritten since holds every row. The read seeks by either.
+func TestTheBashRunReadSeeksByTheRunIndexInBothItsForms(t *testing.T) {
+	for _, tt := range []struct{ name, index string }{
+		{"rows of runs alone", entryRunPositionDDL},
+		{"every row", fullRunIndexDDL},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			d, _ := newStore(t)
+			mustExec(t, d, `DROP INDEX entry_run_position`)
+			mustExec(t, d, tt.index)
 
-	// Act
-	plan := queryPlan(t, d, bashRunRowsSQL, "run-1", kindBash)
+			// Act
+			plan := queryPlan(t, d, bashRunRowsSQL, "run-1", kindBash)
 
-	// Assert
-	assertNoAutomaticIndex(t, "the bash-run read", plan)
+			// Assert
+			assertNoAutomaticIndex(t, "the bash-run read", plan)
+			if !strings.Contains(plan, "SEARCH entry USING INDEX entry_run_position (run_id=?)") {
+				t.Fatalf("plan = %s, want a seek in entry_run_position", plan)
+			}
+		})
+	}
 }
 
 func TestARunWrittenFromBothPlanesReplaysInFirstInsertOrder(t *testing.T) {
