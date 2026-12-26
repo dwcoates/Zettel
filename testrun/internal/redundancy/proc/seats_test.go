@@ -90,7 +90,7 @@ func TestAHolderHoldsItsSeatsAnewUnderOneName(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := release(); err != nil {
+		if err := release(0, 0); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -104,13 +104,82 @@ func TestAHolderHoldsItsSeatsAnewUnderOneName(t *testing.T) {
 	}
 }
 
+// A PROCESS THAT SERVES MANY RUNS IS CHARGED BY ITS HOLDS, those of every process
+// of its kind together, each hold what had ended as it asked.
+func TestAHoldIsChargedWhatTheEndedHoldsOfItsKindUsed(t *testing.T) {
+	const second = time.Second
+	type step struct {
+		// by is which holder, taking its seats, or giving them back having used cpu.
+		by   string
+		back bool
+		cpu  time.Duration
+		wall time.Duration
+	}
+	take := func(by string) step { return step{by: by} }
+	give := func(by string, cpu, wall time.Duration) step { return step{by, true, cpu, wall} }
+	for name, tc := range map[string]struct {
+		steps []step
+		want  []float64
+	}{
+		"one process's own": {[]step{
+			take("a"), give("a", second, 2*second), take("a"), give("a", second, 2*second), take("a"), give("a", second, 2*second),
+			take("a"), give("a", 5*second, 2*second), take("a"),
+		}, []float64{2, 2, 2, 0.5, 1}},
+		"several that overlap": {[]step{
+			take("a"), take("b"), take("c"), give("b", second, 2*second), give("a", second, 2*second), take("a"),
+			give("c", second, 2*second), take("b"), give("a", 5*second, 2*second), take("c"),
+		}, []float64{2, 2, 2, 2, 0.5, 1}},
+		"one whose use is not known says nothing": {[]step{
+			take("a"), give("a", second, 2*second), take("a"), give("a", second, 2*second), take("a"), give("a", 0, 0), take("a"),
+		}, []float64{2, 2, 2, 2}},
+		"another width is another kind": {[]step{
+			take("a"), give("a", second, 2*second), take("a"), give("a", second, 2*second), take("a"), give("a", second, 2*second), take("wide"),
+		}, []float64{2, 2, 2, 3}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			// Arrange
+			var held []float64
+			s := seatsOf(func(_ string, _ int, uses float64) (func() error, error) {
+				held = append(held, uses)
+				return func() error { return nil }, nil
+			})
+			holders, release := map[string]*Holder{}, map[string]func(cpu, wall time.Duration) error{}
+			for by, procs := range map[string]int{"a": 2, "b": 2, "c": 2, "wide": 3} {
+				h, err := s.Holder("/bin/node", procs)
+				if err != nil {
+					t.Fatal(err)
+				}
+				holders[by] = h
+			}
+
+			// Act
+			for _, step := range tc.steps {
+				var err error
+				if step.back {
+					err = release[step.by](step.cpu, step.wall)
+				} else {
+					release[step.by], err = holders[step.by].Hold(context.Background())
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			// Assert
+			if !slices.Equal(held, tc.want) {
+				t.Errorf("held %v, want %v", held, tc.want)
+			}
+		})
+	}
+}
+
 func TestNoSeatsHoldNothing(t *testing.T) {
 	// Act
 	h, err := (*Seats)(nil).Holder("/bin/node", 1)
 	release, errHold := h.Hold(context.Background())
 
 	// Assert
-	if err != nil || errHold != nil || len(h.Env()) != 0 || release() != nil {
+	if err != nil || errHold != nil || len(h.Env()) != 0 || release(time.Second, time.Second) != nil {
 		t.Errorf("a holder of no seats: %v, %v, env %q", err, errHold, h.Env())
 	}
 }
@@ -342,7 +411,7 @@ func TestSeatsSayWhatTheirProcessesWaitedAndUsed(t *testing.T) {
 		want string
 	}{
 		{"what they used against what they were charged", Result{CPU: time.Second, Wall: 2 * time.Second},
-			"redundancy: 4 processes held core seats, having waited 12s for them between them; the 4 that ended used 0.50 cores each on average, for which the core budget charges 1.62"},
+			"redundancy: 4 processes held core seats, having waited 12s for them between them; the 4 holds that ended used 0.50 cores each on average, for which the core budget charges 1.62"},
 		{"none whose use is known", Result{},
 			"redundancy: 4 processes held core seats, having waited 12s for them between them; no use of them is known"},
 	}

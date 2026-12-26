@@ -574,6 +574,63 @@ func TestAWorkerHoldsItsCoreSeatsOnlyWhileItServes(t *testing.T) {
 	}
 }
 
+// A WORKER IS CHARGED WHAT ITS HOLDS USED: what it used between two counts to the
+// later, and all of it once it is gone, though no visit told.
+func TestAWorkerIsChargedWhatItUsed(t *testing.T) {
+	// Arrange: each hold lasts an hour, and the process uses ten in all.
+	var held []float64
+	seats := &proc.Seats{Log: quiet(), Now: time.Now, Hold: func(_ string, _ int, uses float64) (func() error, error) {
+		held = append(held, uses)
+		return func() error { return nil }, nil
+	}}
+	h, err := seats.Holder(nodeProgram, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec := func(ctx context.Context, _ proc.Cmd) (proc.Result, error) {
+		<-ctx.Done()
+		return proc.Result{CPU: 10 * time.Hour}, nil
+	}
+	w, err := hire(context.Background(), context.Background(), exec, &atomic.Int64{}, h, "worker.mjs", filepath.Join(t.TempDir(), "1"), plan{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	serve := func(cpu time.Duration) {
+		w.cpu += cpu
+		w.serving = time.Now().Add(-time.Hour)
+		if err := w.release(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	again := func() {
+		if err := w.hold(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Act
+	for range 3 {
+		serve(time.Hour) // 3 hours of CPU in 3
+		again()
+	}
+	serve(0)
+	w.cpu += 3 * time.Hour // between two holds
+	again()
+	serve(0) // 6 in 5
+	again()
+	w.kill()
+	serve(0) // 10 in 6
+	again()
+	err = errors.Join(w.release(), w.close())
+
+	// Assert
+	want := []float64{4, 4, 4, 1, 0.75, 1.2, 10. / 6}
+	near := func(a, b float64) bool { return a-b < 0.01 && b-a < 0.01 }
+	if err != nil || !slices.EqualFunc(held, want, near) {
+		t.Errorf("held %.3v, want %.3v (%v)", held, want, err)
+	}
+}
+
 // A WAIT FOR SEATS MAY OUTLAST A WORKER, which then serves nobody.
 func TestAWorkerWhoseTimeRanOutWaitingGivesWay(t *testing.T) {
 	// Arrange

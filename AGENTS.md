@@ -830,9 +830,10 @@ alone, and never on the measurement alone: a reader decides each removal (see
     included. That is never more than the cores it may use nor less than
     `sched.MinCores`, and all it may use until three have ended. Its width in
     core seats, by which it is held while the governor is on, does not change.
-    A default vitest measurement is charged its whole width throughout: it is
-    three traced runs and one of Stryker, a kind of its own. A process killed at
-    its time limit counts for less than it used when children of it still ran.
+    A vitest worker counts by its holds: each is charged what the ended holds of
+    all of them used, and what a worker used between two holds counts to the later.
+    A process killed at its time limit counts for less than it used when children
+    of it still ran.
 - What the measure cannot see, so the reader of a removal must:
   - races and ordering: no fault reorders two events;
   - a scenario of several steps: each fault breaks one site, which a smaller
@@ -863,9 +864,12 @@ alone, and never on the measurement alone: a reader decides each removal (see
     right after with no fault active, and one test's only if it then fails again.
     A fault nothing caught is asked again in processes that have run no test, a
     new one for each test file, against the tests that would go, and what that
-    finds is proved in such processes too. Every other proof may be made in one
-    that served before. A test that proves a fault must also pass under a fault
+    finds is proved in such processes too. Several tests asked together are asked
+    in no other. Every proof by one test may be made in a process that served
+    before. A test that proves a fault must also pass under a fault
     it does not reach, in both kinds of process.
+  - A worker that had to be stopped tells no CPU of its last visit, so its stall
+    counts as one that stood still, which keeps tests and never lets one go.
   - `redundancy validate`, with the same flags, holds such a measurement to
     vitest itself, each fault in fresh processes that run whole files, then
     the kept tests alone, and names every fault the two judge differently. From

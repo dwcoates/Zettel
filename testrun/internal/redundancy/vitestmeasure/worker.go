@@ -181,10 +181,14 @@ type worker struct {
 	since time.Time
 	// loaded are the test files whose modules it has transformed.
 	loaded map[string]bool
-	// hold waits for its core seats, which it needs to serve and not between:
-	// release gives them back.
-	hold    func(ctx context.Context) error
-	release func() error
+	// seats are its core seats, which it needs to serve and not between, and
+	// back gives them back (hold, release).
+	seats *proc.Holder
+	back  func(cpu, wall time.Duration) error
+	// serving is when it was given them, and charged what of its CPU its holds
+	// so far were counted.
+	serving time.Time
+	charged time.Duration
 	// marked says a test has run in it, so it may hold what that left, and
 	// held is what one is known to have, "" for nothing.
 	marked bool
@@ -201,22 +205,15 @@ const nodeProgram = "node"
 // no longer than ctx. env is the process's own. The pipes stay open at this end for reading and writing both, so opening one
 // never waits for the worker, and its death never fails a write.
 func hire(job, ctx context.Context, run func(context.Context, proc.Cmd) (proc.Result, error), open *atomic.Int64, seats *proc.Holder, script, dir string, p plan, env []string) (_ *worker, err error) {
-	release, err := seats.Hold(job)
-	if err != nil {
-		return nil, fmt.Errorf("vitestmeasure: %w", err)
+	w := &worker{dir: dir, at: place{p.Config, p.Environment}, open: open, said: make(chan answer), ended: make(chan struct{}), loaded: map[string]bool{}, seats: seats}
+	if err := w.hold(job); err != nil {
+		return nil, err
 	}
 	ctx, stop := context.WithCancel(ctx)
-	w := &worker{dir: dir, at: place{p.Config, p.Environment}, stop: stop, open: open, since: time.Now(), said: make(chan answer), ended: make(chan struct{}), loaded: map[string]bool{}, release: release}
-	w.hold = func(ctx context.Context) error {
-		var err error
-		if w.release, err = seats.Hold(ctx); err != nil {
-			return fmt.Errorf("vitestmeasure: %w", err)
-		}
-		return nil
-	}
+	w.since, w.stop = time.Now(), stop
 	defer func() {
 		if err != nil {
-			err = errors.Join(err, release())
+			err = errors.Join(err, w.back(0, 0))
 			stop()
 			for _, f := range []*os.File{w.requests, w.answers} {
 				if f != nil {
@@ -258,6 +255,28 @@ func hire(job, ctx context.Context, run func(context.Context, proc.Cmd) (proc.Re
 	}()
 	go w.listen(ran)
 	return w, nil
+}
+
+// hold waits for the worker's core seats, for no longer than ctx lasts.
+func (w *worker) hold(ctx context.Context) (err error) {
+	if w.back, err = w.seats.Hold(ctx); err != nil {
+		return fmt.Errorf("vitestmeasure: %w", err)
+	}
+	w.serving = time.Now()
+	return nil
+}
+
+// release gives them back, saying what the worker used for them. WHAT IT USED
+// BETWEEN TWO HOLDS COUNTS TO THE LATER, being no other's to answer for.
+func (w *worker) release() error {
+	spent := w.cpu
+	if !w.alive() {
+		// All of it, what the visit that ended it never told included.
+		spent = max(spent, w.res.CPU)
+	}
+	cpu := spent - w.charged
+	w.charged = spent
+	return w.back(cpu, time.Since(w.serving))
 }
 
 // listen reads what the worker says until it is gone, which ran says.

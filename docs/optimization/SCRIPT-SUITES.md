@@ -498,7 +498,7 @@ landings on master did.
   - 50 other files under `webapp/rules/` and `webapp/test/` name `styles.css`. Look
     there for a second case of the same rule.
 - The CSS fault measurement: nothing makes a fault in CSS yet. `zettel test redundancy
-  vitest` breaks TypeScript only (Stryker, `testrun/internal/redundancy/vitestmeasure`).
+  vitest` breaks TypeScript only (`testrun/internal/redundancy/vitestmeasure`).
   - `test/css-text.ts` already splits a sheet into rules with their selectors and
     declarations. A fault is one of them changed: a declaration dropped, a value
     altered, a selector or a whole rule removed, a media query's condition flipped.
