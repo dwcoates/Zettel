@@ -1691,10 +1691,10 @@ func TestANotificationWhoseSpoolGoesBeforeItsPastIsReadSaysNotObserved(t *testin
 	if h.sc.watchers[spool] == nil {
 		t.Fatalf("precondition: the next process does not watch the spool: %s", h.logText())
 	}
-	h.sc.ShellConcluded(task, "completed", 1700)
 	if err := os.Remove(spool); err != nil {
 		t.Fatalf("removing the spool: %v", err)
 	}
+	h.sc.ShellConcluded(task, "completed", 1700)
 
 	// Act: the reader lets a file go at the second look that does not find it.
 	h.readAll()
@@ -1808,19 +1808,24 @@ func TestARefusedStopLeavesItsRunsNotificationPending(t *testing.T) {
 // TestABatchWhoseConversionLostTheStoreIsNotWritten: a transcript record that ends
 // another run writes that run's terminal while the batch is still being read.
 func TestABatchWhoseConversionLostTheStoreIsNotWritten(t *testing.T) {
-	// Arrange: the store refuses the terminal, and would take the batch.
+	// Arrange: a shell whose spool is read to its end. The store then refuses the
+	// terminal, and would take the batch.
 	store := &fakeStore{}
 	h := newHarness(t, store)
-	h.transcript(t, "sess-1",
+	spool := h.spoolFile(t, "bsh1", "partial work\n")
+	path := h.transcript(t, "sess-1",
 		`{"type":"assistant","uuid":"u1","isSidechain":false,"timestamp":"2026-08-29T12:00:00.000Z","message":{"id":"m1","role":"assistant","content":[`+
 			`{"type":"tool_use","id":"toolu_unread_run","name":"Bash","input":{"command":"sleep 1","run_in_background":true}}]}}`,
 		`{"type":"user","uuid":"u2","isSidechain":false,"timestamp":"2026-08-29T12:00:01.000Z","message":{"role":"user","content":[`+
-			`{"type":"tool_result","tool_use_id":"toolu_unread_run","content":[{"type":"text","text":"started"}]}]},"toolUseResult":{"stdout":"","backgroundTaskId":"bsh1"}}`,
+			`{"type":"tool_result","tool_use_id":"toolu_unread_run","content":[{"type":"text","text":"started"}]}]},"toolUseResult":{"stdout":"","backgroundTaskId":"bsh1"}}`)
+	h.begin(t)
+	if w := h.sc.watchers[spool]; w == nil || !h.sc.readToEnd(spool) {
+		t.Fatalf("precondition: the spool is not read to its end: %s", h.logText())
+	}
+	h.forget()
+	h.add(t, path,
 		`{"type":"user","uuid":"u3","isSidechain":false,"entrypoint":"cli","origin":{"kind":"task-notification"},"timestamp":"2026-08-29T12:00:02.000Z","message":{"role":"user","content":`+
 			`"<task-notification>\n<task-id>bsh1</task-id>\n<tool-use-id>toolu_unread_run</tool-use-id>\n<status>completed</status>\n</task-notification>"}}`)
-	if err := h.sc.beginCycle(); err != nil {
-		t.Fatalf("beginCycle: %v", err)
-	}
 	store.onWrite = func() {
 		store.writeFail = ""
 		if store.writeCalls == 1 {
@@ -1859,10 +1864,7 @@ func TestInferredTerminalsShareOneRefusedWriteShape(t *testing.T) {
 		{
 			"a notification", "notified-terminal",
 			func(s *sidecar) bool { _, ok := s.notified["b1shape"]; return ok },
-			func(h *harness) {
-				h.sc.ShellConcluded("b1shape", "completed", 1700)
-				h.readAll()
-			},
+			func(h *harness) { h.sc.ShellConcluded("b1shape", "completed", 1700) },
 		},
 	}
 	for _, tc := range cases {

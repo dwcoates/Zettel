@@ -391,8 +391,10 @@ func TestAFailedReadIsWarnedAboutAgainOnlyWhenItIsNew(t *testing.T) {
 			if err := os.Rename(dir, dir+".aside"); err != nil {
 				t.Fatalf("moving %s aside: %v", dir, err)
 			}
-			if err := os.WriteFile(dir, nil, 0o755); err != nil {
-				t.Fatalf("putting a file at %s: %v", dir, err)
+			// Not a file in its place: nothing can exist beneath one, so that
+			// would say the path is gone, which is no failure.
+			if err := os.Symlink(dir, dir); err != nil {
+				t.Fatalf("putting a link to itself at %s: %v", dir, err)
 			}
 		}, want: 2},
 		{name: "after it could be read", between: func(t *testing.T, _ *harness, path string) { allow(t, path) }, again: deny, want: 2},
