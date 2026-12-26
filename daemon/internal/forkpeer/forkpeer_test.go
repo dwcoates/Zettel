@@ -13,6 +13,8 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/deployapi"
+	"zettel/daemon/internal/workspaceapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 	"zettel/proto/zettel/v1/zettelv1connect"
@@ -20,22 +22,20 @@ import (
 	"zettel/daemon/internal/daemonpeers"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/rollout"
-	"zettel/daemon/internal/workspace"
 )
 
 const parent = ids.WorkspaceID("parent")
 
 type fakeServing struct {
-	standing  rollout.Standing
-	adopted   rollout.Standing
+	standing  deployapi.Standing
+	adopted   deployapi.Standing
 	awaitErr  error
 	successor string
 }
 
-func (f *fakeServing) Standing(ids.WorkspaceID) rollout.Standing { return f.standing }
+func (f *fakeServing) Standing(ids.WorkspaceID) deployapi.Standing { return f.standing }
 
-func (f *fakeServing) AwaitAdopted(context.Context, ids.WorkspaceID) (rollout.Standing, error) {
+func (f *fakeServing) AwaitAdopted(context.Context, ids.WorkspaceID) (deployapi.Standing, error) {
 	return f.adopted, f.awaitErr
 }
 
@@ -44,7 +44,7 @@ func (f *fakeServing) SuccessorAddress() string { return f.successor }
 // daemonDeps are complete peer deps: this daemon serves every workspace.
 func daemonDeps() Deps {
 	return Deps{
-		Serving:          &fakeServing{standing: rollout.StandingOwned},
+		Serving:          &fakeServing{standing: deployapi.StandingOwned},
 		ServingElsewhere: elsewhere("", false, nil),
 		AwaitLeft:        func(context.Context, ids.WorkspaceID, string) error { return nil },
 		Client:           http.DefaultClient,
@@ -108,14 +108,14 @@ func TestServedByNamesTheDaemonThatServesAWorkspace(t *testing.T) {
 		}, want: "elder:1"},
 		{name: "a row that cannot be read fails", arrange: func(d *Deps) { d.ServingElsewhere = elsewhere("", false, boom) }, wantErr: true},
 		{name: "one an elder still holds is the elder's", arrange: func(d *Deps) {
-			d.Serving = &fakeServing{standing: rollout.StandingNotYetAdopted}
+			d.Serving = &fakeServing{standing: deployapi.StandingNotYetAdopted}
 			d.ServingElsewhere = elsewhere("elder:1", true, nil)
 		}, want: "elder:1"},
 		{name: "one handed on is the successor's", arrange: func(d *Deps) {
-			d.Serving = &fakeServing{standing: rollout.StandingTransferringAway, successor: "successor:1"}
+			d.Serving = &fakeServing{standing: deployapi.StandingTransferringAway, successor: "successor:1"}
 		}, want: "successor:1"},
 		{name: "a route that cannot be told fails", arrange: func(d *Deps) {
-			d.Serving = &fakeServing{standing: rollout.StandingTransferringAway}
+			d.Serving = &fakeServing{standing: deployapi.StandingTransferringAway}
 		}, wantErr: true},
 	}
 	for _, tc := range cases {
@@ -283,29 +283,29 @@ func TestEveryQuestionReadsTheServingDaemonsErrorArm(t *testing.T) {
 		{
 			name:  "not served there",
 			error: &zettelv1.HoldForkPointError{Cause: &zettelv1.HoldForkPointError_NotServedHere{NotServedHere: &zettelv1.HoldForkPointNotServedHere{}}},
-			want:  []error{workspace.ErrForkParentMoved},
+			want:  []error{workspaceapi.ErrForkParentMoved},
 		},
 		{
 			name:  "nothing finished",
 			error: &zettelv1.HoldForkPointError{Cause: &zettelv1.HoldForkPointError_NothingFinished{NothingFinished: &zettelv1.HoldForkPointNothingFinished{}}},
-			want:  []error{workspace.ErrForkRefused, workspace.ErrForkNothingFinished},
+			want:  []error{workspaceapi.ErrForkRefused, workspaceapi.ErrForkNothingFinished},
 		},
 		{
 			name:  "no point",
 			error: &zettelv1.HoldForkPointError{Cause: &zettelv1.HoldForkPointError_NoPoint{NoPoint: &zettelv1.HoldForkPointNoPoint{Detail: "the shim said no"}}},
-			want:  []error{workspace.ErrForkRefused},
+			want:  []error{workspaceapi.ErrForkRefused},
 			text:  "the shim said no",
 		},
 		{
 			name:  "an unknown workspace",
 			error: &zettelv1.HoldForkPointError{Cause: &zettelv1.HoldForkPointError_UnknownWorkspace{UnknownWorkspace: &zettelv1.HoldForkPointUnknownWorkspace{}}},
-			want:  []error{workspace.ErrForkRefused},
+			want:  []error{workspaceapi.ErrForkRefused},
 			text:  "it answered unknown_workspace",
 		},
 		{
 			name:  "no reason at all",
 			error: &zettelv1.HoldForkPointError{},
-			want:  []error{workspace.ErrForkRefused},
+			want:  []error{workspaceapi.ErrForkRefused},
 			text:  "neither a point nor why",
 		},
 	}
@@ -355,7 +355,7 @@ func TestEveryQuestionRefusesAnAnswerItCannotUse(t *testing.T) {
 			err := calls(p)[tc.question](s.address)
 
 			// Assert
-			if !errors.Is(err, workspace.ErrForkRefused) || !strings.Contains(err.Error(), tc.text) {
+			if !errors.Is(err, workspaceapi.ErrForkRefused) || !strings.Contains(err.Error(), tc.text) {
 				t.Fatalf("%s = %v, want a refusal saying %q", tc.question, err, tc.text)
 			}
 		})
@@ -386,7 +386,7 @@ func TestADaemonThatNoLongerRunsServesTheParentNoMore(t *testing.T) {
 			err := calls(p)[question](gone)
 
 			// Assert
-			if !errors.Is(err, workspace.ErrForkParentMoved) || !strings.Contains(err.Error(), gone) {
+			if !errors.Is(err, workspaceapi.ErrForkParentMoved) || !strings.Contains(err.Error(), gone) {
 				t.Fatalf("%s = %v, want the parent read as moved from %s", question, err, gone)
 			}
 		})
@@ -428,7 +428,7 @@ func TestADaemonThatDoesNotAnswerRefusesTheForkAndSaysWhy(t *testing.T) {
 			err := calls(newPeers(t, deps))[tc.question](address)
 
 			// Assert
-			if !errors.Is(err, workspace.ErrForkRefused) || errors.Is(err, context.Canceled) || !strings.Contains(err.Error(), tc.text) {
+			if !errors.Is(err, workspaceapi.ErrForkRefused) || errors.Is(err, context.Canceled) || !strings.Contains(err.Error(), tc.text) {
 				t.Fatalf("%s = %v, want a refusal saying %q", tc.question, err, tc.text)
 			}
 			records := log.Records()
@@ -450,7 +450,7 @@ func TestADaemonThatStopsServingWhileAskedServesTheParentNoMore(t *testing.T) {
 			err := calls(p)[question](s.address)
 
 			// Assert
-			if !errors.Is(err, workspace.ErrForkParentMoved) {
+			if !errors.Is(err, workspaceapi.ErrForkParentMoved) {
 				t.Fatalf("%s = %v, want the parent read as moved", question, err)
 			}
 		})
@@ -480,7 +480,7 @@ func TestADaemonThatStoppedServingIsWaitedOutBeforeTheParentIsLookedForAgain(t *
 	err := p.Probe(context.Background(), address, parent)
 
 	// Assert
-	if !errors.Is(err, workspace.ErrForkParentMoved) || !slices.Equal(waited, []string{address + " " + string(parent)}) {
+	if !errors.Is(err, workspaceapi.ErrForkParentMoved) || !slices.Equal(waited, []string{address + " " + string(parent)}) {
 		t.Fatalf("Probe = %v after waiting for %v, want the daemon's exit waited for once", err, waited)
 	}
 }
@@ -507,7 +507,7 @@ func TestADaemonThatStoppedServingAndDoesNotExitRefusesTheFork(t *testing.T) {
 			err := p.Probe(context.Background(), address, parent)
 
 			// Assert
-			if !errors.Is(err, workspace.ErrForkRefused) || errors.Is(err, workspace.ErrForkParentMoved) || !strings.Contains(err.Error(), tc.text) {
+			if !errors.Is(err, workspaceapi.ErrForkRefused) || errors.Is(err, workspaceapi.ErrForkParentMoved) || !strings.Contains(err.Error(), tc.text) {
 				t.Fatalf("Probe = %v, want a refusal saying %q", err, tc.text)
 			}
 			if records := log.Records(); len(records) != 1 || records[0].Level != "error" {
@@ -531,7 +531,7 @@ func TestACallerThatLeavesWhileADaemonExitsIsNoFailure(t *testing.T) {
 	err := p.Probe(ctx, address, parent)
 
 	// Assert
-	if !errors.Is(err, context.Canceled) || errors.Is(err, workspace.ErrForkRefused) || errors.Is(err, workspace.ErrForkParentMoved) {
+	if !errors.Is(err, context.Canceled) || errors.Is(err, workspaceapi.ErrForkRefused) || errors.Is(err, workspaceapi.ErrForkParentMoved) {
 		t.Fatalf("Probe = %v, want the caller's own leaving", err)
 	}
 }
@@ -570,7 +570,7 @@ func TestACallerThatLeavesIsNoFailure(t *testing.T) {
 			err := tc.ask(newPeers(t, deps), ctx, s.address)
 
 			// Assert
-			if !errors.Is(err, context.Canceled) || errors.Is(err, workspace.ErrForkRefused) {
+			if !errors.Is(err, context.Canceled) || errors.Is(err, workspaceapi.ErrForkRefused) {
 				t.Fatalf("%s = %v, want the caller's own cancellation", tc.name, err)
 			}
 			records := log.Records()
@@ -642,7 +642,7 @@ func TestHoldRefusesAForkWhoseReleaseDidNotProveTheHold(t *testing.T) {
 			err := p.Hold(context.Background(), s.address, parent, func(context.Context, *conversationv1.ForkCut) error { return nil })
 
 			// Assert
-			if !errors.Is(err, workspace.ErrForkRefused) || !strings.Contains(err.Error(), tc.text) {
+			if !errors.Is(err, workspaceapi.ErrForkRefused) || !strings.Contains(err.Error(), tc.text) {
 				t.Fatalf("Hold = %v, want a refusal saying %q", err, tc.text)
 			}
 		})
@@ -662,7 +662,7 @@ func TestAReleaseNotAnsweredWithinTheBoundRefusesTheFork(t *testing.T) {
 	})
 
 	// Assert
-	if !errors.Is(err, workspace.ErrForkRefused) || !strings.Contains(err.Error(), "did not answer within 20ms") {
+	if !errors.Is(err, workspaceapi.ErrForkRefused) || !strings.Contains(err.Error(), "did not answer within 20ms") {
 		t.Fatalf("Hold = %v, want a refusal naming the bound", err)
 	}
 }
