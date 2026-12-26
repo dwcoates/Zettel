@@ -10982,6 +10982,7 @@ function cachedReply(uuid: string): SdkMessage {
     type: "assistant",
     uuid,
     session_id: "s",
+    timestamp: new Date(1_000_000).toISOString(),
     parent_tool_use_id: null,
     message: {
       id: `msg_${uuid}`,
