@@ -5,9 +5,13 @@ import (
 	"reflect"
 	"slices"
 	"testing"
+	"time"
+
+	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -352,5 +356,178 @@ func TestABatchWaitsForAMediatorAnotherDaemonServes(t *testing.T) {
 	}
 	if before != 0 || len(b.git.landings) != 1 {
 		t.Fatalf("%d landings before its mediator came and %d after, want none, then the batch", before, len(b.git.landings))
+	}
+}
+
+// checking has B's queue held for the check of a deploy that ended.
+func (b *batched) checking(t *testing.T) {
+	t.Helper()
+	owe(t, b.h)
+	if err := b.h.o.NoteDeployEnding(context.Background(), deployStarted, wsm.DeployFinished); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// bases answers what each merge of the batch at the head was rebased onto, by name.
+func (b *batched) bases(t *testing.T) map[string]string {
+	t.Helper()
+	out := map[string]string{}
+	if batch := b.mode(t).Batch; batch != nil {
+		for _, m := range batch.Members {
+			out[m.Name] = m.Base
+		}
+	}
+	return out
+}
+
+func TestTheNextBatchIsGotReadyWhileTheLastDeployIsChecked(t *testing.T) {
+	// Arrange
+	b := batching(t, "alpha", "beta")
+	b.git.conflict("beta1", "alpha1", "x.go")
+	b.chooses(t, "alpha beta")
+	b.checking(t)
+
+	// Act
+	b.settle(t)
+
+	// Assert: chosen, rebased and its conflict resolved, with nothing tested.
+	if bases := b.bases(t); bases["alpha"] == "" || bases["beta"] == "" {
+		t.Fatalf("bases %v, want both merges rebased", bases)
+	}
+	if asked := b.h.queue.countOrigin(conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_CONFLICT_REPAIR); asked != 1 {
+		t.Fatalf("%d conflict briefs, want beta's one", asked)
+	}
+	if b.gates() != 0 || len(b.git.landings) != 0 {
+		t.Fatalf("%d test runs and %d landings under the hold, want none", b.gates(), len(b.git.landings))
+	}
+	queues, err := b.h.o.Status(context.Background(), nil)
+	if err != nil || queues[0].Batching.Batch == nil || queues[0].Batching.Batch.Stage != BatchWaiting {
+		t.Fatalf("Status = (%+v, %v), want the batch waiting", queues, err)
+	}
+
+	// Act: the deploy is approved.
+	if err := b.h.o.ReleaseUnchangedDeploy(context.Background(), deployStarted); err != nil {
+		t.Fatal(err)
+	}
+	b.settle(t)
+
+	// Assert
+	if got := b.landed(t); !slices.Equal(got, []string{"alpha", "beta"}) || b.gates() != 1 {
+		t.Fatalf("landed %v after %d test runs, want both after one", got, b.gates())
+	}
+	if asked := b.h.queue.countOrigin(conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_CONFLICT_REPAIR); asked != 1 {
+		t.Fatalf("%d conflict briefs once released, want none anew", asked)
+	}
+}
+
+func TestAMergeAddedToABatchThatIsReadyIsRebasedUnderTheHold(t *testing.T) {
+	// Arrange
+	b := batching(t, "alpha", "beta")
+	b.chooses(t, "alpha")
+	b.checking(t)
+	b.settle(t)
+	if err := b.h.o.AddToBatch(context.Background(), "ws-fixer", "batch-1", []string{"beta"}, "same files"); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	b.settle(t)
+
+	// Assert
+	if bases := b.bases(t); bases["alpha"] == "" || bases["beta"] == "" || bases["beta"] == bases["alpha"] || b.gates() != 0 {
+		t.Fatalf("bases %v with %d test runs, want beta rebased onto alpha's merge, untested", bases, b.gates())
+	}
+}
+
+func TestPreparesBatch(t *testing.T) {
+	tests := []struct {
+		name    string
+		arrange func(t *testing.T, b *batched)
+		want    bool
+	}{
+		{name: "not while the deploy that started no daemon goes on", arrange: func(t *testing.T, b *batched) { owe(t, b.h) }},
+		{name: "once that deploy ended", want: true, arrange: func(t *testing.T, b *batched) { b.checking(t) }},
+		{name: "in the daemon the deploy started", want: true, arrange: func(t *testing.T, b *batched) {
+			owe(t, b.h)
+			b.h.o.startedAt = deployStarted.Add(time.Second)
+		}},
+		{name: "not while the queue is paused", arrange: func(t *testing.T, b *batched) {
+			b.checking(t)
+			if err := b.h.db.SetMergeQueuePaused(context.Background(), scopedKey(b.h), &wsm.MergeQueuePause{}); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{name: "not while a fix is under way", arrange: func(t *testing.T, b *batched) {
+			b.checking(t)
+			if _, err := b.h.db.BeginRemediationFinish(context.Background(), wsm.RemediationFinish{Workspace: "ws-fixer", Repo: scopedKey(b.h), StartedAt: deployStarted}); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			b := batching(t, "alpha")
+			tt.arrange(t, b)
+
+			// Act
+			got, err := b.h.o.preparesBatch(context.Background(), scopedKey(b.h))
+
+			// Assert
+			if err != nil || got != tt.want {
+				t.Fatalf("preparesBatch = (%v, %v), want %v", got, err, tt.want)
+			}
+		})
+	}
+}
+
+func TestResumeRebasingTakesOnlyAMergeShortOfItsTests(t *testing.T) {
+	tests := []struct {
+		name string
+		doc  progressDoc
+		want bool
+	}{
+		{name: "rebasing", doc: progressDoc{Step: TabRebasing}, want: true},
+		{name: "resolving", doc: progressDoc{Step: TabConflicts}, want: true},
+		{name: "testing", doc: progressDoc{Step: TabTests}},
+		{name: "fixing", doc: progressDoc{Step: TabFixes}},
+		{name: "landing", doc: progressDoc{Step: TabCommitting}},
+		{name: "rebasing between two test runs", doc: progressDoc{Step: TabRebasing, FixAttempt: 1}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			b := batching(t, "alpha")
+			tt.doc.Repo = string(scopedKey(b.h))
+			b.entry("alpha", func(e *wsm.MergeQueueEntry) { e.State = wsm.MergeAdmitted })
+			recordTakeBack(b.h, "ws-alpha", tt.doc)
+
+			// Act
+			_, resuming, err := b.h.o.resumeRebasing(context.Background(), scopedKey(b.h))
+
+			// Assert
+			if err != nil || resuming != tt.want {
+				t.Fatalf("resumeRebasing = (%v, %v), want %v", resuming, err, tt.want)
+			}
+		})
+	}
+}
+
+func TestTheRosterDrawsABatchThatIsReadyAsWaiting(t *testing.T) {
+	for _, ready := range []bool{false, true} {
+		// Arrange
+		want := sidebar.BatchRunning
+		if ready {
+			want = sidebar.BatchWaiting
+		}
+		mode := wsm.QueueBatching{Batch: &wsm.QueueBatch{Members: []wsm.BatchMember{{Workspace: "ws-a"}}}}
+
+		// Act
+		got := rosterBatches(mode, nil, ready)
+
+		// Assert
+		if got["ws-a"].step != want {
+			t.Errorf("ready %v draws step %v, want %v", ready, got["ws-a"].step, want)
+		}
 	}
 }

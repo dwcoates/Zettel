@@ -401,6 +401,8 @@ Either kind (a landing child's placement and version go on its own
   'after X lands' is this, never a queue subscription.
 - A repository whose `.zettel/lifecycle.yaml` sets `deploy_checks` holds
   its queue's head after every deploy until the deploy is checked.
+  - A queue that lands in batches gets its next batch ready meanwhile: chosen,
+    rebased and its conflicts resolved. Only its tests and landing wait.
   - Deploys in a row form a chain. The repository keeps ONE standing merge
     queue lead across every deploy, on Opus at low effort: it checks each
     deploy, fixes what it dispatches to itself in the same turn (finishing on

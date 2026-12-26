@@ -584,6 +584,41 @@ func (r *run) giveWayBeforeTests(ctx context.Context) error {
 	return errNotItsTurn
 }
 
+// untilTestable ends the pass of R, the last merge of its batch and rebased onto TIP,
+// while its queue is held: the batch is ready, and its tests begin once the hold
+// ends. What R stands on is recorded, so it is not begun again before then
+// (batchWalk.ready).
+func (r *run) untilTestable(ctx context.Context, tip string) error {
+	if r.batch == nil {
+		return nil
+	}
+	held, err := r.o.queueHeld(ctx, r.repo)
+	if err != nil {
+		return fmt.Errorf("merge: reading whether the tests of %s's batch may begin: %w", r.repo, err)
+	}
+	if !held {
+		return nil
+	}
+	head, err := r.git.ResolveRef(ctx, r.subject.dir, r.subject.branch)
+	if err != nil {
+		return fmt.Errorf("merge: resolving %s: %w", r.subject.branch, err)
+	}
+	if _, err := r.o.updateBatching(ctx, r.repo, func(m *wsm.QueueBatching) error {
+		if !m.Batch.Has(r.ws) {
+			return errNotItsTurn
+		}
+		at := slices.IndexFunc(m.Batch.Members, func(member wsm.BatchMember) bool { return member.Workspace == r.ws })
+		member := &m.Batch.Members[at]
+		member.Base, member.Head, member.MergeCommit = tip, head, ""
+		return nil
+	}); err != nil {
+		return err
+	}
+	r.o.log(ctx, r.ws).Info(opBatching, "the batch is rebased and ready; its tests begin once the last deploy is approved", dlog.Context{
+		"repo": string(r.repo), dlog.KeyWorkspaceID: string(r.ws), "onto": tip, "head": head, "merges": len(r.batch.members)})
+	return errNotItsTurn
+}
+
 // closeBatch records that the tests of R's batch begin, given the queue's stored
 // ENTRIES. A merge added behind R until now ends R's pass instead: R is no longer
 // the last merge, the one that tests.

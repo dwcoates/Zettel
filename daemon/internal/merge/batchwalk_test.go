@@ -24,6 +24,7 @@ func TestWalkBatchFindsTheMergeThatRunsNext(t *testing.T) {
 		heads   map[ids.WorkspaceID]string
 		next    ids.WorkspaceID
 		last    bool
+		ready   bool
 		onto    string
 	}{
 		{name: "a batch of one tests and lands on the target's tip", members: []wsm.BatchMember{waiting("a")}, next: "a", last: true, onto: "tip"},
@@ -34,7 +35,10 @@ func TestWalkBatchFindsTheMergeThatRunsNext(t *testing.T) {
 		{name: "a branch that moved is brought in again", members: []wsm.BatchMember{broughtMember("a", "tip"), broughtMember("b", "merge-a"), waiting("c")},
 			heads: map[ids.WorkspaceID]string{"a": "head-a", "b": "new"}, next: "b", onto: "merge-a"},
 		{name: "a merge whose predecessor left is brought in again", members: []wsm.BatchMember{broughtMember("b", "merge-a"), waiting("c")}, next: "b", onto: "tip"},
-		{name: "one brought in that became the last tests", members: []wsm.BatchMember{broughtMember("a", "tip"), broughtMember("b", "merge-a")}, next: "b", last: true, onto: "merge-a"},
+		{name: "one brought in that became the last tests", members: []wsm.BatchMember{broughtMember("a", "tip"), broughtMember("b", "merge-a")}, next: "b", last: true, ready: true, onto: "merge-a"},
+		{name: "the last rebased where it stands is ready", members: []wsm.BatchMember{{Workspace: "a", Branch: "a", Base: "tip", Head: "head-a"}}, next: "a", last: true, ready: true, onto: "tip"},
+		{name: "a last whose branch moved is not ready", members: []wsm.BatchMember{{Workspace: "a", Branch: "a", Base: "tip", Head: "old"}}, next: "a", last: true, onto: "tip"},
+		{name: "a last whose target moved is not ready", members: []wsm.BatchMember{{Workspace: "a", Branch: "a", Base: "tip", Head: "head-a"}}, base: "moved", next: "a", last: true, onto: "moved"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
@@ -49,7 +53,7 @@ func TestWalkBatchFindsTheMergeThatRunsNext(t *testing.T) {
 			got := walkBatch(tc.members, tc.base, tc.heads)
 
 			// Assert
-			if got.next.Workspace != tc.next || got.last != tc.last || got.onto != tc.onto || got.base != tc.base {
+			if got.next.Workspace != tc.next || got.last != tc.last || got.ready != tc.ready || got.onto != tc.onto || got.base != tc.base {
 				t.Fatalf("walk = next %s, last %v, onto %s, base %s; want %s, %v, %s, %s", got.next.Workspace, got.last, got.onto, got.base, tc.next, tc.last, tc.onto, tc.base)
 			}
 		})

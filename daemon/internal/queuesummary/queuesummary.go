@@ -136,7 +136,7 @@ func batchingWords(now time.Time, b merge.BatchingStatus) string {
 	said := "on, no batch at hand"
 	switch {
 	case b.Batch != nil:
-		said = batchWords(*b.Batch)
+		said = batchWords(*b.Batch, "rebased and ready, its tests wait for the last deploy's check")
 	case b.Unanswered:
 		said = "the queue waits for the merge queue lead to choose the next batch, last asked " + ago(now, b.AskedAt)
 	case !b.AskedAt.IsZero():
@@ -147,13 +147,14 @@ func batchingWords(now time.Time, b merge.BatchingStatus) string {
 		if behind.Stage == merge.BatchWaiting {
 			place = "next"
 		}
-		said += "; " + place + ", " + batchWords(behind)
+		said += "; " + place + ", " + batchWords(behind, "waiting for the head of the queue")
 	}
 	return said
 }
 
-// batchWords says which merges batch B lands together and what it is at.
-func batchWords(b merge.BatchStatus) string {
+// batchWords says which merges batch B lands together and what it is at, WAITING
+// saying what one that waits waits for.
+func batchWords(b merge.BatchStatus, waiting string) string {
 	mediator, batch := cmp.Or(b.Mediator, "the merge queue lead"), ""
 	if b.Mediator != "" {
 		batch = "batch " + b.Mediator + ", "
@@ -163,7 +164,7 @@ func batchWords(b merge.BatchStatus) string {
 		merge.BatchResolvingConflicts: b.Resolving + " resolves its conflicts",
 		merge.BatchFixingTests:        mediator + " fixes its tests",
 		merge.BatchLanded:             "landed, its deploy is checked",
-		merge.BatchWaiting:            "waiting for the head of the queue",
+		merge.BatchWaiting:            waiting,
 	}[b.Stage]
 	return fmt.Sprintf("%s%d %s together (%s), %s", batch, len(b.Merges), plural(len(b.Merges), "merge", "merges"), strings.Join(b.Merges, ", "), step)
 }

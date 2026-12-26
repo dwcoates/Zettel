@@ -79,7 +79,9 @@ const holderMerge = "merge"
 
 // orchestrator is the merge queue's one implementation.
 type orchestrator struct {
-	deps Deps
+	// startedAt is when this daemon began to serve merges.
+	startedAt time.Time
+	deps      Deps
 	// openHookLog creates a script hook's log: createLog, which a test
 	// replaces to exercise a log that cannot be kept.
 	openHookLog func(path string) (io.WriteCloser, error)
@@ -429,6 +431,7 @@ func newOrchestrator(deps Deps) (*orchestrator, error) {
 		deps.Home = home
 	}
 	o := &orchestrator{
+		startedAt:          deps.Now(),
 		deps:               deps,
 		openHookLog:        func(path string) (io.WriteCloser, error) { return createLog(path) },
 		lockDir:            filepath.Join(deps.StateDir, "merge-locks"),

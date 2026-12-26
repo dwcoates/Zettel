@@ -431,3 +431,32 @@ func TestALandedMergeLeavesNoTabsKept(t *testing.T) {
 		t.Fatal("the landed merge's tabs are still kept")
 	}
 }
+
+func TestAHeldQueueSparesAMergeAtItsRebase(t *testing.T) {
+	tests := []struct {
+		step footer.MergeStep
+		want bool
+	}{{footer.StepRebasing, false}, {footer.StepConflictResolution, false}, {footer.StepTesting, true}}
+	for _, tt := range tests {
+		t.Run(string(tt.step), func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			enqueue(t, h)
+			r := ledgeredRun(t, h)
+			r.mu.Lock()
+			r.facts.Step = tt.step
+			r.mu.Unlock()
+			h.o.mu.Lock()
+			h.o.runsByWorkspace[r.ws] = r
+			h.o.mu.Unlock()
+
+			// Act
+			got := h.o.heldByQueue(true, wsm.MergeQueueEntry{Workspace: r.ws, State: wsm.MergeAdmitted})
+
+			// Assert
+			if got != tt.want {
+				t.Fatalf("heldByQueue at %s = %v, want %v", tt.step, got, tt.want)
+			}
+		})
+	}
+}

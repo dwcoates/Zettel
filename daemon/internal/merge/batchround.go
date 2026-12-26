@@ -109,8 +109,13 @@ func (o *orchestrator) nextBatch(ctx context.Context, repo wsm.RepoKey) {
 func (o *orchestrator) runBatchRound(ctx context.Context, repo wsm.RepoKey, fields dlog.Context) error {
 	log := o.deps.Log.Global()
 	held, err := o.queueHeld(ctx, repo)
-	if err != nil || held {
+	if err != nil {
 		return err
+	}
+	if held {
+		if prepares, err := o.preparesBatch(ctx, repo); err != nil || !prepares {
+			return err
+		}
 	}
 	mode, err := o.deps.DB.QueueBatchingOf(ctx, repo)
 	if err != nil || !mode.Enabled {

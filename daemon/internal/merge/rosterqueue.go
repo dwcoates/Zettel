@@ -281,7 +281,7 @@ func (o *orchestrator) publishRosterQueue(ctx context.Context, repo wsm.RepoKey)
 			dlog.Context{"repo": string(repo), "entries": len(entries)}, err)
 		return
 	}
-	batches := rosterBatches(mode, entries)
+	batches := rosterBatches(mode, entries, o.batchReady(mode.Batch, hold))
 	for i := range line {
 		b := batches[line[i].Workspace]
 		line[i].Batch, line[i].Mediator = b.step, b.mediator

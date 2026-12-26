@@ -2152,6 +2152,11 @@ bubble a batch's merges share),
   does not choose is asked once more, then the user is told, and the queue waits.
   By itself the daemon only closes merges the target carries already, and fails
   the ones that cannot be merged at all.
+- **THE NEXT BATCH IS GOT READY WHILE THE LAST ONE'S DEPLOY IS CHECKED** (owner
+  ruling, 2026-12-25; `orchestrator.preparesBatch`). As soon as the deploy's new
+  daemon takes the queue on, or the deploy ends when it started none, the batch is
+  chosen, its merges rebased and their conflicts resolved. Its tests and its landing
+  wait for the approval. A pause, or a fix under way, holds this too.
 - **THE NEXT BATCH RUNS WHILE THE LAST ONE'S TESTS ARE FIXED.** The failed batch
   steps aside, the lead chooses the next while the mediator fixes it,
   and the fixed batch goes next, ahead of any new one, tested whole again.

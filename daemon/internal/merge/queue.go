@@ -1970,12 +1970,24 @@ func (o *orchestrator) admitFront(ctx context.Context, repo wsm.RepoKey) (ids.Wo
 	// THE ONE THING A DEPLOY'S HOLD LETS THROUGH is a landed batch's merges: they
 	// land nothing more, so they conclude as they landed, whatever becomes of
 	// the deploy (owner ruling, 2026-12-25; concludesUnderHold).
+	//
+	// AND WITH NONE OF THOSE LEFT, THE NEXT BATCH IS GOT READY while the deploy is
+	// checked, up to its tests (preparesBatch).
 	var landed []wsm.MergeQueueEntry
+	preparing := false
 	resumeNext := o.resumeIn
 	if stopped {
-		if landed, err = o.concludesUnderHold(ctx, repo); err != nil || len(landed) == 0 {
+		if landed, err = o.concludesUnderHold(ctx, repo); err != nil {
 			return "", nil, false, err
 		}
+		if len(landed) == 0 {
+			if preparing, err = o.preparesBatch(ctx, repo); err != nil || !preparing {
+				return "", nil, false, err
+			}
+			stopped, resumeNext = false, o.resumeRebasing
+		}
+	}
+	if stopped {
 		resumeNext = func(context.Context, wsm.RepoKey) (ids.WorkspaceID, bool, error) {
 			ws, resuming := o.resumeAmong(landed)
 			return ws, resuming, nil
@@ -2028,7 +2040,11 @@ func (o *orchestrator) admitFront(ctx context.Context, repo wsm.RepoKey) (ids.Wo
 	if err != nil {
 		return "", nil, false, err
 	}
-	if !stopped {
+	if preparing && !mode.Enabled {
+		return "", nil, false, nil
+	}
+	// A MEDIATOR LIVES UNTIL ITS BATCH'S DEPLOY IS APPROVED, which the hold awaits.
+	if !stopped && !preparing {
 		mediators = mediatorsDone(mode, entries)
 	}
 	if mode.Enabled && !stopped {
@@ -2036,7 +2052,7 @@ func (o *orchestrator) admitFront(ctx context.Context, repo wsm.RepoKey) (ids.Wo
 		if mode, err = o.giveHeadToFixed(ctx, repo, mode, entries); err != nil {
 			return "", nil, false, err
 		}
-		if entries, err = o.batchEntries(ctx, repo, mode, entries); err != nil {
+		if entries, err = o.batchEntries(ctx, repo, mode, entries, preparing); err != nil {
 			return "", nil, false, err
 		}
 		if _, found, _ := nextInLine(entries, o.awayOf); !found {

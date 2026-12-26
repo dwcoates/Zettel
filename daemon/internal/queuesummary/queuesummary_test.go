@@ -727,6 +727,7 @@ func TestRenderBatching(t *testing.T) {
 			"Batching: 2 merges together (a, b), testing; out of line, 1 merge together (c), the merge queue lead fixes its tests"},
 		{"a fixed one waiting for the head", merge.BatchingStatus{On: true, Batch: batch(merge.BatchTesting), Repairing: []merge.BatchStatus{{Merges: []string{"c"}, Stage: merge.BatchWaiting}}},
 			"Batching: 2 merges together (a, b), testing; next, 1 merge together (c), waiting for the head of the queue"},
+		{"ready", merge.BatchingStatus{On: true, Batch: batch(merge.BatchWaiting)}, "Batching: 2 merges together (a, b), rebased and ready, its tests wait for the last deploy's check"},
 		{"testing", merge.BatchingStatus{On: true, Batch: batch(merge.BatchTesting)}, "Batching: 2 merges together (a, b), testing"},
 		{"resolving", merge.BatchingStatus{On: true, Batch: batch(merge.BatchResolvingConflicts)}, "Batching: 2 merges together (a, b), b resolves its conflicts"},
 		{"fixing", merge.BatchingStatus{On: true, Batch: batch(merge.BatchFixingTests)}, "Batching: 2 merges together (a, b), the merge queue lead fixes its tests"},

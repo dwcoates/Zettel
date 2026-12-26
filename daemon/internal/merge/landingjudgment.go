@@ -72,6 +72,9 @@ func (o *orchestrator) deployEnded(ctx context.Context, repo wsm.RepoKey, at tim
 		return
 	}
 	o.judgeLandings(ctx, repo, wsm.DeployCheck{OwedAt: at}, string(ending))
+	// ITS END LETS THE NEXT BATCH BE GOT READY, when it started no daemon
+	// (letsPrepare).
+	o.kick(repo)
 }
 
 // judgeLandings tells how the deploy the check M of REPO is of ended, as OUTCOME,

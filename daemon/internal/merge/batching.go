@@ -181,7 +181,7 @@ func (o *orchestrator) updateBatching(ctx context.Context, repo wsm.RepoKey, cha
 // take while it batches as MODE says: the merges that only conclude, and then the
 // one its batch runs next (batchWalk). The next batch is due when it answers none
 // that can run.
-func (o *orchestrator) batchEntries(ctx context.Context, repo wsm.RepoKey, mode wsm.QueueBatching, entries []wsm.MergeQueueEntry) ([]wsm.MergeQueueEntry, error) {
+func (o *orchestrator) batchEntries(ctx context.Context, repo wsm.RepoKey, mode wsm.QueueBatching, entries []wsm.MergeQueueEntry, preparing bool) ([]wsm.MergeQueueEntry, error) {
 	var ends []wsm.MergeQueueEntry
 	for _, entry := range entries {
 		landed, err := o.landedMember(ctx, repo, mode, entry.Workspace)
@@ -208,6 +208,11 @@ func (o *orchestrator) batchEntries(ctx context.Context, repo wsm.RepoKey, mode 
 	walk, found, err := o.walkOf(ctx, repo, *mode.Batch, entries)
 	if err != nil || !found {
 		return nil, err
+	}
+	// THE MERGE A REPAIR RETURNED GOES ON FROM ITS RECORD, to its tests, so it is
+	// not begun while the batch is only got ready.
+	if preparing && (walk.ready || o.pendingResume(walk.next.Workspace)) {
+		return nil, nil
 	}
 	next := entries[slices.IndexFunc(entries, func(e wsm.MergeQueueEntry) bool { return e.Workspace == walk.next.Workspace })]
 	// THE MERGE IT LANDS AFTER IS IN THE BATCH BEFORE IT, which is what it waited
@@ -278,6 +283,23 @@ func (o *orchestrator) resumeAmong(entries []wsm.MergeQueueEntry) (ids.Workspace
 		}
 	}
 	return "", false
+}
+
+// resumeRebasing is resumeIn while a batch is only got ready (preparesBatch): a
+// merge cut in its rebase goes on, and one cut from its tests on waits.
+func (o *orchestrator) resumeRebasing(ctx context.Context, repo wsm.RepoKey) (ids.WorkspaceID, bool, error) {
+	ws, resuming, err := o.resumeIn(ctx, repo)
+	if err != nil || !resuming {
+		return "", false, err
+	}
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	doc := o.resumes[ws]
+	switch doc.Step {
+	case TabTests, TabFixes, TabCommitting:
+		return "", false, nil
+	}
+	return ws, doc.FixAttempt == 0, nil
 }
 
 // batchNames are BATCH's members' names, in landing order.
@@ -354,6 +376,13 @@ func (o *orchestrator) batchingStatusOf(ctx context.Context, repo wsm.RepoKey) (
 	case mode.Batch != nil:
 		at := status(*mode.Batch, BatchTesting)
 		at.Stage, at.Resolving = o.batchStageOf(*mode.Batch)
+		hold, err := o.deployHoldOf(ctx, repo)
+		if err != nil {
+			return BatchingStatus{}, err
+		}
+		if o.batchReady(mode.Batch, hold) {
+			at.Stage = BatchWaiting
+		}
 		out.Batch = &at
 	case len(mode.Landed) > 0 && mode.Request == nil:
 		at := status(mode.Landed[len(mode.Landed)-1], BatchLanded)
@@ -394,6 +423,13 @@ func (o *orchestrator) batchStageOf(batch wsm.QueueBatch) (stage BatchStage, res
 	return BatchTesting, ""
 }
 
+// batchReady reports whether BATCH, at the head of its queue, waits for HOLD, its
+// queue's last deploy's, to end with none of its merges at work.
+func (o *orchestrator) batchReady(batch *wsm.QueueBatch, hold deployHold) bool {
+	return batch != nil && !batch.Tested && hold.holdsQueue() &&
+		!slices.ContainsFunc(batch.Members, func(m wsm.BatchMember) bool { _, running := o.runFor(m.Workspace); return running })
+}
+
 // rosterBatch is the batch of a merge in one as the sidebar draws it.
 type rosterBatch struct {
 	step     sidebar.BatchStep
@@ -401,9 +437,10 @@ type rosterBatch struct {
 }
 
 // rosterBatches answers the batch of each merge in one as the sidebar draws it,
-// given MODE and the queue's stored ENTRIES. A LANDED BATCH'S MERGES ARE DRAWN IN
+// given MODE, the queue's stored ENTRIES and whether the batch at the head is READY
+// (batchReady). A LANDED BATCH'S MERGES ARE DRAWN IN
 // LINE, under no mediator: they wait only to conclude.
-func rosterBatches(mode wsm.QueueBatching, entries []wsm.MergeQueueEntry) map[ids.WorkspaceID]rosterBatch {
+func rosterBatches(mode wsm.QueueBatching, entries []wsm.MergeQueueEntry, ready bool) map[ids.WorkspaceID]rosterBatch {
 	out := map[ids.WorkspaceID]rosterBatch{}
 	mark := func(b wsm.QueueBatch, step sidebar.BatchStep) {
 		for _, m := range b.Members {
@@ -427,7 +464,11 @@ func rosterBatches(mode wsm.QueueBatching, entries []wsm.MergeQueueEntry) map[id
 		mark(b, step)
 	}
 	if mode.Batch != nil {
-		mark(*mode.Batch, sidebar.BatchRunning)
+		step := sidebar.BatchRunning
+		if ready {
+			step = sidebar.BatchWaiting
+		}
+		mark(*mode.Batch, step)
 	}
 	return out
 }
