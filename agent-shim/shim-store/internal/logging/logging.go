@@ -653,9 +653,10 @@ func encode(id repeats.Identity, at time.Time, message string, context map[strin
 // OPERATION with CAUSE, says EMERGENCY on the terminal, and panics. The durable sink
 // is the canonical record: its failure can only be reported through the
 // terminal before the caller is stopped. The counts still open are said there
-// first, after COUNT, the one refused if the record was one. The caller holds
-// state.mu.
+// first, after COUNT, the one refused if the record was one. CAUSE is said with
+// what is not recorded yet of the file's rolls. The caller holds state.mu.
 func (l *Logger) persistentSinkFailedLocked(emergency logsite.Message, operation string, cause error, count ...[]byte) {
+	cause = sharedlogging.WithRollReports(l.file, cause)
 	counts := append(count, l.poisonLocked(fmt.Errorf("persistent sink: %w", cause))...)
 	if unsaid, err := writeCounts(l.stderr, counts...); err != nil {
 		panic(fmt.Sprintf("shim-store logging: persistent sink failed: %v; stderr failed too: %v; the counts of repeated records neither took: %s", cause, err, unsaid))

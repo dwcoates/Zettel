@@ -579,7 +579,10 @@ func (s *surfaces) CentralClientLog(rec ClientRecord) error {
 	if err != nil || !admitted {
 		return err
 	}
-	return s.writeClient(s.runLog.open(rec.Level), prepared, Context{KeyClientSource: ClientSourceWebhost})
+	return s.reopening(func() (lineFile, error) {
+		file := s.runLog.open(rec.Level)
+		return file, s.writeClient(file, prepared, Context{KeyClientSource: ClientSourceWebhost})
+	})
 }
 
 // preparedClient is a forwarded client record checked and stamped, ready to
@@ -638,7 +641,6 @@ func (s *surfaces) writeClient(file lineFile, p preparedClient, fields Context) 
 	}
 	rest := promote(ctx, &id)
 	line, err := land(file, id, p.at, p.rec.Message, rest, nil)
-	s.recordRolls(file)
 	if err != nil || line == nil {
 		return err
 	}

@@ -949,8 +949,10 @@ func (l *Logger) requireSinkLocked() {
 // OPERATION with CAUSE, says so on the terminal, and panics. The process ends
 // with it, so every count still open is said there first, after COUNT, the one
 // refused if the record was one. No record of the file's is counted from here
-// on: each meets the poison.
+// on: each meets the poison. CAUSE is said with what is not recorded yet of the
+// file's rolls.
 func (l *Logger) sinkFailedLocked(now time.Time, operation string, cause error, count ...[]byte) {
+	cause = sharedlogging.WithRollReports(l.file, cause)
 	l.poisoned = cause
 	counts := append(count, l.fileRepeats.GiveUp(l.countLine)...)
 	// The forwarding queue has not failed, and takes records still.
