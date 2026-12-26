@@ -1,4 +1,4 @@
-package workspace
+package workspaceapi
 
 import (
 	"context"

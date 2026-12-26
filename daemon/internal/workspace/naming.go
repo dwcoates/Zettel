@@ -81,14 +81,6 @@ func refuseSuppliedName(log dlog.Logger, rpc, supplied string) error {
 		breach.Fields(supplied))
 }
 
-// IsInvalidName reports whether ERR, from a create, refuses the name it was
-// given for breaking the naming rule. No later try of the same name changes
-// that, while a name something else holds (IsNameRefusal) may come free.
-func IsInvalidName(err error) bool {
-	refused, ok := AsRefusal(err)
-	return ok && refused.Arm == ArmInvalidName
-}
-
 // Name composes the workspace name (which is also the branch name) from the
 // prefix and the slug: "<prefix>/<slug>" when a prefix is set, the bare slug
 // otherwise.

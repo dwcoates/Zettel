@@ -1748,3 +1748,7 @@ internal/rollout	StaleCheck	internal/deployapi
 internal/rollout	Survivors	internal/deployapi
 internal/rollout	UnadoptedSession	internal/deployapi
 internal/drain	ScheduleID	internal/state/deploystate
+internal/workspace	HandedOver	internal/workspaceapi
+internal/workspace	IsInvalidName	internal/workspaceapi
+internal/workspace	TestHandedOver	internal/workspaceapi
+internal/workspace	TestStandingRefusal	internal/workspaceapi

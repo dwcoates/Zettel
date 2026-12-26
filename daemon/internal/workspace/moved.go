@@ -260,3 +260,8 @@ var (
 type (
 	TurnEnds = workspaceapi.TurnEnds
 )
+
+var (
+	HandedOver    = workspaceapi.HandedOver
+	IsInvalidName = workspaceapi.IsInvalidName
+)

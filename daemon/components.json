@@ -415,9 +415,7 @@
       "integration/harness"
     ],
     "internal/drain": [
-      "cmd/zettel",
-      "internal/turnpath",
-      "internal/turnpath/turnpathtest"
+      "cmd/zettel"
     ],
     "internal/heldingress": [
       "cmd/zettel"
