@@ -135,7 +135,9 @@ func (r *resolver) drawTerminal(s *wsState, agent *conversationv1.AgentId, turn 
 		log.Debug("daemon.feed.turn_ended",
 			"a turn's terminal row was upserted",
 			dlog.Context{"turn": string(*turn), "outcome": terminalArm(ended)})
-		r.upsert(s, at, row, true)
+		ending := at
+		ending.endsTurn = *turn
+		r.upsert(s, ending, row, true)
 		s.awaitRestart(at, row)
 	}
 	// AN ENDING THAT OFFERS THE SIGN-IN ACTION puts it inside the turn's

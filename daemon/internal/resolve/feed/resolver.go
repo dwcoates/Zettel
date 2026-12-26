@@ -1010,7 +1010,7 @@ func (r *resolver) firstRank(s *wsState, f *feedState, id string, at placement) 
 	if !at.moment.IsZero() {
 		return rowRank{plane: planeLive, key: mintAtMoment(f, at.moment)}, "moment"
 	}
-	key, how := r.mintOrder(s, f, id, at.persists)
+	key, how := r.mintOrder(s, f, id, at)
 	return rowRank{plane: s.plane, key: key}, how
 }
 
@@ -1100,6 +1100,10 @@ type placement struct {
 	// a row, drawn live outside an entry, follows a base another daemon may
 	// number; every other is keyed at a moment of its own (order.go).
 	persists bool
+	// endsTurn, when set, is the turn this row ends, as its stream's terminal
+	// states it: a replay of a terminal whose entry states no place draws the
+	// row below every row of that turn already drawn (order.go).
+	endsTurn ids.TurnID
 }
 
 // pinIntent is what one publication does to a row's pinned condition.

@@ -10,6 +10,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedorder"
+	"zettel/daemon/internal/ids"
 )
 
 // ROW ORDER: WHERE A ROW BELONGS, NEVER WHEN IT ARRIVED (owner ruling
@@ -130,10 +131,10 @@ func (r *resolver) usablePlace(s *wsState, f *feedState, id string) *conversatio
 }
 
 // mintOrder mints the order key of a row being drawn for the first time, and
-// answers how it was minted for the placement record. PERSISTS is
-// placement.persists: whether every daemon draws the row at the key minted
-// here.
-func (r *resolver) mintOrder(s *wsState, f *feedState, id string, persists bool) (string, string) {
+// answers how it was minted for the placement record. AT is the row's placement,
+// whose persists says whether every daemon draws the row at the key minted
+// here, and whose endsTurn names the turn the row ends.
+func (r *resolver) mintOrder(s *wsState, f *feedState, id string, at placement) (string, string) {
 	class := orderClass(s.plane)
 	if place := r.usablePlace(s, f, id); place != nil {
 		base := entryBase(class, place)
@@ -141,8 +142,16 @@ func (r *resolver) mintOrder(s *wsState, f *feedState, id string, persists bool)
 		f.entryRows[base] = sub + 1
 		return fmt.Sprintf("%s%08x", base, sub), "entry"
 	}
-	base, how := baseOf(r.predecessor(s, f, class)), "follows"
-	if s.plane == planeLive && !persists && !f.ownMoments[base] {
+	follows := r.predecessor(s, f, class)
+	if at.endsTurn != "" && s.plane != planeLive && s.inEntry {
+		// A TURN'S END STANDS BELOW EVERY ROW OF ITS TURN. A reader's load
+		// replays a turn the live plane is still drawing, and a restated row of
+		// an unplaced entry never becomes the replay's tail (replayDrew), so
+		// the tail alone would stand the ending above the answer it ends.
+		follows = max(follows, f.lastOfTurn(at.endsTurn, class))
+	}
+	base, how := baseOf(follows), "follows"
+	if s.plane == planeLive && !at.persists && !f.ownMoments[base] {
 		// A ROW ONLY THIS DAEMON DRAWS AT ITS KEY follows no base another
 		// daemon numbers (the header above).
 		base, how = r.ownMoment(s, f, id, class, base), "own_moment"
@@ -253,6 +262,18 @@ func (r *resolver) predecessor(s *wsState, f *feedState, class byte) string {
 	return ""
 }
 
+// lastOfTurn is the key of the last row of TURN standing in F in CLASS, or
+// empty when none does.
+func (f *feedState) lastOfTurn(turn ids.TurnID, class byte) string {
+	for i := len(f.order) - 1; i >= 0; i-- {
+		id := f.order[i]
+		if key := f.rank[id].key; key != "" && key[0] == class && f.rows[id].GetTurn().GetValue() == string(turn) {
+			return key
+		}
+	}
+	return ""
+}
+
 // replayDrew reports whether a publication in a history plane is a row the
 // replay itself drew, which is what a row the replay composes follows
 // (predecessor): a first draw, or a restatement of a row of the entry in force.
@@ -319,7 +340,7 @@ func (r *resolver) settleRank(s *wsState, f *feedState, id string, rank rowRank,
 			dlog.Context{"feed": f.key, "row": id, "key": rank.key})
 	case at.pin == pinSettle && feedorder.IsPin(rank.key):
 		f.drop(id)
-		key, how := r.mintOrder(s, f, id, at.persists)
+		key, how := r.mintOrder(s, f, id, at)
 		settled := rowRank{plane: s.plane, key: key}
 		f.insert(id, settled)
 		r.logger(s.id).Info("daemon.feed.row_settled",
