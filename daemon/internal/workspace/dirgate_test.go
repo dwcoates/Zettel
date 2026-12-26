@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 
 	"zettel/daemon/internal/dlog"
@@ -14,8 +15,8 @@ import (
 	"zettel/daemon/internal/wsm"
 )
 
-// makeDirGate makes the directory kept for WS's gate, as its first holder
-// does, and answers it.
+// makeDirGate makes the directory of WS's gate, as its holder does, and answers
+// it.
 func (f *fixture) makeDirGate(t *testing.T, ws ids.WorkspaceID) string {
 	t.Helper()
 	gate := f.verbs.(*verbs).dirGatePath(ws)
@@ -23,15 +24,6 @@ func (f *fixture) makeDirGate(t *testing.T, ws ids.WorkspaceID) string {
 		t.Fatal(err)
 	}
 	return gate
-}
-
-// occupyDirGate leaves a file in the directory kept for WS's gate, so it
-// cannot be removed.
-func (f *fixture) occupyDirGate(ws ids.WorkspaceID) {
-	gate := f.verbs.(*verbs).dirGatePath(ws)
-	if err := errors.Join(os.MkdirAll(gate, 0o755), os.WriteFile(filepath.Join(gate, "left"), nil, 0o644)); err != nil {
-		panic(err)
-	}
 }
 
 // holdDirGateElsewhere takes the kernel lock of WS's directory gate as another
@@ -48,16 +40,22 @@ func (f *fixture) holdDirGateElsewhere(t *testing.T, ws ids.WorkspaceID) func() 
 }
 
 // dirGateFree answers whether another daemon could take WS's directory gate
-// now. It never waits: its context has ended.
+// now. It only asks: a wait begun and left would take the gate later, from
+// whoever is asked about next.
 func (f *fixture) dirGateFree(ws ids.WorkspaceID) (bool, error) {
-	ended, end := context.WithCancel(context.Background())
-	end()
-	release, err := recordlock.HoldDirectory(ended, f.verbs.(*verbs).dirGatePath(ws), func() {})
-	if release == nil {
+	gate, err := os.Open(f.verbs.(*verbs).dirGatePath(ws))
+	if errors.Is(err, fs.ErrNotExist) {
+		return true, nil
+	}
+	if err != nil {
 		return false, err
 	}
-	release()
-	return true, nil
+	defer gate.Close()
+	err = syscall.Flock(int(gate.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+	if errors.Is(err, syscall.EWOULDBLOCK) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 // directoryGateUsers are the steps that act on a workspace's directory, each
@@ -113,9 +111,36 @@ func directoryGateUsers() []struct {
 			name:    "a retire",
 			arrange: func(t *testing.T, f *fixture) wsm.Workspace { return finishedWorkspace(t, f, "w1", finishedAt) },
 			run: func(ctx context.Context, f *fixture, ws wsm.Workspace) error {
-				return f.verbs.(*verbs).retireTree(ctx, f.log.logger, "retire", ws, filepath.Dir(ws.Dir), finishedAt, dlog.Context{})
+				_, err := f.verbs.(*verbs).retireTree(ctx, f.log.logger, "retire", ws, filepath.Dir(ws.Dir), finishedAt, dlog.Context{})
+				return err
 			},
 			acted: func(f *fixture) bool { return len(f.fleet.stopped)+len(f.git.removedClean) != 0 },
+		},
+		{
+			name:    "a purge",
+			arrange: func(t *testing.T, f *fixture) wsm.Workspace { return finishedWorkspace(t, f, "w1", finishedAt) },
+			run: func(ctx context.Context, f *fixture, ws wsm.Workspace) error {
+				return f.verbs.(*verbs).purge(ctx, f.log.logger, ws)
+			},
+			acted: func(f *fixture) bool {
+				return f.db.workspaces["w1"].PurgeOwedAt != nil || len(f.fleet.stopped)+len(f.db.forgotten) != 0
+			},
+		},
+		{
+			name:    "a creation's undo",
+			arrange: func(t *testing.T, f *fixture) wsm.Workspace { return f.workspace("w1", t.TempDir()) },
+			run: func(ctx context.Context, f *fixture, _ wsm.Workspace) error {
+				return f.verbs.UndoCreation(ctx, "w1")
+			},
+			acted: func(f *fixture) bool { return len(f.fleet.stopped)+len(f.git.nuked) != 0 },
+		},
+		{
+			name:    "an intake's retirement",
+			arrange: intakeWorkspace,
+			run: func(ctx context.Context, f *fixture, _ wsm.Workspace) error {
+				return f.verbs.(*verbs).retireIntake(ctx, "w1")
+			},
+			acted: func(f *fixture) bool { return len(f.db.closures["w1"])+len(f.git.nuked) != 0 },
 		},
 		{
 			name:    "a finish",
@@ -188,7 +213,7 @@ func TestEveryDirectoryStepIsRefusedWithoutAGate(t *testing.T) {
 			if tt.acted(f) {
 				t.Fatal("the step acted without the workspace's directory gate")
 			}
-			r, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: dlog.LevelError, Message: "could not make the workspace's directory gate"})
+			r, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: dlog.LevelError, Message: "could not make the directory the workspaces' directory gates are kept in"})
 			if !ok || r.Context["gate"] != f.verbs.(*verbs).dirGatePath("w1") || r.Context["cause"] == nil {
 				t.Fatalf("record = %+v (%v), want the failure at error with the gate and its cause", r, ok)
 			}
@@ -324,20 +349,120 @@ func TestAnOpenOfAnUnknownWorkspaceMakesNoGate(t *testing.T) {
 	}
 }
 
-func TestAPurgeRemovesTheWorkspacesDirectoryGate(t *testing.T) {
+// TestADirectoryGateLeavesNothingBehind covers the gate's directory, which goes
+// as the gate is given back; one that cannot be removed holds nobody up.
+func TestADirectoryGateLeavesNothingBehind(t *testing.T) {
+	tests := []struct {
+		name string
+		// left leaves a file in the held gate, so its directory cannot go.
+		left bool
+	}{
+		{name: "the directory goes with the gate"},
+		{name: "a directory that cannot be removed is recorded, and the gate given back", left: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			f := newFixture(t)
+			v := f.verbs.(*verbs)
+			release, err := v.HoldDirectory(context.Background(), opFinish, "w1")
+			if err != nil {
+				t.Fatalf("HoldDirectory: %v", err)
+			}
+			if tt.left {
+				if err := os.WriteFile(filepath.Join(v.dirGatePath("w1"), "left"), nil, 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			// Act.
+			release()
+
+			// Assert.
+			_, statErr := os.Stat(v.dirGatePath("w1"))
+			if gone := errors.Is(statErr, fs.ErrNotExist); gone == tt.left {
+				t.Fatalf("the gate's directory is gone = %v (%v), want %v", gone, statErr, !tt.left)
+			}
+			if free, err := f.dirGateFree("w1"); !free || err != nil {
+				t.Fatalf("another daemon could take the gate = %v, %v; want it free", free, err)
+			}
+			if !v.dirGates.For("w1").TryLock() {
+				t.Fatal("the gate given back kept this daemon's half")
+			}
+			_, recorded := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: opFinish, Message: "gave the workspace's directory gate back, and could not remove its directory"})
+			if recorded != tt.left {
+				t.Fatalf("records = %+v, want the failure at error: %v", f.log.logger.Records(), tt.left)
+			}
+		})
+	}
+}
+
+// TestAWaitForAGateHeldInThisDaemonEndsWithItsCaller covers this daemon's half
+// of the gate, which a caller that gave up no longer waits for.
+func TestAWaitForAGateHeldInThisDaemonEndsWithItsCaller(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
-	ws := finishedWorkspace(t, f, "w1", finishedAt)
-	gate := f.makeDirGate(t, "w1")
+	v := f.verbs.(*verbs)
+	release, err := v.HoldDirectory(context.Background(), opFinish, "w1")
+	if err != nil {
+		t.Fatalf("HoldDirectory: %v", err)
+	}
+	defer release()
+	gaveUp := errors.New("the caller gave up")
+	ctx, giveUp := context.WithCancelCause(context.Background())
+	giveUp(gaveUp)
 
 	// Act.
-	err := purgeOf(f, ws)
+	second, err := v.HoldDirectory(ctx, opOpen, "w1")
 
 	// Assert.
-	if err != nil {
-		t.Fatalf("purge: %v", err)
+	if second != nil || !errors.Is(err, gaveUp) {
+		t.Fatalf("HoldDirectory held %v with %v, want the end of its wait", second != nil, err)
 	}
-	if _, err := os.Stat(gate); !errors.Is(err, fs.ErrNotExist) {
-		t.Fatalf("stat the gate = %v, want it removed", err)
+	if _, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: opOpen, Message: "the wait for the workspace's directory gate ended with its caller"}); !ok {
+		t.Fatalf("records = %+v, want the end of the wait at info", f.log.logger.Records())
+	}
+}
+
+// TestARetireReadsItsWorkspaceAgainUnderTheGate covers a workspace that was
+// opened between the retire's read of it and its hold of the directory.
+func TestARetireReadsItsWorkspaceAgainUnderTheGate(t *testing.T) {
+	tests := []struct {
+		name string
+		// open leaves the row open again, and absent leaves none.
+		open, absent bool
+		wantErr      bool
+		wantLevel    string
+		wantRecord   string
+	}{
+		{name: "opened again meanwhile", open: true, wantLevel: dlog.LevelInfo, wantRecord: "the workspace was opened again before it could be retired; it is kept"},
+		{name: "its row cannot be read", absent: true, wantErr: true, wantLevel: dlog.LevelError, wantRecord: "could not read the workspace again under its directory gate; it is kept"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			f := newFixture(t)
+			read := finishedWorkspace(t, f, "w1", finishedAt)
+			if tt.open {
+				f.workspace("w1", read.Dir)
+			}
+			if tt.absent {
+				delete(f.db.workspaces, "w1")
+			}
+
+			// Act.
+			retired, err := f.verbs.(*verbs).retireTree(context.Background(), f.log.logger, "retire", read, filepath.Dir(read.Dir), finishedAt, dlog.Context{})
+
+			// Assert.
+			if retired || (err != nil) != tt.wantErr {
+				t.Fatalf("retireTree = %v, %v; want nothing retired, failed %v", retired, err, tt.wantErr)
+			}
+			if len(f.fleet.stopped)+len(f.git.removedClean) != 0 || f.db.workspaces["w1"].MergedAt != nil {
+				t.Fatalf("stopped %+v, removed %+v; want the workspace left as it is", f.fleet.stopped, f.git.removedClean)
+			}
+			if _, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: tt.wantLevel, Operation: "retire", Message: tt.wantRecord}); !ok {
+				t.Fatalf("records = %+v, want %q", f.log.logger.Records(), tt.wantRecord)
+			}
+		})
 	}
 }

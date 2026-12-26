@@ -62,7 +62,7 @@ func (f *Fleet) claimServing(ctx context.Context, log dlog.Logger, ws ids.Worksp
 	}
 	if errors.Is(err, wsm.ErrFinished) {
 		log.Info(opServing, "the workspace finished before this daemon could claim its serving ownership; a finished workspace is served by nobody", dlog.Context{
-			"workspace": string(ws), "instance": string(f.deps.Instance), "cause": err.Error(),
+			dlog.KeyWorkspaceID: string(ws), "instance": string(f.deps.Instance), "cause": err.Error(),
 		})
 		return fmt.Errorf("workspace: claim serving for %q: %w: %w", ws, bringup.ErrWorkspaceClosed, err)
 	}

@@ -2,6 +2,9 @@ package recordlock
 
 import (
 	"context"
+	"errors"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"testing"
 )
@@ -69,5 +72,125 @@ func TestHoldDirectoryRefusesADirectoryThatIsAbsent(t *testing.T) {
 	// Assert
 	if err == nil || release != nil {
 		t.Fatalf("HoldDirectory() = %v, %v; want an error", release != nil, err)
+	}
+}
+
+// holdMadeDirectory takes the lock of DIR, made for it, which must be free.
+func holdMadeDirectory(t *testing.T, dir string) func() error {
+	t.Helper()
+	release, err := HoldMadeDirectory(context.Background(), dir, neverStandsBy(t))
+	if err != nil || release == nil {
+		t.Fatalf("HoldMadeDirectory() = %v, %v; want a hold", release != nil, err)
+	}
+	return release
+}
+
+func TestAMadeDirectoryGoesWithItsHold(t *testing.T) {
+	tests := []struct {
+		name string
+		// left is a directory a crashed holder left standing.
+		left bool
+	}{
+		{name: "one made for the hold"},
+		{name: "one a crashed holder left", left: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			dir := filepath.Join(t.TempDir(), "gate")
+			if tt.left {
+				if err := os.Mkdir(dir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			release := holdMadeDirectory(t, dir)
+
+			// Act
+			err := release()
+
+			// Assert
+			if err != nil {
+				t.Fatalf("release() = %v", err)
+			}
+			if _, err := os.Stat(dir); !errors.Is(err, fs.ErrNotExist) {
+				t.Fatalf("stat the directory = %v, want it removed", err)
+			}
+		})
+	}
+}
+
+// TestAWaiterHoldsTheDirectoryThatStandsNow: the waiter opened the directory
+// the holder removed, and a hold of that one would keep nobody out.
+func TestAWaiterHoldsTheDirectoryThatStandsNow(t *testing.T) {
+	// Arrange
+	dir := filepath.Join(t.TempDir(), "gate")
+	first := holdMadeDirectory(t, dir)
+
+	// Act: the holder lets go once the second stands by.
+	release, err := HoldMadeDirectory(context.Background(), dir, func() {
+		if err := first(); err != nil {
+			t.Errorf("release() = %v", err)
+		}
+	})
+
+	// Assert: a third caller meets the lock at the same path.
+	if err != nil || release == nil {
+		t.Fatalf("HoldMadeDirectory() = %v, %v; want a hold", release != nil, err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	third, err := HoldMadeDirectory(ctx, dir, cancel)
+	if err != nil || third != nil {
+		t.Fatalf("a second hold of the directory = %v, %v; want none", third != nil, err)
+	}
+}
+
+func TestAMadeDirectorysReleaseAnswersWhyItCouldNotRemoveIt(t *testing.T) {
+	// Arrange
+	dir := filepath.Join(t.TempDir(), "gate")
+	release := holdMadeDirectory(t, dir)
+	if err := os.WriteFile(filepath.Join(dir, "left"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	err := release()
+
+	// Assert
+	if err == nil {
+		t.Fatal("release() answered nil for a directory it could not remove")
+	}
+	holdDirectory(t, dir)()
+}
+
+func TestHoldMadeDirectoryRefusesADirectoryItCannotMakeOrOpen(t *testing.T) {
+	tests := []struct {
+		name    string
+		arrange func(t *testing.T) string
+		cause   error
+	}{
+		{name: "no parent stands", cause: fs.ErrNotExist, arrange: func(t *testing.T) string {
+			return filepath.Join(t.TempDir(), "absent", "gate")
+		}},
+		{name: "a directory no one may open", cause: fs.ErrPermission, arrange: func(t *testing.T) string {
+			dir := filepath.Join(t.TempDir(), "gate")
+			if err := os.Mkdir(dir, 0); err != nil {
+				t.Fatal(err)
+			}
+			return dir
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			dir := tt.arrange(t)
+
+			// Act
+			release, err := HoldMadeDirectory(context.Background(), dir, neverStandsBy(t))
+
+			// Assert
+			if release != nil || !errors.Is(err, tt.cause) {
+				t.Fatalf("HoldMadeDirectory() = %v, %v; want %v", release != nil, err, tt.cause)
+			}
+		})
 	}
 }

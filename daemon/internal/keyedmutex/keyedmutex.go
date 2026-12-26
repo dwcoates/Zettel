@@ -8,7 +8,12 @@
 // else is waiting on, and the two would run at once.
 package keyedmutex
 
-import "sync"
+import (
+	"context"
+	"sync"
+
+	"zettel/daemon/internal/inflight"
+)
 
 // Set is one mutex per key. Its zero value is ready to use, and it must not
 // be copied after first use.
@@ -38,4 +43,30 @@ func (s *Set[K]) Lock(key K) func() {
 	lock := s.For(key)
 	lock.Lock()
 	return lock.Unlock
+}
+
+// LockContext is Lock for a caller that may leave: it answers false, holding
+// nothing, once CTX ends before the mutex is free. A mutex cannot be waited for
+// with a context, so a wait CTX ends leaves its place in line, and what it is
+// handed then is given back at once.
+func (s *Set[K]) LockContext(ctx context.Context, key K) (release func(), held bool) {
+	lock := s.For(key)
+	if lock.TryLock() {
+		return lock.Unlock, true
+	}
+	taken := make(chan struct{})
+	inflight.Go(func() {
+		lock.Lock()
+		close(taken)
+	})
+	select {
+	case <-taken:
+		return lock.Unlock, true
+	case <-ctx.Done():
+		inflight.Go(func() {
+			<-taken
+			lock.Unlock()
+		})
+		return nil, false
+	}
 }

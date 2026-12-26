@@ -429,6 +429,13 @@ type Verbs interface {
 	// main worktree opened as a workspace. A refusal or failure after the
 	// directory was made removes it, so nothing is left half made.
 	CreateProject(ctx context.Context, name string, kind ProjectKind) (RegisteredRepository, error)
+	// HoldDirectory waits until the caller holds WS's directory gate, the one
+	// right to restore, open or remove its directory, and answers what gives it
+	// back. The merge queue holds it for each workspace a landing finishes, from
+	// before the finish until the worktree is gone. A wait whose CTX ended, or a
+	// gate that cannot be taken, is recorded for OP and answered, with nothing
+	// held.
+	HoldDirectory(ctx context.Context, op string, ws ids.WorkspaceID) (release func(), err error)
 	// ReadyNaming says the user opened the create prompt PROMPT for a create
 	// in REPODIR that will supply no name, so the naming call's process is
 	// started while they type (namingready.go). It waits for nothing.

@@ -14,8 +14,8 @@ import (
 )
 
 // directoryGatesDir is where the workspaces' directory gates are kept, under
-// the state root: one standing, empty directory per workspace, named by its id
-// and removed by its purge (removeDirGate).
+// the state root: one empty directory per gate held, named by its workspace's id
+// and removed as the gate is given back.
 const directoryGatesDir = "directory-gates"
 
 // dirGatePath is the directory whose kernel lock is WS's directory gate.
@@ -23,11 +23,20 @@ func (v *verbs) dirGatePath(ws ids.WorkspaceID) string {
 	return filepath.Join(v.deps.StateDir, directoryGatesDir, string(ws))
 }
 
+// HoldDirectory implements Verbs: holdDirGate for the merge queue, whose
+// landings finish workspaces and remove their worktrees themselves.
+func (v *verbs) HoldDirectory(ctx context.Context, op string, ws ids.WorkspaceID) (func(), error) {
+	return v.holdDirGate(ctx, v.deps.Log.Global(), op, ws)
+}
+
 // holdDirGate waits until this caller holds WS's DIRECTORY GATE and answers
 // what gives it back. Whoever holds the gate is the only one that restores,
-// opens or removes the workspace's directory. Its users are an Open, a
-// registration that re-opens, the missing-directory settle, a retire, and a
-// finish, which holds it until its worktree is gone (leaveTreeBehind).
+// opens, moves or removes the workspace's directory. Its users are an Open, a
+// registration that re-opens, the missing-directory settle, a rename's owed
+// move, a retire, a purge, and every end of a workspace, which holds it from
+// before the workspace is finished until its worktree is gone: a finish
+// (leaveTreeBehind), an intake's retirement, a creation's undo, and a landing
+// (merge's holdClosing).
 //
 // THE GATE HOLDS ACROSS DAEMONS. During a handover two daemons run on one
 // state root, and a finish on the older one frees the workspace's serving
@@ -41,18 +50,24 @@ func (v *verbs) dirGatePath(ws ids.WorkspaceID) string {
 // A failure is recorded here, once, under OP, and nothing is held.
 func (v *verbs) holdDirGate(ctx context.Context, log dlog.Logger, op string, ws ids.WorkspaceID) (func(), error) {
 	path := v.dirGatePath(ws)
-	fields := dlog.Context{"workspace": string(ws), "gate": path}
-	leave := v.dirGates.Lock(ws)
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "gate": path}
+	standDown := func() (func(), error) {
+		cause := context.Cause(ctx)
+		log.Info(op, "the wait for the workspace's directory gate ended with its caller", dlog.WithCause(fields, cause))
+		return nil, fmt.Errorf("workspace %q: wait for its directory gate: %w", ws, cause)
+	}
+	leave, held := v.dirGates.LockContext(ctx, ws)
+	if !held {
+		return standDown()
+	}
 	// Mkdir and never MkdirAll: a state root that is gone is a failure, and is
 	// not put back by a lock.
-	for _, dir := range []string{filepath.Dir(path), path} {
-		if err := os.Mkdir(dir, 0o755); err != nil && !errors.Is(err, fs.ErrExist) {
-			leave()
-			log.Error(op, "could not make the workspace's directory gate", dlog.WithCause(fields, err))
-			return nil, fmt.Errorf("workspace %q: make its directory gate: %w", ws, err)
-		}
+	if err := os.Mkdir(filepath.Dir(path), 0o755); err != nil && !errors.Is(err, fs.ErrExist) {
+		leave()
+		log.Error(op, "could not make the directory the workspaces' directory gates are kept in", dlog.WithCause(fields, err))
+		return nil, fmt.Errorf("workspace %q: make room for its directory gate: %w", ws, err)
 	}
-	release, err := recordlock.HoldDirectory(ctx, path, func() {
+	release, err := recordlock.HoldMadeDirectory(ctx, path, func() {
 		log.Info(op, "another daemon is restoring or removing the workspace's directory; waiting for it to end", fields)
 	})
 	switch {
@@ -62,23 +77,14 @@ func (v *verbs) holdDirGate(ctx context.Context, log dlog.Logger, op string, ws 
 		return nil, fmt.Errorf("workspace %q: take its directory gate: %w", ws, err)
 	case release == nil:
 		leave()
-		cause := context.Cause(ctx)
-		log.Info(op, "the wait for the workspace's directory gate ended with its caller", dlog.WithCause(fields, cause))
-		return nil, fmt.Errorf("workspace %q: wait for its directory gate: %w", ws, cause)
+		return standDown()
 	}
 	return func() {
-		release()
+		if err := release(); err != nil {
+			// THE GATE IS GIVEN BACK ALL THE SAME; what is left is an empty
+			// directory the next holder takes as it is.
+			log.Error(op, "gave the workspace's directory gate back, and could not remove its directory", dlog.WithCause(fields, err))
+		}
 		leave()
 	}, nil
-}
-
-// removeDirGate removes the directory kept for WS's gate, as its purge's last
-// step before the record goes. A purge owed refuses every open of the
-// workspace (wsm.ErrPurgeOwed), so no one restores its directory again and the
-// gate has nothing left to guard.
-func (v *verbs) removeDirGate(ws ids.WorkspaceID) error {
-	if err := os.Remove(v.dirGatePath(ws)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
-	}
-	return nil
 }

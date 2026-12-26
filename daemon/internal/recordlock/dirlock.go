@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
+	"sync"
 	"syscall"
 
 	"zettel/daemon/internal/inflight"
@@ -22,6 +24,75 @@ import (
 // waiter then waits a moment longer, and no two ever hold it. The wait is in
 // the kernel, which hands the lock over at the holder's exit, however it ended.
 func HoldDirectory(ctx context.Context, dir string, standBy func()) (release func(), err error) {
+	f, err := lockDirectory(ctx, dir, standBy)
+	if f == nil {
+		return nil, err
+	}
+	return func() { _ = f.Close() }, nil
+}
+
+// HoldMadeDirectory is HoldDirectory for a lock that leaves nothing behind: the
+// directory DIR is made for the hold, in a parent that stands, and the answered
+// release removes it before it lets the lock go. One a crashed holder left is
+// taken as it is. A release that could not remove the directory answers why;
+// the lock is let go all the same.
+//
+// ONLY THE DIRECTORY AT DIR IS EVER HELD. A waiter opened the directory its
+// holder then removed, so the lock it is handed is of a directory nobody else
+// will ever find: it is let go, and the one that stands now is waited for.
+func HoldMadeDirectory(ctx context.Context, dir string, standBy func()) (release func() error, err error) {
+	standBy = sync.OnceFunc(standBy)
+	for {
+		if err := os.Mkdir(dir, 0o755); err != nil && !errors.Is(err, fs.ErrExist) {
+			return nil, fmt.Errorf("recordlock: make the directory to lock: %w", err)
+		}
+		f, err := lockDirectory(ctx, dir, standBy)
+		if errors.Is(err, fs.ErrNotExist) {
+			// Its holder removed it between the two steps above.
+			continue
+		}
+		if f == nil {
+			return nil, err
+		}
+		stands, err := standsAt(f, dir)
+		if err != nil {
+			_ = f.Close()
+			return nil, err
+		}
+		if !stands {
+			_ = f.Close()
+			continue
+		}
+		return func() error {
+			defer func() { _ = f.Close() }()
+			if err := os.Remove(dir); err != nil {
+				return fmt.Errorf("recordlock: remove the held directory: %w", err)
+			}
+			return nil
+		}, nil
+	}
+}
+
+// standsAt reports whether F is the directory that stands at DIR now.
+func standsAt(f *os.File, dir string) (bool, error) {
+	held, err := f.Stat()
+	if err != nil {
+		return false, fmt.Errorf("recordlock: stat the held directory: %w", err)
+	}
+	now, err := os.Stat(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("recordlock: stat the directory to lock: %w", err)
+	}
+	return os.SameFile(held, now), nil
+}
+
+// lockDirectory opens DIR and waits until this process holds its lock,
+// answering the open directory whose close lets the lock go, or nil with no
+// error once CTX ended.
+func lockDirectory(ctx context.Context, dir string, standBy func()) (*os.File, error) {
 	f, err := os.Open(dir)
 	if err != nil {
 		return nil, fmt.Errorf("recordlock: open the directory to lock: %w", err)
@@ -33,7 +104,7 @@ func HoldDirectory(ctx context.Context, dir string, standBy func()) (release fun
 	if !held {
 		return nil, nil
 	}
-	return func() { _ = f.Close() }, nil
+	return f, nil
 }
 
 // tryTake takes F's flock if it is free, answering false when it is held

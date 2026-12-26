@@ -1,6 +1,7 @@
 package keyedmutex
 
 import (
+	"context"
 	"testing"
 )
 
@@ -51,4 +52,63 @@ func TestLockHoldsTheKeysMutexUntilReleased(t *testing.T) {
 	if !set.For("a").TryLock() {
 		t.Fatal("the key's mutex stayed held after its release")
 	}
+}
+
+func TestLockContextTakesAFreeMutexThoughItsContextEnded(t *testing.T) {
+	// Arrange.
+	var set Set[string]
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	// Act.
+	release, held := set.LockContext(ctx, "a")
+
+	// Assert.
+	if !held || set.For("a").TryLock() {
+		t.Fatalf("held %v, want the free mutex taken", held)
+	}
+	release()
+	if !set.For("a").TryLock() {
+		t.Fatal("the key's mutex stayed held after its release")
+	}
+}
+
+func TestLockContextIsHandedTheMutexItWaitsFor(t *testing.T) {
+	// Arrange.
+	var set Set[string]
+	first := set.Lock("a")
+	held := make(chan bool, 1)
+	go func() {
+		release, ok := set.LockContext(context.Background(), "a")
+		if ok {
+			release()
+		}
+		held <- ok
+	}()
+
+	// Act.
+	first()
+
+	// Assert.
+	if !<-held {
+		t.Fatal("the waiter was not handed the mutex")
+	}
+}
+
+func TestLockContextGivesBackAMutexItsCallerLeft(t *testing.T) {
+	// Arrange.
+	var set Set[string]
+	first := set.Lock("a")
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	// Act.
+	release, held := set.LockContext(ctx, "a")
+	first()
+
+	// Assert: the wait left behind gives the mutex back, or this never returns.
+	if held || release != nil {
+		t.Fatalf("held %v, want the wait ended with its context", held)
+	}
+	set.Lock("a")()
 }

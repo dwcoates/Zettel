@@ -338,7 +338,11 @@ func (v *verbs) ApplyOwedMove(ctx context.Context, ws ids.WorkspaceID) error {
 
 // moveUnderGate is ApplyOwedMove's move, answering whether one was owed.
 func (v *verbs) moveUnderGate(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID) (bool, error) {
-	defer v.dirGates.Lock(ws)()
+	release, err := v.holdDirGate(ctx, log, opRenameMove, ws)
+	if err != nil {
+		return false, fmt.Errorf("move %q: %w", ws, err)
+	}
+	defer release()
 	m, owed, err := v.deps.DB.OwedMoveOf(ctx, ws)
 	if err != nil {
 		log.Error(opRenameMove, "could not read the move owed the workspace", dlog.Context{"cause": err.Error()})

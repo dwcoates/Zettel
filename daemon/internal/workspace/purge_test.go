@@ -241,8 +241,6 @@ func TestPurgeStopsAtEachFailure(t *testing.T) {
 			wantOwed: true, message: "could not delete the thread's graph"},
 		{name: "the transcripts cannot be deleted", arrange: func(f *fixture) { f.account.deleteProjectErr = errFake },
 			wantOwed: true},
-		{name: "the directory gate cannot be removed", arrange: func(f *fixture) { f.occupyDirGate("w1") },
-			wantOwed: true, wantDeleted: true, wantErr: "remove its directory gate", message: "could not remove the workspace's directory gate; its transcripts are deleted, and the purge stays owed"},
 		{name: "the record cannot be forgotten", arrange: func(f *fixture) { f.db.forgetErr = errFake },
 			wantOwed: true, wantDeleted: true, message: "could not forget the workspace's record; its transcripts are deleted, and the purge stays owed"},
 	}

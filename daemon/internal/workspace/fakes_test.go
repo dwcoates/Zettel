@@ -275,6 +275,8 @@ type fakeDB struct {
 	workspaceErr, owedMoveErr error
 	// onOwedMoveRead, when set, runs once that read has its answer.
 	onOwedMoveRead func()
+	// onWorkspace, when set, runs before each Workspace read answers.
+	onWorkspace func()
 	// setShownErr fails SetShownSection.
 	setShownErr error
 	// narrowings records the keys' narrowing each Select wrote, in order.
@@ -824,6 +826,9 @@ func (d *fakeDB) with(ws wsm.Workspace) *fakeDB {
 }
 
 func (d *fakeDB) Workspace(_ context.Context, id ids.WorkspaceID) (wsm.Workspace, error) {
+	if d.onWorkspace != nil {
+		d.onWorkspace()
+	}
 	if d.workspaceErr != nil {
 		return wsm.Workspace{}, d.workspaceErr
 	}

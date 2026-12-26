@@ -283,13 +283,15 @@ func (v *verbs) settleRegistered(ctx context.Context, global dlog.Logger, normal
 		// A FINISH STILL REMOVING THE WORKTREE IS WAITED FOR (holdDirGate), so
 		// the row is never re-opened over a tree on its way out; one the
 		// removal took is restored from its branch when the roster publishes
-		// (SettleMissingDirectory).
+		// (SettleMissingDirectory). The gate is held until the row is open, so no
+		// purge or retire takes the tree in between.
 		release, err := v.holdDirGate(ctx, log, opRegister, record.ID)
 		if err != nil {
 			return wsm.Workspace{}, fmt.Errorf("register %q: %w", normalized, err)
 		}
+		err = v.deps.DB.Reopen(ctx, record.ID, v.deps.Instance)
 		release()
-		if err := v.deps.DB.Reopen(ctx, record.ID, v.deps.Instance); err != nil {
+		if err != nil {
 			// A CLOSED CHILD OF A PARENT THAT IS NOT OPEN STAYS CLOSED
 			// (wsm/family.go): the announcement is refused parent_not_open.
 			if refusedByFamily(log, opRegister, err) {
@@ -383,7 +385,7 @@ func (v *verbs) admit(ctx context.Context, log dlog.Logger, record wsm.Workspace
 			// IT FINISHED SINCE THE RECORD WAS READ, so it is registered as
 			// one born closed is, and served by nobody.
 			log.Info(opRegister, "the workspace finished while it was registered; its serving is not claimed", dlog.Context{
-				"workspace": string(record.ID), "instance": string(v.deps.Instance), "cause": err.Error(),
+				dlog.KeyWorkspaceID: string(record.ID), "instance": string(v.deps.Instance), "cause": err.Error(),
 			})
 			return nil
 		}

@@ -1044,7 +1044,7 @@ See ARCHITECTURE.md "State root layout": `daemon.addr`, `wsm.db`,
 `output/workspace_commands_*.json`, `held-prompts/held*.json` (the
 held-prompt ingress: ARCHITECTURE.md "heldingress"), `vendor/` (each held
 vendor child's socket and files), `merge-logs/`,
-`directory-gates/<workspace-id>/` (each workspace's directory gate:
+`directory-gates/<workspace-id>/` (a workspace's directory gate while held:
 `internal/workspace/dirgate.go`).
 
 ## Wiring (wave 3: the graph is complete)
@@ -2186,8 +2186,11 @@ refused every prompt (`elisp.input.gate-refused gate=:restarting`) for hours.
 - **A workspace's directory is acted on by one daemon at a time.** A finish
   frees the row before its worktree is gone, so every step that restores,
   re-opens or removes a workspace's directory takes its directory gate
-  (`workspace.verbs.holdDirGate`): this process's mutex, then a kernel lock
-  under the state root that holds across daemons and dies with its holder.
+  (`workspace.verbs.holdDirGate`; the merge queue's landings through
+  `Verbs.HoldDirectory`): this process's mutex, then a kernel lock under the
+  state root that holds across daemons and dies with its holder. The gate's
+  directory is made for the hold and removed with it, and a waiter handed the
+  lock of a removed one waits again (`recordlock.HoldMadeDirectory`).
 - **A stop joins the stop under way.** `workspace.Fleet.Stop` of a session
   another stop has already taken out of the map answers what that one came to,
   so no caller removes a directory under a shim that is still ending.
