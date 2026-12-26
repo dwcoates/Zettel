@@ -15,7 +15,8 @@ import { conversationv1 } from "../../src/proto.js";
 import { EMPTY_FOLD_OUTPUT, createFold, type FoldOutput } from "../../src/convert/fold.js";
 import type { SdkMessage } from "../../src/sdk/types.js";
 import type { PersistEntry } from "../../src/store/persistence.js";
-import { activityOf, foldContext, residueOf, streamMessage } from "./fold-harness.js";
+import { streamMessage } from "./corpus.js";
+import { activityOf, foldContext, residueOf } from "./fold-harness.js";
 import { goldenContext, scenarioNames as captureNames, sdkMessages } from "./goldens/harness.js";
 import { driveScenario, expectDroveCleanly } from "../fake/harness.js";
 

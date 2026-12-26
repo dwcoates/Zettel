@@ -4,24 +4,15 @@
  * numbers and markers intact — rather than re-derived from the old and new
  * strings.
  */
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
 import { conversationv1 } from "../../../src/proto.js";
 import { editConverter } from "../../../src/convert/tools/edit.js";
 import { toolProgress } from "../../../src/convert/entries.js";
 import type { PendingCall, ToolOutcome } from "../../../src/convert/tool-calls.js";
+import { toolUseResult } from "./corpus.js";
 
 const AGENT = create(conversationv1.AgentIdSchema, { value: "session-1" });
-
-function corpusResult(name: string): Record<string, unknown> {
-  const path = fileURLToPath(
-    new URL(`../../../../../../testdata/corpus/tool-results/${name}.jsonl`, import.meta.url),
-  );
-  const line = readFileSync(path, "utf8").split("\n").find((entry) => entry.trim() !== "");
-  return (JSON.parse(line as string) as { toolUseResult: Record<string, unknown> }).toolUseResult;
-}
 
 function call(input: Record<string, unknown>): PendingCall {
   return {
@@ -68,7 +59,7 @@ describe("editConverter.start", () => {
 describe("editConverter.settle", () => {
   it("CARRIES the vendor's own hunk from the corpus edit, line numbers intact", () => {
     // Arrange.
-    const result = corpusResult("edit");
+    const result = toolUseResult("edit");
     const pending = call({ file_path: result["filePath"] });
 
     // Act.

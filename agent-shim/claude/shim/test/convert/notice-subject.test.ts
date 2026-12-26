@@ -1,5 +1,4 @@
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
@@ -20,7 +19,7 @@ interface SharedCase {
   readonly subject: string;
 }
 
-const FIXTURE = resolve(fileURLToPath(new URL(".", import.meta.url)), "../../../../../testdata/vendor-notices/subjects.json");
+const FIXTURE = fileURLToPath(new URL("../../../../../testdata/vendor-notices/subjects.json", import.meta.url));
 const SHARED = (JSON.parse(readFileSync(FIXTURE, "utf8")) as { cases: SharedCase[] }).cases;
 
 /** The fixture's snake_case subject as this plane's protobuf case name. */

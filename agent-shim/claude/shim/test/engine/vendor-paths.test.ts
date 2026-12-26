@@ -40,7 +40,7 @@ describe("the vendor's layout has one home", () => {
 
   it("leaves no hand-rolled slug rule or projects directory outside vendor-paths.ts", () => {
     // Arrange
-    const root = new URL("../..", import.meta.url).pathname;
+    const root = path.resolve(import.meta.dirname, "../..");
     // The home, and this guard, which names the patterns it looks for.
     const exempt = new Set([path.join(root, "src", "engine", "vendor-paths.ts"), new URL(import.meta.url).pathname]);
     const files = [...sources(path.join(root, "src")), ...sources(path.join(root, "test"))].filter((f) => !exempt.has(f));

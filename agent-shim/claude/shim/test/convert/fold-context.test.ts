@@ -19,7 +19,7 @@ import {
 import type { FoldContext } from "../../src/convert/fold-context.js";
 import { foldContext, MAIN_AGENT } from "./fold-harness.js";
 import { readFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { filesUnder } from "../files-under.js";
 
@@ -121,14 +121,14 @@ describe("which stream a whole vendor message rides", () => {
 
   it("is the one reader the engine uses: no engine file reads parent_tool_use_id itself", () => {
     // Arrange
-    const shim = fileURLToPath(new URL("../..", import.meta.url));
-    const engine = filesUnder(join(shim, "src", "engine")).filter((file) => file.endsWith(".ts"));
+    const dir = fileURLToPath(new URL("../../src/engine", import.meta.url));
+    const engine = filesUnder(dir).filter((file) => file.endsWith(".ts"));
 
     // Act
     const handRolled = engine.filter((file) => /\.parent_tool_use_id\b|parent_tool_use_id\?:/.test(readFileSync(file, "utf8")));
 
     // Assert
-    expect(handRolled.map((file) => relative(shim, file))).toEqual([]);
+    expect(handRolled.map((file) => relative(dir, file))).toEqual([]);
   });
 });
 
