@@ -235,10 +235,10 @@ The exact FILE, never a `.elc' beside it (NOSUFFIX), quietly."
 
 (defun zettel-workspace--elisp-load-files (plan)
   "Load PLAN's files in order, calling nothing of Zettel's by name.
-PLAN is a list of plists (:module MODULE :file FILE :truename TRUENAME :sha
-SHA256 :skip OUTCOME :artifact ARTIFACT :forms FORMS), only :file required; an item whose
-:skip is non-nil is not loaded and has that outcome, and one with :forms has
-those, its compiled code, evaluated in place of its source
+PLAN is a list of plists (:module MODULE :file FILE :truename TRUENAME
+:sha SHA256 :skip OUTCOME :artifact ARTIFACT :forms FORMS), only :file required.  An
+item whose :skip is non-nil is not loaded and has that outcome, and one with
+:forms has those, its compiled code, evaluated in place of its source
 \(`zettel-elisp-cache-apply').  THE ONE LOOP both a deploy's reload and the
 runtime's hot load run.
 
@@ -292,7 +292,8 @@ item's :skip, and for `failed' MESSAGE the error's message and ERROR its
 
 (defun zettel-workspace--elisp-function-kinds (symbols)
   "Return (SYMBOL . KIND) for every fbound symbol of SYMBOLS.
-SYMBOLS is `zettel-workspace--elisp-symbols''s answer.  KIND is `zettel-workspace--elisp-function-kind''s answer.  Taken before a load,
+SYMBOLS is `zettel-workspace--elisp-symbols''s answer.  KIND is
+`zettel-workspace--elisp-function-kind''s answer.  Taken before a load,
 so the build loaded after it can be compared with
 `zettel-workspace--elisp-report-kind-changes'."
   (let (kinds)
