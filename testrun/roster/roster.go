@@ -160,6 +160,13 @@ type Suite struct {
 	// Zero is one slot. A wider suite is told its width in
 	// ZETTEL_UNIT_SLOTS and must cap itself to exactly that many cores.
 	Slots int
+	// Keeps is a Script suite's own directory of Zettel's home, by name, which
+	// outlives the run and every checkout shares: what the suite makes there
+	// once it need not make again. Empty is none. The suite is told its path in
+	// ZETTEL_UNIT_KEPT. No reuse key holds what is in it, so the suite's script
+	// must reach one verdict from it whatever it holds: empty, half used, or
+	// written to by another run at that moment.
+	Keeps string
 	// MinUnits is the least number of units a SplitScript's groups are placed
 	// in (fewer when it has fewer groups, or the host fewer slots). Zero leaves
 	// the count to the planner, which cuts a suite only when its estimates say
@@ -495,7 +502,7 @@ var Suites = []Suite{
 		// The check run over the module's own files is repo-scans' checkoutscans.
 		Reuse: &Reuse{Scripts: moduleScripts, Imports: []string{"bin/check-personal-values.mjs"}}},
 	{Name: "realtest-harness", Kind: Script, Path: "bin/test-realtest.sh", Harness: true, Reuse: scripts(moduleScripts, "e2e/realtest/")},
-	{Name: "byte-compile-harness", Kind: Script, Path: "bin/test-byte-compile.sh", Harness: true, Reuse: scripts(moduleScripts, "lisp/home.el", "lisp/elisp-cache.el")},
+	{Name: "byte-compile-harness", Kind: Script, Path: "bin/test-byte-compile.sh", Harness: true, Reuse: scripts(moduleScripts, "bin/compiled-modules.el", "lisp/home.el", "lisp/elisp-cache.el")},
 	{Name: "shellcheck-harness", Kind: Script, Path: "bin/test-shellcheck.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "doctor-harness", Kind: Script, Path: "scripts/test-agent-shim-doctor.sh", Reuse: scripts([]string{"scripts/", "bin/"})},
 	{Name: "bounce-harness", Kind: Script, Path: "scripts/test-bounce-zettel-forcefully.sh", Reuse: scripts([]string{"scripts/", "bin/"})},
@@ -833,8 +840,11 @@ var Suites = []Suite{
 	// The same compiler over what lisp/loader.el loads: the modules compiled as
 	// the editor has them compiled, then loaded, compiled, in its order. One
 	// unit, since the load reads them all, with the vocabularies and the
-	// metaprompt they read as they load:
-	{Name: "compiled-modules", Kind: Script, Path: "bin/compiled-modules.sh", Rules: true, Reuse: harness("bin/byte-compile.sh", "lisp/", "proto/vocab/", "metaprompt.md")},
+	// metaprompt they read as they load. What compiled clean is kept, since a
+	// landing changes few of the 97 modules. Its width is for the run that finds
+	// little kept: two compile at once.
+	{Name: "compiled-modules", Kind: Script, Path: "bin/compiled-modules.sh", Rules: true, Slots: 2, Keeps: "test-elisp-cache",
+		Reuse: harness("bin/byte-compile.sh", "bin/compiled-modules.el", "lisp/", "proto/vocab/", "metaprompt.md")},
 	// shellcheck over every shell script of the module and of the
 	// repository's hooks, .claude scripts and bin/. It reads exactly the
 	// roots `bin/shellcheck.sh --roots` prints (ShellcheckRoots, which
@@ -1296,6 +1306,14 @@ func Check(suites []Suite) error {
 				errs = append(errs, fmt.Errorf("roster: %s declares a Batch, but only a vitest or ERT suite's files are batched together", s.Name))
 			case b.Max < 1 || b.Min < 1 || b.Min > b.Max:
 				errs = append(errs, fmt.Errorf("roster: %s declares Batch max %d min %d: both must be at least 1, and min no more than max", s.Name, b.Max, b.Min))
+			}
+		}
+		if s.Keeps != "" {
+			switch {
+			case s.Kind != Script:
+				errs = append(errs, fmt.Errorf("roster: %s declares Keeps, which only a Script suite is told", s.Name))
+			case s.Keeps != filepath.Base(s.Keeps) || strings.HasPrefix(s.Keeps, "."):
+				errs = append(errs, fmt.Errorf("roster: %s declares Keeps %q, which is no directory name", s.Name, s.Keeps))
 			}
 		}
 		if s.MinUnits != 0 {

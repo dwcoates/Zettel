@@ -45,6 +45,7 @@ import (
 	"slices"
 	"strings"
 
+	"zettel/logging/zettelhome"
 	"zettel/testrun/internal/gobuild"
 	"zettel/testrun/internal/run"
 	"zettel/testrun/roster"
@@ -253,6 +254,20 @@ func buildKind(l Layout, s roster.Suite) (Units, error) {
 // how many cores it may use.
 const UnitSlotsEnv = "ZETTEL_UNIT_SLOTS"
 
+// UnitKeptEnv tells a Script unit the directory its suite keeps what it makes
+// in from run to run (roster.Suite.Keeps).
+const UnitKeptEnv = "ZETTEL_UNIT_KEPT"
+
+// homeDir is the directory name of Zettel's home, which every run and checkout
+// of the host shares.
+func homeDir(name string) (string, error) {
+	home, err := zettelhome.Resolve()
+	if err != nil {
+		return "", fmt.Errorf("suites: find %s, kept in Zettel's home: %w", name, err)
+	}
+	return home.Path(name), nil
+}
+
 // PinnedEnv is the environment every unit adds to its own: the pins the
 // package comment promises, plus the GOFLAGS the caller already had.
 func PinnedEnv() []string { return WidePinnedEnv(1) }
@@ -324,6 +339,13 @@ func scriptUnits(l Layout, s roster.Suite) (Units, error) {
 	u := spec(s.Name, s.Name, filepath.Dir(path), append([]string{path}, s.Args...))
 	u.Slots = s.Slots
 	u.Env = append(u.Env, fmt.Sprintf("%s=%d", UnitSlotsEnv, u.Width()))
+	if s.Keeps != "" {
+		kept, err := homeDir(s.Keeps)
+		if err != nil {
+			return Units{}, err
+		}
+		u.Env, u.Keeps = append(u.Env, UnitKeptEnv+"="+kept), true
+	}
 	return Units{Atomic: []run.Spec{u}}, nil
 }
 

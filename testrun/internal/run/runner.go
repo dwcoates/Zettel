@@ -107,6 +107,10 @@ type Spec struct {
 	// how long it takes and how many cores it uses: its history is kept by both
 	// (plan.HistoryKey, plan.SizedCoresKey). Zero for every other unit.
 	Packages int
+	// Keeps marks a unit that keeps what it makes from run to run
+	// (roster.Suite.Keeps), so one that finds nothing kept takes many times as
+	// long as its history says (plan.coldFloor).
+	Keeps bool
 	// GroupItems is how many items a chunk's whole group runs in this run,
 	// however many chunks they are cut into: the group's cores are kept by it
 	// (plan.SizedCoresKey). plan.Build sets it on every chunk. Zero for a unit

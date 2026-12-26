@@ -975,14 +975,17 @@ func TestBuildHoldsAUnitsExpectedTimeAboveItsFloors(t *testing.T) {
 			UnitKey("daemon:internal/tiny"): 0.025, OverheadKey("daemon:internal/merge"): 0.4, OverheadKey("daemon-other:x"): 9,
 			UnitKey("program:git"): 0.2, UnitKey("program:learn"): 3,
 			UnitKey("ert:solo"): 0.01, OverheadKey("ert/wire"): 1.5,
-			UnitKey("lone"): 0.05,
+			UnitKey("lone"): 0.05, UnitKey("keeper"): 0.05,
 		},
 	}
+	keeper := atomic("keeper", "keeper")
+	keeper.Keeps = true
 	tests := []struct {
 		name         string
 		spec         run.Spec
 		wantExpected time.Duration
 	}{
+		{"a unit that keeps what it makes may find nothing kept", keeper, secs(UnknownUnit)},
 		{"a tiny unit is held to its suite's slowest Go start, not another suite's", atomic("daemon:internal/tiny", "daemon"), secs(0.4)},
 		{"a program build is held to the slowest program build", atomic("program:git", "e2e"), secs(3)},
 		{"the slowest program build is held to its own peak", atomic("program:learn", "e2e"), secs(3)},

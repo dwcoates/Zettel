@@ -159,6 +159,7 @@ var suiteRules = []suiteRule{
 	// The byte-compile gate: its two suites, and the harnesses.
 	{Kind: matchExact, Path: "bin/byte-compile.sh", Suites: append(append([]string(nil), scriptHarnessSuites...), byteCompile, compiledModules, repoScans)},
 	{Kind: matchExact, Path: "bin/compiled-modules.sh", Suites: append(append([]string(nil), scriptHarnessSuites...), compiledModules, repoScans)},
+	{Kind: matchExact, Path: "bin/compiled-modules.el", Suites: append(append([]string(nil), scriptHarnessSuites...), compiledModules, repoScans)},
 	// What compiles the modules, which the gate's own harness runs too.
 	{Kind: matchExact, Path: "lisp/elisp-cache.el", Suites: append(append([]string(nil), lispSuites...), "byte-compile-harness")},
 	{Kind: matchExact, Path: "lisp/home.el", Suites: append(append([]string(nil), lispSuites...), "byte-compile-harness")},

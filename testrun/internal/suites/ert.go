@@ -11,7 +11,6 @@ import (
 	"strconv"
 	"strings"
 
-	"zettel/logging/zettelhome"
 	"zettel/testrun/internal/run"
 	"zettel/testrun/internal/unitout"
 	"zettel/testrun/roster"
@@ -103,11 +102,7 @@ func ELNCache() (string, error) {
 	if p := os.Getenv(ELNCacheEnv); p != "" {
 		return p, nil
 	}
-	home, err := zettelhome.Resolve()
-	if err != nil {
-		return "", fmt.Errorf("suites: find the ERT suites' native code cache: %w", err)
-	}
-	return home.Path("test-eln-cache"), nil
+	return homeDir("test-eln-cache")
 }
 
 func ertUnits(l Layout, s roster.Suite) (Units, error) {

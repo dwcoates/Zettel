@@ -70,7 +70,7 @@ func TestSelectNarrowsByBlastRadius(t *testing.T) {
 		},
 		{
 			name:  "the compiled modules' gate selects its suite, the script harnesses and the scans",
-			paths: []string{"bin/compiled-modules.sh"},
+			paths: []string{"bin/compiled-modules.sh", "bin/compiled-modules.el"},
 			want:  append(append([]string(nil), scriptHarnessSuites...), "compiled-modules", "repo-scans"),
 		},
 		{
