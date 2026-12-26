@@ -67,7 +67,7 @@ func (q *queue) vendorBlocked(ws ids.WorkspaceID) (string, bool) {
 
 // holdForVendorBlock places a submission on the after-reconnect hold,
 // unclassified, because the vendor does not serve the session that is up.
-func (q *queue) holdForVendorBlock(ctx context.Context, sub Submission, block string, log dlog.Logger) (Disposition, error) {
+func (q *queue) holdForVendorBlock(ctx context.Context, sub underway, block string, log dlog.Logger) (Disposition, error) {
 	log.Info(opSubmit, "the vendor does not serve the session; the prompt is held after reconnect, unclassified, until it serves again",
 		dlog.Context{"vendor_block": block})
 	return q.hold(ctx, sub, "", &leaseHold{kind: wsm.HoldReconnect}, log)

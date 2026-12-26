@@ -94,7 +94,7 @@ func passesColdGate(origin conversationv1.PromptOrigin) bool {
 // awaitColdGateLocked records SUB's wait at the standing cold gate, in words
 // WHY, and, for a prompt whose origin passes the gate, starts the gate's pass
 // in the same step (passGate). The caller holds the delivery lock (d).
-func (q *queue) awaitColdGateLocked(ctx context.Context, d *delivery, sub Submission, why string, log dlog.Logger) (Disposition, error) {
+func (q *queue) awaitColdGateLocked(ctx context.Context, d *delivery, sub underway, why string, log dlog.Logger) (Disposition, error) {
 	disposition, err := q.awaitArrival(ctx, sub, wsm.WaitColdGate, why, log)
 	if err != nil || !passesColdGate(sub.Origin) {
 		return disposition, err

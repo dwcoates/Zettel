@@ -1354,7 +1354,7 @@ func TestTheJudgeRefusesADeferredPromptAtItsOwnCallSite(t *testing.T) {
 	log := dlog.NewTestLogger()
 
 	// Act
-	verdict, route := h.q.verdictFor(context.Background(), deferredSubmission("t1", "later"), "running-turn", log)
+	verdict, route := h.q.verdictFor(context.Background(), underway{Submission: deferredSubmission("t1", "later")}, "running-turn", log)
 
 	// Assert
 	if route != classifier.RouteQueue || verdict.Arm != wsm.ArmHoldForTurnEnd || askedCount(h) != 0 {
@@ -1378,7 +1378,7 @@ func TestNeverJudgedAnswersEveryPromptTheModelIsNeverAsked(t *testing.T) {
 			h := newHarness(t)
 
 			// Act
-			verdict, why, ok := h.q.neverJudged(tc.sub)
+			verdict, why, ok := h.q.neverJudged(underway{Submission: tc.sub})
 
 			// Assert
 			if ok != tc.wantOK {
@@ -1500,7 +1500,7 @@ func TestReportHeldLogsAnUnreadableQueueAndReportsNothing(t *testing.T) {
 	}
 
 	// Act
-	h.q.reportHeld(context.Background(), submission("t1", "and then this"), log)
+	h.q.reportHeld(context.Background(), underway{Submission: submission("t1", "and then this")}, log)
 
 	// Assert
 	if got := h.footer.submissionStages(); len(got) != 0 {
@@ -1573,7 +1573,7 @@ func TestARunningTurnThatEndedBeforeTheVerdictIsNoDisagreement(t *testing.T) {
 			log := dlog.NewTestLogger()
 
 			// Act
-			verdict, route := h.q.verdictFor(context.Background(), submission("t1", "and also this"), "running-turn", log)
+			verdict, route := h.q.verdictFor(context.Background(), underway{Submission: submission("t1", "and also this")}, "running-turn", log)
 
 			// Assert
 			gotError := false

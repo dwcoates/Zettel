@@ -1471,7 +1471,7 @@ func TestHoldUntilReconnectHoldsTheEntryUnderTheReconnectHold(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
-			sub := submission("t1", "hello")
+			sub := underway{Submission: submission("t1", "hello")}
 			if tt.fromHold {
 				if err := h.db.PutHeldPrompt(context.Background(), wsm.HeldPrompt{Workspace: theWorkspace, Turn: "t1", Said: sub.Said, QueuedAt: instant}); err != nil {
 					t.Fatalf("PutHeldPrompt: %v", err)

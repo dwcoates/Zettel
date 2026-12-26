@@ -26,7 +26,7 @@ import (
 // submitBehindHeld runs the try-now when it applies, reporting whether it
 // answered the submission. The caller holds the delivery lock (d), has
 // established that the session is up, and passes main-thread prompts only.
-func (q *queue) submitBehindHeld(ctx context.Context, d *delivery, sub Submission, log dlog.Logger) (Disposition, bool, error) {
+func (q *queue) submitBehindHeld(ctx context.Context, d *delivery, sub underway, log dlog.Logger) (Disposition, bool, error) {
 	if running, ok := q.runningTurn(d.ws); ok {
 		log.Debug(opSubmit, "a turn is in flight; the submission takes the ordinary path, not a try-now", dlog.Context{"running_turn": string(running)})
 		return Disposition{}, false, nil

@@ -21,7 +21,7 @@ const opSentBy = "daemon.promptqueue.sent_by"
 // never filled in: a sender forgotten since it sent goes unnamed, and one with
 // no session record declares no mode. Any other failed read fails the start,
 // so no agent's prompt is delivered with its sender misstated.
-func (q *queue) sentByOf(ctx context.Context, sub Submission, log dlog.Logger) (*SentBy, error) {
+func (q *queue) sentByOf(ctx context.Context, sub underway, log dlog.Logger) (*SentBy, error) {
 	if sub.SentBy == nil {
 		return nil, nil
 	}

@@ -2359,7 +2359,7 @@ func TestHoldAndRevive(t *testing.T) {
 			}
 
 			// Act
-			_, err = h.q.holdAndRevive(context.Background(), submission("t1", "wake up"), tc.cause, tc.act, log)
+			_, err = h.q.holdAndRevive(context.Background(), underway{Submission: submission("t1", "wake up")}, tc.cause, tc.act, log)
 			h.waitRevivals()
 
 			// Assert

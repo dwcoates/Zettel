@@ -230,7 +230,7 @@ func TestTheQueueReadsSessionActsThroughHoldfold(t *testing.T) {
 			sub := Submission{WS: theWorkspace, Turn: "t1", Said: userSaid(tt.said)}
 
 			// Act
-			command, literal, cut := contextCutOf(sub)
+			command, literal, cut := contextCutOf(underway{Submission: sub})
 
 			// Assert
 			wantCommand, wantLiteral, wantCut := holdfold.ContextCut(sub.Target, sub.Said)

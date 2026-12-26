@@ -30,7 +30,7 @@ const ArmMerging = "merging"
 // (resubmitFolded) go through submit, so a prompt is counted once however
 // often the queue moves it.
 func (q *queue) Submit(ctx context.Context, sub Submission) (Disposition, error) {
-	disposition, err := q.submit(ctx, sub)
+	disposition, err := q.submit(ctx, underway{Submission: sub})
 	if err != nil {
 		return disposition, err
 	}
@@ -41,7 +41,7 @@ func (q *queue) Submit(ctx context.Context, sub Submission) (Disposition, error)
 // submit runs one submission through the ONE delivery path: the lease policy,
 // then the shim, then — when a turn is already running — the classifier and a
 // hold. A hold is an answer here, never a failure.
-func (q *queue) submit(ctx context.Context, sub Submission) (Disposition, error) {
+func (q *queue) submit(ctx context.Context, sub underway) (Disposition, error) {
 	heldUntilServing := logsite.Msg("the workspace's session does not serve yet; the prompt is held until it comes up")
 	log, err := q.logger(ctx, sub.WS)
 	if err != nil {
@@ -231,7 +231,7 @@ func (q *queue) submit(ctx context.Context, sub Submission) (Disposition, error)
 // applyLeasePolicy projects the workspace's occupancy lease onto the
 // submission. The bool reports that the lease answered the submission and no
 // delivery path runs.
-func (q *queue) applyLeasePolicy(ctx context.Context, sub Submission, log dlog.Logger) (Disposition, bool, error) {
+func (q *queue) applyLeasePolicy(ctx context.Context, sub underway, log dlog.Logger) (Disposition, bool, error) {
 	lease, held, err := q.deps.DB.Lease(ctx, sub.WS)
 	if err != nil {
 		log.Error(opSubmit, "could not read the occupancy lease", dlog.Context{"cause": err.Error()})
@@ -279,7 +279,7 @@ func (q *queue) applyLeasePolicy(ctx context.Context, sub Submission, log dlog.L
 
 // holdUnderLease holds SUB under the hold LEASE's holder projects: the one way
 // a prompt and a session act wait out a holding lease.
-func (q *queue) holdUnderLease(ctx context.Context, lease wsm.Lease, sub Submission, log dlog.Logger) (Disposition, error) {
+func (q *queue) holdUnderLease(ctx context.Context, lease wsm.Lease, sub underway, log dlog.Logger) (Disposition, error) {
 	kind, scheduleID, err := q.holdForLease(ctx, lease, log)
 	if err != nil {
 		return Disposition{}, err
@@ -303,7 +303,7 @@ func takesShimAway(holder wsm.LeaseHolder) bool {
 // A FINISH'S LEASE REFUSES THE SAME WAY: a finishing workspace closes as a
 // merged one does, so a prompt that arrived under it would be orphaned too.
 // The record names which it was.
-func (q *queue) refuseMerging(ctx context.Context, lease wsm.Lease, sub Submission, log dlog.Logger) (Disposition, error) {
+func (q *queue) refuseMerging(ctx context.Context, lease wsm.Lease, sub underway, log dlog.Logger) (Disposition, error) {
 	msg := logsite.Msg("the submission is refused: a merge is in flight")
 	if lease.Holder == wsm.HolderFinish {
 		msg = logsite.Msg("the submission is refused: the workspace is finishing")
@@ -503,7 +503,7 @@ func (q *queue) refuseAtColdGate(ctx context.Context, ws ids.WorkspaceID, op, wh
 // held under the revival-pending hold instead, the rpc answers at once with
 // the turn it minted, and the revival releases the hold when the session is
 // up, delivering it down the ordinary path.
-func (q *queue) holdForRevival(ctx context.Context, sub Submission, log dlog.Logger) (Disposition, error) {
+func (q *queue) holdForRevival(ctx context.Context, sub underway, log dlog.Logger) (Disposition, error) {
 	return q.holdAndRevive(ctx, sub, revivalLoad, footer.ActPrompt, log)
 }
 
@@ -513,7 +513,7 @@ func (q *queue) holdForRevival(ctx context.Context, sub Submission, log dlog.Log
 // (holdForRevival) and every session act (holdActForRevival) come through
 // here, so the two cannot drift. A settings revival takes no turn: a pick is
 // no turn, and the roster must not read `submitting` for it.
-func (q *queue) holdAndRevive(ctx context.Context, sub Submission, cause revivalCause, act footer.SessionAct, log dlog.Logger) (Disposition, error) {
+func (q *queue) holdAndRevive(ctx context.Context, sub underway, cause revivalCause, act footer.SessionAct, log dlog.Logger) (Disposition, error) {
 	disposition, err := q.hold(ctx, sub, "", &leaseHold{kind: wsm.HoldReconnect, forSession: sub.Act == nil}, log)
 	if err != nil {
 		return Disposition{}, err

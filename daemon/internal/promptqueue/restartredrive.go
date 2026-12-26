@@ -273,8 +273,8 @@ func (q *queue) redriveOwedLocked(ctx context.Context, d *delivery, log dlog.Log
 		q.reportResume(ws, ResumeFailed, "the session serves but has no watcher")
 		return false
 	}
-	sub := Submission{WS: ws, Turn: resumed, Said: textSaid(resumptionInstruction),
-		Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_RESUME_AFTER_RESTART}
+	sub := underway{Submission: Submission{WS: ws, Turn: resumed, Said: textSaid(resumptionInstruction),
+		Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_RESUME_AFTER_RESTART}}
 	disposition, err := q.deliver(ctx, d, sub, sender, watcher, log)
 	if err != nil {
 		log.Error(opResume, "could not deliver the resumption of the work the stand-down cut", dlog.Context{"owed": owed, "cause": err.Error()})

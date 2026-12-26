@@ -725,7 +725,7 @@ func joinVerdictDuringStart(t *testing.T, h *harness, running ids.TurnID) {
 			t.Errorf("logger: %v", err)
 			return
 		}
-		h.q.settle(context.Background(), later, "older", h.q.contentEpoch(theWorkspace, "later"), wsm.Classification{
+		h.q.settle(context.Background(), underway{Submission: later}, "older", h.q.contentEpoch(theWorkspace, "later"), wsm.Classification{
 			Arm: wsm.ArmAfterToolCall, Reason: "it adds", At: instant,
 		}, classifier.RouteAfterToolCall, log)
 	}
@@ -780,7 +780,7 @@ func TestAVerdictAgainstAPromptBeingDeliveredInterruptsItRatherThanFoldingIntoIt
 	verdict := wsm.Classification{Arm: wsm.ArmInterject, Reason: "it changes the work", At: instant}
 
 	// Act
-	h.q.settleQueued(context.Background(), submission("t2", "held"), ahead, h.q.contentEpoch(theWorkspace, "t2"), verdict, classifier.RouteInterrupt, log)
+	h.q.settleQueued(context.Background(), underway{Submission: submission("t2", "held")}, ahead, h.q.contentEpoch(theWorkspace, "t2"), verdict, classifier.RouteInterrupt, log)
 
 	// Assert
 	if h.db.coalescences != 0 {

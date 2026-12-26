@@ -112,7 +112,7 @@ func behindJoinNeverClassified(log dlog.Logger, held ids.TurnID, joining joining
 // takes them in, and joins under the delivery lock: a turn end pops under it,
 // so the running turn's end cannot deliver this prompt a second time while it
 // is being sent to join that turn.
-func (q *queue) settleJoin(ctx context.Context, sub Submission, running ids.TurnID, epoch uint64, c wsm.Classification, cause joinCause, log dlog.Logger) {
+func (q *queue) settleJoin(ctx context.Context, sub underway, running ids.TurnID, epoch uint64, c wsm.Classification, cause joinCause, log dlog.Logger) {
 	d := q.lockDelivery(sub.WS)
 	defer d.unlock()
 	state := d.state
@@ -144,7 +144,7 @@ const (
 // way the join cannot go leaves the prompt held for the running turn's end,
 // with the reason stamped on its verdict. It answers what became of the
 // prompt.
-func (q *queue) joinLocked(ctx context.Context, d *delivery, sub Submission, running ids.TurnID, cause joinCause, log dlog.Logger) joinOutcome {
+func (q *queue) joinLocked(ctx context.Context, d *delivery, sub underway, running ids.TurnID, cause joinCause, log dlog.Logger) joinOutcome {
 	log = log.With(dlog.Context{"turn": string(sub.Turn), "running_turn": string(running)})
 	held, err := q.standingHold(ctx, sub.WS, sub.Turn)
 	switch {
@@ -278,7 +278,7 @@ var ErrNoTurnToJoin = errors.New("promptqueue: the shim holds no turn to join")
 // call claims CLAIMS, the hold it sends when it sends one, and CAUSE says why
 // it joins. The caller holds the delivery lock (d), released for the call
 // itself (call.go).
-func (q *queue) sendJoinLocked(ctx context.Context, d *delivery, sub Submission, running ids.TurnID, sender Sender, watcher Watcher, claims []ids.TurnID, cause string, log dlog.Logger) (joinSendOutcome, error) {
+func (q *queue) sendJoinLocked(ctx context.Context, d *delivery, sub underway, running ids.TurnID, sender Sender, watcher Watcher, claims []ids.TurnID, cause string, log dlog.Logger) (joinSendOutcome, error) {
 	text := saidText(sub.Said)
 	if err := q.recordTurn(ctx, wsm.Turn{
 		ID: sub.Turn, Workspace: sub.WS, Text: text, Origin: sub.Origin.String(), SentBy: sub.SentBy, StartedAt: q.deps.Now(),
@@ -699,7 +699,7 @@ func (q *queue) rewaitWithdrawnArrival(ctx context.Context, ws ids.WorkspaceID, 
 		log.Error(opJoin, "could not record the move of the withdrawn prompt; it is lost from the queue", dlog.WithCause(fields, err))
 		return
 	}
-	sub := Submission{WS: ws, Turn: again, Said: feed.SaidText(record.Text), Origin: origin, SentBy: record.SentBy, Delivery: wsm.DeliveryDeferred}
+	sub := underway{Submission: Submission{WS: ws, Turn: again, Said: feed.SaidText(record.Text), Origin: origin, SentBy: record.SentBy, Delivery: wsm.DeliveryDeferred}}
 	if _, err := q.awaitArrival(ctx, sub, wsm.WaitTurnEnd, askOpenReason, log); err != nil {
 		log.Error(opJoin, "could not put the withdrawn prompt back under its wait; it is lost from the queue", dlog.WithCause(fields, err))
 		return
@@ -756,12 +756,12 @@ func (q *queue) resubmitFolded(ws ids.WorkspaceID, failed ids.TurnID, folded []j
 			log.Error(opJoin, "could not record the move of a prompt folded into a turn that failed; it is not resubmitted and stays unanswered", fields)
 			continue
 		}
-		disposition, err := q.submit(context.Background(), Submission{
+		disposition, err := q.submit(context.Background(), underway{Submission: Submission{
 			WS: ws, Turn: again, Said: prompt.said, Origin: prompt.origin, SentBy: prompt.sentBy,
 			// DEFERRED: it runs as its own turn and never interrupts one the
 			// failed turn's end delivered ahead of it.
 			Delivery: wsm.DeliveryDeferred,
-		})
+		}})
 		if err != nil {
 			fields["cause"] = err.Error()
 			log.Error(opJoin, "could not resubmit a prompt folded into a turn that failed; it stays unanswered", fields)

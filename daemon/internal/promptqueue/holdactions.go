@@ -617,8 +617,8 @@ func (q *queue) clearHeadIf(ws ids.WorkspaceID, turn ids.TurnID) {
 }
 
 // submissionOf reconstructs the submission a standing hold recorded.
-func submissionOf(held wsm.HeldPrompt) Submission {
-	return Submission{
+func submissionOf(held wsm.HeldPrompt) underway {
+	return underway{Submission: Submission{
 		WS:       held.Workspace,
 		Turn:     held.Turn,
 		Said:     held.Said,
@@ -628,7 +628,7 @@ func submissionOf(held wsm.HeldPrompt) Submission {
 		Delivery: held.Delivery,
 		Act:      held.Act,
 		Ask:      held.Ask,
-	}
+	}}
 }
 
 // classificationName renders a hold's verdict for a log record, naming its

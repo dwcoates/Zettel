@@ -222,7 +222,7 @@ func (q *queue) holdActForRevival(ctx context.Context, ws ids.WorkspaceID, act A
 // heldActSubmission is the held entry an act that must wait becomes: a
 // context cut as the prompt whose text is the command, any other act as an
 // entry carrying the act and shown as its slash-command form.
-func heldActSubmission(ws ids.WorkspaceID, act Act) Submission {
+func heldActSubmission(ws ids.WorkspaceID, act Act) underway {
 	turn := act.Turn
 	if turn == "" {
 		turn = wsm.NewTurnID()
@@ -231,7 +231,7 @@ func heldActSubmission(ws ids.WorkspaceID, act Act) Submission {
 	if origin == conversationv1.PromptOrigin_PROMPT_ORIGIN_UNSPECIFIED {
 		origin = conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT
 	}
-	sub := Submission{WS: ws, Turn: turn, Origin: origin}
+	sub := underway{Submission: Submission{WS: ws, Turn: turn, Origin: origin}}
 	switch act.Kind {
 	case ActClear, ActCompact:
 		_, literal := contextCutCommand(act.Kind)
@@ -247,7 +247,7 @@ func heldActSubmission(ws ids.WorkspaceID, act Act) Submission {
 }
 
 // actOfHeld is the act a held entry carrying one runs as.
-func actOfHeld(sub Submission) Act {
+func actOfHeld(sub underway) Act {
 	kind := ActSetModel
 	if sub.Act.Kind == wsm.ActPermissionMode {
 		kind = ActSetPermissionMode
@@ -325,7 +325,7 @@ func (q *queue) runActNow(ctx context.Context, d *delivery, act Act, log dlog.Lo
 // CAUSE (actStaysHeld), under the reconnect hold (holdUntilReconnect), so the
 // session's next coming up applies it. An awaited act's wait stands: the act
 // is not applied yet, and its delivery answers it.
-func (q *queue) holdActForReconnect(ctx context.Context, sub Submission, cause error, log dlog.Logger) (Disposition, error) {
+func (q *queue) holdActForReconnect(ctx context.Context, sub underway, cause error, log dlog.Logger) (Disposition, error) {
 	disposition, err := q.holdUntilReconnect(ctx, sub, log)
 	if err != nil {
 		return Disposition{}, errors.Join(cause, err)
@@ -550,7 +550,7 @@ func (q *queue) workspaceLog(ctx context.Context, ws ids.WorkspaceID) func() (dl
 // contextCutOf reports whether a session-addressed submission's text IS a
 // context cut, and which, with its argument. A bubble-addressed prompt goes to
 // a subagent's own composer and is never a session act.
-func contextCutOf(sub Submission) (conversationv1.SessionCommand, string, bool) {
+func contextCutOf(sub underway) (conversationv1.SessionCommand, string, bool) {
 	return holdfold.ContextCut(sub.Target, sub.Said)
 }
 

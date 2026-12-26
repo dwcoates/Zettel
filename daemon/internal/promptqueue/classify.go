@@ -26,7 +26,7 @@ import (
 // running is the turn in flight when a running turn is what parks the prompt,
 // and empty when a lease is. lease is the daemon-side condition, nil when none
 // applies.
-func (q *queue) hold(ctx context.Context, sub Submission, running ids.TurnID, lease *leaseHold, log dlog.Logger) (Disposition, error) {
+func (q *queue) hold(ctx context.Context, sub underway, running ids.TurnID, lease *leaseHold, log dlog.Logger) (Disposition, error) {
 	sub.Stages.Lap(promptstage.Decide)
 	held := wsm.HeldPrompt{
 		Workspace: sub.WS,
@@ -130,7 +130,7 @@ func (q *queue) hold(ctx context.Context, sub Submission, running ids.TurnID, le
 // act ahead, a prompt joining the running turn ahead, or a queue that could
 // not be read. It is the seam hold and classifyHeld both pass. ok is false when the prompt is to be judged; *ahead and
 // *aheadHeld then name what it is judged against.
-func (q *queue) judgedAgainst(ctx context.Context, sub Submission, ahead *aheadKind, aheadHeld *wsm.HeldPrompt, log dlog.Logger) (wsm.Classification, func(dlog.Logger, ids.TurnID), bool) {
+func (q *queue) judgedAgainst(ctx context.Context, sub underway, ahead *aheadKind, aheadHeld *wsm.HeldPrompt, log dlog.Logger) (wsm.Classification, func(dlog.Logger, ids.TurnID), bool) {
 	// A STOPPING RUNNING TURN IS NEVER JUDGED AGAINST (stopping.go): the
 	// shim confirmed its kill, so the prompt runs next, as its own turn,
 	// whatever the classifier would say.
@@ -159,7 +159,7 @@ func (q *queue) judgedAgainst(ctx context.Context, sub Submission, ahead *aheadK
 
 // startJudge runs the classifier asynchronously against the item ahead: the
 // queued prompt ahead when one is, the running turn otherwise.
-func (q *queue) startJudge(ctx context.Context, sub Submission, running ids.TurnID, ahead aheadKind, aheadHeld wsm.HeldPrompt, log dlog.Logger) {
+func (q *queue) startJudge(ctx context.Context, sub underway, running ids.TurnID, ahead aheadKind, aheadHeld wsm.HeldPrompt, log dlog.Logger) {
 	epoch := q.contentEpoch(sub.WS, sub.Turn)
 	q.classifying.Add(1)
 	inflight.ForWorkspace(string(sub.WS)).Go(func() {
@@ -183,7 +183,7 @@ func (q *queue) startJudge(ctx context.Context, sub Submission, running ids.Turn
 // judged by nobody, anything else is stamped classifying and judged
 // asynchronously, and the verdict's own mechanics (an interject included) are
 // the ordinary ones.
-func (q *queue) classifyHeld(ctx context.Context, sub Submission, running ids.TurnID, log dlog.Logger) {
+func (q *queue) classifyHeld(ctx context.Context, sub underway, running ids.TurnID, log dlog.Logger) {
 	if cut, ok := q.runningCut(sub.WS); ok {
 		keptBehindSessionAct(log, opClassify, cut, sub.Turn,
 			logsite.Msg("the running turn is a context cut; the prompt is stamped uninterruptible and no classifier runs"))
@@ -213,7 +213,7 @@ func (q *queue) classifyHeld(ctx context.Context, sub Submission, running ids.Tu
 // and is then delivered as the context cut it is (deliver routes it to
 // runContextCut). The routing classifier is never asked, so it can never earn
 // an interject.
-func (q *queue) sessionActVerdict(sub Submission) (wsm.Classification, conversationv1.SessionCommand, bool) {
+func (q *queue) sessionActVerdict(sub underway) (wsm.Classification, conversationv1.SessionCommand, bool) {
 	command, _, ok := contextCutOf(sub)
 	if !ok {
 		return wsm.Classification{}, conversationv1.SessionCommand_SESSION_COMMAND_UNSPECIFIED, false
@@ -233,7 +233,7 @@ func (q *queue) sessionActVerdict(sub Submission) (wsm.Classification, conversat
 // classifier judges. It is the ONE reading hold, classifyHeld and verdictFor
 // share, so a kind of prompt kept from the model is kept from it on every
 // path at once.
-func (q *queue) neverJudged(sub Submission) (verdict wsm.Classification, why func(log dlog.Logger, running ids.TurnID), ok bool) {
+func (q *queue) neverJudged(sub underway) (verdict wsm.Classification, why func(log dlog.Logger, running ids.TurnID), ok bool) {
 	if verdict, command, isAct := q.sessionActVerdict(sub); isAct {
 		return verdict, func(log dlog.Logger, running ids.TurnID) { neverClassified(log, sub.Turn, command, running) }, true
 	}
@@ -269,7 +269,7 @@ func (q *queue) neverJudged(sub Submission) (verdict wsm.Classification, why fun
 // session act, because what the user asked for is "after this turn, as its
 // own turn", and a classifier's interject is exactly what that excludes. A
 // turn end delivers held prompts one at a time, so it runs as its own turn.
-func (q *queue) deferredVerdict(sub Submission) (wsm.Classification, bool) {
+func (q *queue) deferredVerdict(sub underway) (wsm.Classification, bool) {
 	if sub.Delivery != wsm.DeliveryDeferred {
 		return wsm.Classification{}, false
 	}
@@ -284,7 +284,7 @@ func (q *queue) deferredVerdict(sub Submission) (wsm.Classification, bool) {
 // one a prompt sent now carries from the moment it is held, so it goes as a
 // released held prompt does (zettel.v1.SubmitPromptDelivery NOW). Every
 // other prompt is held unmarked.
-func (q *queue) sentNowOnHold(sub Submission) *wsm.SentNow {
+func (q *queue) sentNowOnHold(sub underway) *wsm.SentNow {
 	if sub.Delivery != wsm.DeliveryNow {
 		return nil
 	}
@@ -336,7 +336,7 @@ func neverClassified(log dlog.Logger, held ids.TurnID, command conversationv1.Se
 // that arm as "unclassified", which is a failure leaking into the UI rather
 // than a state. Each failure is resolved to the prompt's true state — held
 // for the running turn's end — and logged where the daemon can see it.
-func (q *queue) judge(ctx context.Context, sub Submission, running ids.TurnID, epoch uint64, log dlog.Logger) {
+func (q *queue) judge(ctx context.Context, sub underway, running ids.TurnID, epoch uint64, log dlog.Logger) {
 	c, route := q.verdictFor(ctx, sub, running, log)
 	if q.exitCutVerdict(ctx, sub, log) {
 		return
@@ -348,7 +348,7 @@ func (q *queue) judge(ctx context.Context, sub Submission, running ids.TurnID, e
 // SUB (bounce.Exiting), recording it at INFO when it did. Nothing is settled:
 // the prompt stays held as classifying, and the next daemon re-judges it as
 // it adopts the workspace.
-func (q *queue) exitCutVerdict(ctx context.Context, sub Submission, log dlog.Logger) bool {
+func (q *queue) exitCutVerdict(ctx context.Context, sub underway, log dlog.Logger) bool {
 	if !bounce.Exiting(ctx) {
 		return false
 	}
@@ -358,7 +358,7 @@ func (q *queue) exitCutVerdict(ctx context.Context, sub Submission, log dlog.Log
 
 // verdictFor reaches the verdict judge settles: the classification to record,
 // and where it routes the prompt.
-func (q *queue) verdictFor(ctx context.Context, sub Submission, running ids.TurnID, log dlog.Logger) (wsm.Classification, classifier.Route) {
+func (q *queue) verdictFor(ctx context.Context, sub underway, running ids.TurnID, log dlog.Logger) (wsm.Classification, classifier.Route) {
 	// AN UNINTERRUPTIBLE RUNNING TURN is decided before the model is asked: a
 	// context cut cannot be interrupted, so there is nothing to judge.
 	if cut, ok := q.runningCut(sub.WS); ok {
@@ -534,7 +534,7 @@ func (q *queue) logJudgeFailure(ctx context.Context, running ids.TurnID, err err
 // about the replaced words is discarded rather than stamped on the new ones. A
 // move's seal bumps it too (handoff.go): a verdict answering after the
 // workspace was sealed for another daemon is that daemon's to reach.
-func (q *queue) settle(ctx context.Context, sub Submission, running ids.TurnID, epoch uint64, c wsm.Classification, route classifier.Route, log dlog.Logger) {
+func (q *queue) settle(ctx context.Context, sub underway, running ids.TurnID, epoch uint64, c wsm.Classification, route classifier.Route, log dlog.Logger) {
 	switch route {
 	case classifier.RouteAfterToolCall:
 		q.settleJoin(ctx, sub, running, epoch, c, joinJudged, log)
@@ -571,7 +571,7 @@ func (q *queue) settle(ctx context.Context, sub Submission, running ids.TurnID, 
 // turn's end takes the delivery lock to pop the head the interjection made.
 // A running session act refuses the interjection, which registerInterjection
 // records itself.
-func (q *queue) settleInterject(ctx context.Context, sub Submission, running ids.TurnID, epoch uint64, c wsm.Classification, log dlog.Logger) {
+func (q *queue) settleInterject(ctx context.Context, sub underway, running ids.TurnID, epoch uint64, c wsm.Classification, log dlog.Logger) {
 	d := q.lockDelivery(sub.WS)
 	defer d.unlock()
 	state := d.state
@@ -610,7 +610,7 @@ func (q *queue) sessionActRuns(ws ids.WorkspaceID) bool {
 // reportHeld tells the footer where a held prompt stands in the queue: its
 // 1-based place among the standing holds and how many stand. A prompt no
 // longer standing (delivered or dropped since) reports nothing.
-func (q *queue) reportHeld(ctx context.Context, sub Submission, log dlog.Logger) {
+func (q *queue) reportHeld(ctx context.Context, sub underway, log dlog.Logger) {
 	standing, err := q.deps.DB.HeldPrompts(ctx, sub.WS)
 	if err != nil {
 		log.Error(opHold, "could not read the holds to report the prompt's place in the queue",
@@ -695,7 +695,7 @@ func (q *queue) runningText(ctx context.Context, ws ids.WorkspaceID, running ids
 // reports whether the verdict now stands on a held prompt: a prompt retired
 // while it was judged, or a verdict the store refused, stands nowhere, and
 // nothing may act on it (settleInterject).
-func (q *queue) record(ctx context.Context, sub Submission, c wsm.Classification, log dlog.Logger) bool {
+func (q *queue) record(ctx context.Context, sub underway, c wsm.Classification, log dlog.Logger) bool {
 	if err := q.deps.DB.UpdateHeldPromptClassification(ctx, sub.Turn, c); err != nil {
 		// A PROMPT RETIRED WHILE IT WAS JUDGED (dropped, delivered, cleared)
 		// has no verdict to keep: the judge ran outside the queue's lock, and
@@ -738,7 +738,7 @@ func (q *queue) record(ctx context.Context, sub Submission, c wsm.Classification
 // explicit interrupt is not an interjection and never comes through here.
 //
 // It reports whether the interrupt was registered.
-func (q *queue) interject(ctx context.Context, sub Submission, running ids.TurnID, log dlog.Logger) bool {
+func (q *queue) interject(ctx context.Context, sub underway, running ids.TurnID, log dlog.Logger) bool {
 	if !q.registerInterjection(ctx, sub, running, log) {
 		return false
 	}
@@ -751,7 +751,7 @@ func (q *queue) interject(ctx context.Context, sub Submission, running ids.TurnI
 // act refuses it. It makes no call to the shim, so a caller holding a queue
 // lock sends the interrupt (sendInterrupt) only once it has released it. It
 // reports whether the interjection was registered.
-func (q *queue) registerInterjection(ctx context.Context, sub Submission, running ids.TurnID, log dlog.Logger) bool {
+func (q *queue) registerInterjection(ctx context.Context, sub underway, running ids.TurnID, log dlog.Logger) bool {
 	head := sub.Turn
 	q.mu.Lock()
 	state, ok := q.states[sub.WS]
@@ -789,7 +789,7 @@ func (q *queue) registerInterjection(ctx context.Context, sub Submission, runnin
 
 // sendInterrupt is the call half of interject: the interrupt goes to the
 // shim, and a refusal strips the jump. The caller holds no queue lock.
-func (q *queue) sendInterrupt(ctx context.Context, sub Submission, running ids.TurnID, log dlog.Logger) {
+func (q *queue) sendInterrupt(ctx context.Context, sub underway, running ids.TurnID, log dlog.Logger) {
 	// A KILL CONFIRMED SINCE THE INTERJECTION REGISTERED already stops the
 	// turn (stopping.go): a second one is not sent, and the jump stands, so
 	// the turn's end delivers the prompt first.
@@ -855,7 +855,7 @@ func interjectionCommand() *conversationv1.AgentInterruptedByUser {
 //     contract breach, recorded at warn under its own message;
 //   - any other refusal, or a missing session, is unexpected but costs the
 //     prompt nothing, recorded at warn.
-func (q *queue) stripJump(ctx context.Context, sub Submission, running ids.TurnID, cause error, log dlog.Logger) {
+func (q *queue) stripJump(ctx context.Context, sub underway, running ids.TurnID, cause error, log dlog.Logger) {
 	q.mu.Lock()
 	if state, ok := q.states[sub.WS]; ok {
 		state.head = nil

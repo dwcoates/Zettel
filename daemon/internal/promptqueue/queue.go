@@ -83,7 +83,7 @@ type wsState struct {
 	// parked are the submissions held behind a standing call with no turn to
 	// be judged against; the call's settle delivers or judges them (redrive).
 	// Guarded by q.mu.
-	parked []Submission
+	parked []underway
 	// deferredJoins are the joins a standing call deferred (joinLocked); the
 	// call's settle takes each again against the turn it was judged to join
 	// (redrive). Guarded by q.mu.

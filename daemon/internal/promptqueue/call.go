@@ -253,7 +253,7 @@ func takeAll[T any](q *queue, ledger *[]T) []T {
 // deferredJoin is a join a standing shim call deferred: SUB, judged to join
 // RUNNING.
 type deferredJoin struct {
-	sub     Submission
+	sub     underway
 	running ids.TurnID
 	cause   joinCause
 }
@@ -277,7 +277,7 @@ func (q *queue) redriveJoins(ctx context.Context, d *delivery, log dlog.Logger) 
 // behind it as it would be behind any; any other call parks the prompt as a
 // plain hold, which the call's settle delivers or judges (redrive). The
 // caller holds the delivery lock.
-func (q *queue) holdBehindCall(ctx context.Context, d *delivery, sub Submission, call shimCall, log dlog.Logger) (Disposition, error) {
+func (q *queue) holdBehindCall(ctx context.Context, d *delivery, sub underway, call shimCall, log dlog.Logger) (Disposition, error) {
 	if call.turn == sub.Turn {
 		q.logRepeatedStart(log, "submit", sub.Turn)
 		return Disposition{Delivered: true}, nil

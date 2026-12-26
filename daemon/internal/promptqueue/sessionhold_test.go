@@ -627,7 +627,7 @@ func TestAPromptsWaitForItsSessionIsMeasuredWhenTheSessionComesUp(t *testing.T) 
 			name: "a standing prompt whose delivery found no session",
 			act: func(t *testing.T, h *harness) {
 				strandedRow(t, h, "t1")
-				sub := submission("t1", "hello")
+				sub := underway{Submission: submission("t1", "hello")}
 				sub.fromHold = true
 				if _, err := h.q.holdUntilReconnect(context.Background(), sub, h.log.Global()); err != nil {
 					t.Fatalf("holdUntilReconnect: %v", err)

@@ -90,7 +90,7 @@ func behindActNeverClassified(log dlog.Logger, held ids.TurnID, ahead wsm.HeldPr
 
 // judgeQueued asks the classifier about SUB against the queued prompt AHEAD,
 // then settles the verdict. Asynchronous, like every judgement.
-func (q *queue) judgeQueued(ctx context.Context, sub Submission, ahead wsm.HeldPrompt, epoch uint64, log dlog.Logger) {
+func (q *queue) judgeQueued(ctx context.Context, sub underway, ahead wsm.HeldPrompt, epoch uint64, log dlog.Logger) {
 	verdict, fields, err := q.askJudge(ctx, saidText(ahead.Said), saidText(sub.Said))
 	if q.exitCutVerdict(ctx, sub, log) {
 		return
@@ -130,7 +130,7 @@ func (q *queue) judgeQueued(ctx context.Context, sub Submission, ahead wsm.HeldP
 //   - now the running turn (delivered while the verdict was reached): joins
 //     it or interrupts it, as the same verdict against a running turn does;
 //   - gone (dropped): the prompt waits its turn.
-func (q *queue) settleQueued(ctx context.Context, sub Submission, ahead wsm.HeldPrompt, epoch uint64, c wsm.Classification, route classifier.Route, log dlog.Logger) {
+func (q *queue) settleQueued(ctx context.Context, sub underway, ahead wsm.HeldPrompt, epoch uint64, c wsm.Classification, route classifier.Route, log dlog.Logger) {
 	if q.settleQueuedLocked(ctx, sub, ahead, epoch, c, route, log) {
 		// THE INTERRUPT IS SENT OFF THE LOCKS: the running turn's end takes
 		// the delivery lock to pop what is held.
@@ -142,7 +142,7 @@ func (q *queue) settleQueued(ctx context.Context, sub Submission, ahead wsm.Held
 
 // settleQueuedLocked is settleQueued under the delivery and verdict locks. It
 // reports whether the prompt ahead is now running and must be interrupted.
-func (q *queue) settleQueuedLocked(ctx context.Context, sub Submission, ahead wsm.HeldPrompt, epoch uint64, c wsm.Classification, route classifier.Route, log dlog.Logger) bool {
+func (q *queue) settleQueuedLocked(ctx context.Context, sub underway, ahead wsm.HeldPrompt, epoch uint64, c wsm.Classification, route classifier.Route, log dlog.Logger) bool {
 	d := q.lockDelivery(sub.WS)
 	defer d.unlock()
 	state := d.state
@@ -207,7 +207,7 @@ func (q *queue) settleQueuedLocked(ctx context.Context, sub Submission, ahead ws
 }
 
 // recordWaiting stamps hold_for_turn_end with REASON and reports the place.
-func (q *queue) recordWaiting(ctx context.Context, sub Submission, reason string, log dlog.Logger) {
+func (q *queue) recordWaiting(ctx context.Context, sub underway, reason string, log dlog.Logger) {
 	q.record(ctx, sub, wsm.Classification{Arm: wsm.ArmHoldForTurnEnd, Reason: reason, At: q.deps.Now()}, log)
 	q.reportHeld(ctx, sub, log)
 }
@@ -239,7 +239,7 @@ func (q *queue) turnInFlight(ws ids.WorkspaceID) (ids.TurnID, bool) {
 // THE MERGE AND THE RETIREMENT ARE ONE TRANSACTION (CoalesceHeldPrompts), so a
 // failure leaves both entries exactly as they were. The queued prompt's own
 // verdict stands: it was reached against the running turn, not about SUB.
-func (q *queue) coalesce(ctx context.Context, sub Submission, into wsm.HeldPrompt, log dlog.Logger) error {
+func (q *queue) coalesce(ctx context.Context, sub underway, into wsm.HeldPrompt, log dlog.Logger) error {
 	if err := q.deps.DB.CoalesceHeldPrompts(ctx, wsm.Coalescence{
 		Into:    into.Turn,
 		From:    sub.Turn,

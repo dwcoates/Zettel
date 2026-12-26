@@ -48,8 +48,8 @@ func (q *queue) continueAfterForcedModel(ctx context.Context, d *delivery, held 
 		log.Error(opDeliver, "the forced model change was applied but the session has no watcher to continue on", dlog.Context{"cause": causeNoWatcher, "model_turn": string(held.Turn)})
 		return false, noSession(causeNoWatcher)
 	}
-	sub := Submission{WS: ws, Turn: wsm.NewTurnID(), Said: textSaid(continueText),
-		Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_MODEL_CHANGE_CONTINUE}
+	sub := underway{Submission: Submission{WS: ws, Turn: wsm.NewTurnID(), Said: textSaid(continueText),
+		Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_MODEL_CHANGE_CONTINUE}}
 	disposition, err := q.deliver(ctx, d, sub, sender, watcher, log)
 	if err != nil {
 		return false, fmt.Errorf("continue after the forced model change on %q: %w", ws, err)
