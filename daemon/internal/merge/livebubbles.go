@@ -38,11 +38,15 @@ const opLiveBubbles = "daemon.merge.live_bubbles"
 // an earlier daemon drew is ended like one this daemon drew. A ledger this
 // daemon already resolved stays resolved. A read that fails is an ERROR
 // answered to the caller: the boot or the adoption fails loudly rather than
-// leave live bubbles nothing knows of.
+// leave live bubbles nothing knows of. As with every read of this file, one its
+// context cut off is the daemon stopping and records at INFO (recordFailed).
 func (o *orchestrator) seedLiveBubbles(ctx context.Context, scope []ids.WorkspaceID) error {
 	heads, err := o.storedLiveHeads(ctx, scope)
 	if err != nil {
-		o.deps.Log.Global().Error(opLiveBubbles, "could not read the live merge heads the store holds", dlog.WithCause(dlog.Context{"workspaces": len(scope)}, err))
+		recordFailed(o.deps.Log.Global(), opLiveBubbles,
+			logsite.Msg("could not read the live merge heads the store holds"),
+			logsite.Msg("the live merge heads the store holds were not read, the daemon stopping first"),
+			dlog.WithCause(dlog.Context{"workspaces": len(scope)}, err), err)
 		return err
 	}
 	o.heads.mu.Lock()
@@ -128,8 +132,10 @@ func (o *orchestrator) endBubblesOffQueue(ctx context.Context, why string) error
 	for ledger, feed := range o.heads.live {
 		stands, err := o.batchStands(ctx, ledger, feed)
 		if err != nil {
-			o.deps.Log.Global().Error(opLiveBubbles, "could not read whether a batch's bubble still stands; no more live bubbles are ended", dlog.WithCause(
-				dlog.Context{"ledger": string(ledger), "feed_workspace": string(feed), "why": why}, err))
+			recordFailed(o.deps.Log.Global(), opLiveBubbles,
+				logsite.Msg("could not read whether a batch's bubble still stands; no more live bubbles are ended"),
+				logsite.Msg("whether a batch's bubble still stands was not read, the daemon stopping first; no more live bubbles are ended"),
+				dlog.WithCause(dlog.Context{"ledger": string(ledger), "feed_workspace": string(feed), "why": why}, err), err)
 			return err
 		}
 		if named[ledger] || stands {
@@ -172,7 +178,10 @@ func (o *orchestrator) endOffQueue(ctx context.Context, ledger ids.LeaseID, feed
 		return bubbleRowOf(id, ledger)
 	})
 	if err != nil {
-		o.deps.Log.Global().Error(opLiveBubbles, "could not read a live bubble whose merge is in no queue; it is not ended", dlog.WithCause(fields, err))
+		recordFailed(o.deps.Log.Global(), opLiveBubbles,
+			logsite.Msg("could not read a live bubble whose merge is in no queue; it is not ended"),
+			logsite.Msg("a live bubble whose merge is in no queue was not read, the daemon stopping first; it is not ended"),
+			dlog.WithCause(fields, err), err)
 		return err
 	}
 	endedMS := o.nowMS()

@@ -423,34 +423,78 @@ func TestBubbleRowOf(t *testing.T) {
 	}
 }
 
-// TestEndBubblesOffQueueRecordsACutReadAsNoFailure covers the queue read the
-// daemon's stop cuts off: answered, recorded at INFO rather than ERROR, and
-// nothing ended.
-func TestEndBubblesOffQueueRecordsACutReadAsNoFailure(t *testing.T) {
-	// Arrange
-	h := newHarness(t)
-	storeLiveBubble(h, theWorkspace, staleLedger)
-	if err := h.o.seedLiveBubbles(context.Background(), nil); err != nil {
-		t.Fatalf("seedLiveBubbles: %v", err)
+// TestAReadOfLiveBubblesTheStopCutsOffIsNoFailure covers every read a live
+// bubble's end makes: one the daemon's stop cuts off is answered, recorded at
+// INFO rather than ERROR, and ends nothing, and any other failure of it is an
+// ERROR.
+func TestAReadOfLiveBubblesTheStopCutsOffIsNoFailure(t *testing.T) {
+	end := func(h *harness) error { return h.o.endBubblesOffQueue(context.Background(), "test") }
+	seed := func(h *harness) error { return h.o.seedLiveBubbles(context.Background(), nil) }
+	reads := []struct {
+		name   string
+		ledger ids.LeaseID
+		fail   func(h *harness, err error)
+		act    func(h *harness) error
+		failed string
+		cut    string
+	}{
+		{name: "the seed's heads", ledger: staleLedger, act: seed,
+			fail:   func(h *harness, err error) { h.db.matchErr = err },
+			failed: "could not read the live merge heads the store holds",
+			cut:    "the live merge heads the store holds were not read, the daemon stopping first"},
+		{name: "the queues", ledger: staleLedger, act: end,
+			fail:   func(h *harness, err error) { h.db.allQueuesErr = err },
+			failed: "could not read the merge queues; no live bubble is ended",
+			cut:    "the merge queues were not read, the daemon stopping first; no live bubble is ended"},
+		{name: "whether a batch stands", ledger: batchLedger(theWorkspace), act: end,
+			fail:   func(h *harness, err error) { h.db.workspaceErr = err },
+			failed: "could not read whether a batch's bubble still stands; no more live bubbles are ended",
+			cut:    "whether a batch's bubble still stands was not read, the daemon stopping first; no more live bubbles are ended"},
+		{name: "the bubble", ledger: staleLedger, act: end,
+			fail:   func(h *harness, err error) { h.db.matchErr = err },
+			failed: "could not read a live bubble whose merge is in no queue; it is not ended",
+			cut:    "a live bubble whose merge is in no queue was not read, the daemon stopping first; it is not ended"},
 	}
-	h.db.allQueuesErr = fmt.Errorf("wsm: read the merge queues: %w", context.Canceled)
+	for _, read := range reads {
+		for _, cause := range []struct {
+			name  string
+			err   error
+			level string
+		}{
+			{name: "cut off by the stop", err: fmt.Errorf("wsm: read: %w", context.Canceled), level: "info"},
+			{name: "failed", err: errors.New("disk gone"), level: "error"},
+		} {
+			t.Run(read.name+" "+cause.name, func(t *testing.T) {
+				// Arrange
+				h := newHarness(t)
+				storeLiveBubble(h, theWorkspace, read.ledger)
+				if err := h.o.seedLiveBubbles(context.Background(), nil); err != nil {
+					t.Fatalf("seedLiveBubbles: %v", err)
+				}
+				read.fail(h, cause.err)
 
-	// Act
-	err := h.o.endBubblesOffQueue(context.Background(), "test")
+				// Act
+				err := read.act(h)
 
-	// Assert
-	if !errors.Is(err, context.Canceled) {
-		t.Fatalf("endBubblesOffQueue = %v, want the cut read answered", err)
-	}
-	if pushes := headPushesOf(h, staleLedger); len(pushes) != 0 {
-		t.Fatalf("a bubble was ended with no queue read: %v", pushes)
-	}
-	if rec, found := h.recordFor("error", opLiveBubbles); found {
-		t.Fatalf("a cut read was recorded at ERROR: %+v", rec)
-	}
-	rec, found := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "info", Operation: opLiveBubbles,
-		Message: "the merge queues were not read, the daemon stopping first; no live bubble is ended"})
-	if !found || rec.Context["why"] != "test" || rec.Context["cause"] == nil {
-		t.Fatalf("no INFO %s record names why and the cause: %+v", opLiveBubbles, h.logs.Records())
+				// Assert
+				if !errors.Is(err, cause.err) {
+					t.Fatalf("the read answered %v, want %v", err, cause.err)
+				}
+				if pushes := headPushesOf(h, read.ledger); len(pushes) != 0 {
+					t.Fatalf("a bubble was ended on an unread fact: %v", pushes)
+				}
+				wantInfo, wantError := 1, 0
+				if cause.level == "error" {
+					wantInfo, wantError = 0, 1
+				}
+				info, failed := h.recordsFor("info", opLiveBubbles, read.cut), h.recordsFor("error", opLiveBubbles, read.failed)
+				if len(info) != wantInfo || len(failed) != wantError {
+					t.Fatalf("records info %+v, error %+v; want one at %s", info, failed, cause.level)
+				}
+				if rec := append(info, failed...)[0]; rec.Context["cause"] == nil {
+					t.Fatalf("record %+v names no cause", rec)
+				}
+			})
+		}
 	}
 }
