@@ -16,7 +16,7 @@ import (
 	"zettel/daemon/internal/features"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/slacklink"
-	"zettel/daemon/internal/watcherpass"
+	"zettel/daemon/internal/watcherapi"
 	"zettel/daemon/internal/watchkeys"
 	"zettel/daemon/internal/workspace"
 )
@@ -111,7 +111,7 @@ func (s *server) SubscribeSlackThread(
 	}
 	out, err := s.deps.Watcher.SubscribeSlackThread(ctx, &watcherv1.SubscribeSlackThreadRequest{Subscriber: watcherWorkspace(subscriber.Record),
 		SubscriberLife: watcherLife(subscriber.Record), ThreadUrl: req.Msg.GetThreadUrl(),
-		Mode:   watcherpass.Translate(req.Msg.GetMode(), &watcherv1.SlackThreadMode{}),
+		Mode:   watcherapi.Translate(req.Msg.GetMode(), &watcherv1.SlackThreadMode{}),
 		Origin: &watcherv1.SlackThreadSubscriptionOrigin{Origin: &watcherv1.SlackThreadSubscriptionOrigin_Requested{Requested: &watcherv1.SlackThreadSubscriptionOriginRequested{}}}})
 	if err != nil {
 		return nil, err
@@ -172,7 +172,7 @@ func (s *server) SetSlackThreadMode(
 		return answer(resp, refused)
 	}
 	out, err := s.deps.Watcher.SetSlackThreadMode(ctx, &watcherv1.SetSlackThreadModeRequest{Subscriber: watcherWorkspace(subscriber.Record),
-		ThreadUrl: req.Msg.GetThreadUrl(), Mode: watcherpass.Translate(req.Msg.GetMode(), &watcherv1.SlackThreadMode{})})
+		ThreadUrl: req.Msg.GetThreadUrl(), Mode: watcherapi.Translate(req.Msg.GetMode(), &watcherv1.SlackThreadMode{})})
 	if err != nil {
 		return nil, err
 	}
@@ -344,7 +344,7 @@ func (s *server) UpdateSlackReactionSettings(
 	pass := &watcherv1.UpdateSlackReactionSettingsRequest{}
 	switch change := req.Msg.GetChange().(type) {
 	case *zettelv1.UpdateSlackReactionSettingsRequest_WatchUser:
-		pass.Change = &watcherv1.UpdateSlackReactionSettingsRequest_WatchUser{WatchUser: watcherpass.Translate(change.WatchUser, &watcherv1.SlackReactionWatchUser{})}
+		pass.Change = &watcherv1.UpdateSlackReactionSettingsRequest_WatchUser{WatchUser: watcherapi.Translate(change.WatchUser, &watcherv1.SlackReactionWatchUser{})}
 	case *zettelv1.UpdateSlackReactionSettingsRequest_Repository:
 		repository, cerr, done := s.resolveRepository(ctx, rpc, resp, change.Repository)
 		if done {
@@ -352,7 +352,7 @@ func (s *server) UpdateSlackReactionSettings(
 		}
 		pass.Change = &watcherv1.UpdateSlackReactionSettingsRequest_Repository{Repository: &watcherv1.Repository{Id: string(repository.ID)}}
 	case *zettelv1.UpdateSlackReactionSettingsRequest_Bind:
-		pass.Change = &watcherv1.UpdateSlackReactionSettingsRequest_Bind{Bind: watcherpass.Translate(change.Bind, &watcherv1.SlackReactionBinding{})}
+		pass.Change = &watcherv1.UpdateSlackReactionSettingsRequest_Bind{Bind: watcherapi.Translate(change.Bind, &watcherv1.SlackReactionBinding{})}
 	case *zettelv1.UpdateSlackReactionSettingsRequest_Unbind:
 		pass.Change = &watcherv1.UpdateSlackReactionSettingsRequest_Unbind{Unbind: change.Unbind}
 	}

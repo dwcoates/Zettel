@@ -13,7 +13,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ghrefs"
-	"zettel/daemon/internal/watcherpass"
+	"zettel/daemon/internal/watcherapi"
 )
 
 // The agent API's GitHub workflow-run follows: a workspace's subscription to
@@ -99,7 +99,7 @@ func (s *server) UnsubscribeGithubWorkflowRun(
 		return answer(resp, refused)
 	}
 	out, err := s.deps.Watcher.UnsubscribeGithubWorkflowRun(ctx, &watcherv1.UnsubscribeGithubWorkflowRunRequest{Subscriber: watcherWorkspace(subscriber.Record),
-		Run: watcherpass.Translate(req.Msg.GetRun(), &watcherv1.GithubWorkflowRunRef{})})
+		Run: watcherapi.Translate(req.Msg.GetRun(), &watcherv1.GithubWorkflowRunRef{})})
 	if err != nil {
 		return nil, err
 	}

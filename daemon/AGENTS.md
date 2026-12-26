@@ -973,7 +973,7 @@ so it steers no later return to Emacs.
   validated and resolved here (a workspace's id and life, a `#<number>`, a
   repository's origin), refused here when only the daemon can judge it, and
   passed to the Watcher through `watcherpass.Client`; the answer is the
-  Watcher's, translated one to one (`watcherpass.Translate`, held field for
+  Watcher's, translated one to one (`watcherapi.Translate`, held field for
   field by its descriptor-parity test) with every ref given its dir. A
   Watcher that does not answer is recorded once at ERROR there and answered
   `Unavailable`, never covered.

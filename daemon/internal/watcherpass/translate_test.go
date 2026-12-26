@@ -8,7 +8,6 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/reflect/protoregistry"
 
-	watcherv1 "zettel/proto/watcher/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 )
@@ -16,7 +15,7 @@ import (
 // THE MIRRORS ARE CHECKED BY THEIR DESCRIPTORS. Every watcher.v1 message
 // named like a zettel.v1 one is its mirror, field for field and number for
 // number, but for the exceptions below; so a core change that gains, loses or
-// respells a field fails here before Translate ever drops it.
+// respells a field fails here before watcherapi.Translate ever drops it.
 
 // mirrorExceptions are the fields a core message holds that its mirror leaves
 // out by design, each with why.
@@ -172,34 +171,6 @@ func TestEveryWatcherAnswerHasAMirrorToBeAnsweredAs(t *testing.T) {
 			t.Errorf("%s answers %s, which mirrors no core message", m.Name(), m.Output().FullName())
 		}
 	}
-}
-
-func TestTranslateAnswersTheMirrorFieldForField(t *testing.T) {
-	// Arrange
-	from := &watcherv1.UnsubscribePullRequestResponse{Result: &watcherv1.UnsubscribePullRequestResponse_Success{Success: &watcherv1.UnsubscribePullRequestSuccess{
-		Ended: &watcherv1.UnsubscribePullRequestSuccess_Unsubscribed{Unsubscribed: &watcherv1.UnsubscribePullRequestSuccessUnsubscribed{}}}}}
-
-	// Act
-	got := Translate(from, &zettelv1.UnsubscribePullRequestResponse{})
-
-	// Assert
-	if got.GetSuccess().GetUnsubscribed() == nil {
-		t.Fatalf("Translate = %v, want the unsubscribed arm", got)
-	}
-}
-
-func TestTranslatePanicsOnAMessageThatDoesNotReadAsItsMirror(t *testing.T) {
-	// Arrange: a string read as a message field is no mirror.
-	from := &watcherv1.ReadGateChecksRequest{Path: "x"}
-	defer func() {
-		// Assert
-		if recover() == nil {
-			t.Fatal("Translate read a message that is no mirror")
-		}
-	}()
-
-	// Act
-	Translate(from, &zettelv1.SubscribePullRequestResponse{})
 }
 
 func TestFillDirsFillsEveryRefByItsID(t *testing.T) {

@@ -15,7 +15,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ghrefs"
-	"zettel/daemon/internal/watcherpass"
+	"zettel/daemon/internal/watcherapi"
 )
 
 // The agent API's pull-request follows: a workspace's subscription to a
@@ -127,7 +127,7 @@ func (s *server) UnsubscribePullRequest(
 		return answer(resp, refused)
 	}
 	out, err := s.deps.Watcher.UnsubscribePullRequest(ctx, &watcherv1.UnsubscribePullRequestRequest{Subscriber: watcherWorkspace(subscriber.Record),
-		PullRequest: watcherpass.Translate(req.Msg.GetPullRequest(), &watcherv1.PullRequestRef{})})
+		PullRequest: watcherapi.Translate(req.Msg.GetPullRequest(), &watcherv1.PullRequestRef{})})
 	if err != nil {
 		return nil, err
 	}
@@ -178,12 +178,12 @@ func (s *server) CommentOnPullRequest(
 	if done {
 		return answer(resp, refused)
 	}
-	pass := &watcherv1.CommentOnPullRequestRequest{Workspace: watcherWorkspace(subject.Record), PullRequest: watcherpass.Translate(req.Msg.GetPullRequest(), &watcherv1.PullRequestRef{})}
+	pass := &watcherv1.CommentOnPullRequestRequest{Workspace: watcherWorkspace(subject.Record), PullRequest: watcherapi.Translate(req.Msg.GetPullRequest(), &watcherv1.PullRequestRef{})}
 	switch placement := req.Msg.GetPlacement().(type) {
 	case *zettelv1.CommentOnPullRequestRequest_Conversation:
-		pass.Placement = &watcherv1.CommentOnPullRequestRequest_Conversation{Conversation: watcherpass.Translate(placement.Conversation, &watcherv1.CommentOnPullRequestConversation{})}
+		pass.Placement = &watcherv1.CommentOnPullRequestRequest_Conversation{Conversation: watcherapi.Translate(placement.Conversation, &watcherv1.CommentOnPullRequestConversation{})}
 	case *zettelv1.CommentOnPullRequestRequest_Reply:
-		pass.Placement = &watcherv1.CommentOnPullRequestRequest_Reply{Reply: watcherpass.Translate(placement.Reply, &watcherv1.CommentOnPullRequestReply{})}
+		pass.Placement = &watcherv1.CommentOnPullRequestRequest_Reply{Reply: watcherapi.Translate(placement.Reply, &watcherv1.CommentOnPullRequestReply{})}
 	}
 	out, err := s.deps.Watcher.CommentOnPullRequest(ctx, pass)
 	if err != nil {

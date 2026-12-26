@@ -12,7 +12,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ghrefs"
-	"zettel/daemon/internal/watcherpass"
+	"zettel/daemon/internal/watcherapi"
 )
 
 // The agent API's GitHub merge-queue follows: a workspace's subscription to
@@ -88,7 +88,7 @@ func (s *server) UnsubscribeGithubMergeQueue(
 		return answer(resp, refused)
 	}
 	out, err := s.deps.Watcher.UnsubscribeGithubMergeQueue(ctx, &watcherv1.UnsubscribeGithubMergeQueueRequest{Subscriber: watcherWorkspace(subscriber.Record),
-		MergeQueue: watcherpass.Translate(req.Msg.GetMergeQueue(), &watcherv1.GithubMergeQueueRef{})})
+		MergeQueue: watcherapi.Translate(req.Msg.GetMergeQueue(), &watcherv1.GithubMergeQueueRef{})})
 	if err != nil {
 		return nil, err
 	}

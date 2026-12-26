@@ -9,6 +9,7 @@ import (
 
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/watcherapi"
 	watcherv1 "zettel/proto/watcher/v1"
 	"zettel/proto/watcher/v1/watcherv1connect"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -91,7 +92,7 @@ func pass[Req, WResp any, Resp protoMessage](ctx context.Context, c *Client, rpc
 	if err != nil {
 		return none, c.unavailable(rpc, err)
 	}
-	Translate(any(resp.Msg).(protoMessage), out)
+	watcherapi.Translate(any(resp.Msg).(protoMessage), out)
 	dirs, err := c.dirs(ctx)
 	if err != nil {
 		c.log.Error(opClient, "could not read the registry's directories for the Watcher's answer", dlog.Context{"rpc": rpc, "cause": err.Error()})
