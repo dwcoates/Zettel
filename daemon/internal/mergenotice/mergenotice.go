@@ -67,6 +67,7 @@ import (
 
 	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/mergefacts"
+	"zettel/daemon/internal/mergerecord"
 	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/noticestate"
@@ -442,9 +443,9 @@ func QueueState(queue mergeapi.QueueSnapshot) string {
 	for _, member := range queue.Remediating {
 		switch member.Repair {
 		case mergeapi.RepairFixingTests:
-			line += fmt.Sprintf("; `%s` fixing tests", member.Name)
+			line += fmt.Sprintf("; `%s` %s", member.Name, mergerecord.WordOf(mergerecord.StepFixing))
 		case mergeapi.RepairResolvingConflicts:
-			line += fmt.Sprintf("; `%s` resolving conflicts", member.Name)
+			line += fmt.Sprintf("; `%s` %s", member.Name, mergerecord.WordOf(mergerecord.StepResolvingConflicts))
 		}
 	}
 	if n := awaitingRepair(queue.Remediating); n > 0 {

@@ -270,7 +270,7 @@ func TestRenderTheActiveMerge(t *testing.T) {
 
 	// Assert
 	has(t, got, "Active: builder on builder-branch, active 7m")
-	has(t, got, "Step: test gate")
+	has(t, got, "Step: testing")
 	for _, line := range got {
 		if strings.HasPrefix(line, "Repairs") || strings.HasPrefix(line, "Will") {
 			t.Fatalf("a merge with no repair and no version has no such line: %q", got)
@@ -278,14 +278,14 @@ func TestRenderTheActiveMerge(t *testing.T) {
 	}
 }
 
-func TestRenderTheActiveMergesStepInTheSummarysWords(t *testing.T) {
+func TestRenderTheActiveMergesStepInTheRecordsWords(t *testing.T) {
 	tests := map[mergefacts.MergeStep]string{
 		mergefacts.StepFinishing:          "finishing",
-		mergefacts.StepRebasing:           "rebase",
-		mergefacts.StepTesting:            "test gate",
-		mergefacts.StepCommitting:         "landing",
-		mergefacts.StepDeploying:          "deploy",
-		mergefacts.StepPostDeploy:         "deploy",
+		mergefacts.StepRebasing:           "rebasing",
+		mergefacts.StepTesting:            "testing",
+		mergefacts.StepCommitting:         "committing",
+		mergefacts.StepDeploying:          "deploying",
+		mergefacts.StepPostDeploy:         "deploying",
 		mergefacts.StepConflictResolution: "resolving conflicts",
 		mergefacts.StepFixing:             "fixing tests",
 	}
