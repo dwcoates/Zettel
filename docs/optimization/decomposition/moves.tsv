@@ -1610,3 +1610,11 @@ internal/resolve/feed	StandingAsk	internal/viewapi
 internal/resolve/feed	TurnEnding	internal/viewapi
 internal/resolve/feed	UnservedQuestionValueError	internal/viewapi
 internal/resolve/feed	VendorTaskAgent	internal/viewapi
+internal/resolve/ladder	ExpectedStop	internal/sessionapi
+internal/resolve/ladder	FailureClass	internal/sessionapi
+internal/resolve/ladder	NetworkFailed	internal/sessionapi
+internal/resolve/ladder	NoFailure	internal/sessionapi
+internal/resolve/ladder	TestFailureClassNamesEveryClass	internal/sessionapi
+internal/resolve/ladder	VendorBlocked	internal/sessionapi
+internal/resolve/ladder	VendorFailed	internal/sessionapi
+internal/resolve/ladder	ZettelFailed	internal/sessionapi

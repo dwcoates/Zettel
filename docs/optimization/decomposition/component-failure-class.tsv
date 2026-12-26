@@ -1,0 +1,11 @@
+# What a turn's failure means for the workspace's status is a value the views and
+# the banner read (viewapi.TurnEnding.Failure), for daemon/reposcans/movedecls -spec.
+# Classifying a failure stays with the status ladder.
+internal/resolve/ladder	FailureClass	internal/sessionapi
+internal/resolve/ladder	NoFailure	internal/sessionapi
+internal/resolve/ladder	VendorBlocked	internal/sessionapi
+internal/resolve/ladder	VendorFailed	internal/sessionapi
+internal/resolve/ladder	ZettelFailed	internal/sessionapi
+internal/resolve/ladder	NetworkFailed	internal/sessionapi
+internal/resolve/ladder	ExpectedStop	internal/sessionapi
+internal/resolve/ladder	TestFailureClassNamesEveryClass	internal/sessionapi
