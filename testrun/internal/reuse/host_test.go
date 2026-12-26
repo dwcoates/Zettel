@@ -38,7 +38,7 @@ func TestTheHostListsAWholeRunByOneCommandAndANarrowedOneAlone(t *testing.T) {
 	if len(lines) != 2 || !strings.Contains(lines[0], "./daemon/...") || !strings.Contains(lines[0], "./testrun/...") || !strings.HasPrefix(lines[1], "off list ") {
 		t.Fatalf("go was asked %q, want one listing of every module, then daemon's alone", lines)
 	}
-	want := []string{"hold " + PlanningListID(repo) + " 1 2", "release " + PlanningListID(repo), "hold " + PlanningListID(daemon) + " 1 2", "release " + PlanningListID(daemon)}
+	want := []string{"hold " + PlanningListID(repo) + " 1 1.1", "release " + PlanningListID(repo), "hold " + PlanningListID(daemon) + " 1 1.1", "release " + PlanningListID(daemon)}
 	if !slices.Equal(seats.events, want) {
 		t.Fatalf("seats = %q, want %q", seats.events, want)
 	}
