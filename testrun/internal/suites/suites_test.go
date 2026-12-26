@@ -2267,6 +2267,36 @@ func TestAGoChunkIsToldWhereItsProcessesCountTheirTimers(t *testing.T) {
 	}
 }
 
+// ONLY UNIT TESTS ARE HELD TO SITTING THROUGH NO LONG WAIT (run.Spec.UnitTier):
+// a package whose tests run our programs waits on processes no fake clock moves.
+func TestAGoChunkIsOfTheUnitTierUnlessItsTestsRunPrograms(t *testing.T) {
+	module := goPackageFixture(t, "func TestA(t *testing.T) {}\n")
+	for _, tc := range []struct {
+		name     string
+		programs []string
+		want     bool
+	}{
+		{"a package that runs no program", nil, true},
+		{"a package that runs the daemon", []string{"zettel"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			_, split, err := goPkg{Suite: "m", Module: module, Rel: "p", Bin: "/b", Self: "/testrun", After: "m:build", Programs: tc.programs}.units()
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			// Act.
+			chunk := split.Chunk("m:p#00", []string{"TestA"})
+
+			// Assert.
+			if chunk.UnitTier != tc.want {
+				t.Fatalf("UnitTier = %v, want %v", chunk.UnitTier, tc.want)
+			}
+		})
+	}
+}
+
 // EVERY GO SUITE COUNTS ITS TIMERS: the package a roster suite's build plans
 // names a timers directory of the run's own, never of the checkout.
 func TestEveryPlannedGoPackageCountsItsTimersInTheRunsWorkDirectory(t *testing.T) {

@@ -455,7 +455,7 @@ func TestAKilledProcessLeavesItsCounts(t *testing.T) {
 			got, err := census.Read(path)
 			// The site is the runtime's: this package's own functions are never
 			// where a wait was armed (TestTheSiteIsWhoCalledTheClock).
-			want := []census.Count{{Kind: census.AfterFunc, Site: "main.main", Fires: 1, Waited: time.Millisecond}}
+			want := []census.Count{{Kind: census.AfterFunc, Site: "main.main", Fires: 1, Waited: time.Millisecond, Longest: time.Millisecond}}
 			if err != nil || !reflect.DeepEqual(got, want) {
 				t.Fatalf("Read = %+v, %v; want %+v", got, err, want)
 			}
