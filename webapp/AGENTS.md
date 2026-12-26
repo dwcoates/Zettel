@@ -149,7 +149,7 @@ user is the mention targets (src/feed/workspace-mentions.ts).
 ## DOM hooks
 
 The stable attributes the integration suite targets are specified in
-`docs/overhaul/reports/webapp-briefs/WEBAPP-AGENT-PREAMBLE.md`, sections 5 and
+`docs/archive/overhaul/reports/webapp-briefs/WEBAPP-AGENT-PREAMBLE.md`, sections 5 and
 5b. That list is the contract: use exactly those names, add nothing, rename
 nothing. Values are generated oneof CASE names (lowerCamel) unless stated.
 
@@ -448,7 +448,7 @@ hand any more:
   INFO `feed.page-whole` when the rest stood, in how many `pieces` and
   `placed_by` what.
 - **THE ONE EXCEPTION TO IT: THE CLIENT'S LINK VERDICT** (owner ruling,
-  2026-09-13, `docs/REALTEST-JUDGEMENT-CALLS.md`, "webapp-side failures reach
+  2026-09-13, `docs/decisions/REALTEST-JUDGEMENT-CALLS.md`, "webapp-side failures reach
   the footer"). When a call to the daemon fails at THIS end, no daemon can push
   the fact — the footer is written over the link that just failed, and
   `FooterStatusDisconnected` describes the daemon→shim link, not this one. So

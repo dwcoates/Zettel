@@ -13,7 +13,7 @@ import (
 	"zettel/logging/repeats"
 )
 
-// CapBytes is the per-workspace durable sink cap from logging-contract.md.
+// CapBytes is the per-workspace durable sink cap from docs/developer/logging-contract.md.
 const CapBytes = 64 << 20
 
 // HardCapBytes is the shim sink's hard ceiling. A shim target that reaches it
@@ -137,7 +137,7 @@ type sink struct {
 // four minutes earlier and the previous daemon's whole boot -- the adoption
 // records the reader was looking for -- was on an inode nothing named any
 // more. Long-lived sinks append on open and rotate only at the byte cap
-// (logging-contract.md), so a bounce loop cannot evict history merely by
+// (docs/developer/logging-contract.md), so a bounce loop cannot evict history merely by
 // restarting, and that rule now holds for the workspace sinks as well.
 //
 // A DETACHED directory (`linked` false) gets no canonical link at all: nothing

@@ -220,7 +220,7 @@ export function rowInkToneOf(u: RosterRow, path: string): string | undefined {
  * One roster row, with KIN, its family in its list, nested under it.
  *
  * A ROW IS DRAWN FROM WHAT IT CARRIES, NEVER FROM WHERE IT SITS (owner rulings
- * A1 and A2, 2026-12-04, `docs/PLAN-sidebar-spaces-and-leads.md`): the Open,
+ * A1 and A2, 2026-12-04, `docs/archive/PLAN-sidebar-spaces-and-leads.md`): the Open,
  * Recently Merged and Backlog lists draw a workspace the one way, and this
  * drawer is never told which list it draws for. Where a list's workspaces
  * have less to show, the daemon leaves the marker off the row, and the slot
@@ -533,7 +533,7 @@ export interface SelectOrFold {
  *
  * A SHIFT-CLICK (NARROW) ALWAYS SELECTS, asking the number keys narrowed to
  * the workspace's space (owner ruling B21,
- * `docs/protobuf-design/2026-12-05-narrowed-keys.md`): on the selection too,
+ * `docs/design/protobuf-design/2026-12-05-narrowed-keys.md`): on the selection too,
  * where it never folds.
  */
 export function selectOrFold(u: SelectOrFold): void {

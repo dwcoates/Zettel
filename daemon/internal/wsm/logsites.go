@@ -15,8 +15,8 @@ import (
 	"zettel/daemon/internal/state/deploystate"
 )
 
-// THE LOG SITES THAT FIRED, PER DEPLOY (logging-contract.md "Log sites",
-// docs/protobuf-design/log-site-keys.md). Every record of every sink is
+// THE LOG SITES THAT FIRED, PER DEPLOY (docs/developer/logging-contract.md "Log sites",
+// docs/design/protobuf-design/log-site-keys.md). Every record of every sink is
 // tallied into one row per (deploy, site, level, hour) by the daemon's pass
 // (internal/logsites), independently of log retention, so a window of time
 // is answered from here whether or not its log files still exist.

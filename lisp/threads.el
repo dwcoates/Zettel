@@ -3,7 +3,7 @@
 ;;; Commentary:
 
 ;; A LEARN CHAT THREAD is a chat whose questions and answers land in the
-;; knowledge graph (docs/knowledge-graph/PLAN.md).  To the daemon it is a
+;; knowledge graph (docs/plans/knowledge-graph/PLAN.md).  To the daemon it is a
 ;; kind of workspace, so Emacs opens one as it opens any workspace -- a
 ;; perspective, its page, its composer -- from the roster's thread section
 ;; (roster.el), but never draws it on the tab bar and never cycles to it.

@@ -31045,7 +31045,7 @@ type FeedMergeTabHookScript struct {
 	Path *FeedMergeHookScriptPath `protobuf:"bytes,3,opt,name=path,proto3" json:"path,omitempty"`
 	// The log holding its standard output and error, drawn as its path: no
 	// zettel.v1.OpenInEditorRequest target opens a hook log yet (see
-	// docs/protobuf-design/deploy-queue.md, "Open gaps").
+	// docs/design/protobuf-design/deploy-queue.md, "Open gaps").
 	Log *FeedMergeHookScriptLog `protobuf:"bytes,4,opt,name=log,proto3" json:"log,omitempty"`
 	// The last lines of its output so far, oldest first. Empty until it writes.
 	Tail []*FeedMergeHookScriptLine `protobuf:"bytes,5,rep,name=tail,proto3" json:"tail,omitempty"`

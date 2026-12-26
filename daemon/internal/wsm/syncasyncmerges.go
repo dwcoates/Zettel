@@ -1,7 +1,7 @@
 package wsm
 
 // This file is the durable half of SYNC AND ASYNC MERGES
-// (docs/protobuf-design/sync-async-merges.md): whether a merge workspace has
+// (docs/design/protobuf-design/sync-async-merges.md): whether a merge workspace has
 // been revealed, the name an async request reserves and the pick it may
 // carry, and the mirror a merge workspace's turn is also drawn at.
 

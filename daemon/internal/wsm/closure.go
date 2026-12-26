@@ -9,7 +9,7 @@ import (
 
 // This file is the durable half of a workspace's FINISH RECORD
 // (frontend.v1.RosterRowFinish,
-// docs/protobuf-design/2026-12-14-finished-is-the-only-ending.md): when the
+// docs/design/protobuf-design/2026-12-14-finished-is-the-only-ending.md): when the
 // workspace finished, who finished it, and how its work ended, so the editor's
 // switcher can offer the workspaces the USER most recently put away and leave
 // out the ones the daemon or an agent finished on its own.

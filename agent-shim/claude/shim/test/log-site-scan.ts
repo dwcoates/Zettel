@@ -1,5 +1,5 @@
 /**
- * The shim's static scan of its log sites (logging-contract.md "Log sites"):
+ * The shim's static scan of its log sites (docs/developer/logging-contract.md "Log sites"):
  * the shared scan (agent-shim/logging/ts/log-site-scan.ts) over the shim's
  * call shape, `log.info(fields, template, values)` on a logger
  * `bindLog("scope", ...)` built.

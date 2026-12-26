@@ -2,7 +2,7 @@
 // workspaces it wants open, the daemon answers each visible one `opened` once
 // it is open, and every step on the way is a typed frame
 // (zettel.v1.OpenTabsResponse; design record
-// docs/protobuf-design/open-tabs.md).
+// docs/design/protobuf-design/open-tabs.md).
 //
 // AN OPEN NEVER WAITS ON A SHIM, AND STARTS NONE (owner ruling, 2026-10-28).
 // A workspace's conversation is read from the store, so it is open once its

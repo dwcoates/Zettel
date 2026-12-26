@@ -7,7 +7,7 @@
 //
 // A LOG SITE is one log call in source, named by its key: the first 12 hex of
 // the sha256 of its runtime, the function the call is written in, and its
-// template (logging-contract.md "Log sites"). Every record one call writes
+// template (docs/developer/logging-contract.md "Log sites"). Every record one call writes
 // carries the same key, whatever values it renders, so counting by key counts
 // what fired, not how many ways its values varied.
 //
@@ -636,7 +636,7 @@ type LogSite struct {
 	// values.
 	Template string `protobuf:"bytes,2,opt,name=template,proto3" json:"template,omitempty"`
 	// The runtime whose call it is: daemon, shim, emacs, webapp, sidecar,
-	// store, or a standalone service's own name (logging-contract.md
+	// store, or a standalone service's own name (docs/developer/logging-contract.md
 	// "JSONL schema").
 	Runtime string `protobuf:"bytes,3,opt,name=runtime,proto3" json:"runtime,omitempty"`
 	// The level the site wrote at. A site that logs at several levels (a helper

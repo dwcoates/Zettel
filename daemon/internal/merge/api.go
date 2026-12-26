@@ -19,7 +19,7 @@
 // workspace's own session. Any failure FAILS the deploy and hands the
 // workspace back to investigate; nothing parks. The displaced user turn is
 // captured durably and resubmitted EXACTLY ONCE at lease release. See
-// docs/protobuf-design/deploy-queue.md.
+// docs/design/protobuf-design/deploy-queue.md.
 package merge
 
 import (

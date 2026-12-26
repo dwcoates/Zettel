@@ -8,7 +8,7 @@
 # nothing of another Emacs the user has is read or written.
 #
 # A PERSON WHO RUNS ZETTEL IN THEIR OWN EMACS CONFIGURATION names its init
-# directory in config/init-directory under Zettel's home (docs/USER-GUIDE.md,
+# directory in config/init-directory under Zettel's home (docs/user/USER-GUIDE.md,
 # "Zettel Emacs"), and Zettel's Emacs starts on that one instead. What it needs
 # is then that configuration's own business, so nothing here is asked of it.
 #

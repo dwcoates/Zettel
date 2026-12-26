@@ -1,5 +1,5 @@
 // Package wsrecord is the Resource Manager's own reading of the daemon's
-// workspace and repository records (docs/protobuf-design/resource-manager.md).
+// workspace and repository records (docs/design/protobuf-design/resource-manager.md).
 //
 // THE SERVICE NEVER READS THROUGH internal/wsm, whose closure carries the core
 // protos (services/AGENTS.md, "An auxiliary service is isolated from the

@@ -33,7 +33,7 @@ recognizes it by its first line, "Title the links of a workspace's link menu".
 one-shot and merge policy of the ONE repository this checkout lives in. Every
 other repository states its own in `.zettel/prompts/` at its main checkout
 root, in this same format, and does not inherit these — see
-`../docs/ONE-SHOT-POLICY.md`.
+`../docs/decisions/ONE-SHOT-POLICY.md`.
 
 ## The contract
 

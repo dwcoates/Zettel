@@ -1,6 +1,6 @@
 {
   "_comment": [
-    "THE cross-language contract of repeated log records (logging-contract.md",
+    "THE cross-language contract of repeated log records (docs/developer/logging-contract.md",
     "\"Repeated records\"). A writer that folds counts a record that says what",
     "one written in full less than window_seconds ago said, instead of writing",
     "it again, and writes one count record when that window ends. Go",

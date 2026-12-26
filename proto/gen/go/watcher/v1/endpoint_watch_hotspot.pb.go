@@ -3,7 +3,7 @@
 //
 // THE WATCHER PACES ITS POLLS BY IT. On the phone hotspot every byte is the
 // phone's data, so the Watcher slows its GitHub and Slack polls there
-// (docs/protobuf-design/persistent-wifi.md, "On the hotspot"). The daemon
+// (docs/design/protobuf-design/persistent-wifi.md, "On the hotspot"). The daemon
 // follows the persistent-wifi service's standing and serves its reading
 // of it here, because the Watcher links no core proto (service.proto).
 //

@@ -1,6 +1,6 @@
 // Package logsites tallies every log record of every runtime's sinks into
 // the daemon's per-deploy record of the log sites that fired, and answers a
-// window of time from it (logging-contract.md "Log sites",
+// window of time from it (docs/developer/logging-contract.md "Log sites",
 // zettel.v1.ListLogSites).
 //
 // ONE PASS READS EVERY SINK FROM ITS OWN CURSOR, to the end of its last
@@ -26,7 +26,7 @@
 // wrong side of a mark. A record at or after the instant is left for the next
 // pass, its file's cursor standing before it.
 //
-// A COUNT RECORD IS THE RECORDS IT COUNTS (logging-contract.md "Repeated
+// A COUNT RECORD IS THE RECORDS IT COUNTS (docs/developer/logging-contract.md "Repeated
 // records"): it adds its repeats to its site, credited at its last repeat, and
 // adds nothing for itself, since its writer wrote it and the call did not.
 package logsites
@@ -256,7 +256,7 @@ func (t *Tallier) tallyFile(ctx context.Context, src source, id string, bounds d
 		return err
 	}
 	if size := src.info.Size(); size < offset {
-		// A log file only grows: no runtime truncates one (logging-contract.md
+		// A log file only grows: no runtime truncates one (docs/developer/logging-contract.md
 		// "Persistence layout"). One that shrank under its cursor is a defect
 		// of its writer.
 		return fmt.Errorf("the file is %d bytes, shorter than its cursor at %d: a log file only grows", size, offset)
@@ -483,7 +483,7 @@ type record struct {
 }
 
 // line is a log record's JSONL shape, as far as the tally reads it
-// (logging-contract.md "JSONL schema").
+// (docs/developer/logging-contract.md "JSONL schema").
 type line struct {
 	Timestamp   string          `json:"timestamp"`
 	Runtime     string          `json:"runtime"`

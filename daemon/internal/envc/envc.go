@@ -2,7 +2,7 @@
 //
 // The contracts are read once at boot (cmd/zettel) and passed down as a
 // value; nothing below boot reads os.Getenv for them. See
-// docs/overhaul/daemon.md "Contract context (for implementers)" and the
+// docs/archive/overhaul/daemon.md "Contract context (for implementers)" and the
 // ARCHITECTURE.md shim-spawn contract, which reproduces the same four names on
 // the shim's environment.
 package envc

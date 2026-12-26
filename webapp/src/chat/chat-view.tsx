@@ -6,7 +6,7 @@
  * holds no state of its own beyond a swipe in progress; every gesture is
  * handed to ChatActions, which tells the daemon, and the next view is drawn.
  *
- * Layout, as the design mock (docs/knowledge-graph/chat-mock.html) draws it:
+ * Layout, as the design mock (docs/plans/knowledge-graph/chat-mock.html) draws it:
  * questions are right-aligned user bubbles, a question with siblings is a stack
  * of cards with a "2 of 3" control under it, answers are full-width cards, and
  * the question in flight is drawn last with its answer arriving.

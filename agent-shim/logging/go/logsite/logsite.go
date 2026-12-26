@@ -1,6 +1,6 @@
 // Package logsite derives a log statement's SITE: the key that names one log
 // call across every record it writes and every commit that keeps it, and the
-// template that doubles as its summary (logging-contract.md "Log sites").
+// template that doubles as its summary (docs/developer/logging-contract.md "Log sites").
 //
 // A SITE KEY is the first 12 hex characters of the sha256 of the record's
 // runtime, the function the call is written in, and the call's template,
@@ -281,7 +281,7 @@ type Message struct {
 // TEMPLATE MUST BE A STRING LITERAL (or a constant): its parameter's type is
 // unexported, so a fmt.Sprintf result or a string variable does not compile.
 // A template is the site's summary and part of its key, so a value built at
-// run time would make every record its own site (logging-contract.md "Log
+// run time would make every record its own site (docs/developer/logging-contract.md "Log
 // sites"). Put each dynamic value in the record's context under a name, and
 // name it in the template as {name}.
 func Msg(t template) Message {
@@ -309,7 +309,7 @@ func (m Message) Forwarded() string {
 
 // StatedTemplate is the template a record states beside MESSAGE: none when
 // MESSAGE is the template unchanged, since a record with a site and no template
-// says its message is its template (logging-contract.md, `template`).
+// says its message is its template (docs/developer/logging-contract.md, `template`).
 func StatedTemplate(template, message string) string {
 	if template == message {
 		return ""

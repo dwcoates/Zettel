@@ -11,7 +11,7 @@ import (
 )
 
 // THE DATABASE HOLDS THE SPACE TREE'S SHAPE (stage 1 of the spaces plan,
-// docs/PLAN-sidebar-spaces-and-leads.md, its section 2b.3), so no write can
+// docs/archive/PLAN-sidebar-spaces-and-leads.md, its section 2b.3), so no write can
 // leave a workspace outside it:
 //
 //   - every workspace but a repository's lead and a chat sits in a space: it

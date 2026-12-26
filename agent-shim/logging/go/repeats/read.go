@@ -1,7 +1,7 @@
 package repeats
 
 // read.go -- WHAT A RECORD READ BACK STANDS FOR, for a reader that counts
-// records (logging-contract.md "What a reader does with a count").
+// records (docs/developer/logging-contract.md "What a reader does with a count").
 
 import (
 	"bytes"

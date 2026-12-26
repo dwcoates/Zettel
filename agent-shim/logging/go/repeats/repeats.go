@@ -1,5 +1,5 @@
 // Package repeats counts a log record that says again what the record before
-// it said, instead of letting it be written again (logging-contract.md
+// it said, instead of letting it be written again (docs/developer/logging-contract.md
 // "Repeated records"). It sits between a runtime's logger and one of its
 // sinks: the logger asks Admit whether a record is to be written, and is
 // handed each count when its window ends.

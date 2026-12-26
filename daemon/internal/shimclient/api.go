@@ -8,7 +8,7 @@
 // process ends bring-up immediately with exit and stderr rather than a
 // timeout. It redials FOREVER with backoff when a still-running shim's
 // connection breaks; retry-vs-give-up is decided by EVIDENCE, never by a
-// count. See docs/overhaul/daemon.md decision 2 and ARCHITECTURE.md
+// count. See docs/archive/overhaul/daemon.md decision 2 and ARCHITECTURE.md
 // "shimclient".
 package shimclient
 

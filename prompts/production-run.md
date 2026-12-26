@@ -10,7 +10,7 @@ What you have:
   - Sites an open child owns, sites of an ignored kind, and sites whose fix landed after they last fired are left out, each counted.
 - The same, read live: `zettel logs sites -since {{window_since}} -until {{window_until}} -level warn`
 - Performance: the `/zettel-metrics` skill, across every build the metrics store keeps: latencies, CPU and memory per runtime, and the tests' CPU (`zettel_test_cpu_seconds`) by landing.
-- Your notes on records that need judgement: `docs/LEAD-NOTES.md`.
+- Your notes on records that need judgement: `docs/operations/LEAD-NOTES.md`.
 - Your children open now, each with the sites it owns: {{open_children}}
 
 Answer the user with your proposal, in the format your metaprompt's "An on-demand run proposes, and the user approves" section sets: one top-level entry per production issue. Then end your turn.

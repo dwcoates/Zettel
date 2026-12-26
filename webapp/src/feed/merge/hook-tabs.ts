@@ -13,7 +13,7 @@
  *
  * THE LOG IS DRAWN AS ITS PATH, NOT A LINK: no zettel.v1.OpenInEditorRequest
  * target can open a file in the daemon's state root other than a test log by
- * its token. docs/protobuf-design/deploy-queue.md records the gap.
+ * its token. docs/design/protobuf-design/deploy-queue.md records the gap.
  */
 import { requireCase, unreachableArm } from "../../rpc/strict.js";
 import type {

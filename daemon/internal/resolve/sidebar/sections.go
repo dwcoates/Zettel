@@ -23,7 +23,7 @@ const MergedSectionLabel = "Recently Merged"
 
 // MergeQueueSpaceLabel is the merge queue space's header, named as the
 // one-shots space is (the approved mock,
-// docs/mocks/sidebar-overhaul/merge-queue-options.html).
+// docs/archive/mocks/sidebar-overhaul/merge-queue-options.html).
 const MergeQueueSpaceLabel = "Merge queue"
 
 // BacklogSectionLabel is the backlog's heading. The section

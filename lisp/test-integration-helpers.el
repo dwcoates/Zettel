@@ -715,7 +715,7 @@ mid-teardown may no longer resolve to a log identity."
 
 (defun zettel-workspace-itest--workspace-log-files ()
   "Return the workspace `emacs.log' sinks of every registered workspace.
-THE SINK FOLLOWS THE RECORD'S OWNER.  logging-contract.md routes a record
+THE SINK FOLLOWS THE RECORD'S OWNER.  docs/developer/logging-contract.md routes a record
 that owns a workspace into that workspace\='s own
 `<workspace>/.claude/emacs/emacs.log\=' -- writing it globally would be
 the routing invariant violation the contract forbids -- so a reader that
@@ -1432,7 +1432,7 @@ as the wire spells them — which is itself part of what the suite pins."
 
 ;;;; ---- Audit-2 additions (R-SUITE-2) ----
 ;;
-;; Helpers findings 43-46 of docs/overhaul/reports/elisp-suite-audit-2.md
+;; Helpers findings 43-46 of docs/archive/overhaul/reports/elisp-suite-audit-2.md
 ;; need.  Kept in their own section so they merge cleanly beside concurrent
 ;; edits to the sections above.
 

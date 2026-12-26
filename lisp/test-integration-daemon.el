@@ -502,7 +502,7 @@ start's own ensure, and once more from the interactive one."
 
 ;;;; ---- Audit-2 additions (R-SUITE-2) ----
 ;;
-;; Findings 39-42 of docs/overhaul/reports/elisp-suite-audit-2.md.  Kept in
+;; Findings 39-42 of docs/archive/overhaul/reports/elisp-suite-audit-2.md.  Kept in
 ;; their own section so they merge cleanly beside concurrent edits above.
 
 (declare-function zettel-workspace-frontend-daemon-restart "daemon")
@@ -583,7 +583,7 @@ directly — so the registration itself is unpinned everywhere else.  Here
 
 ;;;; ---- Audit-3 additions (R-SUITE-3) ----
 ;;
-;; Findings 12-17 of docs/overhaul/reports/elisp-suite-audit-3.md.  Kept in
+;; Findings 12-17 of docs/archive/overhaul/reports/elisp-suite-audit-3.md.  Kept in
 ;; their own section so they merge cleanly beside concurrent edits above.
 
 ;; audit-3 #12

@@ -10,7 +10,7 @@ import (
 )
 
 // THE LEADS THAT CHECK THEIR REPOSITORY (stage 4 of the spaces plan,
-// docs/PLAN-sidebar-spaces-and-leads.md, rulings B6, B15 and B16). A
+// docs/archive/PLAN-sidebar-spaces-and-leads.md, rulings B6, B15 and B16). A
 // repository's checks are run by two of its leads:
 //
 //   - the merge queue's lead checks each deploy and holds the queue until it

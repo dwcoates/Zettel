@@ -1,5 +1,5 @@
 // Package runtimemetrics is the daemon's always-on metrics surface
-// (docs/PLAN-runtime-metrics.md): the shared zettel/metrics listener, the
+// (docs/archive/PLAN-runtime-metrics.md): the shared zettel/metrics listener, the
 // daemon's registry, and the collectors only the daemon owns.
 //
 // Every collector here runs on the scrape's own goroutine, inside the

@@ -34,7 +34,7 @@
 //
 // What it cannot hold: the order in which the variables of different packages
 // are initialized; a type's package where something prints it (%T); the site key
-// of a log record, which is made from the function's package (logging-contract.md,
+// of a log record, which is made from the function's package (docs/developer/logging-contract.md,
 // "Log sites"); and two values of a struct type without a name compared through
 // interfaces.
 package main

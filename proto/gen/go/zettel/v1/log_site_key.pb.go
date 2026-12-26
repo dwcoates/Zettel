@@ -28,7 +28,7 @@ const (
 )
 
 // One log call in source: the first 12 hex of the sha256 of its runtime, the
-// function the call is written in, and its template (logging-contract.md
+// function the call is written in, and its template (docs/developer/logging-contract.md
 // "Log sites"). Every record one call writes carries the same key, whatever
 // values it renders, and a reworded template is a new site. A client never
 // derives a key from anything but its own call sites; a key it names back to

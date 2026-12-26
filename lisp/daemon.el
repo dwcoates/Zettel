@@ -235,7 +235,7 @@ the only channel."
   "Root of the daemon\='s always-on metrics surface, or nil for none.
 Passed as `--metrics-root\=': the daemon listens on an ephemeral loopback
 port and advertises it in `targets/daemon.json\=' under this root, which
-the metrics store reads (docs/PLAN-runtime-metrics.md).  A successor the
+the metrics store reads (docs/archive/PLAN-runtime-metrics.md).  A successor the
 daemon spawns inherits the flag.  Nil or empty passes no flag, and the
 daemon runs with its metrics surface off."
   :type '(choice (const :tag "Off" nil) directory)

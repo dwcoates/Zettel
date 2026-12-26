@@ -3,7 +3,7 @@
 // Nothing in the daemon writes a diagnostic through fmt, log, slog or an ad
 // hoc logger; every record goes through a Logger obtained here. The durable
 // sink is authoritative and synchronous, the terminal is a mirror and is not.
-// See daemon/AGENTS.md "Logging" and docs/overhaul/daemon.md.
+// See daemon/AGENTS.md "Logging" and docs/archive/overhaul/daemon.md.
 package dlog
 
 import (
@@ -32,7 +32,7 @@ type Context map[string]any
 // message, and the values stay fields. A literal brace is written {{ or }}.
 // Rewording a template gives its site a new key, detaching it from its
 // history, so change one only when it is really necessary. The rule's home
-// is logging-contract.md "Log sites".
+// is docs/developer/logging-contract.md "Log sites".
 //
 // A helper that logs a message its caller wrote takes a logsite.Message
 // (logsite.Msg("...") at the caller) and hands it to Log, so the record is
@@ -61,7 +61,7 @@ type Logger interface {
 	With(ctx Context) Logger
 	// Measuring returns a Logger whose records' context fields NAMES only
 	// measure. A record that says again what one written less than a minute
-	// ago said is counted, not written (logging-contract.md "Repeated
+	// ago said is counted, not written (docs/developer/logging-contract.md "Repeated
 	// records"); one that differs in nothing but these fields repeats it too,
 	// and the count says the least and greatest value each took. A field
 	// named here holds a number; any other value panics.
@@ -220,7 +220,7 @@ type ClientRecord struct {
 	// Message is the human-readable line, the client's template rendered.
 	Message string
 	// Site is the key of the client's log call, and Template the call's
-	// unrendered message (logging-contract.md "Log sites"); the client
+	// unrendered message (docs/developer/logging-contract.md "Log sites"); the client
 	// derives both, and the ClientLog rpc refuses a record without them.
 	Site, Template string
 	// Context is the record's structured context.

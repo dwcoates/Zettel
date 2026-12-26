@@ -13,7 +13,7 @@ function may build a JSONL record or invoke `zettel-workspace--do-log-to-file`,
 except `zettel-workspace--write-log-count`, which writes the count of a repeated record.
 
 An info record that says what one written to the same file less than a minute
-ago said is counted, not written (`log-repeats.el`, `../logging-contract.md`
+ago said is counted, not written (`log-repeats.el`, `../docs/developer/logging-contract.md`
 "Repeated records"). It is decided before the record is built, and a record is
 the same only when its site, identity and every named value are. So records
 meant to be paired or counted by a reader name what tells them apart, such as
@@ -34,7 +34,7 @@ targets are minted under, and the retired OS-temporary default is redirected
 to it on reload. Every file Emacs writes is deleted three days after its last write
 (`zettel-workspace-log-retention-seconds`) by the bounded retention sweep
 `zettel-workspace--sweep-expired-log-files`, once at first idle and then hourly
-(`logging-contract.md` "Retention").
+(`docs/developer/logging-contract.md` "Retention").
 
 Every record contains timestamp, runtime, PID, level, verbosity, operation,
 message, and structured context. Workspace records also contain
@@ -55,7 +55,7 @@ error, displays a warning, and aborts; it never reroutes the original record.
 A level other than `info` is a window: it holds only with an unexpired
 `ZETTEL_LOG_LEVEL_UNTIL` no more than five minutes away, and otherwise the
 load starts at `info` and says so at info (`zettel-workspace--log-level-window`,
-`../logging-contract.md`). `zettel-workspace-log-file-level` is the live Elisp knob
+`../docs/developer/logging-contract.md`). `zettel-workspace-log-file-level` is the live Elisp knob
 and is reset from the environment on reload; `zettel-workspace-set-log-file-level`
 and `zettel-workspace-toggle-verbose-to-disk` open the same five-minute window
 (`zettel-workspace--log-level-expires-at`), and `zettel-workspace--log-level-tick` ends it

@@ -31,7 +31,7 @@ standing instructions are `metaprompt.md`.
 
 ### Using a feature: keys, commands, what the user sees
 
-- `docs/USER-GUIDE.md` — every user control added since the guide began, with its limits.
+- `docs/user/USER-GUIDE.md` — every user control added since the guide began, with its limits.
 - `lisp/keybindings.el` — every key Zettel binds (`SPC o`, `SPC TAB`, `SPC j`, `M-1`..`M-0`, and the rest), with the command each runs.
 - The command's own docstring, found by searching `lisp/` for the command name.
 - `AGENTS.md` sections on status colors, the footer, the topbar, the tab bar and the feed define what each visible state means.
@@ -39,8 +39,8 @@ standing instructions are `metaprompt.md`.
 ### Workspaces: creating, one-shots, forks, children, merging
 
 - `lisp/verbs.el` — every workspace command (create, fork, one-shot, help, close, kill, merge).
-- `docs/DYNAMIC-WORKSPACE-CREATION.md` — the creation modes and their rulings.
-- `docs/ONE-SHOT-POLICY.md` and `prompts/README.md` — a repository's one-shot policy and the prompt files.
+- `docs/archive/DYNAMIC-WORKSPACE-CREATION.md` — the creation modes and their rulings.
+- `docs/decisions/ONE-SHOT-POLICY.md` and `prompts/README.md` — a repository's one-shot policy and the prompt files.
 - `.claude/skills/merge-queue/SKILL.md` at the repository root — how work lands on master.
 - `daemon/internal/workspace/` and `daemon/internal/merge/` — the daemon side.
 
@@ -58,14 +58,14 @@ standing instructions are `metaprompt.md`.
 - `proto/AGENTS.md` — the protobuf packages and which system owns each.
 - `agent-shim/AGENTS.md` — the shim, sidecar and store, and how they divide the work.
 - `webapp/AGENTS.md` — the webapp's layout, seams and DOM hooks.
-- `design-*.md` at the module root and `docs/protobuf-design/` — design records for specific features.
+- `design-*.md` at the module root and `docs/design/protobuf-design/` — design records for specific features.
 - `docs/investigations/` — dated investigations and plans.
 
 ### Changing it: building, testing, logging, deploying
 
 - `AGENTS.md` — test rules, the test runner (`bin/test-all.sh`, `bin/background.sh`), deploy and the merge queue.
 - `lisp/AGENTS.md`, `daemon/AGENTS.md`, `webapp/AGENTS.md`, `agent-shim/*/AGENTS.md`, `proto/AGENTS.md` — each system's build and test commands.
-- `logging-contract.md` and `docs/LOGGING.md` — the logging contract every system follows.
+- `docs/developer/logging-contract.md` and `docs/developer/LOGGING.md` — the logging contract every system follows.
 - `.claude/skills/manage-zettel-runtime/` — build, deploy, bounce, hot-reload.
 - `.claude/skills/debug-emacs-zettel/` — investigating a failure, reading logs.
 

@@ -11,7 +11,7 @@ A shim is the per-workspace process that runs the vendor session (about 350MB).
 Since the 2026-10-28 owner ruling, a shim runs only when something needs the
 session. Nothing about looking at a workspace needs it, because the daemon
 reads every conversation from the store's read-only face (`storereader`,
-`docs/protobuf-design/2026-10-27-store-read-history.md`). A workspace with no
+`docs/design/protobuf-design/2026-10-27-store-read-history.md`). A workspace with no
 shim still draws its whole conversation.
 
 ### What starts a shim
@@ -155,7 +155,7 @@ ends neither. The vendor child is held outside the shim by
 shims pass the child between them. The daemon's side is
 `daemon/internal/rollout/carrywork.go`, the shim's `engine/detach.ts`,
 `engine/carry.ts` and `sdk/held-child.ts`, and the contract
-`docs/protobuf-design/shim-detach-attach.md`.
+`docs/design/protobuf-design/shim-detach-attach.md`.
 
 1. The fresh shim is started beside the old one, with no session. The old one is
    asked to stand down unforced, and refuses because work is live.
@@ -206,7 +206,7 @@ The restart phases `detach`, `attach` and `carry` of `shim_restart` time it
 ## No UX waits on a shim
 
 - An editor's open answers once the conversation's newest page is read from the
-  store and the page drew (`opentabs`, `docs/protobuf-design/open-tabs.md`).
+  store and the page drew (`opentabs`, `docs/design/protobuf-design/open-tabs.md`).
 - A prompt sent while the shim is coming up is held, never refused. The held
   badge says why: "after loading" for any start, "after reconnect" for a dead
   shim's relaunch, "after reloading" for a stale-build replacement.
@@ -287,7 +287,7 @@ timer of its own. The details live in `daemon/internal/cachelapse`:
 ## Telemetry
 
 The cache and lifecycle series carry a `workspace` label
-(`docs/PLAN-runtime-metrics.md`): keep-alive lateness, cache lapses, cold-gate
+(`docs/archive/PLAN-runtime-metrics.md`): keep-alive lateness, cache lapses, cold-gate
 idle time, gate answers, shim starts by cause, and shim stand-downs by reason.
 A cold gate is counted once, when its shim judges it, never on a re-raise from
 the record.

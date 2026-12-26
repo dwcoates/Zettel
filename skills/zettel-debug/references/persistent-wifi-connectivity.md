@@ -35,7 +35,7 @@ changes.
 With the lid closed and the mode on, a saved network in range is given
 macOS's auto-join for 30 seconds before the hotspot is joined (source:
 `daemon/internal/persistentwifi/supersede.go`; design:
-`docs/protobuf-design/persistent-wifi.md` section 18). Zettel never joins
+`docs/design/protobuf-design/persistent-wifi.md` section 18). Zettel never joins
 a saved network itself: the saved passwords sit in the System keychain, which
 only airportd reads without an admin prompt, so a join asked with no password
 (CoreWLAN's `associate`, or `networksetup -setairportnetwork`) fails with
@@ -91,5 +91,5 @@ Zettel. Ordinary Wi-Fi binding in 1-2 seconds also points away from the Mac.
    toggle; they don't stop devices getting an address. Check usage and plan in
    the carrier's app, and whether the phone's own cellular data works.
 
-Log shape and routing: `../../logging-contract.md`. Companions:
+Log shape and routing: `../../docs/developer/logging-contract.md`. Companions:
 `references/structured-logs.md`, `references/health-and-readiness.md`.

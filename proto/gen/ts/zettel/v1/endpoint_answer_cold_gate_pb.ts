@@ -272,7 +272,7 @@ export type AnswerColdGateError = Message<"zettel.v1.AnswerColdGateError"> & {
      * Connect internal, which the webapp words as "the daemon could not be
      * reached" about a daemon that answered; the gate then stood on, unmoved,
      * and the user's click did nothing twice in one afternoon
-     * (docs/FOOTER-TOPOLOGY-AUDIT.md section 4). It is a REFUSAL, not a
+     * (docs/archive/FOOTER-TOPOLOGY-AUDIT.md section 4). It is a REFUSAL, not a
      * transport failure, so it is an arm.
      *
      * @generated from field: zettel.v1.AnswerColdGateReopenFailed reopen_failed = 8;

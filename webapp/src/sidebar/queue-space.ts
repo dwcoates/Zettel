@@ -1,6 +1,6 @@
 /**
  * queue-space — THE MERGE QUEUE AS A SPACE (stage 6 of
- * `docs/PLAN-sidebar-spaces-and-leads.md`, rulings A3, A5, A8 to A10, A15,
+ * `docs/archive/PLAN-sidebar-spaces-and-leads.md`, rulings A3, A5, A8 to A10, A15,
  * A16, A18): its members are drawn with the one standard row (`row.ts`) under
  * the merge queue lead's header (`space-header.ts`), in the order the daemon
  * sends. What the queue has that no other space has is drawn here, and

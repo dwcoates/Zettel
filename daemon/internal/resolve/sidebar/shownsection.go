@@ -10,8 +10,8 @@ import (
 	"zettel/daemon/internal/ids"
 )
 
-// THE ONE SECTION HEADING (docs/protobuf-design/2026-12-05-section-heading-menu.md;
-// A6, A14, B25 of docs/PLAN-sidebar-spaces-and-leads.md): Open, Recently
+// THE ONE SECTION HEADING (docs/design/protobuf-design/2026-12-05-section-heading-menu.md;
+// A6, A14, B25 of docs/archive/PLAN-sidebar-spaces-and-leads.md): Open, Recently
 // Merged and Backlog are mutually exclusive, the heading's menu picks the one
 // shown (viewstate.SidebarView.Shown), and the number keys number that section's
 // rows: Open's tabs, or the backlog's rows (backlogKeyNumbers), or the merged

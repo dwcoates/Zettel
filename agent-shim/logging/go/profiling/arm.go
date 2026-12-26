@@ -51,7 +51,7 @@ type Field struct {
 // Description is how every Go runtime records an event: its operation, which
 // the runtime prefixes with its own namespace when its logger asks for one,
 // its level, its message and its fields. The message is a log site's
-// template (logging-contract.md "Log sites"), made here once per kind, so
+// template (docs/developer/logging-contract.md "Log sites"), made here once per kind, so
 // every runtime forwards it to its logger and the record is keyed by
 // Describe; each placeholder it names is one of the fields.
 type Description struct {

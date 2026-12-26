@@ -4,8 +4,8 @@ The always-on metrics store: VictoriaMetrics, run by the platform's service
 manager (the `service-victoriametrics` entry of `metrics/requirements.json`,
 rendered per `services/AGENTS.md`), scraping the daemon, the
 store and the sidecar every 15 seconds and keeping 30 days. The plan is
-`docs/PLAN-runtime-metrics.md`; the calls made building it are
-`docs/METRICS-JUDGEMENT-CALLS.md`. How to query it, add a metric, and when to
+`docs/archive/PLAN-runtime-metrics.md`; the calls made building it are
+`docs/decisions/METRICS-JUDGEMENT-CALLS.md`. How to query it, add a metric, and when to
 offer one: the `zettel-metrics` skill (`skills/zettel-metrics/`).
 
 Its program is Homebrew's `victoria-metrics` on macOS and, on Linux, the

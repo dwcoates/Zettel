@@ -61,7 +61,7 @@ Harvest:
 Which log sites fired in a window, counted per site from the daemon's per-deploy
 tally rather than from these files (so past their retention too), is
 `zettel logs sites -since WHEN [-until WHEN] [-level LEVEL]`
-(logging-contract.md "Log sites").
+(docs/developer/logging-contract.md "Log sites").
 Every selected log includes its current file and rotation generations .1 through .5.
 Malformed JSONL is an error naming the file and line; it is never skipped.
 Absent or unreadable sinks and workspace sinks that are not symlinks are findings.

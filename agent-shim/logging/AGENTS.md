@@ -60,7 +60,7 @@ TypeScript from `agent-shim/claude/shim/test/profile-session.test.ts`, and
 elisp from `test-profiling.el`; `bin/profile-zettel.sh` is the collector.
 
 `proto/vocab/log-repeats.json` does the same for counting repeated records
-(`go/repeats`, `../../logging-contract.md` "Repeated records"): the window, what
+(`go/repeats`, `../../docs/developer/logging-contract.md` "Repeated records"): the window, what
 must match, a count record's fields, and cases a writer replays. Go asserts from
 `go/repeats/repeats_test.go` and elisp from `lisp/test-log-repeats.el`; the
 TypeScript writers do not fold yet and are held to it when they do. Only info
@@ -70,7 +70,7 @@ under the same lock its file rolls and closes under. It renders a record before
 handing it over, so a template that cannot render fails its own call.
 
 A roll of a log that fails leaves its writer in service (`go/roll.go`,
-`../../logging-contract.md` "Persistence layout"), and the `RotatingFile` keeps a `RollReport` of it. The
+`../../docs/developer/logging-contract.md` "Persistence layout"), and the `RotatingFile` keeps a `RollReport` of it. The
 owner takes the reports (`logging.TakeRollReports`) after every write, every
 `WriteHeld` and every `Expire`, once it holds no lock its own records need, and
 records each on that same goroutine. So an owner writes its file through ONE
@@ -86,7 +86,7 @@ producing a log nobody can interleave.
 The bar is that at least two runtimes must answer the question and their
 answers must be required to match. A helper only one runtime calls belongs in
 that runtime. A convention every runtime happens to follow but whose divergence
-is harmless belongs in `logging-contract.md` as prose, not here as code.
+is harmless belongs in `docs/developer/logging-contract.md` as prose, not here as code.
 
 New Go packages here are registered as the `logging` component in
 `testrun/roster`, `bin/report-logging-density.sh` and

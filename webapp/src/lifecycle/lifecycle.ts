@@ -22,7 +22,7 @@
  * page's webapp build the page then KEEPS EVERY STREAM where it stands: the
  * incumbent ends the page's stream once the successor accepts on the shared
  * address (the handover's promotion), and the page attaches once, there, and
- * resumes its feed (docs/protobuf-design/feed-resume.md). Re-homing at the
+ * resumes its feed (docs/design/protobuf-design/feed-resume.md). Re-homing at the
  * adoption instead moved every stream twice, and redrew the feed twice. On a
  * daemon serving another build it hands the move to the footer, whose activity
  * line says "workspace moved to <address>" (src/footer/moved.ts), and quiesces, because that daemon's frames carry fields this build has no

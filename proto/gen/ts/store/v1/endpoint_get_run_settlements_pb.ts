@@ -8,7 +8,7 @@
 // sidecar's memory, so a restarted sidecar — which resumes each file at its
 // committed cursor, PAST the terminator it already converted — re-tracked a
 // finished run from its quiet file and later concluded it LOST, superseding
-// the real terminal (2026-09-30, docs/protobuf-design/run-settlements.md). The
+// the real terminal (2026-09-30, docs/design/protobuf-design/run-settlements.md). The
 // settle is durable in exactly one place, the run's `detached_work` row, so
 // that is what answers.
 //

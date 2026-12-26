@@ -3,7 +3,7 @@
 // runtime, the normalized enclosing function and the template), so a
 // runtime's scan test can prove its sites sound: every template parses,
 // every placeholder is filled by the call's own context, no two calls share a
-// site, and no two sites share a key (logging-contract.md "Log sites").
+// site, and no two sites share a key (docs/developer/logging-contract.md "Log sites").
 //
 // It reads source only, with no type checking: a call is a log call when its
 // selector is one of the Spec's and its template argument is a constant

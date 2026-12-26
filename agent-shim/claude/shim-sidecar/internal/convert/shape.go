@@ -15,7 +15,7 @@ import (
 )
 
 // shape.go — THE SHAPE CATALOG OF EVERY LINE THIS SIDECAR DOES NOT STORE
-// (owner ruling 2026-09-13, docs/REALTEST-JUDGEMENT-CALLS.md "the
+// (owner ruling 2026-09-13, docs/decisions/REALTEST-JUDGEMENT-CALLS.md "the
 // unmodelled-line shape catalog").
 //
 // Residue is classified and withheld (neverpersist.go), which takes the bytes

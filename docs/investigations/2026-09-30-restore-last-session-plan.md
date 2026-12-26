@@ -11,7 +11,7 @@ deploys, no restarts of any running system: land nothing until the owner says.
   (daemon unit + integration, shim unit + integration + typecheck + lint,
   sidecar `-race`, webapp unit + integration + webkit + typecheck + lint, all
   ERT, proto/store/lock/logging/bin harnesses, and the e2e suite). See
-  `docs/REMEDIATION-CHANGELOG.md`'s 2026-09-30 lines for what each fix is.
+  `docs/operations/REMEDIATION-CHANGELOG.md`'s 2026-09-30 lines for what each fix is.
 - Branch `merge-queue/spawn-argv-from-config-landing` (no worktree) is fully
   covered: its fixes are on `master` or cherry-picked onto `seamless-restarts`.
   It may be deleted once `seamless-restarts` lands.
@@ -92,7 +92,7 @@ block. Blocking is NOT the design.
 - `daemon/AGENTS.md`: where bring-up resolution is described, state the new
   order: recorded transcript, else the directory's newest (guard waived after
   this daemon's own reap), else fresh with `conversation_abandoned`.
-- One line in `docs/REMEDIATION-CHANGELOG.md`.
+- One line in `docs/operations/REMEDIATION-CHANGELOG.md`.
 
 ## Gates before reporting
 

@@ -856,7 +856,7 @@ these runs through exactly these lines."
 
 ;;;; ---- Audit-2 additions (R-SUITE-2) ----
 ;;
-;; Findings 1-5 of docs/overhaul/reports/elisp-suite-audit-2.md.  Kept in
+;; Findings 1-5 of docs/archive/overhaul/reports/elisp-suite-audit-2.md.  Kept in
 ;; their own section so they merge cleanly beside concurrent edits to the
 ;; sections above.
 
@@ -1019,7 +1019,7 @@ has never decoded here."
 
 ;;;; ---- Audit-3 additions (R-SUITE-3) ----
 ;;
-;; Findings 4-11 of docs/overhaul/reports/elisp-suite-audit-3.md.  Kept in
+;; Findings 4-11 of docs/archive/overhaul/reports/elisp-suite-audit-3.md.  Kept in
 ;; their own section so they merge cleanly beside concurrent edits to the
 ;; sections above.
 

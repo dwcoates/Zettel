@@ -18,6 +18,13 @@ for working on it are in `AGENTS.md`, and each system's own directory has an
 - `testrun/`: the test runner. `e2e/`: the end-to-end suite.
 - `skills/`: the skills Zettel installs.
 - `bin/`: the installer (`bin/zettel-install`) and the scripts.
+- `docs/`: `user/` (the user guide), `developer/` (how each system works),
+  `design/`, `plans/` (unfinished), `decisions/`, `operations/`,
+  `investigations/`, `archive/`, `optimization/` and `todo.md`.
+
+Where a new file goes is "Where files go" in
+`skills/zettel-update-harness/SKILL.md`. A scan fails an unlisted entry in the
+root or directly in `docs/`.
 
 ## Testing
 

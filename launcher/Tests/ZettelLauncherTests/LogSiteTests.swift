@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 @testable import ZettelLauncher
 
-/// The launcher's log sites (logging-contract.md "Log sites"): the template
+/// The launcher's log sites (docs/developer/logging-contract.md "Log sites"): the template
 /// rendering, the site key and the static scan of every call in source.
 final class LogSiteTests: XCTestCase {
     // MARK: template rendering

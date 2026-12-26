@@ -13,7 +13,7 @@ import (
 )
 
 // openMetricsSurface opens and advertises the sidecar's ALWAYS-ON metrics
-// surface under root (docs/PLAN-runtime-metrics.md), every decision recorded
+// surface under root (docs/archive/PLAN-runtime-metrics.md), every decision recorded
 // as metrics (metrics.OpenService). A configured surface that cannot open is
 // a boot error.
 func openMetricsSurface(root string, logf *logging.Bound) (*metrics.Server, error) {

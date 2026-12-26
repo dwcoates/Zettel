@@ -4,7 +4,7 @@ package main
 //
 // The captured session is the only fixture that reaches every converting site
 // at once, so one ingest of it is judged against the whole logging contract
-// (logging-contract.md) rather than each rule against a line invented for it.
+// (docs/developer/logging-contract.md) rather than each rule against a line invented for it.
 
 import (
 	"slices"

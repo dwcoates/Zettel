@@ -556,7 +556,7 @@ environment. Every flag is optional.
    legacy daemon wrote, and a file with no `pid=<n>` line reads as pid-unknown.
    The pid lets Emacs retire an advertisement whose advertiser is dead without
    a dial — a predecessor that died without withdrawing is ABSENT, not a
-   transport fault. See `logging-contract.md` "Daemon address advertisement";
+   transport fault. See `docs/developer/logging-contract.md` "Daemon address advertisement";
    `joining.addr` stays a bare address;
 7. the state client — `wsm.Open`, or `wsm.OpenReadOnly` for a joining daemon,
    which owns no workspace and must not be a second writer. That handle is
@@ -949,7 +949,7 @@ so it steers no later return to Emacs.
   persistent-wifi service, `com.zettel.persistent-wifi` (`services/AGENTS.md`),
   a command of this module, so a daemon restart or deploy never stops the
   failover and a fault in the Wi-Fi code never takes the daemon down.
-  `docs/protobuf-design/persistent-wifi.md`, section 15, is the record.
+  `docs/design/protobuf-design/persistent-wifi.md`, section 15, is the record.
 - THE SERVICE KEEPS THE ISOLATION CONTRACT: `persistentwifi.v1` holds both
   directions in its own messages (`UpdatePersistentWifiMode*`, `PersistentWifi*`,
   respelled one to one) and imports no core proto package, so the Go closure of
@@ -995,7 +995,7 @@ so it steers no later return to Emacs.
   workflow runs (`internal/prwatch`) and Slack threads with the reaction
   initiator (`internal/slackwatch`) run in the Watcher service,
   `com.zettel.watcher` (`services/AGENTS.md`), a command of this module
-  that this binary does not link. `docs/protobuf-design/watcher.md` is the
+  that this binary does not link. `docs/design/protobuf-design/watcher.md` is the
   record.
 - THE DAEMON IS THE PASSTHROUGH. Each agent API verb the Watcher owns is
   validated and resolved here (a workspace's id and life, a `#<number>`, a
@@ -1026,7 +1026,7 @@ so it steers no later return to Emacs.
   root (the pty, its scrollback and its viewers) runs in the Login service,
   `com.zettel.login` (`services/AGENTS.md`), a command of this module, so a
   daemon restart or deploy never ends a login in progress and a change to the
-  daemon never rebuilds the service. `docs/protobuf-design/login.md` is the
+  daemon never rebuilds the service. `docs/design/protobuf-design/login.md` is the
   record.
 - THE DAEMON IS A PASSTHROUGH. `loginroute.Router` routes a workspace to its
   account root (the account resolver), and `internal/server/login.go`
@@ -1054,7 +1054,7 @@ so it steers no later return to Emacs.
   square's answer run in the chess board service, `com.zettel.chessboard`
   (`services/AGENTS.md`), a command of this module, so a daemon restart or
   deploy never rebuilds the widget or stops `cee-webapp`, and a fault in the
-  board code never takes the daemon down. `docs/protobuf-design/chessboard.md`
+  board code never takes the daemon down. `docs/design/protobuf-design/chessboard.md`
   is the record.
 - ITS CLOSURE IS ITS OWN. `go list -deps ./cmd/zettel-chessboard | grep proto/`
   names `chessboard/v1` and its Connect package and nothing else; its deploy stamp
@@ -1091,7 +1091,7 @@ so it steers no later return to Emacs.
   (`internal/webfootprint`), the storage sweep (`internal/storagesweep`) and the
   landed-worktree reaper (`internal/worktreereap`) run in the Resource Manager,
   `com.zettel.resources` (`services/AGENTS.md`), a command of this module.
-  `docs/protobuf-design/resource-manager.md` is the record.
+  `docs/design/protobuf-design/resource-manager.md` is the record.
 - ITS CLOSURE REACHES NO CORE PROTO: it reads the workspace and repository
   records through `internal/wsrecord` (a read-only connection of its own over
   named columns), never `internal/wsm`, and its own package is
@@ -1323,7 +1323,7 @@ mints nothing, and crons, tasks and workflows are never in the set.
 
 ### Detached-work liveness is the vendor process's LEVEL
 
-Owner ruling, 2026-10-07 (`docs/protobuf-design/2026-10-07-subagent-liveness.md`).
+Owner ruling, 2026-10-07 (`docs/design/protobuf-design/2026-10-07-subagent-liveness.md`).
 For a shim stamped `SESSION_CONTRACT_LIVE_WORK_LEVEL`
 (`conversation.v1.SessionStarted.contract`), WHICH SUBAGENTS AND MONITORS ARE
 LIVE is exactly what the shim's latest `conversation.v1.SessionUpdate.live_work`
@@ -1521,7 +1521,7 @@ The rule is structural:
 A successor daemon's adoption (handover, crash boot) is that process's first
 open of the workspace: its feed holds nothing, so it still replays the first
 page. Whether it should instead carry the incumbent's feed is an owner
-question, recorded in `docs/REMEDIATION-CHANGELOG.md` (`replay-first-page-only`).
+question, recorded in `docs/operations/REMEDIATION-CHANGELOG.md` (`replay-first-page-only`).
 
 ## The fleet holds every shim from its spawn
 
@@ -1584,7 +1584,7 @@ starting or gone, and none is started to show it
 
 ## A page carries the prompts of the turns it touches
 
-Design record: `../docs/protobuf-design/complete-pages.md`. A reader's load
+Design record: `../docs/design/protobuf-design/complete-pages.md`. A reader's load
 draws a page's `heads` (the prompt entries of the turns its entries are
 stamped with whose prompts sit below it) BEFORE its own entries
 (`resolve/feed/heads.go`), so no entry is withheld (`withholds`) and an
@@ -1622,7 +1622,7 @@ reader from ever being handed a row it will withhold:
   pushed every pre-cut row and the webapp then truncated ~1,850 of them
   (ship-gns, 2026-09-27).
 - **A fork's inherited past is its parent's book, read by page, in
-  `planeInherited`** (`resolve/feed/lineage.go`, docs/protobuf-design/
+  `planeInherited`** (`resolve/feed/lineage.go`, docs/design/protobuf-design/
   fork-lineage.md). The file plane never stores the records the vendor's
   fork copied (they carry `forkedFrom`), so the fork's own book holds only
   what the fork said. The fleet states the workspace's lineage at every
@@ -1768,7 +1768,7 @@ DELETED: nothing in the rebuilt daemon imports it.
 ## A merge runs in the workspace that asked for it, and nothing parks
 
 Owner rulings, 2026-09-30 (`internal/merge`; the contract is
-`../docs/protobuf-design/merge-landing.md`, landed change 1).
+`../docs/design/protobuf-design/merge-landing.md`, landed change 1).
 
 - **THE REQUESTER RUNS THE MERGE.** `Orchestrator.Enqueue` takes the requesting
   workspace and a `mergestate.MergeSource`: its own branch (`keep_open` or closed on
@@ -1815,7 +1815,7 @@ Owner rulings, 2026-09-30 (`internal/merge`; the contract is
   it (`cause`). `TestPublishHeadPinsALiveHeadAndSettlesAResolvedOne`
   (`internal/merge`) and `TestSettlingAPinnedRowPlacesItAfterTheNewestPlacedRow`
   (`internal/resolve/feed`) pin the invariant; design record
-  `docs/protobuf-design/merge-bubble-tail.md` (repository root).
+  `docs/design/protobuf-design/merge-bubble-tail.md` (repository root).
 - **A QUEUE'S REDRAW IS NOBODY'S STEP** (`redraw.go`). A queue change asks
   `redrawQueue`, which runs one redraw per repository at a time on its own
   goroutine and folds every request made meanwhile into one more, which reads
@@ -2612,7 +2612,7 @@ takes it at once (see "A restart is immediate, and a vendor start is retried").
 
 ## A restart is immediate, and a vendor start is retried
 
-Design record `docs/protobuf-design/vendor-start-resilience.md`.
+Design record `docs/design/protobuf-design/vendor-start-resilience.md`.
 
 - **THE SHIM LABELS, THE DAEMON LOOPS.** `Fleet.startSession`
   (`internal/workspace/vendorstart.go`) retries a StartSession refusal the shim
@@ -2723,7 +2723,7 @@ prompt was sent. Now:
 ## A prompt waits at the cold gate, and nothing that waits on a session is left unheld
 
 Owner rulings, 2026-10-10 (`internal/promptqueue/sessionhold.go`; design
-record `docs/protobuf-design/held-prompt-cold-gate.md`). The incident: a
+record `docs/design/protobuf-design/held-prompt-cold-gate.md`). The incident: a
 prompt held for doom's revival was released into a session the revival had
 parked at its cold gate. The release logged "the session is up and the vendor
 serves it", the delivery failed for want of a watcher, and the prompt stood
@@ -3064,7 +3064,7 @@ ruling.
 
 ## A prompt that moves to another turn records the move (`wsm` turn successions)
 
-Owner contract, 2026-11-10 (`docs/protobuf-design/workspace-gather.md`). A
+Owner contract, 2026-11-10 (`docs/design/protobuf-design/workspace-gather.md`). A
 workspace gather (`internal/gather`, `zettel workspace gather`) takes a
 target's answer from the turn its prompt went into, so every path that moves
 a prompt off the turn it was minted as writes a turn succession
@@ -3121,7 +3121,7 @@ profile splits by test.
 `internal/dlog` owns the daemon's logging function and exposes `Logger.Debug`,
 `Logger.Info`, `Logger.Warn`, and `Logger.Error`. Every logical branch records
 `operation = daemon.<package>.<verb>` plus structured context, per
-`../logging-contract.md`. `ZETTEL_LOG_LEVEL` selects the minimum persisted
+`../docs/developer/logging-contract.md`. `ZETTEL_LOG_LEVEL` selects the minimum persisted
 and terminal-mirrored level (`debug`, `info`, `warn`, or `error`) and defaults
 to `info`; any other value is a boot error. A level other than `info` is a
 window that holds only with an unexpired `ZETTEL_LOG_LEVEL_UNTIL` at most
@@ -3149,7 +3149,7 @@ gone, because the open's `MkdirAll` would resurrect the deleted worktree as a
 bare `.claude/emacs` tree; sinks already open keep writing to their targets.
 
 AN INFO RECORD THAT REPEATS ONE OF THE LAST MINUTE IS COUNTED, NOT WRITTEN
-(`dlog/folding.go`, `../logging-contract.md` "Repeated records"), in the
+(`dlog/folding.go`, `../docs/developer/logging-contract.md` "Repeated records"), in the
 run log and in every per-workspace log the daemon writes, the webapp's and the
 sidecar's included. `shim.log` is the shim's own and is never folded here. A
 call that means a field only as a measurement says so with
@@ -3221,7 +3221,7 @@ daemon records one workspace error and sends a `ShimRollRequest` to the
 freeness-aware `rollout.Controller`, which forces that process roll at the next
 turn boundary. Reaching either threshold is not sink poison, and neither is a
 roll that fails: the sink goes on with the file it holds and records
-`daemon.dlog.roll_failed` (`dlog/rollfailure.go`, `../logging-contract.md`
+`daemon.dlog.roll_failed` (`dlog/rollfailure.go`, `../docs/developer/logging-contract.md`
 "Persistence layout"). `surfaces.reopening` resolves a record's file, writes it and
 records the file's rolls, so every new way to write a record goes through it. A record the file refuses is poison, and so is a canonical
 link that no longer names the target.
@@ -3954,7 +3954,7 @@ workspace (2026-10-02).
 ## A held prompt folds into the one ahead in one transaction, judged afresh
 
 `FoldHeldPrompt` (owner request, 2026-09-30; `internal/promptqueue/fold.go`,
-`internal/holdfold`; design record `docs/protobuf-design/held-fold-above.md`).
+`internal/holdfold`; design record `docs/design/protobuf-design/held-fold-above.md`).
 
 - **ONE READING OF ELIGIBILITY.** `holdfold.Ahead` and `holdfold.Foldable` decide both the tray's `HeldPrompt.fold_above` and the verb's refusals: never on the first entry, never into or out of a session act (`holdfold.SessionAct`: a held model or permission-mode change, /compact, /clear), never while either entry is being edited. The running turn is never "ahead"; joining it is the classifier's `after_tool_call`.
 - **THE FOLD NAMES THE ENTRY THE CLIENT SAW.** The request echoes the tray's token; an entry that is no longer directly ahead answers `above_moved` naming the one that is. Every refusal is logged at INFO under `daemon.promptqueue.fold` and folds nothing.
@@ -3975,7 +3975,7 @@ Owner rulings, 2026-09-27 (`internal/sessioncommand`, `internal/promptqueue/acts
 
 Owner rulings, 2026-09-30 (`internal/promptqueue/acts.go`, `ahead.go`,
 `join.go`, `classify.go`; design record
-`docs/protobuf-design/footer-activity-tiers.md`, "Held-queue").
+`docs/design/protobuf-design/footer-activity-tiers.md`, "Held-queue").
 
 - **A SESSION ACT THAT MUST WAIT IS A DURABLE HELD ENTRY** (`promptstate.HeldAct`,
   layout 14): a model or permission-mode change submitted while anything is
@@ -4205,7 +4205,7 @@ cannot be missed, which is the same guarantee the header flush gives.
 Two daemons run side by side at a deploy's handover. A page's stream lives in
 whichever one accepted it, and a workspace is served by whichever one holds
 its serving row. Those are independent, so these rules hold
-(`docs/protobuf-design/page-attachment-handover.md`):
+(`docs/design/protobuf-design/page-attachment-handover.md`):
 
 - **A PAGE'S STREAM IS SERVED BY THE DAEMON THAT ACCEPTED IT.** `WatchPage` is
   never forwarded (`opensPage`), though a workspace page's document names its
@@ -4802,8 +4802,8 @@ to the Agent SDK and Claude Code this backend runs on), drawn as one overlay
 over the feed in every webview until one of them dismisses it. Contract:
 `frontend.v1.NewsDigestOverlay`, `zettel.v1.NewsDigestStanding`
 (`WatchDaemonResponse.news_digest`), `DismissNewsDigest`,
-`RefreshNewsDigest`; design records `docs/protobuf-design/news-digest.md` and
-`docs/protobuf-design/news-digest-service.md`.
+`RefreshNewsDigest`; design records `docs/design/protobuf-design/news-digest.md` and
+`docs/design/protobuf-design/news-digest-service.md`.
 
 - THE DAEMON DOES NOT MAKE THE DIGEST. The fetch, the condensing, the cadence
   and the standing digest run in the news digest service,
@@ -4940,7 +4940,7 @@ children, where nobody read them; they filled and are the inferred cause of
 the kernel's mbuf exhaustion (`mbuf alloc failed (err 12)`) that froze the
 owner's keyboard. The package, the proto fields (reserved 4 and 5 on
 `TopbarZettelSession`) and the wsm columns are gone; see
-`docs/protobuf-design/drop-vendor-traffic.md`. Do not reintroduce a kernel
+`docs/design/protobuf-design/drop-vendor-traffic.md`. Do not reintroduce a kernel
 network-statistics subscription, and see "Descriptors never leak into a
 child" below for the rule every raw descriptor follows.
 

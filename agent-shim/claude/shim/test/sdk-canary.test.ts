@@ -1,7 +1,7 @@
 /**
  * THE SDK UPGRADE CANARY.
  *
- * `docs/overhaul/shim.md` pins the Claude Agent SDK in the lockfile and
+ * `docs/archive/overhaul/shim.md` pins the Claude Agent SDK in the lockfile and
  * assigns this suite the job of failing LOUDLY the moment an upgrade removes
  * or reshapes anything the shim relies on. Until the project lead dispatches
  * the one-time real capture run (`scripts/capture/`), this suite and the

@@ -38,7 +38,7 @@ CREATE TABLE news_digest_sources (
 );
 `
 
-// newsDigestRedisplayDDL is the layout-20 addition (docs/protobuf-design/
+// newsDigestRedisplayDDL is the layout-20 addition (docs/design/protobuf-design/
 // startup-and-fault-domains.md, Addendum): the newest digest's overlay and the
 // instant it was minted, KEPT after a dismiss so a full Emacs restart can stand
 // the day's digest again, and the last Emacs process identity a WatchDaemon
@@ -56,7 +56,7 @@ CREATE TABLE editor_instance (
 );
 `
 
-// newsDigestHistoryDDL is the layout-22 addition (docs/protobuf-design/
+// newsDigestHistoryDDL is the layout-22 addition (docs/design/protobuf-design/
 // news-digest.md, Addendum "Since last week"): every item of every digest a
 // run made, kept with its run's end and its regression-risk mark, so each run
 // can recompute the week's risks. news_digest_items holds the encoded

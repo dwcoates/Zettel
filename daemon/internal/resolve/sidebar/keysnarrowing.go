@@ -10,8 +10,8 @@ import (
 	"zettel/daemon/internal/ids"
 )
 
-// THE NUMBER KEYS' NARROWING (docs/protobuf-design/2026-12-05-narrowed-keys.md;
-// B11, B12, B21, B24, B31 of docs/PLAN-sidebar-spaces-and-leads.md). A select
+// THE NUMBER KEYS' NARROWING (docs/design/protobuf-design/2026-12-05-narrowed-keys.md;
+// B11, B12, B21, B24, B31 of docs/archive/PLAN-sidebar-spaces-and-leads.md). A select
 // records the space the keys are narrowed to beside the selection
 // (viewstate.SidebarView.KeysNarrowedTo), decided by nextNarrowing; the roster
 // numbers only that space's members while the narrowing applies

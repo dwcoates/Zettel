@@ -1,5 +1,5 @@
 /**
- * The webapp's static scan of its log sites (logging-contract.md "Log
+ * The webapp's static scan of its log sites (docs/developer/logging-contract.md "Log
  * sites"): the shared scan (agent-shim/logging/ts/log-site-scan.ts) over the
  * webapp's call shape, `log.info(template, fields, values)` on a logger
  * `createLogger("scope")` built.

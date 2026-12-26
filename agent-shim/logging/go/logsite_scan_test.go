@@ -15,7 +15,7 @@ var logCalls = scan.Calls(3, 1, 2, "Debug", "Info", "Warn", "Error")
 // fails on each fault scan.Check finds: a template that does not parse, a
 // placeholder its call's own context literal does not hold, two calls of one
 // function writing one template, two sites sharing a key
-// (logging-contract.md "Log sites"). This module's helpers write under the
+// (docs/developer/logging-contract.md "Log sites"). This module's helpers write under the
 // runtime of the logger they are handed, so its sites are checked under every
 // runtime whose logger they are.
 func TestEveryLogSiteIsSound(t *testing.T) {

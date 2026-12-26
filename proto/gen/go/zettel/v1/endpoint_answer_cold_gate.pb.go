@@ -597,7 +597,7 @@ type AnswerColdGateError_ReopenFailed struct {
 	// Connect internal, which the webapp words as "the daemon could not be
 	// reached" about a daemon that answered; the gate then stood on, unmoved,
 	// and the user's click did nothing twice in one afternoon
-	// (docs/FOOTER-TOPOLOGY-AUDIT.md section 4). It is a REFUSAL, not a
+	// (docs/archive/FOOTER-TOPOLOGY-AUDIT.md section 4). It is a REFUSAL, not a
 	// transport failure, so it is an arm.
 	ReopenFailed *AnswerColdGateReopenFailed `protobuf:"bytes,8,opt,name=reopen_failed,json=reopenFailed,proto3,oneof"`
 }

@@ -201,7 +201,7 @@ the wire with its kind unset.
 What remains in `armlessSessionKinds` is armless BY DESIGN, not by debt: the
 reconciled bounce disposition, which is per-session accounting and never a
 standing condition a host view should draw. See
-`docs/overhaul/PROTO-CHANGES.md` for the arms and their tag numbers.
+`docs/archive/overhaul/PROTO-CHANGES.md` for the arms and their tag numbers.
 
 ## `ClientLogError.unknown_workspace` — LANDED (2026-09-12)
 
@@ -225,7 +225,7 @@ caller using a stale id, which is worth a louder line.
 (tag 4) are RETIRED, and both tags are reserved. There is no finish choice for
 a create to misplace: what happens on completion is the repository's own
 directive, appended to the commission by the daemon and carried out by the
-agent (owner ruling, `docs/REALTEST-JUDGEMENT-CALLS.md`).
+agent (owner ruling, `docs/decisions/REALTEST-JUDGEMENT-CALLS.md`).
 
 The `brief_missing` row for the one-shot finish hook went with it: the hook is
 gone, so that RPC no longer reads a brief at a turn's conclusion. A one-shot's

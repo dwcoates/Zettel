@@ -97,7 +97,7 @@ func (ws Workspace) LetsCacheLapse() bool {
 }
 
 // Runs reports whether the daemon runs the workspace's session (owner
-// principle, docs/protobuf-design/open-tabs.md: ONLY OPEN AND VISIBLE
+// principle, docs/design/protobuf-design/open-tabs.md: ONLY OPEN AND VISIBLE
 // WORKSPACES RUN). A workspace the user hid, or whose repository section or
 // subsection is collapsed, is started by nothing; a backlogged one already running is kept until
 // its cache lapses (cachelapse.Keeper).

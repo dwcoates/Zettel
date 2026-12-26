@@ -1,6 +1,6 @@
 import Foundation
 
-/// The daemon's advertisement in `<state>/daemon.addr` (logging-contract.md
+/// The daemon's advertisement in `<state>/daemon.addr` (docs/developer/logging-contract.md
 /// "Daemon address advertisement"): the `host:port` it serves on, and the
 /// pid of the daemon advertising it when the file names one.
 public struct DaemonAdvertisement: Equatable, Sendable {

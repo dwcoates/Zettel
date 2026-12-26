@@ -78,7 +78,7 @@ const ClientSourceWebhost = "webhost"
 const KeyWorkspaceDirHash = "workspace_dir_hash"
 
 // record is one JSONL line. The field order is the struct order, which is the
-// order logging-contract.md lists them; a reader diffing two records from two
+// order docs/developer/logging-contract.md lists them; a reader diffing two records from two
 // runtimes sees the same shape in the same order.
 type record struct {
 	Timestamp string `json:"timestamp"`
@@ -89,7 +89,7 @@ type record struct {
 	Message   string `json:"message"`
 	// Site is the key of the log call that wrote the record, and Template
 	// the call's unrendered message, which is the site's summary
-	// (logging-contract.md "Log sites").
+	// (docs/developer/logging-contract.md "Log sites").
 	Site     string  `json:"site"`
 	Template string  `json:"template,omitempty"`
 	Context  Context `json:"context"`

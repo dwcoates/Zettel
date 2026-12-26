@@ -6,10 +6,10 @@
 // others. Each service names its runtime once, at New.
 //
 // A record that says again what one written less than a minute ago said is
-// counted instead of written (package repeats, logging-contract.md "Repeated
+// counted instead of written (package repeats, docs/developer/logging-contract.md "Repeated
 // records"); warnings and errors never are.
 //
-// Every record names its SITE (logging-contract.md "Log sites"): the key of
+// Every record names its SITE (docs/developer/logging-contract.md "Log sites"): the key of
 // the log call that wrote it, logsite.Key over the runtime, the function the
 // call is written in and its template, and the template itself.
 package recordlog

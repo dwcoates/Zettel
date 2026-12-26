@@ -229,21 +229,21 @@ func TestSuiteEdgeReadsTheScriptsLines(t *testing.T) {
 	}
 }
 
-// docsOnlyMerge is a merge whose branch changes only documentation, so the
-// gate selects no suite.
-func docsOnlyMerge(t *testing.T) *harness {
+// emptySelectionMerge is a merge whose branch changes only the license, which
+// no suite reads, so the gate selects no suite.
+func emptySelectionMerge(t *testing.T) *harness {
 	t.Helper()
 	h := newHarness(t)
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"docs/a-plan.md"}
+	h.git.changed = []string{"LICENSE"}
 	enqueue(t, h)
 	return h
 }
 
 func TestAnEmptySelectionStartsNoRunner(t *testing.T) {
 	// Arrange.
-	h := docsOnlyMerge(t)
+	h := emptySelectionMerge(t)
 
 	// Act.
 	if err := h.admit(context.Background()); err != nil {
@@ -260,7 +260,7 @@ func TestAnEmptySelectionStartsNoRunner(t *testing.T) {
 
 func TestAnEmptySelectionLands(t *testing.T) {
 	// Arrange.
-	h := docsOnlyMerge(t)
+	h := emptySelectionMerge(t)
 
 	// Act.
 	if err := h.admit(context.Background()); err != nil {
@@ -275,7 +275,7 @@ func TestAnEmptySelectionLands(t *testing.T) {
 
 func TestAnEmptySelectionDrawsASettledTestsTabWithNoSuites(t *testing.T) {
 	// Arrange.
-	h := docsOnlyMerge(t)
+	h := emptySelectionMerge(t)
 
 	// Act.
 	if err := h.admit(context.Background()); err != nil {
@@ -292,7 +292,7 @@ func TestAnEmptySelectionDrawsASettledTestsTabWithNoSuites(t *testing.T) {
 
 func TestAnEmptySelectionsLogSaysNoSuiteWasSelected(t *testing.T) {
 	// Arrange.
-	h := docsOnlyMerge(t)
+	h := emptySelectionMerge(t)
 
 	// Act.
 	if err := h.admit(context.Background()); err != nil {
@@ -302,14 +302,14 @@ func TestAnEmptySelectionsLogSaysNoSuiteWasSelected(t *testing.T) {
 	// Assert.
 	lease := h.db.ledger[theWorkspace][0].Lease
 	body, err := os.ReadFile(h.o.testLog(lease, 1).path)
-	if err != nil || !strings.Contains(string(body), "no suite selected") || !strings.Contains(string(body), "docs/a-plan.md") {
+	if err != nil || !strings.Contains(string(body), "no suite selected") || !strings.Contains(string(body), "LICENSE") {
 		t.Fatalf("log = (%q, %v), want why no suite ran and the paths", body, err)
 	}
 }
 
 func TestAnEmptySelectionIsRecordedAtInfoNamingThePaths(t *testing.T) {
 	// Arrange.
-	h := docsOnlyMerge(t)
+	h := emptySelectionMerge(t)
 
 	// Act.
 	if err := h.admit(context.Background()); err != nil {
@@ -319,7 +319,7 @@ func TestAnEmptySelectionIsRecordedAtInfoNamingThePaths(t *testing.T) {
 	// Assert.
 	for _, rec := range h.logs.Records() {
 		if rec.Level == "info" && strings.Contains(rec.Message, "no suite is selected") {
-			if !strings.Contains(fmt.Sprint(rec.Context["paths"]), "docs/a-plan.md") {
+			if !strings.Contains(fmt.Sprint(rec.Context["paths"]), "LICENSE") {
 				t.Fatalf("record context = %v, want the paths named", rec.Context)
 			}
 			return
@@ -515,7 +515,7 @@ func TestAFailingGatesVerdictIsRecordedWithItsTotal(t *testing.T) {
 
 func TestAnEmptySelectionsVerdictIsRecordedWithItsTotal(t *testing.T) {
 	// Arrange.
-	h := docsOnlyMerge(t)
+	h := emptySelectionMerge(t)
 
 	// Act.
 	if err := h.admit(context.Background()); err != nil {
@@ -1492,7 +1492,7 @@ func TestACutGateListsItsUnstartedSuitesAsNotRun(t *testing.T) {
 func TestAnEmptySelectionStopsTheRecordedRun(t *testing.T) {
 	// Arrange: the change a resumed merge gates selects no suite any more.
 	h := newHarness(t)
-	r := phasedGateRun(t, h, []string{"docs/a-plan.md"})
+	r := phasedGateRun(t, h, []string{"LICENSE"})
 	round := r.openTestsRound(context.Background())
 	recorded := startedHeld(t, h)
 	r.prog.TestRun = recorded

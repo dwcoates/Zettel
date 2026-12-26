@@ -310,8 +310,8 @@ test_the_script_gates_before_its_only_merge() {
 mklanded() {
   mkrepo
   git -C "$REPO" tag 0.1.0 "$THIRD"
-  mkdir -p "$REPO/docs"
-  printf '# Remediation changelog\n' >"$REPO/docs/REMEDIATION-CHANGELOG.md"
+  mkdir -p "$REPO/docs/operations"
+  printf '# Remediation changelog\n' >"$REPO/docs/operations/REMEDIATION-CHANGELOG.md"
   (cd "$REPO" && git add -A && git commit -qm changelog)
   FOURTH="$(git -C "$REPO" rev-parse HEAD)"
   echo fixed >"$REPO/fixed"
@@ -321,7 +321,7 @@ mklanded() {
   git -C "$REPO" reset -q --keep "$FOURTH"
   git -C "$REPO" merge --no-ff -q -m "merge(master): fix" fix
   MERGED="$(git -C "$REPO" rev-parse HEAD)"
-  CHANGELOG="$REPO/docs/REMEDIATION-CHANGELOG.md"
+  CHANGELOG="$REPO/docs/operations/REMEDIATION-CHANGELOG.md"
   ENTRY="fix (landed in queue bypass mode): the fix"
   : >"$FAKE_GIT_LOG"
 }
@@ -381,7 +381,7 @@ test_a_completed_landing_leaves_a_standing_changelog_line() {
   mklanded
   land "$REPO" "the fix" fix
   land "$REPO" "the fix" fix
-  if [ "$RUN_RC" -eq 0 ] && [ "$(entries)" -eq 1 ] && grep_in "$RUN_OUT" -qF "the changelog line stands in docs/REMEDIATION-CHANGELOG.md" && main_clean; then
+  if [ "$RUN_RC" -eq 0 ] && [ "$(entries)" -eq 1 ] && grep_in "$RUN_OUT" -qF "the changelog line stands in docs/operations/REMEDIATION-CHANGELOG.md" && main_clean; then
     pass "$name"
   else
     fail "$name" "exit=$RUN_RC" "$RUN_OUT" "entries: $(entries)"
@@ -394,7 +394,7 @@ test_a_completed_landing_commits_the_line_a_cut_run_appended() {
   printf -- '- 2026-11-27 %s\n' "$ENTRY" >>"$CHANGELOG"
   land "$REPO" "the fix" fix
   if [ "$RUN_RC" -eq 0 ] && [ "$(entries)" -eq 1 ] && main_clean &&
-    grep_in "$RUN_OUT" -qF "committed the changelog line a cut landing appended to docs/REMEDIATION-CHANGELOG.md"; then
+    grep_in "$RUN_OUT" -qF "committed the changelog line a cut landing appended to docs/operations/REMEDIATION-CHANGELOG.md"; then
     pass "$name"
   else
     fail "$name" "exit=$RUN_RC" "$RUN_OUT" "entries: $(entries)" "status: $(git -C "$REPO" status --porcelain)"

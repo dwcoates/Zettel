@@ -15,7 +15,7 @@ import (
 	"zettel/daemon/integration/harness"
 )
 
-// FEED PAGING ON DEMAND (docs/protobuf-design/feed-paging-on-demand.md): a
+// FEED PAGING ON DEMAND (docs/design/protobuf-design/feed-paging-on-demand.md): a
 // page is the store's page, read daemon → shim → store when a reader asks for
 // it. The fake store pages in pagingStorePage entries, so a short book is
 // several pages.

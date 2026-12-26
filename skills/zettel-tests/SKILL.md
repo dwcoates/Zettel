@@ -476,7 +476,7 @@ section holds the rest.
 Every log call in every runtime passes its helper a literal template with
 named placeholders (`"timed out connecting to shim {shim} after {elapsed}"`
 with the values named), and every record carries the call's `site` key and
-`template`. The rule's one home is `logging-contract.md` "Log sites"; what a
+`template`. The rule's one home is `docs/developer/logging-contract.md` "Log sites"; what a
 test author needs from it:
 
 - A site's key is the first 12 hex of the sha256 of the runtime, the calling

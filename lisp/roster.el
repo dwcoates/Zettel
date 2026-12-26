@@ -624,7 +624,7 @@ past it, and guessing its place on the bar would draw a lie."
 
 (defun zettel-workspace-roster--open-row-untabbed-p (open)
   "Return non-nil when open row OPEN is a space's header whose lead takes no tab.
-A LEAD TAKES NO TAB (B36 of docs/PLAN-sidebar-spaces-and-leads.md;
+A LEAD TAKES NO TAB (B36 of docs/archive/PLAN-sidebar-spaces-and-leads.md;
 `frontend.v1.RosterOpenRowTabUntabbed'): the bar never draws it and it
 takes no number, but it is no folded tab either.  While the daemon draws it
 visible (it is the selection) the editor holds its page as it holds a

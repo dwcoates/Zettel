@@ -1057,7 +1057,7 @@ packages_facts() {
   fi
   if [ -f "$user" ]; then
     STATUS=needs-user
-    FIX="correct $user (docs/USER-GUIDE.md says its shape)"
+    FIX="correct $user (docs/user/USER-GUIDE.md says its shape)"
     if ! problems="$(package_problems "$user" "$(cat "$own")" 2>&1)" || [ -n "$problems" ]; then
       DETAIL="$user is not a list of packages: $(printf '%s' "$problems" | paste -sd';' -)"; return 1
     fi

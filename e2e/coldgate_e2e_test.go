@@ -5,14 +5,14 @@
 //
 // WHAT ACTUALLY PROVOKES THE GATE (established from the contract, not guessed):
 //
-//   - docs/overhaul/daemon.md, "Session lifecycle: spawn / attach / end,
+//   - docs/archive/overhaul/daemon.md, "Session lifecycle: spawn / attach / end,
 //     resume, the cold gate": "Cold gate: a cold context (cache lapsed, or
 //     model switching) is REFUSED with its cost named, never silently paid.
 //     The daemon reopens naming a remediation — pay | clear | compact{model,
 //     scope} — chosen by the user (AnswerColdGate) or daemon policy... The
 //     footer only says the session is parked; the feed's gate row is the
 //     answering surface."
-//   - docs/overhaul/shim.md, service.proto section: `SetSessionModel` is
+//   - docs/archive/overhaul/shim.md, service.proto section: `SetSessionModel` is
 //     "refused IMMEDIATELY with `SessionCold` when context exceeds the
 //     request's threshold". That is the OTHER cold site and is NOT the trigger
 //     used here: a topbar model pick deliberately bypasses the gate, so no

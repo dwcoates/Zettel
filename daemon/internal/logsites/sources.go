@@ -15,7 +15,7 @@ import (
 // A Dir is one directory whose log files the pass reads: every regular file
 // in it whose base Owned matches. The pass reads each sink's log, its
 // warnings file (`*.warn.log`, where its runtime writes every warn and error
-// record and its log none: logging-contract.md "Warnings files"), and the
+// record and its log none: docs/developer/logging-contract.md "Warnings files"), and the
 // rotated generations of both alike, never a file that is not JSONL (a
 // service's raw stdout and stderr).
 type Dir struct {
@@ -36,7 +36,7 @@ const warnings = `(\.warn)?`
 var centralLogFile = regexp.MustCompile(`^((daemon|thaw-guard)\.run|emacs\.central)` + warnings + `\.log` + generation + `$`)
 
 // isStateLogFile answers whether base is a JSONL log under the state root's
-// logs directory (logging-contract.md "Persistence layout"): a central one, or
+// logs directory (docs/developer/logging-contract.md "Persistence layout"): a central one, or
 // a workspace target of any runtime and any shape the daemon may remove
 // (dlog.ParseWorkspaceLogName), so no file goes without having been tallied. The
 // file a roll prepares holds no record, and is none.

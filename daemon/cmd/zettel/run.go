@@ -328,7 +328,7 @@ func run(ctx context.Context, opts options, h hooks) error {
 	}
 	// THE RESOURCE MANAGER (cmd/zettel-resources) measures every process
 	// Zettel runs, this daemon included, so the restart windows go to
-	// it from the first one, the boot's own (docs/protobuf-design/resource-manager.md).
+	// it from the first one, the boot's own (docs/design/protobuf-design/resource-manager.md).
 	resources := resourcesclient.New(resourcesclient.Dial(opts.resourcesSocket), log)
 	metricsSurface.SetWindows(resources)
 	var bootWindows restarttiming.Windows = metricsSurface

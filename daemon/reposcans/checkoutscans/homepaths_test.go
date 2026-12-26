@@ -27,7 +27,7 @@ var homePathKinds = []string{".go", ".ts", ".mjs", ".el", ".sh", ".swift", ".jso
 // contract they share, the contract's shell harness, and the user guide, which
 // tells a person where their own files go.
 var homePathOwners = regexp.MustCompile(`^(proto/vocab/home\.json|agent-shim/logging/(go/zettelhome/[a-z_]+\.go|ts/home\.ts)|` +
-	`bin/(test-)?lib-home\.sh|lisp/home\.el|launcher/Sources/ZettelLauncher/Home\.swift|docs/USER-GUIDE\.md)$`)
+	`bin/(test-)?lib-home\.sh|lisp/home\.el|launcher/Sources/ZettelLauncher/Home\.swift|docs/user/USER-GUIDE\.md)$`)
 
 // homePathExempt reports whether rel is never read: the rename's own tooling,
 // and the investigations and the changelog, which describe the old layout; and
@@ -116,7 +116,7 @@ func TestHomePathSites(t *testing.T) {
 		{name: "a file named as a resolver elsewhere", file: "x/bin/lib-home.sh", body: cache, want: []string{"x/bin/lib-home.sh:1"}},
 		{name: "the rename's tooling", file: "scripts/rename/a.mjs", body: cache},
 		{name: "an investigation", file: "docs/investigations/a.md", body: cache},
-		{name: "the changelog", file: "docs/REMEDIATION-CHANGELOG.md", body: cache},
+		{name: "the changelog", file: "docs/operations/REMEDIATION-CHANGELOG.md", body: cache},
 		{name: "built output", file: "webapp/dist/a.json", body: cache},
 		{name: "a dot-directory", file: "webapp/.x/a.json", body: cache},
 	}

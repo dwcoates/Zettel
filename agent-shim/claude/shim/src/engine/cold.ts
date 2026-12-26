@@ -466,7 +466,7 @@ export type ColdReason = "lapsed" | "model_switch";
  * THE COLD GATE HAS A FLOOR.
  *
  * Owner ruling, 2026-09-13, raised 2026-10-14 ("Owner ruling: the cold gate
- * has a floor" in `docs/REALTEST-JUDGEMENT-CALLS.md`): no cold gate unless the
+ * has a floor" in `docs/decisions/REALTEST-JUDGEMENT-CALLS.md`): no cold gate unless the
  * context a cold read would re-read is MORE than 150,000 tokens — at or under
  * it the session continues automatically. Above 150,000 the gate asks. The ruling covers
  * every lapse (hibernation revival, daemon restart, resume after the TTL) AND

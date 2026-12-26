@@ -1,5 +1,5 @@
 // Package procmetrics is the Resource Manager's PROCESS COLLECTOR
-// (docs/PLAN-runtime-metrics.md; docs/protobuf-design/resource-manager.md):
+// (docs/archive/PLAN-runtime-metrics.md; docs/design/protobuf-design/resource-manager.md):
 // CPU, memory, disk, energy, threads and descriptors for every process
 // Zettel runs, and the host's own CPU, memory, disk, open files and power, read from
 // the kernel at scrape time.

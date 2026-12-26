@@ -59,7 +59,7 @@ type Source struct {
 }
 
 // DefaultSources are the watched sources, in the order the overlay's source
-// rows draw them: docs/protobuf-design/news-digest.md "Watched sources"
+// rows draw them: docs/design/protobuf-design/news-digest.md "Watched sources"
 // (verified reachable 2026-10-02).
 var DefaultSources = []Source{
 	{Key: "agent-sdk-typescript-releases", Name: "Agent SDK (TypeScript) releases",

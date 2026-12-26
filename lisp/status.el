@@ -403,7 +403,7 @@ titles, retries and code keywords wear it too.")
 
 A softened silver: #c0c0c0 taken three small steps less intense (owner
 ruling, 2026-10-18, with the sidebar's selected row and gutter bar;
-design-selection-less-intense.html beside this module).  Previously
+docs/archive/design-selection-less-intense.html for this module).  Previously
 dormant — for a stretch, selection was an `:underline' alone and a tab's
 background carried only its connection COLOR (armed) or the panels-open
 EXTENT (any tab).  The owner overrode that: the SELECTED tab now paints

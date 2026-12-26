@@ -11,7 +11,7 @@ import (
 )
 
 // A MERGE STANDING ON ITS QUEUE IS A MEMBER OF THE MERGE QUEUE'S SPACE (stage
-// 6 of the spaces plan, docs/PLAN-sidebar-spaces-and-leads.md, rulings A12,
+// 6 of the spaces plan, docs/archive/PLAN-sidebar-spaces-and-leads.md, rulings A12,
 // B18 and B29): the merge queue lead's child, drawn in the queue and nowhere
 // else. Joining moves the workspace under the lead, quietly (the lead is not
 // told of it, B30), and keeps the parent it had and whether that parent was

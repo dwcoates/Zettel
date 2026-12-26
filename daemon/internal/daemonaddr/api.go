@@ -3,7 +3,7 @@
 //
 // The file is written atomically once the listener is bound and removed on
 // orderly exit; a joining successor writes it only once it owns every
-// workspace. See ARCHITECTURE.md "State root layout" and docs/overhaul/
+// workspace. See ARCHITECTURE.md "State root layout" and docs/archive/overhaul/
 // daemon.md "CROSS-SYSTEM PROCESS CONTRACTS".
 //
 // The daemon.addr payload is the bare "host:port" address on the first line

@@ -54,6 +54,55 @@ Places one harness change in its one home and lands it. Every instruction to age
   - Invoke `/zettel-merge-queue` and finish the workspace that wrote the change, placement back.
   - *NOTE*: the metaprompt is read back by its own suites, so a metaprompt edit runs those suites at the gate like any code change.
 
+## Where files go
+
+The rules for this repository's directory tree. A new file goes where the table
+says, and `daemon/reposcans/layout_test.go` fails a landing that adds an
+unlisted entry to the root or directly to `docs/`.
+
+| Directory (as it is today) | Holds |
+|---|---|
+| `daemon/`, `agent-shim/`, `webapp/`, `lisp/`, `emacs/`, `doom/`, `launcher/`, `metrics/`, `learn/`, `wifi-helper/`, `proto/`, `tree-sitter-tldr/` | one system each, with its tests |
+| `agent-shim/` | the shim, the store, the sidecar and the processes beside them, one directory each |
+| `e2e/`, `testdata/` | the end-to-end suite, and the test data several systems share |
+| `testrun/`, `testservice/` | the test runner and the test service |
+| `bin/`, `scripts/` | commands and the build, deploy, install, diagnose and lint scripts, each script's test beside it |
+| `prompts/`, the `metaprompt*.md` files | the daemon's briefs and the metaprompts |
+| `skills/` | every skill, one copy, linked for each vendor |
+| `hooks/`, `.githooks/` | the hooks Zettel installs, and this repository's own |
+| `images/` | images |
+| `services/` | `AGENTS.md` for the auxiliary services |
+| `docs/user/` | the user guide |
+| `docs/developer/` | how each system works today, the logging contract included |
+| `docs/design/` | design records: `protobuf-design/` and the `design-*.md` files |
+| `docs/plans/` | work not finished: plans and proposals |
+| `docs/decisions/` | the owner's rulings, judgment-call logs and policies |
+| `docs/operations/` | lead notes, the remediation changelog and `release/` |
+| `docs/investigations/` | dated records, named `YYYY-MM-DD-<subject>.md` |
+| `docs/archive/` | finished and superseded plans, audits, status files and mockups; archive, never delete |
+| `docs/optimization/` | the optimization program's records |
+| `docs/todo.md` | deficiencies whose fix cannot start yet |
+| the root | `README.md`, `LICENSE`, `AGENTS.md`, `CLAUDE.md`, `requirements.json`, `go.work`, `go.work.sum`, dotfiles, and the loose files a later move takes away |
+
+- A NEW SYSTEM GETS ITS OWN DIRECTORY, never a corner of another system's.
+- A plan moves from `docs/plans/` to `docs/archive/` once the code shows it built.
+- A new root or `docs/` entry is added to the scan's approved list only when
+  these rules give it that place.
+
+The agreed TARGET tree, which later landings move the code to and which DOES NOT
+EXIST YET. `docs/investigations/2026-12-26-directory-move-trace.md` says which
+moves need a version deployed first.
+
+| Target | Holds |
+|---|---|
+| `src/` | one directory per system: `daemon`, `shim/{claude,lock,vendor-holder}`, `sidecar/claude`, `store`, `webapp`, `emacs/{lisp,init,doom}`, `launcher`, `metrics`, `sockethold`, `proto`, `logging`, `tree-sitter-tldr` |
+| `src/services/` | the auxiliary services behind the daemon: `chessboard`, `login`, `news-digest`, `resources`, `watcher`, `wifi` (with `wifi/helper`), `learn` |
+| `tests/` | `e2e`, and `testdata` that belongs to no single system |
+| `tools/` | `build`, `deploy`, `install`, `diagnose`, `lint`, `test`, `lib` |
+| `bin/` | commands only: `zettel`, `zettel-install`, `zettel-runtime`, `zettel-emacs`, `zettel-emacs-refresh`, `logs.sh` |
+| `harness/` | `metaprompt/{base,lead,merge-queue,queue-bypass}.md` and `prompts/` |
+| `assets/` | images |
+
 ## Notes
 
 - CRITICAL: One instruction, one home. A second copy anywhere is a defect to remove, never a convenience to keep.

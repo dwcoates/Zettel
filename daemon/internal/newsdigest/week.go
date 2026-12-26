@@ -19,7 +19,7 @@ import (
 
 // "Since last week": the digest of the past week's digests, holding only the
 // items the condensing call marked as able to regress Zettel, each told
-// once (docs/protobuf-design/news-digest.md, Addendum).
+// once (docs/design/protobuf-design/news-digest.md, Addendum).
 const (
 	// WeekBrief is the prompts-directory brief the week's merge call is
 	// composed from.

@@ -670,7 +670,7 @@ func TestAShellsObservedTerminalSaysWorkEnded(t *testing.T) {
 //
 // A LOST terminal is "we stopped seeing it": it takes the shell out of the live
 // set, and the watch stands so the views learn the true ending that may still
-// replace it (docs/protobuf-design/run-settlements.md).
+// replace it (docs/design/protobuf-design/run-settlements.md).
 
 // lostShell is the sidecar's LOST terminal for a shell run.
 func lostShell() *conversationv1.AgentBash {

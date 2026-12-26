@@ -10,7 +10,7 @@ import (
 )
 
 // This file is the durable half of a BACKLOGGED WORKSPACE'S CACHE LAPSE
-// (conversation.v1.SessionCacheLapse, docs/protobuf-design/backlogged-cache-lapse.md):
+// (conversation.v1.SessionCacheLapse, docs/design/protobuf-design/backlogged-cache-lapse.md):
 // a backlogged workspace's keep-alives are held, so its prompt cache lapses on its
 // own clock, and the shim states when, and whether the cold gate will ask
 // after it. The daemon keeps the projection on the workspace's row so the

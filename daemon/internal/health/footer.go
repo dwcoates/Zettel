@@ -13,7 +13,7 @@ import (
 
 // THE FAULT PARTITION — where every recorded fault kind lands on the footer.
 //
-// The owner's ruling of 2026-09-13 (docs/REALTEST-JUDGEMENT-CALLS.md, "Owner
+// The owner's ruling of 2026-09-13 (docs/decisions/REALTEST-JUDGEMENT-CALLS.md, "Owner
 // rulings, evening batch"): EVERY daemon fault kind reaches the footer. Before
 // it, three of the nineteen did, by bespoke paths beside the fault rather than
 // derived from it; the other sixteen rode only the host stream Emacs

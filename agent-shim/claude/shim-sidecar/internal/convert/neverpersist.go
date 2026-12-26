@@ -7,7 +7,7 @@ import (
 )
 
 // neverpersist.go — RESIDUE IS NEVER PERSISTED (owner ruling 2026-09-13,
-// docs/STORE-VOLUME-PROPOSAL.md item 1).
+// docs/plans/STORE-VOLUME-PROPOSAL.md item 1).
 //
 // THE DISCOVERY MANDATE IS UNTOUCHED. Every line is still READ, framed and
 // CLASSIFIED by the same converter branch it always was, and every classifier

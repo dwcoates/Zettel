@@ -5,7 +5,7 @@ import (
 )
 
 // A PROMPT IS HELD FOR A COLD GATE IF AND ONLY IF THE GATE STANDS (owner
-// ruling, 2026-12-22; docs/protobuf-design/cold-gate-answer-holds.md). No
+// ruling, 2026-12-22; docs/design/protobuf-design/cold-gate-answer-holds.md). No
 // stored hold says "cold gate": a prompt at a parked session waits on the
 // session (promptstate.HoldReconnect), as any prompt whose session is not up does, and
 // is DRAWN at the gate exactly while the gate stands (publishTray). So a gate

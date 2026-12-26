@@ -2,7 +2,7 @@
 
 ;;; Commentary:
 
-;; Org notes stay EMACS-LOCAL (docs/overhaul/elisp.md, "Removals ruled
+;; Org notes stay EMACS-LOCAL (docs/archive/overhaul/elisp.md, "Removals ruled
 ;; 2026-08-29": tasks move to the wire, org NOTES files do not).  This file
 ;; is what survives of tasks.el: the notes file itself, keyed now by the
 ;; WORKSPACE it belongs to rather than by a task id, since the task model is

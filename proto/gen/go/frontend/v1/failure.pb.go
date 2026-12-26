@@ -14,7 +14,7 @@
 // Serving both meant `frontend/v1/feed.proto` had to IMPORT `zettel/v1` so
 // that FailureCardView could name a kind — a MODEL package importing a BOUNDARY
 // package, backwards under the ownership scheme in
-// DESIGN-protobuf-surfaces.md. The two jobs are now two vocabularies. What
+// docs/design/DESIGN-protobuf-surfaces.md. The two jobs are now two vocabularies. What
 // ANSWERS a call is an arm of that call's own `<Method>Error` in zettel.v1.
 // What HAPPENS ON ITS OWN — a session dying mid-turn, a rate limit, a shim
 // crash — is not an answer to anything, arrives on the push stream, and is

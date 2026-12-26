@@ -666,7 +666,7 @@ func linkAgedOut(link os.FileInfo, now time.Time) bool {
 
 // orphanSiblings answers the sibling unique targets an earlier daemon
 // instance minted for this same workspace sink before append-on-restart
-// (logging-contract.md) replaced per-restart minting. Every daemon-owned
+// (docs/developer/logging-contract.md) replaced per-restart minting. Every daemon-owned
 // workspace target is named "zettel-<workspaceID>-<runtime>-*.log"
 // (daemon/internal/dlog/sink.go createTarget); a workspace bounced across
 // several daemon instances before that fix can carry several such files
@@ -1096,7 +1096,7 @@ func parseRecord(raw []byte, sequence int64) (record, error) {
 }
 
 // A COUNT RECORD stands for records its writer did not write, because each said
-// what one already written said (logging-contract.md "Repeated records"). These
+// what one already written said (docs/developer/logging-contract.md "Repeated records"). These
 // name its context's fields; proto/vocab/log-repeats.json is the contract, and
 // this standalone file's tests hold it to that.
 const (
@@ -1807,7 +1807,7 @@ func fieldValue(rec record, name string) string {
 		return rec.Site
 	case "template":
 		// A record with a site and no template says its message is its
-		// template (logging-contract.md "Log sites").
+		// template (docs/developer/logging-contract.md "Log sites").
 		if rec.Template == "" && rec.Site != "" {
 			return rec.Message
 		}

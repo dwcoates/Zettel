@@ -15193,7 +15193,7 @@ export type FeedMergeTabHookScript = Message<"frontend.v1.FeedMergeTabHookScript
   /**
    * The log holding its standard output and error, drawn as its path: no
    * zettel.v1.OpenInEditorRequest target opens a hook log yet (see
-   * docs/protobuf-design/deploy-queue.md, "Open gaps").
+   * docs/design/protobuf-design/deploy-queue.md, "Open gaps").
    *
    * @generated from field: frontend.v1.FeedMergeHookScriptLog log = 4;
    */

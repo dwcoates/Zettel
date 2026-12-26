@@ -6,7 +6,7 @@
  * While each shim LISTENED on its own `session-<id>.sock`, uniqueness was free:
  * only one process can bind a path, so a second shim for the same session was
  * unreachable — bind(2) returned EADDRINUSE and it died. Now that shims dial
- * OUT to the daemon (design-shim-transport-inversion.md) nothing stops two
+ * OUT to the daemon (docs/design/design-shim-transport-inversion.md) nothing stops two
  * processes claiming one session, and two shims on one conversation means two
  * writers on one transcript.
  *

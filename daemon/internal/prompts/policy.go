@@ -8,7 +8,7 @@ import (
 
 // A REPOSITORY DEFINES ITS OWN ONE-SHOT AND MERGE POLICY, in files in its own
 // tree. Owner ruling, 2026-09-12
-// (docs/REALTEST-JUDGEMENT-CALLS.md, "one-shot policy is the repository's").
+// (docs/decisions/REALTEST-JUDGEMENT-CALLS.md, "one-shot policy is the repository's").
 //
 // The daemon's prompt corpus (the module's `prompts/`) is the policy of
 // EXACTLY ONE repository — the one the daemon's own checkout lives in — and is

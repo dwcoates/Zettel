@@ -20,7 +20,7 @@ import (
 // tab bar (each RosterOpenRow states its own tab), and the daemon's own tab
 // reading (Tabs) walks the very same tree, so none of them can disagree.
 //
-// EVERY SPACE IS ITS LEAD'S NODE (docs/PLAN-sidebar-spaces-and-leads.md, B3,
+// EVERY SPACE IS ITS LEAD'S NODE (docs/archive/PLAN-sidebar-spaces-and-leads.md, B3,
 // B18): the tree's roots are the repositories' leads, each drawn as its
 // repository's header, and a subsection, the one-shots space and the merge
 // queue's space are their leads' nodes beneath it, each drawn as its header,
@@ -423,7 +423,7 @@ func repositorySpace(placed repoArrangement, order blockOrder, log dlog.Logger, 
 		space.children = append(space.children, head)
 	}
 	// THE BUILT-IN SPACES STAND AT THE BOTTOM OF THEIR REPOSITORY
-	// (workspacestate.SpaceKind.BuiltIn; docs/PLAN-sidebar-spaces-and-leads.md section 4):
+	// (workspacestate.SpaceKind.BuiltIn; docs/archive/PLAN-sidebar-spaces-and-leads.md section 4):
 	// the one-shots space, drawn only while it holds a member (it stands only
 	// then, wsm's openSubsectionLeadW), and below it the merge queue's, drawn
 	// by openTree once its members are lifted into it, while it holds a row or is held.

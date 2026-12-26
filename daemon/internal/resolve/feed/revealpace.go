@@ -13,7 +13,7 @@ import (
 	"zettel/daemon/internal/revealpace"
 )
 
-// THE REVEAL PACE (docs/protobuf-design/learned-rate-reveal.md). The webapp
+// THE REVEAL PACE (docs/design/protobuf-design/learned-rate-reveal.md). The webapp
 // types an arriving bubble's text out at the speed it arrives, held between
 // the minimum and maximum chars/sec the daemon states on every live draw
 // (frontend.v1.FeedResponseRevealPace). The daemon learns those bounds from

@@ -2,7 +2,7 @@
  * A log call's SITE, as every TypeScript runtime derives it: the key that
  * names one log call across every record it writes and every commit that
  * keeps it, and the template that doubles as its summary
- * (logging-contract.md "Log sites"). `agent-shim/logging/go/logsite` is the
+ * (docs/developer/logging-contract.md "Log sites"). `agent-shim/logging/go/logsite` is the
  * same answer for Go, and both pin one key for one input.
  *
  * A SITE KEY is the first 12 hex characters of the sha256 of the record's

@@ -22,7 +22,7 @@
 // service that restarts with a standing digest serves it, and a late watcher
 // is handed it. A dismiss by any watcher publishes none to all of them.
 //
-// See docs/protobuf-design/news-digest.md, docs/protobuf-design/
+// See docs/design/protobuf-design/news-digest.md, docs/design/protobuf-design/
 // news-digest-service.md and daemon/AGENTS.md "The news digest".
 package newsdigest
 

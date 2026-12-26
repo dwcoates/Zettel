@@ -38,7 +38,7 @@ type WriteBatchRequest struct {
 	// classified a line as residue and then did not persist it contributes the
 	// line's SHAPE here instead, so the vendor's API stays discoverable from the
 	// store alone after the bytes stop being kept (owner ruling 2026-09-13,
-	// docs/REALTEST-JUDGEMENT-CALLS.md "the unmodelled-line shape catalog").
+	// docs/decisions/REALTEST-JUDGEMENT-CALLS.md "the unmodelled-line shape catalog").
 	//
 	// IT RIDES THE SAME TRANSACTION as the records and the cursor advance. A
 	// shape observed while reading bytes whose cursor advance commits here must

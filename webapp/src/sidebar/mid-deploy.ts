@@ -1,7 +1,7 @@
 /**
  * mid-deploy — THE OPEN SECTION WHILE THE DAEMON SERVING IS OF AN EARLIER
  * BUILD, an incumbent still serving mid-deploy (coordinator ruling,
- * 2026-12-05; `docs/protobuf-design/2026-12-05-space-on-the-wire.md`, entry 8,
+ * 2026-12-05; `docs/design/protobuf-design/2026-12-05-space-on-the-wire.md`, entry 8,
  * and `2026-12-05-section-heading-menu.md`).
  *
  * This build's daemon always sets `frontend.v1.WorkspaceRoster.section_menu`

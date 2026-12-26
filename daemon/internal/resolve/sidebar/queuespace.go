@@ -22,7 +22,7 @@ import (
 	"zettel/daemon/internal/mergestepword"
 )
 
-// THE MERGE QUEUE IS A SPACE (stage 6 of docs/PLAN-sidebar-spaces-and-leads.md,
+// THE MERGE QUEUE IS A SPACE (stage 6 of docs/archive/PLAN-sidebar-spaces-and-leads.md,
 // rulings A5, A8 to A10, A12, A15 to A18, B27, B29): its members are the
 // workspaces whose merges stand on it, drawn with the standard row under the
 // merge queue lead's header, each row carrying its standing

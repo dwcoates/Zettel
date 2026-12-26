@@ -42,7 +42,7 @@ const (
 )
 
 // The keep-live verb's step bounds, each just over twice its measured healthy
-// worst case (docs/protobuf-design/keep-live-workspace.md). The vendor's
+// worst case (docs/design/protobuf-design/keep-live-workspace.md). The vendor's
 // answer is bounded by AnswerBound, the scheduled beat's own.
 const (
 	// KeepLiveStartBound bounds a parked session's restore through its

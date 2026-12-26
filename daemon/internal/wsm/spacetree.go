@@ -1,7 +1,7 @@
 package wsm
 
 // THE SPACE TREE, READ AS THE SIDEBAR DRAWS IT (stage 1 of the spaces plan,
-// docs/PLAN-sidebar-spaces-and-leads.md). Every space is its lead's row
+// docs/archive/PLAN-sidebar-spaces-and-leads.md). Every space is its lead's row
 // (Workspace.Leads), and a workspace filed into a space is its lead's QUIET
 // child: its parent edge does not follow it (parentfollows.go). The roster
 // and every reader still draw the repository and subsection picture from it,

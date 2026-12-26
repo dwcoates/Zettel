@@ -15,7 +15,7 @@ import (
 )
 
 // LAYOUTS 221 AND 222 RETIRE THE ASYNC MERGE (owner request, 2026-11-26;
-// docs/protobuf-design/2026-11-26-children-replace-async-merges.md). A
+// docs/design/protobuf-design/2026-11-26-children-replace-async-merges.md). A
 // workspace lands work it already has as a one-shot child cut from that
 // work's branch, so nothing is merged in a hidden merge workspace any more.
 // The retirement is an additive step and a contract step, as every change that

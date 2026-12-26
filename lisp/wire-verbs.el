@@ -26,7 +26,7 @@
 ;; function: the delegation would be the identity, and two definitions of one
 ;; name are not possible.
 ;;
-;; WIRE SHAPE (binding, docs/overhaul/elisp-fanout.md §2).  Keys are
+;; WIRE SHAPE (binding, docs/archive/overhaul/elisp-fanout.md §2).  Keys are
 ;; protojson lowerCamel symbols.  Bools are `t' / `:false'.  int64 is emitted
 ;; as an integer (Go accepts numbers) and accepted from callers as an integer
 ;; or a decimal string.  A set EMPTY MESSAGE is `nil', which `json-serialize'

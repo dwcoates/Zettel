@@ -1,5 +1,5 @@
 // Package cachelapse keeps a BACKLOGGED workspace's prompt cache until it lapses
-// (owner request, 2026-10-13; docs/protobuf-design/backlogged-cache-lapse.md).
+// (owner request, 2026-10-13; docs/design/protobuf-design/backlogged-cache-lapse.md).
 //
 // A CLOSED WORKSPACE IS KEPT THE SAME WAY, after ONE LAST ROUND (owner
 // request, 2026-10-17). Closing leaves the session up, so its shim is asked

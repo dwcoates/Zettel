@@ -4,7 +4,7 @@
  * drawer (`roster.ts`) puts on a row that leads a space.
  *
  * A SPACE IS ITS LEAD'S ROW (owner rulings B3 and B14,
- * `docs/PLAN-sidebar-spaces-and-leads.md`). Its header draws the space's name,
+ * `docs/archive/PLAN-sidebar-spaces-and-leads.md`). Its header draws the space's name,
  * never the lead's own name, status mark or when-column, and its members
  * stand in the rows list under it. TWO LOOKS, chosen by the space's kind:
  *

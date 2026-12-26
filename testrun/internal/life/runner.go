@@ -233,7 +233,7 @@ func (r *Runner) Finish(code int, gone <-chan struct{}, release func() error) in
 	select {
 	case <-gone:
 		// THE CUT'S SPAN IS MEASURED: a gate cut that waits for the run's
-		// reap before its successor starts is bounded by it (org/todo.md,
+		// reap before its successor starts is bounded by it (docs/todo.md,
 		// the cancelled gate run's reap).
 		span := r.now().Sub(r.markCut())
 		r.log.Errorf("the run was cut (its sentinel is gone); it reaped its session %d and released its disk %.3fs after the cut", r.Own.Session, span.Seconds())

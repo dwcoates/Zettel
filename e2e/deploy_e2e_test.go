@@ -118,7 +118,7 @@ func dpSelect(t *testing.T, ctx context.Context, client zettelv1connect.ZettelCl
 // workspace in place through the shared address, which the incumbent forwards
 // to the successor, and attaches once at the successor
 // (webapp/src/lifecycle/lifecycle.ts `adoptInPlace`,
-// docs/protobuf-design/feed-resume.md). Its adopt is the rendezvous's web
+// docs/design/protobuf-design/feed-resume.md). Its adopt is the rendezvous's web
 // participant, so the host adopt succeeds only together with it.
 //
 // Seam: incumbent daemon -> successor daemon -> webapp, a running turn, its shim and a mounted page carried across a deploy

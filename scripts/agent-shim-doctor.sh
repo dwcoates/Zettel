@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # agent-shim-doctor.sh — read-only diagnostics for the agent-shim ecosystem
-# (see scripts/AGENTS.md; the store's contract is docs/overhaul/store.md).
+# (see scripts/AGENTS.md; the store's contract is docs/archive/overhaul/store.md).
 #
 # Reports connectivity + liveness across the shim ecosystem's UDS sockets,
 # launchd services, log files, and the store DB. Every check prints exactly

@@ -15,7 +15,7 @@ there, so showing a conversation never needs a shim up.
 The knowledge graph and chat have a glossary of their own, and every term in
 it is the one word for its concept in code, protos and docs alike: see
 `learn/AGENTS.md` "Glossary". The planning record is
-`docs/knowledge-graph/PLAN.md`.
+`docs/plans/knowledge-graph/PLAN.md`.
 
 On macOS the desktop notifications are posted by Zettel.app, a Swift app of
 this repository (`launcher/`), the launcher, not by the daemon or any Homebrew
@@ -1643,7 +1643,7 @@ EXECs the daemon.
   it re-opens `daemon.stdio.log` as a rotating file and duplicates it onto
   fds 1 and 2, whether the inherited descriptor is still that file or one a
   predecessor rolled away, so the file rotates at 64 MiB and ages out three days after
-  its last write like every other log (`logging-contract.md` "Retention").
+  its last write like every other log (`docs/developer/logging-contract.md` "Retention").
 
 STOPPING IT IS STILL DELIBERATE AND STILL EMACS'S TO DO. The stop verb is
 `UpdateShutdownSchedule{now}` over the link
@@ -1755,7 +1755,7 @@ which subsection a ROOT workspace sits in. A child sits wherever its root
 does, at every depth (owner ruling, 2026-10-14).
 
 THE ARRANGEMENT IS STORED AS THE SPACE TREE (`wsm/spaces.go`,
-`docs/PLAN-sidebar-spaces-and-leads.md`): every space is its lead's row. A
+`docs/archive/PLAN-sidebar-spaces-and-leads.md`): every space is its lead's row. A
 repository's lead is its main workspace; a subsection is the workspace that
 leads it (its id the subsection's, its name and fold the subsection's), a
 normal workspace written with the subsection and owing its worktree until
@@ -1825,7 +1825,7 @@ rule (step 2): every forced stop is an emergency last resort.
 
 ## The agent API is zettel's CLI, and the skills say when to use it
 
-Design record: `docs/protobuf-design/zettel-api.md`. Every operation an
+Design record: `docs/design/protobuf-design/zettel-api.md`. Every operation an
 agent performs on Zettel is one `zettel <noun> <verb>` command over
 the serving daemon's RPCs (`daemon/cmd/zettel/agentcli.go`). No agent
 operation writes a command file; that ingress is retired.
@@ -2020,7 +2020,7 @@ like an improvement still needs that conversation. Code:
 - **Runs go to completion past failures.** The runner keeps going after a suite
   fails, every selected suite reports, and the whole run is archived under
   `<state>/merge-logs/<lease>-tests-<round>.log`, kept three days after its
-  last write (`logging-contract.md` "Retention"). There is no flake re-run.
+  last write (`docs/developer/logging-contract.md` "Retention"). There is no flake re-run.
 - **A host that fails a run spends no fixing attempt.** A run whose runner
   cannot be built or started, and a failed run during which the host's file
   table was full (`testrun/internal/hostfiles`, probed for the run's length),
@@ -2080,10 +2080,11 @@ like an improvement still needs that conversation. Code:
   - the briefs (`prompts/`) run `daemon` and `e2e`: the daemon
     composes every merge and repair prompt from them and its suite pins their
     placeholders;
-  - documentation runs nothing: the module's `docs/` and `plans/`, and every
-    Markdown file at the module root, except the user guide
-    (`docs/USER-GUIDE.md`), whose Setup table `requirements-manifests-harness`
-    reads, and `metaprompt.md` and its two
+  - documentation runs `repo-scans` alone, whose layout scan holds the root's
+    and `docs/`'s entries to their approved list: the module's `docs/` and every
+    Markdown file at the module root. The exceptions are the user guide
+    (`docs/user/USER-GUIDE.md`), whose Setup table `requirements-manifests-harness`
+    also reads, and `metaprompt.md` and its two
     landing sections (`metaprompt-merge-queue.md`, `metaprompt-queue-bypass.md`),
     which the shim's own suite reads back and so run `shim`, `sidecar` and `e2e`;
   - outside the module, the paths a roster harness reads run exactly the
@@ -2428,7 +2429,7 @@ What carries the cleanup out today:
 
 ## A child is a workspace, drawn once, by the daemon, in the parent's feed, footer or menu
 
-Owner request, 2026-11-26 (`docs/protobuf-design/2026-11-26-children-replace-async-merges.md`).
+Owner request, 2026-11-26 (`docs/design/protobuf-design/2026-11-26-children-replace-async-merges.md`).
 A branch no workspace can land by finishing, or one the user asks to be landed
 so, is landed through a LANDING CHILD while its parent stays open: a
 one-shot child cut from the branch's tip (`workspace create ... -source-branch
@@ -2632,7 +2633,7 @@ the backlog is high); the sidecar re-reads its files from its cursor.
 
 ## Every landed remediation gets a changelog line
 
-`docs/REMEDIATION-CHANGELOG.md` carries one brief line per landed remediation,
+`docs/operations/REMEDIATION-CHANGELOG.md` carries one brief line per landed remediation,
 newest first. Append to it in the same commit or merge that lands the change.
 Owner instruction, 2026-09-12, standing.
 
@@ -2701,7 +2702,7 @@ one-shot creates REFUSED by the daemon (`CreateWorkspaceError`'s
 `one_shot_policy_missing`), which Emacs draws as a warning; Emacs never reads
 the filesystem to decide it.
 
-`docs/ONE-SHOT-POLICY.md` is the reference for a repository's authors.
+`docs/decisions/ONE-SHOT-POLICY.md` is the reference for a repository's authors.
 
 ## A repository joins the roster from any path inside it, with its main worktree
 
@@ -2772,7 +2773,7 @@ instant is the daemon's `frontend.v1.RosterRow.last_updated`: the latest of the
 workspace's lifecycle instants (created, turn start or close, closed or
 killed, backlogged, merged) and of its last status change, which the daemon keeps
 durable (`wsm` layout 54, `status_changed_at`). Emacs orders by it and never
-derives it. See `docs/protobuf-design/roster-last-updated.md`.
+derives it. See `docs/design/protobuf-design/roster-last-updated.md`.
 
 Once the input narrows the list, the CURRENT REPOSITORY'S MAIN WORKSPACE tops
 the matches (owner request, 2026-10-30; `zettel-workspace--switch-hoist-main`):
@@ -2875,7 +2876,7 @@ to review and hard to reverse, which is why it waits.
 ## User controls land with the user guide
 
 Any new or changed user control (a key, a button, a click, a command the
-user drives) lands in the same change as its entry in `docs/USER-GUIDE.md`.
+user drives) lands in the same change as its entry in `docs/user/USER-GUIDE.md`.
 That covers what the control does, its confirmation if any, and its limits.
 The guide is how the owner learns a control exists, and a control missing
 from it goes unused. Controls that predate the guide are not backfilled.
@@ -2888,7 +2889,7 @@ who wrote it, and no person's value is a default.
 - Organization-level values stay literal.
   - These are the `@chess.com` domain, GNS, the browser login flow, the `ChessCom` GitHub org, and the `~/.claude-chesscom` work config root.
   - Each holds only while its optional feature is on (`ZETTEL_CHESSCOM`, `ZETTEL_SLACK`), which `/zettel-install`'s "Optional features" defines.
-- Person-level values are configuration, documented in the Setup section of `docs/USER-GUIDE.md`.
+- Person-level values are configuration, documented in the Setup section of `docs/user/USER-GUIDE.md`.
   - These include account emails, Chrome profiles, the phone hotspot and branch prefixes.
   - A new per-user value lands with its row in that table, in the same change.
   - A missing or unmatched value fails loudly and points at that section. In the daemon, build the error with `usersetup.Errorf`.
@@ -3004,7 +3005,7 @@ plain Emacs, with only the packages Zettel uses.
   - `doom/app/zettel/packages.el` pins the same commits for a Doom user;
     `bin/test-requirements-manifests.sh` holds the two equal.
   - A person's own packages stand in `config/packages.json` under the home, in
-    the same shape (`docs/USER-GUIDE.md`, "Zettel Emacs").
+    the same shape (`docs/user/USER-GUIDE.md`, "Zettel Emacs").
 - `zettel-env.el` writes the login shell's environment to `env` in the state
   directory (`env_file`, and `bin/zettel-emacs-refresh`). It starts the shell
   with nothing but the user's name and home, so the file is the same whatever
@@ -3075,7 +3076,7 @@ manifest, and `bin/requirements.sh` is the one program that reads them.
 
 - A change that adds, drops or re-versions anything a machine must provide updates the manifest of the system that needs it, in the same change.
   - Examples are a program a script runs, a minimum version, an environment variable, a launchd service, a skill, or a hook.
-  - A person-level value also gets its row in the Setup section of `docs/USER-GUIDE.md` (see the section above).
+  - A person-level value also gets its row in the Setup section of `docs/user/USER-GUIDE.md` (see the section above).
 - `bin/test-requirements-manifests.sh` checks the real manifests against the contract, and `daemon/reposcans/checkoutscans` (`packages_test.go`) that every system manifest is included.
 
 ### A run that finds a manifest inadequate fixes it, generically
@@ -3364,18 +3365,18 @@ Use the level the existing operations in the same file already use.
 
 Follow the module's logging contract for shape and routing: one log function per
 codebase, the established operation naming, and per-workspace routing so the
-record reaches that workspace's sink. See `logging-contract.md` and
-`docs/LOGGING.md`.
+record reaches that workspace's sink. See `docs/developer/logging-contract.md` and
+`docs/developer/LOGGING.md`.
 
 ## Logs
 
 Every runtime writes its warn and error records only to a warnings file beside
 its log (`X.log`'s is `X.warn.log`, a workspace link `N.log`'s is `N.warn.log`),
-so `bin/logs.sh --level warn` opens those alone; logging-contract.md
+so `bin/logs.sh --level warn` opens those alone; docs/developer/logging-contract.md
 "Warnings files" holds the rule.
 
 Every record names the log call that wrote it (`site`, a stable key, and
-`template`, its unrendered message): `logging-contract.md` "Log sites" holds
+`template`, its unrendered message): `docs/developer/logging-contract.md` "Log sites" holds
 the rule. Which sites fired in a window, how often, and one record each, is
 answered from the daemon's per-deploy tallies rather than the logs, so it
 holds for windows whose files have aged out:
@@ -3410,7 +3411,7 @@ The level switch is a five-minute WINDOW for anything but `info`: a level
 other than `info` holds only with `ZETTEL_LOG_LEVEL_UNTIL`, the Unix second
 it ends at, no more than five minutes ahead; every runtime then reverts to
 `info` by itself and records the revert at info, and a runtime started with a
-leftover level and no live window comes up at `info` (`logging-contract.md`,
+leftover level and no live window comes up at `info` (`docs/developer/logging-contract.md`,
 `proto/vocab/log-level-window.json`). Turn debug on everywhere with
 `launchctl setenv ZETTEL_LOG_LEVEL debug` plus
 `launchctl setenv ZETTEL_LOG_LEVEL_UNTIL "$(( $(date +%s) + 300 ))"`, then
@@ -3890,7 +3891,7 @@ the three; never use them for the per-workspace
   without it.
 - **The editor's opens are NOT on this stream.** Emacs asks for its
   workspaces with `OpenTabs` (`lisp/open-tabs.el`,
-  `docs/protobuf-design/open-tabs.md`): every roster row is asked for with its
+  `docs/design/protobuf-design/open-tabs.md`): every roster row is asked for with its
   page loaded at once, each tab shows when the daemon answers it `opened`, and
   each step is one minibuffer line. A backlogged workspace is answered at once and
   runs nothing.
@@ -4133,7 +4134,7 @@ The rules that keep this true:
   (`SessionStarted.open_asks`), because no watch replays the ask's start; told
   only the turn in flight, it drew the turn as working. `waiting` keeps the
   cold gate and an interrupt landing. The record is
-  `docs/protobuf-design/gate-status.md`.
+  `docs/design/protobuf-design/gate-status.md`.
 - **One classifier decides a failure's color.** `ladder.ClassifyFailure` sorts
   every turn-ending agent failure into a vendor or account block, a failure the
   vendor ended or refused, the query dying, or an expected stop, and
@@ -4321,7 +4322,7 @@ Every figure is ONE agent's fresh input, never its subagents':
   it ended, its figure STANDS until the next prompt is submitted (the daemon's
   turn reset at `SetTurn`, the edge that raises `working · submitting`), and a
   relaunched daemon restates it from the main agent's opening history page
-  (owner ruling 2026-10-08, `docs/protobuf-design/footer-last-turn-tokens.md`);
+  (owner ruling 2026-10-08, `docs/design/protobuf-design/footer-last-turn-tokens.md`);
 - a response bubble's usage stamp (`frontend.v1.FeedResponseUsageStamp`),
   shown in the footer's activity cell while the bubble is hovered (restated
   in the row's hover stamp, `frontend.v1.FeedHoverStamp`), is
@@ -4402,7 +4403,7 @@ restart failing. It is
 for a stuck workspace (a turn that never ends, a vendor that failed to start, a
 stale shim, a page out of sync), not a routine action: a fresh shim or page may
 speak an API the older running daemon does not. The user-facing account is in
-`docs/USER-GUIDE.md`, "Restarting a stuck workspace".
+`docs/user/USER-GUIDE.md`, "Restarting a stuck workspace".
 
 **THE NON-ESCALATING KINDS LEAVE THE STATUS ALONE** and draw nothing in the
 footer: each stands in its record, the log, and the topbar's warning strip. The shim ANSWERED in every one of them: a shim that pushed a
@@ -4445,7 +4446,7 @@ production caller.
 ## Each footer status shows exactly one activity source
 
 The owner's rulings of 2026-12-22 (design record:
-`docs/protobuf-design/2026-12-22-footer-one-source-per-status.md`), which
+`docs/design/protobuf-design/2026-12-22-footer-one-source-per-status.md`), which
 replaced the salient, transient and enduring tiers. The strip's activity cell is
 always exactly ONE line, cut off with an ellipsis when it would overflow, and
 never empty. Its source is decided by the status, and each status's arm in
@@ -4780,7 +4781,7 @@ The sidecar persists NO residue — `vendor_specific` of any kind, `unknown`, an
 `unparsed` bytes are classified and withheld. That takes the bytes out of the
 store and, with them, the only evidence the vendor emits that line at all, so
 the SHAPE is catalogued in their place (owner ruling 2026-09-13,
-`docs/REALTEST-JUDGEMENT-CALLS.md`, "the unmodelled-line shape catalog").
+`docs/decisions/REALTEST-JUDGEMENT-CALLS.md`, "the unmodelled-line shape catalog").
 
 WHAT IT IS: one row per distinct recursive key structure, in the store's
 `residue_shapes` table — the hash, the canonical rendering, the residue kind,

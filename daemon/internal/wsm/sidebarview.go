@@ -10,7 +10,7 @@ import (
 	"zettel/daemon/internal/dlog"
 )
 
-// sidebarViewDDL is the layout-23 addition (docs/protobuf-design/
+// sidebarViewDDL is the layout-23 addition (docs/design/protobuf-design/
 // sidebar-folds-global.md): the sidebar's DURABLE view state, which the owner
 // ruled is no workspace's own (2026-10-06) — every workspace's page draws the
 // same sidebar. A repository's fold already lives on its row
@@ -79,7 +79,7 @@ ALTER TABLE sidebar_view ADD COLUMN open_folded INTEGER NOT NULL DEFAULT 0;
 // Like the other column-add steps it is an ALTER, applied after sidebar_view
 // on a fresh file and as its own step on a migrated one. IT IS ADDITIVE: the
 // previous build names no such column. THE SECTION IS RETIRED (the merge
-// queue is a space of the Open section, docs/protobuf-design/
+// queue is a space of the Open section, docs/design/protobuf-design/
 // 2026-12-05-merge-queue-space.md entry 7): no build reads or writes the
 // column, which a later contract step drops.
 const mergeQueueFoldedDDL = `
@@ -96,7 +96,7 @@ ALTER TABLE sidebar_view ADD COLUMN merge_queue_folded INTEGER NOT NULL DEFAULT 
 // on a fresh file and as its own step on a migrated one. IT IS ADDITIVE: the
 // previous build names no such column. merge_queue_lines, the retired Merge
 // Queue section's height, is read and written by nothing since entry 7 of
-// docs/protobuf-design/2026-12-05-merge-queue-space.md; a later contract
+// docs/design/protobuf-design/2026-12-05-merge-queue-space.md; a later contract
 // step drops it.
 const sectionHeightsDDL = `
 ALTER TABLE sidebar_view ADD COLUMN merge_queue_lines INTEGER;
@@ -151,7 +151,7 @@ ALTER TABLE sidebar_view ADD COLUMN viewed_folded INTEGER NOT NULL DEFAULT 0;
 `
 
 // keysNarrowedToDDL is the layout-253 addition: the space the number keys
-// are narrowed to (docs/protobuf-design/2026-12-05-narrowed-keys.md), named
+// are narrowed to (docs/design/protobuf-design/2026-12-05-narrowed-keys.md), named
 // by its lead's workspace id, written in each select's own transaction
 // (Select). NULL is no narrowing, which is how every build before it numbers
 // the keys. It names a workspace without a foreign key: the roster narrows by
@@ -165,7 +165,7 @@ ALTER TABLE sidebar_view ADD COLUMN keys_narrowed_to TEXT;
 
 // shownSectionDDL is the layout-254 addition: which of Open, Recently Merged
 // and Backlog the one section heading shows
-// (docs/protobuf-design/2026-12-05-section-heading-menu.md). 'open' is how
+// (docs/design/protobuf-design/2026-12-05-section-heading-menu.md). 'open' is how
 // every build before it draws the rail.
 //
 // IT IS ADDITIVE: the previous build names no such column.

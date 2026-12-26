@@ -1,7 +1,7 @@
 package workspacestate
 
 // A LEAD'S WORKTREE MAY BE OWED (stage 1 of the spaces plan,
-// docs/PLAN-sidebar-spaces-and-leads.md). A space's lead is written in the
+// docs/archive/PLAN-sidebar-spaces-and-leads.md). A space's lead is written in the
 // same transaction as its space, at its planned directory under
 // `<repository>-worktrees`, before the daemon has made that worktree through
 // its ordinary create machinery. Until it has, the row OWES its worktree

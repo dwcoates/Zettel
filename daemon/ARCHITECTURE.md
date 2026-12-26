@@ -3,8 +3,8 @@
 This is the daemon teamlead's binding package map and seam catalog for the
 rebuilt daemon. Every implementation agent reads it before touching code.
 The contract is `proto/src/` (its comments are the documentation); the
-architecture prescriptions are `docs/overhaul/daemon.md`; the standing
-conventions are `docs/overhaul/prompts/TEAMLEAD.md`. This document only
+architecture prescriptions are `docs/archive/overhaul/daemon.md`; the standing
+conventions are `docs/archive/overhaul/prompts/TEAMLEAD.md`. This document only
 fixes what those leave open: where code lives, what each package exports,
 and how the packages meet.
 
@@ -208,7 +208,7 @@ and drain controller never import each other; they meet at the contracts
 - `logs/zettel-<workspace-log-id>-<sink>-*.log` — the per-workspace durable
   sink TARGETS. The sinks themselves are symlinks at
   `<workspace>/.claude/emacs/{daemon,shim,webapp,sidecar}.log` per
-  `logging-contract.md`, pointing here. They are NOT in the OS temp dir: a
+  `docs/developer/logging-contract.md`, pointing here. They are NOT in the OS temp dir: a
   durable log a person is asked to read must not live where the system may
   sweep it, must not move with TMPDIR, and must not leave one orphan per run in
   a directory nothing owns.
@@ -607,7 +607,7 @@ for the turn instead. A landing on the daemon's own checkout tells the deploy
 ONCE (`Trigger.Landed(landed []Commit)`, which `deploy.Deployer` implements)
 only after release + terminal, and never waits on the build.
 
-SUBSCRIPTIONS (docs/protobuf-design/merge-queue-subscriptions.md). Every
+SUBSCRIPTIONS (docs/design/protobuf-design/merge-queue-subscriptions.md). Every
 write that changes a queue's LINE reports itself through a second DB wrapper
 (`queueEventsDB`): put in line, requeued after a
 restart, started, landed, failed, taken off (with its cause), reordered,
@@ -791,7 +791,7 @@ UpdateAgent.stop / StopBash; all_agents → fan-wide), `AnswerPermission`,
 - Workflow is kicked: workflow rpcs and arms are answered/ignored with a
   typed not-implemented refusal (transport-layer, intended arm
   `<Rpc>Error.not_implemented`); no watch is ever opened for a workflow.
-- LANDED at overhaul/integration 80a7a0322 (merged): see docs/overhaul/daemon.md
+- LANDED at overhaul/integration 80a7a0322 (merged): see docs/archive/overhaul/daemon.md
   "Kickoff increments and rulings". Additions beyond the list below:
   `RequestCommandSupport{workspace, command}` → `{WorkspaceRef}` composes the
   add-support brief from `prompts/add-support-slash-command.md` (loud on
@@ -864,7 +864,7 @@ number, type, function, operator, punctuation, variable, constant, attribute,
 tag, heading, link, emphasis, strong, added, removed, meta). `paint` asserts
 its emitted classes are in the vocabulary file.
 
-## Landing 3 (LANDED at overhaul/integration 87234e51c, merged at c0a4cf153 — see docs/overhaul/daemon.md "Landing 3 relay"; the error-arm batch is landing 4)
+## Landing 3 (LANDED at overhaul/integration 87234e51c, merged at c0a4cf153 — see docs/archive/overhaul/daemon.md "Landing 3 relay"; the error-arm batch is landing 4)
 
 Build against these shapes behind your OWN seam types now; swap to the
 generated arms when the landing merges (one place each):
@@ -1053,7 +1053,7 @@ Rulings already binding; code swaps to the generated arms when it lands:
   placeholder sets unchanged.
 - Recovery re-queues an in-flight merge at the FRONT of its repo queue
   rather than re-entering a tab: accepted as an override (recorded in
-  docs/overhaul/daemon.md). SUPERSEDED 2026-10-06 (owner): a merge always
+  docs/archive/overhaul/daemon.md). SUPERSEDED 2026-10-06 (owner): a merge always
   resumes at the step its durable progress record names, in the same bubble;
   see daemon/AGENTS.md "A MERGE ALWAYS RESUMES WHERE IT LEFT OFF".
 - Terminal ordering post-prompt → terminal → release → worktree removal →
@@ -1238,7 +1238,7 @@ twice.
 
 ## The editor opens workspaces with OpenTabs; only visible ones run
 
-Design record: `../docs/protobuf-design/open-tabs.md`. The implicit startup
+Design record: `../docs/design/protobuf-design/open-tabs.md`. The implicit startup
 run a new Emacs used to trigger on its WatchDaemon stream is gone; the editor
 asks for the workspaces it wants open with the `OpenTabs` server stream.
 
@@ -1343,6 +1343,6 @@ asks for the workspaces it wants open with the `OpenTabs` server stream.
   up (`lifecycleSink.SessionUp`), never by polling; every attempt re-reads
   the visibility, so one shown again meanwhile is dropped. Show and expand
   start nothing. A FOLD NEVER STANDS DOWN WHAT IT SPARES (owner ruling
-  2026-10-25, `docs/protobuf-design/open-tabs.md`): `foldTabs` hides every
+  2026-10-25, `docs/design/protobuf-design/open-tabs.md`): `foldTabs` hides every
   open member and skips a one-shot or a workspace with a merge pending
   (`wsm.Workspace.FoldSpare`), which every withheld attempt also re-reads.

@@ -890,7 +890,7 @@ avoid repeated `file-truename' calls.  Returns nil if WS is nil or no
 THIS IS NOT A `workspace_id'.  A record's `workspace_id' is the
 daemon-minted 16-hex identity every runtime shares
 (`zettel-workspace--ws-daemon-log-id'); the two never substitute for each other.
-See logging-contract.md (\"JSONL schema\")."
+See docs/developer/logging-contract.md (\"JSONL schema\")."
   (when ws
     (or (plist-get (gethash ws zettel-workspace--workspaces) :ws-dir-hash)
         (when-let ((dir (plist-get (gethash ws zettel-workspace--workspaces) :project-dir)))
@@ -3081,7 +3081,8 @@ checked (`zettel-workspace--log-check-identity'); only the JSON record, the
 formatted message and the display text are not built.
 
 A RECORD THAT REPEATS ONE OF THE LAST MINUTE IS COUNTED, NOT WRITTEN
-\(log-repeats.el, logging-contract.md \"Repeated records\").  Routing, its
+\(log-repeats.el, docs/developer/logging-contract.md \"Repeated records\").
+Routing, its
 error records and the identity checks run for it as for every call, and what
 it shows a person it shows each time; only its JSON record is not built, unless
 a live buffer shows it, and its file is not touched.  Returns non-nil for it,

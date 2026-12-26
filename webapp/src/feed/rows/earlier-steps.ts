@@ -3,7 +3,7 @@
  *
  * The daemon draws this row right under a turn's prompt when the page that
  * carried the prompt did not carry the steps between it and the page's own
- * rows (docs/protobuf-design/complete-pages.md). It is a LOADING STATE: a
+ * rows (docs/design/protobuf-design/complete-pages.md). It is a LOADING STATE: a
  * small spinner centered under the prompt, and nothing else: no band, no
  * border, no label (owner request, 2026-11-01; a grey "earlier steps" fold
  * the reader clicked stood here before).

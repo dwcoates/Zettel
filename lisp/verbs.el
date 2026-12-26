@@ -177,7 +177,7 @@
 ;;;; ---- Logging ----------------------------------------------------------
 ;;
 ;; A VERB LINE THAT IS ABOUT A WORKSPACE IS OWNED BY IT, and so is passed WS
-;; as the record's owner: logging-contract.md routes an owned record into
+;; as the record's owner: docs/developer/logging-contract.md routes an owned record into
 ;; that workspace's own `emacs.log', and failing to resolve a workspace for
 ;; an owned record is a routing invariant violation rather than permission
 ;; to write it globally.  The global sink is for the lines that genuinely
@@ -3510,7 +3510,7 @@ Nil while you have named none, and both keys then say so."
 
 (defconst zettel-workspace-verbs--explanation-engine-basename "explanation-engine"
   "The explanation-engine checkout\='s directory name under `MULTI_REPO_ROOT\='.
-The Setup section of `docs/USER-GUIDE.md\=' documents `MULTI_REPO_ROOT\=' as
+The Setup section of `docs/user/USER-GUIDE.md\=' documents `MULTI_REPO_ROOT\=' as
 the directory holding this checkout.")
 
 (defvar zettel-workspace-daemon-multi-repo-root)
@@ -3562,14 +3562,14 @@ that is missing configuration is told to the current workspace too."
     (zettel-workspace-verbs--report-unconfigured
      :chesscom-features "chesscom_features"
      "creating a workspace or a one-shot in the explanation-engine checkout (SPC TAB C-S-o)")
-    (user-error "zettel: the Chess.com features are off, so there is no explanation-engine checkout to work in; set ZETTEL_CHESSCOM=on (see the Setup section of docs/USER-GUIDE.md)"))
+    (user-error "zettel: the Chess.com features are off, so there is no explanation-engine checkout to work in; set ZETTEL_CHESSCOM=on (see the Setup section of docs/user/USER-GUIDE.md)"))
   (let ((root zettel-workspace-daemon-multi-repo-root))
     (unless root
       (zettel-workspace--error zettel-workspace-verbs--create-log-scope
                          "elisp.verbs.explanation-engine-repository-unresolved cause=multi-repo-root-unset")
       (zettel-workspace-verbs--report-multi-repo-root-unset
        "creating a workspace or a one-shot in the explanation-engine checkout (SPC TAB C-S-o)")
-      (user-error "zettel: MULTI_REPO_ROOT is unset, so the explanation-engine checkout has no known directory; see the Setup section of docs/USER-GUIDE.md"))
+      (user-error "zettel: MULTI_REPO_ROOT is unset, so the explanation-engine checkout has no known directory; see the Setup section of docs/user/USER-GUIDE.md"))
     (let ((main (zettel-workspace--path-canonical
                  (expand-file-name zettel-workspace-verbs--explanation-engine-basename root))))
       (or (zettel-workspace-verbs--roster-repository-at main)
