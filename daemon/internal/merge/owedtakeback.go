@@ -226,6 +226,10 @@ func (o *orchestrator) carryOutLeftAbandonment(ctx context.Context, ws ids.Works
 // THE RUN'S END NEVER WAITS FOR THE MOVE LOCK the caller holds: releasing a run
 // (releaseInProcess) takes only the orchestrator's own lock and gives its slot
 // back.
+//
+// NOR DOES THE DAEMON'S EXIT WAIT LONGER FOR IT: the drain waits for the same
+// run in its own right, so what ends this wait ends the drain's, and the
+// drain's one bound, the shorter, covers both.
 func (o *orchestrator) awaitSuspendedRun(ctx context.Context, op string, ws ids.WorkspaceID) error {
 	o.mu.Lock()
 	r, running := o.runsByWorkspace[ws]
