@@ -331,8 +331,7 @@ func TestLeavingALineWhoseTicketIsGoneSaysSo(t *testing.T) {
 	err := line.leave()
 
 	// Assert
-	var left *LeaveError
-	if !errors.As(err, &left) || !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("leave = %v; want a LeaveError naming the missing ticket", err)
+	if !errors.Is(err, os.ErrNotExist) || !strings.HasPrefix(err.Error(), "leave the line: ") {
+		t.Fatalf("leave = %v; want the line it could not leave and the missing ticket", err)
 	}
 }

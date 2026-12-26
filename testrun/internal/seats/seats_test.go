@@ -652,16 +652,21 @@ func TestAwaitExclusiveHandsTheRoleToTheNextWaiter(t *testing.T) {
 	// Act
 	next := p.AwaitExclusive("governor")
 
-	// Assert: the second waits until the first lets the role go.
-	select {
-	case l := <-next:
-		t.Fatalf("a second holder took the role while the first held it: %+v", l)
-	default:
+	// Assert: each holder shares the role with nobody, and the second has it
+	// once the first lets it go.
+	shared := func(holder string) {
+		t.Helper()
+		if f, err := p.lock(filepath.Join(p.Dir, "core.governor"), syscall.LOCK_SH|syscall.LOCK_NB); !errors.Is(err, syscall.EWOULDBLOCK) {
+			t.Fatalf("a share of the role the %s holder has = %v, %v; want it refused", holder, f, err)
+		}
 	}
+	shared("first")
 	if err := first.Close(); err != nil {
 		t.Fatal(err)
 	}
-	locked(t, next).Close()
+	second := locked(t, next)
+	shared("second")
+	second.Close()
 }
 
 func TestAWaitAnswersThatItsFileCannotBeMade(t *testing.T) {
@@ -695,6 +700,8 @@ func TestAWaitAnswersThatItsFileCannotBeMade(t *testing.T) {
 // What a wait leaves behind once it is given up must not touch the directory,
 // so each has made its file by the time it waits.
 func TestEveryWaitMakesItsFileBeforeItWaits(t *testing.T) {
+	closed := make(chan struct{})
+	close(closed)
 	tests := []struct {
 		name string
 		path func(p Pool) string
@@ -702,7 +709,8 @@ func TestEveryWaitMakesItsFileBeforeItWaits(t *testing.T) {
 	}{
 		{name: "for the turnstile", path: Pool.turnstilePath, wait: func(p Pool) { DropOnArrival(p.AwaitTurnstile()) }},
 		{name: "for a role", path: func(p Pool) string { return filepath.Join(p.Dir, "core.governor") }, wait: func(p Pool) { DropOnArrival(p.AwaitExclusive("governor")) }},
-		{name: "for a lane", path: func(p Pool) string { return p.lanePath(1) }, wait: func(p Pool) { DropOnArrival(p.await(p.lanePath(1), syscall.LOCK_EX)) }},
+		{name: "for a lane", path: func(p Pool) string { return p.lanePath(1) }, wait: func(p Pool) { p.awaitLaneEmpty(closed, 1) }},
+		{name: "for a watched seat", path: func(p Pool) string { return p.watchPath(0) }, wait: func(p Pool) { newWatcher(p).untilLetGo(closed, []int{0}, nil) }},
 		{name: "for a seat", path: func(p Pool) string { return p.Path(0) }, wait: func(p Pool) { processWaits.leave(p, processWaits.join(p)) }},
 	}
 	for _, tc := range tests {
@@ -722,17 +730,16 @@ func TestEveryWaitMakesItsFileBeforeItWaits(t *testing.T) {
 }
 
 func TestDropOnArrivalLetsTheLockGo(t *testing.T) {
-	// Arrange: the role is held elsewhere, so the wait for it is abandoned.
+	// Arrange: a role won by a wait nobody waits on any more.
 	p := Pool{Dir: t.TempDir(), Prefix: "core", N: 1, What: "test"}
-	holder := locked(t, p.AwaitExclusive("governor"))
-	DropOnArrival(p.AwaitExclusive("governor"))
+	won := locked(t, p.AwaitExclusive("governor"))
+	abandoned := make(chan Locked)
+	DropOnArrival(abandoned)
 
 	// Act
-	if err := holder.Close(); err != nil {
-		t.Fatal(err)
-	}
+	abandoned <- Locked{File: won}
 
-	// Assert: the abandoned wait got the role and let it go, so it is free.
+	// Assert: only its release lets the next waiter have the role.
 	locked(t, p.AwaitExclusive("governor")).Close()
 }
 
@@ -887,6 +894,34 @@ func TestOnlyCutTellsACutFromAFailureBesideIt(t *testing.T) {
 			// Act and assert
 			if got := OnlyCut(tc.err); got != tc.want {
 				t.Fatalf("OnlyCut(%v) = %v, want %v", tc.err, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestBesideCutIsWhatElseAnErrorSays(t *testing.T) {
+	cut := Pool{What: "test"}.cutShort()
+	refused, wrapped := errors.New("refused"), fmt.Errorf("hold: %w", errors.Join(cut, errors.New("refused")))
+	tests := []struct {
+		name string
+		err  error
+		want string
+	}{
+		{name: "no error", err: nil},
+		{name: "the cut", err: cut},
+		{name: "a failure alone", err: refused, want: "refused"},
+		{name: "a failure joined to the cut", err: errors.Join(cut, refused), want: "refused"},
+		{name: "a failure joined deeper", err: errors.Join(errors.Join(cut, refused), errors.New("leave")), want: "refused\nleave"},
+		{name: "a wrap that says both keeps both", err: wrapped, want: wrapped.Error()},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Act
+			got := BesideCut(tc.err)
+
+			// Assert
+			if (got == nil) != (tc.want == "") || got != nil && got.Error() != tc.want {
+				t.Fatalf("BesideCut(%v) = %v, want %q", tc.err, got, tc.want)
 			}
 		})
 	}

@@ -263,8 +263,15 @@ func (p Pool) Admit(a Admission) (*Seat, error) {
 
 // admitNext takes a seat for the one taker of its rank that may ask.
 func (p Pool) admitNext(a Admission) (*Seat, error) {
-	w := &watcher{p: p, watching: map[int]bool{}, woke: make(chan woken, p.N)}
+	w := newWatcher(p)
 	for {
+		// Asked before the seats are, each time: a wait the kernel granted as
+		// the run was cut seats nobody either.
+		select {
+		case <-a.Cut:
+			return nil, w.cutShort()
+		default:
+		}
 		seat, wait, above, err := p.tryAdmit(a)
 		if err != nil {
 			return nil, err
@@ -463,6 +470,10 @@ type watcher struct {
 	woke     chan woken
 }
 
+func newWatcher(p Pool) *watcher {
+	return &watcher{p: p, watching: map[int]bool{}, woke: make(chan woken, p.N)}
+}
+
 // untilLetGo returns once any of the seats held is let go (or its holder
 // dies), or recheck fires (a nil recheck never does), or with ErrCut once cut
 // closes. A seat already watched from an earlier wait keeps its one goroutine.
@@ -488,11 +499,31 @@ func (w *watcher) untilLetGo(cut <-chan struct{}, held []int, recheck <-chan tim
 	case got := <-w.woke:
 		delete(w.watching, got.i)
 		if got.err != nil {
-			return fmt.Errorf("watch the %s seat %d: %w", w.p.What, got.i, got.err)
+			return w.failed(got)
 		}
 	case <-recheck:
 	case <-cut:
-		return w.p.cutShort()
+		return w.cutShort()
 	}
 	return nil
+}
+
+// cutShort is ErrCut, joined with every watch that had failed by the cut.
+func (w *watcher) cutShort() error {
+	err := w.p.cutShort()
+	for {
+		select {
+		case got := <-w.woke:
+			if got.err != nil {
+				err = errors.Join(err, w.failed(got))
+			}
+		default:
+			return err
+		}
+	}
+}
+
+// failed names the seat whose watch failed.
+func (w *watcher) failed(got woken) error {
+	return fmt.Errorf("watch the %s seat %d: %w", w.p.What, got.i, got.err)
 }

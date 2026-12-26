@@ -554,7 +554,7 @@ func TestACutWaitThatCannotLeaveItsLineLogsAnError(t *testing.T) {
 	if !errors.Is(err, seats.ErrCut) {
 		t.Fatalf("Acquire = %v; want the cut", err)
 	}
-	if !log.has("ERROR RAM disk seat: the cut run could not give up its place cleanly: leave the line: ") {
+	if !log.has("ERROR RAM disk seat: the cut run's wait also failed: leave the line: ") {
 		t.Fatalf("log = %q, want the failed leave as an error", log.lines)
 	}
 }

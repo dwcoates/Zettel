@@ -150,6 +150,23 @@ func OnlyCut(err error) bool {
 	return err == ErrCut
 }
 
+// BesideCut is what err says besides that the run was cut, nil when it says
+// nothing else (OnlyCut): a caller to whom the cut is no failure surfaces this.
+func BesideCut(err error) error {
+	if err == nil || OnlyCut(err) {
+		return nil
+	}
+	joined, ok := err.(interface{ Unwrap() []error })
+	if !ok {
+		return err
+	}
+	var beside []error
+	for _, e := range joined.Unwrap() {
+		beside = append(beside, BesideCut(e))
+	}
+	return errors.Join(beside...)
+}
+
 // Held is the seats one TakeN holds; Release gives every one of them back.
 type Held []*os.File
 
