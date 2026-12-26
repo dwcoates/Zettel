@@ -63,8 +63,7 @@ func (r *resolver) repositoryView(spaces []openNode, orphans map[ids.RepoID][]ws
 
 // openCount counts ROWS, open rows of the Open section, as the Open heading
 // does (frontendv1.RosterOpenCount): every row of their walk, nested family
-// rows included, and the ones among them whose tab is not folded (numbered, or
-// unnumbered under narrowed keys). A header whose lead takes no tab is no
+// rows included, and the ones among them no fold hides (foldHidden). A header whose lead takes no tab is no
 // workspace row of the count. A row without a tab arm is a resolver that
 // skipped its numbering, and panics.
 func openCount(rows []*frontendv1.RosterOpenRow) *frontendv1.RosterOpenCount {
@@ -76,6 +75,11 @@ func openCount(rows []*frontendv1.RosterOpenRow) *frontendv1.RosterOpenCount {
 			count.Unfolded++
 		case *frontendv1.RosterOpenRowTab_Folded:
 			count.Workspaces++
+			// A FOLDED TAB IS NOT A HIDDEN ROW: a row no fold covers (a merge
+			// waiting in its queue) is off the tab bar and still drawn.
+			if !foldHidden(row) {
+				count.Unfolded++
+			}
 		case *frontendv1.RosterOpenRowTab_Untabbed:
 		default:
 			panic(fmt.Sprintf("sidebar: open row %s carries no tab arm (%T)", row.GetRow().GetWorkspace().GetWorkspace().GetId(), tab))
@@ -84,9 +88,23 @@ func openCount(rows []*frontendv1.RosterOpenRow) *frontendv1.RosterOpenCount {
 	return count
 }
 
+// foldHidden reports whether a fold hides ROW from the sidebar: its
+// fold_cover is `hidden`, the one fact a client draws or hides the row by. A
+// row without a cover arm is a resolver that skipped stating it, and panics.
+func foldHidden(row *frontendv1.RosterOpenRow) bool {
+	switch cover := row.GetFoldCover().GetCover().(type) {
+	case *frontendv1.RosterOpenRowFoldCover_Hidden:
+		return true
+	case *frontendv1.RosterOpenRowFoldCover_Uncovered, *frontendv1.RosterOpenRowFoldCover_Surfaced:
+		return false
+	default:
+		panic(fmt.Sprintf("sidebar: open row %s carries no fold cover arm (%T)", row.GetRow().GetWorkspace().GetWorkspace().GetId(), cover))
+	}
+}
+
 // foldHides states the fold indicator (frontendv1.RosterFoldHides, owner
 // ruling 2026-12-01) of a box over the rows COUNT counts (openCount), at every
-// depth: how many of them have a folded tab. It is THE ONE count of
+// depth: how many of them a fold hides. It is THE ONE count of
 // a fold indicator, for every kind of space alike, and it is nil while nothing
 // under the box is hidden (empty, or every row surfaced), so a box that hides
 // nothing draws neither the strike nor the count. COUNTED says whether the
@@ -306,8 +324,8 @@ func (r *resolver) spaceHeader(node openNode, queue queueSpace, hidden uint32) *
 	return withSpaceKind(out, node, r.state.divergence[node.space.repo.ID], hidden)
 }
 
-// hiddenOf is how many of the rows COUNT counts (openCount) have a folded
-// tab, at every depth, whether or not a fold covers them. It is THE ONE
+// hiddenOf is how many of the rows COUNT counts (openCount) a fold hides,
+// at every depth. It is THE ONE
 // subtraction of a hidden count, read by the fold indicator (foldHides) and
 // by every space header's count
 // (frontend.v1.RosterOpenRowSpaceSubsectionCount.hidden,

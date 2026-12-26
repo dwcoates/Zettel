@@ -3278,8 +3278,8 @@ type RosterOpenRowSpaceSubsection struct {
 	// it). It is the lead workspace's id.
 	Key *RosterSubsectionKey `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
 	// THE SPACE'S COUNT, drawn as "(N)" after the header's name ("Release
-	// notes (2)"), folded or not: how many workspaces under the space have a
-	// folded tab (RosterOpenRowSpaceSubsectionCount.hidden). Always
+	// notes (2)"), folded or not: how many workspaces under the space a fold hides
+	// (RosterOpenRowSpaceSubsectionCount.hidden). Always
 	// set by this build; UNSET from a daemon of the previous build, whose
 	// header the page draws with no count through a handover. It is no fold
 	// indicator (RosterOpenRow.fold_hides), and a header draws nothing from
@@ -3333,16 +3333,16 @@ func (x *RosterOpenRowSpaceSubsection) GetCount() *RosterOpenRowSpaceSubsectionC
 	return nil
 }
 
-// How many workspaces under a subsection's space have a folded tab.
+// How many workspaces under a subsection's space a fold hides.
 type RosterOpenRowSpaceSubsectionCount struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The workspaces under the space, at every depth (its members and every
-	// descendant of theirs), whose tab is folded (RosterOpenRowTabFolded):
-	// those the space's own fold or a folded member's fold hides, and any other
-	// not-visible one, which the sidebar still draws when no fold covers it
-	// (RosterOpenRowFoldCoverUncovered). A workspace a covering fold still draws
-	// (RosterOpenRowFoldCoverSurfaced) is not counted. 0 while no workspace
-	// under the space has a folded tab, and the header then draws no "(N)".
+	// descendant of theirs), that a fold hides (RosterOpenRowFoldCoverHidden):
+	// the space's own fold or a folded member's. A row the sidebar draws is not
+	// counted, whether a covering fold still draws it
+	// (RosterOpenRowFoldCoverSurfaced) or no fold covers it, though its tab is
+	// folded. 0 while no fold hides a workspace under the space, and the header
+	// then draws no "(N)".
 	Hidden        uint32 `protobuf:"varint,1,opt,name=hidden,proto3" json:"hidden,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -3392,8 +3392,8 @@ type RosterOpenRowSpaceOneShots struct {
 	// subsection's is. It is the lead workspace's id.
 	Key *RosterSubsectionKey `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
 	// THE SPACE'S COUNT, drawn as "(N)" after the header's name ("One-shots
-	// (2)"), folded or not: how many workspaces under the space have a folded
-	// tab (RosterOpenRowSpaceOneShotsCount.hidden). Always set by
+	// (2)"), folded or not: how many workspaces under the space a fold hides
+	// (RosterOpenRowSpaceOneShotsCount.hidden). Always set by
 	// this build; UNSET from a daemon of the previous build, whose header the
 	// page draws with no count through a handover.
 	Count         *RosterOpenRowSpaceOneShotsCount `protobuf:"bytes,2,opt,name=count,proto3" json:"count,omitempty"`
@@ -3445,15 +3445,13 @@ func (x *RosterOpenRowSpaceOneShots) GetCount() *RosterOpenRowSpaceOneShotsCount
 	return nil
 }
 
-// How many workspaces under the one-shots space have a folded tab.
+// How many workspaces under the one-shots space a fold hides.
 type RosterOpenRowSpaceOneShotsCount struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The workspaces under the space, at every depth (its members and every
-	// descendant of theirs), whose tab is folded (RosterOpenRowTabFolded),
-	// whether or not the sidebar draws its row (`fold_cover`). A workspace a
-	// covering fold still draws (RosterOpenRowFoldCoverSurfaced) is not counted.
-	// 0 while no workspace under the space has a folded tab, and the header then
-	// draws no "(N)".
+	// descendant of theirs), that a fold hides (RosterOpenRowFoldCoverHidden).
+	// A row the sidebar draws is not counted, whatever its tab. 0 while no fold
+	// hides a workspace under the space, and the header then draws no "(N)".
 	Hidden        uint32 `protobuf:"varint,1,opt,name=hidden,proto3" json:"hidden,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -3770,16 +3768,15 @@ func (x *RosterOpenRowSpaceMergeQueueLastMerge) GetMergesToday() uint32 {
 	return 0
 }
 
-// How many workspaces under a merge queue's space have a folded tab.
+// How many workspaces under a merge queue's space a fold hides.
 type RosterOpenRowSpaceMergeQueueCount struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The workspaces under the space, at every depth (the lead's own
 	// workspaces, every merge standing on the queue, and every descendant of
-	// theirs), whose tab is folded (RosterOpenRowTabFolded), a waiting merge's
-	// included even while no fold covers it and the sidebar draws its row. A
-	// workspace a covering fold still draws (RosterOpenRowFoldCoverSurfaced) is
-	// not counted. 0 while no workspace under the space has a folded tab, an
-	// empty queue's included, and the header then draws no "(N)".
+	// theirs), that a fold hides (RosterOpenRowFoldCoverHidden). A row the
+	// sidebar draws is not counted: a waiting merge no fold covers has a folded
+	// tab and is still drawn. 0 while no fold hides a workspace under the space,
+	// an empty queue's included, and the header then draws no "(N)".
 	Hidden        uint32 `protobuf:"varint,1,opt,name=hidden,proto3" json:"hidden,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -7660,7 +7657,7 @@ func (*RosterOpenSectionCollapsed) Descriptor() ([]byte, []int) {
 }
 
 // AN OPEN-SECTION COUNT: how many rows a part of the Open section lists, and
-// how many of them are not folded. It is the count of the Open section's
+// how many of them no fold hides. It is the count of the Open section's
 // heading (RosterRepositoryView.open_count), drawn "(unfolded/workspaces)"
 // (owner request, 2026-11-19). No space's header draws it.
 //
@@ -7672,12 +7669,12 @@ type RosterOpenCount struct {
 	// Every open row the part lists, nested family rows included, folded or
 	// not.
 	Workspaces uint32 `protobuf:"varint,1,opt,name=workspaces,proto3" json:"workspaces,omitempty"`
-	// The rows among `workspaces` whose tab is not folded
-	// (RosterOpenRowTabNumbered or RosterOpenRowTabUnnumbered): the visible
-	// ones. A row no fold covers is still left out while its tab is folded
-	// (RosterOpenRowTabFolded), as a waiting merge's is. The Open section's own fold
-	// folds sidebar rows only, never a tab, so it moves no count. Never more
-	// than `workspaces`.
+	// The rows among `workspaces` that no fold hides: every one but those whose
+	// `fold_cover` is RosterOpenRowFoldCoverHidden. A row no fold covers counts
+	// even while its tab is folded (RosterOpenRowTabFolded), as a waiting
+	// merge's is. The Open section's own fold folds the section's rows away as
+	// one, covering none of them, so it moves no count. Never more than
+	// `workspaces`.
 	Unfolded      uint32 `protobuf:"varint,2,opt,name=unfolded,proto3" json:"unfolded,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -7733,11 +7730,11 @@ func (x *RosterOpenCount) GetUnfolded() uint32 {
 // repository, a subsection, the one-shots or the merge queue) draws NEITHER
 // from this indicator: its name is struck whenever its box is folded, hiding a
 // workspace or not (owner request, 2026-12-19). N counts the workspaces under
-// the box, at every depth, whose tab is folded (RosterOpenRowTabFolded),
-// whether or not the sidebar draws its row (RosterOpenRow.fold_cover): a
-// workspace a covering fold still draws (RosterOpenRowFoldCoverSurfaced:
-// working, unread, selected, or above one of those) is not hidden and is not
-// counted. A collapsed box that hides nothing,
+// the box, at every depth, that a fold hides (RosterOpenRow.fold_cover's
+// `hidden`): a workspace a covering fold still draws
+// (RosterOpenRowFoldCoverSurfaced: working, unread, selected, or above one of
+// those) is not hidden and is not counted, nor is one no fold covers, though
+// its tab is folded. A collapsed box that hides nothing,
 // empty or with every workspace surfaced, carries none and draws neither. THE
 // DAEMON ALONE COUNTS, so every client draws the one number.
 type RosterFoldHides struct {

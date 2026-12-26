@@ -2,8 +2,8 @@
 // Every workspace count in the Open section. See src/sidebar/open-count.ts.
 import { describe, expect, it } from "vitest";
 import { create } from "@bufbuild/protobuf";
-import { RosterOpenCountSchema, RosterOpenRowTabSchema } from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
-import { drawRosterOpenCount, openCountText, tabUnfolded } from "../../src/sidebar/open-count.js";
+import { RosterOpenCountSchema, RosterOpenRowSchema, RosterOpenRowTabSchema, type RosterOpenRowTab } from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
+import { drawRosterOpenCount, openCountText, rowUnfolded } from "../../src/sidebar/open-count.js";
 import { tabNumber } from "../../src/sidebar/tab-numbers.js";
 import { drawWorkspaceRoster } from "../../src/sidebar/roster.js";
 import { OPEN_COUNT_CLASS } from "../../src/sidebar/roster.js";
@@ -30,27 +30,41 @@ describe("drawRosterOpenCount", () => {
   });
 });
 
-describe("tabUnfolded", () => {
+/** An open row carrying TAB under a fold cover of ARM. */
+function openRow(tab: RosterOpenRowTab | undefined, arm: "uncovered" | "hidden" | "surfaced" = "uncovered") {
+  return create(RosterOpenRowSchema, { tab, foldCover: { cover: { case: arm, value: {} } } });
+}
+
+describe("rowUnfolded", () => {
   it("is true for a numbered tab", () => {
-    expect(tabUnfolded(NUMBERED, "t")).toBe(true);
+    expect(rowUnfolded(openRow(NUMBERED), "r")).toBe(true);
   });
   it("is true for a tab unnumbered outside the narrowed space, which no fold hides", () => {
-    expect(tabUnfolded(UNNUMBERED, "t")).toBe(true);
+    expect(rowUnfolded(openRow(UNNUMBERED), "r")).toBe(true);
   });
   it("is false for an untabbed header", () => {
-    expect(tabUnfolded(UNTABBED, "t")).toBe(false);
+    expect(rowUnfolded(openRow(UNTABBED), "r")).toBe(false);
   });
-  it("is false for a folded tab", () => {
-    expect(tabUnfolded(FOLDED, "t")).toBe(false);
+  it("is false for a folded tab a fold hides", () => {
+    expect(rowUnfolded(openRow(FOLDED, "hidden"), "r")).toBe(false);
+  });
+  it("is true for a folded tab no fold covers", () => {
+    expect(rowUnfolded(openRow(FOLDED, "uncovered"), "r")).toBe(true);
+  });
+  it("refuses a folded tab with no fold cover", () => {
+    expect(() => rowUnfolded(create(RosterOpenRowSchema, { tab: FOLDED }), "r")).toThrow(MalformedView);
+  });
+  it("refuses a folded tab whose fold cover has no arm", () => {
+    expect(() => rowUnfolded(create(RosterOpenRowSchema, { tab: FOLDED, foldCover: {} }), "r")).toThrow(MalformedView);
   });
   it("refuses a missing tab", () => {
-    expect(() => tabUnfolded(undefined, "t")).toThrow(MalformedView);
+    expect(() => rowUnfolded(openRow(undefined), "r")).toThrow(MalformedView);
   });
   it("refuses a tab with no arm", () => {
-    expect(() => tabUnfolded(create(RosterOpenRowTabSchema, {}), "t")).toThrow(MalformedView);
+    expect(() => rowUnfolded(openRow(create(RosterOpenRowTabSchema, {})), "r")).toThrow(MalformedView);
   });
   it("counts an unnumbered row as unfolded though it paints no number", () => {
-    expect([NUMBERED, UNNUMBERED, FOLDED].map((tab) => [tabUnfolded(tab, "t"), tabNumber(tab, "t")])).toEqual([
+    expect([NUMBERED, UNNUMBERED, FOLDED].map((tab) => [rowUnfolded(openRow(tab, tab === FOLDED ? "hidden" : "uncovered"), "r"), tabNumber(tab, "t")])).toEqual([
       [true, 4],
       [true, undefined],
       [false, undefined],

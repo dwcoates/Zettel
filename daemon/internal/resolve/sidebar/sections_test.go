@@ -12,8 +12,10 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/repodivergence"
+	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/wsm/wsmtest"
 
 	"google.golang.org/protobuf/proto"
 )
@@ -880,6 +882,94 @@ func TestOpenCountPanicsOnARowWithNoTabArm(t *testing.T) {
 		}
 	}()
 	sidebar.OpenCount([]*frontendv1.RosterOpenRow{row})
+}
+
+func TestOpenCountLeavesOutOfUnfoldedOnlyTheRowsAFoldHides(t *testing.T) {
+	folded := &frontendv1.RosterOpenRowTab{Tab: &frontendv1.RosterOpenRowTab_Folded{Folded: &frontendv1.RosterOpenRowTabFolded{}}}
+	tests := []struct {
+		name  string
+		cover *frontendv1.RosterOpenRowFoldCover
+		want  string
+	}{
+		{name: "a folded tab no fold covers is unfolded", want: "1/1",
+			cover: &frontendv1.RosterOpenRowFoldCover{Cover: &frontendv1.RosterOpenRowFoldCover_Uncovered{Uncovered: &frontendv1.RosterOpenRowFoldCoverUncovered{}}}},
+		{name: "a folded tab a fold hides is not", want: "0/1",
+			cover: &frontendv1.RosterOpenRowFoldCover{Cover: &frontendv1.RosterOpenRowFoldCover_Hidden{Hidden: &frontendv1.RosterOpenRowFoldCoverHidden{}}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			got := sidebar.OpenCount([]*frontendv1.RosterOpenRow{{Tab: folded, FoldCover: tt.cover}})
+
+			// Assert
+			if countText(got) != tt.want {
+				t.Fatalf("open count = %s, want %s", countText(got), tt.want)
+			}
+		})
+	}
+}
+
+func TestOpenCountPanicsOnAFoldedRowWithNoFoldCoverArm(t *testing.T) {
+	// Arrange: a row the resolver never stated a cover for.
+	row := &frontendv1.RosterOpenRow{Tab: &frontendv1.RosterOpenRowTab{Tab: &frontendv1.RosterOpenRowTab_Folded{Folded: &frontendv1.RosterOpenRowTabFolded{}}}}
+
+	// Act.
+	defer func() {
+		// Assert.
+		if recover() == nil {
+			t.Fatal("openCount counted a folded row with no fold cover arm, want a panic")
+		}
+	}()
+	sidebar.OpenCount([]*frontendv1.RosterOpenRow{row})
+}
+
+func TestAWaitingMergeIsCountedHiddenOnlyUnderAFold(t *testing.T) {
+	tests := []struct {
+		name   string
+		folded bool
+		// wantCount is the Open heading's "unfolded/workspaces".
+		wantCount  string
+		wantHidden uint32
+	}{
+		{name: "no fold covers it, so its queue hides nothing", wantCount: "1/1", wantHidden: 0},
+		{name: "its folded merge queue hides it", folded: true, wantCount: "0/1", wantHidden: 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: one workspace, its merge waiting in line.
+			reg := registry(workspace(string(theWS), "one"))
+			reg = withSpaceLeads(reg)
+			for i := range reg.Workspaces {
+				if reg.Workspaces[i].ID == wsmtest.MergeQueueLeadID(reg.Repositories[0].ID) {
+					reg.Workspaces[i].ChildrenFolded = tt.folded
+				}
+			}
+			r := arrange(t)
+			r.SetMergeQueue(theRepo, sidebar.MergeQueue{Repository: reg.Repositories[0].ID, Line: []sidebar.QueueEntry{{Workspace: theWS}}})
+			r.SetRegistry(reg)
+			liveRegistry(r, reg)
+
+			// Act.
+			r.SetMerge(theWS, footer.MergeFacts{State: "queued", Step: footer.StepEnqueued, QueuePlace: 1, QueueWaiting: 1})
+
+			// Assert.
+			roster := latest(t, r)
+			queue := queueSpaceOf(t, roster)
+			if got := queue.GetSpace().GetMergeQueue().GetCount().GetHidden(); got != tt.wantHidden {
+				t.Errorf("merge queue header hidden = %d, want %d", got, tt.wantHidden)
+			}
+			if got := queue.GetFoldHides().GetWorkspaces(); got != tt.wantHidden {
+				t.Errorf("merge queue fold indicator = %d, want %d", got, tt.wantHidden)
+			}
+			waiting := openRowOf(t, roster, theWS)
+			if waiting.GetTab().GetFolded() == nil {
+				t.Errorf("waiting merge's tab = %v, want folded", waiting.GetTab())
+			}
+			if got := countText(roster.GetRepository().GetOpenCount()); got != tt.wantCount {
+				t.Errorf("open count = %s, want %s", got, tt.wantCount)
+			}
+		})
+	}
 }
 
 // foldArms is SPACE's own fold arm, then each subsection's, as "expanded",

@@ -1,9 +1,9 @@
 /**
  * space-count — THE SPACE'S COUNT: how many workspaces under a subsection's,
- * the one-shots' or the merge queue's space have a folded tab, at
+ * the one-shots' or the merge queue's space a fold hides, at
  * every depth, drawn as "(N)" after the header's name, folded or not
  * ("Release notes (2)", "One-shots (2)", "Merge queue (6)"). A space with
- * no folded tab under it draws no "(N)". A repository's header draws none.
+ * no hidden workspace under it draws no "(N)". A repository's header draws none.
  * A Backlog subsection group's header draws its rows' count through it too.
  *
  * IT IS NO FOLD INDICATOR. A folded workspace row's "(N)" (`fold-hides.ts`)
