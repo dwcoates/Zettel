@@ -663,6 +663,9 @@ type feedState struct {
 	seq uint64
 	// log is the retained publication log, oldest first.
 	log []*loggedPublication
+	// runs is each standing row's run of upserts in the log, which the row's
+	// next upsert joins (appendLog).
+	runs map[string]*rowRun
 	// retention caps the log.
 	retention int
 	// subs are the tails following this feed.
@@ -940,6 +943,7 @@ func (r *resolver) feed(s *wsState, addr feedid.Feed) *feedState {
 		entryRows:  map[string]uint32{},
 		followers:  map[string]uint32{},
 		ownMoments: map[string]bool{},
+		runs:       map[string]*rowRun{},
 		retention:  r.deps.TailRetention,
 		subs:       map[*tailSub]struct{}{},
 	}

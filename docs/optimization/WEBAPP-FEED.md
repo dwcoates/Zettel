@@ -52,6 +52,89 @@ last ten. Plain prose read 1.8 before and 2.0 to 2.2 after, to be read again on 
 - Rows already on the page add nothing measurable: 7,900 elements against 600.
 - Not measured here: arranging the rows, and the painting after the draw.
 
+## What the daemon sends for a turn
+
+Measured on 2026-12-23 without a profile: every activity row of the newest 400,000 stored
+writes (2026-12-21 13:49 to 2026-12-23 20:30, 687 turns of main agents) was put through the real
+feed resolver, its text cut into as many equal pieces as it had writes, and every published row
+was weighed. So these are the pushes of a turn whose page is open. A tool call's first push is
+rebuilt from its settled one. Subagents' rows are left out: 1.8 MB in all.
+
+| Kind of row | Rows | Pushes | MB | Repeats what the page holds | MB that is new |
+| --- | --- | --- | --- | --- | --- |
+| Thinking | 5,037 | 274,765 | 468 | 96% | 20 |
+| Response | 2,031 | 64,070 | 135 | 96% | 5 |
+| Shell call | 7,899 | 15,695 | 76 | 2% | 75 |
+| Other tools and subagent cards | 361 | 590 | 9 | under 1% | 9 |
+| All | 15,328 | 355,120 | 689 | 84% | 109 |
+
+New bytes count a text once, plus 60 bytes a push for the message around it.
+
+| Per turn | Median | p95 | Most |
+| --- | --- | --- | --- |
+| Pushes | 163 | 2,114 | 14,373 |
+| of them thinking | 83 | 1,704 | 12,427 |
+| Bytes sent | 196 KB | 3.4 MB | 49 MB |
+| of them new | 23 KB | 0.64 MB | |
+
+- **The whole row is sent for each fragment**, and its text twice: once in the blocks the page
+  draws, once in `ParsedProse.source`, which is 43% of the bytes of prose.
+- **Checked against the live pages.** Matched by session and minute, the pages received 48,470
+  `WatchFeed` pushes in that time where the replay expects 38,100 row pushes. In minutes with
+  more than 20 pushes the pages had 0.71 of the expected number at the median.
+- **The bytes are not what stalls a page.** The open pages were sent about 75 MB of rows in 50
+  hours. Decoding a push takes 0.01 ms for plain prose and 0.4 ms for a tree of 8,200 characters.
+  Drawing it takes 4.7 ms.
+- **About half of all feed pushes change nothing a reader can see.** A thinking bubble shows one
+  line in every state, and 171,000 of the 355,000 pushes come after a thinking row's first 200
+  characters. Each still redraws the bubble.
+- **The daemon keeps every version it sent**, up to 4,096 a feed. For the five daemon runs in the
+  window that is 10 to 33 MB of rows, about 1.65 times that in Go's heap (measured), where the
+  newest version of each row is 2 to 12 MB.
+
+### What to build, in order
+
+1. **A thinking push that changes nothing visible measures nothing.** Built. The first plan was
+   to hold the text back until the bubble opens. Timing one push in headless WebKit (300 pushes of
+   3,200 characters, load about 35, one run, 2026-12-24) showed where the time goes: 1.6 ms draws
+   the text, 0.4 lays it out, and 4.1 measures the one visible line again a character at a time.
+   So the text is still drawn on every push, and the line is measured only when something up to the
+   end of the first word past it changed (`webapp/src/feed/line-stands.ts`). That last part fell
+   from 4.1 to 1.6 ms, most of which is the wait itself. A bubble already full is also no longer
+   typed out, which hid and showed its text again on every push. Because the page always holds the
+   newest text, copying, finding and opening cannot meet an older one, and a row that cannot be
+   read is refused as before. `page.stream-cost` counts the lines measured and those left standing.
+   Interim responses gain the same way.
+2. **The retained log keeps the newest version of each row.** Built. Every publication keeps its
+   place and sequence, so which reconnects the log can answer is unchanged, and all versions of a
+   row between two removals share the newest (a pinned row that settles starts afresh). A replay hands each over in the first place the
+   reader has not seen, and again after a removal or a context cut, which is where a page judges it anew. Tested against the full log at every position of 200 mixed sequences.
+3. **A growing row is sent as its growth.** Not now (2026-12-23): bytes are not what stalls a
+   page, and both ends would hold state that can disagree. Worth it once the daemon's processor time
+   for encoding, or a remote page on a slow link, shows it. The design: the writer of one `WatchFeed` stream compares a row
+   with the last one it sent on that stream, and sends what stays (blocks, tree nodes, bytes) and
+   what follows. The first push of a row on a stream is whole. The base is always an earlier
+   message of the same ordered stream, so a missing base is impossible, not unlikely. Prose falls
+   from 603 MB to about 24.
+   Checked with `perf-store` and `perf-shim`: independent of delivering fragments without storing
+   them, in either landing order. The comparison runs on the folded row, never on fragments. A row
+   may jump ahead by a lot in one push, or not change. A row that does not continue the last one
+   sent (a closing frame that differs, a parse that changes an earlier block) is sent whole.
+4. **Shell output that is folded away** is then the largest part, 75 of 109 MB. It is worth a look
+   only after the first three.
+
+Not chosen: sending a row at most once per interval. Fragments arrive about 53 to 83 ms apart, so
+an interval short enough not to be seen saves little. The store's write times cannot show the
+spacing, because the store writes fragments in batches.
+
+## Page start, the feed's share
+
+220 page starts in the same logs. From the feed's mount to its first page painted takes 130 ms at
+the median and 541 at p95, and 81% of that is between placing the rows and painting them: 104 ms
+at the median, 500 at p95. A page of 30 rows or more takes 248 ms, about 5.3 ms a row. The
+daemon's answer takes 15. Of the 36 stalls near a page start, 32 (7.0 of 8.2 s) fell while the
+rows were placed or painted, by time and not by proof. Page start belongs to `perf-switching`.
+
 ## The list, ranked
 
 1. **Draw a row once a frame at most**, only its newest state, and yield between
@@ -61,8 +144,7 @@ last ten. Plain prose read 1.8 before and 2.0 to 2.2 after, to be read again on 
    the block, and how much of it nothing accounts for.
 4. **Re-link mentions only where the targets changed.**
 5. **Page start**, and whatever else item 3 then names.
-6. **Send less from the daemon.** A push costs it a parse and a marshal of the whole
-   response, small beside the page's draw. The `daemon.feed.row_placed` volume is
+6. **Send less from the daemon**, in the order given above. The `daemon.feed.row_placed` volume is
    worth a look on its own.
 
 Dropped on the measurement: speeding up the strict check and the deep compares.

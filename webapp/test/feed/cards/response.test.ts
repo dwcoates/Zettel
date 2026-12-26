@@ -38,7 +38,7 @@ import { stopTicking } from "../../../src/feed/ticking.js";
 import { fireResize } from "../../resize-observer.js";
 import { PACE, response, rowContext } from "./response-context.js";
 import { cascadedValue, installStylesheet } from "../../stylesheet.js";
-import { EXPANDED_CLASS, installClickExpand } from "../../../src/expand.js";
+import { EXPANDED_CLASS, expandSection, installClickExpand } from "../../../src/expand.js";
 import { HAS_MORE_CLASS, refreshHasMore } from "../../../src/feed/bubble-more.js";
 import {
   BUBBLE_CAP_ATTRIBUTE,
@@ -1539,6 +1539,70 @@ describe("the type-out of a collapsed bubble", () => {
     vi.advanceTimersByTime(FRAME_MS);
     // Assert
     expect(revealed(again)).toBe(RENDERED_LONG + 5000);
+  });
+
+  /** A thinking bubble drawn, typed out and found full, its box saying so. */
+  function full(): HTMLElement {
+    const el = arriving({ thinking: true, lines: 4 });
+    vi.advanceTimersByTime(FRAME_MS);
+    el.querySelector(`.${BUBBLE_BOX_CLASS}`)?.classList.add(HAS_MORE_CLASS);
+    return el;
+  }
+
+  /** The prose ELEMENT holds, none of it hidden by a reveal. */
+  const prose = (el: HTMLElement): string => el.querySelector(`.${RESPONSE_PROSE_CLASS}`)?.textContent?.trim() ?? "";
+
+  it("draws a push to a full collapsed bubble whole at once, so its newest text is there to copy, find and open", () => {
+    // Arrange
+    const first = full();
+    // Act -- no frame runs.
+    const again = arriving({ thinking: true, lines: 4, markdown: `${LONG} newest`, previous: first });
+    // Assert
+    expect([again === first, prose(again), revealed(again)]).toEqual([true, `${LONG} newest`, RENDERED_LONG + " newest".length]);
+  });
+
+  it("opens a full bubble onto its newest text in the same frame", () => {
+    // Arrange
+    const first = full();
+    const again = arriving({ thinking: true, lines: 4, markdown: `${LONG} newest`, previous: first });
+    const box = again.querySelector<HTMLElement>(`.${BUBBLE_BOX_CLASS}`) as HTMLElement;
+    // Act
+    expandSection(box);
+    // Assert
+    expect([box.classList.contains(EXPANDED_CLASS), prose(again)]).toEqual([true, `${LONG} newest`]);
+  });
+
+  it("types out what arrives in a full bubble the reader then opened", () => {
+    // Arrange
+    const first = full();
+    // Act
+    const again = arriving({ thinking: true, lines: 4, open: true, markdown: LONG + "y".repeat(5000), previous: first });
+    first.querySelector(`.${BUBBLE_BOX_CLASS}`)?.classList.add(EXPANDED_CLASS);
+    const third = arriving({ thinking: true, lines: 4, open: true, markdown: LONG + "y".repeat(5000) + "z".repeat(5000), previous: again });
+    vi.advanceTimersByTime(FRAME_MS);
+    // Assert
+    expect(revealed(third)).toBeLessThan(RENDERED_LONG + 10_000);
+  });
+
+  it("still refuses a push it cannot read while the bubble is full, leaving it as it was", () => {
+    // Arrange
+    const first = full();
+    // Act / Assert
+    expect(() =>
+      drawFeedResponse(response({ thinking: true, result: { case: "update", value: { revealPace: PACE } } }), rowContext(first)),
+    ).toThrow(MalformedView);
+    expect(prose(first)).toBe(LONG);
+  });
+
+  it("records a push drawn whole in a full bubble with its row", async () => {
+    // Arrange
+    const first = full();
+    const capture = captureLogRecords("debug");
+    // Act
+    arriving({ thinking: true, lines: 4, markdown: `${LONG} newest`, previous: first });
+    // Assert
+    const record = await forwardedRecord(capture, "feed.cards.response.already-full");
+    expect([record.level.case, record.context?.row]).toEqual(["debug", "row-1"]);
   });
 
   it("records drawing the rest whole with the row and how far the type-out had reached", async () => {

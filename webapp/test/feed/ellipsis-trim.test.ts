@@ -24,7 +24,7 @@ import { captureLogRecords, forwardedRecord } from "../log-capture.js";
 
 /** Each character 10px wide from x = 0, so its right edge is 10 per character. */
 function laid(text: string): LineChar[] {
-  return [...text].map((ch, i) => ({ ch, right: (i + 1) * 10 }));
+  return [...text].map((ch, i) => ({ ch, right: (i + 1) * 10, end: i + 1 }));
 }
 
 /** The `…`'s width in these fixtures. */
@@ -118,8 +118,8 @@ describe("ellipsisTrim: how far a line narrows", () => {
   it("never answers a negative trim", () => {
     // Arrange -- a narrow space fits within its snap, and the kept "a"'s slack overruns the edge.
     const chars = [
-      { ch: "a", right: 10 },
-      { ch: " ", right: 10.4 },
+      { ch: "a", right: 10, end: 1 },
+      { ch: " ", right: 10.4, end: 2 },
     ];
 
     // Act
@@ -145,6 +145,18 @@ describe("applyEllipsisTrim and clearEllipsisTrim: the clamp's property", () => 
 
     // Assert
     expect(clamp.style.getPropertyValue(ELLIPSIS_TRIM_PROPERTY)).toBe(`${10 - ELLIPSIS_TRIM_SLACK}px`);
+  });
+
+  it.each([
+    ["trims", "hello world and", 130, 15],
+    ["leaves as the engine cut it", "hello world", 95, 11],
+    ["shows none of", "", 95, 0],
+  ] as const)("answers how many characters run to the end of a line it %s", (_label, text, right, end) => {
+    // Arrange
+    const clamp = document.createElement("div");
+
+    // Act / Assert
+    expect(applyEllipsisTrim(clamp, geometry(laid(text), right))).toBe(end);
   });
 
   it("marks a clamp it trims, so its line may break anywhere", () => {
@@ -232,9 +244,9 @@ describe("domClampGeometry.firstLine: the characters of the first line", () => {
 
     // Assert
     expect(line).toEqual([
-      { ch: "a", right: 8 },
-      { ch: "b", right: 16 },
-      { ch: "c", right: 24 },
+      { ch: "a", right: 8, end: 1 },
+      { ch: "b", right: 16, end: 2 },
+      { ch: "c", right: 24, end: 3 },
     ]);
   });
 
@@ -254,10 +266,10 @@ describe("domClampGeometry.firstLine: the characters of the first line", () => {
     const line = domClampGeometry.firstLine(clamp);
 
     // Assert
-    expect(line).toEqual([{ ch: "a", right: 8 }]);
+    expect(line).toEqual([{ ch: "a", right: 8, end: 1 }]);
   });
 
-  it("skips a character with no box, such as collapsed whitespace", () => {
+  it("skips a character with no box, such as collapsed whitespace, yet counts it", () => {
     // Arrange
     const clamp = document.createElement("div");
     clamp.append("a  b");
@@ -274,7 +286,7 @@ describe("domClampGeometry.firstLine: the characters of the first line", () => {
     const line = domClampGeometry.firstLine(clamp);
 
     // Assert
-    expect(line.map((c) => c.ch)).toEqual(["a", "b"]);
+    expect(line.map((c) => [c.ch, c.end])).toEqual([["a", 1], ["b", 4]]);
   });
 
   it("keeps a surrogate pair whole as one character", () => {
@@ -287,7 +299,7 @@ describe("domClampGeometry.firstLine: the characters of the first line", () => {
     const line = domClampGeometry.firstLine(clamp);
 
     // Assert
-    expect(line).toEqual([{ ch: "😀", right: 14 }]);
+    expect(line).toEqual([{ ch: "😀", right: 14, end: 2 }]);
   });
 });
 
