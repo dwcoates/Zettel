@@ -18,6 +18,9 @@ type QueueBatching struct {
 	// PassedOver counts, by workspace, the batches a waiting merge was left out
 	// of since it joined the line.
 	PassedOver map[ids.WorkspaceID]int `json:"passed_over,omitempty"`
+	// LeftOut are, by workspace, the places a waiting merge was left out of when the
+	// lead answered (BatchRequest.Offered): it is not asked about them again.
+	LeftOut map[ids.WorkspaceID][]string `json:"left_out,omitempty"`
 	// Ending are the merges in line that only end: ones the main branch carries
 	// already, which conclude, and ones that cannot be merged at all, which fail
 	// as any merge does. No batch holds them.
@@ -32,11 +35,12 @@ type QueueBatching struct {
 	// Ended is the last batch that ended without landing, told to the lead with
 	// its next request; nil when there is nothing to tell.
 	Ended *BatchEnded `json:"ended,omitempty"`
-	// Request is the choice the lead was asked for, nil when none stands.
+	// Request is what the lead was asked to do with the merges waiting, nil when
+	// nothing stands to be answered.
 	Request *BatchRequest `json:"request,omitempty"`
 	// Batch is the batch at the head of the queue, nil when none is.
 	Batch *QueueBatch `json:"batch,omitempty"`
-	// Repairing are the batches behind the head: one whose tests failed, while
+	// Repairing are all the batches behind the head: one whose tests failed, while
 	// they are fixed and until the head is free, and one that waits its turn,
 	// rebased meanwhile. A fixed one goes to the head first, then the rest in
 	// this order.
@@ -54,6 +58,14 @@ type QueueBatching struct {
 type MediatorMaking struct {
 	Name string    `json:"name"`
 	At   time.Time `json:"at"`
+}
+
+// HoldMediator records that a batch holds the mediator WS, which was being made. A
+// batch that has none holds the empty one, which records nothing.
+func (m *QueueBatching) HoldMediator(ws ids.WorkspaceID) {
+	if ws != "" {
+		m.Mediators, m.Making = append(m.Mediators, ws), nil
+	}
 }
 
 // LandedBatchOf answers the landed batch holding WS, nil when none does.
@@ -198,6 +210,11 @@ func (m *QueueBatching) Prune(standing func(ids.WorkspaceID) bool) {
 			delete(m.PassedOver, ws)
 		}
 	}
+	for ws := range m.LeftOut {
+		if gone(ws) {
+			delete(m.LeftOut, ws)
+		}
+	}
 }
 
 // BatchTold is a merge the lead was told of.
@@ -206,8 +223,11 @@ type BatchTold struct {
 	Name      string          `json:"name"`
 }
 
-// BatchRequest is a choice of the next batch asked of the lead.
+// BatchRequest is a request to the lead to put waiting merges into batches.
 type BatchRequest struct {
+	// Offered are the places each merge it is about can go, by workspace: a waiting
+	// batch, or a new one. An answer takes the ones it settles out.
+	Offered map[ids.WorkspaceID][]string `json:"offered,omitempty"`
 	// Turn is the lead's turn the request was given as.
 	Turn ids.TurnID `json:"turn"`
 	// AskedAt is when it was asked, and asked again when reminded.
@@ -225,17 +245,20 @@ type QueueBatch struct {
 	Members []BatchMember `json:"members"`
 	// Why is the reason the lead gave.
 	Why string `json:"why"`
-	// Mediator is the workspace that repairs the batch, and Name its name, as the
-	// lead chose it. Empty for a batch the merge queue lead repairs itself.
+	// Mediator is the workspace that repairs the batch, empty for a batch of one,
+	// which its merge's own workspace repairs, and for one of several an older build
+	// made, which the merge queue lead does.
 	Mediator ids.WorkspaceID `json:"mediator,omitempty"`
-	Name     string          `json:"name,omitempty"`
+	// Name is what the batch goes by: its mediator's name, as the lead chose it, or
+	// its one merge's. Empty for one an older build made without a mediator.
+	Name string `json:"name,omitempty"`
 	// ChosenAt is when it was chosen.
 	ChosenAt time.Time `json:"chosen_at"`
 	// Repaired is whether its tests failed and it stepped aside for them to be
-	// fixed. Once fixed it takes the head from a batch that is not Repaired
-	// itself and has not begun its tests.
+	// fixed. Once fixed it waits again, takes more merges, and takes the head from
+	// a batch that is not Repaired itself and has not begun its tests.
 	Repaired bool `json:"repaired,omitempty"`
-	// Tested is whether its tests have begun, from when on it takes no more merges.
+	// Tested is whether its tests have begun since it took the head.
 	Tested bool `json:"tested,omitempty"`
 	// Passed is what its tests passed on while a deploy's check held its landing,
 	// nil until then. A batch that is still that lands without testing again.
