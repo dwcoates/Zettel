@@ -18,7 +18,6 @@ with its own.
 | `handover-edges`, queued 2026-12-26 | nothing |
 | `feed-page-tail-first`, queued 2026-12-26 | `perf-webapp-memory`, `perf-switching` |
 | `settled-subagent-start`, queued 2026-12-26: finished subagents the page refuses to draw | nothing |
-| `sidecar-drained-stays-dropped`, then `sidecar-run-endings`, queued 2026-12-26 | nothing |
 
 ## Free to start
 
@@ -31,7 +30,6 @@ Nothing. An agent may prompt three workspaces an hour that are not its own child
 | `view-locks-watched`, with `feed-restored-when-read` and `perf-daemon-views` | `release-handed-over-views`, `roster-renders-on-change` |
 | `registry-follow-revision`, with `followed-link-serving-daemon` | `state-reads-own-connections`, `roster-renders-on-change`. Layout step 269 is taken on master |
 | `state-database-compaction` | `state-reads-own-connections` |
-| The sidecar's shutdown, below, for `perf-sidecar` | `sidecar-run-endings` |
 | `store-file-rewrite` | the deploy of `store-fewer-checkpoints` |
 | `store-live-fragments` | that deploy, and `store-outage-feed-recovery` (`test-tier-moves`) |
 
@@ -60,17 +58,16 @@ makes the same split on the branch. Say so in the prompt of each such branch.
 
 `unit-verdict-after-its-output` belongs to `test-admission`.
 
-The sidecar's shutdown, found by `test-reuse` in a merge gate on 2026-12-26 and read from the source, not reproduced. After the shutdown signal
-the sidecar can start another call to the store: `Run`'s select picks at random between the
-signal and work that is due, and the later steps of an interrupted pass still run. Each such
-call adds 250 ms, and `TestASignalDuringAnUnansweredWriteLeavesTheCursorAtTheLastAck` hangs on
-it. No step may begin once the shutdown is signalled. The test: signal while a write is wedged
-with a poll already due, and assert that the store was asked once and `Run` returned.
+The sidecar's shutdown defect that `test-reuse` reported on 2026-12-26 is fixed on master, by
+"a signalled sidecar starts no tick's work and no store call".
 
 ## Planned, not begun
 
 - Store and sidecar: compressed large frames, fewer index pages, the daemon's half of the
-  missed update after a cut watch.
+  missed update after a cut watch, keep-alive offsets, one record for each pickup burst.
+  The last is free once the sidecar's four branches of 2026-12-26 have deployed: count
+  `tail-pickup` and `shell-run-claim` first, then build it if they are still many. Before that
+  deploy, each restart of the sidecar wrote about 1,400 `shell-run-claim`.
 - Daemon and prompts: the topbar's reads at a start (only if `daemon.cmd.start_steps` says
   they cost), the queue tabs' memory (measured again first), the retry edges left, the walk
   after each merge, and whatever the state database's own timings name.
@@ -92,8 +89,8 @@ with a poll already due, and assert that the store was asked once and `Run` retu
 Read from the metrics store for the night of 2026-12-25, 00:30 to 09:30, with no tool running.
 Zettel's own processes used 0.17 to 0.22 cores and 0.06 to 0.08 W, rising through the night.
 
-- The sidecar was the largest: 0.053 cores and 41 mW. `sidecar-cheap-rescan` landed that
-  evening and `sidecar-kernel-events` is queued. Measure again on a quiet night after it.
+- The sidecar was the largest: 0.053 cores and 41 mW. Its move to kernel events landed on
+  2026-12-26 at 04:34 and should leave under 0.001 cores. Measure it once it has deployed.
 - Four idle sessions each rose from about 0 to 0.034 cores in 18 hours and gained 5 MB an
   hour. The event-loop sampler adds a listener every 500 ms and removes none. That explains
   the memory, and 0.008 of the 0.034 cores. `shim-idle-leaks` landed on 2026-12-26 at about
