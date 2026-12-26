@@ -510,8 +510,12 @@ func (s *Service) Ask(ctx context.Context, id ids.WorkspaceID) (*learnv1.NodePar
 // no answer, asked at the end of the shown path. The thread's highlight is the
 // next question's and is not read. ErrUnknownNode is an answer the thread no
 // longer holds.
+//
+// THE QUESTIONS IN FLIGHT ARE READ AGAIN FIRST (Open). An earlier send may be
+// the first thing asked of the thread since a restart, and a first question
+// still running must refuse it rather than start the thread a second time.
 func (s *Service) AskFrom(ctx context.Context, id ids.WorkspaceID, node NodeID, quote *learnv1.NodeQuote) (*learnv1.NodeParent, error) {
-	if err := s.ensureLoaded(ctx, id); err != nil {
+	if err := s.Open(ctx, id); err != nil {
 		return nil, err
 	}
 	s.mu.Lock()

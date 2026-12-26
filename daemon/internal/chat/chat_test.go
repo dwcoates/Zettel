@@ -925,16 +925,32 @@ func TestAnUnreadableGraphIsLoggedAndRefused(t *testing.T) {
 }
 
 func TestUnreadablePromptRecordsAreLoggedAndRefused(t *testing.T) {
-	// Arrange
-	f := newFixture(t)
-	f.turns.openErr = errors.New("db gone")
+	cases := []struct {
+		name string
+		act  func(f *fixture) error
+	}{
+		{name: "opening the thread", act: func(f *fixture) error {
+			return f.svc.Open(context.Background(), thr)
+		}},
+		{name: "a question sent earlier", act: func(f *fixture) error {
+			_, err := f.svc.AskFrom(context.Background(), thr, "", nil)
+			return err
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			f := newFixture(t)
+			f.turns.openErr = errors.New("db gone")
 
-	// Act
-	err := f.svc.Open(context.Background(), thr)
+			// Act
+			err := tc.act(f)
 
-	// Assert
-	if err == nil || f.records("error", "daemon.chat.refresh_failed") != 1 {
-		t.Fatalf("err = %v, records = %+v, want a refresh_failed error", err, f.log.Records())
+			// Assert
+			if !errors.Is(err, f.turns.openErr) || f.records("error", "daemon.chat.refresh_failed") != 1 {
+				t.Fatalf("err = %v, records = %+v, want a refresh_failed error", err, f.log.Records())
+			}
+		})
 	}
 }
 
