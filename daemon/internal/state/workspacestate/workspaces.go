@@ -7,7 +7,7 @@ import (
 )
 
 // OriginatorEmojiAck is the stored spelling of the emoji-ack originator
-// (lifecycleconfig.OriginatorEmojiAck.String()), which emojiAckColumn matches.
+// (mergeapi.OriginatorEmojiAck.String()), which emojiAckColumn matches.
 const OriginatorEmojiAck = "emoji_ack"
 
 // vacatedDirMark joins a landed row's former directory to its id in the

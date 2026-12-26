@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"zettel/daemon/internal/mergeapi"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 
 	"google.golang.org/protobuf/proto"
@@ -417,18 +418,18 @@ func TestZettelsOwnConfigIsTodaysPipeline(t *testing.T) {
 		if hooks := builtins.Hooks(cfg, StagePreDeploy, kind, true); len(hooks) != 0 {
 			t.Fatalf("%s pre_deploy hooks = %v, want none", kind, hooks)
 		}
-		if hooks := builtins.Hooks(cfg, StageCreation, OriginatorUserOrWorkspace, true); len(hooks) != 0 {
+		if hooks := builtins.Hooks(cfg, StageCreation, mergeapi.OriginatorUserOrWorkspace, true); len(hooks) != 0 {
 			t.Fatalf("user_or_workspace creation hooks = %v, want none", hooks)
 		}
 	}
-	if hooks := builtins.Hooks(cfg, StageFinish, OriginatorEmojiAck, true); len(hooks) != 0 {
+	if hooks := builtins.Hooks(cfg, StageFinish, mergeapi.OriginatorEmojiAck, true); len(hooks) != 0 {
 		t.Fatalf("emoji_ack finish hooks = %v, want none: Zettel opens no pull request to announce", hooks)
 	}
-	post := builtins.Hooks(cfg, StagePostDeploy, OriginatorEmojiAck, true)
+	post := builtins.Hooks(cfg, StagePostDeploy, mergeapi.OriginatorEmojiAck, true)
 	if len(post) != 1 || !strings.Contains(post[0].GetPrompt().GetText(), SlackThreadPlaceholder) {
 		t.Fatalf("emoji_ack post_deploy hooks = %v, want one prompt telling the thread the work landed", post)
 	}
-	if hooks := builtins.Hooks(cfg, StagePostDeploy, OriginatorUserOrWorkspace, true); len(hooks) != 0 {
+	if hooks := builtins.Hooks(cfg, StagePostDeploy, mergeapi.OriginatorUserOrWorkspace, true); len(hooks) != 0 {
 		t.Fatalf("user_or_workspace post_deploy hooks = %v, want none", hooks)
 	}
 	deploy := cfg.GetDeploy().GetUserOrWorkspace()

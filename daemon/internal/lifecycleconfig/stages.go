@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 
+	"zettel/daemon/internal/mergeapi"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 )
 
@@ -69,10 +70,10 @@ func HookEnv(dir string, stage Stage, slackThread string) []string {
 }
 
 // Originators are both kinds.
-var Originators = []Originator{OriginatorEmojiAck, OriginatorUserOrWorkspace}
+var Originators = []mergeapi.Originator{mergeapi.OriginatorEmojiAck, mergeapi.OriginatorUserOrWorkspace}
 
 // ParseOriginator reads a kind's spelling back (Originator.String).
-func ParseOriginator(spelled string) (Originator, error) {
+func ParseOriginator(spelled string) (mergeapi.Originator, error) {
 	for _, o := range Originators {
 		if o.String() == spelled {
 			return o, nil
@@ -126,13 +127,13 @@ func SlackForwardPrompt(thread, name string) string {
 
 // hasDefault reports whether STAGE has a built-in default for KIND, which is
 // also where a `builtin` hook may stand.
-func (s Stage) hasDefault(kind Originator) bool {
-	return kind == OriginatorEmojiAck && (s == StageCreation || s == StageFinish || s == StagePostDeploy)
+func (s Stage) hasDefault(kind mergeapi.Originator) bool {
+	return kind == mergeapi.OriginatorEmojiAck && (s == StageCreation || s == StageFinish || s == StagePostDeploy)
 }
 
 // defaultHooks is STAGE's built-in default for KIND: every default runs for
 // any target. Empty where the stage has none.
-func (b Builtins) defaultHooks(stage Stage, kind Originator) []*repoconfigv1.Hook {
+func (b Builtins) defaultHooks(stage Stage, kind mergeapi.Originator) []*repoconfigv1.Hook {
 	if !stage.hasDefault(kind) {
 		return nil
 	}
@@ -156,7 +157,7 @@ func (b Builtins) defaultHooks(stage Stage, kind Originator) []*repoconfigv1.Hoo
 // otherwise the kind's built-in default. CFG nil is a repository with no
 // config, which runs the defaults alone. The deploy stage's one hook is
 // DeployHook's.
-func (b Builtins) Hooks(cfg *repoconfigv1.LifecycleConfig, stage Stage, kind Originator, toMain bool) []*repoconfigv1.Hook {
+func (b Builtins) Hooks(cfg *repoconfigv1.LifecycleConfig, stage Stage, kind mergeapi.Originator, toMain bool) []*repoconfigv1.Hook {
 	if stage == StageDeploy {
 		panic("lifecycleconfig: the deploy stage's hook is DeployHook's")
 	}
@@ -180,7 +181,7 @@ func (b Builtins) Hooks(cfg *repoconfigv1.LifecycleConfig, stage Stage, kind Ori
 
 // DeployHook is the deploy stage's hook for a workspace of KIND whose target
 // is (toMain) or is not the repository's main branch, nil when it has none.
-func DeployHook(cfg *repoconfigv1.LifecycleConfig, kind Originator, toMain bool) *repoconfigv1.Hook {
+func DeployHook(cfg *repoconfigv1.LifecycleConfig, kind mergeapi.Originator, toMain bool) *repoconfigv1.Hook {
 	entry := deployEntryOf(cfg, kind)
 	if entry == nil || !RunsFor(entry, toMain) {
 		return nil
@@ -193,7 +194,7 @@ func DeployHook(cfg *repoconfigv1.LifecycleConfig, kind Originator, toMain bool)
 // script, else the emoji_ack kind's; nil when neither kind's deploy hook is
 // one.
 func ReleaseScript(cfg *repoconfigv1.LifecycleConfig) *repoconfigv1.HookScript {
-	for _, kind := range []Originator{OriginatorUserOrWorkspace, OriginatorEmojiAck} {
+	for _, kind := range []mergeapi.Originator{mergeapi.OriginatorUserOrWorkspace, mergeapi.OriginatorEmojiAck} {
 		if script := DeployHook(cfg, kind, true).GetScript(); script != nil {
 			return script
 		}
@@ -203,7 +204,7 @@ func ReleaseScript(cfg *repoconfigv1.LifecycleConfig) *repoconfigv1.HookScript {
 
 // listOf is KIND's list in STAGE, nil when the config leaves it unset (or
 // there is no config).
-func listOf(cfg *repoconfigv1.LifecycleConfig, stage Stage, kind Originator) *repoconfigv1.LifecycleHookList {
+func listOf(cfg *repoconfigv1.LifecycleConfig, stage Stage, kind mergeapi.Originator) *repoconfigv1.LifecycleHookList {
 	if cfg == nil {
 		return nil
 	}
@@ -220,15 +221,15 @@ func listOf(cfg *repoconfigv1.LifecycleConfig, stage Stage, kind Originator) *re
 	default:
 		panic("lifecycleconfig: the deploy stage holds one hook per kind, no list")
 	}
-	if kind == OriginatorEmojiAck {
+	if kind == mergeapi.OriginatorEmojiAck {
 		return emoji
 	}
 	return other
 }
 
 // deployEntryOf is KIND's deploy hook entry, nil when unset.
-func deployEntryOf(cfg *repoconfigv1.LifecycleConfig, kind Originator) *repoconfigv1.HookEntry {
-	if kind == OriginatorEmojiAck {
+func deployEntryOf(cfg *repoconfigv1.LifecycleConfig, kind mergeapi.Originator) *repoconfigv1.HookEntry {
+	if kind == mergeapi.OriginatorEmojiAck {
 		return cfg.GetDeploy().GetEmojiAck()
 	}
 	return cfg.GetDeploy().GetUserOrWorkspace()
