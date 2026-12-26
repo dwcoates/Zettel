@@ -96,8 +96,10 @@ your machine.
   Emacs. It writes what your login shell sets to `state/env` in Zettel's home,
   which only you can read. Your PATH in it also names the directories the
   installer puts programs in, after your own.
-- A mistake in one of your files is shown as a warning when Emacs starts, and
-  Zettel starts without the rest of that file.
+- Zettel starts without the rest of a file of yours that holds a mistake. No
+  Emacs warning is shown for it: it is recorded in
+  `state/logs/emacs.central.warn.log` in Zettel's home, as every Emacs warning
+  is.
 - To run Zettel in an Emacs configuration you already have, name its init
   directory in `init-directory` (such as `~/.config/emacs`). Zettel Emacs then
   starts on it, and `config.el`, `packages.json` and `custom.el` here are not

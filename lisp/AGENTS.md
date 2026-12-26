@@ -48,7 +48,12 @@ logger resolves the request's dynamic workspace, the current buffer owner, or
 the current workspace. A genuinely process-wide call must match a prefix in
 `zettel-workspace--central-log-format-prefixes`, whose entry states the reason it is
 central. An explicit workspace without a durable sink emits a central routing
-error, displays a warning, and aborts; it never reroutes the original record.
+error and writes the original record to the central sink beside it.
+
+NO EMACS WARNING IS SHOWN. No file calls `display-warning`, `lwarn` or `warn`:
+a failure is a `zettel-workspace--warn` or `zettel-workspace--error` rung, or
+`zettel-warnings-record` where the logger may not be up
+(`../docs/developer/logging-contract.md` "Emacs warnings").
 
 `ZETTEL_LOG_LEVEL` is read at module load. Its exact vocabulary is
 `debug|info|warn|error`, with `info` when unset; an invalid value aborts load.

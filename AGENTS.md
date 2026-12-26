@@ -5325,7 +5325,7 @@ There IS one secondary safety net, but it covers a DIFFERENT failure mode:
 
 **test-helpers.el is batch-only.** Every dangerous load-time side effect in it (guard install, `ZETTEL_STATE_DIR` redirect, module reload under stubbed `file-notify-add-watch`, log/merge/defer overrides) is gated on `noninteractive`:
 
-- Loading test-helpers.el in an interactive session is an inert no-op that announces itself via `display-warning` — hot-reloading test files into a live Emacs is safe.
+- Loading test-helpers.el in an interactive session is an inert no-op that announces itself with an Emacs warning, which goes to the log (`lisp/warning-route.el`) — hot-reloading test files into a live Emacs is safe.
 - `zettel-workspace-test--install-external-guards' refuses (signals) outside batch.
 - If a guard nevertheless leaks into an interactive session, invoking it warns and delegates to the captured original instead of erroring, so the live session keeps working; in batch it errors exactly as documented above.
 - Motivating incident: test-helpers.el hot-loaded into the main Emacs replaced the live wrappers, and the web frontend failed with "daemon at 127.0.0.1:8787 never became ready: EXTERNAL BOUNDARY UNMOCKED".

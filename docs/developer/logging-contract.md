@@ -226,6 +226,35 @@ outlive its 18s bound over 10 GB of logs (2026-11-17).
 - A warnings file never holds a count of repeated records: each warning and
   error is written ("Repeated records").
 
+## Emacs warnings
+
+NO EMACS WARNING IS SHOWN TO A USER. Every warning is one log record and
+nothing else: no window, no `*Warnings*` buffer, no echo area line, no mode
+line sign. The production checks read it by its site as they do any record.
+
+- `lisp/warning-route.el` overrides `display-warning`, where `warn`, `lwarn`,
+  delayed warnings, the compilers and every package end. A warning Emacs
+  suppresses or would not have displayed is recorded too.
+- The record's level is `warn` for `:warning`, `error` for `:error` and
+  `:emergency`, and `debug` for `:debug`. It carries the warning's type, level
+  and whole text, and the workspace in scope when there is one.
+- Each warning type is a site of its own: the function part of the site's key
+  is `<function>[<kind>]`, where the kind is the type's first two symbols. A
+  part that could be variable text is `other`, so sites stay bounded.
+- Zettel Emacs installs the override in `emacs/early-init.el` and holds what
+  is raised until Zettel has loaded or failed to
+  (`zettel-warnings-release`). Without the logger, held warnings go to the
+  central sink's own files, the one JSONL writer beside the logger.
+- In a user's own Emacs the override starts where Zettel loads. A warning
+  shown before that point is out of reach; one raised during init is delayed
+  by Emacs until after init, so it is caught.
+- A logger that fails while recording a warning is itself recorded by that
+  writer. With both writers failing, the line goes to `*Messages*` alone.
+- A batch run installs nothing and prints its warnings.
+
+Zettel's own code calls no warning function
+(`lisp/test-rules-logging.el`).
+
 ## Retention
 
 Every log file Zettel writes is removed once its LAST WRITE is three days
@@ -478,7 +507,8 @@ log.Warn("daemon.shimclient.dial", "timed out connecting to shim {shim} after {e
 
 A site's key is the first 12 hex characters of the sha256 of the record's
 runtime, the function the call is written in, and the template, joined by
-NUL bytes. Every runtime derives it identically, and each pins the same
+NUL bytes. One elisp call, the Emacs warnings', is a site per warning type
+("Emacs warnings"). Every runtime derives it identically, and each pins the same
 value in its tests (`Key("daemon", "pkg.F", "hello {name}")` is
 `074892b7d933`).
 
@@ -800,5 +830,5 @@ records when it mirrors shim terminal output.
 
 Every error is recorded exactly once by its owning layer. Sink failure is the
 only permitted emergency-output exception because the canonical sink cannot
-record its own failure. A missing expected workspace association fails loudly
-and does not persist the original record to a global sink.
+record its own failure. A missing expected workspace association fails loudly:
+the routing error and the original record both go to the central sink.

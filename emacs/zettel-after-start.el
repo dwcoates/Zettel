@@ -16,6 +16,7 @@
 ;;; Code:
 
 (require 'log-site)
+(require 'warning-route)
 
 (defvar comp-deferred-pending-h)
 (defvar native-comp-jit-compilation)
@@ -34,12 +35,11 @@
   "Seconds between two libraries, for the editor to take what is typed.")
 
 (defun zettel-after-start--failed (what why)
-  "Report that WHAT failed, and WHY, on screen and in Zettel's log.
-On screen alone when Zettel did not load, and so has no log."
-  (display-warning 'zettel (format "%s: %s" what why) :error)
-  (when (fboundp 'zettel-workspace--emit-log-record)
-    (zettel-workspace--error '(:zettel-workspace-central "a start is process-wide")
-                       "after-start: {what}: {why}" :what what :why why)))
+  "Record that WHAT failed, and WHY, in the log alone."
+  (zettel-warnings-record
+   'error
+   (zettel-workspace--log-msg "after-start: {what}: {why}" :what what :why why)
+   '(:zettel-workspace-central "a start is process-wide")))
 
 ;;;; ---- Native code -----------------------------------------------------
 

@@ -56,9 +56,9 @@
   (cl-some (lambda (r) (and (eq (car r) level) (string-match-p pattern (cadr r))))
            zettel-workspace-test-stale-sink--records))
 
-(ert-deftest zettel-workspace-test-stale-sink-an-open-workspace-warns-with-a-popup ()
-  "The daemon saying the workspace is open makes its gone directory a WARN and a
-popup."
+(ert-deftest zettel-workspace-test-stale-sink-an-open-workspace-warns-in-the-log-alone ()
+  "The daemon saying the workspace is open makes its gone directory a WARN, and
+shows nothing."
   (zettel-workspace-test-stale-sink--with
     ;; Arrange
     (setq zettel-workspace-test-stale-sink--answer (zettel-workspace-test-stale-sink--standing :open))
@@ -67,8 +67,7 @@ popup."
     ;; Assert
     (should (equal zettel-workspace-test-stale-sink--asked (list (list :workspace zettel-workspace-test-stale-sink--ref))))
     (should (zettel-workspace-test-stale-sink--recorded-p 'warn "open-without-directory workspace=\"gone-ws\""))
-    (should (= (length zettel-workspace-test-stale-sink--warnings) 1))
-    (should (string-match-p "gone-ws" (car zettel-workspace-test-stale-sink--warnings)))))
+    (should-not zettel-workspace-test-stale-sink--warnings)))
 
 (ert-deftest zettel-workspace-test-stale-sink-a-closed-workspace-departed-quietly ()
   "The daemon saying the workspace is closed records its departure at INFO, no

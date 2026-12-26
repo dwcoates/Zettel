@@ -468,8 +468,8 @@ routes to WS's own sink.
 Without it, a workspace closed with an open still in flight left its
 escalation timer armed.  The timer outlives the workspace, and when it
 fires it calls `zettel-workspace--warn' against a name the registry no longer
-resolves, which is how a closed workspace kept producing records that
-`zettel-workspace--note-unroutable-log-workspace' then warned about.  The
+resolves, which is how a closed workspace kept producing records that were
+then recorded as routing errors.  The
 emitter is what has to stop: the placeholder is a report on an open, and
 a closed workspace has no open left to report on.
 

@@ -66,31 +66,30 @@
     (should-not (zettel-user-config-try "packages.json" (lambda (_) (error "not installed"))))
     (should (equal (cdar zettel-user-config-errors) '(error "not installed")))))
 
-(ert-deftest zettel-test-user-config-report-logs-and-shows-each-failure ()
-  "Every failed file is logged with its error and shown on screen, oldest first."
+(ert-deftest zettel-test-user-config-report-logs-each-failure-and-shows-none ()
+  "Every failed file is logged once with its error, oldest first, and not shown."
   (let ((zettel-user-config-errors '(("/h/config/custom.el" error "two") ("/h/config/config.el" error "one")))
         logged shown)
-    (cl-letf (((symbol-function 'zettel-workspace--emit-log-record) #'ignore)
-              ((symbol-function 'zettel-workspace--emit-warn)
+    (cl-letf (((symbol-function 'zettel-workspace--emit-warn)
                (lambda (_scope site &rest values) (push (zettel-workspace-log-site-render site values) logged)))
-              ((symbol-function 'display-warning)
-               (lambda (type message level) (push (list type message level) shown))))
+              ((symbol-function 'display-warning) (lambda (&rest args) (push args shown))))
       (zettel-user-config-report))
     (should (equal (nreverse logged)
                    '("user-config: /h/config/config.el did not load: (error \"one\")"
                      "user-config: /h/config/custom.el did not load: (error \"two\")")))
-    (should (equal (nreverse shown)
-                   '((zettel "/h/config/config.el did not load, and the rest of it is skipped: one" :error)
-                     (zettel "/h/config/custom.el did not load, and the rest of it is skipped: two" :error))))))
+    (should-not shown)))
 
-(ert-deftest zettel-test-user-config-report-without-a-log-shows-the-failure ()
-  "Zettel's log missing, the failure is shown and no other error is signalled."
-  (let ((zettel-user-config-errors '(("/h/config/config.el" error "one"))) shown)
-    (cl-letf (((symbol-function 'zettel-workspace--emit-log-record) nil)
-              ((symbol-function 'zettel-workspace--emit-warn) (lambda (&rest _) (error "No log yet")))
-              ((symbol-function 'display-warning) (lambda (_type message _level) (push message shown))))
-      (zettel-user-config-report))
-    (should (equal shown '("/h/config/config.el did not load, and the rest of it is skipped: one")))))
+(ert-deftest zettel-test-user-config-report-without-a-logger-writes-the-central-warnings-file ()
+  "Zettel's logger missing, the failure still reaches the central warnings file."
+  (zettel-workspace-test--with-temp-dir dir "zettel-user-config"
+    (let ((zettel-user-config-errors '(("/h/config/packages.json" error "one")))
+          (process-environment (cons (concat "ZETTEL_STATE_DIR=" dir) process-environment)))
+      (cl-letf (((symbol-function 'zettel-workspace--emit-log-record) nil))
+        (zettel-user-config-report))
+      (should (string-search "/h/config/packages.json did not load"
+                             (with-temp-buffer
+                               (insert-file-contents (expand-file-name "logs/emacs.central.warn.log" dir))
+                               (buffer-string)))))))
 
 (provide 'test-user-config)
 

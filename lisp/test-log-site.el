@@ -100,6 +100,21 @@
     ;; Assert
     (should (equal (alist-get 'operation record) "zettel.elisp-verbs-finish-refused-ws-s"))))
 
+;;;; ---- Variants ----
+
+(ert-deftest zettel-workspace-test-log-site-variant-is-its-own-site-with-the-same-template ()
+  "A variant keys apart from its site and from another variant, template kept."
+  ;; Arrange
+  (let* ((site (zettel-workspace-test-log-site--site '(zettel-workspace--info nil "ws={ws}" :ws w)))
+         (one (zettel-workspace-log-site-variant site "one")))
+    ;; Act / Assert
+    (should (equal (zettel-workspace-log-site-key-of one)
+                   (zettel-workspace-log-site-key "emacs" "f[one]" "ws={ws}")))
+    (should-not (equal (zettel-workspace-log-site-key-of one)
+                       (zettel-workspace-log-site-key-of (zettel-workspace-log-site-variant site "two"))))
+    (should-not (equal (zettel-workspace-log-site-key-of one) (zettel-workspace-log-site-key-of site)))
+    (should (equal (zettel-workspace-log-site-template one) "ws={ws}"))))
+
 ;;;; ---- Rendering ----
 
 (ert-deftest zettel-workspace-test-log-site-render-fills-each-placeholder ()

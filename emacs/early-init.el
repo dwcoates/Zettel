@@ -13,10 +13,26 @@
   (file-name-directory (directory-file-name (file-name-directory (file-truename load-file-name))))
   "The checkout of Zettel this Emacs runs, as a directory name.")
 
+(declare-function zettel-home "home" (&optional path))
+(declare-function zettel-warnings-hold "warning-route" ())
+(declare-function zettel-warnings-install "warning-route" ())
+(declare-function zettel-warnings-release "warning-route" ())
+
+;; NO WARNING IS EVER SHOWN.  From here on each is held until the logger is up,
+;; and written to the central sink's files when it never is (warning-route.el).
+;; Loaded by path, so nothing raised before the load path is set is missed.
+(dolist (file '("lisp/home.el" "lisp/log-site.el" "lisp/warning-route.el"))
+  (load (expand-file-name file zettel-init-checkout) nil 'nomessage 'nosuffix))
+(unless noninteractive
+  (zettel-warnings-install)
+  (zettel-warnings-hold)
+  ;; The last chances, for a start that ends before Zettel releases them.
+  (add-hook 'emacs-startup-hook #'zettel-warnings-release -90)
+  (add-hook 'kill-emacs-hook #'zettel-warnings-release -90))
+
 ;; LAST ON THE LOAD PATH.  Zettel names its sources plainly (`magit.el',
 ;; `emoji.el'), so ahead of the packages it would answer their `require'.
 (add-to-list 'load-path (expand-file-name "lisp" zettel-init-checkout) t)
-(require 'home)
 
 (setq user-emacs-directory (file-name-as-directory (zettel-home "emacs")))
 (make-directory user-emacs-directory t)

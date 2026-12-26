@@ -107,12 +107,7 @@ Asked now when a link stands, else once the link is up."
   "Warn that WS is open but its registered DIR is gone."
   (zettel-workspace--warn zettel-workspace--global-log-scope
                    "elisp.stale-sink.open-without-directory workspace={workspace} registered-dir={registered_dir}; the daemon says it is open, but its directory is gone"
-                   :workspace (prin1-to-string ws) :registered_dir dir)
-  (display-warning
-   'zettel-workspace
-   (format "workspace %S is open, but its directory %s is gone; its records are written centrally"
-           ws dir)
-   :warning))
+                   :workspace (prin1-to-string ws) :registered_dir dir))
 
 (add-hook 'zettel-workspace-link-up-functions #'zettel-workspace-stale-sink-flush)
 

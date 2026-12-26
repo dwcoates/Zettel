@@ -554,7 +554,7 @@ repaint\").  Before status.el is loaded there is no bar to redraw."
         ;; subject is that WS owns no `:project-dir', which is exactly the
         ;; state that gives WS no durable log sink; attributing the record to
         ;; WS would ask the ladder to route it somewhere that does not exist,
-        ;; and `--note-unroutable-log-workspace' would warn about the very
+        ;; and the ladder would record a routing error for the very
         ;; condition this line already reports.  The global sink is the
         ;; correct destination, and the name is carried in the message text.
         (zettel-workspace--info
@@ -1528,9 +1528,9 @@ global sink, which is where a line about a non-workspace belongs; keep the
 name in the message text so the record still says which perspective it is
 about.
 
-This never suppresses `zettel-workspace--note-unroutable-log-workspace': a
-workspace that genuinely should own a sink and does not still reaches the
-ladder unscreened from its own call sites and still warns."
+This never suppresses the routing-error record: a workspace that genuinely
+should own a sink and does not still reaches the ladder unscreened from its
+own call sites and is still recorded."
   (and (zettel-workspace--ws-log-routable-p ws) ws))
 
 (defun zettel-workspace--ws-log-scope (ws)

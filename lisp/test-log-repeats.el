@@ -500,8 +500,7 @@ DIR is bound to a directory of the test's own, which holds the central log."
   (zettel-workspace-test-log-repeats--with-writer
     ;; Arrange
     (cl-letf (((symbol-function 'zettel-workspace--resolve-log-workspace)
-               (lambda (&rest _) (list :routing-error t :offender nil :reason "nothing names it")))
-              ((symbol-function 'zettel-workspace--note-unroutable-log-workspace) #'ignore))
+               (lambda (&rest _) (list :routing-error t :offender nil :reason "nothing names it"))))
       ;; Act
       (dotimes (_ 2) (zettel-workspace-test-log-repeats--info nil "a" 1)))
     ;; Assert

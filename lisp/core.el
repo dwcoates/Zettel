@@ -1114,16 +1114,6 @@ in `json-serialize'."
     (dolist (pair pairs object)
       (puthash (car pair) (cdr pair) object))))
 
-(defconst zettel-workspace--log-timestamp-format "%FT%T.%6N%:z"
-  "The log timestamp representation shared by every Zettel runtime.
-RFC 3339 in the machine's local zone, on a 24-hour clock, with fixed-width
-microseconds and an explicit numeric offset.  Fixed width keeps records from
-different runtimes lexically comparable.")
-
-(defun zettel-workspace--log-rfc3339-timestamp (&optional time)
-  "Return TIME, or the current time, in `zettel-workspace--log-timestamp-format'."
-  (format-time-string zettel-workspace--log-timestamp-format time))
-
 (defun zettel-workspace--log-operation (template)
   "Return the stable operation name of a site writing TEMPLATE.
 The site carries it, derived at expansion
@@ -1247,10 +1237,8 @@ bound means the built-in does not exist in this session, and nothing can be
 that perspective.
 
 This is deliberately NOT \"any name without a registered directory\": a real
-Zettel workspace whose registration is missing is exactly the anomaly
-`zettel-workspace--note-unroutable-log-workspace' exists to shout about, and it
-must
-keep shouting."
+Zettel workspace whose registration is missing is exactly the anomaly the
+routing-error record reports, and it must keep reporting it."
   (and (stringp ws)
        (let ((nil-name (and (boundp 'persp-nil-name) persp-nil-name))
              (main-name (and (fboundp 'zettel-workspace--ws-main-name)
@@ -1282,9 +1270,8 @@ every other workspace-key producer uses, so a symlinked worktree resolves
 to the same entry — against each live workspace's `:project-dir'.
 
 Anything else is returned unchanged: a name that is genuinely absent from
-the registry is exactly the anomaly
-`zettel-workspace--note-unroutable-log-workspace' exists to shout about, and it
-must keep shouting."
+the registry is exactly the anomaly the routing-error record reports, and it
+must keep reporting it."
   (if (or zettel-workspace--log-canonicalizing-workspace
           (not (stringp ws))
           (not (file-name-absolute-p ws))
@@ -1489,21 +1476,6 @@ otherwise the record is a routing invariant violation.")
         (zettel-workspace--log-context-request-id request-id))
     (funcall function)))
 
-(defun zettel-workspace--note-unroutable-log-workspace (ws)
-  "Display a user-visible warning that WS cannot own a durable log sink."
-  (unless (gethash ws zettel-workspace--unroutable-log-workspaces)
-    (puthash ws t zettel-workspace--unroutable-log-workspaces)
-    (let ((dir (and (fboundp 'zettel-workspace--ws-get)
-                    (zettel-workspace--ws-get ws :project-dir))))
-      (display-warning
-       'zettel-workspace
-       (format "log routing failed for workspace %S (registered-dir=%s); the original record was not written"
-               ws
-               (cond ((not (stringp dir)) "unregistered")
-                     ((file-directory-p dir) dir)
-                     (t (format "%s [MISSING]" dir))))
-       :error))))
-
 (defvar zettel-workspace--departed-log-workspaces (make-hash-table :test #'equal)
   "Names of workspaces whose departure THIS EDITOR ordered.
 
@@ -1698,9 +1670,8 @@ creating legitimately logs throughout: the announcement arriving, the
 payload validating, the conflict checks that must all pass BEFORE the
 single `puthash' that commits the bookkeeping.  Every one of those
 records is correctly attributed to a workspace that does not own a sink
-yet, so every one of them reached
-`zettel-workspace--note-unroutable-log-workspace' and made a normal creation
-warn about its own normal prologue.
+yet, so every one of them was recorded as a routing error, which made a
+normal creation report its own normal prologue.
 
 Registering earlier is not the fix here — unlike
 `zettel-workspace--establish-workspace', which genuinely did register too late
@@ -3158,7 +3129,6 @@ as for a record written."
                         nil (zettel-workspace--log-site-message site values tag))))
             (when zettel-workspace-log-to-file
               (zettel-workspace--do-log-to-file record "error" nil))
-            (zettel-workspace--note-unroutable-log-workspace offender)
             (when (and zettel-workspace-log-to-file
                        (zettel-workspace--log-record-persists-p level verbosity))
               (zettel-workspace--do-log-to-file original level nil))

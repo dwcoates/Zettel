@@ -32,23 +32,23 @@
 
 (defun zettel-workspace-config-test--load-feature (has)
   "Load zettel.el in an Emacs whose features are HAS.
-Return the files it loads and the warnings it shows, as (LOADED . WARNINGS)."
+Return the files it loads and the warnings it records, as (LOADED . WARNINGS)."
   (let ((file (expand-file-name "zettel.el" zettel-workspace-test--module-dir))
         (load-file (symbol-function 'load))
         (loaded nil) (warnings nil) (supported (bound-and-true-p zettel-supported-p)))
     (unwind-protect
         ;; Emacs keeps `features' lexical under `let', so its value cell is set.
-        (cl-letf (((symbol-value 'features) has)
+        (cl-letf (((symbol-value 'features) (append has '(seq home log-site warning-route)))
                   ((symbol-function 'load)
                    (lambda (name &rest _) (push (file-name-nondirectory name) loaded)))
-                  ((symbol-function 'display-warning)
-                   (lambda (_type message &rest _) (push message warnings))))
+                  ((symbol-function 'zettel-warnings-record)
+                   (lambda (level &rest _) (push level warnings))))
           (funcall load-file file nil t t))
       (setq zettel-supported-p supported))
     (cons loaded warnings)))
 
 (ert-deftest zettel-workspace-config-test-feature/loads-only-in-zettels-build ()
-  "`(require \='zettel)' loads the modules in Zettel's build, and elsewhere warns alone."
+  "`(require \='zettel)' loads the modules in Zettel's build, and elsewhere records a warning alone."
   (pcase-dolist (`(,name ,has ,loaded ,warned)
                  '(("Zettel's build" (xwidget-zettel-pages) ("loader.el") nil)
                    ("another Emacs" (xwidget-internal) nil t)))
