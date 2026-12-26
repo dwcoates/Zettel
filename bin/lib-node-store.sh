@@ -61,6 +61,8 @@
 
 # shellcheck source=lib-home.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib-home.sh"
+# shellcheck source=lib-bounded.sh
+. "$(dirname "${BASH_SOURCE[0]}")/lib-bounded.sh"
 
 # NODE_STORE_PACKAGES — every npm package of the module, relative to the module
 # root. THE ONE LIST: each one's node_modules is a link into the store
@@ -139,43 +141,13 @@ node_store_entry_for() {
 }
 
 # node_store_bounded LABEL COMMAND... — run COMMAND, killing it and every
-# process under it once it has run NODE_STORE_INSTALL_SECS. A bound that fires
-# answers 124 and says so, naming LABEL, the bound and the measured time.
-#
-# COMMAND STAYS IN ITS CALLER'S PROCESS GROUP, so a test runner that kills a
-# unit's group kills the install with it. The bound therefore kills the tree
-# under COMMAND rather than a group: it stops each process before listing its
-# children, and a stopped process cannot fork, so the walk ends with none left
-# out; then it kills every one.
+# process under it once it has run NODE_STORE_INSTALL_SECS (bounded,
+# lib-bounded.sh). A bound that fires answers 124 and says so, naming LABEL,
+# the bound and the measured time.
 node_store_bounded() {
     local label="$1" rc=0
     shift
-    perl -e '
-        use strict;
-        my $secs = shift @ARGV;
-        my $pid = fork() // die "fork: $!\n";
-        if ($pid == 0) { exec { $ARGV[0] } @ARGV or die "exec $ARGV[0]: $!\n"; }
-        local $SIG{ALRM} = sub {
-            my @all;
-            my @frontier = ($pid);
-            while (@frontier) {
-                my @next;
-                for my $p (@frontier) {
-                    kill("STOP", $p) or next;
-                    push @all, $p;
-                    push @next, split(" ", `pgrep -P $p`);
-                }
-                @frontier = @next;
-            }
-            kill("KILL", @all);
-            waitpid($pid, 0);
-            exit 124;
-        };
-        alarm $secs;
-        waitpid($pid, 0);
-        alarm 0;
-        exit(($? & 127) ? 128 + ($? & 127) : $? >> 8);
-    ' "$NODE_STORE_INSTALL_SECS" "$@" || rc=$?
+    bounded "$NODE_STORE_INSTALL_SECS" "$@" || rc=$?
     if [ "$rc" -eq 124 ]; then
         node_store_say "$label ran past its ${NODE_STORE_INSTALL_SECS}s bound (the slowest healthy install takes 17s, measured 2026-11-10) and was killed"
     fi

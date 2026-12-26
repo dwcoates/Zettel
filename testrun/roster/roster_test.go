@@ -566,7 +566,7 @@ func TestNoTestFileIsKeyedOnTheWholeVocabularyOrTheInstallScripts(t *testing.T) 
 				if confine.Under(at, "proto/vocab") || confine.Under("proto/vocab", at) {
 					t.Errorf("%s declares %s for every file; import the file in the test that reads it", name, in)
 				}
-				for _, script := range []string{"bin/ensure-deps.sh", "bin/lib-node-store.sh", "bin/lib-home.sh", "bin/background.sh"} {
+				for _, script := range []string{"bin/ensure-deps.sh", "bin/lib-node-store.sh", "bin/lib-home.sh", "bin/lib-bounded.sh", "bin/background.sh"} {
 					if confine.Under(script, at) {
 						t.Errorf("%s declares %s for every file, and no unit of it runs %s", name, in, script)
 					}

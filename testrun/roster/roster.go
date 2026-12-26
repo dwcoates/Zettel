@@ -697,7 +697,7 @@ var Suites = []Suite{
 			// vocabulary stays whole here: the lint takes an import it may not
 			// read for one of type any, and says nothing.
 			"proto/vocab/", "images/",
-			"bin/ensure-deps.sh", "bin/lib-node-store.sh", "bin/lib-home.sh", "bin/background.sh", "bin/require-background.mjs",
+			"bin/ensure-deps.sh", "bin/lib-node-store.sh", "bin/lib-home.sh", "bin/lib-bounded.sh", "bin/background.sh", "bin/require-background.mjs",
 			// The lint (webapp-rules:lint, webapp/bin/lint.mjs) covers the whole
 			// package under its flat config and typed program: the config,
 			// the tsconfig, the package files, the root-level scripts and
@@ -1117,7 +1117,7 @@ var e2eInputs = append([]string{
 	"prompts/", "skills/", "requirements.json", "testdata/", ".zettel/", ".githooks/reference-transaction",
 	// The scripts the worlds and the webapp layer run.
 	"bin/zettel", "bin/test-all.sh", "bin/deploy-landing.sh", "bin/push-release.sh", "bin/hooks/",
-	"bin/ensure-e2e-deps.sh", "bin/ensure-deps.sh", "bin/lib-node-store.sh", "bin/lib-home.sh", "bin/background.sh",
+	"bin/ensure-e2e-deps.sh", "bin/ensure-deps.sh", "bin/lib-node-store.sh", "bin/lib-home.sh", "bin/lib-bounded.sh", "bin/background.sh",
 	"bin/fake-git.sh", "bin/fake-git.go",
 }, metapromptFiles...)
 

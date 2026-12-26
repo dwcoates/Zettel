@@ -189,7 +189,7 @@ make_tree() {
              "$root/daemon/cmd/zettel" "$root/daemon/cmd/zettel-wifi" "$root/daemon/cmd/zettel-watcher" "$root/daemon/cmd/zettel-login" "$root/daemon/cmd/zettel-chessboard" "$root/daemon/cmd/zettel-newsdigest" "$root/daemon/cmd/zettel-resources" "$root/daemon/bin"
     cp "$SCRIPT_UNDER_TEST" "$root/bin/build-frontend.sh"
     cp "$THIS_DIR/lib-deploy-stamp.sh" "$root/bin/lib-deploy-stamp.sh"
-    cp "$THIS_DIR/lib-node-store.sh" "$THIS_DIR/lib-home.sh" "$root/bin/"
+    cp "$THIS_DIR/lib-node-store.sh" "$THIS_DIR/lib-home.sh" "$THIS_DIR/lib-bounded.sh" "$root/bin/"
     cp "$THIS_DIR/source-files.mjs" "$root/bin/source-files.mjs"
     cp "$THIS_DIR/lib-worktrees.sh" "$root/bin/lib-worktrees.sh"
 
