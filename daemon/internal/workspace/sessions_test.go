@@ -743,6 +743,9 @@ func (w *fakeWatcher) ShimLive() (sessionwatcher.ShimLive, bool) {
 	return sessionwatcher.ShimLive{}, false
 }
 
+// KeepaliveAlone answers false: no fixture here has a keep-alive out.
+func (w *fakeWatcher) KeepaliveAlone() bool { return false }
+
 func (w *fakeWatcher) OnTurnOpening(ids.WorkspaceID, ids.TurnID) {}
 
 func (w *fakeWatcher) OnTurnJoining(ids.WorkspaceID, ids.TurnID) bool { return false }

@@ -1201,6 +1201,10 @@ enum SessionContract {
 // - IDLE MEANS NOTHING RUNS AND NOTHING IS OWED: no turn running or queued, no
 //   background task running, no notification waiting to be delivered, and no
 //   scheduled wakeup or cron job pending. Anything else is busy.
+// - A KEEP-ALIVE IS BUSY UNTIL IT IS ANSWERED. Its answer re-anchors the cache,
+//   so a session stood down before it lets the cache lapse. The shim states
+//   idle once it is answered or has failed, and at the latest when its own
+//   bound on the answer passes. It is still no turn, and no turn is named for it.
 // - SCOPED TO ONE VENDOR PROCESS. A vendor process that has just started, and
 //   been sent nothing, is idle; the shim states idle when its vendor process
 //   ends or restarts.
@@ -1223,8 +1227,9 @@ message SessionVendorActivity {
     // ending any work.
     SessionVendorActivityIdle idle = 1;
     // A turn runs or is owed, background work runs, a notification waits to
-    // be delivered, an ask waits on the user, or a scheduled wakeup or cron
-    // job is pending. Standing the session down now ends or loses work.
+    // be delivered, an ask waits on the user, a scheduled wakeup or cron
+    // job is pending, or a keep-alive is unanswered. Standing the session down
+    // now ends or loses work.
     SessionVendorActivityBusy busy = 2;
   }
 }
@@ -1236,7 +1241,16 @@ message SessionVendorActivityIdle {}
 // The vendor is doing, or owes, something; what it is lives on the turn,
 // live-work and ask planes when the shim has seen it start, and nowhere yet
 // when it has not.
-message SessionVendorActivityBusy {}
+message SessionVendorActivityBusy {
+  // SET while an unanswered keep-alive is all that keeps the vendor busy. It
+  // is no work to carry to another shim: a consumer waits for its idle, which
+  // comes within the shim's own bound on the answer. UNSET when anything else
+  // runs or is owed, and by a shim built before this statement existed.
+  SessionVendorActivityKeepaliveAlone keepalive_alone = 1;
+}
+
+// The vendor is busy with an unanswered keep-alive and nothing else.
+message SessionVendorActivityKeepaliveAlone {}
 
 // The model in effect for subsequent responses.
 message SessionModelChanged {

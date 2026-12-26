@@ -1227,6 +1227,17 @@ The answer is single-phase:
 - `error.turn_in_flight` — standing the shim down would kill a live turn; the
   daemon defers and asks again on its next pass.
 - `error.no_session` — there is no session to stand down.
+- `error.live` — other work is live, the vendor's activity included; an
+  unforced `KillSession` is refused over the same (`standDownBlockers`).
+
+**A KEEP-ALIVE NOT YET ANSWERED IS LIVE WORK** (`UnansweredKeepalives`). Its
+answer is what re-anchors the cache, so a shim stood down before it leaves the
+cache to lapse and the next prompt to pay a cold read (2026-12-24, a
+merge-queued park and a stale-build bounce, each within 1.5s of the send). The
+vendor's activity level reads busy from the send until the answer, a failure, or
+the keep-alive leaving its slot, and at most `KEEPALIVE_ANSWER_BOUND_MS`; the
+idle pushed then is the edge on which the daemon asks again. A forced
+`KillSession` ends one all the same.
 
 The only harness compaction is the cold gate's `compact` remediation, which the
 daemon offers per account.

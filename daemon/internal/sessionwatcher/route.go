@@ -361,7 +361,7 @@ func (w *watcher) routeQueryDiedLocked(update *conversationv1.SessionUpdate) {
 	}
 	// NOTHING SURVIVES THE SESSION'S QUERY, so every live item concludes here,
 	// and the vendor that ran them owes nothing.
-	w.vendorBusy = false
+	w.vendorBusy, w.vendorKeepaliveAlone = false, false
 	if changed := w.concludeAllLocked(concludedQueryDied); changed {
 		w.publishProcessEndedLocked()
 	}

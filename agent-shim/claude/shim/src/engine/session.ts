@@ -238,6 +238,7 @@ import {
   KeepaliveRewind,
   keepaliveFailed,
   KeepaliveScope,
+  UnansweredKeepalives,
   keepalivePromptText,
   REAL_SCHEDULER,
   transcriptCacheAnchor,
@@ -506,6 +507,8 @@ interface EngineDeps {
   readonly promptUuid?: (turnId: string) => string;
   /** Injected so a suite never waits on a clock. */
   readonly scheduler?: KeepaliveScheduler;
+  /** Injected so a suite fires the bound on an unanswered keep-alive by hand (`UnansweredKeepalives`). */
+  readonly keepaliveAnswerScheduler?: KeepaliveScheduler;
   /** Injected so a suite never waits on a clock while the start waits for pending MCP servers. */
   readonly mcpSettleSleep?: (ms: number) => Promise<void>;
   /**
@@ -688,7 +691,7 @@ type StartSettlement = "started" | "refused" | "failed";
  * was still legitimately working. The teardown spends at most FIVE of these
  * back to back -- the vendor's interrupt and per-task stops, the message
  * loop's end, then, per agent, the book-head read and the tail's own end, then
- * the bash tails -- and the daemon's `shimTeardownWorstCase` is that sum:
+ * the bash tails and the session streams together -- and the daemon's `shimTeardownWorstCase` is that sum:
  * 5 x 1s = 5s, inside its stand bound.
  *
  * MEASURED: a forced `KillSession` on a session parked at an OPEN permission
@@ -1628,6 +1631,8 @@ export function createEngine(deps: EngineDeps): SessionEngine {
   const watchers = new Set<OpenWatcher>();
   /** Every open `WatchBash` stream, so the teardown can wait for its terminal. */
   const bashWatchers = new Set<OpenBashWatcher>();
+  /** The end of every `WatchSession` stream being read, so a stand-down can wait for each. */
+  const sessionStreamEnds = new Set<Promise<void>>();
   /**
    * Subagent ids the RECORD named at reconciliation.
    *
@@ -3164,6 +3169,8 @@ export function createEngine(deps: EngineDeps): SessionEngine {
   function stateKeepaliveFailure(frame: conversationv1.AgentFrame): void {
     const failed = keepaliveFailed(frame);
     if (failed === undefined) return;
+    // THE FAILURE IS THE ANSWER, and the daemon stands the session down on it.
+    keepaliveAnswered("keepalive_failed");
     LOGGER.info(
       { detail: failed.update.case === "keepaliveFailed" ? failed.update.value.detail : undefined },
       "the keep-alive's turn ended in a failure; it is stated as the keep-alive's answer",
@@ -4189,6 +4196,12 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     const left = open;
     open = turn;
     if (turn !== undefined) noteTurnSpend(turn);
+    if (left !== turn) {
+      // A KEEP-ALIVE HOLDS THE SHIM UP FROM HERE until it is answered, and
+      // leaving the slot by any way at all ends its hold.
+      keepaliveAnswered("keepalive_ended");
+      if (turn?.keepalive === true) releaseBeat = unansweredKeepalives.hold({ turn: turn.id.value });
+    }
     if (left === undefined || left === turn || !isShimTurn(left)) return;
     // THE KEEP-ALIVE'S REWIND WATCH ENDS WITH IT. The watch holds the send to
     // re-deliver if the vendor refuses the anchor; once the keep-alive has left
@@ -4939,39 +4952,80 @@ export function createEngine(deps: EngineDeps): SessionEngine {
   let retryOwed = false;
   /** The activity last pushed, so an unchanged reading is not logged as a change. */
   let servedVendorBusyLast: boolean | undefined;
+  /**
+   * Whether that statement named a keep-alive alone. Carried to no other shim:
+   * no session is handed over under a keep-alive (detachBlocker).
+   */
+  let servedKeepaliveAloneLast = false;
 
   /**
-   * The vendor's activity AS ANY CONSUMER MAY SEE IT: busy, unless the only
-   * thing it runs is the shim's own keep-alive. A keep-alive is never a turn in
-   * flight to anyone outside this process (servedOpenTurn), and the vendor
-   * running it is housekeeping no consumer waits on. Whatever the vendor still
-   * owes once the keep-alive's slot closes reads busy again. A retry the
-   * vendor-error retry chain owes reads busy too (retryOwed), so nothing that
-   * waits for freeness -- a bounce, a stand-down -- takes the shim from under it.
+   * The vendor's activity AS ANY CONSUMER MAY SEE IT. Whatever the vendor
+   * says it runs or owes reads busy, but for the rest of an ANSWERED
+   * keep-alive's turn: a keep-alive is never a turn in flight to anyone
+   * outside this process (servedOpenTurn), and once it re-anchored the cache
+   * nothing more is owed to it. Whatever the vendor still owes once the
+   * keep-alive's slot closes reads busy again.
+   *
+   * A keep-alive NOT YET ANSWERED reads busy (engine/keepalive.ts
+   * `UnansweredKeepalives`), as does a retry the vendor-error retry chain owes
+   * (retryOwed), so nothing that waits for freeness -- a bounce, a stand-down
+   * -- takes the shim from under either, and each one's end is the idle edge
+   * that re-takes what waited.
    */
   function servedVendorBusy(): boolean {
+    return vendorOwesWork() || unansweredKeepalives.size > 0;
+  }
+
+  /** Whether the vendor runs or owes anything besides a keep-alive. */
+  function vendorOwesWork(): boolean {
     return (vendorBusy && open?.keepalive !== true) || retryOwed;
+  }
+
+  /** Whether an unanswered keep-alive is all that keeps the vendor busy. */
+  function keepaliveAlone(): boolean {
+    return unansweredKeepalives.size > 0 && !vendorOwesWork();
+  }
+
+  /** Every keep-alive out and unanswered, the session's own and a parked conversation's alike. */
+  const unansweredKeepalives = new UnansweredKeepalives(refreshVendorActivity, deps.keepaliveAnswerScheduler);
+  /** Ends the hold of the keep-alive in the send slot, or absence when none holds. */
+  let releaseBeat: ((why: string) => void) | undefined;
+
+  /** The keep-alive in the send slot was answered, or left the slot: it holds the shim up no longer. */
+  function keepaliveAnswered(why: string): void {
+    const release = releaseBeat;
+    releaseBeat = undefined;
+    release?.(why);
   }
 
   function vendorActivity(): conversationv1.SessionVendorActivity {
     return create(conversationv1.SessionVendorActivitySchema, {
       state: servedVendorBusy()
-        ? { case: "busy", value: create(conversationv1.SessionVendorActivityBusySchema, {}) }
+        ? {
+            case: "busy",
+            value: create(
+              conversationv1.SessionVendorActivityBusySchema,
+              keepaliveAlone() ? { keepaliveAlone: create(conversationv1.SessionVendorActivityKeepaliveAloneSchema, {}) } : {},
+            ),
+          }
         : { case: "idle", value: create(conversationv1.SessionVendorActivityIdleSchema, {}) },
     });
   }
 
   /**
    * PUSH THE ACTIVITY LEVEL when the served reading changed: on the vendor's
-   * own state change, when the keep-alive slot opens or closes around it, and
-   * when the vendor process ends. The push table replays it to every watch
-   * that opens later and drops an unchanged one.
+   * own state change, when a keep-alive goes out or is answered, when the
+   * keep-alive slot closes around it, and when the vendor process ends. The
+   * push table replays it to every watch that opens later and drops an
+   * unchanged one.
    */
   function refreshVendorActivity(why: string): void {
     const busy = servedVendorBusy();
-    if (busy === servedVendorBusyLast) return;
+    const alone = keepaliveAlone();
+    if (busy === servedVendorBusyLast && alone === servedKeepaliveAloneLast) return;
     servedVendorBusyLast = busy;
-    LOGGER.info({ busy, vendor_busy: vendorBusy, why }, "the vendor's activity level changed and was pushed");
+    servedKeepaliveAloneLast = alone;
+    LOGGER.info({ busy, keepalive_alone: alone, vendor_busy: vendorBusy, why }, "the vendor's activity level changed and was pushed");
     pushes.push(create(conversationv1.SessionUpdateSchema, { update: { case: "vendorActivity", value: vendorActivity() } }));
   }
 
@@ -8640,6 +8694,9 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     if (message.type !== "assistant" || spawningCallOfMessage(message) !== undefined) return;
     const request = cacheRequestOf(message as TranscriptLine);
     if (request === undefined) return;
+    // AHEAD OF THE LAPSE IT RESTATES: the daemon stands the session down on
+    // that lapse, and must read the vendor idle by then.
+    keepaliveAnswered("keepalive_answered");
     cadence?.noteRequest(request);
   }
 
@@ -9247,7 +9304,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    */
   const PARKED_BEAT_TOOL_REFUSAL = "a keep-alive takes no tools";
 
-  /** How many parked keep-alives are out: a Hibernate waits for none. */
+  /** How many parked keep-alives are out: the session is handed to no other shim while any is (detachBlocker). */
   let parkedBeatsInFlight = 0;
 
   async function sendParkedKeepalive(parked: shimv1.SendKeepaliveParked): Promise<shimv1.SendKeepaliveResponse> {
@@ -9256,6 +9313,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       return sendKeepaliveNoSession();
     }
     parkedBeatsInFlight += 1;
+    const release = unansweredKeepalives.hold({ parked_vendor_session_id: parked.vendorSessionId });
     const outcome = await beatParkedConversation(
       {
         configDir: deps.env.configDir,
@@ -9282,6 +9340,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       parked,
     ).finally(() => {
       parkedBeatsInFlight -= 1;
+      release("parked_keepalive_ended");
     });
     switch (outcome.kind) {
       case "sent":
@@ -9304,16 +9363,10 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     if (!started || identity === undefined) {
       return hibernateRefused({ kind: "noSession" });
     }
-    // A keep-alive is not a turn in flight to the daemon (see servedOpenTurn):
-    // standing the shim down under one ends housekeeping, never anyone's work.
+    // A keep-alive is not a turn in flight to the daemon (see servedOpenTurn).
+    // One not yet answered, a parked conversation's included, is refused below
+    // as the vendor's activity, and no longer than its bound.
     if (servedOpenTurn() !== undefined) {
-      return hibernateRefused({ kind: "turnInFlight" });
-    }
-    // NOR UNDER A PARKED CONVERSATION'S KEEP-ALIVE: its query is this
-    // process's child, and a stand-down now would cut the beat off before the
-    // vendor answers it, leaving the parked cache to lapse.
-    if (parkedBeatsInFlight > 0) {
-      LOGGER.info({ parked_beats_in_flight: parkedBeatsInFlight }, "refused Hibernate: a parked conversation's keep-alive is out");
       return hibernateRefused({ kind: "turnInFlight" });
     }
     // NOR OVER ANY OTHER LIVE WORK. The daemon stands an acked shim down with
@@ -9719,8 +9772,11 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    * Hibernate's ack and KillSession's refusal read, so an acked shim is one an
    * unforced KillSession sent right after it ends.
    *
-   * A KEEP-ALIVE HOLDS NOTHING A STAND-DOWN MUST WAIT FOR: it is housekeeping
-   * no consumer asked for, and ending it mid-flight costs nothing but its call.
+   * A KEEP-ALIVE NOT YET ANSWERED IS WAITED FOR, as part of the vendor's
+   * activity (servedVendorBusy): ending it mid-flight leaves the cache to
+   * lapse, and the next prompt then pays a cold read of the whole
+   * conversation. Once answered it holds nothing.
+   *
    * The vendor's own state is part of it: a background task that just ended
    * has its hand-back turn queued before any turn or live-work fact says so,
    * and a pending wakeup or cron job runs a turn on its own clock.
@@ -9747,6 +9803,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       turn_in_flight: blockers.served?.id.value ?? "",
       live_work: blockers.announceable.length,
       vendor_busy: blockers.vendorOwes,
+      keepalives_unanswered: unansweredKeepalives.size,
       live_items: blockers.announceable.map((entry) => ({
         task_id: entry.taskId,
         tool_use_id: entry.toolUseId ?? "",
@@ -9925,7 +9982,6 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       );
     }
     await concludeWatchers();
-    await concludeBashWatchers();
     // ABANDONED, NOT CLOSED (measured 2026-11-23, node 24.2 on macOS): each
     // platform watch's close blocked the event loop while libuv rebuilt its
     // FSEvents stream, 2914ms for 29 watches and 6032ms for 35, so this
@@ -9934,7 +9990,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     // 20ms, so the teardown only stops the watch reporting (skill-watch.ts).
     skillWatch.abandon();
     skillReload.abandon();
-    pushes.standDown();
+    await Promise.all([concludeBashWatchers(), concludeSessionStreams()]);
     await releaseClaims();
   }
 
@@ -10083,6 +10139,42 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       }),
     );
     bashWatchers.clear();
+  }
+
+  /**
+   * End every `WatchSession` stream, and wait until each has served its last
+   * fact and ended.
+   *
+   * THE STREAMS END BEFORE THE CALL THAT ENDS THE SESSION IS ANSWERED: the
+   * caller hangs up its whole connection once it has read that answer
+   * (`ShimServer.hungUp`), so a stream still ending then is cut, and its
+   * consumer reads a broken connection where the session's end was expected.
+   */
+  async function concludeSessionStreams(): Promise<void> {
+    const ends = [...sessionStreamEnds];
+    pushes.standDown();
+    if (ends.length === 0) return;
+    await withBudget(
+      Promise.all(ends).then(() => undefined),
+      watcherConclusionBudgetMs,
+      LOGGER.message("a WatchSession stream did not end within its conclusion budget"),
+      () => ({ streams: ends.length, still_open: sessionStreamEnds.size }),
+    );
+    // ONE TURN OF THE EVENT LOOP: the server writes a stream's end in the
+    // continuation of the read that ended it, so it is written by the next turn.
+    await new Promise<void>((resolve) => setImmediate(resolve));
+  }
+
+  /** FRAMES as they are, their end kept in `sessionStreamEnds` from the first read on. */
+  async function* trackingEnd(frames: AsyncIterable<shimv1.WatchSessionResponse>): AsyncGenerator<shimv1.WatchSessionResponse> {
+    const ended = settleable();
+    sessionStreamEnds.add(ended.promise);
+    try {
+      yield* frames;
+    } finally {
+      sessionStreamEnds.delete(ended.promise);
+      ended.resolve();
+    }
   }
 
   /** End a shell watch that served no row, when the store holds none to serve. */
@@ -10478,7 +10570,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     // EVERY TAIL IS SERVED THROUGH WHAT THIS SHIM WROTE, then ends: the reader
     // opens it again on the next shim from there.
     await concludeWatchers();
-    pushes.standDown();
+    await concludeSessionStreams();
     await releaseClaims();
   }
 
@@ -10599,11 +10691,13 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     // the daemon unable to tell "not ready" from "refused".
     watchSession: () => {
       const cursor = new MeasurementsCursor(measurements);
-      return withMeasurements(
-        watchSessionFrames(pushes.subscribe(), reannounceStart, () => standingDeath, () => lastRollbackSettled, cursor),
-        measurements,
-        deps.measurementsWait,
-        cursor,
+      return trackingEnd(
+        withMeasurements(
+          watchSessionFrames(pushes.subscribe(), reannounceStart, () => standingDeath, () => lastRollbackSettled, cursor),
+          measurements,
+          deps.measurementsWait,
+          cursor,
+        ),
       );
     },
     // EVERY CALL THAT NEEDS THE VENDOR WAITS FOR A ROLLBACK'S RESTART TO SETTLE

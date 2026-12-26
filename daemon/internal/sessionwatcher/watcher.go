@@ -271,6 +271,9 @@ type watcher struct {
 	// (vendoractivity.go): true while the vendor runs or owes anything. Half of
 	// nothing else: it is its own term of freeLocked.
 	vendorBusy bool
+	// vendorKeepaliveAlone is whether that statement named an unanswered
+	// keep-alive as all that keeps the vendor busy (KeepaliveAlone).
+	vendorKeepaliveAlone bool
 	// pendingVendorSessionID is the vendor session id in force, as the shim
 	// last stated it (a rotation, a re-announced start), not yet handed to the
 	// lifecycle sink, which records it as what a later resume names.

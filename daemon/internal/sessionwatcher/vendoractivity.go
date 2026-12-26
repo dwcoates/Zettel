@@ -31,11 +31,32 @@ func vendorBusyOf(activity *conversationv1.SessionVendorActivity) bool {
 	return activity.GetIdle() == nil
 }
 
+// keepaliveAloneOf reports whether an activity statement says an unanswered
+// keep-alive is all that keeps the vendor busy.
+func keepaliveAloneOf(activity *conversationv1.SessionVendorActivity) bool {
+	return activity.GetBusy().GetKeepaliveAlone() != nil
+}
+
+// KeepaliveAlone implements Watcher. A standing refusal of the shim's is part
+// of the reading, as it is of freeLocked: one that names anything else is work.
+func (w *watcher) KeepaliveAlone() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if !w.started || w.turn != nil || !w.liveWorkLocked().Empty() || (w.vendorBusy && !w.vendorKeepaliveAlone) {
+		return false
+	}
+	if w.shimLive != nil {
+		return w.shimLive.KeepaliveAlone
+	}
+	return w.vendorBusy
+}
+
 // takeVendorActivityLocked holds the watcher to one statement of the vendor's
 // activity -- a SessionUpdate.vendor_activity push, or a SessionStarted's --
 // and reports whether the reading changed. SOURCE names where it came from.
 func (w *watcher) takeVendorActivityLocked(activity *conversationv1.SessionVendorActivity, source string) bool {
 	busy := vendorBusyOf(activity)
+	w.vendorKeepaliveAlone = keepaliveAloneOf(activity)
 	if busy == w.vendorBusy {
 		return false
 	}

@@ -3123,6 +3123,79 @@ func TestACarryingReplacementStartsOverRunningWorkWithoutForcingIt(t *testing.T)
 	}
 }
 
+// AN UNANSWERED KEEP-ALIVE IS WAITED FOR, NEVER CARRIED: drained for the
+// attempt, the workspace would hold the user's prompt behind it.
+func TestACarryingReplacementWaitsOutAKeepalive(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.watcher.keepalive(true)
+	g := newGate()
+
+	// Act
+	decision, err := h.q.RequestBounce(context.Background(), theWorkspace, g.carrying("build_stale"))
+
+	// Assert
+	if err != nil || decision.Now || g.runs.Load() != 0 {
+		t.Fatalf("RequestBounce = (%+v, %v) with %d runs, want it registered and nothing drained", decision, err, g.runs.Load())
+	}
+}
+
+func TestAReplacementBehindAKeepaliveRunsAtItsAnswer(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.watcher.keepalive(true)
+	g := newGate()
+	if _, err := h.q.RequestBounce(context.Background(), theWorkspace, g.carrying("build_stale")); err != nil {
+		t.Fatalf("RequestBounce: %v", err)
+	}
+	h.watcher.keepalive(false)
+
+	// Act
+	h.q.OnFree(theWorkspace)
+
+	// Assert
+	g.awaitStart(t)
+	g.finish(h, nil)
+	if got := g.runs.Load(); got != 1 {
+		t.Fatalf("the replacement ran %d times, want once", got)
+	}
+}
+
+func TestAnEdgeUnderAKeepaliveLeavesTheReplacementWaiting(t *testing.T) {
+	// Arrange: a turn the replacement could not start over ends with a
+	// keep-alive out.
+	h := newHarness(t)
+	h.watcher.keepalive(true)
+	g := newGate()
+	if _, err := h.q.RequestBounce(context.Background(), theWorkspace, g.carrying("build_stale")); err != nil {
+		t.Fatalf("RequestBounce: %v", err)
+	}
+
+	// Act
+	h.q.OnTurnEnded(theWorkspace, "some-turn", wsm.CloseCompleted)
+
+	// Assert
+	if got := g.runs.Load(); got != 0 {
+		t.Fatalf("the replacement ran %d times under the keep-alive, want none", got)
+	}
+}
+
+func TestAKeepaliveBesideWorkStillLetsTheWorkBeCarried(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.watcher.keepalive(true)
+	g := newGate()
+
+	// Act
+	decision := startCarryingReplacement(t, h, g)
+
+	// Assert
+	g.finish(h, nil)
+	if !decision.Now {
+		t.Fatalf("decision = %+v, want the running work carried now", decision)
+	}
+}
+
 func TestAForcedCarryingReplacementStillReadsForced(t *testing.T) {
 	// Arrange
 	h := newHarness(t)

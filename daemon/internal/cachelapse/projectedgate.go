@@ -58,12 +58,14 @@ func (k *Keeper) projectGate(ctx context.Context, ws ids.WorkspaceID, stated *co
 		return
 	}
 	k.gateDue[ws] = due
+	delete(k.gateDeclined, ws)
 	log.Debug(opGate, "recorded the workspace's projected cold gate", dlog.Context{"due": due, "context_tokens": cold.GetContextTokens()})
 }
 
 // retireGateProjection retires WS's projected gate, WHY naming the reason.
 func (k *Keeper) retireGateProjection(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, why string) {
 	delete(k.gateDue, ws)
+	delete(k.gateDeclined, ws)
 	cleared, err := k.deps.DB.ClearProjectedColdGate(ctx, ws)
 	if err != nil {
 		if !leaving(ctx, log, opGate, "retiring the projected cold gate", err) {
@@ -75,6 +77,20 @@ func (k *Keeper) retireGateProjection(ctx context.Context, log dlog.Logger, ws i
 	if cleared {
 		log.Debug(opGate, "retired the workspace's projected cold gate: {why}", dlog.Context{"why": why})
 	}
+}
+
+// gateFree arms again, at WS falling free, a due gate the fleet declined.
+//
+// WHAT KEPT IT FROM BEING RAISED MAY HAVE MOVED NO CACHE: a keep-alive that
+// failed or was never answered, or a parked conversation's. The shim then
+// restates no projection, and the gate would never be raised. A turn that did
+// reach the vendor restated one before it ended, which dropped the mark.
+func (k *Keeper) gateFree(ws ids.WorkspaceID) {
+	if _, declined := k.gateDeclined[ws]; !declined {
+		return
+	}
+	delete(k.gateDeclined, ws)
+	k.gateDue[ws] = k.deps.Clock.Now()
 }
 
 // gatesDue raises the gate of every projection whose instant has come.
@@ -158,6 +174,7 @@ func (k *Keeper) raiseGate(ctx context.Context, ws ids.WorkspaceID, now time.Tim
 		return
 	}
 	if !raised {
+		k.gateDeclined[ws] = struct{}{}
 		log.Info(opGate, "the workspace's projected cold gate is not raised: a turn runs, no session is held, or its read is already paid for; the shim states the next projection when the cache moves",
 			dlog.Context{"due": projected.DueAt})
 		return

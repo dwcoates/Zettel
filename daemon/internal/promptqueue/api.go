@@ -984,6 +984,9 @@ type Watcher interface {
 	// ShimLive reports the shim's standing statement of work live in it
 	// (sessionwatcher.Watcher.ShimLive).
 	ShimLive() (sessionwatcher.ShimLive, bool)
+	// KeepaliveAlone reports that an unanswered keep-alive is all that keeps
+	// the workspace from being free (sessionwatcher.Watcher.KeepaliveAlone).
+	KeepaliveAlone() bool
 	// SessionFactsIn reports, without waiting, whether the session facts are
 	// in. Before they are, TurnInFlight's nil does NOT mean no turn runs: an
 	// adopted shim's turn is not yet known.

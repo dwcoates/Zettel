@@ -181,3 +181,65 @@ func TestAVendorBusyStretchWithNoTurnOrDetachedWorkSaysNoWorkEnded(t *testing.T)
 		t.Fatal("a keep-alive's vendor-busy stretch said work ended")
 	}
 }
+
+// activityKeepalive is a vendor busy with an unanswered keep-alive alone.
+func activityKeepalive() *conversationv1.SessionVendorActivity {
+	return &conversationv1.SessionVendorActivity{State: &conversationv1.SessionVendorActivity_Busy{Busy: &conversationv1.SessionVendorActivityBusy{
+		KeepaliveAlone: &conversationv1.SessionVendorActivityKeepaliveAlone{},
+	}}}
+}
+
+func TestKeepaliveAlone(t *testing.T) {
+	busyWithTurn := activityStarted(activityKeepalive())
+	busyWithTurn.TurnInFlight = &conversationv1.TurnId{Value: "turn-1"}
+	tests := []struct {
+		name    string
+		started *conversationv1.SessionStarted
+		// refusal is a stand-down refusal handed over after the opening.
+		refusal *conversationv1.SessionLive
+		want    bool
+	}{
+		{name: "an idle vendor", started: activityStarted(activityIdle())},
+		{name: "a vendor busy with something else", started: activityStarted(activityBusy())},
+		{name: "a keep-alive alone", started: activityStarted(activityKeepalive()), want: true},
+		{name: "a keep-alive beside a turn", started: busyWithTurn},
+		{name: "a refusal naming the keep-alive ahead of its push", started: activityStarted(activityIdle()),
+			refusal: &conversationv1.SessionLive{VendorActivity: activityKeepalive()}, want: true},
+		{name: "a refusal naming detached work beside the keep-alive", started: activityStarted(activityKeepalive()),
+			refusal: &conversationv1.SessionLive{VendorActivity: activityKeepalive(), LiveWork: []*conversationv1.DetachedWorkId{{Value: "bash-1"}}}},
+		{name: "a refusal naming a busy vendor", started: activityStarted(activityIdle()),
+			refusal: &conversationv1.SessionLive{VendorActivity: activityBusy()}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t, Session{Started: tc.started})
+			h.quiet()
+			if tc.refusal != nil {
+				h.w.OnStandDownRefusedLive(tc.refusal)
+			}
+
+			// Act
+			got := h.w.KeepaliveAlone()
+
+			// Assert
+			if got != tc.want {
+				t.Fatalf("KeepaliveAlone() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestWorkBesideAKeepaliveIsHeardThoughTheVendorStaysBusy(t *testing.T) {
+	// Arrange
+	h := newHarness(t, Session{Started: activityStarted(activityKeepalive())})
+	h.quiet()
+
+	// Act
+	h.pushActivity(t, activityBusy())
+
+	// Assert
+	if h.w.KeepaliveAlone() || h.w.Free() {
+		t.Fatalf("(alone, free) = (%v, %v), want a busy vendor with more than its keep-alive", h.w.KeepaliveAlone(), h.w.Free())
+	}
+}

@@ -373,6 +373,7 @@ func (q *queue) RequestBounce(ctx context.Context, ws ids.WorkspaceID, req bounc
 	state := d.state
 
 	turn, detached, free := q.inFlight(ws)
+	keepaliveAlone := q.keepaliveAlone(ws)
 	decision := bounce.Decision{TurnInFlight: turn, DetachedWork: detached}
 	current, _ := q.deps.Watcher(ws)
 
@@ -441,7 +442,7 @@ func (q *queue) RequestBounce(ctx context.Context, ws ids.WorkspaceID, req bounc
 	// daemon at its freeness.
 	quiet := !free && existing.quietMove()
 	overtook := quiet && existing.overtake()
-	carries := !free && !force && existing.startsOverWork()
+	carries := !free && !force && !keepaliveAlone && existing.startsOverWork()
 	q.mu.Unlock()
 
 	if quiet {
@@ -730,8 +731,9 @@ func (q *queue) checkRegistryLocked(d *delivery, edge freenessEdge, log dlog.Log
 		return false
 	}
 	turn, detached, free := q.inFlight(ws)
+	keepaliveAlone := q.keepaliveAlone(ws)
 	q.mu.Lock()
-	carries := !free && pending.startsOverWork()
+	carries := !free && !keepaliveAlone && pending.startsOverWork()
 	q.mu.Unlock()
 	if !free && !carries {
 		log.Debug(opBounce, "a registered bounce is still waiting on the workspace's work", dlog.Context{
@@ -883,11 +885,12 @@ func (q *queue) decideBounceLocked(d *delivery, log dlog.Logger) bool {
 		return true
 	}
 	turn, detached, free := q.inFlight(d.ws)
+	keepaliveAlone := q.keepaliveAlone(d.ws)
 	q.mu.Lock()
 	quiet := !free && pending.quietMove()
 	overtook := quiet && pending.overtake()
 	force := pending.force()
-	carries := !free && !force && pending.startsOverWork()
+	carries := !free && !force && !keepaliveAlone && pending.startsOverWork()
 	q.mu.Unlock()
 	switch {
 	case quiet:
@@ -1545,4 +1548,20 @@ func (q *queue) inFlight(ws ids.WorkspaceID) (turn bool, detached int, free bool
 		return turn, detached, watcher.Free()
 	}
 	return turn, detached, !turn && detached == 0
+}
+
+// keepaliveAlone reports whether an unanswered keep-alive is all that keeps ws
+// from being free.
+//
+// IT IS WAITED FOR, NEVER CARRIED. It is no work a fresh shim could take over,
+// the shim lets no session go under one, and a workspace drained for the
+// attempt would hold the user's prompt, which otherwise goes straight in ahead
+// of the keep-alive. Its idle is a freeness edge and always comes, so an
+// undrained bounce waits for that.
+func (q *queue) keepaliveAlone(ws ids.WorkspaceID) bool {
+	if q.deps.SessionAbsent(ws) {
+		return false
+	}
+	watcher, ok := q.deps.Watcher(ws)
+	return ok && watcher.KeepaliveAlone()
 }

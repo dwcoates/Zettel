@@ -23,7 +23,9 @@ import {
   KeepaliveScope,
   keepaliveFailed,
   keepalivePromptText,
+  KEEPALIVE_ANSWER_BOUND_MS,
   REAL_SCHEDULER,
+  UnansweredKeepalives,
   SPAN_UUIDS_PER_TURN,
   detachedWorkContext,
   type DetachedWorkItem,
@@ -1634,6 +1636,103 @@ describe("a cache whose last request left its context uncached", () => {
 
     // Assert
     expect(scheduler.pendingTimeout()).toBeUndefined();
+  });
+});
+
+describe("the keep-alives sent and not yet answered", () => {
+  /** The holds under test, with every change they told and their hand-fired bounds. */
+  function holds(): { held: UnansweredKeepalives; changes: string[]; scheduler: ManualScheduler } {
+    const changes: string[] = [];
+    const scheduler = new ManualScheduler();
+    return { held: new UnansweredKeepalives((why) => changes.push(why), scheduler), changes, scheduler };
+  }
+
+  it("holds from the send, bounded", () => {
+    // Arrange
+    const { held, changes, scheduler } = holds();
+
+    // Act
+    held.hold({ turn: "ka-1" });
+
+    // Assert
+    expect([held.size, changes, scheduler.pendingTimeout()?.delayMs]).toEqual([1, ["keepalive_sent"], KEEPALIVE_ANSWER_BOUND_MS]);
+  });
+
+  it("releases on the answer and disarms the bound", () => {
+    // Arrange
+    const { held, changes, scheduler } = holds();
+    const release = held.hold({ turn: "ka-1" });
+
+    // Act
+    release("answered");
+
+    // Assert
+    expect([held.size, changes.at(-1), scheduler.pendingTimeout()]).toEqual([0, "answered", undefined]);
+  });
+
+  it("tells one change for a hold released twice", () => {
+    // Arrange
+    const { held, changes } = holds();
+    const release = held.hold({ turn: "ka-1" });
+    release("answered");
+
+    // Act
+    release("ended");
+
+    // Assert
+    expect(changes).toEqual(["keepalive_sent", "answered"]);
+  });
+
+  it("keeps another keep-alive's hold when one is released", () => {
+    // Arrange
+    const { held } = holds();
+    const release = held.hold({ turn: "ka-1" });
+    held.hold({ parked_vendor_session_id: "parked-1" });
+
+    // Act
+    release("answered");
+
+    // Assert
+    expect(held.size).toBe(1);
+  });
+
+  it("stops holding when the bound passes", () => {
+    // Arrange
+    const { held, changes, scheduler } = holds();
+    held.hold({ turn: "ka-1" });
+
+    // Act
+    scheduler.fireTimeout();
+
+    // Assert
+    expect([held.size, changes.at(-1)]).toEqual([0, "keepalive_unanswered"]);
+  });
+
+  it("does nothing on a release after the bound passed", () => {
+    // Arrange
+    const { held, changes, scheduler } = holds();
+    const release = held.hold({ turn: "ka-1" });
+    scheduler.fireTimeout();
+
+    // Act
+    release("answered");
+
+    // Assert
+    expect(changes).toEqual(["keepalive_sent", "keepalive_unanswered"]);
+  });
+
+  it("records the bound that passed, naming the keep-alive", () => {
+    // Arrange
+    const { held, scheduler } = holds();
+    held.hold({ turn: "ka-1" });
+    const before = logSinkMark();
+
+    // Act
+    scheduler.fireTimeout();
+
+    // Assert
+    const record = logRecordsSince(before).find((entry) => entry.message.startsWith("a keep-alive went unanswered past its bound"));
+    expect([record?.level, record?.context.turn, record?.context.bound_ms]).toEqual(["info", "ka-1", KEEPALIVE_ANSWER_BOUND_MS]);
   });
 });
 
