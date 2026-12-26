@@ -11,7 +11,7 @@ with its own.
 | Owner | Carries as well |
 | --- | --- |
 | `perf-store`, enabled and prompted 2026-12-26: large frames compressed, fewer index pages, and the check of the first file rewrite | nothing |
-| `perf-switching`, queued 2026-12-26: the spare page. After its deploy compare `switch_first_spare` with `switch_first`: its last bench ran with the screen locked and has no painting. What to look at in a live Emacs is in the message of "docs: the spare page's idle cost in whole lines" | nothing |
+| `perf-switching`, landed 2026-12-26 09:26: the spare page. After its deploy compare `switch_first_spare` with `switch_first`: its last bench ran with the screen locked and has no painting. What to look at in a live Emacs is in the message of "docs: the spare page's idle cost in whole lines" | nothing |
 
 ## Free to start
 
@@ -54,6 +54,8 @@ The sidecar's shutdown defect that `test-reuse` reported on 2026-12-26 is fixed 
   at the 90th percentile, with 8 pages loaded at the median.
 - Rank processor time again after a day of the corrected attribution, from 2026-12-26.
 - No one has looked at the page on the phone.
+- `SCOREBOARD.md` on master holds rows of this area several times over, because merges kept both
+  sides. The newest of each stays, with this branch's next landing.
 
 ## Energy while idle
 
