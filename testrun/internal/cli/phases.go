@@ -299,19 +299,30 @@ func (j job) settlePlan(ctx context.Context, next *ahead, suites []roster.Suite)
 	if err := ctx.Err(); err != nil {
 		return job{}, planned{}, err
 	}
-	log := j.d.Log
+	log, problem := j.d.Log, next.problem()
+	// WHAT THE PLANNING MET IS SAID WHATEVER ELSE ENDS IT: a plan thrown away for
+	// another reason, or a run that ends here, would otherwise leave no trace
+	// of it.
+	cannot := func(err error) (job, planned, error) {
+		if problem != "" {
+			err = fmt.Errorf("%w; planning the other suites beside the first ones had failed too: %s", err, problem)
+		}
+		return job{}, planned{}, err
+	}
 	now, err := j.d.Phases.Now()
 	if err != nil {
-		return job{}, planned{}, fmt.Errorf("read the checkout's state once the first suites passed: %w", err)
+		return cannot(fmt.Errorf("read the checkout's state once the first suites passed: %w", err))
 	}
 	changed := j.d.Phases.Before.Changed(now)
 	if own := runnerSources(changed); len(own) > 0 {
-		return job{}, planned{}, fmt.Errorf("the runner's own sources changed while the first suites ran (%s), so it cannot plan the others", namePaths(own))
+		return cannot(fmt.Errorf("the runner's own sources changed while the first suites ran (%s), so it cannot plan the others", namePaths(own)))
 	}
-	problem := next.problem()
 	switch {
 	case len(changed) > 0:
 		log.Infof("the other suites are planned again: %d path(s) of the checkout changed while the first ones ran: %s", len(changed), namePaths(changed))
+		if problem != "" {
+			log.Infof("planning the other suites beside the first ones had failed too: %s", problem)
+		}
 	case problem != "":
 		log.Infof("the other suites are planned again: planning them beside the first ones failed: %s", problem)
 	default:

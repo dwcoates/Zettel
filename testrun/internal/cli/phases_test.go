@@ -426,6 +426,14 @@ func TestAFailedFirstUnitCutsThePlanningsWaitForASeat(t *testing.T) {
 	}
 }
 
+// listingFails is a planning in which daemon's units cannot be listed.
+func listingFails(suite string) error {
+	if suite == "daemon" {
+		return errors.New("go list timed out")
+	}
+	return nil
+}
+
 func TestTheOthersArePlannedAgainWhenTheirPlanCannotStand(t *testing.T) {
 	cases := []struct {
 		name     string
@@ -439,13 +447,11 @@ func TestTheOthersArePlannedAgainWhenTheirPlanCannotStand(t *testing.T) {
 		{name: "a file made beside the sources", wantRan: 3, wantOut: "planned again: 1 path(s) of the checkout changed while the first ones ran: testrun/",
 			arrange: func(t *testing.T, p *phased) { p.while["store"] = p.write(t, "testrun/ignored", "x") }},
 		{name: "a planning that failed as a whole", wantRan: 3, wantOut: "planned again: planning them beside the first ones failed: deciding which units an earlier run's pass covers failed: go list timed out",
-			arrange: func(_ *testing.T, p *phased) {
-				p.reuse.decide = func(suite string) error {
-					if suite == "daemon" {
-						return errors.New("go list timed out")
-					}
-					return nil
-				}
+			arrange: func(_ *testing.T, p *phased) { p.reuse.decide = listingFails }},
+		{name: "a changed file beside a planning that failed", wantRan: 3, wantOut: "planning the other suites beside the first ones had failed too: deciding which units an earlier run's pass covers failed: go list timed out",
+			arrange: func(t *testing.T, p *phased) {
+				p.while["store"] = p.write(t, "a.go", "package changed")
+				p.reuse.decide = listingFails
 			}},
 		{name: "a capacity that could not be read", wantRan: 3, wantOut: "planned again: planning them beside the first ones failed: plan the other suites on the cores the tests may hold: answered EIO",
 			arrange: func(_ *testing.T, p *phased) {
@@ -521,6 +527,16 @@ func TestARunThatCannotGoOnToTheOthersEndsFailed(t *testing.T) {
 		{name: "a checkout whose state cannot be read", want: "read the checkout's state once the first suites passed: too many open files",
 			arrange: func(_ *testing.T, p *phased) {
 				p.deps.Phases.Now = func() (treestate.State, error) { return treestate.State{}, errors.New("too many open files") }
+			}},
+		{name: "the runner's own sources changed beside a planning that failed", want: "the runner's own sources changed while the first suites ran (testrun/run.go), so it cannot plan the others; planning the other suites beside the first ones had failed too: deciding which units an earlier run's pass covers failed: go list timed out",
+			arrange: func(t *testing.T, p *phased) {
+				p.while["store"] = p.write(t, "testrun/run.go", "package changed")
+				p.reuse.decide = listingFails
+			}},
+		{name: "a checkout whose state cannot be read beside a planning that failed", want: "read the checkout's state once the first suites passed: too many open files; planning the other suites beside the first ones had failed too: deciding which units an earlier run's pass covers failed: go list timed out",
+			arrange: func(_ *testing.T, p *phased) {
+				p.deps.Phases.Now = func() (treestate.State, error) { return treestate.State{}, errors.New("too many open files") }
+				p.reuse.decide = listingFails
 			}},
 		{name: "a checkout that cannot be read afresh", want: "read the checkout afresh to plan the other suites again: no worktrees",
 			arrange: func(t *testing.T, p *phased) {
