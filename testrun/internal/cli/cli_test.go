@@ -673,7 +673,8 @@ func newHarness(t *testing.T, exits map[string]int, buildErr map[string]error) h
 			*gitCalls = append(*gitCalls, "git")
 			return "main", "abc123", nil
 		},
-		Pid: 7,
+		Pid:      7,
+		CoreUses: unknownUses,
 	}
 	fr := &fakeReuser{started: new(atomic.Bool), mode: new(reuse.Mode), recordedUnits: &[]string{}}
 	d.Reuse = fr
@@ -785,6 +786,73 @@ func TestRunPlansOnTheCoreBudget(t *testing.T) {
 	// Assert
 	if want := "plan: 2 units on 3.0 cores"; code != 0 || !strings.Contains(h.out.String(), want) {
 		t.Fatalf("exit %d, log = %s; want %q", code, h.out, want)
+	}
+}
+
+// unknownUses is a host whose governor's journal tells of no span.
+func unknownUses(spans ...cores.Span) ([]cores.Use, error) {
+	out := make([]cores.Use, len(spans))
+	for i, s := range spans {
+		out[i].Span = s
+	}
+	return out, nil
+}
+
+func TestCoreUsesTellsEachPartOfTheRunApart(t *testing.T) {
+	// Arrange: forty seconds of planning, a hundred of tests, ten recording.
+	at := func(seconds int) time.Time { return time.Unix(int64(seconds), 0) }
+	out := &bytes.Buffer{}
+	var asked []cores.Span
+	d := Deps{Log: &run.Log{Out: out, Err: out}, CoreUses: func(spans ...cores.Span) ([]cores.Use, error) {
+		asked = spans
+		uses, _ := unknownUses(spans...)
+		uses[1].Known, uses[1].Budget, uses[1].Tests, uses[1].UnderHalf = 100*time.Second, 12, 11.5, 0.02
+		return uses, nil
+	}}
+
+	// Act
+	got, err := coreUses(d, at(0), at(40), at(140), at(150))
+
+	// Assert
+	if err != nil || !slices.Equal(asked, []cores.Span{{From: at(0), To: at(40)}, {From: at(40), To: at(140)}, {From: at(140), To: at(150)}, {From: at(0), To: at(150)}}) {
+		t.Fatalf("spans asked = %v, %v; want the planning, the tests, the recording and the whole", asked, err)
+	}
+	want := []testtimes.CoreUse{{Part: "planning", Seconds: 40}, {Part: "tests", Seconds: 100, Known: true, Budget: 12, Tests: 11.5, UnderHalf: 0.02},
+		{Part: "recording", Seconds: 10}, {Part: "whole", Seconds: 150}}
+	if !slices.Equal(got, want) {
+		t.Fatalf("coreUses = %+v, want %+v", got, want)
+	}
+	if line := "core use, every run's tests together: planning 40.0s, the tests' cores not known; tests 100.0s at 11.5 of 12.0 cores, 2% of it under half; recording 10.0s, "; !strings.Contains(out.String(), line) {
+		t.Fatalf("log = %s; want %q", out, line)
+	}
+}
+
+func TestTheMetricsHoldHowTheTestsUsedTheHostUntilTheRunWasRecorded(t *testing.T) {
+	// Arrange
+	h := newHarness(t, nil, nil)
+	h.deps.Metrics = testtimes.Target{Root: "/m", Trigger: "merge_queue"}
+	h.deps.Admission = noAdmission
+	recorded := func() int { return len(*h.reuser.recordedUnits) }
+	atUses := 0
+	h.deps.CoreUses = func(spans ...cores.Span) ([]cores.Use, error) {
+		atUses = recorded()
+		return unknownUses(spans...)
+	}
+	var pushed testtimes.Report
+	h.deps.PushTimes = func(_ context.Context, _ testtimes.Target, r testtimes.Report, _ time.Time) error {
+		pushed = r
+		return nil
+	}
+
+	// Act
+	code := h.run(t, "--suites", "ert")
+
+	// Assert
+	if code != 0 || atUses == 0 {
+		t.Fatalf("exit %d, uses read after %d units were recorded; want them read once the run's passes are\n%s", code, atUses, h.errOut)
+	}
+	if pushed.Run == nil || len(pushed.Run.CoreUses) != 4 || pushed.Run.CoreUses[2].Part != "recording" {
+		t.Fatalf("pushed %+v; want the run's four parts", pushed.Run)
 	}
 }
 
@@ -1475,6 +1543,33 @@ func TestARunWhosePushFailsSaysSoAndFails(t *testing.T) {
 	}
 }
 
+func TestARunThatCannotRecordItselfStillPushesItsMetrics(t *testing.T) {
+	// Arrange
+	h := newHarness(t, nil, nil)
+	h.reuser.recordErr = errors.New("disk full")
+	h.reuser.onStart = func() {
+		// The history stops reading once the plan has read it.
+		if err := os.WriteFile(h.deps.HistoryPath, []byte("{"), 0o644); err != nil {
+			t.Error(err)
+		}
+	}
+	h.deps.CoreUses = func(...cores.Span) ([]cores.Use, error) { return nil, errors.New("answered EIO") }
+	calls := withTestTimes(&h, testtimes.Target{Root: "/m", Trigger: "merge_queue"}, nil)
+
+	// Act
+	code := h.run(t)
+
+	// Assert
+	if code != 1 || len(*calls) != 1 {
+		t.Fatalf("exit = %d with %d pushes; want the run failed and its metrics pushed", code, len(*calls))
+	}
+	for _, want := range []string{"recording this run's timings in the host history failed: ", "recording this run's passes failed: disk full", "read how the tests used the host's cores: answered EIO"} {
+		if !strings.Contains(h.errOut.String(), want) {
+			t.Errorf("stderr = %s; want %q", h.errOut, want)
+		}
+	}
+}
+
 func TestAPushLeavesOutACancelledUnit(t *testing.T) {
 	// Arrange
 	at := time.Unix(100, 0)
@@ -1747,6 +1842,7 @@ func TestTheRunsEndedEventAgreesWithItsExitStatus(t *testing.T) {
 		unplaced     []string
 		unplacedErr  error
 		recordErr    error
+		usesErr      error
 		selected     *testrunv1.TestRunRequest
 		wantCode     int
 		wantPassed   bool
@@ -1771,6 +1867,10 @@ func TestTheRunsEndedEventAgreesWithItsExitStatus(t *testing.T) {
 			name: "passes that cannot be recorded fail the run", recordErr: errors.New("disk full"), wantCode: 1,
 			wantFailures: []string{"recording this run's passes failed: disk full"},
 		},
+		{
+			name: "a use of the host's cores that cannot be read fails the run", usesErr: errors.New("the journal does not read"), wantCode: 1,
+			wantFailures: []string{"read how the tests used the host's cores: the journal does not read"},
+		},
 		{name: "a failed unit fails the run with no failure of the run's own", exits: map[string]int{"store": 1}, wantCode: 1, wantFailed: 1},
 	}
 	for _, tc := range cases {
@@ -1780,6 +1880,10 @@ func TestTheRunsEndedEventAgreesWithItsExitStatus(t *testing.T) {
 			h.reuser.unplaced = tc.unplaced
 			h.reuser.unplacedErr = tc.unplacedErr
 			h.reuser.recordErr = tc.recordErr
+			h.deps.CoreUses = func(spans ...cores.Span) ([]cores.Use, error) {
+				uses, _ := unknownUses(spans...)
+				return uses, tc.usesErr
+			}
 			var stream bytes.Buffer
 			h.deps.Events = events.New(&stream, h.deps.Log)
 			var argv []string

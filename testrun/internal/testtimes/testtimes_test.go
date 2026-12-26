@@ -353,6 +353,36 @@ func TestEncodeLandsTheCoreBudgetInPlaceOfTheLimitsOfAGovernorTurnedOff(t *testi
 	}
 }
 
+func TestEncodeLandsHowTheTestsUsedTheCoresInEachPartOfTheRun(t *testing.T) {
+	// Arrange: the governor's journal told of the tests and not of the plan.
+	report := Report{Batching: "one", Run: &Run{Outcome: "pass", Merge: "m1", CoreUses: []CoreUse{
+		{Part: "planning", Seconds: 40.5},
+		{Part: "tests", Seconds: 180, Known: true, Budget: 12, Tests: 11.5, UnderHalf: 0.02},
+	}}}
+
+	// Act
+	got := string(Encode(report, "merge_queue", time.UnixMilli(1_700_000_000_123)))
+
+	// Assert
+	labels := func(part string) string {
+		return `{part="` + part + `",outcome="pass",trigger="merge_queue",batching="one"`
+	}
+	want := "zettel_test_run_part_seconds" + labels("planning") + "} 40.5 1700000000123\n" +
+		"zettel_test_run_part_seconds" + labels("tests") + "} 180 1700000000123\n" +
+		"zettel_test_run_part_cores" + labels("tests") + `,of="budget"} 12 1700000000123` + "\n" +
+		"zettel_test_run_part_cores" + labels("tests") + `,of="tests"} 11.5 1700000000123` + "\n" +
+		"zettel_test_run_part_under_half_ratio" + labels("tests") + "} 0.02 1700000000123\n"
+	var parts string
+	for line := range strings.Lines(got) {
+		if strings.HasPrefix(line, "zettel_test_run_part_") {
+			parts += line
+		}
+	}
+	if parts != want {
+		t.Fatalf("the parts' samples =\n%s\nwant\n%s", parts, want)
+	}
+}
+
 func TestNumFormatsASampleValueAtItsShortestExactForm(t *testing.T) {
 	cases := []struct {
 		name string

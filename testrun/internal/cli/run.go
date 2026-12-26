@@ -94,6 +94,9 @@ type Deps struct {
 	// Admission measures how the CPU governor admitted the run's units
 	// (cores.Host.Admission), for the push.
 	Admission func(completed []cores.Completion, from, to time.Time) (cores.AdmissionReport, error)
+	// CoreUses reads how the tests used the host over each of spans
+	// (cores.Host.Uses), for the run's log and the push.
+	CoreUses func(spans ...cores.Span) ([]cores.Use, error)
 	// PushTimes sends the run's report, stamped AT, to TARGET (testtimes.Push).
 	PushTimes func(ctx context.Context, target testtimes.Target, report testtimes.Report, at time.Time) error
 	// HostFault answers the host shortage the run saw, if it saw one
@@ -191,6 +194,7 @@ func Run(ctx context.Context, d Deps, a Args) int {
 	if ev == nil {
 		ev = events.New(io.Discard, log)
 	}
+	planning := d.Clock.Now()
 	var req *testrunv1.TestRunRequest
 	var selected []roster.Suite
 	abort := func(format string, args ...any) int {
@@ -493,7 +497,7 @@ func Run(ctx context.Context, d Deps, a Args) int {
 	code, runFailure := settleRun(ctx, d, a, settleInputs{
 		results: results, suiteResults: inRosterOrder(append(unbuilt, suiteResults...)),
 		verdicts: verdicts, mode: mode, hist: hist,
-		times:  runTimes{start: start, end: end, predicted: p.Makespan, verdicts: verdicts},
+		times:  runTimes{planning: planning, start: start, end: end, predicted: p.Makespan, verdicts: verdicts},
 		placed: placed, unplaced: unplaced, placementErr: placementErr,
 		repo: layout.Repo, startBranch: startBranch, startCommit: startCommit,
 	})
@@ -540,14 +544,24 @@ func settleRun(ctx context.Context, d Deps, a Args, in settleInputs) (int, strin
 		log.Errorf("%s", detail)
 		return 1, detail
 	}
+	// The metrics go last, so they hold how long the recording took, and go
+	// whatever failed before them.
+	var failures []error
 	if err := in.hist.Record(plan.Measurements(in.results)); err != nil {
-		return fail("recording this run's timings in the host history failed: %v", err)
-	}
-	if err := pushTimes(ctx, d, in.results, in.suiteResults, in.times); err != nil {
-		return fail("recording this run's test times in the metrics store failed: %v", err)
+		failures = append(failures, fmt.Errorf("recording this run's timings in the host history failed: %w", err))
 	}
 	if err := d.Reuse.Record(in.mode, in.verdicts, in.results); err != nil {
-		return fail("recording this run's passes failed: %v", err)
+		failures = append(failures, fmt.Errorf("recording this run's passes failed: %w", err))
+	}
+	var err error
+	if in.times.uses, err = coreUses(d, in.times.planning, in.times.start, in.times.end, d.Clock.Now()); err != nil {
+		failures = append(failures, err)
+	}
+	if err := pushTimes(ctx, d, in.results, in.suiteResults, in.times); err != nil {
+		failures = append(failures, fmt.Errorf("recording this run's test times in the metrics store failed: %w", err))
+	}
+	if len(failures) > 0 {
+		return fail("%v", errors.Join(failures...))
 	}
 	reuse.Summarize(log, in.verdicts)
 
@@ -606,9 +620,41 @@ var unitOutcomes = suiteOutcomes
 // runTimes is what pushTimes reports of the whole run: when its units ran,
 // what its plan predicted, and how many of each suite's units it reused.
 type runTimes struct {
+	// planning is when the run began to plan.
+	planning   time.Time
 	start, end time.Time
 	predicted  float64
 	verdicts   []reuse.SuiteVerdict
+	// uses is how the tests used the host over each part of the run
+	// (coreUses).
+	uses []testtimes.CoreUse
+}
+
+// The parts of a run its use of the cores is told apart by.
+const (
+	planningPart  = "planning"
+	testsPart     = "tests"
+	recordingPart = "recording"
+	wholePart     = "whole"
+)
+
+// coreUses says how steadily the tests used the cores they might have, over the
+// run's planning (since PLANNED), its units and its recording, which ends NOW,
+// and over all of it, and answers the same for the metrics store.
+func coreUses(d Deps, planned, start, end, now time.Time) ([]testtimes.CoreUse, error) {
+	parts := []string{planningPart, testsPart, recordingPart, wholePart}
+	uses, err := d.CoreUses(cores.Span{From: planned, To: start}, cores.Span{From: start, To: end}, cores.Span{From: end, To: now}, cores.Span{From: planned, To: now})
+	if err != nil {
+		return nil, fmt.Errorf("read how the tests used the host's cores: %w", err)
+	}
+	out := make([]testtimes.CoreUse, len(parts))
+	said := make([]string, len(parts))
+	for i, u := range uses {
+		out[i] = testtimes.CoreUse{Part: parts[i], Seconds: u.To.Sub(u.From).Seconds(), Known: u.Known > 0, Budget: u.Budget, Tests: u.Tests, UnderHalf: u.UnderHalf}
+		said[i] = parts[i] + " " + u.Said()
+	}
+	d.Log.Infof("core use, every run's tests together: %s", strings.Join(said, "; "))
+	return out, nil
 }
 
 // pushTimes sends every test's and every suite's time, and every unit's
@@ -641,7 +687,7 @@ func pushTimes(ctx context.Context, d Deps, results []run.Result, suiteResults [
 		return fmt.Errorf("measure how the CPU governor admitted the run's units: %w", err)
 	}
 	report.Decisions = decisions(admission.Decisions)
-	report.Run = &testtimes.Run{Seconds: rt.end.Sub(rt.start).Seconds(), PredictedSeconds: rt.predicted, Outcome: outcome, IdleCapacitySeconds: admission.IdleCapacity.Seconds(),
+	report.Run = &testtimes.Run{Seconds: rt.end.Sub(rt.start).Seconds(), PredictedSeconds: rt.predicted, Outcome: outcome, IdleCapacitySeconds: admission.IdleCapacity.Seconds(), CoreUses: rt.uses,
 		Merge: d.Metrics.Merge, Workspace: d.Metrics.Workspace, Gate: d.Metrics.Gate}
 	for _, v := range rt.verdicts {
 		report.SuiteUnits = append(report.SuiteUnits, testtimes.SuiteUnits{Suite: v.Suite.Name, Run: len(v.Units) - v.Reused(), Reused: v.Reused(), Batching: suiteBatching(d.Roster, v.Suite.Name)})

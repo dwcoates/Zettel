@@ -610,6 +610,10 @@ memory; under it the merge queue's overlapping runs, 13 slots each on a
       worse rank gets no cores meanwhile, and no run of its rank asks while one
       of its units has cores reserved. Runs of one rank otherwise take turns, a
       unit each.
+    - The governor's role still reads the CPU each second and journals it, and
+      each run says how steady the use was (`core use, every run's tests
+      together`): the budget, the cores used, and the share of the time under
+      half the budget, over its planning, its tests and its recording.
   - A UNIT IS COSTED BY ITS OWN HISTORY: the cores its passing runs used
     (CPU over wall time, from the runner's per-unit accounting), kept per unit
     (per group for chunks) in the timing history (`plan.CoresKey`); a unit
