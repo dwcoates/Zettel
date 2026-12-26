@@ -10,6 +10,8 @@
 
 (require 'test-helpers (expand-file-name "test-helpers.el" (file-name-directory (or load-file-name buffer-file-name))))
 
+(defvar zettel-workspace--quiet-paused-timer-keys)
+
 (defvar zettel-workspace-test-stall--reported nil
   "Every measurement reported, newest first, as (KIND SECONDS), a stall as (:stall
 SECONDS CULPRIT ENDED-AT-MS).")
@@ -233,6 +235,7 @@ run to name."
     ;; Arrange
     (zettel-workspace-stall-sample)
     (cl-letf (((symbol-function 'zettel-workspace--register-timer) (lambda (_key timer) timer))
+              ((symbol-function 'zettel-workspace--timer-armed-p) (lambda (key) (eq key :stall-sampler)))
               ((symbol-function 'run-at-time) #'ignore))
       ;; Act
       (zettel-workspace-stall-culprit-run
@@ -246,6 +249,35 @@ run to name."
     (pcase-let ((`(,_ ,seconds ,culprit ,_) (car zettel-workspace-test-stall--reported)))
       (should (< (abs (- seconds 0.65)) 1e-9))
       (should (equal culprit '(:source elisp-reload))))))
+
+;; A reload after the lid-closed quiet state paused the sampler measured from the
+;; run before the pause, and reported hours as one stall (2026-12-26).
+(ert-deftest zettel-workspace-test-stall-a-reload-that-arms-a-paused-sampler-starts-from-now ()
+  "Armed by a reload while it was not running, the sampler reports no pause."
+  (zettel-workspace-test-stall--with
+    ;; Arrange
+    (zettel-workspace-stall-sample)
+    (setq zettel-workspace-test--clock (+ zettel-workspace-test--clock 6547.0))
+    (cl-letf (((symbol-function 'zettel-workspace--register-timer) (lambda (_key timer) timer))
+              ((symbol-function 'zettel-workspace--timer-armed-p) #'ignore)
+              ((symbol-function 'run-at-time) #'ignore))
+      ;; Act
+      (zettel-workspace-stall-culprit-run '(elisp-reload) #'zettel-workspace--arm-stall-sampler))
+    (zettel-workspace-test-stall--run-after zettel-workspace-stall-interval)
+    (zettel-workspace-test-stall--run-after zettel-workspace-stall-interval)
+    ;; Assert
+    (should-not zettel-workspace-test-stall--reported)))
+
+(ert-deftest zettel-workspace-test-stall-loading-arms-the-sampler-unless-it-is-paused ()
+  "A load arms the sampler, and leaves one the quiet state paused as it is."
+  (pcase-dolist (`(,paused ,armed) '((nil 1) ((:stall-sampler) 0)))
+    ;; Arrange
+    (let ((zettel-workspace--quiet-paused-timer-keys paused) (arms 0))
+      (cl-letf (((symbol-function 'zettel-workspace--arm-stall-sampler) (lambda () (cl-incf arms))))
+        ;; Act
+        (zettel-workspace-stall--arm-on-load))
+      ;; Assert
+      (should (= arms armed)))))
 
 (ert-deftest zettel-workspace-test-stall-arming-registers-the-sampler-key-and-forgets-the-last-run ()
   "Arming goes through the timer registry under `:stall-sampler' and starts

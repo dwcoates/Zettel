@@ -30,9 +30,11 @@
 ;;
 ;; A RELOAD OF THIS FILE IS PART OF THE STALL IT CAUSES.  The editor runs
 ;; nothing else while it reloads Zettel's elisp, and loading this file arms
-;; the sampler anew.  Armed inside a reload it keeps the last run and the
+;; the sampler anew.  Replaced inside a reload it keeps the last run and the
 ;; window, so its next run measures the whole reload and names it; armed
-;; anywhere else it starts afresh.
+;; anywhere else, or after a pause, it starts afresh.  Four reloads after the
+;; lid-closed quiet state had paused it kept the run from before the pause, and
+;; wrote 9,240 s of stalls that never were (2026-12-26).
 ;;
 ;; THE SAMPLER'S OWN STEPS ARE UNITS OF THEIR OWN: asking whether input is
 ;; pending reads every event queued for Emacs's windows, and writing a record
@@ -75,6 +77,8 @@
 
 (declare-function zettel-workspace--now "core" ())
 (declare-function zettel-workspace--register-timer "core" (key timer))
+(declare-function zettel-workspace--timer-armed-p "core" (key))
+(defvar zettel-workspace--quiet-paused-timer-keys)
 (declare-function zettel-workspace-latency-report-editor "latency-report" (kind seconds))
 (declare-function zettel-workspace-latency-report-stall "latency-report" (seconds culprit ended-at-ms))
 (declare-function zettel-workspace-stall-culprit-mark "stall-culprit" ())
@@ -182,9 +186,12 @@ its namespace; the daemon's metric folds a foreign function into `other'."
 (defun zettel-workspace--arm-stall-sampler ()
   "Arm the stall sampler under `:stall-sampler', replacing any held timer.
 The first run after arming measures nothing, since the gap before it is the
-arming's and not the loop's, unless a reload of Zettel's elisp armed it:
-that gap is the reload's own stall."
-  (unless (zettel-workspace-stall-culprit-reloading-p)
+arming's and not the loop's, unless a reload of Zettel's elisp replaced a
+sampler that was running: that gap is the reload's own stall.  One that was
+not running starts from now, in a reload too: its last run is from before it
+was paused, and the time since is no stall."
+  (unless (and (zettel-workspace-stall-culprit-reloading-p)
+               (zettel-workspace--timer-armed-p :stall-sampler))
     (setq zettel-workspace-stall--last nil
           zettel-workspace-stall--input nil)
     (zettel-workspace-stall-culprit-mark)
@@ -194,7 +201,14 @@ that gap is the reload's own stall."
    (run-at-time zettel-workspace-stall-interval zettel-workspace-stall-interval
                 #'zettel-workspace-stall-sample)))
 
-(zettel-workspace--arm-stall-sampler)
+(defun zettel-workspace-stall--arm-on-load ()
+  "Arm the sampler as this file loads, unless the quiet state has it paused.
+Leaving the quiet state arms it (persistent-wifi.el).  A reload that armed it
+sooner would measure an editor nobody sees until then."
+  (unless (memq :stall-sampler zettel-workspace--quiet-paused-timer-keys)
+    (zettel-workspace--arm-stall-sampler)))
+
+(zettel-workspace-stall--arm-on-load)
 
 ;; `debug' is the debugger every quit and every signal enters (`debugger').
 (declare-function debug "debug" (&rest args))
