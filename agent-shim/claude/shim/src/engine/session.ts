@@ -707,10 +707,10 @@ const WATCHER_CONCLUSION_BUDGET_MS = 1_000;
  * this bound.
  *
  * SO THIS BOUND IS FOR SILENCE, AND ONLY SILENCE — and after the live signal
- * landed it is silence of a kind the round-trip's own bound already catches,
- * which leaves this for the one case that has no bound of its own: a
- * `createQuery` that returned a child which then answers neither the control
- * request nor anything else, so nothing ever resolves or rejects. Every
+ * landed it is silence of a kind the round-trip's own bound already catches.
+ * It is therefore the CAP that bound doubles up to, and is armed itself only
+ * where the round-trip's is off or longer: ONE bound times a start's silence
+ * (the session's awaitInit), so two never race to name it. Every
  * conclusive answer is relayed the instant it lands, because waiting a bound
  * out on an answer already in hand is what let the DAEMON's 60s bound fire
  * first and name the shim instead of the vendor.
@@ -6428,8 +6428,10 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    * signal a start normally settles on; `init` resolves it too, for a vendor
    * that still announces one first; {@link settleStartOnBlockingHook} rejects
    * it with the hook's own refusal text; {@link settleStartOnErrorResult} and
-   * {@link settleStartOnQueryEnd} reject it with the vendor's; and this bound
-   * rejects it with the bound named. Whichever lands first clears BOTH slots
+   * {@link settleStartOnQueryEnd} reject it with the vendor's; and the ONE
+   * bound on its silence rejects it with the bound named: {@link proveLive}'s,
+   * or the init bound where that one is off or longer. Whichever lands first
+   * clears BOTH slots
    * and the timer, so the losers are inert rather than settling a start that a
    * later attempt owns.
    */
@@ -6451,6 +6453,13 @@ export function createEngine(deps: EngineDeps): SessionEngine {
         reject(reason);
       };
       if (timeout <= 0) return;
+      // ONE BOUND TIMES A START'S SILENCE. The liveness bound is armed only
+      // once the child exists, so an init bound armed here beside it could run
+      // out first on a loaded host, by however long the child took to create,
+      // and refuse a start whose liveness bound then never tripped or counted
+      // (2026-12-26): the next start was not given the longer bound it is owed.
+      const live = liveSignalBoundMs();
+      if (live > 0 && live <= timeout) return;
       const handle = setTimeout(() => {
         startReject?.(
           new VendorStartError(silentStartReason(timeout), "retryable", { name: "init_silence", ms: timeout }),
@@ -6480,6 +6489,11 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    * pending; once something else has settled the start, a catalog that will not
    * answer is what it always was — a `SessionFault` on the catalog's own
    * component, which a later re-read can lift.
+   *
+   * IT SETTLES ONLY THE START THAT ASKED IT. A start refused for another reason
+   * leaves this round-trip under way, and its bound can trip, or its answer
+   * come, while the NEXT start is pending. That start has its own child to
+   * prove.
    */
   /**
    * The liveness bound THIS start gives the vendor: the base bound, doubled
@@ -6506,19 +6520,20 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     // (2026-10-17: a deploy restarting thirty shims at once tripped the 3s
     // bound 130 times, and no successful start said how close it came).
     const askedAtMs = deps.nowMs();
+    const ownReject = startReject;
     try {
       modelCatalog = modelOptions(await withinBound(active.supportedModels(), boundMs, "supportedModels"));
       pushes.resolveComponent(MODEL_CATALOG_COMPONENT, 0);
-      if (startResolve !== undefined) {
+      if (ownReject !== undefined && startReject === ownReject) {
         LOGGER.info(
           { bound_ms: boundMs, answered_ms: deps.nowMs() - askedAtMs, models: modelCatalog.length },
           "the vendor answered a control request, so the child is proven live and the start settles on it",
         );
+        startResolve?.();
       }
-      startResolve?.();
     } catch (err) {
       const detail = err instanceof Error ? err.message : String(err);
-      if (startReject !== undefined) {
+      if (ownReject !== undefined && startReject === ownReject) {
         // RETRYABLE whether the bound tripped or the call failed: a child that
         // cannot answer one control request yet is the 2026-10-02 shape, and
         // the next child may well answer it.
@@ -6527,7 +6542,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
         if (bound !== undefined) liveSignalMisses += 1;
         // THE LIVENESS CALL'S OWN FAILURE SAYS WHOSE IT WAS: one that never
         // reached the API names an outage, a bound that tripped does not.
-        startReject(
+        ownReject(
           new VendorStartError(
             `the vendor did not prove itself live: ${detail}`,
             "retryable",
