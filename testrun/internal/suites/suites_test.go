@@ -77,6 +77,29 @@ func TestPinnedEnvBoundsEveryUnitsParallelism(t *testing.T) {
 	}
 }
 
+func TestCallersGoFlags(t *testing.T) {
+	tests := []struct{ name, inherited, want string }{
+		{"nothing inherited", "", ""},
+		{"only the runner's own flags", "-trimpath -gcflags=all=-dwarf=false", ""},
+		{"the caller's flags among the runner's", "-trimpath -race -gcflags=all=-dwarf=false -v", "-race -v"},
+		{"the caller's compile flags after the runner's still stand", "-gcflags=all=-dwarf=false -gcflags=all=-N", "-gcflags=all=-N"},
+		{"the runner's compile flags after the caller's still undo them", "-gcflags=all=-N -gcflags=all=-dwarf=false", "-gcflags=all=-N -gcflags=all=-dwarf=false"},
+		{"two dashes are one flag", "--gcflags=all=-N -gcflags=all=-dwarf=false", "--gcflags=all=-N -gcflags=all=-dwarf=false"},
+		{"a flag that only begins alike", "-trimpath=false", "-trimpath=false"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			got := CallersGoFlags(tt.inherited)
+
+			// Assert
+			if got != tt.want {
+				t.Fatalf("CallersGoFlags(%q) = %q, want %q", tt.inherited, got, tt.want)
+			}
+		})
+	}
+}
+
 func TestEveryBuiltSpecCarriesThePins(t *testing.T) {
 	// Arrange: a script suite and a hand-built spec share one constructor.
 	dir := t.TempDir()

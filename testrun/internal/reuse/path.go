@@ -59,8 +59,7 @@ func CanonicalPath(goos, home, manifest string, zettel zettelhome.Home) (string,
 }
 
 // UseCanonicalPath sets this process's PATH to CanonicalPath for the module
-// at module. Every command that starts a run or plans one calls it before it
-// starts anything.
+// at module, as part of UseCanonicalEnv.
 func UseCanonicalPath(module string) error {
 	zettel, err := zettelhome.Resolve()
 	if err != nil {
