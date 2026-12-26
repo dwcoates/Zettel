@@ -2101,7 +2101,10 @@ like an improvement still needs that conversation. Code:
 - **Remediation runs only the failing tests.** After a failing gate the daemon
   reads every failing test out of the archive and writes them, grouped by
   suite with the command that runs exactly that group, to
-  `.zettel-merge-failing-tests` at the root of the merging worktree. The
+  `.zettel-merge-failing-tests` at the root of the merging worktree. A vitest
+  test is named by the gate's typed results, never by its reporter line, which
+  holds only the first line of a multi-line title; a failure line no failed
+  result accounts for runs its whole file. The
   file is kept out of commits through the repository's `info/exclude`. A failed
   unit whose tests cannot be named is said so, pointing at its block in the
   archive. A Go unit cut short (killed for hanging, crashed, panicked or timed

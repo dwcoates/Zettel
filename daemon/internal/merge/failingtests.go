@@ -2,7 +2,9 @@ package merge
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -32,7 +34,16 @@ import (
 //	Go (GoModule, E2E)             "--- FAIL: TestName (1.23s)"      go test -v
 //	ERT                            "FAILED  3/40  name (0.1 sec) at test-x.el:12"
 //	vitest                         " FAIL  test/x.test.ts > describe > name"
+//	                               (files only; names come from the events)
 //	script harnesses               "FAIL - what failed" / "  FAIL: what failed"
+//
+// A VITEST TEST'S NAME IS NEVER READ OFF ITS REPORTER LINE: a title may hold
+// newlines, which the reporter prints over several lines, so the line holds a
+// name that selects no test (2026-12-26: a rerun dropped such a case from the
+// branch's record). The names come from the gate's typed results
+// (testrun.v1.TestRunTestResult.name, the events file beside the archive),
+// each whole. A failure line no failed result accounts for (a suite hook's, or
+// a gate that wrote no results) runs its whole file (readVitestUnit).
 //
 // A FAILED UNIT WHOSE TESTS CANNOT BE NAMED (a build, vet, typecheck or knip unit, a
 // crash, a timeout) IS SAID SO in the file, naming the unit, so the agent knows
@@ -101,6 +112,9 @@ type failingTests struct {
 	// roster is the tested tree's, empty when the run names no suite.
 	roster treeRoster
 	suites []*failingSuite
+	// widened are the vitest files run whole because a reporter failure line
+	// in them is accounted for by no failed result.
+	widened []string
 }
 
 // failingSuite is one suite's failing tests: each group shares one targeted
@@ -210,11 +224,12 @@ func unnamedCase(worktree string, roster treeRoster, suite, unit string) *testru
 	return testcases.Suite(suite)
 }
 
-// readFailingTests reads every failing test out of a run's archived output.
+// readFailingTests reads every failing test out of a run's archived output
+// and its typed results, RAN (none for a run that wrote no results).
 // worktree is the worktree the run tested, which every invocation is spelled
 // against. rosterOf answers the tested tree's roster, which says how each
 // suite's failures read; it is asked only when the output names a suite.
-func readFailingTests(output, worktree string, rosterOf func() (treeRoster, error)) (failingTests, error) {
+func readFailingTests(output string, ran []*testrunv1.TestRunUnitEnded, worktree string, rosterOf func() (treeRoster, error)) (failingTests, error) {
 	found := failingTests{worktree: worktree}
 	units, unstarted := failedUnits(output)
 	states := parseSuiteStates(output)
@@ -230,8 +245,14 @@ func readFailingTests(output, worktree string, rosterOf func() (treeRoster, erro
 		return failingTests{}, err
 	}
 	found.roster = roster
+	results := map[string][]*testrunv1.TestRunTestResult{}
+	for _, u := range ran {
+		results[u.GetUnitId()] = u.GetTests()
+	}
 	for _, u := range units {
-		readUnit(&found, u.unit, u.suite, u.lines)
+		if err := readUnit(&found, u.unit, u.suite, u.lines, results[u.unit]); err != nil {
+			return failingTests{}, err
+		}
 	}
 	for _, u := range unstarted {
 		// The runner also gives such a unit an empty block and a FAILED verdict,
@@ -364,8 +385,9 @@ func goParent(name string) string {
 	return ""
 }
 
-// readUnit reads one failed unit's block for the tests that failed in it.
-func readUnit(found *failingTests, unit, suiteName string, lines []string) {
+// readUnit reads one failed unit's block, and its typed results, for the tests
+// that failed in it.
+func readUnit(found *failingTests, unit, suiteName string, lines []string, results []*testrunv1.TestRunTestResult) error {
 	s := found.suite(suiteName)
 	suite, known := found.roster.lookup(suiteName)
 	named := false
@@ -382,7 +404,13 @@ func readUnit(found *failingTests, unit, suiteName string, lines []string) {
 	case suite.GetKind() == testrunv1.SuiteSelectionKind_SUITE_SELECTION_KIND_ERT:
 		named = readERTUnit(s, suite, lines)
 	case suite.GetKind() == testrunv1.SuiteSelectionKind_SUITE_SELECTION_KIND_VITEST:
-		named = readVitestUnit(s, unit, suite, lines)
+		var widened []string
+		var err error
+		named, widened, err = readVitestUnit(s, unit, suite, lines, results)
+		if err != nil {
+			return err
+		}
+		found.widened = append(found.widened, widened...)
 	case suite.GetKind() == testrunv1.SuiteSelectionKind_SUITE_SELECTION_KIND_SCRIPT,
 		suite.GetKind() == testrunv1.SuiteSelectionKind_SUITE_SELECTION_KIND_SOURCE_CHECK:
 		named = readScriptUnit(s, suite, lines)
@@ -393,6 +421,7 @@ func readUnit(found *failingTests, unit, suiteName string, lines []string) {
 	case cutShort(unit, lines):
 		s.cutShort = append(s.cutShort, unit)
 	}
+	return nil
 }
 
 // goUnitPackage reads a Go test chunk's unit id, "<suite>:<pkg>#NN" or
@@ -476,14 +505,17 @@ func readERTUnit(s *failingSuite, suite *testrunv1.SuiteSelectionSuite, lines []
 	return len(files) > 0
 }
 
-// readVitestUnit reads vitest's failure lines, grouping the tests by file.
-// The unit id says whether the chunk ran under the suite's integration
-// config.
-func readVitestUnit(s *failingSuite, unit string, suite *testrunv1.SuiteSelectionSuite, lines []string) bool {
+// readVitestUnit reads one vitest unit's failing tests, grouping them by
+// file: each failed result of RESULTS by its full name, newlines and all, and
+// from the reporter's LINES each file that failed. A file that failed as a
+// whole, or holds a failure line no failed result accounts for, runs whole;
+// the latter are answered as widened, repository-relative. The unit id says
+// whether the chunk ran under the suite's integration config.
+func readVitestUnit(s *failingSuite, unit string, suite *testrunv1.SuiteSelectionSuite, lines []string, results []*testrunv1.TestRunTestResult) (named bool, widened []string, err error) {
 	if strings.Contains(unit, ":") {
 		// A suite-wide check (typecheck, knip) or the coverage unit: no test
 		// to name.
-		return false
+		return false, nil, nil
 	}
 	dir := suite.GetPath()
 	byFile := map[string][]string{}
@@ -494,6 +526,24 @@ func readVitestUnit(s *failingSuite, unit string, suite *testrunv1.SuiteSelectio
 			files = append(files, file)
 		}
 	}
+	// accounted are the first lines of each file's failed tests' full names,
+	// which is all a reporter line holds of one.
+	accounted := map[string]bool{}
+	for _, r := range results {
+		if r.GetFailed() == nil {
+			continue
+		}
+		file, full, ok := strings.Cut(r.GetName(), " > ")
+		if !ok {
+			return false, nil, fmt.Errorf("merge: unit %s's results name the failed vitest test %q, which is not \"<file> > <full name>\"", unit, r.GetName())
+		}
+		first, _, _ := strings.Cut(full, "\n")
+		accounted[file+" > "+strings.TrimRight(first, " \t\r")] = true
+		note(file)
+		if name := strings.Join(strings.Split(full, " > "), " "); !slices.Contains(byFile[file], name) {
+			byFile[file] = append(byFile[file], name)
+		}
+	}
 	for _, line := range lines {
 		if m := vitestFileFailLine.FindStringSubmatch(line); m != nil {
 			note(m[1])
@@ -501,14 +551,14 @@ func readVitestUnit(s *failingSuite, unit string, suite *testrunv1.SuiteSelectio
 			continue
 		}
 		m := vitestFailLine.FindStringSubmatch(line)
-		if m == nil {
+		if m == nil || accounted[m[1]+" > "+m[2]] {
 			continue
 		}
 		note(m[1])
-		name := strings.Join(strings.Split(m[2], " > "), " ")
-		if !slices.Contains(byFile[m[1]], name) {
-			byFile[m[1]] = append(byFile[m[1]], name)
+		if path := filepath.ToSlash(filepath.Join(dir, m[1])); !whole[m[1]] {
+			widened = append(widened, path)
 		}
+		whole[m[1]] = true
 	}
 	for _, file := range files {
 		path := filepath.ToSlash(filepath.Join(dir, file))
@@ -524,15 +574,16 @@ func readVitestUnit(s *failingSuite, unit string, suite *testrunv1.SuiteSelectio
 			}
 			return out
 		}
-		if whole[file] || len(byFile[file]) == 0 {
+		if whole[file] {
 			s.add("vitest:"+file, selections, "", file+": the whole file failed")
 			continue
 		}
 		for _, name := range byFile[file] {
-			s.add("vitest:"+file, selections, name, file+": "+name)
+			// The list is one test a line, so a name's newlines are spelled.
+			s.add("vitest:"+file, selections, name, file+": "+strings.NewReplacer("\r", `\r`, "\n", `\n`).Replace(name))
 		}
 	}
-	return len(files) > 0
+	return len(files) > 0, widened, nil
 }
 
 // readScriptUnit reads a shell harness's failure lines. A harness runs whole:
@@ -615,6 +666,31 @@ func readInArchive(unit, archive string) string {
 	return fmt.Sprintf("read its output in the archive: grep -n %s %s", shellword.Quote(regexp.QuoteMeta(unit)), archive)
 }
 
+// gateResults reads a failing gate run's typed results at EVENTS, which name
+// its failing vitest tests. A script from before the events file
+// (observeGateRaces) wrote none: it names no vitest test, so each failed vitest
+// file runs whole. A file that cannot be read is recorded and fails the read.
+func gateResults(log dlog.Logger, op string, fields dlog.Context, events string) ([]*testrunv1.TestRunUnitEnded, error) {
+	ran, err := ReadRunEvents(events)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		log.Info(op, "the failing gate wrote no typed test results; no failing vitest test is named by itself", withField(fields, "events", events))
+		return nil, nil
+	case err != nil:
+		log.Error(op, "could not read the failing gate's typed test results", withField(withField(fields, "events", events), "cause", err.Error()))
+		return nil, err
+	}
+	return ran, nil
+}
+
+// logWidened records the vitest files FOUND runs whole for want of a failed
+// result.
+func logWidened(log dlog.Logger, op string, fields dlog.Context, found failingTests) {
+	if len(found.widened) > 0 {
+		log.Info(op, "vitest files run whole, since no failed result accounts for a failure line in them", withField(fields, "files", found.widened))
+	}
+}
+
 // writeFailingTests reads the failing gate run's archive by ROSTER, the roster
 // of the tree the run tested, and puts its failing tests in the worktree
 // (putFailingTests). It answers the file's body, which the fixing brief also
@@ -628,7 +704,11 @@ func (r *run) writeFailingTests(ctx context.Context, archive string, roster tree
 	if err != nil {
 		return "", fmt.Errorf("merge: reading the failing run's archive %s: %w", archive, err)
 	}
-	found, err := readFailingTests(output, r.subject.dir, func() (treeRoster, error) { return roster, nil })
+	ran, err := gateResults(r.o.log(ctx, r.ws), op, dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "archive": archive}, eventsOf(archive))
+	if err != nil {
+		return "", err
+	}
+	found, err := readFailingTests(output, ran, r.subject.dir, func() (treeRoster, error) { return roster, nil })
 	if err != nil {
 		return "", err
 	}
@@ -641,6 +721,7 @@ func (r *run) writeFailingTests(ctx context.Context, archive string, roster tree
 	if err := r.putFailingTests(ctx, body); err != nil {
 		return "", err
 	}
+	logWidened(r.o.log(ctx, r.ws), op, dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "archive": archive}, found)
 	named, unnamed, cut := 0, 0, 0
 	for _, s := range found.suites {
 		for _, g := range s.groups {
