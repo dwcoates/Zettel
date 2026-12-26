@@ -50,6 +50,14 @@
 ;; an input wait (`editor_input_wait'), from the first run that found it to
 ;; the first that found none.
 ;;
+;; A LONG INPUT WAIT SAYS WHAT WAS PENDING.  Emacs asks "is input pending" of
+;; every kind at once: a key, but a page's own event or a moved mouse as well.
+;; Which it was shows only once it is read, so each run of the sampler notes
+;; the kind of the event read last, and a wait of at least
+;; `zettel-workspace-stall-input-recorded' seconds is recorded with them and
+;; with how many events reached the command loop.  The kinds alone are written,
+;; never which key.
+;;
 ;; The timer is owned here and armed through the timer registry
 ;; (`zettel-workspace--register-timer'), so a hot reload of this file replaces it
 ;; rather than adding a second, and the heartbeat assertion re-arms it if it
@@ -74,6 +82,7 @@
 ;; Every log call is a log-site macro (log-site.el), needed where this
 ;; file is expanded; loader.el loads it first.
 (require 'log-site)
+(require 'cl-lib)
 
 (declare-function zettel-workspace--now "core" ())
 (declare-function zettel-workspace--register-timer "core" (key timer))
@@ -109,6 +118,60 @@
 SINCE is the `zettel-workspace--now' of the first run that found input pending,
 RUNS how many runs in a row have found it.")
 
+(defconst zettel-workspace-stall-input-recorded 0.25
+  "The shortest input wait recorded with what was pending, in seconds.
+Half of the waits of 2026-12-26 were longer.")
+
+(defvar zettel-workspace-stall--input-pending nil
+  "What the input wait under way has shown of its events, a plist.
+`:count' is `num-nonmacro-input-events' as it began, `:last' the event read
+last as of the sampler's latest run, `:kinds' the kinds read since it began,
+newest first, and `:unread' those Lisp had already put back to be read.")
+
+(defun zettel-workspace-stall--event-kind (event)
+  "Return the kind of EVENT, a string that never says which key was typed.
+An event of a mouse, a page or a frame is a list, and is named by its first
+element.  Every other is a key."
+  (if (and (consp event) (symbolp (car event)))
+      (symbol-name (car event))
+    "key"))
+
+(defun zettel-workspace-stall--unread-kinds ()
+  "Return the kinds of the events Lisp put back to be read, in order."
+  (mapcar (lambda (event)
+            ;; Emacs wraps one that is to be recorded, or not to be, this way.
+            (zettel-workspace-stall--event-kind
+             (if (memq (car-safe event) '(t no-record)) (cdr event) event)))
+          unread-command-events))
+
+(defun zettel-workspace-stall--note-input-begun ()
+  "Note what is known of an input wait's events as it begins."
+  (setq zettel-workspace-stall--input-pending
+        (list :count num-nonmacro-input-events :last last-input-event :kinds nil
+              :unread (zettel-workspace-stall--unread-kinds))))
+
+(defun zettel-workspace-stall--note-input-read ()
+  "Note the kind of the event read last, when it is another than before."
+  (unless (eq last-input-event (plist-get zettel-workspace-stall--input-pending :last))
+    (setq zettel-workspace-stall--input-pending
+          (plist-put zettel-workspace-stall--input-pending :last last-input-event))
+    (cl-pushnew (zettel-workspace-stall--event-kind last-input-event)
+                (plist-get zettel-workspace-stall--input-pending :kinds) :test #'equal)))
+
+(defun zettel-workspace-stall--record-input-wait (seconds runs)
+  "Record at INFO an input wait of SECONDS that RUNS runs saw, with what it was.
+`read' is `none' when no event was read by the end: what was pending never
+reached Lisp."
+  (let ((names (lambda (kinds) (if kinds (string-join kinds ",") "none"))))
+    (zettel-workspace--info zettel-workspace-stall--central
+                      "elisp.stall.input-wait seconds={seconds} runs={runs} read={read} unread={unread} counted={counted} command={command}"
+                      :seconds (format "%.3f" seconds) :runs runs
+                      :read (funcall names (reverse (plist-get zettel-workspace-stall--input-pending :kinds)))
+                      :unread (funcall names (plist-get zettel-workspace-stall--input-pending :unread))
+                      :counted (- num-nonmacro-input-events
+                                  (plist-get zettel-workspace-stall--input-pending :count))
+                      :command (format "%s" this-command))))
+
 (defun zettel-workspace-stall--input-pending-p ()
   "Return non-nil when typed input is waiting to be read."
   (input-pending-p))
@@ -116,15 +179,23 @@ RUNS how many runs in a row have found it.")
 (defun zettel-workspace-stall--sample-input (now)
   "Track typed input waiting at NOW, reporting a wait once it is read.
 A wait seen by one run alone is shorter than an interval and is no wait;
-one seen by two runs or more is reported from its first run to NOW."
-  (let ((wait zettel-workspace-stall--input))
+one seen by two runs or more is reported from its first run to NOW, and
+recorded with what was pending when it was long."
+  (let ((wait zettel-workspace-stall--input)
+        (pending (zettel-workspace-stall-culprit-run
+                  '(input-probe) #'zettel-workspace-stall--input-pending-p)))
+    (cond (wait (zettel-workspace-stall--note-input-read))
+          (pending (zettel-workspace-stall--note-input-begun)))
     (cond
-     ((zettel-workspace-stall-culprit-run '(input-probe) #'zettel-workspace-stall--input-pending-p)
+     (pending
       (setq zettel-workspace-stall--input (cons (or (car wait) now) (1+ (or (cdr wait) 0)))))
      (wait
       (setq zettel-workspace-stall--input nil)
       (when (>= (cdr wait) 2)
-        (zettel-workspace-latency-report-editor :input-wait (- now (car wait))))))))
+        (let ((seconds (- now (car wait))))
+          (zettel-workspace-latency-report-editor :input-wait seconds)
+          (when (>= seconds zettel-workspace-stall-input-recorded)
+            (zettel-workspace-stall--record-input-wait seconds (cdr wait)))))))))
 
 (defun zettel-workspace-stall-sample ()
   "One run of the sampler: report a stall since the last run, then any input wait.
