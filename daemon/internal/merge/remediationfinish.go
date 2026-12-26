@@ -306,16 +306,18 @@ func (o *orchestrator) takeUpFinishes(ctx context.Context, wanted func(ids.Works
 func (o *orchestrator) startRemediationFinish(f wsm.RemediationFinish, accepted bool) {
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(f.Workspace), "repo": string(f.Repo)}
 	life, leave, entered := o.enterDeployCheck()
-	if !entered {
-		o.deps.Log.Global().Info(opRemediationFinish, deployCheckNotRun, fields)
-		return
+	if entered {
+		o.mu.Lock()
+		// THE EXIT TOOK EVERY RUN UNDER THIS LOCK (endFinishesLocked), so one
+		// registered after it would be cut by nothing. Past this the lock is
+		// held.
+		if o.draining {
+			o.mu.Unlock()
+			leave()
+			entered = false
+		}
 	}
-	o.mu.Lock()
-	// THE EXIT TOOK EVERY RUN UNDER THIS LOCK (endFinishesLocked), so one
-	// registered after it would be cut by nothing.
-	if o.draining {
-		o.mu.Unlock()
-		leave()
+	if !entered {
 		o.deps.Log.Global().Info(opRemediationFinish, deployCheckNotRun, fields)
 		return
 	}
