@@ -664,8 +664,10 @@ func TestCursorsAnswersAFreshStoreWithNothing(t *testing.T) {
 }
 
 func TestCursorsAnswersAnUnknownFileWithNothing(t *testing.T) {
-	// Arrange
+	// Arrange: another file has a cursor, so an answer that ignored the name
+	// would not be empty.
 	d, _ := newStore(t)
+	seedCursor(t, d, "12:34", "/t/a.jsonl", 10)
 	unknown := "99:99"
 
 	// Act

@@ -122,8 +122,10 @@ func TestBashRunExcludesAnotherRunsRows(t *testing.T) {
 func TestBashRunAnswersNoRowsForARunItNeverStored(t *testing.T) {
 	// Arrange: an unstored run is not an empty stream — it is the REFUSED OPEN
 	// the server turns into CodeNotFound, and the absence of a row IS the
-	// signal, so no sentinel is needed.
+	// signal, so no sentinel is needed. Another run's row is stored, so an
+	// answer that ignored the run would not be empty.
 	d, _ := newStore(t)
+	writeOK(t, d, bashEntry("w1", "u1", "run-1", bashStart()))
 
 	// Act
 	replay, err := d.BashRun(ctx(), "never-written")

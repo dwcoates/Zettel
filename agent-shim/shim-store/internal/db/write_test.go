@@ -1,6 +1,7 @@
 package db
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -902,6 +903,8 @@ func TestWriteBatchAbsorbsASupersededWriteIdWithoutRegressingTheRow(t *testing.T
 	second := pageEntry("w2", "u1", "agent-1", frameItem(activityFrame("agent-1", "act-1", proseSaying("A settled"))))
 	writeOK(t, d, first)
 	writeOK(t, d, second)
+	const frameSQL = `SELECT frame FROM entry WHERE upsert_key = 'u1'`
+	settled := scalar[[]byte](t, d, frameSQL)
 
 	// Act
 	result := writeOK(t, d, proto.Clone(first).(*storev1.StoreEntry))
@@ -912,6 +915,9 @@ func TestWriteBatchAbsorbsASupersededWriteIdWithoutRegressingTheRow(t *testing.T
 	}
 	if got := scalar[string](t, d, `SELECT write_id FROM entry WHERE upsert_key = 'u1'`); got != "w2" {
 		t.Fatalf("write_id = %q, want the newer write w2 to still own the row", got)
+	}
+	if got := scalar[[]byte](t, d, frameSQL); !bytes.Equal(got, settled) {
+		t.Fatalf("frame = %q, want the newer write's text %q", got, settled)
 	}
 }
 

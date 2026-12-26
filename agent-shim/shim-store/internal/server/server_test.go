@@ -1498,16 +1498,17 @@ func TestOutstandingTokensIsZeroAfterAOneTurnSessionsPageOnlyOpens(t *testing.T)
 }
 
 func TestShutdownStatesTheOutstandingTokens(t *testing.T) {
-	// Arrange: two page-only opens mint no token, so the shutdown owes none.
+	// Arrange: two opens mint a token nothing spends, and one page-only open
+	// mints none.
 	sink := &syncBuffer{}
 	sink.failOnUnexpectedErrors(t)
 	srv := New(newFakeStore(), logging.New(sink, io.Discard, true), 0)
 	ts := httptest.NewServer(srv.Handler())
 	defer ts.Close()
 	client := storev1connect.NewShimStoreClient(ts.Client(), ts.URL)
-	for i := 0; i < 2; i++ {
+	for _, pageOnly := range []bool{false, false, true} {
 		if _, err := client.OpenAgentSession(context.Background(), connect.NewRequest(&storev1.OpenAgentSessionRequest{
-			Agent: agentID("a1"), PageOnly: true,
+			Agent: agentID("a1"), PageOnly: pageOnly,
 		})); err != nil {
 			t.Fatalf("OpenAgentSession: %v", err)
 		}
@@ -1522,8 +1523,8 @@ func TestShutdownStatesTheOutstandingTokens(t *testing.T) {
 
 	// Assert.
 	rec, ok := findRecord(t, sink, "store.shutdown", "info")
-	if !ok || !strings.Contains(rec.Message, "outstanding_tokens=0") {
-		t.Fatalf("store.shutdown record = %+v (%v), want it to state outstanding_tokens=0", rec, ok)
+	if !ok || !strings.Contains(rec.Message, "outstanding_tokens=2") {
+		t.Fatalf("store.shutdown record = %+v (%v), want it to state outstanding_tokens=2", rec, ok)
 	}
 }
 
