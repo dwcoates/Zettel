@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	sharedlogging "zettel/logging"
+	"zettel/logging/repeats/repeatstest"
 	"zettel/shim-claude-sidecar/internal/logging"
 )
 
@@ -23,8 +24,8 @@ func TestCallFailureStatesEachOutcomeAtItsLevel(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			// Arrange.
-			var lines []string
-			bound := logging.NewAtLevel(sliceWriter{lines: &lines}, io.Discard, sharedlogging.LevelDebug).
+			logs := &repeatstest.Capture{}
+			bound := logging.NewAtLevel(io.Discard, logs, sharedlogging.LevelDebug).
 				With(logging.Context{Component: "storeclient-test", Operation: "storeclient-probe"})
 
 			// Act.
@@ -34,7 +35,7 @@ func TestCallFailureStatesEachOutcomeAtItsLevel(t *testing.T) {
 			if !errors.Is(err, test.err) {
 				t.Fatalf("callFailure = %v, want it to wrap %v", err, test.err)
 			}
-			rec := requireOnceIn(t, parseLogLines(t, lines), "storeclient-probe", test.wantLevel)
+			rec := requireOnceIn(t, parseLogLines(t, logs.Lines()), "storeclient-probe", test.wantLevel)
 			if rec.Message != test.wantText {
 				t.Fatalf("message = %q, want %q", rec.Message, test.wantText)
 			}

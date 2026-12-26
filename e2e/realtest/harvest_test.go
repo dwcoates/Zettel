@@ -329,6 +329,38 @@ func TestHarvestCountsInfoWithoutFailing(t *testing.T) {
 	}
 }
 
+func TestHarvestCountsWhatACountRecordStandsFor(t *testing.T) {
+	tests := []struct {
+		name, context string
+		counted       int
+		findings      int
+	}{
+		{"a count", `"context":{"repeats":4,"first_repeat":"2026-09-10T12:00:10-04:00","last_repeat":"2026-09-10T12:00:11-04:00"}`, 5, 0},
+		{"a count that names no last repeat it can read", `"context":{"repeats":4,"first_repeat":"2026-09-10T12:00:10-04:00","last_repeat":"later"}`, 1, 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			src := Source{Name: "daemon.global", Path: filepath.Join(t.TempDir(), "daemon.run.log"), Kind: KindJSONL}
+			lines := []string{
+				rec("2026-09-10T12:00:11.000000-04:00", "daemon", "info", "daemon.a.b", "said", ""),
+				rec("2026-09-10T12:00:12.000000-04:00", "daemon", "info", "daemon.a.b", "said", tt.context),
+			}
+
+			// Act.
+			harvest := harvestOneSource(t, src, nil, lines, nil)
+
+			// Assert.
+			if got := harvest.InfoCounts["daemon.global"]["daemon.a.b"]; got != tt.counted {
+				t.Errorf("counted %d info record(s), want %d", got, tt.counted)
+			}
+			if harvest.Count() != tt.findings {
+				t.Errorf("harvested %+v, want %d finding(s)", harvest.Findings, tt.findings)
+			}
+		})
+	}
+}
+
 func TestHarvestReportsEveryStderrLine(t *testing.T) {
 	// Arrange: the contract permits emergency output only when the canonical
 	// sink cannot record its own failure, so a healthy service writes nothing

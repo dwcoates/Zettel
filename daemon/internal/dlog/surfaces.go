@@ -10,12 +10,13 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
-	"zettel/logging/logsite"
 
 	"zettel/daemon/internal/dirpath"
 	"zettel/daemon/internal/inflight"
 	"zettel/logging"
 	"zettel/logging/clock"
+	"zettel/logging/logsite"
+	"zettel/logging/repeats"
 
 	"golang.org/x/sys/unix"
 )
@@ -47,6 +48,8 @@ type surfaces struct {
 	window *logging.Window
 	pid    int
 	now    func() time.Time
+	// afterFunc ends the window of a record's repeats (folding.go).
+	afterFunc repeats.AfterFunc
 
 	mu sync.Mutex
 	// lookup resolves a workspace directory to its daemon-minted
@@ -237,6 +240,7 @@ func openSurfacesWindow(runLogPath string, window *logging.Window, terminal inte
 		window:      window,
 		pid:         os.Getpid(),
 		now:         time.Now,
+		afterFunc:   repeats.SystemAfterFunc,
 		workspaces:  make(map[string]*workspaceSinks),
 		targets:     make(map[string]string),
 		detached:    make(map[string]struct{}),
@@ -249,6 +253,7 @@ func openSurfacesWindow(runLogPath string, window *logging.Window, terminal inte
 		scanDone:    make(chan struct{}),
 		shimRolls:   make(chan ShimRollRequest, 128),
 	}
+	rl.foldRepeats(s)
 	inflight.Standing(func() { s.scanLoop() })
 	return s, nil
 }
@@ -288,7 +293,11 @@ var errSurfacesClosed = errors.New("log surfaces are closed")
 // own typed answer, so a closed sink costs the record, never the answer.
 type droppedSink struct{ s *surfaces }
 
-func (d droppedSink) write(_ string, line []byte) error {
+func (d droppedSink) open(string) lineFile { return d }
+
+func (droppedSink) folder() *repeats.Folder { return nil }
+
+func (d droppedSink) write(line []byte) error {
 	d.s.dropWarnOnce.Do(func() {
 		fmt.Fprintf(os.Stderr,
 			"Zettel daemon: LOG SURFACES CLOSED: workspace records arriving after Close are dropped\nfirst dropped record: %s",
@@ -316,7 +325,7 @@ type workspaceDest struct {
 	name string
 }
 
-// write resolves the sink and appends. The two ways resolution can fail are
+// open resolves the sink. The two ways resolution can fail are
 // both ordinary and neither is an error record:
 //
 //   - the surfaces are CLOSED, and the record is dropped with the one stderr
@@ -325,23 +334,17 @@ type workspaceDest struct {
 //     worktree -- which is exactly the condition WorkspaceOrCentral names: the
 //     record lands in the central sink and the condition is reported once per
 //     directory at DEBUG.
-func (d workspaceDest) write(level string, line []byte) error {
+func (d workspaceDest) open(level string) lineFile {
 	_, sk, err := d.s.resolve(d.dir, sinkFor(d.name, level))
 	if err == nil {
-		return sk.write(line)
+		return sk
 	}
 	if errors.Is(err, errSurfacesClosed) {
-		return droppedSink{s: d.s}.write(level, line)
+		return droppedSink{s: d.s}
 	}
 	d.s.noteCentralFallback(d.dir, err)
-	return d.s.runLog.write(level, line)
+	return d.s.runLog.open(level)
 }
-
-// sinkDest is a destination that is one already-resolved sink: the record's
-// level picked it (sinkFor) before it was resolved.
-type sinkDest struct{ sk *sink }
-
-func (d sinkDest) write(_ string, line []byte) error { return d.sk.write(line) }
 
 // Workspace resolves the logger whose durable sink is the canonical
 // <dir>/.claude/emacs/daemon.log. It fails rather than falling back to the
@@ -526,41 +529,44 @@ func (s *surfaces) ClientLog(dir string, rec ClientRecord) error {
 	if err != nil || !admitted {
 		return err
 	}
-	// A WORKSPACE WHOSE DIRECTORY IS GONE STILL OWNS ITS RECORDS. A client
-	// (the sidecar tailing a transcript, a webapp tab left open) can go on
-	// reporting about a workspace whose worktree was deleted underneath it;
-	// the record has no per-workspace sink to land in, and refusing it failed
-	// the rpc at ERROR for every record while the client retried and wrote it
-	// to its own global sink at WARN. It is not a fault of the rpc: the
-	// record lands in the CENTRAL sink, still naming its workspace, and the
-	// condition is stated once per workspace. Every other resolve failure
-	// stays a failure.
-	var dest destination
-	var who workspaceIdentity
-	central := false
-	ws, sk, err := s.resolve(dir, sinkFor(prepared.sink, rec.Level))
-	switch {
-	case err == nil:
-		dest, who = sinkDest{sk: sk}, workspaceIdentity{dir: ws.dir, id: ws.id, dirHash: ws.dirHash}
-	case errors.Is(err, ErrWorkspaceDirGone):
-		gone, gerr := s.goneWorkspace(dir)
-		if gerr != nil {
-			return gerr
+	return reopening(func() (lineFile, error) {
+		file, fields, err := s.clientFile(dir, prepared)
+		if err != nil {
+			return nil, err
 		}
-		s.noteClientCentral(gone, rec.ClientKind, err)
-		dest, who, central = s.runLog, gone, true
-	default:
-		return err
+		return file, s.writeClient(file, prepared, fields)
+	})
+}
+
+// clientFile answers the file a client's record about the workspace at DIR
+// lands in, and the fields that name the workspace there.
+//
+// A WORKSPACE WHOSE DIRECTORY IS GONE STILL OWNS ITS RECORDS. A client
+// (the sidecar tailing a transcript, a webapp tab left open) can go on
+// reporting about a workspace whose worktree was deleted underneath it;
+// the record has no per-workspace sink to land in, and refusing it failed
+// the rpc at ERROR for every record while the client retried and wrote it
+// to its own global sink at WARN. It is not a fault of the rpc: the
+// record lands in the CENTRAL sink, still naming its workspace, and the
+// condition is stated once per workspace. Every other resolve failure
+// stays a failure.
+func (s *surfaces) clientFile(dir string, p preparedClient) (lineFile, Context, error) {
+	ws, sk, err := s.resolve(dir, sinkFor(p.sink, p.rec.Level))
+	if err == nil {
+		return sk, Context{KeyWorkspaceDir: ws.dir, KeyWorkspaceID: ws.id, KeyWorkspaceDirHash: ws.dirHash}, nil
 	}
-	fields := Context{
-		KeyWorkspaceDir:     who.dir,
-		KeyWorkspaceID:      who.id,
-		KeyWorkspaceDirHash: who.dirHash,
+	if !errors.Is(err, ErrWorkspaceDirGone) {
+		return nil, nil, err
 	}
-	if central {
-		fields[KeyUnroutableWorkspace] = who.dir
+	gone, gerr := s.goneWorkspace(dir)
+	if gerr != nil {
+		return nil, nil, gerr
 	}
-	return s.writeClient(dest, prepared, fields)
+	s.noteClientCentral(gone, p.rec.ClientKind, err)
+	return s.runLog.open(p.rec.Level), Context{
+		KeyWorkspaceDir: gone.dir, KeyWorkspaceID: gone.id, KeyWorkspaceDirHash: gone.dirHash,
+		KeyUnroutableWorkspace: gone.dir,
+	}, nil
 }
 
 // CentralClientLog persists a record that belongs to no workspace (the
@@ -570,7 +576,7 @@ func (s *surfaces) CentralClientLog(rec ClientRecord) error {
 	if err != nil || !admitted {
 		return err
 	}
-	return s.writeClient(s.runLog, prepared, Context{KeyClientSource: ClientSourceWebhost})
+	return s.writeClient(s.runLog.open(rec.Level), prepared, Context{KeyClientSource: ClientSourceWebhost})
 }
 
 // preparedClient is a forwarded client record checked and stamped, ready to
@@ -607,9 +613,10 @@ func (s *surfaces) prepareClient(rec ClientRecord) (preparedClient, bool, error)
 	return preparedClient{rec: rec, sink: name, runtime: runtime, at: at, stamped: stamped}, true, nil
 }
 
-// writeClient writes a prepared record to DEST with FIELDS merged over the
-// client's own context, and mirrors it to the terminal.
-func (s *surfaces) writeClient(dest destination, p preparedClient, fields Context) error {
+// writeClient writes a prepared record to FILE with FIELDS merged over the
+// client's own context, and mirrors it to the terminal, unless it repeats one
+// of the same client's written a moment ago (folding.go).
+func (s *surfaces) writeClient(file lineFile, p preparedClient, fields Context) error {
 	ctx := merge(p.rec.Context, fields)
 	if p.stamped {
 		// The client sent no instant; say whose clock the timestamp is,
@@ -622,14 +629,17 @@ func (s *surfaces) writeClient(dest destination, p preparedClient, fields Contex
 	if p.rec.Verbose {
 		verbosity = VerbosityVerbose
 	}
-	out := newRecordWithVerbosity(p.at, p.runtime, p.rec.Level, verbosity, p.rec.Operation, p.rec.Message, ctx, 0)
-	out.Site, out.Template = p.rec.Site, p.rec.Template
-	line := out.marshal()
-	if err := dest.write(p.rec.Level, line); err != nil {
+	id := repeats.Identity{
+		Runtime: p.runtime, Level: p.rec.Level, Verbosity: verbosity, Operation: p.rec.Operation,
+		Site: p.rec.Site, Template: p.rec.Template, Message: p.rec.Message,
+	}
+	rest := promote(ctx, &id)
+	line, err := land(file, id, p.at, p.rec.Message, rest, nil)
+	if err != nil || line == nil {
 		return err
 	}
 	s.count(p.runtime, p.rec.Level, p.rec.Operation)
-	s.mirror.enqueue(out.Level, line)
+	s.mirror.enqueue(p.rec.Level, line)
 	return nil
 }
 
@@ -922,6 +932,9 @@ func (s *surfaces) openOneLocked(ws *workspaceSinks, name, target string) (*sink
 	if err != nil {
 		return nil, fmt.Errorf("open %s.log for workspace %s: %w", name, ws.id, err)
 	}
+	if _, twin := strings.CutSuffix(name, logging.WarningsSink("")); !twin && !isShimSink(name) {
+		sk.foldRepeats(s)
+	}
 	s.targets[key] = sk.target
 	ws.sinks[name] = sk
 	s.reportSinkOpened(ws, name, sk, remembered)
@@ -1050,29 +1063,35 @@ func (s *surfaces) openSinks() []sinkEntry {
 // which is the only way the shim's fd-3 writes are ever counted.
 func (s *surfaces) scanOnce() {
 	for _, e := range s.openSinks() {
-		result, err := e.sk.scan()
-		if err != nil {
-			s.reportSinkFailure(e.ws, e.name, err)
-			continue
-		}
-		if result.marked {
-			s.reportShimMarked(e.ws, e.sk, result.size)
-		}
-		if result.hardFirst {
-			log, err := s.reportShimHardCeiling(e.ws, e.sk, result.size)
-			if err != nil {
-				e.sk.retryHardReport()
-				continue
-			}
-			s.enqueueShimRoll(ShimRollRequest{
-				Dir:       e.ws.dir,
-				LogID:     e.ws.id,
-				SizeBytes: result.size,
-				HardBytes: hardCap(e.sk.cap),
-				Log:       log,
-			})
-		}
+		s.scanSink(e)
 	}
+}
+
+// scanSink scans E's sink, which may have been closed since it was listed.
+func (s *surfaces) scanSink(e sinkEntry) {
+	result, err := e.sk.scan()
+	if err != nil {
+		s.reportSinkFailure(e.ws, e.name, err)
+		return
+	}
+	if result.marked {
+		s.reportShimMarked(e.ws, e.sk, result.size)
+	}
+	if !result.hardFirst {
+		return
+	}
+	log, err := s.reportShimHardCeiling(e.ws, e.sk, result.size)
+	if err != nil {
+		e.sk.retryHardReport()
+		return
+	}
+	s.enqueueShimRoll(ShimRollRequest{
+		Dir:       e.ws.dir,
+		LogID:     e.ws.id,
+		SizeBytes: result.size,
+		HardBytes: hardCap(e.sk.cap),
+		Log:       log,
+	})
 }
 
 func (s *surfaces) reportShimMarked(ws *workspaceSinks, sk *sink, size int64) {
@@ -1126,18 +1145,14 @@ func (s *surfaces) reportSinkFailure(ws *workspaceSinks, name string, cause erro
 	line := rec.marshal()
 	s.mirror.enqueue(rec.Level, line)
 
-	s.mu.Lock()
-	daemonSink := ws.sinks[sinkFor("daemon", rec.Level)]
-	s.mu.Unlock()
-	if daemonSink == nil {
-		_, opened, err := s.resolve(ws.dir, sinkFor("daemon", rec.Level))
+	err := reopening(func() (lineFile, error) {
+		_, sk, err := s.resolve(ws.dir, sinkFor("daemon", rec.Level))
 		if err != nil {
-			s.emergency(RuntimeDaemon, errors.Join(cause, err), line)
-			return
+			return nil, errors.Join(cause, err)
 		}
-		daemonSink = opened
-	}
-	if err := daemonSink.write(line); err != nil {
+		return sk, sk.write(line)
+	})
+	if err != nil {
 		s.emergency(RuntimeDaemon, err, line)
 	}
 }

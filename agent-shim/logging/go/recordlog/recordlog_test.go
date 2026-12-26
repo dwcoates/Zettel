@@ -5,14 +5,18 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
 	sharedlogging "zettel/logging"
 	"zettel/logging/logsite"
+	"zettel/logging/repeats"
+	"zettel/logging/repeats/repeatstest"
 )
 
 func fixedClock() time.Time { return time.Date(2026, 10, 24, 12, 0, 0, 0, time.UTC) }
@@ -382,3 +386,215 @@ func TestTheLevelWindowsNotesAreKeyedWhereTheyAreWritten(t *testing.T) {
 		t.Fatalf("record = %v, want site %q and template %q", rec, want, template)
 	}
 }
+
+// repeating is a Logger on a driven clock over SINK.
+func repeating(sink, terminal io.Writer) (*Logger, *repeatstest.Clock) {
+	clock := repeatstest.NewClock(fixedClock())
+	return newLogger("learn", sink, terminal, sharedlogging.FixedWindow(sharedlogging.LevelDebug), clock.Now, clock.AfterFunc), clock
+}
+
+func decodeAll(t *testing.T, lines string) []map[string]any {
+	t.Helper()
+	var out []map[string]any
+	for line := range strings.Lines(lines) {
+		out = append(out, decode(t, line))
+	}
+	return out
+}
+
+func TestRepeatsAreOneCountRecordWhenTheirWindowEnds(t *testing.T) {
+	// Arrange
+	var sink, terminal bytes.Buffer
+	log, clock := repeating(&sink, &terminal)
+	say := func(took int) {
+		log.With(Context{"thread": "t1"}).Measuring("took_ms").Info("learn.serve", "served {thread} in {took_ms} ms", Context{"took_ms": took})
+	}
+
+	// Act
+	say(50)
+	for _, took := range []int{9, 3, 7} {
+		clock.Advance(time.Second)
+		say(took)
+	}
+	before := decodeAll(t, sink.String())
+	clock.Advance(repeats.Window)
+
+	// Assert
+	records := decodeAll(t, sink.String())
+	if len(before) != 1 || len(records) != 2 {
+		t.Fatalf("records = %d inside the window and %d after it, want 1 and 2", len(before), len(records))
+	}
+	first, count := records[0], records[1]
+	for _, key := range []string{"runtime", "pid", "level", "verbosity", "operation", "site", "template"} {
+		if count[key] != first[key] || first[key] == nil {
+			t.Errorf("%s = %v, want the repeated record's %v", key, count[key], first[key])
+		}
+	}
+	at := func(d time.Duration) string { return sharedlogging.Timestamp(fixedClock().Add(d)) }
+	if count["message"] != "served t1 in 3..9 ms" || count["timestamp"] != at(repeats.Window) {
+		t.Errorf("count = %v, want its range and the window's end", count)
+	}
+	want := map[string]any{
+		"thread": "t1", "took_ms": map[string]any{"least": 3.0, "greatest": 9.0},
+		"repeats": 3.0, "first_repeat": at(time.Second), "last_repeat": at(3 * time.Second),
+	}
+	if !reflect.DeepEqual(count["context"], want) {
+		t.Errorf("context = %v, want %v", count["context"], want)
+	}
+}
+
+func TestMeasuringDoesNotLeakIntoItsParent(t *testing.T) {
+	// Arrange
+	var sink, terminal bytes.Buffer
+	log, _ := repeating(&sink, &terminal)
+	_ = log.Measuring("n").Measuring("m")
+
+	// Act
+	log.Info("learn.test", "said", Context{"n": 1})
+	log.Info("learn.test", "said", Context{"n": 2})
+
+	// Assert
+	if got := len(decodeAll(t, sink.String())); got != 2 {
+		t.Errorf("records = %d, want both, since the call declared nothing", got)
+	}
+}
+
+func TestOnlyInfoRecordsAreFolded(t *testing.T) {
+	// Arrange
+	var sink, terminal bytes.Buffer
+	log, clock := repeating(&sink, &terminal)
+
+	// Act
+	for range 2 {
+		log.Debug("learn.test", "said", nil)
+		log.Warn("learn.test", "said", nil)
+		log.Error("learn.test", "said", nil)
+	}
+
+	// Assert
+	if got := len(decodeAll(t, sink.String())); got != 6 || clock.Pending() != 0 {
+		t.Errorf("records = %d with %d windows open, want 6 and none", got, clock.Pending())
+	}
+}
+
+func TestARefusedCountGoesToTheTerminal(t *testing.T) {
+	// Arrange
+	sink := &closing{}
+	var terminal bytes.Buffer
+	log, clock := repeating(sink, &terminal)
+	log.Info("learn.test", "said", nil)
+	log.Info("learn.test", "said", nil)
+
+	// Act
+	sink.closed = true
+	clock.Advance(repeats.Window)
+
+	// Assert
+	if !strings.Contains(terminal.String(), "disk full") || !strings.Contains(terminal.String(), `"repeats":1`) {
+		t.Errorf("terminal = %q, want the refusal and the count", terminal.String())
+	}
+}
+
+func TestARecordLikeARefusedOneIsWritten(t *testing.T) {
+	// Arrange
+	sink := &closing{closed: true}
+	var terminal bytes.Buffer
+	log, _ := repeating(sink, &terminal)
+	log.Info("learn.test", "said", nil)
+
+	// Act
+	sink.closed = false
+	log.Info("learn.test", "said", nil)
+
+	// Assert
+	if got := len(decodeAll(t, sink.String())); got != 1 {
+		t.Errorf("records = %d, want the one the sink took", got)
+	}
+}
+
+// closing is a sink that refuses every write once closed.
+type closing struct {
+	bytes.Buffer
+	closed bool
+}
+
+func (c *closing) Write(p []byte) (int, error) {
+	if c.closed {
+		return 0, errors.New("disk full")
+	}
+	return c.Buffer.Write(p)
+}
+
+func TestAFileLetGoOfHoldsItsCounts(t *testing.T) {
+	tests := []struct {
+		name  string
+		letGo func(file *sharedlogging.RotatingFile) error
+		in    string
+	}{
+		{"closed", (*sharedlogging.RotatingFile).Close, ""},
+		{"rolled", (*sharedlogging.RotatingFile).Roll, ".1"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			path := filepath.Join(t.TempDir(), "learn.log")
+			file, err := sharedlogging.OpenRotating(path, 0, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer file.Close()
+			var terminal bytes.Buffer
+			log, clock := repeating(file, &terminal)
+			log.Info("learn.test", "said", nil)
+			log.Info("learn.test", "said", nil)
+
+			// Act
+			if err := tt.letGo(file); err != nil {
+				t.Fatal(err)
+			}
+
+			// Assert
+			body, err := os.ReadFile(path + tt.in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			records := decodeAll(t, string(body))
+			if len(records) != 2 || records[1]["context"].(map[string]any)["repeats"] != 1.0 {
+				t.Errorf("records = %v, want the record and its count", records)
+			}
+			if clock.Pending() != 0 || terminal.Len() != 0 {
+				t.Errorf("%d windows open, terminal %q; want nothing left", clock.Pending(), terminal.String())
+			}
+		})
+	}
+}
+
+func TestACountRefusedAtTheCloseGoesToTheTerminal(t *testing.T) {
+	// Arrange
+	sink := &heldRefuser{}
+	var terminal bytes.Buffer
+	log, _ := repeating(sink, &terminal)
+	log.Info("learn.test", "said", nil)
+	log.Info("learn.test", "said", nil)
+
+	// Act
+	err := sink.release(refusingWriter{})
+
+	// Assert
+	if err != nil {
+		t.Errorf("release = %v, want nothing left owing", err)
+	}
+	if !strings.Contains(terminal.String(), "read-only file system") || !strings.Contains(terminal.String(), `"repeats":1`) {
+		t.Errorf("terminal = %q, want the refusal and the count", terminal.String())
+	}
+}
+
+// heldRefuser is a held sink whose close the test makes.
+type heldRefuser struct {
+	bytes.Buffer
+	release func(io.Writer) error
+}
+
+func (h *heldRefuser) BeforeRelease(write func(io.Writer) error) { h.release = write }
+
+func (h *heldRefuser) WriteHeld(record func() []byte) (int, error) { return h.Write(record()) }

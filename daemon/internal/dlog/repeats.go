@@ -92,6 +92,12 @@ func (f *RepeatFilter) With(ctx Context) Logger {
 	return &RepeatFilter{base: f.base.With(ctx), ctx: merge(f.ctx, ctx), shared: f.shared}
 }
 
+// Measuring implements Logger: what the filter lets through is counted by the
+// logger under it as that logger's own records are.
+func (f *RepeatFilter) Measuring(names ...string) Logger {
+	return &RepeatFilter{base: f.base.Measuring(names...), ctx: f.ctx, shared: f.shared}
+}
+
 // Flush logs every workspace group that differs from its last render's and
 // answers how many groups it SKIPPED as unchanged and how many were DRAWN, so
 // the caller records the skipping itself. A workspace the render no longer

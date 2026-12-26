@@ -20,6 +20,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"os/signal"
@@ -28,6 +29,7 @@ import (
 	"syscall"
 	"time"
 
+	sharedlogging "zettel/logging"
 	"zettel/logging/buildreport"
 	"zettel/logging/logsite"
 	"zettel/logging/recordlog"
@@ -76,13 +78,21 @@ func main() {
 		fmt.Fprintf(os.Stderr, "sockethold: opening the log failed: %v\n", err)
 		os.Exit(1)
 	}
-	defer func() { _ = closeLog() }()
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
 	fromManager := func(names []string) ([]activate.Socket, error) { return activate.Sockets(names, bind) }
-	if err := run(ctx, *control, hold, fromManager, log, os.Getenv); err != nil {
-		os.Exit(1)
+	os.Exit(exitCode(run(ctx, *control, hold, fromManager, log, os.Getenv), os.Stderr, closeLog))
+}
+
+// exitCode closes the log and answers what the holder exits with once run
+// ended with ERR. CLOSED ON EVERY EXIT: a deferred close is skipped by os.Exit,
+// and with it the counts of repeated records the log still holds.
+func exitCode(err error, terminal io.Writer, closeLog func() error) int {
+	sharedlogging.CloseReporting(terminal, runtimeName, closeLog)
+	if err != nil {
+		return 1
 	}
+	return 0
 }
 
 // run takes the control socket CONTROL and every socket of HOLD from ACTIVATE

@@ -57,7 +57,7 @@ func TestRunSettlementsFailureArmIsARefusalNamingItsKind(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			// Arrange.
-			client, lines := serveLogged(t, &fakeStore{settlements: &storev1.GetRunSettlementsResponse{
+			client, logs := serveLogged(t, &fakeStore{settlements: &storev1.GetRunSettlementsResponse{
 				Result: &storev1.GetRunSettlementsResponse_Failure{Failure: test.failure},
 			}})
 
@@ -69,14 +69,14 @@ func TestRunSettlementsFailureArmIsARefusalNamingItsKind(t *testing.T) {
 			if !ok || refusal.Kind != test.wantKind || refusal.Field != test.wantField {
 				t.Fatalf("RunSettlements error = %v, want a %v refusal naming %q", err, test.wantKind, test.wantField)
 			}
-			requireOnceIn(t, parseLogLines(t, *lines), "storeclient-run-settlements", "error")
+			requireOnceIn(t, parseLogLines(t, logs.Lines()), "storeclient-run-settlements", "error")
 		})
 	}
 }
 
 func TestRunSettlementsUnsetResultIsAnError(t *testing.T) {
 	// Arrange.
-	client, lines := serveLogged(t, &fakeStore{settlements: &storev1.GetRunSettlementsResponse{}})
+	client, logs := serveLogged(t, &fakeStore{settlements: &storev1.GetRunSettlementsResponse{}})
 
 	// Act.
 	_, err := client.RunSettlements(ctx(), []string{"call-1"})
@@ -85,7 +85,7 @@ func TestRunSettlementsUnsetResultIsAnError(t *testing.T) {
 	if err == nil || IsRefusal(err) {
 		t.Fatalf("RunSettlements error = %v, want a non-refusal error for an unset result", err)
 	}
-	requireOnceIn(t, parseLogLines(t, *lines), "storeclient-run-settlements", "error")
+	requireOnceIn(t, parseLogLines(t, logs.Lines()), "storeclient-run-settlements", "error")
 }
 
 func TestRunSettlementsTransportErrorIsNotARefusal(t *testing.T) {

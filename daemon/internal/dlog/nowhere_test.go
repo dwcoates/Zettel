@@ -51,3 +51,9 @@ func TestNowhereDerivesNowhere(t *testing.T) {
 		t.Fatalf("With answered %T, want the discarding logger", derived)
 	}
 }
+
+func TestNowhereMeasuresNothing(t *testing.T) {
+	if got := Nowhere().Measuring("n"); got != Nowhere() {
+		t.Errorf("Measuring = %v, want the same logger", got)
+	}
+}

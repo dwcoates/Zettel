@@ -70,8 +70,15 @@ func newMirror(out io.Writer, depth int, errorsOnly bool) *mirror {
 // the caller. It never blocks: a full queue means the terminal is wedged, and
 // the line is dropped and counted.
 func (m *mirror) enqueue(level string, line []byte) mirrorStatus {
+	m.offer(level, line)
+	return m.take()
+}
+
+// offer is enqueue for a caller that cannot report what the mirror owes; the
+// next enqueue answers it.
+func (m *mirror) offer(level string, line []byte) {
 	if m.errorsOnly && level != LevelError {
-		return m.take()
+		return
 	}
 	select {
 	case m.q <- line:
@@ -80,7 +87,6 @@ func (m *mirror) enqueue(level string, line []byte) mirrorStatus {
 		m.dropped++
 		m.mu.Unlock()
 	}
-	return m.take()
 }
 
 // take removes and returns the pending failure and drop count.

@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/logging/repeats/repeatstest"
 	"zettel/shim-claude-sidecar/internal/logging"
 	"zettel/shim-claude-sidecar/internal/tail"
 )
@@ -24,7 +25,7 @@ func TestMain(m *testing.M) {
 
 // fixture lays out roots under one temp dir and returns a Discoverer plus the
 // log lines it wrote.
-func fixture(t *testing.T, files ...string) (*Discoverer, string, string, *[]string) {
+func fixture(t *testing.T, files ...string) (*Discoverer, string, string, *repeatstest.Capture) {
 	t.Helper()
 	base := t.TempDir()
 	rootA := filepath.Join(base, "config-a")
@@ -38,16 +39,9 @@ func fixture(t *testing.T, files ...string) (*Discoverer, string, string, *[]str
 	for _, rel := range files {
 		write(t, filepath.Join(base, rel))
 	}
-	var logs []string
-	log := logging.New(sliceWriter{lines: &logs}, io.Discard).With(logging.Context{Component: "discover-test"})
-	return New([]string{rootA, rootB}, spool, log), base, spool, &logs
-}
-
-type sliceWriter struct{ lines *[]string }
-
-func (w sliceWriter) Write(p []byte) (int, error) {
-	*w.lines = append(*w.lines, string(p))
-	return len(p), nil
+	logs := &repeatstest.Capture{}
+	log := logging.New(io.Discard, logs).With(logging.Context{Component: "discover-test"})
+	return New([]string{rootA, rootB}, spool, log), base, spool, logs
 }
 
 func write(t *testing.T, path string) {
@@ -251,7 +245,7 @@ func TestUnknownSpoolPrefixIsLoggedAsAViolation(t *testing.T) {
 	// Assert.
 	// The branch is the OPERATION at ERROR, and it names the path and the task id
 	// whose prefix could not select a conversion.
-	rec := requireOnceIn(t, parseLogLines(t, *logs), "classify-spool", "error")
+	rec := requireOnceIn(t, parseLogLines(t, logs.Lines()), "classify-spool", "error")
 	if got := ctxString(t, rec, "task_id"); got != "q17" {
 		t.Fatalf("task_id = %q, want the unclassifiable spool's task id", got)
 	}
@@ -291,7 +285,7 @@ func TestHeldTranscriptWarnsOnce(t *testing.T) {
 	d.Scan()
 
 	// Assert: a rescan every few seconds must not repeat the same line forever.
-	requireOnceIn(t, parseLogLines(t, *logs), "discover-meta", "warn")
+	requireOnceIn(t, parseLogLines(t, logs.Lines()), "discover-meta", "warn")
 }
 
 func TestMetaAppearingClearsTheHold(t *testing.T) {
@@ -450,8 +444,7 @@ func TestScanFindsASpoolWhenTheRootIsTheUIDDir(t *testing.T) {
 		}
 	}
 	write(t, filepath.Join(spool, "-Users-me-work", "sess-1", "tasks", "b1f.output"))
-	var logs []string
-	log := logging.New(sliceWriter{lines: &logs}, io.Discard).With(logging.Context{Component: "discover-test"})
+	log := logging.New(io.Discard, io.Discard).With(logging.Context{Component: "discover-test"})
 	d := New([]string{root}, spool, log)
 
 	// Act.
@@ -653,7 +646,7 @@ func TestAMetaNamingNoCallIsHeldLoudlyWhenThePromptNamesNoSingleCall(t *testing.
 			if !got.MetaMissing || got.AgentID != "" {
 				t.Fatalf("target = held %v, agent %q; want it held with no identity", got.MetaMissing, got.AgentID)
 			}
-			requireOnceIn(t, parseLogLines(t, *logs), "discover-meta", "error")
+			requireOnceIn(t, parseLogLines(t, logs.Lines()), "discover-meta", "error")
 		})
 	}
 }
@@ -672,7 +665,7 @@ func TestAnUnparsableMetaFileHoldsTheTranscriptLoudly(t *testing.T) {
 	if !got.MetaMissing {
 		t.Fatal("an unreadable meta file must hold its transcript")
 	}
-	requireOnceIn(t, parseLogLines(t, *logs), "discover-meta", "error")
+	requireOnceIn(t, parseLogLines(t, logs.Lines()), "discover-meta", "error")
 }
 
 func TestAnUnknownSpoolPrefixIsStatedOncePerPath(t *testing.T) {
@@ -687,7 +680,7 @@ func TestAnUnknownSpoolPrefixIsStatedOncePerPath(t *testing.T) {
 	d.Scan()
 
 	// Assert.
-	stated := opsAt(parseLogLines(t, *logs), "classify-spool", "error")
+	stated := opsAt(parseLogLines(t, logs.Lines()), "classify-spool", "error")
 	if len(stated) != 1 {
 		t.Fatalf("the classification defect was stated %d times across three scans, want exactly once", len(stated))
 	}
@@ -719,7 +712,7 @@ func TestWorkflowAgentTranscriptIsNotHeldForAMissingToolUseID(t *testing.T) {
 	if got.RunID != "wf_0297f159-ca1" {
 		t.Fatalf("RunID = %q, want the workflow run the path names", got.RunID)
 	}
-	if records := opsAt(parseLogLines(t, *logs), "discover-meta", "warn"); len(records) != 0 {
+	if records := opsAt(parseLogLines(t, logs.Lines()), "discover-meta", "warn"); len(records) != 0 {
 		t.Fatalf("a legitimate workflow meta was warned about: %v", records)
 	}
 }
@@ -753,7 +746,7 @@ func TestARepeatedHoldIsRestatedVerboselyWithItsCount(t *testing.T) {
 	d.Scan()
 
 	// Assert.
-	records := opsAt(parseLogLines(t, *logs), "discover-meta", "debug")
+	records := opsAt(parseLogLines(t, logs.Lines()), "discover-meta", "debug")
 	if len(records) != 2 {
 		t.Fatalf("repeat records = %d, want one per re-entered hold: %v", len(records), records)
 	}
@@ -779,7 +772,7 @@ func TestAChangedHoldReasonIsStatedAgain(t *testing.T) {
 
 	// Assert: the change itself is a warning, and the new reason is stated at
 	// its own level.
-	records := parseLogLines(t, *logs)
+	records := parseLogLines(t, logs.Lines())
 	warns := opsAt(records, "discover-meta", "warn")
 	if len(warns) != 2 {
 		t.Fatalf("warn records = %d, want the first hold plus the reason change: %v", len(warns), operationLevels(records))
@@ -803,14 +796,14 @@ func TestAReleasedHoldIsStatedAtInfoWithItsRepeatCount(t *testing.T) {
 	d.Scan()
 
 	// Assert.
-	records := parseLogLines(t, *logs)
+	records := parseLogLines(t, logs.Lines())
 	released := requireOnceIn(t, records, "discover-meta", "info")
 	if got := released.Context["repeat_count"]; got != float64(1) {
 		t.Fatalf("repeat_count = %v, want the one repeat the hold accumulated", got)
 	}
 	// A released transcript stops being held, so a later scan repeats nothing.
 	d.Scan()
-	if got := opsAt(parseLogLines(t, *logs), "discover-meta", "info"); len(got) != 1 {
+	if got := opsAt(parseLogLines(t, logs.Lines()), "discover-meta", "info"); len(got) != 1 {
 		t.Fatalf("release records = %d, want exactly one", len(got))
 	}
 }
@@ -826,14 +819,17 @@ func TestTheStandingHoldSetIsSummarizedPeriodically(t *testing.T) {
 	d.now = func() time.Time { return clock }
 
 	// Act: the first pass summarizes, the second is inside the interval, the
-	// third is past it.
+	// third is past it. The interval is the Discoverer's own clock's, and the
+	// log's has hardly moved, so a summary the second pass wrongly wrote is
+	// released before the third: held back together the two would be one line.
 	d.Scan()
 	d.Scan()
+	logs.Release()
 	clock = clock.Add(DefaultHoldSummaryInterval)
 	d.Scan()
 
 	// Assert.
-	records := opsAt(parseLogLines(t, *logs), "discover-holds", "info")
+	records := opsAt(parseLogLines(t, logs.Lines()), "discover-holds", "info")
 	if len(records) != 2 {
 		t.Fatalf("hold summaries = %d, want one per elapsed interval: %v", len(records), records)
 	}
@@ -852,7 +848,7 @@ func TestNoHoldsMeansNoSummary(t *testing.T) {
 	d.Scan()
 
 	// Assert.
-	if got := opsAt(parseLogLines(t, *logs), "discover-holds", ""); len(got) != 0 {
+	if got := opsAt(parseLogLines(t, logs.Lines()), "discover-holds", ""); len(got) != 0 {
 		t.Fatalf("hold summaries with nothing held = %d, want none", len(got))
 	}
 }
@@ -957,7 +953,7 @@ func TestAMetaThatWillNeverBecomeReadableIsStillAnError(t *testing.T) {
 	d.Scan()
 
 	// Assert.
-	rec := requireOnceIn(t, parseLogLines(t, *logs), "discover-meta", "error")
+	rec := requireOnceIn(t, parseLogLines(t, logs.Lines()), "discover-meta", "error")
 	if got := ctxString(t, rec, "reason"); got != holdMetaUnreadable {
 		t.Fatalf("reason = %q, want %q: a permission failure is not a deferred read", got, holdMetaUnreadable)
 	}
@@ -1057,8 +1053,7 @@ func TestScanFindsASpoolWhenTheRootIsAnUnnamedUIDDir(t *testing.T) {
 		}
 	}
 	write(t, filepath.Join(spool, "-Users-me-work", "sess-1", "tasks", "b1f.output"))
-	var logs []string
-	log := logging.New(sliceWriter{lines: &logs}, io.Discard).With(logging.Context{Component: "discover-test"})
+	log := logging.New(io.Discard, io.Discard).With(logging.Context{Component: "discover-test"})
 	d := New([]string{root}, spool, log)
 
 	// Act.

@@ -18,6 +18,7 @@ import (
 
 	sharedlogging "zettel/logging"
 	"zettel/logging/clock/clocktest"
+	"zettel/logging/repeats/repeatstest"
 	storev1 "zettel/proto/store/v1"
 	"zettel/proto/store/v1/storev1connect"
 	"zettel/protohelpers/keepalivelines/keepalivelinestest"
@@ -288,19 +289,12 @@ func (f *fakeStore) WriteBatch(ctx context.Context, request *connect.Request[sto
 	}), nil
 }
 
-type sliceWriter struct{ lines *[]string }
-
-func (w sliceWriter) Write(p []byte) (int, error) {
-	*w.lines = append(*w.lines, string(p))
-	return len(p), nil
-}
-
 // harness is one sidecar wired to a fake store over a real unix socket, with a
 // fake clock. Nothing here sleeps: the cycle is driven by calling its steps.
 type harness struct {
 	sc        *sidecar
 	store     *fakeStore
-	logs      *[]string
+	logs      *repeatstest.Capture
 	base      string
 	rootA     string
 	spool     string
@@ -405,9 +399,8 @@ func (h *harness) drivesRPCs(t *testing.T) *clocktest.Fake {
 // buildSidecar builds one sidecar PROCESS over the harness's store, roots and
 // clock, logging into a fresh capture that becomes h.logs.
 func (h *harness) buildSidecar() *sidecar {
-	var logs []string
-	h.logs = &logs
-	log := logging.NewAtLevel(sliceWriter{lines: &logs}, io.Discard, h.level).With(logging.Context{Component: "sidecar-test"})
+	h.logs = &repeatstest.Capture{}
+	log := logging.NewAtLevel(io.Discard, h.logs, h.level).With(logging.Context{Component: "sidecar-test"})
 	sc := newSidecar(Options{
 		StoreSocket:    h.socket,
 		StateDir:       h.state,
@@ -787,7 +780,7 @@ func (h *harness) write(t testing.TB, path, content string) {
 	}
 }
 
-func (h *harness) logText() string { return strings.Join(*h.logs, "\n") }
+func (h *harness) logText() string { return strings.Join(h.logs.Lines(), "\n") }
 
 const (
 	promptLine    = `{"type":"user","message":{"role":"user","content":"do the thing"}}`

@@ -180,6 +180,14 @@ type record struct {
 	RequestID       string `json:"request_id"`
 	ConnectionID    string `json:"connection_id"`
 	PID             *int64 `json:"pid"`
+	Site            string `json:"site"`
+	Template        string `json:"template"`
+
+	// repeats is how many records a count record stands for, and
+	// firstRepeat and lastRepeat when the first and last of them were said;
+	// zero for every other record.
+	repeats                 int
+	firstRepeat, lastRepeat time.Time
 
 	instant time.Time
 	raw     []byte
@@ -1079,10 +1087,73 @@ func parseRecord(raw []byte, sequence int64) (record, error) {
 	if rec.Verbosity != "normal" && rec.Verbosity != "verbose" {
 		return record{}, fmt.Errorf("unknown verbosity %q", rec.Verbosity)
 	}
+	if err := rec.readCount(); err != nil {
+		return record{}, err
+	}
 	rec.instant = instant
 	rec.raw = append([]byte(nil), raw...)
 	rec.seq = sequence
 	return rec, nil
+}
+
+// A COUNT RECORD stands for records its writer did not write, because each said
+// what one already written said (logging-contract.md "Repeated records"). These
+// name its context's fields; proto/vocab/log-repeats.json is the contract, and
+// this standalone file's tests hold it to that.
+const (
+	fieldRepeats     = "repeats"
+	fieldFirstRepeat = "first_repeat"
+	fieldLastRepeat  = "last_repeat"
+)
+
+// readCount reads what REC counts off its context. A context without all three
+// fields is no count: a call may use one of their names for its own.
+func (rec *record) readCount() error {
+	count, hasCount := rec.Context[fieldRepeats]
+	first, hasFirst := rec.Context[fieldFirstRepeat]
+	last, hasLast := rec.Context[fieldLastRepeat]
+	if !hasCount || !hasFirst || !hasLast {
+		return nil
+	}
+	number, ok := count.(float64)
+	if !ok || number < 1 || number != float64(int(number)) {
+		return fmt.Errorf("a count of repeated records has %s %v, which is no count", fieldRepeats, count)
+	}
+	for _, bound := range []struct {
+		name  string
+		value any
+		at    *time.Time
+	}{{fieldFirstRepeat, first, &rec.firstRepeat}, {fieldLastRepeat, last, &rec.lastRepeat}} {
+		text, _ := bound.value.(string)
+		at, err := time.Parse(time.RFC3339Nano, text)
+		if err != nil {
+			return fmt.Errorf("a count of repeated records has %s %v, which is no instant: %w", bound.name, bound.value, err)
+		}
+		*bound.at = at
+	}
+	rec.repeats = int(number)
+	return nil
+}
+
+// stands is how many records REC stands for in a count: its repeats for a
+// count record, which its call did not write itself, and one for any other.
+func (rec record) stands() int {
+	return max(rec.repeats, 1)
+}
+
+// repetition says, after a count record's message, how many records it stands
+// for and from when to when; nothing for any other record.
+func (rec record) repetition() string {
+	if rec.repeats == 0 {
+		return ""
+	}
+	times := "times"
+	if rec.repeats == 1 {
+		times = "time"
+	}
+	const clock = "15:04:05.000000"
+	return fmt.Sprintf(" (repeated %d more %s, from %s to %s)", rec.repeats, times,
+		rec.firstRepeat.Local().Format(clock), rec.lastRepeat.Local().Format(clock))
 }
 
 func (f filters) accepts(rec record) bool {
@@ -1227,9 +1298,9 @@ func newRenderer(render renderOptions, out io.Writer) renderer {
 		}}
 	case "timeline":
 		return lineRenderer{out: out, line: func(out io.Writer, rec record) error {
-			_, err := fmt.Fprintf(out, "%s %-5s %s %s\n",
+			_, err := fmt.Fprintf(out, "%s %-5s %s %s%s\n",
 				rec.instant.Local().Format("15:04:05.000000"),
-				strings.ToUpper(rec.Level), rec.Operation, truncate(rec.Message, render.width))
+				strings.ToUpper(rec.Level), rec.Operation, truncate(rec.Message, render.width), rec.repetition())
 			return err
 		}}
 	case "fields":
@@ -1266,10 +1337,10 @@ func printHumanLine(out io.Writer, rec record) error {
 	if err != nil {
 		return fmt.Errorf("encode context for %s: %w", rec.Operation, err)
 	}
-	_, err = fmt.Fprintf(out, "%s %-5s %-7s %s %s%s context=%s\n",
+	_, err = fmt.Fprintf(out, "%s %-5s %-7s %s %s%s%s context=%s\n",
 		rec.instant.Local().Format("2006-01-02T15:04:05.000000-07:00"),
 		strings.ToUpper(rec.Level), rec.Runtime, rec.Operation,
-		oneLine(rec.Message), compactIdentity(rec), contextJSON)
+		oneLine(rec.Message), rec.repetition(), compactIdentity(rec), contextJSON)
 	return err
 }
 
@@ -1334,7 +1405,7 @@ func (r *harvestRenderer) add(rec record) error {
 		return fmt.Errorf("harvest record %s at %s has incomplete workspace attribution: workspace_id=%q workspace_dir=%q",
 			rec.Operation, rec.Timestamp, workspaceID, workspaceDir)
 	}
-	r.counts[harvestKey{workspaceID, workspaceDir, rec.Level, rec.Runtime, rec.Operation, oneLine(rec.Message)}]++
+	r.counts[harvestKey{workspaceID, workspaceDir, rec.Level, rec.Runtime, rec.Operation, oneLine(rec.Message)}] += rec.stands()
 	return nil
 }
 
@@ -1394,7 +1465,7 @@ type groupRenderer struct {
 
 func (r *groupRenderer) add(rec record) error {
 	key := groupKey{rec.Level, rec.Runtime, rec.Operation}
-	r.counts[key]++
+	r.counts[key] += rec.stands()
 	if r.sampleN <= 0 {
 		return nil
 	}
@@ -1439,9 +1510,9 @@ func (r *groupRenderer) finish([]sinkFinding) error {
 	}
 	for _, key := range keys {
 		for _, rec := range r.samples[key] {
-			if _, err := fmt.Fprintf(r.out, "%s %-5s %-7s %s %s\n",
+			if _, err := fmt.Fprintf(r.out, "%s %-5s %-7s %s %s%s\n",
 				rec.instant.Local().Format("15:04:05.000000"),
-				strings.ToUpper(rec.Level), rec.Runtime, rec.Operation, truncate(rec.Message, r.width)); err != nil {
+				strings.ToUpper(rec.Level), rec.Runtime, rec.Operation, truncate(rec.Message, r.width), rec.repetition()); err != nil {
 				return err
 			}
 		}
@@ -1733,6 +1804,15 @@ func fieldValue(rec record, name string) string {
 		return rec.Operation
 	case "message":
 		return rec.Message
+	case "site":
+		return rec.Site
+	case "template":
+		// A record with a site and no template says its message is its
+		// template (logging-contract.md "Log sites").
+		if rec.Template == "" && rec.Site != "" {
+			return rec.Message
+		}
+		return rec.Template
 	case "workspace_dir":
 		return rec.WorkspaceDir
 	case "workspace_id":

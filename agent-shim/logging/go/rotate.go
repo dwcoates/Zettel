@@ -25,6 +25,7 @@ package logging
 import (
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -58,6 +59,9 @@ type RotatingFile struct {
 	mu   sync.Mutex
 	f    *os.File
 	size int64
+	// release writes what the file's writer still holds back, before the
+	// current generation is let go of (BeforeRelease).
+	release func(io.Writer) error
 }
 
 // File answers the current generation's descriptor. The RotatingFile retains
@@ -191,6 +195,10 @@ func (r *RotatingFile) Path() string { return r.path }
 func (r *RotatingFile) Write(p []byte) (int, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	return r.writeLocked(p)
+}
+
+func (r *RotatingFile) writeLocked(p []byte) (int, error) {
 	if r.f == nil {
 		return 0, fmt.Errorf("rotating log %q is closed", r.path)
 	}
@@ -199,6 +207,11 @@ func (r *RotatingFile) Write(p []byte) (int, error) {
 			return 0, err
 		}
 	}
+	return r.appendLocked(p)
+}
+
+// appendLocked appends p to the current generation, whatever its size.
+func (r *RotatingFile) appendLocked(p []byte) (int, error) {
 	n, err := r.f.Write(p)
 	r.size += int64(n)
 	return n, err
@@ -224,7 +237,14 @@ func (r *RotatingFile) Roll() error {
 // instant some file of the family carries this writer's lock. A failed roll
 // leaves the writer closed, so every later write is refused rather than lost.
 // Caller holds mu.
+//
+// What the writer still holds back is written to the retiring file first
+// (BeforeRelease), past the cap if it must be. A file that refuses it is not
+// rolled: it stays current, and what it refused is its writer's to report.
 func (r *RotatingFile) rollLocked() error {
+	if err := r.releaseLocked(); err != nil {
+		return err
+	}
 	retiring := r.f
 	r.f = nil
 	if err := rotateGenerations(r.path, r.backups); err != nil {
@@ -242,20 +262,22 @@ func (r *RotatingFile) rollLocked() error {
 	return nil
 }
 
-// Close releases the descriptor. A closed writer refuses further writes rather
-// than silently dropping them.
+// Close writes what the writer still holds back (BeforeRelease) and releases
+// the descriptor, which it does even when the file refuses the last of it. A
+// closed writer refuses further writes rather than silently dropping them.
 func (r *RotatingFile) Close() error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.f == nil {
 		return nil
 	}
+	released := r.releaseLocked()
 	f := r.f
 	r.f = nil
 	if err := f.Close(); err != nil {
-		return fmt.Errorf("close rotating log %q: %w", r.path, err)
+		return errors.Join(released, fmt.Errorf("close rotating log %q: %w", r.path, err))
 	}
-	return nil
+	return released
 }
 
 // rotateGenerations shifts the retained backups down one slot and moves the

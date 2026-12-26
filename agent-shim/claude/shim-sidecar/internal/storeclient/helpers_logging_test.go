@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/logging/repeats/repeatstest"
 	storev1 "zettel/proto/store/v1"
 	"zettel/proto/store/v1/storev1connect"
 	"zettel/shim-claude-sidecar/internal/logging"
@@ -114,7 +115,7 @@ func ctxString(t *testing.T, r logRecord, key string) string {
 
 // serveLogged is serve with a CAPTURING logger, for the subjects that are about
 // the records the client writes rather than the value it returns.
-func serveLogged(t *testing.T, store *fakeStore) (*Client, *[]string) {
+func serveLogged(t *testing.T, store *fakeStore) (*Client, *repeatstest.Capture) {
 	t.Helper()
 	socket := shortSocket(t)
 	listener, err := net.Listen("unix", socket)
@@ -135,17 +136,9 @@ func serveLogged(t *testing.T, store *fakeStore) (*Client, *[]string) {
 		}
 		<-served
 	})
-	var lines []string
-	log := logging.New(sliceWriter{lines: &lines}, io.Discard).With(logging.Context{Component: "storeclient-test"})
-	return New(socket, log), &lines
-}
-
-// sliceWriter collects each written record as one line.
-type sliceWriter struct{ lines *[]string }
-
-func (w sliceWriter) Write(p []byte) (int, error) {
-	*w.lines = append(*w.lines, string(p))
-	return len(p), nil
+	logs := &repeatstest.Capture{}
+	log := logging.New(io.Discard, logs).With(logging.Context{Component: "storeclient-test"})
+	return New(socket, log), logs
 }
 
 // TestARefusedWriteNamesBothTheRefusalsKindAndItsSite asserts the two refusal
@@ -175,7 +168,7 @@ func TestARefusedWriteNamesBothTheRefusalsKindAndItsSite(t *testing.T) {
 	if err == nil {
 		t.Fatal("a refused write returned no error")
 	}
-	rec := requireOnceIn(t, parseLogLines(t, *logs), "storeclient-write-batch", "error")
+	rec := requireOnceIn(t, parseLogLines(t, logs.Lines()), "storeclient-write-batch", "error")
 	if got := ctxString(t, rec, "refusal_kind"); got != string(RefusalInvalidRequest) {
 		t.Errorf("refusal_kind = %q, want the arm the store answered with", got)
 	}
@@ -237,7 +230,7 @@ func TestAWithdrawnWriteIsNotStatedAsATransportFailure(t *testing.T) {
 			if err == nil {
 				t.Fatal("a write that never reached the store returned no error")
 			}
-			records := parseLogLines(t, *logs)
+			records := parseLogLines(t, logs.Lines())
 			if got := len(opsAt(records, "storeclient-write-batch", "error")); got != tc.wantErrors {
 				t.Fatalf("error records = %d, want %d: %v", got, tc.wantErrors, operationLevels(records))
 			}
@@ -290,7 +283,7 @@ func TestAWithdrawnCursorRecoveryIsNotStatedAsATransportFailure(t *testing.T) {
 			if err == nil {
 				t.Fatal("a cursor recovery that never reached the store returned no error")
 			}
-			records := parseLogLines(t, *logs)
+			records := parseLogLines(t, logs.Lines())
 			if got := len(opsAt(records, "storeclient-cursors", "error")); got != tc.wantErrors {
 				t.Fatalf("error records = %d, want %d: %v", got, tc.wantErrors, operationLevels(records))
 			}

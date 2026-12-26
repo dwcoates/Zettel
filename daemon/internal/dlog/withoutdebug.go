@@ -49,6 +49,10 @@ func (w withoutDebug) With(ctx Context) Logger {
 	return withoutDebug{w.base.With(ctx)}
 }
 
+func (w withoutDebug) Measuring(names ...string) Logger {
+	return withoutDebug{w.base.Measuring(names...)}
+}
+
 // Enabled implements levelReporter: debug is never persisted through it, and
 // every other level is as l would answer.
 func (w withoutDebug) Enabled(level string) bool {

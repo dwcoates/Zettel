@@ -1,0 +1,147 @@
+{
+  "_comment": [
+    "THE cross-language contract of repeated log records (logging-contract.md",
+    "\"Repeated records\"). A writer that folds counts a record that says what",
+    "one written in full less than window_seconds ago said, instead of writing",
+    "it again, and writes one count record when that window ends. Go",
+    "(agent-shim/logging/go/repeats) asserts itself against this file; the",
+    "TypeScript and Emacs writers do not fold yet, and are held to it when",
+    "they do.",
+    "",
+    "identity_fields are the top-level fields of a record that must match,",
+    "beside its whole context, for one record to repeat another. A runtime",
+    "that writes no such field has nothing to match. never_folded_levels are",
+    "written in full, each one: a warning or an error is each news, and a",
+    "debug record is written only where someone asked to see every step.",
+    "",
+    "count_fields are the context fields a count record adds: how many records",
+    "were not written, and the instants of the first and last of them. A",
+    "context field the call declared as measuring only holds an object of the",
+    "range_fields instead of its value. A record whose call already names a",
+    "count field is written in full, never folded.",
+    "",
+    "Each case hands a writer its records, at_ms after the case began, then",
+    "lets the clock run to ends_ms. written is every record that reaches the",
+    "sink, in order. A context field named in measuring was declared as",
+    "measuring only by every call of the case. In a count, first_repeat_ms",
+    "and last_repeat_ms are the instants first_repeat and last_repeat spell."
+  ],
+  "window_seconds": 60,
+  "never_folded_levels": ["debug", "warn", "error"],
+  "identity_fields": [
+    "runtime", "level", "verbosity", "operation", "message", "site", "template", "pid",
+    "workspace_dir", "workspace_id", "zettel_session_id", "claude_session_id", "request_id"
+  ],
+  "count_fields": {"repeats": "repeats", "first_repeat": "first_repeat", "last_repeat": "last_repeat"},
+  "range_fields": {"least": "least", "greatest": "greatest"},
+  "template": "read {path} in {elapsed_ms} ms",
+  "cases": [
+    {
+      "name": "one record is written, with no count",
+      "measuring": [],
+      "records": [{"at_ms": 0, "level": "info", "context": {"path": "a", "elapsed_ms": 1}}],
+      "ends_ms": 120000,
+      "written": [{"at_ms": 0, "message": "read a in 1 ms", "context": {"path": "a", "elapsed_ms": 1}}]
+    },
+    {
+      "name": "repeats inside the window are one count at its end",
+      "measuring": [],
+      "records": [
+        {"at_ms": 0, "level": "info", "context": {"path": "a", "elapsed_ms": 1}},
+        {"at_ms": 10, "level": "info", "context": {"path": "a", "elapsed_ms": 1}},
+        {"at_ms": 59999, "level": "info", "context": {"path": "a", "elapsed_ms": 1}}
+      ],
+      "ends_ms": 60000,
+      "written": [
+        {"at_ms": 0, "message": "read a in 1 ms", "context": {"path": "a", "elapsed_ms": 1}},
+        {"at_ms": 60000, "message": "read a in 1 ms", "context": {"path": "a", "elapsed_ms": 1}, "count": {"repeats": 2, "first_repeat_ms": 10, "last_repeat_ms": 59999}}
+      ]
+    },
+    {
+      "name": "a record as the window ends is written in full",
+      "measuring": [],
+      "records": [
+        {"at_ms": 0, "level": "info", "context": {"path": "a", "elapsed_ms": 1}},
+        {"at_ms": 60000, "level": "info", "context": {"path": "a", "elapsed_ms": 1}}
+      ],
+      "ends_ms": 120000,
+      "written": [
+        {"at_ms": 0, "message": "read a in 1 ms", "context": {"path": "a", "elapsed_ms": 1}},
+        {"at_ms": 60000, "message": "read a in 1 ms", "context": {"path": "a", "elapsed_ms": 1}}
+      ]
+    },
+    {
+      "name": "any other context is another record",
+      "measuring": [],
+      "records": [
+        {"at_ms": 0, "level": "info", "context": {"path": "a", "elapsed_ms": 1}},
+        {"at_ms": 10, "level": "info", "context": {"path": "a", "elapsed_ms": 2}},
+        {"at_ms": 20, "level": "info", "context": {"path": "b", "elapsed_ms": 1}}
+      ],
+      "ends_ms": 120000,
+      "written": [
+        {"at_ms": 0, "message": "read a in 1 ms", "context": {"path": "a", "elapsed_ms": 1}},
+        {"at_ms": 10, "message": "read a in 2 ms", "context": {"path": "a", "elapsed_ms": 2}},
+        {"at_ms": 20, "message": "read b in 1 ms", "context": {"path": "b", "elapsed_ms": 1}}
+      ]
+    },
+    {
+      "name": "a measuring field need not match, and the count holds its range over the repeats",
+      "measuring": ["elapsed_ms"],
+      "records": [
+        {"at_ms": 0, "level": "info", "context": {"path": "a", "elapsed_ms": 100}},
+        {"at_ms": 10, "level": "info", "context": {"path": "a", "elapsed_ms": 7}},
+        {"at_ms": 20, "level": "info", "context": {"path": "a", "elapsed_ms": 12}},
+        {"at_ms": 30, "level": "info", "context": {"path": "a", "elapsed_ms": 9}}
+      ],
+      "ends_ms": 60000,
+      "written": [
+        {"at_ms": 0, "message": "read a in 100 ms", "context": {"path": "a", "elapsed_ms": 100}},
+        {"at_ms": 60000, "message": "read a in 7..12 ms", "context": {"path": "a", "elapsed_ms": {"least": 7, "greatest": 12}}, "count": {"repeats": 3, "first_repeat_ms": 10, "last_repeat_ms": 30}}
+      ]
+    },
+    {
+      "name": "warnings and errors are each written in full",
+      "measuring": [],
+      "records": [
+        {"at_ms": 0, "level": "warn", "context": {"path": "a", "elapsed_ms": 1}},
+        {"at_ms": 10, "level": "warn", "context": {"path": "a", "elapsed_ms": 1}},
+        {"at_ms": 20, "level": "error", "context": {"path": "a", "elapsed_ms": 1}},
+        {"at_ms": 30, "level": "error", "context": {"path": "a", "elapsed_ms": 1}}
+      ],
+      "ends_ms": 120000,
+      "written": [
+        {"at_ms": 0, "message": "read a in 1 ms", "context": {"path": "a", "elapsed_ms": 1}},
+        {"at_ms": 10, "message": "read a in 1 ms", "context": {"path": "a", "elapsed_ms": 1}},
+        {"at_ms": 20, "message": "read a in 1 ms", "context": {"path": "a", "elapsed_ms": 1}},
+        {"at_ms": 30, "message": "read a in 1 ms", "context": {"path": "a", "elapsed_ms": 1}}
+      ]
+    },
+    {
+      "name": "debug records are each written in full",
+      "measuring": [],
+      "records": [
+        {"at_ms": 0, "level": "debug", "context": {"path": "a", "elapsed_ms": 1}},
+        {"at_ms": 10, "level": "debug", "context": {"path": "a", "elapsed_ms": 1}}
+      ],
+      "ends_ms": 120000,
+      "written": [
+        {"at_ms": 0, "message": "read a in 1 ms", "context": {"path": "a", "elapsed_ms": 1}},
+        {"at_ms": 10, "message": "read a in 1 ms", "context": {"path": "a", "elapsed_ms": 1}}
+      ]
+    },
+    {
+      "name": "a record that already names a count field is never folded",
+      "measuring": [],
+      "records": [
+        {"at_ms": 0, "level": "info", "context": {"path": "a", "elapsed_ms": 1, "repeats": 4}},
+        {"at_ms": 10, "level": "info", "context": {"path": "a", "elapsed_ms": 1, "repeats": 4}}
+      ],
+      "ends_ms": 120000,
+      "written": [
+        {"at_ms": 0, "message": "read a in 1 ms", "context": {"path": "a", "elapsed_ms": 1, "repeats": 4}},
+        {"at_ms": 10, "message": "read a in 1 ms", "context": {"path": "a", "elapsed_ms": 1, "repeats": 4}}
+      ]
+    }
+  ]
+}

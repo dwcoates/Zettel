@@ -138,3 +138,10 @@ func (p *RotatingPair) Write(record []byte) (int, error) {
 func (p *RotatingPair) Close() error {
 	return errors.Join(p.Log.Close(), p.Warnings.Close())
 }
+
+// BeforeRelease implements HeldSink for the log, the only one of the two whose
+// records are ever held back.
+func (p *RotatingPair) BeforeRelease(write func(io.Writer) error) { p.Log.BeforeRelease(write) }
+
+// WriteHeld implements HeldSink for the log.
+func (p *RotatingPair) WriteHeld(record func() []byte) (int, error) { return p.Log.WriteHeld(record) }

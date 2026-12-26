@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"zettel/logging"
+	"zettel/logging/repeats"
 )
 
 // CapBytes is the per-workspace durable sink cap from logging-contract.md.
@@ -61,9 +62,9 @@ var ErrPoisoned = errors.New("log sink poisoned")
 // goes on appending (see openSink). Closing used to poison, and every
 // long-lived component holding an evicted workspace's logger then turned its
 // ordinary records into sink_failure errors on stderr -- 21 of them in one
-// realtest sweep. Nothing routes a record to a closed sink any more (the
-// workspace logger resolves through the surfaces at write time), so this
-// answer is the guard on a handle retained somewhere else, not a routine path.
+// realtest sweep. A record's sink is resolved through the surfaces as it is
+// written, so only one that closes in that moment refuses it, and this answer
+// is what sends the record to the sink opened in its place (reopening).
 var ErrSinkClosed = errors.New("log sink is closed")
 
 // sink is one workspace-owned durable JSONL file: a canonical symlink inside
@@ -92,6 +93,10 @@ type sink struct {
 	// how a pre-existing directory-hash-named target keeps its history
 	// instead of being orphaned by the rename to the minted scheme.
 	mintedTarget bool
+
+	// fold counts this file's repeated records (foldRepeats); nil for a file
+	// whose every record is written.
+	fold *repeats.Folder
 
 	mu            sync.Mutex
 	file          *logging.RotatingFile
@@ -308,6 +313,30 @@ func replaceLink(link, target string) error {
 func (s *sink) write(line []byte) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.writeLocked(line)
+}
+
+// folder implements lineFile.
+func (s *sink) folder() *repeats.Folder { return s.fold }
+
+// foldRepeats has this sink count its repeated records from here on, their
+// counts written as OWNER's records are.
+func (s *sink) foldRepeats(owner *surfaces) {
+	s.fold = owner.newFolder(func(take func() (repeats.Count, bool)) (*repeats.Count, []byte, error) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		c, ok := take()
+		if !ok {
+			return nil, nil, nil
+		}
+		line := owner.countLine(c)
+		return &c, line, s.writeLocked(line)
+	})
+	// Every roll and close of the file is made under s.mu.
+	owner.flushOnRelease(s.file, s.fold, func() error { return s.poison })
+}
+
+func (s *sink) writeLocked(line []byte) error {
 	if s.poison != nil {
 		return s.poison
 	}
@@ -379,7 +408,8 @@ func (s *sink) scan() (scanResult, error) {
 		return scanResult{}, s.poison
 	}
 	if s.closed {
-		return scanResult{}, s.closedErrLocked()
+		// Released since the pass listed it: there is no cap left to keep.
+		return scanResult{}, nil
 	}
 	if !isShimSink(s.name) {
 		return scanResult{}, nil
@@ -619,6 +649,11 @@ func (s *sink) close() error {
 	if s.file == nil {
 		s.closed = true
 		return nil
+	}
+	if s.fold != nil {
+		// Before the file writes its open counts, so that none is begun
+		// behind them for a file that will not be there to take it.
+		s.fold.Close()
 	}
 	err := s.file.Close()
 	s.file = nil

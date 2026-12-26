@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/logging/repeats/repeatstest"
 	conversationv1 "zettel/proto/conversation/v1"
 	storev1 "zettel/proto/store/v1"
 	"zettel/shim-claude-sidecar/internal/discover"
@@ -18,11 +19,11 @@ import (
 	"zettel/shim-claude-sidecar/internal/tail"
 )
 
-func ownerIndexFor(t *testing.T) (*ownerIndex, *[]string) {
+func ownerIndexFor(t *testing.T) (*ownerIndex, *repeatstest.Capture) {
 	t.Helper()
-	var logs []string
-	log := logging.New(sliceWriter{lines: &logs}, io.Discard).With(logging.Context{Component: "owner-test"})
-	return newOwnerIndex(log), &logs
+	logs := &repeatstest.Capture{}
+	log := logging.New(io.Discard, logs).With(logging.Context{Component: "owner-test"})
+	return newOwnerIndex(log), logs
 }
 
 func spoolTarget(path, taskID string) discover.Target {
@@ -96,7 +97,7 @@ func TestConflictingSpawnsAreLoggedAsAnError(t *testing.T) {
 
 	// Assert: the conflict is its own operation at error, naming the task it
 	// made permanently unresolvable.
-	rec := requireOnceIn(t, parseLogLines(t, *logs), "record-spawn-conflict", "error")
+	rec := requireOnceIn(t, parseLogLines(t, logs.Lines()), "record-spawn-conflict", "error")
 	if got := ctxString(t, rec, "task_id"); got != "b1" {
 		t.Fatalf("task_id = %q, want the conflicted task", got)
 	}
@@ -165,7 +166,7 @@ func TestAnOwnerRefusalIsStatedOncePerSpool(t *testing.T) {
 			index.resolve(spoolTarget("/private/tmp/b1.output", "b1"))
 
 			// Assert: one ERROR naming the spool, not one per pass.
-			rec := requireOnceIn(t, parseLogLines(t, *logs), tc.operation, "error")
+			rec := requireOnceIn(t, parseLogLines(t, logs.Lines()), tc.operation, "error")
 			if got := ctxString(t, rec, "path"); got != "/private/tmp/b1.output" {
 				t.Fatalf("path = %q, want the refused spool", got)
 			}
@@ -184,7 +185,7 @@ func TestASpawnWithNoCallIsRejected(t *testing.T) {
 	if _, ok := index.resolve(spoolTarget("/private/tmp/b1.output", "b1")); ok {
 		t.Fatal("a spawn naming no call was recorded")
 	}
-	requireOnceIn(t, parseLogLines(t, *logs), "record-spawn", "error")
+	requireOnceIn(t, parseLogLines(t, logs.Lines()), "record-spawn", "error")
 }
 
 func TestTaskSpawnedRejectsIncompleteWorkspaceAttribution(t *testing.T) {

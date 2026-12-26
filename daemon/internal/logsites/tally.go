@@ -25,6 +25,10 @@
 // record is credited to a deploy that did not serve it or to a bucket on the
 // wrong side of a mark. A record at or after the instant is left for the next
 // pass, its file's cursor standing before it.
+//
+// A COUNT RECORD IS THE RECORDS IT COUNTS (logging-contract.md "Repeated
+// records"): it adds its repeats to its site, credited at its last repeat, and
+// adds nothing for itself, since its writer wrote it and the call did not.
 package logsites
 
 import (
@@ -42,6 +46,7 @@ import (
 	"time"
 
 	"zettel/logging/logsite"
+	"zettel/logging/repeats"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/wsm"
@@ -134,7 +139,8 @@ type Report struct {
 	Files int
 	// Bytes is how many bytes were tallied.
 	Bytes int64
-	// Records is how many records were credited to a site.
+	// Records is how many records were credited to a site, each repeat a
+	// count record stands for included.
 	Records int64
 	// Unkeyed is how many records named no site: a record written before its
 	// runtime keyed its sites, or by a runtime outside Zettel.
@@ -397,7 +403,7 @@ func readChunk(ctx context.Context, r *bufio.Reader, from int64, bounds wsm.LogS
 			if *malformedAt < 0 {
 				*malformedAt = c.to
 			}
-		case !rec.at.Before(until):
+		case !rec.written.Before(until):
 			// Written at or after the pass's snapshot: the next pass credits
 			// it, to a deploy it then knows.
 			return c, true, nil
@@ -416,7 +422,8 @@ func readChunk(ctx context.Context, r *bufio.Reader, from int64, bounds wsm.LogS
 	return c, false, nil
 }
 
-// add counts REC in the chunk's row for DEPLOY and BUCKET.
+// add counts REC, or the records it counts, in the chunk's row for DEPLOY and
+// BUCKET.
 func (c *chunkTally) add(deploy, bucket time.Time, rec record) {
 	key := countKey{deploy: deploy, site: rec.site, level: rec.level, bucket: bucket}
 	n, ok := c.rows[key]
@@ -424,7 +431,7 @@ func (c *chunkTally) add(deploy, bucket time.Time, rec record) {
 		n = &wsm.LogSiteCount{Deploy: deploy, Site: rec.site, Level: rec.level, Bucket: bucket, FirstSeen: rec.at}
 		c.rows[key] = n
 	}
-	n.Count++
+	n.Count += rec.records
 	if rec.at.Before(n.FirstSeen) {
 		n.FirstSeen = rec.at
 	}
@@ -433,7 +440,7 @@ func (c *chunkTally) add(deploy, bucket time.Time, rec record) {
 		n.Runtime, n.Template, n.Operation = rec.runtime, rec.template, rec.operation
 		n.SampleMessage, n.SampleWorkspace, n.SampleContext = rec.message, rec.workspace, rec.context
 	}
-	c.records++
+	c.records += rec.records
 }
 
 // latestAtOrBefore answers the latest of INSTANTS (oldest first) at or
@@ -459,7 +466,12 @@ func bucketOf(marks []time.Time, at time.Time) time.Time {
 
 // record is the part of a log record the tally reads.
 type record struct {
-	at        time.Time
+	// written is the record's timestamp. at is the instant it is credited
+	// at: its timestamp, or a count record's last repeat.
+	written time.Time
+	at      time.Time
+	// records is how many records it stands for: one, or a count's repeats.
+	records   int64
 	site      string
 	template  string
 	runtime   string
@@ -493,7 +505,7 @@ var levels = map[string]bool{"debug": true, "info": true, "warn": true, "error":
 
 // decode answers the record LINE holds, and false for a line that is no
 // record of the contract's shape. A record with no site decodes with its
-// site empty.
+// site empty, and one with no template says its message is its template.
 func decode(raw []byte) (record, bool) {
 	var l line
 	if err := json.Unmarshal(bytes.TrimSpace(raw), &l); err != nil {
@@ -503,11 +515,18 @@ func decode(raw []byte) (record, bool) {
 	if err != nil || l.Runtime == "" || !levels[l.Level] {
 		return record{}, false
 	}
-	rec := record{at: at, level: l.Level}
+	rec := record{written: at, at: at, records: 1, level: l.Level}
 	if l.Site == "" {
 		return rec, true
 	}
+	if l.Template == "" {
+		l.Template = l.Message
+	}
 	if !logsite.ValidKey(l.Site) || l.Template == "" {
+		return record{}, false
+	}
+	var ok bool
+	if rec.records, rec.at, ok = repeats.StandsFor(at, l.Context); !ok {
 		return record{}, false
 	}
 	ctx := "{}"

@@ -185,6 +185,153 @@ case "$out" in
   *) fail "session filter dropped its own span: $out" ;;
 esac
 
+# --- counts of repeated records ---------------------------------------------
+# A count is stamped a minute after what it counts, so measuring to or from it
+# would report a time nothing took. Only a context with all three of a count's
+# fields is one: the last record's own "repeats" is its call's.
+counts="$TMP/counts-workspace"
+mkdir -p "$counts/.claude/emacs"
+printf '%s\n' \
+  '{"timestamp":"2026-07-28T12:00:00.000000Z","runtime":"daemon","pid":700,"level":"info","verbosity":"normal","operation":"daemon.poll.start","message":"polling","context":{}}' \
+  '{"timestamp":"2026-07-28T12:00:00.500000Z","runtime":"daemon","pid":700,"level":"info","verbosity":"normal","operation":"daemon.poll.complete","message":"polled","context":{}}' \
+  '{"timestamp":"2026-07-28T12:01:00.000000Z","runtime":"daemon","pid":700,"level":"info","verbosity":"normal","operation":"daemon.poll.start","message":"polling","context":{"repeats":4,"first_repeat":"2026-07-28T12:00:10Z","last_repeat":"2026-07-28T12:00:50Z"}}' \
+  '{"timestamp":"2026-07-28T12:01:00.100000Z","runtime":"daemon","pid":700,"level":"info","verbosity":"normal","operation":"daemon.poll.complete","message":"polled","context":{"repeats":3,"first_repeat":"2026-07-28T12:00:10Z","last_repeat":"2026-07-28T12:00:50Z"}}' \
+  '{"timestamp":"2026-07-28T12:02:00.000000Z","runtime":"daemon","pid":700,"level":"info","verbosity":"normal","operation":"daemon.other","message":"other","context":{"repeats":9}}' \
+  '{"timestamp":"2026-07-28T12:04:00.000000Z","runtime":"daemon","pid":700,"level":"info","verbosity":"normal","operation":"daemon.late","message":"late","context":{}}' \
+  >"$targets/counts-daemon.log"
+ln -s "$targets/counts-daemon.log" "$counts/.claude/emacs/daemon.log"
+
+counts_run() {
+  HOME="$TMP/home" ZETTEL_STATE_DIR="$state" ZETTEL_HOME="$cache/zettel" \
+    "$DISCOVER" --workspace "$counts" --runtime daemon "$@" 2>"$TMP/counts.err"
+}
+
+# From 12:00:00.5 to 12:02:00 the log holds nothing, but polls were repeated in
+# it: that is no gap. The two minutes after are one.
+out="$(counts_run --gaps 1000)"
+expected="120000.000${tab}2026-07-28T12:02:00.000000Z${tab}2026-07-28T12:04:00.000000Z${tab}daemon.other${tab}daemon.late${tab}other${tab}late"
+[ "$out" = "$expected" ] || fail "gaps measured to or from a count, or across repeats: $out"
+case "$(cat "$TMP/counts.err")" in
+  *'left out 1 gap(s)'*) ;;
+  *) fail "gaps did not say how many overlapped repeats: $(cat "$TMP/counts.err")" ;;
+esac
+case "$(cat "$TMP/counts.err")" in
+  *'left out 7 repeated record(s)'*) ;;
+  *) fail "gaps did not say what they left out: $(cat "$TMP/counts.err")" ;;
+esac
+
+out="$(counts_run --spans daemon.poll)"
+expected="2026-07-28T12:00:00.000000Z${tab}2026-07-28T12:00:00.500000Z${tab}500.000${tab}daemon.poll.start${tab}pid:700:daemon.poll${tab}matched"
+[ "$out" = "$expected" ] || fail "spans paired a count: $out"
+
+out="$(counts_run --spans daemon.poll --latency-by operation)"
+[ "$out" = "daemon.poll.start${tab}1${tab}500.000${tab}500.000${tab}500.000" ] || fail "latency aggregated a count: $out"
+case "$(cat "$TMP/counts.err")" in
+  *'left out 7 repeated record(s)'*) ;;
+  *) fail "latency did not say what it left out: $(cat "$TMP/counts.err")" ;;
+esac
+
+# A query for records, not for the time between them, still holds the counts.
+out="$(counts_run --pid 700)"
+[ "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" = 6 ] || fail "a record query lost a count: $out"
+
+# When only one half of a pair repeats, the halves the log does hold must not
+# pair with each other's: each case below is one family, whose spans of a known
+# time are the only ones reported.
+said() {
+  # said TIME PHASE CONTEXT: one record of daemon.half at 12:TIME.
+  printf '{"timestamp":"2026-07-28T12:%s.000000Z","runtime":"daemon","pid":700,"level":"info","verbosity":"normal","operation":"daemon.half%s","message":"half","context":{%s}}\n' "$1" "$2" "$3"
+}
+counted() {
+  # counted TIME PHASE REPEATS FIRST LAST: a count written at 12:TIME.
+  said "$1" "$2" "\"repeats\":$3,\"first_repeat\":\"2026-07-28T12:$4.000000Z\",\"last_repeat\":\"2026-07-28T12:$5.000000Z\""
+}
+half_pairs() {
+  # half_pairs NAME LEFT_OUT EXPECTED: the spans of the records on stdin, each
+  # EXPECTED row as start>end:duration:status, and how many were left out. They
+  # are redirected in, not piped: a pipe would lose the verdict in a subshell.
+  local name="$1" left_out="$2" expected="$3" got said_left_out
+  cat >"$targets/counts-daemon.log"
+  got="$(counts_run --spans daemon.half | awk -F '\t' '{ print substr($1, 15, 5) ">" substr($2, 15, 5) ":" $3 ":" $6 }' | paste -sd ' ' -)"
+  [ "$got" = "$expected" ] || fail "$name: spans = $got, want $expected"
+  said_left_out="$(sed -n 's/.*left out \([0-9]*\) span(s).*/\1/p' "$TMP/counts.err")"
+  [ "${said_left_out:-0}" = "$left_out" ] || fail "$name: said ${said_left_out:-0} span(s) were left out, want $left_out"
+}
+
+half_pairs 'only the starts repeat' 2 '00:00>00:01:1000.000:matched 02:00>02:02:2000.000:matched' < <(
+  said 00:00 .start ''
+  said 00:01 .complete '"n":1'
+  said 00:11 .complete '"n":2'
+  said 00:21 .complete '"n":3'
+  counted 01:00 .start 2 00:10 00:20
+  said 02:00 .start ''
+  said 02:02 .complete '"n":4'
+)
+
+half_pairs 'only the ends repeat' 2 '00:00>00:01:1000.000:matched 02:00>02:02:2000.000:matched' < <(
+  said 00:00 .start '"n":1'
+  said 00:01 .complete ''
+  said 00:10 .start '"n":2'
+  said 00:20 .start '"n":3'
+  counted 01:01 .complete 2 00:11 00:21
+  said 02:00 .start '"n":4'
+  said 02:02 .complete ''
+)
+
+# The start of 00:10 ended at 00:11, and the end of 01:03 began at 01:02: with
+# neither of those in the log, the two would make a span of 53 seconds.
+half_pairs 'a start and an end of two spans' 2 '00:00>00:01:1000.000:matched' < <(
+  said 00:00 .start '"n":1'
+  said 00:01 .complete ''
+  said 00:10 .start '"n":2'
+  counted 01:01 .complete 1 00:11 00:11
+  said 01:03 .complete ''
+  counted 01:10 .start 1 01:02 01:02
+)
+
+# More ends repeat than there are starts, then fewer: a start of long before
+# is one of theirs, and one of after is not.
+half_pairs 'more ends than starts' 1 '01:10>:-:unmatched-start' < <(
+  said 00:00 .start ''
+  counted 01:00 .complete 3 00:10 00:30
+  said 01:10 .start ''
+)
+half_pairs 'fewer ends than starts' 1 '>00:10:-:unmatched-end' < <(
+  said 00:10 .complete '"n":1'
+  counted 01:00 .start 3 00:20 00:40
+  counted 01:01 .complete 1 00:21 00:21
+  said 00:50 .complete '"n":2'
+)
+
+# A span around a repeat of its own family may have closed it or not.
+half_pairs 'a span that overlaps a repeat' 2 '' < <(
+  said 00:00 .start '"n":1'
+  counted 01:10 .start 1 00:10 00:10
+  said 00:11 .complete '"n":1'
+  said 00:20 .complete '"n":2'
+)
+
+# Records of no phase alternate, and their repeats alternate with them.
+half_pairs 'an odd number of repeats with no phase' 1 '01:10>01:20:10000.000:matched' < <(
+  said 00:00 '' ''
+  counted 01:00 '' 1 00:05 00:05
+  said 01:10 '' ''
+  said 01:20 '' '"n":1'
+)
+half_pairs 'an even number of repeats with no phase' 2 '01:20>:-:unmatched-start' < <(
+  said 00:00 '' ''
+  counted 01:00 '' 2 00:05 00:06
+  said 01:10 '' ''
+  said 01:20 '' '"n":1'
+)
+
+# With no count there is nothing to say.
+HOME="$TMP/home" ZETTEL_STATE_DIR="$state" ZETTEL_HOME="$cache/zettel" \
+  "$DISCOVER" --workspace "$perf" --runtime daemon --gaps 1000 >/dev/null 2>"$TMP/counts.err"
+case "$(cat "$TMP/counts.err")" in
+  *'left out'*) fail "gaps left out records that are no counts: $(cat "$TMP/counts.err")" ;;
+esac
+
 printf 'not-json\n' >>"$targets/perf-daemon.log"
 if HOME="$TMP/home" ZETTEL_STATE_DIR="$state" ZETTEL_HOME="$cache/zettel" \
   "$DISCOVER" --workspace "$perf" --runtime daemon --spans daemon. >/dev/null 2>&1; then

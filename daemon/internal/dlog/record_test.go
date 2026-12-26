@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"zettel/logging/logsite"
+	"zettel/logging/repeats"
 )
 
 // vocabTimestampPattern is the cross-language timestamp contract from
@@ -38,6 +39,20 @@ func vocabTimestampPattern(t *testing.T) *regexp.Regexp {
 	return regexp.MustCompile(vocab.Pattern)
 }
 
+// plainRecord is a record of no log site, said by a daemon's or a client's
+// writer with CTX, identity fields and all.
+func plainRecord(at time.Time, runtime, level, operation, message string, ctx Context, pid int) record {
+	id := repeats.Identity{Runtime: runtime, Level: level, Verbosity: verbosityFor(level), Operation: operation, PID: pid}
+	rest := promote(ctx, &id)
+	return newRecord(id, at, message, rest)
+}
+
+// keyedRecord is the record of a log call written as TEMPLATE in FUNCTION.
+func keyedRecord(at time.Time, runtime, level, operation, template, function string, ctx Context, pid int) record {
+	id, rest := identify(runtime, level, operation, template, function, ctx, pid)
+	return newRecord(id, at, logsite.MustRender(operation, template, ctx), rest)
+}
+
 func TestRecordTimestampMatchesVocabPattern(t *testing.T) {
 	// Arrange.
 	pattern := vocabTimestampPattern(t)
@@ -45,7 +60,7 @@ func TestRecordTimestampMatchesVocabPattern(t *testing.T) {
 	at := time.Date(2026, 7, 28, 16, 34, 56, 0, time.UTC)
 
 	// Act.
-	rec := newRecord(at, RuntimeDaemon, LevelInfo, "daemon.dlog.test", "m", nil, 42)
+	rec := plainRecord(at, RuntimeDaemon, LevelInfo, "daemon.dlog.test", "m", nil, 42)
 
 	// Assert.
 	if !pattern.MatchString(rec.Timestamp) {
@@ -58,7 +73,7 @@ func TestRecordCarriesEveryRequiredField(t *testing.T) {
 	at := time.Date(2026, 7, 28, 16, 34, 56, 789000000, time.UTC)
 
 	// Act.
-	line := newRecord(at, RuntimeDaemon, LevelWarn, "daemon.dlog.test", "a message",
+	line := plainRecord(at, RuntimeDaemon, LevelWarn, "daemon.dlog.test", "a message",
 		Context{"branch": "taken"}, 4242).marshal()
 
 	// Assert.
@@ -78,7 +93,7 @@ func TestRecordCarriesEveryRequiredField(t *testing.T) {
 
 func TestRecordIsExactlyOneLine(t *testing.T) {
 	// Arrange, Act.
-	line := newRecord(time.Now(), RuntimeDaemon, LevelInfo, "daemon.dlog.test",
+	line := plainRecord(time.Now(), RuntimeDaemon, LevelInfo, "daemon.dlog.test",
 		"a message\nwith an embedded newline", Context{"k": "v\nv"}, 1).marshal()
 
 	// Assert.
@@ -104,7 +119,7 @@ func TestRecordVerbosityFollowsLevel(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange, Act.
-			rec := newRecord(time.Now(), RuntimeDaemon, tc.level, "daemon.dlog.test", "m", nil, 1)
+			rec := plainRecord(time.Now(), RuntimeDaemon, tc.level, "daemon.dlog.test", "m", nil, 1)
 
 			// Assert.
 			if rec.Verbosity != tc.want {
@@ -129,7 +144,7 @@ func TestRecordPromotesIdentityOutOfContext(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange, Act.
-			rec := newRecord(time.Now(), RuntimeDaemon, LevelInfo, "daemon.dlog.test", "m",
+			rec := plainRecord(time.Now(), RuntimeDaemon, LevelInfo, "daemon.dlog.test", "m",
 				Context{tc.key: "value"}, 1)
 
 			// Assert.
@@ -145,7 +160,7 @@ func TestRecordPromotesIdentityOutOfContext(t *testing.T) {
 
 func TestRecordContextIsAnObjectWhenEmpty(t *testing.T) {
 	// Arrange, Act.
-	line := newRecord(time.Now(), RuntimeDaemon, LevelInfo, "daemon.dlog.test", "m", nil, 1).marshal()
+	line := plainRecord(time.Now(), RuntimeDaemon, LevelInfo, "daemon.dlog.test", "m", nil, 1).marshal()
 
 	// Assert.
 	var got map[string]json.RawMessage
@@ -162,7 +177,7 @@ func TestRecordSurvivesAnUnencodableContextValue(t *testing.T) {
 	ctx := Context{"good": "kept", "bad": make(chan int)}
 
 	// Act.
-	line := newRecord(time.Now(), RuntimeDaemon, LevelError, "daemon.dlog.test", "m", ctx, 1).marshal()
+	line := plainRecord(time.Now(), RuntimeDaemon, LevelError, "daemon.dlog.test", "m", ctx, 1).marshal()
 
 	// Assert: the record survives rather than being lost to its own diagnostics.
 	var got struct {
@@ -178,7 +193,7 @@ func TestRecordSurvivesAnUnencodableContextValue(t *testing.T) {
 
 func TestRecordOmitsPidForAForwardedRecord(t *testing.T) {
 	// Arrange, Act: pid 0 means "this record is not ours to attribute".
-	line := newRecord(time.Now(), RuntimeWebapp, LevelInfo, "webapp.test", "m", nil, 0).marshal()
+	line := plainRecord(time.Now(), RuntimeWebapp, LevelInfo, "webapp.test", "m", nil, 0).marshal()
 
 	// Assert.
 	var got map[string]any
@@ -195,7 +210,7 @@ func TestRecordOmitsPidForAForwardedRecord(t *testing.T) {
 // still the id a reader has to join on.
 func TestRecordPromotesANonStringIdentifierByRenderingIt(t *testing.T) {
 	// Arrange, Act.
-	rec := newRecord(time.Now(), RuntimeDaemon, LevelInfo, "daemon.dlog.test", "m",
+	rec := plainRecord(time.Now(), RuntimeDaemon, LevelInfo, "daemon.dlog.test", "m",
 		Context{KeyRequestID: 42}, 1)
 
 	// Assert.
@@ -208,7 +223,7 @@ func TestRecordPromotesANonStringIdentifierByRenderingIt(t *testing.T) {
 // caller had no id, which is a fact a reader can act on.
 func TestRecordLeavesANilIdentifierEmptyRatherThanRenderingIt(t *testing.T) {
 	// Arrange, Act.
-	rec := newRecord(time.Now(), RuntimeDaemon, LevelInfo, "daemon.dlog.test", "m",
+	rec := plainRecord(time.Now(), RuntimeDaemon, LevelInfo, "daemon.dlog.test", "m",
 		Context{KeyRequestID: nil}, 1)
 
 	// Assert.
@@ -233,7 +248,7 @@ func TestAKeyedRecordStampsItsSiteAndTemplate(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			// Act.
-			rec := newKeyedRecord(time.Now(), RuntimeDaemon, LevelInfo, "daemon.dlog.test", tc.template, "pkg.F", tc.ctx, 42)
+			rec := keyedRecord(time.Now(), RuntimeDaemon, LevelInfo, "daemon.dlog.test", tc.template, "pkg.F", tc.ctx, 42)
 
 			// Assert.
 			if want := logsite.Key(RuntimeDaemon, "pkg.F", tc.template); rec.Site != want || rec.Template != tc.template || rec.Message != tc.wantMessage {
@@ -255,7 +270,7 @@ func TestASiteRecordIsKeyedByTheFunctionThatMadeItsMessage(t *testing.T) {
 
 func TestARecordMarshalsItsSiteAndTemplate(t *testing.T) {
 	// Arrange.
-	rec := newKeyedRecord(time.Now(), RuntimeDaemon, LevelInfo, "daemon.dlog.test", "{n} rows", "pkg.F", Context{"n": 1}, 42)
+	rec := keyedRecord(time.Now(), RuntimeDaemon, LevelInfo, "daemon.dlog.test", "{n} rows", "pkg.F", Context{"n": 1}, 42)
 
 	// Act.
 	var got map[string]any

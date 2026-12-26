@@ -15,21 +15,22 @@ import (
 	"strings"
 	"testing"
 
+	"zettel/logging/repeats/repeatstest"
 	storev1 "zettel/proto/store/v1"
 	"zettel/shim-claude-sidecar/internal/logging"
 	"zettel/shim-claude-sidecar/internal/readmeter/readmetertest"
 )
 
 // rewindTailer lays down content and restores a cursor at offset.
-func rewindTailer(t *testing.T, content string, offset int64) (*Tailer, *[]string) {
+func rewindTailer(t *testing.T, content string, offset int64) (*Tailer, *repeatstest.Capture) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "session.jsonl")
 	writeFile(t, path, content)
-	var logs []string
-	log := logging.New(sliceWriter{lines: &logs}, io.Discard).With(logging.Context{Component: "test"})
+	logs := &repeatstest.Capture{}
+	log := logging.New(io.Discard, logs).With(logging.Context{Component: "test"})
 	tr := New(path, JSONLCodec{}, &holdStub{hold: func([]Frame) (int64, bool) { return 0, false }}, &Context{}, log)
 	tr.Restore(&storev1.CursorState{FileId: "1:2", Path: path, Offset: offset, Carry: []byte("partial")})
-	return tr, &logs
+	return tr, logs
 }
 
 const (
@@ -114,7 +115,7 @@ func TestNoTurnStartInWindowIsLoggedAtDebug(t *testing.T) {
 	tr.RewindToTurnStart(DefaultRewindWindow, IsUserPromptRecord)
 
 	// Assert.
-	rec := requireOnceIn(t, parseLogLines(t, *logs), "boot-rewind", "debug")
+	rec := requireOnceIn(t, parseLogLines(t, logs.Lines()), "boot-rewind", "debug")
 	if !strings.Contains(rec.Message, "resuming at the store's cursor") {
 		t.Fatalf("the no-rewind record does not name the resume path: %q", rec.Message)
 	}
@@ -144,7 +145,7 @@ func TestRewindIsLoggedAtNormalVerbosity(t *testing.T) {
 	tr.RewindToTurnStart(DefaultRewindWindow, IsUserPromptRecord)
 
 	// Assert.
-	rec := requireOnceIn(t, parseLogLines(t, *logs), "boot-rewind", "info")
+	rec := requireOnceIn(t, parseLogLines(t, logs.Lines()), "boot-rewind", "info")
 	// The subject is the VERBOSITY: a rewind is a lifecycle decision an operator
 	// must see without turning verbose emission on.
 	if rec.Verbosity != "normal" {

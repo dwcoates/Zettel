@@ -3,6 +3,7 @@ package logging
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -215,5 +216,34 @@ func TestOpenRotatingPairWritesEachLevelToItsOwnFile(t *testing.T) {
 		if err != nil || string(got) != want {
 			t.Fatalf("%s = %q, %v; want %q", file, got, err, want)
 		}
+	}
+}
+
+func TestAPairHoldsBackFromItsLogAlone(t *testing.T) {
+	// Arrange
+	path := filepath.Join(t.TempDir(), "svc.log")
+	pair, err := OpenRotatingPair(path, 1<<20, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	BeforeRelease(pair, func(file io.Writer) error {
+		_, err := io.WriteString(file, "held at the close\n")
+		return err
+	})
+
+	// Act
+	if err := WriteHeld(pair, func() []byte { return []byte("held\n") }); err != nil {
+		t.Fatal(err)
+	}
+	if err := pair.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	// Assert
+	if got := readFile(t, path); got != "held\nheld at the close\n" {
+		t.Errorf("the log holds %q, want both held records", got)
+	}
+	if got := readFile(t, WarningsPath(path)); got != "" {
+		t.Errorf("the warnings file holds %q, want nothing", got)
 	}
 }

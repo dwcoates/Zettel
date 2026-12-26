@@ -465,7 +465,7 @@ func openLoggerTo(terminal io.Writer, storeSocket, stateDir, logPath string) (*l
 		// per queued record; with the daemon gone and a boot's backlog queued,
 		// an unbounded wait held one stop past three minutes.
 		logf.CloseWithin(logging.DefaultShutdownDrain)
-		_ = file.Close()
+		sharedlogging.CloseReporting(terminal, "shim-claude-sidecar", file.Close)
 	}, nil
 }
 

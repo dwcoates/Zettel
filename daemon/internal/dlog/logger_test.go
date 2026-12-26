@@ -288,3 +288,19 @@ func TestLoggerKeepsARecordWithItsBoundWorkspace(t *testing.T) {
 		t.Fatalf("record = %v, want workspace_id bound and the other named", record)
 	}
 }
+
+func TestMeasuringDoesNotLeakIntoItsParent(t *testing.T) {
+	// Arrange.
+	s, runLogPath := testSurfaces(t)
+	parent := s.Global()
+	_ = parent.Measuring("n")
+
+	// Act.
+	parent.Info("daemon.pkg.verb", "said", Context{"n": 1})
+	parent.Info("daemon.pkg.verb", "said", Context{"n": 2})
+
+	// Assert.
+	if got := len(readRecords(t, runLogPath)); got != 2 {
+		t.Fatalf("records = %d, want both, since the call declared nothing", got)
+	}
+}

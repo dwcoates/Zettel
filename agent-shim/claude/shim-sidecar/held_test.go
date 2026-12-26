@@ -549,8 +549,7 @@ func TestAConfigRootTargetNeedsNoOwner(t *testing.T) {
 
 func TestAZeroHoldWindowKeepsTheDefault(t *testing.T) {
 	// Arrange: zero is how the caller says "unset".
-	var logs []string
-	log := logging.New(sliceWriter{lines: &logs}, io.Discard).With(logging.Context{Component: "held-test"})
+	log := logging.New(io.Discard, io.Discard).With(logging.Context{Component: "held-test"})
 
 	// Act.
 	held := newHeldSpools(0, log)
@@ -563,8 +562,7 @@ func TestAZeroHoldWindowKeepsTheDefault(t *testing.T) {
 
 func TestAConfiguredHoldWindowReplacesTheDefault(t *testing.T) {
 	// Arrange.
-	var logs []string
-	log := logging.New(sliceWriter{lines: &logs}, io.Discard).With(logging.Context{Component: "held-test"})
+	log := logging.New(io.Discard, io.Discard).With(logging.Context{Component: "held-test"})
 
 	// Act.
 	held := newHeldSpools(15*time.Millisecond, log)

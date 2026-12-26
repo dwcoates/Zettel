@@ -122,3 +122,19 @@ func TestWithoutDebugReplaysAHeldRecordOnlyAboveDebug(t *testing.T) {
 		})
 	}
 }
+
+func TestWithoutDebugKeepsWhatItsLoggerMeasures(t *testing.T) {
+	// Arrange.
+	base := NewTestLogger()
+	log := WithoutDebug(base).Measuring("n")
+	defer func() {
+		// Assert.
+		if recover() == nil || len(base.Records()) != 0 {
+			t.Errorf("records = %v, want the declared field checked and debug dropped", base.Records())
+		}
+	}()
+
+	// Act.
+	log.Debug("daemon.pkg.verb", "said", Context{"n": "x"})
+	log.Info("daemon.pkg.verb", "said", Context{"n": "x"})
+}
