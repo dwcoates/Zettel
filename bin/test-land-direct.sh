@@ -310,7 +310,7 @@ test_the_script_gates_before_its_only_merge() {
 mklanded() {
   mkrepo
   git -C "$REPO" tag 0.1.0 "$THIRD"
-  mkdir -p "$REPO/docs"
+  mkdir -p "$REPO/docs/operations"
   printf '# Remediation changelog\n' >"$REPO/docs/operations/REMEDIATION-CHANGELOG.md"
   (cd "$REPO" && git add -A && git commit -qm changelog)
   FOURTH="$(git -C "$REPO" rev-parse HEAD)"
