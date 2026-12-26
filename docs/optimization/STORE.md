@@ -94,7 +94,7 @@ transcripts on disk. The sizes are from a sample of 55,000 rows.
    keep a replaced progress write only as long as its producer can resend it.
 2. **Shrink the file through the store's own code.** On a copy, removing the
    stream rows and rewriting the file left 1,566 MB. It cannot be one step at
-   startup. The times taken are void (see the rewrite's design).
+   startup. The times taken then are void.
 3. **Write less per commit.** Indexes and the ledger are most of a commit's pages.
    - The unique index on `entry.write_id` is 14% and the ledger 30%.
    - The two run indexes are 9%. Only shell-run rows need the first, and no
@@ -270,56 +270,337 @@ them is the next section's work.
 
 ## Design: the store rewrites its own file while it serves
 
-Tried on a private copy, 2026-12-23, the file read into memory first. **The times are
-void**: the machine was overloaded between 20:35 and 21:20. Take them again on a
-quiet one. The sizes and row counts stand.
+A drop in the live file holds the writer throughout and leaves the file as large as it
+was. So nothing is dropped there: the store writes a second, compact file and swaps it in.
+Built in `agent-shim/shim-store/internal/db/rewrite*.go` and `readpool.go`.
+Settled on 2026-12-24 with a prototype on a synthetic database of 531 MB. The live one was
+never opened. Approved the same day with changes by `perf-store`, which are written in below.
 
-| Step | Time |
+### The copy
+
+- **The second file is `events.db.rewrite`**, beside the live one. One connection of its
+  own writes it and reads the live file, attached read-only. It is written with no journal
+  and no flushes, because until the swap it is worth nothing and is deleted if anything
+  fails.
+- **It is copied in parts, each with a read snapshot of its own**, so the live WAL is held
+  for one part and never for the whole copy. A part:
+  1. takes the write slot, copies the last of the WAL into the file, takes the set of rows
+     changed since the part before, opens its snapshot, and gives the slot back;
+  2. brings every changed row it has already copied to what the snapshot says. It first
+     removes all of them from the second file, across every table, and only then inserts
+     any. Row by row, a unique value that moved from one row to another could clash;
+  3. copies on in rowid order for about 2 s, commits, and lets the snapshot go.
+- **Why the parts make one consistent database.** After every part, the second file equals
+  the live one at that part's snapshot, for the rows copied so far. It holds for the first
+  part, and each part keeps it: a row copied earlier either did not change since, or is in
+  the set. The set and the snapshot are taken in one hold of the slot, so no commit falls
+  between them. The second file is therefore never a mix of moments, and its unique
+  indexes cannot meet a clash the live file did not have.
+- **The other indexes are built after the tables**, with no snapshot held. Parts that copy
+  nothing new then follow until one is small.
+- **Any error while writing the second file ends the rewrite and deletes the file.** With no
+  journal, a statement that fails halfway cannot be undone, so nothing is tried again on it.
+- **Every table is copied**, one this build does not know included, with its rowids.
+  `sqlite_sequence` is copied in every part, because SQLite does not report its own writes
+  to it, and a position must never be given out twice.
+- **A schema the copy cannot carry is refused** before anything is written: a table without
+  a rowid, a virtual table, a trigger or a view. There is none today.
+
+### What is left behind
+
+- `entry_run_write_seq` and `write_ledger_upsert_key`, which no statement uses. They go
+  from the schema too.
+- A ledger row with no source file, **applied more than 24 hours before the rewrite
+  began**, for which one of two things holds: a **stream-plane** entry names its id, or its
+  entry is a concluded response or thinking block.
+  - Older shims still send batches without numbers, and send one again when they lose the
+    answer. Then the write's own ledger row may be all that stops the resend from landing
+    over a newer write.
+  - It happens to a conclusion the file plane has overtaken since. It also happens to a beat
+    of progress, whose id nothing remembers once another write displaces it. The approved
+    text set the age for the conclusion alone, and the review of the build found the second
+    case.
+  - The earlier text said any entry. That was wrong: `absorbedSQL` asks the entry for
+    stream-plane writes alone, so a file-plane row left behind would absorb nothing.
+    Every row with a source file is copied, and the sweep goes on removing those.
+  - For a conclusion, the entry's stored frame decides, also for a row that was retired
+    since: a retired row keeps the frame it last served. So a retirement during the copy
+    changes nothing.
+  - A conclusion that is undone during the copy ends the rewrite, because nothing says which
+    rows were left behind for it. No commit of the store undoes one.
+
+**Entries are copied before the ledger, and a left-behind row can come back.** The earlier
+design missed this. A row is left out because an entry names its id. When a later write
+displaces that id during the copy, `rememberDisplaced` finds the row already in the live
+ledger and writes nothing, so no change is recorded and the second file never gets it. The
+write could then be applied twice. The prototype lost 27 rows this way. So when a part
+updates an entry, it first notes the id the second file's row named, then copies that id's
+ledger row as well. With that, none were lost.
+
+### 1. How long the swap holds reads and writes
+
+The swap, in order:
+
+1. Take the checkpoint's lock, copy most of the WAL, and wait for a moment without a read.
+   Then take the write slot and copy the last changed rows.
+2. Let go of the live file in the second file's connection, and flush the second file and
+   the old one.
+3. Stop new reads, wait for those in flight, and close the read and checkpoint pools.
+4. Take the old file out of WAL mode under SQLite's exclusive lock, and keep the lock
+   for as long as the old file is kept. Delete the journal that write leaves.
+5. Close the second file. Check that nothing lies beside either file, give the old file a
+   second name, `events.db.before-rewrite`, and flush the directory.
+6. Rename the second file over the old one, and flush the directory again.
+7. Open the pools on the new file, which puts it in WAL mode. Let reads and writes go on.
+
+Writes wait from the end of step 1, reads from step 3. Seven runs on 2026-12-24, at a one-minute load
+of 36 to 47:
+
+| Load, by what it appends to the WAL | Writes held | Reads held |
+| --- | --- | --- |
+| About 2.6 MB a second, three times today's average (3 runs) | 90 to 128 ms | 23 to 47 ms |
+| About 21 MB a second, 25 times today's (4 runs) | 279 to 990 ms | 100 to 341 ms |
+
+- Most of it is flushing the new file, and copying a large WAL in step 4. Neither grows
+  with the size of the database, because the bulk is flushed before the swap.
+- So the swap starts only once a checkpoint has just run and a part found few changed rows.
+- No run had a slow read in flight. One would add its own length to both, up to the bound
+  in point 6.
+- At a load of 138 to 162, a time that counts for little, writes were held up to 774 ms
+  and reads up to 330 ms.
+
+### 2. How far the WAL grows
+
+Largest WAL while a 531 MB file was rewritten. The live file is eight times that, so one
+snapshot would hold its WAL about eight times as long:
+
+| | 2.6 MB a second | 21 MB a second |
+| --- | --- | --- |
+| One snapshot for the whole copy | 26 MB | 394 MB |
+| Parts of 2 s | 24 MB | 317 MB |
+| Parts of 2 s, each after a checkpoint in the slot | 6 MB | 148 MB |
+| Parts of 0.5 s, the same | not run | 120 MB |
+
+- **Parts alone are not enough.** SQLite restarts its log only when all of it is in the file
+  and no reader still reads from it. Under constant writes that moment never came.
+- **So the WAL is copied just before the slot is taken, and the last of it inside.** The
+  snapshot then reads the file alone, and the next writer may restart the log while the
+  part is still copying.
+- **The one inside the slot is skipped when more pages wait than a part normally leaves.** A
+  copy of 114 pages once took 3 s on a loaded host, and every write would wait for it.
+- **The database file is flushed beside the writer first**, through a descriptor of the
+  store's own. SQLite flushes it after a checkpoint only when no commit landed during the
+  copy, so skipped flushes add up and fall on whoever copies last. Measured on 2026-12-24
+  for the design of the checkpoints, the copy inside the slot took 440 ms without that flush
+  and 4 ms with it.
+- **A checkpoint outside the slot runs only after a reading under the writer found pages
+  waiting**, and only one runs at a time. SQLite 3.51.2, the version the store runs, can
+  corrupt a database when the log restarts as a checkpoint starts
+  (`sqlite.org/wal.html`, section 11). While pages wait the log cannot restart, and nobody
+  else can copy them. A checkpoint inside the slot is safe too, because no write runs. A
+  test holds both.
+- **It costs a short hold per part**: usually under 6 ms and at most 60 ms at the lower
+  load, at most 211 ms at the higher one.
+- With parts, the size follows the length of a part and not that of the database.
+
+### 3. How changed rows are recorded
+
+The pre-update hook on the one write connection notes the table and rowid of each row
+written, in memory, only while a rewrite runs.
+
+| Case | What happens |
 | --- | --- |
-| Drop `write_ledger_upsert_key`, 397 MB | 1.3 s |
-| Drop `write_ledger_source` and `entry_run_write_seq` | 0.4 s each |
-| Copy the ledger rows worth keeping, 421,669 of 7.6 million | 15 s |
-| Drop the old ledger | 3.3 s |
-| `VACUUM INTO` a new file, 1,688 MB | 41 s |
+| Rollback | The row stays noted. Noting too much is harmless: the part copies what the live file says |
+| Delete | Noted by its rowid. The part removes it, finds nothing to copy, and it is gone |
+| A changed text key | The rowid stays the same, so the whole row is copied again under it |
+| A changed rowid | The driver cuts the new rowid to 32 bits. No statement moves one, and a test holds that. An update whose rowids differ ends the rewrite |
+| `INSERT OR REPLACE` | The hook reports each row it removes, then the new one |
+| `DELETE` with no `WHERE` | The hook reports every row |
+| A table without a rowid | The hook reports 0 for every row. Such a schema is refused |
+| The write connection is replaced | The hook would be gone. Each part, and the swap, checks that the connection is the one the hook was set on, and ends the rewrite if not |
+| Another process writes to the file | The hook sees nothing. SQLite's `data_version` on the write connection moves for another connection's commit and not for its own. Each part, and the swap, reads it and ends the rewrite if it moved |
+| The set reaches 200,000 rows | The hook stops noting, the set is dropped, and the rewrite ends. No write fails. The prototype held at most 3,401 |
 
-An earlier drop of the first index, without reading the file in first, took 56 s,
-also void. Whatever the times, a drop holds the writer throughout, and dropping
-alone leaves the file at 3.6 GB. So nothing is dropped in the live file:
+### 4. Where it can be cut short
 
-- **Build a second file from a read snapshot**, beside the live one, with no hold on
-  the writer. Tables are copied in key order and indexes are built after, and only
-  what is worth keeping is copied.
-- **Leave behind** `entry_run_write_seq` and `write_ledger_upsert_key`, which nothing
-  reads, and two kinds of ledger row. Every other ledger row is copied.
-  - A row whose id an entry names, because the entry absorbs it.
-  - A row with no source file whose entry is a concluded response or thinking block.
-    The shim takes all of those ids from vendor message uuids, and the sidecar's
-    batches without a cursor hold only closings of lost runs. Should a shim older
-    than batch numbers still resend one, `concludedAfter` keeps the block concluded.
-- **It needs the numbered batches first**: until an entry's own `write_id` absorbs a
-  resend, its ledger row cannot be left behind.
-- **Record what changes meanwhile.** From the moment of the snapshot the one write
-  connection notes the key of each row it inserts, updates or deletes, in memory,
-  through SQLite's pre-update hook. Rounds then copy those rows until a round is
-  small.
-- **Swap under the write slot.** Reads are paused, the last round is copied, the new
-  file is flushed, every connection to the old file is closed so that SQLite
-  checkpoints and removes its WAL, and the new file is renamed over the old one. A
-  WAL of the old file must never sit beside the new one: the rename happens only
-  once that WAL is gone, so a crash at any point leaves one whole database.
-- **A rewrite cut short leaves nothing behind.** The half-built file is deleted at
-  the next start, and the live one was never touched.
-- **When it runs**: when the file would shrink by at least a third, judged from free
-  pages and from the retired tables and indexes still in it. That is once for the
-  live database, and again only if it is ever needed.
+The swap never relies on the last close to clear the WAL. It takes the old file **out of
+WAL mode** (`PRAGMA journal_mode=DELETE`), which copies the WAL in, deletes it and
+rewrites the header. The connection is first told to keep its lock across writes
+(`locking_mode=EXCLUSIVE`), so the exclusive lock that ends the WAL is held from there on.
+A shell or the doctor script cannot start a new WAL in that time.
 
-To settle before it is built: how long the swap holds reads and writes on a copy,
-and how far the WAL grows behind the snapshot, since it cannot restart until the
-copy ends.
+**The lock is kept after the swap, until the old file is deleted or the store ends.** SQLite
+looks for a log by name. A process that opened the old file before the swap and first reads
+it afterwards would find the new file's log beside the live name and mix the two, and its
+own writes could take frames out of that log. With the lock it is told that the database is
+locked. One case is left: the lock ends with the process, so such a process is not refused
+once the store has restarted. Nothing in Zettel keeps the file open that long without
+reading it.
 
-What is left after it is about 1.7 GB, short of the goal. Entries are 1,275 MB of
-that, 980 MB of it frames. More than half of the frame bytes are in the 7% of rows over
-4 KB, so compressing large frames is the step that reaches the goal.
+**One journal has to be deleted by hand.** SQLite ends a write by deleting its rollback
+journal, but while it keeps the lock it only zeroes the journal's header. The new file must
+never be opened beside that file. So the swap deletes it, under the same lock, after
+checking that the header is zeroed. The flush of the directory before the rename makes the
+deletion last. A journal whose header is not zeroed ends the rewrite and is left to SQLite.
+
+| The process dies | On disk | The next start |
+| --- | --- | --- |
+| During the copy, or in steps 1 to 3 of the swap | The live file with its WAL; half a second file | Deletes the second file, opens the live one |
+| Step 4, while the old file leaves WAL mode | The live file with its WAL or a rollback journal, both its own | SQLite recovers it; the second file is deleted |
+| Step 5 | The live file, whole, with nothing beside it; the second file | The same |
+| Step 5, after the second name is given | The same, and `events.db.before-rewrite` is the live file itself | Removes that name, then the same |
+| Step 6, after the rename | The new file, whole, with nothing beside it; the old one under its second name | Opens the new one |
+| Step 7 | The new file with its own WAL | An ordinary start |
+
+- The prototype was killed at six points of the swap. Each time the next open passed
+  `integrity_check` with every entry, on the old file up to the rename and on the new one
+  after it.
+- The rename needs the `-wal`, `-shm` and `-journal` of both files to be gone. It checks,
+  and ends the rewrite otherwise.
+- **A power cut** can reorder what the disk keeps. So the new file is flushed in full
+  before the swap and again in it, and the directory is flushed before the rename and
+  after it, the second time before the new file can get a WAL.
+- **The change to WAL mode is flushed in full before the log has a frame**, at every start
+  and in step 7 (`makeWALModeLast`). A power cut that kept the frames and lost the mode
+  would leave a log that the next start takes for another database's.
+- **Each is a full flush** (`F_FULLFSYNC`), which on macOS is the only kind that reaches the
+  disk itself. Go's `File.Sync` does that there. An ordinary `fsync` would not.
+- **A kill proves nothing about a power cut.** The flushes and their order are argued here,
+  and a test pins the order and the kind. Nothing measured them.
+- **The old file is kept for three days** as `events.db.before-rewrite`. Nothing reads it:
+  it is there for a person to repair from. The daily look then deletes it, and no rewrite
+  starts while it exists.
+- The start deletes the second file only while it holds the store's lock on the database,
+  and only beside a live file that is not empty. No step of the swap leaves the live name
+  without its file. When somebody has removed that file, the second one may be the last
+  whole copy, so the start is refused and deletes nothing.
+- **The old file gets a full flush too, before its WAL is deleted** in step 4. SQLite
+  flushes only what its last copy of the WAL writes, and most of the WAL is copied before.
+  What that last copy does write is flushed in full as well (`checkpoint_fullfsync`).
+- **A start never replaces the live file by an empty one because of something that passes.**
+  Before this change a start that met a full disk or a lock deleted the database, and the
+  daily look would then have deleted the kept one. Now only a file SQLite calls damaged or
+  no database, or one with a foreign schema, leaves its place. It is set aside, never
+  deleted, and not even that while the old file is kept: then the start fails and names the
+  file to repair from. It also fails when the live file is missing or has no tables beside
+  a kept file, because `sqlite3` leaves an empty file where it finds none. A version this
+  binary superseded is still deleted, and takes the old file along.
+- **A log is never lost for want of its database.** SQLite deletes a log it finds beside a
+  missing or empty database, so the start looks first (`logalone.go`) and fails when that
+  log holds frames. It fails too when the database beside the log has left WAL mode, as
+  the kept file has: SQLite would write the live file's log into it.
+
+### 5. Disk space
+
+Before it starts, the free space must hold the live file's used pages (the most the second
+file can need), 1 GB for the WAL and other growth, and a tenth of the file. Otherwise it
+does not start, and one INFO record gives both numbers. The old file gives nothing back for
+three days, so the check never counts on its space: what is free must be enough beside it.
+The same goes for a database that was set aside (`events.db.set-aside-*`), which nothing
+deletes by itself: it never stops a rewrite by being there, and the record gives its size.
+
+### 6. Reads, watches and the checkpoint
+
+- **Every read takes a lease on the read pool** and gives it back when its rows are closed.
+  The swap stops new leases, waits for those out, then changes the pool. A waiting read
+  starts on the new file and sees no error, only the wait.
+- **The wait has a bound of 4 s**, about three times the slowest read on record (1.4 s at a
+  load of 151). It must be rare, so the swap waits for a moment without a read first.
+- **No code waits for the write slot, or for a second lease, while it holds one.** The swap
+  holds the slot while it waits for the leases, so both would stand still for the whole
+  bound. A check of the source holds it.
+- **Watches hold no connection.** They follow `write_seq` and positions, which are copied as
+  they are.
+- **The checkpoint and the swap share one lock**, so neither runs inside the other.
+- **The store's own two descriptors move to the new file.** Closing one drops every lock
+  SQLite holds on that file in this process, so each is closed only once no connection is
+  left on it: the `-shm` one when the last connection has left the WAL, the one on the
+  database file with the lock on the old file, when that file is deleted.
+- **If anything fails before the rename**, the store carries on with the old file. When
+  another process has it open, nothing about it changed, and only the pools are opened
+  again. After any other failure every connection and both descriptors are closed and the
+  file is opened as at a start, because which locks and settings a connection still holds
+  depends on where it failed. In the prototype an outside `sqlite3` was noticed in 0.1 ms
+  and the live file stayed whole.
+- **Both of these get three tries, a minute apart.** Reads and writes go on in between, and
+  parts keep the second file up to date. A failed try is one INFO record with its cause.
+  Only the third is a failure, recorded at ERROR.
+- **Once the new file has the name there is no way back in the process.** If it cannot be
+  opened then, the store stops with an error and the next start opens it.
+
+### 7. Rollback
+
+The build before opens the new file. Its startup compares tables, not indexes, and adds
+only its own four lineage indexes. No statement in it names either retired index. It must
+be the build with numbered batches, since only that one asks the entry about an id, so this
+lands after `store-ledger-numbers` has deployed. A rollback in the middle of a copy leaves
+`events.db.rewrite` on disk until this build returns.
+
+### 8. When it runs
+
+- It looks 10 minutes after a start and once a day after that.
+- **It runs when at least a third of the file would go.** Free pages are read from the
+  header. Only while a retired index is present does it also measure the ledger and that
+  index, and judge from a sample of ledger rows how many would stay.
+- If the finished second file is not a third smaller, it is deleted and the swap does not
+  happen.
+- One goroutine runs it, so there are never two.
+- **Not within 24 hours of a failure**, across restarts. `events.db.rewrite-attempt` is
+  written before the copy and removed on success or an orderly stop, so an attempt that
+  killed the store counts as a failure too.
+
+### 9. The second file is proven before the swap
+
+The rewrite replaces the only copy of the conversations, so it proves the second file first:
+
+- **SQLite's own `integrity_check`**, which also sets every index against its table. It
+  holds no snapshot.
+- **Every row of every table is compared**, in parts again. Such a part first brings the
+  changed rows up to date, as any part does, then compares the next rows under the same
+  snapshot. A row the second file has and the live one lacks is a difference too.
+- **Every ledger row that is missing is checked against the rules above.** This half is
+  timed on its own.
+- **A changed row is compared as it is copied**, from then on and in the swap itself, so no
+  row reaches the new file unproven.
+- **It compares what a row says, not how it is stored.** Each column can state how it is
+  written and how it is read back. Both are the column itself today. Compressing large
+  frames comes next and will use it.
+
+A difference ends the rewrite and is a failure. In the prototype the copied rows took 1.8 to
+5.7 s, with no hold beyond that of a part.
+
+### Measured on synthetic databases
+
+By the store's own code on 2026-12-24, on an M4 Max at a load of 27 to 50, while the
+database was written and read. The databases were 420 to 590 MB.
+
+| What | 50 writes of 6 KB a second | about 170 writes of 40 KB a second |
+| --- | --- | --- |
+| Pages a part finds waiting for the slot, the most | 118 (57 parts) | 2,711 (21 parts, 90% under 341) |
+| The longest a part held the slot | 6.6 ms | 65 ms |
+| The full flush beside the writer before each part | 43 ms at most | 69 ms at most |
+| The largest the WAL grew | 17 MB | 486 MB |
+
+- **`PartPages` stays 256**, 2.2 times the 118. Under the heavier load some parts find
+  more, so they leave the copy to the next one and the WAL starts again less often. The
+  private copy of the live store took about two stream writes a second.
+- **One rewrite reached the swap**, 450 to 261 MB in 44 s and at the first try. Writes were
+  held 91 ms and reads 79 ms.
+- **The full flush in WAL mode** (`makeWALModeLast`) was 10 ms of that. At a start it took 8
+  to 59 ms after an orderly close, and 114 ms on 590 MB that nothing had flushed.
+
+### Not measured
+
+- Anything at the live file's size. The first real run is the measurement, so its times,
+  its held time and its largest WAL go to the log and the metrics.
+- The cost of judging how much would go (point 8), and the time of the missing-row half of the
+  comparison (point 9).
+
+### What it leaves
+
+About 1.7 GB, short of the goal. Entries are 1,275 MB of that, 980 MB of it frames. More
+than half of the frame bytes are in the 7% of rows over 4 KB, so compressing large frames
+is the step that reaches the goal.
 
 ## Design: a streamed fragment is delivered, not stored
 

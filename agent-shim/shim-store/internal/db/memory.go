@@ -72,6 +72,7 @@ func memoryDSNs(name string) poolDSNs {
 		read: uri([]string{"busy_timeout(5000)", "foreign_keys(ON)",
 			fmt.Sprintf("cache_size(-%d)", ReadCacheKiB), "query_only(true)"}, false),
 		checkpoint: uri([]string{"busy_timeout(5000)", "query_only(true)"}, false),
+		inMemory:   true,
 	}
 }
 

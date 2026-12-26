@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"sync/atomic"
 	"time"
 
 	"zettel/logging/causelog"
@@ -94,6 +96,7 @@ type peerMessages struct {
 	timeout time.Duration
 	desc    *prometheus.Desc
 	causes  causelog.Tracker
+	swap    swapWait
 }
 
 func newPeerMessages(ends peerMessageEnds, log *logging.Logger, timeout time.Duration) *peerMessages {
@@ -109,6 +112,9 @@ func (p *peerMessages) Collect(ch chan<- prometheus.Metric) {
 	ctx, cancel := clock.System{}.WithTimeout(context.Background(), p.timeout)
 	defer cancel()
 	ends, err := p.ends.PeerMessageEnds(ctx)
+	if p.swap.excuses(p.log, "store.metrics.peer-messages", peerMessagesName, err) {
+		return
+	}
 	answered := p.causes.Note("count", err, func(cause string) {
 		p.log.Log(logging.Fields{Operation: "store.metrics.peer-messages", Level: "error", Table: "peer_delivery"},
 			"the cross-session message count failed; the scrape omits {metric} until it answers timeout_ms={timeout_ms} expected_ms={expected_ms} cause={cause}",
@@ -123,6 +129,29 @@ func (p *peerMessages) Collect(ch chan<- prometheus.Metric) {
 	for end, count := range ends {
 		ch <- prometheus.MustNewConstMetric(p.desc, prometheus.GaugeValue, float64(count), end)
 	}
+}
+
+// swapWait is a collector's reads that ran out their bound while a rewrite put
+// another file under the read pool.
+//
+// ONE SUCH READ IS NO FAILURE, AND THE NEXT IN A ROW IS ONE. A swap stops the reads
+// for a few seconds (db.RewritePolicy.ReadDrain), and scrapes are 15 s apart
+// (metrics/scrape.yml), so a second scrape that waits has met a swap that hangs.
+type swapWait struct{ waited atomic.Bool }
+
+// excuses reports whether err is the first such read in a row, and records it: the
+// scrape goes without METRIC once, and the next one reads the new file.
+func (w *swapWait) excuses(log *logging.Logger, operation, metric string, err error) bool {
+	if !errors.Is(err, db.ErrReadsStopped) {
+		w.waited.Store(false)
+		return false
+	}
+	if w.waited.Swap(true) {
+		return false
+	}
+	log.Log(logging.Fields{Operation: operation, Level: "info"},
+		"one scrape goes without {metric}, because the database file is being replaced", logging.Values{"metric": metric})
+	return true
 }
 
 // registerPeerMessages serves zettel_peer_messages on an open surface from
@@ -187,6 +216,7 @@ type dbPages struct {
 	timeout time.Duration
 	desc    *prometheus.Desc
 	causes  causelog.Tracker
+	swap    swapWait
 }
 
 func newDBPages(pages pageCounter, log *logging.Logger, timeout time.Duration) *dbPages {
@@ -202,6 +232,9 @@ func (p *dbPages) Collect(ch chan<- prometheus.Metric) {
 	ctx, cancel := clock.System{}.WithTimeout(context.Background(), p.timeout)
 	defer cancel()
 	counts, err := p.pages.PageCounts(ctx)
+	if p.swap.excuses(p.log, "store.metrics.db-pages", dbPagesName, err) {
+		return
+	}
 	answered := p.causes.Note("pages", err, func(cause string) {
 		p.log.Log(logging.Fields{Operation: "store.metrics.db-pages", Level: "error"},
 			"reading the database's page counts failed; the scrape omits {metric} until it answers timeout_ms={timeout_ms} cause={cause}",

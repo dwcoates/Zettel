@@ -96,17 +96,22 @@ func (d *DB) beginMarkLife(ctx context.Context) error {
 // first row is known.
 func (d *DB) WriteMark(ctx context.Context, agentID string, seq uint64) (*storev1.StoreWriteMark, error) {
 	base := logging.Fields{Operation: "store.db.write-mark", Table: "entry", BookAgentID: agentID, WriteSeq: seq}
-	witness, err := d.markWitness(ctx, d.read, agentID)
+	witness, err := d.markWitness(ctx, d.read.queryRow, agentID)
 	if err != nil {
 		return nil, d.refuse(base, err)
 	}
 	return &storev1.StoreWriteMark{Value: writeMarkPrefix + d.marks.id + "-" + witness + "-" + strconv.FormatUint(seq, 36)}, nil
 }
 
-// rowQuerier is the one read markWitness and answeredBefore need of a pool or
-// a transaction.
-type rowQuerier interface {
-	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+// rowReader reads at most one row into dest, as readPool.queryRow does: the one
+// read markWitness needs of the read pool or of a transaction.
+type rowReader func(ctx context.Context, dest []any, query string, args ...any) error
+
+// rowOf is the rowReader of a transaction, which holds its lease already.
+func rowOf(tx *sql.Tx) rowReader {
+	return func(ctx context.Context, dest []any, query string, args ...any) error {
+		return tx.QueryRowContext(ctx, query, args...).Scan(dest...)
+	}
 }
 
 // markWitness is the witness of one book in this database.
@@ -114,12 +119,12 @@ type rowQuerier interface {
 // A DATABASE WITH NO ROW YET IS WITNESSED BY THE BOOK ALONE. Only a mark at
 // ordinal zero can be minted there, and resolveWriteMark never compares its
 // witness.
-func (d *DB) markWitness(ctx context.Context, from rowQuerier, agentID string) (string, error) {
+func (d *DB) markWitness(ctx context.Context, read rowReader, agentID string) (string, error) {
 	first := d.marks.firstEntry.Load()
 	if first == nil {
 		var upsertKey string
 		var insertedAtMs int64
-		err := from.QueryRowContext(ctx, firstEntrySQL).Scan(&upsertKey, &insertedAtMs)
+		err := read(ctx, []any{&upsertKey, &insertedAtMs}, firstEntrySQL)
 		switch {
 		case err == nil:
 			row := strconv.FormatInt(insertedAtMs, 10) + "\x00" + upsertKey
@@ -152,7 +157,7 @@ func (d *DB) resolveWriteMark(ctx context.Context, tx *sql.Tx, agentID string, m
 	if seq == 0 {
 		return 0, nil
 	}
-	want, err := d.markWitness(ctx, tx, agentID)
+	want, err := d.markWitness(ctx, rowOf(tx), agentID)
 	if err != nil {
 		return 0, err
 	}

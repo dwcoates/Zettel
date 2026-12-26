@@ -48,10 +48,11 @@ func (d *DB) BashRun(ctx context.Context, runID string) (BashRunReplay, error) {
 	}
 	started := d.mono()
 
-	tx, err := d.beginRead(ctx)
+	tx, release, err := d.beginRead(ctx)
 	if err != nil {
 		return BashRunReplay{}, d.refuse(base, storagef(err, "begin read transaction"))
 	}
+	defer release()
 	defer d.endTx(tx, base)
 
 	rows, err := tx.QueryContext(ctx, bashRunRowsSQL, runID, kindBash)

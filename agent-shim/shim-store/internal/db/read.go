@@ -171,8 +171,11 @@ func (o Opening) String() string {
 // statements inside it still run on the caller's ctx, so a cancellation still
 // interrupts the read at once. A deferred BEGIN takes no lock and reads
 // nothing, so the uncancellable part never waits on anything.
-func (d *DB) beginRead(ctx context.Context) (*sql.Tx, error) {
-	return d.read.BeginTx(context.WithoutCancel(ctx), &sql.TxOptions{ReadOnly: true})
+//
+// IT HOLDS A LEASE ON THE READ POOL (readpool.go), handed back as the release
+// the caller defers BEFORE it defers the transaction's end, as with beginWrite.
+func (d *DB) beginRead(ctx context.Context) (*sql.Tx, func(), error) {
+	return d.read.begin(ctx)
 }
 
 // OpenPage answers one agent's opening page.
@@ -223,10 +226,11 @@ func (d *DB) OpenPage(ctx context.Context, agentID string, opening Opening) (Ope
 	}
 	started := d.mono()
 
-	tx, err := d.beginRead(ctx)
+	tx, release, err := d.beginRead(ctx)
 	if err != nil {
 		return OpenedPage{}, d.refuse(base, storagef(err, "begin read transaction"))
 	}
+	defer release()
 	defer d.endTx(tx, base)
 
 	// THE REGISTER IS ASKED FIRST, before the pointer. A known_through against
@@ -356,10 +360,11 @@ func (d *DB) ReadPage(ctx context.Context, agentID string, after *storev1.StoreI
 	}
 	started := d.mono()
 
-	tx, err := d.beginRead(ctx)
+	tx, release, err := d.beginRead(ctx)
 	if err != nil {
 		return nil, d.refuse(base, storagef(err, "begin read transaction"))
 	}
+	defer release()
 	defer d.endTx(tx, base)
 
 	if err := d.pointerInBook(ctx, tx, agentID, position, "after", after.GetValue()); err != nil {
@@ -404,10 +409,11 @@ func (d *DB) ReadPageThrough(ctx context.Context, agentID string, throughAtMs in
 	}
 	started := d.mono()
 
-	tx, err := d.beginRead(ctx)
+	tx, release, err := d.beginRead(ctx)
 	if err != nil {
 		return nil, d.refuse(base, storagef(err, "begin read transaction"))
 	}
+	defer release()
 	defer d.endTx(tx, base)
 
 	if err := d.agentIsKnown(ctx, tx, agentID); err != nil {

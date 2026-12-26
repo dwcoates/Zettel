@@ -315,7 +315,7 @@ func scanRows[T any](ctx context.Context, d *DB, query string, scan func(*sql.Ro
 	defer rows.Close() //nolint:errcheck // the deferred close of a read
 	var out []T
 	for rows.Next() {
-		row, err := scan(rows)
+		row, err := scan(rows.Rows)
 		if err != nil {
 			return nil, err
 		}

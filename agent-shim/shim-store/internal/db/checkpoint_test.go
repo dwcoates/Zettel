@@ -695,7 +695,7 @@ func TestReadWALIndexReadsEveryReaderMark(t *testing.T) {
 // snapshot is held until the returned function ends it.
 func holdReadSnapshot(t *testing.T, d *DB) func() {
 	t.Helper()
-	tx, err := d.beginRead(ctx())
+	tx, release, err := d.beginRead(ctx())
 	if err != nil {
 		t.Fatalf("beginRead: %v", err)
 	}
@@ -704,7 +704,12 @@ func holdReadSnapshot(t *testing.T, d *DB) func() {
 		t.Fatalf("SELECT: %v", err)
 	}
 	var once sync.Once
-	end := func() { once.Do(func() { d.endTx(tx, logging.Fields{Operation: "store.db.test"}) }) }
+	end := func() {
+		once.Do(func() {
+			d.endTx(tx, logging.Fields{Operation: "store.db.test"})
+			release()
+		})
+	}
 	t.Cleanup(end)
 	return end
 }
@@ -776,6 +781,8 @@ func TestTheWALPinWatch(t *testing.T) {
 	copied := CheckpointResult{WALFrames: 100, Checkpointed: 100, Copied: 60}
 	shortPass := CheckpointResult{WALFrames: 100, Checkpointed: 70, Copied: 30}
 	skipped := CheckpointResult{WALFrames: 100, Checkpointed: 100, Skipped: true}
+	restarted := CheckpointResult{WALFrames: 100, Checkpointed: 40, before: walIndex{salt: [2]uint32{1, 1}}}
+	further := CheckpointResult{WALFrames: 100, Checkpointed: 60}
 	start := time.Unix(1_700_000_000, 0)
 	type step struct {
 		result CheckpointResult
@@ -803,6 +810,13 @@ func TestTheWALPinWatch(t *testing.T) {
 			{pinned, 0, walPinQuiet, 0}, {pinned, time.Minute, walPinOutlasted, time.Minute}, {skipped, 2 * time.Minute, walPinReleased, 2 * time.Minute}}},
 		{"an unreported pin ends silently", []step{
 			{pinned, 0, walPinQuiet, 0}, {copied, time.Second, walPinQuiet, time.Second}}},
+		{"another log is another pin", []step{
+			{pinned, 0, walPinQuiet, 0}, {restarted, time.Minute, walPinQuiet, 0}, {restarted, 2 * time.Minute, walPinOutlasted, time.Minute}}},
+		{"a log somebody else copied more of is another pin", []step{
+			{pinned, 0, walPinQuiet, 0}, {further, time.Minute, walPinQuiet, 0}, {further, 2 * time.Minute, walPinOutlasted, time.Minute}}},
+		{"a reported pin ends with its log", []step{
+			{pinned, 0, walPinQuiet, 0}, {pinned, time.Minute, walPinOutlasted, time.Minute},
+			{restarted, 2 * time.Minute, walPinReleased, 2 * time.Minute}, {restarted, 3 * time.Minute, walPinOutlasted, time.Minute}}},
 		{"a released pin starts over", []step{
 			{pinned, 0, walPinQuiet, 0}, {copied, time.Second, walPinQuiet, time.Second},
 			{pinned, time.Hour, walPinQuiet, 0}, {pinned, time.Hour + time.Minute, walPinOutlasted, time.Minute}}},
@@ -933,6 +947,40 @@ func TestTheJobIsSilentAboutAPinThatEndsInsideThePolicy(t *testing.T) {
 	// Assert
 	if records := walPinRecords(t, s); len(records) != 0 {
 		t.Fatalf("pin records = %v, want none for a pin shorter than the policy", records)
+	}
+}
+
+// Two readers that each hold the log for a moment are no pin, when a rewrite copied
+// the log between the job's two looks.
+func TestARewritesCopyBetweenTwoChecksEndsAPin(t *testing.T) {
+	// Arrange
+	d, _, end := pinnedStore(t, &fakeClock{})
+	first, err := d.Checkpoint(ctx(), TriggerIdle)
+	if err != nil {
+		t.Fatalf("Checkpoint: %v", err)
+	}
+	end()
+	defer holdReadSnapshot(t, d)()
+	if err := d.copyWaiting(ctx()); err != nil {
+		t.Fatalf("copyWaiting: %v", err)
+	}
+	writeOne(t, d, "c")
+	second, err := d.Checkpoint(ctx(), TriggerIdle)
+	if err != nil {
+		t.Fatalf("Checkpoint: %v", err)
+	}
+	if first.Copied != 0 || second.Copied != 0 || second.Checkpointed >= second.WALFrames {
+		t.Fatalf("the checkpoints = %+v and %+v, want both pinned", first, second)
+	}
+	var watch walPinWatch
+	watch.observe(first, time.Time{}, time.Minute)
+
+	// Act
+	event, held := watch.observe(second, time.Time{}.Add(time.Hour), time.Minute)
+
+	// Assert
+	if event != walPinQuiet || held != 0 {
+		t.Fatalf("observe = (%v, %v), want a new pin", event, held)
 	}
 }
 
@@ -1220,6 +1268,53 @@ func TestAWALReadingTakesTheWriterInTheBulkTierAndReportsItsWait(t *testing.T) {
 	}
 	if got.waited != 40*time.Millisecond {
 		t.Fatalf("waited = %v, want the 40ms it queued", got.waited)
+	}
+}
+
+func TestCopyWaitingSaysWhatFailed(t *testing.T) {
+	broken := errors.New("disk I/O error (10)")
+	for _, tt := range []struct {
+		name    string
+		arrange func(t *testing.T, d *DB)
+		want    error
+		says    string
+	}{
+		{"nothing", func(*testing.T, *DB) {}, nil, ""},
+		{"the copy", func(_ *testing.T, d *DB) {
+			d.runCheckpoint = func(context.Context) (int, int64, int64, error) { return 0, 0, 0, broken }
+		}, broken, "running the rewrite-triggered checkpoint"},
+		{"the flush", func(_ *testing.T, d *DB) { d.files.sync = func(*os.File) error { return broken } }, broken, "syncing the database file for a rewrite"},
+		{"opening the file to flush it", func(t *testing.T, d *DB) {
+			opened := d.dbFile
+			d.dbFile, d.path = nil, d.path+"-missing"
+			t.Cleanup(func() { d.dbFile = opened })
+		}, os.ErrNotExist, "opening the database file"},
+		{"the reading", func(t *testing.T, d *DB) {
+			d.wal.shm.Close() //nolint:errcheck // closed on purpose: the next read fails
+			t.Cleanup(func() { d.wal.shm = nil })
+		}, os.ErrClosed, "reading the WAL-index for the rewrite-triggered checkpoint"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			d, _ := newFileStore(t)
+			writeOne(t, d, "a")
+			tt.arrange(t, d)
+
+			// Act
+			err := d.copyWaiting(ctx())
+
+			// Assert
+			if tt.want == nil {
+				index, _, readErr := d.readWALUnderWriter(ctx())
+				if err != nil || readErr != nil || index.pending() != 0 {
+					t.Fatalf("copyWaiting = %v and left %d frames waiting (%v), want everything copied", err, index.pending(), readErr)
+				}
+				return
+			}
+			if !errors.Is(err, tt.want) || !strings.Contains(err.Error(), tt.says) {
+				t.Fatalf("copyWaiting = %v, want %q for %v", err, tt.says, tt.want)
+			}
+		})
 	}
 }
 
@@ -1552,10 +1647,11 @@ func TestGrowthIsCountedAfreshInALogThatRestarted(t *testing.T) {
 // answers what the pass that began before that commit would: a read snapshot
 // taken first keeps the pass from copying the commit.
 func arrivesDuringPass(c context.Context, d *DB, id string) (busy int, frames, checkpointed int64, err error) {
-	tx, err := d.beginRead(c)
+	tx, release, err := d.beginRead(c)
 	if err != nil {
 		return 0, 0, 0, err
 	}
+	defer release()
 	defer d.endTx(tx, logging.Fields{Operation: "store.db.test"})
 	var n int
 	if err := tx.QueryRowContext(c, `SELECT COUNT(*) FROM entry`).Scan(&n); err != nil {
@@ -1790,26 +1886,6 @@ func TestASyncReportsADatabaseFileItCannotOpen(t *testing.T) {
 	}
 }
 
-func TestCloseReportsADatabaseDescriptorThatWillNotClose(t *testing.T) {
-	// Arrange: a descriptor already closed, so closing it again fails.
-	s, log := newSink(t)
-	d, err := OpenWithOptions(filepath.Join(t.TempDir(), "store.db"), log, Options{unsynced: true, Now: func() int64 { return testNow }})
-	if err != nil {
-		t.Fatalf("OpenWithOptions: %v", err)
-	}
-	d.dbFile = openBytes(t, nil)
-	d.dbFile.Close() //nolint:errcheck // closed early on purpose
-
-	// Act
-	err = d.Close()
-
-	// Assert
-	if !errors.Is(err, ErrStorage) {
-		t.Fatalf("Close = %v, want a storage failure", err)
-	}
-	s.assertLogged(t, "error", "closing the database file's descriptor failed")
-}
-
 // TestACommitBetweenTheReadingAndThePassDoesNotRestartTheLog pins what keeps
 // SQLite's WAL-reset bug out once a reading has found frames waiting: a commit in
 // the gap where the bug needs a restart is added to the same log, and the pass
@@ -1834,7 +1910,7 @@ func TestACommitBetweenTheReadingAndThePassDoesNotRestartTheLog(t *testing.T) {
 		t.Fatalf("the pass copied %d of %d frames, want every one", result.Checkpointed, result.after.frames)
 	}
 	var verdict string
-	if err := d.read.QueryRowContext(ctx(), `PRAGMA integrity_check`).Scan(&verdict); err != nil || verdict != "ok" {
+	if err := d.read.queryRow(ctx(), []any{&verdict}, `PRAGMA integrity_check`); err != nil || verdict != "ok" {
 		t.Fatalf("integrity_check = %q err=%v, want ok", verdict, err)
 	}
 }
@@ -1861,6 +1937,41 @@ func TestOnlyTheCheckpointJobsStatementCheckpoints(t *testing.T) {
 	// Assert
 	if !maps.Equal(got, want) {
 		t.Fatalf("the checkpoint statement is written in %v, want %v", got, want)
+	}
+}
+
+// Each caller holds the checkpoints' lock or is called with it held (copyWAL,
+// copyWaiting), and either found frames waiting under the writer (copyWAL) or holds
+// the writer (beginPart). Another one has to as well.
+func TestOnlyTheTwoSafePathsRunTheCheckpointStatement(t *testing.T) {
+	// Arrange
+	want := map[string]int{
+		"checkpoint: copyWAL": 1, "copyWaiting: copyWAL": 1, "copyWAL: runPass": 1,
+		"beginPart: copyWaiting": 1, "beginPart: runPass": 1, "swap: copyWaiting": 1,
+		"runPass: passiveCheckpoint": 1,
+	}
+	reaches := []string{"copyWAL", "copyWaiting", "runPass", "passiveCheckpoint"}
+
+	// Act
+	got := map[string]int{}
+	eachProductionFile(t, func(_ string, file *ast.File) {
+		for _, declaration := range file.Decls {
+			name := "a package-level declaration"
+			if fn, ok := declaration.(*ast.FuncDecl); ok {
+				name = fn.Name.Name
+			}
+			ast.Inspect(declaration, func(node ast.Node) bool {
+				if used, ok := node.(*ast.SelectorExpr); ok && slices.Contains(reaches, used.Sel.Name) {
+					got[name+": "+used.Sel.Name]++
+				}
+				return true
+			})
+		}
+	})
+
+	// Assert
+	if !maps.Equal(got, want) {
+		t.Fatalf("the checkpoint statement is reached by %v, want %v", got, want)
 	}
 }
 

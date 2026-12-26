@@ -1157,7 +1157,7 @@ func TestTheReadPoolRefusesAWrite(t *testing.T) {
 			d, _ := newStore(t)
 
 			// Act
-			_, err := d.read.ExecContext(ctx(), test.statement)
+			_, err := d.read.current().ExecContext(ctx(), test.statement)
 
 			// Assert
 			if err == nil {
@@ -1348,7 +1348,7 @@ func TestACancelledOpenPageHoldsNoConnectionOnceItReturns(t *testing.T) {
 	cancelledOpenPages(t, d, "b")
 
 	// Assert
-	if inUse := d.read.Stats().InUse; inUse != 0 {
+	if inUse := d.read.current().Stats().InUse; inUse != 0 {
 		t.Fatalf("read pool InUse = %d after every OpenPage returned; a rollback is still running off the caller's goroutine", inUse)
 	}
 }

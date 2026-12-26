@@ -101,7 +101,13 @@ func (d *DB) CommittedBatchAnswer(ctx context.Context, named *storev1.WriterBatc
 		return WriteResult{}, false, d.refuse(base, err)
 	}
 	started := d.mono()
-	answer, committed, err := d.answeredBefore(ctx, d.read, base, named)
+	tx, release, err := d.beginRead(ctx)
+	if err != nil {
+		return WriteResult{}, false, d.refuse(base, storagef(err, "begin read transaction"))
+	}
+	defer release()
+	defer d.endTx(tx, base)
+	answer, committed, err := d.answeredBefore(ctx, tx, base, named)
 	if err != nil {
 		return WriteResult{}, false, d.refuse(base, err)
 	}
@@ -119,10 +125,10 @@ func (d *DB) CommittedBatchAnswer(ctx context.Context, named *storev1.WriterBatc
 // answeredBefore reads NAMED's writer and answers what the batch is owed when
 // its number is not above the writer's highest: the stored answer at that
 // number, and an empty success below it.
-func (d *DB) answeredBefore(ctx context.Context, q rowQuerier, fields logging.Fields, named *storev1.WriterBatch) (WriteResult, bool, error) {
+func (d *DB) answeredBefore(ctx context.Context, tx *sql.Tx, fields logging.Fields, named *storev1.WriterBatch) (WriteResult, bool, error) {
 	var highest uint64
 	var stored []byte
-	switch err := q.QueryRowContext(ctx, batchWriterSQL, named.GetWriterId()).Scan(&highest, &stored); {
+	switch err := tx.QueryRowContext(ctx, batchWriterSQL, named.GetWriterId()).Scan(&highest, &stored); {
 	case errors.Is(err, sql.ErrNoRows):
 		return WriteResult{}, false, nil
 	case err != nil:

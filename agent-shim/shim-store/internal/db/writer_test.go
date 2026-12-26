@@ -577,10 +577,11 @@ func TestEndTxAfterACommitWritesNoRecord(t *testing.T) {
 func TestEndTxOfAnOpenReadWritesNoRecord(t *testing.T) {
 	// Arrange
 	d, s := newStore(t)
-	tx, err := d.beginRead(ctx())
+	tx, release, err := d.beginRead(ctx())
 	if err != nil {
 		t.Fatalf("beginRead: %v", err)
 	}
+	t.Cleanup(release)
 	s.forget()
 
 	// Act
@@ -597,10 +598,11 @@ func TestEndTxOfAnOpenReadWritesNoRecord(t *testing.T) {
 // back, so SQLite answers the ROLLBACK with "no transaction is active".
 func failedRollbackTx(t *testing.T, d *DB) *sql.Tx {
 	t.Helper()
-	tx, err := d.beginRead(ctx())
+	tx, release, err := d.beginRead(ctx())
 	if err != nil {
 		t.Fatalf("beginRead: %v", err)
 	}
+	t.Cleanup(release)
 	var one int
 	if err := tx.QueryRowContext(ctx(), `SELECT 1`).Scan(&one); err != nil {
 		t.Fatalf("SELECT: %v", err)

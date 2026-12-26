@@ -138,6 +138,11 @@ arrange() { # CASE-NAME
     printf 'db\n'  >"$root/cache/zettel/store/events.db"
     printf 'wal\n' >"$root/cache/zettel/store/events.db-wal"
     printf 'shm\n' >"$root/cache/zettel/store/events.db-shm"
+    printf 'journal\n' >"$root/cache/zettel/store/events.db-journal"
+    # What a rewrite of the file keeps or leaves beside it.
+    for suffix in before-rewrite rewrite rewrite-attempt; do
+        printf 'copy\n' >"$root/cache/zettel/store/events.db.$suffix"
+    done
     echo 111 >"$root/state/com.zettel.shim-store"
     echo 222 >"$root/state/com.zettel.shim-claude-sidecar"
     : >"$root/transcript"
@@ -207,6 +212,37 @@ else
     pass "the database and its -wal/-shm siblings are removed"
 fi
 
+# A reset cut short must not leave a log or a kept file without the database, on
+# which the store refuses to start.
+root="$(arrange reset-removal-order)"
+mkdir -p "$root/bin"
+cat >"$root/bin/rm" <<STUB_EOF
+#!/usr/bin/env bash
+# The launchctl stub removes files of its own.
+case "\${!#}" in
+    */events.db*) printf '%s\\n' "\$(basename "\${!#}")" >>"$root/removed" ;;
+esac
+exec /bin/rm "\$@"
+STUB_EOF
+chmod +x "$root/bin/rm"
+if ! act "$root" ZETTEL_STORE_RESET=1 PATH="$root/bin:$PATH"; then
+    fail "the reset should succeed ($(cat "$root/err"))"
+elif [ "$(tr '\n' ' ' <"$root/removed")" != "events.db.before-rewrite events.db.rewrite events.db.rewrite-attempt events.db-wal events.db-shm events.db-journal events.db " ]; then
+    fail "the database should go after its log and the kept file ($(tr '\n' ' ' <"$root/removed"))"
+else
+    pass "the database goes last, after its log and what a rewrite keeps"
+fi
+
+# The copies go too: the file from before a rewrite holds every record still.
+root="$(arrange reset-copies)"
+act "$root" ZETTEL_STORE_RESET=1 || true
+left="$(ls "$root/cache/zettel/store")"
+if [ -n "$left" ]; then
+    fail "the reset left stored records behind: $left"
+else
+    pass "the copies a rewrite keeps are removed with the database"
+fi
+
 # The recorded safe order: the sidecar stops first and starts last, with the
 # store's socket in between.
 root="$(arrange reset-order)"
@@ -221,9 +257,7 @@ fi
 
 # An absent database is the reset's postcondition already holding.
 root="$(arrange reset-absent)"
-rm -f "$root/cache/zettel/store/events.db" \
-      "$root/cache/zettel/store/events.db-wal" \
-      "$root/cache/zettel/store/events.db-shm"
+rm -f "$root/cache/zettel/store/events.db"*
 if ! act "$root" ZETTEL_STORE_RESET=1; then
     fail "an absent database should not be an error ($(cat "$root/err"))"
 elif ! grep -q "removed 0 database file(s)" "$root/out"; then

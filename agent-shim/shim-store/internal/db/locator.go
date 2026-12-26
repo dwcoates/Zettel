@@ -130,9 +130,8 @@ func (d *DB) AgentCommission(ctx context.Context, agentID string) (*conversation
 	}
 	started := d.mono()
 	var row commissionRow
-	err := d.read.QueryRowContext(ctx, agentCommissionSQL, agentID).Scan(
-		&row.description, &row.text, &row.subagentType, &row.requestedName, &row.requestedModel,
-		&row.isolation, &row.forkedFromCaller)
+	err := d.read.queryRow(ctx, []any{&row.description, &row.text, &row.subagentType, &row.requestedName, &row.requestedModel,
+		&row.isolation, &row.forkedFromCaller}, agentCommissionSQL, agentID)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		d.observeQuery(StatementAgentCommission, "agent", base, started, 0)

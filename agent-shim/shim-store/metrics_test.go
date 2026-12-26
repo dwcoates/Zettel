@@ -16,7 +16,9 @@ import (
 	"time"
 
 	"zettel/logging/metrics"
+	"zettel/logging/repeats/repeatstest"
 	"zettel/shim-store/internal/db"
+	"zettel/shim-store/internal/logging"
 	"zettel/shim-store/internal/metricstest"
 	"zettel/shim-store/internal/server"
 	"zettel/shim-store/internal/testclose"
@@ -289,6 +291,30 @@ func TestAPeerMessageCountThatAnswersAgainIsServedAndRecorded(t *testing.T) {
 	}
 }
 
+func TestAPeerMessageCountDuringASwapOfTheFileIsNoFailure(t *testing.T) {
+	// Arrange: a failure, a swap, and the same failure again.
+	log, durable := storePprofLogger()
+	fail := endsAnswer{err: errors.New("disk I/O error")}
+	swap := endsAnswer{err: fmt.Errorf("counting: %w: %w", db.ErrReadsStopped, context.DeadlineExceeded)}
+	c := newPeerMessages(&fakeEnds{answers: []endsAnswer{fail, swap, fail}}, log, peerMessagesTimeout)
+	gatherPeerMessages(t, c)
+
+	// Act
+	got := gatherPeerMessages(t, c)
+	gatherPeerMessages(t, c)
+
+	// Assert
+	if len(got) != 0 {
+		t.Fatalf("series = %v, want none during the swap", got)
+	}
+	if said := peerMessageRecords(t, durable, "info"); len(said) != 1 || !strings.Contains(said[0].Message, "the database file is being replaced") {
+		t.Fatalf("info records = %+v, want the swap's one", said)
+	}
+	if failures := peerMessageRecords(t, durable, "error"); len(failures) != 1 {
+		t.Fatalf("error records = %+v, want the one failure recorded once", failures)
+	}
+}
+
 func TestRegisterPeerMessages(t *testing.T) {
 	ends := &fakeEnds{answers: []endsAnswer{{ends: map[string]int64{"sender": 4, "recipient": 0}}}}
 	t.Run("the off surface serves nothing", func(t *testing.T) {
@@ -404,6 +430,8 @@ func TestTheDatabasesPagesAreServedByStateWhileTheyCanBeRead(t *testing.T) {
 	const failed, recovered = "reading the database's page counts failed", "the database's page counts answer again"
 	served := &pagesAnswer{counts: db.PageCounts{Free: 3, Used: 40}}
 	broken := &pagesAnswer{err: errors.New("disk I/O error")}
+	swapped := &pagesAnswer{err: fmt.Errorf("reading: %w: %w", db.ErrReadsStopped, context.DeadlineExceeded)}
+	const replaced = "one scrape goes without " + dbPagesName + ", because the database file is being replaced"
 	pages := map[string]float64{"free": 3, "used": 40}
 	none := map[string]float64{}
 	tests := []struct {
@@ -418,6 +446,10 @@ func TestTheDatabasesPagesAreServedByStateWhileTheyCanBeRead(t *testing.T) {
 		{name: "read", timeout: dbPagesTimeout, answers: []*pagesAnswer{served}, want: []map[string]float64{pages}},
 		{name: "a storage failure omits the series", timeout: dbPagesTimeout, answers: []*pagesAnswer{broken}, want: []map[string]float64{none}, records: []string{"error " + failed}},
 		{name: "a read past its bound", timeout: time.Millisecond, answers: []*pagesAnswer{nil}, want: []map[string]float64{none}, records: []string{"error " + failed}},
+		{name: "a swap of the file is no failure and ends none", timeout: dbPagesTimeout, answers: []*pagesAnswer{swapped, broken, swapped, broken},
+			want: []map[string]float64{none, none, none, none}, records: []string{"info " + replaced, "error " + failed, "info " + replaced}},
+		{name: "a swap that outlasts a scrape is a failure", timeout: dbPagesTimeout, answers: []*pagesAnswer{swapped, swapped, swapped},
+			want: []map[string]float64{none, none, none}, records: []string{"info " + replaced, "error " + failed}},
 		{name: "one record per cause", timeout: dbPagesTimeout, answers: []*pagesAnswer{broken, broken}, want: []map[string]float64{none, none}, records: []string{"error " + failed}},
 		{name: "a recovery is recorded, and the next failure again", timeout: dbPagesTimeout, answers: []*pagesAnswer{broken, served, broken},
 			want: []map[string]float64{none, pages, none}, records: []string{"error " + failed, "info " + recovered, "error " + failed}},
@@ -425,7 +457,8 @@ func TestTheDatabasesPagesAreServedByStateWhileTheyCanBeRead(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			log, durable := storePprofLogger()
+			durable := &repeatstest.Capture{} // a record said again is a line of its own
+			log := logging.New(durable, io.Discard, true)
 			c := newDBPages(&fakePages{answers: tt.answers}, log, tt.timeout)
 
 			// Act
@@ -438,7 +471,7 @@ func TestTheDatabasesPagesAreServedByStateWhileTheyCanBeRead(t *testing.T) {
 			if !reflect.DeepEqual(got, tt.want) {
 				t.Fatalf("served = %v, want %v", got, tt.want)
 			}
-			records := decodeStoreRecords(t, durable)
+			records := decodeStoreRecords(t, bytes.NewBufferString(strings.Join(durable.Lines(), "")))
 			if len(records) != len(tt.records) {
 				t.Fatalf("records = %+v, want %v", records, tt.records)
 			}

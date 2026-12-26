@@ -215,7 +215,7 @@ func (d *DB) PageCounts(ctx context.Context) (PageCounts, error) {
 	base := logging.Fields{Operation: "store.db.page-counts"}
 	started := d.mono()
 	var counts PageCounts
-	if err := d.read.QueryRowContext(ctx, pageCountsSQL).Scan(&counts.Free, &counts.Used); err != nil {
+	if err := d.read.queryRow(ctx, []any{&counts.Free, &counts.Used}, pageCountsSQL); err != nil {
 		return PageCounts{}, storagef(err, "reading the database's page counts")
 	}
 	d.observeQuery(StatementPageCounts, "", base, started, 1)
