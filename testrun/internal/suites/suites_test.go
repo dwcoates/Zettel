@@ -1926,7 +1926,7 @@ func TestVitestSuiteWithItsOwnConfig(t *testing.T) {
 			}
 			chunk := u.Splits[0].Chunk("webapp-rules#00", []string{"rules/a.rules.test.ts"})
 			argv := strings.Join(chunk.Argv, " ")
-			if !strings.HasPrefix(argv, "node node_modules/vitest/vitest.mjs run --config vitest.rules.config.ts --maxWorkers=1 ") || strings.Contains(argv, "--coverage") {
+			if !strings.HasPrefix(argv, "node "+filepath.Join(l.Repo, "testrun/vitest/named-files.mjs")+" run --config vitest.rules.config.ts --maxWorkers=1 ") || strings.Contains(argv, "--coverage") {
 				t.Fatalf("the chunk runs %q, want its own config, one worker, and no coverage", argv)
 			}
 			for _, e := range chunk.Env {
@@ -1982,7 +1982,9 @@ func TestVitestOrdinarySuiteRunsUnderNoConfigFlag(t *testing.T) {
 }
 
 // EVERY VITEST UNIT STARTS VITEST ITSELF: through npx each start boots npm
-// first, a fifth of a CPU-second a process (vitestArgv).
+// first, a fifth of a CPU-second a process (vitestArgv). One that runs test
+// files hands vitest their list, which it would else make by listing the package
+// (vitestRunArgv); the coverage merge runs none.
 func TestEveryVitestUnitStartsVitestItself(t *testing.T) {
 	// Arrange
 	dir := t.TempDir()
@@ -2013,8 +2015,10 @@ func TestEveryVitestUnitStartsVitestItself(t *testing.T) {
 	if len(units) != 3 {
 		t.Fatalf("planned %d vitest units, want the unit chunk, the integration chunk and the coverage merge", len(units))
 	}
-	for _, u := range units {
-		if want := []string{"node", "node_modules/vitest/vitest.mjs", "run"}; !slices.Equal(u.Argv[:3], want) {
+	named, own := filepath.Join(dir, "testrun/vitest/named-files.mjs"), "node_modules/vitest/vitest.mjs"
+	for i, entry := range []string{named, named, own} {
+		u := units[i]
+		if want := []string{"node", entry, "run"}; !slices.Equal(u.Argv[:3], want) {
 			t.Errorf("%s starts with %q, want %q", u.ID, u.Argv[:3], want)
 		}
 	}

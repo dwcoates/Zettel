@@ -8,6 +8,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"syscall"
@@ -28,7 +29,9 @@ import (
 // nothing; a file it misses that a test does read is refused by the unit's
 // profile, so the miss fails loudly instead of letting a stale pass through. In
 // a batch the profile holds every member's files, so there it is refused only
-// when no batch-mate reads the file either (batchreads.go).
+// when no batch-mate reads the file either (batchreads.go), and a module being
+// loaded is not seen at all. So a vitest file's graph may hold no call that loads
+// a module the scan cannot name (refuseComputedImports).
 // Bare specifiers are packages in node_modules, which the suite declares
 // Generated.
 type ImportGraph struct {
@@ -49,8 +52,11 @@ type fileScan struct {
 	// imports are its resolved local specifiers.
 	imports []string
 	// trees are the directories it names through `new URL(...,
-	// import.meta.url)` (ReadTrees).
+	// import.meta.url)`, and the ones its import.meta.glob calls walk
+	// (ReadTrees).
 	trees []string
+	// computed are its calls that load what the scan cannot name, as written.
+	computed []string
 }
 
 // pathStat is what a path of the checkout is: whether it exists, and its mode
@@ -65,15 +71,12 @@ func NewImportGraph(repo string) *ImportGraph {
 	return &ImportGraph{repo: repo, scans: newMemo[string, fileScan](), stats: newMemo[string, pathStat](), there: newMemo[string, bool]()}
 }
 
-// specifierPatterns find the module specifiers a file names.
-var specifierPatterns = []*regexp.Regexp{
-	regexp.MustCompile(`\bfrom\s*["']([^"'\n]+)["']`),
-	regexp.MustCompile(`\bimport\s*["']([^"'\n]+)["']`),
-	regexp.MustCompile(`\bimport\s*\(\s*["']([^"'\n]+)["']\s*\)`),
-	regexp.MustCompile(`\brequire\s*\(\s*["']([^"'\n]+)["']\s*\)`),
-	regexp.MustCompile(`\bvi\.(?:mock|doMock|importActual)\s*\(\s*["']([^"'\n]+)["']`),
-	urlSpecifierPattern,
-}
+// specifierPatterns find the module specifiers a file names outside a call that
+// loads them (moduleCalls).
+var specifierPatterns = []*regexp.Regexp{staticImportPattern, urlSpecifierPattern}
+
+// staticImportPattern finds the specifier of an import or re-export statement.
+var staticImportPattern = regexp.MustCompile(`\b(?:from|import)\s*["']([^"'\n]+)["']`)
 
 // urlSpecifierPattern finds the specifier of a `new URL(..., import.meta.url)`:
 // a file the module reads itself, or a directory it walks (ReadTrees).
@@ -93,6 +96,13 @@ func Specifiers(src []byte) []string {
 	for _, re := range specifierPatterns {
 		for _, m := range re.FindAllSubmatchIndex(src, -1) {
 			hits = append(hits, hit{m[2], string(src[m[2]:m[3]])})
+		}
+	}
+	for _, c := range moduleCalls(src) {
+		if c.quoted && !c.glob {
+			for _, name := range c.names {
+				hits = append(hits, hit{c.at, name})
+			}
 		}
 	}
 	sort.Slice(hits, func(i, j int) bool { return hits[i].at < hits[j].at })
@@ -156,6 +166,9 @@ func (g *ImportGraph) Closure(entries []string) ([]string, error) {
 // and one that names nothing adds nothing, as a specifier that cannot be
 // resolved does.
 //
+// A DIRECTORY import.meta.glob WALKS IS ONE TOO: vite lists it to find the
+// matches, so a file added there may be a new import.
+//
 // THE CHECKOUT'S ROOT IS NEVER A TREE. A file naming it (the shim's
 // src/metaprompt.ts, `new URL("../../../..", import.meta.url)`) joins paths
 // onto it and walks nothing: taken as a tree, it made all 16,168 files of the
@@ -186,7 +199,7 @@ func (g *ImportGraph) urlTrees(f string, src []byte) ([]string, error) {
 	var out []string
 	for _, m := range urlSpecifierPattern.FindAllSubmatch(src, -1) {
 		spec := string(m[1])
-		if !strings.HasPrefix(spec, "./") && !strings.HasPrefix(spec, "../") {
+		if !isRelative(spec) {
 			continue
 		}
 		if i := strings.IndexAny(spec, "?#"); i >= 0 {
@@ -208,6 +221,30 @@ func (g *ImportGraph) urlTrees(f string, src []byte) ([]string, error) {
 		}
 	}
 	return out, nil
+}
+
+// refuseComputedImports refuses a call in any of files that loads what the scan
+// cannot name, a computed path above all, but for those ALLOWED: by file and by
+// the call as written, each with why (roster.ComputedImports). The graph does not
+// follow one, and the profile a batch's files share refuses what it loads only
+// when no batch-mate loads it: the file would pass, and be reused after what it
+// loaded had changed. Of generated code it would go unkeyed by name too.
+func (g *ImportGraph) refuseComputedImports(files []string, allowed map[string]map[string]string) error {
+	for _, f := range files {
+		if !scannedExts[path.Ext(f)] {
+			continue
+		}
+		scan, err := g.scan(f)
+		if err != nil {
+			return err
+		}
+		for _, call := range scan.computed {
+			if allowed[f][call] == "" {
+				return fmt.Errorf("%s imports by a computed path (%s), which no reuse key can follow: import a quoted path, or name the call in roster.ComputedImports with why it can load no file of the checkout its graph does not hold", f, call)
+			}
+		}
+	}
+	return nil
 }
 
 // imports is f's resolved local specifiers (none for a file that is not
@@ -234,58 +271,104 @@ func (g *ImportGraph) scan(f string) (fileScan, error) {
 		if err != nil {
 			return fileScan{}, err
 		}
+		globbed, walked, err := g.globs(f, src)
+		if err != nil {
+			return fileScan{}, err
+		}
 		trees, err := g.urlTrees(f, src)
 		if err != nil {
 			return fileScan{}, err
 		}
-		return fileScan{imports: imports, trees: trees}, nil
+		return fileScan{imports: append(imports, globbed...), trees: append(trees, walked...), computed: computedImports(src)}, nil
 	})
 }
 
-// importsOf is every file src (the file f) names by a local specifier or an
-// import.meta.glob.
+// computedImports is every import in src of what the scan cannot name: a module by
+// a computed path or by one from a root (isRooted), and a glob that is not
+// relative, which vite resolves from its own root and aliases.
+func computedImports(src []byte) []string {
+	var out []string
+	for _, c := range moduleCalls(src) {
+		if !c.quoted || slices.ContainsFunc(c.names, func(name string) bool {
+			if c.glob {
+				return !strings.HasPrefix(name, "!") && !isRelative(name)
+			}
+			return isRooted(name)
+		}) {
+			out = append(out, c.text)
+		}
+	}
+	for _, m := range staticImportPattern.FindAllSubmatchIndex(src, -1) {
+		if isRooted(string(src[m[2]:m[3]])) && !isProse(src, m[0]) {
+			out = append(out, string(src[m[0]:m[1]]))
+		}
+	}
+	return out
+}
+
+// isRooted says that a specifier names a path from a root: the disk's, or the one
+// vite serves from.
+func isRooted(name string) bool {
+	return strings.HasPrefix(name, "/") || strings.HasPrefix(name, "file:")
+}
+
+// isRelative says that a specifier or a glob names a path from its own file.
+func isRelative(name string) bool {
+	return name == "." || name == ".." || strings.HasPrefix(name, "./") || strings.HasPrefix(name, "../")
+}
+
+// importsOf is every file src (the file f) names by a local specifier.
 func (g *ImportGraph) importsOf(f string, src []byte) ([]string, error) {
 	var out []string
 	for _, spec := range Specifiers(src) {
-		r, ok, err := g.resolve(path.Dir(f), spec)
+		named, err := g.resolve(path.Dir(f), spec)
 		if err != nil {
 			return nil, fmt.Errorf("reuse: %s imports %q: %w", f, spec, err)
 		}
-		if ok {
-			out = append(out, r)
-		}
-	}
-	globbed, err := g.globs(f, src)
-	if err != nil {
-		return nil, err
-	}
-	return append(out, globbed...), nil
-}
-
-// globCallPattern finds an import.meta.glob call's pattern argument: one
-// string, or a list of them.
-var globCallPattern = regexp.MustCompile(`\bimport\.meta\.glob(?:Eager)?\s*\(\s*(\[[^\]]*\]|["'][^"'\n]+["'])`)
-
-// globs is every file the import.meta.glob calls in src (the file f) match:
-// vite expands each into an import of every match. A negated pattern ("!")
-// is skipped, which only places more; a pattern that is not relative names
-// no file of the package.
-func (g *ImportGraph) globs(f string, src []byte) ([]string, error) {
-	var out []string
-	for _, call := range globCallPattern.FindAllSubmatch(src, -1) {
-		for _, lit := range stringLiteral.FindAllSubmatch(call[1], -1) {
-			pattern := string(lit[1])
-			if !strings.HasPrefix(pattern, "./") && !strings.HasPrefix(pattern, "../") {
-				continue
-			}
-			matches, err := g.expandGlob(path.Join(path.Dir(f), pattern))
-			if err != nil {
-				return nil, fmt.Errorf("reuse: %s globs %q: %w", f, pattern, err)
-			}
-			out = append(out, matches...)
-		}
+		out = append(out, named...)
 	}
 	return out, nil
+}
+
+// globs is every file the import.meta.glob calls in src (the file f) match, and
+// every directory they walk: vite expands each into an import of every match. A
+// negated pattern ("!") is skipped, which only places more, and so is one that is
+// not relative (computedImports).
+func (g *ImportGraph) globs(f string, src []byte) (matched, walked []string, err error) {
+	for _, call := range moduleCalls(src) {
+		for _, pattern := range call.names {
+			if !call.glob || !isRelative(pattern) {
+				continue
+			}
+			glob := path.Join(path.Dir(f), pattern)
+			matches, err := g.expandGlob(glob)
+			if err != nil {
+				return nil, nil, fmt.Errorf("reuse: %s globs %q: %w", f, pattern, err)
+			}
+			matched = append(matched, matches...)
+			base := globBase(glob)
+			there, err := g.isDir(base)
+			if err != nil {
+				return nil, nil, err
+			}
+			if there {
+				walked = append(walked, base)
+			}
+		}
+	}
+	return matched, walked, nil
+}
+
+// globBase is the directory a walk for the repository-relative glob starts in:
+// the one its names before the first wildcard reach, less a last name that is
+// a file's.
+func globBase(glob string) string {
+	segments := strings.Split(glob, "/")
+	fixed := 0
+	for fixed < len(segments)-1 && !strings.ContainsAny(segments[fixed], "*?[{") {
+		fixed++
+	}
+	return path.Join(segments[:fixed]...)
 }
 
 // expandGlob is every file of the checkout the repository-relative glob
@@ -294,25 +377,19 @@ func (g *ImportGraph) expandGlob(glob string) ([]string, error) {
 	if glob == ".." || strings.HasPrefix(glob, "../") {
 		return nil, fmt.Errorf("it reaches outside the checkout")
 	}
-	segments := strings.Split(glob, "/")
-	fixed := 0
-	for fixed < len(segments) && !strings.ContainsAny(segments[fixed], "*?[{") {
-		fixed++
-	}
-	if fixed == len(segments) {
+	if !strings.ContainsAny(glob, "*?[{") {
 		ok, err := g.isFile(glob)
 		if err != nil || !ok {
 			return nil, err
 		}
 		return []string{glob}, nil
 	}
-	base := path.Join(segments[:fixed]...)
 	re, err := globRegexp(glob)
 	if err != nil {
 		return nil, err
 	}
 	var out []string
-	root := g.abs(base)
+	root := g.abs(globBase(glob))
 	err = filepath.WalkDir(root, func(abs string, e fs.DirEntry, err error) error {
 		if errors.Is(err, fs.ErrNotExist) && abs == root {
 			return filepath.SkipAll
@@ -365,19 +442,26 @@ func globRegexp(glob string) (*regexp.Regexp, error) {
 	return regexp.Compile(b.String())
 }
 
-// resolve answers the file a relative specifier from directory dir names,
-// and whether it names one. A bare specifier names a package, never a file
-// of the checkout.
-func (g *ImportGraph) resolve(dir, spec string) (string, bool, error) {
-	if !strings.HasPrefix(spec, "./") && !strings.HasPrefix(spec, "../") {
-		return "", false, nil
+// resolverExts are the extensions vite tries for a specifier that names none.
+var resolverExts = []string{".mjs", ".js", ".mts", ".ts", ".jsx", ".tsx", ".json"}
+
+// resolve answers every file a relative specifier from directory dir could
+// name. A bare specifier names a package, never a file of the checkout.
+//
+// EVERY FILE THERE, NOT THE ONE TAKEN. Which of two a specifier names is the
+// tool's own order, and vite, esbuild and the compiler differ. A unit holds no
+// listing of the directory, so a file that comes to stand before the one taken
+// moves the key by being here.
+func (g *ImportGraph) resolve(dir, spec string) ([]string, error) {
+	if !isRelative(spec) {
+		return nil, nil
 	}
 	if i := strings.IndexAny(spec, "?#"); i >= 0 {
 		spec = spec[:i]
 	}
 	base := path.Join(dir, spec)
 	if base == ".." || strings.HasPrefix(base, "../") {
-		return "", false, fmt.Errorf("it resolves outside the checkout")
+		return nil, fmt.Errorf("it resolves outside the checkout")
 	}
 	var candidates []string
 	ext := path.Ext(base)
@@ -391,23 +475,21 @@ func (g *ImportGraph) resolve(dir, spec string) (string, bool, error) {
 		}
 	default:
 		candidates = append(candidates, base)
-		for _, e := range []string{".ts", ".tsx", ".mts", ".js", ".mjs", ".json"} {
-			candidates = append(candidates, base+e)
-		}
-		for _, e := range []string{".ts", ".tsx", ".js"} {
-			candidates = append(candidates, base+"/index"+e)
+		for _, e := range resolverExts {
+			candidates = append(candidates, base+e, base+"/index"+e)
 		}
 	}
+	var named []string
 	for _, c := range candidates {
 		ok, err := g.isFile(c)
 		if err != nil {
-			return "", false, err
+			return nil, err
 		}
 		if ok {
-			return c, true, nil
+			named = append(named, c)
 		}
 	}
-	return "", false, nil
+	return named, nil
 }
 
 // declarationTwins are the type declarations the TypeScript compiler reads

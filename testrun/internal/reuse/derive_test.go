@@ -652,13 +652,8 @@ func TestDeriveVitestKeysEachFileOnItsOwnImportGraph(t *testing.T) {
 	if a.Contains("web/src/b.ts") || a.Contains("web/test/b.test.ts") {
 		t.Error("a.test.ts's set places another file's graph")
 	}
-	for _, d := range []string{"web", "web/src", "web/test", "web/test/integration"} {
-		if !slices.Contains(a.Dirs(), d) {
-			t.Errorf("a.test.ts's set does not list %s, which vitest's discovery walks", d)
-		}
-	}
-	if slices.Contains(a.Dirs(), "web/node_modules") {
-		t.Error("a.test.ts's set lists the generated node_modules")
+	if !slices.Equal(a.Dirs(), []string{"web"}) {
+		t.Errorf("a.test.ts's set lists %q, want its package's own directory alone: any file added to another would run it again", a.Dirs())
 	}
 	i := byName["test/integration/i.test.ts"].Set
 	for _, p := range []string{"vitest.integration.config.ts", "vitest.config.ts", "test/setup.ts", "test/integration/fixture.json"} {
@@ -1114,6 +1109,84 @@ func TestCheckDeclaredUnitsTakesAFileInsideABatchForAUnitOfTheSuite(t *testing.T
 			// Assert
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("checkDeclaredUnits = %v, want an error %v", err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestDeriveVitestRefusesAComputedImport(t *testing.T) {
+	// Arrange
+	f := newFixture(t)
+	s := webFixture(t, f)
+	write(t, f.d.Repo, "web/src/a.ts", "export const a = await import(file);")
+
+	// Act
+	_, err := derive(f.d, s, webUnits(), true)
+
+	// Assert
+	if err == nil || !strings.Contains(err.Error(), "web/src/a.ts imports by a computed path (import(file))") {
+		t.Fatalf("err = %v, want the import a test file's graph holds refused", err)
+	}
+}
+
+// The compiler, knip and eslint find an import by listing its directory, and
+// take one they may not list for an empty one.
+func TestACheckListsTheDirectoriesOutsideThePackageItsFilesImportFrom(t *testing.T) {
+	// Arrange
+	f := newFixture(t)
+	s := webFixture(t, f)
+	write(t, f.d.Repo, "shared/kit.ts", "export const kit = 1")
+	write(t, f.d.Repo, "web/src/a.ts", `export { kit as a } from "../../shared/kit";`)
+
+	// Act
+	su, err := derive(f.d, s, webUnits(), true)
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, check := range []string{"typecheck", "knip", "lint"} {
+		if dirs := unitsByName(su)[check].Set.Dirs(); !slices.Contains(dirs, "shared") {
+			t.Errorf("the %s lists %q, want shared among them", check, dirs)
+		}
+	}
+}
+
+func TestAFileAddedToAVitestPackagesDirectoriesMovesNoKeyButAnImporters(t *testing.T) {
+	tests := []struct {
+		name, added string
+		moves       bool
+	}{
+		{name: "a test file beside it", added: "web/test/new.test.ts"},
+		{name: "a source beside the one it imports", added: "web/src/new.ts"},
+		{name: "a file of a new directory", added: "web/src/new/index.ts"},
+		// Node reads the directory it starts in, the package's own.
+		{name: "a file of the package's own directory", added: "web/new.config.ts", moves: true},
+		// The test imports "../src/a.js", which a.ts answers.
+		{name: "a file its import finds first", added: "web/src/a.js", moves: true},
+		{name: "its first snapshots", added: "web/test/__snapshots__/a.test.ts.snap", moves: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			f := newFixture(t)
+			s := webFixture(t, f)
+			key := func() string {
+				su, err := derive(f.d, s, webUnits(), true)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return mustKey(t, f.d.Repo, unitsByName(su)["test/a.test.ts"].Set, Facts{Suite: "web"}).Digest
+			}
+			before := key()
+			write(t, f.d.Repo, tt.added, "export const added = 1")
+
+			// Act
+			after := key()
+
+			// Assert
+			if moved := before != after; moved != tt.moves {
+				t.Fatalf("adding %s moved the key = %v, want %v", tt.added, moved, tt.moves)
 			}
 		})
 	}

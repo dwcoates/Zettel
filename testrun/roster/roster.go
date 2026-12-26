@@ -697,11 +697,10 @@ var Suites = []Suite{
 		Reuse: &Reuse{Inputs: []string{
 			"webapp/src/", "webapp/test/", "webapp/rules/", "webapp/index.html", "webapp/app-layers.ts",
 			// The vocabulary and the glyph pictures the rules and the tests they
-			// scan read as data, and the scripts the lint's npm hook runs. The
+			// scan read as data. The
 			// vocabulary stays whole here: the lint takes an import it may not
 			// read for one of type any, and says nothing.
 			"proto/vocab/", "images/",
-			"bin/ensure-deps.sh", "bin/lib-node-store.sh", "bin/lib-home.sh", "bin/lib-bounded.sh", "bin/background.sh", "bin/require-background.mjs",
 			// The lint (webapp-rules:lint, webapp/bin/lint.mjs) covers the whole
 			// package under its flat config and typed program: the config,
 			// the tsconfig, the package files, the root-level scripts and
@@ -712,7 +711,13 @@ var Suites = []Suite{
 			"webapp/vitest.config.ts", "webapp/vitest.integration.config.ts", "webapp/vitest.rules.config.ts",
 			"webapp/vitest.webapp-layer.config.ts", "webapp/vitest.webkit.config.ts",
 			"proto/gen/ts/", "proto/ts/", "agent-shim/logging/ts/",
-		}, Generated: []string{"webapp/node_modules/", "webapp/.vite-cache/", "webapp/dist/", "webapp/.lint-cache/"}}},
+		}, Generated: []string{"webapp/node_modules/", "webapp/.vite-cache/", "webapp/dist/", "webapp/.lint-cache/"},
+			// The scripts the lint's npm hook runs. A declared file's directory is
+			// listed, so declared for every file they reran them all for any
+			// script added to bin/.
+			Units: map[string][]string{"lint": {
+				"bin/ensure-deps.sh", "bin/lib-node-store.sh", "bin/lib-home.sh", "bin/lib-bounded.sh", "bin/background.sh", "bin/require-background.mjs",
+			}}}},
 	// THE WEBAPP'S REAL-WEBKIT TESTS: what jsdom cannot lay out, run in the
 	// Playwright WebKit build the webapp's pinned playwright-core launches (the
 	// playwright-webkit requirement). A file names the page module it bundles,
@@ -725,7 +730,7 @@ var Suites = []Suite{
 	// share, and reuse is per file whatever the batch.
 	{Name: "webapp-webkit", Kind: Vitest, Path: "webapp", VitestConfig: "vitest.webkit.config.ts", VitestDir: "test/webkit/",
 		Batch: &Batching{Max: 200, Min: 200},
-		Reuse: &Reuse{Inputs: []string{"bin/vite-server.mjs"}, Generated: []string{"webapp/node_modules/", "webapp/.vite-cache/", "webapp/dist/"}}},
+		Reuse: &Reuse{Generated: []string{"webapp/node_modules/", "webapp/.vite-cache/", "webapp/dist/"}}},
 	// The shim's integration files spawn its bundle, its lock helper and its
 	// vendor holder (dist/main.js, dist/shim-lock, dist/vendor-holder):
 	// `build:integration` builds all three, as
@@ -750,8 +755,6 @@ var Suites = []Suite{
 			// imports, or names by a URL, the vocabulary's files among them, is
 			// each file's import graph.
 			"agent-shim/shim-lock/", "agent-shim/vendor-holder/", "agent-shim/logging/go/", "testdata/",
-			// The capture script's tests run the fake git, which builds its model.
-			"bin/fake-git.sh", "bin/fake-git.go",
 		}, metapromptFiles...), Generated: []string{"agent-shim/claude/shim/node_modules/", "agent-shim/claude/shim/.vite-cache/", "agent-shim/claude/shim/dist/", "agent-shim/claude/shim/.typecheck-cache/"},
 			// knip takes package.json's "main", dist/main.js, back to its source
 			// by the tsconfig's outDir and rootDir. The rootDir is the checkout,
@@ -921,6 +924,43 @@ const (
 	perfMeasurement = "its verdict is a latency measurement of this run, not a function of its inputs"
 )
 
+// ComputedImports are the calls a vitest file's import graph may hold though they
+// load what no scan can name: by file, and by the call as written with each run of
+// white space one space, with why that is no file of the checkout the graph
+// misses. reuse.ImportGraph refuses any other.
+var ComputedImports = map[string]map[string]string{
+	"webapp/src/feed/cards/chess-widget-loader.ts": {
+		"import(/* @vite-ignore */ url)": "it loads the chess widget from a URL the daemon serves",
+	},
+	"webapp/test/main-boot-logger.test.ts": {
+		"import(/* @vite-ignore */ fileURLToPath(new URL(specifier, import.meta.url)))": "it loads what src/main.ts imports, which the file imports too",
+	},
+	"webapp/rules/source-reads.ts": {
+		"import.meta.glob(${balanced(text, (glob.index ?? 0) + glob[0].length - 1)})": "it is the text of a report on such a call, not a call",
+	},
+	"agent-shim/claude/shim/test/build-identity.test.ts": {
+		"import( `${require.resolve(\"@anthropic-ai/claude-agent-sdk\").replace(/[^/]+$/, \"\")}package.json`, { with: { type: \"json\" } } )": "it loads an installed package's manifest",
+		"real(id)": "it hands on what the module under test asks for, which only resolves a package",
+	},
+	"agent-shim/claude/shim/test/build-options.test.ts": {
+		"import(outfile)": "it loads a bundle it wrote to a temporary directory",
+	},
+	"agent-shim/claude/shim/test/worker-hygiene.test.ts": {
+		"import(otherGraph)": "it loads again a module it imports by name",
+	},
+	"agent-shim/claude/shim/test/integration-support/hosted-shim.ts": {
+		"nodeRequire(path.join(HOSTED, \"shared.cjs\"))": "it loads what the integration build compiled, whose entries every integration file is keyed on",
+		"nodeRequire(id)": "it loads node's built-in modules alone",
+	},
+	// The shim's tests of the redundancy measurement's own scripts import these.
+	"testrun/internal/redundancy/vitestmeasure/js/room.mjs": {
+		"require(`node:${name}`)": "it loads node's built-in modules",
+	},
+	"testrun/internal/redundancy/vitestmeasure/js/packages.mjs": {
+		"createRequire(from)(specifier)": "it asks again for a module that was required, and loads none",
+	},
+}
+
 // webappUnitInputs is what each webapp test file reads beyond its import
 // graph, found by running every file confined to its graph (2026-11-11) and
 // declaring each read it was refused. The scans over the webapp's sources and
@@ -965,8 +1005,9 @@ var shimUnitInputs = func() map[string][]string {
 	out := map[string][]string{
 		// The directories its tsconfig includes beside the package. tsc takes
 		// one it may not list for an empty one.
-		"typecheck":                                    {"proto/gen/ts/", "agent-shim/logging/ts/"},
-		"scripts/capture/capture.test.mjs":             {shim + "scripts/capture/prompts.json", shim + "scripts/capture/mcp-echo.mjs"},
+		"typecheck": {"proto/gen/ts/", "agent-shim/logging/ts/"},
+		// Its fake git builds its model.
+		"scripts/capture/capture.test.mjs":             {shim + "scripts/capture/prompts.json", shim + "scripts/capture/mcp-echo.mjs", "bin/fake-git.sh", "bin/fake-git.go"},
 		"test/build-options.test.ts":                   {shim + "build.mjs", shim + "test/fakes/build-store-server.mjs"},
 		"test/convert/place.test.ts":                   {src + "convert/"},
 		"test/integration-support/detach-gate.test.ts": {shim + "test/integration/"},

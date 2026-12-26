@@ -31,6 +31,18 @@ func vitestArgv(args ...string) []string {
 	return append([]string{"node", vitestEntry}, args...)
 }
 
+// namedFilesEntry starts a package's vitest on exactly the files it is named,
+// relative to the checkout.
+const namedFilesEntry = "testrun/vitest/named-files.mjs"
+
+// vitestRunArgv is the command line of a unit's `vitest run` with ARGS, which
+// end with its test files. Vitest itself would list every directory of the
+// package to find them, and so make each a part of every file's reuse key
+// (testrun/vitest/named-files.mjs). A unit's profile refuses such a listing.
+func vitestRunArgv(repo string, args ...string) []string {
+	return append([]string{"node", filepath.Join(repo, filepath.FromSlash(namedFilesEntry)), "run"}, args...)
+}
+
 // VitestFilesUnder lists a package's test files under CONFIG ("" is its
 // default config), as paths relative to the package, after making its npm
 // deps satisfy the lockfile through the one sanctioned path
@@ -185,8 +197,8 @@ func vitestIntegrationSplits(l Layout, s roster.Suite, dir string, batches []Fil
 		names := FlatNames(items, byItem)
 		tag := unitTag(id)
 		itemsOut := filepath.Join(work, "items", tag+".json")
-		argv := vitestArgv(
-			"run", "--config", s.IntegrationConfig,
+		argv := vitestRunArgv(l.Repo,
+			"--config", s.IntegrationConfig,
 			"--maxWorkers=1",
 			"--reporter=default", "--reporter="+reporter,
 		)
@@ -250,7 +262,7 @@ func vitestUnitsForBatches(l Layout, s roster.Suite, dir string, batches []FileB
 		names := FlatNames(items, byItem)
 		tag := unitTag(id)
 		itemsOut := filepath.Join(work, "items", tag+".json")
-		argv := vitestArgv("run")
+		argv := vitestRunArgv(l.Repo)
 		if s.VitestConfig != "" {
 			argv = append(argv, "--config", s.VitestConfig)
 		}
