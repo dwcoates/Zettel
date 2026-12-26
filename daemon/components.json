@@ -421,8 +421,17 @@
       "internal/turnpath",
       "internal/turnpath/turnpathtest"
     ],
+    "internal/resolve/footer": [
+      "cmd/zettel",
+      "internal/turnpath",
+      "internal/turnpath/turnpathtest"
+    ],
     "internal/resolve/sidebar": [
       "cmd/zettel",
+      "internal/turnpath",
+      "internal/turnpath/turnpathtest"
+    ],
+    "internal/resolve/topbar": [
       "internal/turnpath",
       "internal/turnpath/turnpathtest"
     ],
@@ -451,6 +460,12 @@
     "internal/resolve/feed": [
       "internal/promptqueue",
       "internal/scenariogolden"
+    ],
+    "internal/resolve/footer": [
+      "internal/resolve/sidebar"
+    ],
+    "internal/resolve/topbar": [
+      "internal/resolve/footer"
     ],
     "internal/turnpath/turnpathtest": [
       "internal/turnpath"

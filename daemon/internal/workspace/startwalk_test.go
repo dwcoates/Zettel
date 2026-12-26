@@ -17,7 +17,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/pullrefs"
-	"zettel/daemon/internal/resolve/topbar"
 	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/startsteps"
 	"zettel/daemon/internal/state"
@@ -41,7 +40,7 @@ type drawnViews struct {
 // drawnTopbar is a topbar.Resolver holding what a walk installs, whose every
 // other method nil-panics.
 type drawnTopbar struct {
-	topbar.Resolver
+	Topbar
 	views drawnViews
 	// binds counts each workspace's directory binds.
 	binds map[ids.WorkspaceID]int

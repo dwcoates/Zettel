@@ -51,8 +51,6 @@ import (
 	"zettel/daemon/internal/prompts"
 	"zettel/daemon/internal/pullrefs"
 	"zettel/daemon/internal/readyworktrees"
-	"zettel/daemon/internal/resolve/footer"
-	"zettel/daemon/internal/resolve/topbar"
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/scriptrunner"
 	"zettel/daemon/internal/sessionwatcher"
@@ -3822,7 +3820,7 @@ func (f *fakeFeed) UpsertSynthesized(_ ids.WorkspaceID, _ feedid.Feed, row *fron
 
 // fakeFooter is a footer.Resolver.
 type fakeFooter struct {
-	footer.Resolver
+	Footer
 
 	// startCompacts is every SetStartCompacts call, in order, and
 	// onStartCompacts, when set, runs inside each.
@@ -5674,7 +5672,7 @@ type restatedProductionChecks struct {
 }
 
 type stubTopbar struct {
-	topbar.Resolver
+	Topbar
 	// disabledMarks records every disabled mark the verbs stated, in order;
 	// nil watches none.
 	disabledMarks *[]bool

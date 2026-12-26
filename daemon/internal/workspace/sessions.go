@@ -42,9 +42,7 @@ import (
 	"zettel/daemon/internal/keyedmutex"
 	"zettel/daemon/internal/lifecycle/remote"
 	"zettel/daemon/internal/opentabs"
-	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/ladder"
-	"zettel/daemon/internal/resolve/topbar"
 	"zettel/daemon/internal/resolve/viewbind"
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/sessionlock"
@@ -208,13 +206,13 @@ type FleetDeps struct {
 	// Feed carries the cold gate's row.
 	Feed Feed
 	// Footer carries the parked-session status a standing cold gate produces.
-	Footer footer.Resolver
+	Footer Footer
 	// Topbar carries the cold-gate state of the STRIP. A cold-gated workspace
 	// never starts a session, so the topbar's session facts never arrive and
 	// its readiness gate never passes: without this the strip is blank for as
 	// long as the gate stands. It is set from the same call sites as the feed
 	// row and the footer status, so one gate cannot be three answers.
-	Topbar topbar.Resolver
+	Topbar Topbar
 	// SocketPath answers a workspace's shim socket path under the state root.
 	SocketPath func(ws ids.WorkspaceID) string
 	// StoreSocket is passed to every shim explicitly.

@@ -7,7 +7,6 @@ import (
 	"zettel/daemon/internal/effortlevel"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/topbar"
 	"zettel/daemon/internal/sessionwatcher"
 )
 
@@ -25,14 +24,14 @@ import (
 // second opinion about it.
 type cards struct {
 	feed   Feed
-	topbar topbar.Resolver
+	topbar Topbar
 	fleet  *Fleet
 }
 
 // NewCards assembles the served-card record from its three producers: the feed
 // resolver drew the permission and question cards, the fleet raised the cold
 // gate, and the topbar served the permission-mode picker.
-func NewCards(feedResolver Feed, topbarResolver topbar.Resolver, fleet *Fleet) Cards {
+func NewCards(feedResolver Feed, topbarResolver Topbar, fleet *Fleet) Cards {
 	return &cards{feed: feedResolver, topbar: topbarResolver, fleet: fleet}
 }
 

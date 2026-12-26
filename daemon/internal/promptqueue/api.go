@@ -24,7 +24,6 @@ import (
 	"zettel/daemon/internal/lockwatch"
 	"zettel/daemon/internal/netstate"
 	"zettel/daemon/internal/promptstage"
-	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/holds"
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/startslots"
@@ -443,7 +442,7 @@ type Deps struct {
 	Feed Feed
 	// Footer carries the waiting-interrupting status, which fires the MOMENT
 	// an interrupt registers rather than when the turn actually ends.
-	Footer footer.Resolver
+	Footer Footer
 	// Sidebar carries the roster's own turn facts. The roster draws
 	// `submitting` and `thinking` from the SAME edge the footer does — the
 	// daemon's acceptance of a turn — because nothing on the shim's streams

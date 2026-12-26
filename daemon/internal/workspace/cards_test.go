@@ -9,7 +9,6 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/topbar"
 )
 
 // fakeServedFeed is a feed.Resolver that answers only the served-ask reads.
@@ -32,7 +31,7 @@ func (f *fakeServedFeed) ServedQuestion(ids.WorkspaceID, string) (*conversationv
 // fakeServedTopbar is a topbar.Resolver that answers only the served mode set
 // and the served model catalog.
 type fakeServedTopbar struct {
-	topbar.Resolver
+	Topbar
 	modes  []string
 	models []string
 	known  bool

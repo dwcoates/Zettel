@@ -82,3 +82,37 @@ type Feed interface {
 	// prompt's two ends.
 	OnPromptRetired(ws ids.WorkspaceID, prompt *conversationv1.AgentPrompt)
 }
+
+// Footer is what the queue calls of the footer (footer.Resolver).
+type Footer interface {
+	// SetTurn installs the accepted turn, nil when no turn is in flight. It is
+	// what raises `thinking · submitting` the instant StartTurn is accepted
+	// and what starts the strip's clock.
+	SetTurn(ws ids.WorkspaceID, turn *viewapi.TurnStarted)
+	// AckTurn records that the SHIM took the turn, beside the roster's own
+	// AckTurn: it ends `working · submitting`.
+	AckTurn(ws ids.WorkspaceID)
+	// OnSubmission is one move of a prompt's delivery before the session takes
+	// it: held, classifying, interjecting or coalesced.
+	OnSubmission(ws ids.WorkspaceID, sub viewapi.FooterSubmission)
+	// RetryStanding reports whether the vendor is retrying the running turn's
+	// call — the footer's `blocked · api_retrying`. The prompt queue reads it
+	// so a prompt sent during the retry interrupts the wait instead of
+	// joining a turn that cannot reach a tool boundary until the API answers.
+	RetryStanding(ws ids.WorkspaceID) bool
+	// VendorBlock reports the standing MID-SESSION vendor block by name —
+	// auth, usage_limit, billing, vendor_error, or api_retrying — false when
+	// none stands (vendorblock.go). The prompt queue reads it: while one
+	// stands, a submitted prompt is held on the after-reconnect hold,
+	// unclassified, and the edge on which it stops standing releases it.
+	VendorBlock(ws ids.WorkspaceID) (string, bool)
+	// SetInterrupting fires the waiting-interrupting status the MOMENT an
+	// interrupt registers, before the real turn end arrives.
+	SetInterrupting(ws ids.WorkspaceID, on bool)
+	// SetTurnEnded takes the close the prompt queue's door recorded for the
+	// last turn, beside the roster's own SetTurnEnded, and raises the TURN
+	// FAULT that close and the turn's recorded failure resolve to
+	// (ladder.ResolveTurnFault): `vendor_fault · vendor_error` or
+	// `zettel_fault · turn_died`, standing until the next turn starts.
+	SetTurnEnded(ws ids.WorkspaceID, how promptstate.TurnClose)
+}

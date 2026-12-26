@@ -46,8 +46,6 @@ import (
 	"zettel/daemon/internal/prompts"
 	"zettel/daemon/internal/pullrefs"
 	"zettel/daemon/internal/readyworktrees"
-	"zettel/daemon/internal/resolve/footer"
-	"zettel/daemon/internal/resolve/topbar"
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/unconfigured"
@@ -786,12 +784,12 @@ type Deps struct {
 	// Derived tells a created, landed or closed workspace's sources about it.
 	Derived DerivedReporter
 	Feed    Feed
-	Footer  footer.Resolver
+	Footer  Footer
 	// StandingFinishes is told each workspace whose standing finish request was
 	// just registered, so it judges the request again on its own loop
 	// (StandingFinishes.Reconsider).
 	StandingFinishes FinishRequestReporter
-	Topbar           topbar.Resolver
+	Topbar           Topbar
 	Sidebar          Sidebar
 	Host             HostRelay
 	// Watcher is the Watcher service's passthrough: the follows an owned

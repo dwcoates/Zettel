@@ -26,7 +26,6 @@ import (
 	"zettel/daemon/internal/netstate"
 	"zettel/daemon/internal/promptorigin"
 	"zettel/daemon/internal/promptstage"
-	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/holds"
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/shimlife"
@@ -1559,7 +1558,7 @@ func (n *fakeNetwork) Classify(_ context.Context, words string) netstate.Verdict
 }
 
 type fakeFooter struct {
-	footer.Resolver
+	Footer
 	mu           sync.Mutex
 	interrupting []bool
 	turns        []*viewapi.TurnStarted

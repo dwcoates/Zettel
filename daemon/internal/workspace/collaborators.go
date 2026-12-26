@@ -7,7 +7,9 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
+	"zettel/daemon/internal/claudesettings"
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/effortlevel"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergeapi"
@@ -266,4 +268,205 @@ type Feed interface {
 	// settles (conversation.v1.SessionRollbackSettled, routed through
 	// OnSessionUpdate), which removes them for good or draws them again.
 	WithholdDrawnTurns(ws ids.WorkspaceID, turns []ids.TurnID)
+}
+
+// Footer is what the verbs call of the footer (footer.Resolver).
+type Footer interface {
+	// OnMainAgent names the session's MAIN agent, whenever the feed is told
+	// it and in the same breath: the working step is the main agent's, and an
+	// agent the footer has not been told is the main one is never taken for
+	// it.
+	OnMainAgent(ws ids.WorkspaceID, agent *conversationv1.AgentId)
+	// OnHistoryPage is a watch's opening catch-up page — the frame a RESUMED
+	// session's whole prior conversation arrives as.
+	//
+	// The footer reads ONE thing out of it: that this conversation has
+	// already run turns, so an idle strip reads `done` rather than `ready`.
+	// Nothing else can state that after a daemon relaunch — the turn-open
+	// edge and the turn's terminal both belong to a turn some EARLIER daemon
+	// process watched — and a rehydrated feed under a `ready` footer says the
+	// conversation never happened.
+	OnHistoryPage(ws ids.WorkspaceID, agent *conversationv1.AgentId, page *conversationv1.HistoryPage)
+	// SetWorkspaceDir binds the workspace's directory, which is what resolves
+	// its durable log sink. The daemon calls it at registration, BEFORE any
+	// frame can arrive; a frame for an unbound workspace is an invariant
+	// violation the resolver records loudly rather than writing globally by
+	// default.
+	SetWorkspaceDir(ws ids.WorkspaceID, dir string) error
+	// SetAccount binds the workspace to the account root (Claude config dir)
+	// its session spends from. The usage line is the ACCOUNT'S: every
+	// workspace bound to one root draws that root's newest figures.
+	SetAccount(ws ids.WorkspaceID, root string)
+	// SetAwaiting states the workspace this one awaits correspondence from by
+	// its drawn name, empty when it awaits none
+	// (zettel.v1.SetWorkspaceCorrespondence). While it stands and no turn
+	// runs, the strip shows the background arm with `awaiting` set.
+	SetAwaiting(ws ids.WorkspaceID, awaitedName string)
+	// Status answers the status the workspace's strip shows. It is THE
+	// workspace status: the roster row and the tab bar project it
+	// (resolve/sidebar), so no surface resolves a status of its own. Each
+	// change of its arm or step is told to WithStatusChanged's sink.
+	Status(ws ids.WorkspaceID) *frontendv1.FooterStatus
+	// MergeStartedAt answers when the workspace's merge in flight started,
+	// in epoch ms: its MergeFacts.QueuedAt while the merge is queued or
+	// merging, nil while none is. A turn the merge runs is drawn as the turn,
+	// so this, never the drawn arm, is what says a merge is in flight. The
+	// roster's when-column counts a sync merge from it, and the workspace
+	// status reports the merge by it.
+	MergeStartedAt(ws ids.WorkspaceID) *int64
+	// SetFinishing installs a close refusal, nil to clear it.
+	SetFinishing(ws ids.WorkspaceID, blocked *viewapi.FinishBlocked)
+	// SetColdGate installs the standing cold gate.
+	SetColdGate(ws ids.WorkspaceID, gate viewapi.FooterColdGate)
+	// SetStartCompacts states whether the workspace's latest start asked the
+	// shim for a compaction before it (a compaction the binding owed, or the
+	// resume's own remediation). The fleet calls it at EVERY start, before it
+	// asks the shim for anything, so the fact always names the start whose
+	// session the footer hears; a summarizer's spend with no cold gate
+	// standing is that start's.
+	SetStartCompacts(ws ids.WorkspaceID, compacts bool)
+	// SetColdGateAnswer installs the gate answer in flight, nil to clear it.
+	// The verb that spends an answer calls it ONCE AT THE CLICK, before it
+	// dials the shim, again for every phase the producer relays, and once more
+	// with nil when the answer has landed or failed.
+	SetColdGateAnswer(ws ids.WorkspaceID, answer *viewapi.ColdGateAnswer)
+	// SetInterrupting fires the waiting-interrupting status the MOMENT an
+	// interrupt registers, before the real turn end arrives.
+	SetInterrupting(ws ids.WorkspaceID, on bool)
+	// OpenFault installs one standing daemon fault. An EMPTY workspace is a
+	// DAEMON-SCOPED fault, which stands on every workspace's strip because it
+	// is every workspace that is owed the service the daemon cannot give.
+	//
+	// It is driven from the ONE place faults are opened — health.ObserveFaults
+	// — never from the raise sites: per-site plumbing is exactly how three
+	// fault kinds came to have a footer path and sixteen did not.
+	OpenFault(ws ids.WorkspaceID, fault viewapi.Fault)
+	// SetStartFailed installs the standing bring-up failure whose line the
+	// `disconnected · start_failed` step exists to explain, nil to clear it.
+	// The next successful link edge clears it on its own.
+	SetStartFailed(ws ids.WorkspaceID, failure *viewapi.StartFailed)
+	// Prime publishes the workspace's CURRENT footer view at registration, so
+	// the per-workspace footer topic holds a complete view for a
+	// (re)connecting subscriber to replay even before any live session fact
+	// arrives — the same register-time prime the topbar takes through
+	// SetNaming.
+	//
+	// THE FOOTER TOPIC IS PER-WORKSPACE, and unlike the GLOBAL roster (which
+	// always retains a current value) it is empty after a daemon restart
+	// rebuilds the resolver. An idle session then produces no fresh live edge,
+	// so serveTopic and Republish would have nothing to hand a reconnecting
+	// subscriber and the footer would stay blank until the next live change —
+	// which for an idle session may never come. Priming at registration —
+	// the one edge every workspace passes through on a reconnect (Emacs
+	// re-announces every workspace it holds) — is what keeps the topic
+	// current. The view is drawn from the accumulated state, so a prime on a
+	// live daemon whose footer already stands renders the same view and is a
+	// no-op through the topic's value dedup; it never regresses a live footer.
+	Prime(ws ids.WorkspaceID)
+}
+
+// Topbar is what the verbs call of the topbar (topbar.Resolver).
+type Topbar interface {
+	// SetColdGate states that this workspace is standing at the COLD GATE: the
+	// shim answered `cold` to the session start, so there is no session and
+	// there will be none until the reader answers the gate. While it stands
+	// the topbar draws the workspace facts plus the gate's own state, exactly
+	// as a park does; answering the gate retires it. It is called from the
+	// same sites that raise and retire the feed's gate row and the footer's
+	// cold-gate status, so the three surfaces cannot disagree about one gate.
+	SetColdGate(ws ids.WorkspaceID, gate viewapi.TopbarColdGate)
+	// SetWorkspaceDir binds the workspace's directory, which is what resolves
+	// its durable log sink. The daemon calls it at registration, BEFORE any
+	// frame can arrive; a frame for an unbound workspace is an invariant
+	// violation the resolver records loudly rather than writing globally by
+	// default.
+	SetWorkspaceDir(ws ids.WorkspaceID, dir string) error
+	// SetNaming installs the WSM-derived title and session line.
+	SetNaming(ws ids.WorkspaceID, naming viewapi.TopbarNaming)
+	// SetName replaces the workspace name the topbar draws
+	// (TopbarWorkspaceName), leaving the session line's config dir as it is.
+	// Its sole producer is the workspace verbs, on every SetWorkspaceName.
+	SetName(ws ids.WorkspaceID, name string)
+	// SetNamePrefix replaces the marks drawn before the workspace name
+	// (TopbarWorkspaceName.prefix), leaving the rest of the naming as it is;
+	// nil draws none. Its sole producer is the workspace verbs, on every
+	// SetWorkspacePriority.
+	SetNamePrefix(ws ids.WorkspaceID, prefix *frontendv1.WorkspaceNamePrefix)
+	// SetRemoteControl replaces the workspace's remote-control mode the chip
+	// draws (TopbarRemoteControl), leaving the rest of the naming as it is.
+	// Its sole producer is the fleet, on every UpdateRemoteControlMode.
+	SetRemoteControl(ws ids.WorkspaceID, on bool)
+	// SetDisabled replaces whether the workspace is disabled, which the
+	// enablement chip draws (TopbarEnablement), leaving the rest of the naming
+	// as it is. Its sole producer is the workspace verbs, on every
+	// SetWorkspaceDisabled.
+	SetDisabled(ws ids.WorkspaceID, disabled bool)
+	// SetQueueBypass replaces the workspace's queue-bypass chip standing,
+	// leaving the rest of the naming as it is. Its sole producer is the
+	// workspace verbs, on every UpdateQueueBypassMode, for every workspace of
+	// the repository.
+	SetQueueBypass(ws ids.WorkspaceID, chip viewapi.QueueBypass)
+	// SetProductionChecks replaces the workspace's production-checks chip
+	// standing, leaving the rest of the naming as it is. Its sole producer is
+	// the workspace verbs, on every UpdateProductionPause, for every
+	// workspace of the repository.
+	SetProductionChecks(ws ids.WorkspaceID, chip viewapi.ProductionChecks)
+	// SetLinks installs the links the workspace name's menu shows, most
+	// recently set first, which the name carries for a click to open
+	// (TopbarWorkspaceName.links). Empty clears them. Its sole producer is the
+	// workspace verbs, at registration and on every ChangeWorkspaceLinks.
+	SetLinks(ws ids.WorkspaceID, shown []viewapi.TopbarLink)
+	// PermissionModes answers exactly the switchable mode set that was served,
+	// in the order it was served, reporting false when no picker has been
+	// installed. It is what a mode switch is validated against.
+	PermissionModes(ws ids.WorkspaceID) ([]string, bool)
+	// ModelCatalog answers exactly the model tokens the selector served, in
+	// the order served, reporting false before a session has stated one.
+	// SetModel validates against what was served here.
+	ModelCatalog(ws ids.WorkspaceID) ([]string, bool)
+	// SetEffortSettings installs what the session's config root persists for
+	// the effort level — the selector's current level before any pick. The
+	// daemon reads it at workspace initialization and on every account switch.
+	SetEffortSettings(ws ids.WorkspaceID, settings claudesettings.Effort)
+	// SetPickedEffort records LEVEL as the effort picked for the workspace, in
+	// the store and on the strip. Every later start of its session states the
+	// recorded pick (workspace.Fleet, startSessionRequest).
+	//
+	// A pick the store did not take is an error, and the strip is left as it was:
+	// the next start would not state it.
+	SetPickedEffort(ws ids.WorkspaceID, level conversationv1.AgentEffortLevel) error
+	// RetractPickedEffort puts the pick back to PREVIOUS, UNSPECIFIED being
+	// none, when it is still REFUSED, the level the vendor refused.
+	RetractPickedEffort(ws ids.WorkspaceID, refused conversationv1.AgentEffortLevel, previous conversationv1.AgentEffortLevel) error
+	// StageEffort records a pick made while no session runs, as SetPickedEffort
+	// does: the next session starts at it, and the level the last shim pushed no
+	// longer stands.
+	StageEffort(ws ids.WorkspaceID, level conversationv1.AgentEffortLevel) error
+	// EffortSupport answers which levels the selected model accepts, not known
+	// when its capabilities were never stated. SetEffort validates against it.
+	EffortSupport(ws ids.WorkspaceID) effortlevel.Support
+	// EffortInForce answers the level the workspace runs at, or its next
+	// session starts at, false when none is known. MODEL is the model the
+	// workspace is recorded under, read while no session has stated its own.
+	EffortInForce(ws ids.WorkspaceID, model string) (conversationv1.AgentEffortLevel, bool)
+	// ContextWindow answers the window, in tokens, the context chip measures
+	// the workspace's figure against: the vendor's stated window, else the
+	// assumed 1,000,000. The cold gate's figure is measured against it too.
+	ContextWindow(ws ids.WorkspaceID) int64
+	// ContextTokens answers the tokens of context the chip states for the
+	// workspace: the standing cold gate's count, else the last context usage
+	// the vendor reported, 0 when it reported none.
+	ContextTokens(ws ids.WorkspaceID) int64
+	// SetAccount installs the account cell: the root in force and EVERY root
+	// the daemon knows beside it. An EMPTY email is the logged-out arm, which
+	// is a drawn label rather than a blank one.
+	SetAccount(ws ids.WorkspaceID, account viewapi.TopbarAccount)
+	// SetLoginDefaultModel moves the default model of the login CONFIG_DIR on
+	// every strip spending as it, so a "Make default" on one workspace is
+	// drawn on all of them at once. Its sole producer is SetDefaultModel.
+	SetLoginDefaultModel(configDir string, model string)
+	// RequestSignIn asks every strip spending as WS's account root to open the
+	// login by itself: the daemon determined the root must sign in again (a
+	// turn or a start the vendor rejected for the credential).
+	RequestSignIn(ws ids.WorkspaceID)
 }
