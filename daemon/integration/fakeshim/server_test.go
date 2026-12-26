@@ -893,3 +893,33 @@ func TestTheFakeHoldsTheBridgeItWasLastToldOf(t *testing.T) {
 		})
 	}
 }
+
+func TestAnAgentStreamServesItsOwnBookAlone(t *testing.T) {
+	cases := []struct {
+		name   string
+		agent  string
+		target string
+		want   bool
+	}{
+		{name: "a subagent's frame on its own stream", agent: "sub-1", target: "sub-1", want: true},
+		{name: "a subagent's frame on the main stream", agent: "sub-1", target: "", want: false},
+		{name: "a subagent's frame on another subagent's stream", agent: "sub-1", target: "sub-2", want: false},
+		{name: "the main agent's frame on the main stream", agent: MainAgentID, target: "", want: true},
+		{name: "a frame naming no agent on the main stream", agent: "", target: "", want: true},
+		{name: "a frame naming no agent on a subagent's stream", agent: "", target: "sub-1", want: false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			f := agentFrame{agent: tc.agent}
+
+			// Act
+			got := f.servedTo(tc.target)
+
+			// Assert
+			if got != tc.want {
+				t.Fatalf("a frame of %q served to a stream of %q = %v, want %v", tc.agent, tc.target, got, tc.want)
+			}
+		})
+	}
+}

@@ -556,6 +556,60 @@ func TestARecordedEndingFollowsRowsTheReplayRestatedOverLiveOnes(t *testing.T) {
 	}
 }
 
+// TestAReplayedUnplacedEndingStandsBelowItsTurnsLiveAnswer is a reader's load
+// racing the live stream (merge gate, 2026-12-26): the page already holds the
+// turn's terminal while the live plane has drawn only the turn's answer, and
+// neither entry states a place.
+func TestAReplayedUnplacedEndingStandsBelowItsTurnsLiveAnswer(t *testing.T) {
+	cases := []struct {
+		name  string
+		newer bool
+	}{
+		{name: "the turn is the feed's newest"},
+		{name: "a newer turn stands below it", newer: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange: the live plane drew the turn's prompt and its answer.
+			h := newHarness(t)
+			h.deliverPromptAt("turn-1", "the prompt", 100)
+			h.sendAt(settledResponse("unit-0", "the first words"), 200)
+			h.send(settledResponse("unit-1", "the answer"))
+			if tc.newer {
+				h.deliverPromptAt("turn-2", "a newer prompt", h.nowMs+10_000)
+			}
+
+			// Act: the page restates them and draws the ending first.
+			page := historyPage(&conversationv1.HistoryFloor{},
+				frameEntry(mainAgent(), completed("unit-1")),
+				frameEntry(mainAgent(), &conversationv1.AgentUpdate{
+					Update: &conversationv1.AgentUpdate_Activity{Activity: settledResponse("unit-1", "the answer")},
+				}),
+				frameEntry(mainAgent(), &conversationv1.AgentUpdate{
+					Update: &conversationv1.AgentUpdate_Activity{Activity: settledResponse("unit-0", "the first words")},
+				}),
+				promptEntry("turn-1", "the prompt"),
+			)
+			page.Entries[2].Place = &conversationv1.HistoryEntryAt_RecordedPlace{RecordedPlace: placeAt(200)}
+			page.Entries[3].Place = &conversationv1.HistoryEntryAt_RecordedPlace{RecordedPlace: placeAt(100)}
+			h.replay(page)
+
+			// Assert
+			ending := h.orderOf(rootFeed(), h.turnEndedRowID("turn-1"))
+			answer := h.orderOf(rootFeed(), h.responseRowID("unit-1"))
+			if answer == "" || !(answer < ending) {
+				t.Fatalf("ending key %q, want it below its turn's answer %q", ending, answer)
+			}
+			if !tc.newer {
+				return
+			}
+			if newer := h.orderOf(rootFeed(), h.promptRowID("turn-2")); !(ending < newer) {
+				t.Fatalf("ending key %q, want it above the newer turn's prompt %q", ending, newer)
+			}
+		})
+	}
+}
+
 // ---- republications are recorded ----
 
 func TestAReplayRestatingAPlacedRowIsRecordedAtInfo(t *testing.T) {
@@ -920,7 +974,7 @@ func TestOrderKeysAreSpelledByFeedorder(t *testing.T) {
 	// Act
 	base := entryBase(orderClass(planeLive), &conversationv1.ConversationPlace{AtMs: 7, Ordinal: 2})
 	inherited := entryBase(orderClass(planeInherited), &conversationv1.ConversationPlace{AtMs: 7})
-	follower, _ := r.mintOrder(s, f, "row-1", false)
+	follower, _ := r.mintOrder(s, f, "row-1", placement{})
 
 	// Assert
 	if want := feedorder.EntryBase(feedorder.ClassOwn, 7, 2); base != want {
