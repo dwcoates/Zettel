@@ -343,7 +343,7 @@ func TestReclaimedStandsAgainOnlyAGateWhoseAnswerEnded(t *testing.T) {
 				t.Fatalf("raises told = %v, want %v", raised, tt.wantRaised)
 			}
 			rec, recorded := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: opFleetRollout, Message: stoodAgain})
-			if recorded != (len(tt.wantRaised) > 0) || (recorded && rec.Context["workspace"] != string(ws)) {
+			if recorded != (len(tt.wantRaised) > 0) || (recorded && rec.Context[dlog.KeyWorkspaceID] != string(ws)) {
 				t.Fatalf("record = %+v (found %t), want one exactly when the gate stood again", rec, recorded)
 			}
 		})

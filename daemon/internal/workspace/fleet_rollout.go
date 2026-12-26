@@ -1277,7 +1277,7 @@ func (f *Fleet) Reclaimed(ws ids.WorkspaceID) {
 	}
 	f.standTakenGateAgain(ws, gate)
 	f.deps.Log.Global().Info(opFleetRollout, "the workspace was taken back after the handover ended its cold gate's answer; the gate stands again", dlog.Context{
-		"workspace": string(ws), "vendor_session_id": gate.served.VendorSessionID,
+		dlog.KeyWorkspaceID: string(ws), "vendor_session_id": gate.served.VendorSessionID,
 	})
 }
 
