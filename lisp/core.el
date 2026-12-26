@@ -2555,8 +2555,8 @@ directory moved is never such a push, so the same walk names nothing new.")
 (defun zettel-workspace--retire-dangling-emacs-log-links (roster)
   "Remove every roster workspace's canonical `emacs.log' link that names no file.
 A link whose target is gone names records that no longer exist anywhere, and
-every reader that resolves it -- an operator, the log reader, the realtest
-harvest -- meets a path to nothing.  Only a link naming a target THIS module
+every reader that resolves it -- an operator, the log reader, a harvest --
+meets a path to nothing.  Only a link naming a target THIS module
 could have minted (`zettel-workspace--emacs-log-owned-target-p') is removed: a
 foreign link is the workspace's, not ours.  The next record the workspace
 writes mints a fresh target and a fresh link, exactly as a first open does.

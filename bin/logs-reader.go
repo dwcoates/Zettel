@@ -989,8 +989,7 @@ func synthesizeStderrRecord(selectedSink sink, line string, mtime time.Time, seq
 }
 
 // messageLinePattern is one severity shape recognized in a captured Emacs
-// *Messages* snapshot, mirroring e2e/realtest/messages.go's messagePatterns
-// so the two readers agree on what counts as an interesting line.
+// *Messages* snapshot: what counts as an interesting line of it.
 type messageLinePattern struct {
 	re    *regexp.Regexp
 	level string
@@ -1008,7 +1007,7 @@ var messageLinePatterns = []messageLinePattern{
 
 // synthesizeMessagesRecord returns a record only for a line matching one of
 // the known severity shapes; every other buffer line is prose and is
-// skipped, the same way e2e/realtest/messages.go's HarvestMessages does.
+// skipped.
 func synthesizeMessagesRecord(selectedSink sink, line string, mtime time.Time, seq int64) (record, bool) {
 	trimmed := strings.TrimSpace(line)
 	if trimmed == "" {

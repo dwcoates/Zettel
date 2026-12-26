@@ -612,9 +612,9 @@ send would bury everything else in the log.")
   "Return non-nil when a real vendor call is forbidden in this process.
 Records the refusal at INFO the first time and stays silent after.
 
-INFO, not WARNING: the harness sets the variable on purpose for every
-realtest, so the module honouring it is the configured, expected
-behaviour, and a WARNING here fails every realtest\='s log harvest.  The
+INFO, not WARNING: a process that carries the variable was given it on
+purpose, so the module honouring it is the configured, expected
+behaviour, and every warning is a defect somebody must remediate.  The
 record still names the environment variable, so the reason summaries are
 absent stays visible in the log."
   (when (getenv zettel-workspace--prompt-summary-forbid-env)

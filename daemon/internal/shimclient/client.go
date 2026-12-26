@@ -1484,8 +1484,8 @@ func (c *client) monitor(stream Stream[*shimv1.WatchSessionResponse], frames <-c
 			// one above. A stand-down asked WHILE this dial ladder was already
 			// climbing arms the latch after the gate has been passed, so the
 			// ladder ends on a process the daemon itself just ended; without
-			// this second read that ordered ending is a WARN, and the realtest
-			// harvest fails a run on every one of them.
+			// this second read that ordered ending is a WARN, and a routine
+			// event is never logged at WARN.
 			if c.StandingDown() {
 				c.log.Debug("daemon.shimclient.redial", "the redial ladder ended after a stand-down was asked of this shim", c.standDownFields(dlog.Context{
 					"uds": c.udsPath, "error": err.Error(),

@@ -289,7 +289,7 @@ describe("shim runtime logging", () => {
   });
 
   // WHAT THE DAEMON CALLS THIS WORKSPACE is the only thing `workspace_id`
-  // carries: `bin/logs.sh --workspace` and the realtest harvest group by it,
+  // carries: `bin/logs.sh --workspace` and `--harvest` group by it,
   // and the shim's md5 prefix of the cwd grouped its records under a workspace
   // the rest of the fleet never wrote to.
   it("never derives the workspace id from the workspace directory", async () => {

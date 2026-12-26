@@ -1617,7 +1617,7 @@ still be answering after the editor that started it has gone, and for a
 long time it could not — the daemon was a plain `make-process' child, and
 Emacs SIGHUPs every child from `kill-emacs`, so quitting the editor took
 the daemon with it. The adopt-on-restart path was unreachable in practice
-and unmeasurable in a realtest: restarting Emacs always respawned.
+in practice: restarting Emacs always respawned.
 
 The spawn now goes through a detacher, `zettel-workspace-daemon--spawn-argv`
 (`lisp/daemon.el`): a `/bin/sh` that sets SIGHUP to ignore, redirects the
@@ -2600,18 +2600,17 @@ the backlog is high); the sidecar re-reads its files from its cursor.
 
 `docs/REMEDIATION-CHANGELOG.md` carries one brief line per landed remediation,
 newest first. Append to it in the same commit or merge that lands the change.
-Owner instruction, 2026-09-12, standing for every realtest section.
+Owner instruction, 2026-09-12, standing.
 
 Its purpose is REGRESSION WATCH across a long remediation effort. A performance
-win or an invariant established while fixing one realtest must not be quietly
+win or an invariant established while fixing one defect must not be quietly
 undone while fixing a later one, and this file is the only artifact that spans
 the whole effort. Before landing anything, scan it for a line the change would
 reverse, and say so if it would.
 
 It is read back into context at every compaction, so it must stay cheap to
 carry. One sentence per entry, in the shape of a classic changelog. No rationale
-and no narrative: the commit message holds the reasoning and
-`docs/REALTEST-JUDGEMENT-CALLS.md` holds the decisions.
+and no narrative: the commit message holds the reasoning.
 
 It also carries a short "standing measurements to protect" section. Update those
 numbers when a measurement genuinely improves; never when it regresses.
@@ -3318,9 +3317,10 @@ CHATTINESS IS NOT A REASON TO STAY SILENT; IT IS A REASON TO PICK THE RIGHT
 LEVEL. Do not skip a record because the log would get noisy, and do not promote
 one to WARN so it is easier to find. Both are how a log stops being readable.
 
-- ERROR and WARN are for conditions somebody must act on. The realtest harvest
-  fails a run on every one of them, with no allowlist, so a routine event logged
-  at WARN breaks the gate for everyone.
+- ERROR and WARN are for conditions somebody must act on. Every one of them is a
+  defect to remediate ("Zero warnings, zero errors" below), with no allowlist,
+  and the integration and e2e harnesses fail a test on one it did not declare, so
+  a routine event logged at WARN breaks the gate for everyone.
 - INFO is for actions a person took and lifecycle a person would ask about.
 - DEBUG is for the per-item detail that explains an INFO record when someone is
   already looking. High-frequency and loop-body records belong here.
@@ -3428,8 +3428,8 @@ AFTER A RESET THE SIDECAR RE-READS THE WHOLE CORPUS from offset zero, which is
 hours of ingestion and a database that grows straight back. That is the cost of
 the reset, not a defect of it.
 
-To harvest the realtest remediation window, record RFC3339 instants immediately
-before and after the run, then ask for every warning and error across every
+To harvest a window, record RFC3339 instants immediately before and after it,
+then ask for every warning and error across every
 daemon-known workspace and central sink:
 
 ```sh
@@ -3441,7 +3441,9 @@ bin/logs.sh --harvest "$from" "$to"
 The harvest table groups by workspace ID and directory, level, runtime,
 operation, and message, with a count. Genuine central records are labelled
 `central` with directory `-`. An empty window still prints the header and exits
-zero. For exploratory reading use `--all`, `--level`, comma-separated
+zero. A report of log findings is collapsed by class, one line with its
+count, and never filtered: no record is dropped and no total is hidden. For
+exploratory reading use `--all`, `--level`, comma-separated
 `--runtime`, `--match`, `--follow`, and `--json`; `bin/logs.sh --help` is
 authoritative.
 
@@ -3533,7 +3535,8 @@ they lack rather than dropping the line:
   or `emacs` for a `--messages` snapshot.
 - `level` is inferred: an `.err.log` line is `warn` by default and `error`
   when it plainly names one; a `*Messages*` line is included at all only when
-  it matches one of the severity shapes `e2e/realtest/messages.go` looks for
+  it matches one of the severity shapes `bin/logs-reader.go`'s
+  `messageLinePatterns` names
   (the module's own `WARNING:`/`ERROR:` rungs, `display-warning`, an escaped
   lisp signal, the debugger opening, a load failure), each classified `warn`
   or `error` the same way — every other buffer line is prose and is skipped.
@@ -3557,18 +3560,6 @@ ID. A daemon workspace with no name is refused. `--harvest` is unchanged.
 `bin/logs.sh --help` documents every compact flag; the fixtures in
 `bin/test-logs.sh` are worked examples of each mode, including a stderr and a
 Messages fixture line.
-
-The realtest harvest manifest's sibling `HARVEST-FULL.jsonl` (one JSON object
-per finding, in the run directory — see `docs/LOGGING.md` and
-`e2e/REALTEST-SPEC.md` "The harvest is collapsed, never filtered") is read the
-same compact way instead of being dumped whole, since it is exactly this kind
-of large flat JSONL:
-
-```sh
-jq -s 'group_by([.level, .source, .operation])
-  | map({count: length, level: .[0].level, source: .[0].source, operation: .[0].operation})
-  | sort_by(-.count)' HARVEST-FULL.jsonl
-```
 
 ## The topbar's schema and organization are FIXED
 
@@ -4876,42 +4867,22 @@ can import the real SDK. The harnesses set it for you — `TestMain` in
 setup — and children inherit it, so a new test needs no opt-in. Production must
 never set it.
 
-## Realtest orchestration (owner rulings, 2026-09-11)
+## Driving Emacs, and dispatched fixes (owner rulings, 2026-09-11)
 
 - **No subagent ever launches, evals into, kills, or drives ANY Emacs process
   on this machine (Emacs.app, `emacs` interactive, emacsclient, probe
-  instances included); only the lead does, and only through
-  `bin/realtest.sh` or a deliberate owner-facing action.**
+  instances included); only the lead does, and only through a deliberate
+  owner-facing action.**
   - Batch ERT suites (`zettel test run -ert ...`, which the daemon runs
     as `emacs -batch`) remain allowed because they open no frame and no server.
-  - A realtest starts Emacs once per test with `open -g -a Emacs` only.
   - Reason (owner, 2026-09-11): an agent's repeated `Emacs -Q` probes stole
     the owner's focus over and over and launched the wrong Emacs.
-- Realtests run against the real Emacs.app on the machine: real keystrokes, no
-  sandbox, no focus grab, no pictures.
-  - A realtest is remediated only when the harvest of ALL logs in the run
-    window is clean.
-- A sweep is `bin/realtest.sh <numbers or names>`, and the script sequences it:
-  one `go test` per realtest, with the world each one's precondition demands
-  established between them (`e2e/REALTEST-SPEC.md`, "The entry point").
-  - `ZETTEL_REALTEST_TAKEOVER=1` covers every editor quit in the run;
-    stopping an unguarded daemon needs `ZETTEL_REALTEST_STOP_DAEMON=1` on top
-    of it, and without that consent the run declines.
-  - Realtest 9 types only into the workspace
-    `ZETTEL_REALTEST_PROMPT_WORKSPACE` names.
-  - Exit 78 means some realtests never ran; 0 means everything asked for ran
-    and passed. Never read a skip as a pass.
-  - A new realtest needs a row in the script's world table, and
-    `bin/test-realtest.sh` fails until it has one.
-- Realtests 1 and 4 are run and remediated by the lead autonomously.
-  - Realtest 9 onward is owner-rules-first: run, surface, owner rules,
-    remediate, owner confirms.
-- Every log record, elisp function and key a realtest relies on is declared in
-  `e2e/realtest/relies.json`, the one place the acts read them from.
-  - The gate fails when a declaration is gone from the code
-    (`daemon/reposcans/agreements`); change the list and the act together.
-- The lead asks the owner nothing unless truly blocked.
-  - Every judgement call is recorded in `docs/REALTEST-JUDGEMENT-CALLS.md`.
+- **Starting Emacs takes no focus.** An Emacs.app an agent starts is launched
+  hidden, with `open -gj -a Emacs`, and nothing brings it forward and corrects
+  for it afterwards.
+  - An Emacs or daemon an agent started with `ZETTEL_FORBID_VENDOR_CALLS` set is
+    never left standing as the owner's: their real workspaces would talk to the
+    fake vendor.
 - Model policy for dispatched fixes:
   - Sonnet: docs, ledgers, shell and harness edits, tests from a settled
     table, log-shape fixes, read-only investigations, single-site fixes
@@ -4932,15 +4903,15 @@ never set it.
 
 ## No warning or error anywhere is neglected
 
-A realtest's harvest reads only its own run window. That is not the whole
+A test run or a log read covers only its own window. That is not the whole
 truth: warnings and errors also land between runs (deploy restarts, boot
 catch-up, the owner's own use), and the
 owner sees them in the live Emacs. Every WARN/ERROR/non-record in ANY
 Zettel log source, and every `*Warnings*` entry the module raises, is a
-finding the moment it exists, whether or not a test was running. Before a
-sweep, the gap since the previous sweep is scanned and its findings recorded
-in the run's manifest; a run leaves the owner's state exactly as it found
-it. Never allowlist, never dismiss, never let a popup stand unexplained.
+finding the moment it exists, whether or not a test was running. A sweep of the
+logs starts from where the previous one ended, so no gap goes unread, and it
+leaves the owner's state exactly as it found it. Never allowlist, never dismiss,
+never let a popup stand unexplained.
 
 ## Zero warnings, zero errors, in every system's logs — standing order
 

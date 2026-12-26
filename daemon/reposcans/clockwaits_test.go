@@ -64,7 +64,6 @@ var ownWaits = map[string]excuse{
 	"daemon/internal/heldlistenertest/":         {why: "helpers of tests"},
 	"daemon/internal/sessionwatcher/watchtest/": {why: "helpers of tests"},
 	"daemon/internal/turnpath/turnpathtest/":    {why: "helpers of tests"},
-	"e2e/":                                      {why: "the end-to-end harness and the realtests"},
 	"lisp/testsupport/":                         {why: "the fake daemon of the elisp tests"},
 	"bin/logs-reader.go":                        {why: "built as one file outside every module, so it can import nothing of the repository"},
 }

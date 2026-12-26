@@ -454,7 +454,7 @@ if [ "$scope" = workspace ]; then
 fi
 if [ "$harvest" -eq 0 ] && [ -n "$messages_path" ]; then
     # A captured Emacs *Messages* text snapshot: also not JSONL, scraped for
-    # the same warn/error-shaped lines e2e/realtest/messages.go looks for.
+    # its warn/error-shaped lines (logs-reader.go, messageLinePatterns).
     runtime_requested emacs && add_base "$messages_path" emacs "" "" file messages
 fi
 

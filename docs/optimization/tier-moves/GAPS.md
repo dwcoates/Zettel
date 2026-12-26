@@ -12,7 +12,7 @@ either, except where a row says so.
 | A real store restarts under a live shim, sidecar and daemon | The end of `TestDaemonLifecycle/ColdGate`: the store is restarted behind the holder's code, and the next answer is drawn once with nothing lost | Closed: on master since 2026-12-26. Not in it: a restart while a turn or a detached shell runs, whose watch the store ends as Unavailable and not cleanly |
 | The socket holder program with the daemon or the store | A stand-in in the test's process that runs the same `sockethold.Serve` as the program | Open: what is left untested together is how launchd hands the program its sockets, and its own restart. learn uses no holder |
 | The sidecar's diagnostics to a real daemon | The end of `TestTurns/SkillInvocation` waits for one in the workspace's own log. The deploy step fails on a refused one | Closed: on master since 2026-12-26 |
-| Emacs with a real daemon; the launcher with a real daemon; the built webapp in a browser engine | Each is tested against a fake of the other side | Not planned: no test may drive Emacs, and the realtests are a question in `../OWNER-TODO.md` |
+| Emacs with a real daemon; the launcher with a real daemon; the built webapp in a browser engine | Each is tested against a fake of the other side | Not planned: no test may drive Emacs, and the realtests are removed (`README.md`) |
 
 Measure first, then decide: the daemon's harness starts six real helper services
 for every daemon (`daemon/integration/harness/daemon.go`), and only a few tests

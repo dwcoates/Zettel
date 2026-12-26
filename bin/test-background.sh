@@ -280,24 +280,6 @@ else
     fail "the prologue runs an already-marked script directly" "rc=$RC out: $(cat "$d/out") log: $(cat "$d/log")"
 fi
 
-# --- 1m. low-priority.sh demotes the same way, but marks no test run --------
-d="$TMP/h1m"
-SUBJECT="$THIS_DIR/low-priority.sh" run_helper "$d" STUB_UNAME=Darwin STUB_NICENESS=0 ZETTEL_TEST_RUN_BY_DAEMON= -- "${MARKER_CMD[@]}"
-if [ "$RC" -eq 0 ] && grep -q '^nice -n 19 bash -c' "$d/log" && ! grep -q '^taskpolicy' "$d/log" && [ "$(cat "$d/out")" = "marker=" ]; then
-    pass "low-priority.sh demotes as the helper does, unmarked, and needs no daemon"
-else
-    fail "low-priority.sh demotes as the helper does, unmarked, and needs no daemon" "rc=$RC log: $(cat "$d/log") out: $(cat "$d/out") err: $(cat "$d/err")"
-fi
-
-# --- 1n. the helper and low-priority.sh share one demotion -----------------
-if grep -Fqx 'priority_exec marker "$@"' "$HELPER" && grep -Fqx 'priority_exec unmarked "$@"' "$THIS_DIR/low-priority.sh" &&
-    grep -Fqx '. "$(dirname "${BASH_SOURCE[0]}")/background.sh"' "$THIS_DIR/low-priority.sh" &&
-    ! grep_in "$(grep -v '^[[:space:]]*#' "$THIS_DIR/low-priority.sh")" -Eq 'nice -n|taskpolicy'; then
-    pass "low-priority.sh demotes only through background.sh's own priority_exec, sourced"
-else
-    fail "low-priority.sh demotes only through background.sh's own priority_exec, sourced"
-fi
-
 # ============================================================================
 # 2. The helper on this host, for real.
 # ============================================================================

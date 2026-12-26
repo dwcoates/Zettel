@@ -1,3 +1,5 @@
+> Realtests were retired on 2026-12-26; this file is a dated record.
+
 # Realtest Judgement Calls
 
 ## Purpose

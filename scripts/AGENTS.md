@@ -59,7 +59,7 @@ UID-qualified OS-temporary log directory, plus workspace symlinks under
 `<workspace>/.claude/emacs/`.
 
 For merged, level- and time-filtered records across rotation generations, or
-for a realtest warn/error harvest, use the canonical reader documented in
+for a warn/error harvest, use the canonical reader documented in
 `../AGENTS.md` and run `../bin/logs.sh`; this directory's discovery script
 remains the focused session/PID/span/gap diagnostic.
 

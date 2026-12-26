@@ -177,8 +177,7 @@ decided on the census's evidence.
    `time.Sleep`, `time.Tick`, `time.NewTicker` or `runtime.Gosched` outside a
    list of files, each with its reason, and an entry no longer needed fails too.
    `time.After` stays allowed, since it is how a wait is bounded. The rule cannot
-   tell a loop over `time.After` from a bound, and `e2e/realtest`, which a person
-   runs, waits that way.
+   tell a loop over `time.After` from a bound.
 4. A daemon integration test that stays sits through no one-shot timer of 10 ms
    or more, except the two the first census names below. Its wall time is then
    its own work and its wait for a core, which are not this area's.

@@ -14,7 +14,6 @@ import (
 const (
 	backgroundHelper = "bin/background.sh"
 	backgroundGuard  = "bin/require-background.mjs"
-	unmarkedHelper   = "bin/low-priority.sh"
 )
 
 var (
@@ -358,35 +357,32 @@ func TestEveryTestEntryPointRunsThroughTheBackgroundHelper(t *testing.T) {
 	}
 }
 
-// idleNames are the scripts of bin/ whose names the priority helpers' texts
-// hold though neither runs them, one line each. Every script harness reads the
-// helpers, and a harness is keyed on every script a script it reads names in its
-// code, so one idle name re-runs all of them on a change to that script. A
+// idleNames are the scripts of bin/ whose names the priority helper's text
+// holds though it does not run them, one line each. Every script harness reads
+// the helper, and a harness is keyed on every script a script it reads names in
+// its code, so one idle name re-runs all of them on a change to that script. A
 // comment's mention is refused too, though the key does not count one: a rule
 // that reads the text whole cannot mistake code for a comment.
 func idleNames(root string, files []string) ([]string, error) {
-	helpers := []string{backgroundHelper, unmarkedHelper}
+	src, err := read(root, backgroundHelper)
+	if err != nil {
+		return nil, fmt.Errorf("read the priority helper %s: %w", backgroundHelper, err)
+	}
 	var idle []string
-	for _, helper := range helpers {
-		src, err := read(root, helper)
-		if err != nil {
-			return nil, fmt.Errorf("read the priority helper %s: %w", helper, err)
+	for _, f := range files {
+		// The front door bin/zettel shares the product's own name, which
+		// the state directories the helper writes to hold too.
+		if !strings.HasPrefix(f, "bin/") || f == "bin/zettel" || f == backgroundHelper {
+			continue
 		}
-		for _, f := range files {
-			// The front door bin/zettel shares the product's own name, which
-			// the state directories the helpers write to hold too.
-			if !strings.HasPrefix(f, "bin/") || f == "bin/zettel" || slices.Contains(helpers, f) {
-				continue
-			}
-			if strings.Contains(src, path.Base(f)) {
-				idle = append(idle, fmt.Sprintf("%s names %s", helper, path.Base(f)))
-			}
+		if strings.Contains(src, path.Base(f)) {
+			idle = append(idle, fmt.Sprintf("%s names %s", backgroundHelper, path.Base(f)))
 		}
 	}
 	return idle, nil
 }
 
-func TestThePriorityHelpersNameNoOtherScript(t *testing.T) {
+func TestThePriorityHelperNamesNoOtherScript(t *testing.T) {
 	// Arrange
 	root, files := realSources(t)
 
@@ -398,7 +394,7 @@ func TestThePriorityHelpersNameNoOtherScript(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(idle) > 0 {
-		t.Fatalf("every script harness is keyed on what the priority helpers name; describe the script instead:\n  %s", strings.Join(idle, "\n  "))
+		t.Fatalf("every script harness is keyed on what the priority helper names; describe the script instead:\n  %s", strings.Join(idle, "\n  "))
 	}
 }
 
@@ -410,14 +406,14 @@ func TestIdleNames(t *testing.T) {
 		want  []string
 		err   string
 	}{
-		{name: "each other and the product's name", files: map[string]string{
-			backgroundHelper: "# shared with low-priority.sh, for zettel", unmarkedHelper: ". background.sh", front: "", "bin/other.sh": ""}},
+		{name: "its own name and the product's", files: map[string]string{
+			backgroundHelper: "# background.sh, for zettel", front: "", "bin/other.sh": ""}},
 		{name: "a comment's mention", files: map[string]string{
-			backgroundHelper: "# as bin/other.sh does", unmarkedHelper: "", "bin/other.sh": ""},
+			backgroundHelper: "# as bin/other.sh does", "bin/other.sh": ""},
 			want: []string{"bin/background.sh names other.sh"}},
 		{name: "a script outside bin", files: map[string]string{
-			backgroundHelper: "# other.sh", unmarkedHelper: "", "scripts/other.sh": ""}},
-		{name: "a helper gone", files: map[string]string{backgroundHelper: ""}, err: "read the priority helper bin/low-priority.sh"},
+			backgroundHelper: "# other.sh", "scripts/other.sh": ""}},
+		{name: "the helper gone", files: map[string]string{front: ""}, err: "read the priority helper bin/background.sh"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -91,14 +91,9 @@
 #
 # The command runs in the CURRENT directory; this wraps it, never relocates it.
 #
-# The demotion is defined here once (priority_exec) and shared with
-# bin/low-priority.sh (the live-editor realtests, which are no test run and
-# carry no marker), which SOURCES this file: sourced, it defines the demotion
-# and returns. It lives in this one file because every keyed suite runs
-# confined to its inputs, and they declare this file.
 set -uo pipefail
 
-# ---- the demotion, shared with bin/low-priority.sh ------------------------
+# ---- the demotion ----------------------------------------------------------
 
 priority_log() { printf 'background: %s\n' "$*" >&2; }
 
@@ -124,12 +119,9 @@ priority_read_niceness() {
     esac
 }
 
-# priority_exec MARK COMMAND... -- exec COMMAND at the target niceness. MARK
-# is `marker` to export ZETTEL_BACKGROUND_PRIORITY (a test run, which the
-# unwrappable runners wait for) or `unmarked` to export nothing.
+# priority_exec COMMAND... -- export ZETTEL_BACKGROUND_PRIORITY, the marker the
+# unwrappable runners wait for, and exec COMMAND at the target niceness.
 priority_exec() {
-    local mark=$1
-    shift
     local os niceness target increment
     os=$(uname -s) || priority_refuse "could not read the platform with uname"
 
@@ -152,10 +144,10 @@ priority_exec() {
             niceness=$(priority_read_niceness "$os") || priority_refuse "could not read this process's niceness"
             [[ $niceness =~ ^-?[0-9]+$ ]] || priority_refuse "the niceness read back is not a number: '$niceness'"
             if (( niceness >= target )); then
-                [[ $mark == marker ]] && export ZETTEL_BACKGROUND_PRIORITY=nice-$niceness
+                export ZETTEL_BACKGROUND_PRIORITY=nice-$niceness
                 exec "$@"
             fi
-            [[ $mark == marker ]] && export ZETTEL_BACKGROUND_PRIORITY=nice-$target
+            export ZETTEL_BACKGROUND_PRIORITY=nice-$target
             # TO EXACTLY THE TARGET, FROM WHEREVER IT STANDS. nice(1) adds its
             # increment to the current niceness, so `nice -n 19` from any
             # niceness above 0 overshoots to 20 (macOS's ceiling); the
@@ -171,9 +163,6 @@ priority_exec() {
     esac
 }
 
-# SOURCED, this file is the demotion's library and stops here.
-[[ ${BASH_SOURCE[0]} != "$0" ]] && return 0
-
 (( $# > 0 )) || priority_refuse "no command given; usage: background.sh <command> [args...]"
 
 # A TEST'S RUNTIMES PROFILE INTO THE TEST'S OWN TREE. Every daemon, store,
@@ -184,4 +173,4 @@ priority_exec() {
 # would find and signal it. An explicit setting is kept.
 export ZETTEL_PROFILE_ROOT="${ZETTEL_PROFILE_ROOT:-${TMPDIR:-/tmp}/zettel-test-profiles}"
 
-priority_exec marker "$@"
+priority_exec "$@"

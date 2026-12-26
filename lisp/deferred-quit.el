@@ -69,8 +69,7 @@
 ;; where the focus edge that precedes every keypress ran a GUARDED section.
 ;; What was eating the chord was this module's own delivery timer -- see THE
 ;; DELIVERY HALF IS GONE below, which carries the Emacs source that proves the
-;; abort it attempted could not take.  e2e/realtest/minibuffer.go carries the
-;; sweep evidence.
+;; abort it attempted could not take.
 ;;
 ;; So this guard earns its place on ATOMICITY, not on quit delivery: a section
 ;; that must not be left half-written runs whole, the quit is left armed for

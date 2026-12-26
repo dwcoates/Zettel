@@ -102,7 +102,7 @@ updated for a while.
     `bin/ensure-deps.sh`, `bin/fake-git.sh` and nine more): `daemon`, `shim`,
     the webapp's suites and `e2e`;
   - `.githooks/reference-transaction`: `daemon` and `e2e`;
-  - `e2e/realtest/`: `realtest-harness`; four files of `lisp/`:
+  - four files of `lisp/`:
     `zettel-emacs-harness`, `runtime-harness`, `orchestrator-harness` and
     `safe-test-run-harness`.
 - Options:
