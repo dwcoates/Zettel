@@ -409,6 +409,87 @@ func stoodThenFolded(t *testing.T) *harness {
 	return h
 }
 
+// stoodThenFoldedIntoTheEnded has t1 stand as its own turn once the turn it was
+// sent to join ended as HOW, with t2 held behind it, and then t1's row states it
+// was folded into that ended turn: nothing is left in flight.
+func stoodThenFoldedIntoTheEnded(t *testing.T, how wsm.TurnClose) *harness {
+	t.Helper()
+	h := newHarness(t)
+	queuedBehind(t, h, "t1")
+	flush(t, h)
+	behind := submission("t2", "an unrelated question")
+	if err := h.db.PutHeldPrompt(context.Background(), wsm.HeldPrompt{
+		Workspace: theWorkspace, Turn: "t2", Said: behind.Said, Origin: behind.Origin.String(), QueuedAt: instant,
+	}); err != nil {
+		t.Fatalf("PutHeldPrompt: %v", err)
+	}
+	h.watcher.running("t1")
+	h.q.OnTurnEnded(theWorkspace, "running-turn", how)
+	h.watcher.idle()
+	h.q.OnTurnEnded(theWorkspace, "t1", wsm.CloseFolded)
+	return h
+}
+
+// TestAStoodJoinFoldedIntoTheEndedTurnEndsTheSessionsTurn covers the fold that
+// reaches the queue after the turn that took the prompt in ended: the turn it
+// stood as never ran and no other runs, so the session is free.
+func TestAStoodJoinFoldedIntoTheEndedTurnEndsTheSessionsTurn(t *testing.T) {
+	tests := []struct {
+		name string
+		how  wsm.TurnClose
+		// wantResubmitted is whether t1's words go to the session again.
+		wantResubmitted bool
+	}{
+		{name: "it answered the prompt", how: wsm.CloseCompleted},
+		{name: "it failed, so nothing answered the prompt", how: wsm.CloseFailed, wantResubmitted: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange, Act
+			h := stoodThenFoldedIntoTheEnded(t, tt.how)
+
+			// Assert
+			if how, ok := h.db.closedTurn("t1"); !ok || how != wsm.CloseFolded {
+				t.Fatalf("close = (%s, %v), want t1 folded", how, ok)
+			}
+			if started := h.sender.started(); len(started) == 0 || started[0] != "t2" {
+				t.Fatalf("started = %v, want the prompt held behind it delivered", started)
+			}
+			moved := logged(h.log.Records(), dlog.LevelInfo, opJoin, "resubmitted a prompt folded into a turn that failed, so it is answered as its own turn")
+			if moved != tt.wantResubmitted {
+				t.Fatalf("t1 resubmitted = %v, want %v", moved, tt.wantResubmitted)
+			}
+			if logged(h.log.Records(), dlog.LevelError, opJoin, "a turn closed as folded that was not the prompt joining the running turn") {
+				t.Fatalf("records = %+v, want the fold taken as the stood prompt's", h.log.Records())
+			}
+			for _, end := range h.banners.raised() {
+				if end.How == wsm.CloseFolded {
+					t.Fatalf("banners = %+v, want none for a turn that never ran", h.banners.raised())
+				}
+			}
+		})
+	}
+}
+
+func TestAStoodJoinFoldedIntoTheEndedTurnLeavesTheFooterNoTurn(t *testing.T) {
+	// Arrange: nothing is held behind the join.
+	h := newHarness(t)
+	queuedBehind(t, h, "t1")
+	flush(t, h)
+	h.watcher.running("t1")
+	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.watcher.idle()
+
+	// Act
+	h.q.OnTurnEnded(theWorkspace, "t1", wsm.CloseFolded)
+
+	// Assert
+	turns := h.footer.startedTurns()
+	if len(turns) == 0 || turns[len(turns)-1] != nil {
+		t.Fatalf("footer turns = %+v, want the turn that never ran taken down", turns)
+	}
+}
+
 func TestAStoodJoinFoldedIntoAnotherLeavesNoJoinWaiting(t *testing.T) {
 	// Arrange, Act
 	h := stoodThenFolded(t)

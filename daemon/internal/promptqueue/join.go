@@ -417,9 +417,9 @@ func (state *wsState) endJoiningLocked(turn ids.TurnID) (joiningPrompt, bool) {
 
 // standJoinsLocked takes the prompts sent to join ENDED, which ended without
 // folding them in, and answers the OLDEST, which now runs as its own turn: the
-// rest now join it, as the vendor runs them all as one prompt batch. q.mu is
-// held.
-func (state *wsState) standJoinsLocked(ended ids.TurnID) (joiningPrompt, bool) {
+// rest now join it, as the vendor runs them all as one prompt batch. FAILED is
+// whether ENDED failed. q.mu is held.
+func (state *wsState) standJoinsLocked(ended ids.TurnID, failed bool) (joiningPrompt, bool) {
 	var stood joiningPrompt
 	found := false
 	kept := state.joins[:0]
@@ -435,7 +435,7 @@ func (state *wsState) standJoinsLocked(ended ids.TurnID) (joiningPrompt, bool) {
 		}
 	}
 	state.joins = kept
-	state.stood = stood
+	state.stood, state.stoodAfterFailure = stood, found && failed
 	return stood, found
 }
 
@@ -487,7 +487,14 @@ func (state *wsState) keepFoldedLocked(joined joiningPrompt) {
 // no interrupt clears, no session act retires, nothing is popped, and no
 // banner is raised. A prompt that already stood as its own turn, folded into
 // another that was to join it, hands that other the turn in flight.
-func (q *queue) onFolded(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID, log dlog.Logger) {
+//
+// It answers whether the session's turn goes on. ONE THAT STOOD AS ITS OWN TURN
+// AND HANDS IT TO NO OTHER was folded into the turn that ended before it stood:
+// its row reached the watcher after that turn's terminal, as a catch-up wider
+// than one page can bring it. The session's turn is over, so the caller ends it
+// as a turn end, and resubmits what is answered here: the prompt itself when the
+// turn that took it in failed, since that turn's own end came before this fold.
+func (q *queue) onFolded(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID, log dlog.Logger) (unanswered []joiningPrompt, goesOn bool) {
 	var running *ids.TurnID
 	if watcher, ok := q.deps.Watcher(ws); ok {
 		running = watcher.TurnInFlight()
@@ -505,6 +512,17 @@ func (q *queue) onFolded(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnI
 	}
 	if wasJoining {
 		state.keepFoldedLocked(joined)
+	} else if state.stood.turn != "" && state.stood.turn == turn {
+		stood := state.stood
+		if state.stoodAfterFailure {
+			unanswered = []joiningPrompt{stood}
+		}
+		state.stood, state.stoodAfterFailure = joiningPrompt{}, false
+		q.mu.Unlock()
+		log.Info(opJoin, "a prompt that had already stood as its own turn was folded into the turn before it; its turn ends unrun", dlog.Context{
+			"folded_into": string(stood.into), "resubmitted": len(unanswered) > 0,
+		})
+		return unanswered, false
 	}
 	q.mu.Unlock()
 	if !wasJoining {
@@ -519,6 +537,7 @@ func (q *queue) onFolded(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnI
 	if moved {
 		q.onJoinedTurnStood(ws, restood, log)
 	}
+	return nil, true
 }
 
 // askOpenReason is the verdict reason of a prompt held because an ask blocked
