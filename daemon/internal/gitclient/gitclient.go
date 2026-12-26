@@ -1090,10 +1090,12 @@ func (c *client) CountCommits(ctx context.Context, dir, base, tip string) (uint3
 
 // ChangedPaths lists the paths a range touched. The rollout controller
 // classifies subsystems from it, so the paths must be raw rather than quoted —
-// hence `-z`.
+// hence `-z`. A RENAME LISTS BOTH ITS PATHS (`--no-renames`): the old one is as
+// changed as the new, and a `.proto` renamed away moves the version
+// (semver.PartFor).
 func (c *client) ChangedPaths(ctx context.Context, dir, rangeSpec string) ([]string, error) {
 	out, err := c.run(ctx, "daemon.gitclient.changed_paths", dir,
-		"diff", "--name-only", "-z", rangeSpec)
+		"diff", "--name-only", "--no-renames", "-z", rangeSpec)
 	if err != nil {
 		return nil, err
 	}
