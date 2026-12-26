@@ -2931,3 +2931,73 @@ func TestAnInstallKeepsAGateWhoseAnswerIsInFlightAndDropsOneNobodyAnswers(t *tes
 		})
 	}
 }
+
+// TestStandDownFinished covers every answer of the look at a finished
+// workspace: its shim is killed as an ordered exit, and nothing is ever held or
+// claimed for it.
+func TestStandDownFinished(t *testing.T) {
+	failed := errors.New("arranged: the step failed")
+	tests := []struct {
+		name string
+		// arrange sets what the look meets, over a finished workspace whose
+		// shim listens.
+		arrange func(f *fleetFixture, ws *wsm.Workspace)
+		stood   bool
+		wantErr bool
+		// wantHeld is whether this daemon still holds a shim of it afterwards.
+		wantHeld bool
+	}{
+		{name: "the leftover shim is stopped", stood: true},
+		{name: "no shim listens", arrange: func(f *fleetFixture, _ *wsm.Workspace) { f.socketState = shimsocket.StateAbsent }},
+		{name: "its socket cannot be probed", wantErr: true, arrange: func(f *fleetFixture, _ *wsm.Workspace) {
+			f.socketState, f.socketErr = shimsocket.StateUndetermined, failed
+		}},
+		{name: "the dial fails", wantErr: true, arrange: func(f *fleetFixture, _ *wsm.Workspace) { f.supervisor.adoptErr = failed }},
+		{name: "the kill fails", wantErr: true, arrange: func(f *fleetFixture, _ *wsm.Workspace) { f.client.killErr = failed }},
+		{name: "the workspace is open again", arrange: func(_ *fleetFixture, ws *wsm.Workspace) { ws.Finished = false }},
+		{name: "this daemon holds its shim", wantHeld: true, arrange: func(f *fleetFixture, ws *wsm.Workspace) {
+			f.fleet.remember(ws.ID, &live{client: f.client})
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			f := newFleetFixture(t)
+			ws := f.workspace("w1")
+			ws.Finished = true
+			f.socketState = shimsocket.StateLive
+			if tt.arrange != nil {
+				tt.arrange(f, &ws)
+			}
+			f.db.with(ws)
+
+			// Act.
+			pid, stood, err := f.fleet.StandDownFinished(context.Background(), ws.ID)
+
+			// Assert.
+			if (err != nil) != tt.wantErr || stood != tt.stood {
+				t.Fatalf("StandDownFinished = (%d, %v, %v), want stood %v, an error %v", pid, stood, err, tt.stood, tt.wantErr)
+			}
+			if killed := len(f.client.kills) == 1; killed != tt.stood || (killed && (!f.client.standDownBeforeStop || pid != f.client.pid)) {
+				t.Fatalf("kills = %+v, armed before %v, pid %d; want one ordered kill %v", f.client.kills, f.client.standDownBeforeStop, pid, tt.stood)
+			}
+			if _, held := f.fleet.Client(ws.ID); held != tt.wantHeld {
+				t.Fatalf("held = %v, want %v", held, tt.wantHeld)
+			}
+		})
+	}
+}
+
+func TestStandDownFinishedSurfacesAnUnreadableWorkspace(t *testing.T) {
+	// Arrange.
+	f := newFleetFixture(t)
+	f.socketState = shimsocket.StateLive
+
+	// Act.
+	_, stood, err := f.fleet.StandDownFinished(context.Background(), "absent")
+
+	// Assert.
+	if err == nil || stood || len(f.supervisor.adopts) != 0 {
+		t.Fatalf("StandDownFinished = (%v, %v), dials %v; want the failed read answered and nothing dialed", stood, err, f.supervisor.adopts)
+	}
+}

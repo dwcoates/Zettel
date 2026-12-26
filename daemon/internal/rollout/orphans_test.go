@@ -83,7 +83,7 @@ func TestAnOrphanIsAdoptedUnderItsStartGate(t *testing.T) {
 	ws := orphan(t, h)
 
 	// Act
-	h.c.recoverOrphan(context.Background(), lastdaemontest.Last(t, string(selfInstance)), ws, dlog.Context{"workspace": string(ws)})
+	h.c.recoverOrphan(context.Background(), lastdaemontest.Last(t, string(selfInstance)), ws, dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 
 	// Assert
 	var got []string
@@ -847,7 +847,7 @@ func TestAnOrphanWhoseWorkspaceFinishesIsLeftToItsFinish(t *testing.T) {
 			tt.meet(h, &h.c.deps, ws)
 
 			// Act
-			h.c.recoverOrphan(context.Background(), lastdaemontest.Last(t, string(selfInstance)), ws, dlog.Context{"workspace": string(ws)})
+			h.c.recoverOrphan(context.Background(), lastdaemontest.Last(t, string(selfInstance)), ws, dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 
 			// Assert
 			if errs := levelRecords(records(h.log, opOrphans), "error"); len(errs) != 0 {
@@ -857,5 +857,78 @@ func TestAnOrphanWhoseWorkspaceFinishesIsLeftToItsFinish(t *testing.T) {
 				t.Fatalf("records = %+v, want the finish at INFO", records(h.log, opOrphans))
 			}
 		})
+	}
+}
+
+// TestTheLastDaemonStopsAFinishedWorkspacesLeftoverShim: no daemon serves a
+// finished workspace, so nothing else would ever stop a shim its finish left.
+func TestTheLastDaemonStopsAFinishedWorkspacesLeftoverShim(t *testing.T) {
+	const (
+		stopped = "stood down the shim a finished workspace still had, which no daemon held"
+		failed  = "could not stand down the shim a finished workspace still has; it may live on with the workspace lock"
+	)
+	tests := []struct {
+		name     string
+		leftover bool
+		err      error
+		// wantLevel and wantMessage are the one record of it, empty for none.
+		wantLevel, wantMessage string
+	}{
+		{name: "one still runs", leftover: true, wantLevel: "info", wantMessage: stopped},
+		{name: "none does"},
+		{name: "one that will not stop is recorded", err: errFake, wantLevel: "error", wantMessage: failed},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: an open workspace beside it, which is never looked at.
+			h := newHarness(t)
+			ws := orphanLinked(t, h)
+			finishAsALandingDoes(t, h, ws)
+			h.workspace(t)
+			h.fleet.leftover = map[ids.WorkspaceID]bool{ws: tt.leftover}
+			h.fleet.leftoverErr = map[ids.WorkspaceID]error{ws: tt.err}
+
+			// Act
+			takeOver(h)
+
+			// Assert
+			if got := h.fleet.finishedLooks; !slices.Equal(got, []ids.WorkspaceID{ws}) {
+				t.Fatalf("looked at %v, want the finished workspace alone", got)
+			}
+			for _, message := range []string{stopped, failed} {
+				level := tt.wantLevel
+				if message != tt.wantMessage {
+					level = ""
+				}
+				for _, l := range []string{"info", "error"} {
+					if got := hasRecord(h, opOrphans, l, message); got != (l == level) {
+						t.Fatalf("%q at %s recorded = %v, want %v", message, l, got, l == level)
+					}
+				}
+			}
+		})
+	}
+}
+
+// TestAFinishedWorkspacesShimIsLeftWhileAnElderRuns: the elder may be the one
+// whose finish is stopping it.
+func TestAFinishedWorkspacesShimIsLeftWhileAnElderRuns(t *testing.T) {
+	// Arrange
+	release := make(chan struct{})
+	h := newHarness(t, withElder(t, release))
+	ws := orphanLinked(t, h)
+	finishAsALandingDoes(t, h, ws)
+
+	// Act: the takeover settles with the elder still running.
+	takeOver(h)
+	<-h.servingSettled
+	h.fleet.mu.Lock()
+	looked := slices.Clone(h.fleet.finishedLooks)
+	h.fleet.mu.Unlock()
+	close(release)
+
+	// Assert
+	if len(looked) != 0 {
+		t.Fatalf("looked at %v while the elder ran, want nothing", looked)
 	}
 }

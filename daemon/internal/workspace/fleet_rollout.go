@@ -1435,6 +1435,66 @@ func (f *Fleet) StandDownInert(ctx context.Context, ws ids.WorkspaceID) (int, bo
 	return pid, true, nil
 }
 
+// StandDownFinished stands down the shim a FINISHED workspace still has though
+// no daemon holds it: its finish's stop failed, or the daemon making it ended
+// first. It answers the shim's pid and true once it is stood down, and false,
+// standing nothing down, when none listens, when this daemon holds one (its
+// finish is the one to stop it), or when the workspace is open again.
+//
+// NOTHING IS CLAIMED OR HELD: a finished workspace is served by nobody
+// (wsm.ErrFinished). IT RUNS UNDER THE WORKSPACE'S START GATE, so a reopen's
+// start waits for it, and never has its own shim taken for the leftover.
+func (f *Fleet) StandDownFinished(ctx context.Context, ws ids.WorkspaceID) (int, bool, error) {
+	gate := f.startGate(ws)
+	gate.Lock()
+	defer gate.Unlock()
+	if _, ok := f.Client(ws); ok {
+		return 0, false, nil
+	}
+	record, err := f.deps.DB.Workspace(ctx, ws)
+	if err != nil {
+		return 0, false, fmt.Errorf("workspace: stand down the leftover shim of %q: %w", ws, err)
+	}
+	if !record.Finished {
+		return 0, false, nil
+	}
+	client, _, err := f.dialListener(ctx, f.deps.Log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(ws)}), record, "finished_leftover")
+	if err != nil {
+		return 0, false, fmt.Errorf("workspace: stand down the leftover shim of %q: %w", ws, err)
+	}
+	if client == nil {
+		return 0, false, nil
+	}
+	// ARMED BEFORE THE KILL, as teardown arms it: the exit is one this daemon
+	// ordered.
+	client.StandDown()
+	if err := client.Kill(ctx, shimclient.KillAttribution{
+		Actor: "workspace.stand_down_finished", Reason: "its workspace is finished and no daemon held it",
+	}); err != nil {
+		return client.PID(), false, fmt.Errorf("workspace: stand down the leftover shim of %q: %w", ws, err)
+	}
+	return client.PID(), true, nil
+}
+
+// dialListener dials the shim listening on RECORD's socket, WHY naming whose
+// it is, answering its socket too. No client is answered when none listens; a
+// socket that cannot be probed is an error, never read as absent.
+func (f *Fleet) dialListener(ctx context.Context, log dlog.Logger, record wsm.Workspace, why string) (shimclient.Client, string, error) {
+	socketPath, socket, socketErr := shimsocket.NewestLive(f.socketProbe, f.deps.SocketPath(record.ID))
+	switch socket {
+	case shimsocket.StateLive:
+	case shimsocket.StateUndetermined:
+		return nil, "", fmt.Errorf("the socket probe could not tell: %v", socketErr)
+	default:
+		log.Debug(opFleetRollout, "no shim listens on the workspace's socket", dlog.Context{
+			"socket": socketPath, "socket_state": socket.String(), "reason": why,
+		})
+		return nil, "", nil
+	}
+	client, err := f.adoptBounded(ctx, log, record.ID, record.Dir, socketPath, why)
+	return client, socketPath, err
+}
+
 // adoptInert holds WS's inert survivor, StandDownInert's adoption, answering
 // false, holding nothing, when no listener is there. It runs under the
 // workspace's start gate, with no client held.
@@ -1448,20 +1508,12 @@ func (f *Fleet) adoptInert(ctx context.Context, ws ids.WorkspaceID) (shimclient.
 		return nil, false, fmt.Errorf("workspace: adopt the inert survivor of %q: resolve the workspace log sink: %w", ws, err)
 	}
 	log = log.With(dlog.Context{dlog.KeyWorkspaceID: string(ws)})
-	socketPath, socket, socketErr := shimsocket.NewestLive(f.socketProbe, f.deps.SocketPath(ws))
-	switch socket {
-	case shimsocket.StateLive:
-	case shimsocket.StateUndetermined:
-		return nil, false, fmt.Errorf("workspace: adopt the inert survivor of %q: the socket probe could not tell: %v", ws, socketErr)
-	default:
-		log.Debug(opFleetRollout, "no shim listens on the workspace's socket; there is no inert survivor", dlog.Context{
-			"socket": socketPath, "socket_state": socket.String(),
-		})
-		return nil, false, nil
-	}
-	client, err := f.adoptBounded(ctx, log, ws, record.Dir, socketPath, "inert_survivor")
+	client, socketPath, err := f.dialListener(ctx, log, record, "inert_survivor")
 	if err != nil {
 		return nil, false, fmt.Errorf("workspace: adopt the inert survivor of %q: %w", ws, err)
+	}
+	if client == nil {
+		return nil, false, nil
 	}
 	// THE CLAIM COMES BEFORE THE MAP WRITE, as AdoptParked's does: a refused
 	// claim leaves no half-adoption, and the dialed link is let go, never

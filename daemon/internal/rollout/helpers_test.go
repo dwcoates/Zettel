@@ -758,7 +758,13 @@ type fakeFleet struct {
 	// StandDownInert adopts one and stands it down; inertAdoptions records
 	// each it adopted. inertErr is what StandDownInert answers, per
 	// workspace.
-	listening      map[ids.WorkspaceID]bool
+	listening map[ids.WorkspaceID]bool
+	// leftover are the finished workspaces a shim still runs for, whose
+	// StandDownFinished stops it; finishedLooks records each looked at, and
+	// leftoverErr fails the ones it names.
+	leftover       map[ids.WorkspaceID]bool
+	finishedLooks  []ids.WorkspaceID
+	leftoverErr    map[ids.WorkspaceID]error
 	inertAdoptions []ids.WorkspaceID
 	inertErr       map[ids.WorkspaceID]error
 	// stoodDown records every StandDown of a held shim.
@@ -907,6 +913,20 @@ func (f *fakeFleet) AdoptParked(_ context.Context, ws ids.WorkspaceID, cold *con
 	c := newFakeShim(4343, f.order)
 	f.live[ws] = c
 	return c, nil
+}
+
+// StandDownFinished stops the scripted leftover shim, answering the scripted
+// failure.
+func (f *fakeFleet) StandDownFinished(_ context.Context, ws ids.WorkspaceID) (int, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.finishedLooks = append(f.finishedLooks, ws)
+	if err := f.leftoverErr[ws]; err != nil {
+		return 0, false, err
+	}
+	stood := f.leftover[ws]
+	delete(f.leftover, ws)
+	return 5455, stood, nil
 }
 
 // StandDownInert adopts the scripted inert survivor, when one listens, and

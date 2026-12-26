@@ -13,6 +13,7 @@ import (
 	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/sessionlock"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/clock"
 	"zettel/logging/logsite"
 )
 
@@ -41,6 +42,9 @@ const opOrphans = "daemon.rollout.orphans"
 // which is the same door the handover's successor uses and which claims
 // serving. A lock that could not be read is never read as held or free: it is
 // named and left. No stand-down is attempted here, forced or otherwise.
+//
+// A FINISHED WORKSPACE'S LEFTOVER SHIM IS STOOD DOWN (standDownFinished): its
+// finish was to stop it, and no daemon is left that would.
 //
 // EACH WORKSPACE IT DECIDES IS SETTLED BY THAT DECISION (sidebar carry.go):
 // the row's carried arm is let go once its started session's start has ended,
@@ -92,12 +96,15 @@ func (c *controller) recoverOrphans(last lastdaemon.Last, wg *sync.WaitGroup, fi
 	}
 	c.unlock()
 
-	var orphans []ids.WorkspaceID
+	var orphans, finished []ids.WorkspaceID
 	var sessionless []wsm.Workspace
 	for _, ws := range workspaces {
 		if handedOver[ws.ID] {
 			// The rendezvous (or the straggler adoption) owns it, and settles it.
 			continue
+		}
+		if ws.Finished {
+			finished = append(finished, ws.ID)
 		}
 		switch c.orphanVerdict(ws, fields) {
 		case orphanHeld:
@@ -108,6 +115,7 @@ func (c *controller) recoverOrphans(last lastdaemon.Last, wg *sync.WaitGroup, fi
 			c.deps.FactsSettled(ws.ID)
 		}
 	}
+	c.standDownFinished(lifetime, finished, wg, fields)
 	left, ok := c.bringUpSessionless(sessionless, dlog.Merge(fields, dlog.Context{"source": "orphans", "lock": sessionlock.StateFree.String()}))
 	if ok {
 		c.standDownWithheldInert(lifetime, left, wg, fields)
@@ -264,6 +272,44 @@ func (c *controller) standDownWithheldInert(ctx context.Context, withheld []wsm.
 			defer wg.Done()
 			c.standDownInert(ctx, ws, dlog.Merge(fields, dlog.Context{dlog.KeyWorkspaceID: string(ws)}))
 		})
+	}
+}
+
+// standDownFinished stands down, off the caller's goroutine and counted on WG,
+// the shim any of FINISHED still has. A finish whose stop failed, or whose daemon ended before
+// it, leaves one holding its workspace's lock, no daemon serves a finished
+// workspace, and the older daemons that could still have stopped it are gone.
+// They are looked at one after another: a look at one with no shim is a probe
+// of its socket. One that fails is that workspace's own loud error.
+func (c *controller) standDownFinished(ctx context.Context, finished []ids.WorkspaceID, wg *sync.WaitGroup, fields dlog.Context) {
+	if len(finished) == 0 {
+		return
+	}
+	wg.Add(1)
+	inflight.Go(func() {
+		defer wg.Done()
+		for _, ws := range finished {
+			if ctx.Err() != nil {
+				c.log.Debug(opOrphans, "the daemon's lifetime ended before every finished workspace was looked at for a shim still running", fields)
+				return
+			}
+			c.standDownLeftover(ctx, ws, dlog.Merge(fields, dlog.Context{dlog.KeyWorkspaceID: string(ws)}))
+		}
+	})
+}
+
+// standDownLeftover is standDownFinished's one workspace. IT IS BOUNDED as
+// every stand-down is (standDownLive), so one shim that hangs keeps no other
+// from being stopped.
+func (c *controller) standDownLeftover(ctx context.Context, ws ids.WorkspaceID, fields dlog.Context) {
+	bounded, end := clock.System{}.WithTimeout(ctx, c.deps.StandDownCallBound)
+	defer end()
+	pid, stood, err := c.deps.Shims.StandDownFinished(bounded, ws)
+	switch {
+	case err != nil:
+		c.log.Error(opOrphans, "could not stand down the shim a finished workspace still has; it may live on with the workspace lock", dlog.WithCause(fields, err))
+	case stood:
+		c.log.Info(opOrphans, "stood down the shim a finished workspace still had, which no daemon held", dlog.Merge(fields, dlog.Context{"shim_pid": pid}))
 	}
 }
 

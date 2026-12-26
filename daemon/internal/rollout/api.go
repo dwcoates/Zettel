@@ -1006,6 +1006,11 @@ type ShimFleet interface {
 	// RaiseCarriedColdGate raises a carried cold gate over the parked shim a
 	// fresh boot already adopted: the boot's adoption dials it, the gate is
 	// daemon memory the carry brought across.
+	// StandDownFinished stands down, under the workspace's start gate, the
+	// shim a finished workspace still has though no daemon holds it, answering
+	// its pid and true once it is stood down, and false when there is none to
+	// (workspace.Fleet.StandDownFinished).
+	StandDownFinished(ctx context.Context, ws ids.WorkspaceID) (int, bool, error)
 	RaiseCarriedColdGate(ctx context.Context, ws ids.WorkspaceID, cold *conversationv1.SessionCold) error
 }
 
