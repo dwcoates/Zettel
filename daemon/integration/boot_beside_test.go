@@ -12,6 +12,7 @@ import (
 	"connectrpc.com/connect"
 
 	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/integration/harness"
@@ -77,6 +78,18 @@ func TestABootBesideALivingDaemonLeavesWhatItHoldsUntilItEnds(t *testing.T) {
 	f.shim.ExpectWatchSession()
 	host := elder.WatchHost(f.ws)
 	harness.AwaitHostView(t, elder.Ctx(), host, "the fresh host push")
+	// IT HAS RUN A TURN, which holds its idle session up (wsm.ShimIdleHold). One
+	// that ran none is parked by the daemon that adopts it the moment it is taken,
+	// under a lease of that daemon's own, before the test can read what is left.
+	roster := elder.WatchRoster()
+	if ran := f.submit("the turn before", "k-before", conversationv1.PromptOrigin_PROMPT_ORIGIN_WEBAPP_USER_SENT); ran.GetSuccess() == nil {
+		t.Fatalf("SubmitPrompt = %v, want the turn accepted", ran)
+	}
+	f.shim.ExpectStartTurn()
+	f.shim.PushAgentFrame(mainAgent, successFrame(mainAgent, nil))
+	awaitRoster(t, elder, roster, "the workspace's turn ended", func(r *frontendv1.RosterPush) bool {
+		return rosterRow(r, f.ws.GetId()).GetDone() != nil
+	})
 	f.shim.HoldTurns()
 	submitted := make(chan struct{})
 	go func() {
@@ -89,7 +102,7 @@ func TestABootBesideALivingDaemonLeavesWhatItHoldsUntilItEnds(t *testing.T) {
 		}))
 	}()
 	t.Cleanup(func() { <-submitted })
-	f.shim.AwaitCount(harness.RPCStartTurn, 1)
+	f.shim.AwaitCount(harness.RPCStartTurn, 2)
 
 	// Arrange: the older daemon hands over, and its successor is killed alone.
 	elder.StageDeployBuild(harness.DeployStaleDaemon)
