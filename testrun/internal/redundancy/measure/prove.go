@@ -37,6 +37,13 @@ type choice struct {
 	x    *Matrix
 	mu   sync.Mutex // guards what follows, and the tests' PutBack
 	keep []bool
+	// second runs p's tests each time in a fresh process, where p's own last,
+	// and unhidden are the faults only that saw caught: a lasting one hid them
+	// before, so none is asked to prove them. SEVERAL TESTS TOGETHER ARE ASKED
+	// OF second ALONE: a group that passes is suspected no longer, which must not
+	// rest on what an earlier run left.
+	second   *Pack
+	unhidden map[int]bool
 	// slips counts each test's catches that did not repeat alone.
 	slips map[int]int
 	// noisy are the tests that failed under a fault they do not reach, and
@@ -80,7 +87,23 @@ const (
 )
 
 func newChoice(m *Measurer, p *Pack, x *Matrix, keep []bool) *choice {
-	return &choice{m: m, p: p, x: x, keep: keep, slips: map[int]int{}, noisy: map[int]bool{}, barred: map[catch]bool{}, suspects: map[int]bool{}, beside: map[int]map[int]bool{}, unsure: map[int]map[string]bool{}}
+	c := &choice{m: m, p: p, x: x, keep: keep, second: p, unhidden: map[int]bool{}, slips: map[int]int{}, noisy: map[int]bool{}, barred: map[catch]bool{}, suspects: map[int]bool{}, beside: map[int]map[int]bool{}, unsure: map[int]map[string]bool{}}
+	if last, ok := p.Runner.(Lasting); ok {
+		again := *p
+		again.Runner = fresh{last}
+		c.second = &again
+	}
+	return c
+}
+
+// where is the pack whose runs prove f.
+func (c *choice) where(f *FaultResult) *Pack {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.unhidden[f.ID] {
+		return c.second
+	}
+	return c.p
 }
 
 // trusted are the tests whose failing under fault id still means anything.
@@ -220,12 +243,15 @@ func (c *choice) slip(t int) {
 }
 
 func (c *choice) proveAll(ctx context.Context) error {
+	// What an earlier run left in a lasting process may have hidden any fault
+	// nothing caught, so each is looked at again, in a fresh one.
+	lasting := c.second != c.p
 	var caught, hidden []int
 	for i, f := range c.x.Faults {
 		switch {
 		case len(f.catchers()) > 0:
 			caught = append(caught, i)
-		case f.Grouped:
+		case f.Grouped || lasting && f.Status == Survived:
 			hidden = append(hidden, i)
 		}
 	}
@@ -245,7 +271,7 @@ func (c *choice) proveAll(ctx context.Context) error {
 	})
 	var mu sync.Mutex
 	var found []int
-	err := c.m.grouped(ctx, c.p, c.x, deal(c.x, hidden, manyFaults, 1), c.p.Name+": the faults nothing caught, against the tests that would go",
+	err := c.m.grouped(ctx, c.second, c.x, deal(c.x, hidden, manyFaults, 1), c.p.Name+": the faults nothing caught, against the tests that would go",
 		func(i int) []int { return gone[i] },
 		func(i int, v verdict, alone bool) {
 			f := &c.x.Faults[i]
@@ -268,6 +294,9 @@ func (c *choice) proveAll(ctx context.Context) error {
 			mu.Lock()
 			defer mu.Unlock()
 			found = append(found, i)
+			c.mu.Lock()
+			defer c.mu.Unlock()
+			c.unhidden[f.ID] = true
 		})
 	if err != nil {
 		return err
@@ -371,7 +400,7 @@ func (c *choice) together(ctx context.Context, f *FaultResult) (wider bool, err 
 // slowness, which slow says.
 func (c *choice) asOne(ctx context.Context, f *FaultResult) (wider, slow bool, err error) {
 	kept, gone, every := c.changed(f)
-	proof, falls, err := c.jointly(ctx, c.p, f, kept, 2)
+	proof, falls, err := c.jointly(ctx, c.second, f, kept, 2)
 	if err != nil || proof != nil {
 		f.Proof = proof
 		return false, false, err
@@ -384,7 +413,7 @@ func (c *choice) asOne(ctx context.Context, f *FaultResult) (wider, slow bool, e
 		return false, false, nil
 	}
 	all := slices.Concat(kept, gone)
-	if _, falls, err = c.jointly(ctx, c.p, f, all, 2); err != nil || falls == 2 {
+	if _, falls, err = c.jointly(ctx, c.second, f, all, 2); err != nil || falls == 2 {
 		return falls == 2, false, err
 	}
 	slow = every && !fell && falls == 0 && len(f.Killers) == 0 && c.hidden(f.ID) && !c.everCaught(f.ID)
@@ -392,7 +421,7 @@ func (c *choice) asOne(ctx context.Context, f *FaultResult) (wider, slow bool, e
 		return false, false, nil
 	}
 	for range repeats {
-		e, err := c.m.inOne(ctx, c.p, f.ID, all, togetherBound)
+		e, err := c.m.inOne(ctx, c.second, f.ID, all, togetherBound)
 		if err != nil || e.fell() {
 			return e.fell(), false, err
 		}
@@ -429,7 +458,7 @@ func (c *choice) askGroups(ctx context.Context, f *FaultResult, slow bool) error
 			times += repeats
 		}
 		for range times {
-			e, err := c.m.inOne(ctx, c.p, f.ID, g.tests, togetherBound)
+			e, err := c.m.inOne(ctx, c.second, f.ID, g.tests, togetherBound)
 			if err != nil {
 				return err
 			}
@@ -456,7 +485,7 @@ func (c *choice) widen(ctx context.Context, f *FaultResult) error {
 	c.mayFail(f.ID, slices.Concat(kept, gone))
 	var back []int
 	for {
-		proof, falls, err := c.jointly(ctx, c.p, f, slices.Concat(kept, back), 2)
+		proof, falls, err := c.jointly(ctx, c.second, f, slices.Concat(kept, back), 2)
 		if err != nil {
 			return err
 		}
@@ -474,7 +503,7 @@ func (c *choice) widen(ctx context.Context, f *FaultResult) error {
 		n, enough := 1, len(gone)
 		for n < enough {
 			half := (n + enough) / 2
-			e, err := c.m.inOne(ctx, c.p, f.ID, slices.Concat(kept, back, gone[:half]), 0)
+			e, err := c.m.inOne(ctx, c.second, f.ID, slices.Concat(kept, back, gone[:half]), 0)
 			if err != nil {
 				return err
 			}
@@ -547,7 +576,7 @@ func (c *choice) jointly(ctx context.Context, p *Pack, f *FaultResult, tests []i
 		if e.fell() || len(e.Left) > 0 {
 			sure = false
 			// Of a package without some rows it says nothing of the whole one.
-			if p == c.p {
+			if p == c.p || p == c.second {
 				c.mu.Lock()
 				c.falling = append(c.falling, tests)
 				c.mu.Unlock()
@@ -637,16 +666,30 @@ func (c *choice) unsteady(p *Proof) bool {
 	return slices.ContainsFunc(p.tests(), func(t int) bool { return c.slips[t] >= maxSlips })
 }
 
-// control runs test t under a fault it does not reach. One that reaches them
-// all has no such run.
+// control runs test t under a fault it does not reach, in each kind of process
+// a proof is made in: one that passes only on what an earlier run left fails in
+// every fresh one. A test that reaches them all has no such run.
 func (c *choice) control(ctx context.Context, t int) error {
 	i := slices.IndexFunc(c.m.Faults, func(f redundancy.Fault) bool { return !c.p.Tests[t].Reached.Has(f.ID - 1) })
 	if i < 0 {
 		return nil
 	}
-	v, err := c.m.try(ctx, c.p, []int{c.m.Faults[i].ID}, []int{t}, hangPatience)
-	if err != nil || v.clean() {
-		return err
+	packs := []*Pack{c.p}
+	if c.second != c.p {
+		packs = append(packs, c.second)
+	}
+	clean := true
+	for _, p := range packs {
+		v, err := c.m.try(ctx, p, []int{c.m.Faults[i].ID}, []int{t}, hangPatience)
+		if err != nil {
+			return err
+		}
+		if clean = v.clean(); !clean {
+			break
+		}
+	}
+	if clean {
+		return nil
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -661,13 +704,13 @@ func (c *choice) repeat(ctx context.Context, f *FaultResult) error {
 	for range repeats {
 		var caught bool
 		if f.Proof.Test == several {
-			e, err := c.m.inOne(ctx, c.p, f.ID, f.Proof.Together, togetherBound)
+			e, err := c.m.inOne(ctx, c.second, f.ID, f.Proof.Together, togetherBound)
 			if err != nil {
 				return err
 			}
 			caught = e.fell() && !e.Refused
 		} else {
-			one, err := c.m.alone(ctx, c.p, f.ID, f.Proof.Test, f.Proof.Hang)
+			one, err := c.m.alone(ctx, c.where(f), f.ID, f.Proof.Test, f.Proof.Hang)
 			if err != nil {
 				return err
 			}
@@ -744,7 +787,7 @@ func (c *choice) askHidden(ctx context.Context, f *FaultResult, together map[int
 	kept, gone := c.split(c.trusted(f.ID, hidden))
 	tests := append(kept, gone...)
 	if weak && len(tests) > 0 {
-		v, err := c.m.try(ctx, c.p, []int{f.ID}, tests, 1)
+		v, err := c.m.try(ctx, c.where(f), []int{f.ID}, tests, 1)
 		if err != nil || v.clean() {
 			return nil, err
 		}
@@ -779,7 +822,7 @@ func (c *choice) search(ctx context.Context, f *FaultResult, stalls bool, togeth
 		tests := step.tests
 		caught := func(int) bool { return true }
 		if !step.known && len(tests) > 0 {
-			v, err := c.m.try(ctx, c.p, []int{f.ID}, tests, 1)
+			v, err := c.m.try(ctx, c.where(f), []int{f.ID}, tests, 1)
 			if err != nil {
 				return nil, err
 			}
@@ -806,11 +849,11 @@ func (c *choice) search(ctx context.Context, f *FaultResult, stalls bool, togeth
 func (c *choice) ask(ctx context.Context, f *FaultResult, tests []int, stalls bool, caught func(t int) bool) (*Proof, error) {
 	var weak *Proof
 	for _, t := range tests {
-		one, err := c.m.alone(ctx, c.p, f.ID, t, stalls)
+		one, err := c.m.alone(ctx, c.where(f), f.ID, t, stalls)
 		seen := caught(t)
 		if one.catches && !seen && err == nil {
 			seen = true
-			one, err = c.m.alone(ctx, c.p, f.ID, t, stalls)
+			one, err = c.m.alone(ctx, c.where(f), f.ID, t, stalls)
 		}
 		switch {
 		case err != nil:

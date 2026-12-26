@@ -63,6 +63,27 @@ type Runner interface {
 	Test(leaf string) string
 }
 
+// Lasting is a Runner whose processes serve one run after another, so that what
+// an earlier run left in one could hide a fault from a later. What nothing
+// caught is asked of RunFresh too before a test goes on its word, and what that
+// finds caught is proved by it.
+type Lasting interface {
+	Runner
+	// RunFresh is Run in a process that ran no test before.
+	RunFresh(ctx context.Context, ids []int, tests []string, timeout time.Duration) (Ending, error)
+}
+
+// fresh is a Lasting with every run in a fresh process.
+type fresh struct{ Lasting }
+
+func (f fresh) Process(ids []int, tests []string, timeout time.Duration) string {
+	return "fresh-" + f.Lasting.Process(ids, tests, timeout)
+}
+
+func (f fresh) Run(ctx context.Context, ids []int, tests []string, timeout time.Duration) (Ending, error) {
+	return f.RunFresh(ctx, ids, tests, timeout)
+}
+
 // Candidate is one test that may go.
 type Candidate struct {
 	Name, File string

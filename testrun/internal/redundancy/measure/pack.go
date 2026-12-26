@@ -22,6 +22,12 @@ type Adapter interface {
 	Trace(ctx context.Context, test string) (Traced, error)
 }
 
+// Together is an Adapter that saw tests run together too: it adds to each what
+// only such a run changes, once every test is traced alone.
+type Together interface {
+	Together(tests []*Candidate)
+}
+
 // Traced is what one run with no fault active showed.
 type Traced struct {
 	Reached, Changed redundancy.IndexSet
@@ -150,6 +156,9 @@ func (m *Measurer) traceOnce(ctx context.Context, p *Pack, a Adapter) error {
 	}
 	if err := m.trace(ctx, p, a); err != nil {
 		return err
+	}
+	if t, ok := a.(Together); ok {
+		t.Together(p.Tests)
 	}
 	return p.Journal.RecordTraces(p)
 }

@@ -865,3 +865,172 @@ func TestChooseSaysWhatFailed(t *testing.T) {
 		t.Fatal("an interrupted proof is no choice")
 	}
 }
+
+// lasting is a binary whose processes serve one run after another; anew is it
+// where nothing ran before.
+type lasting struct {
+	*binary
+	anew *binary
+}
+
+func (l lasting) RunFresh(ctx context.Context, ids []int, tests []string, timeout time.Duration) (Ending, error) {
+	return l.anew.Run(ctx, ids, tests, timeout)
+}
+
+// WHAT NOTHING CAUGHT IN A LASTING PROCESS IS LOOKED AT AGAIN IN A FRESH ONE,
+// though it was cleared alone: an earlier run may have hidden it, and would
+// hide it from the proof.
+func TestWhatALastingProcessHidIsCaughtInAFreshOne(t *testing.T) {
+	for name, caught := range map[string]bool{"a fresh process catches it": true, "nor does a fresh one catch it": false} {
+		t.Run(name, func(t *testing.T) {
+			// Arrange
+			b := &binary{does: map[string]map[string]behavior{"2": {"TestA": fails}}}
+			anew := &binary{does: map[string]map[string]behavior{"2": {"TestA": fails}}}
+			if caught {
+				anew.does["1"] = map[string]behavior{"TestB": fails}
+			}
+			m, p, x := bench(t, b, 2, time.Millisecond, "TestA", "TestB")
+			p.Runner = lasting{b, anew}
+			x.Faults[0].Status, x.Faults[1].Killers = Survived, []int{0}
+
+			// Act
+			chosen(t, b, x, m, p)
+
+			// Assert
+			want := "TestA"
+			if caught {
+				want = "TestA TestB"
+			}
+			if f := x.Faults[0]; x.kept() != want || (f.Status == Killed) != caught || (f.Proof != nil) != caught || f.Unrepeated {
+				t.Errorf("keeps %q, fault %+v", x.kept(), f)
+			}
+			if len(anew.runs) == 0 || anew.runs[0] != "1 TestB" {
+				t.Errorf("fresh processes ran %q", anew.runs)
+			}
+		})
+	}
+}
+
+// A TEST THAT PASSES ONLY ON WHAT AN EARLIER RUN LEFT fails in every fresh
+// process, so there it seems to catch what only another catches.
+func TestATestThatFailsInEveryFreshProcessProvesNothing(t *testing.T) {
+	// Arrange: neither reaches fault 3, and TestB alone catches the first.
+	b := &binary{does: map[string]map[string]behavior{"2": {"TestA": fails}}}
+	anew := &binary{does: map[string]map[string]behavior{"1": {"TestA": fails, "TestB": fails}, "2": {"TestA": fails}, "3": {"TestA": fails}}}
+	m, p, x := bench(t, b, 3, time.Millisecond, "TestA", "TestB")
+	for _, test := range p.Tests {
+		test.Reached = redundancy.NewIndexSet(3)
+		test.Reached.Add(0)
+		test.Reached.Add(1)
+		test.Changed = test.Reached
+	}
+	p.Runner = lasting{b, anew}
+	x.Faults[0].Status, x.Faults[1].Killers = Survived, []int{0}
+
+	// Act
+	chosen(t, b, x, m, p)
+
+	// Assert
+	if f := x.Faults[0]; f.Proof == nil || f.Proof.Test != 1 || !strings.Contains(x.kept(), "TestB") {
+		t.Errorf("keeps %q, fault 1 %+v, fresh processes ran %q", x.kept(), f, anew.runs)
+	}
+}
+
+// THE JOURNAL MUST NOT ANSWER A FRESH PROCESS WITH ONE THAT WAS NOT.
+func TestAFreshProcessGoesByAnotherName(t *testing.T) {
+	// Arrange
+	l := lasting{&binary{}, &binary{}}
+
+	// Act
+	one, other := l.Process([]int{1}, []string{"TestA"}, time.Second), fresh{l}.Process([]int{1}, []string{"TestA"}, time.Second)
+
+	// Assert
+	if one == other {
+		t.Errorf("both go by %s", one)
+	}
+}
+
+// SEVERAL TESTS TOGETHER ARE ASKED OF FRESH PROCESSES ALONE, whatever a lasting
+// one says: what an earlier run left could hide what they catch, or be it.
+func TestSeveralAreAskedInFreshProcesses(t *testing.T) {
+	follow := map[string]map[string]behavior{"1": {"TestB": follows}}
+	for name, tc := range map[string]struct {
+		lasting, anew map[string]map[string]behavior
+		proved, falls bool // falls with nothing broken
+	}{
+		"only fresh ones catch the fault":      {nil, follow, true, false},
+		"only a lasting one does":              {follow, nil, false, false},
+		"fresh ones fall with nothing broken":  {follow, map[string]map[string]behavior{"1": {"TestB": follows}, "2": {"TestB": follows}}, false, true},
+		"a lasting one does so, and it is let": {map[string]map[string]behavior{"2": {"TestB": follows}}, follow, true, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			// Arrange: neither test reaches fault 2.
+			b, anew := &binary{does: tc.lasting}, &binary{does: tc.anew}
+			m, p, x := bench(t, b, 2, time.Millisecond, "TestA", "TestB")
+			blind(p, 2)
+			p.Runner = lasting{b, anew}
+			f, c := &x.Faults[0], newChoice(m, p, x, []bool{true, true})
+
+			// Act
+			_, err := c.together(context.Background(), f)
+			if err == nil && f.Proof != nil {
+				err = c.repeat(context.Background(), f)
+			}
+
+			// Assert
+			if err != nil || (f.Proof != nil) != tc.proved || tc.proved && !c.stands(f) || c.fallsAnyway([]int{0, 1}) != tc.falls {
+				t.Errorf("proved by %+v (%v), falling %v", f.Proof, err, c.falling)
+			}
+			if len(b.runs) != 0 || len(anew.runs) == 0 {
+				t.Errorf("lasting processes ran %q, fresh ones %q", b.runs, anew.runs)
+			}
+		})
+	}
+}
+
+// A GROUP THAT FELL IN A LASTING PROCESS IS CLEARED BY FRESH ONES ALONE, and as
+// few tests as it takes are found in them.
+func TestAGroupIsClearedAndWidenedInFreshProcesses(t *testing.T) {
+	group := func(does behavior) map[string]map[string]behavior {
+		return map[string]map[string]behavior{"1": {"TestB": does}}
+	}
+	t.Run("asked again", func(t *testing.T) {
+		for name, tc := range map[string]struct {
+			lasting, anew map[string]map[string]behavior
+		}{
+			"it falls in a fresh one": {nil, group(follows)},
+			"only in a lasting one":   {group(follows), nil},
+		} {
+			// Arrange
+			b, anew := &binary{does: tc.lasting}, &binary{does: tc.anew}
+			m, p, x := bench(t, b, 2, time.Millisecond, "TestA", "TestB")
+			p.Runner = lasting{b, anew}
+			p.Journal.note(1, []int{0, 1}, Ending{Exit: 1})
+			c := newChoice(m, p, x, []bool{true, false})
+
+			// Act
+			err := c.askGroups(context.Background(), &x.Faults[0], false)
+
+			// Assert
+			if err != nil || c.hidden(1) != (tc.anew != nil) || len(b.runs) != 0 {
+				t.Errorf("%s: suspects %v (%v), lasting processes ran %q", name, c.beside, err, b.runs)
+			}
+		}
+	})
+	t.Run("widened", func(t *testing.T) {
+		// Arrange
+		b, anew := &binary{}, &binary{does: group(follows)}
+		m, p, x := bench(t, b, 2, time.Millisecond, "TestA", "TestB")
+		blind(p, 2)
+		p.Runner = lasting{b, anew}
+		c := newChoice(m, p, x, []bool{true, false})
+
+		// Act
+		err := c.widen(context.Background(), &x.Faults[0])
+
+		// Assert
+		if f := x.Faults[0]; err != nil || f.Proof == nil || !slices.Equal(f.Proof.Together, []int{0, 1}) || !c.keep[1] || len(b.runs) != 0 {
+			t.Errorf("proved by %+v (%v), lasting processes ran %q", f.Proof, err, b.runs)
+		}
+	})
+}
