@@ -493,9 +493,10 @@ func (r *run) stopped(ctx context.Context, err error) bool {
 // teardown is THE ONE RELEASE PATH. Every end a run can have -- landed,
 // failed, abandoned (a dequeue, an evict, its workspace closed), stopped --
 // comes through it, and it gives back everything the run held, in the one
-// order that is safe: the output address, the occupancy, the lease, the
-// displaced turn, the queue entry, the landed worktree, and the repository's
-// slot and lock. It fires the self-reload last.
+// order that is safe: the gate's run its record still names, the output
+// address, the occupancy, the lease, the displaced turn, the queue entry, the
+// landed worktree, and the repository's slot and lock. It fires the self-reload
+// last.
 //
 // terminal, when set, publishes the run's terminal and answers the workspaces
 // it finished, none for every end but a landing's. It runs right after the
@@ -512,6 +513,11 @@ func (r *run) teardown(ctx context.Context, out outcome, terminal func() []ids.W
 	r.endExit = headExitOf(out)
 	r.o.mu.Unlock()
 	log := r.o.log(ctx, r.ws)
+
+	// A GATE'S RUN THE RECORD STILL NAMES IS STOPPED WHERE THE MERGE ENDS, never
+	// where its gate gave up: from here no suspension takes the merge, so no
+	// resume watches that run again.
+	r.retireTestRun(ctx, "the merge ended before a gate watched the run to its end")
 
 	// No turn opened from here on is the merge's: the standing address is
 	// withdrawn the moment the bubble stops being where the merge's output

@@ -25,8 +25,8 @@ import (
 // runOnService runs ARGV in DIR on the test service, or watches the run this
 // round already started there, writing every line to the round's log and
 // following its edges. It answers the run as the gate reads it, or LOST
-// naming why the service lost the run -- the gate then runs again from its
-// start -- or an error: one wrapping gateUnstartedError for a run that could
+// naming why the run has no verdict (the service lost it, or it was stopped)
+// -- the gate then runs again from its start -- or an error: one wrapping gateUnstartedError for a run that could
 // not be started or watched, any other for a log that could not be written.
 //
 // A WATCH CUT BY THE GATE'S OWN END STOPS THE RUN; ONE CUT BY THE DAEMON'S
@@ -66,7 +66,7 @@ func (g *gateRun) runOnService(ctx context.Context, dir string, argv []string) (
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "round": g.round.n, "run": run}
 	switch {
 	case standdown.CutShort(ctx, watchErr):
-		g.leaveOrStop(ctx, run, fields)
+		g.leaveOrStop(ctx, fields)
 		return scriptrunner.Run{}, "", ctx.Err()
 	case errors.Is(watchErr, testsclient.ErrUnknownRun):
 		g.forgetRun()
@@ -81,6 +81,11 @@ func (g *gateRun) runOnService(ctx context.Context, dir string, argv []string) (
 	g.forgetRun()
 	if end.Lost {
 		return scriptrunner.Run{}, end.LostDetail, nil
+	}
+	// A STOPPED RUN JUDGED NOTHING. A merge that died between stopping its run
+	// and dropping its record leaves a resume to watch the stopped run.
+	if end.Stopped {
+		return scriptrunner.Run{}, "the run was stopped before it ended", nil
 	}
 	// A GATE WHOSE LOG FAILED IS AN UNRUNNABLE GATE rather than a lost log,
 	// because the file is the only account of a failure that survives the run.
@@ -104,33 +109,42 @@ func (g *gateRun) serviceRun(ctx context.Context, dir string, argv []string) (st
 		r.o.log(ctx, r.ws).Info("daemon.merge.tests", "the gate's run is already going on the test service; the gate watches it from its start", withField(fields, "run", run))
 		return run, nil
 	}
-	name, err := r.o.workspaceName(ctx, "daemon.merge.tests", r.ws)
-	if err != nil {
-		return "", err
-	}
-	run, err = r.o.deps.Tests.Start(ctx, testsclient.Spec{Dir: dir, Argv: argv, Env: r.o.deps.GateEnv, Label: fmt.Sprintf("%s round %d", name, g.round.n)})
+	run, err := r.o.deps.Tests.Start(ctx, testsclient.Spec{Dir: dir, Argv: argv, Env: r.o.deps.GateEnv, Label: fmt.Sprintf("%s round %d", g.name, g.round.n)})
 	if err != nil {
 		return "", &gateUnstartedError{err: err}
 	}
-	if err := r.checkpoint(ctx, TabTests, func(d *progressDoc) { d.TestRun = run }); err != nil {
+	if err := r.checkpoint(ctx, TabTests, func(d *progressDoc) {
+		d.TestRun, d.TestRunSuites, d.TestRunFirst = run, g.start.Suites, g.start.First
+	}); err != nil {
+		// Its one stop is here, so the merge's end finds no run to stop again.
+		g.forgetRun()
 		if stopErr := r.o.deps.Tests.Stop(context.WithoutCancel(ctx), run); stopErr != nil {
 			r.o.log(ctx, r.ws).Error("daemon.merge.tests", "the gate's run could not be recorded, and stopping it failed; it runs on with no record naming it", withField(withField(fields, "run", run), "error", stopErr.Error()))
 		}
 		return "", err
 	}
-	r.o.log(ctx, r.ws).Info("daemon.merge.tests", "started the gate's run on the test service", withField(withField(withField(withField(fields, "run", run), "merge", string(r.lease.ID)), "workspace_name", name), "gate", g.kind))
+	r.o.log(ctx, r.ws).Info("daemon.merge.tests", "started the gate's run on the test service", withField(withField(withField(withField(fields, "run", run), "merge", string(r.lease.ID)), "workspace_name", g.name), "gate", g.kinds.String()))
 	return run, nil
 }
 
-// leaveOrStop ends the watch of RUN its context cut: the run is left going
-// when a suspension the merge resumes from (keepsGateRun) or the daemon's
-// exit took the merge -- the resumed merge watches the run again -- and
-// stopped otherwise: a restart of the test service takes it off the service
-// (testservicehold.go).
-func (g *gateRun) leaveOrStop(ctx context.Context, run string, fields dlog.Context) {
-	r := g.r
+// keepsTestRun reports whether what took the merge from its gate leaves the
+// gate's run going on the test service: a suspension the merge resumes from
+// (keepsGateRun), or the daemon's exit. The resumed merge watches it again.
+func (r *run) keepsTestRun() bool {
 	why, suspended := r.suspendedFor()
-	if (suspended && why.keepsGateRun) || (!suspended && r.o.isDraining()) {
+	if suspended {
+		return why.keepsGateRun
+	}
+	return r.o.isDraining()
+}
+
+// leaveOrStop ends the watch of the gate's run its context cut: the run is left
+// going when what took the merge keeps it (keepsTestRun), and stopped
+// otherwise: a restart of the test service takes it off the service
+// (testservicehold.go).
+func (g *gateRun) leaveOrStop(ctx context.Context, fields dlog.Context) {
+	r := g.r
+	if r.keepsTestRun() {
 		r.o.log(ctx, r.ws).Info("daemon.merge.tests", "a suspension took the merge mid-gate; its run goes on on the test service for the merge's resume to watch", fields)
 		return
 	}

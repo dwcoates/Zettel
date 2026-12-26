@@ -102,10 +102,13 @@ type progressDoc struct {
 	Replayed      int         `json:"replayed"`
 	ConflictFiles []string    `json:"conflict_files,omitempty"`
 	FixAttempt    int         `json:"fix_attempt"`
-	// GatePhase is the phase of the gate the live tests round runs
-	// (gatePhases: 0 the rule suites, 1 the rest), so a resume watches the
-	// run it recorded as the phase it belongs to, never as another.
-	GatePhase int `json:"gate_phase,omitempty"`
+	// GatePhase is the start of the gate's script the live tests round runs
+	// (gatePhases): 0, or 1 for the rest of the suites where the script is
+	// started once for each phase. A resume watches the run it recorded as the
+	// start it belongs to, never as another. GatePassed are the suites that
+	// passed before start 1.
+	GatePhase  int      `json:"gate_phase,omitempty"`
+	GatePassed []string `json:"gate_passed,omitempty"`
 	// GateLog is where the live gate's output stands in its run's log, so a
 	// resume keeps what earlier phases and gates wrote.
 	GateLog *gateLogDoc `json:"gate_log,omitempty"`
@@ -132,6 +135,11 @@ type progressDoc struct {
 	// before the run starts, and from the first record after its gate read
 	// its end; a host fault drops it at once (hostFault).
 	TestRun string `json:"test_run,omitempty"`
+	// TestRunSuites are the suites TestRun was started with and TestRunFirst
+	// those of them it runs first: a resumed gate counts the run for exactly
+	// these (staleGate). They are written with TestRun and read only with it.
+	TestRunSuites []string `json:"test_run_suites,omitempty"`
+	TestRunFirst  []string `json:"test_run_first,omitempty"`
 
 	Head        string `json:"head,omitempty"`
 	MergeCommit string `json:"merge_commit,omitempty"`

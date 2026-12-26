@@ -188,6 +188,41 @@ func TestOutputsTimeoutIsAnUnanswered(t *testing.T) {
 	}
 }
 
+func TestACutCallIsKilledAndSaysWhatCutIt(t *testing.T) {
+	stopped := errors.New("the run was stopped")
+	tests := []struct {
+		name string
+		// began is a cut that comes once the command says it runs.
+		began bool
+	}{
+		{name: "while the command runs", began: true},
+		{name: "before the command starts"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: a command that says it runs, then never ends.
+			ctx, cancel := context.WithCancelCause(context.Background())
+			defer cancel(nil)
+			if !tt.began {
+				cancel(stopped)
+			}
+			hangs := scripttest.Hangs(t, func() { cancel(stopped) })
+			call := Call{What: "make it ready", Limit: ample, Ctx: ctx, Name: "/bin/sh", Args: []string{"-c", "echo printed; " + hangs}}
+
+			// Act
+			_, err := Combined(call)
+
+			// Assert
+			if !errors.Is(err, stopped) || !strings.Contains(err.Error(), "make it ready was cut before it ended") {
+				t.Fatalf("err = %v, want the cut and its cause", err)
+			}
+			if tt.began && !strings.Contains(err.Error(), "printed") {
+				t.Fatalf("err = %v, want what the command had printed", err)
+			}
+		})
+	}
+}
+
 func TestOutputRefusesACallWithoutItsLimit(t *testing.T) {
 	tests := []struct {
 		name string

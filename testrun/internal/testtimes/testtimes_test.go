@@ -29,6 +29,10 @@ func TestTakeTarget(t *testing.T) {
 		{name: "an empty root is refused", env: map[string]string{EnvRoot: "", EnvTrigger: "merge_queue"}, wantErr: "names both or neither"},
 		{name: "a merge's identity rides the push", env: map[string]string{EnvRoot: "/m", EnvTrigger: "merge_queue", EnvMerge: "l1", EnvWorkspace: "w", EnvGate: "rules"},
 			want: Target{Root: "/m", Trigger: "merge_queue", Merge: "l1", Workspace: "w", Gate: "rules"}},
+		{name: "a run of two phases names both kinds", env: map[string]string{EnvRoot: "/m", EnvTrigger: "merge_queue", EnvMerge: "l1", EnvWorkspace: "w", EnvGate: "main", EnvGateFirst: "rules"},
+			want: Target{Root: "/m", Trigger: "merge_queue", Merge: "l1", Workspace: "w", Gate: "main", GateFirst: "rules"}},
+		{name: "a first phase's kind without the second's is refused", env: map[string]string{EnvRoot: "/m", EnvTrigger: "merge_queue", EnvGateFirst: "rules"}, wantErr: "both are named or neither"},
+		{name: "an empty first phase's kind is refused", env: map[string]string{EnvRoot: "/m", EnvTrigger: "merge_queue", EnvMerge: "l1", EnvWorkspace: "w", EnvGate: "main", EnvGateFirst: ""}, wantErr: "both are named or neither"},
 		{name: "a merge without its gate kind is refused", env: map[string]string{EnvRoot: "/m", EnvTrigger: "merge_queue", EnvMerge: "l1", EnvWorkspace: "w"}, wantErr: "names all three or none"},
 		{name: "an empty workspace is refused", env: map[string]string{EnvRoot: "/m", EnvTrigger: "merge_queue", EnvMerge: "l1", EnvWorkspace: "", EnvGate: "main"}, wantErr: "names all three or none"},
 		{name: "an identity with no push is refused", env: map[string]string{EnvMerge: "l1", EnvWorkspace: "w", EnvGate: "main"}, wantErr: "names no push"},
@@ -40,7 +44,7 @@ func TestTakeTarget(t *testing.T) {
 			t.Setenv(EnvTrigger, "")
 			os.Unsetenv(EnvRoot)
 			os.Unsetenv(EnvTrigger)
-			for _, name := range []string{EnvMerge, EnvWorkspace, EnvGate} {
+			for _, name := range []string{EnvMerge, EnvWorkspace, EnvGate, EnvGateFirst} {
 				t.Setenv(name, "")
 				os.Unsetenv(name)
 			}
@@ -64,10 +68,25 @@ func TestTakeTarget(t *testing.T) {
 			_, merge := os.LookupEnv(EnvMerge)
 			_, workspace := os.LookupEnv(EnvWorkspace)
 			_, gate := os.LookupEnv(EnvGate)
-			if root || trigger || merge || workspace || gate {
+			_, gateFirst := os.LookupEnv(EnvGateFirst)
+			if root || trigger || merge || workspace || gate || gateFirst {
 				t.Fatalf("the environment still names the push, so a unit would inherit it")
 			}
 		})
+	}
+}
+
+func TestOfFirstPhaseCarriesTheFirstPhasesKind(t *testing.T) {
+	// Arrange
+	both := Target{Root: "/m", Trigger: "merge_queue", Merge: "l1", Workspace: "w", Gate: "main", GateFirst: "rules"}
+
+	// Act
+	got := both.OfFirstPhase()
+
+	// Assert
+	want := Target{Root: "/m", Trigger: "merge_queue", Merge: "l1", Workspace: "w", Gate: "rules"}
+	if got != want || both.Gate != "main" {
+		t.Fatalf("OfFirstPhase() = %+v (of %+v), want %+v", got, both, want)
 	}
 }
 

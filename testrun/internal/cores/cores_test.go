@@ -501,6 +501,37 @@ func TestAdmissionReadsOtherRunsAdmissionsAndTheWindowsDecisions(t *testing.T) {
 	}
 }
 
+func TestAdmissionRunsAGapToWhatTheRestOfTheRunWasAdmitted(t *testing.T) {
+	// Arrange: a listing of the run's planning asks as u1 completes, ten
+	// seconds in, and is admitted a second later.
+	t0 := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	h := seatHost(t, 2, 19, 4242, &recLog{})
+	h.Now = steppingClock(t0)
+	unit, err := h.Hold("u1", 1, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unit()
+	ended := t0.Add(10 * time.Second)
+	h.Now = steppingClock(ended)
+	listing, err := h.Hold("planning:go-list:/m", 1, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listing()
+
+	// Act
+	rep, err := h.Admission([]Completion{{Unit: "u1", End: ended}}, t0, ended)
+
+	// Assert
+	if err != nil || rep.Gaps["u1"] != (CompletionGap{Gap: time.Second, Admitted: "planning:go-list:/m", By: ByRestOfRun}) {
+		t.Fatalf("Admission = %+v, %v; want u1's gap 1s long, to the listing", rep, err)
+	}
+	if _, listed := rep.Units["planning:go-list:/m"]; listed || len(rep.Units) != 1 {
+		t.Fatalf("units = %+v; want u1's admission alone", rep.Units)
+	}
+}
+
 func TestAdmissionFailsOnAnUnreadableJournal(t *testing.T) {
 	// Arrange
 	h := seatHost(t, 2, 19, 4242, &recLog{})

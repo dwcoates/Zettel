@@ -754,10 +754,13 @@ func TestEveryGateNamesTheNicenessItsTreeRunsAt(t *testing.T) {
 		{name: "a daemon recording no metrics", want: []string{"env", "ZETTEL_TEST_NICENESS=10", "ZETTEL_TEST_EVENTS_FILE=/l/e", "bash", "s"}},
 		{name: "a daemon recording metrics", metricsRoot: "/m", want: []string{
 			"env", "ZETTEL_TEST_NICENESS=10", "ZETTEL_TEST_EVENTS_FILE=/l/e", "ZETTEL_TEST_METRICS_ROOT=/m", "ZETTEL_TEST_METRICS_TRIGGER=merge_queue", "bash", "s"}},
-		{name: "a merge's gate names its entry and its kind of run", metricsRoot: "/m", id: &gateIdentity{Merge: "lease-1", Workspace: "ws-one", Kind: GateRerun}, want: []string{
+		{name: "a merge's gate names its entry and its kind of run", metricsRoot: "/m", id: &gateIdentity{Merge: "lease-1", Workspace: "ws-one", gateKinds: gateKinds{Kind: GateRerun}}, want: []string{
 			"env", "ZETTEL_TEST_NICENESS=10", "ZETTEL_TEST_EVENTS_FILE=/l/e", "ZETTEL_TEST_METRICS_ROOT=/m", "ZETTEL_TEST_METRICS_TRIGGER=merge_queue",
 			"ZETTEL_TEST_METRICS_MERGE=lease-1", "ZETTEL_TEST_METRICS_WORKSPACE=ws-one", "ZETTEL_TEST_METRICS_GATE=rerun", "bash", "s"}},
-		{name: "a daemon recording no metrics names no entry even for a merge's gate", id: &gateIdentity{Merge: "lease-1", Workspace: "ws-one", Kind: GateMain}, want: []string{
+		{name: "a run of both phases names each one's kind", metricsRoot: "/m", id: &gateIdentity{Merge: "lease-1", Workspace: "ws-one", gateKinds: gateKinds{Kind: GateMain, First: GateRules}}, want: []string{
+			"env", "ZETTEL_TEST_NICENESS=10", "ZETTEL_TEST_EVENTS_FILE=/l/e", "ZETTEL_TEST_METRICS_ROOT=/m", "ZETTEL_TEST_METRICS_TRIGGER=merge_queue",
+			"ZETTEL_TEST_METRICS_MERGE=lease-1", "ZETTEL_TEST_METRICS_WORKSPACE=ws-one", "ZETTEL_TEST_METRICS_GATE=main", "ZETTEL_TEST_METRICS_GATE_FIRST=rules", "bash", "s"}},
+		{name: "a daemon recording no metrics names no entry even for a merge's gate", id: &gateIdentity{Merge: "lease-1", Workspace: "ws-one", gateKinds: gateKinds{Kind: GateMain}}, want: []string{
 			"env", "ZETTEL_TEST_NICENESS=10", "ZETTEL_TEST_EVENTS_FILE=/l/e", "bash", "s"}},
 	}
 	for _, tt := range tests {

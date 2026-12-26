@@ -49,7 +49,7 @@ func TestParseArgs(t *testing.T) {
 		{name: "record and a suite list", argv: []string{"--module", "/m", "--record", "--record-out", "/r", "--suites", "ert,daemon"}, want: Args{Module: "/m", Record: true, RecordOut: "/r", Selected: []string{"ert", "daemon"}}},
 		{name: "coverage is explicit", argv: []string{"--module", "/m", "--coverage"}, want: Args{Module: "/m", Coverage: true}},
 		{name: "the = spelling", argv: []string{"--module", "/m", "--suites=e2e"}, want: Args{Module: "/m", Selected: []string{"e2e"}}},
-		{name: "an unknown argument", argv: []string{"--module", "/m", "--bogus"}, wantErr: "unknown argument '--bogus', expected --record, --record-out, --coverage, --no-reuse, --profile, --suites <list>, --selection <path> or --events-fd <n>"},
+		{name: "an unknown argument", argv: []string{"--module", "/m", "--bogus"}, wantErr: "unknown argument '--bogus', expected --record, --record-out, --coverage, --no-reuse, --profile, --suites <list>, --first <list>, --selection <path> or --events-fd <n>"},
 		{name: "a selection is a targeted run", argv: []string{"--module", "/m", "--selection", "/s.pb"}, want: Args{Module: "/m", Selection: "/s.pb", Targeted: true}},
 		{name: "an events stream", argv: []string{"--module", "/m", "--events-fd", "4"}, want: Args{Module: "/m", EventsFD: 4}},
 		{name: "an events fd that is a standard stream", argv: []string{"--module", "/m", "--events-fd", "2"}, wantErr: "is not a file descriptor past stderr"},
@@ -70,6 +70,16 @@ func TestParseArgs(t *testing.T) {
 		{name: "profile with record", argv: []string{"--module", "/m", "--profile", "--record", "--record-out", "/r"}, wantErr: "profile and record cannot be combined"},
 		{name: "record without record-out", argv: []string{"--module", "/m", "--record"}, wantErr: "--record needs --record-out"},
 		{name: "record-out offered to a run that may not record", argv: []string{"--module", "/m", "--record-out", "/r"}, want: Args{Module: "/m", RecordOut: "/r"}},
+		{name: "suites that run first", argv: []string{"--module", "/m", "--suites", "ert,store,daemon", "--first", "store"}, want: Args{Module: "/m", Selected: []string{"ert", "store", "daemon"}, First: []string{"store"}}},
+		{name: "suites that run first of every suite", argv: []string{"--module", "/m", "--first", "store,ert"}, want: Args{Module: "/m", First: []string{"store", "ert"}}},
+		{name: "--first without a value", argv: []string{"--module", "/m", "--first"}, wantErr: "--first needs a comma-separated suite list"},
+		{name: "--first with an empty list", argv: []string{"--module", "/m", "--first", ""}, wantErr: "--first needs at least one suite name"},
+		{name: "--first with an unknown suite", argv: []string{"--module", "/m", "--first", "nope"}, wantErr: "--first names an unknown suite 'nope'; known suites: "},
+		{name: "--first with a suite the run does not select", argv: []string{"--module", "/m", "--suites", "ert,daemon", "--first", "store"}, wantErr: "--first names the suite 'store', which the run does not select"},
+		{name: "--first with every suite", argv: []string{"--module", "/m", "--suites", "ert,daemon", "--first", "daemon,ert"}, wantErr: "--first names every suite the run selects"},
+		{name: "--first with a selection", argv: []string{"--module", "/m", "--selection", "/s.pb", "--first", "ert"}, wantErr: "--first cannot be combined"},
+		{name: "--first with record", argv: []string{"--module", "/m", "--record", "--record-out", "/r", "--first", "ert"}, wantErr: "--first cannot be combined"},
+		{name: "--first with coverage", argv: []string{"--module", "/m", "--coverage", "--first", "ert"}, wantErr: "--first cannot be combined"},
 		{name: "--record-out without a value", argv: []string{"--module", "/m", "--record", "--record-out"}, wantErr: "--record-out needs a path"},
 	}
 	for _, tt := range tests {
@@ -2116,6 +2126,28 @@ func TestRunRefusesARequestItCannotLower(t *testing.T) {
 	}
 }
 
+func TestSuitesAreTheSelectedOnesInRosterOrder(t *testing.T) {
+	// Arrange
+	a, err := ParseArgs([]string{"--module", "/m", "--suites", "store,ert"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	got := a.Suites()
+
+	// Assert
+	var want []string
+	for _, s := range roster.Suites {
+		if s.Name == "store" || s.Name == "ert" {
+			want = append(want, s.Name)
+		}
+	}
+	if len(want) != 2 || !slices.Equal(suiteNames(got), want) {
+		t.Fatalf("Suites() = %v, want %v", suiteNames(got), want)
+	}
+}
+
 func TestSelectsBySuiteRunCondition(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -2555,7 +2587,7 @@ func TestAPushCarriesEachUnitsAdmissionAndTheGovernorsDecisions(t *testing.T) {
 				Units: map[string]cores.UnitAdmission{"b": {Wait: 2 * time.Second, IdleGap: time.Second, HasIdleGap: true,
 					Holds: map[string]int{cores.HoldRamp: 1}, Held: map[string]time.Duration{cores.HoldRamp: 500 * time.Millisecond}}},
 				Gaps: map[string]cores.CompletionGap{
-					"a": {Gap: time.Second, Admitted: "b", Own: true},
+					"a": {Gap: time.Second, Admitted: "b", By: cores.ByReported},
 					"c": {Gap: 250 * time.Millisecond, Admitted: "99/theirs"},
 				},
 				IdleCapacity: 3 * time.Second,
@@ -2621,6 +2653,46 @@ func TestAPushFailsWhenTheAdmissionCannotBeMeasured(t *testing.T) {
 	}
 }
 
+func TestACompletionGapNamesWhatWasAdmittedNext(t *testing.T) {
+	cases := []struct {
+		name string
+		by   cores.Admitter
+		want string
+	}{
+		{name: "a unit the run reports, by its suite", by: cores.ByReported, want: "webapp"},
+		{name: "what else the run holds cores for", by: cores.ByRestOfRun, want: testtimes.RestOfRun},
+		{name: "another run's unit", by: cores.ByAnotherRun, want: testtimes.AnotherRun},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			rep := cores.AdmissionReport{Gaps: map[string]cores.CompletionGap{"a": {Gap: time.Second, Admitted: "b", By: tc.by}}}
+
+			// Act
+			got := completionGap(rep, "a", map[string]string{"b": "webapp"})
+
+			// Assert
+			if got == nil || *got != (testtimes.CompletionGap{Seconds: 1, AdmittedSuite: tc.want}) {
+				t.Fatalf("completionGap() = %+v, want 1s to %s", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestACompletionGapToNoKnownKindOfAdmissionPanics(t *testing.T) {
+	// Arrange
+	rep := cores.AdmissionReport{Gaps: map[string]cores.CompletionGap{"a": {Admitted: "b", By: cores.ByRestOfRun + 1}}}
+	defer func() {
+		// Assert
+		if r := recover(); r == nil || !strings.Contains(fmt.Sprint(r), "unit a's completion gap ends at an admission of no known kind") {
+			t.Fatalf("recovered %v; want the unknown kind named", r)
+		}
+	}()
+
+	// Act
+	completionGap(rep, "a", nil)
+}
+
 func TestAPushPanicsOnAnAdmittedUnitTheRunNeverReported(t *testing.T) {
 	// Arrange
 	at := time.Unix(100, 0)
@@ -2629,7 +2701,7 @@ func TestAPushPanicsOnAnAdmittedUnitTheRunNeverReported(t *testing.T) {
 		Metrics: testtimes.Target{Root: "/m", Trigger: "merge_queue"},
 		Roster:  fakeRoster,
 		Admission: func([]cores.Completion, time.Time, time.Time) (cores.AdmissionReport, error) {
-			return cores.AdmissionReport{Gaps: map[string]cores.CompletionGap{"a": {Admitted: "ghost", Own: true}}}, nil
+			return cores.AdmissionReport{Gaps: map[string]cores.CompletionGap{"a": {Admitted: "ghost", By: cores.ByReported}}}, nil
 		},
 		PushTimes: func(context.Context, testtimes.Target, testtimes.Report, time.Time) error { return nil },
 	}

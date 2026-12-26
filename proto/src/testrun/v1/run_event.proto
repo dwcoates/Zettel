@@ -19,6 +19,12 @@
 // the host's CPU holds back states `waiting_for_cpu` when its wait begins and
 // `cpu_wait_ended` once it has its cores, in that order, before its own
 // `unit_ended`.
+//
+// A RUN OF TWO PHASES (the test script's --first, which a merge gate starts
+// and RunTests never does) holds its later suites back until its first ones
+// pass. It states `planned` once for each phase it reaches, each before any
+// unit of that phase and the second after every unit of the first has ended,
+// and one `ended` for the whole run.
 syntax = "proto3";
 
 package testrun.v1;
@@ -33,7 +39,8 @@ message TestRunEvent {
   // states.
   oneof event {
     // The units the run will run: the first event of a run that plans, but for
-    // its wait for a RAM disk and the cases a rerun dropped.
+    // its wait for a RAM disk and the cases a rerun dropped. A run of two phases
+    // states it again for its second.
     TestRunPlanned planned = 1;
     // One unit has ended.
     TestRunUnitEnded unit_ended = 2;
@@ -78,10 +85,11 @@ message TestRunDroppedCase {
   string detail = 2;
 }
 
-// The run's plan, before any unit starts.
+// The run's plan, before any of its units starts: of the whole run, or of one
+// phase of a run of two.
 message TestRunPlanned {
-  // Every unit the run will run, in no particular order; each is reported once
-  // by a unit_ended.
+  // Every unit the run (or the phase) will run, in no particular order; each is
+  // reported once by a unit_ended.
   repeated TestRunPlannedUnit units = 1;
   // The run's complete log, which holds every unit's whole output.
   TestRunLog log = 2;

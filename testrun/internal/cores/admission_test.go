@@ -109,7 +109,7 @@ func TestSummarizeMeasuresEachUnitsAdmission(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Act
-			got := Summarize([]Admission{tc.adm}, nil, tc.journal, nil)
+			got := Summarize(Admissions{Reported: []Admission{tc.adm}}, tc.journal, nil)
 
 			// Assert
 			if !reflect.DeepEqual(got.Units["u"], tc.want) {
@@ -150,7 +150,7 @@ func TestSummarizeMeasuresTheRunsIdleCapacity(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Act
-			got := Summarize(tc.adms, nil, tc.journal, nil)
+			got := Summarize(Admissions{Reported: tc.adms}, tc.journal, nil)
 
 			// Assert
 			if got.IdleCapacity != tc.want {
@@ -164,6 +164,7 @@ func TestSummarizeMeasuresEachCompletionToTheNextAdmission(t *testing.T) {
 	cases := []struct {
 		name      string
 		own       []Admission
+		rest      []Admission
 		others    []Admission
 		completed Completion
 		want      CompletionGap
@@ -172,7 +173,7 @@ func TestSummarizeMeasuresEachCompletionToTheNextAdmission(t *testing.T) {
 		{name: "a completion while a unit waits runs to that unit's admission",
 			own:       []Admission{{Unit: "next", Asked: at(1), Admitted: at(3.5)}},
 			completed: Completion{Unit: "done", End: at(2)},
-			want:      CompletionGap{Gap: 1500 * time.Millisecond, Admitted: "next", Own: true}},
+			want:      CompletionGap{Gap: 1500 * time.Millisecond, Admitted: "next", By: ByReported}},
 		{name: "a completion with nothing waiting has no gap",
 			own:       []Admission{{Unit: "next", Asked: at(3), Admitted: at(3.5)}},
 			completed: Completion{Unit: "done", End: at(2)}, wantNone: true},
@@ -182,7 +183,7 @@ func TestSummarizeMeasuresEachCompletionToTheNextAdmission(t *testing.T) {
 		{name: "the next admission is the earliest after the completion, of any unit",
 			own:       []Admission{{Unit: "waiting", Asked: at(1), Admitted: at(5)}, {Unit: "late-asker", Asked: at(2.5), Admitted: at(3)}},
 			completed: Completion{Unit: "done", End: at(2)},
-			want:      CompletionGap{Gap: time.Second, Admitted: "late-asker", Own: true}},
+			want:      CompletionGap{Gap: time.Second, Admitted: "late-asker", By: ByReported}},
 		{name: "another run's admission counts as the next",
 			own:       []Admission{{Unit: "waiting", Asked: at(1), Admitted: at(5)}},
 			others:    []Admission{{Unit: "8/other", Asked: at(0), Admitted: at(2.25)}},
@@ -192,11 +193,26 @@ func TestSummarizeMeasuresEachCompletionToTheNextAdmission(t *testing.T) {
 			others:    []Admission{{Unit: "8/other", Asked: at(0), Admitted: at(4)}},
 			completed: Completion{Unit: "done", End: at(2)},
 			want:      CompletionGap{Gap: 2 * time.Second, Admitted: "8/other"}},
+		{name: "what else the run admits counts as the next",
+			own:       []Admission{{Unit: "waiting", Asked: at(1), Admitted: at(5)}},
+			rest:      []Admission{{Unit: "planning:go-list:/m", Asked: at(1.5), Admitted: at(2.25)}},
+			completed: Completion{Unit: "done", End: at(2)},
+			want:      CompletionGap{Gap: 250 * time.Millisecond, Admitted: "planning:go-list:/m", By: ByRestOfRun}},
+		{name: "what else the run waits for makes the completion count",
+			rest:      []Admission{{Unit: "planning:go-list:/m", Asked: at(1), Admitted: at(4)}},
+			completed: Completion{Unit: "done", End: at(2)},
+			want:      CompletionGap{Gap: 2 * time.Second, Admitted: "planning:go-list:/m", By: ByRestOfRun}},
+		{name: "of admissions made at one instant the reported unit is the next",
+			own:       []Admission{{Unit: "next", Asked: at(1), Admitted: at(3)}},
+			rest:      []Admission{{Unit: "planning:go-list:/m", Asked: at(1), Admitted: at(3)}},
+			others:    []Admission{{Unit: "8/other", Asked: at(1), Admitted: at(3)}},
+			completed: Completion{Unit: "done", End: at(2)},
+			want:      CompletionGap{Gap: time.Second, Admitted: "next", By: ByReported}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Act
-			got := Summarize(tc.own, tc.others, nil, []Completion{tc.completed})
+			got := Summarize(Admissions{Reported: tc.own, RestOfRun: tc.rest, OtherRuns: tc.others}, nil, []Completion{tc.completed})
 
 			// Assert
 			gap, ok := got.Gaps["done"]
@@ -246,7 +262,7 @@ func TestSummarizePanicsOnABrokenInvariant(t *testing.T) {
 			}()
 
 			// Act
-			Summarize(tc.adms, nil, tc.journal, nil)
+			Summarize(Admissions{Reported: tc.adms}, tc.journal, nil)
 		})
 	}
 }

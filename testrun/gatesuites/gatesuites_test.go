@@ -286,11 +286,12 @@ func TestSelectUnknownPathSelectsEverything(t *testing.T) {
 	}
 }
 
-// TestSelectRunnerScriptSelectsEverything covers the three scripts that
+// TestSelectRunnerScriptSelectsEverything covers the files that
 // ARE the runner: a change to one can invalidate any suite.
 func TestSelectRunnerScriptSelectsEverything(t *testing.T) {
 	tests := []string{
 		"bin/test-all.sh",
+		"bin/test-all.sh.accepts",
 		"testrun/internal/sched/plan.go",
 		"testrun/roster/roster.go",
 		"bin/report-logging-density.sh",

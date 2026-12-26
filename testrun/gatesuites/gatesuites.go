@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 
+	"zettel/testrun/internal/naming"
 	"zettel/testrun/roster"
 )
 
@@ -141,6 +142,7 @@ var suiteRules = []suiteRule{
 	// than the harness subset their directory otherwise maps to.
 	{Kind: matchSubtree, Path: "testrun/", Full: true},
 	{Kind: matchExact, Path: "bin/test-all.sh", Full: true},
+	{Kind: matchExact, Path: "bin/test-all.sh.accepts", Full: true},
 	{Kind: matchExact, Path: "bin/report-logging-density.sh", Full: true},
 	// The byte-compile gate: its two suites, and the harnesses.
 	{Kind: matchExact, Path: "bin/byte-compile.sh", Suites: append(append([]string(nil), scriptHarnessSuites...), byteCompile, compiledModules, repoScans)},
@@ -392,10 +394,7 @@ func namePaths(paths []string) string {
 		named = append(named, p)
 	}
 	sort.Strings(named)
-	if len(named) <= maxReasonPaths {
-		return strings.Join(named, ", ")
-	}
-	return fmt.Sprintf("%s and %d more", strings.Join(named[:maxReasonPaths], ", "), len(named)-maxReasonPaths)
+	return naming.First(maxReasonPaths, named)
 }
 
 // validateSuites refuses a name the roster does not declare, at selection

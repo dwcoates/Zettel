@@ -1860,7 +1860,7 @@ func TestGovernorJournalsATinyUnitsRampHoldingAWaitingUnit(t *testing.T) {
 	if !slices.Equal(said, want) {
 		t.Fatalf("journal = %v; want %v", said, want)
 	}
-	rep := Summarize([]Admission{{Unit: "next", Tag: next.Tag, Asked: t0, Admitted: next.Started}}, othersAdmitted(journal, UnitTag(7, "")), journal,
+	rep := Summarize(Admissions{Reported: []Admission{{Unit: "next", Tag: next.Tag, Asked: t0, Admitted: next.Started}}, OtherRuns: othersAdmitted(journal, UnitTag(7, ""))}, journal,
 		[]Completion{{Unit: "tiny", End: t0.Add(time.Second)}})
 	got := rep.Units["next"]
 	if got.Wait != 2*time.Second || !got.HasIdleGap || got.IdleGap != time.Second {
@@ -1873,7 +1873,7 @@ func TestGovernorJournalsATinyUnitsRampHoldingAWaitingUnit(t *testing.T) {
 	if rep.IdleCapacity != 2*time.Second {
 		t.Fatalf("idle capacity = %v; want the whole 2s wait under the target", rep.IdleCapacity)
 	}
-	if gap := rep.Gaps["tiny"]; gap != (CompletionGap{Gap: time.Second, Admitted: "next", Own: true}) {
+	if gap := rep.Gaps["tiny"]; gap != (CompletionGap{Gap: time.Second, Admitted: "next", By: ByReported}) {
 		t.Fatalf("tiny's completion gap = %+v; want 1s to next's admission", gap)
 	}
 }

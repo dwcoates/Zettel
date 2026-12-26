@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"zettel/testrun/internal/confine"
+	"zettel/testrun/internal/naming"
 )
 
 // A BATCH'S FILES SHARE ONE PROFILE, which allows what any of them declares,
@@ -144,7 +145,7 @@ func checkBatchReads(repo, dir, record string, v UnitVerdict, ran []string) erro
 	}
 	lines := make([]string, 0, len(refused))
 	for _, member := range sortedKeys(refused) {
-		lines = append(lines, member+" reads "+nameFirst(maxReadsNamed, sortedKeys(refused[member])))
+		lines = append(lines, member+" reads "+naming.First(maxReadsNamed, sortedKeys(refused[member])))
 	}
 	return fmt.Errorf("reuse: %d files of %s read what only another file of it declares, so a change to that would not rerun the file that reads it; declare each read under its file in the suite's Reuse.Units (testrun/roster):\n%s",
 		len(lines), v.Label(), strings.Join(lines, "\n"))

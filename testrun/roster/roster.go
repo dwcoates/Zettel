@@ -487,7 +487,8 @@ var Suites = []Suite{
 		// the runner's own tree.
 		Inputs: []string{".", "testrun/"},
 		Units: map[string][]string{
-			"internal/cli":   {"test_time.csv"},
+			// The flags bin/test-all.sh declares it takes, each parsed by a test.
+			"internal/cli":   {"test_time.csv", "bin/test-all.sh.accepts"},
 			"caselist":       {"daemon/cmd/zettel/testredundancycli.go"},
 			"internal/cover": {"e2e/kit/webapplayer.go"},
 			"reap":           {"daemon/integration/harness/runroot.go"},

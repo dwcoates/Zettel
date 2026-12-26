@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -12,6 +14,9 @@ import (
 	"zettel/daemon/internal/scriptrunner"
 	"zettel/daemon/internal/testsclient"
 	"zettel/daemon/internal/wsm"
+
+	"zettel/testrun/gatephases"
+	"zettel/testrun/gatesuites"
 )
 
 // fakeTestService is the test service the suite's gates run on: each run is
@@ -270,7 +275,8 @@ func startedHeld(t *testing.T, h *harness) string {
 func atTestsWithRun(run string) func(*progressDoc) {
 	return func(d *progressDoc) {
 		atStep(TabTests, 1)(d)
-		d.TestRun = run
+		// The harness's change selects every suite, in one phase.
+		d.TestRun, d.TestRunSuites = run, gatesuites.Full("the harness's change").Suites
 	}
 }
 
@@ -441,6 +447,92 @@ func TestAResumeThatGivesUpBeforeItsGateStopsTheRecordedRun(t *testing.T) {
 	// Assert.
 	if stops := h.tests.stopped(); len(stops) != 1 || stops[0] != run {
 		t.Fatalf("stopped %v, want the dead daemon's run %s", stops, run)
+	}
+}
+
+func TestAMergeThatEndsStopsTheRunItsRecordNames(t *testing.T) {
+	cases := []struct {
+		name string
+		// arrange is what stands as the merge ends.
+		arrange  func(r *run)
+		wantStop bool
+	}{
+		{name: "on an error of its own", wantStop: true},
+		{name: "unless a suspension took it, whose resume watches the run", arrange: func(r *run) { r.suspendLocked(suspendExit) }},
+		{name: "unless the daemon began to exit, whose successor watches the run", arrange: func(r *run) { r.o.draining = true }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t)
+			r := phasedGateRun(t, h, shimChange)
+			r.openTestsRound(context.Background())
+			recorded := startedHeld(t, h)
+			r.prog.TestRun = recorded
+			if tc.arrange != nil {
+				h.o.mu.Lock()
+				tc.arrange(r)
+				h.o.mu.Unlock()
+			}
+
+			// Act.
+			r.end(context.Background(), errors.New("boom"))
+
+			// Assert.
+			if stopped := slices.Contains(h.tests.stopped(), recorded); stopped != tc.wantStop {
+				t.Fatalf("the recorded run was stopped: %v, want %v", stopped, tc.wantStop)
+			}
+		})
+	}
+}
+
+func TestAResumedGateThatEndsOnAnErrorStopsTheRecordedRun(t *testing.T) {
+	// Arrange: a directory stands where the flags the gate's script declares
+	// should, which a gate of rule suites and others reads.
+	h := newHarness(t)
+	h.ruleSuites = ruleSuitesOfTest
+	landsAfterResume(h)
+	run := startedHeld(t, h)
+	interruptedAt(t, h, atTestsWithRun(run))
+	if err := os.Mkdir(h.script+gatephases.AcceptsSuffix, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act.
+	resume(t, h)
+
+	// Assert.
+	if stops := h.tests.stopped(); !slices.Equal(stops, []string{run}) || len(h.tests.started()) != 1 {
+		t.Fatalf("stopped %v of %d runs started, want the dead daemon's run %s alone", stops, len(h.tests.started()), run)
+	}
+	if facts := h.footer.last(); facts.State != StateFailed {
+		t.Fatalf("the merge stands at %q, want %q", facts.State, StateFailed)
+	}
+}
+
+func TestAResumeOntoAStoppedRunRunsTheGateAgainRatherThanJudgeIt(t *testing.T) {
+	// Arrange: the dead daemon stopped the run its record still names.
+	h := newHarness(t)
+	landsAfterResume(h)
+	run := startedHeld(t, h)
+	if err := h.tests.Stop(context.Background(), run); err != nil {
+		t.Fatalf("stopping the dead daemon's run: %v", err)
+	}
+	interruptedAt(t, h, atTestsWithRun(run))
+
+	// Act.
+	resume(t, h)
+
+	// Assert.
+	if started := h.tests.started(); len(started) != 2 {
+		t.Fatalf("started %d runs, want the stopped run and the gate's own", len(started))
+	}
+	if facts := h.footer.last(); facts.State != StateMerged {
+		t.Fatalf("the merge stands at %q, want %q with no fixing attempt spent", facts.State, StateMerged)
+	}
+	rec, ok := serviceRecord(h, "info", "the test service lost the gate's run; the gate runs again from its start")
+	if !ok || rec.Context["lost"] != "the run was stopped before it ended" {
+		t.Fatalf("record = %+v (%v), want the stop named", rec, ok)
 	}
 }
 

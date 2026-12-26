@@ -8,6 +8,7 @@
 #   bin/test-all.sh --record
 #   bin/test-all.sh --coverage
 #   bin/test-all.sh --suites webapp,build-frontend-harness
+#   bin/test-all.sh --suites repo-scans,webapp --first repo-scans
 #   bin/test-all.sh --selection REQUEST.pb [--events-fd N]
 #   ZETTEL_TEST_EVENTS_FILE=PATH bin/test-all.sh [--suites a,b]
 #   bin/test-all.sh --redundancy REQUEST.pb

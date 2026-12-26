@@ -32,6 +32,9 @@ type Call struct {
 	// What names the operation in a failure ("list the packages").
 	What  string
 	Limit Limit
+	// Ctx, when set, ends the command before its bound: once it is done the
+	// command is killed as it is at the bound, and the failure wraps its cause.
+	Ctx context.Context
 	// Dir is the command's directory; "" is the caller's.
 	Dir string
 	// Env is the command's whole environment; nil is the caller's.
@@ -81,7 +84,11 @@ func (c Call) run(clk clock.Source, stdout, stderr io.Writer, printed *bytes.Buf
 	if c.What == "" || l.Expected <= 0 || l.Bound < 2*l.Expected || l.Bound > 3*l.Expected {
 		panic(fmt.Sprintf("command: %q needs a name and a bound of two to three times its expected time, got %+v", c.What, l))
 	}
-	ctx, cancel := clk.WithTimeout(context.Background(), l.Bound)
+	outer := c.Ctx
+	if outer == nil {
+		outer = context.Background()
+	}
+	ctx, cancel := clk.WithTimeout(outer, l.Bound)
 	defer cancel()
 	cmd := Bounded(ctx, c.Name, c.Args...)
 	cmd.Dir, cmd.Env = c.Dir, c.Env
@@ -91,6 +98,9 @@ func (c Call) run(clk clock.Source, stdout, stderr io.Writer, printed *bytes.Buf
 	}
 	err := cmd.Run()
 	line := fmt.Sprintf("%s (in %s)", Line(c.Name, c.Args), c.Dir)
+	if err != nil && outer.Err() != nil {
+		return fmt.Errorf("%s was cut before it ended: %w\n%s\n%s", c.What, context.Cause(outer), line, printed.String())
+	}
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		silent := Outcome(ctx, l.Bound, c.What, fmt.Sprintf("it is expected within %s", l.Expected), nil, err)
 		return fmt.Errorf("%w\n%s\n%s", silent, line, printed.String())
