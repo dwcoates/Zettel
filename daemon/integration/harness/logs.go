@@ -16,7 +16,6 @@ import (
 	"zettel/logging/sockethold"
 
 	"zettel/logging"
-	workspacev1 "zettel/proto/workspace/v1"
 	"zettel/testrun/testenv"
 
 	"zettel/daemon/integration/grantedclock"
@@ -654,18 +653,6 @@ func (d *Daemon) WorkspaceLogTargets() []string {
 	return matches
 }
 
-// WorkspaceLogRecords is every record THIS daemon wrote to a per-workspace
-// daemon sink.
-//
-// The pid filter is what keeps one state root's targets attributable: a
-// restart, a successor and an incumbent share the root and each mints its own
-// targets, and a successor must not be failed for the records its predecessor
-// wrote (whose ExpectWarnings were declared on a different Daemon).
-func (d *Daemon) WorkspaceLogRecords() []LogRecord {
-	d.t.Helper()
-	return d.recordsOf(d.WorkspaceLogTargets())
-}
-
 // sweptTargets are the per-workspace sinks this Daemon's sweep reads: every
 // one, but of a workspace another sweeper claimed the warnings alone. That
 // sweeper answers for the sink's records by the directory each names; a warning
@@ -733,11 +720,6 @@ func ShimLoggedRequest(t testing.TB, workspaceDir, rpc string, into proto.Messag
 		found = true
 	}
 	return found
-}
-
-// ClientLogPath is the sink ClientLog persists a webview's records to.
-func ClientLogPath(ws *workspacev1.WorkspaceRef) string {
-	return WorkspaceLogPath(ws.GetDir(), "webapp")
 }
 
 // AwaitWorkspaceLogRecord waits for a record satisfying the predicate in one

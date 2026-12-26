@@ -42,11 +42,6 @@ func Child(parent *workspacev1.WorkspaceRef) *zettelv1.WorkspaceRelationship {
 	return &zettelv1.WorkspaceRelationship{Kind: &zettelv1.WorkspaceRelationship_Child{Child: &zettelv1.WorkspaceRelationshipChild{Parent: parent}}}
 }
 
-// LandsInto is the landing target into WS's branch.
-func LandsInto(ws *workspacev1.WorkspaceRef) *zettelv1.WorkspaceLandingTarget {
-	return &zettelv1.WorkspaceLandingTarget{Target: &zettelv1.WorkspaceLandingTarget_Workspace{Workspace: &zettelv1.WorkspaceLandingTargetWorkspace{Workspace: ws}}}
-}
-
 // Back is the back of the queue, a merge's placement unless it is edited.
 func Back() *zettelv1.MergeQueuePlacement {
 	return &zettelv1.MergeQueuePlacement{Place: &zettelv1.MergeQueuePlacement_Back{Back: &zettelv1.MergeQueuePlacementBack{}}}
@@ -75,15 +70,6 @@ func Create(repository *workspacev1.RepositoryRef, edits ...CreateEdit) *zettelv
 // makes.
 func UserOrWorkspace() *zettelv1.WorkspaceOriginator {
 	return &zettelv1.WorkspaceOriginator{Originator: &zettelv1.WorkspaceOriginator_UserOrWorkspace{UserOrWorkspace: &zettelv1.WorkspaceOriginatorUserOrWorkspace{}}}
-}
-
-// EmojiAck is the originator of a create the Slack emoji-ack system makes,
-// for the Slack message THREAD.
-func EmojiAck(thread string) CreateEdit {
-	return func(req *zettelv1.CreateWorkspaceRequest) {
-		req.Originator = &zettelv1.WorkspaceOriginator{Originator: &zettelv1.WorkspaceOriginator_EmojiAck{EmojiAck: &zettelv1.WorkspaceOriginatorEmojiAck{}}}
-		req.SlackOrigin = &zettelv1.CreateWorkspaceSlackOrigin{ThreadUrl: thread}
-	}
 }
 
 // Standard edits the standard form.
