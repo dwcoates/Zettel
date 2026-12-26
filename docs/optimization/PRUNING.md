@@ -8,9 +8,10 @@ are in `SCOREBOARD.md`; whether the measure can be trusted is in
 
 1. `zettel test redundancy go` measures its package and proposes a kept set that
    still catches every fault and reaches every line the whole set did, each
-   caught fault shown a second time by one kept test alone.
+   caught fault shown a second time by one kept test alone, or by the kept tests
+   together ([below](#what-only-several-tests-catch)).
 2. An Opus 5.6 agent at high effort reads each proposed test and the tests that
-   catch its faults instead, listed in `removed.tsv`. It keeps a test that proves an ordering, a race, a
+   catch its faults instead, named in `digest.md`. It keeps a test that proves an ordering, a race, a
    scenario of several steps, or an input no fault models.
 3. The tests go with `testrun redundancy prune`, which takes the helpers only
    they used too. The kept tests must still pass. The proof of step 1 covers any
@@ -119,6 +120,90 @@ nothing. Its reviewer kept finding ways to fool it (a local only one row uses,
 data that leaves the loop without a call), and each would have deleted a row
 that was needed. A real deletion cannot be fooled that way: a wrong guess about
 the source costs a saving, never coverage.
+
+### What only several tests catch
+
+Some faults fail no test alone. In `sidebar`, two put the page's clock at zero
+(`page.go:493:80` and `page.go:495:25`, `value -> zero`), and a process of many tests
+then ran into its timeout. The measure used to put back every test that had shared
+such a process: 51 tests, 1,339 lines.
+
+Now, once every fault one test catches has its proof, the kept tests whose run such
+a fault changes run together in one process:
+
+1. That process must fail or never end twice, never refused anything by the fence.
+   The second time it has ten minutes, go test's own default timeout, and one that
+   ends well in that time was only slow. THE TEN MINUTES ARE A CHOICE: the merge gate
+   may end a package sooner, for example for over five times the CPU it always used. A
+   fault that shows only so is not counted as caught, and is listed (point 6).
+2. After each of the two, the same tests must pass together under a fault none of
+   them reaches. Tests that fail beside each other whatever is broken would seem to
+   catch every fault. Where every fault is reached there is no such run, and so no
+   such proof. A group seen to fail so once proves nothing for any fault.
+3. Tests that fail for no fault's sake do not count. One found later to be such
+   voids the proof, which is then sought again without it. A test that does not
+   always catch the fault alone does count, beside others. Where one of them is
+   unsteady, they must catch the fault three times more.
+4. Where the kept tests do not catch it, all the tests it changes run together,
+   those that would go among them. If those catch it twice, up to four of the ones
+   that would go come back, as few as make the kept tests catch it, and the proof is
+   made with them. If four are not enough, every one stays. Catching it once and not
+   again in four more runs is chance. A timeout at work in the first run, and an end
+   in the second, is no catch (point 1), but a timeout that stood still is.
+5. Where all of them pass, three times over with ten minutes each, the timeouts may
+   have been its slowness. Then each group of tests that ran into one runs again with
+   ten minutes. If all end well, no test stays for having shared such a process, but
+   the one test a timeout found running stays. That holds only if no process of any tests
+   under the fault alone ever failed, ended early, or stood still, and no test was
+   left out by point 3. A process stood still if it used no more CPU than its tests
+   cost with nothing broken, or no more than a quarter of the time it had.
+6. Otherwise each group of tests that ever failed, ended early or stood still under
+   the fault alone runs again, up to four times, and each that ran into a timeout at
+   work runs once, with ten minutes: that all of them pass together says nothing of
+   fewer. If a group does not end well, all its tests stay. That holds for a fault no
+   test was blamed for too, where a process failed though its tests all passed.
+   One test that caught the fault once stays as well, and each that shared a process
+   some test failed when the fault was asked about again, but for one that failed only
+   by point 4's chance. In both cases the fault is listed as never caught again,
+   unless no test was blamed for it and no group fell again.
+
+The archived journal says that `sidebar`'s two are of the fifth kind, or nearly: their
+processes were ended at another test each time, never standing still. Only a
+measurement can tell whether they end within ten minutes. If they do, the 51 tests
+need not stay for them. If they do not, the kept tests or up to four more prove them,
+or else every one stays.
+
+The proof names each test it rests on. A kept test never goes afterwards, so tests
+put back later take nothing from it. The tables among them are narrowed like any
+other, and then all of them together must catch the fault again twice, in a binary
+that holds exactly the rows that will stay. If they do not, each keeps every row. If
+they then turn out to fail with nothing broken, the whole tests are asked again, and
+where they prove nothing either, the proof is void. The fault is then listed as never
+caught again, and the proof's tests stay whole, as does every test the fault changes
+if all of them together still fail or never end, or were known to do so at times. If
+they pass, point 6's groups run again.
+
+A test that a fault never let run stays whatever the others catch together, because
+nothing is known of it. A fault only several tests catch is still asked of the
+packages that use this one.
+
+Two things this proof does not say. The merge gate may split a slow package over
+several processes, and the tests a fault needs may then be parted; the tests the old
+rule kept had the same weakness. And a process is ended as failed once its heap holds
+2 GiB, which the gate does not do.
+
+An unfinished measurement's journal stays valid: it holds how processes ended, and
+the new proof only asks for more of them. A finished one is read back as it is,
+which is as sound but may keep more. To measure it again, remove its `matrix.json`.
+
+### What a reader is given
+
+`digest.md` stands in place of `removed.tsv`, which named every fault of every
+proposed test: 611,000 lines, 100 MB, for `sidebar`. For each proposed test it shows
+up to ten faults, those the fewest other proposed tests share. The faults whose
+stand-in is in doubt it lists all, once, and each test names by number those that
+concern it. Of the other faults it only gives the number. `report.md` orders its "Caught by" column the same way. Which test proves
+each fault is in `matrix.json`, under `Proof`.
 
 ### A cheaper search
 

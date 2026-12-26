@@ -89,13 +89,7 @@ func (m *Measurer) try(ctx context.Context, p *Pack, ids, tests []int, patience 
 		if len(left) == 0 {
 			break
 		}
-		names := make([]string, len(left))
-		var cost time.Duration
-		for i, t := range left {
-			names[i] = p.Tests[t].Name
-			cost += p.Tests[t].Cost
-		}
-		e, err := m.runFaulted(ctx, p, ids, names, patience*(3*cost+StartSlack))
+		e, err := m.process(ctx, p, ids, left, patience, 0)
 		if err != nil {
 			return v, err
 		}
@@ -126,7 +120,7 @@ func (m *Measurer) try(ctx context.Context, p *Pack, ids, tests []int, patience 
 				if e.Stalled {
 					v.hung = append(v.hung, asked[0])
 				} else {
-					v.killers[asked[0]] = []string{names[0]}
+					v.killers[asked[0]] = []string{p.Tests[asked[0]].Name}
 				}
 				break
 			}

@@ -20,6 +20,13 @@ func chosen(t *testing.T, b *binary, x *Matrix, m *Measurer, p *Pack) {
 	}
 }
 
+// digested is what a reader is given of x.
+func digested(x *Matrix) string {
+	var b strings.Builder
+	x.digest(&b)
+	return b.String()
+}
+
 func TestChooseRemovesWhatTheOthersCatch(t *testing.T) {
 	// Arrange
 	b := &binary{does: map[string]map[string]behavior{"1": {"TestA": fails, "TestB": fails}, "2": {"TestA": fails}}}
@@ -33,8 +40,8 @@ func TestChooseRemovesWhatTheOthersCatch(t *testing.T) {
 	if x.kept() != "TestA" || strings.Join(x.Tests[1].Instead, ",") != "TestA (2)" || x.Tests[1].Faults != 2 {
 		t.Fatalf("tests %+v", x.Tests)
 	}
-	if want := []string{"TestB\ta.go:1:0:negate\t\tTestA", "TestB\ta.go:2:0:negate\t\tTestA"}; !slices.Equal(x.standIns, want) {
-		t.Fatalf("stand-ins %q, want %q", x.standIns, want)
+	if got := digested(x); !strings.Contains(got, "- 1: `a.go:1:0:negate` in `f` -> `TestA`\n- 1: `a.go:2:0:negate` in `f` -> `TestA`\n") {
+		t.Fatalf("digest:\n%s", got)
 	}
 }
 
@@ -48,8 +55,8 @@ func TestAStandInSeenOnlyWhereTheFenceRefusedIsMarked(t *testing.T) {
 	chosen(t, b, x, m, p)
 
 	// Assert
-	if want := []string{"TestB\ta.go:1:0:negate\t\tTestA (only where the fence refused)"}; !slices.Equal(x.standIns, want) {
-		t.Fatalf("stand-ins %q, want %q", x.standIns, want)
+	if got := digested(x); !strings.Contains(got, "1. `a.go:1:0:negate` in `f`, shared by 1: only where the fence refused, by `TestA`\n") || !strings.Contains(got, "- Look at first: 1\n") {
+		t.Fatalf("digest:\n%s", got)
 	}
 }
 
@@ -111,6 +118,11 @@ func TestAHoldOutCountsWhatTheChoiceMissesOfItsKind(t *testing.T) {
 
 	// Assert
 	want := []HoldOut{{"queries", 1, 1}, {"statements", 1, 1}, {"the adapter's own", 1, 1}}
+	// One caught only by several has no killer to look for.
+	x.Faults[0].Proof = &Proof{Test: several, Together: []int{0, 1}}
+	if h := x.holdOuts(p)[0]; h.Caught != 0 {
+		t.Errorf("of a fault no test catches alone it says %+v", h)
+	}
 	if len(got) != 4 || !slices.Equal(got[:3], want) || got[3].Caught != 2 {
 		t.Fatalf("checks %+v, want %+v and one of whole functions", got, want)
 	}
@@ -144,8 +156,8 @@ func TestWriteAndRead(t *testing.T) {
 		t.Errorf("a pass under other tags reads %v (%v)", tagged, taggedErr)
 	}
 	report, err := os.ReadFile(filepath.Join(dir, "p", "report.md"))
-	if b, err := os.ReadFile(filepath.Join(dir, "p", "removed.tsv")); err != nil || !strings.HasPrefix(string(b), "test\tfault\t") {
-		t.Errorf("removed.tsv (%v): %s", err, b)
+	if b, err := os.ReadFile(filepath.Join(dir, "p", "digest.md")); err != nil || !strings.Contains(string(b), "### `TestB` (a_test.go:0, 10 lines)") {
+		t.Errorf("digest.md (%v): %s", err, b)
 	}
 	if err != nil || !strings.Contains(string(report), "| `TestB` | a_test.go:0 | 10 |") || !strings.Contains(string(report), "- Tests: 2, removable: 1,") || !strings.Contains(string(report), "may have hidden them: 1\n") {
 		t.Errorf("report (%v):\n%s", err, report)

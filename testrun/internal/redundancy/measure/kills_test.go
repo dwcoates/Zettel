@@ -44,6 +44,17 @@ const (
 	haunts
 	// follows fails where a test ran before it, and passes else.
 	follows
+	// jams hangs beside another test, and passes alone.
+	jams
+	// throngs ends the process where as many tests run as the binary's throng.
+	throngs
+	// pairs fails beside just one other test, and passes else.
+	pairs
+	// upsets passes, and beside just one other test fails the process once every
+	// test has ended.
+	upsets
+	// drags is jams, working on, unless it has togetherBound.
+	drags
 )
 
 // binary is a rewritten test binary: what each test does under each fault,
@@ -59,6 +70,15 @@ type binary struct {
 	bounds []time.Duration
 	// cut is how many runs it makes before it fails to start, 0 for no end.
 	cut int
+	// refused is a fault under which the fence refuses something to any process
+	// of several tests, "" for none.
+	refused string
+	throng  int
+	// still says what drags uses no more CPU than starting a process does.
+	still bool
+	// spared is which of a test's runs under a fault ("1 TestA") it passes, the
+	// first being 1, and asked how many it had.
+	spared, asked map[string]int
 }
 
 func (b *binary) Test(leaf string) string {
@@ -80,8 +100,13 @@ func (b *binary) Run(_ context.Context, faults []int, names []string, timeout ti
 	b.runs = append(b.runs, strings.Join(ids, ",")+" "+strings.Join(names, " "))
 	b.bounds = append(b.bounds, timeout)
 	over := map[string]bool{}
+	if b.asked == nil {
+		b.asked = map[string]int{}
+	}
 	for _, id := range ids {
 		for _, n := range names {
+			b.asked[id+" "+n]++
+			over[id+" "+n] = b.spared[id+" "+n] == b.asked[id+" "+n]
 			if left, ok := b.lasts[id+" "+n]; ok {
 				b.lasts[id+" "+n], over[id+" "+n] = left-1, left < 1
 			}
@@ -97,7 +122,7 @@ func (b *binary) Run(_ context.Context, faults []int, names []string, timeout ti
 		}
 		return d
 	}
-	e := Ending{Failed: map[string][]string{}}
+	e := Ending{Failed: map[string][]string{}, Refused: len(names) > 1 && slices.Contains(ids, b.refused)}
 	if slices.ContainsFunc(names, func(n string) bool { return does(n) == vanishes }) {
 		e.Left = names
 		return e, nil
@@ -120,6 +145,34 @@ func (b *binary) Run(_ context.Context, faults []int, names []string, timeout ti
 		if d == strays {
 			if d = 0; len(names) > 1 {
 				d = leaves
+			}
+		}
+		if d == throngs {
+			if d = 0; len(names) >= b.throng {
+				d = crashes
+			}
+		}
+		if d == pairs {
+			if d = 0; len(names) == 2 {
+				d = fails
+			}
+		}
+		if d == upsets {
+			if d = 0; len(names) == 2 {
+				d = outlives
+			}
+		}
+		if d == drags {
+			if d = 0; timeout < togetherBound {
+				d, e.CPU = jams, timeout
+				if b.still {
+					e.CPU = 250 * time.Millisecond
+				}
+			}
+		}
+		if d == jams {
+			if d = 0; len(names) > 1 {
+				d = hangs
 			}
 		}
 		if d == follows {
@@ -175,7 +228,7 @@ func bench(t *testing.T, b *binary, faults int, cost time.Duration, names ...str
 	log := &run.Log{Out: io.Discard, Err: io.Discard}
 	m := &Measurer{Log: log, Jobs: 1, Quiet: &proc.Watch{Gate: proc.Gate{Run: idle, Log: log, MaxLoad: 1e9, QuietWait: time.Minute}}}
 	for i := range faults {
-		m.Faults = append(m.Faults, redundancy.Fault{ID: i + 1, Pkg: "p", File: "a.go", Line: i + 1, Op: "negate"})
+		m.Faults = append(m.Faults, redundancy.Fault{ID: i + 1, Pkg: "p", File: "a.go", Line: i + 1, Func: "f", Op: "negate"})
 	}
 	p := &Pack{Name: "p", Journal: &Journal{}, Runner: b}
 	for _, n := range names {
@@ -187,6 +240,46 @@ func bench(t *testing.T, b *binary, faults int, cost time.Duration, names ...str
 		p.Tests = append(p.Tests, c)
 	}
 	return m, p, NewMatrix(p, m.Faults, nil)
+}
+
+// WHAT A FAULT DOES BUT SLOW A PROCESS IS REMEMBERED, of a process of its own.
+func TestProcessNotesWhatIsNotSlowness(t *testing.T) {
+	for name, tc := range map[string]struct {
+		do    behavior
+		still bool
+		ids   []int
+		slows bool
+	}{
+		"they pass":                     {0, false, []int{1}, true},
+		"one fails":                     {fails, false, []int{1}, false},
+		"it ends too soon, as passed":   {vanishes, false, []int{1}, false},
+		"it works on":                   {drags, false, []int{1}, true},
+		"it stands still":               {drags, true, []int{1}, false},
+		"it never ends after its tests": {lingers, false, []int{1}, false},
+		"one fails beside other faults": {fails, false, []int{1, 2}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			// Arrange
+			b := &binary{does: map[string]map[string]behavior{"1": {"TestB": tc.do}}, still: tc.still}
+			m, p, _ := bench(t, b, 2, time.Millisecond, "TestA", "TestB")
+
+			// Act
+			_, err := m.process(context.Background(), p, tc.ids, []int{0, 1}, 1, 0)
+
+			// Assert
+			groups, only := p.Journal.noted(1)
+			if _, other := p.Journal.noted(2); err != nil || only != tc.slows || !other {
+				t.Fatalf("only slows %t (%v), want %t", only, err, tc.slows)
+			}
+			want := []group{{[]int{0, 1}, !tc.slows}}
+			if tc.slows && tc.do != drags {
+				want = nil
+			}
+			if !reflect.DeepEqual(groups, want) {
+				t.Errorf("groups %v, want %v", groups, want)
+			}
+		})
+	}
 }
 
 func TestTry(t *testing.T) {
@@ -396,21 +489,35 @@ func TestDealPartsNestedFaults(t *testing.T) {
 }
 
 // EVERY FAULT IS DEALT AGAIN, whatever the ranges: a dealing with one more
-// group than the first may be too few, where they cross.
+// group than the first may be too few.
 func TestDealAlwaysAnswers(t *testing.T) {
-	// Arrange
-	x := &Matrix{}
-	for _, r := range [][3]int{{5, 3, 5}, {12, 12, 17}, {12, 3, 12}, {20, 19, 21}, {21, 11, 22}} {
-		x.Faults = append(x.Faults, FaultResult{Fault: redundancy.Fault{File: "a.ts", Line: 1, Col: r[0], Start: r[1], End: r[2]}})
-	}
+	for name, at := range map[string][][3]int{ // column, start, end
+		"ranges whose positions stand in another order": {{5, 3, 5}, {12, 12, 17}, {12, 3, 12}, {20, 19, 21}, {21, 11, 22}},
+		"some faults without a range":                   {{2, 0, 0}, {4, 0, 0}, {4, 0, 0}, {2, 2, 8}, {3, 3, 8}, {4, 4, 7}},
+	} {
+		x := &Matrix{}
+		var all []int
+		for i, r := range at {
+			x.Faults = append(x.Faults, FaultResult{Fault: redundancy.Fault{File: "a.ts", Line: 1, Col: r[0], Start: r[1], End: r[2]}})
+			all = append(all, i)
+		}
+		for more := range 7 {
+			// Act
+			groups := deal(x, all, manyFaults, more)
 
-	for more := range 7 {
-		// Act
-		groups := deal(x, []int{0, 1, 2, 3, 4}, manyFaults, more)
-
-		// Assert
-		if n := len(slices.Concat(groups...)); n != len(x.Faults) {
-			t.Errorf("%d more: %d of %d faults dealt", more, n, len(x.Faults))
+			// Assert
+			if n := len(slices.Concat(groups...)); n != len(all) {
+				t.Errorf("%s, %d more: %d of %d faults dealt", name, more, n, len(all))
+			}
+			for _, g := range groups {
+				for a, i := range g {
+					for _, j := range g[a+1:] {
+						if x.Faults[i].Overlaps(x.Faults[j].Fault) {
+							t.Errorf("%s, %d more: faults %d and %d overlap in one group", name, more, i, j)
+						}
+					}
+				}
+			}
 		}
 	}
 }

@@ -4,21 +4,33 @@ You decide which of a Go package's proposed tests go. The measurement is done;
 you run none. `PLAN.md`'s ground rules hold for you.
 
 You are given the package's directory and its measurement: `report.md`,
-`matrix.json` and `removed.tsv`.
+`digest.md` and `matrix.json`.
 
 ## Read
 
 For each test the report proposes to remove:
 
 - read the test and what it calls;
-- read the kept tests `removed.tsv` names for its faults;
+- read the kept tests `digest.md` names for its faults;
 - read the production code both run.
 
-`removed.tsv` marks two kinds of row to look at first. "Never caught twice" is a
-fault the test caught once and no test caught again: keep the test if it states
-the rule that fault breaks. "Only where the fence refused" is a stand-in that may
-have noticed the refusal and not the fault: keep the test unless the stand-in
-plainly checks it.
+`digest.md` has a part for each proposed test, in the order the files hold them.
+It lists the faults the fewest other proposed tests share, which are the ones that
+say what the test is about, each with a kept test that catches it alone. That test
+is one of those that do, and often not the best: look for a better one yourself.
+
+It opens with the faults to look at first, numbered, each with how many of the
+proposed tests share it. Each test names by number those it may be the one to catch.
+One that many share says nothing of any of them, unless the test states that very
+rule. There are three kinds:
+
+- "Never caught twice": some test caught it once, and nothing was shown to catch it
+  again. Keep the test if it states the rule that fault breaks.
+- "Only where the fence refused": the stand-in may have noticed the refusal and not
+  the fault. Keep the test unless the stand-in plainly checks it.
+- "Only by kept tests together": they fail or never end only in one process. That may not
+  say what broke, and the merge gate may split a slow package over several processes.
+  Keep the test if it states the rule that fault breaks.
 
 Keep the test when it is the only one to prove any of these:
 

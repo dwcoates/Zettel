@@ -755,11 +755,16 @@ alone, and never on the measurement alone: a reader decides each removal (see
     cannot judge it.
   - The kept set catches every caught fault and reaches every reached fault
     site of the package's own. THE PROOF: every caught fault is caught again by
-    one kept test running alone, and one that is not brings a test back.
+    one kept test running alone, or twice by several in one process that passes
+    with nothing they reach broken. One that is not brings back the tests that
+    may catch it, each group that failed under it before asked again, unless
+    the fault was only ever seen to slow a process, and all of them together,
+    and each group it slowed, pass within ten minutes: then one stays.
     A test that also fails under a fault it does not reach proves nothing and
     stays; one whose catches did not all repeat must repeat each it proves
-    three times more. A hang counts as a catch only past four times the test's
-    bound, and only where nothing fails.
+    three times more. A hang of one test counts as a catch only past four
+    times its bound, and only where nothing fails; of several, only past ten
+    minutes the second time.
   - ROWS: a kept test with several direct subtests is then narrowed to the rows
     it needs: one that failed under each fault the test is the proof of, and
     one that reaches each fault site no other kept test does. The others are
@@ -768,14 +773,14 @@ alone, and never on the measurement alone: a reader decides each removal (see
     every row. `report.md` names the rows that may go, and why a table stayed
     whole.
   - `report.md` names each fault caught once and never again (one test that
-    caught it stays), and counts those caught only where the fence refused the
+    caught it stays, or the group, where no test was blamed), and counts those caught only where the fence refused the
     test something, and those cleared only beside other faults. A refusal is
     seen only in output saying "operation not permitted".
-  - `removed.tsv` lists, for each removed test and each caught fault that
-    changes its run, the kept test seen to catch that fault, marked where that
-    was only a refusal of the fence. A fault caught once and never again has a
-    row for each removed test it changes. It is what the reader of a
-    removal reads.
+  - `digest.md` shows, for each removed test, a few of the caught faults that
+    change its run, those the fewest other removed tests share, each with the
+    kept test seen to catch it. Of the faults that change its run it names every
+    one caught once and never again, only by several tests together, or only
+    where the fence refused. It is what the reader of a removal reads.
   - Packages are measured after the packages they import. A fault a package's
     own kept tests miss is asked of the packages that use it, so a test there
     that alone catches it stays; one of a package no program is built from

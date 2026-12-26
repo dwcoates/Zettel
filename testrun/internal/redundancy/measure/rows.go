@@ -46,6 +46,8 @@ type table struct {
 	reached []redundancy.IndexSet
 	// faults (by index into the matrix's) are those it is the proof of.
 	faults []int
+	// shared are those it is the proof of together with others.
+	shared []int
 	// kept and gone are the rows it is narrowed to and those it loses.
 	kept, gone []string
 	whole      string
@@ -55,7 +57,8 @@ func (t *table) narrowed() bool { return t.whole == "" && len(t.gone) > 0 }
 
 // narrow finds the rows each kept test can do without. What a test must catch
 // is what the proof gave to it, and a fault has one proof, so no table's rows
-// depend on another's.
+// depend on another's, but for the faults only several catch together: those are
+// proved again by all of them, as narrowed (proveShared).
 //
 // Which rows to try is a guess, from what each does when the others are left
 // out of a run: the test may still build something for those, or go by them.
@@ -109,8 +112,12 @@ func (c *choice) table(ctx context.Context, a Tables, i int) (*table, error) {
 	}
 	t.rows = rows
 	for n, f := range c.x.Faults {
-		if f.Proof != nil && f.Proof.Test == i {
-			t.faults = append(t.faults, n)
+		if f.Proof != nil && slices.Contains(f.Proof.tests(), i) {
+			if f.Proof.Test == several {
+				t.shared = append(t.shared, n)
+			} else {
+				t.faults = append(t.faults, n)
+			}
 			continue
 		}
 		// Nothing caught the fault for sure, and it may be what this test does.
@@ -197,7 +204,7 @@ func (c *choice) pickRows(all []*table) {
 				needs = append(needs, []int{i})
 			}
 		}
-		for _, f := range t.faults {
+		for _, f := range slices.Concat(t.faults, t.shared) {
 			if rows := t.failing(c.x.Faults[f].Proof.Leaves); len(rows) > 0 {
 				needs = append(needs, rows)
 			}
@@ -268,6 +275,10 @@ func (c *choice) proveRows(ctx context.Context, a Tables, all []*table) error {
 		t.whole = cmp.Or(t.whole, why[c.p.Tests[t.test].Name])
 		return !t.narrowed()
 	})
+	built := map[int]bool{}
+	for _, t := range left {
+		built[t.test] = true
+	}
 	reached := make([]redundancy.IndexSet, len(left))
 	if err := c.m.Each(ctx, len(left), c.p.Name+": the narrowed tests with nothing broken", func(ctx context.Context, n int) error {
 		t := left[n]
@@ -302,7 +313,7 @@ func (c *choice) proveRows(ctx context.Context, a Tables, all []*table) error {
 	p := *c.p
 	p.Runner = without
 	var mu sync.Mutex
-	return c.m.Each(ctx, len(trials), c.p.Name+": proving the narrowed tests catch what they are kept for", func(ctx context.Context, n int) error {
+	if err := c.m.Each(ctx, len(trials), c.p.Name+": proving the narrowed tests catch what they are kept for", func(ctx context.Context, n int) error {
 		t, f := trials[n].t, trials[n].f
 		mu.Lock()
 		over := t.whole != ""
@@ -318,7 +329,139 @@ func (c *choice) proveRows(ctx context.Context, a Tables, all []*table) error {
 		defer mu.Unlock()
 		t.whole = "the rows it needs do not catch " + f.Key()
 		return nil
-	})
+	}); err != nil {
+		return err
+	}
+	return c.proveShared(ctx, a, without, built, left)
+}
+
+// dropFallen voids each proof by several tests that no longer stands, and keeps
+// what may catch its fault, every row included: those of the proof, and all the
+// tests it changes where they fall together, or else each group that does.
+func (c *choice) dropFallen(ctx context.Context, all []*table) error {
+	var fallen []*FaultResult
+	for i := range c.x.Faults {
+		if f := &c.x.Faults[i]; f.Proof != nil && f.Proof.Test == several && !c.stands(f) {
+			fallen = append(fallen, f)
+		}
+	}
+	if err := c.m.Each(ctx, len(fallen), c.p.Name+": all the tests together, under the faults whose proof fell", func(ctx context.Context, n int) error {
+		f := fallen[n]
+		c.mayFail(f.ID, f.Proof.Together)
+		kept, gone, _ := c.changed(f)
+		tests := slices.Concat(kept, gone)
+		if c.isUnsure(f.ID, tests) {
+			c.mayFail(f.ID, tests)
+			return nil
+		}
+		e, err := c.m.inOne(ctx, c.p, f.ID, tests, 0)
+		if err != nil {
+			return err
+		}
+		if e.fell() {
+			c.mayFail(f.ID, tests)
+			return nil
+		}
+		return c.askGroups(ctx, f, false)
+	}); err != nil {
+		return err
+	}
+	for _, f := range fallen {
+		c.drop(f)
+		c.keepSuspects(f)
+		for _, t := range all {
+			if c.suspects[t.test] || slices.Contains(f.catchers(), t.test) || slices.Contains(f.Unrun, t.test) {
+				t.whole = cmp.Or(t.whole, onSuspicion)
+			}
+		}
+	}
+	return nil
+}
+
+// proveShared proves again each fault only several tests catch together, by
+// those tests as narrowed. One they no longer catch keeps every row of each of
+// them, and so they are again what caught it.
+//
+// THEY ARE ASKED AS THEY WILL STAND: a table that turned whole since the build
+// has its rows in another, and one that turns whole here has each fault it
+// shares asked again. Each round but the last leaves one table more whole.
+//
+// built are the tests without's binary holds narrowed.
+func (c *choice) proveShared(ctx context.Context, a, without Tables, built map[int]bool, all []*table) error {
+	proved := map[int]string{} // by fault, the narrowed tests it was proved with
+	for {
+		if err := c.dropFallen(ctx, all); err != nil {
+			return err
+		}
+		gone, narrowed := map[string][]string{}, map[int]*table{}
+		for _, t := range all {
+			if t.narrowed() {
+				gone[c.p.Tests[t.test].Name], narrowed[t.test] = t.gone, t
+			}
+		}
+		var ask []int
+		by := map[int][]int{} // the narrowed tests of each asked
+		for i, f := range c.x.Faults {
+			if f.Proof == nil || f.Proof.Test != several {
+				continue
+			}
+			by[i] = slices.DeleteFunc(slices.Clone(f.Proof.Together), func(t int) bool { return narrowed[t] == nil })
+			if len(by[i]) > 0 && proved[i] != JoinIDs(by[i]) {
+				ask = append(ask, i)
+			}
+		}
+		if len(ask) == 0 {
+			return nil
+		}
+		if len(built) != len(narrowed) {
+			next, why, err := a.Without(ctx, gone)
+			if err != nil {
+				return err
+			}
+			without, built = next, map[int]bool{}
+			for t, table := range narrowed {
+				if table.whole = why[c.p.Tests[t].Name]; table.whole == "" {
+					built[t] = true
+				}
+			}
+			if len(built) != len(narrowed) {
+				continue
+			}
+		}
+		p := *c.p
+		p.Runner = without
+		again, doubt := make([]*Proof, len(ask)), make([]bool, len(ask))
+		if err := c.m.Each(ctx, len(ask), c.p.Name+": proving the narrowed tests catch together what none does alone", func(ctx context.Context, n int) (err error) {
+			f := &c.x.Faults[ask[n]]
+			times := 2
+			if c.unsteady(f.Proof) {
+				times += repeats
+			}
+			var falls int
+			if again[n], falls, err = c.jointly(ctx, &p, f, f.Proof.Together, times); err != nil || falls < times || again[n] != nil {
+				return err
+			}
+			// They caught it and that is no proof, so something else fells them.
+			// The whole tests may know it too.
+			whole, _, err := c.jointly(ctx, c.p, f, f.Proof.Together, 2)
+			doubt[n] = whole == nil
+			return err
+		}); err != nil {
+			return err
+		}
+		for n, i := range ask {
+			if again[n] != nil {
+				proved[i] = JoinIDs(by[i])
+				continue
+			}
+			if doubt[n] {
+				c.bar(c.x.Faults[i].ID, c.x.Faults[i].Proof.Together)
+			}
+			for _, t := range by[i] {
+				narrowed[t].whole = cmp.Or(narrowed[t].whole, "the rows the kept tests need do not together catch "+c.x.Faults[i].Key())
+			}
+		}
+	}
 }
 
 // reach keeps each table whole that, narrowed to reach what reached says, is

@@ -69,6 +69,13 @@ func TestMeasureKeepsWhatNothingCanBeSaidOf(t *testing.T) {
 	broken := Traced{Unmeasured: "it does not pass"}
 	reached := showed(2)
 	reached.Reached.Add(0)
+	loaded := showed(2, 1)
+	loaded.Started = redundancy.NewIndexSet(2)
+	loaded.Started.Add(0)
+	later := showed(2, 1, 2)
+	later.Started = loaded.Started
+	unloaded := showed(2)
+	unloaded.Started = redundancy.NewIndexSet(2)
 	cases := []struct {
 		name     string
 		start    Traced
@@ -81,8 +88,12 @@ func TestMeasureKeepsWhatNothingCanBeSaidOf(t *testing.T) {
 		{"what any run changed counts", showed(2), []Traced{reached, showed(2, 1)}, "p", "", "", true},
 		{"no fault to speak for it keeps it", showed(2), []Traced{reached}, "p", "", "no fault changes anything", true},
 		{"what every process changes speaks for no test", showed(2, 1), []Traced{showed(2, 1)}, "p", "", "no fault changes anything", true},
+		{"nor does what its own file changes as it loads", showed(2), []Traced{loaded}, "p", "", "no fault changes anything", true},
+		{"nor does it where a later run had it loaded already", showed(2), []Traced{loaded, unloaded}, "p", "", "no fault changes anything", true},
+		{"what a test changes after that does", showed(2), []Traced{later}, "p", "", "", true},
 		{"failing once with no fault, it is asked about none", showed(2), []Traced{showed(2, 1), broken}, "p", "", "it does not pass", false},
 		{"a package holding no fault keeps its tests", showed(2), []Traced{showed(2, 1)}, "q", "", "holds no fault", true},
+		{"an adapter's pin gives way to a trace that showed nothing", showed(2), []Traced{broken}, "p", "named with -pin", "it does not pass", false},
 		{"the adapter's own reason stands", showed(2), []Traced{showed(2, 1)}, "q", "named with -pin", "named with -pin", true},
 	}
 	for _, tc := range cases {
@@ -177,6 +188,29 @@ func TestMeasureSaysWhatFailed(t *testing.T) {
 	}
 }
 
+// NOTHING LEARNED IS NO VERDICT: with no worker, or no trace, no test would
+// have anything to say for it.
+func TestMeasureRefusesToLearnNothing(t *testing.T) {
+	for name, edit := range map[string]func(*Measurer){
+		"no worker": func(m *Measurer) { m.Jobs = 0 },
+		"no trace":  func(m *Measurer) { m.Runs = 0 },
+	} {
+		t.Run(name, func(t *testing.T) {
+			// Arrange
+			m := ready(t, redundancy.Fault{Pkg: "p"})
+			edit(m)
+
+			// Act
+			_, err := m.Measure(context.Background(), &Pack{Name: "p"}, &laid{binary: &binary{}})
+
+			// Assert
+			if err == nil || !strings.Contains(err.Error(), "must be at least 1") {
+				t.Fatalf("Measure: %v", err)
+			}
+		})
+	}
+}
+
 // THE PACKAGES AFTER ONE ARE TOLD what its kept tests were proved to catch.
 func TestNote(t *testing.T) {
 	// Arrange
@@ -187,7 +221,7 @@ func TestNote(t *testing.T) {
 
 	// Act
 	m.note(&Matrix{Package: "p", Faults: []FaultResult{
-		proved(1, nil), proved(2, &Proof{}), proved(3, &Proof{Weak: true}), proved(4, &Proof{}),
+		proved(1, nil), proved(2, &Proof{}), proved(3, &Proof{Weak: true}), proved(4, &Proof{}), proved(5, &Proof{Test: several, Together: []int{0, 1}}),
 	}})
 
 	// Assert

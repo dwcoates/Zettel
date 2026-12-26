@@ -12,6 +12,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -120,6 +121,54 @@ type Ending struct {
 	// fence refused it something.
 	Stalled, Refused bool
 	CPU              time.Duration
+	// busy says it stalled still at work (process), so may only have been slow.
+	// No record holds it.
+	busy bool
+}
+
+// failed says a test failed, or the process did and no timeout ended it.
+func (e Ending) failed() bool { return len(e.Failed) > 0 || e.Exit != 0 && !e.Stalled }
+
+// fell says the process failed, or never ended.
+func (e Ending) fell() bool { return e.failed() || e.Stalled }
+
+// leaves are the subtests that failed, or those a timeout found running where
+// none did.
+func (e Ending) leaves() []string {
+	if !e.failed() {
+		return e.TimedOut
+	}
+	return slices.Sorted(slices.Values(slices.Concat(slices.Collect(maps.Values(e.Failed))...)))
+}
+
+// process runs the tests with the faults active in one process, whose end it
+// answers as it came, for patience times what a run of them is given, and no
+// shorter than atLeast.
+//
+// EVERY PROCESS UNDER A FAULT STARTS HERE, so nothing one fault did goes unnoted
+// (Journal.note). ALL BUT A STALL AT WORK IS MORE THAN SLOWNESS: a failure, an end
+// before the tests', and a stall that stood still, as one waiting for ever does.
+// One at work used more CPU than its tests cost with nothing broken, and over a
+// quarter of the time it had, or starting the process would pass for work. In
+// sidebar, whose 667 tests cost 6.4s, those that stood still used 20 to 250ms and
+// those at work 7 to 21s (2026-12-24).
+func (m *Measurer) process(ctx context.Context, p *Pack, ids, tests []int, patience, atLeast time.Duration) (Ending, error) {
+	names := make([]string, len(tests))
+	var cost time.Duration
+	for i, t := range tests {
+		names[i] = p.Tests[t].Name
+		cost += p.Tests[t].Cost
+	}
+	timeout := max(atLeast, patience*(3*cost+StartSlack))
+	e, err := m.runFaulted(ctx, p, ids, names, timeout)
+	if err != nil {
+		return e, err
+	}
+	e.busy = e.Stalled && !e.failed() && e.CPU > max(cost, timeout/4)
+	if len(ids) == 1 {
+		p.Journal.note(ids[0], tests, e)
+	}
+	return e, nil
 }
 
 // runFaulted runs the named tests with the faults active, or answers from the
