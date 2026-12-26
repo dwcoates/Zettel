@@ -37,6 +37,11 @@ import (
 // A FAILED UNIT WHOSE TESTS CANNOT BE NAMED (a build, vet, typecheck or knip unit, a
 // crash, a timeout) IS SAID SO in the file, naming the unit, so the agent knows
 // to read that unit's block in the archive.
+//
+// A UNIT CUT SHORT (killed for hanging, crashed, panicked or timed out) FAILS
+// WHATEVER ITS NAMED TESTS DO: the tests it never reached did not run. So the
+// Go tests it was running when it ended are named too (goRunning), marked as
+// cut off, and the file says the unit was cut short (cutShort).
 
 // FailingTestsFile is the file, at the root of the merging worktree, that
 // names the failing tests of the gate run a fixing attempt repairs. It is kept
@@ -46,6 +51,28 @@ const FailingTestsFile = ".zettel-merge-failing-tests"
 
 // goFailLine is `go test -v`'s line for a failing test or subtest.
 var goFailLine = regexp.MustCompile(`^\s*--- FAIL: (\S+) \(`)
+
+// goVerdict is `go test -v`'s line settling a test or subtest. It is read
+// anywhere in a line: a test that printed no newline leaves its verdict at the
+// end of its own output.
+var goVerdict = regexp.MustCompile(`--- (?:PASS|FAIL|SKIP): (\S+) \([0-9.]+s\)$`)
+
+// goProgress is `go test -v`'s line for a test that starts, waits its turn
+// among the parallel ones, or goes on after that wait.
+var goProgress = regexp.MustCompile(`^=== (RUN|PAUSE|CONT)\s+(\S+)$`)
+
+// goBinaryVerdict is the line a Go test binary ends with once every test it
+// had to run has ended.
+var goBinaryVerdict = regexp.MustCompile(`^(?:PASS|FAIL)$`)
+
+// unitKilled is the line the runner ends a unit's output with when it killed
+// it (testrun run.Runner.killUnit), whatever kind of suite the unit is of. The
+// group is the unit: the runner's own tests print the line of other units.
+var unitKilled = regexp.MustCompile(`\bunit (\S+) was KILLED: `)
+
+// cutOffMark follows a listed test that had started, and had no verdict, when
+// its unit was cut short.
+const cutOffMark = " (cut off: it was running when its unit ended, and has no verdict)"
 
 // ertFailLine is ERT's batch line for a test with an unexpected result,
 // carrying the file it is defined in.
@@ -77,11 +104,13 @@ type failingTests struct {
 }
 
 // failingSuite is one suite's failing tests: each group shares one targeted
-// invocation; unnamed are the failed units whose tests could not be named.
+// invocation; unnamed are the failed units whose tests could not be named, and
+// cutShort the ones that ended before their tests did though some are named.
 type failingSuite struct {
-	name    string
-	groups  []*failingGroup
-	unnamed []string
+	name     string
+	groups   []*failingGroup
+	unnamed  []string
+	cutShort []string
 }
 
 // TestRunCommand is how a fixing agent runs tests: through the daemon, which
@@ -187,35 +216,7 @@ func unnamedCase(worktree string, roster treeRoster, suite, unit string) *testru
 // suite's failures read; it is asked only when the output names a suite.
 func readFailingTests(output, worktree string, rosterOf func() (treeRoster, error)) (failingTests, error) {
 	found := failingTests{worktree: worktree}
-	var units []unitFailure
-	var unstarted [][2]string
-	var open *unitFailure
-	for _, raw := range strings.Split(output, "\n") {
-		line := ansiEscape.ReplaceAllString(raw, "")
-		if open != nil {
-			if verdict, closed := closesUnit(line, open.unit); closed {
-				if verdict == "FAILED" {
-					units = append(units, *open)
-				}
-				open = nil
-				continue
-			}
-			open.lines = append(open.lines, line)
-			continue
-		}
-		if m := unitBegin.FindStringSubmatch(line); m != nil {
-			open = &unitFailure{unit: m[1], suite: m[2]}
-			continue
-		}
-		if m := unitVerdict.FindStringSubmatch(line); m != nil && m[3] == "FAILED" {
-			// A verdict with no output block: the unit printed nothing.
-			units = append(units, unitFailure{unit: m[1], suite: m[2]})
-			continue
-		}
-		if m := unitCouldNotStart.FindStringSubmatch(line); m != nil {
-			unstarted = append(unstarted, [2]string{m[1], m[2]})
-		}
-	}
+	units, unstarted := failedUnits(output)
 	states := parseSuiteStates(output)
 	failed := len(units) > 0 || len(unstarted) > 0
 	for _, state := range states {
@@ -261,6 +262,108 @@ type unitFailure struct {
 	lines       []string
 }
 
+// failedUnits reads a run's output for every unit it failed, each with its
+// block's lines, and every unit that could not start, by its id and suite.
+func failedUnits(output string) (units []unitFailure, unstarted [][2]string) {
+	var open *unitFailure
+	for _, raw := range strings.Split(output, "\n") {
+		line := ansiEscape.ReplaceAllString(raw, "")
+		if open != nil {
+			if verdict, closed := closesUnit(line, open.unit); closed {
+				if verdict == "FAILED" {
+					units = append(units, *open)
+				}
+				open = nil
+				continue
+			}
+			open.lines = append(open.lines, line)
+			continue
+		}
+		if m := unitBegin.FindStringSubmatch(line); m != nil {
+			open = &unitFailure{unit: m[1], suite: m[2]}
+			continue
+		}
+		if m := unitVerdict.FindStringSubmatch(line); m != nil && m[3] == "FAILED" {
+			// A verdict with no output block: the unit printed nothing.
+			units = append(units, unitFailure{unit: m[1], suite: m[2]})
+			continue
+		}
+		if m := unitCouldNotStart.FindStringSubmatch(line); m != nil {
+			unstarted = append(unstarted, [2]string{m[1], m[2]})
+		}
+	}
+	return units, unstarted
+}
+
+// cutShort reports whether UNIT, whose block is LINES, ended before its
+// tests did: the runner killed it, or its Go test binary started tests and
+// never said its own verdict after the last one, which a panic, a crash and a
+// timeout all leave out.
+func cutShort(unit string, lines []string) bool {
+	unsettled := false
+	for _, line := range lines {
+		if m := unitKilled.FindStringSubmatch(line); m != nil && m[1] == unit {
+			return true
+		}
+		if goProgress.MatchString(line) {
+			unsettled = true
+		} else if goBinaryVerdict.MatchString(line) {
+			unsettled = false
+		}
+	}
+	return unsettled
+}
+
+// goRunning answers the tests and subtests a cut-short Go unit was running
+// when it ended, in the order they started: each one started with no verdict.
+// A parent of a running subtest is running too.
+//
+// TWO KINDS OF TEST WITH NO VERDICT WERE NOT RUNNING, and are left out. A
+// parallel test still paused waits its turn. And go holds a subtest's verdict
+// back until its top-level test ends, but starts a test only once the sibling
+// before it has ended or paused, so a sibling's start settles it.
+func goRunning(lines []string) []string {
+	var running []string
+	parallel := map[string]bool{}
+	settle := func(done func(name string) bool) { running = slices.DeleteFunc(running, done) }
+	for _, line := range lines {
+		if m := goVerdict.FindStringSubmatch(line); m != nil {
+			settle(func(n string) bool { return n == m[1] || strings.HasPrefix(n, m[1]+"/") })
+			continue
+		}
+		m := goProgress.FindStringSubmatch(line)
+		if m == nil {
+			continue
+		}
+		name := m[2]
+		switch m[1] {
+		case "RUN":
+			for _, sibling := range slices.Clone(running) {
+				if !parallel[sibling] && goParent(sibling) == goParent(name) {
+					settle(func(n string) bool { return n == sibling || strings.HasPrefix(n, sibling+"/") })
+				}
+			}
+			running = append(running, name)
+		case "PAUSE":
+			parallel[name] = true
+			settle(func(n string) bool { return n == name })
+		case "CONT":
+			if !slices.Contains(running, name) {
+				running = append(running, name)
+			}
+		}
+	}
+	return running
+}
+
+// goParent is the test the subtest NAME runs under, "" for a top-level test.
+func goParent(name string) string {
+	if i := strings.LastIndex(name, "/"); i >= 0 {
+		return name[:i]
+	}
+	return ""
+}
+
 // readUnit reads one failed unit's block for the tests that failed in it.
 func readUnit(found *failingTests, unit, suiteName string, lines []string) {
 	s := found.suite(suiteName)
@@ -272,7 +375,7 @@ func readUnit(found *failingTests, unit, suiteName string, lines []string) {
 		rel, _, ok := goUnitPackage(unit, suiteName)
 		if ok {
 			dir := filepath.ToSlash(filepath.Join(suite.GetPath(), rel))
-			named = readGoUnit(s, lines, unit[:strings.LastIndex(unit, "#")], func(names []string) []*testrunv1.TestSelection {
+			named = readGoUnit(s, lines, cutShort(unit, lines), unit[:strings.LastIndex(unit, "#")], func(names []string) []*testrunv1.TestSelection {
 				return []*testrunv1.TestSelection{testcases.GoPackage(dir, deepest(names))}
 			})
 		}
@@ -284,8 +387,11 @@ func readUnit(found *failingTests, unit, suiteName string, lines []string) {
 		suite.GetKind() == testrunv1.SuiteSelectionKind_SUITE_SELECTION_KIND_ELISP_COMPILE:
 		named = readScriptUnit(s, suite, lines)
 	}
-	if !named {
+	switch {
+	case !named:
 		s.unnamed = append(s.unnamed, unit)
+	case cutShort(unit, lines):
+		s.cutShort = append(s.cutShort, unit)
 	}
 }
 
@@ -306,8 +412,9 @@ func goUnitPackage(unit, suite string) (rel, tags string, ok bool) {
 }
 
 // readGoUnit reads `go test -v` failure lines: every failing test and
-// subtest, by its full path.
-func readGoUnit(s *failingSuite, lines []string, key string, selections func([]string) []*testrunv1.TestSelection) bool {
+// subtest, by its full path, and in a unit CUT short every one it was running
+// when it ended.
+func readGoUnit(s *failingSuite, lines []string, cut bool, key string, selections func([]string) []*testrunv1.TestSelection) bool {
 	named := false
 	for _, line := range lines {
 		if m := goFailLine.FindStringSubmatch(line); m != nil {
@@ -315,12 +422,19 @@ func readGoUnit(s *failingSuite, lines []string, key string, selections func([]s
 			named = true
 		}
 	}
+	if !cut {
+		return named
+	}
+	for _, name := range goRunning(lines) {
+		s.add(key, selections, name, name+cutOffMark)
+		named = true
+	}
 	return named
 }
 
 // deepest keeps the failing tests nothing else failing is nested under: go
 // fails a test whose subtest failed, and naming the subtest path runs just
-// the failure.
+// the failure. A test cut off in a subtest is read the same way.
 func deepest(names []string) []string {
 	var out []string
 	for _, n := range names {
@@ -484,11 +598,20 @@ func (f failingTests) render(intro, archive string) string {
 			}
 		}
 		for _, unit := range s.unnamed {
-			b.WriteString(fmt.Sprintf("\nunnamed: the tests of %s could not be named (a build, vet, typecheck or knip failure, an unhandled error, a crash or a timeout); its failure is never a race, even when it passes on a rerun, so it must be fixed: read its output in the archive: grep -n %s %s\n",
-				unit, shellword.Quote(regexp.QuoteMeta(unit)), archive))
+			b.WriteString(fmt.Sprintf("\nunnamed: the tests of %s could not be named (a build, vet, typecheck or knip failure, an unhandled error, a crash or a timeout); its failure is never a race, even when it passes on a rerun, so it must be fixed: %s\n",
+				unit, readInArchive(unit, archive)))
+		}
+		for _, unit := range s.cutShort {
+			b.WriteString(fmt.Sprintf("\ncut short: %s was killed, crashed, panicked or timed out before it finished, so its remaining tests did not run; its failure is never a race, even when its tests named here pass on a rerun, so what cut it short must be fixed: %s\n",
+				unit, readInArchive(unit, archive)))
 		}
 	}
 	return b.String()
+}
+
+// readInArchive tells the agent how to find UNIT's output in ARCHIVE.
+func readInArchive(unit, archive string) string {
+	return fmt.Sprintf("read its output in the archive: grep -n %s %s", shellword.Quote(regexp.QuoteMeta(unit)), archive)
 }
 
 // writeFailingTests reads the failing gate run's archive by ROSTER, the roster
@@ -517,15 +640,16 @@ func (r *run) writeFailingTests(ctx context.Context, archive string, roster tree
 	if err := r.putFailingTests(ctx, body); err != nil {
 		return "", err
 	}
-	named, unnamed := 0, 0
+	named, unnamed, cut := 0, 0, 0
 	for _, s := range found.suites {
 		for _, g := range s.groups {
 			named += len(g.names)
 		}
 		unnamed += len(s.unnamed)
+		cut += len(s.cutShort)
 	}
 	r.o.log(ctx, r.ws).Info(op, "wrote the failing tests the fixing attempt runs", dlog.Context{
-		dlog.KeyWorkspaceID: string(r.ws), "path": filepath.Join(r.subject.dir, FailingTestsFile), "archive": archive, "tests": named, "unnamed_units": unnamed})
+		dlog.KeyWorkspaceID: string(r.ws), "path": filepath.Join(r.subject.dir, FailingTestsFile), "archive": archive, "tests": named, "unnamed_units": unnamed, "cut_short_units": cut})
 	return body, nil
 }
 

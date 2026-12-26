@@ -199,8 +199,10 @@ func eventsOf(archive string) string {
 // is a race finding its failure was promoted to: the gate's events name each
 // failed test, each under its digest, and none is still a candidate. A gate
 // with a failed unit that names no failed test, or a failed test that carries
-// no digest, failed for something no race explains. Reading the events or the store failing is an
-// error the merge fails on.
+// no digest, failed for something no race explains. So did a gate with a unit
+// cut short (cutShort): the events name only the tests that ended, never the
+// one that hung, so the gate's archive is read for it. Reading the events, the
+// archive or the store failing is an error the merge fails on.
 func (r *run) racesOnly(ctx context.Context) (bool, error) {
 	if r.failedArchive == "" {
 		return false, nil
@@ -234,6 +236,15 @@ func (r *run) racesOnly(ctx context.Context) (bool, error) {
 	if len(failed) == 0 {
 		return false, nil
 	}
+	cut, err := cutShortUnits(r.failedArchive, units)
+	if err != nil {
+		return false, err
+	}
+	if len(cut) > 0 {
+		r.o.log(ctx, r.ws).Info(opRaceFinding, "the failed gate had units cut short before their tests ended, which no race explains", dlog.Context{
+			dlog.KeyWorkspaceID: string(r.ws), "archive": r.failedArchive, "cut_short_units": cut})
+		return false, nil
+	}
 	name, err := r.o.workspaceName(ctx, opRaceFinding, r.ws)
 	if err != nil {
 		return false, err
@@ -247,6 +258,29 @@ func (r *run) racesOnly(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	return len(pending) == 0, nil
+}
+
+// cutShortUnits answers the ids of the units UNITS says failed that ended
+// before their tests did, read off the gate's run in ARCHIVE. The archive may
+// hold an earlier gate of the same run first, so each unit is judged by its
+// last block.
+func cutShortUnits(archive string, units []*testrunv1.TestRunUnitEnded) ([]string, error) {
+	output, err := readLogFrom(archive, 0, -1)
+	if err != nil {
+		return nil, err
+	}
+	blocks, _ := failedUnits(output)
+	last := map[string][]string{}
+	for _, b := range blocks {
+		last[b.unit] = b.lines
+	}
+	var cut []string
+	for _, u := range units {
+		if u.GetFailed() != nil && cutShort(u.GetUnitId(), last[u.GetUnitId()]) {
+			cut = append(cut, u.GetUnitId())
+		}
+	}
+	return cut, nil
 }
 
 // ObserveTestRun implements Orchestrator: a workspace's own run in the
