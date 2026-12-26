@@ -24,10 +24,9 @@
 //	--metrics-root     ALWAYS-ON metrics surface root (empty = off; the plist passes it)
 //	--rescan-interval  how often the FULL discovery enumeration runs (30s)
 //
-// The LOST policy's windows (internal/stale) are configurable too, so the
-// integration suite can exercise a conclusion in milliseconds instead of
-// waiting out a production window. Each takes Go duration syntax, each has an
-// env var standing in for it, and an explicit flag beats the env:
+// The LOST policy's windows (internal/stale) are configurable too. Each takes
+// Go duration syntax, each has an env var standing in for it, and an explicit
+// flag beats the env:
 //
 //	--stale-grace             $ZETTEL_STALE_GRACE             (30s)
 //	--stale-shell-silence     $ZETTEL_STALE_SHELL_SILENCE     (30m)
@@ -114,41 +113,60 @@ func main() {
 		reportFatal(bootstrapError{err}, os.Stderr)
 		os.Exit(1)
 	}
-	storeSocket := flag.String("store-socket", defaultStoreSocket(home), "store UDS path (default $"+StoreSocketEnv+")")
-	stateDir := flag.String("state-dir", "",
+	options, logPath, err := parseOptions(os.Args[1:], os.Getenv, home)
+	if err != nil {
+		reportFatal(err, os.Stderr)
+		os.Exit(1)
+	}
+	if err := run(options, logPath); err != nil {
+		reportFatal(err, os.Stderr)
+		os.Exit(1)
+	}
+}
+
+// parseOptions answers the sidecar's whole configuration and its log's path,
+// from its arguments, its environment and Zettel's home. A flag beats the
+// variable that stands in for it.
+//
+// EVERY REFUSAL IS A BOOTSTRAP ERROR, because no logger exists yet to record
+// another kind. The flag package ends the process itself on an argument it
+// cannot parse, with its usage on stderr.
+func parseOptions(args []string, getenv func(string) string, home zettelhome.Home) (options Options, logPath string, err error) {
+	flags := flag.NewFlagSet(os.Args[0], flag.ExitOnError)
+	storeSocket := flags.String("store-socket", defaultStoreSocket(getenv, home), "store UDS path (default $"+StoreSocketEnv+")")
+	stateDir := flags.String("state-dir", "",
 		"Zettel state root holding the shim's identity records (default $"+StateDirEnv+", else the state directory of Zettel's home)")
-	configRoots := flag.String("config-roots", "~/.claude", "comma-separated config roots (the service passes every Claude config root the installer knows)")
-	spoolRoot := flag.String("spool-root", "/tmp", "task-spool root (resolves claude-<uid>/ itself)")
-	logPath := flag.String("log", filepath.Join(home.Log(), "shim-claude-sidecar.log"), "log file path (size-capped, rotated into N generations)")
-	rescanInterval := flag.Duration("rescan-interval", DefaultRescanInterval, "how often the full discovery enumeration runs")
+	configRoots := flags.String("config-roots", "~/.claude", "comma-separated config roots (the service passes every Claude config root the installer knows)")
+	spoolRoot := flags.String("spool-root", "/tmp", "task-spool root (resolves claude-<uid>/ itself)")
+	log := flags.String("log", filepath.Join(home.Log(), "shim-claude-sidecar.log"), "log file path (size-capped, rotated into N generations)")
+	rescanInterval := flags.Duration("rescan-interval", DefaultRescanInterval, "how often the full discovery enumeration runs")
 	// The LOST windows are STRINGS rather than flag.Duration values because
 	// flag.Duration cannot tell "the operator passed nothing" from "the operator
 	// passed 0s", and it answers a malformed value by printing usage and exiting
 	// 2 — neither of which can be told apart from a default this process chose.
-	staleGrace := flag.String("stale-grace", "",
+	staleGrace := flags.String("stale-grace", "",
 		"LOST grace window after a run's file vanishes (Go duration; default $"+StaleGraceEnv+", else 30s)")
-	staleShellSilence := flag.String("stale-shell-silence", "",
+	staleShellSilence := flags.String("stale-shell-silence", "",
 		"how long a shell spool may stop growing before it is LOST (Go duration; default $"+StaleShellSilenceEnv+", else 30m)")
-	staleAgentSilence := flag.String("stale-agent-silence", "",
+	staleAgentSilence := flags.String("stale-agent-silence", "",
 		"how long an agent transcript spool may stop growing before it is LOST (Go duration; default $"+StaleAgentSilenceEnv+", else 60m)")
-	staleWorkflowSilence := flag.String("stale-workflow-silence", "",
+	staleWorkflowSilence := flags.String("stale-workflow-silence", "",
 		"how long a workflow journal may stop growing before it is LOST (Go duration; default $"+StaleWorkflowSilenceEnv+", else 60m)")
-	unownedSpoolWindow := flag.String("unowned-spool-window", "",
+	unownedSpoolWindow := flags.String("unowned-spool-window", "",
 		"how long an unclaimed spool is held before its bytes are ingested as residue (Go duration; default $"+UnownedSpoolWindowEnv+", else 60s)")
-	recoverBackoffMinFlag := flag.String("recover-backoff-min", "",
+	recoverBackoffMinFlag := flags.String("recover-backoff-min", "",
 		"delay before the first retry of a suspended cycle (Go duration; default $"+RecoverBackoffMinEnv+", else 250ms)")
-	recoverBackoffMaxFlag := flag.String("recover-backoff-max", "",
+	recoverBackoffMaxFlag := flags.String("recover-backoff-max", "",
 		"ceiling the store-recovery ladder's doubling holds forever (Go duration; default $"+RecoverBackoffMaxEnv+", else 10s)")
-	pprofAddr := flag.String("pprof", os.Getenv(pprofEnvAddr), "OPT-IN Go profiling surface: a unix socket path, or an explicitly loopback host:port (127.0.0.1:6062). Empty = OFF, which is the default; there is no always-on listener. The resolved surface is named in the pprof.enabled record at startup")
-	metricsRoot := flag.String("metrics-root", "", "ALWAYS-ON metrics surface root: the sidecar listens on an ephemeral loopback port and advertises it in targets/sidecar.json under it. Empty = OFF; the launchd plist passes it")
-	flag.Parse()
+	pprofAddr := flags.String("pprof", getenv(pprofEnvAddr), "OPT-IN Go profiling surface: a unix socket path, or an explicitly loopback host:port (127.0.0.1:6062). Empty = OFF, which is the default; there is no always-on listener. The resolved surface is named in the pprof.enabled record at startup")
+	metricsRoot := flags.String("metrics-root", "", "ALWAYS-ON metrics surface root: the sidecar listens on an ephemeral loopback port and advertises it in targets/sidecar.json under it. Empty = OFF; the launchd plist passes it")
+	if err := flags.Parse(args); err != nil {
+		return Options{}, "", bootstrapError{err}
+	}
 
 	// ONE RESOLUTION, ONE REFUSAL. Every window is resolved by a single tested
-	// function and every way of getting one wrong leaves the process through
-	// the same two lines. Three separate call-and-check pairs here would put
-	// three copies of the refusal inside main, which is the one function in
-	// this file no test can enter.
-	w, err := resolveWindows(
+	// function, so there is one refusal however a window is got wrong.
+	w, err := resolveWindows(getenv,
 		durationSource{flagName: "unowned-spool-window", envName: UnownedSpoolWindowEnv, raw: *unownedSpoolWindow},
 		durationSource{flagName: "stale-grace", envName: StaleGraceEnv, raw: *staleGrace},
 		durationSource{flagName: "stale-shell-silence", envName: StaleShellSilenceEnv, raw: *staleShellSilence},
@@ -158,17 +176,15 @@ func main() {
 		durationSource{flagName: "recover-backoff-max", envName: RecoverBackoffMaxEnv, raw: *recoverBackoffMaxFlag},
 	)
 	if err != nil {
-		reportFatal(err, os.Stderr)
-		os.Exit(1)
+		return Options{}, "", err
 	}
 
-	lockDir, err := buildreport.ResolveDir(os.Getenv)
+	lockDir, err := buildreport.ResolveDir(getenv)
 	if err != nil {
-		reportFatal(fmt.Errorf("resolve the workspace-lock directory: %w", err), os.Stderr)
-		os.Exit(1)
+		return Options{}, "", bootstrapError{fmt.Errorf("resolve the workspace-lock directory: %w", err)}
 	}
 
-	options := Options{
+	return Options{
 		LockDir:            lockDir,
 		StoreSocket:        *storeSocket,
 		StateDir:           resolveStateDir(*stateDir, home),
@@ -181,11 +197,7 @@ func main() {
 		RecoverBackoffMax:  w.RecoverBackoffMax,
 		PprofAddr:          *pprofAddr,
 		MetricsRoot:        *metricsRoot,
-	}
-	if err := run(options, *logPath); err != nil {
-		reportFatal(err, os.Stderr)
-		os.Exit(1)
-	}
+	}, *log, nil
 }
 
 // Options is the sidecar's whole configuration, after flag and env resolution.
@@ -237,10 +249,10 @@ type durationSource struct {
 //
 // It cannot log: it runs before the canonical logger exists, so the bootstrap
 // error it returns IS its record (reportFatal writes it exactly once).
-func (d durationSource) resolve() (time.Duration, error) {
+func (d durationSource) resolve(getenv func(string) string) (time.Duration, error) {
 	value, origin := strings.TrimSpace(d.raw), "--"+d.flagName
 	if value == "" {
-		value, origin = strings.TrimSpace(os.Getenv(d.envName)), d.envName
+		value, origin = strings.TrimSpace(getenv(d.envName)), d.envName
 	}
 	if value == "" {
 		return 0, nil
@@ -258,7 +270,7 @@ func (d durationSource) resolve() (time.Duration, error) {
 // resolveStaleOptions resolves the four LOST windows in flag order. The FIRST
 // unusable value stops bootstrap: starting with three of four windows the
 // operator asked for is worse than not starting.
-func resolveStaleOptions(grace, shellSilence, agentSilence, workflowSilence durationSource) (stale.Options, error) {
+func resolveStaleOptions(getenv func(string) string, grace, shellSilence, agentSilence, workflowSilence durationSource) (stale.Options, error) {
 	var out stale.Options
 	for _, field := range []struct {
 		source durationSource
@@ -269,7 +281,7 @@ func resolveStaleOptions(grace, shellSilence, agentSilence, workflowSilence dura
 		{agentSilence, &out.AgentSilence},
 		{workflowSilence, &out.WorkflowSilence},
 	} {
-		resolved, err := field.source.resolve()
+		resolved, err := field.source.resolve(getenv)
 		if err != nil {
 			return stale.Options{}, err
 		}
@@ -289,16 +301,16 @@ type windows struct {
 // resolveWindows resolves all seven duration options and answers the FIRST
 // refusal, applying nothing when there is one: a bootstrap that was refused
 // configures no window at all, rather than half of them.
-func resolveWindows(unowned, grace, shellSilence, agentSilence, workflowSilence, backoffMin, backoffMax durationSource) (windows, error) {
-	resolvedUnowned, err := unowned.resolve()
+func resolveWindows(getenv func(string) string, unowned, grace, shellSilence, agentSilence, workflowSilence, backoffMin, backoffMax durationSource) (windows, error) {
+	resolvedUnowned, err := unowned.resolve(getenv)
 	if err != nil {
 		return windows{}, err
 	}
-	staleOptions, err := resolveStaleOptions(grace, shellSilence, agentSilence, workflowSilence)
+	staleOptions, err := resolveStaleOptions(getenv, grace, shellSilence, agentSilence, workflowSilence)
 	if err != nil {
 		return windows{}, err
 	}
-	min, max, err := resolveBackoffOptions(backoffMin, backoffMax)
+	min, max, err := resolveBackoffOptions(getenv, backoffMin, backoffMax)
 	if err != nil {
 		return windows{}, err
 	}
@@ -319,12 +331,12 @@ func resolveWindows(unowned, grace, shellSilence, agentSilence, workflowSilence,
 // never asked for. Both spellings are named in the refusal, because the two
 // values only conflict together and the operator may have supplied one of them
 // through the environment.
-func resolveBackoffOptions(min, max durationSource) (time.Duration, time.Duration, error) {
-	resolvedMin, err := min.resolve()
+func resolveBackoffOptions(getenv func(string) string, min, max durationSource) (time.Duration, time.Duration, error) {
+	resolvedMin, err := min.resolve(getenv)
 	if err != nil {
 		return 0, 0, err
 	}
-	resolvedMax, err := max.resolve()
+	resolvedMax, err := max.resolve(getenv)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -355,8 +367,8 @@ func resolveStateDir(flagValue string, home zettelhome.Home) string {
 
 // defaultStoreSocket resolves the store socket's default: the shared env var
 // when it is set, otherwise the home's own, which both services agree on.
-func defaultStoreSocket(home zettelhome.Home) string {
-	if socket := os.Getenv(StoreSocketEnv); socket != "" {
+func defaultStoreSocket(getenv func(string) string, home zettelhome.Home) string {
+	if socket := getenv(StoreSocketEnv); socket != "" {
 		return socket
 	}
 	return home.Socket("store.sock")
