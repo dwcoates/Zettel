@@ -3,10 +3,12 @@ package turnpath
 import (
 	"sync"
 
+	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/sidebar"
+	"zettel/daemon/internal/wsm"
 )
 
 // faultSurfaces is the health package's fault sink: every fault is drawn on
@@ -34,6 +36,17 @@ type faultSurfaces struct {
 	// close would re-enter that lock; a network fault closes only on the
 	// shim diagnostics' edge, never from inside the feed.
 	onFeed map[ids.FaultID]bool
+}
+
+// faultsObserved is the state client whose faults reach the sinks
+// (health.ObserveFaults).
+type faultsObserved struct {
+	*health.FaultObserver
+	wsm.Beneath
+}
+
+func observeFaults(db wsm.DB, sink health.FaultSink, log dlog.Surfaces) wsm.DB {
+	return faultsObserved{health.ObserveFaults(db, sink, log), wsm.Beneath{DB: db}}
 }
 
 // faultSinks tells every sink of each fault, in order: the one fault hook

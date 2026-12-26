@@ -12,7 +12,6 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // The operation names every record in this package carries.
@@ -29,7 +28,7 @@ const (
 // every fault lives in WSM, and liveness is answered by the injected fleet
 // probe.
 type reporter struct {
-	db       wsm.DB
+	db       State
 	live     LiveFunc
 	log      dlog.Surfaces
 	now      func() time.Time

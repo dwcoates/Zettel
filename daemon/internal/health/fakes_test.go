@@ -10,7 +10,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
-	"zettel/daemon/internal/wsm"
 )
 
 // errStub is what every unstubbed fake call answers with, so a test that
@@ -23,7 +22,7 @@ var errStub = errors.New("health test: unstubbed call")
 // to exactly the calls it cares about; a call outside that set nil-panics,
 // which is the loud failure the test wants.
 type stubDB struct {
-	wsm.DB
+	State
 
 	workspaces   map[ids.WorkspaceID]workspacestate.Workspace
 	workspaceErr error
@@ -137,7 +136,7 @@ var fixedNow = time.Date(2026, 8, 29, 12, 0, 0, 0, time.UTC)
 
 // newReporter builds a reporter over the supplied fakes, failing the test when
 // construction refuses.
-func newReporter(t *testing.T, db wsm.DB, live LiveFunc, log dlog.Surfaces) Reporter {
+func newReporter(t *testing.T, db State, live LiveFunc, log dlog.Surfaces) Reporter {
 	t.Helper()
 	r, err := New(Deps{
 		DB: db, Live: live, Log: log, Now: func() time.Time { return fixedNow },
@@ -158,7 +157,7 @@ func alwaysLive(ids.WorkspaceID) (bool, bool) { return true, true }
 // they are closed. It embeds wsm.DB so it can stand behind ObserveFaults;
 // every method it does not spell nil-panics.
 type memFaults struct {
-	wsm.DB
+	State
 
 	seq    int
 	faults []viewstate.Fault

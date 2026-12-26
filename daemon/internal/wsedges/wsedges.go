@@ -15,9 +15,9 @@
 //     (merge.QueueChangeLanded), which covers a landing that keeps its
 //     workspace open as well as one that closes it;
 //   - a workspace closes in the registry's MarkFinished, which every close path
-//     goes through (reportingDB);
+//     goes through (Reporter);
 //   - a workspace takes a pull request as its own in the registry's
-//     SetWorkspaceLink, the one write of an owned link (reportingDB);
+//     SetWorkspaceLink, the one write of an owned link (Reporter);
 //   - a merge leaves the queue unlanded where the merge queue reports it
 //     (merge.QueueChangeFailed and merge.QueueChangeDequeued), whatever the
 //     reason;
@@ -26,7 +26,7 @@
 //     again;
 //   - a workspace is retargeted (its parent or its landing target changes)
 //     in the registry's SetParent and RestoreParent, which every retarget goes
-//     through (reportingDB).
+//     through (Reporter).
 //
 // AN OBSERVER NEVER BLOCKS AN EDGE: every method only appends, and its
 // delivery runs elsewhere.
@@ -43,7 +43,6 @@ import (
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/workspacestate"
-	"zettel/daemon/internal/wsm"
 )
 
 const op = "daemon.wsedges"
@@ -125,11 +124,23 @@ type namedObserver struct {
 // Hub fans every edge out to its observers, in the order they were given.
 type Hub struct{ observers []Observer }
 
-// New builds the hub that tells OBSERVERS every edge, and answers DB as the
-// client whose writes tell the hub the edges they make (reportingDB). The two
-// come together, so a program that has the hub has the client that reports to
-// it. An observer left out is refused by name.
-func New(db wsm.DB, observers Observers, log dlog.Logger) (*Hub, wsm.DB, error) {
+// EdgeStore is the state client's writes that make an edge, and the reads that
+// tell whether one is new.
+type EdgeStore interface {
+	Workspace(ctx context.Context, id ids.WorkspaceID) (workspacestate.Workspace, error)
+	PullRequestOwnerOf(ctx context.Context, pr linkstate.PullRequestKey) (linkstate.PullRequestOwner, bool, error)
+	MarkFinished(ctx context.Context, id ids.WorkspaceID, finish workspacestate.Finish) error
+	SetParent(ctx context.Context, id ids.WorkspaceID, retarget workspacestate.Retarget) (workspacestate.ParentChange, error)
+	RestoreParent(ctx context.Context, change workspacestate.ParentChange) (bool, error)
+	SetWorkspaceLink(ctx context.Context, id ids.WorkspaceID, set linkstate.LinkSet) ([]linkstate.WorkspaceLink, error)
+}
+
+// New builds the hub that tells OBSERVERS every edge, and answers the writes
+// that make one, each made through DB and then told to the hub (Reporter),
+// which the composition puts in front of the whole state client's own
+// (wsm.Beneath). The two come together, so a program that has the hub has the
+// writes that report to it. An observer left out is refused by name.
+func New(db EdgeStore, observers Observers, log dlog.Logger) (*Hub, *Reporter, error) {
 	hub := &Hub{}
 	for _, o := range observers.named() {
 		if o.observer == nil {
@@ -137,7 +148,7 @@ func New(db wsm.DB, observers Observers, log dlog.Logger) (*Hub, wsm.DB, error) 
 		}
 		hub.observers = append(hub.observers, o.observer)
 	}
-	return hub, reportingDB{DB: db, hub: hub, log: log}, nil
+	return hub, &Reporter{db: db, hub: hub, log: log}, nil
 }
 
 // TurnStarted implements Observer.
@@ -236,7 +247,7 @@ func evictionReason(change merge.QueueChange) string {
 // workspace edge.
 func (h *Hub) Subscribed(ids.WorkspaceID, mergestate.RepoKey, uint64) {}
 
-// reportingDB is a state client that tells its hub the edges its writes make.
+// Reporter is the writes that make an edge, each told to its hub once made.
 //
 // A CLOSE of an open workspace is told: every close path -- the user's close
 // and kill, a landing's close, the daemon's boot housekeeping -- goes through
@@ -249,20 +260,20 @@ func (h *Hub) Subscribed(ids.WorkspaceID, mergestate.RepoKey, uint64) {}
 // subscription (linkstate.LinkSet.Subscribe) is a pull request the workspace did not
 // own before. Storing it again, or relabeling it, takes none and tells
 // nothing.
-type reportingDB struct {
-	wsm.DB
+type Reporter struct {
+	db  EdgeStore
 	hub *Hub
 	log dlog.Logger
 }
 
-func (d reportingDB) MarkFinished(ctx context.Context, id ids.WorkspaceID, finish workspacestate.Finish) error {
-	before, err := d.DB.Workspace(ctx, id)
+func (d *Reporter) MarkFinished(ctx context.Context, id ids.WorkspaceID, finish workspacestate.Finish) error {
+	before, err := d.db.Workspace(ctx, id)
 	if err != nil {
 		d.log.Error(op, "could not read a workspace before finishing it, so the finish is refused rather than left untold",
 			dlog.WithCause(dlog.Context{dlog.KeyWorkspaceID: string(id), "finish_by": string(finish.By)}, err))
 		return fmt.Errorf("wsedges: read %s before its finish: %w", id, err)
 	}
-	if err := d.DB.MarkFinished(ctx, id, finish); err != nil {
+	if err := d.db.MarkFinished(ctx, id, finish); err != nil {
 		return err
 	}
 	if !before.Finished {
@@ -271,8 +282,8 @@ func (d reportingDB) MarkFinished(ctx context.Context, id ids.WorkspaceID, finis
 	return nil
 }
 
-func (d reportingDB) SetParent(ctx context.Context, id ids.WorkspaceID, retarget workspacestate.Retarget) (workspacestate.ParentChange, error) {
-	change, err := d.DB.SetParent(ctx, id, retarget)
+func (d *Reporter) SetParent(ctx context.Context, id ids.WorkspaceID, retarget workspacestate.Retarget) (workspacestate.ParentChange, error) {
+	change, err := d.db.SetParent(ctx, id, retarget)
 	if err != nil {
 		return workspacestate.ParentChange{}, err
 	}
@@ -280,8 +291,8 @@ func (d reportingDB) SetParent(ctx context.Context, id ids.WorkspaceID, retarget
 	return change, nil
 }
 
-func (d reportingDB) RestoreParent(ctx context.Context, change workspacestate.ParentChange) (bool, error) {
-	stale, err := d.DB.RestoreParent(ctx, change)
+func (d *Reporter) RestoreParent(ctx context.Context, change workspacestate.ParentChange) (bool, error) {
+	stale, err := d.db.RestoreParent(ctx, change)
 	if err != nil || stale {
 		return stale, err
 	}
@@ -289,20 +300,20 @@ func (d reportingDB) RestoreParent(ctx context.Context, change workspacestate.Pa
 	return false, nil
 }
 
-func (d reportingDB) SetWorkspaceLink(ctx context.Context, id ids.WorkspaceID, set linkstate.LinkSet) ([]linkstate.WorkspaceLink, error) {
+func (d *Reporter) SetWorkspaceLink(ctx context.Context, id ids.WorkspaceID, set linkstate.LinkSet) ([]linkstate.WorkspaceLink, error) {
 	// A PULL REQUEST NEWLY OWNED is the edge: an owned link stored again, or
 	// relabeled, while its workspace already owns it is none. The store is
 	// the one writer of ownership, so the read before the write sees every
 	// ownership an earlier write recorded.
 	newlyOwned := false
 	if set.Owned && set.PullRequest != nil {
-		owner, found, err := d.DB.PullRequestOwnerOf(ctx, *set.PullRequest)
+		owner, found, err := d.db.PullRequestOwnerOf(ctx, *set.PullRequest)
 		if err != nil {
 			return nil, err
 		}
 		newlyOwned = !found || owner.Closed || owner.Workspace != id
 	}
-	links, err := d.DB.SetWorkspaceLink(ctx, id, set)
+	links, err := d.db.SetWorkspaceLink(ctx, id, set)
 	if err != nil {
 		return nil, err
 	}

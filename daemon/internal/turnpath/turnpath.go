@@ -60,7 +60,6 @@ import (
 	"fmt"
 
 	"zettel/daemon/internal/children"
-	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/latestwrite"
 	"zettel/daemon/internal/opentabs"
@@ -239,7 +238,7 @@ func New(deps Deps) (*Path, error) {
 		// THE NETWORK'S STATE HANGS OFF THE SAME DOOR: a shim's network fault
 		// opening and closing is what says the network is down and restored
 		// (netstate), beside the daemon's own evidence.
-		State: health.ObserveFaults(deps.State, faultSinks{faultSurfaces, deps.Network}, deps.Log),
+		State: observeFaults(deps.State, faultSinks{faultSurfaces, deps.Network}, deps.Log),
 	}
 
 	// ---- the feed ----

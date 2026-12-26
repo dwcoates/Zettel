@@ -9,7 +9,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/state/workspacestate"
-	"zettel/daemon/internal/wsm"
 
 	zettelv1 "zettel/proto/zettel/v1"
 )
@@ -97,48 +96,53 @@ func (s *Surface) ForgetWorkspace(ws ids.WorkspaceID) {
 	}
 }
 
-// ObserveForgets answers db with Forget also deleting the workspace's
-// series once the registry forgot it. Every way a workspace leaves the
-// registry goes through wsm.DB.Forget, RetireRepository or ForgetRepository, so wrapping the one client the daemon
-// hands its components makes a forgotten workspace's series unable to
-// outlive it. The off surface answers db itself.
-func (s *Surface) ObserveForgets(db wsm.DB) wsm.DB {
-	if s == nil {
-		return db
-	}
-	return forgetObservingDB{DB: db, surface: s}
+// ForgetStore is the state client's writes that take workspaces out of the
+// registry.
+type ForgetStore interface {
+	Forget(ctx context.Context, id ids.WorkspaceID) (workspacestate.ForgetReport, error)
+	RetireRepository(ctx context.Context, id ids.RepoID) (workspacestate.RetireReport, error)
+	ForgetRepository(ctx context.Context, id ids.RepoID) (workspacestate.RetireReport, error)
 }
 
-// forgetObservingDB is a wsm.DB whose Forget deletes the workspace's series
-// after the registry forgot it.
-type forgetObservingDB struct {
-	wsm.DB
+// ObserveForgets answers the writes that take workspaces out of the registry,
+// each made through db and then deleting the series of every workspace that
+// went. No other write takes one out, and the composition puts these in front
+// of the one client the daemon hands its components (wsm.Beneath), so a
+// forgotten workspace's series cannot outlive it. The off surface keeps no
+// series, and deletes none.
+func (s *Surface) ObserveForgets(db ForgetStore) *ForgetObserver {
+	return &ForgetObserver{db: db, surface: s}
+}
+
+// ForgetObserver is a ForgetStore that deletes series (ObserveForgets).
+type ForgetObserver struct {
+	db      ForgetStore
 	surface *Surface
 }
 
-// Forget implements wsm.DB.
-func (d forgetObservingDB) Forget(ctx context.Context, id ids.WorkspaceID) (workspacestate.ForgetReport, error) {
-	report, err := d.DB.Forget(ctx, id)
+// Forget implements ForgetStore.
+func (d *ForgetObserver) Forget(ctx context.Context, id ids.WorkspaceID) (workspacestate.ForgetReport, error) {
+	report, err := d.db.Forget(ctx, id)
 	if err == nil {
 		d.surface.ForgetWorkspace(id)
 	}
 	return report, err
 }
 
-// RetireRepository implements wsm.DB: every workspace that went with the
+// RetireRepository implements ForgetStore: every workspace that went with the
 // repository loses its series.
-func (d forgetObservingDB) RetireRepository(ctx context.Context, id ids.RepoID) (workspacestate.RetireReport, error) {
-	return d.forgetRepository(d.DB.RetireRepository(ctx, id))
+func (d *ForgetObserver) RetireRepository(ctx context.Context, id ids.RepoID) (workspacestate.RetireReport, error) {
+	return d.forgetRepository(d.db.RetireRepository(ctx, id))
 }
 
-// ForgetRepository implements wsm.DB, as RetireRepository does.
-func (d forgetObservingDB) ForgetRepository(ctx context.Context, id ids.RepoID) (workspacestate.RetireReport, error) {
-	return d.forgetRepository(d.DB.ForgetRepository(ctx, id))
+// ForgetRepository implements ForgetStore, as RetireRepository does.
+func (d *ForgetObserver) ForgetRepository(ctx context.Context, id ids.RepoID) (workspacestate.RetireReport, error) {
+	return d.forgetRepository(d.db.ForgetRepository(ctx, id))
 }
 
 // forgetRepository deletes the series of every workspace a repository
 // deletion removed; a deletion that failed removed nothing.
-func (d forgetObservingDB) forgetRepository(report workspacestate.RetireReport, err error) (workspacestate.RetireReport, error) {
+func (d *ForgetObserver) forgetRepository(report workspacestate.RetireReport, err error) (workspacestate.RetireReport, error) {
 	if err == nil {
 		for _, ws := range report.Workspaces {
 			d.surface.ForgetWorkspace(ws)

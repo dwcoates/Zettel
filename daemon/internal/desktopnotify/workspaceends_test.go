@@ -9,13 +9,11 @@ import (
 
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/workspacestate"
-	"zettel/daemon/internal/wsm"
 )
 
 // endingDB is the slice of a state client DropBannersOnEnd wraps: the writes
 // it observes.
 type endingDB struct {
-	wsm.DB
 	err error
 }
 
@@ -52,21 +50,21 @@ func (d *droppedBanners) Drop(ws ids.WorkspaceID, reason string) {
 func TestDropBannersOnEnd(t *testing.T) {
 	writes := []struct {
 		name   string
-		write  func(wsm.DB) error
+		write  func(EndStore) error
 		reason string
 	}{
-		{name: "a close", write: func(db wsm.DB) error {
+		{name: "a close", write: func(db EndStore) error {
 			return db.MarkFinished(context.Background(), "ws1", workspacestate.Finish{At: time.Unix(0, 0), By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeAbandoned})
 		}, reason: "ws1: the workspace was closed"},
-		{name: "a forget", write: func(db wsm.DB) error {
+		{name: "a forget", write: func(db EndStore) error {
 			_, err := db.Forget(context.Background(), "ws1")
 			return err
 		}, reason: "ws1: the workspace was forgotten"},
-		{name: "a retired repository", write: func(db wsm.DB) error {
+		{name: "a retired repository", write: func(db EndStore) error {
 			_, err := db.RetireRepository(context.Background(), "repo1")
 			return err
 		}, reason: "ws1: the workspace's repository was forgotten"},
-		{name: "a forgotten repository", write: func(db wsm.DB) error {
+		{name: "a forgotten repository", write: func(db EndStore) error {
 			_, err := db.ForgetRepository(context.Background(), "repo1")
 			return err
 		}, reason: "ws1: the workspace's repository was forgotten"},

@@ -317,19 +317,32 @@ func TestCloseFaultOnRefusesAnEdgeTheKindDoesNotDeclare(t *testing.T) {
 	}
 }
 
+// observedFaults is STORE behind its observer, as the composition puts the
+// whole state client behind one.
+type observedFaults struct {
+	*FaultObserver
+	beneath
+}
+
+type beneath struct{ FaultStore }
+
+func observed(store *memFaults, sink FaultSink) observedFaults {
+	return observedFaults{ObserveFaults(store, sink, newStubSurfaces()), beneath{store}}
+}
+
 func TestTheFooterLineClearsWhenItsFaultClosesOnItsEdge(t *testing.T) {
 	// Arrange
 	store := newMemFaults()
 	sink := &recordingSink{}
-	observed := ObserveFaults(store, sink, newStubSurfaces())
+	faults := observed(store, sink)
 	ws := ids.WorkspaceID("ws-1")
-	id, err := observed.OpenFault(context.Background(), viewstate.Fault{Workspace: &ws, Kind: KindBounceUnknown, OpenedAt: fixedNow})
+	id, err := faults.OpenFault(context.Background(), viewstate.Fault{Workspace: &ws, Kind: KindBounceUnknown, OpenedAt: fixedNow})
 	if err != nil {
 		t.Fatalf("OpenFault: %v", err)
 	}
 
 	// Act
-	CloseOnEdge(context.Background(), observed, dlog.NewTestLogger(), EdgeHealthyAttach, EdgeScope{Workspace: &ws}, closedAt)
+	CloseOnEdge(context.Background(), faults, dlog.NewTestLogger(), EdgeHealthyAttach, EdgeScope{Workspace: &ws}, closedAt)
 
 	// Assert
 	if len(sink.closed) != 1 || sink.closed[0].id != id || sink.closed[0].ws != ws {
@@ -341,14 +354,14 @@ func TestTheFooterLineStandsOnAnEdgeThatIsNotItsOwn(t *testing.T) {
 	// Arrange
 	store := newMemFaults()
 	sink := &recordingSink{}
-	observed := ObserveFaults(store, sink, newStubSurfaces())
+	faults := observed(store, sink)
 	ws := ids.WorkspaceID("ws-1")
-	if _, err := observed.OpenFault(context.Background(), viewstate.Fault{Workspace: &ws, Kind: KindBounceUnknown, OpenedAt: fixedNow}); err != nil {
+	if _, err := faults.OpenFault(context.Background(), viewstate.Fault{Workspace: &ws, Kind: KindBounceUnknown, OpenedAt: fixedNow}); err != nil {
 		t.Fatalf("OpenFault: %v", err)
 	}
 
 	// Act
-	CloseOnEdge(context.Background(), observed, dlog.NewTestLogger(), EdgeTurnStarted, EdgeScope{Workspace: &ws}, closedAt)
+	CloseOnEdge(context.Background(), faults, dlog.NewTestLogger(), EdgeTurnStarted, EdgeScope{Workspace: &ws}, closedAt)
 
 	// Assert
 	if len(sink.closed) != 0 {

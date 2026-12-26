@@ -5,7 +5,6 @@ import (
 
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/workspacestate"
-	"zettel/daemon/internal/wsm"
 )
 
 // ClosureSink is told of every close and reopen once it is recorded. The
@@ -14,9 +13,15 @@ type ClosureSink interface {
 	ClosureChanged(ws ids.WorkspaceID)
 }
 
-// ObserveClosures wraps a state client so every close (MarkFinished) and reopen
-// (Reopen) it records is told to SINK, after the write. Nothing else about
-// the client changes.
+// ClosureStore is the state client's writes that close and reopen a workspace.
+type ClosureStore interface {
+	MarkFinished(ctx context.Context, id ids.WorkspaceID, closure workspacestate.Finish) error
+	Reopen(ctx context.Context, id ids.WorkspaceID, serving ids.InstanceID) error
+}
+
+// ObserveClosures answers the writes that close and reopen a workspace, each
+// made through DB and then told to SINK. The composition puts them in front of
+// the whole state client's own (wsm.Beneath).
 //
 // EVERY CLOSE REACHES THE KEEPER, NOT ONLY THE ONES A CALLER REMEMBERS TO
 // REPORT. A workspace closes from the user's close, an agent's command file, a
@@ -24,18 +29,19 @@ type ClosureSink interface {
 // finds it; wrapping the one state client they all write through makes a
 // close that skips its last keep-alive round unrepresentable. A write that
 // failed recorded nothing, so the sink is not told.
-func ObserveClosures(db wsm.DB, sink ClosureSink) wsm.DB {
-	return &closureObservedDB{DB: db, sink: sink}
+func ObserveClosures(db ClosureStore, sink ClosureSink) *ClosureObserver {
+	return &ClosureObserver{db: db, sink: sink}
 }
 
-type closureObservedDB struct {
-	wsm.DB
+// ClosureObserver is a ClosureStore that tells its sink (ObserveClosures).
+type ClosureObserver struct {
+	db   ClosureStore
 	sink ClosureSink
 }
 
 // MarkFinished records the close, then tells the sink.
-func (o *closureObservedDB) MarkFinished(ctx context.Context, id ids.WorkspaceID, closure workspacestate.Finish) error {
-	if err := o.DB.MarkFinished(ctx, id, closure); err != nil {
+func (o *ClosureObserver) MarkFinished(ctx context.Context, id ids.WorkspaceID, closure workspacestate.Finish) error {
+	if err := o.db.MarkFinished(ctx, id, closure); err != nil {
 		return err
 	}
 	o.sink.ClosureChanged(id)
@@ -43,8 +49,8 @@ func (o *closureObservedDB) MarkFinished(ctx context.Context, id ids.WorkspaceID
 }
 
 // Reopen records the reopen, then tells the sink.
-func (o *closureObservedDB) Reopen(ctx context.Context, id ids.WorkspaceID, serving ids.InstanceID) error {
-	if err := o.DB.Reopen(ctx, id, serving); err != nil {
+func (o *ClosureObserver) Reopen(ctx context.Context, id ids.WorkspaceID, serving ids.InstanceID) error {
+	if err := o.db.Reopen(ctx, id, serving); err != nil {
 		return err
 	}
 	o.sink.ClosureChanged(id)
