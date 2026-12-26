@@ -7482,6 +7482,10 @@ bubble-body.bubble-body { display: block; }
 /* The activity cell's typed datums take their color from `.tone-*`; the prose
    around them stays the cell's own muted register. */
 .footer-activity { color: var(--muted); }
+/* THE WORKSPACE'S ACTIVITY SENTENCE IS THE CANONICAL PURPLE (owner request,
+   2026-12-26), and no other line of the cell is. It colors the cell, not the
+   sentence's span, so the ellipsis of a cut sentence is purple too. */
+.footer-activity[data-arm="sentence"] { color: var(--blocked); }
 .footer-activity-age { color: var(--muted); font-variant-numeric: tabular-nums; }
 /* THE HOVERED BUBBLE'S STAMP (src/footer/hover-stamp.ts): its figure in its
    own heat, and its duration, in the figures the line's age wears. */

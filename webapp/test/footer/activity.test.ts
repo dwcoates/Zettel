@@ -185,6 +185,22 @@ describe("the workspace's activity sentence", () => {
     expect(drawCell("idle", { source: { case: "sentence", value: { text } } }).title).toBe(text);
   });
 
+  it.each([
+    ["sentence", { source: { case: "sentence", value: { text: "Moved the row." } } }, "var(--blocked)"],
+    ["usage", usageActivity("idle"), "var(--muted)"],
+  ] as const)("paints the %s cell in its own color", (_arm, activity, color) => {
+    // Arrange
+    const teardown = installStylesheet();
+    const cell = drawCell("idle", activity);
+    document.body.replaceChildren(cell);
+    // Act
+    const painted = cascadedValue(cell, "color");
+    teardown();
+    cell.remove();
+    // Assert
+    expect(painted).toBe(color);
+  });
+
   it("refuses a settled activity with no source", () => {
     expect(() => drawCell("idle", {})).toThrow(MalformedView);
   });
