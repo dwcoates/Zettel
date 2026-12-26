@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ResponseWait, requestEdgeOf } from "../../src/engine/response-wait.js";
+import { ResponseWait, answersMainAgent, requestEdgeOf } from "../../src/engine/response-wait.js";
 import type { SdkMessage } from "../../src/sdk/types.js";
 
 /** The first event of a streamed response; PARENT names a subagent's spawning call. */
@@ -61,6 +61,36 @@ describe("requestEdgeOf", () => {
 
     // Assert
     expect(edge).toBe(want);
+  });
+});
+
+/** An assistant line; FIELDS override the message's own, and MODEL names who wrote it. */
+function assistantLine(model: string, fields: Record<string, unknown> = {}): SdkMessage {
+  return {
+    type: "assistant",
+    uuid: "u",
+    session_id: "s",
+    parent_tool_use_id: null,
+    message: { id: "msg_1", role: "assistant", model, content: [{ type: "text", text: "hi" }] },
+    ...fields,
+  } as never;
+}
+
+describe("answersMainAgent", () => {
+  it.each([
+    ["the main agent's message_start", messageStart(), true],
+    ["an un-streamed response's assistant line", assistantLine("claude-opus-5-6"), true],
+    ["a subagent's message_start", messageStart("toolu_spawn"), false],
+    ["a subagent's assistant line", assistantLine("claude-opus-5-6", { parent_tool_use_id: "toolu_spawn" }), false],
+    ["an error notice", assistantLine("claude-opus-5-6", { error: "rate_limit" }), false],
+    ["a synthetic line", assistantLine("<synthetic>"), false],
+    ["tool results going back", toolResults(), false],
+  ])("reads %s", (_label, message, want) => {
+    // Act
+    const answers = answersMainAgent(message);
+
+    // Assert
+    expect(answers).toBe(want);
   });
 });
 

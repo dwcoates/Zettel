@@ -67,7 +67,7 @@ import {
 } from "../../src/engine/network-resume.js";
 import { isNetworkResumePrompt, resumePromptTargets } from "../../src/engine/network-resume-prompt.js";
 import { NETWORK_RESUME_SOURCE, VENDOR_ERROR_RETRY_SOURCE } from "../../src/engine/shim-prompt.js";
-import { VENDOR_ERROR_RETRY_INTERVAL_MS } from "../../src/engine/vendor-error-retry.js";
+import { VENDOR_ERROR_RETRY_BUSY_MS, VENDOR_ERROR_RETRY_INTERVAL_MS } from "../../src/engine/vendor-error-retry.js";
 import { isVendorErrorRetryPrompt } from "../../src/engine/vendor-error-retry-prompt.js";
 import { rollBackSessionRequestFor } from "../service/requests.js";
 import type { ForkVendorSession } from "../../src/engine/fork-session.js";
@@ -17476,6 +17476,85 @@ describe("a background agent a network outage cut off", () => {
     expect(delivered.filter(isNetworkResumePrompt).map(resumePromptTargets)).toEqual([["a1"]]);
   });
 
+  /** A session owing a retry at a weekly limit's reset, whose network resume was just delivered. */
+  async function resumedWhileRetryOwed(drainPrompts: string[]): Promise<Harness> {
+    const h = harness({ nowMs: 1_000_100, drainPrompts });
+    await started(h);
+    await h.engine.onSdkMessage({
+      type: "rate_limit_event",
+      uuid: "rate-limit-1",
+      session_id: "s",
+      rate_limit_info: { status: "rejected", rateLimitType: "seven_day", resetsAt: 1_000 + 2 * 24 * 60 * 60 },
+    } as unknown as SdkMessage);
+    h.fold.resultFor = () => ({
+      case: "failure",
+      value: create(conversationv1.AgentFailureSchema, {
+        failure: { case: "blockingLimit", value: create(conversationv1.AgentStoppedAtBlockingLimitSchema, {}) },
+      }),
+    });
+    await realTurn(h, "turn-1", []);
+    await cutOff(h);
+    await beat(h);
+    return h;
+  }
+
+  // The resume asks for one short line and nothing else, so its answer never
+  // stands for the failed turn's own work.
+  it("leaves the main turn's owed retry to be made after the resume is answered", async () => {
+    // Arrange
+    const delivered: string[] = [];
+    const h = await resumedWhileRetryOwed(delivered);
+    await h.engine.onSdkMessage(answering(h, assistantMessage("resume-reply")));
+    h.fold.resultFor = () => ({
+      case: "success",
+      value: create(conversationv1.AgentSuccessSchema, {
+        outcome: { case: "completed", value: create(conversationv1.AgentCompletedSchema, {}) },
+      }),
+    });
+    await h.engine.onSdkMessage(answering(h, resultMessage("resume-result")));
+    await drainTurns();
+    const delay = h.retryScheduler.pendingTimeout()?.delayMs;
+
+    // Act
+    h.retryScheduler.fireTimeout();
+    await drainTurns();
+
+    // Assert
+    expect([delay, delivered.filter(isVendorErrorRetryPrompt).length]).toEqual([VENDOR_ERROR_RETRY_BUSY_MS, 1]);
+  });
+
+  it("ends the retry chain when the vendor merges the retry into the stopped resume it still ran", async () => {
+    // Arrange: the resume is stopped unanswered, and the retry sent after it.
+    const h = await resumedWhileRetryOwed([]);
+    const resumeSend = h.minted.at(-1) ?? "";
+    const resumeTurn = h.persistence.buffered.filter((entry) => entry.item.kind === "prompt").at(-1)?.turn?.value ?? "";
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    await h.engine.killTurn(
+      create(shimv1.KillTurnRequestSchema, { turn: create(conversationv1.TurnIdSchema, { value: resumeTurn }) }),
+    );
+    vi.advanceTimersByTime(200);
+    h.retryScheduler.fireTimeout();
+    await drainTurns();
+    const retrySend = h.minted.at(-1) ?? "";
+    const before = logSinkMark();
+
+    // Act
+    await h.engine.onSdkMessage({
+      ...assistantMessage("merged-reply"),
+      user_message_uuid: resumeSend,
+      user_message_uuids: [resumeSend, retrySend],
+    } as never);
+
+    // Assert
+    const ended = logRecordsSince(before).filter(
+      (record) => record.message === "the vendor merged the retry into another turn; the retry chain ends",
+    );
+    expect([retrySend === resumeSend, ended.length]).toEqual([false, 1]);
+  });
+
   it("is not delivered while the API is unreachable", async () => {
     // Arrange
     const delivered: string[] = [];
@@ -21638,6 +21717,235 @@ describe("the vendor-error retry", () => {
 
     // Assert
     expect(delivered.filter(isVendorErrorRetryPrompt)).toHaveLength(1);
+  });
+
+  /** The first event of a streamed response: the main agent's, or that of the subagent PARENT spawned. */
+  const answerBegins = (parent: string | null): SdkMessage =>
+    ({ type: "stream_event", uuid: "answer-1", session_id: "s", parent_tool_use_id: parent, event: { type: "message_start" } }) as never;
+
+  /** A session whose turn ended on a weekly limit that resets two days out. */
+  async function stoppedOnWeeklyLimit(drainPrompts: string[] = []): Promise<Harness> {
+    const h = harness({ nowMs: 1_000_100, drainPrompts });
+    await started(h);
+    await h.engine.onSdkMessage({
+      type: "rate_limit_event",
+      uuid: "rate-limit-1",
+      session_id: "s",
+      rate_limit_info: { status: "rejected", rateLimitType: "seven_day", resetsAt: 1_000 + 2 * 24 * 60 * 60 },
+    } as unknown as SdkMessage);
+    await failedTurn(h, "turn-1", [], BLOCKING_LIMIT);
+    return h;
+  }
+
+  // A vendor-started turn submits no prompt, so only its answer can withdraw
+  // the schedule (2026-12-23: ten working workspaces read "api retrying").
+  it("withdraws a usage limit's retry when the vendor answers a turn it started itself", async () => {
+    // Arrange
+    const h = await stoppedOnWeeklyLimit();
+
+    // Act
+    await h.engine.onSdkMessage(answerBegins(null));
+
+    // Assert
+    expect((await replayedSchedule(h))?.stated.case).toBeUndefined();
+  });
+
+  /** A turn's end in success. */
+  const COMPLETED: conversationv1.AgentFrame["result"] = {
+    case: "success",
+    value: create(conversationv1.AgentSuccessSchema, {
+      outcome: { case: "completed", value: create(conversationv1.AgentCompletedSchema, {}) },
+    }),
+  };
+
+  it("makes the owed retry once the turn the vendor started completes", async () => {
+    // Arrange
+    const delivered: string[] = [];
+    const h = await stoppedOnWeeklyLimit(delivered);
+    await h.engine.onSdkMessage(answerBegins(null));
+    const delay = h.retryScheduler.pendingTimeout()?.delayMs;
+    h.retryScheduler.fireTimeout();
+    await drainTurns();
+    const whileRunning = delivered.filter(isVendorErrorRetryPrompt).length;
+    h.fold.resultFor = () => COMPLETED;
+    await h.engine.onSdkMessage(resultMessage("vendor-turn-result"));
+    await drainTurns();
+
+    // Act
+    h.retryScheduler.fireTimeout();
+    await drainTurns();
+
+    // Assert
+    expect([delay, whileRunning, delivered.filter(isVendorErrorRetryPrompt).length]).toEqual([VENDOR_ERROR_RETRY_BUSY_MS, 0, 1]);
+  });
+
+  it("makes no retry while the stop of the answered turn waits for its result", async () => {
+    // Arrange: the vendor's own turn is answered, then killed; its slot is free.
+    const delivered: string[] = [];
+    const h = await stoppedOnWeeklyLimit(delivered);
+    await h.engine.onSdkMessage(answerBegins(null));
+    const vendorTurn = h.persistence.buffered.filter((entry) => entry.item.kind === "prompt").at(-1)?.turn?.value ?? "";
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    await h.engine.killTurn(
+      create(shimv1.KillTurnRequestSchema, { turn: create(conversationv1.TurnIdSchema, { value: vendorTurn }) }),
+    );
+
+    // Act
+    h.retryScheduler.fireTimeout();
+    await drainTurns();
+
+    // Assert
+    expect(delivered.filter(isVendorErrorRetryPrompt)).toEqual([]);
+  });
+
+  /** A retry whose keep-alive rewind was under way when a prompt typed on claude.ai ended its chain. */
+  async function withdrawnDuringRewind(delivered: string[]): Promise<Harness> {
+    const h = harness({ drainPrompts: delivered });
+    await started(h);
+    await failedTurn(h, "turn-1", [assistantMessage("assistant-uuid")], OVERLOADED);
+    await keepaliveTurn(h, [assistantMessage("keepalive-reply")]);
+    h.retryScheduler.fireTimeout();
+    await h.engine.onSdkMessage(remoteEcho("and this"));
+    await drainTurns();
+    return h;
+  }
+
+  it("never sends a retry whose chain ended during the keep-alive's rewind", async () => {
+    // Arrange
+    const delivered: string[] = [];
+
+    // Act
+    const h = await withdrawnDuringRewind(delivered);
+
+    // Assert: the rewind did open a second query.
+    expect([h.queries.length, delivered.filter(isVendorErrorRetryPrompt)]).toEqual([2, []]);
+  });
+
+  it("re-delivers no withdrawn retry when the vendor refuses the rewind", async () => {
+    // Arrange
+    const delivered: string[] = [];
+    const h = await withdrawnDuringRewind(delivered);
+
+    // Act
+    await h.engine.onSdkMessage(errorResultMessage({ errors: ["No message found with message.uuid of: assistant-uuid"] }));
+    await drainTurns();
+
+    // Assert: the plain resume did open a third query.
+    expect([h.queries.length, delivered.filter(isVendorErrorRetryPrompt)]).toEqual([3, []]);
+  });
+
+  it("re-delivers the next prompt when the rewind a withdrawn retry left behind is refused", async () => {
+    // Arrange: the next prompt goes out on the rewound query.
+    const delivered: string[] = [];
+    const h = await withdrawnDuringRewind(delivered);
+    await realPrompt(h, "turn-2");
+    await drainTurns();
+    const sent = delivered.filter((text) => text !== "<end>");
+
+    // Act
+    await h.engine.onSdkMessage(errorResultMessage({ errors: ["No message found with message.uuid of: assistant-uuid"] }));
+    await drainTurns();
+
+    // Assert
+    expect(delivered.filter((text) => text !== "<end>")).toEqual([...sent, sent.at(-1)]);
+  });
+
+  it("yields to a prompt typed on claude.ai", async () => {
+    // Arrange
+    const h = harness();
+    await started(h);
+    await failedTurn(h, "turn-1", [], OVERLOADED);
+
+    // Act
+    await h.engine.onSdkMessage(remoteEcho("and this"));
+
+    // Assert
+    expect(h.retryScheduler.pendingTimeout()).toBeUndefined();
+  });
+
+  // The answer is heard before its reach resolves the network fault, which
+  // would otherwise make the latched retry into the running turn.
+  it("does not fire the retry that waits for the network into the turn whose answer resolves the fault", async () => {
+    // Arrange
+    const h = harness();
+    await started(h);
+    await failedTurn(h, "turn-1", [], UNREACHABLE);
+    const before = logSinkMark();
+
+    // Act
+    await h.engine.onSdkMessage(answerBegins(null));
+    await drainTurns();
+
+    // Assert
+    const fired = logRecordsSince(before).filter(
+      (record) => record.message === "the network fault resolved; Zettel makes the retry that waited for the network",
+    );
+    expect(fired).toEqual([]);
+  });
+
+  it("ends the chain when the shim concludes a stopped retry the vendor never answered", async () => {
+    // Arrange: the retry runs as an adopted turn, and is killed.
+    const h = harness({ drainPrompts: [] });
+    await started(h);
+    await failedTurn(h, "turn-1", [], OVERLOADED);
+    h.retryScheduler.fireTimeout();
+    await drainTurns();
+    const retryTurn = h.persistence.buffered.filter((entry) => entry.item.kind === "prompt").at(-1)?.turn?.value ?? "";
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    await h.engine.killTurn(
+      create(shimv1.KillTurnRequestSchema, { turn: create(conversationv1.TurnIdSchema, { value: retryTurn }) }),
+    );
+    const before = logSinkMark();
+
+    // Act: the bound on the vendor's stop result runs out.
+    vi.advanceTimersByTime(200);
+
+    // Assert
+    const ended = logRecordsSince(before).filter(
+      (record) => record.message === "the shim concluded the chain's stopped turn itself; the retry chain ends",
+    );
+    expect(ended.map((record) => record.context["turn_id"])).toEqual([retryTurn]);
+  });
+
+  it("keeps a usage limit's retry when the turn the vendor started ends in the limit again", async () => {
+    // Arrange
+    const h = await stoppedOnWeeklyLimit();
+
+    // Act: the vendor's own turn is refused before any answer.
+    await h.engine.onSdkMessage(resultMessage("vendor-turn-result"));
+    await drainTurns();
+
+    // Assert
+    expect((await replayedSchedule(h))?.stated.case).toBe("scheduled");
+  });
+
+  it("keeps the retry when only a subagent is answered", async () => {
+    // Arrange
+    const h = await stoppedOnWeeklyLimit();
+
+    // Act
+    await h.engine.onSdkMessage(answerBegins("toolu_subagent"));
+
+    // Assert
+    expect((await replayedSchedule(h))?.stated.case).toBe("scheduled");
+  });
+
+  it("keeps the retry when only a keep-alive is answered", async () => {
+    // Arrange
+    const h = await stoppedOnWeeklyLimit();
+
+    // Act
+    await keepaliveTurn(h, [answerBegins(null)]);
+    await drainTurns();
+
+    // Assert
+    expect((await replayedSchedule(h))?.stated.case).toBe("scheduled");
   });
 
   it("yields to a prompt submitted before the retry is due", async () => {

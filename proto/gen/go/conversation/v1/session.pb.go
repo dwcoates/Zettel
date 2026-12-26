@@ -2256,8 +2256,9 @@ type SessionVendorErrorRetry struct {
 	// THE RETRY PENDING, by how it will be made. The arms are mutually
 	// exclusive because a chain has at most one retry pending, and it is
 	// either waiting for an instant, waiting for the network, or being made.
-	// UNSET when no retry is pending: no failed turn is being retried, or the
-	// latest retry is running as a turn. `abandoned` is the one arm that also
+	// UNSET when no retry is pending: no failed turn is being retried, the
+	// latest retry is running as a turn, or the vendor has answered another turn
+	// since the failure, and the retry waits only for the main agent to be free. `abandoned` is the one arm that also
 	// states no retry is pending, and names the failure left standing.
 	//
 	// Types that are valid to be assigned to Stated:

@@ -42,6 +42,23 @@ export function requestEdgeOf(message: SdkMessage): RequestEdge | undefined {
   return undefined;
 }
 
+/**
+ * Whether MESSAGE is the vendor's API answering the main agent: the first
+ * event of a streamed response, or an assistant line of a real response. The
+ * line counts because a response can arrive un-streamed, with no
+ * `message_start` (convert/stream-events.ts `responseFor`, 2026-11-28). An
+ * error notice or a synthetic line is the vendor's own prose, never an answer.
+ */
+export function answersMainAgent(message: SdkMessage): boolean {
+  if (requestEdgeOf(message) === "answered") return true;
+  return (
+    message.type === "assistant" &&
+    spawningCallOfMessage(message) === undefined &&
+    message.error === undefined &&
+    message.message.model !== "<synthetic>"
+  );
+}
+
 export class ResponseWait {
   /** The turn the level is about and whether its request awaits; undefined while no turn of the shim's runs. */
   private current: { readonly turn: string; awaiting: boolean } | undefined;

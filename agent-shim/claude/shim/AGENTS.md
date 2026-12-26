@@ -1698,9 +1698,16 @@ network resume uses.
   asking the main agent to continue where it left off. It is delivered only on
   an idle main agent; a busy one makes it ask again five seconds later.
 - **A chain ends** on a retry turn that ends any other way, on a `StartTurn`
-  (someone else's prompt; one that fails the same way opens a fresh chain),
+  or a prompt typed on claude.ai (someone else's prompt; one that fails the same way opens a fresh chain),
   and at stand-down or the vendor query dying. A keep-alive turn is never
   counted.
+- **An answer in another turn withdraws the schedule, never the work**
+  (2026-12-23). A turn the vendor started itself, or the shim's network
+  resume, submits no prompt, so it does not end the chain. Its first answer to
+  the main agent (`answersMainAgent`) voids whatever the retry waited for, so
+  none is stated, and the retry is made as soon as the main agent is free,
+  asked for every five seconds. A turn that then fails retryably is the
+  chain's next failure; one that is stopped or fails otherwise ends the chain.
 - **Every transition is one record** under `shim.engine.vendor_error_retry`.
   Running out of window, of tail, or the vendor refusing the retry prompt is
   ERROR, because the turn's work is left undone.
