@@ -114,7 +114,7 @@ transcripts on disk. The sizes are from a sample of 55,000 rows.
 9. **Delete a purged workspace's conversations**, as a step of the daemon's purge.
    The purge is already owed until every step is done, so a store that is down
    delays it and loses nothing.
-10. **Compress large frames.** The last section has the design.
+10. **Compress large frames.** "Design: large frames are stored compressed" has it.
 11. **A watch that is opened again can miss an update.** This is a fault, not a cost,
     and it was there before this work. After a broken link the daemon states the last
     line it holds, and the store serves only lines first written after that one
