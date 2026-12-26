@@ -797,7 +797,10 @@ func (q *queue) WithdrawRevivalTurn(ctx context.Context, ws ids.WorkspaceID) (bo
 	if len(waiting) == 0 {
 		return false, nil
 	}
-	return true, q.withdrawWaitingLocked(ctx, d, waiting, 0, logsite.Msg("a stop withdrew the accepted turn before its session came up"), log)
+	if err := q.withdrawWaitingLocked(ctx, d, waiting, 0, logsite.Msg("a stop withdrew the accepted turn before its session came up"), log); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // withdrawWaitingLocked retires WAITING[AT], one of the prompts that wait on
