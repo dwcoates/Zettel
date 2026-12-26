@@ -1142,7 +1142,7 @@ See ARCHITECTURE.md "State root layout": `daemon.addr`, `wsm.db`,
 `sock/<workspace-id>.sock`, `intent/manifest.json`,
 `output/workspace_commands_*.json`, `held-prompts/held*.json` (the
 held-prompt ingress: ARCHITECTURE.md "heldingress"), `sweeps/` (what the
-Resource Manager's sweeps keep), `vendor/` (each held
+Resource Manager's sweeps keep), `vh/` (each held
 vendor child's socket and files), `merge-logs/`,
 `directory-gates/<workspace-id>/` (a workspace's directory gate while held:
 `internal/workspace/dirgate.go`).
