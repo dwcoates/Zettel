@@ -64,18 +64,31 @@ func planHost(plan cores.Plan, numCPU, rank int, log cores.Logger) (cores.Host, 
 // of ticks, for as long as background runs (cores.Governor). off reads whether
 // the user has turned the governor off (governorSwitch).
 func govern(background *life.Background, pool seats.Pool, off func() (bool, error), ticks <-chan time.Time, log *run.Log) error {
+	g, err := newGovernor(pool, off, ticks, log)
+	if err != nil {
+		return err
+	}
+	background.Go("the CPU governor", g.Run)
+	return nil
+}
+
+// newGovernor is the governor of this host's tests, over the host's own reads.
+func newGovernor(pool seats.Pool, off func() (bool, error), ticks <-chan time.Time, log *run.Log) (*cores.Governor, error) {
 	// The tests' own CPU: every process carrying the mark this run, and
 	// every other, sets on its units (cores.TestsCPU).
 	marked, err := proctable.NewMarked(cores.NestedEnv)
 	if err != nil {
-		return fmt.Errorf("read the tests' own CPU for the CPU governor: %w", err)
+		return nil, fmt.Errorf("read the tests' own CPU for the CPU governor: %w", err)
 	}
+	// Each is read with its unit's tag, by which the governor tells what a unit
+	// that ended used and no read saw (cores.TestsCPU.Unseen).
+	marked.TagName = cores.UnitEnv
 	testsCPU := &cores.TestsCPU{Scan: marked.Scan}
 	// Each unit's own CPU, by the tag the runner sets on every unit
 	// (cores.UnitEnv), so the governor counts a just-started unit once.
 	unitMarked, err := proctable.NewMarked(cores.UnitEnv)
 	if err != nil {
-		return fmt.Errorf("read each unit's own CPU for the CPU governor: %w", err)
+		return nil, fmt.Errorf("read each unit's own CPU for the CPU governor: %w", err)
 	}
 	unitsCPU := &cores.TestsCPU{Scan: unitMarked.Scan}
 	// The host's power, which sets the governor's limits (cores.Limits).
@@ -83,8 +96,7 @@ func govern(background *life.Background, pool seats.Pool, off func() (bool, erro
 	readPower := func() (cores.HostPower, error) {
 		return cores.ReadHostPower(power, power.EnergyMode, power.LidClosedAwake)
 	}
-	background.Go("the CPU governor", (&cores.Governor{Pool: pool, NumCPU: runtime.NumCPU(), Read: hostcpu.Read, Tests: testsCPU.Read, Units: unitsCPU.ReadGrowthByMark, Power: readPower, Off: off, Now: time.Now, Ticks: ticks, Log: log}).Run)
-	return nil
+	return &cores.Governor{Pool: pool, NumCPU: runtime.NumCPU(), Read: hostcpu.Read, Tests: testsCPU.Read, Units: unitsCPU.ReadGrowthByMark, Unseen: testsCPU.Unseen, Power: readPower, Off: off, Now: time.Now, Ticks: ticks, Log: log}, nil
 }
 
 // waitLinesEvery is how often a measurement says one of its processes waits

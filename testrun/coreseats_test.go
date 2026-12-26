@@ -1,8 +1,12 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
+	"errors"
+	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -12,7 +16,9 @@ import (
 	"zettel/logging/zettelhome"
 
 	"zettel/testrun/internal/cores"
+	"zettel/testrun/internal/proctable"
 	"zettel/testrun/internal/run"
+	"zettel/testrun/internal/seats"
 )
 
 func TestAMeasurementSharesTheTestRunsCores(t *testing.T) {
@@ -164,5 +170,51 @@ func TestTheGovernorsSwitchIsNotFoundWithoutAHome(t *testing.T) {
 	// Assert
 	if err == nil || !strings.Contains(err.Error(), "find the CPU governor's switch") {
 		t.Fatalf("err = %v, want it to say the governor's switch was not found", err)
+	}
+}
+
+// The governor is wired to take off, of a unit that ended, what its own reads of
+// the tests' CPU counted of it: a real process with a unit's marks, as the kernel
+// answers it.
+func TestTheGovernorTakesWhatItsReadsCountedOffAUnitThatEnded(t *testing.T) {
+	// Arrange: a unit's process that has used some CPU and now waits.
+	tag := cores.UnitTag(os.Getpid(), "u")
+	cmd := exec.Command(os.Args[0])
+	cmd.Env = append(os.Environ(), envIdles+"=1", cores.NestedEnv+"=1", cores.UnitEnvEntry(os.Getpid(), "u"))
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := errors.Join(in.Close(), cmd.Wait()); err != nil {
+			t.Errorf("the unit's process: %v", err)
+		}
+	})
+	if _, err := bufio.NewReader(out).ReadString('\n'); err != nil {
+		t.Fatal(err)
+	}
+	used, err := proctable.ProcessCPU(cmd.Process.Pid)
+	if err != nil || used <= 0 {
+		t.Fatalf("the unit's process used %v, %v; want some CPU", used, err)
+	}
+	g, err := newGovernor(seats.Pool{}, nil, nil, &run.Log{Out: io.Discard, Err: io.Discard, Now: time.Now})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	_, readErr := g.Tests()
+	unseen := g.Unseen([]cores.EndedUnit{{Tag: tag, CPU: used}})
+
+	// Assert
+	if readErr != nil || unseen != 0 {
+		t.Fatalf("%v of the unit's %vs unseen (%v); want none, as the read saw them all", unseen, used, readErr)
 	}
 }

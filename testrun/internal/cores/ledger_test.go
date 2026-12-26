@@ -62,6 +62,64 @@ func TestLedgerRemovesADeadRunsRecordsAndLock(t *testing.T) {
 	}
 }
 
+func TestLedgerSweepsADeadRunsEndedUnits(t *testing.T) {
+	cases := []struct {
+		name string
+		// lockGone is whether an earlier sweep took the lock alone.
+		lockGone bool
+	}{
+		{name: "with its lock"},
+		{name: "whose lock is gone already", lockGone: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			dir := t.TempDir()
+			l := &ledger{dir: dir}
+			if err := l.end(EndedUnit{Tag: "7/a", CPU: 1}); err != nil {
+				t.Fatal(err)
+			}
+			if tc.lockGone {
+				if err := os.Remove(filepath.Join(dir, ledgerRunPrefix+l.token+".lock")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := l.lock.Close(); err != nil {
+				t.Fatal(err)
+			}
+
+			// Act
+			if _, err := readLedger(dir); err != nil {
+				t.Fatal(err)
+			}
+
+			// Assert
+			if left, _ := os.ReadDir(dir); len(left) != 0 {
+				t.Fatalf("left %v; want the dead run's ended units removed", left)
+			}
+		})
+	}
+}
+
+func TestLedgerLeavesALiveRunsEndedUnits(t *testing.T) {
+	// Arrange: a run whose units all ended, and no record is left.
+	dir := t.TempDir()
+	ends := listedEnds(t, dir)
+	l := &ledger{dir: dir}
+	if err := l.end(EndedUnit{Tag: "7/a", CPU: 1}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	records, err := readLedger(dir)
+
+	// Assert
+	ended, readErr := ends.next()
+	if err != nil || len(records) != 0 || readErr != nil || len(ended) != 1 {
+		t.Fatalf("records %v, %v; ended %v, %v; want no record and the unit still stated", records, err, ended, readErr)
+	}
+}
+
 func TestLedgerSweepsTheLockOfADeadRunWithNoUnits(t *testing.T) {
 	// Arrange
 	dir := t.TempDir()

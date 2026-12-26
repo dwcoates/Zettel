@@ -68,6 +68,10 @@ type TestsCPU struct {
 	// owed is, by process the last scan held, the CPU seconds already counted
 	// of its gone descendants that its children's CPU has not yet grown by.
 	owed map[procKey]float64
+	// counted is, by unit tag (proctable.Usage.Tag), the CPU seconds the reads
+	// counted of each unit nobody has stated ended (Unseen). A tag whose end
+	// nobody ever states stays: forgetting one early would count it twice.
+	counted map[string]float64
 }
 
 // procKey is one process: its pid and its start, which tell it from a later
@@ -147,16 +151,21 @@ func (a *TestsCPU) ReadGrowthByMark() (map[string]MarkGrowth, error) {
 	}
 	now := make(map[procKey]seenProc, len(procs))
 	byPid := make(map[int]procKey, len(procs))
+	tags := make(map[procKey]string, len(procs))
 	for _, p := range procs {
 		k := procKey{pid: p.Pid, start: p.Start.UnixNano()}
 		now[k] = seenProc{ppid: p.Ppid, mark: p.Mark, program: p.Program, own: p.Own, children: p.Children}
 		byPid[p.Pid] = k
+		tags[k] = p.Tag
 	}
 	owed := a.stillOwed(now)
 	growth := map[string]MarkGrowth{}
 	for k, p := range now {
 		prev, known := a.seen[k]
 		if !known && !a.primed {
+			// The baseline: used before this governor read anything, so it is
+			// none of what a later read missed.
+			a.count(tags[k], p.own+p.children)
 			continue
 		}
 		reaped := p.children - prev.children
@@ -173,12 +182,37 @@ func (a *TestsCPU) ReadGrowthByMark() (map[string]MarkGrowth, error) {
 		}
 		g.Alive++
 		cpu := (p.own - prev.own) + (reaped - paid)
+		a.count(tags[k], cpu)
 		g.CPU += cpu
 		g.Programs[p.program] += cpu
 		growth[p.mark] = g
 	}
 	a.seen, a.byPid, a.owed, a.primed = now, byPid, owed, true
 	return growth, nil
+}
+
+// count adds cpu to what the reads counted of the unit tagged tag.
+func (a *TestsCPU) count(tag string, cpu float64) {
+	if tag == "" {
+		return
+	}
+	if a.counted == nil {
+		a.counted = map[string]float64{}
+	}
+	a.counted[tag] += cpu
+}
+
+// Unseen answers the CPU seconds the units of ended used that no read counted,
+// up to the last read, and forgets those units. It never counts what a read did:
+// where the kernel lost some of a unit's use, or the reads counted a descendant
+// nobody reaped, it answers less than was missed, and never below zero.
+func (a *TestsCPU) Unseen(ended []EndedUnit) float64 {
+	total := 0.0
+	for _, u := range ended {
+		total += max(0, u.CPU-a.counted[u.Tag])
+		delete(a.counted, u.Tag)
+	}
+	return total
 }
 
 // stillOwed answers what each process of NOW owes: what it owed at the last

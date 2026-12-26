@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -27,7 +28,7 @@ import (
 // (core-run-<token>.lock) for as long as it lives, and every record carries
 // its run's token. The governor reads a run's records only while their lock
 // is held: a lock it can take is a run that died, and it removes the run's
-// records and lock.
+// records, its stated ends (ended.go) and its lock.
 
 const (
 	ledgerRunPrefix  = "core-run-"
@@ -63,6 +64,10 @@ type ledger struct {
 	lock  *os.File
 	err   error
 	seq   atomic.Int64
+	// ends is the run's stated ends, opened with its first (ended.go).
+	endsOnce sync.Once
+	ends     *os.File
+	endsErr  error
 }
 
 // open takes the run's lock, once, the first time a unit states itself.
@@ -132,8 +137,18 @@ func readLedger(dir string) ([]UnitRecord, error) {
 	// Every run's lock is visited, so a run that ended with no unit left on
 	// the ledger has its lock swept too.
 	byRun := map[string][]string{}
+	// ends is each run's stated ends (ended.go), swept with its records.
+	ends := map[string][]string{}
 	for _, e := range entries {
 		name := e.Name()
+		if token, ok := strings.CutPrefix(name, ledgerRunPrefix); ok && strings.HasSuffix(token, endsSuffix) {
+			token = strings.TrimSuffix(token, endsSuffix)
+			ends[token] = []string{filepath.Join(dir, name)}
+			if _, ok := byRun[token]; !ok {
+				byRun[token] = nil
+			}
+			continue
+		}
 		if token, ok := strings.CutPrefix(name, ledgerRunPrefix); ok && strings.HasSuffix(token, ".lock") {
 			token = strings.TrimSuffix(token, ".lock")
 			if _, ok := byRun[token]; !ok {
@@ -152,7 +167,7 @@ func readLedger(dir string) ([]UnitRecord, error) {
 	}
 	var out []UnitRecord
 	for token, paths := range byRun {
-		alive, err := runAlive(dir, token, paths)
+		alive, err := runAlive(dir, token, slices.Concat(paths, ends[token]))
 		if err != nil {
 			return nil, err
 		}

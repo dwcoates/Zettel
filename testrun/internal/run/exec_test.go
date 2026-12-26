@@ -2,6 +2,7 @@ package run
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -198,7 +199,7 @@ func waitBounded(t *testing.T, p Process) (int, error) {
 func TestOSExecReportsWhatTheUnitUsed(t *testing.T) {
 	// Arrange
 	log, _ := newExecLog()
-	p, err := OSExec{Log: log, Grace: time.Second, TmpParent: t.TempDir()}.Start(helperSpec([]string{helperEnv + "=allocate:64"}), &bytes.Buffer{})
+	p, err := OSExec{Log: log, Grace: time.Second, TmpParent: t.TempDir(), Ended: unstated}.Start(helperSpec([]string{helperEnv + "=allocate:64"}), &bytes.Buffer{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -230,7 +231,7 @@ func TestOSExecReportsTheExitStatusAndBothStreams(t *testing.T) {
 			out := &bytes.Buffer{}
 
 			// Act
-			p, err := OSExec{Log: log, Grace: time.Second, TmpParent: t.TempDir()}.Start(helperSpec([]string{helperEnv + "=exit:" + strconv.Itoa(tt.code)}), out)
+			p, err := OSExec{Log: log, Grace: time.Second, TmpParent: t.TempDir(), Ended: unstated}.Start(helperSpec([]string{helperEnv + "=exit:" + strconv.Itoa(tt.code)}), out)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -254,7 +255,7 @@ func TestOSExecStartsTheUnitUnderItsPrefix(t *testing.T) {
 	// Arrange
 	log, _ := newExecLog()
 	out := &bytes.Buffer{}
-	e := OSExec{Log: log, Grace: time.Second, TmpParent: t.TempDir(), Prefix: []string{"/usr/bin/env", "AR_PREFIX_PROBE=prefixed"}}
+	e := OSExec{Log: log, Grace: time.Second, TmpParent: t.TempDir(), Ended: unstated, Prefix: []string{"/usr/bin/env", "AR_PREFIX_PROBE=prefixed"}}
 
 	// Act
 	p, err := e.Start(helperSpec([]string{helperEnv + "=print-env:AR_PREFIX_PROBE"}), out)
@@ -276,7 +277,7 @@ func TestOSExecKillStopsTheUnitsWholeProcessGroup(t *testing.T) {
 	// Arrange: a unit that has started a grandchild holding the held FIFO.
 	f := newFifos(t)
 	log, errs := newExecLog()
-	p, err := OSExec{Log: log, Grace: KillGrace, TmpParent: t.TempDir()}.Start(helperSpec(f.env("group")), &bytes.Buffer{})
+	p, err := OSExec{Log: log, Grace: KillGrace, TmpParent: t.TempDir(), Ended: unstated}.Start(helperSpec(f.env("group")), &bytes.Buffer{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -328,7 +329,7 @@ func TestOSExecKillSendsTheUnitsKillSignal(t *testing.T) {
 			spec := helperSpec(f.env("name-signal"))
 			spec.KillSignal = tt.kill
 			out := &bytes.Buffer{}
-			p, err := OSExec{Log: log, Grace: KillGrace, TmpParent: t.TempDir()}.Start(spec, out)
+			p, err := OSExec{Log: log, Grace: KillGrace, TmpParent: t.TempDir(), Ended: unstated}.Start(spec, out)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -356,7 +357,7 @@ func TestOSExecKillEscalatesToSIGKILLAfterTheGrace(t *testing.T) {
 	// Arrange: a unit that ignores SIGTERM.
 	f := newFifos(t)
 	log, errs := newExecLog()
-	p, err := OSExec{Log: log, Grace: 10 * time.Millisecond, TmpParent: t.TempDir()}.Start(helperSpec(f.env("ignore-term")), &bytes.Buffer{})
+	p, err := OSExec{Log: log, Grace: 10 * time.Millisecond, TmpParent: t.TempDir(), Ended: unstated}.Start(helperSpec(f.env("ignore-term")), &bytes.Buffer{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -378,7 +379,7 @@ func TestOSExecKillEscalatesToSIGKILLAfterTheGrace(t *testing.T) {
 func TestOSExecKillOfAnExitedUnitLogsNothing(t *testing.T) {
 	// Arrange
 	log, errs := newExecLog()
-	p, err := OSExec{Log: log, Grace: time.Second, TmpParent: t.TempDir()}.Start(helperSpec([]string{helperEnv + "=exit:0"}), &bytes.Buffer{})
+	p, err := OSExec{Log: log, Grace: time.Second, TmpParent: t.TempDir(), Ended: unstated}.Start(helperSpec([]string{helperEnv + "=exit:0"}), &bytes.Buffer{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -404,12 +405,13 @@ func TestOSExecStartRefusals(t *testing.T) {
 		argv    []string
 		wantErr string
 	}{
-		{name: "no log", exec: OSExec{Grace: time.Second, TmpParent: parent}, argv: []string{os.Args[0]}, wantErr: "needs a Log, a positive Grace and a TmpParent"},
-		{name: "no grace", exec: OSExec{Log: log, TmpParent: parent}, argv: []string{os.Args[0]}, wantErr: "needs a Log, a positive Grace and a TmpParent"},
-		{name: "no tmp parent", exec: OSExec{Log: log, Grace: time.Second}, argv: []string{os.Args[0]}, wantErr: "needs a Log, a positive Grace and a TmpParent"},
-		{name: "a missing tmp parent", exec: OSExec{Log: log, Grace: time.Second, TmpParent: filepath.Join(parent, "absent")}, argv: []string{os.Args[0]}, wantErr: "make the temp root of u#00"},
-		{name: "no command", exec: OSExec{Log: log, Grace: time.Second, TmpParent: parent}, wantErr: "unit u#00 has no command"},
-		{name: "a missing program", exec: OSExec{Log: log, Grace: time.Second, TmpParent: parent}, argv: []string{filepath.Join(t.TempDir(), "absent")}, wantErr: "run: start u#00"},
+		{name: "no log", exec: OSExec{Grace: time.Second, TmpParent: parent, Ended: unstated}, argv: []string{os.Args[0]}, wantErr: "needs a Log, a positive Grace, a TmpParent and an Ended"},
+		{name: "no grace", exec: OSExec{Log: log, TmpParent: parent, Ended: unstated}, argv: []string{os.Args[0]}, wantErr: "needs a Log, a positive Grace, a TmpParent and an Ended"},
+		{name: "no tmp parent", exec: OSExec{Log: log, Grace: time.Second, Ended: unstated}, argv: []string{os.Args[0]}, wantErr: "needs a Log, a positive Grace, a TmpParent and an Ended"},
+		{name: "nothing told its units' ends", exec: OSExec{Log: log, Grace: time.Second, TmpParent: parent}, argv: []string{os.Args[0]}, wantErr: "needs a Log, a positive Grace, a TmpParent and an Ended"},
+		{name: "a missing tmp parent", exec: OSExec{Log: log, Grace: time.Second, TmpParent: filepath.Join(parent, "absent"), Ended: unstated}, argv: []string{os.Args[0]}, wantErr: "make the temp root of u#00"},
+		{name: "no command", exec: OSExec{Log: log, Grace: time.Second, TmpParent: parent, Ended: unstated}, wantErr: "unit u#00 has no command"},
+		{name: "a missing program", exec: OSExec{Log: log, Grace: time.Second, TmpParent: parent, Ended: unstated}, argv: []string{filepath.Join(t.TempDir(), "absent")}, wantErr: "run: start u#00"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -447,7 +449,7 @@ func TestOSExecHandsEachUnitAFreshTempRootUnderTheParent(t *testing.T) {
 	out := &bytes.Buffer{}
 
 	// Act
-	p, err := OSExec{Log: log, Grace: time.Second, TmpParent: parent}.Start(helperSpec([]string{helperEnv + "=tmpdir"}), out)
+	p, err := OSExec{Log: log, Grace: time.Second, TmpParent: parent, Ended: unstated}.Start(helperSpec([]string{helperEnv + "=tmpdir"}), out)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -465,7 +467,7 @@ func TestOSExecRemovesTheTempRootAndWhatTheUnitLeftInIt(t *testing.T) {
 	// Arrange
 	log, _ := newExecLog()
 	parent := t.TempDir()
-	p, err := OSExec{Log: log, Grace: time.Second, TmpParent: parent}.Start(helperSpec([]string{helperEnv + "=tmpdir"}), &bytes.Buffer{})
+	p, err := OSExec{Log: log, Grace: time.Second, TmpParent: parent, Ended: unstated}.Start(helperSpec([]string{helperEnv + "=tmpdir"}), &bytes.Buffer{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -491,7 +493,7 @@ func TestOSExecFailsAUnitWhoseTempRootCannotBeRemoved(t *testing.T) {
 			_ = os.Chmod(r, 0o700)
 		}
 	})
-	p, err := OSExec{Log: log, Grace: time.Second, TmpParent: parent}.Start(helperSpec([]string{helperEnv + "=unremovable"}), &bytes.Buffer{})
+	p, err := OSExec{Log: log, Grace: time.Second, TmpParent: parent, Ended: unstated}.Start(helperSpec([]string{helperEnv + "=unremovable"}), &bytes.Buffer{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -512,7 +514,7 @@ func TestOSExecLetsAUnitNameItsOwnTMPDIR(t *testing.T) {
 	out := &bytes.Buffer{}
 
 	// Act
-	p, err := OSExec{Log: log, Grace: time.Second, TmpParent: t.TempDir()}.Start(helperSpec([]string{helperEnv + "=tmpdir", "TMPDIR=" + own}), out)
+	p, err := OSExec{Log: log, Grace: time.Second, TmpParent: t.TempDir(), Ended: unstated}.Start(helperSpec([]string{helperEnv + "=tmpdir", "TMPDIR=" + own}), out)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -544,7 +546,7 @@ func TestOSExecNamesNoRunningInstallToAUnit(t *testing.T) {
 			out := &bytes.Buffer{}
 
 			// Act
-			p, err := OSExec{Log: log, Grace: time.Second, TmpParent: t.TempDir()}.Start(helperSpec(append([]string{helperEnv + "=home"}, tt.env...)), out)
+			p, err := OSExec{Log: log, Grace: time.Second, TmpParent: t.TempDir(), Ended: unstated}.Start(helperSpec(append([]string{helperEnv + "=home"}, tt.env...)), out)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -568,7 +570,7 @@ func TestOSExecLeavesNoTempRootForAUnitThatCouldNotStart(t *testing.T) {
 	s.Argv = []string{filepath.Join(t.TempDir(), "absent")}
 
 	// Act
-	_, err := OSExec{Log: log, Grace: time.Second, TmpParent: parent}.Start(s, &bytes.Buffer{})
+	_, err := OSExec{Log: log, Grace: time.Second, TmpParent: parent, Ended: unstated}.Start(s, &bytes.Buffer{})
 
 	// Assert
 	entries, readErr := os.ReadDir(parent)
@@ -599,7 +601,7 @@ func TestOSExecsUnitsWriteHereDocumentsToRegularFiles(t *testing.T) {
 			spec.Argv = []string{"bash", "-c", tt.script}
 
 			// Act
-			p, err := OSExec{Log: log, Grace: time.Second, TmpParent: t.TempDir()}.Start(spec, out)
+			p, err := OSExec{Log: log, Grace: time.Second, TmpParent: t.TempDir(), Ended: unstated}.Start(spec, out)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -608,6 +610,60 @@ func TestOSExecsUnitsWriteHereDocumentsToRegularFiles(t *testing.T) {
 			// Assert
 			if err != nil || exit != 0 || out.String() != "file\n" {
 				t.Fatalf("Wait = %d, %v and the reader found %q, want a regular file", exit, err, out.String())
+			}
+		})
+	}
+}
+
+// unstated is the Ended of a test that is not about it.
+func unstated(string, float64) error { return nil }
+
+func TestOSExecStatesWhatAUnitUsedAsItIsReaped(t *testing.T) {
+	cases := []struct {
+		name     string
+		mode     string
+		endErr   error
+		wantExit int
+		// wantLog is the error logged, empty for none.
+		wantLog string
+	}{
+		{name: "a unit that passed", mode: "allocate:8"},
+		{name: "a unit that failed, as one that passed", mode: "exit:3", wantExit: 3},
+		{name: "a statement that fails is said, and the unit's exit stands", mode: "exit:0", endErr: errors.New("the ledger is read-only"),
+			wantLog: "but stating it failed, so what the host's core readings missed of it stays missing: the ledger is read-only"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange: each statement, and the temp roots left as it was made.
+			parent := t.TempDir()
+			log, errs := newExecLog()
+			var stated []float64
+			var roots int
+			ended := func(id string, cpu float64) error {
+				left, err := os.ReadDir(parent)
+				if err != nil || id != "u#00" {
+					t.Errorf("stated %q (%v); want u#00", id, err)
+				}
+				stated, roots = append(stated, cpu), len(left)
+				return tc.endErr
+			}
+			p, err := OSExec{Log: log, Grace: time.Second, TmpParent: parent, Ended: ended}.Start(helperSpec([]string{helperEnv + "=" + tc.mode}), &bytes.Buffer{})
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			// Act
+			exit, usage, err := p.Wait()
+
+			// Assert
+			if err != nil || exit != tc.wantExit {
+				t.Fatalf("Wait = %d, %v; want exit %d", exit, err, tc.wantExit)
+			}
+			if len(stated) != 1 || stated[0] != usage.CPU || usage.CPU <= 0 || roots != 1 {
+				t.Fatalf("stated %v with %d temp roots left; want the %vs used, once, before its temp root goes", stated, roots, usage.CPU)
+			}
+			if got := errs.String(); !strings.Contains(got, tc.wantLog) || tc.wantLog == "" && got != "" {
+				t.Fatalf("errors %q; want %q", got, tc.wantLog)
 			}
 		})
 	}

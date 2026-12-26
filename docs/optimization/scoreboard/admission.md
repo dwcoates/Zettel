@@ -10,8 +10,9 @@ Workspace `test-admission`.
 
 **Measured.** Real gates of 2026-12-26 under the core budget: the main run of a gate of
 about 1,000 units took 226 to 231s, from 355 to 373s, partly because its tests used
-about half the CPU. At 6 cores the goal for core use is nearly met; at 12 cores it is
-not met over a whole gate ("The core budget" below)
+about half the CPU. At 6 cores the goal for core use is nearly met, and a later gate's
+tests met it, at 5.8 cores; at 12 cores it is not met over a whole gate, and no gate has
+run there since ("The core budget" below)
 
 ## How it was measured
 
@@ -203,7 +204,29 @@ Found on the way, and fixed:
   longer sets a large run's.
 - A unit under a second was charged 2.0 cores in every run, and uses 0.9: the full run's
   last 25s. It is now charged what it uses. Replayed with that run's times: 196.2s to
-  188.0s at 6 cores, 98.8s to 94.4s at 12. No real run has shown it yet.
+  188.0s at 6 cores, 98.8s to 94.4s at 12. The gate below is the first real run of it.
+- The per-second reading, and the "core use" line made from it, missed the CPU of a unit
+  too short for any reading to see. It now counts it, from the kernel's accounting of the
+  unit as it ends. Every "average cores" and "under half" above was read before that, so
+  each reads low, most of all where many short units ran.
+
+The first gate with short units charged what they use, `9d7c0b48892d4a9c-tests-1` on
+2026-12-26, 12:47 to 12:49 (1,076 units, budget 6 cores, governor off):
+
+| Part | Wall | Average cores, by the units' own CPU |
+| --- | --- | --- |
+| All its tests | 162.6s | 5.8 |
+| The end, after its last unit of 1s or more: 845 units | 11.2s | about 4.5 |
+
+- The full run above spent about 25s on such an end, at 3.6 cores.
+- 261 of the units in that end were still charged 2.0 cores, since it was their first run
+  since the change. Their next run charges them what they used.
+- Its own log said 5.0 cores and 10% of the time under half. That 10% was the reading's
+  gap, not idle time. The gate replayed through the corrected reading, each unit's CPU
+  spread evenly over its wall: 5.8 cores, 0% under half. For its last ten seconds, 4.9
+  cores where the log's readings average 0.7.
+- No gate has run at 12 cores since, as the lid has been open. That figure is still to be
+  read.
 
 Fault measurements starved gates of it: on 2026-12-26, 02:16 to 02:22, a gate of
 435 units took 287s where 131s was planned, at 2.6 cores, and 422 units waited while
