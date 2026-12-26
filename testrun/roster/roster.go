@@ -566,7 +566,7 @@ var Suites = []Suite{
 	// else. They read every elisp source and suite in lisp/, and the Doom
 	// module files at the root, as data.
 	{Name: "ert-rules", Kind: ERT, Path: "lisp", ERTFiles: "test-rules-*.el", Rules: true,
-		Reuse: &Reuse{Inputs: append([]string{"lisp/", "config.el", "doctor.el", "packages.el", "emacs/", "doom/", "skills/", "hooks/", "logging-contract.md"}, ertInputs...)}},
+		Reuse: &Reuse{Inputs: append([]string{"lisp/", "config.el", "doctor.el", "packages.el", "emacs/", "doom/", "skills/", "hooks/"}, ertInputs...)}},
 	{Name: "testrun", Kind: GoModule, Path: "testrun", Reuse: &Reuse{
 		// The canonical timing history, which the runner's own test parses.
 		// Its tests find the module's root by listing it, and its scans walk
@@ -621,7 +621,7 @@ var Suites = []Suite{
 			// The root package's scans walk the sidecar's own tree.
 			".": {"agent-shim/claude/shim-sidecar/"},
 		}, Inputs: []string{
-			"proto/vocab/zettel-tools.json", "proto/vocab/exempt-tools.json", "proto/vocab/keepalive-prompt.json", "testdata/corpus/", "testdata/projects/", "logging-contract.md",
+			"proto/vocab/zettel-tools.json", "proto/vocab/exempt-tools.json", "proto/vocab/keepalive-prompt.json", "testdata/corpus/", "testdata/projects/",
 			// The mocked vendor's scenarios, as the shim's suite generates and
 			// keeps them fresh: this suite reads their files and never boots
 			// the shim.
@@ -1277,9 +1277,9 @@ var AlwaysRunRegions = append([]string{
 	// The logging module's TS half, which the Vitest suites import.
 	"agent-shim/logging/",
 	// The Doom module files and the init directory the ERT suite loads, the metaprompt the shim
-	// suite reads, the logging contract ERT reads, the requirement manifest
+	// suite reads, the requirement manifest
 	// and timing history the harnesses read.
-	"config.el", "doctor.el", "packages.el", "emacs/", "doom/", "logging-contract.md",
+	"config.el", "doctor.el", "packages.el", "emacs/", "doom/",
 	"requirements.json", "test_time.csv",
 	// The hooks and the .claude scripts each have their harness.
 	".githooks/", ".claude/",
@@ -1289,7 +1289,7 @@ var AlwaysRunRegions = append([]string{
 // enough to take in code a suite should test.
 var ReadByNoSuite = []string{
 	// The module's prose.
-	"docs/", "plans/", "org/", "AGENTS.md", "agent-shim/AGENTS.md", ".gitattributes", ".gitignore",
+	"docs/", "plans/", "org/", "AGENTS.md", "agent-shim/AGENTS.md", "logging-contract.md", ".gitattributes", ".gitignore",
 	"DESIGN-protobuf-surfaces.md", "design-agent-shim-architecture.md", "design-async-response-streaming.md",
 	"design-chessboard-widget.md", "design-compact-orange.html", "design-dark-accent-tuner.html", "design-dark-palette-tuner.html", "design-green-lighter.html", "design-red-blue-darker.html", "design-selection-less-intense.html", "design-sidebar-selection-options.html", "design-progress-footer-samples.html", "design-progress-footer.md",
 	"design-shim-transport-inversion.md", "design-watcher-bubble-expansion.md", "design-workspace-sidebar-mock.html",

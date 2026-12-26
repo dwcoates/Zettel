@@ -819,6 +819,31 @@ func TestEveryMetapromptIsAShimInputAndAnAlwaysRunRegion(t *testing.T) {
 	}
 }
 
+// The logging contract is prose: no suite reads it but the scans of every file,
+// so an edit to it reruns no other. Two suites declared it until 2026-12-26.
+func TestTheLoggingContractIsReadByNoSuite(t *testing.T) {
+	// Arrange
+	const contract = "logging-contract.md"
+
+	// Act and Assert
+	if !slices.Contains(ReadByNoSuite, contract) || slices.Contains(AlwaysRunRegions, contract) {
+		t.Errorf("%s is not placed as read by no suite", contract)
+	}
+	for _, s := range Suites {
+		if s.Reuse == nil {
+			continue
+		}
+		if slices.Contains(s.Reuse.Inputs, contract) {
+			t.Errorf("%s declares %s", s.Name, contract)
+		}
+		for unit, declared := range s.Reuse.Units {
+			if slices.Contains(declared, contract) {
+				t.Errorf("%s's %s declares %s", s.Name, unit, contract)
+			}
+		}
+	}
+}
+
 func TestCheckRefusesTwoSuitesWritingOneBuildDirectory(t *testing.T) {
 	tests := []struct {
 		name   string
