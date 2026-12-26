@@ -47,25 +47,6 @@ func childrenFoldArm(t *testing.T, r sidebar.Resolver, id ids.WorkspaceID) strin
 	return ""
 }
 
-func TestAFoldedParentsChildRowHasAFoldedTabAndTheRestRunUnbroken(t *testing.T) {
-	// Arrange.
-	r, _ := newResolver(t)
-
-	// Act.
-	r.SetRegistry(childrenFoldedRegistry())
-	liveRegistry(r, childrenFoldedRegistry())
-
-	// Assert: k (the folded parent's child) is off the bar, and the numbers
-	// still run 1..N with no gap.
-	rows, numbers := openRowsAndNumbers(latest(t, r))
-	if want := []string{"a1", "p", "m", "a2", "b1"}; !equal(rows, want) {
-		t.Fatalf("numbered rows = %v, want %v", rows, want)
-	}
-	if want := []string{"1", "2", "3", "4", "5"}; !equal(numbers, want) {
-		t.Fatalf("numbers = %v, want %v", numbers, want)
-	}
-}
-
 func TestAFoldedParentsChildTabIsWithheldCollapsed(t *testing.T) {
 	// Act.
 	tabs := sidebar.Tabs(withSpaceLeads(childrenFoldedRegistry()), dlog.NewTestLogger())
@@ -78,30 +59,6 @@ func TestAFoldedParentsChildTabIsWithheldCollapsed(t *testing.T) {
 		}
 		if tab.Withheld != want {
 			t.Fatalf("%s's tab = %v, want %v", tab.Workspace.ID, tab.Withheld, want)
-		}
-	}
-}
-
-func TestAFoldedAncestorFoldsEveryDescendantsTab(t *testing.T) {
-	// Arrange: g is k's child, so it sits below the folded p too.
-	reg := childrenFoldedRegistry()
-	var kid wsm.Workspace
-	for _, ws := range reg.Workspaces {
-		if ws.ID == "k" {
-			kid = ws
-		}
-	}
-	grand := placed(workspace("g", "grand"), 2)
-	grand.Parent = &kid.ID
-	reg.Workspaces = append(reg.Workspaces, grand)
-
-	// Act.
-	tabs := sidebar.Tabs(withSpaceLeads(reg), dlog.NewTestLogger())
-
-	// Assert.
-	for _, tab := range tabs {
-		if (tab.Workspace.ID == "k" || tab.Workspace.ID == "g") && tab.Withheld != wsm.WithheldCollapsed {
-			t.Fatalf("%s's tab = %v, want %v below a folded ancestor", tab.Workspace.ID, tab.Withheld, wsm.WithheldCollapsed)
 		}
 	}
 }

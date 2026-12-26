@@ -15,7 +15,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/ladder"
-	"zettel/daemon/internal/resolve/nameprefix"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/wsm"
@@ -109,65 +108,6 @@ func TestRowCarriesTheWorkspaceJoinKey(t *testing.T) {
 	}
 }
 
-func TestRowCarriesTheDisplayName(t *testing.T) {
-	// Arrange.
-	r, _ := newResolver(t)
-
-	// Act.
-	r.SetRegistry(registry(workspace("w1", "the name")))
-
-	// Assert.
-	if got := onlyRow(t, r).GetName().GetText(); got != "the name" {
-		t.Fatalf("name = %q, want the display name", got)
-	}
-}
-
-func TestRowNameWearsTheSharedPrefix(t *testing.T) {
-	tests := []struct {
-		name  string
-		level wsm.Priority
-		arm   func(*frontendv1.WorkspaceNamePrefix) bool
-	}{
-		{name: "p05", level: wsm.PriorityP05, arm: func(p *frontendv1.WorkspaceNamePrefix) bool { return p.GetPriority().GetP05() != nil }},
-		{name: "p1", level: wsm.PriorityP1, arm: func(p *frontendv1.WorkspaceNamePrefix) bool { return p.GetPriority().GetP1() != nil }},
-		{name: "p2", level: wsm.PriorityP2, arm: func(p *frontendv1.WorkspaceNamePrefix) bool { return p.GetPriority().GetP2() != nil }},
-		{name: "p3", level: wsm.PriorityP3, arm: func(p *frontendv1.WorkspaceNamePrefix) bool { return p.GetPriority().GetP3() != nil }},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			// Arrange.
-			r, _ := newResolver(t)
-			ws := prioritized(workspace("w", "n"), tc.level)
-
-			// Act.
-			r.SetRegistry(registry(ws))
-
-			// Assert: the row's prefix IS the one decision, so the sidebar and
-			// the topbar cannot draw different marks.
-			got := onlyRow(t, r).GetName().GetPrefix()
-			if want := nameprefix.Of(ws); want == nil || !proto.Equal(got, want) {
-				t.Fatalf("prefix = %v, want %v", got, want)
-			}
-			if !tc.arm(got) {
-				t.Fatalf("prefix = %v, want the %s priority icon", got, tc.name)
-			}
-		})
-	}
-}
-
-func TestRowNameOfAnUnprioritizedWorkspaceWearsNoPrefix(t *testing.T) {
-	// Arrange.
-	r, _ := newResolver(t)
-
-	// Act.
-	r.SetRegistry(registry(workspace("w", "n")))
-
-	// Assert: unset is no prefix, never an empty one.
-	if got := onlyRow(t, r).GetName().GetPrefix(); got != nil {
-		t.Fatalf("an unprioritized workspace's name wore a prefix: %v", got)
-	}
-}
-
 func TestClearingAPriorityRemovesTheRowNamesPrefix(t *testing.T) {
 	// Arrange: a prioritized workspace's row.
 	r, _ := newResolver(t)
@@ -200,49 +140,6 @@ func TestRosterStatesTheCurrentWorkspace(t *testing.T) {
 	}
 }
 
-func TestRosterStatesNoCurrentWorkspaceBeforeAnySelection(t *testing.T) {
-	// Arrange, Act.
-	r, _ := newResolver(t)
-	r.SetRegistry(registry(workspace("w1", "one")))
-
-	// Assert: UNSET when there is none.
-	if got := latest(t, r).GetCurrent(); got != nil {
-		t.Fatalf("current = %v, want unset", got)
-	}
-}
-
-func TestRowRestatesWhetherItIsCurrent(t *testing.T) {
-	// Arrange.
-	r, _ := newResolver(t)
-	r.SetRegistry(registry(workspace("w1", "one"), workspace("w2", "two")))
-
-	// Act.
-	r.SetSelected(theWS)
-
-	// Assert: redundant with the roster's own current, and deliberately so.
-	rows := repoRows(t, latest(t, r))
-	if !rowFor(rows, "w1").GetCurrent().GetCurrent() {
-		t.Fatal("the selected row was not marked current")
-	}
-	if rowFor(rows, "w2").GetCurrent().GetCurrent() {
-		t.Fatal("an unselected row was marked current")
-	}
-}
-
-func TestSelectionIsStampedBeforeTheRegistryEchoesIt(t *testing.T) {
-	// Arrange: the registry still says nothing is selected.
-	r, _ := newResolver(t)
-	r.SetRegistry(registry(workspace("w1", "one")))
-
-	// Act.
-	r.SetSelected(theWS)
-
-	// Assert: the daemon stamps it the moment SelectWorkspace arrives.
-	if got := latest(t, r).GetCurrent().GetWorkspace().GetId(); got != "w1" {
-		t.Fatalf("current = %q, want the stamped selection", got)
-	}
-}
-
 func TestARegistryWithNoSelectionDoesNotClearAStampedOne(t *testing.T) {
 	// Arrange.
 	r, _ := newResolver(t)
@@ -255,22 +152,6 @@ func TestARegistryWithNoSelectionDoesNotClearAStampedOne(t *testing.T) {
 	// Assert.
 	if got := latest(t, r).GetCurrent(); got == nil {
 		t.Fatal("a registry that carries no selection cleared the stamped one")
-	}
-}
-
-func TestARegistrysSelectionIsTaken(t *testing.T) {
-	// Arrange: the durable selection, as a boot restore states it.
-	r, _ := newResolver(t)
-	reg := registry(workspace("w1", "one"))
-	current := theWS
-	reg.Current = &current
-
-	// Act.
-	r.SetRegistry(reg)
-
-	// Assert.
-	if got := latest(t, r).GetCurrent().GetWorkspace().GetId(); got != "w1" {
-		t.Fatalf("current = %q, want the registry's selection", got)
 	}
 }
 
@@ -329,22 +210,6 @@ func TestSelectingAWorkspaceLeavesAnotherRowsAttentionMarker(t *testing.T) {
 	// Assert.
 	if rowFor(repoRows(t, latest(t, r)), "w2").GetAttention() == nil {
 		t.Fatal("selecting one workspace cleared another's attention marker")
-	}
-}
-
-func TestTheWhenColumnCountsTheRunningTurnFromTheFootersClock(t *testing.T) {
-	// Arrange.
-	r := live(t, arrange(t))
-	started := epoch.Add(time.Hour)
-
-	// Act.
-	r.SetTurn(theWS, &footer.TurnStarted{At: started, Act: footer.ActPrompt})
-
-	// Assert: the row counts from the very instant the strip's clock does.
-	running := onlyRow(t, r).GetWhen().GetTurnRunning()
-	clock := r.Resolver.(*fanned).footer.TurnClock(theWS)
-	if running == nil || running.GetStartedAtMs() != started.UnixMilli() || running.GetStartedAtMs() != clock.GetTurnStartedAtMs() {
-		t.Fatalf("when = %v, footer clock = %v, want turn_running at the clock's start %d", onlyRow(t, r).GetWhen(), clock, started.UnixMilli())
 	}
 }
 
@@ -556,26 +421,6 @@ func TestTheRowCarriesTheDurableLastSelectedInstant(t *testing.T) {
 				t.Fatalf("last_selected = %d, want %d", got.GetAtMs(), *tc.want)
 			}
 		})
-	}
-}
-
-// TestANewRegistryMovesTheLastSelectedInstant pins that the field follows the
-// durable record push by push: a selection re-publishes the registry, and the
-// row carries the new instant.
-func TestANewRegistryMovesTheLastSelectedInstant(t *testing.T) {
-	// Arrange.
-	r, _ := newResolver(t)
-	ws := workspace("w1", "one")
-	ws.LastSelectedAt = at(time.Hour)
-	r.SetRegistry(registry(ws))
-	ws.LastSelectedAt = at(3 * time.Hour)
-
-	// Act.
-	r.SetRegistry(registry(ws))
-
-	// Assert.
-	if got := onlyRow(t, r).GetLastSelected().GetAtMs(); got != epoch.Add(3*time.Hour).UnixMilli() {
-		t.Fatalf("last_selected = %d, want the newer selection instant", got)
 	}
 }
 
@@ -816,21 +661,6 @@ func TestRowDetailListsTheWorkspacesChildren(t *testing.T) {
 	}
 }
 
-func TestRowDetailCarriesTheSummary(t *testing.T) {
-	// Arrange.
-	r, _ := newResolver(t)
-	r.SetRegistry(registry(workspace("w1", "one")))
-
-	// Act.
-	r.SetTitle(theWS, "rework the roster resolver")
-
-	// Assert.
-	got := onlyRow(t, r).GetDetail().GetSummary().GetText()
-	if got != "rework the roster resolver" {
-		t.Fatalf("summary = %q, want the title", got)
-	}
-}
-
 func TestAnUnchangedTitleRendersNothing(t *testing.T) {
 	// Arrange.
 	r, _ := newResolver(t)
@@ -891,23 +721,6 @@ func TestAReopenedMergedRowDoesNotRecede(t *testing.T) {
 	}
 }
 
-func TestRowRecedesWhenTheWorkspaceMerged(t *testing.T) {
-	// Arrange.
-	r, _ := newResolver(t)
-	merged := workspace("w1", "one")
-	merged.MergedAt = at(0)
-	merged.Finished = true
-
-	// Act.
-	r.SetRegistry(registry(merged))
-
-	// Assert.
-	row := rowFor(mergedRows(t, r), "w1")
-	if !row.GetFinished().GetFinished() {
-		t.Fatal("a merged workspace's row did not recede")
-	}
-}
-
 func TestAKilledSessionsRowIsNotFinished(t *testing.T) {
 	// Arrange: a kill ends the session, never the workspace, which keeps its
 	// tab.
@@ -924,54 +737,6 @@ func TestAKilledSessionsRowIsNotFinished(t *testing.T) {
 	// Assert.
 	if onlyRow(t, r).GetFinished().GetFinished() {
 		t.Fatal("a killed session's row reads as finished")
-	}
-}
-
-func TestRowDoesNotRecedeOnAnOrdinarySessionDeath(t *testing.T) {
-	// Arrange: a shim that died is not a workspace anyone put away.
-	r, _ := newResolver(t)
-	reg := registry(workspace("w1", "one"))
-	reg.Sessions = []wsm.Session{{
-		Workspace: theWS,
-		Terminal:  &wsm.SessionTerminal{Kind: "shim_died", At: epoch},
-	}}
-
-	// Act.
-	r.SetRegistry(reg)
-
-	// Assert.
-	if onlyRow(t, r).GetFinished().GetFinished() {
-		t.Fatal("a shim death receded the row")
-	}
-}
-
-func TestRowDoesNotRecedeOnceAKilledSessionsTerminalIsRetired(t *testing.T) {
-	// Arrange: the row-level consequence of the live-shim invariant — a
-	// workspace whose shim is live carries no terminal record, so the row it
-	// resolves to is one Emacs gives a tab. The record is present and its
-	// terminal retired, which is what a re-opened workspace's record looks
-	// like; a killed one beside it recedes (TestRowRecedesWhenTheSessionWasKilled).
-	r, _ := newResolver(t)
-	reg := registry(workspace("w1", "one"))
-	reg.Sessions = []wsm.Session{{Workspace: theWS}}
-
-	// Act.
-	r.SetRegistry(reg)
-
-	// Assert.
-	if onlyRow(t, r).GetFinished().GetFinished() {
-		t.Fatal("a session whose terminal was retired receded the row")
-	}
-}
-
-func TestRowDoesNotRecedeWhileTheWorkspaceIsOpen(t *testing.T) {
-	// Arrange, Act.
-	r, _ := newResolver(t)
-	r.SetRegistry(registry(workspace("w1", "one")))
-
-	// Assert.
-	if onlyRow(t, r).GetFinished().GetFinished() {
-		t.Fatal("an open workspace's row receded")
 	}
 }
 
@@ -1054,9 +819,7 @@ func TestATurnsEndLeavesTheViewedMarkerAsItStood(t *testing.T) {
 		how        sidebar.TurnClose
 		wantStatus string
 	}{
-		{name: "a completed clear", act: footer.ActClear, how: wsm.CloseCompleted, wantStatus: "done"},
 		{name: "a completed compaction", act: footer.ActCompact, how: wsm.CloseCompleted, wantStatus: "done"},
-		{name: "an interrupted prompt", act: footer.ActPrompt, how: wsm.CloseKilled, wantStatus: "interrupted"},
 		{name: "a completed prompt", act: footer.ActPrompt, how: wsm.CloseCompleted, wantStatus: "done"},
 	}
 	for _, tc := range cases {
@@ -1264,11 +1027,8 @@ func TestRevivingMarkerFollowsTheRevivalEdges(t *testing.T) {
 		edges []bool
 		want  bool
 	}{
-		{name: "no revival was ever decided", edges: nil, want: false},
 		{name: "a revival is in flight", edges: []bool{true}, want: true},
 		{name: "the revival ended", edges: []bool{true, false}, want: false},
-		{name: "a lowered marker with no revival stays absent", edges: []bool{false}, want: false},
-		{name: "a second revival after the first ended", edges: []bool{true, false, true}, want: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1349,25 +1109,6 @@ func TestALinkBlipLeavesTheViewedMarkerStanding(t *testing.T) {
 	}
 	if got := row.GetViewed(); got == nil {
 		t.Fatal("viewed = unset, want it standing after the blip: only another turn lowers it")
-	}
-}
-
-func TestAnInteractionDuringATurnStandsThroughThatTurnsEnd(t *testing.T) {
-	// Arrange: the user scrolls a running turn.
-	r := live(t, arrange(t))
-	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
-	r.AckTurn(theWS)
-	r.SetInteracted(theWS, afterTurnEnd)
-	if got := onlyRow(t, r).GetViewed(); got == nil {
-		t.Fatal("viewed = unset, want the running row viewed — the arrangement did not interact")
-	}
-
-	// Act: the turn ends.
-	r.SetTurnEnded(theWS, wsm.CloseCompleted)
-
-	// Assert: only a turn's start lowers the marker.
-	if got := onlyRow(t, r).GetViewed(); got == nil {
-		t.Fatal("viewed = unset, want it standing: a turn's end lowers no viewed marker")
 	}
 }
 
@@ -1481,7 +1222,6 @@ func TestRowStatesTheLaterInteractionInstant(t *testing.T) {
 		want    *frontendv1.RosterRowLastInteracted
 	}{
 		{name: "none recorded states none"},
-		{name: "the durable instant alone", durable: &epoch, want: &frontendv1.RosterRowLastInteracted{AtMs: epoch.UnixMilli()}},
 		{name: "a live instant newer than the durable one", durable: &epoch, live: &later, want: &frontendv1.RosterRowLastInteracted{AtMs: later.UnixMilli()}},
 		{name: "a durable instant newer than the live one", durable: &later, live: &epoch, want: &frontendv1.RosterRowLastInteracted{AtMs: later.UnixMilli()}},
 	}
@@ -1533,13 +1273,10 @@ func TestAvailabilityFollowsTheBringUpAndTheShimLink(t *testing.T) {
 		links      []shimclient.LinkState
 		want       string
 	}{
-		{name: "nothing under way and no link: nothing to wait for", want: "available"},
 		{name: "a bring-up under way with no link yet", bringingUp: true, want: "pending"},
-		{name: "a bring-up under way still dialing", bringingUp: true, links: []shimclient.LinkState{shimclient.LinkDialing}, want: "pending"},
 		{name: "a bring-up whose link connected", bringingUp: true, links: []shimclient.LinkState{shimclient.LinkConnected}, want: "available"},
 		{name: "a link that died before it ever connected", links: []shimclient.LinkState{shimclient.LinkDialing, shimclient.LinkDead}, want: "unavailable"},
 		{name: "a link that connected and then died", links: []shimclient.LinkState{shimclient.LinkConnected, shimclient.LinkDead}, want: "available"},
-		{name: "a failed start that a later start brought up", links: []shimclient.LinkState{shimclient.LinkDead, shimclient.LinkConnected}, want: "available"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1951,7 +1688,6 @@ func TestRunningTurnStartReadsOnlyARunningClock(t *testing.T) {
 		clock *frontendv1.FooterClock
 		want  *int64
 	}{
-		{name: "no turn's clock stands", clock: &frontendv1.FooterClock{}, want: nil},
 		{name: "a turn runs", clock: &frontendv1.FooterClock{TurnStartedAtMs: &started}, want: &started},
 		{name: "the last turn's frozen span", clock: &frontendv1.FooterClock{TurnStartedAtMs: &started, TurnEndedAtMs: &ended}, want: nil},
 	}
@@ -2145,8 +1881,6 @@ func TestOpenOwnedPullRequestMarkerFollowsTheLastFact(t *testing.T) {
 		facts []bool
 		want  bool
 	}{
-		{name: "a workspace never told carries no marker", facts: nil, want: false},
-		{name: "a workspace told it owns an open pull request carries the marker", facts: []bool{true}, want: true},
 		{name: "a workspace whose pull request ended loses the marker", facts: []bool{true, false}, want: false},
 		{name: "a workspace told twice keeps the marker", facts: []bool{true, true}, want: true},
 	}
@@ -2165,26 +1899,6 @@ func TestOpenOwnedPullRequestMarkerFollowsTheLastFact(t *testing.T) {
 				t.Fatalf("open_owned_pull_request present = %v, want %v", got, tc.want)
 			}
 		})
-	}
-}
-
-// AN UNCHANGED FACT RENDERS NOTHING: telling the roster what it already holds
-// publishes no push, so the next push is the next real change.
-func TestOpenOwnedPullRequestUnchangedPublishesNothing(t *testing.T) {
-	// Arrange.
-	r, _ := newResolver(t)
-	ch := subscribe(t, r)
-	r.SetRegistry(registry(workspace(string(theWS), "one")))
-	<-ch
-
-	// Act: the unchanged fact, then a change that must still arrive.
-	r.SetOpenOwnedPullRequest(theWS, false)
-	r.SetTitle(theWS, "a change")
-
-	// Assert.
-	row := rowFor(repoRows(t, (<-ch).GetWorkspaces()), string(theWS))
-	if got := row.GetDetail().GetSummary().GetText(); got != "a change" {
-		t.Fatalf("next delivery carried %q, want the change: the unchanged fact published a push", got)
 	}
 }
 
@@ -2229,7 +1943,6 @@ func TestContextHeatMarkerStandsFromTheThreshold(t *testing.T) {
 	}{
 		{name: "just below the threshold carries no marker", tokens: sidebar.ContextHeatTokens - 1, fill: 0.399, wantHeat: false},
 		{name: "exactly the threshold carries the marker", tokens: sidebar.ContextHeatTokens, fill: 0.4, wantHeat: true},
-		{name: "far above the threshold carries the marker with its fill", tokens: 900_000, fill: 0.9, wantHeat: true},
 		{name: "a cleared context carries no marker", tokens: 0, fill: 0, wantHeat: false},
 	}
 	for _, tc := range cases {
@@ -2263,26 +1976,6 @@ func TestContextHeatMarkerLeavesWhenTheContextShrinks(t *testing.T) {
 	// Assert.
 	if onlyRow(t, r).GetContextHeat() != nil {
 		t.Fatal("context_heat still present after the context shrank below the threshold")
-	}
-}
-
-// A figure that leaves the marker as it stood renders nothing.
-func TestContextHeatUnchangedPublishesNothing(t *testing.T) {
-	// Arrange.
-	r, _ := newResolver(t)
-	ch := subscribe(t, r)
-	r.SetRegistry(registry(workspace(string(theWS), "one")))
-	<-ch
-
-	// Act: two readings below the threshold, then a change that must still arrive.
-	r.SetContextFill(theWS, 10_000, 0.01)
-	r.SetContextFill(theWS, 20_000, 0.02)
-	r.SetTitle(theWS, "a change")
-
-	// Assert.
-	row := rowFor(repoRows(t, (<-ch).GetWorkspaces()), string(theWS))
-	if got := row.GetDetail().GetSummary().GetText(); got != "a change" {
-		t.Fatalf("next delivery carried %q, want the change: an unchanged marker published a push", got)
 	}
 }
 

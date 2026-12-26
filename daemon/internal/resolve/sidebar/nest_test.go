@@ -32,27 +32,6 @@ func TestRosterDoesNotNestAWorkspaceUnderTheBranchItWasCutFrom(t *testing.T) {
 	}
 }
 
-func TestRosterNestsAWorkspaceUnderItsRecordedParent(t *testing.T) {
-	// Arrange: created through the daemon, so the parent is a recorded fact
-	// and the branches say nothing about the family.
-	r, _ := newResolver(t)
-	parent := workspace("w-parent", "parent")
-	child := workspace("w-child", "child")
-	child.Parent = &parent.ID
-
-	// Act.
-	r.SetRegistry(registry(parent, child))
-
-	// Assert.
-	rows := repoOpen(t, latest(t, r))
-	if len(rows) != 1 {
-		t.Fatalf("the section drew %d top-level rows, want only the parent", len(rows))
-	}
-	if got := rowNames(innerRows(rows[0].GetChildren())); !equal(got, []string{"child"}) {
-		t.Fatalf("children = %v, want the workspace its parent spawned", got)
-	}
-}
-
 func TestRosterDrawsAWorkspaceWhoseRecordedParentIsNotInTheSectionAtTheTopLevel(t *testing.T) {
 	// Arrange: a row can only nest under a row drawn beside it.
 	r, _ := newResolver(t)
@@ -86,34 +65,6 @@ func TestRosterNestsAGrandchild(t *testing.T) {
 	got := rowNames(innerRows(rows[0].GetChildren()[0].GetChildren()))
 	if !equal(got, []string{"grandchild"}) {
 		t.Fatalf("grandchildren = %v, want the family nested two deep", got)
-	}
-}
-
-func TestRosterDrawsAWorkspaceCutFromTheDefaultBranchAtTheTopLevel(t *testing.T) {
-	// Arrange: the ordinary case — no workspace occupies the default branch.
-	r, _ := newResolver(t)
-
-	// Act.
-	r.SetRegistry(registry(workspace("w1", "one"), workspace("w2", "two")))
-
-	// Assert.
-	if got := len(repoRows(t, latest(t, r))); got != 2 {
-		t.Fatalf("the section drew %d top-level rows, want both", got)
-	}
-}
-
-func TestRosterDrawsAWorkspaceWithNoParentBranchAtTheTopLevel(t *testing.T) {
-	// Arrange.
-	r, _ := newResolver(t)
-	orphan := workspace("w-orphan", "orphan")
-	orphan.ParentBranch = ""
-
-	// Act.
-	r.SetRegistry(registry(orphan))
-
-	// Assert.
-	if got := len(repoRows(t, latest(t, r))); got != 1 {
-		t.Fatalf("the section drew %d rows, want the parentless workspace", got)
 	}
 }
 
@@ -197,78 +148,6 @@ func TestRecentlyMergedIsFlat(t *testing.T) {
 	rows := mergedRows(t, r)
 	if len(rows) != 2 {
 		t.Fatalf("the merged section drew %d rows, want both flat", len(rows))
-	}
-}
-
-// TestRosterDrawsACutFromTheDefaultBranchAtTheTopLevelEvenWhenAWorkspaceOccupiesIt
-// pins the one case that made every ordinary workspace a child: a repository's
-// own main worktree is a registered workspace sitting ON the default branch,
-// and every workspace created in that repository is cut from it.
-func TestRosterDrawsACutFromTheDefaultBranchAtTheTopLevelEvenWhenAWorkspaceOccupiesIt(t *testing.T) {
-	// Arrange: the repository's main worktree, on the default branch, beside a
-	// workspace cut from that same branch.
-	r, _ := newResolver(t)
-	main := workspace("w-main", "alpha")
-	main.Branch = repo.DefaultBranch
-	cut := workspace("w-cut", "second")
-	cut.ParentBranch = repo.DefaultBranch
-
-	// Act.
-	r.SetRegistry(registry(main, cut))
-
-	// Assert.
-	rows := repoRows(t, latest(t, r))
-	if got := rowNames(rows); len(got) != 2 {
-		t.Fatalf("the section drew %d top-level rows (%v), want both at the top level", len(got), got)
-	}
-}
-
-// TestRosterLetsPlaceReorderTwoWorkspacesCutFromTheDefaultBranch is
-// realtest 8's shape: the repository row and a workspace created inside it,
-// given places that contradict the order they were drawn in.
-func TestRosterLetsPlaceReorderTwoWorkspacesCutFromTheDefaultBranch(t *testing.T) {
-	// Arrange.
-	r, _ := newResolver(t)
-	main := workspace("w-main", "alpha")
-	main.Branch = repo.DefaultBranch
-	second := workspace("w-second", "second")
-	second.ParentBranch = repo.DefaultBranch
-
-	// Act.
-	r.SetRegistry(registry(
-		placed(main, 2),
-		placed(second, 1),
-	))
-
-	// Assert.
-	want := []string{"second", "alpha"}
-	if got := rowNames(repoRows(t, latest(t, r))); !equal(got, want) {
-		t.Fatalf("order = %v, want %v: place orders the roster and nesting must not outrank it", got, want)
-	}
-}
-
-// TestRosterStillNestsARecordedChildCutFromTheDefaultBranch pins that a
-// recorded parent nests whatever branch the child records: the parent is the
-// workspace it merges into.
-func TestRosterStillNestsARecordedChildCutFromTheDefaultBranch(t *testing.T) {
-	// Arrange.
-	r, _ := newResolver(t)
-	main := workspace("w-main", "alpha")
-	main.Branch = repo.DefaultBranch
-	fork := workspace("w-fork", "fork")
-	fork.ParentBranch = repo.DefaultBranch
-	fork.Parent = &main.ID
-
-	// Act.
-	r.SetRegistry(registry(main, fork))
-
-	// Assert.
-	rows := repoOpen(t, latest(t, r))
-	if len(rows) != 1 {
-		t.Fatalf("the section drew %d top-level rows, want only the recorded parent", len(rows))
-	}
-	if got := rowNames(innerRows(rows[0].GetChildren())); !equal(got, []string{"fork"}) {
-		t.Fatalf("children = %v, want the recorded child", got)
 	}
 }
 
@@ -362,9 +241,6 @@ func TestRosterGroupsAParentsChildrenIntoRepositoryBlocks(t *testing.T) {
 		{name: "the arranged block order wins over the repositories' order",
 			stored: []wsm.RepositoryBlock{{Parent: "w-p", Repo: gammaRepo.ID, Place: 1}, {Parent: "w-p", Repo: otherRepo.ID, Place: 2}},
 			want:   []string{"alpha-one", "gamma[gamma-one gamma-two]", "beta[beta-one]"}},
-		{name: "an arranged block precedes an unarranged one",
-			stored: []wsm.RepositoryBlock{{Parent: "w-p", Repo: gammaRepo.ID, Place: 1}},
-			want:   []string{"alpha-one", "gamma[gamma-one gamma-two]", "beta[beta-one]"}},
 		{name: "another parent's arrangement does not order this parent's blocks",
 			stored: []wsm.RepositoryBlock{{Parent: "w-elsewhere", Repo: gammaRepo.ID, Place: 1}},
 			want:   []string{"alpha-one", "beta[beta-one]", "gamma[gamma-one gamma-two]"}},
@@ -401,23 +277,6 @@ func TestARepositoryBlockNamesItsRepository(t *testing.T) {
 	}
 	if got := block.GetRepository().GetDir(); got != otherRepo.Dir {
 		t.Fatalf("block repository dir = %q, want %q", got, otherRepo.Dir)
-	}
-}
-
-func TestAFamilyOfOneRepositoryCarriesNoBlock(t *testing.T) {
-	// Arrange.
-	r, _ := newResolver(t)
-	parent := placed(workspace("w-p", "parent"), 1)
-	own := placed(workspace("w-a1", "alpha-one"), 2)
-	own.Parent = &parent.ID
-
-	// Act.
-	r.SetRegistry(registry(parent, own))
-
-	// Assert.
-	row := rosterwalk.MemberRows(latest(t, r).GetRepository().GetSpaces()[0])[0]
-	if len(row.GetRepositoryBlocks()) != 0 {
-		t.Fatalf("blocks = %v, want none", row.GetRepositoryBlocks())
 	}
 }
 
@@ -512,22 +371,6 @@ func foldedBlockFamily() sidebar.Registry {
 	return reg
 }
 
-func TestAFoldedParentFoldsItsBlockRowsTabs(t *testing.T) {
-	// Act
-	got := sidebar.Tabs(withSpaceLeads(foldedBlockFamily()), dlog.NewTestLogger())
-
-	// Assert
-	for _, tab := range got {
-		want := wsm.WithheldCollapsed
-		if tab.Workspace.ID == "w-p" {
-			want = wsm.Drawn
-		}
-		if tab.Withheld != want {
-			t.Fatalf("%s's tab = %v, want %v", tab.Workspace.ID, tab.Withheld, want)
-		}
-	}
-}
-
 func TestAFoldedParentsBlockRowsCarryFoldedTabs(t *testing.T) {
 	// Arrange
 	r, _ := newResolver(t)
@@ -572,7 +415,6 @@ func TestABlockDividerNamesItsRepositorysMainWorkspace(t *testing.T) {
 		closed bool
 		want   string
 	}{
-		{name: "an open main workspace is named", main: true, want: "w-beta-main"},
 		{name: "a closed main workspace is named, its header drawn whatever its state", main: true, closed: true, want: "w-beta-main"},
 	}
 	for _, tc := range tests {

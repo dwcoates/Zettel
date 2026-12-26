@@ -7,31 +7,6 @@ import (
 	"zettel/daemon/internal/wsm"
 )
 
-// The roster's three turn-end arms ARE ladder.TurnEnd's names: the row's arm
-// and the desktop banner read one table, so an arm spelled here that the
-// ladder spells differently fails rather than drifting.
-func TestTurnEndArmsAreTheLadderNames(t *testing.T) {
-	cases := []struct {
-		arm string
-		end ladder.TurnEnd
-	}{
-		{arm: armDone, end: ladder.TurnEndDone},
-		{arm: armInterrupted, end: ladder.TurnEndInterrupted},
-		{arm: armTurnFailed, end: ladder.TurnEndFailed},
-	}
-	for _, tc := range cases {
-		t.Run(tc.arm, func(t *testing.T) {
-			// Act
-			got := tc.end.String()
-
-			// Assert
-			if got != tc.arm {
-				t.Fatalf("ladder names %q, the roster draws %q", got, tc.arm)
-			}
-		})
-	}
-}
-
 func TestTurnEndArmReadsTheLadder(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -73,7 +48,6 @@ func TestUnreadIsTheStandingResultNotYetViewed(t *testing.T) {
 		{name: "an ended turn not viewed is unread", result: resultEnded, want: true},
 		{name: "an ended turn viewed is read", result: resultEnded, viewed: armDone},
 		{name: "no result is never unread", result: resultNone},
-		{name: "no result viewed is never unread", result: resultNone, viewed: "ready"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

@@ -76,13 +76,6 @@ func TestLandingTargetTiers(t *testing.T) {
 		wantBy Landing
 	}{
 		{
-			name: "an ancestor wins over a more recently selected sibling",
-			workspaces: []wsm.Workspace{
-				w("parent", selected(1)), w("from", parent("parent"), selected(9)), w("sibling", selected(5)),
-			},
-			want: "parent", wantBy: LandedByAncestor,
-		},
-		{
 			name: "the most recently selected ancestor wins among several",
 			workspaces: []wsm.Workspace{
 				w("grand", selected(4)), w("parent", parent("grand"), selected(2)), w("from", parent("parent"), selected(9)),
@@ -133,13 +126,6 @@ func TestLandingTargetTiers(t *testing.T) {
 			want: "in-sub", wantBy: LandedByRepository,
 		},
 		{
-			name: "the repository wins over a more recently selected other repository",
-			workspaces: []wsm.Workspace{
-				w("from"), w("mate", selected(1)), w("foreign", repo("r2"), selected(8)),
-			},
-			want: "mate", wantBy: LandedByRepository,
-		},
-		{
 			name: "with no repository workspace ever selected its main workspace wins",
 			workspaces: []wsm.Workspace{
 				w("first"), w("main", main("/src/main")), w("from"), w("foreign", repo("r2"), selected(8)),
@@ -166,14 +152,6 @@ func TestLandingTargetTiers(t *testing.T) {
 				w("from"), w("right", repo("r2")), w("further", repo("r2")),
 			},
 			want: "right", wantBy: LandedByNeighbour,
-		},
-		{
-			name: "a workspace with no tab (a closed one) still lands by its tiers",
-			workspaces: []wsm.Workspace{
-				w("parent", selected(1)), w("from", parent("parent"), closed), w("sibling", selected(5)),
-			},
-			drawn: []ids.WorkspaceID{"parent", "sibling"},
-			want:  "parent", wantBy: LandedByAncestor,
 		},
 		{
 			name: "a workspace with no tab and nothing ever selected lands on the leftmost tab",

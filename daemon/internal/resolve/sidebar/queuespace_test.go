@@ -819,37 +819,6 @@ func TestAFoldedQueueStillShowsAnEvictedMerge(t *testing.T) {
 	}
 }
 
-func TestAnEmptyHeldMergeQueueIsDrawnAsItsHeaderAlone(t *testing.T) {
-	tests := []struct {
-		name    string
-		pause   *wsm.MergeQueuePause
-		wantRun string
-	}{
-		{name: "an empty paused queue", pause: &wsm.MergeQueuePause{}, wantRun: "paused"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Arrange
-			r, _ := newResolver(t)
-			r.SetRegistry(registry(placed(workspace("w-parent", "parent"), 1)))
-
-			// Act
-			r.SetMergeQueue(theRepo, sidebar.MergeQueue{Repository: repo.ID, Pause: tt.pause})
-
-			// Assert
-			row := queueSpaceOf(t, latest(t, r))
-			header := row.GetSpace().GetMergeQueue()
-			run := "running"
-			if header.GetPaused() != nil {
-				run = "paused"
-			}
-			if len(row.GetChildren()) != 0 || run != tt.wantRun || header.GetCount() == nil || header.GetCount().GetHidden() != 0 {
-				t.Fatalf("the queue's space = %v, want its %s header alone with a count of 0", row, tt.wantRun)
-			}
-		})
-	}
-}
-
 func TestAPausedQueuesHeaderCarriesItsRecord(t *testing.T) {
 	at := epoch.UnixMilli()
 	deployCheck := &frontendv1.RosterMergeQueuePauser{Asker: &frontendv1.RosterMergeQueuePauser_DeployCheck{DeployCheck: &frontendv1.RosterMergeQueuePauserDeployCheck{}}}

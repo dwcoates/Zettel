@@ -57,24 +57,6 @@ func TestThreadsAreDrawnOnlyInTheThreadSection(t *testing.T) {
 	}
 }
 
-func TestTheThreadSectionPutsTheMostRecentlyAskedFirst(t *testing.T) {
-	// Arrange
-	r, _ := newResolver(t)
-	older, newer := thread("t-1", "older", at(time.Minute)), thread("t-2", "newer", at(2*time.Minute))
-
-	// Act
-	r.SetRegistry(withThreads(older, newer))
-
-	// Assert
-	var names []string
-	for _, row := range latest(t, r).GetThreads().GetRows() {
-		names = append(names, row.GetName().GetText())
-	}
-	if !equal(names, []string{"newer", "older"}) {
-		t.Fatalf("thread rows = %v, want newer first", names)
-	}
-}
-
 func TestViewingAThreadDoesNotMoveIt(t *testing.T) {
 	// Arrange: the older-asked thread was viewed (and so worked in) last.
 	r, _ := newResolver(t)

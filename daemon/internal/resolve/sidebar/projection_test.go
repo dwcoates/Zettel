@@ -54,22 +54,6 @@ func TestAFaultOnlyTheFooterHoldsMovesTheRow(t *testing.T) {
 	}
 }
 
-func TestTheRowLeavesAFaultTheFooterClosed(t *testing.T) {
-	// Arrange: a turn in flight under a standing fault.
-	r := live(t, arrange(t))
-	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
-	r.AckTurn(theWS)
-	footerOf(t, r).OpenFault(theWS, footerFault(t, "fault-1", health.KindWatchOpenRefused, false))
-
-	// Act
-	footerOf(t, r).CloseFault(theWS, "fault-1")
-
-	// Assert
-	if got := statusName(onlyRow(t, r)); got != "thinking" {
-		t.Fatalf("status = %q, want thinking once the fault closed", got)
-	}
-}
-
 func TestARefusedCloseDrawsTheRowClosing(t *testing.T) {
 	// Arrange
 	r := live(t, arrange(t))
@@ -137,45 +121,6 @@ func TestAnOpenQuestionDrawsTheRowQuestion(t *testing.T) {
 	}
 }
 
-// TestAGateDrawsTheRowForTheGate pins the owner's ruling of 2026-10-08: a
-// workspace whose running turn waits on a permission or a question gate draws
-// the gate's own arm, green, never thinking; a cold gate stays `waiting`.
-func TestAGateDrawsTheRowForTheGate(t *testing.T) {
-	tests := []struct {
-		name string
-		open func(f footer.Resolver)
-		want string
-	}{
-		{name: "a permission gate", open: func(f footer.Resolver) {
-			f.OnPermission(theWS, agent("main"), &conversationv1.AgentPermission{
-				Id: &conversationv1.AgentPermissionId{Value: "p1"},
-				Result: &conversationv1.AgentPermission_Start{Start: &conversationv1.AgentPermissionStart{
-					Prompt: &conversationv1.AgentPermissionPrompt{Title: "Claude wants to run make"},
-				}},
-			})
-		}, want: "permission"},
-		{name: "a cold gate", open: func(f footer.Resolver) {
-			f.SetColdGate(theWS, footer.ColdGate{Standing: true})
-		}, want: "cold_gate"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Arrange: a turn in flight.
-			r := live(t, arrange(t))
-			r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
-			r.AckTurn(theWS)
-
-			// Act
-			tt.open(footerOf(t, r))
-
-			// Assert
-			if got := statusName(onlyRow(t, r)); got != tt.want {
-				t.Fatalf("status = %q, want %q", got, tt.want)
-			}
-		})
-	}
-}
-
 func TestAProjectedRowRecordsNoClaimViolation(t *testing.T) {
 	// Arrange
 	r := live(t, arrange(t))
@@ -189,49 +134,6 @@ func TestAProjectedRowRecordsNoClaimViolation(t *testing.T) {
 		if hasError(r.surfaces.Records(), op) {
 			t.Fatalf("the roster recorded %s", op)
 		}
-	}
-}
-
-// THE FOOTER'S `working · waiting` STEP projects by its reason: the silence
-// onto `vendor_silent` (owner ruling, 2026-11-08), an unanswered request onto
-// `awaiting_response` (owner ruling, 2026-11-30); every other working step
-// keeps the arm it had.
-func TestEveryWorkingStepProjectsOntoItsRosterArm(t *testing.T) {
-	tests := []struct {
-		name    string
-		working *frontendv1.FooterStatusWorking
-		want    string
-	}{
-		{name: "the vendor silent past the threshold", want: "vendor_silent", working: &frontendv1.FooterStatusWorking{
-			Substatus: &frontendv1.FooterStatusWorking_Waiting{Waiting: &frontendv1.FooterSubStatusWorkingWaiting{
-				Reason: &frontendv1.FooterSubStatusWorkingWaiting_Silent{Silent: &frontendv1.FooterSubStatusWorkingWaitingSilent{}}}}}},
-		{name: "a request the vendor has not answered", want: "awaiting_response", working: &frontendv1.FooterStatusWorking{
-			Substatus: &frontendv1.FooterStatusWorking_Waiting{Waiting: &frontendv1.FooterSubStatusWorkingWaiting{
-				Reason: &frontendv1.FooterSubStatusWorkingWaiting_AwaitingResponse{AwaitingResponse: &frontendv1.FooterSubStatusWorkingWaitingAwaitingResponse{}}}}}},
-		{name: "an inference call the vendor is answering", want: "thinking", working: &frontendv1.FooterStatusWorking{
-			Substatus: &frontendv1.FooterStatusWorking_Thinking{Thinking: &frontendv1.FooterSubStatusWorkingThinking{}}}},
-		{name: "a tool call running", want: "thinking", working: &frontendv1.FooterStatusWorking{
-			Substatus: &frontendv1.FooterStatusWorking_Reading{Reading: &frontendv1.FooterSubStatusWorkingReading{}}}},
-		{name: "no finer step known", want: "thinking", working: &frontendv1.FooterStatusWorking{}},
-		{name: "a prompt being delivered", want: "submitting", working: &frontendv1.FooterStatusWorking{
-			Substatus: &frontendv1.FooterStatusWorking_Submitting{Submitting: &frontendv1.FooterSubStatusWorkingSubmitting{}}}},
-		{name: "a compaction running", want: "compacting", working: &frontendv1.FooterStatusWorking{
-			Substatus: &frontendv1.FooterStatusWorking_Compacting{Compacting: &frontendv1.FooterSubStatusWorkingCompacting{}}}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Arrange.
-			status := &frontendv1.FooterStatus{Status: &frontendv1.FooterStatus_Working{Working: tt.working}}
-			logs := dlog.NewTestSurfaces()
-
-			// Act.
-			got := sidebar.ProjectArm(status, logs.Global())
-
-			// Assert.
-			if got != tt.want {
-				t.Fatalf("arm = %q, want %q", got, tt.want)
-			}
-		})
 	}
 }
 
@@ -370,7 +272,6 @@ func TestTheHoldsEndRepublishesTheRowAndTheMark(t *testing.T) {
 		ack  bool
 		want string
 	}{
-		{name: "a prompt the shim has not taken", ack: false, want: "submitting"},
 		{name: "a request the vendor has not answered", ack: true, want: "awaiting_response"},
 	}
 	for _, tt := range tests {

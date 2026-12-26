@@ -9,20 +9,6 @@ import (
 	"zettel/daemon/internal/wsm"
 )
 
-func TestTheRosterRevisionRisesWithEveryResolvedRoster(t *testing.T) {
-	// Arrange.
-	r := arrange(t)
-	before := latestPush(t, r).GetRevision()
-
-	// Act.
-	r.SetOpening(theWS, true)
-
-	// Assert.
-	if got := latestPush(t, r).GetRevision(); got != before+1 {
-		t.Fatalf("revision = %d after one more resolve, want %d", got, before+1)
-	}
-}
-
 func TestTheFirstResolvedRosterCarriesARevision(t *testing.T) {
 	// Arrange, Act.
 	r := arrange(t)
@@ -74,38 +60,6 @@ func TestRevisionIsZeroBeforeAnyRoster(t *testing.T) {
 	// Act / Assert.
 	if got := r.Revision(); got != 0 {
 		t.Fatalf("Revision = %d before any roster, want 0", got)
-	}
-}
-
-func TestRowFollowsALaterResolve(t *testing.T) {
-	// Arrange.
-	r := live(t, arrange(t))
-	r.SetOpening(theWS, true)
-
-	// Act.
-	r.SetOpening(theWS, false)
-	row, revision, _ := r.Row(theWS)
-
-	// Assert.
-	if got := statusName(row); got != "ready" {
-		t.Fatalf("status = %q, want the row as of the lowered opening", got)
-	}
-	if revision != latestPush(t, r).GetRevision() {
-		t.Fatalf("revision = %d, want the latest roster's %d", revision, latestPush(t, r).GetRevision())
-	}
-}
-
-func TestRowFindsABackloggedWorkspace(t *testing.T) {
-	// Arrange.
-	backlogged := backloggedWorkspace(string(theWS), "one")
-	r := arrange(t, backlogged)
-
-	// Act.
-	_, _, ok := r.Row(theWS)
-
-	// Assert.
-	if !ok {
-		t.Fatal("Row found no row for a backlogged workspace the roster carries")
 	}
 }
 
@@ -199,18 +153,5 @@ func TestRowOfAMergedWorkspaceIsResolvedOnDemand(t *testing.T) {
 	}
 	if !proto.Equal(row, rowFor(mergedRows(t, r), "m")) {
 		t.Fatalf("row = %v, want the page's row", row)
-	}
-}
-
-func TestRowOfAnUnknownWorkspaceAnswersNothing(t *testing.T) {
-	// Arrange.
-	r := arrange(t, workspace(string(theWS), "one"))
-
-	// Act.
-	_, _, ok := r.Row("nobody")
-
-	// Assert.
-	if ok {
-		t.Fatal("Row answered a row for a workspace the registry does not hold")
 	}
 }

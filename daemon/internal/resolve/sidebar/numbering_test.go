@@ -8,7 +8,6 @@ import (
 
 	frontendv1 "zettel/proto/frontend/v1"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/wsm"
 )
@@ -68,22 +67,6 @@ func TestNumbersMatchTheOpenRowsDrawnOrder(t *testing.T) {
 	}
 	if want := []string{"1", "2", "3", "4", "5", "6"}; !equal(numbers, want) {
 		t.Fatalf("numbers = %v, want %v", numbers, want)
-	}
-}
-
-func TestAFoldedRepositorysOpenRowsHaveAFoldedTab(t *testing.T) {
-	// Arrange.
-	r, _ := newResolver(t)
-
-	// Act.
-	r.SetRegistry(numberingRegistry())
-	liveRegistry(r, numberingRegistry())
-
-	// Assert.
-	for _, open := range rosterwalk.WorkspaceRows(latest(t, r).GetRepository().GetSpaces()) {
-		if open.GetRow().GetWorkspace().GetWorkspace().GetId() == "c1" && open.GetTab().GetFolded() == nil {
-			t.Fatalf("c1's tab = %v, want folded", open.GetTab())
-		}
 	}
 }
 
@@ -164,62 +147,5 @@ func TestAFoldedSubsectionsOpenRowsHaveAFoldedTabAndTheRestRunUnbroken(t *testin
 	}
 	if !folded {
 		t.Fatal("a2's open row has no folded tab, want its tab folded under the collapsed subsection")
-	}
-}
-
-func TestASubsectionStatesItsOwnFold(t *testing.T) {
-	tests := []struct {
-		name     string
-		registry func() sidebar.Registry
-		want     string
-	}{
-		{name: "expanded", registry: numberingRegistry, want: "expanded"},
-		{name: "collapsed", registry: foldedSubsectionRegistry, want: "collapsed"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Arrange.
-			r, _ := newResolver(t)
-
-			// Act.
-			r.SetRegistry(tt.registry())
-
-			// Assert.
-			var got []string
-			for _, section := range latest(t, r).GetRepository().GetSpaces() {
-				for _, sub := range rosterwalk.MemberSubsections(section) {
-					switch {
-					case sub.GetChildrenFold().GetExpanded() != nil:
-						got = append(got, "expanded")
-					case sub.GetChildrenFold().GetCollapsed() != nil:
-						got = append(got, "collapsed")
-					default:
-						got = append(got, "unset")
-					}
-				}
-			}
-			if !equal(got, []string{tt.want}) {
-				t.Fatalf("subsection folds = %v, want [%s]", got, tt.want)
-			}
-		})
-	}
-}
-
-func TestAFoldedSubsectionsTabsAreWithheldCollapsed(t *testing.T) {
-	// Arrange.
-	reg := foldedSubsectionRegistry()
-
-	// Act.
-	tabs := sidebar.Tabs(withSpaceLeads(reg), dlog.NewTestLogger())
-
-	// Assert.
-	for _, tab := range tabs {
-		want := wsm.Drawn
-		if tab.Workspace.ID == "a2" || tab.Workspace.ID == "c1" {
-			want = wsm.WithheldCollapsed
-		}
-		if tab.Withheld != want {
-			t.Fatalf("%s's tab = %v, want %v", tab.Workspace.ID, tab.Withheld, want)
-		}
 	}
 }

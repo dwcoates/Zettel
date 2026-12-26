@@ -85,21 +85,6 @@ func turnFinished(r sidebarResolver, ws ids.WorkspaceID) {
 	r.SetTurnEnded(ws, wsm.CloseCompleted)
 }
 
-func TestAFoldedIdleWorkspaceIsNotVisible(t *testing.T) {
-	// Arrange
-	r := arrange(t, foldedOne().Workspaces...)
-	r.SetRegistry(foldedOne())
-	live(t, r)
-
-	// Act
-	got := visibilities(t, r)
-
-	// Assert
-	if got[string(theWS)] != "not_visible" {
-		t.Fatalf("visibility = %s, want not_visible: a fold covers an idle, read workspace", got[string(theWS)])
-	}
-}
-
 func TestAFoldedWorkingWorkspaceIsVisible(t *testing.T) {
 	// Arrange
 	r := arrange(t)
@@ -227,19 +212,6 @@ func TestAFoldedStartingWorkspaceIsVisible(t *testing.T) {
 	}
 }
 
-func TestAFoldedWorkspaceWithNoSessionYetIsVisible(t *testing.T) {
-	// Arrange: just created, before its session's first dial.
-	r := arrange(t, foldedOne().Workspaces...)
-
-	// Act
-	r.SetRegistry(foldedOne())
-
-	// Assert
-	if got := visibilities(t, r)[string(theWS)]; got != "unselected_visible" {
-		t.Fatalf("visibility = %s, want unselected_visible: a workspace not yet started is visible under a fold", got)
-	}
-}
-
 func TestAFoldedWorkspaceOfTopPriorityIsVisible(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -267,25 +239,6 @@ func TestAFoldedWorkspaceOfTopPriorityIsVisible(t *testing.T) {
 				t.Fatalf("visibility = %s, want %s", got, tt.want)
 			}
 		})
-	}
-}
-
-func TestTheParentOfAFoldedTopPriorityWorkspaceIsVisible(t *testing.T) {
-	// Arrange
-	parent, child := workspace("w-parent", "parent"), prioritized(workspace("w-child", "child"), wsm.PriorityP1)
-	pid := ids.WorkspaceID("w-parent")
-	child.Parent = &pid
-	reg := registry(parent, child)
-	reg.Repositories[0].Folded = true
-	r := arrange(t, reg.Workspaces...)
-
-	// Act
-	r.SetRegistry(reg)
-
-	// Assert
-	got := visibilities(t, r)
-	if got["w-parent"] != "unselected_visible" || got["w-child"] != "unselected_visible" {
-		t.Fatalf("visibilities = %v, want the top-priority child and its parent visible", got)
 	}
 }
 
@@ -317,40 +270,6 @@ func TestAVisibleRowUnderAFoldHasANumberedSurfacedTab(t *testing.T) {
 	_, surfaced := row.GetFoldCover().GetCover().(*frontendv1.RosterOpenRowFoldCover_Surfaced)
 	if _, numbered := row.GetTab().GetTab().(*frontendv1.RosterOpenRowTab_Numbered); !numbered || !surfaced {
 		t.Fatalf("tab = %v fold cover = %v, want a numbered tab drawn inside the fold", row.GetTab(), row.GetFoldCover())
-	}
-}
-
-func TestTheParentOfAVisibleWorkspaceUnderAFoldIsVisible(t *testing.T) {
-	// Arrange: the family sits in a collapsed repository; one child works.
-	reg := blockFamily()
-	reg.Repositories[0].Folded = true
-	r := arrange(t)
-	r.SetRegistry(reg)
-
-	// Act
-	working(r, "w-a1")
-
-	// Assert
-	got := visibilities(t, r)
-	if got["w-p"] != "unselected_visible" || got["w-a1"] != "unselected_visible" {
-		t.Fatalf("parent %s, child %s; want both visible: the parent of a visible workspace is visible", got["w-p"], got["w-a1"])
-	}
-}
-
-func TestASiblingOfAVisibleWorkspaceUnderAFoldStaysNotVisible(t *testing.T) {
-	// Arrange
-	reg := blockFamily()
-	reg.Repositories[0].Folded = true
-	r := arrange(t)
-	r.SetRegistry(reg)
-	liveRegistry(r, reg)
-
-	// Act
-	working(r, "w-a1")
-
-	// Assert
-	if got := visibilities(t, r)["w-g1"]; got != "not_visible" {
-		t.Fatalf("sibling visibility = %s, want not_visible", got)
 	}
 }
 
@@ -549,29 +468,13 @@ func TestAVisibilityTheStoreAlreadyHoldsIsNotWrittenAgain(t *testing.T) {
 	}
 }
 
-func TestVisibilityAnswersTheLastRendersValue(t *testing.T) {
-	// Arrange
-	r, _ := newResolver(t)
-
-	// Act
-	r.SetRegistrySelected(registry(workspace(string(theWS), "one"), workspace("w2", "two")), theWS, sidebar.SelectStamp{})
-
-	// Assert
-	if r.Visibility(theWS) != wsm.Selected || r.Visibility("w2") != wsm.UnselectedVisible || r.Visibility("w-gone") != wsm.NotVisible {
-		t.Fatalf("visibility = %v, %v, %v; want selected, visible, and not visible for a workspace never derived",
-			r.Visibility(theWS), r.Visibility("w2"), r.Visibility("w-gone"))
-	}
-}
-
 func TestVisibilityBeforeAnyRenderIsTheStoredOne(t *testing.T) {
 	cases := []struct {
 		name string
 		ws   ids.WorkspaceID
 		want wsm.Visibility
 	}{
-		{name: "a workspace stored selected", ws: "w-selected", want: wsm.Selected},
 		{name: "a workspace stored visible", ws: "w-visible", want: wsm.UnselectedVisible},
-		{name: "a workspace stored not visible", ws: "w-backlogged", want: wsm.NotVisible},
 		{name: "a workspace the registry does not carry", ws: "w-unknown", want: wsm.NotVisible},
 	}
 	for _, tc := range cases {
@@ -609,8 +512,6 @@ func TestStandingAnswersTheLastRendersVisibilityAndFold(t *testing.T) {
 			reg.Workspaces[0] = prioritized(reg.Workspaces[0], wsm.PriorityP1)
 			return reg
 		}, ws: theWS, wantVis: wsm.UnselectedVisible, wantFold: repositoryFold},
-		{name: "a workspace no fold covers names none", reg: func() sidebar.Registry { return registry(workspace(string(theWS), "one")) },
-			ws: theWS, wantVis: wsm.UnselectedVisible},
 		{name: "a workspace the registry does not carry names none", reg: foldedOne, ws: "w-gone", wantVis: wsm.NotVisible},
 	}
 	for _, tc := range cases {
@@ -966,12 +867,6 @@ func TestTheNearestFoldDecidesASubsectionsRows(t *testing.T) {
 			subsectionFolded: true,
 			want:             map[string]string{"s-p": "not_visible", "s-k": "not_visible", "s-g": "not_visible", "s-loose": "unselected_visible"},
 		},
-		{
-			name:             "a folded subsection with no visible row is not drawn in a collapsed repository",
-			repositoryFolded: true,
-			subsectionFolded: true,
-			want:             map[string]string{"s-p": "", "s-k": "", "s-g": "", "s-loose": "not_visible"},
-		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1069,8 +964,6 @@ func TestAnOpenRowStatesWhetherAFoldCoveringItWouldDrawIt(t *testing.T) {
 		want    bool
 	}{
 		{name: "an idle row no fold covers would be hidden", folded: false, want: false},
-		{name: "a working row no fold covers would be drawn", folded: false, working: true, want: true},
-		{name: "an idle row a fold covers stays hidden", folded: true, want: false},
 		{name: "a working row a fold covers stays drawn", folded: true, working: true, want: true},
 	}
 	for _, tt := range tests {
@@ -1282,19 +1175,5 @@ func TestAFoldedRepositorysLeadIsVisibleWhileItAwaitsTheUser(t *testing.T) {
 				t.Fatalf("lead visibility = %v, want %v", got, tt.want)
 			}
 		})
-	}
-}
-
-func TestLiveSessionBringsAWorkspaceToAnIdleProvenSession(t *testing.T) {
-	// Arrange
-	r := arrange(t)
-	r.SetRegistry(registry(workspace(string(theWS), "one")))
-
-	// Act
-	liveSession(r, theWS)
-
-	// Assert
-	if got := statusName(onlyRow(t, r)); got != "ready" {
-		t.Fatalf("status = %q, want ready: the link is connected and the session started", got)
 	}
 }

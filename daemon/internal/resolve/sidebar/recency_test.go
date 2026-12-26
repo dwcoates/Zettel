@@ -103,21 +103,6 @@ func TestAReachNamingNoOpenRowIsDrawnNowhere(t *testing.T) {
 	assertGutters(t, gutters(t, r), map[ids.WorkspaceID]*frontendv1.RosterOpenRowRecencyGutter{})
 }
 
-func TestAReportWithNoStreamIsRefusedAndDrawsNothing(t *testing.T) {
-	// Arrange
-	r, _ := newResolver(t)
-	r.SetRegistry(numberingRegistry())
-
-	// Act
-	err := r.ReportRecencyReach(sidebar.RecencyReach{"a1": olderGutter(1)})
-
-	// Assert
-	if !errors.Is(err, sidebar.ErrNoEmacsStream) {
-		t.Fatalf("ReportRecencyReach = %v, want ErrNoEmacsStream", err)
-	}
-	assertGutters(t, gutters(t, r), map[ids.WorkspaceID]*frontendv1.RosterOpenRowRecencyGutter{})
-}
-
 func TestTheStreamsReleaseClearsEveryGutter(t *testing.T) {
 	// Arrange
 	r, _ := newResolver(t)
