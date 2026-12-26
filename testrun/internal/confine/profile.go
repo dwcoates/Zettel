@@ -36,9 +36,11 @@ const seen = "file-read* file-test-existence"
 // it by the path, so an absent undeclared path answers "not permitted" too, and
 // a test that holds a file to be gone must declare where it would be.
 //
-// ONE EXCEPTION: a path refused WITHIN a placement (InputSet.Refuse, what git
-// ignores) shows that it is there, and its metadata. The placement's listing
-// names it anyway, and a walk looks at each entry before it can pass one over.
+// TWO EXCEPTIONS, both within a placement: a path refused there
+// (InputSet.Refuse, what git ignores) and a file left unread there
+// (InputSet.AddUnread) show that they are there, and their metadata. The
+// placement's listing names each anyway, and a walk looks at each entry before
+// it can pass one over.
 func Profile(repo string, denyRoots []string, set *InputSet) (string, error) {
 	for _, p := range append([]string{repo}, denyRoots...) {
 		if !filepath.IsAbs(p) {

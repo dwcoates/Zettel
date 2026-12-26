@@ -123,6 +123,7 @@ const (
 	placedListing placement = "listing"
 	placedFlat    placement = "flat"
 	placedTree    placement = "tree"
+	placedAbsent  placement = "absent"
 )
 
 // partKey names one keyPart: the placement, its path, and the set's generated

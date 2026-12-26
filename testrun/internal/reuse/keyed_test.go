@@ -372,7 +372,7 @@ func TestTheRecorderRecordsNothingOnceAPathKnownToBeAbsentAppeared(t *testing.T)
 	if err != nil || ok {
 		t.Fatalf("record = %v, %v; want nothing recorded and no error", ok, err)
 	}
-	if want := "the subject: not recorded, its inputs changed while it ran: aside/tsconfig.json, which its key says is absent, appeared"; !slices.Contains(f.log.errs, want) {
+	if want := "the subject: not recorded, its inputs changed while it ran: aside/tsconfig.json (known to be absent)"; !slices.Contains(f.log.errs, want) {
 		t.Fatalf("errors = %q, want %q", f.log.errs, want)
 	}
 }

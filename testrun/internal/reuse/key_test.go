@@ -476,18 +476,20 @@ func TestFailsItsSuiteAlone(t *testing.T) {
 	}
 }
 
-// A file a unit is refused moves its key by its name alone, which a listing
-// shows the unit.
-func TestAnUnreadFileMovesTheKeyByItsNameAlone(t *testing.T) {
+// A file a unit is refused moves its key by what the unit may still see of it:
+// its name in a listing, and whether it is executable.
+func TestAnUnreadFileMovesTheKeyByItsNameAndItsExecutableBit(t *testing.T) {
 	tests := []struct {
 		name  string
 		path  string
+		exec  bool
 		moves bool
 	}{
-		{"its contents", "prompts/p.md", false},
-		{"one added", "prompts/new.md", true},
-		{"another file's contents", "prompts/run.sh", true},
-		{"one placed in a flat directory", "pkg/notes.md", true},
+		{"its contents", "prompts/p.md", false, false},
+		{"its executable bit", "prompts/p.md", true, true},
+		{"one added", "prompts/new.md", false, true},
+		{"another file's contents", "prompts/run.sh", false, true},
+		{"one placed in a flat directory", "pkg/notes.md", false, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -503,6 +505,9 @@ func TestAnUnreadFileMovesTheKeyByItsNameAlone(t *testing.T) {
 
 			// Act
 			write(t, root, tt.path, "edited")
+			if tt.exec {
+				chmod(t, root, tt.path, 0o755)
+			}
 			after := mustKey(t, root, set, Facts{})
 
 			// Assert
@@ -535,11 +540,8 @@ func TestAPhasesCacheKeepsAnUnreadSubtreeApart(t *testing.T) {
 	first, second := key(partly), key(whole)
 
 	// Assert
-	if _, ok := first["prompts/p.md"]; ok {
-		t.Error("the unit that may not read prompts/p.md is keyed on it")
-	}
-	if _, ok := second["prompts/p.md"]; !ok {
-		t.Error("the unit that reads prompts/p.md is not keyed on it")
+	if first["prompts/p.md"] == second["prompts/p.md"] {
+		t.Errorf("both units' keys hold %q for prompts/p.md, which one of them may not read", first["prompts/p.md"])
 	}
 }
 
@@ -583,5 +585,33 @@ func TestADeclaredUnreadSuffixReachesTheSuitesSet(t *testing.T) {
 				t.Fatalf("unread = %q, %v; want %q", set.Unread(), err, tt.suffix)
 			}
 		})
+	}
+}
+
+// What a unit was shown to be missing is refused once it is there, so its pass
+// says nothing of the checkout that holds it.
+func TestAPathKnownToBeAbsentMovesTheKeyOnceItIsThere(t *testing.T) {
+	// Arrange
+	root := confinetest.WriteTree(t, confinetest.BaseFiles)
+	with, without := confinetest.BaseSet(t), confinetest.BaseSet(t)
+	if err := with.AddAbsent("other/node_modules"); err != nil {
+		t.Fatal(err)
+	}
+	none := mustKey(t, root, without, Facts{}).Digest
+	missing := mustKey(t, root, with, Facts{}).Digest
+
+	// Act
+	write(t, root, "other/node_modules/dep.js", "x")
+	there := mustKey(t, root, with, Facts{}).Digest
+
+	// Assert
+	if missing == none {
+		t.Error("the key does not hold that a path was seen to be missing")
+	}
+	if there == missing {
+		t.Error("what appeared where nothing was left the key as it was")
+	}
+	if got := mustKey(t, root, without, Facts{}).Digest; got != none {
+		t.Error("what appeared moved the key of a unit that may not look there")
 	}
 }

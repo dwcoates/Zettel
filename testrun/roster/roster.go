@@ -256,9 +256,11 @@ type Reuse struct {
 	// undeclared path. A file added there later moves every unit's key.
 	Lookups []string
 	// Unread are file name suffixes (".md") whose files the subtrees of Inputs
-	// hold and no unit reads. A listing still names them, and is keyed; their
-	// contents are not keyed, and the unit's profile refuses them. Only a
-	// Script suite declares it (Check).
+	// hold and no unit reads. Their names and executable bits are keyed; their
+	// contents are not, and the unit's profile refuses them. It cannot refuse
+	// their size and times without failing a walk that looks at each file's
+	// kind, and neither is keyed: a suite declares this only when it looks at
+	// no more than names and kinds. Only a Script suite declares it (Check).
 	Unread []string
 	// Units are what one unit reads beyond Inputs and its derived graph, by
 	// unit name: the prompts, the vocabulary, the goldens, a tree a source

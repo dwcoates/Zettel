@@ -135,6 +135,11 @@ func fullManifest(repo string, set *confine.InputSet, facts Facts, env KeyEnv) (
 			return nil, err
 		}
 	}
+	for _, p := range set.Absent() {
+		if err := h.place(placedAbsent, p, hasher.absent); err != nil {
+			return nil, err
+		}
+	}
 	if err := h.addBindings(); err != nil {
 		return nil, err
 	}
@@ -388,6 +393,23 @@ func (h hasher) connect(p string, info fs.FileInfo) error {
 // after its slashes, and is code.
 var lineComment = regexp.MustCompile(`^\s*//(\s|$)`)
 
+// absent keys whether anything is at a path the unit may see is missing. What
+// appears there, though no unit may read it, changes what the unit sees, from a
+// missing file to a refused one: the key moves with it, before a pass is
+// reused and before one is recorded.
+func (h hasher) absent(p string) error {
+	there, err := lookFor(h.repo, p)
+	if err != nil {
+		return err
+	}
+	if there {
+		h.m[p+" (known to be absent)"] = "appeared"
+		return nil
+	}
+	h.m[p+" (known to be absent)"] = "absent"
+	return nil
+}
+
 // text hashes a file the suite reads as text (confine.InputSet.AddText): by its
 // bytes, generated or not, and naming no symbol, since it is data to the
 // suite and no code of its own.
@@ -516,6 +538,7 @@ func (h hasher) walk(p string) error {
 			return fmt.Errorf("reuse: stat %s: %w", rel, err)
 		}
 		if info.Mode().IsRegular() && slices.ContainsFunc(h.unread, func(suffix string) bool { return strings.HasSuffix(rel, suffix) }) {
+			h.m[rel] = fmt.Sprintf("unread %o", info.Mode().Perm()&0o111)
 			continue
 		}
 		if err := h.entry(rel, info); err != nil {

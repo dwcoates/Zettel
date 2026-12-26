@@ -14,7 +14,8 @@ import (
 // even the existence of a file outside its set, and these tools end at a
 // refusal where they pass over a missing file. So every such path below the
 // checkout's root is looked for here: a file that is there is an input, and
-// one that is not may be seen to be absent (InputSet.AddAbsent). Above the
+// one that is not may be seen to be absent, which the key holds
+// (InputSet.AddAbsent). An install is no input (scope.add). Above the
 // checkout's root nothing is keyed or refused, as no file outside it is.
 
 // scopeFiles are looked for in every directory above a code file:
@@ -72,7 +73,8 @@ func newScope(d Deps, graph *ImportGraph) (*scope, error) {
 //
 // AN INSTALL THAT IS NOT DECLARED IS NEVER READ. One a run makes is refused
 // whether or not it stands yet, so that which suite ran first decides nothing.
-// Any other is known to be absent while it is, and refused once it is there.
+// Any other is known to be absent while it is, and refused once it is there,
+// which moves the key: the unit no longer sees what its pass was given for.
 func (s *scope) add(set *confine.InputSet) error {
 	var code []string
 	for _, f := range set.Files() {

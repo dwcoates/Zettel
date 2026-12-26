@@ -166,6 +166,43 @@ func TestAScopeFileAddedAboveAFileMovesTheKeysOfWhatReadsIt(t *testing.T) {
 	}
 }
 
+// Nothing declares an install at the checkout's root, and git ignores it, so no
+// listing shows it.
+func TestAnUndeclaredInstallThatAppearsMovesTheKey(t *testing.T) {
+	// Arrange
+	f := newFixture(t)
+	s := webFixture(t, f)
+	f.d.Ignored = Ignored{"node_modules/"}
+	key := func(name string) string {
+		su, err := derive(f.d, s, webUnits(), true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		k, err := ComputeKeyCached(f.d.Repo, unitsByName(su)[name].Set, Facts{}, f.d.keyEnv(nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return k.Digest
+	}
+	for _, name := range []string{"test/a.test.ts", "typecheck", "knip"} {
+		t.Run(name, func(t *testing.T) {
+			before := key(name)
+
+			// Act
+			write(t, f.d.Repo, "node_modules/dep/index.js", "x")
+			after := key(name)
+
+			// Assert
+			if err := os.RemoveAll(filepath.Join(f.d.Repo, "node_modules")); err != nil {
+				t.Fatal(err)
+			}
+			if before == after {
+				t.Error("an install at the checkout's root left the key as it was")
+			}
+		})
+	}
+}
+
 func TestAFileASuiteDeclaresItLooksForIsAnInputOnceItIsThere(t *testing.T) {
 	// Arrange
 	f := newFixture(t)

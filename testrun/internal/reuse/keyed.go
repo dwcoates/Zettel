@@ -298,15 +298,6 @@ func (r *recorder) rekey(o outcomeRecord) (string, error) {
 	if after.digest() != o.key.Digest {
 		return "its inputs changed while it ran: " + nameEntries(after.compact().Changed(o.key.Manifest)), nil
 	}
-	for _, p := range o.set.Absent() {
-		there, err := lookFor(r.d.Repo, p)
-		if err != nil {
-			return "", fmt.Errorf("reuse: re-key %s after its run: %w", o.name, err)
-		}
-		if there {
-			return fmt.Sprintf("its inputs changed while it ran: %s, which its key says is absent, appeared", p), nil
-		}
-	}
 	if o.failed {
 		return "", nil
 	}

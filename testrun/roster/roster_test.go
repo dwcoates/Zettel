@@ -547,8 +547,9 @@ func TestTheWebkitSuiteDeclaresNothingItsPagesDraw(t *testing.T) {
 
 // A test imports the vocabulary's file it reads, or names it by a literal URL,
 // and its import graph holds that file. The whole directory, declared for every
-// file, reran them all for an edit to a file only Emacs reads.
-func TestNoTestFileIsKeyedOnTheWholeVocabulary(t *testing.T) {
+// file, reran them all for an edit to a file only Emacs reads. The scripts that
+// install the packages run before any unit starts.
+func TestNoTestFileIsKeyedOnTheWholeVocabularyOrTheInstallScripts(t *testing.T) {
 	for _, name := range []string{"webapp", "webapp-webkit", "shim"} {
 		t.Run(name, func(t *testing.T) {
 			// Act
@@ -559,8 +560,11 @@ func TestNoTestFileIsKeyedOnTheWholeVocabulary(t *testing.T) {
 				t.Fatalf("the roster has no %s suite", name)
 			}
 			for _, in := range s.Reuse.Inputs {
-				if strings.HasPrefix(in, "proto/vocab/") {
+				if strings.HasPrefix(in, "proto/vocab/") || strings.HasSuffix(in, "/") && strings.HasPrefix("proto/vocab/", in) {
 					t.Errorf("%s declares %s for every file; import the file in the test that reads it", name, in)
+				}
+				if in == "bin/" || slices.Contains([]string{"bin/ensure-deps.sh", "bin/lib-node-store.sh", "bin/lib-home.sh", "bin/background.sh"}, in) {
+					t.Errorf("%s declares %s for every file, and no unit of it runs that script", name, in)
 				}
 			}
 		})

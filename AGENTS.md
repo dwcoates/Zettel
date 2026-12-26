@@ -445,7 +445,8 @@ unit".
     looks for and passes over is the suite's `Reuse.Lookups`. Such a path is an
     input once a file is there, and until then is seen to be missing.
   - What a script suite's subtrees hold and it never reads is its
-    `Reuse.Unread`, by file suffix: refused, and keyed by name alone.
+    `Reuse.Unread`, by file suffix: refused, and keyed by name and executable
+    bit alone.
 - **A batched vitest file is held to its own inputs too.** The files of one
   batch share a profile, so the kernel cannot refuse a file a read that only
   another file of the batch declares. Every worker records what each file

@@ -47,13 +47,11 @@ type InputSet struct {
 	refused map[string]bool
 	// absent are paths the suite's tools look for that are not there. A unit
 	// may see so, there and beneath; everywhere else a path outside the set
-	// is refused whether or not it exists. No key names them, so whoever
-	// derives the set looks for each one and places it otherwise once it is
-	// there, and whoever records a pass looks again: one that appeared while
-	// the unit ran is an input that moved.
+	// is refused whether or not it exists. A key holds that nothing is there,
+	// so what appears moves it.
 	absent map[string]bool
 	// unread are file name suffixes whose files the suite's subtrees hold and
-	// no unit reads. Their names are keyed with the listings; their contents
+	// no unit reads. Their names and executable bits are keyed; their contents
 	// are not, and are refused.
 	unread map[string]bool
 }
