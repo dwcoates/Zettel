@@ -247,12 +247,19 @@ func (d *DB) acquireSlot(ctx context.Context, class WriteClass) error {
 // defers its rollback — the slot is held until the transaction has ended, or
 // the next writer would begin against a lock this one still holds and the gate
 // would guarantee nothing.
+//
+// THE TRANSACTION IS BEGUN ON context.WithoutCancel(ctx), as beginRead's is and
+// for its reason: database/sql rolls back a transaction whose context ended on
+// a goroutine of its own, and the caller's deferred Rollback then returns
+// without waiting for it, so the slot was handed on with the transaction still
+// open. The wait for the slot still ends with ctx, and the caller's statements
+// run on whatever context the caller gives them.
 func (d *DB) beginWrite(ctx context.Context, class WriteClass) (*sql.Tx, func(), error) {
 	release, err := d.acquireWrite(ctx, class)
 	if err != nil {
 		return nil, nil, err
 	}
-	tx, err := d.sql.BeginTx(ctx, nil)
+	tx, err := d.sql.BeginTx(context.WithoutCancel(ctx), nil)
 	if err != nil {
 		release()
 		return nil, nil, err

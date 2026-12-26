@@ -416,6 +416,14 @@ func (d *DB) writeTransaction(ctx context.Context, base logging.Fields, class Wr
 	defer release()
 	defer d.endTx(tx, base)
 	began := d.mono()
+	// A WRITE THAT HOLDS THE SLOT RUNS TO ITS END, whether or not its caller
+	// still waits. The shim gives one write a time limit and sends the batch
+	// again, so a write dropped with its caller would be started over each time,
+	// and one the disk needs longer for than the limit would never land. Run to
+	// its end, it is committed by the time the resend gets the slot, and the
+	// resend is answered by its number. A bulk batch stops between its
+	// transactions, where the next one asks for the slot on its caller's context.
+	ctx = context.WithoutCancel(ctx)
 
 	if named != nil {
 		answer, committed, err := d.answeredBefore(ctx, tx, base, named)
