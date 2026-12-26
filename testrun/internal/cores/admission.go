@@ -346,10 +346,31 @@ type Completion struct {
 // of any unit, while a unit waited.
 type CompletionGap struct {
 	Gap time.Duration
-	// Admitted names the unit admitted next: this run's unit id when Own,
-	// else another run's tag.
+	// Admitted names what was admitted next: another run's tag when By is
+	// ByAnotherRun, else this run's own id for it.
 	Admitted string
-	Own      bool
+	By       Admitter
+}
+
+// Admitter says whose an admission is, seen from the units a report is about.
+type Admitter int
+
+const (
+	// ByAnotherRun is a unit of another run on the host.
+	ByAnotherRun Admitter = iota
+	// ByReported is one of the units the report is about.
+	ByReported
+	// ByRestOfRun is this run's, and none of those units: a listing its
+	// planning holds cores for, or a unit of its other phase.
+	ByRestOfRun
+)
+
+// Admissions are every admission a report reads, by whose they are.
+type Admissions struct {
+	// Reported are the units' the report is about.
+	Reported []Admission
+	// RestOfRun are this run's others, and OtherRuns the host's others.
+	RestOfRun, OtherRuns []Admission
 }
 
 // Admission is one unit's ask for seats and its admission, as its run's Host
@@ -425,11 +446,11 @@ func DecisionsBetween(journal []JournalEntry, from, to time.Time) []JournalEntry
 	return out
 }
 
-// Summarize measures the run's own ADMITTED units against JOURNAL
-// (ReadJournal's, in time order), and the gap from each of its COMPLETED
-// units to the next admission of any unit, its own or OTHERS'. A unit
+// Summarize measures the REPORTED units of ADMITTED against JOURNAL
+// (ReadJournal's, in time order), and the gap from each of the run's COMPLETED
+// units to the next admission of anything, whoever's it is. A reported unit
 // admitted twice is a run that held one unit twice, a broken invariant.
-func Summarize(admitted, others []Admission, journal []JournalEntry, completed []Completion) AdmissionReport {
+func Summarize(admitted Admissions, journal []JournalEntry, completed []Completion) AdmissionReport {
 	var decided, ended []JournalEntry
 	for _, e := range journal {
 		switch e.Kind {
@@ -442,8 +463,8 @@ func Summarize(admitted, others []Admission, journal []JournalEntry, completed [
 			panic(fmt.Sprintf("cores: the admission journal holds an entry of kind %q", e.Kind))
 		}
 	}
-	rep := AdmissionReport{Units: make(map[string]UnitAdmission, len(admitted))}
-	for _, a := range admitted {
+	rep := AdmissionReport{Units: make(map[string]UnitAdmission, len(admitted.Reported))}
+	for _, a := range admitted.Reported {
 		if _, dup := rep.Units[a.Unit]; dup {
 			panic(fmt.Sprintf("cores: unit %s was admitted twice in one run", a.Unit))
 		}
@@ -466,27 +487,26 @@ func Summarize(admitted, others []Admission, journal []JournalEntry, completed [
 		}
 		rep.Units[a.Unit] = u
 	}
-	for _, w := range waits(admitted) {
+	for _, w := range waits(admitted.Reported) {
 		rep.IdleCapacity += belowTarget(decided, w[0], w[1])
 	}
-	rep.Gaps = completionGaps(admitted, others, completed)
+	rep.Gaps = completionGaps(admitted, completed)
 	return rep
 }
 
-// completionGaps answers, for each completion while some unit of OWN or
-// OTHERS waited (asked at or before it, admitted after it), the time to the
-// next admission of any unit at or after it.
-func completionGaps(own, others []Admission, completed []Completion) map[string]CompletionGap {
+// completionGaps answers, for each completion while anything of ADMITTED waited
+// (asked at or before it, admitted after it), the time to the next admission of
+// anything at or after it.
+func completionGaps(admitted Admissions, completed []Completion) map[string]CompletionGap {
 	type admission struct {
 		Admission
-		own bool
+		by Admitter
 	}
 	var all []admission
-	for _, a := range own {
-		all = append(all, admission{a, true})
-	}
-	for _, a := range others {
-		all = append(all, admission{a, false})
+	for by, group := range map[Admitter][]Admission{ByReported: admitted.Reported, ByRestOfRun: admitted.RestOfRun, ByAnotherRun: admitted.OtherRuns} {
+		for _, a := range group {
+			all = append(all, admission{a, by})
+		}
 	}
 	out := map[string]CompletionGap{}
 	for _, c := range completed {
@@ -502,7 +522,7 @@ func completionGaps(own, others []Admission, completed []Completion) map[string]
 				next = &all[i]
 			}
 		}
-		out[c.Unit] = CompletionGap{Gap: next.Admitted.Sub(c.End), Admitted: next.Unit, Own: next.own}
+		out[c.Unit] = CompletionGap{Gap: next.Admitted.Sub(c.End), Admitted: next.Unit, By: next.by}
 	}
 	return out
 }

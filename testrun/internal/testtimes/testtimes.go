@@ -99,11 +99,16 @@ const (
 // completion to the governor's next admission of any unit lands in, one
 // sample per run for each unit that completed while a unit waited
 // (Unit.CompletionGap), labeled as the unit series and with the admitted
-// unit's suite (admitted_suite; AnotherRun for another run's unit).
+// unit's suite (admitted_suite; AnotherRun for another run's unit, RestOfRun
+// for what else this run holds cores for).
 const CompletionToAdmissionSeriesName = "zettel_test_completion_to_admission_seconds"
 
 // AnotherRun is the admitted_suite of a unit another run on the host holds.
 const AnotherRun = "(another run)"
+
+// RestOfRun is the admitted_suite of what the reporting run admitted beside the
+// units it reports: a listing of its planning, or a unit of its other phase.
+const RestOfRun = "(the rest of this run)"
 
 // The gauges a unit's admission by the CPU governor lands in, one sample per
 // run each (Unit.Admission; cores.Summarize measures them).

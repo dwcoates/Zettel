@@ -2587,7 +2587,7 @@ func TestAPushCarriesEachUnitsAdmissionAndTheGovernorsDecisions(t *testing.T) {
 				Units: map[string]cores.UnitAdmission{"b": {Wait: 2 * time.Second, IdleGap: time.Second, HasIdleGap: true,
 					Holds: map[string]int{cores.HoldRamp: 1}, Held: map[string]time.Duration{cores.HoldRamp: 500 * time.Millisecond}}},
 				Gaps: map[string]cores.CompletionGap{
-					"a": {Gap: time.Second, Admitted: "b", Own: true},
+					"a": {Gap: time.Second, Admitted: "b", By: cores.ByReported},
 					"c": {Gap: 250 * time.Millisecond, Admitted: "99/theirs"},
 				},
 				IdleCapacity: 3 * time.Second,
@@ -2653,6 +2653,46 @@ func TestAPushFailsWhenTheAdmissionCannotBeMeasured(t *testing.T) {
 	}
 }
 
+func TestACompletionGapNamesWhatWasAdmittedNext(t *testing.T) {
+	cases := []struct {
+		name string
+		by   cores.Admitter
+		want string
+	}{
+		{name: "a unit the run reports, by its suite", by: cores.ByReported, want: "webapp"},
+		{name: "what else the run holds cores for", by: cores.ByRestOfRun, want: testtimes.RestOfRun},
+		{name: "another run's unit", by: cores.ByAnotherRun, want: testtimes.AnotherRun},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			rep := cores.AdmissionReport{Gaps: map[string]cores.CompletionGap{"a": {Gap: time.Second, Admitted: "b", By: tc.by}}}
+
+			// Act
+			got := completionGap(rep, "a", map[string]string{"b": "webapp"})
+
+			// Assert
+			if got == nil || *got != (testtimes.CompletionGap{Seconds: 1, AdmittedSuite: tc.want}) {
+				t.Fatalf("completionGap() = %+v, want 1s to %s", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestACompletionGapToNoKnownKindOfAdmissionPanics(t *testing.T) {
+	// Arrange
+	rep := cores.AdmissionReport{Gaps: map[string]cores.CompletionGap{"a": {Admitted: "b", By: cores.ByRestOfRun + 1}}}
+	defer func() {
+		// Assert
+		if r := recover(); r == nil || !strings.Contains(fmt.Sprint(r), "unit a's completion gap ends at an admission of no known kind") {
+			t.Fatalf("recovered %v; want the unknown kind named", r)
+		}
+	}()
+
+	// Act
+	completionGap(rep, "a", nil)
+}
+
 func TestAPushPanicsOnAnAdmittedUnitTheRunNeverReported(t *testing.T) {
 	// Arrange
 	at := time.Unix(100, 0)
@@ -2661,7 +2701,7 @@ func TestAPushPanicsOnAnAdmittedUnitTheRunNeverReported(t *testing.T) {
 		Metrics: testtimes.Target{Root: "/m", Trigger: "merge_queue"},
 		Roster:  fakeRoster,
 		Admission: func([]cores.Completion, time.Time, time.Time) (cores.AdmissionReport, error) {
-			return cores.AdmissionReport{Gaps: map[string]cores.CompletionGap{"a": {Admitted: "ghost", Own: true}}}, nil
+			return cores.AdmissionReport{Gaps: map[string]cores.CompletionGap{"a": {Admitted: "ghost", By: cores.ByReported}}}, nil
 		},
 		PushTimes: func(context.Context, testtimes.Target, testtimes.Report, time.Time) error { return nil },
 	}

@@ -882,19 +882,26 @@ func decisions(entries []cores.JournalEntry) []testtimes.Decision {
 }
 
 // completionGap is unit ID's completion gap in REP, the admitted unit's
-// suite read from SUITEOF; nil when nothing waited as it completed. A unit of
-// this run's admitted next that SUITEOF does not hold is a unit the run
-// admitted and never reported, a broken invariant.
+// suite read from SUITEOF; nil when nothing waited as it completed. A reported
+// unit admitted next that SUITEOF does not hold is a unit the run admitted and
+// never reported, a broken invariant.
 func completionGap(rep cores.AdmissionReport, id string, suiteOf map[string]string) *testtimes.CompletionGap {
 	g, ok := rep.Gaps[id]
 	if !ok {
 		return nil
 	}
-	suite := testtimes.AnotherRun
-	if g.Own {
+	var suite string
+	switch g.By {
+	case cores.ByAnotherRun:
+		suite = testtimes.AnotherRun
+	case cores.ByRestOfRun:
+		suite = testtimes.RestOfRun
+	case cores.ByReported:
 		if suite, ok = suiteOf[g.Admitted]; !ok {
 			panic(fmt.Sprintf("cli: unit %s was admitted after unit %s completed, and the run reported no result for it", g.Admitted, id))
 		}
+	default:
+		panic(fmt.Sprintf("cli: unit %s's completion gap ends at an admission of no known kind (%d)", id, g.By))
 	}
 	return &testtimes.CompletionGap{Seconds: g.Gap.Seconds(), AdmittedSuite: suite}
 }

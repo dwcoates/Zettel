@@ -364,26 +364,31 @@ func (h Host) holdSeats(id string, width int, cores float64, asked time.Time) (f
 
 // Admission measures the admissions of the COMPLETED units against the
 // governor's journal (admission.go): every other run's admissions come from
-// the journal, this run's from what this Host saw. A unit this Host never
+// the journal, this run's from what this Host saw. THE REST OF THIS RUN COUNTS
+// AS WELL, though the report is not about it: cores one of the units gave back
+// can go to a listing of the run's planning, or to its other phase. A unit this Host never
 // admitted (its hold failed, so it never started) has no admission, and is
 // not in the report.
 // The report's Decisions are the governor's over [FROM, TO].
 func (h Host) Admission(completed []Completion, from, to time.Time) (AdmissionReport, error) {
-	byUnit := map[string]Admission{}
-	for _, a := range h.admitted.all() {
-		byUnit[a.Unit] = a
-	}
-	picked := make([]Admission, 0, len(completed))
+	reported := map[string]bool{}
 	for _, c := range completed {
-		if a, ok := byUnit[c.Unit]; ok {
-			picked = append(picked, a)
+		reported[c.Unit] = true
+	}
+	var admitted Admissions
+	for _, a := range h.admitted.all() {
+		if reported[a.Unit] {
+			admitted.Reported = append(admitted.Reported, a)
+		} else {
+			admitted.RestOfRun = append(admitted.RestOfRun, a)
 		}
 	}
 	journal, err := ReadJournal(h.Pool.Dir)
 	if err != nil {
 		return AdmissionReport{}, err
 	}
-	rep := Summarize(picked, othersAdmitted(journal, UnitTag(h.Pid, "")), journal, completed)
+	admitted.OtherRuns = othersAdmitted(journal, UnitTag(h.Pid, ""))
+	rep := Summarize(admitted, journal, completed)
 	rep.Decisions = DecisionsBetween(journal, from, to)
 	return rep, nil
 }
