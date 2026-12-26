@@ -620,7 +620,11 @@ func TestAHeldMergeThatLetsGoLateIsTakenBack(t *testing.T) {
 			h.db.allQueuesErr = tc.readErr
 			h.db.mu.Unlock()
 
-			// Act
+			// Act: a run leaves the register before it says it let go
+			// (releaseInProcess).
+			h.o.mu.Lock()
+			delete(h.o.runsByWorkspace, theWorkspace)
+			h.o.mu.Unlock()
 			close(r.finished)
 			h.o.live.Wait()
 

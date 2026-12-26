@@ -250,7 +250,7 @@ func TestATakeBackWaitsForTheRunASuspensionTook(t *testing.T) {
 		ended, gone bool
 		record      logLike
 	}{
-		{name: "one that let go", ended: true, record: logLike{level: "debug", op: "daemon.merge.adopt", text: "let go before the take-back read its merge"}},
+		{name: "one that let go, whose bound is over as it is asked for", ended: true, record: logLike{level: "debug", op: "daemon.merge.adopt", text: "let go before the take-back read its merge"}},
 		{name: "one whose caller left", gone: true},
 		{name: "one that does not let go", record: logLike{level: "error", op: "daemon.merge.adopt", text: "its workspace's merges cannot be taken back beside it"}},
 	}
@@ -259,7 +259,7 @@ func TestATakeBackWaitsForTheRunASuspensionTook(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
 			h.o.drainBound, h.o.gitBound = time.Nanosecond, time.Nanosecond
-			if tt.ended || tt.gone {
+			if tt.gone {
 				h.o.drainBound, h.o.gitBound = time.Hour, time.Hour
 			}
 			r := liveRun(t, h, theWorkspace)

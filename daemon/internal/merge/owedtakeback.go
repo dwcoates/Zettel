@@ -236,13 +236,23 @@ func (o *orchestrator) awaitSuspendedRun(ctx context.Context, op string, ws ids.
 	}
 	why, _ := r.suspendedFor()
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "lease": string(r.lease.ID), "by": why.by}
+	letGo := func() error {
+		o.deps.Log.Global().Debug(op, "the run a suspension took let go before the take-back read its merge", fields)
+		return nil
+	}
+	// A RUN THAT HAS LET GO IS NEVER LATE: a take-back that comes once it has
+	// (takeBackOnceLetGo) waits for nothing.
+	select {
+	case <-r.finished:
+		return letGo()
+	default:
+	}
 	bound := o.letGoBound()
 	expired := clock.System{}.NewTimer(bound)
 	defer expired.Stop()
 	select {
 	case <-r.finished:
-		o.deps.Log.Global().Debug(op, "the run a suspension took let go before the take-back read its merge", fields)
-		return nil
+		return letGo()
 	case <-expired.C:
 		err := fmt.Errorf("merge: the merge of %s, taken by %s, did not let go within %s", ws, why.by, bound)
 		o.deps.Log.Global().Error(op, "a suspended merge has not let go; its workspace's merges cannot be taken back beside it, and the take-back is tried again", withField(fields, "error", err.Error()))
