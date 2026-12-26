@@ -14,9 +14,8 @@ with its own.
 | `perf-switching`, enabled and prompted 2026-12-26: the spare page, `SPARE-PAGE.md` | nothing |
 | `refused-prompt-keeps-retry`, opened again and prompted 2026-12-26: the retry edges left | nothing |
 | `store-live-fragments`, queued 2026-12-26 | nothing |
-| `state-database-compaction`, queued 2026-12-26 | nothing |
+| `state-database-compaction`, landed 2026-12-26 08:21, its deploy still to be checked | nothing |
 | `registry-follow-revision`, queued 2026-12-26 | `followed-link-serving-daemon` |
-| `view-locks-watched`, queued 2026-12-26 | `feed-restored-when-read`, `perf-daemon-views` |
 
 ## Free to start
 
@@ -29,6 +28,9 @@ Nothing. An agent may prompt three workspaces an hour that are not its own child
 | Write large frames compressed, and compress the old rows in the file rewrite. The reader has been on master since 2026-12-26 05:55, so a rollback can read them | `store-file-rewrite` and `store-live-fragments`: it changes the writer and the rewrite both |
 | Fewer index pages, and keep-alive offsets | the same two |
 | Hidden pages out of their window, by `perf-webapp-memory` | the spare page: both change how Emacs keeps its pages |
+
+`feed-restored-when-read` stays open and disabled: all of it is on master but the cap on a test run's
+stored output, which waits for the owner's answer in `OWNER-TODO.md`.
 
 `perf-webapp-memory` stays open for the hidden pages, and closes after them. `perf-switching`
 leads a team: landing the spare page finishes it, and it can be opened again.
