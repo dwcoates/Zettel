@@ -324,9 +324,8 @@ func (c *choice) changed(f *FaultResult) (kept, gone []int, all bool) {
 // together looks for f's proof by the kept tests, and says whether they and
 // those that would go fall by it where the kept ones prove nothing.
 //
-// Where all of them pass, again and again, and nothing under f ever failed or
-// stood still, each stall that hid a test was only the fault's slowness: every
-// test hidden passed alone too. Then none is suspected any longer.
+// Where all of them pass, again and again, each stall that hid a test may have
+// been only the fault's slowness (onlySlow). Then none is suspected any longer.
 func (c *choice) together(ctx context.Context, f *FaultResult) (wider bool, err error) {
 	kept, gone, every := c.changed(f)
 	proof, falls, err := c.jointly(ctx, c.p, f, kept, 2)
@@ -356,13 +355,41 @@ func (c *choice) together(ctx context.Context, f *FaultResult) (wider bool, err 
 		}
 		slow = slow && len(e.Left) == 0
 	}
-	// Asked last, of the repeats too.
-	if slow && c.m.onlySlows(f.ID) {
+	if !slow {
+		return false, nil
+	}
+	if slow, err = c.onlySlow(ctx, f, all); slow {
 		c.mu.Lock()
 		defer c.mu.Unlock()
 		delete(c.beside, f.ID)
 	}
-	return false, nil
+	return false, err
+}
+
+// onlySlow says f does nothing but slow a process: none under it alone ever
+// failed or stood still, and EACH GROUP IT LEFT AT WORK ENDS WELL, GIVEN TIME. That
+// all the tests together do says nothing of those: a test of the others may undo
+// what one of them never gets over. passed need not be asked again.
+func (c *choice) onlySlow(ctx context.Context, f *FaultResult, passed []int) (bool, error) {
+	groups, only := c.p.Journal.slowed(f.ID)
+	if !only {
+		return false, nil
+	}
+	passed = slices.Sorted(slices.Values(passed))
+	for _, g := range groups {
+		if slices.Equal(g, passed) {
+			continue
+		}
+		e, err := c.m.inOne(ctx, c.p, f.ID, g, togetherBound)
+		if err != nil {
+			return false, err
+		}
+		if e.fell() || len(e.Left) > 0 {
+			c.mayFail(f.ID, g)
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 // widen puts back as few of the tests that would go as catch f beside the kept
@@ -425,8 +452,9 @@ func (c *choice) keepSuspects(f *FaultResult) {
 // to show that, they prove nothing. It answers how often the process fell too,
 // all that is known where they prove nothing.
 //
-// Every time but the first the process has togetherBound, so a stall the first
-// time that is over by then was none.
+// Every time but the first the process has togetherBound, so a stall at work the
+// first time that is over by then was none. ONE THAT STOOD STILL WAS, and is a
+// fall though the next run passes.
 func (c *choice) jointly(ctx context.Context, p *Pack, f *FaultResult, tests []int, times int) (proof *Proof, falls int, err error) {
 	tests = slices.Sorted(slices.Values(tests))
 	// One test alone was asked already.
@@ -436,7 +464,7 @@ func (c *choice) jointly(ctx context.Context, p *Pack, f *FaultResult, tests []i
 	nothing := slices.IndexFunc(c.m.Faults, func(g redundancy.Fault) bool {
 		return !slices.ContainsFunc(tests, func(t int) bool { return p.Tests[t].Reached.Has(g.ID - 1) })
 	})
-	sure := nothing >= 0
+	sure, busy := nothing >= 0, false
 	var bound time.Duration
 	for n := range times {
 		e, err := c.m.inOne(ctx, p, f.ID, tests, bound)
@@ -444,14 +472,15 @@ func (c *choice) jointly(ctx context.Context, p *Pack, f *FaultResult, tests []i
 			return nil, falls, err
 		}
 		if !e.fell() {
-			if n == 1 && proof.Hang {
+			if n == 1 && busy {
 				falls = 0
 			}
 			return nil, falls, nil
 		}
 		falls++
 		if n == 0 {
-			proof, bound = &Proof{Test: several, Together: tests, Hang: !e.failed(), Leaves: e.leaves()}, togetherBound
+			busy, bound = e.busy, togetherBound
+			proof = &Proof{Test: several, Together: tests, Hang: !e.failed(), Leaves: e.leaves()}
 		}
 		if sure = sure && !e.Refused && !c.fallsAnyway(tests); !sure {
 			continue

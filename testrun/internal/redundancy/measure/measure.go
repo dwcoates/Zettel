@@ -49,10 +49,6 @@ type Measurer struct {
 	// Caught are the faults a kept test of a package already measured
 	// catches, by that package.
 	Caught map[int]string
-	// felled are the faults, by id, that did more to a process of their own than
-	// slow it (process), and felling guards it.
-	felling sync.Mutex
-	felled  map[int]bool
 }
 
 // Runner runs one package's tests under faults.
@@ -125,6 +121,9 @@ type Ending struct {
 	// fence refused it something.
 	Stalled, Refused bool
 	CPU              time.Duration
+	// busy says it stalled still at work (process), so may only have been slow.
+	// No record holds it.
+	busy bool
 }
 
 // failed says a test failed, or the process did and no timeout ended it.
@@ -147,11 +146,12 @@ func (e Ending) leaves() []string {
 // shorter than atLeast.
 //
 // EVERY PROCESS UNDER A FAULT STARTS HERE, so nothing one fault did goes unnoted
-// (onlySlows). ALL BUT A STALL THAT WORKED ON IS MORE THAN SLOWNESS: a failure,
-// an end before the tests', and a stall that used no more CPU than its tests
-// cost with nothing broken, which stood still as one waiting for ever does. In
-// sidebar the first used 20 to 250ms and the second 7 to 21s, its 667 tests
-// costing 6.4s (2026-12-24).
+// (Journal.note). ALL BUT A STALL AT WORK IS MORE THAN SLOWNESS: a failure, an end
+// before the tests', and a stall that stood still, as one waiting for ever does.
+// One at work used more CPU than its tests cost with nothing broken, and over a
+// quarter of the time it had, or starting the process would pass for work. In
+// sidebar, whose 667 tests cost 6.4s, those that stood still used 20 to 250ms and
+// those at work 7 to 21s (2026-12-24).
 func (m *Measurer) process(ctx context.Context, p *Pack, ids, tests []int, patience, atLeast time.Duration) (Ending, error) {
 	names := make([]string, len(tests))
 	var cost time.Duration
@@ -159,24 +159,16 @@ func (m *Measurer) process(ctx context.Context, p *Pack, ids, tests []int, patie
 		names[i] = p.Tests[t].Name
 		cost += p.Tests[t].Cost
 	}
-	e, err := m.runFaulted(ctx, p, ids, names, max(atLeast, patience*(3*cost+StartSlack)))
-	slowed := e.Stalled && e.CPU > cost
-	if err == nil && len(ids) == 1 && (e.failed() || !slowed && (e.Stalled || len(e.Left) > 0)) {
-		m.felling.Lock()
-		defer m.felling.Unlock()
-		if m.felled == nil {
-			m.felled = map[int]bool{}
-		}
-		m.felled[ids[0]] = true
+	timeout := max(atLeast, patience*(3*cost+StartSlack))
+	e, err := m.runFaulted(ctx, p, ids, names, timeout)
+	if err != nil {
+		return e, err
 	}
-	return e, err
-}
-
-// onlySlows says no process under fault id alone ever did more than take long.
-func (m *Measurer) onlySlows(id int) bool {
-	m.felling.Lock()
-	defer m.felling.Unlock()
-	return !m.felled[id]
+	e.busy = e.Stalled && !e.failed() && e.CPU > max(cost, timeout/4)
+	if len(ids) == 1 {
+		p.Journal.note(ids[0], tests, e)
+	}
+	return e, nil
 }
 
 // runFaulted runs the named tests with the faults active, or answers from the

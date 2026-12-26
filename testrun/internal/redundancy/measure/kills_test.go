@@ -69,7 +69,7 @@ type binary struct {
 	// of several tests, "" for none.
 	refused string
 	throng  int
-	// still says what drags uses no CPU.
+	// still says what drags uses no more CPU than starting a process does.
 	still bool
 	// spared is which of a test's runs under a fault ("1 TestA") it passes, the
 	// first being 1, and asked how many it had.
@@ -149,9 +149,9 @@ func (b *binary) Run(_ context.Context, faults []int, names []string, timeout ti
 		}
 		if d == drags {
 			if d = 0; timeout < togetherBound {
-				d = jams
-				if !b.still {
-					e.CPU = timeout
+				d, e.CPU = jams, timeout
+				if b.still {
+					e.CPU = 250 * time.Millisecond
 				}
 			}
 		}
@@ -252,8 +252,12 @@ func TestProcessNotesWhatIsNotSlowness(t *testing.T) {
 			_, err := m.process(context.Background(), p, tc.ids, []int{0, 1}, 1, 0)
 
 			// Assert
-			if err != nil || m.onlySlows(1) != tc.slows || !m.onlySlows(2) {
-				t.Fatalf("only slows %t (%v), want %t", m.onlySlows(1), err, tc.slows)
+			groups, only := p.Journal.slowed(1)
+			if _, other := p.Journal.slowed(2); err != nil || only != tc.slows || !other {
+				t.Fatalf("only slows %t (%v), want %t", only, err, tc.slows)
+			}
+			if worked := tc.do == drags && !tc.still; (len(groups) == 1) != worked {
+				t.Errorf("left at work %v, want one %t", groups, worked)
 			}
 		})
 	}

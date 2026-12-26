@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -60,6 +61,11 @@ type Journal struct {
 	// measurement may have sent it, so they are written with the next process
 	// that ends otherwise, and before it.
 	doubtful []byte
+	// more are the faults, by id, that did more to a process of their own than
+	// slow it, and slow the groups of tests one left at work past their time.
+	// Neither is written: a measurement that goes on asks for the same again.
+	more map[int]bool
+	slow map[int][][]int
 }
 
 // tracedTest is one candidate as its traces left it.
@@ -197,6 +203,35 @@ func (j *Journal) record(name string, e Ending) error {
 	}
 	line, j.doubtful = append(j.doubtful, line...), nil
 	return j.write(line)
+}
+
+// note keeps what a process of the tests under fault id alone says of it.
+func (j *Journal) note(id int, tests []int, e Ending) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	switch {
+	case e.busy:
+		tests = slices.Sorted(slices.Values(tests))
+		if !slices.ContainsFunc(j.slow[id], func(g []int) bool { return slices.Equal(g, tests) }) {
+			if j.slow == nil {
+				j.slow = map[int][][]int{}
+			}
+			j.slow[id] = append(j.slow[id], tests)
+		}
+	case e.fell() || len(e.Left) > 0:
+		if j.more == nil {
+			j.more = map[int]bool{}
+		}
+		j.more[id] = true
+	}
+}
+
+// slowed are the groups fault id left at work past their time, and only says no
+// process under it alone ever did anything else.
+func (j *Journal) slowed(id int) (groups [][]int, only bool) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return slices.Clone(j.slow[id]), !j.more[id]
 }
 
 // RecordTraces keeps p's traces.

@@ -758,7 +758,8 @@ alone, and never on the measurement alone: a reader decides each removal (see
     one kept test running alone, or twice by several in one process that passes
     with nothing they reach broken. One that is not brings back the tests that
     may catch it, unless the fault was only ever seen to slow a process, and
-    all of them together pass within ten minutes: then one stays.
+    all of them together, and each group it slowed, pass within ten minutes:
+    then one stays.
     A test that also fails under a fault it does not reach proves nothing and
     stays; one whose catches did not all repeat must repeat each it proves
     three times more. A hang of one test counts as a catch only past four

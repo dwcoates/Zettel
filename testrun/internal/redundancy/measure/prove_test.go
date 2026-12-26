@@ -598,6 +598,79 @@ func TestASlowFaultKeepsItsSuspectsInDoubt(t *testing.T) {
 	}
 }
 
+// A GROUP LEFT AT WORK that never ends is no slow one, though beside the rest it
+// passes.
+func TestASlowGroupMustEnd(t *testing.T) {
+	for name, tc := range map[string]struct {
+		does  behavior // of D, beside C
+		more  bool
+		cut   int
+		slow  bool
+		asked int
+		err   string
+	}{
+		"it ends":                    {drags, false, 0, true, 1, ""},
+		"it never does":              {jams, false, 0, false, 1, ""},
+		"it ends too soon":           {strays, false, 0, false, 1, ""},
+		"the fault did more already": {drags, true, 0, false, 0, ""},
+		"it cannot run":              {drags, false, 1, false, 1, "cut"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			// Arrange
+			b := &binary{does: map[string]map[string]behavior{"1": {"TestC": tc.does}}}
+			m, p, x := bench(t, b, 1, time.Millisecond, "TestA", "TestB", "TestC", "TestD")
+			for range 2 {
+				p.Journal.note(1, []int{3, 2}, Ending{Stalled: true, busy: true})
+			}
+			p.Journal.note(1, []int{0, 1, 2, 3}, Ending{Stalled: true, busy: true})
+			if tc.more {
+				p.Journal.note(1, []int{0}, Ending{Exit: 1})
+			}
+			c := newChoice(m, p, x, []bool{true, true, false, false})
+			if tc.cut > 0 {
+				b.cut, b.runs = 1, []string{"an earlier one"}
+			}
+
+			// Act
+			slow, err := c.onlySlow(context.Background(), &x.Faults[0], []int{3, 2, 1, 0})
+
+			// Assert
+			if tc.err != "" {
+				if err == nil || err.Error() != tc.err {
+					t.Fatalf("ended with %v, want %s", err, tc.err)
+				}
+				return
+			}
+			if err != nil || slow != tc.slow || len(b.runs) != tc.asked {
+				t.Fatalf("only slow %t (%v) after %q", slow, err, b.runs)
+			}
+			if fell := !tc.slow && !tc.more; c.beside[1][2] != fell || c.beside[1][3] != fell {
+				t.Errorf("suspects %v", c.beside)
+			}
+		})
+	}
+}
+
+// A STALL THAT STOOD STILL ONCE is a fall though the next run passes, and one at
+// work is not.
+func TestAStallThatStoodStillIsAFall(t *testing.T) {
+	for still, want := range map[bool]int{true: 1, false: 0} {
+		// Arrange
+		b := &binary{does: map[string]map[string]behavior{"1": {"TestA": drags}}, still: still}
+		m, p, x := bench(t, b, 2, time.Millisecond, "TestA", "TestB")
+		blind(p, 2)
+		c := newChoice(m, p, x, []bool{true, true})
+
+		// Act
+		proof, falls, err := c.jointly(context.Background(), p, &x.Faults[0], []int{0, 1}, 2)
+
+		// Assert
+		if proof != nil || falls != want || err != nil {
+			t.Errorf("still %t: proved by %+v, %d falls (%v), want %d", still, proof, falls, err, want)
+		}
+	}
+}
+
 func TestTestsThatCannotRunTogetherEndTheMeasurement(t *testing.T) {
 	proof := func(c *choice, p *Pack, f *FaultResult) error {
 		_, _, err := c.jointly(context.Background(), p, f, []int{0, 1}, 2)

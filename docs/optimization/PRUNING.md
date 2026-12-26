@@ -134,7 +134,7 @@ a fault changes run together in one process:
 1. That process must fail or never end twice, never refused anything by the fence.
    The second time it has ten minutes, go test's own default timeout, and one that
    ends well in that time was only slow. THE TEN MINUTES ARE A CHOICE: the merge gate
-   may end a package sooner, for using over five times the CPU it always did. A
+   may end a package sooner, for example for over five times the CPU it always used. A
    fault that shows only so is not counted as caught, and is listed (point 6).
 2. After each of the two, the same tests must pass together under a fault none of
    them reaches. Tests that fail beside each other whatever is broken would seem to
@@ -148,12 +148,15 @@ a fault changes run together in one process:
    those that would go among them. If those catch it twice, up to four of the ones
    that would go come back, as few as make the kept tests catch it, and the proof is
    made with them. If four are not enough, every one stays. Catching it once and not
-   again in four more runs is chance.
-5. Where all of them pass, three times over with ten minutes each, the timeouts were
-   its slowness, and no test stays for having shared a process one ended, but the
-   one test it found running. That holds only if no process of any tests under the
-   fault alone ever failed, ended early, or stood still (used no more CPU than its
-   tests cost with nothing broken), and no test was left out by point 3.
+   again in four more runs is chance. A timeout at work in the first run, and an end
+   in the second, is no catch (point 1), but a timeout that stood still is.
+5. Where all of them pass, three times over with ten minutes each, the timeouts may
+   have been its slowness. Then each group of tests that ran into one runs again with
+   ten minutes. If all end well, no test stays for having shared such a process, but
+   the one test a timeout found running. That holds only if no process of any tests
+   under the fault alone ever failed, ended early, or stood still, and no test was
+   left out by point 3. A process stood still if it used no more CPU than its tests
+   cost with nothing broken, or no more than a quarter of the time it had.
 6. Otherwise a test that caught it once stays, and each that shared a process some
    test failed when the fault was asked about again, but for one that failed only by
    point 4's chance. In both cases the fault is listed as never caught again.
@@ -171,7 +174,7 @@ that holds exactly the rows that will stay. If they do not, each keeps every row
 they then turn out to fail with nothing broken, the whole tests are asked again, and
 where they prove nothing either, the proof is void. The fault is then listed as never
 caught again, and the proof's tests stay whole, as does every test the fault changes
-if all of them together still fail or never end.
+if all of them together still fail or never end, or were known to do so at times.
 
 A test that a fault never let run stays whatever the others catch together, because
 nothing is known of it. A fault only several tests catch is still asked of the
