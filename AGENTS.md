@@ -4887,16 +4887,21 @@ never set it.
   one `go test` per realtest, with the world each one's precondition demands
   established between them (`e2e/REALTEST-SPEC.md`, "The entry point").
   - `ZETTEL_REALTEST_TAKEOVER=1` covers every editor quit in the run;
-    stopping the daemon for realtest 3 needs `ZETTEL_REALTEST_STOP_DAEMON=1`
-    on top of it, and without that consent realtest 3 is skipped.
+    stopping an unguarded daemon needs `ZETTEL_REALTEST_STOP_DAEMON=1` on top
+    of it, and without that consent the run declines.
+  - Realtest 9 types only into the workspace
+    `ZETTEL_REALTEST_PROMPT_WORKSPACE` names.
   - Exit 78 means some realtests never ran; 0 means everything asked for ran
     and passed. Never read a skip as a pass.
   - A new realtest needs a row in the script's world table, and
     `bin/test-realtest.sh` fails until it has one.
-- `docs/REALTEST-PLAN.md` sections 1 and 2 (startup, workspaces; tests 1
-  through 8) are run and remediated by the lead autonomously.
-  - Sections 3 onward are owner-rules-first: run, surface, owner rules,
+- Realtests 1 and 4 are run and remediated by the lead autonomously.
+  - Realtest 9 onward is owner-rules-first: run, surface, owner rules,
     remediate, owner confirms.
+- Every log record, elisp function and key a realtest relies on is declared in
+  `e2e/realtest/relies.json`, the one place the acts read them from.
+  - The gate fails when a declaration is gone from the code
+    (`daemon/reposcans/agreements`); change the list and the act together.
 - The lead asks the owner nothing unless truly blocked.
   - Every judgement call is recorded in `docs/REALTEST-JUDGEMENT-CALLS.md`.
 - Model policy for dispatched fixes:
@@ -4921,14 +4926,13 @@ never set it.
 
 A realtest's harvest reads only its own run window. That is not the whole
 truth: warnings and errors also land between runs (deploy restarts, boot
-catch-up, the owner's own use, leftovers a run failed to clean), and the
+catch-up, the owner's own use), and the
 owner sees them in the live Emacs. Every WARN/ERROR/non-record in ANY
 Zettel log source, and every `*Warnings*` entry the module raises, is a
 finding the moment it exists, whether or not a test was running. Before a
 sweep, the gap since the previous sweep is scanned and its findings recorded
 in the run's manifest; a run leaves the owner's state exactly as it found
-it, and a leftover it cannot clean fails the run by name. Never allowlist,
-never dismiss, never let a popup stand unexplained.
+it. Never allowlist, never dismiss, never let a popup stand unexplained.
 
 ## Zero warnings, zero errors, in every system's logs — standing order
 

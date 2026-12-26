@@ -10,7 +10,7 @@ import (
 
 // THE SWEEP'S ORDERLY DAEMON STOP, driven from bin/realtest.sh.
 //
-// It is a `go test` for the same reason the leftover check is one: everything
+// It is a `go test` for the same reason the gap scan is one: everything
 // it needs — the generated Connect client, the daemon's published address — is
 // already on this module's path, and a hand-rolled Connect frame in bash would
 // be a second implementation of the wire contract.

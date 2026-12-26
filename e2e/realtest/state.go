@@ -1,5 +1,3 @@
-//go:build realtest
-
 package realtest
 
 import (
@@ -35,7 +33,7 @@ import (
 // when that creation cannot happen the read does not degrade, it FAILS with
 // `unable to open database file (14)` — the exact error that killed seven of
 // eight realtests in under a hundredth of a second once the new sweep began
-// stopping the daemon for realtest 3 and cold-starting the editor between
+// stopping the daemon and cold-starting the editor between
 // tests. A read whose success depends on being allowed to write next to the
 // owner's database is not a read-only read.
 //
@@ -48,8 +46,7 @@ import (
 // WAL database with no `-shm`, and it is one flag rather than a directory of
 // copied bytes. It is rejected because it is sound only when NOTHING can be
 // writing, and this harness cannot promise that: the daemon is up and serving
-// during realtests 2 and 4, and realtests 4 through 8 assert on registry rows
-// they themselves just caused the daemon to write. `immutable=1` tells SQLite
+// while a realtest reads. `immutable=1` tells SQLite
 // the file cannot change, so SQLite skips locking AND IGNORES THE `-wal`
 // ENTIRELY — it would read the main database file alone and silently report
 // the state as of the last checkpoint, which is precisely the stale truth a

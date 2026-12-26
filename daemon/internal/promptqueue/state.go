@@ -42,6 +42,7 @@ type State interface {
 	SpendGatePasses(ctx context.Context, turns []ids.TurnID) error
 	PutTurn(ctx context.Context, t promptstate.Turn) error
 	CloseTurn(ctx context.Context, turn ids.TurnID, at time.Time, how promptstate.TurnClose) error
+	TakeBackTurn(ctx context.Context, id ids.WorkspaceID, turn ids.TurnID) error
 	OpenTurns(ctx context.Context, id ids.WorkspaceID) ([]promptstate.Turn, error)
 	ClaimDisplacedTurn(ctx context.Context, turn ids.TurnID, resubmittedAs ids.TurnID, at time.Time) (promptstate.DisplacedClaim, error)
 	OweResumption(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID, at time.Time) error

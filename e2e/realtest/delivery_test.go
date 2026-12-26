@@ -1,5 +1,3 @@
-//go:build realtest
-
 package realtest
 
 import (
@@ -12,15 +10,12 @@ import (
 // The verdict is the whole point of this file, so each of its answers gets its
 // own case: a driver that reads "arrived" off a reading that says nothing is
 // how a harness hole got filed against the editor three times in one sweep.
+var switchRight = reliedChords("switch-right")[0]
+
 func TestJudgeDelivery(t *testing.T) {
 	// An ordinary key: Emacs is obliged to leave a mark for it, so silence is
-	// an absence. The mark-free cases name their own chord.
+	// an absence.
 	ordinary := Chord{Emacs: "n"}
-	quit := Chord{
-		Emacs:       "C-g",
-		MarkFree:    true,
-		MarkFreeWhy: "the quit character is intercepted before `record_char`",
-	}
 
 	tests := []struct {
 		name        string
@@ -85,25 +80,6 @@ func TestJudgeDelivery(t *testing.T) {
 			after:       InputMark{ProbeFailure: "timed out"},
 			wantVerdict: DeliveryUndetermined,
 			wantReason:  "would not answer after",
-		},
-		{
-			// The 2026-09-13 sweep's whole finding: a working `C-g` leaves
-			// neither mark, and reading that as a drop filed six harness
-			// failures and six product findings for six healthy presses.
-			name:        "neither mark on a mark-free chord blames nobody",
-			chord:       quit,
-			before:      InputMark{Keys: "SPC <tab> n"},
-			after:       InputMark{Keys: "SPC <tab> n"},
-			wantVerdict: DeliveryUndetermined,
-			wantReason:  "NOT obliged to leave either mark",
-		},
-		{
-			name:        "a mark-free chord that does leave a mark still arrived",
-			chord:       quit,
-			before:      InputMark{Keys: "SPC <tab> n"},
-			after:       InputMark{Keys: "SPC <tab> n", QuitArmed: true},
-			wantVerdict: DeliveryArrived,
-			wantReason:  "quit-flag",
 		},
 	}
 
@@ -314,8 +290,8 @@ func TestSwitchingChordsAreNotRepeatable(t *testing.T) {
 		name  string
 		chord Chord
 	}{
-		{name: "s-} selects the next workspace", chord: SwitchRight},
-		{name: "M-2 selects the second workspace", chord: SwitchToSecond},
+		{name: "s-} selects the next workspace", chord: switchRight},
+		{name: "s-{ selects the previous workspace", chord: reliedChords("switch-left")[0]},
 	}
 
 	for _, test := range tests {
@@ -407,7 +383,7 @@ func TestInputMarkFormReadsBothMarks(t *testing.T) {
 func TestPressWithoutABuiltHelper(t *testing.T) {
 	driver := &KeyDriver{Pid: 1}
 
-	_, err := driver.PressWithReceipt(context.Background(), SwitchRight)
+	_, err := driver.PressWithReceipt(context.Background(), switchRight)
 
 	if err == nil {
 		t.Fatal("pressing through an unbuilt key driver answered no error")
@@ -423,7 +399,7 @@ func TestPressWithoutABuiltHelper(t *testing.T) {
 func TestPressWithoutAClientIsUndetermined(t *testing.T) {
 	driver := &KeyDriver{Pid: 1, helper: "/usr/bin/true"}
 
-	receipt, err := driver.PressWithReceipt(context.Background(), SwitchRight)
+	receipt, err := driver.PressWithReceipt(context.Background(), switchRight)
 
 	if err != nil {
 		t.Fatalf("a blind press through a helper that exits 0 answered %v", err)
@@ -441,12 +417,12 @@ func TestPressWithoutAClientIsUndetermined(t *testing.T) {
 func TestPressSurfacesAHelperRefusal(t *testing.T) {
 	driver := &KeyDriver{Pid: 1, helper: "/usr/bin/false"}
 
-	_, err := driver.PressWithReceipt(context.Background(), SwitchRight)
+	_, err := driver.PressWithReceipt(context.Background(), switchRight)
 
 	if err == nil {
 		t.Fatal("a helper that exited non-zero answered no error")
 	}
-	if !strings.Contains(err.Error(), SwitchRight.Emacs) {
+	if !strings.Contains(err.Error(), switchRight.Emacs) {
 		t.Errorf("error = %v, want it to name the chord that was refused", err)
 	}
 }
@@ -461,275 +437,12 @@ func TestConfirmIsBoundedByAClosedContext(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		driver.confirm(ctx, Chord{Emacs: "n"}, InputMark{Keys: "a b c"}, nil)
+		driver.confirm(ctx, Chord{Emacs: "n"}, InputMark{Keys: "a b c"})
 	}()
 
 	select {
 	case <-done:
 	case <-time.After(keyDeliveryConfirmCeiling + 5*time.Second):
 		t.Fatal("the confirmation did not return on a cancelled context")
-	}
-}
-
-// A mark-free chord waits on its EFFECT, and the effect is the account it
-// answers with: no mark could have said this, and the press must not need one.
-func TestConfirmSettlesAMarkFreeChordOnItsEffect(t *testing.T) {
-	// Arrange
-	driver := &KeyDriver{Pid: 1, Client: &Client{Socket: "/nonexistent/socket", Scratch: t.TempDir()}}
-	quit := Chord{Emacs: "C-g", MarkFree: true, MarkFreeWhy: "the quit character leaves no mark"}
-	effect := &DeliveryEffect{
-		What:     "the standing minibuffer closed",
-		Observed: func(context.Context) (bool, error) { return true, nil },
-	}
-
-	// Act
-	verdict, reason, _, observed := driver.confirm(context.Background(), quit, InputMark{Keys: "a b c"}, effect)
-
-	// Assert
-	if verdict != DeliveryArrived || !observed {
-		t.Errorf("verdict = %d observed = %v, want an arrival settled by the effect: %s", verdict, observed, reason)
-	}
-}
-
-// And an effect that never happens must not be reported as a drop: the marks
-// cannot speak for this chord either way.
-func TestConfirmLeavesAMarkFreeChordUndeterminedWhenItsEffectDoesNotHappen(t *testing.T) {
-	// Arrange
-	driver := &KeyDriver{Pid: 1, Client: &Client{Socket: "/nonexistent/socket", Scratch: t.TempDir()}}
-	quit := Chord{Emacs: "C-g", MarkFree: true, MarkFreeWhy: "the quit character leaves no mark"}
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	effect := &DeliveryEffect{
-		What:     "the standing minibuffer closed",
-		Observed: func(context.Context) (bool, error) { return false, nil },
-	}
-
-	// Act
-	verdict, _, _, observed := driver.confirm(ctx, quit, InputMark{Keys: "a b c"}, effect)
-
-	// Assert
-	if verdict == DeliveryAbsent || observed {
-		t.Errorf("verdict = %d observed = %v, want the press blamed on nobody", verdict, observed)
-	}
-}
-
-// AN ORDINARY KEY IS PROBED IMMEDIATELY. It is queued while Emacs executes
-// lisp and read when Emacs next looks, so nothing is bought by waiting and the
-// owner's focus is held for the whole of the confirmation.
-func TestAnOrdinaryChordIsProbedWithoutAQuietWindow(t *testing.T) {
-	// Arrange
-	ordinary := Chord{Emacs: "s-}", Keycode: 30}
-
-	// Act
-	delay := confirmFirstProbeDelay(ordinary)
-
-	// Assert
-	if delay != 0 {
-		t.Errorf("confirmFirstProbeDelay = %s for an ordinary chord, want no wait at all", delay)
-	}
-}
-
-// AN INTERRUPTING CHORD IS NOT. A `quit_char` that lands while Emacs is running
-// this harness's own probe is handed to `handle_interrupt` and never read as a
-// key, so the editor is left alone until it has had its chance at the key.
-func TestAnInterruptingChordGetsAQuietWindowBeforeTheFirstProbe(t *testing.T) {
-	// Arrange
-	quit := Chord{Emacs: "C-g", Keycode: 5, Interrupting: true}
-
-	// Act
-	delay := confirmFirstProbeDelay(quit)
-
-	// Assert
-	if delay != keyDeliveryQuietWindow {
-		t.Errorf("confirmFirstProbeDelay = %s for the quit character, want the quiet window %s",
-			delay, keyDeliveryQuietWindow)
-	}
-}
-
-// And it is re-read slowly afterwards, for the same reason: every probe is a
-// spell in which the editor is executing our lisp rather than reading its input.
-func TestAnInterruptingChordIsRereadMoreSlowlyThanAnOrdinaryOne(t *testing.T) {
-	// Arrange
-	quit := Chord{Emacs: "C-g", Keycode: 5, Interrupting: true}
-	ordinary := Chord{Emacs: "s-}", Keycode: 30}
-
-	// Act
-	quiet, tight := confirmPollInterval(quit), confirmPollInterval(ordinary)
-
-	// Assert
-	if quiet <= tight {
-		t.Errorf("the quit character is re-read every %s and an ordinary key every %s; the quit character "+
-			"must be the slower of the two or the editor is never idle long enough to read it", quiet, tight)
-	}
-}
-
-// The quiet window is spent INSIDE the confirmation, which is spent inside the
-// helper's hold. A window that outlived either would spend the whole press
-// waiting and report every quit character as undelivered.
-func TestTheQuietWindowFitsInsideTheConfirmation(t *testing.T) {
-	// Arrange & Act & Assert
-	if keyDeliveryQuietWindow >= keyDeliveryConfirmCeiling {
-		t.Errorf("the quiet window is %s and the confirm ceiling is %s, so the first probe would never be "+
-			"taken", keyDeliveryQuietWindow, keyDeliveryConfirmCeiling)
-	}
-}
-
-// AN EFFECT PROBE THAT WOULD NOT ANSWER MUST NOT LEAVE A PRESS BLAMED. Two
-// accounts, one silent and one failed, name nobody.
-func TestAnAbsenceIsDowngradedWhenTheEffectProbeFailed(t *testing.T) {
-	// Arrange
-	quit := Chord{Emacs: "C-g", Keycode: 5, Interrupting: true}
-	before := InputMark{Keys: "SPC j m p"}
-	after := InputMark{Keys: "SPC j m p"}
-
-	// Act
-	verdict, reason := judgeWithEffectProbe(quit, before, after, "the editor would not answer")
-
-	// Assert
-	if verdict != DeliveryUndetermined {
-		t.Errorf("verdict = %d (%s), want the press blamed on nobody when neither account answered",
-			verdict, reason)
-	}
-}
-
-// An effect probe that DID answer leaves the marks' absence standing: that is a
-// real harness failure and must keep being reported as one.
-func TestAnAbsenceStandsWhenTheEffectProbeAnswered(t *testing.T) {
-	// Arrange
-	quit := Chord{Emacs: "C-g", Keycode: 5, Interrupting: true}
-	before := InputMark{Keys: "SPC j m p"}
-	after := InputMark{Keys: "SPC j m p"}
-
-	// Act
-	verdict, reason := judgeWithEffectProbe(quit, before, after, "")
-
-	// Assert
-	if verdict != DeliveryAbsent {
-		t.Errorf("verdict = %d (%s), want the absence still named as a harness failure", verdict, reason)
-	}
-}
-
-// A failed effect probe never turns an ARRIVAL into a doubt: the marks already
-// settled that one.
-func TestAnArrivalIsNotDowngradedByAFailedEffectProbe(t *testing.T) {
-	// Arrange
-	quit := Chord{Emacs: "C-g", Keycode: 5, Interrupting: true}
-	before := InputMark{Keys: "SPC j m p"}
-	after := InputMark{Keys: "SPC j m p C-g"}
-
-	// Act
-	verdict, reason := judgeWithEffectProbe(quit, before, after, "the editor would not answer")
-
-	// Assert
-	if verdict != DeliveryArrived {
-		t.Errorf("verdict = %d (%s), want the arrival the ring already recorded", verdict, reason)
-	}
-}
-
-// THE WINDOW IS REALLY LEFT QUIET. The delay is a constant nobody reads unless
-// `confirm` honours it, so this presses an interrupting chord's confirmation
-// and asserts nothing asked the editor anything before the window was up.
-func TestConfirmAsksTheEditorNothingDuringTheQuietWindow(t *testing.T) {
-	// Arrange
-	driver := &KeyDriver{Pid: 1, Client: &Client{Socket: "/nonexistent/socket", Scratch: t.TempDir()}}
-	quit := Chord{Emacs: "C-g", Keycode: 5, Interrupting: true}
-	started := time.Now()
-	var firstAsk time.Duration
-	effect := &DeliveryEffect{
-		What: "the standing minibuffer closed",
-		Observed: func(context.Context) (bool, error) {
-			if firstAsk == 0 {
-				firstAsk = time.Since(started)
-			}
-			return true, nil
-		},
-	}
-
-	// Act
-	verdict, reason, _, observed := driver.confirm(context.Background(), quit, InputMark{Keys: "a b c"}, effect)
-
-	// Assert
-	if firstAsk < keyDeliveryQuietWindow {
-		t.Errorf("the editor was asked %s after the post, inside the %s quiet window the quit character needs "+
-			"to be read as a key rather than taken as an interrupt (verdict %d: %s, observed %v)",
-			firstAsk, keyDeliveryQuietWindow, verdict, reason, observed)
-	}
-}
-
-// THE DIAGNOSTIC CAPTURE IS TAKEN AFTER THE QUIET WINDOW AND BEFORE THE FIRST
-// PROBE. Taken earlier it would turn the key in flight into an interrupt; taken
-// later it would describe an editor this harness has already been running lisp
-// in, which is the state that is under suspicion in the first place.
-func TestTheAfterQuietWindowCaptureRunsBeforeTheFirstProbe(t *testing.T) {
-	// Arrange
-	driver := &KeyDriver{Pid: 1, Client: &Client{Socket: "/nonexistent/socket", Scratch: t.TempDir()}}
-	quit := Chord{Emacs: "C-g", Keycode: 5, Interrupting: true}
-	order := make([]string, 0, 4)
-	effect := &DeliveryEffect{
-		What: "the standing minibuffer closed",
-		Observed: func(context.Context) (bool, error) {
-			order = append(order, "probe")
-			return false, nil
-		},
-		AfterQuietWindow: func(context.Context) {
-			order = append(order, "capture")
-		},
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), keyDeliveryQuietWindow+200*time.Millisecond)
-	defer cancel()
-
-	// Act
-	driver.confirm(ctx, quit, InputMark{Keys: "SPC"}, effect)
-
-	// Assert
-	if len(order) == 0 || order[0] != "capture" {
-		t.Errorf("the confirmation did %v, want the capture first and every probe after it", order)
-	}
-}
-
-// AND IT IS TAKEN ONCE. Eighteen fields per poll would be this harness running
-// lisp in the editor for most of the window the key has to be read in — which
-// is the very defect the quiet window exists for.
-func TestTheAfterQuietWindowCaptureIsTakenOnce(t *testing.T) {
-	// Arrange
-	driver := &KeyDriver{Pid: 1, Client: &Client{Socket: "/nonexistent/socket", Scratch: t.TempDir()}}
-	quit := Chord{Emacs: "C-g", Keycode: 5, Interrupting: true}
-	captures := 0
-	effect := &DeliveryEffect{
-		What:             "the standing minibuffer closed",
-		Observed:         func(context.Context) (bool, error) { return false, nil },
-		AfterQuietWindow: func(context.Context) { captures++ },
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), keyDeliveryConfirmCeiling+time.Second)
-	defer cancel()
-
-	// Act
-	driver.confirm(ctx, quit, InputMark{Keys: "SPC"}, effect)
-
-	// Assert
-	if captures != 1 {
-		t.Errorf("the capture was taken %d time(s), want exactly one", captures)
-	}
-}
-
-// THE CAPTURE DECIDES NOTHING. It is a diagnostic seam, and a verdict that
-// moved because of it would make the evidence part of the judgement.
-func TestTheAfterQuietWindowCaptureDoesNotChangeTheVerdict(t *testing.T) {
-	// Arrange
-	driver := &KeyDriver{Pid: 1, Client: &Client{Socket: "/nonexistent/socket", Scratch: t.TempDir()}}
-	quit := Chord{Emacs: "C-g", Keycode: 5, Interrupting: true}
-	observed := func(context.Context) (bool, error) { return false, nil }
-	ctx, cancel := context.WithTimeout(context.Background(), keyDeliveryConfirmCeiling+time.Second)
-	defer cancel()
-
-	// Act
-	without, _, _, _ := driver.confirm(ctx, quit, InputMark{Keys: "SPC"},
-		&DeliveryEffect{What: "the prompt closed", Observed: observed})
-	with, _, _, _ := driver.confirm(ctx, quit, InputMark{Keys: "SPC"},
-		&DeliveryEffect{What: "the prompt closed", Observed: observed, AfterQuietWindow: func(context.Context) {}})
-
-	// Assert
-	if without != with {
-		t.Errorf("the verdict was %d without the capture and %d with it", without, with)
 	}
 }

@@ -1,5 +1,3 @@
-//go:build realtest
-
 package realtest
 
 import (
@@ -144,6 +142,7 @@ type record struct {
 	Verbosity       string          `json:"verbosity"`
 	Operation       string          `json:"operation"`
 	Message         string          `json:"message"`
+	Template        string          `json:"template"`
 	WorkspaceID     string          `json:"workspace_id"`
 	WorkspaceDir    string          `json:"workspace_dir"`
 	PseudoWorkspace string          `json:"pseudo_workspace"`

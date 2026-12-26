@@ -24,22 +24,19 @@
 # docs/REALTEST-PLAN.md is the CONTRACT — which realtests
 # exist, what each measures, and the remediation loop they feed. e2e/REALTEST-SPEC.md
 # documents these mechanics. This script is the only supported entry point,
-# because the four refusals below are not optional.
+# because the three refusals below are not optional.
 #
 #   bin/realtest.sh                              every realtest
 #   bin/realtest.sh -run TestRealtestStartTheEditor    one, by name
-#   bin/realtest.sh 2 3 4                        a sweep, by number, in that order
-#   bin/realtest.sh --clean-leftovers            remove the workspace registry
-#                                                rows an earlier sweep left
-#                                                behind, and run nothing
+#   bin/realtest.sh 1 4 9                        a sweep, by number, in that order
 #
-#   exit 0   every realtest that was asked for ran and passed, the run left no
-#            registry row behind, and nothing was written between the sweeps
+#   exit 0   every realtest that was asked for ran and passed, and nothing was
+#            written between the sweeps
 #   exit 77  DECLINED, and the message says why; NOTHING ran
 #   exit 78  INCOMPLETE: what ran passed, but at least one realtest was SKIPPED
 #            because the world its precondition demands could not be established
-#   other    a realtest failed, or the sweep left a registry row standing, or
-#            the gap since the previous sweep held warnings or errors
+#   other    a realtest failed, or the gap since the previous sweep held
+#            warnings or errors
 #
 # 77 is the autotools "skipped" convention, used rather than 0 so a run can
 # never report a green realtest that did not execute — the same convention every
@@ -48,24 +45,20 @@
 # that test demands must not report the sweep as green.
 #
 # A SWEEP IS SEQUENCED, ONE `go test` INVOCATION PER REALTEST, because the
-# realtests do not share a world. Realtests 1 and 5 through 8 each perform
-# their own cold start and REFUSE if an Emacs is already answering; realtest 2
-# needs a daemon already serving and quits the standing editor itself; realtest
-# 3 needs no daemon running at all. Running them in one invocation left the
-# later ones facing an editor the earlier ones started, which is why every
-# sweep past realtest 2 used to fail in a tenth of a second having done
-# nothing. The preconditions are right; the runner is what establishes the
-# world for each of them, from the table in "the world each realtest demands"
-# below. Nothing here relaxes a test's own refusal: each one still checks, and
-# a world the runner cannot establish makes that realtest a reported SKIP
-# rather than a run into a guaranteed failure.
+# realtests do not share a world. Realtests 1 and 9 each perform their own cold
+# start and REFUSE if an Emacs is already answering; realtest 4 adopts whatever
+# editor is standing. The preconditions are right; the runner is what
+# establishes the world for each of them, from the table in "the world each
+# realtest demands" below. Nothing here relaxes a test's own refusal: each one
+# still checks, and a world the runner cannot establish makes that realtest a
+# reported SKIP rather than a run into a guaranteed failure.
 #
 # THE BACKUPS AND THE PRUNE HAPPEN ONCE PER RUN, not once per realtest. They
 # capture the state as it was BEFORE the run began, and re-taking them between
 # tests would overwrite that with state the run itself produced (and cost
 # another clone of a multi-gigabyte database each time).
 #
-# FOUR REFUSALS, and each one is here because the alternative is worse than not
+# THREE REFUSALS, and each one is here because the alternative is worse than not
 # running:
 #
 #   1. NOT DEPLOYED. Every system must be at the checkout's revision, judged by
@@ -87,15 +80,13 @@
 #      session ended at the first quit. What the consent does NOT cover is the
 #      DAEMON — see below.
 #
-#   2b. THE DAEMON IS A SEPARATE CONSENT. Realtest 3 measures a startup with
-#      the daemon DOWN, and stopping the daemon ends every live session it
-#      holds — shims, in-flight turns and all — which the editor takeover says
-#      nothing about. ZETTEL_REALTEST_STOP_DAEMON=1 is the owner saying the
-#      run may stop it. Without that variable realtest 3 is SKIPPED with the
-#      reason (and the run exits 78) rather than run into the refusal it would
-#      certainly hit. The runner sends SIGTERM only; a daemon that does not go
-#      makes realtest 3 a skip too, because escalating to SIGKILL on the
-#      owner's daemon is not a decision this script makes.
+#   2b. THE DAEMON IS A SEPARATE CONSENT. Stopping the daemon ends every live
+#      session it holds -- shims, in-flight turns and all -- which the editor
+#      takeover says nothing about. ZETTEL_REALTEST_STOP_DAEMON=1 is the owner
+#      saying the run may stop it, which it does only to hold the vendor guard
+#      (3, below) and to give it up again at the end. The runner sends SIGTERM
+#      only, because escalating to SIGKILL on the owner's daemon is not a
+#      decision this script makes.
 #
 #   3. THE VENDOR GUARD CANNOT BE HELD. A daemon already running without
 #      ZETTEL_FORBID_VENDOR_CALLS in its environment would be adopted by the
@@ -109,8 +100,8 @@
 #      decline (owner complaint, 2026-09-13). With
 #      ZETTEL_REALTEST_STOP_DAEMON=1 the run quits the standing editor first
 #      (under the takeover, so it cannot bring an unguarded daemon straight back
-#      up) and then stops the daemon the same orderly way realtest 3's world
-#      does — SIGTERM, one bound, never SIGKILL — and says so. Without the
+#      up) and then stops the daemon the orderly way it is stopped at all:
+#      — SIGTERM, one bound, never SIGKILL — and says so. Without the
 #      consent the refusal stands and names setting the variable as the remedy.
 #
 #      The SHIMS are checked in their own right for the same reason:
@@ -120,15 +111,6 @@
 #      where a day-old shim submitted a keepalive prompt to the real vendor
 #      every four minutes. Nothing is killed either way; this declines and names
 #      every process to stop.
-#
-#   4. A PREVIOUS SWEEP'S REGISTRY ROWS ARE STILL STANDING. A realtest that
-#      registers or creates a workspace puts a row in the owner's registry
-#      naming a directory under the run directory; the directory goes away and
-#      the row does not unless something forgets it, and the owner's editor
-#      then reports a stale registry row for as long as it stands (owner
-#      complaint, 2026-09-13). A sweep that added its own rows on top of one
-#      would bury the evidence of which run made it, so this declines and names
-#      the remedy: bin/realtest.sh --clean-leftovers.
 
 set -euo pipefail
 
@@ -198,46 +180,28 @@ note_err() { printf '[realtest] %s\n' "$1" >&2; }
 
 # ---- the world each realtest demands --------------------------------------
 #
-# One row per realtest: NUMBER|GO TEST NAME|EMACS|DAEMON. This is the RUNNER'S
+# One row per realtest: NUMBER|GO TEST NAME|EMACS. This is the RUNNER'S
 # knowledge — what each test's own precondition requires of the world before it
 # starts — and bin/test-realtest.sh asserts that every `func TestRealtest*` in
 # e2e/realtest/ has a row here, so a new realtest cannot be added without the
-# runner being told what world it needs.
+# runner being told what world it needs. The numbers are the realtests' own and
+# are never reused, so a record naming realtest 4 still means the same one.
 #
 # EMACS:
 #   absent   — the test performs its own cold start and REFUSES if an Emacs is
-#              answering (e2e/realtest/realtest_1_..., `coldStart`). The runner
-#              quits the standing editor first.
-#   selfquit — the test quits the standing editor ITSELF, inside its own run
-#              window, because the quit is part of what it measures (realtest
-#              2's restart). The runner leaves the editor alone: quitting it
-#              here would turn the restart into a plain cold start. It still
-#              costs a quit, so it still needs the takeover consent.
+#              answering (e2e/realtest/startup_shared_test.go, `coldStart`). The
+#              runner quits the standing editor first.
 #   keep     — the test adopts whatever is standing (realtest 4). The runner
 #              touches nothing.
-#
-# DAEMON:
-#   present — a daemon must already be serving (realtest 2 measures an
-#             ADOPTION). The runner cannot start one, so it skips the test with
-#             the reason when none is running.
-#   absent  — no daemon may be running (realtest 3). The runner stops it only
-#             under ZETTEL_REALTEST_STOP_DAEMON=1, and skips otherwise.
-#   any     — the test works either way.
-REALTEST_WORLDS='1|TestRealtestStartTheEditor|absent|any
-2|TestRealtestRestartWithTheDaemonUp|selfquit|present
-3|TestRealtestStartWithTheDaemonDown|absent|absent
-4|TestRealtestSwitchBetweenWorkspaces|keep|any
-5|TestRealtestCreateWorkDeleteAWorkspace|absent|any
-6|TestRealtestRegisterAndReopen|absent|any
-7|TestRealtestForkAWorkspace|absent|any
-8|TestRealtestPriorityCloseReopenKill|absent|any
-9|TestRealtestSendAPrompt|absent|any'
+REALTEST_WORLDS='1|TestRealtestStartTheEditor|absent
+4|TestRealtestSwitchBetweenWorkspaces|keep
+9|TestRealtestSendAPrompt|absent'
 
-# load_row ROW — a row's four fields, left in NUMBER, NAME, EMACS_WORLD and
-# DAEMON_WORLD. In variables, because a run reads some forty fields and a
-# printed answer costs a process each.
+# load_row ROW — a row's three fields, left in NUMBER, NAME and EMACS_WORLD. In
+# variables, because a run reads many fields and a printed answer costs a
+# process each.
 load_row() {
-    IFS='|' read -r NUMBER NAME EMACS_WORLD DAEMON_WORLD <<<"$1"
+    IFS='|' read -r NUMBER NAME EMACS_WORLD <<<"$1"
 }
 
 known_selectors() {
@@ -262,13 +226,8 @@ known_selectors() {
 SELECTORS=()
 GO_ARGS=()
 RUN_REGEX=""
-CLEAN_LEFTOVERS=0
 while [ "$#" -gt 0 ]; do
     case "$1" in
-        --clean-leftovers)
-            CLEAN_LEFTOVERS=1
-            shift
-            ;;
         -run)
             [ "$#" -ge 2 ] || decline "-run was given with no test pattern after it"
             RUN_REGEX="$2"
@@ -292,33 +251,6 @@ done
 if [ -n "$RUN_REGEX" ] && [ "${#SELECTORS[@]}" -gt 0 ]; then
     decline "-run and a realtest selector were both given; use one or the other"
 fi
-
-# ---- the leftover registry rows a previous sweep left behind --------------
-#
-# A realtest that registers or creates a workspace puts a row in the OWNER'S
-# registry naming a directory under the run directory. The run directory goes
-# away; the row does not, unless something removes it. What the owner then sees
-# is their editor reporting a stale registry row for as long as it stands:
-#
-#   workspace "workspace-c22fed997b234b27" cannot host a durable log sink
-#   (registered-dir=... [MISSING]); its records are written centrally
-#
-# That is the module telling the truth about a mess a realtest made (owner
-# complaint, 2026-09-13). So the sweep now owns three moments:
-#
-#   START — decline if any row names a directory under the realtest root.
-#           A leftover must never go unnoticed, and a sweep that piled its own
-#           rows on top of one would bury the evidence of which run made it.
-#   END   — close and forget every row under THIS run's directory, through the
-#           daemon, however the sweep ended; then fail the sweep for any that
-#           survived.
-#   --clean-leftovers — the operator's own way to clear what an older sweep
-#           left, without running a realtest at all.
-#
-# Every one of them goes through the SAME implementation
-# (e2e/realtest/leftovers.go, driven by TestCleanRealtestLeftovers), because a
-# second spelling of "which rows are a run's" in bash is how the two would come
-# to disagree about the owner's registry.
 
 # THE OWNER'S STATE ROOT, spelled once. A realtest drives the owner's real
 # Emacs.app, launched through LaunchServices with launchd's environment rather
@@ -349,26 +281,6 @@ run_harness_check() {
     env "$@" go -C "$MODULE_ROOT/e2e" test -tags realtest ./realtest/ \
         -run "^${name}\$" -count=1 -v -timeout 10m
 }
-
-if [ "$CLEAN_LEFTOVERS" = "1" ]; then
-    if [ -n "$RUN_REGEX" ] || [ "${#SELECTORS[@]}" -gt 0 ]; then
-        decline "--clean-leftovers removes registry rows and runs no realtest; asking for one as well is two different requests"
-    fi
-    command -v go >/dev/null 2>&1 || decline "go is not on PATH, and the leftover clean is a Go check in e2e/realtest"
-    command -v sqlite3 >/dev/null 2>&1 || decline "sqlite3 is not on PATH; the clean cannot read which rows the state database holds"
-    note "clearing workspace registry rows that name a directory under $REALTEST_ROOT"
-    note "each is closed and then forgotten through the daemon's command-file ingress; a daemon must be serving"
-    CLEAN_STATUS=0
-    run_harness_check TestCleanRealtestLeftovers \
-        ZETTEL_REALTEST_LEFTOVERS=clean \
-        ZETTEL_REALTEST_LEFTOVER_PREFIX="$REALTEST_ROOT" || CLEAN_STATUS=$?
-    if [ "$CLEAN_STATUS" -ne 0 ]; then
-        printf '[realtest] rows are still standing (output above). If no daemon is serving, start Emacs and run this again.\n' >&2
-        exit "$CLEAN_STATUS"
-    fi
-    note "the registry holds no row under $REALTEST_ROOT"
-    exit 0
-fi
 
 PLAN=""
 if [ -n "$RUN_REGEX" ]; then
@@ -458,24 +370,6 @@ if [ -n "$NOT_READY" ]; then
     exit "$EXIT_DECLINED"
 fi
 note "every deployed system is at this checkout's revision"
-
-# ---- refusal 4: a previous sweep's registry rows --------------------------
-#
-# Before the run directory is even created, so a decline here leaves nothing
-# behind of its own. The rows it finds belong to an EARLIER sweep by
-# construction: this one has registered nothing yet.
-note "looking for workspace rows a previous sweep left in the registry"
-LEFTOVER_STATUS=0
-run_harness_check TestCleanRealtestLeftovers \
-    ZETTEL_REALTEST_LEFTOVERS=report \
-    ZETTEL_REALTEST_LEFTOVER_PREFIX="$REALTEST_ROOT" || LEFTOVER_STATUS=$?
-if [ "$LEFTOVER_STATUS" -ne 0 ]; then
-    printf '[realtest] DECLINED: a previous sweep left workspace rows in the owner'"'"'s registry (listed above).\n' >&2
-    printf '[realtest] Each one makes the editor report a durable log sink it cannot host, naming a MISSING directory.\n' >&2
-    printf '[realtest] Remedy: bin/realtest.sh --clean-leftovers\n' >&2
-    exit "$EXIT_DECLINED"
-fi
-note "no workspace row from a previous sweep is standing under $REALTEST_ROOT"
 
 # Record the stamps this run exercised. They are what a report says the run was
 # MEASURING; without them a finding cannot be tied to a build.
@@ -633,7 +527,7 @@ preflight_editor_handback() {
 trap preflight_editor_handback EXIT
 
 # How long the daemon is given to exit after it has been asked to stop, before
-# realtest 3 is skipped. A daemon stands its sessions down on the way out; this
+# the run declines or says it is still standing. A daemon stands its sessions down on the way out; this
 # is a small multiple of that, not a guess at a machine's speed.
 #
 # ZETTEL_REALTEST_DAEMON_STOP_SECONDS shortens it for bin/test-realtest.sh,
@@ -649,9 +543,9 @@ REALTEST_KILL="${ZETTEL_REALTEST_KILL:-/bin/kill}"
 
 # stop_daemons_orderly PID... — stop the owner's daemon THROUGH ITS OWN DOOR,
 # and wait for it to be gone. Prints the pids still standing afterwards (empty
-# when it went). ONE SPELLING of the stop, because the three places that stop a
-# daemon — this preflight's vendor-guard swap, realtest 3's world, and the
-# sweep-end handback — must not disagree about how a daemon is asked to go or
+# when it went). ONE SPELLING of the stop, because the two places that stop a
+# daemon — this preflight's vendor-guard swap and the sweep-end handback — must
+# not disagree about how a daemon is asked to go or
 # how long it is given.
 #
 # A BARE SIGTERM WAS THE WRONG DOOR, and the daemon said so four times in the
@@ -669,7 +563,7 @@ REALTEST_KILL="${ZETTEL_REALTEST_KILL:-/bin/kill}"
 # every session down, flushes the in-flight writes and exits. Its successor
 # then adopts nothing and logs an ordinary boot.
 #
-# NO EMACS IS INVOLVED, deliberately: two of the three call sites have just
+# NO EMACS IS INVOLVED, deliberately: both call sites have just
 # quit the owner's editor, so an editor-mediated stop is unavailable at exactly
 # the moments the stop is needed. The rpc is spoken by
 # `TestOrderlyDaemonStop` (e2e/realtest/daemonstop.go) with the generated
@@ -717,8 +611,8 @@ process_carries_guard() {
 
 # daemon_pids — every resident daemon of THIS checkout, one pid per line, and
 # nothing on stdout when there is none. One spelling, because the vendor-guard
-# refusal below and the world realtest 3 demands must not disagree about what
-# counts as a running daemon.
+# refusal below, the stop and the handback must not disagree about what counts
+# as a running daemon.
 daemon_pids() {
     pgrep -f "$MODULE_ROOT/daemon/bin/zettel" 2>/dev/null || true
 }
@@ -745,8 +639,8 @@ standing_emacs_pid() {
 # by hand made every sweep after the first one decline (owner complaint,
 # 2026-09-13).
 #
-# So under ZETTEL_REALTEST_STOP_DAEMON=1 — the same consent realtest 3's
-# world uses, and the same consent the handback uses — it is STOPPED, through
+# So under ZETTEL_REALTEST_STOP_DAEMON=1 — the same consent the handback
+# uses — it is STOPPED, through
 # the same orderly path: SIGTERM, and the one bound. Without that consent the
 # refusal stands, and now names setting the variable as the remedy.
 #
@@ -1029,11 +923,7 @@ fi
 #   PLANNED_QUITS  — every quit, so the operator is told the whole number.
 #   NEEDS_CONSENT  — whether any of them needs the owner's answer. A quit of
 #                    an editor THIS RUN started does not; the first quit of an
-#                    editor that was already there does. A `selfquit` realtest
-#                    always does, because the test's own guard
-#                    (startup_shared_test.go, quitStandingEmacs) asks for the
-#                    flag whenever an editor is answering, and a run that
-#                    reached it without the flag would fail there instead.
+#                    editor that was already there does.
 PLANNED_QUITS=0
 NEEDS_CONSENT=0
 STANDING=0
@@ -1045,10 +935,10 @@ while IFS= read -r row; do
     [ -n "$row" ] || continue
     load_row "$row"
     case "$EMACS_WORLD" in
-        absent|selfquit)
+        absent)
             if [ "$STANDING" = "1" ]; then
                 PLANNED_QUITS=$((PLANNED_QUITS + 1))
-                if [ "$EMACS_WORLD" = "selfquit" ] || [ "$OWNED" != "1" ]; then
+                if [ "$OWNED" != "1" ]; then
                     NEEDS_CONSENT=1
                 fi
                 OWNED=1
@@ -1075,40 +965,6 @@ fi
 # one left standing at the end is never the one the owner should keep; the
 # handback in `sweep_end` quits it and cold-starts a normal Emacs in its place.
 note "when this run ends the owner gets a GUARD-FREE editor back: a standing Emacs that carries $VENDOR_GUARD_ENV is quit and a normal one is launched with 'open -gj -a Emacs'"
-
-# ---- realtest 3's world: the daemon stopped, under its own consent --------
-#
-# SEPARATE FROM THE TAKEOVER, because it costs something the takeover says
-# nothing about: every live session the daemon holds. Without the consent this
-# is a SKIP with the reason, never a run into realtest 3's own refusal.
-
-DAEMON_SKIP_REASON=""
-establish_no_daemon() {
-    DAEMON_SKIP_REASON=""
-    local -a pids
-    pids=()
-    while IFS= read -r pid; do
-        [ -n "$pid" ] || continue
-        pids+=("$pid")
-    done < <(daemon_pids)
-    if [ "${#pids[@]}" -eq 0 ]; then
-        note "no daemon is running; this realtest's cold start has to bring one up"
-        return 0
-    fi
-    if [ "${ZETTEL_REALTEST_STOP_DAEMON:-}" != "1" ]; then
-        DAEMON_SKIP_REASON="a daemon is running (pid(s) ${pids[*]}) and this realtest measures a startup with the daemon DOWN. Stopping it ends every live session it holds, which the editor takeover does not cover: set ZETTEL_REALTEST_STOP_DAEMON=1 to let this run stop it, or stop it deliberately (SPC o C-d from the editor, or kill ${pids[*]}) and run this realtest on its own."
-        return 1
-    fi
-    note "ZETTEL_REALTEST_STOP_DAEMON=1: stopping the daemon (pid(s) ${pids[*]}) through its own door"
-    local left
-    left="$(stop_daemons_orderly "${pids[@]}")"
-    if [ -n "$left" ]; then
-        DAEMON_SKIP_REASON="the daemon (pid(s) $left) was still running ${DAEMON_STOP_SECONDS}s after it was asked to stop (the door it was asked through is stated above). This run does not escalate to SIGKILL on the owner's daemon, so this realtest is skipped rather than run with a daemon up."
-        return 1
-    fi
-    note "the daemon has stopped"
-    return 0
-}
 
 # ---- the pre-sweep gap scan -----------------------------------------------
 #
@@ -1180,10 +1036,10 @@ fi
 
 # ---- the end of the sweep, however it ends --------------------------------
 #
-# A TRAP, because "the run left the owner's registry as it found it" must hold
+# A TRAP, because "the run left the owner's desktop as it found it" must hold
 # when a realtest FAILED, when one panicked, and when the operator interrupted
 # the sweep — not only on the happy path. The alternative, a block after the
-# loop, is exactly the code that does not run on the paths where the cleanup
+# loop, is exactly the code that does not run on the paths where the handback
 # matters most.
 # ---- the editor the owner gets back ---------------------------------------
 #
@@ -1316,8 +1172,8 @@ SWEEP_ENDED=0
 sweep_end() {
     local status=$?
     # Bash runs an EXIT trap in some subshells; a cleanup that ran there would
-    # clean the registry from inside a command substitution and report into a
-    # pipe nobody reads.
+    # hand the desktop back from inside a command substitution and report into
+    # a pipe nobody reads.
     [ "${BASHPID:-$$}" = "$REALTEST_MAIN_PID" ] || return 0
     # A run that ended before the sweep began still owes the owner the editor
     # it quit in the preflight; the trap this one replaced is what would
@@ -1331,18 +1187,6 @@ sweep_end() {
     trap - EXIT
 
     printf '\n[realtest] leaving the owner'"'"'s state as this run found it\n'
-    local leftover_status=0
-    run_harness_check TestCleanRealtestLeftovers \
-        ZETTEL_REALTEST_LEFTOVERS=clean \
-        ZETTEL_REALTEST_LEFTOVER_PREFIX="$RUN_DIR" || leftover_status=$?
-    if [ "$leftover_status" -ne 0 ]; then
-        printf '[realtest] REALTEST LEFTOVER WORKSPACES: rows this run created are still in the registry\n' >&2
-        printf '[realtest] (listed above). Each one makes the editor report a durable log sink it cannot host,\n' >&2
-        printf '[realtest] naming a MISSING directory, until it is removed.\n' >&2
-        printf '[realtest] Remedy: bin/realtest.sh --clean-leftovers\n' >&2
-        [ "$status" -eq 0 ] && status="$leftover_status"
-    fi
-
     # THE MARK IS ONLY MOVED BY A SWEEP THAT READ THE GAP. Advancing it after a
     # run that never scanned would discard the window nobody looked at, which
     # is the whole defect the scan exists for.
@@ -1368,7 +1212,7 @@ sweep_end() {
     # realtest that failed, a `go test` that panicked and an operator's
     # interrupt all reach it, so the owner's desktop comes back however the
     # sweep ends — which is also how they can tell it HAS ended. It runs after
-    # the leftover clean and the mark so nothing that still needs the editor is
+    # the mark so nothing that still needs the editor is
     # done behind a desktop this has already handed away.
     #
     # A handback that could not land does NOT change the sweep's verdict. It is
@@ -1439,8 +1283,8 @@ SKIPPED=0
 FAILED=0
 FIRST_FAILURE=0
 OUTCOMES=""
-# From here on the sweep owns the registry rows its realtests create, and
-# `sweep_end` runs however this ends.
+# From here on the sweep has begun, and `sweep_end` closes it however this
+# ends.
 SWEEP_STARTED=1
 
 while IFS= read -r row; do
@@ -1448,7 +1292,7 @@ while IFS= read -r row; do
     load_row "$row"
 
     printf '\n'
-    note "realtest $NUMBER — $NAME (world: emacs=$EMACS_WORLD daemon=$DAEMON_WORLD)"
+    note "realtest $NUMBER — $NAME (world: emacs=$EMACS_WORLD)"
 
     SKIP_REASON=""
 
@@ -1459,9 +1303,6 @@ while IFS= read -r row; do
                 SKIP_REASON="an Emacs is answering $EMACS_SOCKET and this realtest performs its own cold start, which refuses against a standing editor. The quit above says why it did not happen."
             fi
             ;;
-        selfquit)
-            note "this realtest quits the standing editor itself, inside its own run window; the runner leaves it alone"
-            ;;
         keep)
             note "this realtest adopts whatever editor is standing; the runner leaves it alone"
             ;;
@@ -1469,28 +1310,6 @@ while IFS= read -r row; do
             SKIP_REASON="the world table gives realtest $NUMBER an emacs world of '$EMACS_WORLD', which this runner does not know how to establish"
             ;;
     esac
-
-    # The daemon half.
-    if [ -z "$SKIP_REASON" ]; then
-        case "$DAEMON_WORLD" in
-            present)
-                if [ -z "$(daemon_pids)" ]; then
-                    SKIP_REASON="no daemon is running and this realtest measures an ADOPTION, so there is nothing for the new Emacs to adopt. This runner does not start a daemon: run realtest 1 first (it leaves one behind), or start Emacs by hand."
-                else
-                    note "a daemon is serving, which is the world this realtest measures an adoption against"
-                fi
-                ;;
-            absent)
-                if ! establish_no_daemon; then
-                    SKIP_REASON="$DAEMON_SKIP_REASON"
-                fi
-                ;;
-            any) ;;
-            *)
-                SKIP_REASON="the world table gives realtest $NUMBER a daemon world of '$DAEMON_WORLD', which this runner does not know how to establish"
-                ;;
-        esac
-    fi
 
     if [ -n "$SKIP_REASON" ]; then
         SKIPPED=$((SKIPPED + 1))

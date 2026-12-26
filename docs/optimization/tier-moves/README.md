@@ -38,5 +38,6 @@ What the moves saved is in `../SCOREBOARD.md`.
 
 The rows of `audit-realtest-and-processes.tsv` are not tests of this tier. The
 unit tests there that start processes (`gitclient`, `zettel-wsm-probe`, the elisp
-driver's and others) are left to `test-pruning`. The realtests wait on a question
-in `../OWNER-TODO.md`.
+driver's and others) are left to `test-pruning`. Realtests 2, 3 and 5 to 8 are
+retired and 1, 4 and 9 rewritten (owner approval, 2026-12-26); their helper tests
+run in the e2e module's ordinary unit pass.

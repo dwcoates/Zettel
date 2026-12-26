@@ -324,6 +324,21 @@ proves but says nothing of a statement that holds no fault.
 - Waits on the answer: any change to `e2e/realtest` and `bin/realtest.sh`. The
   275 helper tests run in no gate today, and stay as they are until then.
 - Goes ahead without it: every tier move.
+## Should a change to the deploy settings' own code run the build script's checks?
+
+- Raised by: tier moves, `deploy-config-in-binary`, 2026-12-24
+- What it is: the merge gate picks its suites by the files a merge changes. A
+  merge that changes only `daemon/internal/builtconfig/` or
+  `daemon/internal/checkout/` does not run `build-frontend-harness`, which checks
+  that the build script really puts the deploy settings into the daemon. Which
+  region selects which suite is the owner's to change
+  (`daemon/internal/merge/suiteselect.go`).
+- Options:
+  - Run that harness for those two directories (recommended). They rarely
+    change, and the harness then sees every change to what it checks.
+  - Leave the selection as it is.
+- Waits on the answer: that one rule.
+- Goes ahead without it: the landing, whose own gate runs the harness.
 
 ## Should a prompt queued before a turn failed also stand in for its retry?
 

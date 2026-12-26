@@ -80,7 +80,7 @@ func TestAnOpenIsTimedStepByStep(t *testing.T) {
 				oneShotBriefs(f)
 			},
 			wantLabels: "open/ok//none/none",
-			want:       []string{"other=", "waiting=gate", "checking=", "reopening=reopened+taken_back+roster", "staleness=checked_build", "republish=roster"},
+			want:       []string{"other=", "waiting=gate", "checking=", "reopening=reopened+taken_back", "staleness=checked_build", "republish=roster"},
 		},
 		{
 			name:       "an open one whose directory is gone",
