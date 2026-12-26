@@ -823,9 +823,9 @@ func TestTheKeeperMirrorsTheSessionsStandingIntoTheFactsTable(t *testing.T) {
 			want: sessionwhy.Facts{Owner: sessionwhy.OwnerCold, ParkDue: now.Add(-10 * time.Minute).Add(testHoldAfterWork)}},
 		{name: "a cold park held off for as long as its cause stands", rec: knownCold(), arrange: holdWhileItsCauseStands,
 			want: sessionwhy.Facts{Owner: sessionwhy.OwnerCold, Held: true}},
-		{name: "a keep-alive cycle's park held off for as long as its cause stands", rec: visible(), arrange: holdWhileItsCauseStands,
+		{name: "a keep-alive cycle's park held off for as long as its cause stands", rec: warm(), arrange: holdWhileItsCauseStands,
 			want: sessionwhy.Facts{Owner: sessionwhy.OwnerCycle, Held: true}},
-		{name: "a reconcile while the keep-alive's answer is awaited leaves the hold unread", rec: visible(), arrange: func(h *harness) {
+		{name: "a reconcile while the keep-alive's answer is awaited leaves the hold unread", rec: warm(), arrange: func(h *harness) {
 			holdWhileItsCauseStands(h)
 			h.keeper.answering[theWorkspace] = now.Add(-time.Second)
 		}, want: sessionwhy.Facts{Owner: sessionwhy.OwnerCycle}},
