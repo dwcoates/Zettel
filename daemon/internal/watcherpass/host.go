@@ -9,6 +9,7 @@ import (
 	"connectrpc.com/connect"
 
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/promptstate"
@@ -22,7 +23,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycleconfig"
-	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/untoldnotice"
 	"zettel/daemon/internal/watcherrpc"
 	"zettel/daemon/internal/workspace"
@@ -60,7 +60,7 @@ type CommentSink interface {
 // HostDeps are the host service's collaborators, all required.
 type HostDeps struct {
 	DB          HostDB
-	Prompts     prompthandler.Submitter
+	Prompts     promptapi.Submitter
 	Holds       untoldnotice.Holds
 	Notices     briefprompt.Meter
 	Verbs       HostVerbs
@@ -104,7 +104,7 @@ func NewHost(deps HostDeps) (*Host, error) {
 // fail records a host call's failure once and answers it as an internal
 // Connect error, which the Watcher records and acts on as each call says.
 func (h *Host) fail(rpc string, fields dlog.Context, err error) error {
-	h.deps.Log.Log(prompthandler.FailureLevel(err), opHost, logsite.Msg("a host call failed; the Watcher is answered the failure"), dlog.Merge(fields, dlog.Context{"rpc": rpc, "cause": err.Error()}))
+	h.deps.Log.Log(promptapi.FailureLevel(err), opHost, logsite.Msg("a host call failed; the Watcher is answered the failure"), dlog.Merge(fields, dlog.Context{"rpc": rpc, "cause": err.Error()}))
 	return connect.NewError(connect.CodeInternal, err)
 }
 

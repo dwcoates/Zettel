@@ -15,6 +15,7 @@ import (
 	"fmt"
 
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
@@ -22,7 +23,6 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/standdown"
 )
 
@@ -34,7 +34,7 @@ const op = "daemon.landingreports"
 const BriefHandback = "merge-handback"
 
 // Prompts submits a handback to the workspace's session.
-type Prompts = prompthandler.Submitter
+type Prompts = promptapi.Submitter
 
 // Deps are the service's collaborators.
 type Deps struct {
@@ -43,7 +43,7 @@ type Deps struct {
 	// Briefs loads and splices a brief at use time.
 	Briefs mergeapi.BriefLoader
 	// MintKey mints an idempotency key for one submission
-	// (prompthandler.MintKey): every handback is its own submission.
+	// (promptapi.MintKey): every handback is its own submission.
 	MintKey func(prefix string) (string, error)
 	Log     dlog.Surfaces
 }
@@ -168,5 +168,5 @@ func failedUnlessStoodDown(ctx context.Context, log dlog.Logger, during string, 
 		log.With(stood).Info(op, "the daemon stood down mid-{during}", dlog.Context{"during": during})
 		return
 	}
-	log.Log(prompthandler.FailureLevel(err), op, message, dlog.WithCause(fields, err))
+	log.Log(promptapi.FailureLevel(err), op, message, dlog.WithCause(fields, err))
 }

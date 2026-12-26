@@ -70,7 +70,6 @@ import (
 	"zettel/daemon/internal/gitclient"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/intakegate"
-	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/promptroute"
 	"zettel/daemon/internal/repodivergence"
 	"zettel/daemon/internal/workspace"
@@ -190,7 +189,7 @@ func (s *Syncer) Observe(repo ids.RepoID, measure repodivergence.Measure) {
 
 // Run syncs every observed repository, in the order observed, until ctx
 // ends.
-func (s *Syncer) Run(ctx context.Context, prompts prompthandler.Submitter) {
+func (s *Syncer) Run(ctx context.Context, prompts promptapi.Submitter) {
 	for {
 		select {
 		case <-ctx.Done():
@@ -222,7 +221,7 @@ func (s *Syncer) take() []observed {
 // Sync acts on one repository's measure: fast-forwards a branch that is
 // behind and not ahead, and tells the main workspace a fast-forward that
 // cannot be made.
-func (s *Syncer) Sync(ctx context.Context, prompts prompthandler.Submitter, repoID ids.RepoID, m repodivergence.Counted) {
+func (s *Syncer) Sync(ctx context.Context, prompts promptapi.Submitter, repoID ids.RepoID, m repodivergence.Counted) {
 	fields := dlog.Context{"repo_id": string(repoID), "branch": m.Branch, "upstream": m.Upstream, "fetched": m.Fetched, "ahead": m.Ahead, "behind": m.Behind}
 	if !s.gate.Admits() {
 		return
@@ -507,7 +506,7 @@ func kindOf(f *zettelv1.MainSyncFailure) string {
 
 // tell asks MAIN to repair its checkout, once per upstream commit and cause,
 // reopening it first when it is closed.
-func (s *Syncer) tell(ctx context.Context, prompts prompthandler.Submitter, main workspacestate.Workspace, f *zettelv1.MainSyncFailure, fields dlog.Context) {
+func (s *Syncer) tell(ctx context.Context, prompts promptapi.Submitter, main workspacestate.Workspace, f *zettelv1.MainSyncFailure, fields dlog.Context) {
 	kind := kindOf(f)
 	fields["cause"] = kind
 	repo := ids.RepoID(f.GetRepository().GetId())
@@ -554,7 +553,7 @@ func (s *Syncer) tell(ctx context.Context, prompts prompthandler.Submitter, main
 			s.recordPutOff(repo, putOffRecord{daemon: daemon, repair: true}, fields)
 			return
 		}
-		s.deps.Log.Log(prompthandler.FailureLevel(err), opSync, logsite.Msg("could not submit the repair prompt to the main workspace; it is told on a later sweep"), dlog.WithCause(fields, err))
+		s.deps.Log.Log(promptapi.FailureLevel(err), opSync, logsite.Msg("could not submit the repair prompt to the main workspace; it is told on a later sweep"), dlog.WithCause(fields, err))
 		return
 	}
 	s.forgetPutOff(repo)

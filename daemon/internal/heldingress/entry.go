@@ -10,11 +10,10 @@ import (
 
 	"google.golang.org/protobuf/encoding/protojson"
 
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	zettelv1 "zettel/proto/zettel/v1"
-
-	"zettel/daemon/internal/prompthandler"
 )
 
 // FormatVersion is the one entry format this ingress reads. A file naming any
@@ -189,16 +188,16 @@ func referenceOf(name string, raw json.RawMessage) (*zettelv1.HostWorkspaceNextP
 }
 
 // deliveryOf reads an entry's delivery by its value NAME through the one
-// mapping (prompthandler.DeliveryOf). Absent is the ordinary one; a name this
+// mapping (promptapi.DeliveryOf). Absent is the ordinary one; a name this
 // reader does not know is malformed, never read as the ordinary delivery.
 func deliveryOf(name string) (promptstate.Delivery, error) {
 	if name == "" {
-		return prompthandler.DeliveryOf(nil)
+		return promptapi.DeliveryOf(nil)
 	}
 	value, ok := zettelv1.SubmitPromptDelivery_value[name]
 	if !ok {
 		return 0, fmt.Errorf("delivery %q is not a delivery this ingress honors", name)
 	}
 	delivery := zettelv1.SubmitPromptDelivery(value)
-	return prompthandler.DeliveryOf(&delivery)
+	return promptapi.DeliveryOf(&delivery)
 }

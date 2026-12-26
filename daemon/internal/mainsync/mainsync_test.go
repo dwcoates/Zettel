@@ -22,7 +22,6 @@ import (
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/gitclient"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/promptroute"
 	"zettel/daemon/internal/repodivergence"
 	"zettel/daemon/internal/workspace"
@@ -130,16 +129,16 @@ type fakePrompts struct {
 	attempts int
 }
 
-func (p *fakePrompts) Submit(_ context.Context, _ ids.WorkspaceID, said *conversationv1.UserSaid, _ string, origin conversationv1.PromptOrigin, _ *ids.WorkspaceID, _ promptstate.Delivery, _ *feedid.Ref) (prompthandler.Outcome, error) {
+func (p *fakePrompts) Submit(_ context.Context, _ ids.WorkspaceID, said *conversationv1.UserSaid, _ string, origin conversationv1.PromptOrigin, _ *ids.WorkspaceID, _ promptstate.Delivery, _ *feedid.Ref) (promptapi.Outcome, error) {
 	p.attempts++
 	if len(p.refusals) > 0 {
 		refusal := p.refusals[0]
 		p.refusals = p.refusals[1:]
-		return prompthandler.Outcome{}, refusal
+		return promptapi.Outcome{}, refusal
 	}
 	p.got = append(p.got, said.GetContent().GetBlocks()[0].GetText().GetText())
 	p.origin = origin
-	return prompthandler.Outcome{Turn: "turn-1"}, nil
+	return promptapi.Outcome{Turn: "turn-1"}, nil
 }
 
 type rig struct {

@@ -66,6 +66,7 @@ import (
 	"sync"
 
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/noticestate"
 	"zettel/logging/logsite"
@@ -75,7 +76,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/noticeloop"
-	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/untoldnotice"
 )
 
@@ -119,7 +119,7 @@ type Deps struct {
 	// (briefprompt.Composer.Meter). REQUIRED.
 	Notices briefprompt.Meter
 	// MintKey mints an idempotency key for one submission
-	// (prompthandler.MintKey): every notice is its own submission.
+	// (promptapi.MintKey): every notice is its own submission.
 	MintKey func(prefix string) (string, error)
 	Log     dlog.Surfaces
 }
@@ -186,7 +186,7 @@ func (s *Service) QueueChanged(change mergeapi.QueueChange) {
 // daemon ends it only after its merge drain, so a merge landing inside the
 // drain is still told. A change reported after Run has returned is never
 // told (untold).
-func (s *Service) Run(ctx context.Context, prompts prompthandler.Submitter) {
+func (s *Service) Run(ctx context.Context, prompts promptapi.Submitter) {
 	s.loop.Run(ctx, func(ctx context.Context, change mergeapi.QueueChange) { s.deliver(ctx, prompts, change) })
 	s.deps.Log.Global().Debug(op, "the notifier delivered every pending merge queue change and stopped", nil)
 }
@@ -202,7 +202,7 @@ func (s *Service) untold(change mergeapi.QueueChange) {
 // deliver tells CHANGE to every subscriber in its scope, once each. A change
 // no subscription is told (Admits) is dropped before the subscriptions are
 // read.
-func (s *Service) deliver(ctx context.Context, prompts prompthandler.Submitter, change mergeapi.QueueChange) {
+func (s *Service) deliver(ctx context.Context, prompts promptapi.Submitter, change mergeapi.QueueChange) {
 	log := s.deps.Log.Global()
 	if !Admits(change) {
 		log.Debug(op, "a merge queue change no subscription is told; nobody is notified", changeFields(change))
@@ -302,7 +302,7 @@ func Admits(change mergeapi.QueueChange) bool {
 // first every change of the subscriber's untold notice it supersedes, and
 // records it as the subscriber's untold notice of the queue. ENDED says the
 // change ended the subscriber's subscription, so the notice is its last.
-func (s *Service) notify(ctx context.Context, prompts prompthandler.Submitter, subscriber ids.WorkspaceID, ended bool, change mergeapi.QueueChange) {
+func (s *Service) notify(ctx context.Context, prompts promptapi.Submitter, subscriber ids.WorkspaceID, ended bool, change mergeapi.QueueChange) {
 	log := s.deps.Log.Global()
 	fields := changeFields(change)
 	fields["subscriber"], fields["ended"] = string(subscriber), ended
@@ -310,7 +310,7 @@ func (s *Service) notify(ctx context.Context, prompts prompthandler.Submitter, s
 	fields["changes"] = len(sentences)
 	turn, failure, err := s.submit(ctx, prompts, subscriber, ended, sentences, change)
 	if err != nil {
-		log.Log(prompthandler.FailureLevel(err), op, failure, dlog.WithCause(fields, err))
+		log.Log(promptapi.FailureLevel(err), op, failure, dlog.WithCause(fields, err))
 	} else {
 		fields["turn"] = string(turn)
 		log.Info(op, "told a subscriber's agent of a merge queue change", fields)
@@ -324,7 +324,7 @@ func (s *Service) notify(ctx context.Context, prompts prompthandler.Submitter, s
 // submit composes the notice of SENTENCES, the latest being CHANGE's, and
 // submits it to SUBSCRIBER, answering the turn it was submitted as, or the
 // record a failure is written with and why.
-func (s *Service) submit(ctx context.Context, prompts prompthandler.Submitter, subscriber ids.WorkspaceID, ended bool, sentences []string, change mergeapi.QueueChange) (ids.TurnID, logsite.Message, error) {
+func (s *Service) submit(ctx context.Context, prompts promptapi.Submitter, subscriber ids.WorkspaceID, ended bool, sentences []string, change mergeapi.QueueChange) (ids.TurnID, logsite.Message, error) {
 	turn, err := briefprompt.Composer{Briefs: s.deps.Briefs, MintKey: s.deps.MintKey, Meter: s.deps.Notices}.
 		Submit(ctx, prompts, subscriber, BriefNotice, Values(ended, sentences, change), "merge-queue-notice", Origin)
 	switch briefprompt.StepOf(err) {

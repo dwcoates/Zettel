@@ -24,7 +24,6 @@ import (
 	"zettel/daemon/internal/heldsubmit"
 	"zettel/daemon/internal/hostshortage"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/recordlock"
 	"zettel/daemon/internal/resolve/holds"
 	"zettel/logging/clock/clocktest"
@@ -496,7 +495,7 @@ type runWorld struct {
 	// next is accepted.
 	refusals atomic.Int32
 	// running, while set, answers every submission that its first try runs.
-	running atomic.Pointer[prompthandler.InFlightError]
+	running atomic.Pointer[promptapi.InFlightError]
 	serves  atomic.Bool
 	// intake is told when the intake's answer changed. unserved is whether
 	// ws-one is another daemon's, and serving is told when that changed.
@@ -555,7 +554,7 @@ func (h runHandler) SubmitHeld(_ context.Context, p heldsubmit.Prompt) (heldsubm
 	if h.w.refusals.Add(-1) >= 0 {
 		return heldsubmit.Answer{}, promptapi.ErrMerging
 	}
-	return heldsubmit.Answer{Outcome: prompthandler.Outcome{Turn: ids.TurnID("turn-" + key)}}, nil
+	return heldsubmit.Answer{Outcome: promptapi.Outcome{Turn: ids.TurnID("turn-" + key)}}, nil
 }
 
 func newRunWorld(t *testing.T, dir string) *runWorld {
@@ -952,7 +951,7 @@ func TestAFailedHandOffIsPacedWhateverItsCause(t *testing.T) {
 	}{
 		{name: "the made workspace has no session", cause: promptapi.ErrNoSession, paced: true},
 		{name: "a host shortage", cause: syscall.ENFILE, paced: true},
-		{name: "its first try still runs", cause: &prompthandler.InFlightError{Done: make(chan struct{})}},
+		{name: "its first try still runs", cause: &promptapi.InFlightError{Done: make(chan struct{})}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1353,7 +1352,7 @@ func TestAnEntryOfAnUnregisteredDirectoryIsNeverStated(t *testing.T) {
 func TestAnEntryWhoseFirstTryStillRunsHoldsUpNoOtherWorkspace(t *testing.T) {
 	// Arrange
 	w := newWorld(t)
-	w.handler.refuse["k-1"] = &prompthandler.InFlightError{Done: make(chan struct{})}
+	w.handler.refuse["k-1"] = &promptapi.InFlightError{Done: make(chan struct{})}
 	w.write("held_20260928T120001_a.json", "/work/one", "k-1", "first")
 	w.write("held_20260928T120002_b.json", "/work/two", "k-2", "second")
 	in := w.ingress()
@@ -1381,7 +1380,7 @@ func TestRunTakesAnEntryOnceItsFirstTryEnds(t *testing.T) {
 	// Arrange
 	r := newRunWorld(t, t.TempDir())
 	done := make(chan struct{})
-	r.running.Store(&prompthandler.InFlightError{Done: done})
+	r.running.Store(&promptapi.InFlightError{Done: done})
 	r.writeIn(t, "held_20260928T120001_a.json")
 	r.run(t)
 	<-r.calls // told the first try still runs

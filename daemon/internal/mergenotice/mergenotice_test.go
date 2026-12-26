@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/noticestate"
 	"zettel/daemon/internal/state/promptstate"
@@ -19,7 +20,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/prompts"
 )
 
@@ -77,11 +77,11 @@ type fakePrompts struct {
 	submitted chan submission
 }
 
-var _ prompthandler.Submitter = (*fakePrompts)(nil)
+var _ promptapi.Submitter = (*fakePrompts)(nil)
 
-func (p *fakePrompts) Submit(_ context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, key string, origin conversationv1.PromptOrigin, _ *ids.WorkspaceID, delivery promptstate.Delivery, target *feedid.Ref) (prompthandler.Outcome, error) {
+func (p *fakePrompts) Submit(_ context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, key string, origin conversationv1.PromptOrigin, _ *ids.WorkspaceID, delivery promptstate.Delivery, target *feedid.Ref) (promptapi.Outcome, error) {
 	if err := p.failFor[ws]; err != nil {
-		return prompthandler.Outcome{}, err
+		return promptapi.Outcome{}, err
 	}
 	sub := submission{ws: ws, text: said.GetContent().GetBlocks()[0].GetText().GetText(), key: key, origin: origin, delivery: delivery, target: target}
 	p.mu.Lock()
@@ -102,7 +102,7 @@ func (p *fakePrompts) Submit(_ context.Context, ws ids.WorkspaceID, said *conver
 	if n > 1 {
 		turn = fmt.Sprintf("%s-%d", turn, n)
 	}
-	return prompthandler.Outcome{Turn: ids.TurnID(turn)}, nil
+	return promptapi.Outcome{Turn: ids.TurnID(turn)}, nil
 }
 
 // submissions answers every captured submission.

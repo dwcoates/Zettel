@@ -10,6 +10,7 @@ import (
 	"connectrpc.com/connect"
 
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/promptstate"
@@ -24,7 +25,6 @@ import (
 	"zettel/daemon/internal/hotspotpace"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycleconfig"
-	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/prwatch"
 	"zettel/daemon/internal/watcherrpc"
 	"zettel/daemon/internal/workspace"
@@ -81,12 +81,12 @@ type fakePrompts struct {
 	err error
 }
 
-func (p *fakePrompts) Submit(_ context.Context, ws ids.WorkspaceID, _ *conversationv1.UserSaid, key string, origin conversationv1.PromptOrigin, _ *ids.WorkspaceID, delivery promptstate.Delivery, _ *feedid.Ref) (prompthandler.Outcome, error) {
+func (p *fakePrompts) Submit(_ context.Context, ws ids.WorkspaceID, _ *conversationv1.UserSaid, key string, origin conversationv1.PromptOrigin, _ *ids.WorkspaceID, delivery promptstate.Delivery, _ *feedid.Ref) (promptapi.Outcome, error) {
 	if p.err != nil {
-		return prompthandler.Outcome{}, p.err
+		return promptapi.Outcome{}, p.err
 	}
 	p.got = append(p.got, submitted{ws: ws, key: key, origin: origin, delivery: delivery})
-	return prompthandler.Outcome{Turn: "turn-1"}, nil
+	return promptapi.Outcome{Turn: "turn-1"}, nil
 }
 
 type fakeHolds struct {

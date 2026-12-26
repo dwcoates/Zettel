@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -21,7 +22,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/prompthandler"
 )
 
 const (
@@ -76,16 +76,16 @@ type fakePrompts struct {
 	failFor map[ids.WorkspaceID]error
 }
 
-var _ prompthandler.Submitter = (*fakePrompts)(nil)
+var _ promptapi.Submitter = (*fakePrompts)(nil)
 
-func (p *fakePrompts) Submit(_ context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, _ string, origin conversationv1.PromptOrigin, _ *ids.WorkspaceID, delivery promptstate.Delivery, _ *feedid.Ref) (prompthandler.Outcome, error) {
+func (p *fakePrompts) Submit(_ context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, _ string, origin conversationv1.PromptOrigin, _ *ids.WorkspaceID, delivery promptstate.Delivery, _ *feedid.Ref) (promptapi.Outcome, error) {
 	if err := p.failFor[ws]; err != nil {
-		return prompthandler.Outcome{}, err
+		return promptapi.Outcome{}, err
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.got = append(p.got, submission{ws: ws, text: said.GetContent().GetBlocks()[0].GetText().GetText(), origin: origin, defer_: delivery == promptstate.DeliveryDeferred})
-	return prompthandler.Outcome{Turn: ids.TurnID("turn-" + string(ws))}, nil
+	return promptapi.Outcome{Turn: ids.TurnID("turn-" + string(ws))}, nil
 }
 
 type fixture struct {
