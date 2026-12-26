@@ -204,7 +204,7 @@ func TestRunContextStatesASharedFieldOnceAndADifferingOnePerRow(t *testing.T) {
 			name: "every field shared",
 			run:  []*placedRow{row("a", nil), row("b", nil)},
 			want: dlog.Context{
-				"count": 2, "feed": "root", "plane": "live", "how": "inherited", "turn": "turn-1", "quiet": false,
+				"feed": "root", "plane": "live", "how": "inherited", "turn": "turn-1", "quiet": false,
 				"rows": []dlog.Context{own("a", nil), own("b", nil)},
 			},
 		},
@@ -212,7 +212,7 @@ func TestRunContextStatesASharedFieldOnceAndADifferingOnePerRow(t *testing.T) {
 			name: "the feed differs",
 			run:  []*placedRow{row("a", nil), row("b", func(p *placedRow) { p.feed = "agent:x" })},
 			want: dlog.Context{
-				"count": 2, "plane": "live", "how": "inherited", "turn": "turn-1", "quiet": false,
+				"plane": "live", "how": "inherited", "turn": "turn-1", "quiet": false,
 				"rows": []dlog.Context{own("a", dlog.Context{"feed": "root"}), own("b", dlog.Context{"feed": "agent:x"})},
 			},
 		},
@@ -220,7 +220,7 @@ func TestRunContextStatesASharedFieldOnceAndADifferingOnePerRow(t *testing.T) {
 			name: "a field differs on the middle row alone",
 			run:  []*placedRow{row("a", nil), row("b", func(p *placedRow) { p.turn = "" }), row("c", nil)},
 			want: dlog.Context{
-				"count": 3, "feed": "root", "plane": "live", "how": "inherited", "quiet": false,
+				"feed": "root", "plane": "live", "how": "inherited", "quiet": false,
 				"rows": []dlog.Context{
 					own("a", dlog.Context{"turn": "turn-1"}), own("b", dlog.Context{"turn": ""}), own("c", dlog.Context{"turn": "turn-1"}),
 				},
@@ -232,7 +232,7 @@ func TestRunContextStatesASharedFieldOnceAndADifferingOnePerRow(t *testing.T) {
 				p.supersedes, p.provesInterim = "think-1", "prose-1"
 			})},
 			want: dlog.Context{
-				"count": 2, "feed": "root", "plane": "live", "how": "inherited", "turn": "turn-1", "quiet": false,
+				"feed": "root", "plane": "live", "how": "inherited", "turn": "turn-1", "quiet": false,
 				"rows": []dlog.Context{
 					own("a", nil), own("b", dlog.Context{"supersedes": "think-1", "proves_interim": "prose-1"}),
 				},
