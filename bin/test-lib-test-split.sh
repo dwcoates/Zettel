@@ -158,6 +158,19 @@ t_a_failing_group_fails_the_harness() {
     fi
 }
 
+t_a_group_with_a_failing_case_alone_is_named_failed() {
+    local mixed="$TMP/mixed.sh" rc=0
+    printf '#!/usr/bin/env bash\nset -euo pipefail\n. "%s"\n. "%s"\ntest_split_init "${BASH_SOURCE[0]}" "$@"\ngood() { pass fine; }\nbad() { fail broken; pass fine; }\ntest_split_run before good\ntest_split_run middle bad\ntest_split_run after good\nharness_finish\n' "$LIB_UNDER_TEST" "$THIS_DIR/lib-harness-report.sh" >"$mixed"
+    chmod +x "$mixed"
+    "$mixed" --only before,middle,after >"$TMP/out" 2>"$TMP/err" || rc=$?
+    if [ "$rc" -eq 1 ] && [ "$(grep '^TESTRUN-FAILED' "$TMP/out")" = "TESTRUN-FAILED middle" ] \
+        && [ "$(grep -c '^TESTRUN-ITEM ' "$TMP/out")" -eq 3 ]; then
+        pass "the group a case failed in is named failed, and the groups before and after it are not"
+    else
+        fail "the group a case failed in is named failed, and the groups before and after it are not" "rc=$rc out=$(cat "$TMP/out")"
+    fi
+}
+
 # old_bash ARGS...: a harness under a bash before 5, which has no EPOCHREALTIME;
 # unsetting it reproduces that shell. Its output in OUT, stderr in ERR, status in RC.
 old_bash() {
@@ -292,6 +305,7 @@ t_only_refuses_a_missing_list
 t_unknown_argument_is_refused
 t_a_harness_with_no_groups_is_refused
 t_a_failing_group_fails_the_harness
+t_a_group_with_a_failing_case_alone_is_named_failed
 t_only_without_epochrealtime_is_refused
 t_a_whole_run_without_epochrealtime_runs_and_prints_no_times
 t_every_case_in_one_group_runs

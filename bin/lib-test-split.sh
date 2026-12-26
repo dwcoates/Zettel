@@ -7,6 +7,11 @@
 # runner (testrun) reads into the host's timing history. The clock is bash's
 # own EPOCHREALTIME, so timing a group spawns no process.
 #
+# A group that recorded a failing case (lib-harness-report.sh's FAIL count grew
+# while it ran) also prints `TESTRUN-FAILED <group>`. The groups of one unit
+# share its exit status, so this line alone says which of them failed; the
+# others passed.
+#
 # EVERY CASE IS IN EXACTLY ONE GROUP. A case is a function the harness defines
 # under a name beginning with t_ or test_, and a group holds the cases its
 # function calls, each at the start of its own line. A harness refuses to run
@@ -127,7 +132,7 @@ test_split_check_defined() {
 }
 
 test_split_run() {
-    local name="$1" fn="$2" start end us
+    local name="$1" fn="$2" start end us failed_before="${FAIL:-0}"
     shift 2
     # Once, before any group runs: by then the harness has defined its cases.
     if [ -z "${TEST_SPLIT_CHECKED:-}" ]; then
@@ -148,5 +153,8 @@ test_split_run() {
     "$fn" "$@"
     end="${EPOCHREALTIME//[!0-9]/}"
     us=$((10#$end - 10#$start))
+    if [ "${FAIL:-0}" -ne "$failed_before" ]; then
+        printf 'TESTRUN-FAILED %s\n' "$name"
+    fi
     printf 'TESTRUN-ITEM %s %d.%06d\n' "$name" "$((us / 1000000))" "$((us % 1000000))"
 }

@@ -50,17 +50,10 @@ func splitScriptUnitsForItems(path string, s roster.Suite, items []string) Units
 	chunk := func(id string, selected []string) run.Spec {
 		sp := spec(id, s.Name, filepath.Dir(path), []string{path, "--only", strings.Join(selected, ",")})
 		sp.Items = func(out []byte) (map[string]float64, error) { return unitout.ParseItemLines(out, selected) }
-		// A HARNESS GROUP IS ITS FINEST TEST: each group's time is its item's.
+		// A HARNESS GROUP IS ITS FINEST TEST: each group's time is its item's,
+		// and each group's outcome its own.
 		sp.Tests = func(out []byte, passed bool) ([]unitout.Test, error) {
-			items, err := unitout.ParseItemLines(out, selected)
-			if err != nil {
-				return nil, err
-			}
-			outcome := unitout.Pass
-			if !passed {
-				outcome = unitout.Fail
-			}
-			return unitout.OfItems(s.Name, items, outcome), nil
+			return unitout.ParseHarnessGroups(s.Name, out, selected, passed)
 		}
 		return sp
 	}

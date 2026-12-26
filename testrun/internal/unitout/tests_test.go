@@ -279,14 +279,40 @@ func TestParseVitestRefusesABrokenTestsFile(t *testing.T) {
 	}
 }
 
-func TestOfItemsGivesEachItemTheUnitsOutcomeInNameOrder(t *testing.T) {
-	// Act
-	got := OfItems("harness", map[string]float64{"b": 2, "a": 1}, Fail)
+func TestParseHarnessGroupsGivesEachGroupItsOwnOutcome(t *testing.T) {
+	both := "TESTRUN-ITEM b 2\nTESTRUN-ITEM a 1\n"
+	tests := []struct {
+		name    string
+		out     string
+		passed  bool
+		want    []Test
+		wantErr string
+	}{
+		{name: "every group passed", out: both, passed: true, want: []Test{
+			{Suite: "h", Name: "a", Outcome: Pass, Seconds: 1}, {Suite: "h", Name: "b", Outcome: Pass, Seconds: 2}}},
+		{name: "a group beside a failed one passed", out: "  FAIL: a case\nTESTRUN-FAILED b\n" + both, want: []Test{
+			{Suite: "h", Name: "a", Outcome: Pass, Seconds: 1}, {Suite: "h", Name: "b", Outcome: Fail, Seconds: 2}}},
+		{name: "a failed harness naming no group", out: both, wantErr: "says none of its groups [a b] did"},
+		{name: "a passed harness naming a failed group", out: "TESTRUN-FAILED a\n" + both, passed: true, wantErr: "says 1 of its groups failed"},
+		{name: "a failed group the chunk was not given", out: "TESTRUN-FAILED z\n" + both, wantErr: `failed group "z"`},
+		{name: "a group that never ended", out: "TESTRUN-ITEM a 1\n", wantErr: "no timing reported for [b]"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			got, err := ParseHarnessGroups("h", []byte(tt.out), []string{"a", "b"}, tt.passed)
 
-	// Assert
-	want := []Test{{Suite: "harness", Name: "a", Outcome: Fail, Seconds: 1}, {Suite: "harness", Name: "b", Outcome: Fail, Seconds: 2}}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("OfItems = %+v, want %+v", got, want)
+			// Assert
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) || got != nil {
+					t.Fatalf("ParseHarnessGroups = %+v, %v; want no test and %q", got, err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil || !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("ParseHarnessGroups = %+v, %v; want %+v", got, err, tt.want)
+			}
+		})
 	}
 }
 
