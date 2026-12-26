@@ -7236,7 +7236,7 @@ describe("the workspace name's status tint (owner request, 2026-10-29)", () => {
 
   it.each([
     ["an unviewed name", "#ws-sidebar .row .name", "--repo-head-expanded"],
-    ["a viewed name", "#ws-sidebar .row .name.viewed", "--muted"],
+    ["a greyed name", "#ws-sidebar .row .name.greyed", "--muted"],
   ])("rests %s at its grey", (_name, selector, token) => {
     // Arrange / Act
     const decls = ruleFor(selector);

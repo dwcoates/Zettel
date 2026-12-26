@@ -2625,7 +2625,7 @@ describe("the unread turn end under an idle_async row", () => {
     const name = nameOf(drawRosterRow(row({ id: "ws-1", status: idle }), sidebarContext(), "R"));
 
     // Assert.
-    expect([name.classList.contains("tinted"), name.classList.contains("viewed")]).toEqual([false, false]);
+    expect([name.classList.contains("tinted"), name.classList.contains("greyed")]).toEqual([false, false]);
   });
 
   it("keeps the status dot on the background's yellow", () => {
@@ -2685,16 +2685,16 @@ describe("the row's display mode", () => {
 
     // Assert.
     const name = drawn.querySelector(":scope > .row > .name") as HTMLElement;
-    expect(name.classList.contains("viewed")).toBe(true);
+    expect(name.classList.contains("greyed")).toBe(true);
   });
 
   it("leaves the NAME alone when it carries none", () => {
-    // Arrange, Act.
-    const drawn = drawRosterRow(row({ id: "ws-1" }), sidebarContext(), "R");
+    // Arrange, Act: a failed turn, since a green row's name is grey either way.
+    const drawn = drawRosterRow(row({ id: "ws-1", status: { case: "turnFailed", value: {} } }), sidebarContext(), "R");
 
     // Assert.
     const name = drawn.querySelector(":scope > .row > .name") as HTMLElement;
-    expect(name.classList.contains("viewed")).toBe(false);
+    expect(name.classList.contains("greyed")).toBe(false);
   });
 
   it("marks the whole row PARTIAL for the hook contract", () => {
@@ -2706,8 +2706,7 @@ describe("the row's display mode", () => {
   });
 
   it("keeps the status dot's tone class in partial mode", () => {
-    // Arrange: the mode says what the user has SEEN, never what the workspace
-    // is doing -- the dot is what says that.
+    // Arrange: the mode changes the mark's paint in the stylesheet, never its class.
     const sc = sidebarContext();
 
     // Act.
@@ -2729,8 +2728,12 @@ describe("the row's display mode", () => {
       inRail(drawn, () => cascadedValue(drawn.querySelector(selector) as HTMLElement, "color"));
 
     it.each([
-      { name: "a viewed done row's dot is green", status: "done", viewed: true, want: "var(--ok)" },
+      { name: "a viewed done row's dot is grey", status: "done", viewed: true, want: "var(--muted)" },
       { name: "an unviewed done row's dot is green", status: "done", viewed: false, want: "var(--ok)" },
+      { name: "a viewed interrupted row's dot is grey", status: "interrupted", viewed: true, want: "var(--muted)" },
+      { name: "a viewed question's glyph is grey", status: "question", viewed: true, want: "var(--muted)" },
+      { name: "a viewed failed merge's glyph keeps its red ink", status: "mergeFailed", viewed: true, want: "var(--err)" },
+      { name: "a viewed failed turn's dot stays turquoise", status: "turnFailed", viewed: true, want: "var(--turquoise)" },
     ] as const)("$name", ({ status, viewed, want }) => {
       // Arrange, Act.
       const drawn = drawRosterRow(row({ id: "ws-1", status: { case: status, value: {} }, viewed }), sidebarContext(), "R");
@@ -2739,18 +2742,9 @@ describe("the row's display mode", () => {
       expect(paintOf(drawn, ":scope > .row > .st")).toBe(want);
     });
 
-    it("paints a viewed interrupted row's dot as an unviewed one", () => {
+    it.each([false, true])("paints a done row's name grey (viewed %s)", (viewed) => {
       // Arrange, Act.
-      const at = (viewed: boolean): HTMLElement =>
-        drawRosterRow(row({ id: "ws-1", status: { case: "interrupted", value: {} }, viewed }), sidebarContext(), "R");
-
-      // Assert.
-      expect(paintOf(at(true), ":scope > .row > .st")).toBe(paintOf(at(false), ":scope > .row > .st"));
-    });
-
-    it("paints a viewed row's name grey while its dot keeps its tone", () => {
-      // Arrange, Act.
-      const drawn = drawRosterRow(row({ id: "ws-1", status: { case: "done", value: {} }, viewed: true }), sidebarContext(), "R");
+      const drawn = drawRosterRow(row({ id: "ws-1", status: { case: "done", value: {} }, viewed }), sidebarContext(), "R");
 
       // Assert.
       expect(paintOf(drawn, ":scope > .row > .name")).toBe("var(--muted)");
@@ -2790,7 +2784,7 @@ describe("the row's display mode", () => {
       const name = drawn.querySelector<HTMLElement>(":scope > .row > .name")!;
 
       // Assert.
-      expect([name.classList.contains("viewed"), name.classList.contains("tinted"), drawn.querySelector(":scope > .row > .st")?.classList.contains("tone-purple")]).toEqual([true, false, true]);
+      expect([name.classList.contains("greyed"), name.classList.contains("tinted"), drawn.querySelector(":scope > .row > .st")?.classList.contains("tone-purple")]).toEqual([true, false, true]);
     });
 
     it("holds a viewed running turn's name at its red", () => {
@@ -2803,12 +2797,12 @@ describe("the row's display mode", () => {
       const name = nameOf(drawn);
 
       // Assert.
-      expect([name.classList.contains("tinted"), name.classList.contains("viewed"), drawn.getAttribute("data-viewed")]).toEqual([true, false, "true"]);
+      expect([name.classList.contains("tinted"), name.classList.contains("greyed"), drawn.getAttribute("data-viewed")]).toEqual([true, false, "true"]);
     });
 
-    it("holds an ended turn's name at its tone however long ago it ended", () => {
+    it("holds an ended failed turn's name at its tone however long ago it ended", () => {
       // Arrange, Act.
-      const drawn = drawRosterRow(row({ id: "ws-1", status: { case: "done", value: {} }, when: { case: "noTurnRunning", value: { lastTurnEndedAtMs: 1n } } }), sidebarContext(), "R");
+      const drawn = drawRosterRow(row({ id: "ws-1", status: { case: "turnFailed", value: {} }, when: { case: "noTurnRunning", value: { lastTurnEndedAtMs: 1n } } }), sidebarContext(), "R");
       const name = drawn.querySelector<HTMLElement>(":scope > .row > .name")!;
 
       // Assert.
@@ -2821,21 +2815,21 @@ describe("the row's display mode", () => {
       const name = drawn.querySelector<HTMLElement>(":scope > .row > .name")!;
 
       // Assert.
-      expect([name.classList.contains("viewed"), name.classList.contains("tinted")]).toEqual([true, false]);
+      expect([name.classList.contains("greyed"), name.classList.contains("tinted")]).toEqual([true, false]);
     });
 
-    it("holds a cold-gated row's struck name at its tone until it is viewed", () => {
+    it("greys an unviewed cold-gated row's struck name", () => {
       // Arrange, Act.
       const drawn = drawRosterRow(row({ id: "ws-1", status: { case: "coldGate", value: {} } }), sidebarContext(), "R");
       const name = drawn.querySelector<HTMLElement>(":scope > .row > .name")!;
 
       // Assert.
-      expect([name.classList.contains("cold-gated"), name.classList.contains("tinted")]).toEqual([true, true]);
+      expect([name.classList.contains("cold-gated"), name.classList.contains("greyed")]).toEqual([true, true]);
     });
 
-    it("paints an unviewed row's name in its status tone", () => {
+    it("paints an unviewed failed turn's name in its status tone", () => {
       // Arrange, Act.
-      const drawn = drawRosterRow(row({ id: "ws-1", status: { case: "done", value: {} } }), sidebarContext(), "R");
+      const drawn = drawRosterRow(row({ id: "ws-1", status: { case: "turnFailed", value: {} } }), sidebarContext(), "R");
 
       // Assert.
       expect(paintOf(drawn, ":scope > .row > .name")).toBe("var(--name-tone)");
@@ -2849,15 +2843,12 @@ describe("the row's display mode", () => {
       expect(paintOf(drawn, ":scope > .row > .name")).toBe("var(--repo-head-expanded)");
     });
 
-    it.each([
-      { viewed: false, want: "var(--name-tone)" },
-      { viewed: true, want: "color-mix(in srgb, var(--muted) 55%, transparent)" },
-    ])("paints a cold-gate name $want when viewed is $viewed", ({ viewed, want }) => {
+    it.each([false, true])("paints a cold-gate name the dimmer grey (viewed %s)", (viewed) => {
       // Arrange, Act.
       const drawn = drawRosterRow(row({ id: "ws-1", status: { case: "coldGate", value: {} }, viewed }), sidebarContext(), "R");
 
       // Assert.
-      expect(paintOf(drawn, ":scope > .row > .name")).toBe(want);
+      expect(paintOf(drawn, ":scope > .row > .name")).toBe("color-mix(in srgb, var(--muted) 55%, transparent)");
     });
 
     it("leaves an unviewed child's dot green under a viewed parent", () => {
@@ -2895,7 +2886,7 @@ describe("the row's display mode", () => {
     // Assert: the daemon resolves the marker with the status, so the page
     // draws what the wire says.
     const name = drawn.querySelector(":scope > .row > .name") as HTMLElement;
-    expect(name.classList.contains("viewed")).toBe(true);
+    expect(name.classList.contains("greyed")).toBe(true);
   });
 });
 
@@ -2959,7 +2950,7 @@ describe("the reviving shimmer", () => {
 
     // Assert: the two markers are independent.
     const name = drawn.querySelector(":scope > .row > .name") as HTMLElement;
-    expect(name.classList.contains("viewed")).toBe(true);
+    expect(name.classList.contains("greyed")).toBe(true);
   });
 });
 

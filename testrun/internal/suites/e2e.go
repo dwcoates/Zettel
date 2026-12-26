@@ -3,19 +3,29 @@ package suites
 import (
 	"fmt"
 	"path/filepath"
-	"strconv"
+	"strings"
 
 	"zettel/testrun/internal/run"
 	"zettel/testrun/roster"
 )
 
-// e2eUnits is the root package split the one Go way (goPkg), with a build
-// that also installs the npm deps and fills the shared prebuilt directory
-// every chunk reads; every other package of the e2e module is an ordinary Go
-// package. The module is vetted like every Go module (goVet). Under
-// coverage the e2e module's own code is not measured (it is the harness, not
+// e2eUnits is the root package split the one Go way (goPkg), with a prebuild
+// that fills the shared prebuilt directory every chunk reads; every other
+// package of the e2e module is an ordinary Go package.
+//
+// THE NPM DEPS ARE MADE READY HERE, NEVER BY A UNIT: a unit is confined to
+// its own inputs and may not write node_modules into the checkout, so in a
+// fresh worktree whose run selects no suite of the shim, a prebuild that
+// linked them was refused (2026-12-26).
+//
+// The module is vetted like every Go module (goVet). Under coverage the e2e module's own code is not measured (it is the harness, not
 // a system), but the systems its tests spawn are (SpawnedCovDir).
 func e2eUnits(l Layout, s roster.Suite) (Units, error) {
+	for _, pkg := range e2eNpmPackages(s) {
+		if err := ensureNpmDeps(l.Repo, filepath.Join(l.Repo, pkg)); err != nil {
+			return Units{}, err
+		}
+	}
 	dir := l.resolve(s.Path)
 	pkgs, err := goTestedPackages(dir)
 	if err != nil {
@@ -24,6 +34,22 @@ func e2eUnits(l Layout, s roster.Suite) (Units, error) {
 	return e2eUnitsForPackages(l, s, dir, pkgs)
 }
 
+// e2eNpmPackages is the npm packages S's worlds run, relative to the
+// repository: those whose node_modules it declares as generated.
+func e2eNpmPackages(s roster.Suite) []string {
+	if s.Reuse == nil {
+		return nil
+	}
+	var pkgs []string
+	for _, dir := range s.Reuse.Generated {
+		if pkg, ok := strings.CutSuffix(dir, "/node_modules/"); ok {
+			pkgs = append(pkgs, pkg)
+		}
+	}
+	return pkgs
+}
+
+// e2eUnitsForPackages is e2eUnits for the packages PKGS of the module in DIR.
 func e2eUnitsForPackages(l Layout, s roster.Suite, dir string, pkgs []string) (Units, error) {
 	work := filepath.Join(l.Work, "e2e")
 	u := Units{Atomic: goVets(s, dir)}
@@ -35,7 +61,7 @@ func e2eUnitsForPackages(l Layout, s roster.Suite, dir string, pkgs []string) (U
 		}
 		var extra []run.Spec
 		if rel == "." {
-			pre := p.prebuild(filepath.Join(work, "prebuilt"), strconv.Quote(filepath.Join(l.Repo, "bin", "ensure-e2e-deps.sh")))
+			pre := p.prebuild(filepath.Join(work, "prebuilt"))
 			extra = append(extra, pre)
 			p.Timeout = "45m"
 		}

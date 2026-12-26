@@ -66,6 +66,11 @@ func npmPackages(repo string, selected []roster.Suite) []string {
 		if s.NpmDeps != "" {
 			add(filepath.Join(repo, s.NpmDeps))
 		}
+		if s.Kind == roster.E2E {
+			for _, pkg := range e2eNpmPackages(s) {
+				add(filepath.Join(repo, pkg))
+			}
+		}
 	}
 	return dirs
 }

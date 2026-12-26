@@ -145,14 +145,12 @@ func (p goPkg) spawnedEnv() []string {
 
 // prebuild is the unit that runs the package's TestMain once, after the
 // module build, to fill the shared directory dir every chunk then reads
-// (testenv.Prebuild), running the shell lines before first. Every chunk of
-// the package waits for it.
-func (p *goPkg) prebuild(dir string, before ...string) run.Spec {
-	lines := append([]string{"set -euo pipefail"}, before...)
-	lines = append(lines, testenv.Prebuild+"="+strconv.Quote(dir)+" "+strconv.Quote(p.Self)+" exec-test "+strconv.Quote(p.Bin)+" -test.run '^$'")
+// (testenv.Prebuild). Every chunk of the package waits for it.
+func (p *goPkg) prebuild(dir string) run.Spec {
+	script := "set -euo pipefail\n" + testenv.Prebuild + "=" + strconv.Quote(dir) + " " + strconv.Quote(p.Self) + " exec-test " + strconv.Quote(p.Bin) + " -test.run '^$'"
 	// A shared prebuild builds the systems its chunks spawn, so under
 	// coverage it builds them instrumented too.
-	sp := spec(p.group()+":prebuild", p.Suite, p.Module, []string{"bash", "-c", strings.Join(lines, "\n")}, p.spawnedEnv()...)
+	sp := spec(p.group()+":prebuild", p.Suite, p.Module, []string{"bash", "-c", script}, p.spawnedEnv()...)
 	sp.Deps = []string{p.After}
 	p.After = sp.ID
 	p.ChunkEnv = append(p.ChunkEnv, testenv.Prebuilt+"="+dir)

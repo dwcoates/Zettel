@@ -17,7 +17,7 @@
  * something is in progress is the sidebar row's NAME's.
  */
 import { createLogger } from "./log.js";
-import { nameTint } from "./sidebar/name-tint.js";
+import { nameTint, tintToneClass } from "./sidebar/name-tint.js";
 import {
   oneShotMark,
   rosterRowMark,
@@ -104,20 +104,14 @@ export function markFacts(u: FeedChildMark, path: string): MarkFacts {
  * end, which is all a surface outside the roster knows of a workspace.
  */
 export function statusNameTone(facts: MarkFacts): string | undefined {
+  const tone = rosterRowMark(facts.arm, facts.markers).toneClass;
   const tint = nameTint({
     shown: "",
     arm: facts.arm,
-    tone: rosterRowMark(facts.arm, facts.markers).toneClass,
+    tone,
     mergeTurn: facts.markers.mergeTurn,
     viewed: false,
     unreadTurnEnd: undefined,
   });
-  switch (tint.kind) {
-    case "toned":
-      return tint.tone;
-    case "steady":
-      return rosterRowMark(facts.arm, facts.markers).toneClass;
-    default:
-      return undefined;
-  }
+  return tintToneClass(tint, tone);
 }

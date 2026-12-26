@@ -1220,8 +1220,8 @@ describe("recently merged rows", () => {
     expect(mergedRow(drawnMerged()).querySelector(".st")).not.toBeNull();
   });
 
-  it("draws the name in the standard ink, not the viewed grey", () => {
-    expect(mergedRow(drawnMerged()).querySelector(".name")?.classList.contains("viewed")).toBe(false);
+  it("greys the name, as an open green row does", () => {
+    expect(mergedRow(drawnMerged()).querySelector(".name")?.classList.contains("greyed")).toBe(true);
   });
 
   it.each(BAND_FOOT_FADES)("$name", ({ cls, region, attrs, want }) => {

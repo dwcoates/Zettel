@@ -589,7 +589,7 @@ describe("a queue member's status mark", () => {
     const r = row({ id: "w-1", status: { case: "mergeQueued", value: {} } });
     r.queue = waiting(1);
     const drawn = drawRosterRow(r, sidebarContext(), "R");
-    expect([drawn.querySelector(".st")?.classList.contains("tone-none"), drawn.querySelector(".name")?.classList.contains("viewed")]).toEqual([true, true]);
+    expect([drawn.querySelector(".st")?.classList.contains("tone-none"), drawn.querySelector(".name")?.classList.contains("greyed")]).toEqual([true, true]);
   });
 
   // A merge waiting to fix its tests was drawn working (owner report, 2026-12-25).
@@ -602,7 +602,7 @@ describe("a queue member's status mark", () => {
     r.queue = queue;
     const drawn = drawRosterRow(r, sidebarContext(), "R");
     const name = drawn.querySelector(".name");
-    expect([drawn.querySelector(".st")?.classList.contains("tone-none"), name?.classList.contains("viewed"), name?.classList.contains("tone-red")]).toEqual([true, true, false]);
+    expect([drawn.querySelector(".st")?.classList.contains("tone-none"), name?.classList.contains("greyed"), name?.classList.contains("tone-red")]).toEqual([true, true, false]);
   });
 
   it.each([
