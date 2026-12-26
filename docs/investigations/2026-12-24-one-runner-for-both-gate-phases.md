@@ -48,7 +48,7 @@ last main unit does not change here.
 | Step and round timings: `zettel_merge_step_seconds`, `zettel_merge_round_seconds` | One testing step and one tests round over both phases | The same, shorter |
 | The daemon's INFO records of the gate | Two "started", two "runner finished", one "rule suites passed; the rest run", or "did not pass, so the rest do not run" | One "started" and one "runner finished". The edge between the phases is still recorded, from the runner's own line that says it. A daemon that adopts the run reads it from its first line, so it records that edge again |
 | Run metrics: `zettel_test_run_seconds` and the rest, by `gate` = `rules`, `main`, `rerun` | Each start pushes one report | The one start pushes one report for each phase, each over its own units and under its own `gate`. Same series, labels and meaning |
-| Governor decisions and admissions in those reports | Taken over each start's window | Taken over each phase's window. A unit whose seat went on to a unit of the other phase, or to its planning, has no completion gap in either report: `Host.Admission` knows the run's own admissions and reports only those of the units it was asked about |
+| Governor decisions and admissions in those reports | Taken over each start's window | Taken over each phase's window. When the cores a unit gave back go to the main phase's planning, the unit's completion gap ends there, and its `admitted_suite` is `(the rest of this run)` |
 | Typed events file: `observeGateRaces`, `racesOnly` | The second start truncates the first's, so each is read as its start ends | One file holds both phases and is read once, at the end. `racesOnly` looks at failed units only, so the rule units' passes add nothing to it |
 | `testrun.v1` event order | One `planned`, then units, then one `ended` | A `planned` for each phase, each before its phase's units, then one `ended`. The proto's comments say so. `zettel test run` never asks for two phases |
 | Failure hand-over: `writeFailingTests`, the brief's tail, `FailingSuites` | The gate's log from `GateLog.Start`, and the last 4000 bytes | The same. A failed rule phase ends the run right after its own summary, which is therefore still the tail |
@@ -74,8 +74,9 @@ one plan. `bin/test-all.sh` itself does not change, since it hands its arguments
 
 1. **Start.** The runner makes ready what planning would otherwise write into the
    checkout (below), then takes the checkout's state, before anything of the
-   planning reads it. Then the core budget and the reuse layer as today. The
-   RAM disk, and the wait for one, come before all of it.
+   planning reads it. Then it reads the core budget in force and makes the reuse
+   layer, as today. The RAM disk, and the wait for one, come before all of it.
+   Making the checkout ready counts as the rule phase's planning in the metrics.
 2. **Plan the rule phase**, as today, with the placement check.
 3. **Run the rule units.** Beside them, plan the main phase: build each suite's
    units, decide which are reused, and lay out the schedule, on the capacity
@@ -92,7 +93,8 @@ one plan. `bin/test-all.sh` itself does not change, since it hands its arguments
    - All passed: say so in one line, start recording the rule phase, and go on.
 5. **Settle the main plan.** Once its planning has ended, take the state again.
    Equal, and every suite was planned: the plan stands. Otherwise say why, throw
-   the plan away, and plan now, as a second start does today.
+   the plan away, and plan now, as a second start does today. A failure the
+   planning met is said even when something else threw the plan away.
 6. **Run the main units**, after printing the held lines. The rule phase is still
    being recorded beside them: its timing history, metrics, pass records and
    summary, by the same code as today.
@@ -178,6 +180,14 @@ sources of the runner changed, its units would run by the old runner and be
 recorded under the new one's key. So a changed file under the modules the runner
 is built from (`testrun`, `agent-shim/logging/go`, `proto/gen/go`,
 `proto/helpers/go`) ends the run as failed, naming the file. A test holds that list to `testrun/go.mod`.
+
+**A source of the runner edited between its build and the first state is not
+noticed**, and that time includes the wait for a RAM disk. Every run has this
+window already: its keys are read from the sources once the runner runs, and
+nothing compares them with what the runner was compiled from. Two starts have it
+twice, each a build of its own; one start has it once, for both phases. Closing it
+means a runner that knows what it was built from, which is a change to every run
+and not to this one.
 
 ### Recording beside the main units
 
@@ -277,7 +287,7 @@ line. The daemon reads it in the tree it is about to test:
 
 This is not a fallback for a failure. Each tree has one right form and it is
 known before anything starts. A file that is there and cannot be read ends the
-gate on the error. A test in `testrun` parses every flag the file lists, so the
+gate on the error, and stops the run a resumed gate would have watched. A test in `testrun` parses every flag the file lists, so the
 file cannot promise what the runner refuses.
 
 A daemon that must run two starts still does what it does now. That code stays. It can go once no branch that a merge can
@@ -349,7 +359,7 @@ such a run as a pass. Without it the gate is a broken one, not a passed one.
   `cli` what plans afresh (in a new file beside it).
 - `daemon/internal/merge`: the form, its record, and the edge between the phases.
 - `proto/src/testrun/v1/run_event.proto`: comments only.
-- `bin/test-all.sh`: nothing.
+- `bin/test-all.sh`: its usage comment only.
 
 ## What will not be known until a gate runs it
 
