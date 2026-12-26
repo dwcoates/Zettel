@@ -101,7 +101,8 @@ What a record is made of, over the working day:
   each time, not when it changes.
 - **The shims' reads are the transcript backup.** Each turn end compared the whole
   transcript with the whole copy: 55.4 GB in 1,892 backups by their own records,
-  of the 59.7 GB the metric gives. `perf-shim` has the fix built.
+  of the 59.7 GB the metric gives. Fixed in two steps; `SESSION.md` says how
+  to read what is left.
 - **The store's writes rose from about 1 GB an hour to between 8 and 20 at 20:20 on
   2026-12-23.** Its checkpoint records account for 2.6 to 5.5 GB of each hour.
   `perf-store` has the cause and the design, in `STORE.md`.
