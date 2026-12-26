@@ -3,6 +3,7 @@ package storagesweep
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -757,6 +758,61 @@ func TestTheSizeBound(t *testing.T) {
 	}
 }
 
+// TestTheSizeBoundSparesWhatARunningBuildMayHold: cmd/go does not say that it
+// uses an entry less than an hour old, so the bound takes none that young, nor
+// one a build that long after its time may still open.
+func TestTheSizeBoundSparesWhatARunningBuildMayHold(t *testing.T) {
+	const (
+		toTarget = "trimmed a bounded cache's least recently used entries down to its target"
+		held     = "trimmed a bounded cache as far as the entries a running build may be using, which leaves it past its target"
+	)
+	tests := []struct {
+		name string
+		// ages are the entries' ages, each entry 10 bytes, the oldest first.
+		ages        []time.Duration
+		dryRun      bool
+		wantGone    int
+		wantMessage string
+	}{
+		{name: "an entry just past the span goes", ages: []time.Duration{buildCacheInUse + time.Nanosecond, 0}, wantGone: 1, wantMessage: toTarget},
+		{name: "an entry at the span's end is kept", ages: []time.Duration{buildCacheInUse, 0}, wantMessage: held},
+		{name: "an entry younger than cmd/go's hour is kept", ages: []time.Duration{52 * time.Minute, 0}, wantMessage: held},
+		{name: "what is older goes, though the cache stays past its target", ages: []time.Duration{day, 52 * time.Minute, 0}, wantGone: 1, wantMessage: held},
+		{name: "a dry run spares the same entries", ages: []time.Duration{day, 52 * time.Minute, 0}, dryRun: true, wantGone: 1,
+			wantMessage: "would trim a bounded cache's least recently used entries down to its target"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			w := newWorld(t)
+			var paths []string
+			for i, age := range tt.ages {
+				name := fmt.Sprintf("h%d-d", i)
+				paths = append(paths, filepath.Join(w.cached("0a", cacheFile{name: name, mod: now.Add(-age), size: 10}), name))
+			}
+			w.bound = 10
+
+			// Act.
+			report := w.trim(tt.dryRun)
+
+			// Assert.
+			want := paths[:tt.wantGone]
+			if tt.dryRun {
+				want = nil
+			}
+			if !slices.Equal(w.cache.removed, want) || report.Failures != 0 {
+				t.Fatalf("deleted %v (report %+v), want %v", w.cache.removed, report, want)
+			}
+			if freed := report.Bytes(); freed != int64(10*tt.wantGone) {
+				t.Fatalf("reported %d bytes freed, want %d", freed, 10*tt.wantGone)
+			}
+			if got := w.boundedMessages(); !slices.Equal(got, []string{tt.wantMessage}) {
+				t.Fatalf("records %q, want %q", got, tt.wantMessage)
+			}
+		})
+	}
+}
+
 func TestTheSizeBoundMeasuresOnlyWhatTheAgeRuleLeft(t *testing.T) {
 	// Arrange: an aged entry that alone puts the cache past its bound.
 	w := newWorld(t)
@@ -898,7 +954,7 @@ func TestTheTrimWorksOnRealFiles(t *testing.T) {
 	w.cacheDir = filepath.Join(w.root, "go-build")
 	aged, older, newer := filepath.Join(w.cacheDir, "0a", "h1-a"), filepath.Join(w.cacheDir, "0a", "h2-d"), filepath.Join(w.cacheDir, "0b", "h3-d")
 	w.write(aged, "12345", now.Add(-30*day))
-	w.write(older, "12345", now.Add(-time.Hour))
+	w.write(older, "12345", now.Add(-2*time.Hour))
 	w.write(newer, "12345", now)
 	w.bound = 5
 	s := w.sweeper()

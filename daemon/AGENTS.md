@@ -4166,6 +4166,12 @@ trim. Every trim is one pass over the cache for both its rules
 (`Sweeper.trimCache`): the age rule, and right AFTER it the size bound (past 64
 GiB, down to 56 GiB, least recently used entries first, `over_bound`), so the
 bound measures and trims only what the age rule left.
+THE BOUND NEVER TAKES AN ENTRY A RUNNING BUILD MAY HOLD (`buildCacheInUse`, `1h8m`
+from the entry's time): cmd/go moves an entry's time on only once it is an hour
+old, so a younger entry may be in use without saying so, and a build opens what it
+found minutes later. A cache that took more than its target inside that span
+stays past it until its entries age, and the bound's record says so. On 2026-12-26
+a trim that took 52-minute-old entries failed a merge gate's daemon build.
 A trim is due before its hour once the cache may have reached its bound
 (`growth.go`). Each pass records the volume's free space and the ROOM it left
 under the bound, at least 4 GiB, and just that when part of the cache could not

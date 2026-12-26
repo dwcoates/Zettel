@@ -53,6 +53,21 @@ const DefaultGoBuildCacheBound int64 = 64 << 30
 // (cacheGrowth): about six minutes at 2026-12-23's average rate.
 const DefaultGoBuildCacheTarget int64 = 56 << 30
 
+// buildCacheInUse is how long after its modification time an entry may still be
+// in the hands of a running go command, so how long the size bound spares it.
+// It is two spans.
+//
+//   - 1h: cmd/go moves an entry's time on only once it is an hour old (its
+//     mtimeInterval), so a use may come up to an hour after the time says.
+//   - 8m: a build opens an entry it found at its start as late as its last link.
+//     The longest module build the merge gates have archived took 172s
+//     (2026-12-26, daemon:build); this is 2.8 times that.
+//
+// On 2026-12-26 the cache had taken 56 GiB in 52 minutes, and a trim deleted
+// 18,667 entries under a merge gate: 135 of its 286 daemon test binaries were
+// built, and the rest failed on imports that were "no such file".
+const buildCacheInUse = time.Hour + 8*time.Minute
+
 // BuildCacheBusinessDays is how many business days an unused build cache
 // entry is kept (owner ruling 2026-11-12). A business day is a weekday, in
 // the host's zone; holidays are not counted.
@@ -118,7 +133,8 @@ func businessDaysBefore(at time.Time, days int) time.Time {
 // trimCache holds the Go build cache to its two rules in one pass over it: the
 // age rule deletes every entry nothing used for BuildCacheBusinessDays business
 // days, and then, past the size bound, the least recently used entries of what
-// is left are deleted until the cache is down to its target. It answers how much
+// is left are deleted until the cache is down to its target or holds only what a
+// running build may be using (buildCacheInUse). It answers how much
 // the cache may grow before it must be measured again (roomUnder), which is the
 // least room for one it could not measure whole.
 //
@@ -171,7 +187,7 @@ func (s *Sweeper) trimCache(ctx context.Context, now time.Time, report *Report) 
 		return minBuildCacheRoom
 	}
 	memory, readable := s.rememberedCache()
-	trim := &cacheTrim{s: s, dir: dir, cutoff: cutoff, memory: memory, unreadable: !readable, report: report, kept: make([]cacheEntry, 0, memory.size())}
+	trim := &cacheTrim{s: s, dir: dir, cutoff: cutoff, inUse: now.Add(-buildCacheInUse), memory: memory, unreadable: !readable, report: report, kept: make([]cacheEntry, 0, memory.size())}
 	for _, subdir := range subdirs {
 		if ctx.Err() != nil {
 			break
@@ -231,6 +247,8 @@ type cacheTrim struct {
 	s      *Sweeper
 	dir    string
 	cutoff time.Time
+	// inUse is the time from which on an entry may be in use by a running build.
+	inUse  time.Time
 	memory cacheMemory
 	// unreadable reports that the last trim's memory could not be read.
 	unreadable bool
@@ -369,9 +387,13 @@ func (h *leastRecentlyUsed) Pop() any {
 //
 // EVERY ENTRY IS READ AGAIN RIGHT BEFORE ITS DELETION, and one whose time moved
 // since takes its true place in the order instead. Its user moves the time
-// forward as it takes the entry up, and may open it a moment later. cmd/go moves
-// a time only once it is an hour old, so a use of a younger entry goes unseen; a
-// trim reaches one only when the whole target was written within the hour.
+// forward as it takes the entry up, and may open it a moment later.
+//
+// NO ENTRY A RUNNING BUILD MAY HOLD IS DELETED (buildCacheInUse), because the
+// use of a young entry goes unseen. So a cache that took more than its target
+// within that span stays past it, and past its bound when it took more than
+// that, until its entries have aged; the next trim comes once it has grown by
+// the least room.
 func (t *cacheTrim) holdToBound(ctx context.Context) (left []cacheEntry, size int64) {
 	log, bound, target, read := t.s.deps.Log, t.s.deps.BuildCacheBound, t.s.deps.BuildCacheTarget, t.read
 	total := t.stuckBytes
@@ -390,9 +412,10 @@ func (t *cacheTrim) holdToBound(ctx context.Context) (left []cacheEntry, size in
 	remaining := total
 	var freed int64
 	deleted, reused := 0, 0
+	inUse := t.inUse.UnixNano()
 	// An entry that could not be deleted is not put back, so the next trim
 	// finds it new and reads it again.
-	for remaining > target && len(oldest) > 0 && ctx.Err() == nil {
+	for remaining > target && len(oldest) > 0 && oldest[0].Used < inUse && ctx.Err() == nil {
 		e := heap.Pop(&oldest).(cacheEntry)
 		judged := e
 		gone, err := t.reread(&e)
@@ -430,6 +453,8 @@ func (t *cacheTrim) holdToBound(ctx context.Context) (left []cacheEntry, size in
 		message = logsite.Msg("the trim of a bounded cache stopped with the daemon")
 	case t.report.DryRun:
 		message = logsite.Msg("would trim a bounded cache's least recently used entries down to its target")
+	case remaining > target && len(oldest) > 0:
+		message = logsite.Msg("trimmed a bounded cache as far as the entries a running build may be using, which leaves it past its target")
 	}
 	oldestKept := ""
 	if len(oldest) > 0 {
@@ -437,7 +462,7 @@ func (t *cacheTrim) holdToBound(ctx context.Context) (left []cacheEntry, size in
 	}
 	log.Log(dlog.LevelInfo, opBounded, message, dlog.Context{
 		"name": buildCacheName, "dir": t.dir, "bytes": total, "bound": bound, "target": target, "freed": freed, "deleted": deleted, "reused": reused,
-		"remaining": remaining, "dry_run": t.report.DryRun, "oldest_kept": oldestKept, "read": t.read - read,
+		"remaining": remaining, "dry_run": t.report.DryRun, "oldest_kept": oldestKept, "in_use_since": t.inUse.UTC().Format(time.RFC3339), "read": t.read - read,
 	})
 	return oldest, remaining
 }
