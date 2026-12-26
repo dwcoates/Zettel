@@ -124,6 +124,11 @@ func TestSelectNarrowsByBlastRadius(t *testing.T) {
 			want:  []string{"login", "daemon", "e2e-kit", "e2e", "repo-scans", "requirements-manifests-harness"},
 		},
 		{
+			name:  "a Watcher change selects the resources suite too, whose module names the Watcher",
+			paths: []string{"src/services/watcher/main.go"},
+			want:  []string{"watcher", "resources", "daemon", "e2e-kit", "e2e", "repo-scans", "requirements-manifests-harness"},
+		},
+		{
 			name:  "a change to what the daemon and the services share selects every consumer's suite",
 			paths: []string{"src/shared/dlog/logger.go"},
 			want:  []string{"shared", "chessboard", "login", "news-digest", "resources", "watcher", "wifi", "daemon", "e2e-kit", "e2e", "repo-scans", "requirements-manifests-harness"},
@@ -405,6 +410,7 @@ func TestSelectMapsTheSocketHolderToItsSuite(t *testing.T) {
 
 // TestSelectMapsTheGrammarToItsConsumers covers tree-sitter-tldr/: a
 // shared component selects its own suite, its consumer the daemon, the
+// resources and Watcher suites that link the daemon's packages, the
 // end-to-end suites whose real daemon serves the parse, and the scans, in
 // roster order.
 func TestSelectMapsTheGrammarToItsConsumers(t *testing.T) {
@@ -412,8 +418,8 @@ func TestSelectMapsTheGrammarToItsConsumers(t *testing.T) {
 	got := Select([]string{"tree-sitter-tldr/tldr/grammar.js"})
 
 	// Assert.
-	if got.Full || strings.Join(got.Suites, ",") != "daemon,repo-scans,tree-sitter-tldr,shellcheck,e2e-kit,e2e" {
-		t.Fatalf("the grammar selected %v (full=%v), want the daemon, tree-sitter-tldr, shellcheck, e2e-kit, e2e and repo-scans", got.Suites, got.Full)
+	if got.Full || strings.Join(got.Suites, ",") != "daemon,resources,watcher,repo-scans,tree-sitter-tldr,shellcheck,e2e-kit,e2e" {
+		t.Fatalf("the grammar selected %v (full=%v), want the daemon, resources, watcher, tree-sitter-tldr, shellcheck, e2e-kit, e2e and repo-scans", got.Suites, got.Full)
 	}
 }
 

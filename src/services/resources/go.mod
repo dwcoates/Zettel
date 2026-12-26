@@ -47,8 +47,6 @@ replace zettel/protohelpers => ../../../proto/helpers/go
 
 replace zettel/logging => ../../../agent-shim/logging/go
 
-replace zettel/testrun => ../../../testrun
-
 replace zettel/tldr => ../../../tree-sitter-tldr/tldr/src
 
 replace zettel/tldrprompt => ../../../tree-sitter-tldr/tldr_prompt/src
@@ -57,12 +55,4 @@ replace zettel/shared => ../../shared
 
 replace zettel/daemon => ../../../daemon
 
-replace zettel/services/chessboard => ../chessboard
-
-replace zettel/services/login => ../login
-
-replace zettel/services/news-digest => ../news-digest
-
 replace zettel/services/watcher => ../watcher
-
-replace zettel/services/wifi => ../wifi

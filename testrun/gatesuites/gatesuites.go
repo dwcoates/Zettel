@@ -231,7 +231,9 @@ var suiteRules = []suiteRule{
 	{Kind: matchSubtree, Path: "src/services/login/", Suites: serviceSuites("login")},
 	{Kind: matchSubtree, Path: "src/services/news-digest/", Suites: serviceSuites("news-digest")},
 	{Kind: matchSubtree, Path: "src/services/resources/", Suites: serviceSuites("resources")},
-	{Kind: matchSubtree, Path: "src/services/watcher/", Suites: serviceSuites("watcher")},
+	// The resources service's tests drive the daemon's workspace store, whose own
+	// tests import the Watcher's fixture, so its go.mod names the Watcher.
+	{Kind: matchSubtree, Path: "src/services/watcher/", Suites: append(serviceSuites("watcher"), "resources")},
 	{Kind: matchSubtree, Path: "src/services/wifi/", Suites: serviceSuites("wifi")},
 	{Kind: matchSubtree, Path: "src/shared/", Suites: sharedSuites},
 	// the test service, which runs every merge gate: its own suite.
@@ -253,9 +255,10 @@ var suiteRules = []suiteRule{
 	// The TLDR-tree grammars: their consumer, the daemon (which parses every
 	// drawn text with tldr through cgo, internal/prose, and holds its reading
 	// to tldr's golden answers), the end-to-end suites whose real daemon serves
-	// that parse, and the scans that read the Go binding's go.mod. Each later
+	// that parse, the resources and Watcher suites, whose tests link the daemon's
+	// packages, and the scans that read the Go binding's go.mod. Each later
 	// consumer joins this list as it starts parsing with them.
-	{Kind: matchSubtree, Path: "tree-sitter-tldr/", Suites: []string{"tree-sitter-tldr", "daemon", "e2e-kit", "e2e", repoScans, shellcheck}},
+	{Kind: matchSubtree, Path: "tree-sitter-tldr/", Suites: []string{"tree-sitter-tldr", "daemon", "resources", "watcher", "e2e-kit", "e2e", repoScans, shellcheck}},
 
 	// The wire contract every producer and consumer is generated from, and the
 	// Go helpers beside it: every system and suite reads it, so every suite
