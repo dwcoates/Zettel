@@ -158,9 +158,17 @@ describe("releaseRemovedChildren", () => {
   it("throws where the engine's property cannot be written", () => {
     // Arrange
     const window = makeWindow(false);
-    Object.defineProperty(window.Element.prototype, "innerHTML", { configurable: true, get: () => "" });
-    // Act / Assert
-    expect(() => releaseRemovedChildren(window)).toThrow("innerHTML cannot be written");
+    const native = Object.getOwnPropertyDescriptor(window.Element.prototype, "innerHTML");
+    if (native === undefined) throw new Error("the engine has no innerHTML");
+    // The setter is named: one left out keeps the engine's.
+    Object.defineProperty(window.Element.prototype, "innerHTML", { ...native, set: undefined });
+    try {
+      // Act / Assert
+      expect(() => releaseRemovedChildren(window)).toThrow("innerHTML cannot be written");
+    } finally {
+      // jsdom empties a frame it closes by writing its innerHTML.
+      Object.defineProperty(window.Element.prototype, "innerHTML", native);
+    }
   });
 
   it("throws where the engine's property is not where the DOM puts it", () => {
