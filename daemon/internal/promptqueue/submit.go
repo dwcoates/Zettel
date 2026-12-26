@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 
+	"zettel/daemon/internal/sessionapi"
 	statepkg "zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/promptstate"
@@ -15,7 +16,6 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/bounce"
-	"zettel/daemon/internal/bringup"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/drain"
 	"zettel/daemon/internal/ids"
@@ -754,7 +754,7 @@ const (
 	// revivalStoodDown is a bring-up this daemon's own stand-down cut.
 	revivalStoodDown
 	// revivalClosed is a bring-up refused because the workspace is closed
-	// (bringup.ErrWorkspaceClosed).
+	// (sessionapi.ErrWorkspaceClosed).
 	revivalClosed
 )
 
@@ -762,9 +762,9 @@ const (
 // daemon stood the session down while it ran.
 func revivalEndOf(err error, stoodDown bool) revivalEnd {
 	switch {
-	case errors.Is(err, bringup.ErrWorkspaceClosed):
+	case errors.Is(err, sessionapi.ErrWorkspaceClosed):
 		return revivalClosed
-	case stoodDown, errors.Is(err, bringup.ErrWorkspaceDisabled):
+	case stoodDown, errors.Is(err, sessionapi.ErrWorkspaceDisabled):
 		return revivalStoodDown
 	}
 	return revivalFailed
@@ -1145,7 +1145,7 @@ func (q *queue) revive(ctx context.Context, ws ids.WorkspaceID, cause revivalCau
 	}
 	if err := q.deps.Revive(shimlife.WithStart(ctx, life), ws); err != nil {
 		// A REVIVAL A STAND-DOWN THIS DAEMON ORDERED CUT SHORT IS NOT A FAILED
-		// REVIVAL (bringup.IsStandDown): the workspace's session was stopped
+		// REVIVAL (sessionapi.IsStandDown): the workspace's session was stopped
 		// or handed to a successor while the revival ran, which the stop's own
 		// record says. It still fails the submission, which waits for the
 		// session's next bring-up.
@@ -1158,13 +1158,13 @@ func (q *queue) revive(ctx context.Context, ws ids.WorkspaceID, cause revivalCau
 		// workspace delivers it at its next event, or the one that adopts it
 		// does. The daemon's own prompts are routed there instead
 		// (internal/promptroute), so only one that raced the move meets this.
-		if errors.Is(err, bringup.ErrServedElsewhere) {
+		if errors.Is(err, sessionapi.ErrServedElsewhere) {
 			log.Info(opSubmit, "another daemon serves the workspace, so it is not revived here; the submission waits for the daemon that serves it",
 				dlog.Context{"cause": err.Error()})
-		} else if bringup.IsStandDown(err) {
+		} else if sessionapi.IsStandDown(err) {
 			log.Info(opSubmit, "a stand-down this daemon ordered cut the revival short; the submission waits for the session's next bring-up",
 				dlog.Context{"cause": err.Error()})
-		} else if errors.Is(err, bringup.ErrWorkspaceClosed) {
+		} else if errors.Is(err, sessionapi.ErrWorkspaceClosed) {
 			// NOR IS ONE WHOSE WORKSPACE IS CLOSED: a kill marks it closed
 			// before it stops the session, and a closed workspace is never
 			// revived; its prompts stay held until the open verb brings it

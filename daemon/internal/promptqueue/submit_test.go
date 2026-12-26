@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/sessionapi"
 	statepkg "zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/promptstate"
@@ -18,7 +19,6 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/bounce"
-	"zettel/daemon/internal/bringup"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/drain"
 	"zettel/daemon/internal/ids"
@@ -666,7 +666,7 @@ func TestSubmitSurfacesAFailedRevival(t *testing.T) {
 
 // TestARevivalAStandDownCutShortIsRecordedAsOne pins the revival's record: a
 // revival a stand-down this daemon ordered cut short (the workspace's session
-// stopped, or handed to a successor, while it ran; bringup.IsStandDown) is
+// stopped, or handed to a successor, while it ran; sessionapi.IsStandDown) is
 // recorded at INFO, and only a revival that genuinely failed is an ERROR.
 // Either way the submission keeps its revival-pending hold.
 func TestARevivalAStandDownCutShortIsRecordedAsOne(t *testing.T) {
@@ -677,15 +677,15 @@ func TestARevivalAStandDownCutShortIsRecordedAsOne(t *testing.T) {
 		message   string
 		notLevel  string
 	}{
-		{name: "a stop of the session is a stand-down", reviveErr: fmt.Errorf("start session: %w", bringup.ErrNotServed), level: "info",
+		{name: "a stop of the session is a stand-down", reviveErr: fmt.Errorf("start session: %w", sessionapi.ErrNotServed), level: "info",
 			message: "a stand-down this daemon ordered cut the revival short; the submission waits for the session's next bring-up", notLevel: "error"},
-		{name: "a workspace another daemon serves is no failure", reviveErr: fmt.Errorf("start session: %w", bringup.ErrServedElsewhere), level: "info",
+		{name: "a workspace another daemon serves is no failure", reviveErr: fmt.Errorf("start session: %w", sessionapi.ErrServedElsewhere), level: "info",
 			message: "another daemon serves the workspace, so it is not revived here; the submission waits for the daemon that serves it", notLevel: "error"},
 		{name: "a shim that would not spawn is a failure", reviveErr: errors.New("the shim would not spawn"), level: "error",
 			message: "the revival failed; the submission cannot be delivered", notLevel: "info"},
 		{name: "a workspace forgotten while the revival ran is no failure", reviveErr: fmt.Errorf("claim serving: %w", statepkg.ErrNotFound), level: "info",
 			message: "the workspace was forgotten while its revival ran; the submission cannot be delivered", notLevel: "error"},
-		{name: "a closed workspace is never revived", reviveErr: fmt.Errorf("start session: %w", bringup.ErrWorkspaceClosed), level: "info",
+		{name: "a closed workspace is never revived", reviveErr: fmt.Errorf("start session: %w", sessionapi.ErrWorkspaceClosed), level: "info",
 			message: "the workspace is closed, so it is never revived; the submission stays held until the workspace is opened", notLevel: "error"},
 	}
 	for _, tt := range tests {
@@ -719,13 +719,13 @@ func TestARevivalAStandDownCutShortIsRecordedAsOne(t *testing.T) {
 
 // TestAClosedWorkspacesRevivalDeliversNothing pins the closed workspace's
 // refusal from the queue's side: its revival is refused
-// (bringup.ErrWorkspaceClosed), so no held entry is delivered and the prompt
+// (sessionapi.ErrWorkspaceClosed), so no held entry is delivered and the prompt
 // stays held under the reconnect hold until the open verb brings it back.
 func TestAClosedWorkspacesRevivalDeliversNothing(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	h.noSession = true
-	h.reviveErr = fmt.Errorf("start session for %q: %w", "ws-1", bringup.ErrWorkspaceClosed)
+	h.reviveErr = fmt.Errorf("start session for %q: %w", "ws-1", sessionapi.ErrWorkspaceClosed)
 
 	// Act
 	if _, err := h.q.Submit(context.Background(), submission("t1", "after the kill")); err != nil {
@@ -759,8 +759,8 @@ func TestRevivalEndOf(t *testing.T) {
 		stoodDown bool
 		want      revivalEnd
 	}{
-		{name: "a closed workspace", err: fmt.Errorf("start: %w", bringup.ErrWorkspaceClosed), want: revivalClosed},
-		{name: "a closed workspace stood down too", err: fmt.Errorf("start: %w", bringup.ErrWorkspaceClosed), stoodDown: true, want: revivalClosed},
+		{name: "a closed workspace", err: fmt.Errorf("start: %w", sessionapi.ErrWorkspaceClosed), want: revivalClosed},
+		{name: "a closed workspace stood down too", err: fmt.Errorf("start: %w", sessionapi.ErrWorkspaceClosed), stoodDown: true, want: revivalClosed},
 		{name: "a stand-down", err: errors.New("cut"), stoodDown: true, want: revivalStoodDown},
 		{name: "a failure", err: errors.New("the shim would not spawn"), want: revivalFailed},
 	}

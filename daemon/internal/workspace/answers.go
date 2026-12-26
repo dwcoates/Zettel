@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 
 	"zettel/daemon/internal/promptapi"
+	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/viewapi"
@@ -14,7 +15,6 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/bringup"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/ids"
@@ -407,7 +407,7 @@ func (v *verbs) coldGateSettled(ctx context.Context, log dlog.Logger, ws ids.Wor
 		log.Info(opColdGate, "the answered cold gate's re-open was abandoned as the daemon stood down",
 			dlog.Context{"choice": choice, "cause": err.Error()})
 		return ColdGateAnswerSettled{Outcome: GateAnswerAbandoned, Err: err}
-	case errors.Is(err, ErrShimTaken) || bringup.IsStandDown(err):
+	case errors.Is(err, ErrShimTaken) || sessionapi.IsStandDown(err):
 		// A RE-OPEN WHOSE SHIM WAS TAKEN FROM IT (a handover's transfer, or a
 		// kill), or whose start was refused as a stand-down before it had one
 		// (the workspace moved or was disabled),

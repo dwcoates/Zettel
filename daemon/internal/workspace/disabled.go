@@ -4,10 +4,10 @@ import (
 	"context"
 	"fmt"
 
+	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 
-	"zettel/daemon/internal/bringup"
 	"zettel/daemon/internal/ctxend"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
@@ -31,7 +31,7 @@ const DisabledNotice = "This workspace is disabled. It accepts no prompts and ru
 
 // refuseDisabled is every start's refusal of disabled workspace WS at DIR.
 func (f *Fleet) refuseDisabled(ws ids.WorkspaceID, dir string) error {
-	err := fmt.Errorf("start session for %q: %w", ws, bringup.ErrWorkspaceDisabled)
+	err := fmt.Errorf("start session for %q: %w", ws, sessionapi.ErrWorkspaceDisabled)
 	f.deps.Log.Global().Info(opBringUp, "refused to start a session in a disabled workspace", dlog.Context{
 		dlog.KeyWorkspaceID: string(ws), "dir": dir, "cause": err.Error(),
 	})

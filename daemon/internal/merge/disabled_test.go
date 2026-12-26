@@ -6,11 +6,11 @@ import (
 	"slices"
 	"testing"
 
+	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/sessionstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/bringup"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 )
@@ -138,7 +138,7 @@ func TestAResolvingMergeRefusedItsDisabledSessionReturnsToTheLine(t *testing.T) 
 	w.strand(t, "ws-c")
 	setDisabled(t, w.h, "ws-c", true)
 	w.h.queue.mu.Lock()
-	w.h.queue.err = bringup.ErrWorkspaceDisabled
+	w.h.queue.err = sessionapi.ErrWorkspaceDisabled
 	w.h.queue.mu.Unlock()
 
 	// Act
@@ -198,7 +198,7 @@ func TestARunFailingForItsDisabledSessionGoesBackInLine(t *testing.T) {
 	setDisabled(t, h, theWorkspace, true)
 
 	// Act
-	r.end(context.Background(), bringup.ErrWorkspaceDisabled)
+	r.end(context.Background(), sessionapi.ErrWorkspaceDisabled)
 
 	// Assert
 	if entry := entryIn(t, h, theWorkspace); entry.State != mergestate.MergeQueued {

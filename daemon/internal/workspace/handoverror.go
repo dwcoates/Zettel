@@ -5,8 +5,8 @@ import (
 	"errors"
 
 	"zettel/daemon/internal/bounce"
-	"zettel/daemon/internal/bringup"
 	"zettel/daemon/internal/rollout"
+	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/shimapi"
 )
 
@@ -20,7 +20,7 @@ func HandedOver(err error) bool {
 	if _, refused := StandingRefusal(err); refused {
 		return true
 	}
-	return errors.Is(err, bringup.ErrNotServed) ||
+	return errors.Is(err, sessionapi.ErrNotServed) ||
 		errors.Is(err, shimapi.ErrStandingDown) ||
 		errors.Is(err, rollout.ErrNotYetAdopted) ||
 		errors.Is(err, bounce.ErrMovedAway) ||

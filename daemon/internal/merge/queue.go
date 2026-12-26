@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/sessionapi"
 	statepkg "zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/sessionstate"
@@ -22,7 +23,6 @@ import (
 	frontendv1 "zettel/proto/frontend/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/bringup"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
@@ -970,7 +970,7 @@ func (o *orchestrator) returnSession(ctx context.Context, ws ids.WorkspaceID, re
 	log.Info(op, "the merge left its line without landing; the session its wait parked is brought back up", fields)
 	start := func(ctx context.Context) {
 		if err := o.deps.StartSession(shimlife.WithStart(ctx, shimlife.StartMergeLeftLine), ws); err != nil {
-			if errors.Is(err, bringup.ErrWorkspaceDisabled) {
+			if errors.Is(err, sessionapi.ErrWorkspaceDisabled) {
 				log.Info(op, "the workspace is disabled; the session its merge's wait parked stays down until it is enabled", withField(fields, "cause", err.Error()))
 				return
 			}

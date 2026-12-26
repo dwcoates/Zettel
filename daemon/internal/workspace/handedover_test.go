@@ -7,10 +7,10 @@ import (
 	"slices"
 	"testing"
 
+	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/shimapi"
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/bringup"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 )
@@ -25,7 +25,7 @@ func TestAStartAHandoverLandsUnderLeavesItsShimToTheSuccessor(t *testing.T) {
 		check func(t *testing.T, f *fleetFixture, err error)
 	}{
 		{"the start answers that it was handed over", func(t *testing.T, _ *fleetFixture, err error) {
-			if !errors.Is(err, ErrShimTaken) || !errors.Is(err, bringup.ErrNotServed) {
+			if !errors.Is(err, ErrShimTaken) || !errors.Is(err, sessionapi.ErrNotServed) {
 				t.Fatalf("Start = %v, want ErrShimTaken (and so bringup.ErrNotServed)", err)
 			}
 		}},
@@ -73,7 +73,7 @@ func TestAHandoverLandingWhileTheStartRunsTakesItsHeldShim(t *testing.T) {
 		check func(t *testing.T, f *fleetFixture, err error)
 	}{
 		{"the start answers that its shim was taken", func(t *testing.T, _ *fleetFixture, err error) {
-			if !errors.Is(err, ErrShimTaken) || !errors.Is(err, bringup.ErrNotServed) {
+			if !errors.Is(err, ErrShimTaken) || !errors.Is(err, sessionapi.ErrNotServed) {
 				t.Fatalf("Start = %v, want ErrShimTaken (and so bringup.ErrNotServed)", err)
 			}
 		}},

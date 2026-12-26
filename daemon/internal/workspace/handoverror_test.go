@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/bounce"
-	"zettel/daemon/internal/bringup"
 	"zettel/daemon/internal/rollout"
+	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/shimapi"
 )
 
@@ -20,7 +20,7 @@ func TestHandedOver(t *testing.T) {
 	}{
 		{name: "a transferring_away refusal", err: &Refusal{Arm: ArmTransferringAway}, want: true},
 		{name: "a not_yet_adopted refusal", err: &Refusal{Arm: ArmNotYetAdopted}, want: true},
-		{name: "a bring-up this daemon did not serve", err: fmt.Errorf("start: %w", bringup.ErrNotServed), want: true},
+		{name: "a bring-up this daemon did not serve", err: fmt.Errorf("start: %w", sessionapi.ErrNotServed), want: true},
 		{name: "a supervisor standing down", err: fmt.Errorf("start: %w", shimapi.ErrStandingDown), want: true},
 		{name: "a workspace not yet adopted", err: fmt.Errorf("own: %w", rollout.ErrNotYetAdopted), want: true},
 		{name: "a workspace moved away", err: fmt.Errorf("bounce: %w", bounce.ErrMovedAway), want: true},

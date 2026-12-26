@@ -15,7 +15,7 @@ import (
 // shim spawned for it would be an orphan no verb could address. It IS a
 // stand-down this daemon ordered (shimapi.ErrStandDownOrdered), so every
 // caller that reads a revival cut short by one as ordinary
-// (bringup.IsStandDown) reads this one so too.
+// (sessionapi.IsStandDown) reads this one so too.
 var ErrWorkspaceForgotten = fmt.Errorf("workspace: the workspace is being forgotten: %w", shimapi.ErrStandDownOrdered)
 
 // endedByFence answers ERR, the outcome of a start whose context is CTX, with

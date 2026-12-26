@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"testing"
 
-	"zettel/daemon/internal/bringup"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/sessionlock"
 	"zettel/daemon/internal/shimsocket"
 	"zettel/daemon/internal/state"
@@ -159,7 +159,7 @@ func TestAStartWhoseWorkspaceFinishedBeforeItsClaimEndsClosed(t *testing.T) {
 	err := f.fleet.Start(context.Background(), ws.ID)
 
 	// Assert.
-	if !errors.Is(err, bringup.ErrWorkspaceClosed) || !errors.Is(err, workspacestate.ErrFinished) {
+	if !errors.Is(err, sessionapi.ErrWorkspaceClosed) || !errors.Is(err, workspacestate.ErrFinished) {
 		t.Fatalf("Start() = %v, want bringup.ErrWorkspaceClosed over wsm.ErrFinished", err)
 	}
 	if _, ok := f.fleet.Client(ws.ID); !ok {

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/visibilitystate"
@@ -172,7 +173,7 @@ func (k *Keeper) beatPlanFor(ctx context.Context, log dlog.Logger, ws ids.Worksp
 		return beatPlan{}, false
 	}
 	// A DISABLED WORKSPACE OWES NO KEEP-ALIVE, a merge queued or not: it spends
-	// nothing, and its session is never started (bringup.ErrWorkspaceDisabled).
+	// nothing, and its session is never started (sessionapi.ErrWorkspaceDisabled).
 	if record.Disabled() {
 		return none(noBeatCold, "it is disabled")
 	}
@@ -217,7 +218,7 @@ func (k *Keeper) beatPlanFor(ctx context.Context, log dlog.Logger, ws ids.Worksp
 	}
 	// A CLOSED WORKSPACE'S PARKED SESSION OWES NO KEEP-ALIVE: a closed
 	// workspace is never started again until the open verb reopens it
-	// (bringup.ErrWorkspaceClosed), so its parked session can never be
+	// (sessionapi.ErrWorkspaceClosed), so its parked session can never be
 	// restored for a beat. Armed, its one last beat's restore was refused and
 	// asked again every 30s, each try an ERROR (2026-12-15 17:03). The open
 	// verb's reopen reconciles it (ClosureChanged), which arms its beats
@@ -690,7 +691,7 @@ func (k *Keeper) restored(ctx context.Context, ws ids.WorkspaceID, err error) {
 		log.Info(opRestore, "the workspace's directory is gone, so its parked session can never be restored; its keep-alive is retired",
 			dlog.Context{"cause": err.Error()})
 		k.forget(ws)
-	case errors.Is(err, bringup.ErrWorkspaceClosed):
+	case errors.Is(err, sessionapi.ErrWorkspaceClosed):
 		// A CLOSE THAT CAME WHILE THE RESTORE WAS IN LINE OR IN FLIGHT is the
 		// close's ordering, not a failure: the close's own reconcile already
 		// owes the parked session no beat (beatPlanFor), so the restore is not
@@ -698,7 +699,7 @@ func (k *Keeper) restored(ctx context.Context, ws ids.WorkspaceID, err error) {
 		log.Info(opRestore, "the workspace was closed, so its parked session is not restored; it owes no keep-alive until it is reopened",
 			dlog.Context{"cause": err.Error()})
 		k.schedule(ctx, ws, "the parked session's restore was refused for the close")
-	case errors.Is(err, bringup.ErrWorkspaceDisabled):
+	case errors.Is(err, sessionapi.ErrWorkspaceDisabled):
 		// The disable's own ordering, as the close's above.
 		log.Info(opRestore, "the workspace was disabled, so its parked session is not restored; it owes no keep-alive until it is enabled",
 			dlog.Context{"cause": err.Error()})

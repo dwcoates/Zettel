@@ -5,9 +5,9 @@ import (
 	"errors"
 	"fmt"
 
-	"zettel/daemon/internal/bringup"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/workspacestate"
 )
@@ -43,7 +43,7 @@ const opServing = "daemon.workspace.serving"
 //
 // A WORKSPACE THAT FINISHED UNDER ITS BRING-UP IS NOT CLAIMED: the finish
 // owns its outcome, stopping the session it finds held here, and the caller
-// ends the bring-up on bringup.ErrWorkspaceClosed, as a start refused before
+// ends the bring-up on sessionapi.ErrWorkspaceClosed, as a start refused before
 // it began does. The wrapped workspacestate.ErrFinished says which claim refused it.
 //
 // A FAILED CLAIM FAILS THE BRING-UP, loudly. The caller has already recorded
@@ -65,7 +65,7 @@ func (f *Fleet) claimServing(ctx context.Context, log dlog.Logger, ws ids.Worksp
 		log.Info(opServing, "the workspace finished before this daemon could claim its serving ownership; a finished workspace is served by nobody", dlog.Context{
 			dlog.KeyWorkspaceID: string(ws), "instance": string(f.deps.Instance), "cause": err.Error(),
 		})
-		return fmt.Errorf("workspace: claim serving for %q: %w: %w", ws, bringup.ErrWorkspaceClosed, err)
+		return fmt.Errorf("workspace: claim serving for %q: %w: %w", ws, sessionapi.ErrWorkspaceClosed, err)
 	}
 	if err != nil && errors.Is(context.Cause(ctx), ErrWorkspaceForgotten) {
 		// A START THE FORGET'S FENCE ENDED cancels its claim with it: the

@@ -29,7 +29,6 @@ import (
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/account"
-	"zettel/daemon/internal/bringup"
 	"zettel/daemon/internal/cachelapse"
 	"zettel/daemon/internal/changesignal"
 	"zettel/daemon/internal/ctxend"
@@ -1612,13 +1611,13 @@ func (f *Fleet) start(ctx context.Context, ws ids.WorkspaceID, rebind bool) erro
 	if err != nil {
 		return fmt.Errorf("start session for %q: %w", ws, err)
 	}
-	// A CLOSED WORKSPACE IS NEVER STARTED (bringup.ErrWorkspaceClosed): a
+	// A CLOSED WORKSPACE IS NEVER STARTED (sessionapi.ErrWorkspaceClosed): a
 	// kill marks it closed before it stops the session, so a revival that
 	// reads the record after the mark refuses here, and one already under
 	// way is stood down by the kill's stop. The open verb marks it open
 	// before anything starts it.
 	if record.Finished {
-		err := fmt.Errorf("start session for %q: %w", ws, bringup.ErrWorkspaceClosed)
+		err := fmt.Errorf("start session for %q: %w", ws, sessionapi.ErrWorkspaceClosed)
 		f.deps.Log.Global().Info(opBringUp, "refused to start a session in a closed workspace; only the open verb brings it back", dlog.Context{
 			dlog.KeyWorkspaceID: string(ws), "dir": record.Dir, "cause": err.Error(),
 		})
@@ -2501,7 +2500,7 @@ func (f *Fleet) bringUpClient(ctx context.Context, log dlog.Logger, ws ids.Works
 		log.Info(opBringUp, "no shim is brought up: the workspace is the successor's, not this daemon's", dlog.Context{
 			dlog.KeyWorkspaceID: string(ws), "socket": udsPath, "standing": "transferring_away",
 		})
-		return nil, pathNone, fmt.Errorf("%w: %w", bringup.ErrServedElsewhere, refuse(log, "OpenWorkspace", ArmTransferringAway,
+		return nil, pathNone, fmt.Errorf("%w: %w", sessionapi.ErrServedElsewhere, refuse(log, "OpenWorkspace", ArmTransferringAway,
 			fmt.Sprintf("workspace %q is served by the successor daemon", ws), false))
 	}
 	// A WORKSPACE AN OLDER DAEMON STILL SERVES IS NEVER TAKEN FROM IT
@@ -2521,7 +2520,7 @@ func (f *Fleet) bringUpClient(ctx context.Context, log dlog.Logger, ws ids.Works
 		log.Info(opBringUp, "no shim is brought up: an older daemon still serves the workspace, and it moves it here once it is free", dlog.Context{
 			dlog.KeyWorkspaceID: string(ws), "socket": udsPath, "elder": string(elder),
 		})
-		return nil, pathNone, fmt.Errorf("%w: %w", bringup.ErrServedElsewhere, refuse(log, "OpenWorkspace", ArmNotYetAdopted,
+		return nil, pathNone, fmt.Errorf("%w: %w", sessionapi.ErrServedElsewhere, refuse(log, "OpenWorkspace", ArmNotYetAdopted,
 			fmt.Sprintf("workspace %q is still served by the older daemon %s", ws, elder), false))
 	}
 	lockPath := f.deps.LockDir

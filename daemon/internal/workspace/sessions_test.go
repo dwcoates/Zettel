@@ -33,7 +33,6 @@ import (
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/account"
-	"zettel/daemon/internal/bringup"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/headless"
 	"zettel/daemon/internal/health"
@@ -1829,7 +1828,7 @@ func TestStartAwaitsTheWorktreeAWorkspaceOwes(t *testing.T) {
 }
 
 // TestStartRefusesAClosedWorkspace pins that a closed workspace is never
-// started (bringup.ErrWorkspaceClosed): a kill marks it closed before it stops
+// started (sessionapi.ErrWorkspaceClosed): a kill marks it closed before it stops
 // the session, so a held prompt's revival racing the kill brings nothing up.
 // The open verb's reopen is the one way back, after which it starts.
 func TestStartRefusesAClosedWorkspace(t *testing.T) {
@@ -1864,7 +1863,7 @@ func TestStartRefusesAClosedWorkspace(t *testing.T) {
 				}
 				return
 			}
-			if !errors.Is(err, bringup.ErrWorkspaceClosed) || f.supervisor.spawnAttempts != 0 {
+			if !errors.Is(err, sessionapi.ErrWorkspaceClosed) || f.supervisor.spawnAttempts != 0 {
 				t.Fatalf("Start() = %v, spawn attempts %d; want ErrWorkspaceClosed and no spawn", err, f.supervisor.spawnAttempts)
 			}
 			record, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: opBringUp,

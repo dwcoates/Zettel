@@ -10,12 +10,12 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
 	shimv1 "zettel/proto/shim/v1"
 
-	"zettel/daemon/internal/bringup"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 )
@@ -692,7 +692,7 @@ func TestARestoreRefusedForTheCloseIsNotAskedAgain(t *testing.T) {
 			if !ok {
 				t.Fatalf("records = %+v, want the refusal at INFO", h.log.Records())
 			}
-			if want := fmt.Sprintf("start session for %q: %s", ws, bringup.ErrWorkspaceClosed); r.Context["cause"] != want {
+			if want := fmt.Sprintf("start session for %q: %s", ws, sessionapi.ErrWorkspaceClosed); r.Context["cause"] != want {
 				t.Fatalf("cause = %v, want %q", r.Context["cause"], want)
 			}
 		}},
@@ -711,7 +711,7 @@ func TestARestoreRefusedForTheCloseIsNotAskedAgain(t *testing.T) {
 			rec.Finished = true
 			rec.Finish = &workspacestate.Finish{At: h.clock.Now(), By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeAbandoned}
 			h.db.records[fleet[0]] = rec
-			refused := fmt.Errorf("start session for %q: %w", fleet[0], bringup.ErrWorkspaceClosed)
+			refused := fmt.Errorf("start session for %q: %w", fleet[0], sessionapi.ErrWorkspaceClosed)
 
 			// Act
 			h.keeper.apply(context.Background(), edge{ws: fleet[0], kind: edgeRestored, err: refused, why: "test"})

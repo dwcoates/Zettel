@@ -5,9 +5,9 @@ import (
 	"errors"
 	"testing"
 
-	"zettel/daemon/internal/bringup"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/shimapi"
 )
 
@@ -236,7 +236,7 @@ func TestStartBringsUpNoShimForAWorkspaceAnElderStillServes(t *testing.T) {
 			switch {
 			case tt.wantRefuse:
 				asRefusal(t, err, ArmNotYetAdopted)
-				if !errors.Is(err, bringup.ErrServedElsewhere) {
+				if !errors.Is(err, sessionapi.ErrServedElsewhere) {
 					t.Fatalf("Start = %v, want one saying another daemon serves the workspace", err)
 				}
 				if f.probes != 0 || f.supervisor.spawnAttempts != 0 {

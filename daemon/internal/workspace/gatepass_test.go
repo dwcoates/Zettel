@@ -9,12 +9,12 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/bringup"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/headless"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/prompts"
+	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/shimapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
@@ -295,8 +295,8 @@ func TestAReOpenRefusedAsAStandDownIsCutNotFailed(t *testing.T) {
 		err         error
 		wantSettled []string
 	}{
-		{name: "another daemon serves the workspace", err: bringup.ErrServedElsewhere, wantSettled: []string{"vendor-1"}},
-		{name: "the workspace was disabled", err: bringup.ErrWorkspaceDisabled, wantSettled: []string{"vendor-1"}},
+		{name: "another daemon serves the workspace", err: sessionapi.ErrServedElsewhere, wantSettled: []string{"vendor-1"}},
+		{name: "the workspace was disabled", err: sessionapi.ErrWorkspaceDisabled, wantSettled: []string{"vendor-1"}},
 		{name: "this daemon's supervisor stands down, so no gate stands again on it", err: shimapi.ErrStandingDown},
 	}
 	for _, tt := range tests {
