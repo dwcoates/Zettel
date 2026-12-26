@@ -120,7 +120,7 @@ var (
 )
 
 // The bounds of the acts a suspension waits for, on top of the time a cut run
-// has to let go (terminalDrainBound). Measured in the daemon's log over the 30
+// has to let go (TerminalDrainBound). Measured in the daemon's log over the 30
 // hours before 2026-12-24.
 const (
 	// finishStoreBound is about three times the worst act of store writes and
@@ -340,7 +340,7 @@ func (o *orchestrator) awaitFinishLetGo(ctx context.Context, ws ids.WorkspaceID,
 	}
 	carrying := r.carrying
 	o.mu.Unlock()
-	bound := carrying.bound + o.terminalDrainBound()
+	bound := carrying.bound + TerminalDrainBound
 	log := o.deps.Log.Global()
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "bound": bound.String(), "carried_whole": carrying != (carriedAct{})}
 	log.Info(why.op, "the merge queue lead's finish lets go before its workspace moves", fields)

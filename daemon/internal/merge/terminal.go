@@ -442,9 +442,8 @@ var errDirectoryStillHeld = errors.New("another step still held the workspace's 
 // a landing closes but a gesture on that same workspace. A transfer that meets
 // one is refused at its bound, taken back and offered again.
 func (o *orchestrator) holdClosing(ctx context.Context, op string, ws ids.WorkspaceID) (release func(), err error) {
-	bound := o.gitStopBound() + o.terminalDrainBound()
-	bounded, cancel := clock.System{}.WithTimeoutCause(ctx, bound,
-		fmt.Errorf("merge: close %s: wait %s for its directory: %w", ws, bound, errDirectoryStillHeld))
+	bounded, cancel := o.deps.Waits.WithTimeoutCause(ctx, letGoBound,
+		fmt.Errorf("merge: close %s: wait %s for its directory: %w", ws, letGoBound, errDirectoryStillHeld))
 	defer cancel()
 	return o.deps.HoldDirectory(bounded, op, ws)
 }
@@ -1001,7 +1000,7 @@ func (o *orchestrator) BeginExit() {
 func (o *orchestrator) Drain(ctx context.Context) {
 	const op = "daemon.merge.drain"
 	log := o.deps.Log.Global()
-	bound := o.terminalDrainBound()
+	const bound = TerminalDrainBound
 	expired, goesOn := o.drainRuns(ctx, log, op, bound)
 	// THE REDRAWS STOP LAST, on every way out of the drain: what it waits for
 	// changes the queues, and each change asks for its redraw.
@@ -1084,7 +1083,7 @@ func (o *orchestrator) drainRuns(ctx context.Context, log dlog.Logger, op string
 	}
 	o.awaitCarried(op, carried, stop)
 
-	expired = clock.System{}.NewTimer(bound)
+	expired = o.deps.Waits.NewTimer(bound)
 	defer func() {
 		if !goesOn {
 			expired.Stop()
@@ -1194,9 +1193,8 @@ type stopWait struct {
 
 // newStopWait begins a stop wait of the git stop bound; RELEASE frees it.
 func (o *orchestrator) newStopWait() (w stopWait, release func()) {
-	bound := o.gitStopBound()
-	ctx, cancel := clock.System{}.WithTimeout(context.Background(), bound)
-	return stopWait{began: o.deps.Now(), bound: bound, expired: ctx.Done()}, cancel
+	ctx, cancel := o.deps.Waits.WithTimeout(context.Background(), MergeGitStopBound)
+	return stopWait{began: o.deps.Now(), bound: MergeGitStopBound, expired: ctx.Done()}, cancel
 }
 
 // awaitStoppingPoints stops every suspended run's git gate and waits, within
@@ -1241,15 +1239,6 @@ func (o *orchestrator) awaitStoppingPoints(op string, suspended []*run, wait sto
 	}
 }
 
-// gitStopBound answers the bound in force: the test override when one is set,
-// else MergeGitStopBound.
-func (o *orchestrator) gitStopBound() time.Duration {
-	if o.gitBound > 0 {
-		return o.gitBound
-	}
-	return MergeGitStopBound
-}
-
 // warnUndrained names EVERY merge whose terminal work the drain gave up on and
 // what each of them left unstamped, so the work the next boot's recovery has
 // to redo is visible before that boot rather than after it.
@@ -1269,15 +1258,6 @@ func (o *orchestrator) warnUndrained(op string, waits []*terminal, bound time.Du
 				"why":               why,
 			})
 	}
-}
-
-// terminalDrainBound answers the bound in force: the test override when one is
-// set, else the production TerminalDrainBound.
-func (o *orchestrator) terminalDrainBound() time.Duration {
-	if o.drainBound > 0 {
-		return o.drainBound
-	}
-	return TerminalDrainBound
 }
 
 // terminalCause names why a queue entry was dropped, which the queue's own log

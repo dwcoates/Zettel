@@ -1175,8 +1175,7 @@ func TestTheDrainNamesAGitCommandThatOutlivesItsBound(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	release, done := heldAtTheLanding(t, h)
-	h.o.gitBound = time.Millisecond
-	h.o.drainBound = time.Millisecond
+	h.outlived(MergeGitStopBound, TerminalDrainBound)
 
 	// Act.
 	h.o.Drain(context.Background())
@@ -1204,10 +1203,9 @@ func TestTheDrainWarnsWhatOneExpiredBoundLeftUnstamped(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			// Arrange: a registered terminal that never completes, under a
-			// bound short enough that the assertion is not a wait.
+			// Arrange: a registered terminal that never completes.
 			h := newHarness(t)
-			h.o.drainBound = time.Millisecond
+			h.outlived(TerminalDrainBound)
 			h.o.terminals = map[ids.WorkspaceID]*terminal{
 				theWorkspace: {ws: theWorkspace, done: make(chan struct{}), owed: tc.owed, lease: "lease-1"},
 			}
@@ -1238,7 +1236,7 @@ func TestADrainWithNoAdmissionInFlightReportsNone(t *testing.T) {
 	// Arrange: no admission and no terminal, under a bound that expires
 	// before the drain could possibly look at it.
 	h := newHarness(t)
-	h.o.drainBound = time.Nanosecond
+	h.outlived(TerminalDrainBound)
 
 	// Act.
 	h.o.Drain(context.Background())
@@ -1506,7 +1504,7 @@ func TestTheDrainWaitsForAnAdmissionStepInFlight(t *testing.T) {
 func TestAnAdmissionStepOutlivingTheDrainsBoundIsAnError(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.o.drainBound = 20 * time.Millisecond
+	h.outlived(TerminalDrainBound)
 	entered, release := make(chan struct{}), make(chan struct{})
 	h.db.onPausedRead = func() {
 		close(entered)
@@ -2631,9 +2629,9 @@ func TestALandingGivesBackTheDirectoryOfAWorkspaceItLeavesOpen(t *testing.T) {
 // TestAHoldOfAClosingDirectoryEndsAtItsBound: the wait's own end is told from a
 // hold that failed, which the directory gate records itself.
 func TestAHoldOfAClosingDirectoryEndsAtItsBound(t *testing.T) {
-	// Arrange: a directory another step holds, and the smallest bound.
+	// Arrange: a directory another step holds.
 	h := newHarness(t)
-	h.o.gitBound, h.o.drainBound = time.Nanosecond, time.Nanosecond
+	h.outlived(letGoBound)
 	h.o.deps.HoldDirectory = func(ctx context.Context, _ string, _ ids.WorkspaceID) (func(), error) {
 		<-ctx.Done()
 		return nil, context.Cause(ctx)

@@ -10,7 +10,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/recordlock"
 	"zettel/daemon/internal/state/mergestate"
-	"zettel/logging/clock"
 )
 
 // This file is the MAIN CHECKOUT'S LOCK: every write this daemon makes to a
@@ -66,7 +65,7 @@ func (o *orchestrator) holdMainCheckout(ctx context.Context, repo mergestate.Rep
 	fields := dlog.Context{"repo": string(repo), "lock": path, "bound": wait.String()}
 	o.deps.Log.Global().Info(op, "waiting for the main checkout's other writer to end", fields)
 	began := o.deps.Now()
-	bounded, stop := clock.System{}.WithTimeout(ctx, wait)
+	bounded, stop := o.deps.Waits.WithTimeout(ctx, wait)
 	defer stop()
 	lock, err = recordlock.HoldInheritable(bounded, path, func() {})
 	switch {
@@ -87,17 +86,9 @@ func (o *orchestrator) HoldCheckout(ctx context.Context, dir string) (func(), er
 	if err != nil {
 		return nil, err
 	}
-	lock, err := o.holdMainCheckout(ctx, repo, o.checkoutWait())
+	lock, err := o.holdMainCheckout(ctx, repo, mainCheckoutWait)
 	if err != nil {
 		return nil, err
 	}
 	return lock.LetGo, nil
-}
-
-// checkoutWait is mainCheckoutWait, or a test's own.
-func (o *orchestrator) checkoutWait() time.Duration {
-	if o.checkoutBound > 0 {
-		return o.checkoutBound
-	}
-	return mainCheckoutWait
 }

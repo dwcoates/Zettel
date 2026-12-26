@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
@@ -162,7 +161,7 @@ func TestALeadThatChoosesNothingHoldsTheQueueAndTheUserIsTold(t *testing.T) {
 		{name: "two turns without an answer", wantBriefs: []string{BriefBatchChoose, BriefBatchChooseAgain}, wantWhy: "the merge queue lead chose no batch, asked twice"},
 		{name: "an interrupted turn", arrange: func(h *harness) { h.turnCloses = []promptstate.TurnClose{promptstate.CloseKilled} },
 			wantBriefs: []string{BriefBatchChoose}, wantWhy: "the turn asking the merge queue lead for a batch was interrupted"},
-		{name: "two turns past their bound", arrange: func(h *harness) { h.o.batchChoiceBound = time.Nanosecond; h.awaitGate = make(chan struct{}) },
+		{name: "two turns past their bound", arrange: func(h *harness) { h.outlived(batchChoiceBound); h.awaitGate = make(chan struct{}) },
 			wantBriefs: []string{BriefBatchChoose, BriefBatchChooseAgain}, wantWhy: "the merge queue lead did not choose a batch in time, asked twice"},
 	}
 	for _, tt := range tests {

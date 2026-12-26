@@ -239,11 +239,19 @@ func TestAHandoverThatCannotSuspendAMergeIsAnErrorUnlessTheExitEndedIt(t *testin
 			if tt.exited {
 				cancel()
 			} else {
-				h.o.drainBound, h.o.gitBound = time.Nanosecond, time.Nanosecond
+				h.outlived(letGoBound)
 			}
+			moved := make(chan struct{})
 
 			// Act
-			h.o.standingMoved(ctx, false)
+			go func() { defer close(moved); h.o.standingMoved(ctx, false) }()
+			if tt.exited {
+				// THE CUT SUSPENSION IS TAKEN BACK, which waits for the run anew.
+				h.waits.AwaitAsked(letGoBound)
+				h.waits.AwaitAsked(letGoBound)
+				h.waits.Advance(letGoBound)
+			}
+			receiveWithin(t, moved, "the handover's hold")
 
 			// Assert
 			if !loggedLike(h, logLike{level: tt.level, op: opStanding, text: tt.all}) ||

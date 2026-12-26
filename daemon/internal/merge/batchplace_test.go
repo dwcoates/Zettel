@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/mergestate"
@@ -471,7 +470,7 @@ func TestABatchCutByTheDaemonsExitIsLandedWholeByTheNext(t *testing.T) {
 			writeCheckout(t, b.h, scopedKey(b.h)).LetGo()
 			b.h.restart(t)
 			b.wire(b.h.o)
-			b.h.o.checkoutBound = time.Millisecond
+			b.h.outlived(mainCheckoutWait)
 			if tt.written {
 				writeCheckout(t, b.h, scopedKey(b.h))
 			}

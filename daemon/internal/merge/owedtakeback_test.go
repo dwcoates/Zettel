@@ -37,7 +37,7 @@ func (h *harness) failProgressReads(err error) {
 // lastTimer answers the wait of the timer armed last.
 func (h *harness) lastTimer(t *testing.T) time.Duration {
 	t.Helper()
-	asked := h.scheduler.Asked()
+	asked := h.waits.Asked()
 	if len(asked) == 0 {
 		t.Fatal("no timer is armed")
 	}
@@ -47,10 +47,10 @@ func (h *harness) lastTimer(t *testing.T) time.Duration {
 // fire runs the timer armed for WAIT, due now or already stopped, and the step
 // it begins to their end.
 func (h *harness) fire(wait time.Duration) {
-	if slices.Contains(h.scheduler.Armed(), wait) {
-		h.scheduler.Advance(wait)
+	if slices.Contains(h.waits.Armed(), wait) {
+		h.waits.Advance(wait)
 	} else {
-		h.scheduler.RunStopped()
+		h.waits.RunStopped()
 	}
 	h.o.live.Wait()
 }
@@ -73,7 +73,7 @@ func TestAnOwedTakeBackIsTriedAgainUntilItFinishes(t *testing.T) {
 	if mark, away := h.o.markOf(theWorkspace); away || !h.o.holds(theWorkspace) {
 		t.Fatalf("marked %v by %q, held %v; want the merge taken up and no mark", away, mark, h.o.holds(theWorkspace))
 	}
-	if asked := h.scheduler.Asked(); len(asked) != 2 || len(h.scheduler.Armed()) != 0 {
+	if asked := h.waits.Asked(); len(asked) != 2 || len(h.waits.Armed()) != 0 {
 		t.Fatal("a finished take-back armed another try")
 	}
 	if !loggedLike(h, logLike{level: "info", op: "daemon.merge.adopt", text: "the take-back of the workspace's merges did not finish; it is tried again once its wait ends",
@@ -264,9 +264,8 @@ func TestATakeBackWaitsForTheRunASuspensionTook(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
-			h.o.drainBound, h.o.gitBound = time.Nanosecond, time.Nanosecond
-			if tt.gone {
-				h.o.drainBound, h.o.gitBound = time.Hour, time.Hour
+			if !tt.gone {
+				h.outlived(letGoBound)
 			}
 			r := liveRun(t, h, theWorkspace)
 			h.o.mu.Lock()

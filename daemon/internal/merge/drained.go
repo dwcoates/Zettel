@@ -221,7 +221,7 @@ func (o *orchestrator) retryDrain(repo mergestate.RepoKey, fields dlog.Context) 
 	}
 	retry := &drainRetry{failures: failures}
 	wait := drainRetryWait(failures)
-	retry.timer = o.scheduler.AfterFunc(wait, func() { o.drainRetryFired(repo, retry) })
+	retry.timer = o.deps.Waits.AfterFunc(wait, func() { o.drainRetryFired(repo, retry) })
 	o.drainRetries[repo] = retry
 	o.mu.Unlock()
 	o.deps.Log.Global().Info(opQueueDrained, "the failed drain's queue is offered to its pump again once its wait ends",

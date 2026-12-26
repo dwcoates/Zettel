@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"testing"
-	"time"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
@@ -155,7 +154,7 @@ func TestAnActThatOutlivesTheExitsBoundIsAnErrorAndIsWaitedForOnce(t *testing.T)
 	entered, release := parkGatePass(h)
 	done := finishAsync(h)
 	receiveWithin(t, entered, "the act")
-	h.o.gitBound, h.o.drainBound = time.Millisecond, time.Millisecond
+	h.outlived(MergeGitStopBound, TerminalDrainBound)
 
 	// Act: an immediate shutdown drains, and the teardown drains again.
 	h.o.Drain(context.Background())
@@ -163,7 +162,7 @@ func TestAnActThatOutlivesTheExitsBoundIsAnErrorAndIsWaitedForOnce(t *testing.T)
 
 	// Assert
 	record, ok := drainRecord(h, "error", finishExitLateRecord)
-	if !ok || record.Context["act"] != actStoreWrite.name || record.Context["bound"] != time.Millisecond.String() || record.Context[dlog.KeyWorkspaceID] != "ws-fixer" {
+	if !ok || record.Context["act"] != actStoreWrite.name || record.Context["bound"] != MergeGitStopBound.String() || record.Context[dlog.KeyWorkspaceID] != "ws-fixer" {
 		t.Fatalf("record %+v (found %v), want the act and its bound at ERROR", record, ok)
 	}
 	waits := 0
@@ -205,7 +204,7 @@ func TestALandingPastTheExitsBoundIsLeftRunningAndTheNextDaemonCompletesIt(t *te
 	entered, release := h.hooks.hold("feature", "")
 	done := finishAsync(h)
 	receiveWithin(t, entered, "the landing")
-	h.o.gitBound, h.o.drainBound = time.Millisecond, time.Millisecond
+	h.outlived(MergeGitStopBound, TerminalDrainBound)
 
 	// Act
 	h.o.Drain(context.Background())
@@ -216,7 +215,7 @@ func TestALandingPastTheExitsBoundIsLeftRunningAndTheNextDaemonCompletesIt(t *te
 		t.Fatalf("finish %+v, checkout held %v; want it at its landing with the script running on", f, checkoutHeld(t, h, deployCheckKey(h)))
 	}
 	record, ok := drainRecord(h, "error", landingExitLateRecord)
-	if !ok || record.Context["act"] != actLanding.name || record.Context["bound"] != time.Millisecond.String() || record.Context[dlog.KeyWorkspaceID] != "ws-fixer" {
+	if !ok || record.Context["act"] != actLanding.name || record.Context["bound"] != MergeGitStopBound.String() || record.Context[dlog.KeyWorkspaceID] != "ws-fixer" {
 		t.Fatalf("record %+v (found %v), want the landing and the bound at ERROR", record, ok)
 	}
 	if len(h.briefNames) != 0 || logged(h, "error", stepFailedRecord) || logged(h, "error", finishFailedExiting) {
@@ -421,20 +420,20 @@ func TestRecordCarriedSaysHowTheActEnded(t *testing.T) {
 func TestAnActIsGivenUpAtADeadlineTheGitWaitSpent(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.o.gitBound = time.Millisecond
 	h.o.mu.Lock()
 	ctx, r := h.o.newFinishRunLocked(context.Background(), "ws-fixer")
 	h.o.mu.Unlock()
 	stop, release := h.o.newStopWait()
 	defer release()
 	h.o.awaitStoppingPoints(opDrain, nil, stop)
+	h.waits.Advance(MergeGitStopBound)
 	receiveWithin(t, stop.expired, "the shared deadline")
 
 	// Act
 	h.o.awaitCarried(opDrain, map[*finishRun]carriedAct{r: actStoreWrite}, stop)
 
 	// Assert
-	if record, ok := drainRecord(h, "error", finishExitLateRecord); !ok || record.Context["bound"] != time.Millisecond.String() {
+	if record, ok := drainRecord(h, "error", finishExitLateRecord); !ok || record.Context["bound"] != MergeGitStopBound.String() {
 		t.Fatalf("record %+v (found %v), want the act given up at the same deadline", record, ok)
 	}
 	if !errors.Is(context.Cause(ctx), errFinishCutByExit) {

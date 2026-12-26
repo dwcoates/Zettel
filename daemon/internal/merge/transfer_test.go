@@ -473,30 +473,16 @@ func TestAHeldQueueSuspendsItsRunningMergesInWorkspaceOrder(t *testing.T) {
 }
 
 func TestLetGoBoundCoversAGitStopAndTheStoresWrites(t *testing.T) {
-	// Arrange
-	h := newHarness(t)
-	h.o.drainBound, h.o.gitBound = 2*time.Second, 10*time.Second
-
-	// Act
-	got := h.o.letGoBound()
-
 	// Assert
-	if want := 12 * time.Second; got != want {
-		t.Fatalf("letGoBound = %v, want %v", got, want)
+	if want := 12 * time.Second; letGoBound != want {
+		t.Fatalf("letGoBound = %v, want %v", letGoBound, want)
 	}
 }
 
 func TestOwnEndBoundCoversTheRemovalOfTwoWorktrees(t *testing.T) {
-	// Arrange
-	h := newHarness(t)
-	h.o.drainBound, h.o.gitBound = 2*time.Second, 10*time.Second
-
-	// Act
-	got := h.o.ownEndBound()
-
 	// Assert
-	if want := 22 * time.Second; got != want {
-		t.Fatalf("ownEndBound = %v, want %v: git's bound for each worktree and the drain's for the store", got, want)
+	if want := 22 * time.Second; ownEndBound != want {
+		t.Fatalf("ownEndBound = %v, want %v: git's bound for each worktree and the drain's for the store", ownEndBound, want)
 	}
 }
 
@@ -504,41 +490,35 @@ func TestOwnEndBoundCoversTheRemovalOfTwoWorktrees(t *testing.T) {
 // rollout.DefaultAdoptionWaitBound is derived from: a wait that grew here alone
 // would again outlast the caller waiting for the transfer around it.
 func TestTheOwnEndBoundInProductionIsTheSharedOne(t *testing.T) {
-	// Arrange: no test override of either bound.
-	h := newHarness(t)
-	h.o.drainBound, h.o.gitBound = 0, 0
-
-	// Act
-	got := h.o.ownEndBound()
-
 	// Assert
-	if got != landingbound.End {
-		t.Fatalf("ownEndBound = %v, want landingbound.End, %v", got, landingbound.End)
+	if ownEndBound != landingbound.End {
+		t.Fatalf("ownEndBound = %v, want landingbound.End, %v", ownEndBound, landingbound.End)
 	}
 }
 
 func TestAwaitEndWaitsPastTheDrainBoundForALandingToEnd(t *testing.T) {
-	// Arrange: the drain's bound is gone at once, and the landing ends while
-	// the suspension waits.
+	// Arrange: a suspension waiting for a landing.
 	h := newHarness(t)
-	h.o.drainBound, h.o.gitBound = time.Nanosecond, time.Minute
-	done := make(chan struct{})
-	go close(done)
+	done, ended := make(chan struct{}), make(chan error, 1)
+	go func() {
+		ended <- h.o.awaitEnd(context.Background(), h.logs.Global(), suspendTransfer.op, theWorkspace, dlog.Context{}, done, h.o.ownEndsBy(), ownEnd{
+			refusal: "merge: %s outlived %s", late: logsite.Msg("the landing outlived the bound"), ended: logsite.Msg("the landing ended")})
+	}()
+	h.waits.AwaitArmed(ownEndBound)
 
-	// Act
-	err := h.o.awaitEnd(context.Background(), h.logs.Global(), suspendTransfer.op, theWorkspace, dlog.Context{}, done, h.o.ownEndsBy(), ownEnd{
-		refusal: "merge: %s outlived %s", late: logsite.Msg("the landing outlived the bound"), ended: logsite.Msg("the landing ended")})
+	// Act: the landing ends once the drain's bound has passed.
+	h.waits.Advance(TerminalDrainBound)
+	close(done)
 
 	// Assert
-	if err != nil {
+	if err := receiveWithin(t, ended, "the suspension's wait"); err != nil {
 		t.Fatalf("awaitEnd = %v, want the landing's end waited for", err)
 	}
 }
 
 func TestASuspensionWaitsNoLongerForAnEndOnceItsCallerIsGone(t *testing.T) {
-	// Arrange: the abandoned run never ends, and the bound is far off.
+	// Arrange: the abandoned run never ends, and its bound never passes.
 	h := newHarness(t)
-	h.o.drainBound, h.o.gitBound = time.Hour, time.Hour
 	r := liveRun(t, h, theWorkspace)
 	h.o.mu.Lock()
 	r.abandonedBy = CauseUserDrop
@@ -565,22 +545,24 @@ func TestASuspensionWaitsPastTheDrainBoundForARebaseToLetGo(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			// Arrange: the drain's bound is gone at once; the run lets go only
-			// once the test has seen it cut, as a stopped rebase does.
+			// Arrange: a run that was cut, and has not let go.
 			h := newHarness(t)
-			h.o.drainBound, h.o.gitBound = time.Nanosecond, time.Minute
 			r := liveRun(t, h, theWorkspace)
 			r.background = tc.background
+			suspended := make(chan error, 1)
 			go func() {
-				<-r.ctx.Done()
-				close(r.finished)
+				suspended <- h.o.suspendFor(context.Background(), theWorkspace, suspendTransfer, h.o.ownEndsBy(), nil)
 			}()
+			h.waits.AwaitArmed(letGoBound)
+			receiveWithin(t, r.ctx.Done(), "the run's cut")
 
-			// Act
-			err := h.o.suspendFor(context.Background(), theWorkspace, suspendTransfer, h.o.ownEndsBy(), nil)
+			// Act: it lets go once the drain's bound has passed, as a stopped
+			// rebase does.
+			h.waits.Advance(TerminalDrainBound)
+			close(r.finished)
 
 			// Assert
-			if err != nil {
+			if err := receiveWithin(t, suspended, "the suspension"); err != nil {
 				t.Fatalf("suspendFor = %v, want the rebase let go", err)
 			}
 		})
@@ -605,7 +587,7 @@ func TestAHeldMergeThatLetsGoLateIsTakenBack(t *testing.T) {
 			// Arrange: the pause's wait runs out while the merge still ends.
 			h := newHarness(t)
 			seedQueue(h, h.repoKey(), true)
-			h.o.drainBound, h.o.gitBound = time.Nanosecond, time.Nanosecond
+			h.outlived(letGoBound)
 			r := liveRun(t, h, theWorkspace)
 			err := h.o.suspendHeldOne(context.Background(), theWorkspace, suspendPause)
 			var late *lateLetGoError
@@ -647,7 +629,7 @@ func TestAHeldMergeThatLetsGoLateIsTakenBack(t *testing.T) {
 func TestASuspensionRefusesAnAbandonedRunThatDoesNotEndWithinItsBound(t *testing.T) {
 	// Arrange: the abandoned run never ends.
 	h := newHarness(t)
-	h.o.drainBound, h.o.gitBound = time.Millisecond, time.Nanosecond
+	h.outlived(ownEndBound)
 	r := liveRun(t, h, theWorkspace)
 	h.o.mu.Lock()
 	r.abandonedBy = CauseUserDrop
@@ -914,7 +896,7 @@ func TestASuspensionTakesAMergeThatIsStarting(t *testing.T) {
 			}
 
 			// Act: the deadline has passed, so a start not over refuses at once.
-			err := h.o.suspendFor(context.Background(), theWorkspace, suspendTransfer, deadline{at: time.Now().Add(-time.Second)}, marked)
+			err := h.o.suspendFor(context.Background(), theWorkspace, suspendTransfer, deadline{at: h.waits.Now().Add(-time.Second)}, marked)
 
 			// Assert
 			if (err != nil) != tt.wantErr {
@@ -993,7 +975,7 @@ func TestAwaitOwnEnd(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange.
 			h := newHarness(t)
-			h.o.drainBound, h.o.gitBound = time.Millisecond, time.Nanosecond
+			h.outlived(ownEndBound)
 			h.o.mu.Lock()
 			h.o.ledgerOf[theWorkspace] = "lease-own-end"
 			h.o.mu.Unlock()
@@ -1009,7 +991,7 @@ func TestAwaitOwnEnd(t *testing.T) {
 			if (err != nil) != tc.wantErr {
 				t.Fatalf("awaitOwnEnd = %v, want an error %v", err, tc.wantErr)
 			}
-			if err != nil && !strings.Contains(err.Error(), string(theWorkspace)+" outlived "+h.o.ownEndBound().String()) {
+			if err != nil && !strings.Contains(err.Error(), string(theWorkspace)+" outlived "+ownEndBound.String()) {
 				t.Fatalf("the refusal %q does not name the workspace and the bound", err)
 			}
 			h.o.mu.Lock()
@@ -1073,7 +1055,7 @@ func TestAwaitLetGoWaitsForTheCutRunToFinish(t *testing.T) {
 	}{
 		{name: "a run that finished is let go and forgotten", arrange: func(h *harness, r *run, _ context.CancelFunc) { close(r.finished) }, forgets: true},
 		{name: "a run that outlives the bound refuses the suspension", arrange: func(h *harness, r *run, _ context.CancelFunc) {
-			h.o.drainBound, h.o.gitBound = time.Nanosecond, time.Nanosecond
+			h.outlived(letGoBound)
 		},
 			wantErr: true, logs: "a suspended merge did not let go before the transfer's bound; the transfer is refused"},
 		{name: "a caller that left ends the wait", arrange: func(h *harness, r *run, cancel context.CancelFunc) { cancel() }, wantErr: true},

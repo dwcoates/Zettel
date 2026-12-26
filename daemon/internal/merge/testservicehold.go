@@ -7,7 +7,6 @@ import (
 	"sync"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/logging/clock"
 )
 
 // THE DAEMON'S OWN RESTART OF THE TEST SERVICE TAKES EVERY RUN THE
@@ -116,8 +115,8 @@ func (o *orchestrator) TakeTestRunsOff(ctx context.Context) (func(answered error
 	for _, g := range gates {
 		g.cut(ErrTestServiceRestart)
 	}
-	bound := o.terminalDrainBound()
-	expired := clock.System{}.NewTimer(bound)
+	const bound = TerminalDrainBound
+	expired := o.deps.Waits.NewTimer(bound)
 	defer expired.Stop()
 	for _, g := range gates {
 		if g.unwaited {

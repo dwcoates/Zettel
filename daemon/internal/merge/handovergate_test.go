@@ -414,8 +414,6 @@ func TestAMergeTakenAwayEndsItsHandoverCheck(t *testing.T) {
 			enqueue(t, h)
 			done := admitAsync(h, context.Background())
 			receiveWithin(t, gatePassed, "the gate passing")
-			// The exit's own bound is no subject here.
-			h.o.drainBound = waitBound
 
 			// Act
 			tt.take(t, h)

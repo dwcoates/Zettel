@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"strings"
-	"time"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
@@ -15,7 +14,6 @@ import (
 	"zettel/daemon/internal/recordlock"
 	"zettel/daemon/internal/scriptrunner"
 	"zettel/daemon/internal/state/deploystate"
-	"zettel/logging/clock"
 )
 
 // This file runs A MERGE QUEUE LEAD'S LANDING SCRIPT (bin/land-direct.sh),
@@ -87,8 +85,7 @@ func (o *orchestrator) runLanding(ctx context.Context, r *finishRun, f deploysta
 	if err != nil {
 		return landingEnd{}, err
 	}
-	bound := o.landingBound()
-	expired := clock.System{}.NewTimer(bound)
+	expired := o.deps.Waits.NewTimer(landDirectBound)
 	defer expired.Stop()
 	select {
 	case exit := <-ended:
@@ -100,7 +97,7 @@ func (o *orchestrator) runLanding(ctx context.Context, r *finishRun, f deploysta
 		return landingEnd{}, context.Cause(ctx)
 	case <-expired.C:
 		o.deps.Log.Global().Error(opRemediationFinish, "the remediation's direct landing outlived its bound; it is left running, and the finish runs again once it ended",
-			withField(withField(fields, "bound", bound.String()), "output", o.landingOutput(logPath, fields)))
+			withField(withField(fields, "bound", landDirectBound.String()), "output", o.landingOutput(logPath, fields)))
 		o.leaveLanding(r, f, ended, fields)
 		return landingEnd{}, errLandingLeft
 	}
@@ -150,12 +147,4 @@ func (o *orchestrator) leaveLanding(r *finishRun, f deploystate.RemediationFinis
 // waiting for still runs. Callers hold o.mu.
 func (o *orchestrator) landingLeftLocked(ws ids.WorkspaceID) bool {
 	return o.landingsLeft[ws] != nil
-}
-
-// landingBound is landDirectBound, or a test's own.
-func (o *orchestrator) landingBound() time.Duration {
-	if o.landBound > 0 {
-		return o.landBound
-	}
-	return landDirectBound
 }

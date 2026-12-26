@@ -461,7 +461,7 @@ func TestATransferIsRefusedWhileALandingClosesItsWorkspace(t *testing.T) {
 	// Arrange: a landing claimed the workspace and is still removing it.
 	h := newHarness(t)
 	h.registerOther(otherWorkspace, "ws-two", "other-branch")
-	h.o.drainBound, h.o.gitBound = time.Millisecond, time.Nanosecond
+	h.outlived(ownEndBound)
 	r, _ := causedRun(t, h)
 	r.enterTerminal(terminalOwedLanded)
 	defer r.leaveTerminal()
@@ -483,10 +483,9 @@ func TestATransferIsRefusedWhileALandingClosesItsWorkspace(t *testing.T) {
 }
 
 func TestATransferWaitsNoLongerForALandingOnceTheDaemonExits(t *testing.T) {
-	// Arrange: a landing is removing the workspace, and the bound is far off.
+	// Arrange: a landing is removing the workspace, and its bound never passes.
 	h := newHarness(t)
 	h.registerOther(otherWorkspace, "ws-two", "other-branch")
-	h.o.drainBound, h.o.gitBound = time.Hour, time.Hour
 	r, _ := causedRun(t, h)
 	r.enterTerminal(terminalOwedLanded)
 	defer r.leaveTerminal()
@@ -552,10 +551,9 @@ func TestATransfersWaitsShareOneDeadline(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Arrange: a fresh wait would last hours, and the transfer's
+			// Arrange: a fresh wait would never end, and the transfer's
 			// deadline has passed.
 			h := newHarness(t)
-			h.o.drainBound, h.o.gitBound = time.Hour, time.Hour
 			done := make(chan struct{})
 			if tt.ended {
 				close(done)
@@ -565,7 +563,7 @@ func TestATransfersWaitsShareOneDeadline(t *testing.T) {
 			h.o.mu.Unlock()
 
 			// Act
-			err := h.o.awaitClosingLandings(context.Background(), otherWorkspace, suspendTransfer.op, deadline{bound: time.Hour, at: time.Now().Add(-time.Second)})
+			err := h.o.awaitClosingLandings(context.Background(), otherWorkspace, suspendTransfer.op, deadline{bound: ownEndBound, at: h.waits.Now().Add(-time.Second)})
 
 			// Assert
 			if (err != nil) != tt.wantErr {
@@ -651,9 +649,9 @@ func TestARemediationsCloseIsClaimedAsALandingsIs(t *testing.T) {
 			if !claimed {
 				return
 			}
-			waiting := h.o.awaitClosingLandings(context.Background(), fixer, suspendTransfer.op, deadline{at: time.Now().Add(-time.Second)})
+			waiting := h.o.awaitClosingLandings(context.Background(), fixer, suspendTransfer.op, deadline{at: h.waits.Now().Add(-time.Second)})
 			release()
-			after := h.o.awaitClosingLandings(context.Background(), fixer, suspendTransfer.op, deadline{at: time.Now().Add(-time.Second)})
+			after := h.o.awaitClosingLandings(context.Background(), fixer, suspendTransfer.op, deadline{at: h.waits.Now().Add(-time.Second)})
 			if waiting == nil || after != nil {
 				t.Fatalf("a transfer met %v during the close and %v after it, want it held only during", waiting, after)
 			}

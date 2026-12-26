@@ -828,7 +828,7 @@ func TestADrainWhoseOffQueueJudgementOutlivesItsBoundIsAnError(t *testing.T) {
 	// Arrange: a judgement that never ends, and a drain bound already spent.
 	h := newHarness(t)
 	h.o.async = true
-	h.o.drainBound = time.Nanosecond
+	h.outlived(TerminalDrainBound)
 	release := make(chan struct{})
 	h.db.offQueueHold, h.db.offQueueEntered = release, make(chan struct{}, 1)
 	h.o.kickOffQueueLanded()

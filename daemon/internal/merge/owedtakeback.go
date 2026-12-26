@@ -98,7 +98,7 @@ func (o *orchestrator) oweTakeBack(ws ids.WorkspaceID, cause AbandonCause, why e
 	}
 	owed := &owedTakeBack{failures: failures}
 	wait := backoff.Doubling(OwedTakeBackFirst, OwedTakeBackMost, failures)
-	owed.timer = o.scheduler.AfterFunc(wait, func() { o.takeBackOwed(ws, owed) })
+	owed.timer = o.deps.Waits.AfterFunc(wait, func() { o.takeBackOwed(ws, owed) })
 	o.owedTakeBacks[ws] = owed
 	left := o.abandonsAtTakeBack[ws]
 	o.mu.Unlock()
@@ -247,14 +247,13 @@ func (o *orchestrator) awaitSuspendedRun(ctx context.Context, op string, ws ids.
 		return letGo()
 	default:
 	}
-	bound := o.letGoBound()
-	expired := clock.System{}.NewTimer(bound)
+	expired := o.deps.Waits.NewTimer(letGoBound)
 	defer expired.Stop()
 	select {
 	case <-r.finished:
 		return letGo()
 	case <-expired.C:
-		err := fmt.Errorf("merge: the merge of %s, taken by %s, did not let go within %s", ws, why.by, bound)
+		err := fmt.Errorf("merge: the merge of %s, taken by %s, did not let go within %s", ws, why.by, letGoBound)
 		o.deps.Log.Global().Error(op, "a suspended merge has not let go; its workspace's merges cannot be taken back beside it, and the take-back is tried again", withField(fields, "error", err.Error()))
 		return err
 	case <-ctx.Done():

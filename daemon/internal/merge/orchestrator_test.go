@@ -13,6 +13,7 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/state/mergestate"
+	"zettel/logging/clock"
 )
 
 // TestNewRefusesAnIncompleteDependencySet covers the construction guard:
@@ -69,6 +70,23 @@ func TestNewAcceptsACompleteDependencySet(t *testing.T) {
 	// Assert.
 	if err != nil || o == nil {
 		t.Fatalf("New failed on a complete set: %v", err)
+	}
+}
+
+func TestAnOrchestratorGivenNoClockWaitsOnTheMachines(t *testing.T) {
+	// Arrange
+	deps := newHarness(t).deps()
+	deps.Waits = nil
+
+	// Act
+	o, err := newOrchestrator(deps)
+
+	// Assert
+	if err != nil {
+		t.Fatalf("newOrchestrator: %v", err)
+	}
+	if o.deps.Waits != clock.Source(clock.System{}) {
+		t.Fatalf("it waits on %T, want the machine's clock", o.deps.Waits)
 	}
 }
 

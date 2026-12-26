@@ -7,7 +7,6 @@ import (
 	"slices"
 	"sync"
 	"testing"
-	"time"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
@@ -260,7 +259,7 @@ func TestABatchLandsOnceAsItsLastMergeCommits(t *testing.T) {
 func TestALandingItsFinishStoppedWaitingForStandsUntilItsScriptEnds(t *testing.T) {
 	// Arrange
 	h := finishing(t)
-	h.o.landBound = time.Millisecond
+	h.outlived(landDirectBound)
 	_, release := h.hooks.hold("feature", "")
 	if err := h.o.FinishRemediation(context.Background(), "ws-fixer", aRemediationPatch); err != nil {
 		t.Fatalf("FinishRemediation: %v", err)

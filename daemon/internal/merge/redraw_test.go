@@ -393,7 +393,6 @@ func TestARedrawAskedForWhileTheDaemonExitsIsRefusedAndRecorded(t *testing.T) {
 func TestTheDrainCutsTheRedrawRunningAndDropsTheOneOwed(t *testing.T) {
 	// Arrange: a redraw under way, and one more owed for a change since.
 	h := newHarness(t)
-	h.o.drainBound = waitBound
 	enqueue(t, h)
 	release, _ := heldRedraw(t, h)
 	owed := h.o.redrawQueue(context.Background(), h.repoKey())
@@ -458,11 +457,10 @@ func TestARedrawTheDrainGivesUpIsAnErrorAndDrawsNothingMore(t *testing.T) {
 		want    string
 	}{
 		{name: "its bound is spent", arrange: func(h *harness) context.Context {
-			h.o.drainBound = time.Nanosecond
+			h.outlived(TerminalDrainBound)
 			return context.Background()
 		}, want: "the redraw of a merge queue outlived the drain's bound; the state client closes under it"},
-		{name: "it is cancelled", arrange: func(h *harness) context.Context {
-			h.o.drainBound = waitBound
+		{name: "it is cancelled", arrange: func(*harness) context.Context {
 			ctx, cancel := context.WithCancel(context.Background())
 			cancel()
 			return ctx

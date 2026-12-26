@@ -15,7 +15,6 @@ import (
 	"zettel/daemon/internal/landingbound"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/sessionstate"
-	"zettel/logging/clock"
 	"zettel/logging/logsite"
 )
 
@@ -63,7 +62,7 @@ func (o *orchestrator) SuspendForTransfer(ctx context.Context, ws ids.WorkspaceI
 	// in its terminal here, ending beside the workspace's own merge and not
 	// after it. A lead's finish is cut as the workspace is marked, and its
 	// longer bound counts from there too (landingbound.Transfer).
-	until, began := o.ownEndsBy(), time.Now()
+	until, began := o.ownEndsBy(), o.deps.Waits.Now()
 	for {
 		err := o.suspendFor(ctx, ws, suspendTransfer, until, nil)
 		if err == nil {
@@ -543,13 +542,12 @@ func (e *lateLetGoError) Error() string {
 // durable rows are what a take-back reads. A run that outlives the bound is
 // an ERROR and refuses the suspension (lateLetGoError).
 func (o *orchestrator) awaitLetGo(ctx context.Context, log dlog.Logger, op string, r *run, fields dlog.Context) error {
-	bound := o.letGoBound()
-	expired := clock.System{}.NewTimer(bound)
+	expired := o.deps.Waits.NewTimer(letGoBound)
 	defer expired.Stop()
 	select {
 	case <-r.finished:
 	case <-expired.C:
-		err := &lateLetGoError{run: r, bound: bound}
+		err := &lateLetGoError{run: r, bound: letGoBound}
 		log.Error(op, "a suspended merge did not let go before the transfer's bound; the transfer is refused", withField(fields, "error", err.Error()))
 		return err
 	case <-ctx.Done():
@@ -569,9 +567,7 @@ func (o *orchestrator) awaitLetGo(ctx context.Context, log dlog.Logger, op strin
 // against 2s, and the handover's transfer of its workspace was refused;
 // 2026-12-25: a head cut in its rebase let go after 2.33s, and its queue's
 // pause was refused).
-func (o *orchestrator) letGoBound() time.Duration {
-	return o.gitStopBound() + o.terminalDrainBound()
-}
+const letGoBound = MergeGitStopBound + TerminalDrainBound
 
 // ownEnd is what awaitOwnEnd says of one way a run ends by itself: the
 // refusal's error (formatted with the workspace and the bound), the record of
@@ -602,27 +598,25 @@ func (o *orchestrator) awaitOwnEnd(ctx context.Context, log dlog.Logger, op stri
 // the session's stop included: 1.03s at the median, 4.42s at most, and 5 of
 // them over the 2s the drain's bound alone gave.
 //
-// In production it is landingbound.End, which the bound of a caller waiting for
-// the whole transfer is derived from.
-func (o *orchestrator) ownEndBound() time.Duration {
-	return landingbound.Worktrees*o.gitStopBound() + o.terminalDrainBound()
-}
+// It is landingbound.End, which the bound of a caller waiting for the whole
+// transfer is derived from.
+const ownEndBound = landingbound.Worktrees*MergeGitStopBound + TerminalDrainBound
 
 // deadline is one bound that several waits share: how long it is, and when it
-// is over.
+// is over on the clock the orchestrator waits by.
 type deadline struct {
 	bound time.Duration
 	at    time.Time
 }
 
 // within is the deadline BOUND after now.
-func within(bound time.Duration) deadline {
-	return deadline{bound: bound, at: time.Now().Add(bound)}
+func (o *orchestrator) within(bound time.Duration) deadline {
+	return deadline{bound: bound, at: o.deps.Waits.Now().Add(bound)}
 }
 
 // ownEndsBy is when a run that ends by itself, met by a suspension beginning
 // now, has outlived ownEndBound.
-func (o *orchestrator) ownEndsBy() deadline { return within(o.ownEndBound()) }
+func (o *orchestrator) ownEndsBy() deadline { return o.within(ownEndBound) }
 
 // awaitEnd waits, until UNTIL (ownEndsBy), for DONE, the end of a run WS's
 // suspension waits for. A run still going by then refuses the suspension,
@@ -637,7 +631,7 @@ func (o *orchestrator) awaitEnd(ctx context.Context, log dlog.Logger, op string,
 		return nil
 	default:
 	}
-	expired := clock.System{}.NewTimer(time.Until(until.at))
+	expired := o.deps.Waits.NewTimer(until.at.Sub(o.deps.Waits.Now()))
 	defer expired.Stop()
 	select {
 	case <-done:

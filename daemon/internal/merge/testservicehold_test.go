@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-	"time"
 
 	"zettel/daemon/internal/testsclient"
 )
@@ -235,7 +234,7 @@ func TestAGateThatDoesNotLetGoOfItsRunRefusesTheRestart(t *testing.T) {
 	// Arrange: the head's run on the service, whose stop does not answer
 	// until the test lets it.
 	c, done, _ := headHeldInGate(t)
-	c.h.o.drainBound = time.Nanosecond
+	c.h.outlived(TerminalDrainBound)
 	stopping, stopAnswers := make(chan struct{}), make(chan struct{})
 	c.h.tests.mu.Lock()
 	c.h.tests.onStop = func(string) {

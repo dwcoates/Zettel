@@ -126,8 +126,6 @@ type orchestrator struct {
 	// (closeMediators), guarded by mu.
 	mediatorLocks    keyedmutex.Set[mergestate.RepoKey]
 	closingMediators map[ids.WorkspaceID]bool
-	// batchChoiceBound is batchChoiceBound; a test gives the lead no time.
-	batchChoiceBound time.Duration
 	// remediationRuns are the remediation finishes running here, by
 	// workspace: one run per finish at a time (finishrun.go). Guarded by mu.
 	remediationRuns map[ids.WorkspaceID]*finishRun
@@ -327,8 +325,6 @@ type orchestrator struct {
 	// drainRetries are the re-offers of each repository's queue that a failed
 	// queue_drained script armed (drained.go). Guarded by mu.
 	drainRetries map[mergestate.RepoKey]*drainRetry
-	// scheduler arms a failed drain's re-offer.
-	scheduler clock.Scheduler
 	// lines serializes, per repository, every decision that reads its line
 	// and acts on the order it read -- the pump admitting its front
 	// (admitFront), a merge joining the chain behind the head (extendOnce) --
@@ -391,15 +387,6 @@ type orchestrator struct {
 	// abandoned to the boot recovery. The map is built lazily, so nothing
 	// about construction has to know about draining.
 	terminals map[ids.WorkspaceID]*terminal
-	// drainBound overrides TerminalDrainBound. It is a TEST-ONLY seam: a suite
-	// asserting what the bound does when it EXPIRES must not wait the
-	// production bound to see it, and zero means the production value.
-	drainBound time.Duration
-	// landBound overrides landDirectBound and checkoutBound
-	// mainCheckoutWait, TEST-ONLY as drainBound is.
-	landBound, checkoutBound time.Duration
-	// gitBound overrides MergeGitStopBound, TEST-ONLY as drainBound is.
-	gitBound time.Duration
 	// onChainIdle, when set, is called each time a merge behind its head goes
 	// idle between steps, waiting for its chain to change. Nil in production;
 	// a test reads where the chain stands from it.
@@ -465,6 +452,9 @@ func newOrchestrator(deps Deps) (*orchestrator, error) {
 	if deps.Now == nil {
 		deps.Now = time.Now
 	}
+	if deps.Waits == nil {
+		deps.Waits = clock.System{}
+	}
 	if deps.DeployConfig == nil {
 		deps.DeployConfig = lifecycleconfig.OnDisk{}
 	}
@@ -493,7 +483,6 @@ func newOrchestrator(deps Deps) (*orchestrator, error) {
 		batchTending:       map[mergestate.RepoKey]*batchRound{},
 		batchDrops:         map[ids.WorkspaceID]string{},
 		closingMediators:   map[ids.WorkspaceID]bool{},
-		batchChoiceBound:   batchChoiceBound,
 		finishMoves:        map[ids.WorkspaceID]finishMove{},
 		landingsLeft:       map[ids.WorkspaceID]chan struct{}{},
 		settling:           map[ids.WorkspaceID]bool{},
@@ -521,7 +510,6 @@ func newOrchestrator(deps Deps) (*orchestrator, error) {
 		leaving:            map[ids.LeaseID]bool{},
 		pumping:            map[mergestate.RepoKey]bool{},
 		drainRetries:       map[mergestate.RepoKey]*drainRetry{},
-		scheduler:          clock.System{},
 		frontClaims:        map[ids.WorkspaceID]chan struct{}{},
 		owedTakeBacks:      map[ids.WorkspaceID]*owedTakeBack{},
 		headLeases:         map[ids.WorkspaceID]sessionstate.Lease{},
